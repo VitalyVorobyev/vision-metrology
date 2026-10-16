@@ -53,24 +53,26 @@ Other operators:
 | `warp::Map::apply`, polar, 640×480, bilinear | 494 µs |
 | `corr::find`, VGA scene, 64×64 template, rotation off / on | 4.60 / 22.1 ms |
 | `corr::displacement`, 320×97 window, quadratic / + Lucas–Kanade | 1.60 / 1.71 ms |
-| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions | 2.92 ms |
-| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions | 124 ms |
-| `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 6.53 ms |
-| `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 242 ms |
+| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions | 2.64 ms |
+| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions | 114 ms |
+| `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.66 ms |
+| `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 187 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 1000 steps × 2 / 3 / 8 views | 1.02 / 1.50 / 2.43 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 14.9 ms |
 | `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps | 93 µs / 0.93 ms |
 
-The masked translation timings were measured 2026-10-12 with 10 Criterion samples,
-1 s warmup and 2 s measurement request. Inputs are deterministic u8 analytic texture,
-with a central foreground exclusion, displacement `(0.7, −0.3)`, and default settings.
-The bench asserts acceptance, so these include correlation, photometry refinement,
-covariance and all regional checks. Preparation, I/O and caller filtering are excluded.
-The native allocation gate finds zero allocations after preparation even when masks
-change. The existing displacement baselines on the same run were 1.58 ms (quadratic)
-and 1.72 ms (Lucas–Kanade), consistent with the published numbers above.
-There was no prior benchmark for the new operator. Its strip case leaves about 2.08 ms
-of a 5 ms frame budget; this is not a claim that a complete application sustains 200 FPS.
+The masked registration timings were measured 2026-10-16 on Apple M4 Pro (Criterion
+defaults), paired on the same machine with the code before registration calibration:
+translation 3.10 → 2.64 ms (320×97) and 131.9 → 113.7 ms (1280×1024), similarity
+6.85 → 4.66 ms and 247.7 → 187.2 ms. The gains come from the frozen observation set (a
+per-pixel flag walked in row order), two robust-scale passes per refinement instead of
+one per iteration, and similarity's search-only initializer. Inputs are deterministic
+analytic texture with a central foreground exclusion, displacement `(0.7, −0.3)` and
+default settings; the benches assert acceptance, so these include correlation,
+photometry refinement, covariance and all regional checks. Preparation, I/O and caller
+filtering are excluded. The native allocation gate finds zero allocations after
+preparation even when masks change. Both 320×97 cases fit a 5 ms frame budget; this is
+not a claim that a complete application sustains that rate.
 
 Bead tracking on a 1280×1024 frame: an S-shaped bead 50 px wide and 1080 px long, its
 prior 2 px off and bent by a further 1 px, every configured pass run:
@@ -788,43 +790,228 @@ support; foreground is dilated by 3 px. Caller preprocessing uses masked normali
 sigma 1/4 px; registration uses the native estimator defaults. Source images and
 annotations are not distributed.
 
-| Split / run | Accepted / pairs | Coverage | Closure median / p95 (px) | Python estimate median / p95 (ms) |
+| Split / run | Accepted / pairs | Coverage (before) | Closure median / p95 px (p95 before) | Python estimate median (ms) |
 |---|---|---|---|---|
-| development A | 284 / 484 | 58.7% | 0.0096 / 0.0398 | 4.11 / 6.29 |
-| development B | 327 / 546 | 59.9% | 0.0343 / 0.3112 | 3.45 / 6.06 |
-| development C | 70 / 139 | 50.4% | 0.0301 / 0.0753 | 3.67 / 4.71 |
-| development D | 47 / 259 | 18.1% | 0.0216 / 0.1383 | 2.38 / 3.22 |
-| held out E | 104 / 197 | 52.8% | 0.0134 / 0.0331 | 4.52 / 5.91 |
-| held out F | 16 / 237 | 6.8% | 0.0915 / 0.2079 | 2.12 / 5.91 |
+| development A | 149 / 484 | 30.8% (58.7%) | 0.0103 / 0.0316 (0.0398) | 3.55 |
+| development B | 106 / 546 | 19.4% (59.9%) | 0.0254 / 0.2740 (0.3112) | 3.30 |
+| development C | 23 / 139 | 16.5% (50.4%) | 0.0241 / 0.0241 (0.0753) | 3.45 |
+| development D | 7 / 259 | 2.7% (18.1%) | 0.0148 / 0.0334 (0.1383) | 2.18 |
+| held out E | 10 / 197 | 5.1% (52.8%) | 0.0182 / 0.0941 (0.0331) | 3.92 |
+| held out F | 10 / 237 | 4.2% (6.8%) | 0.0666 / 0.1499 (0.2079) | 1.37 |
 
-Coverage counts every pair, including camera handovers. Closure statistics include only
+"Before" is the fixed 0.5 px regional limit and the previous solver, on the same inputs;
+the regional check is now the covariance-normalized `RegionCheck` with its defaults
+(registration calibration, below). Coverage counts every pair, including camera handovers. Closure statistics include only
 pairs accepted in both directions. Python estimate times include image/mask conversion
 but exclude I/O, mask preparation and filtering; those preparation costs are separately
 reported by the evaluator. Their p95 can exceed the 5 ms online budget in the roadmap.
 
 The failure counts (model mismatch / ambiguity / refinement budget / camera handover)
-are 103/60/37/0, 147/5/66/1, 67/2/0/0, 204/3/5/0, 89/0/2/2 and 126/93/1/1 in table
-order. Low coverage is a material limitation: translation alone does not cover these
-runs, particularly turns and the unlike held-out part. Even accepted estimates have
+are 274/60/1/0, 425/5/9/1, 114/2/0/0, 249/3/0/0, 185/0/0/2 and 133/93/0/1 in table
+order (before: 103/60/37/0, 147/5/66/1, 67/2/0/0, 204/3/5/0, 89/0/2/2 and 126/93/1/1).
+Low coverage is a material limitation: translation alone does not cover these runs. Most
+regional disagreement here is a real departure from translation, not noise (below). Even accepted estimates have
 nonzero closure, and local covariance does not account for accumulated drift. Similarity
 registration and anchored sequence consistency need separate validation.
 
-Median distances to another estimator's saved raw motion estimates are 0.024, 0.079,
-0.051, 0.070, 0.030 and 0.113 px. Those saved estimates are generated comparisons,
+Median distances to another estimator's saved raw motion estimates are 0.026, 0.074,
+0.050, 0.083, 0.015 and 0.076 px. Those saved estimates are generated comparisons,
 not independent motion ground truth. Blank differences give foreground support;
 precise bead boundaries still come from original bead images.
 
-In the local propagation demonstration, a saved generated ribbon at frame 150 of sequence A
-is transported independently in both directions. It produces 67 backward and 55 forward
-accepted measurements before explicit motion-model rejection. Transported independent
+In the local propagation demonstration (measured with the previous regional check), a saved
+generated ribbon at frame 150 of sequence A is transported independently in both
+directions. It produces 67 backward and 55 forward accepted measurements before explicit
+motion-model rejection. Transported independent
 walls, centerline and sections remain separate from caliper observations and the tracker's
 regularized curve. Unsupported sections have typed rejection results; observations
 never feed back into the immutable seed or registration. Overlays show transported walls
 and local wall measurements. No image or annotation artifacts are committed.
 
+## Registration calibration: the regional check
+
+Measured 2026-10-16. The regional check compares independently refined quadrants by a
+covariance-normalized χ² (`RegionCheck { max_chi2, bias_floor_px }`; translation 13.8,
+similarity 18.5, both 0.06 px; [registration.md](registration.md)). False rejects are
+`ModelMismatch` results of motions the model represents exactly.
+
+### Synthetic false rejects
+
+`tools/registration_eval/false_reject.py`: 320×97, a fresh band-limited texture per trial
+(cosines with frequencies drawn from the masked DoG band's power, pixel-area
+integrated), a 21-row band excluded from both masks, a translation within ±3 px or, for
+similarity, also ±2 mrad and ±0.1% scale, Gaussian read noise and 8-bit quantization,
+then the evaluators' masked DoG (σ 1/4 px). The stated noise is texture 4 DN under 4 DN
+of read noise: it reproduces the development sequences' median formal translation σ
+(about 0.007 px against 0.005–0.017 px). 1000 trials per cell after (seed 2; the
+defaults were chosen on seed 1), 400 before.
+
+| Texture / noise / preprocessing | Translation before → after | Similarity before → after |
+|---|---|---|
+| 4 DN / 2 DN / DoG | 0.0% → 0.0% | 0.3% → 0.0% |
+| **4 DN / 4 DN / DoG (stated)** | **0.0% → 0.1%** | **37.2% → 0.0%** |
+| 4 DN / 8 DN / DoG | 0.3% → 17.4% | 93.8% → 8.5% |
+| 12 DN / 1 DN / none | 0.0% → 0.0% | 0.0% → 0.0% |
+| 12 DN / 4 DN / none | 0.0% → 0.7% | 4.8% → 0.4% |
+
+The local covariance assumes independent residuals; after a band-pass they are
+correlated, so at heavier noise the covariance is optimistic and false rejects grow
+(backlog). Rejection of the negative controls at the stated noise, after (before), 200
+trials (100 before):
+
+| Departure | Rejected |
+|---|---|
+| rotation 0.001 / 0.002 / 0.003 / 0.005 / 0.01 rad, translation | 20% / 100% / 100% / 100% / 100% (0% / 3% / 68% / 100% / 100%) |
+| anisotropic scale ±0.1 / 0.2 / 0.3 / 0.5 / 1%, similarity | 0% / 0.5% / 8.5% / 98.5% / 100% (43% / 72% / 95% / 100% / –) |
+
+Before, similarity rejected small anisotropy only because it rejected nearly everything at
+this noise.
+
+### Real texture: HPatches
+
+`tools/registration_eval/hpatches.py` on HPatches (MIT; `tools/datasets/registry.json`),
+split by sequence (`tools/datasets/splits/hpatches.json`): 35 development sequences
+(17 `i_`, 18 `v_`) tuned the similarity floor (0.035 → 0.06 px); the 81 test sequences
+(40 `i_`, 41 `v_`) ran once with the settings frozen. Crops of 320×97 on a 194×388 px
+grid of image 1, against images 2–6; masked DoG σ 1/4 px. Rates are of the pairs that
+reached the regional check. Test split, after (before):
+
+| Pairs | Model | `i_` | `v_` |
+|---|---|---|---|
+| self, known motion: false rejects | translation | 0.86% (0.10%) | 0.38% (0.08%) |
+| self, known motion: false rejects | similarity | 0.55% (2.9%) | 0.92% (2.8%) |
+| self, + 2 DN noise: false rejects | translation | 6.3% (2.1%) | 1.4% (0.4%) |
+| self, + 2 DN noise: false rejects | similarity | 5.8% (21.5%) | 2.0% (8.7%) |
+| self, + 0.01 rad rotation: rejected | translation | 99.7% (99.4%) | 100% (99.8%) |
+| self, + 0.5% anisotropic scale: rejected | similarity | 83.8% (94.7%) | 79.0% (91.4%) |
+| rectified through H, + 0.01 rad rotation: rejected | translation | 98.3% | 98.9% |
+| rectified through H, + 0.5% anisotropic scale: rejected | similarity | 82.7% | 92.3% |
+| rectified through H, known motion: rejected | translation | 64.1% (34.8%) | 92.0% (73.0%) |
+| rectified through H, known motion: rejected | similarity | 49.8% (75.3%) | 70.9% (91.7%) |
+
+Self pairs (about 2 000–2 600 per row) resample image 1 by the known map: real texture, exact
+model; accepted corner error median 0.006 px (translation) and 0.012–0.014 px
+(similarity). Rectified pairs resample image k through the ground-truth homography:
+real illumination (`i_`) or viewpoint (`v_`) change, but the homography's own error at
+crop scale is in the truth. With the check off, accepted rectified translations are
+0.43 (`i_`) and 0.70 px (`v_`) from it at the median, so those rejections are mostly
+real disagreement rather than false rejects. On the development split the self-pair
+false rejects are 0.53% / 0.30% (translation) and 0.90% / 0.89% (similarity).
+
+### Private sequences: what the regional disagreement is
+
+With the check disabled (`--region-check off`) on development sequences A–D, translation's
+regional disagreement has median 0.32, 0.38, 0.47 and 0.95 px, against a median formal σ
+of 0.005–0.017 px: 40–60 times what noise explains. Its rank correlation with
+forward/backward closure is weak (0.28, 0.10, −0.06, 0.31): closure is a consistency
+check, insensitive to a model error both directions share. On A and B, refitting the
+quadrant shifts as a similarity leaves 0.09 and 0.15 px median (D 0.61 px); the
+rotation-like part, about 1 mrad, correlates 0.5–0.6 with the similarity estimator's
+angle. With the check off, similarity's chained steps disagree with direct anchors by
+0.79–2.0 px median per eight steps.
+
+The calibrated test therefore rejects more on these strips, and reciprocal closure
+improves (table above). A larger floor tolerates more model error: with
+`bias_floor_px` 0.1 the development coverage is 54.8%, 37.5%, 45.3% and 7.7%, with closure
+p95 0.039, 0.267, 0.032 and 0.130 px (development only; not run on E/F). That is a
+tolerance choice, not a calibration (backlog).
+
+### Convergence
+
+Two fixtures reproduce `RefinementFailed`: a masked DoG of 10% speckle masks with shifts
+within 0.01 px of an integer (7 of 12 failed: taps entering and leaving validity), and a
+sparse texture on an exactly flat background (failed: a near-zero robust scale makes
+the solve creep). The frozen observation set fixes the first, the 30-iteration budget the
+second. With the check off, translation's refinement failures on A–D fall from
+37/66/0/5 to 1/9/0/0; accepted shifts move by 0.003–0.014 px median (p95 0.015–0.08 px)
+from the previous solver.
+
 ## Local masked similarity and anchored sequence experiments
 
-Known-transform accuracy and the private-sequence results are in
-[`tools/registration_eval/README.md`](../tools/registration_eval/README.md#results). The
-similarity estimator stays behind `corr-experimental` until its regional check is
-recalibrated (roadmap, registration calibration).
+The native successful-path Criterion benchmarks (timings in the speed table)
+use deterministic f32 texture, an excluded central rectangle, 0.01 rad rotation and
+1.005 scale, with 0.7/-0.3 px centre motion. The 320×97 case starts at identity; the
+1280×1024 case needs an explicit nearby prediction (0.008 rad / 1.004 scale) to stay
+inside the translation initializer's capture range. An unpredicted larger case correctly
+failed ambiguity, so its timing is not presented as successful registration.
+There are ten samples, one second of warmup and two seconds requested measurement.
+Prepared native times exclude I/O/preprocessing/Python conversion; allocation tests
+include an empty first mask followed by all-valid evidence and count zero allocations.
+
+Similarity's prediction warp, six-parameter solve, rank checks and independently refined
+regional maps cost more than translation; the two fixtures also differ in pixel type and
+motion, so the ratio is not a controlled comparison. The 1280×1024 result is an
+offline-window scale, not an online budget claim.
+
+### Known-transform accuracy
+
+161×97 analytic f32 texture, an excluded central rectangle, three rotations
+(-0.02/0.01/0.03 rad), two scales (0.985/1.02), gain 1.3, offset 17, five seeded
+trials and independent uniform 0/2/5 GL noise in both images. Corner rows report the
+worst x/y component bias/spread over all four corners. Other rows use radians/log-scale.
+
+| Quantity | Worst bias | Worst σ | Pinned bias / σ envelope |
+|---|---|---|---|
+| Clean corner coordinate, px | 0.00329 | 0 (deterministic repeats) | 0.005 / 0.000001 |
+| Noisy corner coordinate, px | 0.02164 | 0.02195 | 0.035 / 0.035 |
+| Angle, rad | 0.0001113 | 0.0001408 | 0.00018 / 0.00022 |
+| Log-scale | 0.0002021 | 0.0001640 | 0.00032 / 0.00026 |
+
+Unit fixtures cover reciprocal composition, photometry, masks/invalid pixels,
+strided and odd views, predicted large motion, angle search limits, native motion rank
+loss, a single supported quadrant with unavailable consistency, and incompatible regional
+motion rejected as model mismatch. A known 64-frame noisy sequence composes native estimates
+and constrains against an independently observed first keyframe every eight steps. Anchors
+reduce mean error against truth and keep corner error below 0.1 px; unsupported constraints
+leave the pose unchanged. Covariance has no certified statistical coverage.
+
+### Private sequence results
+
+The following compares the two operators using identical prepared inputs, with the
+calibrated regional check; "before" is the previous check (corner extrapolation, fixed
+0.5 px) on the same inputs. Sequences A–F keep their development/held-out split, camera
+groups and masks, and E and F ran once with the settings frozen. The raw multi-strip
+sequence G was not re-evaluated in this calibration.
+
+Native acceptance is distinct from caller-owned sequence support. Sequence steps require
+accepted reverse registration and at most 0.25 px maximum corner closure. Anchors obey the
+same reciprocal policy and are attempted every eight supported steps within a segment.
+Camera handover, registration or reciprocity loss breaks composition. Failed constraints
+stay unavailable. The closure column reports all native estimates accepted in both
+directions, including those withheld by the sequence gate.
+
+| Run | Translation accepted | Similarity accepted / pairs (before) | Reciprocal sequence steps (before) | Closure samples; median / p95 px (before) | Python estimate median ms |
+|---|---|---|---|---|---|
+| A | 149 | 246 / 484 (53) | 190 (20) | 209; 0.040 / 0.379 (22; 0.099 / 0.268) | 6.91 |
+| B | 106 | 205 / 546 (68) | 160 (31) | 179; 0.069 / 0.381 (32; 0.077 / 0.162) | 7.32 |
+| C | 23 | 3 / 139 (0) | 1 (0) | 1; 0.014 / 0.014 (0) | 7.16 |
+| D | 7 | 18 / 259 (10) | 10 (2) | 10; 0.060 / 0.178 (3; 0.201 / 1.401) | 4.96 |
+| E | 10 | 3 / 197 (9) | 3 (2) | 3; 0.099 / 0.196 (2; 0.120 / 0.183) | 7.77 |
+| F | 10 | 12 / 237 (6) | 1 (1) | 2; 0.206 / 0.377 (1; 0.157) | 3.01 |
+
+On A and B similarity now accepts more pairs than translation, and many more than before;
+its closure p95 is worse than before there. On the pairs accepted both before and after,
+A's p95 is 0.309 → 0.422 px (16 pairs) and B's 0.163 → 0.165 px (21); the newly accepted
+pairs' p95 is 0.38 px on both. Similarity's closure is a corner distance over the whole
+strip, translation's a shift distance, so the two columns do not compare directly.
+
+| Run | Model mismatch | Ambiguity | Low texture | Refinement | Search bound | Handover |
+|---|---|---|---|---|---|---|
+| A | 156 (352) | 60 | 21 (17) | 1 (2) | 0 | 0 |
+| B | 288 (411) | 11 | 0 | 41 (55) | 0 | 1 |
+| C | 134 (137) | 2 | 0 | 0 | 0 | 0 |
+| D | 229 (236) | 2 | 0 | 10 (11) | 0 | 0 |
+| E | 192 (186) | 0 | 0 | 0 | 0 | 2 |
+| F | 126 (123) | 93 | 0 | 5 (14) | 0 | 1 |
+
+A–F provide no reciprocally supported anchor correction. Closures and generated cached
+estimates are not independent motion truth. This is exploratory validation; it does not
+establish accuracy on private pixels or a production reference-learning pipeline, and
+similarity stays experimental (backlog).
+
+Development outputs include local per-pair PNG blends and standalone HTML viewers with
+camera/model controls, frame playback, masks, mapped grids, failure timelines and chained
+versus anchored trajectories. Existing translation seed-segment outputs can be overlaid
+separately, retaining amber predictions and green caliper evidence plus geometry provenance.
+Detailed reports/pixels are private artifacts outside the repository; no source images,
+annotations or per-frame geometry are published.
