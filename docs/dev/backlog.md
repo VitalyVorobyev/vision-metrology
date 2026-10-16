@@ -29,6 +29,25 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 
 ## Measurement
 
+- **Translation's calibrated regional check halves coverage on the bead strips.** On the
+  private development sequences most regional disagreement is real: it far exceeds the
+  local covariance, part of it is a rotation that the similarity fit absorbs, and part is
+  neither. The covariance-normalized test, calibrated to about 1% false rejects, is
+  stricter than the old fixed 0.5 px limit, so translation coverage falls while
+  reciprocal closure improves. A larger `bias_floor_px` restores coverage at the cost of
+  accepting more model error; that is a caller's tolerance, not a calibration, and the
+  measured alternative is in `docs/performance.md`. The likely remedy is similarity
+  where rotation is the departure, once it is promoted.
+- **The regional covariance ignores a caller's band-pass.** Residuals of DoG-filtered
+  images are spatially correlated, so the local covariance is optimistic by a roughly
+  constant factor; the bias floor covers it at the stated noise, but false rejects grow
+  with heavier noise (`docs/performance.md`). An effective-sample-size correction of
+  the covariance would make the test noise-independent.
+- **Similarity is not yet promoted.** Its recalibrated check raises coverage on the
+  development sequences, but its reciprocal-closure p95 there is worse than before (more,
+  and harder, pairs accepted), and the held-out evidence is thin. It stays behind
+  `corr-experimental`; promotion needs closure no worse than translation's on accepted
+  pairs and a held-out run.
 - **Pixel-unit settings convert with the nominal `step`** for rect, arc and radial
   calipers: σ, the `SmoothThenCentral` radius and the half-contrast flank distances and
   tolerance go to samples through `Placement::sigma_spacing`, not the real spacing that
