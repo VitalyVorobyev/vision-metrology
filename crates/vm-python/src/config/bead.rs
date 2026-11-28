@@ -17,13 +17,10 @@ use vision_metrology::measure::{
 };
 
 use super::bead_coupling::BeadCoupling;
+use super::measure::{DERIVATIVES, Locate, MeasureConfig, OFF_IMAGES, Profile, profile_names};
+use super::{BORDER_MODES, check_name, not_one_of};
 
-use super::measure::{
-    BORDER_MODES, DERIVATIVES, Locate, MeasureConfig, OFF_IMAGES, Profile, check_name, not_one_of,
-    profile_names,
-};
-
-const POLARITIES: &[&str] = &["light", "dark"];
+const BEAD_POLARITIES: &[&str] = &["light", "dark"];
 const LOSSES: &[&str] = &["none", "huber", "tukey"];
 
 /// The caliper one stage of a `BeadTracker` measures with — mirrors
@@ -370,7 +367,7 @@ impl BeadConfig {
         pairing: Option<BeadCoupling>,
     ) -> PyResult<Self> {
         if let Some(p) = polarity.as_deref() {
-            check_name("polarity", p, POLARITIES)?;
+            check_name("polarity", p, BEAD_POLARITIES)?;
         }
         let d = Self::default();
         Ok(Self {
@@ -434,7 +431,7 @@ impl BeadConfig {
         let polarity = match self.polarity.as_str() {
             "light" => NativeBeadPolarity::Light,
             "dark" => NativeBeadPolarity::Dark,
-            other => return Err(not_one_of("polarity", other, POLARITIES)),
+            other => return Err(not_one_of("polarity", other, BEAD_POLARITIES)),
         };
         Ok(NativeBeadConfig {
             polarity,

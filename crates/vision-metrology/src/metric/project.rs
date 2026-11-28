@@ -4,7 +4,7 @@
 
 use vm_primitives::{Point2f, Point3f, Vec3f};
 
-use super::distortion::undistort_pixel;
+use super::distortion::{distort_pixel, undistort_pixel};
 use super::types::{CameraModel, Plane3, Pose3};
 
 /// Unit ray direction in the **camera frame**, for a distorted pixel.
@@ -108,6 +108,22 @@ pub fn pixel_to_plane(
     Some(Point2f::new(local.dot(&u), local.dot(&v)))
 }
 
+/// Project a point on the reference `z = 0` plane into raw (distorted) pixel coordinates.
+///
+/// Maps `(plane_xy.x, plane_xy.y, 0.0)` through `pose` (camera-from-reference), divides by
+/// depth `z`, and applies forward Brown–Conrady distortion via [`distort_pixel`]. Returns
+/// `None` when the point lies on or behind the camera plane (`z <= 0`) or is non-finite.
+pub fn plane_to_pixel(camera: &CameraModel, pose: &Pose3, plane_xy: Point2f) -> Option<Point2f> {
+    let p_ref = Point3f::new(plane_xy.x, plane_xy.y, 0.0);
+    let p_cam = pose * p_ref;
+    if !p_cam.z.is_finite() || p_cam.z <= 0.0 {
+        return None;
+    }
+    let normalized = Point2f::new(p_cam.x / p_cam.z, p_cam.y / p_cam.z);
+    let px = distort_pixel(camera, normalized);
+    (px.x.is_finite() && px.y.is_finite()).then_some(px)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +206,37 @@ mod tests {
             pixel_to_plane(&camera, &pose, &plane, Point2f::new(0.1, 0.2)).expect("hits the plane");
         assert!((p2.x - 100.0).abs() < 1e-2, "x = {}", p2.x);
         assert!((p2.y - 200.0).abs() < 1e-2, "y = {}", p2.y);
+    }
+
+    #[test]
+    fn plane_to_pixel_round_trips_pixel_to_plane_with_distortion() {
+        use crate::metric::types::BrownConrady5;
+        let camera = CameraModel {
+            intrinsics: PinholeIntrinsics {
+                fx: 1200.0,
+                fy: 1198.0,
+                cx: 640.0,
+                cy: 512.0,
+                skew: 0.0,
+            },
+            distortion: BrownConrady5 {
+                k1: -0.18,
+                k2: 0.04,
+                p1: 0.0005,
+                p2: -0.0003,
+                k3: 0.0,
+            },
+        };
+        let pose = Pose3::translation(0.0, 0.0, 800.0);
+        let plane = Plane3::xy();
+
+        let plane_pt = Point2f::new(75.0, -42.5);
+        let px = plane_to_pixel(&camera, &pose, plane_pt).expect("in front of camera");
+        let recovered = pixel_to_plane(&camera, &pose, &plane, px).expect("intersects plane");
+        assert!((recovered.x - plane_pt.x).abs() < 1e-3, "{recovered:?}");
+        assert!((recovered.y - plane_pt.y).abs() < 1e-3, "{recovered:?}");
+
+        let behind = Pose3::translation(0.0, 0.0, -10.0);
+        assert!(plane_to_pixel(&camera, &behind, plane_pt).is_none());
     }
 }

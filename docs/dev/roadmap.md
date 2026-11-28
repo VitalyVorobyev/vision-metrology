@@ -59,14 +59,15 @@ substrate is flagged, not absorbed as motion.
 
 - Done: CI packages and installs both library crates and the wheel on every PR, and the
   publish workflows are in place ([CONTRIBUTING](../../CONTRIBUTING.md#releasing)).
-- Done: API phases 1 (scaffolding, dead surface), 2 (honest structure, preludes, facade root),
-  and 3 (`#[non_exhaustive]` on extensible enums, `Debug`/`PartialEq` traits, `DoGKernel1D`
+- Done: API phases 1 (scaffolding, dead surface), 2 (honest structure, preludes, facade
+  root), 3 (`#[non_exhaustive]` on extensible enums, `Debug`/`PartialEq` traits, `DoGKernel1D`
   getters, `serde`/`matching` decoupling, generic contour/matching diagnostics, and removal
   of inert `Edge2DConfig::border`, `CorrSearchTuning::parallel`, `as_contiguous_slice_mut`,
-  and public `layout_object`).
-- Left: API phase 4 (the Python surface), and settling the registration status /
-  region-check shapes (registration calibration already settled `TranslationConfig` with
-  `region_check: Option<RegionCheck>`).
+  and public `layout_object`), and 4 (`metric::plane_to_pixel`, Python `fit_circle`,
+  optional default configs on declarative functions, `ShapeMatch.matrix()` example, and
+  deduplicated binding helpers; standalone `Edge1DDetector`/`LevelCrossing1D` deferred).
+- Left: settling the registration status / region-check shapes (registration calibration
+  already settled `TranslationConfig` with `region_check: Option<RegionCheck>`).
 - Left: the release itself. Cut `[Unreleased]` in the CHANGELOG as 0.2.0, bump the version
   (`Cargo.toml` is still 0.1.0), make the manual first crates.io publish, and configure the
   trusted publishers.

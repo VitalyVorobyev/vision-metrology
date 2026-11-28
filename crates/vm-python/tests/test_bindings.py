@@ -2105,3 +2105,31 @@ def test_bead_caliper_to_measure_config_keeps_every_edge():
     bad.border_mode = "mirror"
     with pytest.raises(ValueError):
         bad.to_measure_config()
+
+
+def test_declarative_fit_circle_and_default_configs():
+    img = make_disc(128, 128, 64.0, 64.0, 30.0)
+    edgels = vm.detect_edges(img)
+    assert len(edgels) > 20
+    segments = vm.detect_line_segments(img)
+    assert isinstance(segments, list)
+
+    theta = np.linspace(0, 2 * np.pi, 64, endpoint=False, dtype=np.float32)
+    circle_pts = np.column_stack([20.0 + 12.0 * np.cos(theta), 15.0 + 12.0 * np.sin(theta)]).astype(
+        np.float32
+    )
+    c_default = vm.fit_circle(circle_pts)
+    assert c_default is not None
+    assert abs(c_default.cx - 20.0) < 1e-3
+    assert abs(c_default.cy - 15.0) < 1e-3
+    assert abs(c_default.r - 12.0) < 1e-3
+    assert vm.fit_circle(circle_pts, vm.FitConfig()) is not None
+
+    line_pts = np.column_stack(
+        [np.linspace(0.0, 10.0, 16, dtype=np.float32), np.full(16, 4.0, dtype=np.float32)]
+    ).astype(np.float32)
+    line = vm.fit_line(line_pts)
+    assert line is not None and abs(line.dy) < 1e-4
+
+    ellipse = vm.fit_ellipse(circle_pts)
+    assert ellipse is not None

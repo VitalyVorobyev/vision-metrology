@@ -147,19 +147,8 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 
 ## Python
 
-- **`ShapeMatch.matrix()` convention** needs a worked pixel → pose → pixel example in the
-  vm-python README.
 - **No `Edge1DDetector` or `LevelCrossing1D` binding.** 1-D detection is reachable only
   through `Caliper`.
-- **The Python projection is a copy of the Rust one.** `metric_py.rs` `project_plane_points`
-  repeats the pose, perspective divide and distortion chain of
-  `metric::homography::plane_to_camera_matrix`, and has no Rust test. The lab's mosaic code
-  calls it "the exact forward geometry". Add `metric::plane_to_pixel` on the Rust side, bind
-  it, and delete the loop.
-- **Binding helpers are copied.** `to_rect` appears five times, `parse_border` and
-  `parse_polarity` twice each, and `positive` twice with different messages. `POLARITIES` is
-  defined twice in `vm-python/src/config` with different meanings. Move the validators to
-  `config/mod.rs` and parameterise one border parser by type.
 
 ## Testing
 
@@ -172,20 +161,11 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 Findings from the 2026-10 review. Each names the copies to unify; the fixes are breaking
 where the API is named, so they belong before the release or after it, by decision.
 
-- **Border resolution exists in five copies.** The canonical one is `core::raster`'s
-  `map_index`. `filter/fir.rs` and `filter/cascade.rs` have identical `resolve` bodies,
-  `filter/integer.rs` a u8 copy, and `edge/conv1d.rs` re-implements Clamp, Constant and
-  Reflect101 with `clamp_index`. A border change must be made five times today.
-- **Parabolic peak is computed twice** with different degenerate behaviour: `edge/edge1d.rs`
-  `parabola_offset` returns 0 below `1e-12`, and `core::geom::transform`
-  `parabolic_peak_offset` returns `None` at `<= 1e-12`. The shared helper is scalar 1-D maths
-  and does not belong in the geometry module.
-- **1-D kernels in four places:** `filter::Kernel1D::gaussian`, the DoG in
+- **1-D kernels and convolution:** `filter::Kernel1D::gaussian`, the DoG in
   `edge/kernels1d.rs`, an inline unnormalised exp loop in `edge/edge1d.rs`, and
   `edge::convolve_f32`, which is public next to filter's crate-internal `separable_fir_f32`.
   Its only external caller is in-crate (`laser/tests.rs`).
-- **Smoothing and median helpers are duplicated.** `smooth_binomial3` is in
-  `edge/gradient.rs` and `edge/edge2d.rs`, about 25 lines each. `median` is in
+- **Median and masked downsample helpers:** `median` is in
   `metric/rig/solve.rs` and `median_of` in `edge/level1d.rs`. `corr/plane.rs` `downsample`
   repeats `pyr`'s 2×2 mean with a mask, and defines a private `Plane` parallel to
   `Image<f32>`.
@@ -217,10 +197,6 @@ where the API is named, so they belong before the release or after it, by decisi
   Invariant 8 asks for `Result`.
 - **`pub mod core` shadows the std crate name.** It works because `error.rs` imports from a
   submodule. Rename before 1.0.
-- **Files over the size cap** (invariant 14). Split a listed file when a change touches it.
-  Two examples are also over 600 lines; the checker does not scan `examples/`, so they are
-  not listed.
-  - `crates/vision-metrology/src/contour/build.rs`
 
 ## Waiting on upstream
 

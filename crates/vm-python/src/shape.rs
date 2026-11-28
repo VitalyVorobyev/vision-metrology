@@ -237,6 +237,14 @@ pub(crate) fn fit_ellipse_impl<'py>(
     Fitter::new(Some(config)).fit_ellipse(py, pts)
 }
 
+pub(crate) fn fit_circle_impl<'py>(
+    py: Python<'py>,
+    pts: PyReadonlyArray2<'py, f32>,
+    config: FitConfig,
+) -> PyResult<Option<Py<PyAny>>> {
+    Fitter::new(Some(config)).fit_circle(py, pts)
+}
+
 pub(crate) fn fit_line_impl<'py>(
     py: Python<'py>,
     pts: PyReadonlyArray2<'py, f32>,

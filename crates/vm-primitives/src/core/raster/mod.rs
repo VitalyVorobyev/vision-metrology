@@ -34,7 +34,7 @@ mod pixel;
 mod sample;
 
 pub use border::BorderMode;
-pub(crate) use border::map_index;
+pub(crate) use border::resolve_index;
 pub use error::Error;
 pub use image::{Image, ImageView, ImageViewMut};
 pub use pixel::Pixel;

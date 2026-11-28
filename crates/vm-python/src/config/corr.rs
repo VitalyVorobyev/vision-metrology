@@ -11,16 +11,8 @@ use vision_metrology::corr::{
     CorrTemplateTuning as NativeCorrTemplateTuning, DisplacementConfig as NativeDisplacementConfig,
     Refine as NativeRefine,
 };
-use vm_primitives::Rect2f;
 
-fn to_rect(roi: (f32, f32, f32, f32)) -> Rect2f {
-    Rect2f {
-        x: roi.0,
-        y: roi.1,
-        width: roi.2,
-        height: roi.3,
-    }
-}
+use crate::convert::to_rect;
 
 fn parse_metric(s: &str) -> PyResult<NativeCorrMetric> {
     match s {

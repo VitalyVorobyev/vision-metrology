@@ -14,19 +14,9 @@ use vision_metrology::corr::{
     CorrTemplate as NativeCorrTemplate, displacement as native_displacement, find as native_find,
     find_topk as native_find_topk,
 };
-use vm_primitives::Rect2f;
 
 use crate::config::{CorrConfig, CorrTemplateConfig, DisplacementConfig};
-use crate::convert::image_from_numpy_u8;
-
-fn to_rect(roi: (f32, f32, f32, f32)) -> Rect2f {
-    Rect2f {
-        x: roi.0,
-        y: roi.1,
-        width: roi.2,
-        height: roi.3,
-    }
-}
+use crate::convert::{image_from_numpy_u8, to_rect};
 
 /// One match: the template's centre in scene coordinates, its rotation
 /// (radians, zero unless the search enabled rotation), and a correlation

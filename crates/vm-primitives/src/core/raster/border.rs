@@ -53,6 +53,17 @@ pub(crate) fn map_index<T>(i: isize, len: usize, mode: &BorderMode<T>) -> Option
     }
 }
 
+/// Map an index `i` into `[0, len)` using `mode`: returns `Some(i)` when already in
+/// bounds, otherwise delegates to [`map_index`].
+#[inline]
+pub(crate) fn resolve_index<T>(i: isize, len: usize, mode: &BorderMode<T>) -> Option<usize> {
+    if i >= 0 && (i as usize) < len {
+        Some(i as usize)
+    } else {
+        map_index(i, len, mode)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{BorderMode, map_index};

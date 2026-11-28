@@ -55,6 +55,6 @@ mod undistort_map;
 
 pub use distortion::{distort_pixel, undistort_pixel};
 pub use homography::{homography_plane_to_image, plane_grid_map};
-pub use project::{pixel_to_plane, pixel_to_ray, ray_plane_intersect};
+pub use project::{pixel_to_plane, pixel_to_ray, plane_to_pixel, ray_plane_intersect};
 pub use types::{BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, Pose3};
 pub use undistort_map::undistort_map;

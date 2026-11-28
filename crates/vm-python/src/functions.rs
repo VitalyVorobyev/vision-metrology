@@ -10,44 +10,58 @@ use crate::detector::detect_edges_impl;
 use crate::segment::{
     component_stats_impl, label_components_impl, otsu_threshold_impl, threshold_binary_impl,
 };
-use crate::shape::{detect_line_segments_impl, fit_ellipse_impl, fit_line_impl};
+use crate::shape::{detect_line_segments_impl, fit_circle_impl, fit_ellipse_impl, fit_line_impl};
 
 /// Detect edges in a `uint8`, `uint16` or `float32` image.
 #[pyfunction]
+#[pyo3(signature = (img, config=None))]
 pub fn detect_edges<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
-    config: EdgeConfig,
+    config: Option<EdgeConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
-    detect_edges_impl(py, img, config)
+    detect_edges_impl(py, img, config.unwrap_or_default())
 }
 
 /// Detect line segments in a `uint8`, `uint16` or `float32` image.
 #[pyfunction]
+#[pyo3(signature = (img, config=None))]
 pub fn detect_line_segments<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
-    config: LsdConfig,
+    config: Option<LsdConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
-    detect_line_segments_impl(py, img, config)
+    detect_line_segments_impl(py, img, config.unwrap_or_default())
 }
 
 #[pyfunction]
+#[pyo3(signature = (pts, config=None))]
 pub fn fit_ellipse<'py>(
     py: Python<'py>,
     pts: PyReadonlyArray2<'py, f32>,
-    config: FitConfig,
+    config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
-    fit_ellipse_impl(py, pts, config)
+    fit_ellipse_impl(py, pts, config.unwrap_or_default())
 }
 
 #[pyfunction]
+#[pyo3(signature = (pts, config=None))]
+pub fn fit_circle<'py>(
+    py: Python<'py>,
+    pts: PyReadonlyArray2<'py, f32>,
+    config: Option<FitConfig>,
+) -> PyResult<Option<Py<PyAny>>> {
+    fit_circle_impl(py, pts, config.unwrap_or_default())
+}
+
+#[pyfunction]
+#[pyo3(signature = (pts, config=None))]
 pub fn fit_line<'py>(
     py: Python<'py>,
     pts: PyReadonlyArray2<'py, f32>,
-    config: FitConfig,
+    config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
-    fit_line_impl(py, pts, config)
+    fit_line_impl(py, pts, config.unwrap_or_default())
 }
 
 #[pyfunction]
@@ -89,6 +103,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(detect_edges, m)?)?;
     m.add_function(wrap_pyfunction!(detect_line_segments, m)?)?;
     m.add_function(wrap_pyfunction!(fit_ellipse, m)?)?;
+    m.add_function(wrap_pyfunction!(fit_circle, m)?)?;
     m.add_function(wrap_pyfunction!(fit_line, m)?)?;
     m.add_function(wrap_pyfunction!(crate::match_py::find_shape_model, m)?)?;
     m.add_function(wrap_pyfunction!(otsu_threshold, m)?)?;

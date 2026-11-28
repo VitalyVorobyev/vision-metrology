@@ -11,18 +11,7 @@
 
 use multiversion::multiversion;
 
-use crate::core::{BorderMode, map_index};
-
-/// Where sample `i` comes from: itself when in bounds, otherwise whatever `border` says.
-/// `None` means "use the border constant" (`map_index` returns `None` only for `Constant`).
-#[inline(always)]
-fn resolve(i: isize, len: usize, border: &BorderMode<u8>) -> Option<usize> {
-    if i >= 0 && (i as usize) < len {
-        Some(i as usize)
-    } else {
-        map_index(i, len, border)
-    }
-}
+use crate::core::{BorderMode, resolve_index};
 
 /// The value a `Constant` border supplies; unused (0) for the other modes.
 #[inline(always)]
@@ -62,7 +51,7 @@ fn grow(v: &mut Vec<u32>, len: usize) {
 }
 
 /// Copy `row` into `pad` with `r` samples of border on each side: `pad[k]` is the sample at
-/// `k - r`. The interior is a straight copy; only the `2r` border entries call `resolve`.
+/// `k - r`. The interior is a straight copy; only the `2r` border entries call `resolve_index`.
 #[inline(always)]
 fn pad_row(row: &[u8], r: usize, border: &BorderMode<u8>, fill: u32, pad: &mut [u32]) {
     let w = row.len();
@@ -71,12 +60,12 @@ fn pad_row(row: &[u8], r: usize, border: &BorderMode<u8>, fill: u32, pad: &mut [
     }
     for k in 0..r {
         let left = k as isize - r as isize;
-        pad[k] = match resolve(left, w, border) {
+        pad[k] = match resolve_index(left, w, border) {
             Some(i) => row[i] as u32,
             None => fill,
         };
         let right = (w + k) as isize;
-        pad[r + w + k] = match resolve(right, w, border) {
+        pad[r + w + k] = match resolve_index(right, w, border) {
             Some(i) => row[i] as u32,
             None => fill,
         };
@@ -94,7 +83,7 @@ fn row_of<'a>(
     i: isize,
     border: &BorderMode<u8>,
 ) -> &'a [u32] {
-    match resolve(i, h, border) {
+    match resolve_index(i, h, border) {
         Some(j) => &hsum[j * w..(j + 1) * w],
         None => konst,
     }

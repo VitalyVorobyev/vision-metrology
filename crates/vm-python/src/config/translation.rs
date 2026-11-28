@@ -1,15 +1,12 @@
 //! Python configuration for native masked translation.
 
-use pyo3::{exceptions::PyValueError, prelude::*};
-use std::num::NonZeroUsize;
+use pyo3::prelude::*;
 use vision_metrology::corr::{
     RegionCheck as NativeRegionCheck, TranslationConfig as NativeConfig,
     TranslationTuning as NativeTuning,
 };
 
-fn positive(value: usize) -> PyResult<NonZeroUsize> {
-    NonZeroUsize::new(value).ok_or_else(|| PyValueError::new_err("count must be positive"))
-}
+use super::positive;
 
 /// Numerical effort for masked translation.
 #[pyclass(get_all, set_all, from_py_object)]
@@ -59,8 +56,8 @@ impl Default for TranslationTuning {
 impl TranslationTuning {
     pub(crate) fn to_native(&self) -> PyResult<NativeTuning> {
         Ok(NativeTuning {
-            max_levels: positive(self.max_levels)?,
-            iterations: positive(self.iterations)?,
+            max_levels: positive("max_levels", self.max_levels)?,
+            iterations: positive("iterations", self.iterations)?,
             tolerance: self.tolerance,
             huber: self.huber,
             min_texture: self.min_texture,
@@ -177,8 +174,8 @@ impl From<NativeConfig> for TranslationConfig {
 impl TranslationConfig {
     pub(crate) fn to_native(&self) -> PyResult<NativeConfig> {
         Ok(NativeConfig {
-            search_radius: positive(self.search_radius)?,
-            min_support: positive(self.min_support)?,
+            search_radius: positive("search_radius", self.search_radius)?,
+            min_support: positive("min_support", self.min_support)?,
             min_score: self.min_score,
             min_margin: self.min_margin,
             region_check: self.region_check.map(NativeRegionCheck::from),

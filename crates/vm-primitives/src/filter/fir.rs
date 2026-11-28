@@ -1,25 +1,13 @@
 //! Exact separable FIR on `f32` images: register-blocked, with every `BorderMode`.
 //!
-//! The horizontal pass pads each source row once through `resolve`, so the inner loops
+//! The horizontal pass pads each source row once through `resolve_index`, so the inner loops
 //! never branch on the border. The vertical pass reads whole rows and keeps each output
 //! chunk in a fixed-size local accumulator across all taps (ADR-0023, Phase 0: this is what
 //! brings the FIR to parity with libblur). Accumulation is `f32`, measured against an f64
 //! reference at about 6e-5 on 0..255 data (ADR-0023).
 
 use super::kernel::Kernel1D;
-use crate::core::{BorderMode, map_index};
-
-/// Where sample `i` comes from: itself when in bounds, otherwise whatever `border` says.
-/// `None` means "use the border constant". `map_index` is only called out of bounds, because
-/// it returns `None` for every index under `Constant`, in bounds or not.
-#[inline]
-fn resolve(i: isize, len: usize, border: &BorderMode<f32>) -> Option<usize> {
-    if i >= 0 && (i as usize) < len {
-        Some(i as usize)
-    } else {
-        map_index(i, len, border)
-    }
-}
+use crate::core::{BorderMode, resolve_index};
 
 /// Output columns per register block.
 const CH: usize = 32;
@@ -124,7 +112,7 @@ fn hpass_row(
         _ => 0.0,
     };
     for (p, slot) in pad.iter_mut().enumerate() {
-        *slot = match resolve(p as isize - r as isize, w, border) {
+        *slot = match resolve_index(p as isize - r as isize, w, border) {
             Some(i) => row[i],
             None => fill,
         };
@@ -171,7 +159,7 @@ fn vpass_row(
     out: &mut [f32],
 ) {
     let row_at = |offset: isize| -> &[f32] {
-        match resolve(y as isize + offset, height, border) {
+        match resolve_index(y as isize + offset, height, border) {
             Some(yy) => &tmp[yy * w..(yy + 1) * w],
             None => konst_row,
         }

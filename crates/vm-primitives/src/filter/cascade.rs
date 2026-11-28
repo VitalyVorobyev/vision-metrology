@@ -17,19 +17,10 @@
 
 use multiversion::multiversion;
 
-use crate::core::{BorderMode, map_index};
+use crate::core::{BorderMode, resolve_index};
 
 /// Number of box passes in the cascade.
 const PASSES: usize = 3;
-
-#[inline(always)]
-fn resolve(i: isize, len: usize, border: &BorderMode<f32>) -> Option<usize> {
-    if i >= 0 && (i as usize) < len {
-        Some(i as usize)
-    } else {
-        map_index(i, len, border)
-    }
-}
 
 /// The pass shared by the three boxes, as `(r, alpha)`. The kernel has weight 1 on
 /// `|j| ≤ r`, `alpha` on `|j| = r+1`, and is normalised to sum to 1.
@@ -153,9 +144,9 @@ fn cascade_body(
         _ => 0.0,
     };
     // Each padded row is one source row (or the constant) with `total` border samples on
-    // either side. The interior is a straight copy; only the border columns call `resolve`.
+    // either side. The interior is a straight copy; only the border columns call `resolve_index`.
     for py in 0..ph {
-        let sy = resolve(py as isize - total as isize, h, border);
+        let sy = resolve_index(py as isize - total as isize, h, border);
         let row = &mut s.a[py * pw..(py + 1) * pw];
         let Some(j) = sy else {
             row.fill(fill);
@@ -164,11 +155,11 @@ fn cascade_body(
         let src_row = &src[j * w..(j + 1) * w];
         row[total..total + w].copy_from_slice(src_row);
         for k in 0..total {
-            row[k] = match resolve(k as isize - total as isize, w, border) {
+            row[k] = match resolve_index(k as isize - total as isize, w, border) {
                 Some(i) => src_row[i],
                 None => fill,
             };
-            row[total + w + k] = match resolve((w + k) as isize, w, border) {
+            row[total + w + k] = match resolve_index((w + k) as isize, w, border) {
                 Some(i) => src_row[i],
                 None => fill,
             };

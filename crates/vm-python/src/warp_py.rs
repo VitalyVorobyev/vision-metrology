@@ -14,8 +14,9 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use vision_metrology::warp::{Interp as NativeInterp, Map as NativeMap};
-use vision_metrology::{Affine2f, BorderMode, Pixel, Point2f, Projective2f};
+use vision_metrology::{Affine2f, Pixel, Point2f, Projective2f};
 
+use crate::config::parse_border;
 use crate::convert::{any_image_from_numpy, with_any_image};
 
 fn matrix3_from_numpy(arr: &PyReadonlyArray2<'_, f32>) -> PyResult<nalgebra::Matrix3<f32>> {
@@ -43,15 +44,8 @@ fn parse_interp(interp: &str) -> PyResult<NativeInterp> {
     }
 }
 
-fn parse_border<P: Pixel>(border_mode: &str, border_constant: f32) -> PyResult<BorderMode<P>> {
-    match border_mode {
-        "clamp" => Ok(BorderMode::Clamp),
-        "reflect101" => Ok(BorderMode::Reflect101),
-        "constant" => Ok(BorderMode::Constant(P::from_f32_sat(border_constant))),
-        other => Err(PyValueError::new_err(format!(
-            "border_mode must be 'clamp', 'reflect101' or 'constant', got '{other}'"
-        ))),
-    }
+fn view_constant<P: Pixel>(_view: &vision_metrology::ImageView<'_, P>, border_constant: f32) -> P {
+    P::from_f32_sat(border_constant)
 }
 
 /// A precomputed `dst -> src` coordinate map — build once with
@@ -181,7 +175,7 @@ impl Map {
         let (w, h) = (self.inner.width(), self.inner.height());
 
         with_any_image!(any, view => {
-            let border = parse_border(border_mode, border_constant)?;
+            let border = parse_border(border_mode, view_constant(&view, border_constant))?;
             let mut dst = vec![Default::default(); w * h];
             self.inner
                 .apply(&view, &mut dst, interp, border)
@@ -210,7 +204,7 @@ impl Map {
         let (w, h) = (self.inner.width(), self.inner.height());
 
         with_any_image!(any, view => {
-            let border = parse_border(border_mode, border_constant)?;
+            let border = parse_border(border_mode, view_constant(&view, border_constant))?;
             let mut dst = vec![Default::default(); w * h];
             let mut mask = vec![0u8; w * h];
             self.inner

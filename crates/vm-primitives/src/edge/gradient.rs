@@ -82,6 +82,31 @@ pub(super) fn dense_scharr(
     }
 }
 
+/// Separable `[1, 2, 1] / 4` binomial smoothing in place on `buf`, clamped at the border,
+/// using `scratch` (`>= w * h`) for the horizontal pass.
+#[inline]
+pub(super) fn smooth_binomial3_f32(buf: &mut [f32], scratch: &mut [f32], w: usize, h: usize) {
+    if w == 0 || h == 0 {
+        return;
+    }
+    for y in 0..h {
+        let row = y * w;
+        for x in 0..w {
+            let xm1 = x.saturating_sub(1);
+            let xp1 = (x + 1).min(w - 1);
+            scratch[row + x] = 0.25 * (buf[row + xm1] + 2.0 * buf[row + x] + buf[row + xp1]);
+        }
+    }
+    for y in 0..h {
+        let r0 = y.saturating_sub(1) * w;
+        let r1 = y * w;
+        let r2 = (y + 1).min(h - 1) * w;
+        for x in 0..w {
+            buf[r1 + x] = 0.25 * (scratch[r0 + x] + 2.0 * scratch[r1 + x] + scratch[r2 + x]);
+        }
+    }
+}
+
 /// Dense per-pixel unit gradient direction with a magnitude gate.
 ///
 /// Build with [`DirectionField::build`] for any pixel type, or
@@ -287,25 +312,7 @@ impl DirectionField {
 
     /// Separable `[1, 2, 1] / 4` smoothing, clamped at the border.
     fn smooth_binomial3(&mut self) {
-        let (w, h) = (self.width, self.height);
-        for y in 0..h {
-            let row = y * w;
-            for x in 0..w {
-                let xm1 = x.saturating_sub(1);
-                let xp1 = (x + 1).min(w - 1);
-                self.scratch[row + x] =
-                    0.25 * (self.tmp[row + xm1] + 2.0 * self.tmp[row + x] + self.tmp[row + xp1]);
-            }
-        }
-        for y in 0..h {
-            let r0 = y.saturating_sub(1) * w;
-            let r1 = y * w;
-            let r2 = (y + 1).min(h - 1) * w;
-            for x in 0..w {
-                self.tmp[r1 + x] = 0.25
-                    * (self.scratch[r0 + x] + 2.0 * self.scratch[r1 + x] + self.scratch[r2 + x]);
-            }
-        }
+        smooth_binomial3_f32(&mut self.tmp, &mut self.scratch, self.width, self.height);
     }
 
     /// Scharr 3×3 gradient, magnitude, and gated normalisation in one pass.

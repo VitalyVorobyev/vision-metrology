@@ -20,22 +20,13 @@ use vision_metrology::scale::{
     estimate_scale_moments as native_estimate_scale_moments,
     find_scale_invariant as native_find_scale_invariant,
 };
-use vm_primitives::{Point2f, Rect2f};
+use vm_primitives::Point2f;
 
 use crate::config::{LogPolarScaleConfig, MomentScaleConfig, ScaleInvariantConfig};
-use crate::convert::image_from_numpy_u8;
+use crate::convert::{image_from_numpy_u8, to_rect};
 use crate::match_py::ShapeModel;
 use crate::types::ShapeMatch;
 use numpy::PyReadonlyArray2;
-
-fn to_rect(roi: (f32, f32, f32, f32)) -> Rect2f {
-    Rect2f {
-        x: roi.0,
-        y: roi.1,
-        width: roi.2,
-        height: roi.3,
-    }
-}
 
 /// One estimator's answer: an approximate scale, optionally a rotation, and
 /// a confidence-ish score whose meaning differs between estimators — see

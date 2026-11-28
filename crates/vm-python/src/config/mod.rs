@@ -54,3 +54,41 @@ pub use similarity::SimilarityConfig;
 
 mod rig;
 pub use rig::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig};
+
+pub(crate) const BORDER_MODES: &[&str] = &["clamp", "reflect101", "constant"];
+
+/// The `ValueError` for a `name` whose `value` is not one of `allowed`.
+pub(crate) fn not_one_of(name: &str, value: &str, allowed: &[&str]) -> pyo3::PyErr {
+    pyo3::exceptions::PyValueError::new_err(format!(
+        "{name} must be one of {allowed:?}, got '{value}'"
+    ))
+}
+
+/// `Ok` when `value` is one of `allowed`; otherwise the `ValueError` naming them.
+pub(crate) fn check_name(name: &str, value: &str, allowed: &[&str]) -> pyo3::PyResult<()> {
+    if allowed.contains(&value) {
+        Ok(())
+    } else {
+        Err(not_one_of(name, value, allowed))
+    }
+}
+
+/// `value` as a `NonZeroUsize`, or a `ValueError` naming `name`.
+pub(crate) fn positive(name: &str, value: usize) -> pyo3::PyResult<std::num::NonZeroUsize> {
+    std::num::NonZeroUsize::new(value).ok_or_else(|| {
+        pyo3::exceptions::PyValueError::new_err(format!("{name} must be at least 1"))
+    })
+}
+
+/// Parse `"clamp"`, `"reflect101"`, or `"constant"` into [`vm_primitives::BorderMode`].
+pub(crate) fn parse_border<T: Copy>(
+    mode: &str,
+    constant: T,
+) -> pyo3::PyResult<vm_primitives::BorderMode<T>> {
+    match mode {
+        "clamp" => Ok(vm_primitives::BorderMode::Clamp),
+        "reflect101" => Ok(vm_primitives::BorderMode::Reflect101),
+        "constant" => Ok(vm_primitives::BorderMode::Constant(constant)),
+        other => Err(not_one_of("border_mode", other, BORDER_MODES)),
+    }
+}
