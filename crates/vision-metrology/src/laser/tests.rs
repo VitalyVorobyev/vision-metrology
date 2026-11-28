@@ -22,8 +22,8 @@ fn blur_rows(img_f: &mut [f32], width: usize, height: usize, sigma: f32) {
         let row = &img_f[y * width..(y + 1) * width];
         convolve_f32(
             row,
-            &k.g,
-            k.radius,
+            k.g(),
+            k.radius(),
             vm_primitives::BorderMode::Clamp,
             &mut tmp,
         );
@@ -41,8 +41,8 @@ fn blur_cols(img_f: &mut [f32], width: usize, height: usize, sigma: f32) {
         }
         convolve_f32(
             &col,
-            &k.g,
-            k.radius,
+            k.g(),
+            k.radius(),
             vm_primitives::BorderMode::Clamp,
             &mut out,
         );

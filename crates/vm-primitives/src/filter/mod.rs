@@ -1,8 +1,8 @@
 //! Linear filters (ADR-0023): exact box and binomial smoothing on `u8`, Gaussian on `f32`.
 //!
-//! - [`box_mean_u8`]: a `(2r+1)²` box mean, rounded half up, exact in integers.
-//! - [`binomial_u8`]: binomial smoothing of even order, exact in integers.
-//! - [`gaussian_f32`]: Gaussian by σ. The exact truncated FIR is used below σ = 8, and a
+//! - [`box_mean`]: a `(2r+1)²` box mean, rounded half up, exact in integers.
+//! - [`binomial`]: binomial smoothing of even order, exact in integers.
+//! - [`gaussian`]: Gaussian by σ. The exact truncated FIR is used below σ = 8, and a
 //!   three-box cascade above it; its error is stated in ADR-0023.
 //!
 //! Every function takes a [`BorderMode`] for out-of-image samples and returns a new image.
@@ -40,7 +40,7 @@ fn gather<T: Copy>(src: &ImageView<'_, T>) -> Vec<T> {
 /// # Errors
 /// Returns [`Error::InvalidConfig`] when `(2·radius + 1)² ≥ 2²²`, the largest window for which
 /// the rounding divide is exact.
-pub fn box_mean_u8(
+pub fn box_mean(
     src: &ImageView<'_, u8>,
     radius: usize,
     border: BorderMode<u8>,
@@ -71,7 +71,7 @@ pub fn box_mean_u8(
 ///
 /// # Errors
 /// Returns [`Error::InvalidConfig`] when `order` is odd or outside `2..=12`.
-pub fn binomial_u8(
+pub fn binomial(
     src: &ImageView<'_, u8>,
     order: usize,
     border: BorderMode<u8>,
@@ -101,7 +101,7 @@ pub fn binomial_u8(
 ///
 /// # Errors
 /// Returns [`Error::InvalidConfig`] when `sigma` is not finite and positive.
-pub fn gaussian_f32(
+pub fn gaussian(
     src: &ImageView<'_, f32>,
     sigma: f64,
     border: BorderMode<f32>,
@@ -135,7 +135,7 @@ mod api_tests {
     #[test]
     fn public_box_matches_the_internal_kernel() {
         let src = img(20, 11);
-        let out = box_mean_u8(&src.as_view(), 2, BorderMode::Clamp).unwrap();
+        let out = box_mean(&src.as_view(), 2, BorderMode::Clamp).unwrap();
         let mut want = vec![0u8; 20 * 11];
         box_mean_into(
             src.data(),
@@ -152,12 +152,12 @@ mod api_tests {
     #[test]
     fn public_functions_reject_bad_parameters() {
         let src = img(8, 8);
-        assert!(binomial_u8(&src.as_view(), 3, BorderMode::Clamp).is_err());
-        assert!(binomial_u8(&src.as_view(), 14, BorderMode::Clamp).is_err());
-        assert!(box_mean_u8(&src.as_view(), 1 << 11, BorderMode::Clamp).is_err());
+        assert!(binomial(&src.as_view(), 3, BorderMode::Clamp).is_err());
+        assert!(binomial(&src.as_view(), 14, BorderMode::Clamp).is_err());
+        assert!(box_mean(&src.as_view(), 1 << 11, BorderMode::Clamp).is_err());
         let f = Image::from_vec(4, 4, vec![1.0f32; 16]).unwrap();
-        assert!(gaussian_f32(&f.as_view(), 0.0, BorderMode::Clamp).is_err());
-        assert!(gaussian_f32(&f.as_view(), f64::NAN, BorderMode::Clamp).is_err());
+        assert!(gaussian(&f.as_view(), 0.0, BorderMode::Clamp).is_err());
+        assert!(gaussian(&f.as_view(), f64::NAN, BorderMode::Clamp).is_err());
     }
 
     #[test]
@@ -165,7 +165,7 @@ mod api_tests {
         // A 6x5 view with stride 9 inside a larger buffer.
         let data: Vec<u8> = (0..9 * 5).map(|i| (i % 251) as u8).collect();
         let view = ImageView::from_slice(6, 5, 9, &data).unwrap();
-        let out = binomial_u8(&view, 2, BorderMode::Clamp).unwrap();
+        let out = binomial(&view, 2, BorderMode::Clamp).unwrap();
         assert_eq!((out.width(), out.height()), (6, 5));
         let contiguous: Vec<u8> = (0..5)
             .flat_map(|y| data[y * 9..y * 9 + 6].to_vec())
@@ -173,7 +173,7 @@ mod api_tests {
         let copy = Image::from_vec(6, 5, contiguous).unwrap();
         assert_eq!(
             out.data(),
-            binomial_u8(&copy.as_view(), 2, BorderMode::Clamp)
+            binomial(&copy.as_view(), 2, BorderMode::Clamp)
                 .unwrap()
                 .data()
         );

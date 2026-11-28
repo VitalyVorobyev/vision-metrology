@@ -59,19 +59,25 @@ substrate is flagged, not absorbed as motion.
 
 - Done: CI packages and installs both library crates and the wheel on every PR, and the
   publish workflows are in place ([CONTRIBUTING](../../CONTRIBUTING.md#releasing)).
-- Done: API phases 1 (scaffolding, dead surface) and 2 (honest structure, preludes, facade
-  root).
-- Left: API phase 3 (`#[non_exhaustive]` on output enums, common traits, the registration
-  status and region-check shapes; registration calibration has settled
-  `TranslationConfig` with `region_check: Option<RegionCheck>`) and phase 4 (the Python
-  surface).
+- Done: API phases 1 (scaffolding, dead surface), 2 (honest structure, preludes, facade root),
+  and 3 (`#[non_exhaustive]` on extensible enums, `Debug`/`PartialEq` traits, `DoGKernel1D`
+  getters, `serde`/`matching` decoupling, generic contour/matching diagnostics, and removal
+  of inert `Edge2DConfig::border`, `CorrSearchTuning::parallel`, `as_contiguous_slice_mut`,
+  and public `layout_object`).
+- Left: API phase 4 (the Python surface), and settling the registration status /
+  region-check shapes (registration calibration already settled `TranslationConfig` with
+  `region_check: Option<RegionCheck>`).
 - Left: the release itself. Cut `[Unreleased]` in the CHANGELOG as 0.2.0, bump the version
   (`Cargo.toml` is still 0.1.0), make the manual first crates.io publish, and configure the
   trusted publishers.
-- Decide before the release: `Derivative::Continuous` as the default caliper derivative
-  (backlog, Edges). It re-pins every accuracy envelope and the lab's contract fixtures.
-- Decide before the release: the polarity vocabulary (one enum, or a documented mapping),
-  and the `_u8` suffix policy (backlog, Code health).
+- Decided: keep `Derivative::DerivativeOfGaussian` as the default caliper derivative.
+  Evidence in [docs/performance.md](../performance.md) shows `Derivative::Continuous` is
+  13.8× slower at default σ = 1 px (5.4 µs vs 0.39 µs) with worse unblurred step bias
+  (0.080 px vs 0.065 px) and locking index (2.66 vs 1.79), removing grid locking only at
+  larger blurs (σ = 1.5–2.5 px) at 14×–60× cost; keep it opt-in.
+- Decided: drop `_u8`/`_f32` suffixes per invariant 19 (`sample_bilinear`,
+  `filter::{box_mean, binomial, gaussian}`, `morph::*`, `segment::*`) and delete the
+  `*_3x3_binary_u8` aliases. Polarity vocabulary unification remains open.
 
 **Accept:** `vm-primitives` and `vision-metrology` 0.2.0 on crates.io with docs.rs builds;
 the `vision-metrology` 0.2.0 wheel on PyPI imports and runs the README quick start on all

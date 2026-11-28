@@ -16,6 +16,7 @@ use super::moments::{MomentScaleConfig, estimate_scale_moments};
 /// approximate center, but needs stored teach data — see that function's
 /// docs).
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ScaleHint {
     /// Segment and measure a blob inside this ROI.
     Roi(Rect2f),

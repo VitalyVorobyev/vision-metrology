@@ -57,6 +57,7 @@ pub struct LevelEdge {
 
 /// What [`LevelCrossing1D::half_contrast`] found.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum LevelOutcome {
     /// The edge, at a crossing of its local half-contrast level.
     Found(LevelEdge),
@@ -90,7 +91,7 @@ pub enum LevelOutcome {
 /// assert_eq!(xs.len(), 1);
 /// assert!((xs[0] - 3.2).abs() < 1e-6);
 /// ```
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct LevelCrossing1D {
     /// Values whose median is being taken.
     scratch: Vec<f32>,

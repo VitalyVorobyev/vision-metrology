@@ -43,7 +43,7 @@
 //! # `u8`-only, like `corr`
 //!
 //! Both estimators take `ImageView<'_, u8>`, matching this library's
-//! established convention (`corr`, `segment::otsu_threshold_u8`) rather than
+//! established convention (`corr`, `segment::otsu_threshold`) rather than
 //! adding a third `Pixel`-generic threshold/correlation implementation.
 //! `find_scale_invariant` is `u8`-only for the same reason, even
 //! though the `ShapeMatcher::find` verify step it ends with is generic —

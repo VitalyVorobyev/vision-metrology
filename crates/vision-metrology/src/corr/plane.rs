@@ -1,6 +1,6 @@
 use vm_primitives::{Error, ImageView, Pixel};
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct Plane {
     pub w: usize,
     pub h: usize,
@@ -111,6 +111,9 @@ impl Plane {
     /// Bilinear value and exact derivatives. All four taps must be valid, even
     /// at integer coordinates: an excluded pixel never enters a gradient.
     pub fn sample(&self, x: f64, y: f64) -> Option<(f64, f64, f64)> {
+        if self.w < 2 || self.h < 2 {
+            return None;
+        }
         if x < 0.0 || y < 0.0 || x >= (self.w - 1) as f64 || y >= (self.h - 1) as f64 {
             return None;
         }

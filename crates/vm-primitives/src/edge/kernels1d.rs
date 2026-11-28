@@ -5,19 +5,40 @@
 /// - `g` is normalized such that `sum(g) ~= 1`.
 /// - `dg[i] = -(x/sigma^2) * g[i]` (using normalized `g`).
 /// - `dg` is not normalized to unit sum; numerically `sum(dg) ~= 0`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DoGKernel1D {
-    /// Standard deviation of the Gaussian in pixels.
-    pub sigma: f32,
-    /// Half-width of both kernels: `ceil(3 * sigma)` (minimum 1) or the explicit radius.
-    pub radius: usize,
-    /// Gaussian kernel coefficients, length `2 * radius + 1`, normalised to sum ≈ 1.
-    pub g: Vec<f32>,
-    /// First-derivative-of-Gaussian coefficients; `dg[i] = -(x/σ²) * g[i]`.
-    pub dg: Vec<f32>,
+    sigma: f32,
+    radius: usize,
+    g: Vec<f32>,
+    dg: Vec<f32>,
 }
 
 impl DoGKernel1D {
+    /// Standard deviation of the Gaussian in pixels.
+    pub fn sigma(&self) -> f32 {
+        self.sigma
+    }
+
+    /// Half-width of both kernels: `ceil(3 * sigma)` (minimum 1) or the explicit radius.
+    pub fn radius(&self) -> usize {
+        self.radius
+    }
+
+    /// Gaussian kernel coefficients, length `2 * radius + 1`, normalised to sum ≈ 1.
+    pub fn g(&self) -> &[f32] {
+        &self.g
+    }
+
+    /// First-derivative-of-Gaussian coefficients; `dg[i] = -(x/σ²) * g[i]`.
+    pub fn dg(&self) -> &[f32] {
+        &self.dg
+    }
+
+    #[cfg(test)]
+    pub(crate) fn capacities(&self) -> (usize, usize) {
+        (self.g.capacity(), self.dg.capacity())
+    }
+
     /// Construct a kernel pair for the given Gaussian sigma.
     ///
     /// # Panics
@@ -102,16 +123,16 @@ mod tests {
     fn gaussian_and_derivative_properties() {
         let k = DoGKernel1D::new(1.2);
 
-        let sum_g: f32 = k.g.iter().sum();
+        let sum_g: f32 = k.g().iter().sum();
         assert!((sum_g - 1.0).abs() < 1e-5);
 
-        let sum_dg: f32 = k.dg.iter().sum();
+        let sum_dg: f32 = k.dg().iter().sum();
         assert!(sum_dg.abs() < 1e-6);
 
-        for i in 1..=k.radius {
-            let pos = k.radius + i;
-            let neg = k.radius - i;
-            assert!((k.dg[pos] + k.dg[neg]).abs() < 1e-6);
+        for i in 1..=k.radius() {
+            let pos = k.radius() + i;
+            let neg = k.radius() - i;
+            assert!((k.dg()[pos] + k.dg()[neg]).abs() < 1e-6);
         }
     }
 
@@ -124,9 +145,13 @@ mod tests {
         for (sigma, radius) in [(1.2f32, 4), (0.7, 2), (2.5, 8), (1.2, 4)] {
             k.rebuild(sigma, radius);
             let fresh = DoGKernel1D::with_radius(sigma, radius);
-            assert_eq!((k.sigma.to_bits(), k.radius), (sigma.to_bits(), radius));
-            assert_eq!(bits(&k.g), bits(&fresh.g), "σ = {sigma}, radius {radius}");
-            assert_eq!(bits(&k.dg), bits(&fresh.dg), "σ = {sigma}, radius {radius}");
+            assert_eq!((k.sigma().to_bits(), k.radius()), (sigma.to_bits(), radius));
+            assert_eq!(bits(k.g()), bits(fresh.g()), "σ = {sigma}, radius {radius}");
+            assert_eq!(
+                bits(k.dg()),
+                bits(fresh.dg()),
+                "σ = {sigma}, radius {radius}"
+            );
         }
     }
 }

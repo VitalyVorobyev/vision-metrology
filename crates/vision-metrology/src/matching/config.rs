@@ -22,6 +22,7 @@ use vm_primitives::{Edge2DConfig, ImageView, Pixel, Point2f, PreSmooth, Rect2f};
 /// second edge is inverted, which no real object does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum Polarity {
     /// Model and scene must agree on the dark-to-bright direction of every edge.
     #[default]
@@ -34,6 +35,7 @@ pub enum Polarity {
 
 /// Pose refinement applied to the final, level-0 candidate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Refinement {
     /// Report the level-0 grid maximum: ±0.5 px, ±half an angle step.
     None,
@@ -59,6 +61,7 @@ pub enum Refinement {
 /// [`FractionOfRange`](Self::FractionOfRange) states the threshold relative to
 /// the image itself and therefore transfers across pixel types unchanged.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Contrast {
     /// Absolute Scharr response units on the input pixel scale.
     ///

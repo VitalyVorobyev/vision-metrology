@@ -62,6 +62,7 @@ impl UnionFind {
 /// `label_map` has the same dimensions as the input binary image.
 /// Pixel value `0` means background; values `1..=num_labels` are foreground
 /// component labels, assigned in raster order of first encounter.
+#[derive(Debug)]
 pub struct CcLabel {
     /// Label image: 0 = background, 1..=num_labels = foreground components.
     pub label_map: Image<u32>,
@@ -89,16 +90,16 @@ pub struct CcLabel {
 /// ```
 /// use vision_metrology::{Image, ImageView};
 /// use vision_metrology::contour::Connectivity;
-/// use vision_metrology::segment::label_connected_components_u8;
+/// use vision_metrology::segment::label_connected_components;
 ///
 /// // 5×5 image: single 3×3 white rectangle in the center.
 /// let mut data = vec![0u8; 5 * 5];
 /// for dy in 0..3 { for dx in 0..3 { data[(1 + dy) * 5 + (1 + dx)] = 255; } }
 /// let img = Image::from_vec(5, 5, data).unwrap();
-/// let ccl = label_connected_components_u8(&img.as_view(), Connectivity::C4);
+/// let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
 /// assert_eq!(ccl.num_labels, 1, "single rectangle → one component");
 /// ```
-pub fn label_connected_components_u8(
+pub fn label_connected_components(
     binary: &ImageView<'_, u8>,
     connectivity: Connectivity,
 ) -> CcLabel {
@@ -203,7 +204,7 @@ pub fn label_connected_components_u8(
 // ---------------------------------------------------------------------------
 
 /// Per-component statistics derived from a [`CcLabel`] result.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ComponentStats {
     /// Component label (1-based index into `CcLabel.label_map`).
     pub label: u32,
@@ -301,7 +302,7 @@ mod tests {
     use crate::contour::Connectivity;
     use vm_primitives::Image;
 
-    use super::{CcLabel, component_stats, label_connected_components_u8};
+    use super::{CcLabel, component_stats, label_connected_components};
 
     fn rect_image(w: usize, h: usize, rx: usize, ry: usize, rw: usize, rh: usize) -> Image<u8> {
         let mut data = vec![0u8; w * h];
@@ -318,7 +319,7 @@ mod tests {
         // 10×10 image with a 4×4 white rectangle at (3, 3).
         // Expected: exactly 1 foreground component.
         let img = rect_image(10, 10, 3, 3, 4, 4);
-        let ccl = label_connected_components_u8(&img.as_view(), Connectivity::C4);
+        let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
         assert_eq!(ccl.num_labels, 1, "single rectangle → 1 component");
         let positives = ccl.label_map.data().iter().filter(|&&v| v == 1).count();
         assert_eq!(positives, 16, "4×4 rectangle has 16 foreground pixels");
@@ -336,7 +337,7 @@ mod tests {
             }
         }
         let img = Image::from_vec(12, 6, data).unwrap();
-        let ccl = label_connected_components_u8(&img.as_view(), Connectivity::C4);
+        let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
         assert_eq!(ccl.num_labels, 2, "two separated squares → 2 components");
     }
 
@@ -350,8 +351,8 @@ mod tests {
         data[4] = 255; // (1,1)
         let img = Image::from_vec(3, 3, data).unwrap();
 
-        let ccl_c4 = label_connected_components_u8(&img.as_view(), Connectivity::C4);
-        let ccl_c8 = label_connected_components_u8(&img.as_view(), Connectivity::C8);
+        let ccl_c4 = label_connected_components(&img.as_view(), Connectivity::C4);
+        let ccl_c8 = label_connected_components(&img.as_view(), Connectivity::C8);
 
         assert_eq!(
             ccl_c4.num_labels, 2,
@@ -367,14 +368,14 @@ mod tests {
     fn all_background_zero_components() {
         // All-zero image: no foreground → num_labels = 0.
         let img = Image::from_vec(5, 5, vec![0u8; 25]).unwrap();
-        let ccl = label_connected_components_u8(&img.as_view(), Connectivity::C4);
+        let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
         assert_eq!(ccl.num_labels, 0);
     }
 
     #[test]
     fn empty_image_no_panic() {
         let img = Image::from_vec(0, 0, vec![]).unwrap();
-        let ccl = label_connected_components_u8(&img.as_view(), Connectivity::C4);
+        let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
         assert_eq!(ccl.num_labels, 0);
     }
 
@@ -387,7 +388,7 @@ mod tests {
         // 10×8 image: 4×4 rectangle at (2, 2).
         // Expected: pixel_count = 16, centroid ≈ (3.5, 3.5), bbox width = height = 3.
         let img = rect_image(10, 8, 2, 2, 4, 4);
-        let ccl = label_connected_components_u8(&img.as_view(), Connectivity::C4);
+        let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
         assert_eq!(ccl.num_labels, 1);
 
         let stats = component_stats(&ccl, 1);
@@ -426,7 +427,7 @@ mod tests {
         // Single pixel at (10, 1)
         data[12 + 10] = 255;
         let img = Image::from_vec(12, 6, data).unwrap();
-        let ccl = label_connected_components_u8(&img.as_view(), Connectivity::C4);
+        let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
         assert_eq!(ccl.num_labels, 2);
 
         let stats_all = component_stats(&ccl, 1);

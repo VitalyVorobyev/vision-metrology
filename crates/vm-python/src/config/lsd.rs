@@ -72,6 +72,7 @@ impl Default for LsdConfig {
             pre_smooth: match native.pre_smooth {
                 NativePreSmooth::None => "none".to_string(),
                 NativePreSmooth::Binomial121 => "binomial121".to_string(),
+                _ => unreachable!("unhandled PreSmooth variant"),
             },
             ang_th: native.ang_th,
             log_eps: native.log_eps,

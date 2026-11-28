@@ -56,7 +56,7 @@ pub(super) struct Fit {
     pub covariance: [[f32; 4]; 4],
 }
 /// Reusable refinement scratch: residual magnitudes and the frozen observation set.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct Workspace {
     pub residuals: Vec<f64>,
     pub observations: Vec<bool>,

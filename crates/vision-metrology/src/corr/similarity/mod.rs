@@ -20,7 +20,7 @@ use vm_primitives::{Error, ImageView, Pixel, Similarity2f, Vec2f, similarity_par
 /// initializes bounded translation correlation, then native-image robust refinement
 /// estimates four motion and two photometric parameters. This is not global pose search.
 /// Prepared native calls at unchanged dimensions/configuration allocate nothing.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct SimilarityEstimator {
     previous: Plane,
     current: Plane,

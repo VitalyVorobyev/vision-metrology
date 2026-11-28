@@ -3,8 +3,7 @@ use std::hint::black_box;
 use vision_metrology::Image;
 use vision_metrology::contour::Connectivity;
 use vision_metrology::segment::{
-    AdaptiveThreshConfig, adaptive_threshold_u8, label_connected_components_u8, otsu_threshold_u8,
-    watershed,
+    AdaptiveThreshConfig, adaptive_threshold, label_connected_components, otsu_threshold, watershed,
 };
 
 const W: usize = 1280;
@@ -29,7 +28,7 @@ fn checkerboard(w: usize, h: usize) -> Image<u8> {
 fn bench_otsu(c: &mut Criterion) {
     let img = checkerboard(W, H);
     c.bench_function("otsu_1280x1024", |b| {
-        b.iter(|| otsu_threshold_u8(&black_box(img.as_view())))
+        b.iter(|| otsu_threshold(&black_box(img.as_view())))
     });
 }
 
@@ -40,14 +39,14 @@ fn bench_adaptive(c: &mut Criterion) {
         offset: 0.0,
     };
     c.bench_function("adaptive_threshold_1280x1024", |b| {
-        b.iter(|| adaptive_threshold_u8(&black_box(img.as_view()), &cfg))
+        b.iter(|| adaptive_threshold(&black_box(img.as_view()), &cfg))
     });
 }
 
 fn bench_ccl_1280x1024(c: &mut Criterion) {
     let img = checkerboard(W, H);
     c.bench_function("ccl_1280x1024", |b| {
-        b.iter(|| label_connected_components_u8(&black_box(img.as_view()), Connectivity::C8))
+        b.iter(|| label_connected_components(&black_box(img.as_view()), Connectivity::C8))
     });
 }
 

@@ -118,7 +118,7 @@ mod tests {
     fn blur(signal: &[f32], sigma: f32) -> Vec<f32> {
         let k = DoGKernel1D::new(sigma);
         let mut out = vec![0.0f32; signal.len()];
-        convolve_f32(signal, &k.g, k.radius, BorderMode::Clamp, &mut out);
+        convolve_f32(signal, k.g(), k.radius(), BorderMode::Clamp, &mut out);
         out
     }
 

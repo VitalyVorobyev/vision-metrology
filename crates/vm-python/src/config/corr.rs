@@ -36,6 +36,7 @@ fn metric_str(m: NativeCorrMetric) -> String {
     match m {
         NativeCorrMetric::Zncc => "zncc".to_string(),
         NativeCorrMetric::Ssd => "ssd".to_string(),
+        _ => unreachable!("unhandled CorrMetric variant"),
     }
 }
 
@@ -92,6 +93,7 @@ impl Refine {
         match r {
             NativeRefine::None => Self::none(),
             NativeRefine::LucasKanade { iters } => Self::lucas_kanade(iters),
+            _ => unreachable!("unhandled Refine variant"),
         }
     }
 }
@@ -227,7 +229,6 @@ impl CorrTemplateConfig {
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct CorrSearchTuning {
-    pub parallel: bool,
     pub max_image_levels: Option<usize>,
     pub beam_width: usize,
     pub per_angle_topk: usize,
@@ -241,7 +242,6 @@ impl Default for CorrSearchTuning {
     fn default() -> Self {
         let t = NativeCorrSearchTuning::default();
         Self {
-            parallel: t.parallel,
             max_image_levels: t.max_image_levels.map(NonZeroUsize::get),
             beam_width: t.beam_width,
             per_angle_topk: t.per_angle_topk,
@@ -258,7 +258,6 @@ impl CorrSearchTuning {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
-        parallel=None,
         max_image_levels=None,
         beam_width=None,
         per_angle_topk=None,
@@ -268,7 +267,6 @@ impl CorrSearchTuning {
         min_var_i=None,
     ))]
     pub fn new(
-        parallel: Option<bool>,
         max_image_levels: Option<usize>,
         beam_width: Option<usize>,
         per_angle_topk: Option<usize>,
@@ -279,7 +277,6 @@ impl CorrSearchTuning {
     ) -> Self {
         let d = Self::default();
         Self {
-            parallel: parallel.unwrap_or(d.parallel),
             max_image_levels: max_image_levels.or(d.max_image_levels),
             beam_width: beam_width.unwrap_or(d.beam_width),
             per_angle_topk: per_angle_topk.unwrap_or(d.per_angle_topk),
@@ -301,7 +298,6 @@ impl CorrSearchTuning {
 impl CorrSearchTuning {
     pub fn to_native(self) -> NativeCorrSearchTuning {
         NativeCorrSearchTuning {
-            parallel: self.parallel,
             max_image_levels: self.max_image_levels.and_then(NonZeroUsize::new),
             beam_width: self.beam_width,
             per_angle_topk: self.per_angle_topk,

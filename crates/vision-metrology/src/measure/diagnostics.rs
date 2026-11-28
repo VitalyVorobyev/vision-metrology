@@ -14,7 +14,7 @@ use vm_primitives::{Error, ImageView, LevelEdge, Pixel, Similarity2f};
 pub use super::bead::{BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 pub use super::model::CaliperShape;
 use super::model::{caliper_placements, measure_placed, placeholder_rect};
-use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyObject, MetrologyResult, RejectReason};
+use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
 
 /// Everything one caliper measurement computed, from the sampled profile to the result.
 ///
@@ -119,7 +119,7 @@ pub struct ObjectTrace {
 /// One caliper of an [`ObjectTrace`]: its placement and its trace.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaliperDiagnostics {
-    /// Where the caliper sat: the entry [`layout_object`] returns for it.
+    /// Where the caliper sat: the entry [`layout`] returns for it.
     pub placement: CaliperShape,
     /// What it computed. The caliper hit when the trace has edges; its first edge is
     /// the one the fit used.
@@ -260,9 +260,9 @@ pub fn layout(model: &MetrologyModel, fixture: &Similarity2f) -> Vec<CaliperPlac
     out
 }
 
-/// [`layout`] for a single object. Preview one object's calipers before adding it to
-/// a model.
-pub fn layout_object(obj: &MetrologyObject, fixture: &Similarity2f) -> Vec<CaliperShape> {
+/// `layout` for a single object.
+#[cfg(test)]
+fn layout_object(obj: &super::MetrologyObject, fixture: &Similarity2f) -> Vec<CaliperShape> {
     caliper_placements(obj, fixture).unwrap_or_default()
 }
 

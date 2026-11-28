@@ -8,7 +8,7 @@
 //!
 //! # Example
 //! ```
-//! use vm_primitives::{Image, thin_binary_u8};
+//! use vm_primitives::{Image, thin_binary};
 //!
 //! // A 3-pixel-wide horizontal bar.
 //! let mut data = vec![0u8; 5 * 7];
@@ -18,7 +18,7 @@
 //!     }
 //! }
 //! let img = Image::from_vec(7, 5, data).unwrap();
-//! let skeleton = thin_binary_u8(&img.as_view());
+//! let skeleton = thin_binary(&img.as_view());
 //! // The result is at most 1 pixel thick in the vertical direction.
 //! for x in 1..6 {
 //!     let col_count = (0..5)
@@ -34,7 +34,7 @@ use crate::core::{Image, ImageView};
 ///
 /// Input: binary `u8` image where `> 0` is foreground.
 /// Output: thinned skeleton as a binary `u8` image (`255` = foreground, `0` = background).
-pub fn thin_binary_u8(src: &ImageView<'_, u8>) -> Image<u8> {
+pub fn thin_binary(src: &ImageView<'_, u8>) -> Image<u8> {
     let w = src.width();
     let h = src.height();
 
@@ -145,7 +145,7 @@ fn count_01_transitions(n: &[u8; 8]) -> u32 {
 mod tests {
     use crate::core::Image;
 
-    use super::thin_binary_u8;
+    use super::thin_binary;
 
     fn make_hbar(w: usize, h: usize, y0: usize, y1: usize) -> Image<u8> {
         let mut data = vec![0u8; w * h];
@@ -161,7 +161,7 @@ mod tests {
     fn thin_horizontal_bar_to_one_pixel() {
         // A 3-pixel-wide horizontal bar in a 9×7 image (y rows 2..=4).
         let img = make_hbar(9, 7, 2, 4);
-        let skel = thin_binary_u8(&img.as_view());
+        let skel = thin_binary(&img.as_view());
         let v = skel.as_view();
 
         // Inner columns (x = 1..7) must have at most 1 foreground row.
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn empty_image_returns_empty() {
         let img = Image::from_vec(5, 5, vec![0u8; 25]).unwrap();
-        let skel = thin_binary_u8(&img.as_view());
+        let skel = thin_binary(&img.as_view());
         assert!(skel.data().iter().all(|&v| v == 0));
     }
 
@@ -186,7 +186,7 @@ mod tests {
         let mut data = vec![0u8; 5 * 5];
         data[2 * 5 + 2] = 255;
         let img = Image::from_vec(5, 5, data).unwrap();
-        let skel = thin_binary_u8(&img.as_view());
+        let skel = thin_binary(&img.as_view());
         assert_eq!(*skel.as_view().get(2, 2).unwrap(), 255);
     }
 }

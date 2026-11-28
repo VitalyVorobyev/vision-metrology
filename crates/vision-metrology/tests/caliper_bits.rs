@@ -413,6 +413,7 @@ fn cases() -> Vec<(String, u64)> {
                         h.f(f.rms);
                         h.f(f.max_dev);
                     }
+                    _ => unreachable!("unhandled MetrologyFit variant"),
                 }
             }
             Err(_) => h.word(0xbad),

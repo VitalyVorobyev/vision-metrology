@@ -4,8 +4,8 @@
 //! 1. Create a 64×64 u8 image (dark background = 30) with two bright squares (value 200):
 //!    - Square A: rows 10–20, cols 10–20
 //!    - Square B: rows 40–55, cols 40–55
-//! 2. Run `otsu_threshold_u8` and print the computed threshold.
-//! 3. Threshold to binary and apply `label_connected_components_u8` with C8.
+//! 2. Run `otsu_threshold` and print the computed threshold.
+//! 3. Threshold to binary and apply `label_connected_components` with C8.
 //! 4. Print number of components found.
 //! 5. Run `component_stats` and print centroid and pixel_count for each component.
 //! 6. Assert exactly 2 components are found.
@@ -17,9 +17,7 @@
 
 use vision_metrology::Image;
 use vision_metrology::contour::Connectivity;
-use vision_metrology::segment::{
-    component_stats, label_connected_components_u8, otsu_threshold_u8,
-};
+use vision_metrology::segment::{component_stats, label_connected_components, otsu_threshold};
 
 fn main() {
     let (w, h) = (64usize, 64usize);
@@ -44,7 +42,7 @@ fn main() {
     let img = Image::from_vec(w, h, data).expect("valid image");
 
     // --- Step 2: Otsu thresholding ---
-    let threshold = otsu_threshold_u8(&img.as_view());
+    let threshold = otsu_threshold(&img.as_view());
     println!("Otsu threshold: {threshold}");
 
     // Otsu maximises between-class variance.  For a very unequal bimodal
@@ -64,8 +62,8 @@ fn main() {
         .collect();
     let binary = Image::from_vec(w, h, binary_data).expect("valid binary image");
 
-    println!("Running label_connected_components_u8 (C8)...");
-    let ccl = label_connected_components_u8(&binary.as_view(), Connectivity::C8);
+    println!("Running label_connected_components (C8)...");
+    let ccl = label_connected_components(&binary.as_view(), Connectivity::C8);
 
     // --- Step 4: print component count ---
     println!("Number of connected components: {}", ccl.num_labels);

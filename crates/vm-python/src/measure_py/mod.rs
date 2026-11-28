@@ -80,6 +80,7 @@ fn reject_reason_str(r: NativeRejectReason) -> &'static str {
         NativeRejectReason::IncompleteSequence => "incomplete_sequence",
         NativeRejectReason::LowContrast => "low_contrast",
         NativeRejectReason::NoCrossing => "no_crossing",
+        _ => unreachable!("unhandled RejectReason variant"),
     }
 }
 

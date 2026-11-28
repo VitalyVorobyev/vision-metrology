@@ -118,9 +118,10 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
-  sweep at every blur. `Derivative::Continuous` does not (ADR-0021), at several times the
-  cost. Making it the default re-pins every accuracy envelope, the can-end baseline and the
-  lab's contract fixtures. Decide it with the release, from `docs/performance.md`'s costs.
+  sweep at every blur. `Derivative::Continuous` does not at σ ≥ 1.5 px (ADR-0021), at 14×–60×
+  the cost; at default σ = 1 px it is 13.8× slower (`5.4 µs` vs `0.39 µs`) with worse
+  unblurred step bias (`0.080 px` vs `0.065 px`) and locking (`2.66` vs `1.79`), so
+  `Derivative::DerivativeOfGaussian` remains the default and `Continuous` stays opt-in.
 - **`SubpixRefine::Centroid` locks** when the derivative peak is wider than its window: the
   truncated window pulls the centroid to the peak sample. A radius of at least 3× the
   response's σ keeps the locking index near that of the parabola (bounds in
@@ -191,34 +192,27 @@ where the API is named, so they belong before the release or after it, by decisi
 - **Hand-rolled linear solves.** `solve3` in `fit/circle.rs`, `solve_weighted` in
   `fit/line.rs` and `gauss_newton_step` in `fit/circle.rs` do work that nalgebra provides
   (ADR-0002).
-- **Invariant 19 is broken.** Single-type operations carry `_u8` suffixes: the morph
-  operations in `morph/mod.rs`, `morph/thin.rs`, `morph/distance.rs`, the segment functions,
-  and `filter::box_mean_u8` and `binomial_u8`. `morph` has four `*3x3_binary_u8` aliases of
-  `Square(1)`. `sample_bilinear_f32` takes any `Pixel`, so its suffix lies, and it takes
-  `BorderMode<f32>` while `sample_nearest` takes `BorderMode<T>`. Make these generic over
-  `Pixel`, delete the aliases, and give both samplers one border type.
+- **Invariant 19 is partially open.** The `_u8`/`_f32` suffixes and `*3x3_binary_u8` aliases
+  are gone, and `contour`/`matching` diagnostics are generic over `Pixel`, but single-type
+  operations in `morph`, `segment`, and `filter` remain `u8`- or `f32`-specific, and
+  `sample_bilinear` takes `BorderMode<f32>` while `sample_nearest` takes `BorderMode<T>`.
+  Make them generic over `Pixel` and give both samplers one border type if multi-depth
+  callers arrive.
 - **Invariant 6 is not met in `filter`.** Every call copies the image and builds fresh
   scratch. The module doc defers a reusable-scratch object to the hot-path work, which this
   list now tracks; see the roadmap's B3 entry.
-- **Public output enums lack `#[non_exhaustive]`.** About 30 `pub` enums, among them
-  `RejectReason`, `RigStep`, `ViewOutcome`, `LevelOutcome` and `Interp`. `BeadReject` and
-  `TranslationStatus` have it. Breaking, so before the release.
 - **Polarity has five vocabularies:** `EdgePolarity`, `PolaritySelect`, `BeadPolarity`,
   `BlobPolarity` and `matching::Polarity`. One vocabulary with a documented mapping is a
   breaking decision.
 - **`corr` names one concept two ways.** `min_score` is `f32` in `TranslationConfig`,
   `Option<f32>` in `CorrConfig` and `f32` in `DisplacementConfig`. Levels are `max_levels` and
   `max_image_levels`. Invariant 10 says Option for no floor.
-- **A public kernel type exposes mutable fields.** `DoGKernel1D` in `edge/kernels1d.rs` has
-  public `sigma`, `radius`, `g` and `dg`, while `rebuild` keeps the normalisation. Make them
-  private with getters.
 - **Public result types with lifetimes break invariant 9:** `GradientBuffers<'a>` in
   `edge/edge2d.rs` and `TiledField<'a>` in `edge/gradient.rs`. Neither is bound in vm-python
   today. Record an exception in `system-design.md`, or return owned data.
-- **Dead or leaky public items:** `measure::layout_object` (used only by its test and one doc
-  line), `core::raster::Image::as_contiguous_slice_mut` (no caller), and public
-  `unsafe fn get_unchecked*` on `Image`, which invariant 7 does not mention.
-- **Error handling is mixed.** `sample_bilinear_f32` panics on an empty image with a
+- **Unsafe indexing on `Image`:** public `unsafe fn get_unchecked*` on `Image`, which
+  invariant 7 does not mention.
+- **Error handling is mixed.** `sample_bilinear` panics on an empty image with a
   non-constant border, `edge::conv1d` asserts, and `filter` returns `Error::InvalidConfig`.
   Invariant 8 asks for `Result`.
 - **`pub mod core` shadows the std crate name.** It works because `error.rs` imports from a
@@ -227,8 +221,6 @@ where the API is named, so they belong before the release or after it, by decisi
   Two examples are also over 600 lines; the checker does not scan `examples/`, so they are
   not listed.
   - `crates/vision-metrology/src/contour/build.rs`
-- **The `serde` feature implies `matching`.** Serde derives on non-matching types such as
-  `CaliperTrace` pull in the matcher. Split model persistence into its own feature.
 
 ## Waiting on upstream
 

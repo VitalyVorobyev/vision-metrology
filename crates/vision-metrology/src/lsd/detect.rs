@@ -356,6 +356,7 @@ fn region_endpoints_and_width(
 ///
 /// Create once with [`LsdDetector::new`] and call [`LsdDetector::detect`] /
 /// [`LsdDetector::detect`] on each frame.
+#[derive(Debug)]
 pub struct LsdDetector {
     /// Source pyramid; only levels `0..=downscale_levels` are built.
     pyr: Pyramid,

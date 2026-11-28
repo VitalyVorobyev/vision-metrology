@@ -1159,6 +1159,17 @@ def test_contour_graph_build_and_smooth():
     assert smoothed.shape == poly.shape
 
 
+def test_contour_graph_accepts_uint16_and_float32():
+    disc = make_disc(160, 160, 80.0, 80.0, 40.0)
+    u8_graph = vm.build_contour_graph(disc)
+    u16_graph = vm.build_contour_graph(disc.astype(np.uint16) * 256)
+    f32_graph = vm.build_contour_graph(disc.astype(np.float32) / 255.0)
+    assert u16_graph.num_edges >= 1
+    assert f32_graph.num_edges >= 1
+    assert u16_graph.num_edges == u8_graph.num_edges
+    assert f32_graph.num_edges == u8_graph.num_edges
+
+
 def test_morph_basics_round_trip_shapes():
     disc = make_disc(96, 96, 48.0, 48.0, 30.0)
     binary = (disc > 100).astype(np.uint8) * 255

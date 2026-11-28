@@ -43,4 +43,4 @@ polarity modes.
   dilute every score rather than merely not helping. The tuning guide is `docs/shape-matching.md`.
 - Search time is dominated by preprocessing (the direction-field pyramid), not by scoring.
   This is why the fields are tiled lazily.
-- `morph::chamfer_distance_u8` remains as an independent primitive.
+- `morph::chamfer_distance` remains as an independent primitive.

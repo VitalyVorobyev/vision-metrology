@@ -539,8 +539,8 @@ measures at. `measure::diagnostics::layout(&model, &fixture)` returns it: one
 within the object, and its `shape`, a `CaliperShape::Rect` (`MeasureRect`, for
 line objects) or a `CaliperShape::Radial` (`MeasureRadial`, for circle
 objects). For a radial caliper, `center` is the circle's centre, not the
-caliper's position on it. `layout_object(&object, &fixture)` gives the
-`CaliperShape`s of one object that is not in a model yet.
+caliper's position on it. `layout(&model, &fixture)` works without an
+image even for objects added programmatically.
 
 ```rust
 use vision_metrology::measure::diagnostics::{CaliperShape, layout};

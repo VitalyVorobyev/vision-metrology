@@ -6,6 +6,7 @@ use vm_primitives::{BorderMode, EdgePolarity, SubpixRefine};
 
 /// Which edges to keep from a profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum EdgeSelect {
     /// Every edge that passes the threshold, in profile order.
     #[default]
@@ -50,6 +51,7 @@ impl PolaritySelect {
 
 /// Which transitions count as edges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum PolaritySelect {
     /// Both dark→bright and bright→dark.
     #[default]
@@ -62,6 +64,7 @@ pub enum PolaritySelect {
 
 /// How the profile is differentiated.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub enum Derivative {
     /// Convolve with the analytic derivative of a Gaussian of σ
     /// [`ProfileConfig::sigma`], radius `ceil(3σ)`.
@@ -108,6 +111,7 @@ pub enum Derivative {
 /// Gaussian of [`ProfileConfig::sigma`], at the half-width [`ProfileConfig::derivative`]
 /// sets.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Locate {
     /// A local extremum of the derivative, refined to subpixel position.
     GradientPeak {
@@ -174,6 +178,7 @@ impl Default for Locate {
 
 /// What a caliper does when its placement reaches outside the image.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum OffImage {
     /// Sample the outside with [`ProfileConfig::border`] and measure anyway;
     /// [`RejectReason::OffImage`] is reported only when no edge is found.
@@ -268,6 +273,7 @@ impl Default for MeasureConfig {
 /// reason is the fastest route to a misconfigured recipe.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum RejectReason {
     /// The profile was shorter than the detector needs (3 samples).
     ProfileTooShort,

@@ -23,6 +23,16 @@ pub struct CorrTemplate {
     rotation: bool,
 }
 
+impl std::fmt::Debug for CorrTemplate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("CorrTemplate")
+            .field("width", &self.width)
+            .field("height", &self.height)
+            .field("rotation", &self.rotation)
+            .finish_non_exhaustive()
+    }
+}
+
 impl CorrTemplate {
     /// Compiles a reference patch: `rect` (rounded to whole pixels, clamped
     /// to `img`) taken out of `img` and handed to corrmatch's own pyramid +
@@ -121,7 +131,6 @@ fn build_match_config(
     } else {
         corrmatch::RotationMode::Disabled
     };
-    mc.parallel = cfg.tuning.parallel;
     mc.max_image_levels = cfg.tuning.max_image_levels.map_or(6, NonZeroUsize::get);
     mc.beam_width = cfg.tuning.beam_width;
     mc.per_angle_topk = cfg.tuning.per_angle_topk;

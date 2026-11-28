@@ -7,6 +7,7 @@ use super::kernels1d::DoGKernel1D;
 
 /// Subpixel refinement method applied to raw derivative peak positions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SubpixRefine {
     /// No subpixel refinement; the reported position is the integer peak index.
     None,
@@ -35,6 +36,7 @@ pub enum SubpixRefine {
 
 /// How the 1-D derivative is computed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum Derivative1D {
     /// Convolve with the analytic first derivative of a Gaussian, radius `ceil(3σ)`.
     #[default]
@@ -151,7 +153,7 @@ impl Edge1DDetector {
         // Exact: a σ one ulp away gets its own kernel, so a reused detector gives the
         // bits a fresh one gives (invariant 12). Refilling in place keeps a caliper moved
         // across strips of slightly different spacing allocation-free (invariant 6).
-        if sigma.to_bits() != self.kernel.sigma.to_bits() || radius != self.kernel.radius {
+        if sigma.to_bits() != self.kernel.sigma().to_bits() || radius != self.kernel.radius() {
             self.kernel.rebuild(sigma, radius);
         }
     }
@@ -229,8 +231,8 @@ impl Edge1DDetector {
                 self.smooth.resize(signal.len(), 0.0);
                 convolve_f32(
                     signal,
-                    &self.kernel.g,
-                    self.kernel.radius,
+                    self.kernel.g(),
+                    self.kernel.radius(),
                     cfg.border,
                     &mut self.smooth,
                 );
@@ -274,8 +276,8 @@ impl Edge1DDetector {
                 self.ensure_kernel(cfg.sigma, None);
                 convolve_f32(
                     signal,
-                    &self.kernel.dg,
-                    self.kernel.radius,
+                    self.kernel.dg(),
+                    self.kernel.radius(),
                     cfg.border,
                     &mut self.resp,
                 );
@@ -416,7 +418,7 @@ mod tests {
     fn blur(signal: &[f32], sigma: f32) -> Vec<f32> {
         let k = DoGKernel1D::new(sigma);
         let mut out = vec![0.0f32; signal.len()];
-        convolve_f32(signal, &k.g, k.radius, BorderMode::Clamp, &mut out);
+        convolve_f32(signal, k.g(), k.radius(), BorderMode::Clamp, &mut out);
         out
     }
 
@@ -685,17 +687,17 @@ mod tests {
         let mut det = Edge1DDetector::new(2.0);
         let buffers = |d: &Edge1DDetector| {
             let k = &d.kernel;
-            (k.g.as_ptr(), k.g.capacity(), k.dg.as_ptr(), k.dg.capacity())
+            (k.g().as_ptr(), k.dg().as_ptr(), k.capacities())
         };
         let before = buffers(&det);
         // Radii 6, 3, 6, 6: σ in samples of a strip 0.02 px longer, a smaller kernel,
         // and back.
         for s in [1.999_000_5f32, 1.0, 1.75, 2.0] {
             det.set_sigma(s);
-            assert_eq!(det.kernel.sigma.to_bits(), s.to_bits());
+            assert_eq!(det.kernel.sigma().to_bits(), s.to_bits());
             let fresh = DoGKernel1D::new(s);
-            assert_eq!(bits(&det.kernel.g), bits(&fresh.g), "σ = {s}");
-            assert_eq!(bits(&det.kernel.dg), bits(&fresh.dg), "σ = {s}");
+            assert_eq!(bits(det.kernel.g()), bits(fresh.g()), "σ = {s}");
+            assert_eq!(bits(det.kernel.dg()), bits(fresh.dg()), "σ = {s}");
             assert_eq!(buffers(&det), before, "σ = {s}");
         }
     }
@@ -851,7 +853,7 @@ mod tests {
 
         let k = DoGKernel1D::new(1.2);
         let mut want = vec![0.0f32; sig.len()];
-        convolve_f32(&sig, &k.g, k.radius, BorderMode::Clamp, &mut want);
+        convolve_f32(&sig, k.g(), k.radius(), BorderMode::Clamp, &mut want);
         let u8_sig: Vec<u8> = sig.iter().map(|&v| (v * 10.0).round() as u8).collect();
         assert_eq!(det.smooth_in_ref(&sig, &Edge1DConfig::default()), &want[..]);
         assert_eq!(

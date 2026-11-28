@@ -1,5 +1,5 @@
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel};
-use vm_primitives::{Image, ImageView, Point2f, thin_binary_u8};
+use vm_primitives::{Image, ImageView, Pixel, Point2f, thin_binary};
 
 use super::graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeId, NodeKind};
 
@@ -74,8 +74,8 @@ impl Default for ContourBuildConfig {
 ///
 /// Equivalent to calling [`Edge2DDetector::detect`] followed by
 /// [`build_graph_from_edgels`].
-pub fn build_graph_from_detector_output(
-    img: &ImageView<'_, u8>,
+pub fn build_graph_from_detector_output<P: Pixel>(
+    img: &ImageView<'_, P>,
     detector: &mut Edge2DDetector,
     edge_cfg: &Edge2DConfig,
     contour_cfg: &ContourBuildConfig,
@@ -149,10 +149,10 @@ pub fn build_graph_from_edgels(
     }
 
     if cfg.thin {
-        // `thin_binary_u8` treats any non-zero value as foreground, so the 0/1
+        // `thin_binary` treats any non-zero value as foreground, so the 0/1
         // occupancy mask can go in directly; it comes back as 0/255.
         let mask = Image::from_vec(width, height, raw_edge).expect("dimensions ok");
-        let skeleton = thin_binary_u8(&mask.as_view());
+        let skeleton = thin_binary(&mask.as_view());
         raw_edge = skeleton.data().iter().map(|&v| u8::from(v > 0)).collect();
 
         // Keep `edgel_at` consistent with the thinned mask. Helpers such as

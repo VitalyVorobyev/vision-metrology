@@ -276,6 +276,7 @@ impl BeadTuning {
             NativeRobustLoss::None => ("none", 1.0),
             NativeRobustLoss::Huber { k } => ("huber", k),
             NativeRobustLoss::Tukey { c } => ("tukey", c),
+            _ => unreachable!("unhandled RobustLoss variant"),
         };
         Self {
             passes: n.passes.get() as i64,

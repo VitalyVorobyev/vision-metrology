@@ -1,11 +1,12 @@
 //! Resampling a source image through a precomputed [`Map`].
 
-use vm_primitives::{BorderMode, Error, ImageView, Pixel, sample_bilinear_f32, sample_nearest};
+use vm_primitives::{BorderMode, Error, ImageView, Pixel, sample_bilinear, sample_nearest};
 
 use super::map::Map;
 
 /// Interpolation kernel used when gathering through a [`Map`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Interp {
     /// Round to the nearest source pixel. One tap.
     Nearest,
@@ -14,12 +15,13 @@ pub enum Interp {
 }
 
 /// `border` converted to `f32` for the bilinear border-fallback path, which
-/// works in `f32` throughout (same as [`sample_bilinear_f32`]).
+/// works in `f32` throughout (same as [`sample_bilinear`]).
 fn border_as_f32<P: Pixel>(border: BorderMode<P>) -> BorderMode<f32> {
     match border {
         BorderMode::Clamp => BorderMode::Clamp,
         BorderMode::Reflect101 => BorderMode::Reflect101,
         BorderMode::Constant(v) => BorderMode::Constant(v.to_f32()),
+        _ => unreachable!("unhandled BorderMode variant"),
     }
 }
 
@@ -131,7 +133,7 @@ impl Map {
                         let blended = top * (1.0 - dy) + bottom * dy;
                         (P::from_f32_sat(blended), true)
                     } else {
-                        let blended = sample_bilinear_f32(src, p.x, p.y, border_f32);
+                        let blended = sample_bilinear(src, p.x, p.y, border_f32);
                         (P::from_f32_sat(blended), false)
                     }
                 }

@@ -67,6 +67,7 @@ use vm_primitives::Point2f;
 /// have a physical scale, and a fixed pixel threshold is easier to reason about
 /// than one that moves with the data.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub enum RobustLoss {
     /// Plain least squares. Every point counts fully.
     #[default]

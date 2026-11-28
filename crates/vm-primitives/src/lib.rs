@@ -30,8 +30,8 @@ pub mod prelude {
 pub use core::{
     Affine2f, BorderMode, Circle2f, Conic2f, Ellipse2f, Error, Image, ImageView, ImageViewMut,
     Isometry2f, Isometry3f, Line2f, Pixel, Point2f, Point3f, Polyline2f, Projective2f, Rect2f,
-    Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset, sample_bilinear_at,
-    sample_bilinear_f32, sample_nearest, similarity_from_parts, similarity_parts, transform_point,
+    Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset, sample_bilinear,
+    sample_bilinear_at, sample_nearest, similarity_from_parts, similarity_parts, transform_point,
     transform_vec, wrap_angle,
 };
 pub use edge::{
@@ -41,9 +41,9 @@ pub use edge::{
     ProfileSampler, ProfileSamplerConfig, ProfileStation, SmoothKind, Subpix2D, SubpixRefine,
     TiledField, best_edge_pair,
 };
+pub use filter::{binomial, box_mean, gaussian};
 pub use morph::{
-    StructuringElement, chamfer_distance_u8, close_binary_u8, close3x3_binary_u8, dilate_binary_u8,
-    dilate3x3_binary_u8, erode_binary_u8, erode3x3_binary_u8, open_binary_u8, open3x3_binary_u8,
-    thin_binary_u8,
+    StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary, open_binary,
+    thin_binary,
 };
 pub use pyr::{PreSmooth, Pyramid, PyramidConfig, base_to_level, level_to_base};

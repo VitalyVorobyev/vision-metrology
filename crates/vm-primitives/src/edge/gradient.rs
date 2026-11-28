@@ -542,6 +542,7 @@ impl DirectionField {
 /// The session derefs to the field, so scoring code reads through it unchanged.
 /// Pixels in tiles that were never ensured read as zero, which the score treats
 /// as "no evidence" — the same contribution as an out-of-image point.
+#[derive(Debug)]
 pub struct TiledField<'a> {
     field: &'a mut DirectionField,
     img: &'a Image<f32>,
