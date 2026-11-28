@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import math
-
 from fastapi import APIRouter, HTTPException
 
 import vision_metrology as vm
@@ -19,14 +17,11 @@ def run_find(req: FindRequest) -> list[vm.ShapeMatch]:
         raise HTTPException(404, f"no such model: {req.model_id}")
     img = store.load_array(req.image_id)
     model = store.get_model(req.model_id)
-    angle_range = None
-    if req.angle_range is not None:
-        angle_range = (math.radians(req.angle_range[0]), math.radians(req.angle_range[1]))
     config = vm.ShapeSearchConfig(
         min_score=req.min_score,
         max_matches=req.max_matches,
         roi=req.roi,
-        angle_range=angle_range,
+        angle_range=req.angle_range,
     )
     matcher = vm.ShapeMatcher(config)
     return matcher.find(img, model)

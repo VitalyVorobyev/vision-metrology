@@ -402,7 +402,10 @@ export interface components {
         };
         /** FindRequest */
         FindRequest: {
-            /** Angle Range */
+            /**
+             * Angle Range
+             * @description radians
+             */
             angle_range?: [
                 number,
                 number

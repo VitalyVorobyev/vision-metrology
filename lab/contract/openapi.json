@@ -417,6 +417,7 @@
                 "type": "null"
               }
             ],
+            "description": "radians",
             "title": "Angle Range"
           },
           "image_id": {
