@@ -52,8 +52,14 @@ input units:
 
 Huber weights limit isolated photometric outliers. All bilinear value and derivative
 taps must be valid and in bounds, including zero-weight taps at integer coordinates.
-There is no border fill in the evidence. The default iteration budget is 12 and the
-convergence tolerance is 0.005 px (also applied to standardized photometric updates).
+There is no border fill in the evidence. Each refinement freezes its observations at the
+start: the valid previous pixels whose current-image taps stay valid for every shift
+within ±½ px of the seed. The set is re-frozen only if the shift leaves that window, so
+taps entering or leaving validity cannot make the solve chatter. The Huber scale is
+estimated at the seed and once after the first step, then fixed. Convergence tests the
+translation step alone, against a tolerance of 0.005 px; the default budget is 30
+iterations, which slow pairs need (on a dark, mostly flat substrate the robust scale is
+small and the solve creeps) and converging pairs do not spend.
 
 Illumination filtering and mask construction are caller choices. In a moving-camera
 application, exclude stationary foreground structures and their shadows. Smooth
@@ -82,11 +88,32 @@ scaled by the residual variance. It does not include model bias, mask errors, re
 patterns or accumulated sequence drift, and is not a manufacturing tolerance.
 
 The regional check refines four image quadrants where sufficient two-dimensional
-texture exists. `regions` reports how many succeeded. `region_error` is the largest
-pairwise shift disagreement; it is absent with fewer than two usable regions or when
-`max_region_error` is `None`. Acceptance with an unavailable regional check does not
-certify a translation-only scene. Observable rotation or deformation can be rejected;
-there is no estimate of either in this operator.
+texture exists; `regions` reports how many succeeded. With at least two, every pair of
+regional shifts is compared by a covariance-normalized test,
+`χ² = dᵀ (C_i + C_j + b² I)⁻¹ d`, where `d` is the shift difference, `C_i` and `C_j` the
+regional covariances and `b` the configured model-bias floor. The largest χ² is
+`region_chi2`; above `RegionCheck::max_chi2` the result is `ModelMismatch`.
+`region_error` is the largest pairwise shift distance in px, for diagnosis. Both are
+absent with fewer than two usable regions or when `region_check` is `None`.
+
+| `RegionCheck` field | Default | Meaning |
+|---|---|---|
+| `max_chi2` | 13.8 | largest accepted χ²; the 99.9% quantile of χ² with 2 degrees of freedom |
+| `bias_floor_px` | 0.1 | model bias added in quadrature to each component, px |
+
+The covariance assumes independent residuals; the floor carries what it does not:
+interpolation bias and the noise correlation a caller's band-pass introduces. With
+negligible noise the test tolerates about `bias_floor_px · sqrt(2 · max_chi2)` of
+disagreement between two quadrants; noisy pairs are allowed proportionally more. The
+default floor is a tolerance, not a calibration: 0.06 px is the smallest floor with at
+most 1% false rejects of true translations on a synthetic DoG-band texture under read
+noise and on HPatches development self-pairs, and real strips' quadrants disagree by
+more than noise, so the default tolerates more (0.1 px), close to the previous fixed
+limit. A smaller floor rejects more model error at the cost of coverage; an observable
+rotation of a 320×97 strip is rejected at either. [performance.md](performance.md) has
+the numbers for both. Acceptance with an unavailable regional check does not certify a
+translation-only scene, and there is no estimate of rotation or deformation in this
+operator.
 
 The estimator owns reusable scratch. Its first call prepares capacity; changing sizes,
 pyramid configuration or search capacity can grow it. At unchanged sizes and
@@ -109,6 +136,8 @@ if result.status == "accepted":
     dx, dy = result.shift
 ```
 
+`vm.RegionCheck(max_chi2=..., bias_floor_px=...)` configures the regional test, and
+`TranslationConfig(region_check=None)` disables it; results carry `region_chi2`.
 Python accepts matching `uint8`, `uint16` or `float32` images and `uint8` masks, with
 C-contiguous storage. Configuration is captured as a copy at construction. The usual
 numpy-to-image conversion copies inputs; only the native numerical scratch has the
@@ -118,8 +147,8 @@ allocation-free guarantee. Python status names are the Rust names in snake case.
 
 > **Experimental.** `SimilarityEstimator`, `SimilarityConfig` and `Similarity` are behind the
 > non-default feature `corr-experimental`, and in Python under `vision_metrology.experimental`.
-> They are outside the semver promise until the regional consistency check is recalibrated
-> for real data. Translation's contract is unaffected.
+> They are outside the semver promise until the evidence supports promotion. Translation's
+> contract is unaffected.
 
 `corr::SimilarityEstimator` adds uniform scale and rotation near a supplied prediction
 (identity by default). The map is previous to current: `q = scale * R(angle) * p + translation`.
@@ -154,7 +183,8 @@ if result.status == TranslationStatus::Accepted {
 - Do not treat failed maps, transformed predictions or covariance as new boundary evidence.
 
 The measured behaviour, the known-transform accuracy and the private-sequence results are in
-[`tools/registration_eval/README.md`](../tools/registration_eval/README.md#results).
+[`tools/registration_eval/README.md`](../tools/registration_eval/README.md#results) and
+[performance.md](performance.md).
 
 ## Anchored-sequence development experiment
 

@@ -270,6 +270,40 @@ noise (the annotator's σ/√2 for two passes) cannot be resolved by these annot
 Report the uniform and the hard-span sections separately. Annotations of private data stay
 with the data, and only aggregates under opaque labels go into `docs/performance.md`.
 
+## Regional-check diagnosis: `--region-check off`, `diagnose.py`, `false_reject.py`
+
+Both evaluators take `--region-check off`: the regional statistics are still computed and
+reported, but never reject (diagnosis only; propagation refuses it). `diagnose.py` reads
+such reports and prints aggregates: regional disagreement percentiles, its rank
+correlation with forward/backward closure, closure p95 on either side of a px limit, and,
+for similarity, each anchor's correction against the summed regional disagreement of the
+steps it corrects.
+
+`false_reject.py` measures how often the regional check rejects a motion its model
+represents exactly. Each trial renders a fresh band-limited texture at 320×97 (a sum of
+cosines whose frequencies follow the masked DoG band's power, integrated over the pixel
+area), moves it by a known translation (`--motion translation`) or a small similarity
+(`similarity`), adds Gaussian read noise, quantizes to 8 bits and excludes a horizontal
+band from both masks. `rotation` (0.01 rad by default) and `affine` (±0.5% anisotropic
+scale) are the negative controls that must be rejected. `--no-check` keeps the
+statistics without their decision, to choose a threshold from the distribution.
+
+```bash
+python tools/registration_eval/false_reject.py --motion similarity --contrast 4 --noise 4 \
+  --trials 400 --out /tmp/similarity-false-rejects.json
+```
+
+`hpatches.py` takes the same questions to real texture: HPatches (registered in
+`tools/datasets/registry.json`, fetched into the git-ignored `data/`, split by sequence
+in `tools/datasets/splits/hpatches.json`). On 320×97 crops of image 1 it compares
+`--pairs self` (image 1 resampled by a known translation or small similarity: real
+texture, exact model), `rectified` (image k resampled through the ground-truth
+homography, then moved by the known map: real illumination or viewpoint change, with the
+homography's own error in the truth) and `natural` (the same crop of image k).
+`--residual rotation|affine` adds the negative controls. Tune on `--split dev`; run
+`test` once with the settings frozen. Both tools take `--max-chi2` and `--bias-floor` to
+try other `RegionCheck` values.
+
 ## The synthetic sequence: `synthetic.py`
 
 A textured substrate under known similarity motion, with a light two-boundary bead that
@@ -281,7 +315,7 @@ The tests use it to check the evaluators end to end, with no private data.
 ## Results
 
 
-Measured 2026-10-12 on Apple M4 Pro. The native successful-path Criterion benchmarks
+Measured 2026-10-16 on Apple M4 Pro. The native successful-path Criterion benchmarks
 use deterministic f32 texture, an excluded central rectangle, 0.01 rad rotation and
 1.005 scale, with 0.7/-0.3 px centre motion. The 320×97 case starts at identity; the
 1280×1024 case needs an explicit nearby prediction (0.008 rad / 1.004 scale) to stay
@@ -291,11 +325,11 @@ There are ten samples, one second of warmup and two seconds requested measuremen
 Prepared native times exclude I/O/preprocessing/Python conversion; allocation tests
 include an empty first mask followed by all-valid evidence and count zero allocations.
 
-6.53 ms exceeds the eventual 5 ms online budget by 1.53 ms before acquisition or tracking.
-The existing translation benchmark is 2.92 ms. Similarity's prediction warp, six-parameter
-solve, rank checks and independently refined regional maps add work; the two fixtures
-also differ in pixel type and motion, so this is not a controlled speedup comparison.
-The larger 242 ms result is an offline-window scale, not an online budget claim.
+4.66 ms fits the 5 ms frame budget (the existing translation benchmark is 2.64 ms).
+Similarity's prediction warp, six-parameter solve, rank checks and independently refined
+regional maps add work; the two fixtures also differ in pixel type and motion, so this
+is not a controlled speedup comparison. The larger 187 ms result is an offline-window
+scale, not an online budget claim.
 
 ### Known-transform accuracy
 
@@ -321,54 +355,59 @@ leave the pose unchanged. Covariance has no certified statistical coverage.
 
 ### Private sequence results
 
-The following compares the two operators using identical prepared inputs. Sequences A–F
-keep their development/held-out split, camera groups and masks. Similarity defaults are
-identical in all runs. The raw multi-strip sequence G has 141 frames, with each of its
-three strips evaluated independently using the explicit caller-selected valid texture ROI
-x/y/w/h = 5/5/100/85. It has no camera groups, foreground mask, blank pair or reference
-curve; there is no invented bead seed.
+The following compares the two operators using identical prepared inputs, with the
+calibrated regional check; "before" is the previous check (corner extrapolation, fixed
+0.5 px) on the same inputs. Sequences A–F keep their development/held-out split, camera
+groups and masks, and E and F ran once with the settings frozen. The raw multi-strip
+sequence G has 141 frames, with each of its three strips evaluated independently using the
+explicit caller-selected valid texture ROI x/y/w/h = 5/5/100/85. It has no camera groups,
+foreground mask, blank pair or reference curve; there is no invented bead seed.
 
 Native acceptance is distinct from caller-owned sequence support. Sequence steps require
-accepted reverse registration and at most 0.25 px maximum corner closure; the gate was
-added after observing development-run closure failures. Anchors obey the same reciprocal
-policy and are attempted every eight supported steps within a segment. Camera handover,
-registration or reciprocity loss breaks composition. Failed constraints stay unavailable.
-The closure column reports all native estimates accepted in both directions, including
-those withheld by the sequence gate. Small closure sample counts are explicit.
+accepted reverse registration and at most 0.25 px maximum corner closure. Anchors obey the
+same reciprocal policy and are attempted every eight supported steps within a segment.
+Camera handover, registration or reciprocity loss breaks composition. Failed constraints
+stay unavailable. The closure column reports all native estimates accepted in both
+directions, including those withheld by the sequence gate.
 
-| Run | Translation accepted | Similarity accepted / pairs | Reciprocal sequence steps | Closure samples; median / p95 px | Python estimate median / p95 ms |
+| Run | Translation accepted (before) | Similarity accepted / pairs (before) | Reciprocal sequence steps (before) | Closure samples; median / p95 px (before) | Python estimate median ms |
 |---|---|---|---|---|---|
-| G | 289 | 147 / 420 (35.0%) | 118 | 124; 0.069 / 0.237 | 2.47 / 4.01 |
-| A | 284 | 53 / 484 (11.0%) | 20 | 22; 0.099 / 0.268 | 8.31 / 13.86 |
-| B | 327 | 68 / 546 (12.5%) | 31 | 32; 0.077 / 0.162 | 7.43 / 10.69 |
-| C | 70 | 0 / 139 (0.0%) | 0 | 0; unavailable / unavailable | 7.74 / 10.67 |
-| D | 47 | 10 / 259 (3.9%) | 2 | 3; 0.201 / 1.401 | 4.86 / 7.63 |
-| E | 104 | 9 / 197 (4.6%) | 2 | 2; 0.120 / 0.183 | 10.25 / 13.31 |
-| F | 16 | 6 / 237 (2.5%) | 1 | 1; 0.157 / 0.157 | 3.57 / 14.28 |
+| G | 326 (289) | 255 / 420 (147) | 213 (118) | 232; 0.089 / 0.287 (124; 0.069 / 0.237) | 2.02 |
+| A | 265 (284) | 246 / 484 (53) | 190 (20) | 209; 0.040 / 0.379 (22; 0.099 / 0.268) | 6.91 |
+| B | 205 (327) | 205 / 546 (68) | 160 (31) | 179; 0.069 / 0.381 (32; 0.077 / 0.162) | 7.32 |
+| C | 63 (70) | 3 / 139 (0) | 1 (0) | 1; 0.014 / 0.014 (0) | 7.16 |
+| D | 20 (47) | 18 / 259 (10) | 10 (2) | 10; 0.060 / 0.178 (3; 0.201 / 1.401) | 4.96 |
+| E | 54 (104) | 3 / 197 (9) | 3 (2) | 3; 0.099 / 0.196 (2; 0.120 / 0.183) | 7.77 |
+| F | 15 (16) | 12 / 237 (6) | 1 (1) | 2; 0.206 / 0.377 (1; 0.157) | 3.01 |
 
-Native similarity failure counts below retain every reason. Most failures are regional
-map disagreement; extra parameters and full-corner extrapolation are substantially less
-stable on these strips than a translation-only shift. G's small texture ROI also
-loses rank in two regions. The accepted sample in D still has a 1.401 px p95 reciprocal
-closure, so native acceptance alone is not sufficient for trustworthy sequence transport.
+On A and B similarity now accepts more pairs than translation, and many more than before;
+its closure p95 is worse than before there. On the pairs accepted both before and after,
+A's p95 is 0.309 → 0.422 px (16 pairs) and B's 0.163 → 0.165 px (21); the newly accepted
+pairs' p95 is 0.38 px on both. Similarity's closure is a corner distance over the whole
+strip, translation's a shift distance, so the two columns do not compare directly.
+
+On G, translation accepts 326 of 420 pairs (289 before), and its closure p95 widens
+from 0.064 to 0.146 px. On the 259 pairs accepted both before and after it is
+0.065 → 0.069 px; the 61 newly accepted pairs, 38 of which used to fail refinement,
+carry a p95 of 0.24 px. Pairs that converge only slowly are lower-quality evidence, even
+when the regional check accepts them. G similarity's closure p95 also widens
+(0.237 → 0.287 px) as its coverage rises from 35.0% to 60.7%.
 
 | Run | Model mismatch | Ambiguity | Low texture | Refinement | Search bound | Handover |
 |---|---|---|---|---|---|---|
-| G | 101 | 76 | 89 | 5 | 2 | 0 |
-| A | 352 | 60 | 17 | 2 | 0 | 0 |
-| B | 411 | 11 | 0 | 55 | 0 | 1 |
-| C | 137 | 2 | 0 | 0 | 0 | 0 |
-| D | 236 | 2 | 0 | 11 | 0 | 0 |
-| E | 186 | 0 | 0 | 0 | 0 | 2 |
-| F | 123 | 93 | 0 | 14 | 0 | 1 |
+| G | 7 (101) | 76 | 74 (89) | 6 (5) | 2 | 0 |
+| A | 156 (352) | 60 | 21 (17) | 1 (2) | 0 | 0 |
+| B | 288 (411) | 11 | 0 | 41 (55) | 0 | 1 |
+| C | 134 (137) | 2 | 0 | 0 | 0 | 0 |
+| D | 229 (236) | 2 | 0 | 10 (11) | 0 | 0 |
+| E | 192 (186) | 0 | 0 | 0 | 0 | 2 |
+| F | 126 (123) | 93 | 0 | 5 (14) | 0 | 1 |
 
-G provides three reciprocally supported independent anchor corrections; A–F currently
-provide none. Closures and generated cached estimates are not
-independent motion truth. The six-run comparison is exploratory validation of this new
-stage; it does not establish accuracy of private pixels or a production reference-learning
-pipeline. Regional conditioning, noise and actual model/lighting departures need controlled
-investigation before broader curve extension or fusion. Translation remains available
-with its existing contract rather than being replaced by the lower-coverage model.
+G provides three reciprocally supported anchor corrections (three before); A–F provide
+none. Closures and generated cached
+estimates are not independent motion truth. This is exploratory validation; it does not
+establish accuracy on private pixels or a production reference-learning pipeline, and
+similarity stays experimental (backlog).
 
 Development outputs include local per-pair PNG blends and standalone HTML viewers with
 camera/model controls, frame playback, masks, mapped grids, failure timelines and chained
