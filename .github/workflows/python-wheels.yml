@@ -40,7 +40,7 @@ jobs:
           # One universal2 wheel serves Intel and Apple-silicon Macs; the smoke job runs
           # its arm64 slice.
           - name: macos-universal2
-            os: macos-14
+            os: macos-latest
             target: universal2-apple-darwin
             manylinux: ''
           - name: windows-x86_64
@@ -83,7 +83,7 @@ jobs:
           - name: linux-aarch64
             os: ubuntu-24.04-arm
           - name: macos-universal2
-            os: macos-14
+            os: macos-latest
           - name: windows-x86_64
             os: windows-latest
     steps:

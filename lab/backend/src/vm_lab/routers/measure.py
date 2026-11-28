@@ -85,7 +85,9 @@ def _measure_config(obj: MeasureObjectIn) -> vm.MeasureConfig:
 
 
 def _fit_config(obj: MeasureObjectIn) -> vm.FitConfig:
-    return vm.FitConfig(loss=obj.fit.loss, inlier_tol=obj.fit.inlier_tol)
+    loss = "none" if obj.fit.loss in (None, "l2") else obj.fit.loss
+    radius = 2.0 if obj.fit.inlier_tol is None else obj.fit.inlier_tol
+    return vm.FitConfig(loss=loss, loss_scale=radius)
 
 
 def _vm_shape(obj: MeasureObjectIn) -> Any:

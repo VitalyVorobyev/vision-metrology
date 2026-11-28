@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Roi = tuple[float, float, float, float]  # (x, y, w, h), source-image pixels
-AngleRange = tuple[float, float]  # degrees
+AngleRange = tuple[float, float]
 
 
 # -- images --------------------------------------------------------------------------
@@ -75,7 +75,7 @@ class FindRequest(BaseModel):
     min_score: float = Field(default=0.7, ge=0, le=1)
     max_matches: int | None = None
     roi: Roi | None = None
-    angle_range: AngleRange | None = None
+    angle_range: AngleRange | None = Field(default=None, description="radians")
 
 
 class MatchOut(BaseModel):
