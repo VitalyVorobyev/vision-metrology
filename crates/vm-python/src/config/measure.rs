@@ -1,7 +1,5 @@
 //! Python-visible [`MeasureConfig`](vision_metrology::measure::MeasureConfig) mirror.
 
-use std::num::NonZeroUsize;
-
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::measure::{
@@ -11,6 +9,8 @@ use vision_metrology::measure::{
     PolaritySelect as NativePolaritySelect, ProfileConfig as NativeProfileConfig,
 };
 use vm_primitives::{BorderMode, SubpixRefine};
+
+use super::{BORDER_MODES, check_name, not_one_of, parse_border, positive};
 
 /// How a caliper locates an edge on its profile — construct with
 /// `Locate.gradient_peak(refine=...)`, `Locate.midpoint_crossing(...)` or
@@ -107,35 +107,14 @@ impl Locate {
     }
 }
 
-/// `value` as a `NonZeroUsize`, or a `ValueError` naming `name`.
-fn positive(name: &str, value: usize) -> PyResult<NonZeroUsize> {
-    NonZeroUsize::new(value)
-        .ok_or_else(|| PyValueError::new_err(format!("{name} must be at least 1")))
-}
-
 // The names each enumerated string field accepts.
 const REFINES: &[&str] = &["none", "parabolic", "gaussian", "centroid"];
-const POLARITIES: &[&str] = &["any", "rising", "falling"];
+const EDGE_POLARITIES: &[&str] = &["any", "rising", "falling"];
 const SELECTS: &[&str] = &["all", "first", "last", "strongest", "in_order"];
-pub(super) const BORDER_MODES: &[&str] = &["clamp", "reflect101", "constant"];
 pub(super) const DERIVATIVES: &[&str] = &["dog", "smooth_central", "continuous"];
 pub(super) const OFF_IMAGES: &[&str] = &["fill", "reject"];
 /// Polarity names a `sequence` entry accepts; "either" and "any" both mean either.
 const SEQUENCE_POLARITIES: &[&str] = &["rising", "falling", "either", "any"];
-
-/// The `ValueError` for a `name` whose `value` is not one of `allowed`.
-pub(super) fn not_one_of(name: &str, value: &str, allowed: &[&str]) -> PyErr {
-    PyValueError::new_err(format!("{name} must be one of {allowed:?}, got '{value}'"))
-}
-
-/// `Ok` when `value` is one of `allowed`; otherwise the `ValueError` naming them.
-pub(super) fn check_name(name: &str, value: &str, allowed: &[&str]) -> PyResult<()> {
-    if allowed.contains(&value) {
-        Ok(())
-    } else {
-        Err(not_one_of(name, value, allowed))
-    }
-}
 
 impl Locate {
     pub fn to_native(&self) -> PyResult<NativeLocate> {
@@ -236,7 +215,7 @@ impl Default for Locate {
 }
 
 /// The native polarity for a name of `SEQUENCE_POLARITIES`, which includes every name of
-/// `POLARITIES`.
+/// `EDGE_POLARITIES`.
 fn polarity_from(name: &str) -> PyResult<NativePolaritySelect> {
     match name {
         "rising" => Ok(NativePolaritySelect::Rising),
@@ -294,12 +273,7 @@ impl Profile<'_> {
                 other => return Err(not_one_of("derivative", other, DERIVATIVES)),
             },
             step: self.step,
-            border: match self.border_mode {
-                "clamp" => BorderMode::Clamp,
-                "reflect101" => BorderMode::Reflect101,
-                "constant" => BorderMode::Constant(self.border_constant),
-                other => return Err(not_one_of("border_mode", other, BORDER_MODES)),
-            },
+            border: parse_border(self.border_mode, self.border_constant)?,
             off_image: match self.off_image {
                 "fill" => NativeOffImage::Fill,
                 "reject" => NativeOffImage::Reject,
@@ -425,7 +399,7 @@ impl MeasureConfig {
     ) -> PyResult<Self> {
         let d = Self::default();
         for (name, value, allowed) in [
-            ("polarity", polarity.as_deref(), POLARITIES),
+            ("polarity", polarity.as_deref(), EDGE_POLARITIES),
             ("select", select.as_deref(), SELECTS),
             ("border_mode", border_mode.as_deref(), BORDER_MODES),
             ("derivative", derivative.as_deref(), DERIVATIVES),
@@ -475,7 +449,7 @@ impl MeasureConfig {
 
     #[setter]
     fn set_polarity(&mut self, value: String) -> PyResult<()> {
-        check_name("polarity", &value, POLARITIES)?;
+        check_name("polarity", &value, EDGE_POLARITIES)?;
         self.polarity = value;
         Ok(())
     }
@@ -548,7 +522,7 @@ impl MeasureConfig {
     /// The native config; fails when `select="in_order"` has no valid `sequence`, or when
     /// a string field holds a name it does not accept.
     pub fn to_native(&self) -> PyResult<NativeMeasureConfig> {
-        check_name("polarity", &self.polarity, POLARITIES)?;
+        check_name("polarity", &self.polarity, EDGE_POLARITIES)?;
         Ok(NativeMeasureConfig {
             threshold: self.threshold,
             polarity: polarity_from(&self.polarity)?,

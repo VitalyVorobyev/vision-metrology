@@ -1,4 +1,4 @@
-use crate::core::{BorderMode, map_index};
+use crate::core::{BorderMode, resolve_index};
 
 /// Convolve a 1-D `f32` signal with a symmetric kernel.
 ///
@@ -53,7 +53,12 @@ fn convolve_clamp_fast(signal: &[f32], kernel: &[f32], radius: usize, out: &mut 
     for (i, out_i) in out.iter_mut().take(radius.min(n)).enumerate() {
         let mut acc = 0.0f32;
         for (k, &kv) in kernel.iter().enumerate() {
-            let idx = clamp_index(i as isize + radius as isize - k as isize, n);
+            let idx = resolve_index(
+                i as isize + radius as isize - k as isize,
+                n,
+                &BorderMode::<f32>::Clamp,
+            )
+            .expect("clamp resolves non-empty signal");
             acc += signal[idx] * kv;
         }
         *out_i = acc;
@@ -96,7 +101,12 @@ fn convolve_clamp_fast(signal: &[f32], kernel: &[f32], radius: usize, out: &mut 
     {
         let mut acc = 0.0f32;
         for (k, &kv) in kernel.iter().enumerate() {
-            let idx = clamp_index(i as isize + radius as isize - k as isize, n);
+            let idx = resolve_index(
+                i as isize + radius as isize - k as isize,
+                n,
+                &BorderMode::<f32>::Clamp,
+            )
+            .expect("clamp resolves non-empty signal");
             acc += signal[idx] * kv;
         }
         *out_i = acc;
@@ -108,7 +118,12 @@ fn convolve_clamp_safe(signal: &[f32], kernel: &[f32], radius: usize, out: &mut 
     for (i, out_i) in out.iter_mut().enumerate() {
         let mut acc = 0.0f32;
         for (k, &kv) in kernel.iter().enumerate() {
-            let idx = clamp_index(i as isize + radius as isize - k as isize, n);
+            let idx = resolve_index(
+                i as isize + radius as isize - k as isize,
+                n,
+                &BorderMode::<f32>::Clamp,
+            )
+            .expect("clamp resolves non-empty signal");
             acc += signal[idx] * kv;
         }
         *out_i = acc;
@@ -137,7 +152,7 @@ fn convolve_reflect101(signal: &[f32], kernel: &[f32], radius: usize, out: &mut 
     for (i, out_i) in out.iter_mut().enumerate() {
         let mut acc = 0.0f32;
         for (k, &kv) in kernel.iter().enumerate() {
-            let idx = map_index(
+            let idx = resolve_index(
                 i as isize + radius as isize - k as isize,
                 n,
                 &BorderMode::<f32>::Reflect101,
@@ -169,10 +184,7 @@ pub(crate) fn convolve_f64(
     out.clear();
     out.resize(n, 0.0);
     let at = |idx: isize| -> f64 {
-        if (0..n as isize).contains(&idx) {
-            return f64::from(signal[idx as usize]);
-        }
-        match (map_index(idx, n, &border), border) {
+        match (resolve_index(idx, n, &border), border) {
             (Some(j), _) => f64::from(signal[j]),
             (None, BorderMode::Constant(c)) => f64::from(c),
             (None, _) => 0.0,
@@ -194,11 +206,6 @@ pub(crate) fn convolve_f64(
                 .sum()
         };
     }
-}
-
-#[inline]
-fn clamp_index(i: isize, len: usize) -> usize {
-    if i < 0 { 0 } else { (i as usize).min(len - 1) }
 }
 
 #[cfg(test)]

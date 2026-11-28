@@ -18,7 +18,18 @@
 use numpy::{PyReadonlyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use vm_primitives::Image;
+use vm_primitives::{Image, Rect2f};
+
+/// Build a native [`Rect2f`] from an `(x, y, width, height)` Python tuple.
+#[inline]
+pub(crate) fn to_rect(roi: (f32, f32, f32, f32)) -> Rect2f {
+    Rect2f {
+        x: roi.0,
+        y: roi.1,
+        width: roi.2,
+        height: roi.3,
+    }
+}
 
 /// Convert a 2-D numpy array of element type `T` to an owned `Image<T>`.
 ///

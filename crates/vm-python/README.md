@@ -43,6 +43,10 @@ matches = vm.ShapeMatcher(vm.ShapeSearchConfig(min_score=0.6)).find(scene, model
 metrology = vm.MetrologyModel()
 metrology.add(vm.MetrologyObject(vm.MetrologyShape.circle((cx, cy), 40.0)))
 for m in matches:
+    # Map a reference-image pixel [px, py, 1] directly into scene coordinates.
+    M = np.array(m.matrix(model.origin))  # 2x3 ref-pixel -> scene-pixel affine matrix
+    scene_xy = M @ np.array([cx, cy, 1.0])
+
     results = metrology.apply(scene, x=m.x, y=m.y, angle=m.angle, scale=m.scale,
                               origin=model.origin)
     for r in results:  # one result per object, in order
@@ -99,7 +103,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `edge` (profiles) | `ProfileSampler` (`sample` returns value, derivative and validity arrays; `sigma` is its config) |
 | `filter` | `box_mean`, `binomial`, `gaussian` |
 | `lsd` | `LsdDetector`, `detect_line_segments`, `LsdConfig`, `LineSegment` |
-| `fit` | `Fitter` (`fit_line`, `fit_circle`, `fit_ellipse`), `fit_line`, `fit_ellipse`, `FitConfig`, `Line`, `Circle`, `Ellipse` |
+| `fit` | `Fitter` (`fit_line`, `fit_circle`, `fit_ellipse`), `fit_line`, `fit_circle`, `fit_ellipse`, `FitConfig`, `Line`, `Circle`, `Ellipse` |
 | `matching` | `ShapeModel` (incl. `save`/`load`, `resample_at`, `level_info`), `LevelInfo`, `ShapeMatcher`, `ShapeMatch`, `find_shape_model`, `ShapeModelConfig`, `ShapeSearchConfig`, `ShapeSearchTuning`, `Contrast`, `CropSpec` (`ShapeMatch.model_frame_map`) |
 | `measure` | `Caliper` (`rect`/`arc`/`radial`/`strip`, `move_to_*`, `measure`, `measure_pairs`, `profile`, `levels`, `spacing`, `explain`), `MeasureEdge`, `MeasurePair`, `CaliperTrace`, `MeasureConfig`, `Locate`, `LevelEdge`, `MetrologyModel` (`apply`, `layout`, `explain`), `ObjectTrace`, `CaliperDiagnostics`, `MetrologyObject`, `MetrologyShape`, `MetrologyResult`, `MetrologyError`, `CaliperPlacement`, `MeasureRejected` |
 | `measure` (bead) | `BeadTracker` (`track`, `explain`, `config`), `TrackedBead` (per-station arrays, reject strings, statistics), `BeadPass`, `BeadSolve`, `BeadTrace`, `BeadPassTrace` (per-station arrays), `BeadStationTrace`, `BeadConfig`, `BeadCaliper` (`to_measure_config`), `BeadTuning`, `BeadCoupling` (`BeadConfig.pairing`) |

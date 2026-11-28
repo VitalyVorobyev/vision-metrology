@@ -16,6 +16,7 @@
 
 mod build;
 mod graph;
+mod grid;
 mod smooth;
 
 pub use build::{

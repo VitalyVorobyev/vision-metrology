@@ -36,7 +36,7 @@ pub use geom::{
     Polyline2f, Projective2f, Rect2f, Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset,
     similarity_from_parts, similarity_parts, transform_point, transform_vec, wrap_angle,
 };
-pub(crate) use raster::map_index;
+pub(crate) use raster::resolve_index;
 pub use raster::{
     BorderMode, Error, Image, ImageView, ImageViewMut, Pixel, sample_bilinear, sample_nearest,
 };

@@ -19,7 +19,7 @@
 //! This module is intentionally single-scale. Pyramid/multi-scale integration
 //! is done in higher-level crates.
 
-use super::gradient::dense_scharr;
+use super::gradient::{dense_scharr, smooth_binomial3_f32};
 use crate::core::{Image, ImageView, Pixel, Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
 
 /// A single subpixel 2-D edge element (edgel).
@@ -276,39 +276,7 @@ impl Edge2DDetector {
     fn smooth_binomial3(&mut self) {
         let w = self.tmp.width();
         let h = self.tmp.height();
-        if w == 0 || h == 0 {
-            return;
-        }
-
-        {
-            let src = self.tmp.data();
-            let dst = self.gx.data_mut();
-            for y in 0..h {
-                let row = y * w;
-                for x in 0..w {
-                    let xm1 = x.saturating_sub(1);
-                    let xp1 = (x + 1).min(w - 1);
-                    let s = src[row + xm1] + 2.0 * src[row + x] + src[row + xp1];
-                    dst[row + x] = 0.25 * s;
-                }
-            }
-        }
-
-        {
-            let src = self.gx.data();
-            let dst = self.tmp.data_mut();
-            for y in 0..h {
-                let ym1 = y.saturating_sub(1);
-                let yp1 = (y + 1).min(h - 1);
-                let r0 = ym1 * w;
-                let r1 = y * w;
-                let r2 = yp1 * w;
-                for x in 0..w {
-                    let s = src[r0 + x] + 2.0 * src[r1 + x] + src[r2 + x];
-                    dst[r1 + x] = 0.25 * s;
-                }
-            }
-        }
+        smooth_binomial3_f32(self.tmp.data_mut(), self.gx.data_mut(), w, h);
     }
 
     /// Scharr gradient over `self.tmp` (already pre-smoothed by the caller).

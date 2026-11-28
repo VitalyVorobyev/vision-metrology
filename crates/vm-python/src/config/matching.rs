@@ -11,10 +11,10 @@ use vision_metrology::matching::ShapeSearchTuning as NativeShapeSearchTuning;
 use vision_metrology::matching::{
     ShapeModelConfig as NativeShapeModelConfig, ShapeModelTuning as NativeShapeModelTuning,
 };
-use vm_primitives::PreSmooth as NativePreSmooth;
-use vm_primitives::{Point2f, Rect2f};
+use vm_primitives::{Point2f, PreSmooth as NativePreSmooth};
 
 use super::edge::EdgeConfig;
+use crate::convert::to_rect;
 
 /// Mirrors `vision_metrology::matching::Contrast`.
 ///
@@ -75,15 +75,6 @@ impl Contrast {
             NativeContrast::FractionOfRange(f) => Self::fraction_of_range(f),
             _ => unreachable!("unhandled Contrast variant"),
         }
-    }
-}
-
-fn to_rect(roi: (f32, f32, f32, f32)) -> Rect2f {
-    Rect2f {
-        x: roi.0,
-        y: roi.1,
-        width: roi.2,
-        height: roi.3,
     }
 }
 

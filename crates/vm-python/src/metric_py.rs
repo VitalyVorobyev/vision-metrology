@@ -17,9 +17,9 @@ use pyo3::types::PyBytes;
 use vision_metrology::metric::{
     BrownConrady5 as NativeBrownConrady5, CameraModel as NativeCameraModel,
     PinholeIntrinsics as NativePinholeIntrinsics, Plane3 as NativePlane3,
-    PlaneGrid as NativePlaneGrid, Pose3, distort_pixel, io,
+    PlaneGrid as NativePlaneGrid, Pose3, io, plane_to_pixel,
 };
-use vision_metrology::{Point2f, Point3f, Vec3f};
+use vision_metrology::{Point2f, Vec3f};
 
 use crate::warp_py::Map;
 
@@ -435,17 +435,17 @@ pub fn project_plane_points<'py>(
     // `pixel_to_plane` above.
     let mut out = vec![0.0f64; n * 2];
     for i in 0..n {
-        let p_ref = Point3f::new(slice[2 * i], slice[2 * i + 1], 0.0);
-        let p_cam = pose * p_ref;
-        if p_cam.z <= 0.0 {
-            out[2 * i] = f64::NAN;
-            out[2 * i + 1] = f64::NAN;
-            continue;
+        let pt = Point2f::new(slice[2 * i], slice[2 * i + 1]);
+        match plane_to_pixel(&camera, &pose, pt) {
+            Some(px) => {
+                out[2 * i] = px.x as f64;
+                out[2 * i + 1] = px.y as f64;
+            }
+            None => {
+                out[2 * i] = f64::NAN;
+                out[2 * i + 1] = f64::NAN;
+            }
         }
-        let normalized = Point2f::new(p_cam.x / p_cam.z, p_cam.y / p_cam.z);
-        let px = distort_pixel(&camera, normalized);
-        out[2 * i] = px.x as f64;
-        out[2 * i + 1] = px.y as f64;
     }
 
     let arr = numpy::ndarray::Array2::from_shape_vec((n, 2), out)

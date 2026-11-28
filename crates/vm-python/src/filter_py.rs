@@ -7,23 +7,12 @@
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use vm_primitives::BorderMode;
 use vm_primitives::filter::{
     binomial as native_binomial, box_mean as native_box_mean, gaussian as native_gaussian,
 };
 
+use crate::config::parse_border;
 use crate::convert::{image_from_numpy, image_from_numpy_u8};
-
-fn parse_border<T: Copy>(mode: &str, value: T) -> PyResult<BorderMode<T>> {
-    match mode {
-        "clamp" => Ok(BorderMode::Clamp),
-        "reflect101" => Ok(BorderMode::Reflect101),
-        "constant" => Ok(BorderMode::Constant(value)),
-        other => Err(PyValueError::new_err(format!(
-            "border must be 'clamp', 'reflect101' or 'constant', got '{other}'"
-        ))),
-    }
-}
 
 fn to_array<'py, T: numpy::Element>(
     py: Python<'py>,

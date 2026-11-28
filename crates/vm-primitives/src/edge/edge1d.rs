@@ -1,6 +1,6 @@
 use std::num::NonZeroUsize;
 
-use crate::core::{BorderMode, Pixel};
+use crate::core::{BorderMode, Pixel, parabolic_peak_offset};
 
 use super::conv1d::{convolve_f32, convolve_f64};
 use super::kernels1d::DoGKernel1D;
@@ -348,12 +348,7 @@ fn central_difference_f64(s: &[f64], out: &mut [f32]) {
 /// Vertex offset of the parabola through `(−1, a)`, `(0, b)`, `(1, c)`, clamped to
 /// ±0.5 (which a strict local maximum never exceeds).
 fn parabola_offset(a: f32, b: f32, c: f32) -> f32 {
-    let denom = a - 2.0 * b + c;
-    if denom.abs() < 1e-12 {
-        0.0
-    } else {
-        (0.5 * (a - c) / denom).clamp(-0.5, 0.5)
-    }
+    parabolic_peak_offset(a, b, c).map_or(0.0, |t| t.clamp(-0.5, 0.5))
 }
 
 /// Subpixel position of the peak at `idx`; `sign` is +1 for a rising (maximum) and

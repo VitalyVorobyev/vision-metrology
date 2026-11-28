@@ -15,6 +15,12 @@ are relative to 0.1.0.
 
 ### Added
 
+- **`metric::plane_to_pixel`** (`vision-metrology::metric`): forward projection from the
+  reference `z = 0` plane into distorted pixel coordinates (reused by Python's
+  `project_plane_points`).
+- **Python declarative `fit_circle`** free function (`vision_metrology.fit_circle`), plus
+  optional `config=None` defaults across declarative `detect_edges`, `detect_line_segments`,
+  `fit_line`, `fit_circle`, and `fit_ellipse`.
 - **Linear filters** (`vm_primitives::filter`, ADR-0023). `box_mean` is an exact box mean on
   `u8`, rounded half up. `binomial` is exact binomial smoothing of even order 2 to 12 on `u8`.
   `gaussian` is exact below σ = 8 and a three-box cascade above it on `f32`, within 5 grey levels

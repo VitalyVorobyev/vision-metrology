@@ -1,25 +1,14 @@
 //! Python bindings for shape-based object detection.
 
+use crate::config::{ShapeModelConfig, ShapeSearchConfig};
+use crate::convert::{any_image_from_numpy, image_from_numpy_u8, to_rect, with_any_image};
+use crate::types::ShapeMatch;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::matching::{
     CropSpec as NativeCropSpec, ShapeMatcher as NativeShapeMatcher, ShapeModel as NativeShapeModel,
     ShapeModelBuilder,
 };
-use vm_primitives::Rect2f;
-
-use crate::config::{ShapeModelConfig, ShapeSearchConfig};
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
-use crate::types::ShapeMatch;
-
-fn to_rect(roi: (f32, f32, f32, f32)) -> Rect2f {
-    Rect2f {
-        x: roi.0,
-        y: roi.1,
-        width: roi.2,
-        height: roi.3,
-    }
-}
 
 /// What one pyramid level of a :class:`ShapeModel` holds — mirrors
 /// `vision_metrology::matching::diagnostics::LevelInfo`. `radius` is in that
