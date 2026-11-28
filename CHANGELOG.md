@@ -15,9 +15,9 @@ are relative to 0.1.0.
 
 ### Added
 
-- **Linear filters** (`vm_primitives::filter`, ADR-0023). `box_mean_u8` is an exact box mean
-  on `u8`, rounded half up. `binomial_u8` is exact binomial smoothing of even order 2 to 12.
-  `gaussian_f32` is exact below σ = 8 and a three-box cascade above it, within 5 grey levels
+- **Linear filters** (`vm_primitives::filter`, ADR-0023). `box_mean` is an exact box mean on
+  `u8`, rounded half up. `binomial` is exact binomial smoothing of even order 2 to 12 on `u8`.
+  `gaussian` is exact below σ = 8 and a three-box cascade above it on `f32`, within 5 grey levels
   of the Gaussian on the test fixture. All take a `BorderMode`. The Python bindings are
   `box_mean`, `binomial` and `gaussian`.
 
@@ -154,8 +154,8 @@ are relative to 0.1.0.
     `RejectReason::IncompleteSequence` when a later one is missing.
   - `MetrologyModel` applies line and circle objects at a fixture pose and fits them.
     `MetrologyModel::apply` returns one `Result` per object, in object order.
-  - `measure::diagnostics`: `layout` and `layout_object` give caliper placements without
-    an image; `explain` traces one measurement (`CaliperTrace`: the profile, its smoothed
+  - `measure::diagnostics`: `layout` gives caliper placements without an image; `explain`
+    traces one measurement (`CaliperTrace`: the profile, its smoothed
     version and derivative, the candidates before `select`, the level crossings, and the
     edges or rejection `measure` returns); `explain_model` traces a whole
     `MetrologyModel` in one pass, one `ObjectTrace` per object with every caliper measured
@@ -236,9 +236,9 @@ are relative to 0.1.0.
   - `Circle2f` / `Ellipse2f` / `Conic2f`, `Rect2f`, transform helpers, and a `prelude` in
     both crates.
   - Morphology over a `StructuringElement` (`Square` or `Disk` of any radius):
-    `erode_binary_u8`, `dilate_binary_u8`, `open_binary_u8`, `close_binary_u8`, plus
-    `thin_binary_u8` (Zhang–Suen) and `chamfer_distance_u8` (Borgefors 3-4-5). The 3×3
-    functions remain.
+    `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, plus `thin_binary`
+    (Zhang–Suen) and `chamfer_distance` (Borgefors 3-4-5). The 3×3 alias functions are
+    removed (`StructuringElement::Square(1)` covers them).
 - **Python bindings** (`vm-python`, import name `vision_metrology`) for 2-D edges,
   morphology and every domain module except `laser`, with `uint8`/`uint16`/`float32`
   dispatch, `.pyi` stubs and `py.typed`. The vm-python README lists what is bound.
@@ -303,6 +303,30 @@ are relative to 0.1.0.
 
 ### Changed
 
+- **Breaking:** dropped redundant `_u8`/`_f32` suffixes from `sample_bilinear`,
+  `filter::{box_mean, binomial, gaussian}`,
+  `morph::{erode_binary, dilate_binary, open_binary, close_binary, thin_binary, chamfer_distance}`,
+  and `segment::{otsu_threshold, adaptive_threshold, label_connected_components}`, and
+  removed the four `morph::*_3x3_binary_u8` aliases.
+- **Breaking:** `contour::build_graph_from_detector_output` (and Python
+  `build_contour_graph`) and `matching::diagnostics::match_point_scores` are now generic over
+  `Pixel` (`u8`, `u16`, `f32`).
+- **Breaking:** public extensible enums across `vm-primitives` and `vision-metrology` are
+  marked `#[non_exhaustive]` (dichotomies such as `Connectivity` and `EdgePolarity` stay
+  exhaustive).
+- Derived `Debug` (`CorrTemplate`, `TranslationEstimator`, `SimilarityEstimator`,
+  `LsdDetector`, `CcLabel`, `GradientBuffers`, `TiledField`) and `PartialEq`
+  (`LaserExtractConfig`, `LaserExtractTuning`, `LaserLine`, `Node`, `ComponentStats`,
+  `DoGKernel1D`, `LevelCrossing1D`).
+- **Breaking:** `DoGKernel1D` fields are private behind `sigma()`, `radius()`, `g()`, and
+  `dg()` getters.
+- **Breaking:** removed inert/dead surface: `Edge2DConfig::border` (and Python
+  `EdgeConfig.{border_mode, border_constant}`), `CorrSearchTuning::parallel` (and Python
+  `CorrSearchTuning.parallel`), and `Image::as_contiguous_slice_mut`; privatized
+  `measure::diagnostics::layout_object`.
+- **Breaking:** decoupled the `serde` Cargo feature of `vision-metrology` from `matching`;
+  enabling `serde` alone no longer pulls in `matching`, while `ShapeModel` persistence
+  requires both `matching` and `serde`.
 - The pyramid's `PreSmooth::Binomial121` now runs through the `filter` FIR. The result is the
   same filter, and the output differs only in `f32` rounding order.
 - **Breaking:** each domain module of `vision-metrology` is a default-on Cargo feature.

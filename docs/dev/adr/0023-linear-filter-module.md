@@ -40,7 +40,7 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
    per-ISA tests. No `unsafe` (invariant 7).
 5. **The exact float Gaussian is not a speed claim.** Its parity with libblur is measured,
    and on x86_64 it lags (a stated lag). The FIR is kept as the reference, and it is not
-   public beyond `gaussian_f32`.
+   public beyond `gaussian`.
 6. **Speed claims need measurement on both targets, single-threaded, with load recorded.**
    Numbers are in [performance](../../performance.md#linear-filters), not here.
 

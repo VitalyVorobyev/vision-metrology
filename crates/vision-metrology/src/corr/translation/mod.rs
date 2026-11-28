@@ -23,7 +23,7 @@ use vm_primitives::{Error, ImageView, Pixel, Vec2f};
 /// Scratch grows on the first call or when dimensions/configured capacity grow.
 /// Subsequent estimates with the same sizes and configuration allocate nothing.
 /// Failed results must not be used as fixtures. There is no temporal adaptation.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct TranslationEstimator {
     previous: Vec<Plane>,
     current: Vec<Plane>,

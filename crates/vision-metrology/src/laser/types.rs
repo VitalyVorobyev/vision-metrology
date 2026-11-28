@@ -17,6 +17,7 @@ pub enum ScanAxis {
 
 /// Memory access strategy for column-direction laser scans.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ColAccess {
     /// Gather each column into a temporary buffer before detection.
     Gather,
@@ -44,7 +45,7 @@ pub struct LaserSample {
 }
 
 /// Extracted laser line composed of per-scan-line samples and 2-D point list.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LaserLine {
     /// Scan axis used during extraction.
     pub axis: ScanAxis,
@@ -56,6 +57,7 @@ pub struct LaserLine {
 
 /// Coarse centre-finding method applied before the precise DoG edge-pair search.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum CoarseMethod {
     /// Use the position of the maximum intensity pixel as the coarse centre.
     Max,
@@ -74,6 +76,7 @@ pub enum CoarseMethod {
 /// only move a centre that was already found. The window is part of the
 /// variant, so the strength of the filter is visible at the call site.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CenterSmoothing {
     /// Report the centres exactly as detected.
     #[default]
@@ -96,7 +99,7 @@ pub enum CenterSmoothing {
 /// *how* the extractor hunts for it lives in [`LaserExtractTuning`], reachable
 /// as `tuning` and defaulted, so the common case stays
 /// `LaserExtractConfig { axis, ..Default::default() }`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LaserExtractConfig {
     /// Which image axis to scan along (rows or columns).
     pub axis: ScanAxis,
@@ -115,7 +118,7 @@ pub struct LaserExtractConfig {
 /// Separated because they describe the *search*, not the stripe: they trade
 /// speed against robustness on a signal that is already being found, and a
 /// caller who has not measured the difference should leave them alone.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LaserExtractTuning {
     /// Coarse centre-finding method used to seed the ROI for each scan line.
     pub coarse: CoarseMethod,

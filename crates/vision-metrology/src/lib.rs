@@ -26,7 +26,7 @@ pub mod warp;
 /// The lower crate, re-exported whole so one dependency is enough.
 ///
 /// Reach anything not in the curated list below through this: e.g.
-/// `vision_metrology::vm_primitives::morph::chamfer_distance_u8`.
+/// `vision_metrology::vm_primitives::morph::chamfer_distance`.
 pub use vm_primitives;
 
 /// The working set, for `use vision_metrology::prelude::*;`.
@@ -86,8 +86,8 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, CcLabel, ComponentStats, adaptive_threshold_u8, component_stats,
-        label_connected_components_u8, otsu_threshold_u8,
+        AdaptiveThreshConfig, CcLabel, ComponentStats, adaptive_threshold, component_stats,
+        label_connected_components, otsu_threshold,
     };
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};

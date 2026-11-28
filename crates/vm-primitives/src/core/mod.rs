@@ -38,11 +38,11 @@ pub use geom::{
 };
 pub(crate) use raster::map_index;
 pub use raster::{
-    BorderMode, Error, Image, ImageView, ImageViewMut, Pixel, sample_bilinear_f32, sample_nearest,
+    BorderMode, Error, Image, ImageView, ImageViewMut, Pixel, sample_bilinear, sample_nearest,
 };
 
 /// Bilinear sample at a [`Point2f`] — the geometry-side convenience over
-/// [`sample_bilinear_f32`].
+/// [`sample_bilinear`].
 ///
 /// The raster layer takes a bare `(x, y)` pair on purpose: it must not name a
 /// nalgebra type. Callers that already hold a point should not have to
@@ -54,12 +54,12 @@ pub fn sample_bilinear_at<T: Pixel>(
     p: Point2f,
     border: BorderMode<f32>,
 ) -> f32 {
-    sample_bilinear_f32(img, p.x, p.y, border)
+    sample_bilinear(img, p.x, p.y, border)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{BorderMode, Image, Point2f, sample_bilinear_at, sample_bilinear_f32};
+    use super::{BorderMode, Image, Point2f, sample_bilinear, sample_bilinear_at};
 
     /// The convenience must be the raster call and nothing else — it exists to
     /// keep a nalgebra type out of the raster signature, not to change results.
@@ -70,7 +70,7 @@ mod tests {
         for (x, y) in [(0.0, 0.0), (1.25, 0.5), (2.0, 1.0), (-3.0, 7.0)] {
             assert_eq!(
                 sample_bilinear_at(&v, Point2f::new(x, y), BorderMode::Clamp),
-                sample_bilinear_f32(&v, x, y, BorderMode::Clamp),
+                sample_bilinear(&v, x, y, BorderMode::Clamp),
                 "at ({x}, {y})"
             );
         }

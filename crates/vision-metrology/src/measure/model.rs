@@ -12,6 +12,7 @@ use super::{Caliper, EdgeSelect, MeasureConfig, MeasureEdge, MeasureRadial, Meas
 /// [`MetrologyModel::apply`] maps them into the image with the fixture pose, so
 /// a model taught once follows the part wherever it lands.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum MetrologyShape {
     /// A line segment from `a` to `b`. Calipers are placed along it, scanning
     /// perpendicular.
@@ -35,6 +36,7 @@ pub enum MetrologyShape {
 
 /// The fitted primitive behind a [`MetrologyResult`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum MetrologyFit {
     /// A fitted line, with residuals.
     Line(Fit<Line2f>),
@@ -290,6 +292,7 @@ pub(crate) fn placeholder_rect() -> MeasureRect {
 /// `set_rect`/`set_radial`; [`diagnostics::layout`](super::diagnostics::layout)
 /// exposes the same values without measuring, for overlay drawing.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum CaliperShape {
     /// A rectangular caliper — see [`MeasureRect`].
     Rect(MeasureRect),

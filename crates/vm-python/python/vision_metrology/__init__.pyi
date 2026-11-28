@@ -31,16 +31,12 @@ class EdgeConfig:
     smooth_kind: str
     low_thresh: Optional[float]
     high_thresh: Optional[float]
-    border_mode: str
-    border_constant: float
     subpix: str
     def __init__(
         self,
         smooth_kind: Optional[str] = ...,
         low_thresh: Optional[float] = ...,
         high_thresh: Optional[float] = ...,
-        border_mode: Optional[str] = ...,
-        border_constant: Optional[float] = ...,
         subpix: Optional[str] = ...,
     ) -> None: ...
 
@@ -217,7 +213,6 @@ class CorrTemplateConfig:
     ) -> None: ...
 
 class CorrSearchTuning:
-    parallel: bool
     max_image_levels: Optional[int]
     beam_width: int
     per_angle_topk: int
@@ -227,7 +222,6 @@ class CorrSearchTuning:
     min_var_i: float
     def __init__(
         self,
-        parallel: Optional[bool] = ...,
         max_image_levels: Optional[int] = ...,
         beam_width: Optional[int] = ...,
         per_angle_topk: Optional[int] = ...,
@@ -1609,7 +1603,7 @@ def component_stats(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
 ) -> List[ComponentStats]: ...
 def build_contour_graph(
-    img: ImageU8,
+    img: ImageAny,
     edge_config: Optional[EdgeConfig] = ...,
     connectivity: Optional[str] = ...,
     min_component_size: Optional[int] = ...,

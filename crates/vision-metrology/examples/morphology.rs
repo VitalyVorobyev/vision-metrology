@@ -4,8 +4,8 @@
 //! 1. Create a 21×21 image with a cross: horizontal bar rows 9–11, vertical bar cols 9–11.
 //! 2. Erode with `StructuringElement::Square(1)` — print foreground pixel count.
 //! 3. Dilate the original with `StructuringElement::Square(2)` — print foreground pixel count.
-//! 4. Compute `chamfer_distance_u8` on the cross — find the pixel with maximum distance.
-//! 5. Run `thin_binary_u8` — print remaining foreground pixels.
+//! 4. Compute `chamfer_distance` on the cross — find the pixel with maximum distance.
+//! 5. Run `thin_binary` — print remaining foreground pixels.
 //!
 //! ## Run
 //! ```text
@@ -14,7 +14,7 @@
 
 use vision_metrology::Image;
 use vision_metrology::vm_primitives::morph::{
-    StructuringElement, chamfer_distance_u8, dilate_binary_u8, erode_binary_u8, thin_binary_u8,
+    StructuringElement, chamfer_distance, dilate_binary, erode_binary, thin_binary,
 };
 
 fn count_fg(data: &[u8]) -> usize {
@@ -43,7 +43,7 @@ fn main() {
     println!("  Original foreground pixels: {original_fg}");
 
     // --- Step 2: erode with Square(1) (3×3 SE) ---
-    let eroded = erode_binary_u8(&cross.as_view(), &StructuringElement::Square(1));
+    let eroded = erode_binary(&cross.as_view(), &StructuringElement::Square(1));
     let eroded_fg = count_fg(eroded.data());
     println!("Eroded (Square(1)): {eroded_fg} foreground pixels remain.");
 
@@ -53,7 +53,7 @@ fn main() {
     );
 
     // --- Step 3: dilate the original with Square(2) (5×5 SE) ---
-    let dilated = dilate_binary_u8(&cross.as_view(), &StructuringElement::Square(2));
+    let dilated = dilate_binary(&cross.as_view(), &StructuringElement::Square(2));
     let dilated_fg = count_fg(dilated.data());
     println!("Dilated (Square(2)): {dilated_fg} foreground pixels.");
 
@@ -63,7 +63,7 @@ fn main() {
     );
 
     // --- Step 4: chamfer distance ---
-    let dist_map = chamfer_distance_u8(&cross.as_view());
+    let dist_map = chamfer_distance(&cross.as_view());
     let (max_idx, max_dist) = dist_map
         .data()
         .iter()
@@ -92,7 +92,7 @@ fn main() {
     );
 
     // --- Step 5: thinning ---
-    let thinned = thin_binary_u8(&cross.as_view());
+    let thinned = thin_binary(&cross.as_view());
     let thinned_fg = count_fg(thinned.data());
     println!("Thinned: {thinned_fg} foreground pixels (skeleton).");
 

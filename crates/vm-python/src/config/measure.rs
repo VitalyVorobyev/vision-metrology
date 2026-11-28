@@ -184,6 +184,7 @@ impl Locate {
                     SubpixRefine::Parabolic3 => ("parabolic", d.centroid_radius),
                     SubpixRefine::Gaussian3 => ("gaussian", d.centroid_radius),
                     SubpixRefine::Centroid { radius } => ("centroid", radius),
+                    _ => unreachable!("unhandled SubpixRefine variant"),
                 };
                 Self {
                     refine: refine.into(),
@@ -214,6 +215,7 @@ impl Locate {
                 min_contrast,
                 ..d
             },
+            _ => unreachable!("unhandled Locate variant"),
         }
     }
 }
@@ -316,15 +318,18 @@ pub(super) fn profile_names(
         BorderMode::Clamp => ("clamp", 0.0),
         BorderMode::Reflect101 => ("reflect101", 0.0),
         BorderMode::Constant(c) => ("constant", c),
+        _ => unreachable!("unhandled BorderMode variant"),
     };
     let (derivative, kernel_radius_px) = match p.derivative {
         NativeDerivative::DerivativeOfGaussian => ("dog", 3.0),
         NativeDerivative::SmoothThenCentral { radius_px } => ("smooth_central", radius_px),
         NativeDerivative::Continuous => ("continuous", 3.0),
+        _ => unreachable!("unhandled Derivative variant"),
     };
     let off_image = match p.off_image {
         NativeOffImage::Fill => "fill",
         NativeOffImage::Reject => "reject",
+        _ => unreachable!("unhandled OffImage variant"),
     };
     (
         border_mode,

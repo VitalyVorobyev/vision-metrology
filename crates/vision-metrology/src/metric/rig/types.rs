@@ -44,6 +44,7 @@ pub struct ViewShift {
 
 /// The rotation a step holds when it cannot measure one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum RotationHold {
     /// The previous step's rotation increment: constant angular velocity. Zero before
     /// any step has been estimated.
@@ -158,6 +159,7 @@ impl Default for RigSmootherConfig {
 
 /// How a frame's pose was obtained.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum RigStep {
     /// Frame 0: the configured anchor.
     Anchor,
@@ -184,6 +186,7 @@ impl RigStep {
 
 /// What a step did with one view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ViewOutcome {
     /// Used in the solve, with [`ViewUse::weight`].
     Used,

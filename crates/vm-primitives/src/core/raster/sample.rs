@@ -46,7 +46,7 @@ pub fn sample_nearest<T: Copy>(img: &ImageView<'_, T>, x: f32, y: f32, border: B
 ///
 /// # Panics
 /// Panics when the image is empty and `border` is not [`BorderMode::Constant`].
-pub fn sample_bilinear_f32<T: Pixel>(
+pub fn sample_bilinear<T: Pixel>(
     img: &ImageView<'_, T>,
     x: f32,
     y: f32,
@@ -109,7 +109,7 @@ fn sample_at_f32<T: Pixel>(
 
 #[cfg(test)]
 mod tests {
-    use super::{sample_bilinear_f32, sample_nearest};
+    use super::{sample_bilinear, sample_nearest};
     use crate::core::{BorderMode, Image};
 
     #[test]
@@ -145,13 +145,13 @@ mod tests {
         let img = Image::from_vec(2, 2, vec![0u8, 10, 20, 30]).expect("valid image");
         let view = img.as_view();
 
-        let center = sample_bilinear_f32(&view, 0.5, 0.5, BorderMode::Clamp);
+        let center = sample_bilinear(&view, 0.5, 0.5, BorderMode::Clamp);
         assert!((center - 15.0).abs() < 1e-6);
 
-        let neg_clamp = sample_bilinear_f32(&view, -0.25, -0.25, BorderMode::Clamp);
+        let neg_clamp = sample_bilinear(&view, -0.25, -0.25, BorderMode::Clamp);
         assert!((neg_clamp - 0.0).abs() < 1e-6);
 
-        let neg_constant = sample_bilinear_f32(&view, -0.25, -0.25, BorderMode::Constant(100.0));
+        let neg_constant = sample_bilinear(&view, -0.25, -0.25, BorderMode::Constant(100.0));
         // floor-based bilinear at (-0.25, -0.25):
         // p00/p10/p01 are constant(100), p11 is image(0) -> 43.75
         assert!((neg_constant - 43.75).abs() < 1e-6);
@@ -198,7 +198,7 @@ mod tests {
         for yi in 0..21 {
             for xi in 0..31 {
                 let (x, y) = (xi as f32 / 10.0, yi as f32 / 10.0);
-                let got = sample_bilinear_f32(&v, x, y, BorderMode::Clamp);
+                let got = sample_bilinear(&v, x, y, BorderMode::Clamp);
                 let want = 10.0 * y + x;
                 assert!(
                     (got - want).abs() < 1e-4,
@@ -214,7 +214,7 @@ mod tests {
         let v = img.as_view();
         for y in 0..3 {
             for x in 0..4 {
-                let b = sample_bilinear_f32(&v, x as f32, y as f32, BorderMode::Clamp);
+                let b = sample_bilinear(&v, x as f32, y as f32, BorderMode::Clamp);
                 let n = f32::from(sample_nearest(&v, x as f32, y as f32, BorderMode::Clamp));
                 assert!((b - n).abs() < 1e-6, "mismatch at ({x}, {y}): {b} vs {n}");
             }
@@ -230,8 +230,8 @@ mod tests {
         assert_eq!(sample_nearest(&v, 50.0, -50.0, BorderMode::Clamp), 3);
         assert_eq!(sample_nearest(&v, -50.0, 50.0, BorderMode::Clamp), 20);
         assert_eq!(sample_nearest(&v, 50.0, 50.0, BorderMode::Clamp), 23);
-        assert!((sample_bilinear_f32(&v, -50.0, -50.0, BorderMode::Clamp) - 0.0).abs() < 1e-6);
-        assert!((sample_bilinear_f32(&v, 50.0, 50.0, BorderMode::Clamp) - 23.0).abs() < 1e-6);
+        assert!((sample_bilinear(&v, -50.0, -50.0, BorderMode::Clamp) - 0.0).abs() < 1e-6);
+        assert!((sample_bilinear(&v, 50.0, 50.0, BorderMode::Clamp) - 23.0).abs() < 1e-6);
     }
 
     #[test]
@@ -257,7 +257,7 @@ mod tests {
         let img = Image::from_vec(0, 0, Vec::<u8>::new()).expect("valid empty image");
         let v = img.as_view();
         assert_eq!(sample_nearest(&v, 0.0, 0.0, BorderMode::Constant(5u8)), 5);
-        assert!((sample_bilinear_f32(&v, 0.0, 0.0, BorderMode::Constant(5.0)) - 5.0).abs() < 1e-6);
+        assert!((sample_bilinear(&v, 0.0, 0.0, BorderMode::Constant(5.0)) - 5.0).abs() < 1e-6);
     }
 
     #[test]
@@ -272,7 +272,7 @@ mod tests {
     #[should_panic(expected = "cannot sample an empty image")]
     fn empty_image_panics_under_clamp_bilinear() {
         let img = Image::from_vec(0, 0, Vec::<u8>::new()).expect("valid empty image");
-        let _ = sample_bilinear_f32(&img.as_view(), 0.0, 0.0, BorderMode::Clamp);
+        let _ = sample_bilinear(&img.as_view(), 0.0, 0.0, BorderMode::Clamp);
     }
 
     #[test]
@@ -282,7 +282,7 @@ mod tests {
         let v = img.as_view();
         for &(x, y) in &[(0.0f32, 0.0f32), (-3.0, 2.0), (7.5, -7.5)] {
             assert_eq!(sample_nearest(&v, x, y, BorderMode::Clamp), 42);
-            assert!((sample_bilinear_f32(&v, x, y, BorderMode::Clamp) - 42.0).abs() < 1e-6);
+            assert!((sample_bilinear(&v, x, y, BorderMode::Clamp) - 42.0).abs() < 1e-6);
             assert_eq!(sample_nearest(&v, x, y, BorderMode::Reflect101), 42);
         }
     }

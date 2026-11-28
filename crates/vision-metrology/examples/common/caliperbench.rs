@@ -514,6 +514,7 @@ impl Runner {
             }
             Err(R::ProfileTooShort) => return Err("profile_too_short"),
             Err(R::TooOblique) => return Err("too_oblique"),
+            Err(_) => return Err("rejected"),
         };
         if edges.iter().any(|e| !e.is_finite()) {
             return Err("non_finite_edge");

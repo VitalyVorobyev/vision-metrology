@@ -11,7 +11,7 @@
 //! on every call and does not reuse matcher scratch. Do not put it in a
 //! per-frame loop.
 
-use vm_primitives::{DirectionField, Image, ImageView};
+use vm_primitives::{DirectionField, Image, ImageView, Pixel};
 
 use super::config::{Contrast, Polarity};
 use super::matcher::ShapeMatch;
@@ -31,8 +31,8 @@ use super::model::ShapeModel;
 /// was found with, so the gate matches what the matcher saw.
 ///
 /// [`ShapeSearchConfig::min_contrast`]: super::config::ShapeSearchConfig::min_contrast
-pub fn match_point_scores(
-    scene: &ImageView<'_, u8>,
+pub fn match_point_scores<P: Pixel>(
+    scene: &ImageView<'_, P>,
     model: &ShapeModel,
     m: &ShapeMatch,
     min_contrast: Contrast,
@@ -51,8 +51,8 @@ pub fn match_point_scores(
     let mut data = vec![0.0f32; w * h];
     for y in 0..h {
         let row = scene.row(y);
-        for (d, &s) in data[y * w..(y + 1) * w].iter_mut().zip(row.iter()) {
-            *d = f32::from(s);
+        for (d, s) in data[y * w..(y + 1) * w].iter_mut().zip(row.iter()) {
+            *d = s.to_f32();
         }
     }
     let img = Image::from_vec(w, h, data).expect("scene dimensions are valid");

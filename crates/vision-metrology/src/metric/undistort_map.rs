@@ -117,7 +117,7 @@ mod tests {
             BorderMode::Clamp,
         )
         .expect("apply succeeds");
-        let expected = vm_primitives::sample_bilinear_f32(
+        let expected = vm_primitives::sample_bilinear(
             &src.as_view(),
             corner_src.x,
             corner_src.y,

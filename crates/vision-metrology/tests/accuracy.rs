@@ -286,7 +286,6 @@ fn edge2d_sweep() -> Measured {
                         smooth_kind: SmoothKind::None,
                         hysteresis,
                         subpix: Subpix2D::ParabolicAlongNormal,
-                        ..Edge2DConfig::default()
                     };
                     let edgels = det.detect(&img.as_view(), &cfg);
                     let lo = EDGE2D_MARGIN;

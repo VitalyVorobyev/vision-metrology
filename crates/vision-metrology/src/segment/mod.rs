@@ -21,7 +21,7 @@ mod region;
 mod threshold;
 mod watershed;
 
-pub use ccl::{CcLabel, ComponentStats, component_stats, label_connected_components_u8};
+pub use ccl::{CcLabel, ComponentStats, component_stats, label_connected_components};
 pub use region::{RegionGrowConfig, grow_regions};
-pub use threshold::{AdaptiveThreshConfig, adaptive_threshold_u8, otsu_threshold_u8};
+pub use threshold::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold};
 pub use watershed::watershed;

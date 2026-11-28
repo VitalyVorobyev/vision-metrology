@@ -209,6 +209,7 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
                 n_used,
                 hits,
             },
+            _ => unreachable!("unhandled MetrologyFit variant"),
         }
     }
 }
@@ -351,6 +352,7 @@ impl From<NativeCaliperPlacement> for CaliperPlacement {
                 half_width: r.half_width,
                 radius: Some(r.radius),
             },
+            _ => unreachable!("unhandled CaliperShape variant"),
         }
     }
 }

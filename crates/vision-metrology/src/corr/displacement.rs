@@ -11,7 +11,7 @@
 //! `displacement_quadratic` vs `displacement_lk` rows for the measured
 //! difference.
 
-use vm_primitives::{BorderMode, Error, ImageView, Point2f, Vec2f, sample_bilinear_f32};
+use vm_primitives::{BorderMode, Error, ImageView, Point2f, Vec2f, sample_bilinear};
 
 use super::adapter::{copy_bounds_u8, corr_view, map_corr_err, rect_bounds};
 use super::config::{DisplacementConfig, Refine};
@@ -146,7 +146,7 @@ fn lucas_kanade_translation(
                 let t = tpl[y * tw + x] as f32;
                 let sx = window_origin.x + x as f32 + p.x;
                 let sy = window_origin.y + y as f32 + p.y;
-                let i = sample_bilinear_f32(curr, sx, sy, BorderMode::Clamp);
+                let i = sample_bilinear(curr, sx, sy, BorderMode::Clamp);
                 let err = (i - t) as f64;
                 let (gx, gy) = grad[y * tw + x];
                 bx += gx as f64 * err;

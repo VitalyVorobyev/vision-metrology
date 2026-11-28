@@ -188,6 +188,7 @@ fn reject_reason_str(r: RejectReason) -> &'static str {
         RejectReason::IncompleteSequence => "incomplete_sequence",
         RejectReason::LowContrast => "low_contrast",
         RejectReason::NoCrossing => "no_crossing",
+        _ => unreachable!("unhandled RejectReason variant"),
     }
 }
 
@@ -201,6 +202,7 @@ fn placement_geometry(shape: &CaliperShape) -> (Point2f, f32, f32, f32) {
             let center = Point2f::new(r.center.x + r.radius * cs, r.center.y + r.radius * sn);
             (center, r.angle, r.half_len, r.half_width)
         }
+        _ => unreachable!("unhandled CaliperShape variant"),
     }
 }
 
@@ -218,6 +220,7 @@ fn residual(fit: &MetrologyFit, p: Point2f) -> f32 {
             let (l, d) = (&f.model, f.model.dir);
             d.x * (p.y - l.p.y) - d.y * (p.x - l.p.x)
         }
+        _ => unreachable!("unhandled MetrologyFit variant"),
     }
 }
 
@@ -445,6 +448,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                         Some(f.model.dir.y),
                     )
                 }
+                _ => unreachable!("unhandled MetrologyFit variant"),
             };
 
         let (mut circle_cx_mm, mut circle_cy_mm, mut circle_r_mm) = (None, None, None);

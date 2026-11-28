@@ -5,6 +5,7 @@
 /// Pixel values are treated as binary: `> 0` is foreground.
 /// The structuring element is always centered on the pixel being processed.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum StructuringElement {
     /// Square of side `2*radius + 1` (e.g., `radius = 1` gives the classic 3×3 square).
     Square(usize),

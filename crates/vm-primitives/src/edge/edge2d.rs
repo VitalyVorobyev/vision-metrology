@@ -20,9 +20,7 @@
 //! is done in higher-level crates.
 
 use super::gradient::dense_scharr;
-use crate::core::{
-    BorderMode, Image, ImageView, Pixel, Point2f, Vec2f, Vec2fExt, parabolic_peak_offset,
-};
+use crate::core::{Image, ImageView, Pixel, Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
 
 /// A single subpixel 2-D edge element (edgel).
 ///
@@ -43,6 +41,7 @@ pub struct Edgel {
 
 /// Sub-pixel refinement mode for [`Edge2DDetector`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Subpix2D {
     /// No sub-pixel refinement: edgel position is the NMS peak pixel center.
     None,
@@ -58,6 +57,7 @@ pub enum Subpix2D {
 /// Pre-smoothing kernel applied before Scharr gradient computation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub enum SmoothKind {
     /// No pre-smoothing.
     None,
@@ -71,6 +71,7 @@ pub enum SmoothKind {
 /// which would make "no threshold at all" indistinguishable from "choose for
 /// me" and silently change meaning if a caller set one field and not the other.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub enum Hysteresis {
     /// Derive both from the frame's peak NMS response:
     /// `high = 0.2 · max_nms`, `low = 0.1 · max_nms`.
@@ -101,12 +102,6 @@ pub struct Edge2DConfig {
     pub smooth_kind: SmoothKind,
     /// How the hysteresis thresholds are chosen.
     pub hysteresis: Hysteresis,
-    /// Border mode for samples outside the image.
-    ///
-    /// The gradient clamps at the border, and edgels are interior pixels whose
-    /// sub-pixel samples are their grid neighbours, so no sample currently falls
-    /// outside the image and this field has no effect.
-    pub border: BorderMode<f32>,
     /// Sub-pixel refinement mode applied after NMS.
     pub subpix: Subpix2D,
 }
@@ -116,7 +111,6 @@ impl Default for Edge2DConfig {
         Self {
             smooth_kind: SmoothKind::Binomial3,
             hysteresis: Hysteresis::Auto,
-            border: BorderMode::Clamp,
             subpix: Subpix2D::ParabolicAlongNormal,
         }
     }
@@ -152,6 +146,7 @@ pub struct Edge2DDetector {
 /// # Layout
 /// All slices are in row-major order with `width` columns per row.
 /// Pixel `(x, y)` is at index `y * width + x`.
+#[derive(Debug)]
 pub struct GradientBuffers<'a> {
     /// Horizontal gradient (Scharr Gx), same units as the input pixel values.
     pub gx: &'a [f32],

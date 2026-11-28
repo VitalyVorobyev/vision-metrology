@@ -7,6 +7,7 @@ use super::config::{BeadConfig, non_negative, positive};
 
 /// How a [`BeadTracker`](super::BeadTracker) stage chooses the bead's walls.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[non_exhaustive]
 pub enum BeadPairing {
     /// Each station picks its own edge pair from its strip's edges, through the gates of
     /// [`BeadConfig`] (ADR-0018).

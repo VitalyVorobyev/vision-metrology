@@ -10,7 +10,7 @@
 //!
 //! The boundary is enforced by reading, not by the compiler: if a signature
 //! here grows a `Point2f`, the layer stops being extractable. Coordinates
-//! cross it as bare `f32` pairs — see [`sample_bilinear_f32`] — and the
+//! cross it as bare `f32` pairs — see [`sample_bilinear`] — and the
 //! `Point2f`-shaped conveniences live one module over, in `geom`.
 //!
 //! ## Image views and stride
@@ -38,4 +38,4 @@ pub(crate) use border::map_index;
 pub use error::Error;
 pub use image::{Image, ImageView, ImageViewMut};
 pub use pixel::Pixel;
-pub use sample::{sample_bilinear_f32, sample_nearest};
+pub use sample::{sample_bilinear, sample_nearest};

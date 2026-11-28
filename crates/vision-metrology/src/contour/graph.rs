@@ -7,6 +7,7 @@ pub type EdgeId = usize;
 
 /// Topological role of a contour graph node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum NodeKind {
     /// Degree-1 node: free endpoint of an open contour chain.
     End,
@@ -19,7 +20,7 @@ pub enum NodeKind {
 }
 
 /// A topological node (endpoint or junction) in a [`ContourGraph`].
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Node {
     /// Unique identifier; equals the index of this node in [`ContourGraph::nodes`].
     pub id: NodeId,

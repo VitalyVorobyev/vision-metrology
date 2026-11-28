@@ -22,7 +22,7 @@
 #![allow(dead_code)]
 
 use vision_metrology::matching::{ShapeMatch, ShapeModel};
-use vision_metrology::vm_primitives::{sample_bilinear_at, sample_bilinear_f32};
+use vision_metrology::vm_primitives::{sample_bilinear, sample_bilinear_at};
 use vision_metrology::{BorderMode, Image, Point2f, Rect2f};
 
 pub const GREEN: [u8; 3] = [40, 220, 60];
@@ -112,7 +112,7 @@ pub fn diagnostic(
             // Scene coordinates of this panel pixel (pixel centres).
             let sx = x0 as f32 + px as f32 / ZOOM as f32;
             let sy = y0 as f32 + py as f32 / ZOOM as f32;
-            let sv = sample_bilinear_f32(&scene_view, sx, sy, BorderMode::Clamp)
+            let sv = sample_bilinear(&scene_view, sx, sy, BorderMode::Clamp)
                 .round()
                 .clamp(0.0, 255.0) as u8;
 

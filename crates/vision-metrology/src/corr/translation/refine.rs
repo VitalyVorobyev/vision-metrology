@@ -13,7 +13,7 @@ pub(super) struct Refined {
     pub covariance: [f32; 3],
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(super) struct Workspace {
     pub residuals: Vec<f64>,
     /// Frozen observations of the current refinement, one flag per previous pixel.

@@ -122,7 +122,7 @@ mod tests {
     use super::*;
     use crate::metric::types::PinholeIntrinsics;
     use crate::warp::Interp;
-    use vm_primitives::{BorderMode, Image, sample_bilinear_f32};
+    use vm_primitives::{BorderMode, Image, sample_bilinear};
 
     fn identity_camera() -> CameraModel {
         CameraModel {
@@ -182,12 +182,8 @@ mod tests {
         for y in 0..grid.h {
             for x in 0..grid.w {
                 let via_h = h * Point2f::new(x as f32, y as f32);
-                let expected = sample_bilinear_f32(
-                    &src.as_view(),
-                    via_h.x,
-                    via_h.y,
-                    BorderMode::Constant(0.0),
-                );
+                let expected =
+                    sample_bilinear(&src.as_view(), via_h.x, via_h.y, BorderMode::Constant(0.0));
                 let got = dst[y * grid.w + x];
                 assert!(
                     (got - expected).abs() < 1e-2,

@@ -56,7 +56,7 @@ vision-metrology = { version = "0.1", default-features = false, features = ["mat
 | `scale` | `scale` | `corr`, `matching`, `segment`, `warp` |
 | `segment` | `segment` | `contour` (region growing consumes a `ContourGraph`) |
 | `warp` | `warp` | — |
-| `serde` | `ShapeModel` save/load; serde derives on `MeasureEdge`, `RejectReason`, `CaliperTrace` (serialize only) and the `metric` camera types | `matching` |
+| `serde` | `ShapeModel` save/load (when `matching` is also enabled); serde derives on `MeasureEdge`, `RejectReason`, `CaliperTrace` (serialize only) and the `metric` camera types | — |
 
 ## Importing
 
@@ -65,14 +65,14 @@ vision-metrology = { version = "0.1", default-features = false, features = ["mat
 `vision_metrology::contour::ContourGraph`. The most-used `vm-primitives` types (`Image`,
 `Edge2DDetector`, `Pyramid`, geometry) are re-exported at this crate's root. The whole lower
 crate is reachable as `vision_metrology::vm_primitives`, which is where its free functions
-live: `vision_metrology::vm_primitives::{sample_bilinear_f32, wrap_angle}`.
+live: `vision_metrology::vm_primitives::{sample_bilinear, wrap_angle}`.
 
 ## Example
 
 ```rust
 use vision_metrology::Image;
 use vision_metrology::contour::Connectivity;
-use vision_metrology::segment::{component_stats, label_connected_components_u8, otsu_threshold_u8};
+use vision_metrology::segment::{component_stats, label_connected_components, otsu_threshold};
 
 // Two 32×32 bright squares on a dark background.
 let mut data = vec![20u8; 128 * 128];
@@ -85,12 +85,12 @@ for (y0, x0) in [(16usize, 16usize), (72, 80)] {
 }
 let img = Image::from_vec(128, 128, data).expect("valid image");
 
-// `otsu_threshold_u8` returns the threshold value, not a mask.
-let t = otsu_threshold_u8(&img.as_view());
+// `otsu_threshold` returns the threshold value, not a mask.
+let t = otsu_threshold(&img.as_view());
 let mask: Vec<u8> = img.data().iter().map(|&v| if v > t { 255 } else { 0 }).collect();
 let mask = Image::from_vec(128, 128, mask).expect("valid image");
 
-let labels = label_connected_components_u8(&mask.as_view(), Connectivity::C8);
+let labels = label_connected_components(&mask.as_view(), Connectivity::C8);
 let stats = component_stats(&labels, 16);
 assert_eq!(stats.len(), 2);
 for c in stats {

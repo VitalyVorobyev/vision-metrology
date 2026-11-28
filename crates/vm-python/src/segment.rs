@@ -5,7 +5,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::contour::Connectivity;
 use vision_metrology::segment::{
-    CcLabel, component_stats, label_connected_components_u8, otsu_threshold_u8,
+    CcLabel, component_stats, label_connected_components, otsu_threshold,
 };
 use vm_primitives::Image;
 
@@ -14,7 +14,7 @@ use crate::types::ComponentStats;
 
 pub(crate) fn otsu_threshold_impl(py: Python<'_>, img: PyReadonlyArray2<'_, u8>) -> PyResult<u8> {
     let image = image_from_numpy_u8(py, &img)?;
-    Ok(otsu_threshold_u8(&image.as_view()))
+    Ok(otsu_threshold(&image.as_view()))
 }
 
 pub(crate) fn threshold_binary_impl<'py>(
@@ -56,7 +56,7 @@ pub(crate) fn label_components_impl<'py>(
         }
     };
 
-    let ccl = label_connected_components_u8(&image.as_view(), conn);
+    let ccl = label_connected_components(&image.as_view(), conn);
     let flat: Vec<i32> = ccl.label_map.data().iter().map(|&v| v as i32).collect();
     let arr = numpy::ndarray::Array2::from_shape_vec((image.height(), image.width()), flat)
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("{e}")))?;

@@ -73,6 +73,7 @@ impl Default for CorrTemplateTuning {
 /// cheaper but assumes matched brightness/contrast between template and
 /// scene.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[non_exhaustive]
 pub enum CorrMetric {
     /// Zero-mean normalized cross-correlation.
     #[default]
@@ -104,9 +105,6 @@ pub struct CorrConfig {
 /// fields, 1:1. Defaults are corrmatch's own.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CorrSearchTuning {
-    /// Run the coarse-to-fine search in parallel (needs corrmatch's `rayon`
-    /// feature; ignored — sequential — when it is not compiled in).
-    pub parallel: bool,
     /// Maximum pyramid levels to build for the scene. `None` uses
     /// corrmatch's own default (6).
     pub max_image_levels: Option<NonZeroUsize>,
@@ -129,7 +127,6 @@ pub struct CorrSearchTuning {
 impl Default for CorrSearchTuning {
     fn default() -> Self {
         Self {
-            parallel: false,
             max_image_levels: None,
             beam_width: 8,
             per_angle_topk: 3,
@@ -143,6 +140,7 @@ impl Default for CorrSearchTuning {
 
 /// Subpixel refinement stage for [`displacement`](super::displacement).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Refine {
     /// Report corrmatch's own quadratic-peak subpixel estimate directly.
     ///

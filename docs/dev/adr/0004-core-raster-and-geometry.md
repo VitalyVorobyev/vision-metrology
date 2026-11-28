@@ -14,7 +14,7 @@ the same module. Separately, points and vectors need arithmetic, and the geometr
 
 - `core` has two private submodules behind one public path, `vm_primitives::core::…`.
   - **`raster`** (`Image<T>`, `ImageView<T>`, the sealed `Pixel` trait over u8/u16/f32,
-    sampling, `BorderMode`, `Error`) **names no linear-algebra type**. `sample_bilinear_f32`
+    sampling, `BorderMode`, `Error`) **names no linear-algebra type**. `sample_bilinear`
     takes bare `f32` coordinates.
   - **`geom`** holds the nalgebra aliases `Point2f`/`Vec2f`/`Similarity2f`/…, the `Vec2fExt`
     trait, transforms and the conic shapes.

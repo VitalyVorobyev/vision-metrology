@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 use vm_primitives::{
     BorderMode, Derivative1D, Edge1DConfig, Edge1DDetector, EdgePolarity, HalfContrastConfig,
     ImageView, LevelCrossing1D, LevelEdge, LevelOutcome, Pixel, Point2f, SubpixRefine, Vec2f,
-    Vec2fExt, sample_bilinear_at, sample_bilinear_f32,
+    Vec2fExt, sample_bilinear, sample_bilinear_at,
 };
 
 use super::config::{
@@ -566,6 +566,7 @@ impl Caliper {
                 LevelOutcome::Found(level) => level,
                 LevelOutcome::LowContrast { .. } => return Err(RejectReason::LowContrast),
                 LevelOutcome::NoCrossing => return Err(RejectReason::NoCrossing),
+                _ => unreachable!("unhandled LevelOutcome variant"),
             };
             let (p, t) = placement.point_at(level.x, denom);
             c.x = level.x;
@@ -671,7 +672,7 @@ fn fill_strip_profile<P: Pixel>(
                 bilinear_inside(img, x, y)
             } else {
                 inside = false;
-                f64::from(sample_bilinear_f32(img, x as f32, y as f32, border))
+                f64::from(sample_bilinear(img, x as f32, y as f32, border))
             };
         }
         *out = (acc / across as f64) as f32;
@@ -696,7 +697,7 @@ fn bilinear_inside<P: Pixel>(img: &ImageView<'_, P>, x: f64, y: f64) -> f64 {
 /// Unit image-gradient direction at `p`, by central differences on bilinear
 /// samples. `None` when the gradient is too weak to have a direction.
 fn local_gradient<P: Pixel>(img: &ImageView<'_, P>, p: Point2f) -> Option<Vec2f> {
-    let at = |x: f32, y: f32| sample_bilinear_f32(img, x, y, BorderMode::Clamp);
+    let at = |x: f32, y: f32| sample_bilinear(img, x, y, BorderMode::Clamp);
     let gx = 0.5 * (at(p.x + 1.0, p.y) - at(p.x - 1.0, p.y));
     let gy = 0.5 * (at(p.x, p.y + 1.0) - at(p.x, p.y - 1.0));
     let g = Vec2f::new(gx, gy);

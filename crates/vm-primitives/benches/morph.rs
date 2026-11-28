@@ -1,6 +1,6 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
-use vm_primitives::{Image, chamfer_distance_u8, open3x3_binary_u8, thin_binary_u8};
+use vm_primitives::{Image, StructuringElement, chamfer_distance, open_binary, thin_binary};
 
 /// A deterministic binary scene with structure at several scales: filled
 /// discs, a thick diagonal band and thin lines — enough foreground to make
@@ -51,7 +51,7 @@ fn bench_chamfer(c: &mut Criterion) {
     let view = img.as_view();
     c.bench_function("morph_chamfer_distance_u8_1280x1024", |b| {
         b.iter(|| {
-            let dt = chamfer_distance_u8(black_box(&view));
+            let dt = chamfer_distance(black_box(&view));
             black_box(dt.data()[0]);
         });
     });
@@ -62,7 +62,7 @@ fn bench_thin(c: &mut Criterion) {
     let view = img.as_view();
     c.bench_function("morph_thin_zhang_suen_1280x1024", |b| {
         b.iter(|| {
-            let sk = thin_binary_u8(black_box(&view));
+            let sk = thin_binary(black_box(&view));
             black_box(sk.data()[0]);
         });
     });
@@ -73,7 +73,7 @@ fn bench_open3x3(c: &mut Criterion) {
     let view = img.as_view();
     c.bench_function("morph_open3x3_1280x1024", |b| {
         b.iter(|| {
-            let out = open3x3_binary_u8(black_box(&view));
+            let out = open_binary(black_box(&view), &StructuringElement::Square(1));
             black_box(out.data()[0]);
         });
     });

@@ -4,7 +4,7 @@ use vm_primitives::{Error, Image, ImageView, Point2f, Rect2f};
 
 use crate::contour::Connectivity;
 use crate::matching::ShapeModel;
-use crate::segment::{component_stats, label_connected_components_u8, otsu_threshold_u8};
+use crate::segment::{component_stats, label_connected_components, otsu_threshold};
 
 use super::ScaleEstimate;
 
@@ -40,8 +40,8 @@ impl Default for MomentScaleConfig {
 /// Estimate a scale factor by comparing a segmented scene blob's own outer
 /// radius to the taught model's.
 ///
-/// Thresholds `roi` with its own Otsu threshold ([`crate::segment::otsu_threshold_u8`]),
-/// labels connected components ([`crate::segment::label_connected_components_u8`],
+/// Thresholds `roi` with its own Otsu threshold ([`crate::segment::otsu_threshold`]),
+/// labels connected components ([`crate::segment::label_connected_components`],
 /// 8-connected), and keeps the component nearest the ROI's own center — the
 /// working assumption is an isolated part roughly centered in `roi`, the
 /// same assumption a caller supplying a tracking/detection ROI already
@@ -91,7 +91,7 @@ pub fn estimate_scale_moments(
     }
     let sub = scene.subview(x0, y0, x1 - x0, y1 - y0)?;
 
-    let t = otsu_threshold_u8(&sub);
+    let t = otsu_threshold(&sub);
     let (sub_w, sub_h) = (sub.width(), sub.height());
     let mut mask = vec![0u8; sub_w * sub_h];
     for y in 0..sub_h {
@@ -105,7 +105,7 @@ pub fn estimate_scale_moments(
         }
     }
     let mask_img = Image::from_vec(sub_w, sub_h, mask).expect("dimensions match the buffer");
-    let cl = label_connected_components_u8(&mask_img.as_view(), Connectivity::C8);
+    let cl = label_connected_components(&mask_img.as_view(), Connectivity::C8);
     let stats = component_stats(&cl, cfg.min_area);
     let center = Point2f::new(sub_w as f32 * 0.5, sub_h as f32 * 0.5);
     let best = stats

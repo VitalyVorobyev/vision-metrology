@@ -86,7 +86,7 @@ warp = []
 ## Versioned ShapeModel persistence: `save` / `load` and `to_bytes` /
 ## `from_bytes` over an opaque, version-gated document. Enables the same feature
 ## in vm-primitives for the geometry types the model embeds.
-serde = ["dep:serde", "dep:serde_json", "vm-primitives/serde", "matching"]
+serde = ["dep:serde", "dep:serde_json", "vm-primitives/serde"]
 
 [dev-dependencies]
 anyhow = "1"
@@ -223,7 +223,7 @@ required-features = ["matching"]
 
 [[test]]
 name = "model_format"
-required-features = ["serde"]
+required-features = ["matching", "serde"]
 
 [[test]]
 name = "corr"

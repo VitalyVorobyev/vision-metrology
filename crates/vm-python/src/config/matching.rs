@@ -73,6 +73,7 @@ impl Contrast {
         match c {
             NativeContrast::Raw(v) => Self::raw(v),
             NativeContrast::FractionOfRange(f) => Self::fraction_of_range(f),
+            _ => unreachable!("unhandled Contrast variant"),
         }
     }
 }
@@ -135,6 +136,7 @@ impl Default for ShapeModelConfig {
             pre_smooth: match n.tuning.pre_smooth {
                 NativePreSmooth::None => "none".to_string(),
                 NativePreSmooth::Binomial121 => "binomial121".to_string(),
+                _ => unreachable!("unhandled PreSmooth variant"),
             },
             min_contrast: Contrast::from_native(n.min_contrast),
             max_points: n.tuning.max_points.map(NonZeroUsize::get),

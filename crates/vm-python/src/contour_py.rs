@@ -1,9 +1,7 @@
 //! Python bindings for `contour`: edgel graph construction and smoothing.
 //!
-//! Minimal surface: build a graph from a `uint8` image via
-//! [`build_contour_graph`] (equivalent to
-//! `build_graph_from_detector_output` in Rust — edgel detection is `u8`-only
-//! there, so no dtype dispatch applies), read its edges back as `(N, 2)`
+//! Minimal surface: build a graph from an image (`uint8`, `uint16`, or
+//! `float32`) via [`build_contour_graph`], read its edges back as `(N, 2)`
 //! `float32` polylines, and [`smooth_polyline`] them.
 
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2, PyUntypedArrayMethods, ndarray};
@@ -17,7 +15,7 @@ use vm_primitives::Point2f;
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector};
 
 use crate::config::EdgeConfig;
-use crate::convert::image_from_numpy_u8;
+use crate::convert::{any_image_from_numpy, with_any_image};
 
 fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let mut flat = Vec::with_capacity(pts.len() * 2);
@@ -68,10 +66,7 @@ impl ContourGraph {
     }
 }
 
-/// Run the 2-D edge detector on `img` and build a contour graph in one step.
-///
-/// `img` must be `uint8` — the underlying `build_graph_from_detector_output`
-/// takes no other pixel type.
+/// Run the 2-D edge detector on `img` (`uint8`, `uint16`, or `float32`) and build a contour graph in one step.
 #[pyfunction]
 #[pyo3(signature = (
     img,
@@ -84,14 +79,14 @@ impl ContourGraph {
 #[allow(clippy::too_many_arguments)]
 pub fn build_contour_graph(
     py: Python<'_>,
-    img: PyReadonlyArray2<'_, u8>,
+    img: &Bound<'_, PyAny>,
     edge_config: Option<EdgeConfig>,
     connectivity: Option<String>,
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
     thin: Option<bool>,
 ) -> PyResult<ContourGraph> {
-    let image = image_from_numpy_u8(py, &img)?;
+    let any = any_image_from_numpy(py, img)?;
     let edge_cfg: Edge2DConfig = edge_config.unwrap_or_default().to_native()?;
     let connectivity = match connectivity.as_deref() {
         None | Some("c8") => Connectivity::C8,
@@ -110,8 +105,9 @@ pub fn build_contour_graph(
         thin: thin.unwrap_or(true),
     };
     let mut detector = Edge2DDetector::new();
-    let inner =
-        build_graph_from_detector_output(&image.as_view(), &mut detector, &edge_cfg, &contour_cfg);
+    let inner = with_any_image!(any, view => {
+        build_graph_from_detector_output(&view, &mut detector, &edge_cfg, &contour_cfg)
+    });
     Ok(ContourGraph { inner })
 }
 

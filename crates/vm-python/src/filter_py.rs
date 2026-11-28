@@ -8,7 +8,9 @@ use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::BorderMode;
-use vm_primitives::filter::{binomial_u8, box_mean_u8, gaussian_f32};
+use vm_primitives::filter::{
+    binomial as native_binomial, box_mean as native_box_mean, gaussian as native_gaussian,
+};
 
 use crate::convert::{image_from_numpy, image_from_numpy_u8};
 
@@ -46,7 +48,7 @@ pub fn box_mean<'py>(
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy_u8(py, &img)?;
     let border = parse_border(border, value)?;
-    let out = box_mean_u8(&image.as_view(), radius, border)
+    let out = native_box_mean(&image.as_view(), radius, border)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
@@ -63,7 +65,7 @@ pub fn binomial<'py>(
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy_u8(py, &img)?;
     let border = parse_border(border, value)?;
-    let out = binomial_u8(&image.as_view(), order, border)
+    let out = native_binomial(&image.as_view(), order, border)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
@@ -81,7 +83,7 @@ pub fn gaussian<'py>(
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let image = image_from_numpy(py, &img)?;
     let border = parse_border(border, value)?;
-    let out = gaussian_f32(&image.as_view(), sigma, border)
+    let out = native_gaussian(&image.as_view(), sigma, border)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
