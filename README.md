@@ -31,14 +31,17 @@ undistort / rectify → locate the part → use its pose as a fixture → calipe
                     → robust fit with residuals → millimetres → pass / fail
 ```
 
-Alongside that chain: 1-D/2-D subpixel edges, junction-aware contour graphs, laser stripe
-extraction, LSD line segments, thresholding and connected components, cross-correlation
-and inter-frame displacement, image warping, and binary morphology.
+Alongside that chain: 1-D/2-D subpixel edges, exact integer `filter`s (box mean, binomial,
+`O(1)` median, van Herk–Gil-Werman grayscale morphology) and `f32` Gaussian smoothing,
+junction-aware contour graphs and primitive segmentation (lines and circular arcs), laser
+stripe extraction, LSD line segments, thresholding, watershed, region growing, connected
+components with shape descriptors (`blob_features`), cross-correlation and inter-frame
+displacement, image warping, and binary morphology.
 
 | Crate | What it is |
 |---|---|
 | [`vision-metrology`](crates/vision-metrology) | The domain algorithms. It re-exports `vm-primitives`, so it is the only dependency you need. Module and feature tables are in its README. |
-| [`vm-primitives`](crates/vm-primitives) | Building blocks: images and sampling, geometry, pyramids, edges, morphology. |
+| [`vm-primitives`](crates/vm-primitives) | Building blocks: images and sampling, geometry, pyramids, filters, edges, morphology. |
 | [`vm-python`](crates/vm-python) | Python bindings, installed as `vision-metrology` and imported as `vision_metrology`. |
 
 ## Quick start
