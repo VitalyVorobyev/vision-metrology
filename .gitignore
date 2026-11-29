@@ -35,3 +35,6 @@ tools/private/
 
 # The downstream smoke crate resolves fresh in CI (tools/downstream-smoke/check.sh).
 tools/downstream-smoke/Cargo.lock
+
+# mdBook HTML build output (built locally and in CI / Pages workflow)
+book/book/
