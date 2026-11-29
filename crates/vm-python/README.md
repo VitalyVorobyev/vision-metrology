@@ -112,7 +112,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `metric::rig` | `RigPoseEstimator` (`estimate` over `(S, V, …)` arrays, `smooth`), `RigTrajectory` (per-frame and per-view arrays, step and outcome strings, statistics, `path_length_ratio`), `RigSmoothed`, `RigPoseConfig` (`rotation_hold` as a string), `RigPoseTuning`, `RigSmootherConfig`, `MotionNoise` |
 | `corr` | `CorrTemplate`, `find`, `find_topk`, `CorrMatch`, `displacement`, `Displacement`, `CorrConfig`, `CorrSearchTuning`, `CorrTemplateConfig`, `CorrTemplateTuning`, `DisplacementConfig`, `Refine`; generic masked `TranslationEstimator`, `TranslationConfig`, `TranslationTuning`, `Translation` (`TranslationStatus` is the result's string `status`); experimental local `SimilarityEstimator`, `SimilarityConfig`, `Similarity` under `vision_metrology.experimental`, outside the compatibility promise (transform is tx/ty/radians/scale) |
 | `scale` | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
-| `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `label_components`, `component_stats`, `ComponentStats` |
+| `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `label_components`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect` |
 | `contour` | `build_contour_graph`, `ContourGraph`, `smooth_polyline` |
 | `morph` | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance` |
 

@@ -8,7 +8,8 @@ use pyo3::wrap_pyfunction;
 use crate::config::{EdgeConfig, FitConfig, LsdConfig};
 use crate::detector::detect_edges_impl;
 use crate::segment::{
-    component_stats_impl, label_components_impl, otsu_threshold_impl, threshold_binary_impl,
+    blob_features_impl, component_stats_impl, label_components_impl, otsu_threshold_impl,
+    threshold_binary_impl,
 };
 use crate::shape::{detect_line_segments_impl, fit_circle_impl, fit_ellipse_impl, fit_line_impl};
 
@@ -99,6 +100,17 @@ pub fn component_stats<'py>(
     component_stats_impl(py, label_img, n_labels, Some(min_area))
 }
 
+#[pyfunction]
+#[pyo3(signature = (label_img, n_labels, min_area=1))]
+pub fn blob_features<'py>(
+    py: Python<'py>,
+    label_img: PyReadonlyArray2<'py, i32>,
+    n_labels: u32,
+    min_area: u32,
+) -> PyResult<Bound<'py, PyList>> {
+    blob_features_impl(py, label_img, n_labels, Some(min_area))
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(detect_edges, m)?)?;
     m.add_function(wrap_pyfunction!(detect_line_segments, m)?)?;
@@ -110,6 +122,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(threshold_binary, m)?)?;
     m.add_function(wrap_pyfunction!(label_components, m)?)?;
     m.add_function(wrap_pyfunction!(component_stats, m)?)?;
+    m.add_function(wrap_pyfunction!(blob_features, m)?)?;
     crate::contour_py::register(m)?;
     crate::morph_py::register(m)?;
     crate::filter_py::register(m)?;

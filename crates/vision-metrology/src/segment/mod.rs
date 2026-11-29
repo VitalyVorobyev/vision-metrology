@@ -16,11 +16,13 @@
 //! - Hot paths are allocation-free (per-row or per-scan).
 //! - Fallible functions return `Result<T, vm_primitives::Error>`.
 
+mod blob;
 mod ccl;
 mod region;
 mod threshold;
 mod watershed;
 
+pub use blob::{BlobFeatures, MinAreaRect, blob_features};
 pub use ccl::{CcLabel, ComponentStats, component_stats, label_connected_components};
 pub use region::{RegionGrowConfig, grow_regions};
 pub use threshold::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold};

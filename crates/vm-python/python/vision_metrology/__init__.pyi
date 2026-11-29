@@ -590,6 +590,38 @@ class ComponentStats:
     bbox_w: float
     bbox_h: float
 
+class MinAreaRect:
+    cx: float
+    cy: float
+    width: float
+    height: float
+    angle: float
+    corners: List[Tuple[float, float]]
+
+class BlobFeatures:
+    label: int
+    pixel_count: int
+    cx: float
+    cy: float
+    bbox_x: float
+    bbox_y: float
+    bbox_w: float
+    bbox_h: float
+    mu20: float
+    mu11: float
+    mu02: float
+    orientation: float
+    semi_major: float
+    semi_minor: float
+    elongation: float
+    perimeter: float
+    circularity: float
+    convex_hull: List[Tuple[float, float]]
+    convex_area: float
+    solidity: float
+    min_area_rect: MinAreaRect
+    rectangularity: float
+
 class MeasureEdge:
     """One caliper edge. `t` is the position along the scan, in pixels: the
     distance from `start` for a strip, the signed distance from the centre for
@@ -1185,6 +1217,12 @@ class Segmenter:
         n_labels: int,
         min_area: Optional[int] = ...,
     ) -> List[ComponentStats]: ...
+    def blob_features(
+        self,
+        label_img: npt.NDArray[np.int32],
+        n_labels: int,
+        min_area: int = ...,
+    ) -> List[BlobFeatures]: ...
 
 class CorrTemplate:
     """Compiled `corr` matching assets for one reference patch (corrmatch's
@@ -1622,6 +1660,9 @@ def label_components(
 def component_stats(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
 ) -> List[ComponentStats]: ...
+def blob_features(
+    label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
+) -> List[BlobFeatures]: ...
 def build_contour_graph(
     img: ImageAny,
     edge_config: Optional[EdgeConfig] = ...,
