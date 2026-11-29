@@ -9,7 +9,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | --- | --- | --- | --- |
 | Buffers, Geometry, Transforms | `vm_primitives::core` | always enabled | NumPy `ndarray`, `Similarity2f` helpers |
 | Pyramids & Level Mapping | `vm_primitives::pyr` | always enabled | Used inside matchers & detectors |
-| Linear Filters & Exact Median | `vm_primitives::filter` | always enabled | `vm.Filter`, `box_mean`, `binomial`, `gaussian`, `median` |
+| Linear Filters & Exact Median | `vm_primitives::filter` | always enabled | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median` |
 | Binary Morphology & Chamfer | `vm_primitives::morph` | always enabled | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance` |
 | Grayscale Morphology | `vm_primitives::filter` | always enabled | `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
 | 1-D Subpixel Edges & Level Crossings | `vm_primitives::edge` | always enabled | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig` |
@@ -38,11 +38,13 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 | `laserline.rs`, `bead_track.rs` | Laser stripe extraction & multi-pass bead tracking |
 | `shape_matching.rs`, `align_crops.rs`, `birdseye_mosaic.rs` | Shape matching, crop alignment & calibrated mosaicking |
 
-Python scripts covering matching workflows live under `examples/python/` (`bead_track.py`,
-`calipers.py`, `edge_detection.py`, `fit_ellipse.py`, `line_segments.py`, `measure_circles.py`,
-`segmentation.py`, `shape_matching.py`).
+Python scripts covering matching workflows live under `examples/python/` (see `examples/python/README.md`:
+`filtering_and_morphology.py`, `edge_detection.py`, `contour_primitives_and_blobs.py`,
+`segmentation.py`, `fit_ellipse.py`, `line_segments.py`, `measure_circles.py`, `calipers.py`,
+`laser_and_edge1d.py`, `bead_track.py`, `shape_matching.py`, `masked_registration.py`).
 
 ## Further Reading
 
+- Try algorithms live in your browser in the [Interactive WASM Playbook](/vision-metrology/playbook/).
 - Browse full signature-level docs in the [Rust API Reference](/vision-metrology/api/).
 - See exact per-platform benchmark tables in `docs/performance.md` inside the repository.

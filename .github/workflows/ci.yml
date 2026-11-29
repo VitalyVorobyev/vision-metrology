@@ -295,6 +295,15 @@ jobs:
       - name: Test
         run: pytest crates/vm-python/tests -q
 
+      - name: Run Python Playbook examples
+        run: |
+          set -euo pipefail
+          for script in examples/python/*.py; do
+            echo "::group::$script"
+            python "$script"
+            echo "::endgroup::"
+          done
+
       # The sequence evaluator's manifest reader, synthetic generator and
       # evaluators, and the sequence benchmark's generator (determinism, truth,
       # self-check), on synthetic sequences only.

@@ -70,12 +70,12 @@ on `f32` views.
 ### Python
 
 Python exposes matching free functions (`vm.box_mean`, `vm.binomial`, `vm.gaussian`, `vm.median`)
-plus a reusable `vm.Filter` workspace class for tight frame loops:
+plus a reusable `vm.FilterWorkspace` class for tight frame loops:
 
 ```python
 import vision_metrology as vm
 
-flt = vm.Filter()
+flt = vm.FilterWorkspace()
 denoised = flt.median(img_u8, radius=3)
 smoothed = flt.gaussian(img_f32, sigma=1.2, border="reflect101")
 ```
