@@ -8,7 +8,8 @@ use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::filter::{
-    binomial as native_binomial, box_mean as native_box_mean, gaussian as native_gaussian,
+    FilterWorkspace as NativeFilterWorkspace, binomial as native_binomial,
+    box_mean as native_box_mean, gaussian as native_gaussian,
 };
 
 use crate::config::parse_border;
@@ -77,7 +78,82 @@ pub fn gaussian<'py>(
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
 
+/// Reusable scratch buffers for `box_mean`, `binomial`, and `gaussian` across frames.
+#[pyclass]
+#[derive(Default)]
+pub struct FilterWorkspace {
+    inner: NativeFilterWorkspace,
+}
+
+#[pymethods]
+impl FilterWorkspace {
+    #[new]
+    pub fn new() -> Self {
+        Self {
+            inner: NativeFilterWorkspace::new(),
+        }
+    }
+
+    /// Box mean of width `2·radius + 1` on a `uint8` image, rounded half up.
+    #[pyo3(signature = (img, radius, border="clamp", value=0))]
+    pub fn box_mean<'py>(
+        &mut self,
+        py: Python<'py>,
+        img: PyReadonlyArray2<'py, u8>,
+        radius: usize,
+        border: &str,
+        value: u8,
+    ) -> PyResult<Bound<'py, PyArray2<u8>>> {
+        let image = image_from_numpy_u8(py, &img)?;
+        let border = parse_border(border, value)?;
+        let out = self
+            .inner
+            .box_mean(&image.as_view(), radius, border)
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+        to_array(py, out.width(), out.height(), out.data().to_vec())
+    }
+
+    /// Binomial smoothing of even `order` (2 to 12) on a `uint8` image.
+    #[pyo3(signature = (img, order, border="clamp", value=0))]
+    pub fn binomial<'py>(
+        &mut self,
+        py: Python<'py>,
+        img: PyReadonlyArray2<'py, u8>,
+        order: usize,
+        border: &str,
+        value: u8,
+    ) -> PyResult<Bound<'py, PyArray2<u8>>> {
+        let image = image_from_numpy_u8(py, &img)?;
+        let border = parse_border(border, value)?;
+        let out = self
+            .inner
+            .binomial(&image.as_view(), order, border)
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+        to_array(py, out.width(), out.height(), out.data().to_vec())
+    }
+
+    /// Gaussian of standard deviation `sigma` (pixels) on a `float32` image.
+    #[pyo3(signature = (img, sigma, border="clamp", value=0.0))]
+    pub fn gaussian<'py>(
+        &mut self,
+        py: Python<'py>,
+        img: PyReadonlyArray2<'py, f32>,
+        sigma: f64,
+        border: &str,
+        value: f32,
+    ) -> PyResult<Bound<'py, PyArray2<f32>>> {
+        let image = image_from_numpy(py, &img)?;
+        let border = parse_border(border, value)?;
+        let out = self
+            .inner
+            .gaussian(&image.as_view(), sigma, border)
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+        to_array(py, out.width(), out.height(), out.data().to_vec())
+    }
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
+    m.add_class::<FilterWorkspace>()?;
     m.add_function(pyo3::wrap_pyfunction!(box_mean, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(binomial, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(gaussian, m)?)?;
