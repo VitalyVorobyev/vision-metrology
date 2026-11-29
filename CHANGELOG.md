@@ -15,6 +15,9 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Accuracy coverage envelopes (`C1`)**: pinned synthetic ground-truth sweeps in
+  `tests/accuracy.rs` and `docs/performance.md` for `fit_ellipse`, `LaserExtractor`,
+  `segment::blob_features`, and `contour::segment_polyline`.
 - **Python parity bindings (`vm-python`)**: exposed `LaserExtractor`, `extract_laser_line`,
   `LaserExtractConfig`, `LaserLine`, and `LaserSample` (`laser`); `Edge1DDetector`,
   `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, and `HalfContrastConfig` (`edge` 1-D);

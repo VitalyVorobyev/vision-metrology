@@ -72,6 +72,9 @@ mod similarity;
 #[path = "accuracy/translation.rs"]
 mod translation;
 
+#[path = "accuracy/shapes_and_laser.rs"]
+mod shapes_and_laser;
+
 // ── shared fixtures ──────────────────────────────────────────────────────
 
 /// A tiny seeded xorshift64* — deterministic noise without an external RNG
@@ -1530,6 +1533,39 @@ const ROWS: &[Row] = &[
         measure: strip::step_parabolic_sweep,
         bias_envelope: 0.27,
         sigma_envelope: 1.2,
+    },
+    Row {
+        // Worst cell: 150 deg arc with 10% gross outliers (40 points); above 240 deg it is
+        // inside ~0.05 px. Measured: |bias| 0.4459, sigma 1.2979. ~1.5x, rounded.
+        name: "fit_ellipse",
+        measure: shapes_and_laser::fit_ellipse_sweep,
+        bias_envelope: 0.67,
+        sigma_envelope: 1.95,
+    },
+    Row {
+        // Synthetic bright Gaussian laser stripe across widths 3..8 px, unsaturated/saturated
+        // peaks (180/340), tilts 0..30 deg, and up to 5 LSB noise. Measured: |bias| 0.0433,
+        // sigma 0.1149. ~1.5x, rounded.
+        name: "laser_extractor",
+        measure: shapes_and_laser::laser_extractor_sweep,
+        bias_envelope: 0.065,
+        sigma_envelope: 0.18,
+    },
+    Row {
+        // Pixelated rotated ellipse axes + rotated rectangle MinAreaRect dimensions across
+        // angles 0..67 deg and subpixel centers. Measured: |bias| 0.9666, sigma 0.4714. ~1.5x.
+        name: "blob_features",
+        measure: shapes_and_laser::blob_features_sweep,
+        bias_envelope: 1.45,
+        sigma_envelope: 0.71,
+    },
+    Row {
+        // C1-smooth noisy stadium contour primitive segmentation (arc radius err at R=20 px).
+        // Measured: |bias| 0.0148, sigma 0.0301. ~1.5x, rounded.
+        name: "contour_primitive_radius",
+        measure: shapes_and_laser::contour_primitive_sweep,
+        bias_envelope: 0.025,
+        sigma_envelope: 0.046,
     },
     Row {
         // Measured: |bias| 0.176, sigma 0.805. ~1.5x, rounded.

@@ -65,7 +65,8 @@ substrate is flagged, not absorbed as motion.
   of inert `Edge2DConfig::border`, `CorrSearchTuning::parallel`, `as_contiguous_slice_mut`,
   and public `layout_object`), and 4 (`metric::plane_to_pixel`, Python `fit_circle`,
   optional default configs on declarative functions, `ShapeMatch.matrix()` example, and
-  deduplicated binding helpers; standalone `Edge1DDetector`/`LevelCrossing1D` deferred).
+  deduplicated binding helpers, plus Python bindings for `Edge1DDetector`, `LevelCrossing1D`,
+  `LaserExtractor`, `adaptive_threshold`, `watershed`, `grow_regions`, and `build_graph_from_edgels`).
 - Left: settling the registration status / region-check shapes (registration calibration
   already settled `TranslationConfig` with `region_check: Option<RegionCheck>`).
 - Left: the release itself. Cut `[Unreleased]` in the CHANGELOG as 0.2.0, bump the version
@@ -205,22 +206,16 @@ Then a backlog item and an update to
 
 ## Interleaved tracks
 
-These run between the milestones. Among the bindings `Edge1DDetector` and the level
-crossings come first, because a consumer needs them.
+These run between the milestones.
 
-### C1: accuracy coverage, `in progress`
+### C1: accuracy coverage, `done`
 
 The suite (`tests/accuracy.rs`) covers edges, the strip, rect, arc and radial calipers,
-circle fitting, shape matching (translation, rotation, scale), rectified crops and
-displacement and masked translation. Open rows:
-
-| Operator | Sweep | Report |
-|---|---|---|
-| `fit_ellipse` | point count, arc extent, noise, outlier fraction | axis bias, centre σ |
-| `LaserExtractor` | stripe width, saturation, tilt | centre bias, σ |
-
-**Accept:** each row has an envelope pinned at about 1.5× the measured value and appears in
-`docs/performance.md`.
+circle fitting, ellipse fitting (`fit_ellipse`), laser stripe extraction (`LaserExtractor`),
+blob features (`blob_features`), contour primitive segmentation (`segment_polyline`), shape
+matching (translation, rotation, scale), rectified crops, displacement, and masked
+translation. All rows have pinned ~1.5× envelopes and appear in
+[`docs/performance.md`](../performance.md).
 
 ### C2: blob features, `done`
 
