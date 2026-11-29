@@ -22,6 +22,7 @@ from . import experimental as experimental
 ImageU8 = npt.NDArray[np.uint8]
 ImageAny = Union[npt.NDArray[np.uint8], npt.NDArray[np.uint16], npt.NDArray[np.float32]]
 PointsF32 = npt.NDArray[np.float32]  # (N, 2)
+SignalF32 = npt.NDArray[np.float32]  # (N,)
 
 # ---------------------------------------------------------------------------
 # Config classes
@@ -1223,6 +1224,139 @@ class Segmenter:
         n_labels: int,
         min_area: int = ...,
     ) -> List[BlobFeatures]: ...
+    def adaptive_threshold(
+        self, img: ImageU8, radius: int = ..., offset: float = ...
+    ) -> ImageU8: ...
+    def watershed(
+        self, gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
+    ) -> npt.NDArray[np.int32]: ...
+    def grow_regions(
+        self,
+        graph: ContourGraph,
+        img: ImageU8,
+        max_gap: float = ...,
+        min_area: int = ...,
+    ) -> npt.NDArray[np.int32]: ...
+
+class Edge1DConfig:
+    sigma: float
+    pos_thresh: float
+    neg_thresh: float
+    refine: str
+    centroid_radius: int
+    border: str
+    border_value: float
+    smooth_radius: Optional[int]
+    def __init__(
+        self,
+        sigma: float = ...,
+        pos_thresh: float = ...,
+        neg_thresh: float = ...,
+        refine: str = ...,
+        centroid_radius: int = ...,
+        border: str = ...,
+        border_value: float = ...,
+        smooth_radius: Optional[int] = ...,
+    ) -> None: ...
+
+class EdgePeak:
+    x: float
+    idx: int
+    value: float
+    strength: float
+    polarity: str
+
+class Edge1DDetector:
+    def __init__(self, sigma: float = ...) -> None: ...
+    def set_sigma(self, sigma: float) -> None: ...
+    def detect(
+        self, signal: SignalF32, config: Optional[Edge1DConfig] = ...
+    ) -> List[EdgePeak]: ...
+    def response(self) -> SignalF32: ...
+    def smooth(
+        self, signal: SignalF32, config: Optional[Edge1DConfig] = ...
+    ) -> SignalF32: ...
+
+class HalfContrastConfig:
+    flank_near: float
+    flank_far: float
+    tol: float
+    max_iter: int
+    min_contrast: float
+    def __init__(
+        self,
+        flank_near: float = ...,
+        flank_far: float = ...,
+        tol: float = ...,
+        max_iter: int = ...,
+        min_contrast: float = ...,
+    ) -> None: ...
+
+class LevelCrossing1D:
+    def __init__(self) -> None: ...
+    def end_levels(self, signal: SignalF32, count: int) -> Tuple[float, float]: ...
+    def crossings(
+        self, signal: SignalF32, level: float, polarity: str = ...
+    ) -> List[float]: ...
+    def half_contrast(
+        self,
+        signal: SignalF32,
+        seed: float,
+        config: Optional[HalfContrastConfig] = ...,
+    ) -> Optional[LevelEdge]: ...
+
+class LaserExtractConfig:
+    axis: str
+    min_score: float
+    min_width: float
+    max_width: float
+    sigma: float
+    coarse: str
+    roi_half_width: int
+    max_jump_px: float
+    max_gap_scans: int
+    prior_weight: float
+    smoothing_half_window: int
+    def __init__(
+        self,
+        axis: str = ...,
+        min_score: float = ...,
+        min_width: float = ...,
+        max_width: float = ...,
+        sigma: float = ...,
+        coarse: str = ...,
+        roi_half_width: int = ...,
+        max_jump_px: float = ...,
+        max_gap_scans: int = ...,
+        prior_weight: float = ...,
+        smoothing_half_window: int = ...,
+    ) -> None: ...
+
+class LaserSample:
+    scan_i: int
+    center: float
+    width: float
+    score: float
+    left: float
+    right: float
+    valid: bool
+
+class LaserLine:
+    @property
+    def axis(self) -> str: ...
+    @property
+    def samples(self) -> List[LaserSample]: ...
+    def points(self) -> PointsF32: ...
+
+class LaserExtractor:
+    def __init__(self, sigma: float = ...) -> None: ...
+    def set_sigma(self, sigma: float) -> None: ...
+    def extract_line(
+        self,
+        img: ImageAny,
+        config: Optional[LaserExtractConfig] = ...,
+        scan_range: Optional[Tuple[int, int]] = ...,
+    ) -> LaserLine: ...
 
 class CorrTemplate:
     """Compiled `corr` matching assets for one reference patch (corrmatch's
@@ -1697,6 +1831,15 @@ def component_stats(
 def blob_features(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
 ) -> List[BlobFeatures]: ...
+def adaptive_threshold(
+    img: ImageU8, radius: int = ..., offset: float = ...
+) -> ImageU8: ...
+def watershed(
+    gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
+) -> npt.NDArray[np.int32]: ...
+def grow_regions(
+    graph: ContourGraph, img: ImageU8, max_gap: float = ..., min_area: int = ...
+) -> npt.NDArray[np.int32]: ...
 def build_contour_graph(
     img: ImageAny,
     edge_config: Optional[EdgeConfig] = ...,
@@ -1705,6 +1848,20 @@ def build_contour_graph(
     record_geometry: Optional[bool] = ...,
     thin: Optional[bool] = ...,
 ) -> ContourGraph: ...
+def build_graph_from_edgels(
+    width: int,
+    height: int,
+    edgels: List[Edgel],
+    connectivity: Optional[str] = ...,
+    min_component_size: Optional[int] = ...,
+    record_geometry: Optional[bool] = ...,
+    thin: Optional[bool] = ...,
+) -> ContourGraph: ...
+def extract_laser_line(
+    img: ImageAny,
+    config: Optional[LaserExtractConfig] = ...,
+    scan_range: Optional[Tuple[int, int]] = ...,
+) -> LaserLine: ...
 def smooth_polyline(points: PointsF32, sigma: float) -> PointsF32: ...
 def simplify_polyline_rdp(points: PointsF32, epsilon: float) -> List[int]: ...
 def segment_polyline(

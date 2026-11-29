@@ -7,17 +7,17 @@ use pyo3::prelude::*;
 use vision_metrology::contour::{
     Connectivity, ContourBuildConfig, ContourGraph as NativeContourGraph,
     ContourPrimitive as NativePrimitive, ContourSegmentConfig as NativeSegmentConfig,
-    build_graph_from_detector_output, segment_contour_edge,
-    segment_polyline as native_segment_polyline,
+    build_graph_from_detector_output, build_graph_from_edgels as native_build_graph_from_edgels,
+    segment_contour_edge, segment_polyline as native_segment_polyline,
     simplify_polyline_rdp as native_simplify_polyline_rdp,
     smooth_polyline as native_smooth_polyline,
 };
-use vm_primitives::Point2f;
-use vm_primitives::edge::{Edge2DConfig, Edge2DDetector};
+use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel as NativeEdgel};
+use vm_primitives::{Point2f, Vec2f};
 
 use crate::config::EdgeConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
-use crate::types::{Circle, Line};
+use crate::types::{Circle, Edgel, Line};
 
 fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let mut flat = Vec::with_capacity(pts.len() * 2);
@@ -224,6 +224,12 @@ pub struct ContourGraph {
     inner: NativeContourGraph,
 }
 
+impl ContourGraph {
+    pub(crate) fn native(&self) -> &NativeContourGraph {
+        &self.inner
+    }
+}
+
 #[pymethods]
 impl ContourGraph {
     #[getter]
@@ -297,22 +303,8 @@ pub fn build_contour_graph(
 ) -> PyResult<ContourGraph> {
     let any = any_image_from_numpy(py, img)?;
     let edge_cfg: Edge2DConfig = edge_config.unwrap_or_default().to_native()?;
-    let connectivity = match connectivity.as_deref() {
-        None | Some("c8") => Connectivity::C8,
-        Some("c4") => Connectivity::C4,
-        Some(other) => {
-            return Err(PyValueError::new_err(format!(
-                "connectivity must be 'c4' or 'c8', got '{other}'"
-            )));
-        }
-    };
-    let contour_cfg = ContourBuildConfig {
-        connectivity,
-        min_component_size: min_component_size.unwrap_or(2),
-        record_strengths: false,
-        record_geometry: record_geometry.unwrap_or(false),
-        thin: thin.unwrap_or(true),
-    };
+    let contour_cfg =
+        parse_contour_config(connectivity, min_component_size, record_geometry, thin)?;
     let mut detector = Edge2DDetector::new();
     let inner = with_any_image!(any, view => {
         build_graph_from_detector_output(&view, &mut detector, &edge_cfg, &contour_cfg)
@@ -358,11 +350,83 @@ pub fn segment_polyline(
         .collect())
 }
 
+fn parse_contour_config(
+    connectivity: Option<String>,
+    min_component_size: Option<usize>,
+    record_geometry: Option<bool>,
+    thin: Option<bool>,
+) -> PyResult<ContourBuildConfig> {
+    let conn = match connectivity.as_deref() {
+        None | Some("c8") => Connectivity::C8,
+        Some("c4") => Connectivity::C4,
+        Some(other) => {
+            return Err(PyValueError::new_err(format!(
+                "connectivity must be 'c4' or 'c8', got '{other}'"
+            )));
+        }
+    };
+    Ok(ContourBuildConfig {
+        connectivity: conn,
+        min_component_size: min_component_size.unwrap_or(2),
+        record_strengths: false,
+        record_geometry: record_geometry.unwrap_or(false),
+        thin: thin.unwrap_or(true),
+    })
+}
+
+/// Build a junction-aware [`ContourGraph`] from raw 2-D [`Edgel`] detections and image bounds.
+#[pyfunction]
+#[pyo3(signature = (
+    width,
+    height,
+    edgels,
+    connectivity=None,
+    min_component_size=None,
+    record_geometry=None,
+    thin=None
+))]
+pub fn build_graph_from_edgels(
+    width: usize,
+    height: usize,
+    edgels: Vec<PyRef<'_, Edgel>>,
+    connectivity: Option<String>,
+    min_component_size: Option<usize>,
+    record_geometry: Option<bool>,
+    thin: Option<bool>,
+) -> PyResult<ContourGraph> {
+    let contour_cfg =
+        parse_contour_config(connectivity, min_component_size, record_geometry, thin)?;
+    if width == 0 || height == 0 || edgels.is_empty() {
+        return Ok(ContourGraph {
+            inner: native_build_graph_from_edgels(width, height, &[], &contour_cfg),
+        });
+    }
+    let max_x = (width - 1) as isize;
+    let max_y = (height - 1) as isize;
+    let native_edgels: Vec<NativeEdgel> = edgels
+        .into_iter()
+        .map(|e| {
+            let ix = (e.x.round() as isize).clamp(0, max_x) as usize;
+            let iy = (e.y.round() as isize).clamp(0, max_y) as usize;
+            NativeEdgel {
+                p: Point2f::new(e.x, e.y),
+                n: Vec2f::new(e.nx, e.ny),
+                strength: e.strength,
+                idx: (ix, iy),
+            }
+        })
+        .collect();
+    Ok(ContourGraph {
+        inner: native_build_graph_from_edgels(width, height, &native_edgels, &contour_cfg),
+    })
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ContourGraph>()?;
     m.add_class::<ContourSegmentConfig>()?;
     m.add_class::<ContourPrimitive>()?;
     m.add_function(pyo3::wrap_pyfunction!(build_contour_graph, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(build_graph_from_edgels, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(smooth_polyline, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(simplify_polyline_rdp, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(segment_polyline, m)?)?;

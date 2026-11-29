@@ -15,6 +15,11 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Python parity bindings (`vm-python`)**: exposed `LaserExtractor`, `extract_laser_line`,
+  `LaserExtractConfig`, `LaserLine`, and `LaserSample` (`laser`); `Edge1DDetector`,
+  `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, and `HalfContrastConfig` (`edge` 1-D);
+  `adaptive_threshold`, `watershed`, and `grow_regions` (`segment`); and
+  `build_graph_from_edgels` (`contour`).
 - **Contour primitive segmentation** (`vision-metrology::contour::{simplify_polyline_rdp, segment_polyline, segment_contour_edge}`,
   `ContourSegmentConfig`, `ContourPrimitive`, `LineSegmentPrimitive`, `ArcPrimitive`, under
   `contour` + `fit`): Ramer–Douglas–Peucker simplification, turning-angle corner splitting,
