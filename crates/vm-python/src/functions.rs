@@ -6,10 +6,11 @@ use pyo3::types::PyList;
 use pyo3::wrap_pyfunction;
 
 use crate::config::{EdgeConfig, FitConfig, LsdConfig};
+use crate::contour_py::ContourGraph;
 use crate::detector::detect_edges_impl;
 use crate::segment::{
-    blob_features_impl, component_stats_impl, label_components_impl, otsu_threshold_impl,
-    threshold_binary_impl,
+    adaptive_threshold_impl, blob_features_impl, component_stats_impl, grow_regions_impl,
+    label_components_impl, otsu_threshold_impl, threshold_binary_impl, watershed_impl,
 };
 use crate::shape::{detect_line_segments_impl, fit_circle_impl, fit_ellipse_impl, fit_line_impl};
 
@@ -111,6 +112,38 @@ pub fn blob_features<'py>(
     blob_features_impl(py, label_img, n_labels, Some(min_area))
 }
 
+#[pyfunction]
+#[pyo3(signature = (img, radius=15, offset=5.0))]
+pub fn adaptive_threshold<'py>(
+    py: Python<'py>,
+    img: PyReadonlyArray2<'py, u8>,
+    radius: usize,
+    offset: f32,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    adaptive_threshold_impl(py, img, radius, offset)
+}
+
+#[pyfunction]
+pub fn watershed<'py>(
+    py: Python<'py>,
+    gradient: PyReadonlyArray2<'py, f32>,
+    markers: Vec<(usize, usize)>,
+) -> PyResult<Bound<'py, PyArray2<i32>>> {
+    watershed_impl(py, gradient, markers)
+}
+
+#[pyfunction]
+#[pyo3(signature = (graph, img, max_gap=2.0, min_area=50))]
+pub fn grow_regions<'py>(
+    py: Python<'py>,
+    graph: &ContourGraph,
+    img: PyReadonlyArray2<'py, u8>,
+    max_gap: f32,
+    min_area: u32,
+) -> PyResult<Bound<'py, PyArray2<i32>>> {
+    grow_regions_impl(py, graph, img, max_gap, min_area)
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(detect_edges, m)?)?;
     m.add_function(wrap_pyfunction!(detect_line_segments, m)?)?;
@@ -123,8 +156,13 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(label_components, m)?)?;
     m.add_function(wrap_pyfunction!(component_stats, m)?)?;
     m.add_function(wrap_pyfunction!(blob_features, m)?)?;
+    m.add_function(wrap_pyfunction!(adaptive_threshold, m)?)?;
+    m.add_function(wrap_pyfunction!(watershed, m)?)?;
+    m.add_function(wrap_pyfunction!(grow_regions, m)?)?;
     crate::contour_py::register(m)?;
     crate::morph_py::register(m)?;
     crate::filter_py::register(m)?;
+    crate::edge1d_py::register(m)?;
+    crate::laser_py::register(m)?;
     Ok(())
 }

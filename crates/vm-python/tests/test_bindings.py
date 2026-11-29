@@ -2236,3 +2236,62 @@ def test_contour_primitive_segmentation_and_rdp():
     edge_prims = g.segment_primitives()
     assert len(edge_prims) >= 1
     assert any(p.kind == "arc" and abs(p.circle.r - 26.0) < 1.0 for p in edge_prims[0])
+
+
+def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
+    # 1. Laser stripe extraction across rows and cols
+    x = np.arange(64, dtype=np.float32)
+    img = np.zeros((40, 64), dtype=np.uint8)
+    for y in range(40):
+        cx = 28.25 + 0.1 * y
+        stripe = 220.0 * np.exp(-0.5 * ((x - cx) / 2.0) ** 2)
+        img[y] = np.clip(stripe, 0, 255).astype(np.uint8)
+    line = vm.extract_laser_line(img, vm.LaserExtractConfig(axis="rows", sigma=1.0))
+    assert line.axis == "rows"
+    pts = line.points()
+    assert len(pts) >= 35
+    errs = np.abs(pts[:, 0] - (28.25 + 0.1 * pts[:, 1]))
+    assert np.median(errs) < 0.25
+
+    col_cfg = vm.LaserExtractConfig(axis="cols", coarse="max")
+    col_line = vm.LaserExtractor(1.0).extract_line(img.T.copy(), col_cfg, scan_range=(0, 40))
+    assert col_line.axis == "cols"
+    assert len(col_line.samples) == 40
+    with pytest.raises(ValueError):
+        vm.extract_laser_line(img, scan_range=(10, 999))
+
+    # 2. Edge1DDetector & LevelCrossing1D
+    sig = np.where(np.arange(32) >= 15, 200.0, 20.0).astype(np.float32)
+    det1d = vm.Edge1DDetector(1.2)
+    peaks = det1d.detect(sig, vm.Edge1DConfig(pos_thresh=10.0, neg_thresh=10.0, refine="gaussian"))
+    assert len(peaks) == 1 and peaks[0].polarity == "rising"
+    assert abs(peaks[0].x - 14.5) < 0.1
+    assert len(det1d.response()) == 32
+    assert len(det1d.smooth(sig)) == 32
+
+    lc = vm.LevelCrossing1D()
+    lo, hi = lc.end_levels(sig, 5)
+    assert lo == pytest.approx(20.0) and hi == pytest.approx(200.0)
+    assert lc.crossings(sig, 110.0, "rising")[0] == pytest.approx(14.5)
+    le = lc.half_contrast(sig, 14.0, vm.HalfContrastConfig())
+    assert le is not None and abs(le.x - 14.5) < 0.1
+
+    # 3. adaptive_threshold, watershed, grow_regions, build_graph_from_edgels
+    ath = vm.adaptive_threshold(img, radius=5, offset=10.0)
+    assert ath.shape == img.shape and ath.dtype == np.uint8
+
+    grad = np.zeros((32, 32), dtype=np.float32)
+    grad[:, 16] = 100.0
+    ws = vm.watershed(grad, [(4, 16), (28, 16)])
+    assert ws[16, 4] == 0 and ws[16, 28] == 1
+    assert np.any(ws[:, 16] == -1)
+    with pytest.raises(ValueError):
+        vm.watershed(grad, [(99, 0)])
+
+    yy, xx = np.mgrid[:64, :64]
+    box = ((xx >= 16) & (xx <= 48) & (yy >= 16) & (yy <= 48)).astype(np.uint8) * 200
+    edgels = vm.detect_edges(box)
+    graph = vm.build_graph_from_edgels(64, 64, edgels, min_component_size=10)
+    assert graph.num_edges >= 1
+    regions = vm.grow_regions(graph, box, max_gap=2.0, min_area=20)
+    assert regions.shape == box.shape and np.any(regions >= 0)

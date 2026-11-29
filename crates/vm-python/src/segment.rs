@@ -1,15 +1,18 @@
 //! Python bindings for segmentation operations.
 
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2, PyUntypedArrayMethods};
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::contour::Connectivity;
 use vision_metrology::segment::{
-    CcLabel, blob_features, component_stats, label_connected_components, otsu_threshold,
+    AdaptiveThreshConfig, CcLabel, RegionGrowConfig, adaptive_threshold, blob_features,
+    component_stats, grow_regions, label_connected_components, otsu_threshold, watershed,
 };
 use vm_primitives::Image;
 
-use crate::convert::image_from_numpy_u8;
+use crate::contour_py::ContourGraph;
+use crate::convert::{image_from_numpy, image_from_numpy_u8};
 use crate::types::ComponentStats;
 
 /// Minimum-area enclosing rectangle of a connected component in pixel-center coordinates.
@@ -247,6 +250,58 @@ pub(crate) fn blob_features_impl<'py>(
     Ok(list)
 }
 
+pub(crate) fn adaptive_threshold_impl<'py>(
+    py: Python<'py>,
+    img: PyReadonlyArray2<'py, u8>,
+    radius: usize,
+    offset: f32,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let image = image_from_numpy_u8(py, &img)?;
+    let cfg = AdaptiveThreshConfig { radius, offset };
+    let out = adaptive_threshold(&image.as_view(), &cfg);
+    let arr =
+        numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    Ok(arr.into_pyarray(py))
+}
+
+pub(crate) fn watershed_impl<'py>(
+    py: Python<'py>,
+    gradient: PyReadonlyArray2<'py, f32>,
+    markers: Vec<(usize, usize)>,
+) -> PyResult<Bound<'py, PyArray2<i32>>> {
+    let image = image_from_numpy(py, &gradient)?;
+    let (w, h) = (image.width(), image.height());
+    for &(mx, my) in &markers {
+        if mx >= w || my >= h {
+            return Err(PyValueError::new_err(format!(
+                "watershed marker ({mx}, {my}) out of bounds for {w}x{h} gradient image"
+            )));
+        }
+    }
+    let out = watershed(&image.as_view(), &markers);
+    let arr =
+        numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    Ok(arr.into_pyarray(py))
+}
+
+pub(crate) fn grow_regions_impl<'py>(
+    py: Python<'py>,
+    graph: &ContourGraph,
+    img: PyReadonlyArray2<'py, u8>,
+    max_gap: f32,
+    min_area: u32,
+) -> PyResult<Bound<'py, PyArray2<i32>>> {
+    let image = image_from_numpy_u8(py, &img)?;
+    let cfg = RegionGrowConfig { max_gap, min_area };
+    let out = grow_regions(graph.native(), &image.as_view(), &cfg);
+    let arr =
+        numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    Ok(arr.into_pyarray(py))
+}
+
 /// Python-facing segmentation helper.
 #[pyclass]
 pub struct Segmenter {}
@@ -304,5 +359,40 @@ impl Segmenter {
         min_area: u32,
     ) -> PyResult<Bound<'py, PyList>> {
         blob_features_impl(py, label_img, n_labels, Some(min_area))
+    }
+
+    /// Adaptive local-mean threshold on a `uint8` image (`pixel > local_mean - offset`).
+    #[pyo3(signature = (img, radius=15, offset=5.0))]
+    pub fn adaptive_threshold<'py>(
+        &self,
+        py: Python<'py>,
+        img: PyReadonlyArray2<'py, u8>,
+        radius: usize,
+        offset: f32,
+    ) -> PyResult<Bound<'py, PyArray2<u8>>> {
+        adaptive_threshold_impl(py, img, radius, offset)
+    }
+
+    /// Marker-based watershed segmentation on a `float32` gradient image.
+    pub fn watershed<'py>(
+        &self,
+        py: Python<'py>,
+        gradient: PyReadonlyArray2<'py, f32>,
+        markers: Vec<(usize, usize)>,
+    ) -> PyResult<Bound<'py, PyArray2<i32>>> {
+        watershed_impl(py, gradient, markers)
+    }
+
+    /// Grow interior regions separated by contour edgels in `graph`.
+    #[pyo3(signature = (graph, img, max_gap=2.0, min_area=50))]
+    pub fn grow_regions<'py>(
+        &self,
+        py: Python<'py>,
+        graph: &ContourGraph,
+        img: PyReadonlyArray2<'py, u8>,
+        max_gap: f32,
+        min_area: u32,
+    ) -> PyResult<Bound<'py, PyArray2<i32>>> {
+        grow_regions_impl(py, graph, img, max_gap, min_area)
     }
 }
