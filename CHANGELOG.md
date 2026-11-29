@@ -15,6 +15,10 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Interactive WASM Playbook (`playbook/`)**: browser playground compiling safe Rust operators to
+  WebAssembly via `wasm-bindgen` with live parameter sliders across 8 workflows (filters, edges &
+  contours, blob segmentation, robust shape fitting, interactive 1-D caliper, laser stripe extraction,
+  bead tracking, and 360° shape matching), deployed to GitHub Pages at `/playbook/`.
 - **The `vision-metrology` Book (`book/`)**: mdBook with KaTeX math rendering built and verified in
   CI (`./tools/build-book.sh`) and published to GitHub Pages at `/` alongside rustdoc at `/api/`.
 - **Accuracy coverage envelopes (`C1`)**: pinned synthetic ground-truth sweeps in

@@ -103,6 +103,8 @@ More scripts are in [`examples/python/`](examples/python), and the API overview 
   synthetic ground truth, and real-data results.
 - Book & tutorials: [The vision-metrology Book](https://vitalyvorobyev.github.io/vision-metrology/)
   (build locally with `./tools/build-book.sh`).
+- Interactive browser playground: [vision-metrology Playbook](https://vitalyvorobyev.github.io/vision-metrology/playbook/)
+  (compiled from safe Rust to WebAssembly; build locally with `./tools/build-playbook.sh`).
 - API reference: `cargo doc --open`, or the
   [published rustdoc](https://vitalyvorobyev.github.io/vision-metrology/api/).
 

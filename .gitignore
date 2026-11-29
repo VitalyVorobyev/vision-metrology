@@ -38,3 +38,6 @@ tools/downstream-smoke/Cargo.lock
 
 # mdBook HTML build output (built locally and in CI / Pages workflow)
 book/book/
+
+# Playbook generated WASM JS package (built by wasm-pack)
+playbook/web/src/wasm-pkg/

@@ -55,6 +55,42 @@ jobs:
       - name: Build and verify book
         run: ./tools/build-book.sh
 
+  playbook:
+    name: Playbook (WASM + Web)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+
+      - name: Cache WASM cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: playbook/wasm
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Install bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Format, lint, and test WASM crate
+        working-directory: playbook/wasm
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test --release
+
+      - name: Build WASM Playbook web bundle
+        run: ./tools/build-playbook.sh
+
   rust-quality:
     name: Rust Quality (ubuntu)
     runs-on: ubuntu-latest

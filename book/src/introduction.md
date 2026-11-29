@@ -56,6 +56,7 @@ applications can depend on a minimal subset or on the full library.
 
 ## Where to Go Next
 
+- Try algorithms live in your browser in the [Interactive WASM Playbook](/vision-metrology/playbook/).
 - Start running code immediately in the [Quickstart](quickstart.md).
 - Browse the generated [Rust API Reference](/vision-metrology/api/) for full struct and function
   signatures.
