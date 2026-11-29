@@ -61,7 +61,7 @@ use scale_py::{
     ScaleEstimate, estimate_scale_logpolar, estimate_scale_moments, find_scale_invariant_center,
     find_scale_invariant_roi,
 };
-use segment::Segmenter;
+use segment::{BlobFeatures, MinAreaRect, Segmenter};
 use shape::{Fitter, LsdDetector};
 use similarity_py::{Similarity, SimilarityEstimator};
 use translation_py::{Translation, TranslationEstimator};
@@ -136,6 +136,8 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Line>()?;
     m.add_class::<ShapeMatch>()?;
     m.add_class::<ComponentStats>()?;
+    m.add_class::<MinAreaRect>()?;
+    m.add_class::<BlobFeatures>()?;
     m.add_class::<MeasureEdge>()?;
     m.add_class::<LevelEdge>()?;
     m.add_class::<MeasurePair>()?;

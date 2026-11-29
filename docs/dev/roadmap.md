@@ -222,11 +222,13 @@ displacement and masked translation. Open rows:
 **Accept:** each row has an envelope pinned at about 1.5× the measured value and appears in
 `docs/performance.md`.
 
-### C2: blob features, `planned`
+### C2: blob features, `done`
 
-`ComponentStats` has label, pixel count, bounding box and centroid. Add second-order moments
-(orientation, elongation), convex hull, minimum-area rectangle, circularity and
-rectangularity.
+- Done: `segment::blob_features`, `BlobFeatures`, and `MinAreaRect` (second-order central
+  moments, orientation, semi-axes, elongation, 4-direction Cauchy–Crofton perimeter,
+  circularity, convex hull, convex area, solidity, rotating-calipers minimum-area rectangle,
+  rectangularity), plus Python bindings (`blob_features`, `Segmenter.blob_features`,
+  `BlobFeatures`, `MinAreaRect`).
 
 **Accept:** analytic shapes (ellipse, rotated rectangle) recover their parameters within a
 pinned tolerance; Python parity.

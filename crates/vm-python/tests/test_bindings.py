@@ -2156,3 +2156,41 @@ def test_filter_workspace_matches_free_functions():
         assert np.array_equal(ws.morph_gradient(u8, r), vm.morph_gradient(u8, r))
         assert np.array_equal(ws.top_hat(u8, r), vm.top_hat(u8, r))
         assert np.array_equal(ws.black_hat(u8, r), vm.black_hat(u8, r))
+
+
+def test_blob_features_circle_ellipse_and_rotated_rectangle():
+    yy, xx = np.mgrid[:160, :160]
+
+    # Analytic circle (R = 35)
+    circle_img = (((xx - 78.0) ** 2 + (yy - 82.0) ** 2) <= 35.0**2).astype(np.uint8) * 255
+    labels, n = vm.label_components(circle_img, 8)
+    blobs = vm.blob_features(labels, n)
+    assert len(blobs) == 1
+    assert abs(blobs[0].circularity - 1.0) < 0.02
+    assert abs(blobs[0].elongation - 1.0) < 0.02
+    assert blobs[0].solidity > 0.98
+    assert len(blobs[0].convex_hull) >= 8
+
+    # Analytic rotated ellipse (a=45, b=18, theta=-28 deg)
+    theta = np.deg2rad(-28.0)
+    dx, dy = xx - 80.0, yy - 80.0
+    xr = dx * np.cos(theta) + dy * np.sin(theta)
+    yr = -dx * np.sin(theta) + dy * np.cos(theta)
+    ellipse_img = (((xr / 45.0) ** 2 + (yr / 18.0) ** 2) <= 1.0).astype(np.uint8) * 255
+    labels, n = vm.label_components(ellipse_img, 8)
+    eb = vm.Segmenter().blob_features(labels, n)[0]
+    assert abs(eb.semi_major - 45.0) < 0.6
+    assert abs(eb.semi_minor - 18.0) < 0.6
+    assert abs(eb.orientation - theta) < 0.02
+
+    # Analytic rotated rectangle (60 x 20 at 33 deg)
+    theta_r = np.deg2rad(33.0)
+    xr = dx * np.cos(theta_r) + dy * np.sin(theta_r)
+    yr = -dx * np.sin(theta_r) + dy * np.cos(theta_r)
+    rect_img = ((np.abs(xr) <= 30.0) & (np.abs(yr) <= 10.0)).astype(np.uint8) * 255
+    labels, n = vm.label_components(rect_img, 8)
+    rb = vm.blob_features(labels, n)[0]
+    assert abs(rb.min_area_rect.width - 60.0) < 1.0
+    assert abs(rb.min_area_rect.height - 20.0) < 1.0
+    assert len(rb.min_area_rect.corners) == 4
+    assert rb.rectangularity > 0.94

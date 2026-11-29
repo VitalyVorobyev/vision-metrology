@@ -15,6 +15,13 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Blob shape features** (`vision-metrology::segment::blob_features`, `BlobFeatures`,
+  `MinAreaRect`): unit-square-corrected central second moments (`mu20`, `mu11`, `mu02`),
+  principal orientation, equivalent ellipse semi-axes and elongation, 4-direction
+  Cauchy–Crofton perimeter, circularity, counter-clockwise convex hull, pixel-footprint convex
+  area and solidity, rotating-calipers minimum-area enclosing rectangle, and rectangularity,
+  with matching Python bindings (`blob_features`, `Segmenter.blob_features`, `BlobFeatures`,
+  `MinAreaRect`).
 - **`metric::plane_to_pixel`** (`vision-metrology::metric`): forward projection from the
   reference `z = 0` plane into distorted pixel coordinates (reused by Python's
   `project_plane_points`).

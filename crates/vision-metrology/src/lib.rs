@@ -86,8 +86,9 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, CcLabel, ComponentStats, adaptive_threshold, component_stats,
-        label_connected_components, otsu_threshold,
+        AdaptiveThreshConfig, BlobFeatures, CcLabel, ComponentStats, MinAreaRect,
+        adaptive_threshold, blob_features, component_stats, label_connected_components,
+        otsu_threshold,
     };
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};
