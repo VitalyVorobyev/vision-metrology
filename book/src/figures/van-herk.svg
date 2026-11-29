@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 260" width="640" height="260" font-family="ui-sans-serif, system-ui, sans-serif">
+  <rect width="640" height="260" fill="#ffffff"/>
+  <text x="320" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#0f172a">van Herk-Gil-Werman 1-D O(1)-per-pixel Block Running Maximum (window size k = 2r + 1 = 5)</text>
+
+  <!-- Input row tiles -->
+  <text x="20" y="64" font-size="12" font-weight="600" fill="#334155">Input x[i]</text>
+  <!-- Anchor index c at cell 4 (x = 270) -->
+  <g stroke="#94a3b8" stroke-width="1">
+    <rect x="95" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="137" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="179" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="221" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="263" y="45" width="42" height="28" fill="#dbeafe" stroke="#2563eb" stroke-width="1.8"/>
+    <rect x="305" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="347" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="389" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="431" y="45" width="42" height="28" fill="#f8fafc"/>
+    <rect x="473" y="45" width="42" height="28" fill="#f8fafc"/>
+  </g>
+  <line x1="305" y1="40" x2="305" y2="188" stroke="#dc2626" stroke-width="1.6" stroke-dasharray="4 3"/>
+  <text x="305" y="203" text-anchor="middle" font-size="11" font-weight="600" fill="#dc2626">Block boundary c</text>
+
+  <!-- Indices -->
+  <g font-size="11" fill="#475569" text-anchor="middle">
+    <text x="116" y="63">0</text><text x="158" y="63">1</text><text x="200" y="63">2</text><text x="242" y="63">3</text>
+    <text x="284" y="63" font-weight="700" fill="#1e40af">4</text>
+    <text x="326" y="63">5</text><text x="368" y="63">6</text><text x="410" y="63">7</text><text x="452" y="63">8</text><text x="494" y="63">9</text>
+  </g>
+
+  <!-- Prefix forward pass f[i] inside block [5..9] -->
+  <text x="20" y="114" font-size="12" font-weight="600" fill="#15803d">Prefix f[i]</text>
+  <rect x="95" y="95" width="210" height="26" fill="#dcfce7" stroke="#16a34a" stroke-width="1.2"/>
+  <rect x="305" y="95" width="210" height="26" fill="#bbf7d0" stroke="#16a34a" stroke-width="1.5"/>
+  <text x="200" y="112" text-anchor="middle" font-size="11" fill="#166534">f[0..4] = max from left edge (c-k+1 .. i)</text>
+  <text x="410" y="112" text-anchor="middle" font-size="11" fill="#14532d">f[5..9] = max(x[5..i]) -&gt;</text>
+
+  <!-- Suffix backward pass g[i] inside block [0..4] -->
+  <text x="20" y="156" font-size="12" font-weight="600" fill="#b45309">Suffix g[i]</text>
+  <rect x="95" y="137" width="210" height="26" fill="#fef3c7" stroke="#d97706" stroke-width="1.5"/>
+  <rect x="305" y="137" width="210" height="26" fill="#fffbeb" stroke="#d97706" stroke-width="1.2"/>
+  <text x="200" y="154" text-anchor="middle" font-size="11" fill="#92400e">&lt;- g[0..4] = max(x[i..4])</text>
+  <text x="410" y="154" text-anchor="middle" font-size="11" fill="#92400e">g[5..9] = max to right edge</text>
+
+  <!-- Combined output -->
+  <rect x="95" y="218" width="420" height="30" rx="4" fill="#eff6ff" stroke="#2563eb" stroke-width="1.4"/>
+  <text x="305" y="237" text-anchor="middle" font-size="12" font-weight="600" fill="#1e3a8a">
+    Window centered at j = 4 ([2..6]):  out[j] = max( g[j - r], f[j + r] ) = max( g[2], f[6] )
+  </text>
+</svg>
