@@ -1,0 +1,48 @@
+# API Cross-Reference & Examples
+
+Quick lookup mapping every algorithm family to its **Rust** module and Cargo feature flag,
+**Python** binding (`import vision_metrology as vm`), and runnable repository example.
+
+## Rust & Python Module Map
+
+| Algorithm Family | Rust Path | Cargo Feature | Python Surface (`vision_metrology.*`) |
+| --- | --- | --- | --- |
+| Buffers, Geometry, Transforms | `vm_primitives::core` | always enabled | NumPy `ndarray`, `Similarity2f` helpers |
+| Pyramids & Level Mapping | `vm_primitives::pyr` | always enabled | Used inside matchers & detectors |
+| Linear Filters & Exact Median | `vm_primitives::filter` | always enabled | `vm.Filter`, `box_mean`, `binomial`, `gaussian`, `median` |
+| Binary Morphology & Chamfer | `vm_primitives::morph` | always enabled | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance` |
+| Grayscale Morphology | `vm_primitives::filter` | always enabled | `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
+| 1-D Subpixel Edges & Level Crossings | `vm_primitives::edge` | always enabled | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig` |
+| 2-D Subpixel Edgels & Fields | `vm_primitives::edge` | always enabled | `EdgeDetector`, `EdgeConfig`, `detect_edges`, `Edgel` |
+| Contour Graphs & Primitives | `vision_metrology::contour` | `contour` (+ `fit`) | `build_contour_graph`, `build_graph_from_edgels`, `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `segment_contour_edge` |
+| Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `blob_features`, `watershed`, `grow_regions` |
+| Robust Line / Circle / Ellipse Fitting | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `RansacConfig`, `fit_line`, `fit_circle`, `fit_ellipse` |
+| Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
+| Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `MeasureRect`/`Arc`/`Radial`/`Strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig` |
+| Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
+| Image Warping | `vision_metrology::warp` | `warp` | Used internally by rectification & calibration |
+| Camera Calibration & Undistortion | `vision_metrology::metric` | `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `RigPoseEstimator` |
+| Shape Matching & Scale Estimation | `vision_metrology::matching`, `scale` | `matching`, `scale` | `ShapeModelBuilder`, `ShapeMatcher`, `find_shape_model`, `find_scale_invariant_*` |
+| Cross-Correlation & Masked Registration | `vision_metrology::corr` | `corr` | `CorrTemplate`, `TranslationEstimator`, `find`, `find_topk`, `displacement` |
+
+## Runnable Repository Examples
+
+Run Rust examples with `cargo run --release -p vision-metrology --example <name>`:
+
+| Example (`crates/vision-metrology/examples/`) | Topic Covered |
+| --- | --- |
+| `morphology.rs`, `pyramid.rs` | Binary/grayscale morphology & multi-scale pyramids |
+| `edge_1d.rs`, `edge_2d.rs` | 1-D DoG peaks & 2-D subpixel edgels |
+| `contour_graph.rs`, `segmentation.rs` | Contour graphs, Otsu/adaptive threshold, CCL, blobs |
+| `line_segments.rs`, `measure_circles.rs` | LSD line segments & end-to-end circle metrology |
+| `laserline.rs`, `bead_track.rs` | Laser stripe extraction & multi-pass bead tracking |
+| `shape_matching.rs`, `align_crops.rs`, `birdseye_mosaic.rs` | Shape matching, crop alignment & calibrated mosaicking |
+
+Python scripts covering matching workflows live under `examples/python/` (`bead_track.py`,
+`calipers.py`, `edge_detection.py`, `fit_ellipse.py`, `line_segments.py`, `measure_circles.py`,
+`segmentation.py`, `shape_matching.py`).
+
+## Further Reading
+
+- Browse full signature-level docs in the [Rust API Reference](/vision-metrology/api/).
+- See exact per-platform benchmark tables in `docs/performance.md` inside the repository.
