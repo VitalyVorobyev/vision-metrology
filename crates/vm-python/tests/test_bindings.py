@@ -2147,3 +2147,5 @@ def test_filter_workspace_matches_free_functions():
         assert np.array_equal(ws.binomial(u8, order), vm.binomial(u8, order))
     for sigma in (1.5, 4.0, 2.0, 10.0):
         assert np.array_equal(ws.gaussian(f32, sigma), vm.gaussian(f32, sigma))
+    for r in (0, 1, 5, 2):
+        assert np.array_equal(ws.median(u8, r), vm.median(u8, r))

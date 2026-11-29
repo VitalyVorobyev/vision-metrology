@@ -233,9 +233,8 @@ pinned tolerance; Python parity.
 
 ### B3: `filter`, `in progress` ([ADR-0023](adr/0023-linear-filter-module.md))
 
-- Done: `FilterWorkspace` with reusable scratch and zero-allocation `*_into` methods (invariant 6).
-- Remaining: the O(1)-per-radius histogram median, grayscale erode, dilate, open, close and
-  top-hat (van Herk–Gil-Werman), and the large-σ speed work: box width at radius ≥ 8 on NEON and ≥ 4 on AVX2, and a vectorised cascade.
+- Done: `FilterWorkspace` with reusable scratch and zero-allocation `*_into` methods (invariant 6); exact `O(1)`-per-radius `median` on `u8` (3×3 sorting network at r = 1, L1-striped Perreault–Hébert histogram for larger radii).
+- Remaining: grayscale erode, dilate, open, close, gradient, top-hat and black-hat (van Herk–Gil-Werman), and the large-σ speed work: box width at radius ≥ 8 on NEON and ≥ 4 on AVX2, and a vectorised cascade.
 - The rank-filter scope stops at median ([ADR-0016](adr/0016-scope-what-we-do-not-build.md)).
 - Shipped and measured: [performance](../performance.md#linear-filters); design in ADR-0023.
 
