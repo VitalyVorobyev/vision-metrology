@@ -98,6 +98,8 @@ fn warmed_filter_workspace_into_allocates_nothing() {
         &mut strided_dst_u8,
     )
     .unwrap();
+    ws.open_gray_into(&strided_src_u8, 5, BorderMode::Clamp, &mut strided_dst_u8)
+        .unwrap();
 
     let n = allocations(|| {
         for r in [3, 1, 2] {
@@ -163,6 +165,34 @@ fn warmed_filter_workspace_into_allocates_nothing() {
                 &mut strided_dst_u8,
             )
             .unwrap();
+        }
+        for r in [5, 0, 2] {
+            for op in [
+                FilterWorkspace::erode_gray_into,
+                FilterWorkspace::dilate_gray_into,
+                FilterWorkspace::open_gray_into,
+                FilterWorkspace::close_gray_into,
+                FilterWorkspace::morph_gradient_into,
+                FilterWorkspace::top_hat_into,
+                FilterWorkspace::black_hat_into,
+            ] {
+                op(
+                    &mut ws,
+                    &src_u8.as_view(),
+                    r,
+                    BorderMode::Clamp,
+                    &mut dst_u8.as_view_mut(),
+                )
+                .unwrap();
+                op(
+                    &mut ws,
+                    &strided_src_u8,
+                    r,
+                    BorderMode::Constant(128),
+                    &mut strided_dst_u8,
+                )
+                .unwrap();
+            }
         }
     });
 

@@ -231,17 +231,21 @@ rectangularity.
 **Accept:** analytic shapes (ellipse, rotated rectangle) recover their parameters within a
 pinned tolerance; Python parity.
 
-### B3: `filter`, `in progress` ([ADR-0023](adr/0023-linear-filter-module.md))
+### B3: `filter`, `done` ([ADR-0023](adr/0023-linear-filter-module.md))
 
-- Done: `FilterWorkspace` with reusable scratch and zero-allocation `*_into` methods (invariant 6); exact `O(1)`-per-radius `median` on `u8` (3×3 sorting network at r = 1, L1-striped Perreault–Hébert histogram for larger radii).
-- Remaining: grayscale erode, dilate, open, close, gradient, top-hat and black-hat (van Herk–Gil-Werman), and the large-σ speed work: box width at radius ≥ 8 on NEON and ≥ 4 on AVX2, and a vectorised cascade.
+- Done: `box_mean`, `binomial`, `gaussian`, `median` (`O(1)` per radius), van Herk–Gil-Werman
+  grayscale morphology (`erode_gray`, `dilate_gray`, `open_gray`, `close_gray`,
+  `morph_gradient`, `top_hat`, `black_hat`), `FilterWorkspace` with reusable scratch and
+  zero-allocation `*_into` methods (invariant 6), and full Python bindings.
+- Remaining large-σ cascade vectorisation is tracked in the [backlog](backlog.md).
 - The rank-filter scope stops at median ([ADR-0016](adr/0016-scope-what-we-do-not-build.md)).
 - Shipped and measured: [performance](../performance.md#linear-filters); design in ADR-0023.
 
-**Accept:** integer paths (box, binomial on `u8`) match the naive integer reference bit for bit
-on seeded fixtures. Float paths match an f64 naive reference within a stated bound: a few ulp
-for the FIR, and 5 grey levels on the test fixture for the cascade against the untruncated
-Gaussian. Median cost is measured constant in radius.
+**Accept:** integer paths (box, binomial, median, and grayscale morphology on `u8`) match the
+naive integer reference bit for bit on seeded fixtures. Float paths match an f64 naive
+reference within a stated bound: a few ulp for the FIR, and 5 grey levels on the test fixture
+for the cascade against the untruncated Gaussian. Median and grayscale morphology costs are
+measured constant in radius.
 
 ### Lab catch-up, `planned`
 

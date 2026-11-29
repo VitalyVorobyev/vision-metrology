@@ -21,13 +21,16 @@ are relative to 0.1.0.
 - **Python declarative `fit_circle`** free function (`vision_metrology.fit_circle`), plus
   optional `config=None` defaults across declarative `detect_edges`, `detect_line_segments`,
   `fit_line`, `fit_circle`, and `fit_ellipse`.
-- **Linear and rank filters** (`vm_primitives::filter`, ADR-0023). `box_mean` is an exact
-  box mean on `u8`, rounded half up. `binomial` is exact binomial smoothing of even order 2 to
-  12 on `u8`. `median` is a bit-exact `O(1)`-per-radius 2-D `(2r+1)²` median on `u8`.
-  `gaussian` is exact below σ = 8 and a three-box cascade above it on `f32`, within 5 grey levels
-  of the Gaussian on the test fixture. All take a `BorderMode`, and `FilterWorkspace`
-  reuses scratch across calls with zero-allocation `*_into` variants into caller buffers. The
-  Python bindings expose `FilterWorkspace`, `box_mean`, `binomial`, `median`, and `gaussian`.
+- **Linear, rank, and grayscale morphological filters** (`vm_primitives::filter`, ADR-0023).
+  `box_mean` is an exact box mean on `u8`, rounded half up. `binomial` is exact binomial
+  smoothing of even order 2 to 12 on `u8`. `median` is a bit-exact `O(1)`-per-radius 2-D
+  `(2r+1)²` median on `u8`. `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`,
+  `morph_gradient`, `top_hat`, and `black_hat` implement bit-exact `O(1)`-per-radius separable
+  van Herk–Gil-Werman `(2r+1)²` grayscale morphology on `u8`. `gaussian` is exact below
+  σ = 8 and a three-box cascade above it on `f32`, within 5 grey levels of the Gaussian on
+  the test fixture. All take a `BorderMode`, and `FilterWorkspace` reuses scratch across
+  calls with zero-allocation `*_into` variants into caller buffers. The Python bindings expose
+  `FilterWorkspace` and all eleven filter functions.
 
 - **Registration calibration.** `TranslationConfig::region_check:
   Option<RegionCheck { max_chi2, bias_floor_px }>` replaces the fixed px limit with a

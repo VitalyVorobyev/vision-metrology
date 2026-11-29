@@ -117,3 +117,50 @@ def test_median_invalid_radius_or_border_raises(img):
         vm.median(img, 32768)
     with pytest.raises(ValueError):
         vm.median(img, 1, "bogus")
+
+
+def _naive_morph(a, r, mode_fn, border="edge", val=0):
+    h, w = a.shape
+    if border == "edge":
+        p = np.pad(a, r, mode="edge")
+    elif border == "reflect101":
+        p = np.pad(a, r, mode="reflect")
+    else:
+        p = np.pad(a, r, mode="constant", constant_values=val)
+    out = np.zeros((h, w), np.uint8)
+    for y in range(h):
+        for x in range(w):
+            out[y, x] = mode_fn(p[y : y + 2 * r + 1, x : x + 2 * r + 1])
+    return out
+
+
+@pytest.mark.parametrize("radius", [0, 1, 4])
+@pytest.mark.parametrize(
+    ("border", "np_border", "val"),
+    [("clamp", "edge", 0), ("reflect101", "reflect101", 0), ("constant", "constant", 128)],
+)
+def test_gray_morphology_is_exact(img, radius, border, np_border, val):
+    e = _naive_morph(img, radius, np.min, np_border, val)
+    d = _naive_morph(img, radius, np.max, np_border, val)
+    o = _naive_morph(e, radius, np.max, np_border, val)
+    c = _naive_morph(d, radius, np.min, np_border, val)
+    assert np.array_equal(vm.erode_gray(img, radius, border, val), e)
+    assert np.array_equal(vm.dilate_gray(img, radius, border, val), d)
+    assert np.array_equal(vm.open_gray(img, radius, border, val), o)
+    assert np.array_equal(vm.close_gray(img, radius, border, val), c)
+    assert np.array_equal(vm.morph_gradient(img, radius, border, val), d - e)
+    assert np.array_equal(
+        vm.top_hat(img, radius, border, val),
+        np.maximum(img.astype(np.int16) - o.astype(np.int16), 0).astype(np.uint8),
+    )
+    assert np.array_equal(
+        vm.black_hat(img, radius, border, val),
+        np.maximum(c.astype(np.int16) - img.astype(np.int16), 0).astype(np.uint8),
+    )
+
+
+def test_gray_morphology_invalid_radius_raises(img):
+    with pytest.raises(ValueError):
+        vm.erode_gray(img, 32768)
+    with pytest.raises(ValueError):
+        vm.top_hat(img, 32768)

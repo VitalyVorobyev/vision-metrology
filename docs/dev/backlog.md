@@ -194,6 +194,8 @@ where the API is named, so they belong before the release or after it, by decisi
   Invariant 8 asks for `Result`.
 - **`pub mod core` shadows the std crate name.** It works because `error.rs` imports from a
   submodule. Rename before 1.0.
+- **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
+  plus a vectorised three-box cascade (`gaussian` above σ = 8).
 
 ## Waiting on upstream
 
