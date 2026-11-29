@@ -87,8 +87,8 @@ edgels = vm.EdgeDetector(vm.EdgeConfig()).detect(img)
 print(len(edgels), edgels[0])
 ```
 
-More scripts are in [`examples/python/`](examples/python), and the API overview is in the
-[vm-python README](crates/vm-python/README.md).
+More runnable Python Playbook recipes are indexed in [`examples/python/README.md`](examples/python/README.md),
+and the full binding overview is in the [vm-python README](crates/vm-python/README.md).
 
 ## Guides
 

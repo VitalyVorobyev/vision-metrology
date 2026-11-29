@@ -15,6 +15,9 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Python Playbook (`examples/python/`)**: self-asserting Python recipes (`filtering_and_morphology.py`,
+  `contour_primitives_and_blobs.py`, `laser_and_edge1d.py`, `masked_registration.py`, and
+  `examples/python/README.md`), all executed continuously in CI against the built wheel.
 - **Interactive WASM Playbook (`playbook/`)**: browser playground compiling safe Rust operators to
   WebAssembly via `wasm-bindgen` with live parameter sliders across 8 workflows (filters, edges &
   contours, blob segmentation, robust shape fitting, interactive 1-D caliper, laser stripe extraction,
