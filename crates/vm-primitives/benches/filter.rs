@@ -54,6 +54,13 @@ fn bench_filter(c: &mut Criterion) {
         &mut dst_u8.as_view_mut(),
     )
     .unwrap();
+    ws.top_hat_into(
+        &src_u8.as_view(),
+        15,
+        BorderMode::Clamp,
+        &mut dst_u8.as_view_mut(),
+    )
+    .unwrap();
 
     c.bench_function("filter_box_mean_r1_1280x1024", |b| {
         b.iter(|| {
@@ -135,6 +142,48 @@ fn bench_filter(c: &mut Criterion) {
             });
         });
     }
+
+    for radius in [1usize, 5, 15] {
+        let name = format!("filter_erode_gray_r{radius}_1280x1024");
+        c.bench_function(&name, |b| {
+            b.iter(|| {
+                ws.erode_gray_into(
+                    black_box(&src_u8.as_view()),
+                    radius,
+                    BorderMode::Clamp,
+                    &mut dst_u8.as_view_mut(),
+                )
+                .unwrap();
+                black_box(&dst_u8);
+            });
+        });
+    }
+
+    c.bench_function("filter_open_gray_r5_1280x1024", |b| {
+        b.iter(|| {
+            ws.open_gray_into(
+                black_box(&src_u8.as_view()),
+                5,
+                BorderMode::Clamp,
+                &mut dst_u8.as_view_mut(),
+            )
+            .unwrap();
+            black_box(&dst_u8);
+        });
+    });
+
+    c.bench_function("filter_top_hat_r5_1280x1024", |b| {
+        b.iter(|| {
+            ws.top_hat_into(
+                black_box(&src_u8.as_view()),
+                5,
+                BorderMode::Clamp,
+                &mut dst_u8.as_view_mut(),
+            )
+            .unwrap();
+            black_box(&dst_u8);
+        });
+    });
 }
 
 criterion_group!(benches, bench_filter);

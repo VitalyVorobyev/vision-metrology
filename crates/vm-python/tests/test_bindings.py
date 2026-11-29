@@ -2149,3 +2149,10 @@ def test_filter_workspace_matches_free_functions():
         assert np.array_equal(ws.gaussian(f32, sigma), vm.gaussian(f32, sigma))
     for r in (0, 1, 5, 2):
         assert np.array_equal(ws.median(u8, r), vm.median(u8, r))
+        assert np.array_equal(ws.erode_gray(u8, r), vm.erode_gray(u8, r))
+        assert np.array_equal(ws.dilate_gray(u8, r), vm.dilate_gray(u8, r))
+        assert np.array_equal(ws.open_gray(u8, r), vm.open_gray(u8, r))
+        assert np.array_equal(ws.close_gray(u8, r), vm.close_gray(u8, r))
+        assert np.array_equal(ws.morph_gradient(u8, r), vm.morph_gradient(u8, r))
+        assert np.array_equal(ws.top_hat(u8, r), vm.top_hat(u8, r))
+        assert np.array_equal(ws.black_hat(u8, r), vm.black_hat(u8, r))

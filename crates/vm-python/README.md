@@ -101,7 +101,7 @@ Each Rust config is a Python class with keyword arguments, for example
 |---|---|
 | `edge` (2-D) | `EdgeDetector`, `detect_edges`, `EdgeConfig`, `Edgel` |
 | `edge` (profiles) | `ProfileSampler` (`sample` returns value, derivative and validity arrays; `sigma` is its config) |
-| `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median` |
+| `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median`, `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
 | `lsd` | `LsdDetector`, `detect_line_segments`, `LsdConfig`, `LineSegment` |
 | `fit` | `Fitter` (`fit_line`, `fit_circle`, `fit_ellipse`), `fit_line`, `fit_circle`, `fit_ellipse`, `FitConfig`, `Line`, `Circle`, `Ellipse` |
 | `matching` | `ShapeModel` (incl. `save`/`load`, `resample_at`, `level_info`), `LevelInfo`, `ShapeMatcher`, `ShapeMatch`, `find_shape_model`, `ShapeModelConfig`, `ShapeSearchConfig`, `ShapeSearchTuning`, `Contrast`, `CropSpec` (`ShapeMatch.model_frame_map`) |
