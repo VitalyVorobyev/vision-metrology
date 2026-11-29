@@ -1,0 +1,76 @@
+# Coordinates, Buffers & Conventions
+
+Every measurement error caused by a half-pixel offset or an inverted angle compounds down a
+metrology pipeline. `vision-metrology` enforces one spatial convention across all modules so
+edgels, contours, geometric fits, calipers, shape templates, warps, and camera projections compose
+directly.
+
+## Pixel-Center Coordinate System
+
+Integer pixel coordinates $(x, y)$ identify the **center** of pixel `(x, y)`, not its top-left
+corner. A pixel covers the unit square centered on $(x, y)$:
+
+$$[x - 0.5,\; x + 0.5] \times [y - 0.5,\; y + 0.5]$$
+
+- `+x` increases rightward across columns `0 .. width - 1`.
+- `+y` increases downward across rows `0 .. height - 1`.
+- For an image of dimensions $W \times H$, the outer image boundary spans $[-0.5, W - 0.5] \times [-0.5, H - 0.5]$, and its geometric center sits at $\left(\frac{W - 1}{2}, \frac{H - 1}{2}\right)$.
+
+<figure>
+  <img src="../figures/pixel-center.svg" alt="Pixel-center coordinate diagram" width="460" />
+  <figcaption>Pixel `(0, 0)` spans `[-0.5, +0.5]²`; neighboring integer coordinates lie 1.0 px apart.</figcaption>
+</figure>
+
+Two consequences matter in practice:
+
+1. **Synthetic ground truth:** when rendering an anti-aliased test circle at `(cx, cy)`, evaluate distance to `(x as f32, y as f32)`, never `(x + 0.5, y + 0.5)`.
+2. **Pyramid alignment:** downsampling by a $2 \times 2$ box average shifts integer coordinates cleanly via the level mapping covered in [Interpolation, Pyramids & Warps](interpolation-pyramids.md).
+
+## Image Storage & Zero-Copy Views
+
+`vm_primitives::Image<T>` owns a tightly packed row-major `Vec<T>` buffer (`stride == width`),
+while `ImageView<'a, T>` and `ImageViewMut<'a, T>` represent borrowed, possibly **strided** slices
+(for example, zero-copy crops into a larger image or NumPy arrays with row padding):
+
+```rust
+use vision_metrology::{Image, ImageView};
+
+let img = Image::<u8>::new_fill(640, 480, 128);
+let view: ImageView<'_, u8> = img.as_view();
+let sub = view.sub_view(100, 50, 200, 120)?; // zero-copy crop with stride 640
+```
+
+- Pixel element types supported across algorithms implement `vm_primitives::Pixel` (`u8`, `u16`, `f32`, plus `i16`/`i32` on select maps and label buffers).
+- Prefer passing `&ImageView` over cloning sub-images.
+- In Python, contiguous `uint8` and `float32` 2-D NumPy arrays cross the FFI boundary without copies when contiguous in C order.
+
+## Numeric Precision & Angle Conventions
+
+| Quantity | Type | Why |
+| --- | --- | --- |
+| Image buffers & subpixel coordinates | `f32` (`Point2f`, `Vec2f`, `Circle2f`, `Line2f`, `Ellipse2f`) | Cache efficiency and SIMD-friendly layouts (`~10⁻⁷` relative precision suffices for 10⁴ px frames) |
+| Moment sums, Gaussian/convolution accumulation, nonlinear solves | `f64` internally | Prevents catastrophic cancellation and bias in Gauss–Newton updates, Taubin/Fitzgibbon eigenproblems, and wide calipers |
+
+All 2-D transforms (`Isometry2f`, `Similarity2f`, `Affine2f`, `Projective2f` re-exported from
+`nalgebra`) operate in pixel-center coordinates:
+
+- Angles $\theta$ are measured in **radians**, positive clockwise in image coordinates (`+x` toward `+y`), consistent with $\operatorname{atan2}(y, x)$.
+- `wrap_angle(theta)` normalizes angles to $(-\pi, \pi]$.
+- Decompose and reconstruct similarity transforms unambiguously with `similarity_parts` and `similarity_from_parts`:
+
+$$\mathbf{T}(s, \theta, \mathbf{t}) \begin{bmatrix} x \\ y \end{bmatrix} = s \begin{bmatrix} \cos\theta & -\sin\theta \\ \sin\theta & \cos\theta \end{bmatrix} \begin{bmatrix} x \\ y \end{bmatrix} + \begin{bmatrix} t_x \\ t_y \end{bmatrix}$$
+
+## Determinism & Workspace Reuse
+
+Production inspection loops frequently run inside a 20–30 ms frame budget. Rather than allocating
+scratch buffers on every frame, stateful detectors and workspaces own reusable buffers and expose
+`*_into` or `&mut self` entry points:
+
+- `FilterWorkspace` (`box_mean_into`, `binomial_into`, `gaussian_into`, `median_into`, grayscale morphology `*_into`)
+- `Edge2DDetector` (internal gradient, magnitude, NMS, and hysteresis stacks)
+- `Pyramid` (reused level storage across frames)
+- `ShapeMatcher`, `MetrologyModel`, `TranslationEstimator`, `BeadTracker`
+
+Algorithms do not draw from entropy sources (`OsRng` or `rand::thread_rng`); randomized estimators
+such as RANSAC use deterministic seeded LCGs so unit tests, accuracy gates, and customer replay logs
+remain reproducible.
