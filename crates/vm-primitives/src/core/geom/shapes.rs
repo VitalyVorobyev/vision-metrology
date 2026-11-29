@@ -102,6 +102,7 @@ impl Conic2f {
 /// The most-measured primitive in industrial metrology — hole diameters, boss
 /// positions, rim fits — and one this crate had no type for until now.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Circle2f {
     /// Centre in pixel coordinates.
     pub center: Point2f,

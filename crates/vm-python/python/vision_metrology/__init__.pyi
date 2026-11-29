@@ -1242,6 +1242,37 @@ class CorrTemplate:
     @property
     def is_rotated(self) -> bool: ...
 
+class ContourSegmentConfig:
+    max_line_dev: float
+    max_arc_dev: float
+    smooth_sigma: float
+    corner_angle_rad: float
+    min_segment_points: int
+    max_arc_radius: float
+    min_arc_sweep_rad: float
+    def __init__(
+        self,
+        max_line_dev: float = ...,
+        max_arc_dev: float = ...,
+        smooth_sigma: float = ...,
+        corner_angle_rad: Optional[float] = ...,
+        min_segment_points: int = ...,
+        max_arc_radius: float = ...,
+        min_arc_sweep_rad: Optional[float] = ...,
+    ) -> None: ...
+
+class ContourPrimitive:
+    kind: str
+    start: Tuple[float, float]
+    end: Tuple[float, float]
+    rms: float
+    max_dev: float
+    range: Tuple[int, int]
+    line: Optional[Line]
+    circle: Optional[Circle]
+    start_angle: Optional[float]
+    sweep_angle: Optional[float]
+
 class ContourGraph:
     @property
     def num_nodes(self) -> int: ...
@@ -1251,6 +1282,9 @@ class ContourGraph:
     def num_junctions(self) -> int: ...
     def polylines(self) -> List[PointsF32]: ...
     def edge_lengths(self) -> List[float]: ...
+    def segment_primitives(
+        self, config: Optional[ContourSegmentConfig] = ...
+    ) -> List[List[ContourPrimitive]]: ...
 
 # A (3, 3) float32 homogeneous matrix, row-major (numpy's default layout).
 Matrix3x3 = npt.NDArray[np.float32]
@@ -1672,6 +1706,12 @@ def build_contour_graph(
     thin: Optional[bool] = ...,
 ) -> ContourGraph: ...
 def smooth_polyline(points: PointsF32, sigma: float) -> PointsF32: ...
+def simplify_polyline_rdp(points: PointsF32, epsilon: float) -> List[int]: ...
+def segment_polyline(
+    points: PointsF32,
+    is_closed: bool = ...,
+    config: Optional[ContourSegmentConfig] = ...,
+) -> List[ContourPrimitive]: ...
 def box_mean(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
     """Box mean of width 2*radius+1, rounded half up, exact in integers (ADR-0023)."""
 def binomial(img: ImageU8, order: int, border: str = ..., value: int = ...) -> ImageU8:

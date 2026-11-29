@@ -46,6 +46,11 @@ pub mod prelude {
         Vec2fExt,
     };
 
+    #[cfg(all(feature = "contour", feature = "fit"))]
+    pub use crate::contour::{
+        ArcPrimitive, ContourPrimitive, ContourSegmentConfig, LineSegmentPrimitive,
+        segment_contour_edge, segment_polyline, simplify_polyline_rdp,
+    };
     #[cfg(feature = "contour")]
     pub use crate::contour::{
         Connectivity, ContourBuildConfig, ContourGraph, build_graph_from_edgels,

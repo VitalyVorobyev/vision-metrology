@@ -1,21 +1,23 @@
-//! Python bindings for `contour`: edgel graph construction and smoothing.
-//!
-//! Minimal surface: build a graph from an image (`uint8`, `uint16`, or
-//! `float32`) via [`build_contour_graph`], read its edges back as `(N, 2)`
-//! `float32` polylines, and [`smooth_polyline`] them.
+//! Python bindings for `contour`: edgel graph construction, smoothing, RDP simplification,
+//! and contour-to-primitive (line/arc) segmentation.
 
 use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2, PyUntypedArrayMethods, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::contour::{
     Connectivity, ContourBuildConfig, ContourGraph as NativeContourGraph,
-    build_graph_from_detector_output, smooth_polyline as native_smooth_polyline,
+    ContourPrimitive as NativePrimitive, ContourSegmentConfig as NativeSegmentConfig,
+    build_graph_from_detector_output, segment_contour_edge,
+    segment_polyline as native_segment_polyline,
+    simplify_polyline_rdp as native_simplify_polyline_rdp,
+    smooth_polyline as native_smooth_polyline,
 };
 use vm_primitives::Point2f;
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector};
 
 use crate::config::EdgeConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::types::{Circle, Line};
 
 fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let mut flat = Vec::with_capacity(pts.len() * 2);
@@ -26,6 +28,194 @@ fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'p
     let arr = ndarray::Array2::from_shape_vec((pts.len(), 2), flat)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     Ok(arr.into_pyarray(py))
+}
+
+fn parse_points_f32(points: &PyReadonlyArray2<'_, f32>) -> PyResult<Vec<Point2f>> {
+    let shape = points.shape();
+    if shape.len() != 2 || shape[1] != 2 {
+        return Err(PyValueError::new_err(
+            "points must be an (N, 2) float32 array",
+        ));
+    }
+    let slice = points
+        .as_slice()
+        .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
+    Ok(slice
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|&[x, y]| Point2f::new(x, y))
+        .collect())
+}
+
+/// Configuration for contour primitive segmentation (`segment_polyline` / `ContourGraph.segment_primitives`).
+#[pyclass(get_all, set_all, from_py_object)]
+#[derive(Debug, Clone)]
+pub struct ContourSegmentConfig {
+    /// Maximum allowed orthogonal point deviation for a line segment (pixels).
+    pub max_line_dev: f32,
+    /// Maximum allowed radial point deviation for a circular arc (pixels).
+    pub max_arc_dev: f32,
+    /// Gaussian sigma (points) used when estimating corner turning angles.
+    pub smooth_sigma: f32,
+    /// Minimum local turning angle (radians) treated as a hard corner breakpoint.
+    pub corner_angle_rad: f32,
+    /// Minimum number of contour points required to fit an arc.
+    pub min_segment_points: usize,
+    /// Largest circle radius accepted as an arc; flatter segments stay lines.
+    pub max_arc_radius: f32,
+    /// Minimum absolute angular sweep (radians) required to classify a segment as an arc.
+    pub min_arc_sweep_rad: f32,
+}
+
+impl Default for ContourSegmentConfig {
+    fn default() -> Self {
+        let d = NativeSegmentConfig::default();
+        Self {
+            max_line_dev: d.max_line_dev,
+            max_arc_dev: d.max_arc_dev,
+            smooth_sigma: d.smooth_sigma,
+            corner_angle_rad: d.corner_angle_rad,
+            min_segment_points: d.min_segment_points,
+            max_arc_radius: d.max_arc_radius,
+            min_arc_sweep_rad: d.min_arc_sweep_rad,
+        }
+    }
+}
+
+#[pymethods]
+impl ContourSegmentConfig {
+    #[new]
+    #[pyo3(signature = (
+        max_line_dev=1.0,
+        max_arc_dev=1.0,
+        smooth_sigma=1.0,
+        corner_angle_rad=None,
+        min_segment_points=5,
+        max_arc_radius=1e4,
+        min_arc_sweep_rad=None
+    ))]
+    fn new(
+        max_line_dev: f32,
+        max_arc_dev: f32,
+        smooth_sigma: f32,
+        corner_angle_rad: Option<f32>,
+        min_segment_points: usize,
+        max_arc_radius: f32,
+        min_arc_sweep_rad: Option<f32>,
+    ) -> Self {
+        let d = Self::default();
+        Self {
+            max_line_dev,
+            max_arc_dev,
+            smooth_sigma,
+            corner_angle_rad: corner_angle_rad.unwrap_or(d.corner_angle_rad),
+            min_segment_points,
+            max_arc_radius,
+            min_arc_sweep_rad: min_arc_sweep_rad.unwrap_or(d.min_arc_sweep_rad),
+        }
+    }
+}
+
+impl ContourSegmentConfig {
+    fn to_native(&self) -> NativeSegmentConfig {
+        NativeSegmentConfig {
+            max_line_dev: self.max_line_dev,
+            max_arc_dev: self.max_arc_dev,
+            smooth_sigma: self.smooth_sigma,
+            corner_angle_rad: self.corner_angle_rad,
+            min_segment_points: self.min_segment_points,
+            max_arc_radius: self.max_arc_radius,
+            min_arc_sweep_rad: self.min_arc_sweep_rad,
+        }
+    }
+}
+
+/// Fitted line or circular-arc primitive extracted from a contour polyline.
+#[pyclass(get_all, skip_from_py_object)]
+#[derive(Debug, Clone)]
+pub struct ContourPrimitive {
+    /// Primitive kind: `"line"` or `"arc"`.
+    pub kind: String,
+    /// Start endpoint `(x, y)` in pixel-center coordinates.
+    pub start: (f32, f32),
+    /// End endpoint `(x, y)` in pixel-center coordinates.
+    pub end: (f32, f32),
+    /// Root-mean-square residual deviation (pixels).
+    pub rms: f32,
+    /// Maximum residual deviation (pixels).
+    pub max_dev: f32,
+    /// Inclusive endpoint index range `(first, last)` in the input polyline.
+    pub range: (usize, usize),
+    /// Fitted line when `kind == "line"`, else `None`.
+    pub line: Option<Line>,
+    /// Fitted circle when `kind == "arc"`, else `None`.
+    pub circle: Option<Circle>,
+    /// Start angle on the circle (radians) when `kind == "arc"`, else `None`.
+    pub start_angle: Option<f32>,
+    /// Signed angular sweep (radians) when `kind == "arc"`, else `None`.
+    pub sweep_angle: Option<f32>,
+}
+
+#[pymethods]
+impl ContourPrimitive {
+    fn __repr__(&self) -> String {
+        format!(
+            "ContourPrimitive(kind='{}', rms={:.4}, max_dev={:.4}, range={:?})",
+            self.kind, self.rms, self.max_dev, self.range
+        )
+    }
+}
+
+fn convert_primitive(p: NativePrimitive) -> ContourPrimitive {
+    match p {
+        NativePrimitive::Line(l) => {
+            let n_used = l.range.1.abs_diff(l.range.0) + 1;
+            ContourPrimitive {
+                kind: "line".to_string(),
+                start: (l.start.x, l.start.y),
+                end: (l.end.x, l.end.y),
+                rms: l.rms,
+                max_dev: l.max_dev,
+                range: l.range,
+                line: Some(Line {
+                    px: l.line.p.x,
+                    py: l.line.p.y,
+                    dx: l.line.dir.x,
+                    dy: l.line.dir.y,
+                    rms: l.rms,
+                    max_dev: l.max_dev,
+                    n_used,
+                }),
+                circle: None,
+                start_angle: None,
+                sweep_angle: None,
+            }
+        }
+        NativePrimitive::Arc(a) => {
+            let n_used = a.range.1.abs_diff(a.range.0) + 1;
+            ContourPrimitive {
+                kind: "arc".to_string(),
+                start: (a.start.x, a.start.y),
+                end: (a.end.x, a.end.y),
+                rms: a.rms,
+                max_dev: a.max_dev,
+                range: a.range,
+                line: None,
+                circle: Some(Circle {
+                    cx: a.circle.center.x,
+                    cy: a.circle.center.y,
+                    r: a.circle.radius,
+                    rms: a.rms,
+                    max_dev: a.max_dev,
+                    n_used,
+                }),
+                start_angle: Some(a.start_angle),
+                sweep_angle: Some(a.sweep_angle),
+            }
+        }
+        _ => unreachable!("unexpected ContourPrimitive variant"),
+    }
 }
 
 /// A junction-aware graph of subpixel edgel chains.
@@ -63,6 +253,25 @@ impl ContourGraph {
     /// Arc length of each edge, in pixels, in the same order as `polylines`.
     pub fn edge_lengths(&self) -> Vec<f32> {
         self.inner.edges.iter().map(|e| e.length).collect()
+    }
+
+    /// Segment every edge polyline into straight lines and circular arcs, in edge order.
+    #[pyo3(signature = (config=None))]
+    pub fn segment_primitives(
+        &self,
+        config: Option<ContourSegmentConfig>,
+    ) -> Vec<Vec<ContourPrimitive>> {
+        let cfg = config.unwrap_or_default().to_native();
+        self.inner
+            .edges
+            .iter()
+            .map(|e| {
+                segment_contour_edge(e, &cfg)
+                    .into_iter()
+                    .map(convert_primitive)
+                    .collect()
+            })
+            .collect()
     }
 }
 
@@ -112,39 +321,50 @@ pub fn build_contour_graph(
 }
 
 /// Gaussian-smooth a polyline in arc-length space.
-///
-/// `points` is an `(N, 2)` `float32` array; returns an array of the same
-/// shape.
 #[pyfunction]
 pub fn smooth_polyline<'py>(
     py: Python<'py>,
     points: PyReadonlyArray2<'py, f32>,
     sigma: f32,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let shape = points.shape();
-    if shape.len() != 2 || shape[1] != 2 {
-        return Err(PyValueError::new_err(
-            "points must be an (N, 2) float32 array",
-        ));
-    }
-    let slice = points
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
-    // `.0` drops a remainder the shape check above already ruled out: the
-    // array is (N, 2), so the slice length is even.
-    let pts: Vec<Point2f> = slice
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&[x, y]| Point2f::new(x, y))
-        .collect();
+    let pts = parse_points_f32(&points)?;
     let smoothed = native_smooth_polyline(&pts, sigma);
     points_to_pyarray(py, &smoothed)
 }
 
+/// Iterative Ramer–Douglas–Peucker polyline simplification returning sorted kept vertex indices.
+#[pyfunction]
+pub fn simplify_polyline_rdp(
+    points: PyReadonlyArray2<'_, f32>,
+    epsilon: f32,
+) -> PyResult<Vec<usize>> {
+    let pts = parse_points_f32(&points)?;
+    Ok(native_simplify_polyline_rdp(&pts, epsilon))
+}
+
+/// Segment an `(N, 2)` float32 polyline into straight lines and circular arcs.
+#[pyfunction]
+#[pyo3(signature = (points, is_closed=false, config=None))]
+pub fn segment_polyline(
+    points: PyReadonlyArray2<'_, f32>,
+    is_closed: bool,
+    config: Option<ContourSegmentConfig>,
+) -> PyResult<Vec<ContourPrimitive>> {
+    let pts = parse_points_f32(&points)?;
+    let cfg = config.unwrap_or_default().to_native();
+    Ok(native_segment_polyline(&pts, is_closed, &cfg)
+        .into_iter()
+        .map(convert_primitive)
+        .collect())
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ContourGraph>()?;
+    m.add_class::<ContourSegmentConfig>()?;
+    m.add_class::<ContourPrimitive>()?;
     m.add_function(pyo3::wrap_pyfunction!(build_contour_graph, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(smooth_polyline, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(simplify_polyline_rdp, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(segment_polyline, m)?)?;
     Ok(())
 }
