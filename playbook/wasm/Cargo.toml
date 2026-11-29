@@ -1,0 +1,26 @@
+[workspace]
+
+[package]
+name = "vm-playbook-wasm"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "WebAssembly interactive playbook runtime for vision-metrology"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+vision-metrology = { path = "../../crates/vision-metrology", default-features = false, features = ["contour", "fit", "laser", "lsd", "matching", "measure", "segment", "serde", "warp"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen = "0.2"
+
+[profile.release]
+opt-level = "s"
+lto = "thin"
+
+[package.metadata.wasm-pack.profile.release]
+wasm-opt = false

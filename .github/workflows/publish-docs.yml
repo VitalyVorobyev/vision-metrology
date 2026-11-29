@@ -28,16 +28,24 @@ jobs:
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
 
       - name: Cache cargo artifacts
         uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+          workspaces: |
+            .
+            playbook/wasm
 
-      - name: Install mdBook
+      - name: Install mdBook & wasm-pack
         uses: taiki-e/install-action@v2
         with:
-          tool: mdbook@0.4.52
+          tool: mdbook@0.4.52,wasm-pack
+
+      - name: Install bun
+        uses: oven-sh/setup-bun@v2
 
       - name: Cache mdbook-katex
         id: cache-mdbook-katex
@@ -53,6 +61,11 @@ jobs:
       - name: Build and verify book
         run: ./tools/build-book.sh
 
+      - name: Build WASM Playbook
+        env:
+          PLAYBOOK_BASE: /vision-metrology/playbook/
+        run: ./tools/build-playbook.sh
+
       - name: Build rustdoc
         env:
           RUSTDOCFLAGS: "-D warnings"
@@ -61,9 +74,10 @@ jobs:
       - name: Assemble GitHub Pages site
         run: |
           rm -rf target/pages
-          mkdir -p target/pages/api
+          mkdir -p target/pages/api target/pages/playbook
           cp -r book/book/. target/pages/
           cp -r target/doc/. target/pages/api/
+          cp -r playbook/web/dist/. target/pages/playbook/
 
           cat > target/pages/api/index.html <<'EOF'
           <!doctype html>
