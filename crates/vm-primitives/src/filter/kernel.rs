@@ -3,7 +3,7 @@
 /// A symmetric kernel of radius `r`, stored folded: `taps[j]` is the weight at offsets
 /// `±j`, for `j = 0..=r`. Normalised in f64 so that `taps[0] + 2·Σ taps[1..] == 1`, then
 /// rounded to f32 once.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Kernel1D {
     taps: Vec<f32>,
 }
@@ -13,16 +13,34 @@ impl Kernel1D {
     ///
     /// # Panics
     /// Panics when `sigma` is not finite or not positive.
+    #[cfg(test)]
     pub(crate) fn gaussian(sigma: f64) -> Self {
+        let mut kernel = Self::default();
+        let mut scratch = Vec::new();
+        kernel.rebuild_gaussian(sigma, &mut scratch);
+        kernel
+    }
+
+    /// Refill this kernel in place as a Gaussian with `radius = ceil(3·sigma)`.
+    ///
+    /// Reuses existing capacity in `self.taps` and `scratch` so repeated calls at the same or
+    /// smaller σ allocate nothing.
+    ///
+    /// # Panics
+    /// Panics when `sigma` is not finite or not positive.
+    pub(crate) fn rebuild_gaussian(&mut self, sigma: f64, scratch: &mut Vec<f64>) {
         assert!(
             sigma.is_finite() && sigma > 0.0,
             "sigma must be > 0 and finite"
         );
         let r = (3.0 * sigma).ceil() as usize;
-        let g: Vec<f64> = (0..=r)
-            .map(|j| (-(j as f64).powi(2) / (2.0 * sigma * sigma)).exp())
-            .collect();
-        Self::from_folded(&g)
+        scratch.clear();
+        scratch.extend((0..=r).map(|j| (-(j as f64).powi(2) / (2.0 * sigma * sigma)).exp()));
+        let total = scratch[0] + 2.0 * scratch[1..].iter().sum::<f64>();
+        assert!(total != 0.0, "kernel must not sum to zero");
+        self.taps.clear();
+        self.taps
+            .extend(scratch.iter().map(|&v| (v / total) as f32));
     }
 
     /// Kernel from folded weights `g[0..=r]` (centre first). Any non-zero scale is accepted;

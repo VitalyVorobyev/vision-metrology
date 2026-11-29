@@ -441,6 +441,15 @@ impl<'a, T> ImageViewMut<'a, T> {
         let len = self.width * self.height;
         self.data.get(0..len)
     }
+
+    /// Return all pixels as a mutable flat slice when the view is contiguous.
+    pub(crate) fn as_contiguous_slice_mut(&mut self) -> Option<&mut [T]> {
+        if !self.is_contiguous() {
+            return None;
+        }
+        let len = self.width * self.height;
+        self.data.get_mut(0..len)
+    }
 }
 
 fn min_required_len(width: usize, height: usize, stride: usize) -> Option<usize> {

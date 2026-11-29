@@ -19,6 +19,9 @@ pub(crate) const CROSSOVER_SIGMA: f64 = 8.0;
 pub(crate) struct GaussianScratch {
     fir: FirScratch,
     cascade: CascadeScratch,
+    sigma_bits: Option<u64>,
+    kernel: Kernel1D,
+    g64: Vec<f64>,
 }
 
 /// Gaussian of standard deviation `sigma` on an `f32` image, `Auto` method.
@@ -35,8 +38,12 @@ pub(crate) fn gaussian_into(
     dst: &mut [f32],
 ) {
     if sigma < CROSSOVER_SIGMA {
-        let kernel = Kernel1D::gaussian(sigma);
-        separable_fir_f32(src, w, h, &kernel, *border, &mut scratch.fir, dst);
+        let bits = sigma.to_bits();
+        if scratch.sigma_bits != Some(bits) {
+            scratch.kernel.rebuild_gaussian(sigma, &mut scratch.g64);
+            scratch.sigma_bits = Some(bits);
+        }
+        separable_fir_f32(src, w, h, &scratch.kernel, *border, &mut scratch.fir, dst);
     } else {
         gaussian_cascade_f32(src, w, h, sigma, border, &mut scratch.cascade, dst);
     }

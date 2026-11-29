@@ -178,9 +178,6 @@ where the API is named, so they belong before the release or after it, by decisi
   `sample_bilinear` takes `BorderMode<f32>` while `sample_nearest` takes `BorderMode<T>`.
   Make them generic over `Pixel` and give both samplers one border type if multi-depth
   callers arrive.
-- **Invariant 6 is not met in `filter`.** Every call copies the image and builds fresh
-  scratch. The module doc defers a reusable-scratch object to the hot-path work, which this
-  list now tracks; see the roadmap's B3 entry.
 - **Polarity has five vocabularies:** `EdgePolarity`, `PolaritySelect`, `BeadPolarity`,
   `BlobPolarity` and `matching::Polarity`. One vocabulary with a documented mapping is a
   breaking decision.

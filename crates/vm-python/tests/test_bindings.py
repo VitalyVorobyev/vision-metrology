@@ -2133,3 +2133,17 @@ def test_declarative_fit_circle_and_default_configs():
 
     ellipse = vm.fit_ellipse(circle_pts)
     assert ellipse is not None
+
+
+def test_filter_workspace_matches_free_functions():
+    rng = np.random.default_rng(7)
+    u8 = rng.integers(0, 256, size=(48, 64), dtype=np.uint8)
+    f32 = u8.astype(np.float32)
+
+    ws = vm.FilterWorkspace()
+    for r in (1, 3, 2):
+        assert np.array_equal(ws.box_mean(u8, r), vm.box_mean(u8, r))
+    for order in (2, 6, 4):
+        assert np.array_equal(ws.binomial(u8, order), vm.binomial(u8, order))
+    for sigma in (1.5, 4.0, 2.0, 10.0):
+        assert np.array_equal(ws.gaussian(f32, sigma), vm.gaussian(f32, sigma))
