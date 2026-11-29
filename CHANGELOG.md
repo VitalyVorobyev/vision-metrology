@@ -15,6 +15,8 @@ are relative to 0.1.0.
 
 ### Added
 
+- **The `vision-metrology` Book (`book/`)**: mdBook with KaTeX math rendering built and verified in
+  CI (`./tools/build-book.sh`) and published to GitHub Pages at `/` alongside rustdoc at `/api/`.
 - **Accuracy coverage envelopes (`C1`)**: pinned synthetic ground-truth sweeps in
   `tests/accuracy.rs` and `docs/performance.md` for `fit_ellipse`, `LaserExtractor`,
   `segment::blob_features`, and `contour::segment_polyline`.

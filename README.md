@@ -101,8 +101,10 @@ More scripts are in [`examples/python/`](examples/python), and the API overview 
   the regulariser, reading the quality statistics, and moving a prior from frame to frame.
 - [Performance and accuracy](docs/performance.md): speed, accuracy envelopes on
   synthetic ground truth, and real-data results.
+- Book & tutorials: [The vision-metrology Book](https://vitalyvorobyev.github.io/vision-metrology/)
+  (build locally with `./tools/build-book.sh`).
 - API reference: `cargo doc --open`, or the
-  [published rustdoc](https://vitalyvorobyev.github.io/vision-metrology/).
+  [published rustdoc](https://vitalyvorobyev.github.io/vision-metrology/api/).
 
 ## Lab
 

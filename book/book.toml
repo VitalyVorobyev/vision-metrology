@@ -1,0 +1,25 @@
+[book]
+title = "The vision-metrology Book"
+authors = ["Vitaly Vorobyev"]
+language = "en"
+src = "src"
+
+[build]
+build-dir = "book"
+create-missing = false
+
+[preprocessor.katex]
+after = ["links"]
+no-css = false
+include-src = false
+block-delimiter = { left = "$$", right = "$$" }
+inline-delimiter = { left = "$", right = "$" }
+
+[output.html]
+git-repository-url = "https://github.com/VitalyVorobyev/vision-metrology"
+edit-url-template = "https://github.com/VitalyVorobyev/vision-metrology/edit/main/book/{path}"
+site-url = "/vision-metrology/"
+default-theme = "light"
+preferred-dark-theme = "ayu"
+mathjax-support = false
+additional-css = ["theme/custom.css"]

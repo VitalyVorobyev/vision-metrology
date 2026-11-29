@@ -188,7 +188,7 @@ run, never absolute times across runs.
 
 - **Audience decides location.**
   - User-facing: `README.md`, crate READMEs, rustdoc (`//!`, `///`), `docs/*.md`,
-    `CHANGELOG.md`, `lab/README.md`.
+    `book/`, `CHANGELOG.md`, `lab/README.md`.
   - Contributor-facing: this file, `AGENTS.md`, `CLAUDE.md`, `docs/dev/`,
     `lab/ARCHITECTURE.md`, `lab/contract/README.md`, `.claude/skills/`, plain `//`
     comments, and test-file headers.
@@ -228,6 +228,12 @@ The PNGs in `docs/assets/` are rendered deterministically from synthetic fixture
 
 ```bash
 cargo run --release --example gen_illustrations --all-features
+```
+
+Build the user book locally and check all figures and KaTeX expressions with:
+
+```bash
+./tools/build-book.sh
 ```
 
 Re-run it and commit the results when a change alters what an illustration shows. The

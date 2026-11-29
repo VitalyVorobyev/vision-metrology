@@ -1,0 +1,49 @@
+/* Clean visual refinements for math blocks, figures, tables, and callouts. */
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.4rem 0;
+}
+
+figure {
+  margin: 1.5rem auto;
+  text-align: center;
+}
+
+figure img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid var(--table-border-color);
+  background: #ffffff;
+}
+
+figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--fg);
+  opacity: 0.85;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1.25rem 0;
+}
+
+blockquote.note,
+blockquote.tip {
+  border-left-width: 4px;
+  padding: 0.65rem 1rem;
+  border-radius: 0 6px 6px 0;
+  background: var(--quote-bg);
+}
+
+.content main p img {
+  display: block;
+  margin: 1.25rem auto;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}

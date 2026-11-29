@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 270" width="460" height="270" font-family="ui-sans-serif, system-ui, sans-serif">
+  <rect width="460" height="270" fill="#ffffff"/>
+  <!-- Axes -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1f2937"/>
+    </marker>
+  </defs>
+  <line x1="65" y1="36" x2="355" y2="36" stroke="#1f2937" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <line x1="65" y1="36" x2="65" y2="238" stroke="#1f2937" stroke-width="1.8" marker-end="url(#arrow)"/>
+  <text x="364" y="40" font-size="13" font-weight="600" fill="#1f2937">+x (col)</text>
+  <text x="50" y="255" font-size="13" font-weight="600" fill="#1f2937">+y (row)</text>
+
+  <!-- 3x2 pixel grid centered at (115, 86), step 60 -->
+  <!-- Highlighted pixel (0,0) spans [85, 145] x [56, 116], center (115, 86) -->
+  <rect x="85" y="56" width="60" height="60" fill="#dbeafe" stroke="#2563eb" stroke-width="1.6"/>
+  <rect x="145" y="56" width="60" height="60" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+  <rect x="205" y="56" width="60" height="60" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+  <rect x="85" y="116" width="60" height="60" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+  <rect x="145" y="116" width="60" height="60" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+  <rect x="205" y="116" width="60" height="60" fill="#f8fafc" stroke="#94a3b8" stroke-width="1"/>
+
+  <!-- Pixel centers -->
+  <circle cx="115" cy="86" r="4" fill="#1d4ed8"/>
+  <circle cx="175" cy="86" r="3" fill="#475569"/>
+  <circle cx="235" cy="86" r="3" fill="#475569"/>
+  <circle cx="115" cy="146" r="3" fill="#475569"/>
+  <circle cx="175" cy="146" r="3" fill="#475569"/>
+  <circle cx="235" cy="146" r="3" fill="#475569"/>
+
+  <!-- Labels -->
+  <text x="115" y="75" text-anchor="middle" font-size="11" font-weight="600" fill="#1e3a8a">(0, 0)</text>
+  <text x="175" y="75" text-anchor="middle" font-size="11" fill="#475569">(1, 0)</text>
+  <text x="235" y="75" text-anchor="middle" font-size="11" fill="#475569">(2, 0)</text>
+  <text x="115" y="135" text-anchor="middle" font-size="11" fill="#475569">(0, 1)</text>
+  <text x="175" y="135" text-anchor="middle" font-size="11" fill="#475569">(1, 1)</text>
+  <text x="235" y="135" text-anchor="middle" font-size="11" fill="#475569">(2, 1)</text>
+
+  <!-- Extent annotations -->
+  <circle cx="85" cy="56" r="3" fill="#dc2626"/>
+  <text x="285" y="78" font-size="12" fill="#1f2937">Pixel (0, 0) center = (0.0, 0.0)</text>
+  <text x="285" y="98" font-size="12" fill="#1e40af">Cell box = [-0.5, +0.5]&#178;</text>
+  <text x="285" y="122" font-size="12" fill="#dc2626">Top-left outer corner = (-0.5, -0.5)</text>
+  <text x="285" y="148" font-size="12" fill="#475569">Image center (W&#215;H):</text>
+  <text x="285" y="166" font-size="12" fill="#475569">((W - 1) / 2, (H - 1) / 2)</text>
+</svg>

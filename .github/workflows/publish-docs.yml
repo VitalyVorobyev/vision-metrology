@@ -1,4 +1,4 @@
-name: Publish Rust Docs
+name: Publish Docs
 
 on:
   push:
@@ -20,6 +20,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          lfs: true
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v6
@@ -32,31 +34,73 @@ jobs:
         with:
           cache-on-failure: true
 
+      - name: Install mdBook
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mdbook@0.4.52
+
+      - name: Cache mdbook-katex
+        id: cache-mdbook-katex
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/mdbook-katex
+          key: mdbook-katex-0.9.4-${{ runner.os }}
+
+      - name: Install mdbook-katex
+        if: steps.cache-mdbook-katex.outputs.cache-hit != 'true'
+        run: cargo install --locked mdbook-katex --version 0.9.4
+
+      - name: Build and verify book
+        run: ./tools/build-book.sh
+
       - name: Build rustdoc
         env:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --workspace --all-features --no-deps
 
-      - name: Set rustdoc landing page
+      - name: Assemble GitHub Pages site
         run: |
-          cat > target/doc/index.html <<'EOF'
+          rm -rf target/pages
+          mkdir -p target/pages/api
+          cp -r book/book/. target/pages/
+          cp -r target/doc/. target/pages/api/
+
+          cat > target/pages/api/index.html <<'EOF'
           <!doctype html>
           <html lang="en">
           <head>
             <meta charset="utf-8" />
             <meta http-equiv="refresh" content="0; url=vision_metrology/index.html" />
-            <title>vision-metrology docs</title>
+            <title>vision-metrology API docs</title>
           </head>
           <body>
-            <a href="vision_metrology/index.html">Go to vision-metrology docs</a>
+            <a href="vision_metrology/index.html">Go to vision-metrology API docs</a>
           </body>
           </html>
           EOF
 
+          # Preserve existing rustdoc bookmarks at /<crate>/index.html.
+          for crate in vision_metrology vm_primitives; do
+            mkdir -p "target/pages/${crate}"
+            cat > "target/pages/${crate}/index.html" <<EOF
+          <!doctype html>
+          <html lang="en">
+          <head>
+            <meta charset="utf-8" />
+            <meta http-equiv="refresh" content="0; url=../api/${crate}/index.html" />
+            <title>${crate} API docs</title>
+          </head>
+          <body>
+            <a href="../api/${crate}/index.html">Go to ${crate} API docs</a>
+          </body>
+          </html>
+          EOF
+          done
+
       - name: Upload artifact for Pages
         uses: actions/upload-pages-artifact@v5
         with:
-          path: target/doc
+          path: target/pages
 
   deploy:
     environment:

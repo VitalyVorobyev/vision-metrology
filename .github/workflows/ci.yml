@@ -26,6 +26,35 @@ jobs:
       - name: Check invariant numbering and citations
         run: python3 tools/check-invariants.py
 
+  book:
+    name: Book (mdBook + KaTeX)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install mdBook
+        uses: taiki-e/install-action@v2
+        with:
+          tool: mdbook@0.4.52
+
+      - name: Cache mdbook-katex
+        id: cache-mdbook-katex
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/mdbook-katex
+          key: mdbook-katex-0.9.4-${{ runner.os }}
+
+      - name: Install mdbook-katex
+        if: steps.cache-mdbook-katex.outputs.cache-hit != 'true'
+        run: cargo install --locked mdbook-katex --version 0.9.4
+
+      - name: Build and verify book
+        run: ./tools/build-book.sh
+
   rust-quality:
     name: Rust Quality (ubuntu)
     runs-on: ubuntu-latest

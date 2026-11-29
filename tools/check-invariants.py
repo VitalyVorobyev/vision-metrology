@@ -154,6 +154,8 @@ def is_user_facing(rel: str) -> bool:
         return True
     if len(p.parts) == 2 and p.parts[0] == "docs" and p.suffix == ".md":
         return True
+    if p.parts[0] == "book" and p.suffix == ".md":
+        return True
     return p.suffix == ".pyi"
 
 
