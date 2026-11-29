@@ -83,3 +83,37 @@ def test_invalid_parameters_raise_value_error(img):
 def test_constant_border_fills_the_outside(img):
     flat = np.full((5, 6), 9, dtype=np.uint8)
     assert np.array_equal(vm.box_mean(flat, 2, "constant", 9), flat)
+
+
+def naive_median(a, r, border="edge", value=0):
+    h, w = a.shape
+    if border == "edge":
+        p = np.pad(a, r, mode="edge")
+    elif border == "reflect101":
+        p = np.pad(a, r, mode="reflect")
+    else:
+        p = np.pad(a, r, mode="constant", constant_values=value)
+    out = np.zeros((h, w), np.uint8)
+    for y in range(h):
+        for x in range(w):
+            out[y, x] = np.median(p[y : y + 2 * r + 1, x : x + 2 * r + 1])
+    return out
+
+
+@pytest.mark.parametrize("radius", [0, 1, 3, 5])
+@pytest.mark.parametrize(
+    ("border", "np_border", "val"),
+    [("clamp", "edge", 0), ("reflect101", "reflect101", 0), ("constant", "constant", 77)],
+)
+def test_median_is_exact(img, radius, border, np_border, val):
+    assert np.array_equal(
+        vm.median(img, radius, border, val),
+        naive_median(img, radius, np_border, val),
+    )
+
+
+def test_median_invalid_radius_or_border_raises(img):
+    with pytest.raises(ValueError):
+        vm.median(img, 32768)
+    with pytest.raises(ValueError):
+        vm.median(img, 1, "bogus")

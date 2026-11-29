@@ -151,6 +151,7 @@ in the same session. Ratios are libblur's time divided by ours, so above 1 means
 | Gaussian `f32`, σ = 4 | 2.13 ms | 2.43 ms | 1.14x |
 | Gaussian `f32`, σ = 6 | 3.52 ms | 3.89 ms | 1.10x |
 | binomial `u8`, order 2, 4, 6 | 0.63, 0.87, 1.11 ms | no comparator | n/a |
+| median `u8`, r = 1 / 3, 7, 15 (exact) | 0.28 ms / 28.0, 29.1, 19.9 ms | no comparator | n/a |
 
 x86_64 (GitHub `ubuntu-latest`, same run, single thread): the box is 1.8x to 2.3x faster
 than libblur on the default target, and 0.91x to 1.13x on `x86-64-v3` (AVX2, FMA). The
@@ -163,7 +164,9 @@ within one run count. The workflow is `filter-bench.yml`.
 The box is exact on every target; libblur's box differs from the rounded integer mean by
 up to 1 LSB. The Gaussian is exact below σ = 8 and a three-box cascade above it, about
 4.5 to 4.8 ms at every σ from 8 on the M4, so it is flat in σ. The cascade's error budget is
-in ADR-0023.
+in ADR-0023. Median uses a vectorized 3×3 sorting network at r = 1 (0.28 ms on 1280×1024)
+and an L1-striped `u16` Perreault–Hébert histogram for larger radii, keeping cost constant in
+radius in safe Rust.
 
 ## Accuracy envelopes
 

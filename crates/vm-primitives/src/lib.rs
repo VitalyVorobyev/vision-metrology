@@ -41,7 +41,7 @@ pub use edge::{
     ProfileSampler, ProfileSamplerConfig, ProfileStation, SmoothKind, Subpix2D, SubpixRefine,
     TiledField, best_edge_pair,
 };
-pub use filter::{FilterWorkspace, binomial, box_mean, gaussian};
+pub use filter::{FilterWorkspace, binomial, box_mean, gaussian, median};
 pub use morph::{
     StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary, open_binary,
     thin_binary,

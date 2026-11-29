@@ -1,4 +1,4 @@
-//! Python bindings for `vm_primitives::filter`: exact box and binomial smoothing on `uint8`,
+//! Python bindings for `vm_primitives::filter`: exact box, binomial, and 2-D median on `uint8`,
 //! and Gaussian on `float32`.
 //!
 //! The border is a string (`"clamp"`, `"reflect101"` or `"constant"`); `"constant"` takes its
@@ -9,7 +9,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::filter::{
     FilterWorkspace as NativeFilterWorkspace, binomial as native_binomial,
-    box_mean as native_box_mean, gaussian as native_gaussian,
+    box_mean as native_box_mean, gaussian as native_gaussian, median as native_median,
 };
 
 use crate::config::parse_border;
@@ -78,7 +78,24 @@ pub fn gaussian<'py>(
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
 
-/// Reusable scratch buffers for `box_mean`, `binomial`, and `gaussian` across frames.
+/// 2-D `(2·radius + 1)²` median filter on a `uint8` image, exact in integers.
+#[pyfunction]
+#[pyo3(signature = (img, radius, border="clamp", value=0))]
+pub fn median<'py>(
+    py: Python<'py>,
+    img: PyReadonlyArray2<'py, u8>,
+    radius: usize,
+    border: &str,
+    value: u8,
+) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let image = image_from_numpy_u8(py, &img)?;
+    let border = parse_border(border, value)?;
+    let out = native_median(&image.as_view(), radius, border)
+        .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    to_array(py, out.width(), out.height(), out.data().to_vec())
+}
+
+/// Reusable scratch buffers for `box_mean`, `binomial`, `gaussian`, and `median` across frames.
 #[pyclass]
 #[derive(Default)]
 pub struct FilterWorkspace {
@@ -150,6 +167,25 @@ impl FilterWorkspace {
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
         to_array(py, out.width(), out.height(), out.data().to_vec())
     }
+
+    /// 2-D `(2·radius + 1)²` median filter on a `uint8` image.
+    #[pyo3(signature = (img, radius, border="clamp", value=0))]
+    pub fn median<'py>(
+        &mut self,
+        py: Python<'py>,
+        img: PyReadonlyArray2<'py, u8>,
+        radius: usize,
+        border: &str,
+        value: u8,
+    ) -> PyResult<Bound<'py, PyArray2<u8>>> {
+        let image = image_from_numpy_u8(py, &img)?;
+        let border = parse_border(border, value)?;
+        let out = self
+            .inner
+            .median(&image.as_view(), radius, border)
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+        to_array(py, out.width(), out.height(), out.data().to_vec())
+    }
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
@@ -157,5 +193,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(pyo3::wrap_pyfunction!(box_mean, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(binomial, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(gaussian, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(median, m)?)?;
     Ok(())
 }

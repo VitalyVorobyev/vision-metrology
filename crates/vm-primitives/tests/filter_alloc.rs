@@ -91,6 +91,13 @@ fn warmed_filter_workspace_into_allocates_nothing() {
         &mut strided_dst_f32,
     )
     .unwrap();
+    ws.median_into(
+        &strided_src_u8,
+        5,
+        BorderMode::Reflect101,
+        &mut strided_dst_u8,
+    )
+    .unwrap();
 
     let n = allocations(|| {
         for r in [3, 1, 2] {
@@ -138,6 +145,22 @@ fn warmed_filter_workspace_into_allocates_nothing() {
                 sigma,
                 BorderMode::Constant(0.0),
                 &mut strided_dst_f32,
+            )
+            .unwrap();
+        }
+        for r in [5, 0, 1, 3] {
+            ws.median_into(
+                &src_u8.as_view(),
+                r,
+                BorderMode::Clamp,
+                &mut dst_u8.as_view_mut(),
+            )
+            .unwrap();
+            ws.median_into(
+                &strided_src_u8,
+                r,
+                BorderMode::Constant(42),
+                &mut strided_dst_u8,
             )
             .unwrap();
         }

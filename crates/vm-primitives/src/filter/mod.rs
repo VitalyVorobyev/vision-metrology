@@ -1,9 +1,10 @@
-//! Linear filters (ADR-0023): exact box and binomial smoothing on `u8`, Gaussian on `f32`.
+//! Linear and rank filters: exact box, binomial, and 2-D median on `u8`, Gaussian on `f32`.
 //!
 //! - [`box_mean`]: a `(2r+1)²` box mean, rounded half up, exact in integers.
 //! - [`binomial`]: binomial smoothing of even order, exact in integers.
 //! - [`gaussian`]: Gaussian by σ. The exact truncated FIR is used below σ = 8, and a
 //!   three-box cascade above it; its error is stated in ADR-0023.
+//! - [`median`]: `O(1)`-per-radius `(2r+1)²` 2-D median on `u8`, exact in integers.
 //!
 //! Every operation comes in a stateless free function, an owned convenience method on
 //! [`FilterWorkspace`], and a destination-buffer `*_into` method on [`FilterWorkspace`] that
@@ -14,11 +15,13 @@ mod fir;
 mod gaussian;
 mod integer;
 mod kernel;
+mod median;
 
 use crate::core::{BorderMode, Error, Image, ImageView, ImageViewMut};
 
 use gaussian::{GaussianScratch, gaussian_into};
 use integer::{IntScratch, binomial_into, box_mean_into};
+use median::{MedianScratch, median_into};
 
 // Crate-internal building blocks for other modules (the pyramid pre-smooth uses the FIR).
 pub(crate) use fir::{FirScratch, separable_fir_f32};
@@ -60,6 +63,13 @@ fn check_gaussian_sigma(sigma: f64) -> Result<(), Error> {
     Ok(())
 }
 
+fn check_median_radius(radius: usize) -> Result<(), Error> {
+    if radius > median::MAX_RADIUS {
+        return Err(Error::InvalidConfig("median radius must be at most 32767"));
+    }
+    Ok(())
+}
+
 fn contiguous_or_gather<'a, T: Copy>(
     src: &'a ImageView<'_, T>,
     scratch: &'a mut Vec<T>,
@@ -93,7 +103,7 @@ fn with_contiguous_dst<T: Copy + Default>(
     }
 }
 
-/// Reusable scratch workspace for [`box_mean`], [`binomial`], and [`gaussian`].
+/// Reusable scratch workspace for [`box_mean`], [`binomial`], [`gaussian`], and [`median`].
 ///
 /// Create once and reuse across frames to avoid per-call scratch allocations (invariant 6).
 /// The `*_into` methods write into a caller-supplied [`ImageViewMut`] and perform zero heap
@@ -102,6 +112,7 @@ fn with_contiguous_dst<T: Copy + Default>(
 pub struct FilterWorkspace {
     int: IntScratch,
     gaussian: GaussianScratch,
+    median: MedianScratch,
     src_u8: Vec<u8>,
     dst_u8: Vec<u8>,
     src_f32: Vec<f32>,
@@ -249,6 +260,51 @@ impl FilterWorkspace {
         self.gaussian_into(src, sigma, border, &mut out.as_view_mut())?;
         Ok(out)
     }
+
+    /// 2-D `(2·radius + 1)²` median filter on `u8`, writing into `dst`.
+    ///
+    /// Allocates nothing once warmed up to `(src.width(), src.height())` and `radius`.
+    ///
+    /// # Errors
+    /// Returns [`Error::InvalidConfig`] when `radius > 32767`, or
+    /// [`Error::SizeMismatch`] when `dst` dimensions differ from `src`.
+    pub fn median_into(
+        &mut self,
+        src: &ImageView<'_, u8>,
+        radius: usize,
+        border: BorderMode<u8>,
+        dst: &mut ImageViewMut<'_, u8>,
+    ) -> Result<(), Error> {
+        check_median_radius(radius)?;
+        check_dims(src, dst)?;
+        let (w, h) = (src.width(), src.height());
+        if w == 0 || h == 0 {
+            return Ok(());
+        }
+        let src_buf = contiguous_or_gather(src, &mut self.src_u8);
+        let median_scratch = &mut self.median;
+        with_contiguous_dst(dst, &mut self.dst_u8, |dst_buf| {
+            median_into(src_buf, w, h, radius, &border, median_scratch, dst_buf);
+        });
+        Ok(())
+    }
+
+    /// 2-D `(2·radius + 1)²` median filter on `u8`, returning an owned image while reusing
+    /// internal scratch buffers.
+    ///
+    /// # Errors
+    /// Returns [`Error::InvalidConfig`] when `radius > 32767`.
+    pub fn median(
+        &mut self,
+        src: &ImageView<'_, u8>,
+        radius: usize,
+        border: BorderMode<u8>,
+    ) -> Result<Image<u8>, Error> {
+        check_median_radius(radius)?;
+        let mut out = Image::new_fill(src.width(), src.height(), 0u8);
+        self.median_into(src, radius, border, &mut out.as_view_mut())?;
+        Ok(out)
+    }
 }
 
 /// Box mean of width `2·radius + 1` on `u8`, rounded half up. Each output is
@@ -296,6 +352,20 @@ pub fn gaussian(
     FilterWorkspace::new().gaussian(src, sigma, border)
 }
 
+/// 2-D `(2·radius + 1)²` median filter on `u8`, computed in constant time per radius using a
+/// two-level Perreault–Hébert histogram. Out-of-image samples are resolved by `border`.
+/// Reuse a [`FilterWorkspace`] to avoid allocating scratch per frame.
+///
+/// # Errors
+/// Returns [`Error::InvalidConfig`] when `radius > 32767`.
+pub fn median(
+    src: &ImageView<'_, u8>,
+    radius: usize,
+    border: BorderMode<u8>,
+) -> Result<Image<u8>, Error> {
+    FilterWorkspace::new().median(src, radius, border)
+}
+
 #[cfg(test)]
 mod api_tests {
     use super::*;
@@ -327,6 +397,7 @@ mod api_tests {
         assert!(binomial(&src.as_view(), 3, BorderMode::Clamp).is_err());
         assert!(binomial(&src.as_view(), 14, BorderMode::Clamp).is_err());
         assert!(box_mean(&src.as_view(), 1 << 11, BorderMode::Clamp).is_err());
+        assert!(median(&src.as_view(), 32_768, BorderMode::Clamp).is_err());
         let f = Image::from_vec(4, 4, vec![1.0f32; 16]).unwrap();
         assert!(gaussian(&f.as_view(), 0.0, BorderMode::Clamp).is_err());
         assert!(gaussian(&f.as_view(), f64::NAN, BorderMode::Clamp).is_err());
@@ -396,6 +467,13 @@ mod api_tests {
         for y in 0..h {
             assert_eq!(dst_f32.as_view().row(y), want_g.as_view().row(y));
         }
+
+        ws.median_into(&view_u8, 3, BorderMode::Constant(128), &mut dst_u8)
+            .unwrap();
+        let want_med = median(&src_u8.as_view(), 3, BorderMode::Constant(128)).unwrap();
+        for y in 0..h {
+            assert_eq!(dst_u8.as_view().row(y), want_med.as_view().row(y));
+        }
     }
 
     #[test]
@@ -409,6 +487,10 @@ mod api_tests {
         ));
         assert!(matches!(
             ws.binomial_into(&src.as_view(), 2, BorderMode::Clamp, &mut bad.as_view_mut()),
+            Err(Error::SizeMismatch { .. })
+        ));
+        assert!(matches!(
+            ws.median_into(&src.as_view(), 2, BorderMode::Clamp, &mut bad.as_view_mut()),
             Err(Error::SizeMismatch { .. })
         ));
 
