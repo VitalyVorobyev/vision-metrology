@@ -15,6 +15,12 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Contour primitive segmentation** (`vision-metrology::contour::{simplify_polyline_rdp, segment_polyline, segment_contour_edge}`,
+  `ContourSegmentConfig`, `ContourPrimitive`, `LineSegmentPrimitive`, `ArcPrimitive`, under
+  `contour` + `fit`): Ramer–Douglas–Peucker simplification, turning-angle corner splitting,
+  and lowest-RMS greedy merge into fitted straight lines and circular arcs, with matching
+  Python bindings (`simplify_polyline_rdp`, `segment_polyline`,
+  `ContourGraph.segment_primitives`, `ContourSegmentConfig`, `ContourPrimitive`).
 - **Blob shape features** (`vision-metrology::segment::blob_features`, `BlobFeatures`,
   `MinAreaRect`): unit-square-corrected central second moments (`mu20`, `mu11`, `mu02`),
   principal orientation, equivalent ellipse semi-axes and elongation, 4-direction

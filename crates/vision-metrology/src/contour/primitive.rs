@@ -1,0 +1,847 @@
+//! Polyline simplification (Ramer–Douglas–Peucker) and primitive segmentation into lines and
+//! circular arcs (`fit_line` / `fit_circle`), modeled after HALCON's `segment_contours_xld`.
+
+use std::f32::consts::{PI, TAU};
+
+use vm_primitives::{Circle2f, Line2f, Point2f, Vec2f, wrap_angle};
+
+use crate::fit::{FitConfig, fit_circle, fit_line};
+
+use super::graph::GraphEdge;
+
+/// Configuration for [`segment_polyline`] and [`segment_contour_edge`].
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ContourSegmentConfig {
+    /// Maximum allowed orthogonal point deviation for a straight line segment (pixels).
+    pub max_line_dev: f32,
+    /// Maximum allowed radial point deviation for a circular arc segment (pixels).
+    pub max_arc_dev: f32,
+    /// Gaussian sigma (points) used when estimating turning angles to locate sharp corners.
+    /// Primitive fitting itself always uses the raw unsmoothed points.
+    pub smooth_sigma: f32,
+    /// Minimum local turning angle (radians) treated as a hard breakpoint corner.
+    pub corner_angle_rad: f32,
+    /// Minimum number of contour points required to fit an arc or emit a standalone segment.
+    pub min_segment_points: usize,
+    /// Largest circle radius accepted as a circular arc; flatter segments stay lines.
+    pub max_arc_radius: f32,
+    /// Minimum absolute angular sweep (radians) required to classify a segment as an arc.
+    pub min_arc_sweep_rad: f32,
+}
+
+impl Default for ContourSegmentConfig {
+    fn default() -> Self {
+        Self {
+            max_line_dev: 1.0,
+            max_arc_dev: 1.0,
+            smooth_sigma: 1.0,
+            corner_angle_rad: 35.0_f32.to_radians(),
+            min_segment_points: 5,
+            max_arc_radius: 1e4,
+            min_arc_sweep_rad: 10.0_f32.to_radians(),
+        }
+    }
+}
+
+/// Fitted straight-line segment extracted from a contour polyline.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct LineSegmentPrimitive {
+    /// First endpoint orthogonally projected onto `line`.
+    pub start: Point2f,
+    /// Last endpoint orthogonally projected onto `line`.
+    pub end: Point2f,
+    /// Total-least-squares line model fitted to the segment's raw points.
+    pub line: Line2f,
+    /// Root-mean-square orthogonal distance over the segment points (pixels).
+    pub rms: f32,
+    /// Maximum orthogonal distance over the segment points (pixels).
+    pub max_dev: f32,
+    /// Inclusive index range `(first, last)` in the input point slice; `first > last` on a closed
+    /// contour indicates wrap-around past the end index back to `0..=last`.
+    pub range: (usize, usize),
+}
+
+/// Fitted circular-arc segment extracted from a contour polyline.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ArcPrimitive {
+    /// Geometric circle fitted to the arc's raw points.
+    pub circle: Circle2f,
+    /// Angle of `start` on `circle` in radians (`(-π, π]`).
+    pub start_angle: f32,
+    /// Signed angular sweep along the contour in radians (`+` CCW, `-` CW).
+    pub sweep_angle: f32,
+    /// First endpoint projected radially onto `circle`.
+    pub start: Point2f,
+    /// Last endpoint projected radially onto `circle`.
+    pub end: Point2f,
+    /// Root-mean-square radial distance over the segment points (pixels).
+    pub rms: f32,
+    /// Maximum radial distance over the segment points (pixels).
+    pub max_dev: f32,
+    /// Inclusive index range `(first, last)` in the input point slice; `first > last` on a closed
+    /// contour indicates wrap-around past the end index back to `0..=last`.
+    pub range: (usize, usize),
+}
+
+/// Geometric primitive produced by segmenting a contour polyline.
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub enum ContourPrimitive {
+    /// A straight line segment.
+    Line(LineSegmentPrimitive),
+    /// A circular arc (or full closed circle).
+    Arc(ArcPrimitive),
+}
+
+/// Iterative Ramer–Douglas–Peucker polyline simplification returning the sorted indices of kept
+/// vertices in `points`.
+pub fn simplify_polyline_rdp(points: &[Point2f], epsilon: f32) -> Vec<usize> {
+    let n = points.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    if n == 1 {
+        return vec![0];
+    }
+    if n == 2 || !(epsilon.is_finite() && epsilon > 0.0) {
+        return (0..n).collect();
+    }
+
+    let mut keep = vec![false; n];
+    keep[0] = true;
+    keep[n - 1] = true;
+    let mut stack = vec![(0usize, n - 1)];
+
+    while let Some((i0, i1)) = stack.pop() {
+        if i1 <= i0 + 1 {
+            continue;
+        }
+        let a = points[i0];
+        let b = points[i1];
+        let mut max_d = -1.0f32;
+        let mut far_idx = i0;
+        for (idx, &p) in points.iter().enumerate().take(i1).skip(i0 + 1) {
+            let d = point_to_segment_dist(p, a, b);
+            if d > max_d {
+                max_d = d;
+                far_idx = idx;
+            }
+        }
+        if max_d > epsilon && far_idx > i0 && far_idx < i1 {
+            keep[far_idx] = true;
+            stack.push((i0, far_idx));
+            stack.push((far_idx, i1));
+        }
+    }
+
+    keep.iter()
+        .enumerate()
+        .filter_map(|(i, &k)| k.then_some(i))
+        .collect()
+}
+
+/// Segment an edge polyline from a [`ContourGraph`](super::ContourGraph) into lines and arcs.
+pub fn segment_contour_edge(edge: &GraphEdge, cfg: &ContourSegmentConfig) -> Vec<ContourPrimitive> {
+    segment_polyline(&edge.points, edge.is_loop, cfg)
+}
+
+/// Segment a contour polyline into straight lines and circular arcs within tolerances in `cfg`.
+pub fn segment_polyline(
+    points: &[Point2f],
+    is_closed: bool,
+    cfg: &ContourSegmentConfig,
+) -> Vec<ContourPrimitive> {
+    let mut n = points.len();
+    if is_closed && n > 2 && (points[n - 1] - points[0]).norm() < 1e-4 {
+        n -= 1;
+    }
+    if n < 2 {
+        return Vec::new();
+    }
+    let pts = &points[..n];
+
+    if let Some(whole) = try_whole_contour(pts, is_closed, cfg) {
+        return vec![whole];
+    }
+
+    let anchor = if is_closed {
+        pick_closed_anchor(pts, cfg)
+    } else {
+        0
+    };
+    let work: Vec<Point2f> = (0..n).map(|k| pts[(anchor + k) % n]).collect();
+    let orig_idx = |pos: usize| (anchor + pos) % n;
+
+    let mut rdp_input = work.clone();
+    if is_closed {
+        rdp_input.push(work[0]);
+    }
+    let eps = (0.35 * cfg.max_line_dev).clamp(0.15, 0.75);
+    let mut rdp = simplify_polyline_rdp(&rdp_input, eps);
+    if is_closed && rdp.len() >= 2 && *rdp.last().unwrap_or(&0) == n {
+        rdp.pop();
+    }
+
+    let runs = split_at_hard_corners(&work, &rdp, is_closed, cfg);
+    let mut spans: Vec<Span> = Vec::new();
+    for (run_spans, _hard_after) in runs {
+        let mut merged = merge_smooth_run(&work, run_spans, cfg);
+        spans.append(&mut merged);
+    }
+
+    if is_closed && spans.len() >= 2 {
+        try_wrap_merge(&work, &mut spans, cfg);
+    }
+
+    spans
+        .into_iter()
+        .filter_map(|s| finalize_span(&work, n, orig_idx, &s, cfg))
+        .collect()
+}
+
+fn try_whole_contour(
+    pts: &[Point2f],
+    is_closed: bool,
+    cfg: &ContourSegmentConfig,
+) -> Option<ContourPrimitive> {
+    let n = pts.len();
+    if n < cfg.min_segment_points {
+        return fit_line_range(pts, (0, n - 1)).map(ContourPrimitive::Line);
+    }
+    let line_fit = (!is_closed)
+        .then(|| fit_line(pts, &FitConfig::default()).ok())
+        .flatten();
+    if let Some(lf) = &line_fit
+        && lf.max_dev <= cfg.max_line_dev
+    {
+        return Some(ContourPrimitive::Line(build_line_prim(pts, lf, (0, n - 1))));
+    }
+    if let Some((cf, start_angle, sweep_angle)) = eval_arc(pts, is_closed, cfg) {
+        let arc_better = match &line_fit {
+            Some(lf) => lf.max_dev > cfg.max_line_dev && cf.rms < lf.rms * 0.85,
+            None => is_closed && cf.rms <= 0.45 * cfg.max_arc_dev,
+        };
+        if arc_better {
+            return Some(ContourPrimitive::Arc(build_arc_prim(
+                &cf,
+                start_angle,
+                sweep_angle,
+                (0, n - 1),
+            )));
+        }
+    }
+    None
+}
+
+fn point_to_segment_dist(p: Point2f, a: Point2f, b: Point2f) -> f32 {
+    let ab = b - a;
+    let l2 = ab.norm_squared();
+    if l2 <= 1e-12 {
+        return (p - a).norm();
+    }
+    let t = ((p - a).dot(&ab) / l2).clamp(0.0, 1.0);
+    (p - (a + ab * t)).norm()
+}
+
+fn pick_closed_anchor(pts: &[Point2f], cfg: &ContourSegmentConfig) -> usize {
+    let n = pts.len();
+    let stride = if cfg.smooth_sigma > 0.0 {
+        (cfg.smooth_sigma.round() as usize + 1).clamp(2, (n / 6).max(2))
+    } else {
+        2
+    }
+    .min((n / 3).max(1));
+
+    let mut best_idx = 0usize;
+    let mut best_angle = -1.0f32;
+    for i in 0..n {
+        let prev = pts[(i + n - stride) % n];
+        let curr = pts[i];
+        let next = pts[(i + stride) % n];
+        let ang = turning_angle(prev, curr, next);
+        if ang > best_angle {
+            best_angle = ang;
+            best_idx = i;
+        }
+    }
+    best_idx
+}
+
+fn turning_angle(prev: Point2f, curr: Point2f, next: Point2f) -> f32 {
+    let v1 = curr - prev;
+    let v2 = next - curr;
+    let n1 = v1.norm();
+    let n2 = v2.norm();
+    if n1 <= 1e-6 || n2 <= 1e-6 {
+        return 0.0;
+    }
+    let cross = v1.x * v2.y - v1.y * v2.x;
+    let dot = v1.x * v2.x + v1.y * v2.y;
+    cross.abs().atan2(dot)
+}
+
+#[derive(Debug, Clone)]
+struct Span {
+    /// Local indices into `work` (if `end >= n`, wraps modulo `n`).
+    start: usize,
+    end: usize,
+    is_arc: bool,
+}
+
+fn gather_span_points(work: &[Point2f], start: usize, end: usize) -> Vec<Point2f> {
+    let n = work.len();
+    (start..=end).map(|i| work[i % n]).collect()
+}
+
+fn split_at_hard_corners(
+    work: &[Point2f],
+    rdp: &[usize],
+    is_closed: bool,
+    cfg: &ContourSegmentConfig,
+) -> Vec<(Vec<Span>, bool)> {
+    let n = work.len();
+    let mut initial_spans = Vec::new();
+    for pair in rdp.windows(2) {
+        if pair[1] > pair[0] {
+            initial_spans.push(Span {
+                start: pair[0],
+                end: pair[1],
+                is_arc: false,
+            });
+        }
+    }
+    if is_closed {
+        let last_v = *rdp.last().unwrap_or(&0);
+        if last_v < n {
+            initial_spans.push(Span {
+                start: last_v,
+                end: n,
+                is_arc: false,
+            });
+        }
+    }
+    if initial_spans.len() <= 1 {
+        return vec![(initial_spans, false)];
+    }
+
+    let stride = if cfg.smooth_sigma > 0.0 {
+        (cfg.smooth_sigma.round() as usize + 1).clamp(1, 3)
+    } else {
+        1
+    };
+
+    let mut runs = Vec::new();
+    let mut cur = vec![initial_spans[0].clone()];
+    for s in initial_spans.into_iter().skip(1) {
+        let idx = s.start;
+        let is_hard = if idx >= stride && idx + stride < n {
+            let turn_local = turning_angle(work[idx - stride], work[idx], work[idx + stride]);
+            let prev_start = cur.last().map_or(0, |p| p.start);
+            let turn_chord = turning_angle(work[prev_start], work[idx], work[s.end.min(n - 1)]);
+            turn_local.min(turn_chord) >= cfg.corner_angle_rad
+        } else {
+            false
+        };
+        if is_hard {
+            runs.push((cur, true));
+            cur = vec![s];
+        } else {
+            cur.push(s);
+        }
+    }
+    runs.push((cur, false));
+    runs
+}
+
+#[derive(Clone, Copy)]
+enum FitKind {
+    Line { rms: f32 },
+    Arc { rms: f32 },
+}
+
+impl FitKind {
+    fn rms(self) -> f32 {
+        match self {
+            Self::Line { rms } | Self::Arc { rms } => rms,
+        }
+    }
+
+    fn is_arc(self) -> bool {
+        matches!(self, Self::Arc { .. })
+    }
+}
+
+fn evaluate_candidate(pts: &[Point2f], cfg: &ContourSegmentConfig) -> Option<FitKind> {
+    if pts.len() < 2 {
+        return None;
+    }
+    let line_fit = fit_line(pts, &FitConfig::default()).ok();
+    let arc_fit = eval_arc(pts, false, cfg);
+
+    match (line_fit, arc_fit) {
+        (Some(lf), Some((cf, _, sweep))) => {
+            let line_ok = lf.max_dev <= cfg.max_line_dev;
+            if line_ok {
+                let clearly_curved = lf.rms > cf.rms * 1.35 && sweep.abs() >= cfg.min_arc_sweep_rad;
+                if clearly_curved {
+                    Some(FitKind::Arc { rms: cf.rms })
+                } else {
+                    Some(FitKind::Line { rms: lf.rms })
+                }
+            } else {
+                Some(FitKind::Arc { rms: cf.rms })
+            }
+        }
+        (Some(lf), None) if lf.max_dev <= cfg.max_line_dev => Some(FitKind::Line { rms: lf.rms }),
+        (None, Some((cf, _, _))) => Some(FitKind::Arc { rms: cf.rms }),
+        _ => None,
+    }
+}
+
+fn eval_arc(
+    pts: &[Point2f],
+    is_closed: bool,
+    cfg: &ContourSegmentConfig,
+) -> Option<(crate::fit::Fit<Circle2f>, f32, f32)> {
+    if pts.len() < cfg.min_segment_points.max(5) {
+        return None;
+    }
+    let fit = fit_circle(pts, &FitConfig::default()).ok()?;
+    let c = fit.model;
+    if !c.radius.is_finite() || c.radius > cfg.max_arc_radius || fit.max_dev > cfg.max_arc_dev {
+        return None;
+    }
+    let (start_angle, raw_sweep, total_abs) = angular_sweep(pts, c.center);
+    // Reject S-curves or folding trajectories where total angle far exceeds net sweep.
+    if total_abs > raw_sweep.abs() + 0.5 || raw_sweep.abs() > TAU + 0.25 {
+        return None;
+    }
+    let sweep = if is_closed && raw_sweep.abs() > PI {
+        if raw_sweep >= 0.0 { TAU } else { -TAU }
+    } else {
+        raw_sweep
+    };
+    if sweep.abs() < cfg.min_arc_sweep_rad {
+        return None;
+    }
+    Some((fit, start_angle, sweep))
+}
+
+fn angular_sweep(pts: &[Point2f], center: Point2f) -> (f32, f32, f32) {
+    let a0 = (pts[0].y - center.y).atan2(pts[0].x - center.x);
+    let mut prev = a0;
+    let mut net = 0.0f32;
+    let mut total_abs = 0.0f32;
+    for p in pts.iter().skip(1) {
+        let a = (p.y - center.y).atan2(p.x - center.x);
+        let d = wrap_angle(a - prev);
+        net += d;
+        total_abs += d.abs();
+        prev = a;
+    }
+    (a0, net, total_abs)
+}
+
+fn merge_smooth_run(
+    work: &[Point2f],
+    mut spans: Vec<Span>,
+    cfg: &ContourSegmentConfig,
+) -> Vec<Span> {
+    if spans.is_empty() {
+        return spans;
+    }
+    if spans.len() >= 2 {
+        let whole_pts = gather_span_points(work, spans[0].start, spans.last().unwrap().end);
+        if let Some(kind) = evaluate_candidate(&whole_pts, cfg) {
+            return vec![Span {
+                start: spans[0].start,
+                end: spans.last().unwrap().end,
+                is_arc: kind.is_arc(),
+            }];
+        }
+    }
+
+    while spans.len() >= 2 {
+        let mut best: Option<(usize, FitKind)> = None;
+        for i in 0..spans.len() - 1 {
+            let pts = gather_span_points(work, spans[i].start, spans[i + 1].end);
+            if let Some(kind) = evaluate_candidate(&pts, cfg) {
+                let replace = match best {
+                    None => true,
+                    Some((_, best_kind)) => kind.rms() < best_kind.rms(),
+                };
+                if replace {
+                    best = Some((i, kind));
+                }
+            }
+        }
+        let Some((i, kind)) = best else {
+            break;
+        };
+        spans[i].end = spans[i + 1].end;
+        spans[i].is_arc = kind.is_arc();
+        spans.remove(i + 1);
+    }
+    spans
+}
+
+fn try_wrap_merge(work: &[Point2f], spans: &mut Vec<Span>, cfg: &ContourSegmentConfig) {
+    let n = work.len();
+    let Some(first) = spans.first().cloned() else {
+        return;
+    };
+    let Some(last) = spans.last().cloned() else {
+        return;
+    };
+    // `last.end` equals `n` in index space modulo `n`.
+    let pts = gather_span_points(work, last.start, n + first.end);
+    if let Some(kind) = evaluate_candidate(&pts, cfg) {
+        spans[0] = Span {
+            start: last.start,
+            end: n + first.end,
+            is_arc: kind.is_arc(),
+        };
+        spans.pop();
+    }
+}
+
+fn finalize_span(
+    work: &[Point2f],
+    n: usize,
+    orig_idx: impl Fn(usize) -> usize,
+    span: &Span,
+    cfg: &ContourSegmentConfig,
+) -> Option<ContourPrimitive> {
+    let pts = gather_span_points(work, span.start, span.end);
+    if pts.len() < 2 {
+        return None;
+    }
+    let range = (orig_idx(span.start % n), orig_idx(span.end % n));
+
+    if span.is_arc
+        && let Some((cf, sa, sw)) = eval_arc(&pts, false, cfg)
+    {
+        return Some(ContourPrimitive::Arc(build_arc_prim(&cf, sa, sw, range)));
+    }
+    if let Some(lf) = fit_line_range(&pts, range) {
+        return Some(ContourPrimitive::Line(lf));
+    }
+    let a = pts[0];
+    let b = *pts.last()?;
+    let d = b - a;
+    let len = d.norm();
+    let dir = if len > 1e-6 {
+        Vec2f::new(d.x / len, d.y / len)
+    } else {
+        Vec2f::new(1.0, 0.0)
+    };
+    Some(ContourPrimitive::Line(LineSegmentPrimitive {
+        start: a,
+        end: b,
+        line: Line2f { p: a, dir },
+        rms: 0.0,
+        max_dev: 0.0,
+        range,
+    }))
+}
+
+fn fit_line_range(pts: &[Point2f], range: (usize, usize)) -> Option<LineSegmentPrimitive> {
+    let lf = fit_line(pts, &FitConfig::default()).ok()?;
+    Some(build_line_prim(pts, &lf, range))
+}
+
+fn project_onto_line(line: &Line2f, p: Point2f) -> Point2f {
+    let t = (p.x - line.p.x) * line.dir.x + (p.y - line.p.y) * line.dir.y;
+    line.p + line.dir * t
+}
+
+fn build_line_prim(
+    pts: &[Point2f],
+    fit: &crate::fit::Fit<Line2f>,
+    range: (usize, usize),
+) -> LineSegmentPrimitive {
+    let start = project_onto_line(&fit.model, pts[0]);
+    let end = project_onto_line(&fit.model, *pts.last().expect("non-empty"));
+    LineSegmentPrimitive {
+        start,
+        end,
+        line: fit.model,
+        rms: fit.rms,
+        max_dev: fit.max_dev,
+        range,
+    }
+}
+
+fn build_arc_prim(
+    fit: &crate::fit::Fit<Circle2f>,
+    start_angle: f32,
+    sweep_angle: f32,
+    range: (usize, usize),
+) -> ArcPrimitive {
+    let start = fit.model.point_at(start_angle);
+    let end = if (sweep_angle.abs() - TAU).abs() < 1e-4 {
+        start
+    } else {
+        fit.model.point_at(start_angle + sweep_angle)
+    };
+    ArcPrimitive {
+        circle: fit.model,
+        start_angle,
+        sweep_angle,
+        start,
+        end,
+        rms: fit.rms,
+        max_dev: fit.max_dev,
+        range,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::contour::{Connectivity, ContourBuildConfig, build_graph_from_detector_output};
+    use vm_primitives::Image;
+    use vm_primitives::edge::{Edge2DConfig, Edge2DDetector};
+
+    fn lcg_noise(seed: &mut u64, amp: f32) -> f32 {
+        *seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        let u = ((*seed >> 40) as f32) / ((1u32 << 24) as f32) - 0.5;
+        u * 2.0 * amp
+    }
+
+    #[test]
+    fn noisy_line_fits_single_line() {
+        let mut seed = 1u64;
+        let pts: Vec<Point2f> = (0..60)
+            .map(|i| {
+                Point2f::new(
+                    10.0 + i as f32,
+                    20.0 + 0.3 * i as f32 + lcg_noise(&mut seed, 0.1),
+                )
+            })
+            .collect();
+        let prims = segment_polyline(&pts, false, &ContourSegmentConfig::default());
+        assert_eq!(prims.len(), 1);
+        let ContourPrimitive::Line(l) = &prims[0] else {
+            panic!("expected single Line primitive");
+        };
+        assert!(l.rms < 0.2, "rms={}", l.rms);
+    }
+
+    #[test]
+    fn closed_circle_and_open_arc_fit_single_arc() {
+        let mut seed = 7u64;
+        let c = Circle2f {
+            center: Point2f::new(80.0, 90.0),
+            radius: 40.0,
+        };
+        let circle_pts: Vec<Point2f> = (0..120)
+            .map(|i| {
+                let p = c.point_at(i as f32 * TAU / 120.0);
+                Point2f::new(
+                    p.x + lcg_noise(&mut seed, 0.08),
+                    p.y + lcg_noise(&mut seed, 0.08),
+                )
+            })
+            .collect();
+        let prims = segment_polyline(&circle_pts, true, &ContourSegmentConfig::default());
+        assert_eq!(prims.len(), 1, "got {prims:?}");
+        let ContourPrimitive::Arc(a) = &prims[0] else {
+            panic!("expected Arc");
+        };
+        assert!((a.circle.radius - 40.0).abs() < 0.3);
+        assert!((a.sweep_angle.abs() - TAU).abs() < 0.05);
+
+        let arc_c = Circle2f {
+            center: Point2f::new(50.0, 50.0),
+            radius: 35.0,
+        };
+        let sweep = 120.0_f32.to_radians();
+        let open_pts: Vec<Point2f> = (0..45)
+            .map(|i| arc_c.point_at(0.2 + i as f32 * sweep / 44.0))
+            .collect();
+        let prims_open = segment_polyline(&open_pts, false, &ContourSegmentConfig::default());
+        assert_eq!(prims_open.len(), 1);
+        let ContourPrimitive::Arc(oa) = &prims_open[0] else {
+            panic!("expected Arc");
+        };
+        assert!((oa.circle.radius - 35.0).abs() < 0.3);
+        assert!((oa.sweep_angle - sweep).abs() < 0.05);
+    }
+
+    #[test]
+    fn closed_rotated_square_segments_into_four_lines() {
+        let angle = 23.0_f32.to_radians();
+        let (s, cs) = angle.sin_cos();
+        let side = 50.0f32;
+        let corners = [
+            Point2f::new(0.0, 0.0),
+            Point2f::new(side, 0.0),
+            Point2f::new(side, side),
+            Point2f::new(0.0, side),
+        ]
+        .map(|p| Point2f::new(100.0 + p.x * cs - p.y * s, 100.0 + p.x * s + p.y * cs));
+
+        let mut pts = Vec::new();
+        for e in 0..4 {
+            let a = corners[e];
+            let b = corners[(e + 1) % 4];
+            for k in 0..35 {
+                let t = k as f32 / 35.0;
+                pts.push(Point2f::new(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t));
+            }
+        }
+        let prims = segment_polyline(&pts, true, &ContourSegmentConfig::default());
+        assert_eq!(prims.len(), 4, "expected 4 lines, got {}", prims.len());
+        for p in &prims {
+            let ContourPrimitive::Line(l) = p else {
+                panic!("expected Line in square, got {p:?}");
+            };
+            assert!(l.rms < 0.2);
+        }
+    }
+
+    #[test]
+    fn stadium_and_rounded_rectangle_separate_tangent_lines_and_arcs() {
+        // C1-smooth stadium: two 60 px straight sides + two R = 20 semicircles.
+        let r = 20.0f32;
+        let half_len = 30.0f32;
+        let mut stadium = Vec::new();
+        for k in 0..40 {
+            let t = k as f32 / 40.0;
+            stadium.push(Point2f::new(
+                100.0 - half_len + 2.0 * half_len * t,
+                100.0 - r,
+            ));
+        }
+        for k in 0..40 {
+            let ang = -PI * 0.5 + PI * (k as f32 / 40.0);
+            stadium.push(Point2f::new(
+                100.0 + half_len + r * ang.cos(),
+                100.0 + r * ang.sin(),
+            ));
+        }
+        for k in 0..40 {
+            let t = k as f32 / 40.0;
+            stadium.push(Point2f::new(
+                100.0 + half_len - 2.0 * half_len * t,
+                100.0 + r,
+            ));
+        }
+        for k in 0..40 {
+            let ang = PI * 0.5 + PI * (k as f32 / 40.0);
+            stadium.push(Point2f::new(
+                100.0 - half_len + r * ang.cos(),
+                100.0 + r * ang.sin(),
+            ));
+        }
+        let prims = segment_polyline(&stadium, true, &ContourSegmentConfig::default());
+        let n_lines = prims
+            .iter()
+            .filter(|p| matches!(p, ContourPrimitive::Line(_)))
+            .count();
+        let n_arcs = prims
+            .iter()
+            .filter(|p| matches!(p, ContourPrimitive::Arc(_)))
+            .count();
+        assert_eq!((n_lines, n_arcs), (2, 2), "stadium prims: {prims:?}");
+        for p in &prims {
+            if let ContourPrimitive::Arc(a) = p {
+                assert!(
+                    (a.circle.radius - r).abs() < 0.5,
+                    "stadium r={}",
+                    a.circle.radius
+                );
+            }
+        }
+
+        // C1-smooth rounded rectangle: 4 straight sides + 4 quarter-circle R = 20 fillets.
+        let (hx, hy) = (50.0f32, 35.0f32);
+        let corners_c = [
+            Point2f::new(120.0 + hx - r, 120.0 + hy - r),
+            Point2f::new(120.0 - hx + r, 120.0 + hy - r),
+            Point2f::new(120.0 - hx + r, 120.0 - hy + r),
+            Point2f::new(120.0 + hx - r, 120.0 - hy + r),
+        ];
+        let mut rrect = Vec::new();
+        for c_idx in 0..4 {
+            let cc = corners_c[c_idx];
+            let a_start = c_idx as f32 * PI * 0.5;
+            for k in 0..24 {
+                let ang = a_start + (PI * 0.5) * (k as f32 / 24.0);
+                rrect.push(Point2f::new(cc.x + r * ang.cos(), cc.y + r * ang.sin()));
+            }
+            let p_end = Point2f::new(
+                cc.x + r * (a_start + PI * 0.5).cos(),
+                cc.y + r * (a_start + PI * 0.5).sin(),
+            );
+            let next_c = corners_c[(c_idx + 1) % 4];
+            let p_next = Point2f::new(
+                next_c.x + r * (a_start + PI * 0.5).cos(),
+                next_c.y + r * (a_start + PI * 0.5).sin(),
+            );
+            for k in 0..30 {
+                let t = k as f32 / 30.0;
+                rrect.push(Point2f::new(
+                    p_end.x + (p_next.x - p_end.x) * t,
+                    p_end.y + (p_next.y - p_end.y) * t,
+                ));
+            }
+        }
+        let rprims = segment_polyline(&rrect, true, &ContourSegmentConfig::default());
+        let rl = rprims
+            .iter()
+            .filter(|p| matches!(p, ContourPrimitive::Line(_)))
+            .count();
+        let ra = rprims
+            .iter()
+            .filter(|p| matches!(p, ContourPrimitive::Arc(_)))
+            .count();
+        assert_eq!((rl, ra), (4, 4), "rounded rect prims: {rprims:?}");
+        for p in &rprims {
+            if let ContourPrimitive::Arc(a) = p {
+                assert!(
+                    (a.circle.radius - r).abs() < 0.6,
+                    "fillet r={}",
+                    a.circle.radius
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn end_to_end_synthetic_image_circle_segments_to_arc() {
+        let (w, h) = (128usize, 128usize);
+        let mut data = vec![0u8; w * h];
+        for y in 0..h {
+            for x in 0..w {
+                if (x as f32 - 64.0).hypot(y as f32 - 64.0) <= 34.0 {
+                    data[y * w + x] = 220;
+                }
+            }
+        }
+        let img = Image::from_vec(w, h, data).unwrap();
+        let mut det = Edge2DDetector::new();
+        let graph = build_graph_from_detector_output(
+            &img.as_view(),
+            &mut det,
+            &Edge2DConfig::default(),
+            &ContourBuildConfig {
+                connectivity: Connectivity::C8,
+                min_component_size: 20,
+                ..Default::default()
+            },
+        );
+        assert!(!graph.edges.is_empty());
+        let prims = segment_contour_edge(&graph.edges[0], &ContourSegmentConfig::default());
+        assert_eq!(prims.len(), 1);
+        let ContourPrimitive::Arc(a) = &prims[0] else {
+            panic!("expected circle edge to segment as single Arc");
+        };
+        assert!((a.circle.radius - 34.0).abs() < 1.0);
+    }
+}

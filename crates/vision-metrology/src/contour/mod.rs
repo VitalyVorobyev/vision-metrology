@@ -17,12 +17,19 @@
 mod build;
 mod graph;
 mod grid;
+#[cfg(feature = "fit")]
+mod primitive;
 mod smooth;
 
 pub use build::{
     Connectivity, ContourBuildConfig, build_graph_from_detector_output, build_graph_from_edgels,
 };
 pub use graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeId, NodeKind};
+#[cfg(feature = "fit")]
+pub use primitive::{
+    ArcPrimitive, ContourPrimitive, ContourSegmentConfig, LineSegmentPrimitive,
+    segment_contour_edge, segment_polyline, simplify_polyline_rdp,
+};
 pub use smooth::smooth_polyline;
 
 #[cfg(test)]

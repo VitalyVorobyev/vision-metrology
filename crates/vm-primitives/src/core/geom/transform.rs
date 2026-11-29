@@ -64,6 +64,7 @@ impl Vec2fExt for Vec2f {
 
 /// A 2-D line represented by a point and a direction vector.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Line2f {
     /// A point on the line.
     pub p: Point2f,

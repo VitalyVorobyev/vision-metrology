@@ -128,12 +128,6 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   `docs/performance.md`). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
 
-## Contour
-
-- **Contour → primitive segmentation.** Split a `GraphEdge` polyline at curvature
-  breakpoints, classify runs as lines or arcs, and fit each with `fit` (HALCON
-  `segment_contours_xld`). Estimated at about 300 lines over `contour` and `fit`.
-
 ## Mosaic
 
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset

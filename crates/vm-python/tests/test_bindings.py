@@ -2194,3 +2194,45 @@ def test_blob_features_circle_ellipse_and_rotated_rectangle():
     assert abs(rb.min_area_rect.height - 20.0) < 1.0
     assert len(rb.min_area_rect.corners) == 4
     assert rb.rectangularity > 0.94
+
+
+def test_contour_primitive_segmentation_and_rdp():
+    # RDP keeps endpoints and collinear corners, simplifies straight runs.
+    t = np.linspace(0.0, 20.0, 21, dtype=np.float32)
+    pts_line = np.column_stack([t, np.zeros_like(t)])
+    pts_l = np.vstack([pts_line, np.column_stack([np.full(20, 20.0, np.float32), np.arange(1, 21, dtype=np.float32)])])
+    kept = vm.simplify_polyline_rdp(pts_l, 0.1)
+    assert kept == [0, 20, 40]
+
+    # Stadium contour (2 straight segments + 2 semicircles R = 20)
+    r = 20.0
+    hl = 30.0
+    segs = []
+    for k in range(40):
+        u = k / 40.0
+        segs.append((100.0 - hl + 2 * hl * u, 100.0 - r))
+    for k in range(40):
+        a = -np.pi * 0.5 + np.pi * (k / 40.0)
+        segs.append((100.0 + hl + r * np.cos(a), 100.0 + r * np.sin(a)))
+    for k in range(40):
+        u = k / 40.0
+        segs.append((100.0 + hl - 2 * hl * u, 100.0 + r))
+    for k in range(40):
+        a = np.pi * 0.5 + np.pi * (k / 40.0)
+        segs.append((100.0 - hl + r * np.cos(a), 100.0 + r * np.sin(a)))
+    stadium = np.array(segs, dtype=np.float32)
+
+    prims = vm.segment_polyline(stadium, is_closed=True)
+    lines = [p for p in prims if p.kind == "line"]
+    arcs = [p for p in prims if p.kind == "arc"]
+    assert len(lines) == 2 and len(arcs) == 2
+    assert all(p.line is not None and p.circle is None for p in lines)
+    assert all(p.circle is not None and abs(p.circle.r - r) < 0.5 for p in arcs)
+
+    # End-to-end ContourGraph.segment_primitives on a binary circle
+    yy, xx = np.mgrid[:96, :96]
+    disc = (((xx - 48.0) ** 2 + (yy - 48.0) ** 2) <= 26.0**2).astype(np.uint8) * 200
+    g = vm.build_contour_graph(disc, min_component_size=20)
+    edge_prims = g.segment_primitives()
+    assert len(edge_prims) >= 1
+    assert any(p.kind == "arc" and abs(p.circle.r - 26.0) < 1.0 for p in edge_prims[0])
