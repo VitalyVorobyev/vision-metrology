@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { DisplacementResponse } from "../api/backend";
+import type { DisplacementResponse, MaskedTranslationResponse } from "../api/backend";
 import { toggleSequence, trajectorySeries } from "./MotionTab";
 
 describe("toggleSequence", () => {
@@ -51,5 +51,32 @@ describe("trajectorySeries", () => {
     const resp: DisplacementResponse = { pairs: [], cumulative_x: [0.0], cumulative_y: [0.0] };
     const series = trajectorySeries(resp);
     expect(series[0]?.points).toEqual([{ x: 0, y: 0.0 }]);
+  });
+
+  it("maps masked translation trajectory identically", () => {
+    const resp: MaskedTranslationResponse = {
+      elapsed_ms: 4.2,
+      pairs: [
+        {
+          from_image_id: "img-1",
+          to_image_id: "img-2",
+          status: "accepted",
+          dx: 4.5,
+          dy: -2.75,
+          score: 0.99,
+          margin: 0.4,
+          support: 12000,
+          residual_rms: 0.8,
+          region_chi2: 1.2,
+          gain: 1.0,
+          offset: 0.0,
+        },
+      ],
+      cumulative_x: [0.0, 4.5],
+      cumulative_y: [0.0, -2.75],
+    };
+    const series = trajectorySeries(resp);
+    expect(series[0]?.points[1]).toEqual({ x: 1, y: 4.5 });
+    expect(series[1]?.points[1]).toEqual({ x: 1, y: -2.75 });
   });
 });

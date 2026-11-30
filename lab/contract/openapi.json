@@ -174,6 +174,277 @@
         "title": "BatchFindResponse",
         "type": "object"
       },
+      "BeadRequest": {
+        "properties": {
+          "coupled": {
+            "default": true,
+            "title": "Coupled",
+            "type": "boolean"
+          },
+          "half_width": {
+            "default": 2.0,
+            "minimum": 0.0,
+            "title": "Half Width",
+            "type": "number"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "max_offset": {
+            "default": 24.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Offset",
+            "type": "number"
+          },
+          "max_width": {
+            "default": 40.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Width",
+            "type": "number"
+          },
+          "min_width": {
+            "default": 6.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Min Width",
+            "type": "number"
+          },
+          "passes": {
+            "default": 3,
+            "maximum": 10.0,
+            "minimum": 1.0,
+            "title": "Passes",
+            "type": "integer"
+          },
+          "polarity": {
+            "default": "light",
+            "enum": [
+              "light",
+              "dark"
+            ],
+            "title": "Polarity",
+            "type": "string"
+          },
+          "prior": {
+            "items": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "minItems": 2,
+            "title": "Prior",
+            "type": "array"
+          },
+          "spacing": {
+            "default": 4.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Spacing",
+            "type": "number"
+          },
+          "threshold": {
+            "default": 12.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Threshold",
+            "type": "number"
+          }
+        },
+        "required": [
+          "image_id",
+          "prior"
+        ],
+        "title": "BeadRequest",
+        "type": "object"
+      },
+      "BeadResponse": {
+        "properties": {
+          "center_max_dev": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Center Max Dev"
+          },
+          "center_rms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Center Rms"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "longest_gap": {
+            "title": "Longest Gap",
+            "type": "number"
+          },
+          "n_used": {
+            "title": "N Used",
+            "type": "integer"
+          },
+          "overlay": {
+            "items": {
+              "$ref": "#/components/schemas/OverlayPrimitiveOut"
+            },
+            "title": "Overlay",
+            "type": "array"
+          },
+          "station_count": {
+            "title": "Station Count",
+            "type": "integer"
+          },
+          "stations": {
+            "items": {
+              "$ref": "#/components/schemas/BeadStationOut"
+            },
+            "title": "Stations",
+            "type": "array"
+          },
+          "stop": {
+            "title": "Stop",
+            "type": "string"
+          },
+          "support": {
+            "title": "Support",
+            "type": "number"
+          },
+          "width_max": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Max"
+          },
+          "width_mean": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Mean"
+          },
+          "width_min": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Min"
+          },
+          "width_std": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width Std"
+          }
+        },
+        "required": [
+          "elapsed_ms",
+          "stop",
+          "station_count",
+          "n_used",
+          "support",
+          "longest_gap",
+          "stations",
+          "overlay"
+        ],
+        "title": "BeadResponse",
+        "type": "object"
+      },
+      "BeadStationOut": {
+        "properties": {
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset"
+          },
+          "reject": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reject"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "BeadStationOut",
+        "type": "object"
+      },
       "BlobOut": {
         "properties": {
           "bbox": {
@@ -1474,6 +1745,234 @@
           "overlay"
         ],
         "title": "LsdResponse",
+        "type": "object"
+      },
+      "MaskedTranslationPairOut": {
+        "properties": {
+          "dx": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dx"
+          },
+          "dy": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dy"
+          },
+          "from_image_id": {
+            "title": "From Image Id",
+            "type": "string"
+          },
+          "gain": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gain"
+          },
+          "margin": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Margin"
+          },
+          "offset": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offset"
+          },
+          "region_chi2": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Region Chi2"
+          },
+          "residual_rms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Residual Rms"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "support": {
+            "title": "Support",
+            "type": "integer"
+          },
+          "to_image_id": {
+            "title": "To Image Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_image_id",
+          "to_image_id",
+          "status",
+          "support"
+        ],
+        "title": "MaskedTranslationPairOut",
+        "type": "object"
+      },
+      "MaskedTranslationRequest": {
+        "properties": {
+          "exclude_roi": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exclude Roi"
+          },
+          "image_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "title": "Image Ids",
+            "type": "array"
+          },
+          "min_margin": {
+            "default": 0.02,
+            "minimum": 0.0,
+            "title": "Min Margin",
+            "type": "number"
+          },
+          "min_score": {
+            "default": 0.5,
+            "maximum": 1.0,
+            "minimum": -1.0,
+            "title": "Min Score",
+            "type": "number"
+          },
+          "min_support": {
+            "default": 200,
+            "minimum": 16.0,
+            "title": "Min Support",
+            "type": "integer"
+          },
+          "region_check": {
+            "default": true,
+            "title": "Region Check",
+            "type": "boolean"
+          },
+          "search_radius": {
+            "default": 16,
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Search Radius",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image_ids"
+        ],
+        "title": "MaskedTranslationRequest",
+        "type": "object"
+      },
+      "MaskedTranslationResponse": {
+        "properties": {
+          "cumulative_x": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cumulative X",
+            "type": "array"
+          },
+          "cumulative_y": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Cumulative Y",
+            "type": "array"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/MaskedTranslationPairOut"
+            },
+            "title": "Pairs",
+            "type": "array"
+          }
+        },
+        "required": [
+          "elapsed_ms",
+          "pairs",
+          "cumulative_x",
+          "cumulative_y"
+        ],
+        "title": "MaskedTranslationResponse",
         "type": "object"
       },
       "MatchOut": {
@@ -3200,6 +3699,171 @@
         "title": "RectifyResponse",
         "type": "object"
       },
+      "ScaleFindRequest": {
+        "properties": {
+          "angle_margin_deg": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 45.0,
+            "title": "Angle Margin Deg"
+          },
+          "center": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Center"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "max_matches": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 1,
+            "title": "Max Matches"
+          },
+          "method": {
+            "default": "moments",
+            "enum": [
+              "moments",
+              "logpolar"
+            ],
+            "title": "Method",
+            "type": "string"
+          },
+          "min_score": {
+            "default": 0.6,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Min Score",
+            "type": "number"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "polarity": {
+            "default": "bright_on_dark",
+            "enum": [
+              "bright_on_dark",
+              "dark_on_bright"
+            ],
+            "title": "Polarity",
+            "type": "string"
+          },
+          "roi": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi"
+          },
+          "verify": {
+            "default": true,
+            "title": "Verify",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "image_id",
+          "model_id"
+        ],
+        "title": "ScaleFindRequest",
+        "type": "object"
+      },
+      "ScaleFindResponse": {
+        "properties": {
+          "angle": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angle"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "estimate_score": {
+            "title": "Estimate Score",
+            "type": "number"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/MatchOut"
+            },
+            "title": "Matches",
+            "type": "array"
+          },
+          "scale": {
+            "title": "Scale",
+            "type": "number"
+          }
+        },
+        "required": [
+          "elapsed_ms",
+          "scale",
+          "estimate_score",
+          "matches"
+        ],
+        "title": "ScaleFindResponse",
+        "type": "object"
+      },
       "SearchTuningIn": {
         "properties": {
           "angle_step": {
@@ -3685,6 +4349,88 @@
         ]
       }
     },
+    "/api/displacement/masked": {
+      "post": {
+        "operationId": "compute_masked_displacement_api_displacement_masked_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MaskedTranslationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaskedTranslationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compute Masked Displacement",
+        "tags": [
+          "displacement"
+        ]
+      }
+    },
+    "/api/features/bead": {
+      "post": {
+        "operationId": "features_bead_api_features_bead_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BeadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BeadResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Features Bead",
+        "tags": [
+          "features"
+        ]
+      }
+    },
     "/api/features/edges": {
       "post": {
         "operationId": "features_edges_api_features_edges_post",
@@ -3966,6 +4712,47 @@
           }
         },
         "summary": "Batch Find",
+        "tags": [
+          "find"
+        ]
+      }
+    },
+    "/api/find/scale": {
+      "post": {
+        "operationId": "find_scale_api_find_scale_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScaleFindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScaleFindResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Find Scale",
         "tags": [
           "find"
         ]

@@ -49,6 +49,7 @@ import {
 import { atLeast } from "../../state/rotatedBox";
 import { RecognizeShell } from "../RecognizeShell";
 import { MatchSection } from "./MatchSection";
+import { ScaleFindSection } from "./ScaleFindSection";
 
 /** Margin around a framed match, as a fraction of its size. */
 const FRAME_PAD = 0.25;
@@ -265,6 +266,18 @@ export function FindPage() {
                 </Field>
               </div>
             </Disclosure>
+
+            <ScaleFindSection
+              imageId={selectedImage?.id ?? null}
+              modelId={modelId}
+              minScore={minScore}
+              maxMatches={maxMatches}
+              roi={null}
+              onMatches={(foundMatches, req) => {
+                setMatches(foundMatches, req);
+                setHighlightedMatch(null);
+              }}
+            />
 
             <div className="flex gap-2">
               <Button

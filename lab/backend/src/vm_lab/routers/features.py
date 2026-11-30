@@ -15,6 +15,9 @@ from PIL import Image as PILImage
 import vision_metrology as vm
 
 from vm_lab.schemas import (
+    BeadRequest,
+    BeadResponse,
+    BeadStationOut,
     BlobOut,
     EdgesRequest,
     EdgesResponse,
@@ -501,5 +504,137 @@ async def features_laser(req: LaserRequest) -> LaserResponse:
         mean_width=mean_width,
         mean_score=mean_score,
         samples=samples_out[:500],
+        overlay=overlay,
+    )
+
+
+def _finite_or_none(value: float) -> float | None:
+    return float(value) if math.isfinite(value) else None
+
+
+@router.post("/bead", response_model=BeadResponse)
+async def features_bead(req: BeadRequest) -> BeadResponse:
+    if req.image_id not in store.images:
+        raise HTTPException(404, f"no such image: {req.image_id}")
+    if req.min_width >= req.max_width:
+        raise HTTPException(422, "min_width must be smaller than max_width")
+    gray = store.load_array(req.image_id)
+
+    track_cal = vm.BeadCaliper(
+        max_offset=req.max_offset,
+        half_width=req.half_width,
+        threshold=req.threshold,
+    )
+    measure_cal = vm.BeadCaliper(
+        max_offset=min(req.max_offset, 10.0),
+        half_width=req.half_width,
+        threshold=req.threshold,
+    )
+    cfg = vm.BeadConfig(
+        polarity=req.polarity,
+        min_width=req.min_width,
+        max_width=req.max_width,
+        spacing=req.spacing,
+        track=track_cal,
+        measure=measure_cal,
+        tuning=vm.BeadTuning(passes=req.passes),
+        pairing=vm.BeadCoupling() if req.coupled else None,
+    )
+    prior_arr = np.asarray(req.prior, dtype=np.float32)
+
+    t0 = time.perf_counter()
+    try:
+        tracked = vm.BeadTracker(cfg).track(gray, prior_arr)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    centerline = tracked.centerline
+    first = tracked.first
+    second = tracked.second
+    n_stations = int(centerline.shape[0])
+
+    stations: list[BeadStationOut] = []
+    overlay: list[OverlayPrimitiveOut] = []
+
+    for a, b in zip(req.prior, req.prior[1:]):
+        overlay.append(
+            OverlayPrimitiveOut(
+                kind="segment",
+                tone="muted",
+                dashed=True,
+                x1=float(a[0]),
+                y1=float(a[1]),
+                x2=float(b[0]),
+                y2=float(b[1]),
+            )
+        )
+
+    for i in range(n_stations):
+        px, py = float(centerline[i, 0]), float(centerline[i, 1])
+        rej = tracked.reject[i]
+        stations.append(
+            BeadStationOut(
+                x=px,
+                y=py,
+                width=_finite_or_none(float(tracked.width[i])),
+                offset=_finite_or_none(float(tracked.offset[i])),
+                confidence=_finite_or_none(float(tracked.confidence[i])),
+                reject=rej,
+            )
+        )
+        if rej is not None:
+            overlay.append(OverlayPrimitiveOut(kind="point", tone="defect", x=px, y=py))
+
+    for i in range(max(0, n_stations - 1)):
+        overlay.append(
+            OverlayPrimitiveOut(
+                kind="segment",
+                tone="normal",
+                x1=float(centerline[i, 0]),
+                y1=float(centerline[i, 1]),
+                x2=float(centerline[i + 1, 0]),
+                y2=float(centerline[i + 1, 1]),
+            )
+        )
+        if math.isfinite(float(first[i, 0])) and math.isfinite(float(first[i + 1, 0])):
+            overlay.append(
+                OverlayPrimitiveOut(
+                    kind="segment",
+                    tone="signal",
+                    x1=float(first[i, 0]),
+                    y1=float(first[i, 1]),
+                    x2=float(first[i + 1, 0]),
+                    y2=float(first[i + 1, 1]),
+                )
+            )
+        if math.isfinite(float(second[i, 0])) and math.isfinite(float(second[i + 1, 0])):
+            overlay.append(
+                OverlayPrimitiveOut(
+                    kind="segment",
+                    tone="warn",
+                    x1=float(second[i, 0]),
+                    y1=float(second[i, 1]),
+                    x2=float(second[i + 1, 0]),
+                    y2=float(second[i + 1, 1]),
+                )
+            )
+
+    return BeadResponse(
+        elapsed_ms=elapsed_ms,
+        stop=tracked.stop,
+        station_count=n_stations,
+        n_used=int(tracked.n_used),
+        support=float(tracked.support),
+        longest_gap=float(tracked.longest_gap),
+        width_mean=float(tracked.width_mean) if tracked.width_mean is not None else None,
+        width_std=float(tracked.width_std) if tracked.width_std is not None else None,
+        width_min=float(tracked.width_min) if tracked.width_min is not None else None,
+        width_max=float(tracked.width_max) if tracked.width_max is not None else None,
+        center_rms=float(tracked.center_rms) if tracked.center_rms is not None else None,
+        center_max_dev=float(tracked.center_max_dev)
+        if tracked.center_max_dev is not None
+        else None,
+        stations=stations[:500],
         overlay=overlay,
     )

@@ -22,17 +22,24 @@ fn aa_step(signed_inside: f32) -> f32 {
     (signed_inside + 0.5).clamp(0.0, 1.0)
 }
 
-fn render_flange(cx: f32, cy: f32, angle_rad: f32, grad_bias: f32) -> AppResult<Vec<u8>> {
+fn render_flange(
+    cx: f32,
+    cy: f32,
+    angle_rad: f32,
+    grad_bias: f32,
+    scale: f32,
+) -> AppResult<Vec<u8>> {
     let (w, h) = (256, 256);
     let mut data = vec![0u8; w * h];
     let (ca, sa) = (angle_rad.cos(), angle_rad.sin());
+    let inv_s = 1.0 / scale;
     for y in 0..h {
         for x in 0..w {
             let px = x as f32 - cx;
             let py = y as f32 - cy;
             // Transform into flange-local coordinates.
-            let lx = px * ca + py * sa;
-            let ly = -px * sa + py * ca;
+            let lx = (px * ca + py * sa) * inv_s;
+            let ly = (-px * sa + py * ca) * inv_s;
             let r = lx.hypot(ly);
 
             // Outer disc (R=72), minus bore (R=26), minus 4 bolt holes (R=10 at R_orb=50).
@@ -48,7 +55,7 @@ fn render_flange(cx: f32, cy: f32, angle_rad: f32, grad_bias: f32) -> AppResult<
             let in_notch = notch_dx.min(notch_dy);
             sd = sd.min(-in_notch);
 
-            let fg = aa_step(sd);
+            let fg = aa_step(sd * scale);
             let bg =
                 30.0 + grad_bias * ((x as f32 / w as f32) * 28.0 + (y as f32 / h as f32) * 16.0);
             let val =
@@ -153,20 +160,42 @@ fn render_shapes() -> AppResult<Vec<u8>> {
     encode_gray_png(w, h, data)
 }
 
+fn render_bead_ribbon() -> AppResult<Vec<u8>> {
+    let (w, h) = (256, 192);
+    let mut data = vec![0u8; w * h];
+    let hw = 9.0_f32;
+    for x in 0..w {
+        let xf = x as f32;
+        let yc = 96.0 + 20.0 * (xf / 42.0).sin();
+        let bg = 26.0 + 10.0 * (xf / w as f32);
+        for y in 0..h {
+            let fg = aa_step(hw - (y as f32 - yc).abs());
+            let val = bg * (1.0 - fg) + 214.0 * fg;
+            data[y * w + x] = val.round().clamp(0.0, 255.0) as u8;
+        }
+    }
+    encode_gray_png(w, h, data)
+}
+
 /// Register the built-in synthetic sample suite if not already present (idempotent by filename).
 pub fn load_samples(state: &AppState) -> AppResult<Vec<ImageOut>> {
-    let specs: [(&str, AppResult<Vec<u8>>); 6] = [
+    let specs: [(&str, AppResult<Vec<u8>>); 8] = [
         (
             "sample_flange_ref.png",
-            render_flange(128.0, 128.0, 0.0, 0.0),
+            render_flange(128.0, 128.0, 0.0, 0.0, 1.0),
         ),
         (
             "sample_flange_scene.png",
-            render_flange(140.5, 118.25, 23.0_f32.to_radians(), 1.0),
+            render_flange(140.5, 118.25, 23.0_f32.to_radians(), 1.0, 1.0),
+        ),
+        (
+            "sample_flange_scaled.png",
+            render_flange(132.0, 124.0, 15.0_f32.to_radians(), 0.5, 1.25),
         ),
         ("sample_motion_a.png", render_texture(0.0, 0.0)),
         ("sample_motion_b.png", render_texture(4.5, -2.75)),
         ("sample_laser_stripe.png", render_laser_stripe()),
+        ("sample_bead_ribbon.png", render_bead_ribbon()),
         ("sample_shapes.png", render_shapes()),
     ];
 

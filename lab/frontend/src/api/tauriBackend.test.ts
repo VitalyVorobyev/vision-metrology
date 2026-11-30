@@ -348,5 +348,54 @@ describe("createTauriBackend", () => {
     invokeMock.mockResolvedValueOnce({ sample_count: 5 });
     await backend.featuresLaser(laserReq);
     expect(invokeMock).toHaveBeenLastCalledWith("features_laser", { req: laserReq });
+
+    const beadReq = {
+      image_id: "img-1",
+      prior: [
+        [16, 96] as [number, number],
+        [240, 96] as [number, number],
+      ],
+      polarity: "light" as const,
+      min_width: 6,
+      max_width: 40,
+      spacing: 4,
+      max_offset: 24,
+      half_width: 2,
+      threshold: 12,
+      coupled: true,
+      passes: 3,
+    };
+    invokeMock.mockResolvedValueOnce({ stop: "converged", station_count: 10 });
+    await backend.featuresBead(beadReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("features_bead", { req: beadReq });
+
+    const scaleReq = {
+      image_id: "img-1",
+      model_id: "mod-1",
+      method: "moments" as const,
+      polarity: "bright_on_dark" as const,
+      roi: null,
+      center: null,
+      angle_margin_deg: 45,
+      verify: true,
+      min_score: 0.6,
+      max_matches: 1,
+    };
+    invokeMock.mockResolvedValueOnce({ scale: 1.25, matches: [] });
+    await backend.findScale(scaleReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("find_scale", { req: scaleReq });
+
+    const maskedReq = {
+      image_ids: ["img-1", "img-2"],
+      search_radius: 16,
+      min_support: 200,
+      min_score: 0.5,
+      min_margin: 0.02,
+      exclude_roi: null,
+      region_check: true,
+    };
+    invokeMock.mockResolvedValueOnce({ pairs: [], cumulative_x: [0], cumulative_y: [0] });
+    await backend.displacementMasked(maskedReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("displacement_masked", { req: maskedReq });
   });
 });

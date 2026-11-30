@@ -36,6 +36,8 @@ import type {
   BatchFindRequest,
   BatchFindResponse,
   BatchProgress,
+  BeadRequest,
+  BeadResponse,
   CalibrationOut,
   ContourOut,
   DirEntry,
@@ -53,6 +55,8 @@ import type {
   LaserResponse,
   LsdRequest,
   LsdResponse,
+  MaskedTranslationRequest,
+  MaskedTranslationResponse,
   MeasureRequest,
   MeasureResponse,
   ModelCreateRequest,
@@ -67,6 +71,8 @@ import type {
   RectifyRequest,
   RectifyResponse,
   Roi,
+  ScaleFindRequest,
+  ScaleFindResponse,
   SegmentRequest,
   SegmentResponse,
   TeachPreviewRequest,
@@ -368,6 +374,18 @@ export function createTauriBackend(): LabBackend {
 
     async featuresLaser(req: LaserRequest) {
       return invoke<LaserResponse>("features_laser", { req });
+    },
+
+    async featuresBead(req: BeadRequest) {
+      return invoke<BeadResponse>("features_bead", { req });
+    },
+
+    async findScale(req: ScaleFindRequest) {
+      return invoke<ScaleFindResponse>("find_scale", { req });
+    },
+
+    async displacementMasked(req: MaskedTranslationRequest) {
+      return invoke<MaskedTranslationResponse>("displacement_masked", { req });
     },
   };
 }

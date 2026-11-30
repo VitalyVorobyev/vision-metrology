@@ -93,6 +93,14 @@ export type BlobOut = Schemas["BlobOut"];
 export type LaserRequest = Schemas["LaserRequest"];
 export type LaserResponse = Schemas["LaserResponse"];
 export type LaserSampleOut = Schemas["LaserSampleOut"];
+export type BeadRequest = Schemas["BeadRequest"];
+export type BeadResponse = Schemas["BeadResponse"];
+export type BeadStationOut = Schemas["BeadStationOut"];
+export type ScaleFindRequest = Schemas["ScaleFindRequest"];
+export type ScaleFindResponse = Schemas["ScaleFindResponse"];
+export type MaskedTranslationRequest = Schemas["MaskedTranslationRequest"];
+export type MaskedTranslationPairOut = Schemas["MaskedTranslationPairOut"];
+export type MaskedTranslationResponse = Schemas["MaskedTranslationResponse"];
 
 /** Accepted image extensions shared by HTTP upload and Tauri picker/drop. */
 export const ACCEPTED_IMAGE_EXTENSIONS = [
@@ -200,6 +208,9 @@ export interface LabBackend {
   featuresLsd(req: LsdRequest): Promise<LsdResponse>;
   featuresSegment(req: SegmentRequest): Promise<SegmentResponse>;
   featuresLaser(req: LaserRequest): Promise<LaserResponse>;
+  featuresBead(req: BeadRequest): Promise<BeadResponse>;
+  findScale(req: ScaleFindRequest): Promise<ScaleFindResponse>;
+  displacementMasked(req: MaskedTranslationRequest): Promise<MaskedTranslationResponse>;
 
   // -- desktop filesystem operations ----------------------------------------
 
@@ -496,6 +507,27 @@ function createHttpBackend(): LabBackend {
       return timed("laser", async () => {
         const res = await client.POST("/api/features/laser", { body: req });
         return unwrap<LaserResponse>(res, "laser stripe");
+      });
+    },
+
+    async featuresBead(req: BeadRequest) {
+      return timed("bead", async () => {
+        const res = await client.POST("/api/features/bead", { body: req });
+        return unwrap<BeadResponse>(res, "bead track");
+      });
+    },
+
+    async findScale(req: ScaleFindRequest) {
+      return timed("find_scale", async () => {
+        const res = await client.POST("/api/find/scale", { body: req });
+        return unwrap<ScaleFindResponse>(res, "scale-invariant find results");
+      });
+    },
+
+    async displacementMasked(req: MaskedTranslationRequest) {
+      return timed("displacement_masked", async () => {
+        const res = await client.POST("/api/displacement/masked", { body: req });
+        return unwrap<MaskedTranslationResponse>(res, "masked translation registration");
       });
     },
 
