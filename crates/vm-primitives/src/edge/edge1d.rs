@@ -1,6 +1,7 @@
 use std::num::NonZeroUsize;
 
-use crate::core::{BorderMode, Pixel, parabolic_peak_offset};
+use crate::geom::parabolic_peak_offset;
+use crate::raster::{BorderMode, Pixel};
 
 use super::conv1d::{convolve_f32, convolve_f64};
 use super::kernels1d::DoGKernel1D;
@@ -126,11 +127,17 @@ pub struct Edge1DDetector {
     peaks: Vec<EdgePeak>,
 }
 
+impl Default for Edge1DDetector {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl Edge1DDetector {
-    /// Create a new detector with a kernel of the given Gaussian sigma (in samples).
-    pub fn new(sigma: f32) -> Self {
+    /// Create a new detector with reusable scratch buffers and default Gaussian kernel.
+    pub fn new() -> Self {
         Self {
-            kernel: DoGKernel1D::new(sigma),
+            kernel: DoGKernel1D::new(Edge1DConfig::default().sigma),
             g64: Vec::new(),
             g64_key: None,
             tmp: Vec::new(),
@@ -388,7 +395,7 @@ fn refine_x(resp: &[f32], idx: usize, sign: f32, method: SubpixRefine) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::core::BorderMode;
+    use crate::raster::BorderMode;
 
     use std::num::NonZeroUsize;
 
@@ -438,7 +445,7 @@ mod tests {
         let x_r = 35.7;
         let sig = blur(&stripe_signal(96, x_l, x_r), sigma);
 
-        let mut det = Edge1DDetector::new(sigma);
+        let mut det = Edge1DDetector::new();
         let mut cfg = Edge1DConfig {
             sigma,
             border: BorderMode::Clamp,
@@ -473,7 +480,7 @@ mod tests {
         let x_r = 35.7;
         let sig = blur(&stripe_signal(96, x_l, x_r), sigma);
 
-        let mut det = Edge1DDetector::new(sigma);
+        let mut det = Edge1DDetector::new();
         let cfg = Edge1DConfig {
             sigma,
             border: BorderMode::Clamp,
@@ -514,7 +521,7 @@ mod tests {
         };
         // Scale-invariant thresholds: keep them below the weakest response in
         // every scaling.
-        let mut det = Edge1DDetector::new(sigma);
+        let mut det = Edge1DDetector::new();
         let f_rise = nearest_peak_x(&det.detect_in(&sig_f, &cfg), EdgePolarity::Rising, x_l);
         let f_fall = nearest_peak_x(&det.detect_in(&sig_f, &cfg), EdgePolarity::Falling, x_r);
 
@@ -548,7 +555,7 @@ mod tests {
         let combined: Vec<f32> = strong.iter().zip(&weak).map(|(a, b)| a + b).collect();
         let sig = blur(&combined, sigma);
 
-        let mut det = Edge1DDetector::new(sigma);
+        let mut det = Edge1DDetector::new();
         let permissive = Edge1DConfig {
             sigma,
             border: BorderMode::Clamp,
@@ -593,7 +600,7 @@ mod tests {
 
     #[test]
     fn empty_and_short_signals_yield_no_peaks() {
-        let mut det = Edge1DDetector::new(1.2);
+        let mut det = Edge1DDetector::new();
         let cfg = Edge1DConfig::default();
 
         assert!(det.detect_in::<f32>(&[], &cfg).is_empty());
@@ -619,11 +626,11 @@ mod tests {
                 ..Edge1DConfig::default()
             };
 
-            let mut reused = Edge1DDetector::new(0.8);
+            let mut reused = Edge1DDetector::new();
             reused.detect_in(&[0.0; 16], &Edge1DConfig::default());
             let a = nearest_peak_x(&reused.detect_in(&sig, &cfg), EdgePolarity::Rising, x_l);
 
-            let mut fresh = Edge1DDetector::new(sigma);
+            let mut fresh = Edge1DDetector::new();
             let b = nearest_peak_x(&fresh.detect_in(&sig, &cfg), EdgePolarity::Rising, x_l);
             assert_eq!(a, b, "sigma {sigma}");
         }
@@ -659,14 +666,14 @@ mod tests {
                 ..Edge1DConfig::default()
             };
             let fresh = |s: f32| {
-                let mut det = Edge1DDetector::new(s);
+                let mut det = Edge1DDetector::new();
                 let peaks = peak_bits(det.detect_in_ref(&sig, &cfg(s)));
                 (bits(det.response()), peaks)
             };
             // One ulp of σ moves the response, so reusing the σ kernel at σ + 1 ulp shows.
             assert_ne!(fresh(sigma).0, fresh(up).0, "{derivative:?}");
 
-            let mut reused = Edge1DDetector::new(sigma);
+            let mut reused = Edge1DDetector::new();
             for s in [sigma, up, sigma, 2.0 * sigma, sigma] {
                 let peaks = peak_bits(reused.detect_in_ref(&sig, &cfg(s)));
                 let got = (bits(reused.response()), peaks);
@@ -679,7 +686,8 @@ mod tests {
     /// are neither moved nor grown.
     #[test]
     fn a_new_sigma_reuses_the_kernel_buffers() {
-        let mut det = Edge1DDetector::new(2.0);
+        let mut det = Edge1DDetector::new();
+        det.set_sigma(2.0);
         let buffers = |d: &Edge1DDetector| {
             let k = &d.kernel;
             (k.g().as_ptr(), k.dg().as_ptr(), k.capacities())
@@ -725,7 +733,7 @@ mod tests {
     /// `[0, g0/2, (1 − g0)/2, (1 − g0)/2, g0/2, 0]` with `g0 = 0.274068…`.
     #[test]
     fn smooth_then_central_is_the_textbook_operator() {
-        let mut det = Edge1DDetector::new(1.0);
+        let mut det = Edge1DDetector::new();
         let cfg = Edge1DConfig {
             sigma: 1.0,
             derivative: Derivative1D::SmoothThenCentral {
@@ -804,7 +812,7 @@ mod tests {
             neg_thresh: 1e-4,
             ..Edge1DConfig::default()
         };
-        let peaks = Edge1DDetector::new(1.0).detect_in(&sig, &cfg);
+        let peaks = Edge1DDetector::new().detect_in(&sig, &cfg);
         assert_eq!(peaks.len(), 1, "{peaks:?}");
         let got = f64::from(peaks[0].x);
         assert!(
@@ -825,7 +833,7 @@ mod tests {
             },
             ..Edge1DConfig::default()
         };
-        let mut det = Edge1DDetector::new(1.0);
+        let mut det = Edge1DDetector::new();
         let smooth: Vec<f64> = det
             .smooth_in_ref(&sig, &central)
             .iter()

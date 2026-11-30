@@ -158,7 +158,7 @@ fn main() -> Result<()> {
         },
         ..LaserExtractConfig::default()
     };
-    let mut extractor = LaserExtractor::new(args.sigma);
+    let mut extractor = LaserExtractor::new();
 
     let mut results: Vec<SnapResult> = Vec::with_capacity(n_snaps);
     let total_start = Instant::now();

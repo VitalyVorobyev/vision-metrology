@@ -135,7 +135,7 @@ pub(super) fn laser_extractor_sweep() -> Measured {
     const TRIALS: u64 = 5;
     let (w, h) = (128usize, 64usize);
 
-    let mut extractor = LaserExtractor::new(1.2);
+    let mut extractor = LaserExtractor::new();
     let mut cfg = LaserExtractConfig {
         axis: ScanAxis::Rows,
         min_width: 1.5,

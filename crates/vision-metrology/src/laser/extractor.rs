@@ -38,11 +38,17 @@ fn transposed_view<'t, T>(
     Ok(img_t)
 }
 
+impl Default for LaserExtractor {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl LaserExtractor {
-    /// Create a new extractor with a DoG smoothing sigma.
-    pub fn new(sigma: f32) -> Self {
+    /// Create a new extractor with reusable scratch buffers.
+    pub fn new() -> Self {
         Self {
-            detector: Edge1DDetector::new(sigma),
+            detector: Edge1DDetector::new(),
         }
     }
 

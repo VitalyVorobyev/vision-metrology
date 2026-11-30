@@ -11,7 +11,7 @@
 
 use multiversion::multiversion;
 
-use crate::core::{BorderMode, resolve_index};
+use crate::raster::{BorderMode, resolve_index};
 
 /// Largest supported kernel radius: keeps column histogram counts (`2r + 1 ≤ 65_535`) inside
 /// `u16` and total window sample counts (`(2r + 1)² ≤ 4_294_836_225`) inside `u32`.

@@ -33,7 +33,6 @@ mod laser1d;
 mod level1d;
 mod profile;
 
-pub use conv1d::convolve_f32;
 pub use edge1d::{
     Derivative1D, Edge1DConfig, Edge1DDetector, EdgePeak, EdgePolarity, SubpixRefine,
 };

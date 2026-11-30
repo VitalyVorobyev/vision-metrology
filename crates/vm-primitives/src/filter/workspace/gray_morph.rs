@@ -1,6 +1,6 @@
 //! Grayscale morphological operators on `FilterWorkspace`.
 
-use crate::core::{AsImageView, BorderMode, Error, Image, ImageViewMut};
+use crate::raster::{AsImageView, BorderMode, Error, Image, ImageViewMut};
 
 use super::super::gray_morph::{
     self, GrayMorphScratch, black_hat_into, close_gray_into, dilate_gray_into, erode_gray_into,

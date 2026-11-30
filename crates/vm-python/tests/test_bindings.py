@@ -2293,7 +2293,7 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
     edgels = vm.detect_edges(box)
     graph = vm.build_graph_from_edgels(64, 64, edgels, min_component_size=10)
     assert graph.num_edges >= 1
-    regions = vm.grow_regions(graph, box, max_gap=2.0, min_area=20)
+    regions = vm.grow_regions(graph, max_gap=2.0, min_area=20)
     assert regions.shape == box.shape and np.any(regions >= 0)
 
 

@@ -12,10 +12,11 @@ instead, which re-exports this crate alongside the domain algorithms.
 
 | Module | Content |
 |---|---|
-| `core` | `Image` / `ImageView` / `ImageViewMut` generic over the `Pixel` trait (u8 / u16 / f32), nearest and bilinear sampling, `BorderMode`, nalgebra geometry aliases (`Point2f`, `Vec2f`, `Isometry2f`, `Similarity2f`, `Affine2f`, `Projective2f`), `Rect2f`, `Circle2f`, `Ellipse2f`, and the shared `Error` type |
+| `raster` | `Image` / `ImageView` / `ImageViewMut` generic over the `Pixel` trait (u8 / u16 / f32), `AsImageView`, nearest and bilinear sampling, `BorderMode`, and the shared `Error` type (nalgebra-free) |
+| `geom` | nalgebra geometry aliases (`Point2f`, `Vec2f`, `Isometry2f`, `Similarity2f`, `Affine2f`, `Projective2f`), `Rect2f`, `Circle2f`, `Ellipse2f`, `Conic2f`, `Vec2fExt`, and `sample_bilinear_at` |
 | `pyr` | `Pyramid`: 2×2 mean downsample generic over pixel type, drop-odd policy, optional binomial pre-smooth, buffers reused across calls; `level_to_base` / `base_to_level` coordinate mapping |
 | `edge` | `Edge1DDetector` with a `Derivative1D` (derivative of Gaussian, or Gaussian then central differences) and a `SubpixRefine` (parabolic, log-parabolic `Gaussian3`, centroid), `Edge2DDetector` (Scharr, non-maximum suppression, hysteresis) producing subpixel `Edgel`s with unit gradient normals, `DirectionField` (dense gated gradient directions, optionally filled lazily in tiles), opposite-polarity `EdgePair1D` for laser stripes, and `LevelCrossing1D` (end levels, interpolated level crossings, local half-contrast edges), and `ProfileSampler`: the smoothed intensity and its derivative of Gaussian sampled at any continuous point along any direction, tapered to zero at 4σ, honouring a validity mask |
-| `filter` | Exact integer `box_mean`, `binomial`, `O(1)`-per-radius `median`, and van Herk–Gil-Werman grayscale morphology (`erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat`) on `u8`, `gaussian` on `f32`, with `BorderMode` and reusable-scratch `FilterWorkspace` (`*_into`) |
+| `filter` | Exact integer `box_mean`, `binomial`, `O(1)`-per-radius `median`, and van Herk–Gil-Werman grayscale morphology (`erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat`) on `u8`, `gaussian` on any `Pixel`, defaulting to `BorderMode::Clamp` (`*_with_border` for explicit borders) and reusable-scratch `FilterWorkspace` (`*_into`) |
 | `morph` | Erode / dilate / open / close over a parameterized `StructuringElement`, Borgefors 3-4-5 chamfer distance, Zhang–Suen thinning |
 
 Names are reachable at their module path and at the crate root; `vm_primitives::prelude`

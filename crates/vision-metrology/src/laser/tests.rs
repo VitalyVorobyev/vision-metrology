@@ -3,11 +3,24 @@
 //! Everything here drives the public API only, so the tests live once at the
 //! module level rather than per submodule.
 
+use vm_primitives::DoGKernel1D;
 use vm_primitives::Image;
-use vm_primitives::{DoGKernel1D, edge::convolve_f32};
 
 use crate::Error;
 use crate::laser::{ColAccess, LaserExtractConfig, LaserExtractTuning, LaserExtractor, ScanAxis};
+
+fn convolve_1d_clamp(signal: &[f32], kernel: &[f32], radius: usize, out: &mut [f32]) {
+    let n = signal.len() as isize;
+    for (i, slot) in out.iter_mut().enumerate() {
+        let mut acc = 0.0f64;
+        for (k_i, &w) in kernel.iter().enumerate() {
+            let off = k_i as isize - radius as isize;
+            let idx = (i as isize + off).clamp(0, n - 1) as usize;
+            acc += f64::from(signal[idx]) * f64::from(w);
+        }
+        *slot = acc as f32;
+    }
+}
 
 fn frac_overlap(i: usize, left: f32, right: f32) -> f32 {
     let x0 = i as f32 - 0.5;
@@ -20,13 +33,7 @@ fn blur_rows(img_f: &mut [f32], width: usize, height: usize, sigma: f32) {
     let mut tmp = vec![0.0f32; width];
     for y in 0..height {
         let row = &img_f[y * width..(y + 1) * width];
-        convolve_f32(
-            row,
-            k.g(),
-            k.radius(),
-            vm_primitives::BorderMode::Clamp,
-            &mut tmp,
-        );
+        convolve_1d_clamp(row, k.g(), k.radius(), &mut tmp);
         img_f[y * width..(y + 1) * width].copy_from_slice(&tmp);
     }
 }
@@ -39,13 +46,7 @@ fn blur_cols(img_f: &mut [f32], width: usize, height: usize, sigma: f32) {
         for y in 0..height {
             col[y] = img_f[y * width + x];
         }
-        convolve_f32(
-            &col,
-            k.g(),
-            k.radius(),
-            vm_primitives::BorderMode::Clamp,
-            &mut out,
-        );
+        convolve_1d_clamp(&col, k.g(), k.radius(), &mut out);
         for y in 0..height {
             img_f[y * width + x] = out[y];
         }
@@ -84,7 +85,7 @@ fn rows_mode_basic() {
         .collect();
     let img = Image::from_vec(w, h, img_u8).expect("valid image");
 
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let cfg = LaserExtractConfig {
         axis: ScanAxis::Rows,
         ..LaserExtractConfig::default()
@@ -133,7 +134,7 @@ fn cols_mode_basic_gather() {
         .collect();
     let img = Image::from_vec(w, h, img_u8).expect("valid image");
 
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let cfg = LaserExtractConfig {
         axis: ScanAxis::Cols {
             access: ColAccess::Gather,
@@ -192,7 +193,7 @@ fn sloped_gaps_reflections_rows_and_cols() {
         .collect();
     let img_r = Image::from_vec(w, h, img_rows_u8).expect("valid image");
 
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let cfg_rows = LaserExtractConfig {
         axis: ScanAxis::Rows,
         tuning: LaserExtractTuning {
@@ -291,7 +292,7 @@ fn cols_transposed_matches_gather() {
     let img = Image::from_vec(w, h, img_u8).expect("valid image");
     let img_t = transpose_u8(&img);
 
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let cfg_g = LaserExtractConfig {
         axis: ScanAxis::Cols {
             access: ColAccess::Gather,
@@ -326,7 +327,7 @@ fn transposed_access_without_a_transposed_image_is_an_error() {
     // Forgetting the argument is ordinary API misuse, not a broken internal
     // invariant, so it is reported rather than asserted.
     let img = Image::from_vec(8, 4, vec![0u8; 8 * 4]).expect("valid image");
-    let mut ext = LaserExtractor::new(1.0);
+    let mut ext = LaserExtractor::new();
     let cfg = LaserExtractConfig {
         axis: ScanAxis::Cols {
             access: ColAccess::Transposed,
@@ -344,7 +345,7 @@ fn transposed_image_with_wrong_dimensions_is_an_error() {
     let img = Image::from_vec(8, 4, vec![0u8; 8 * 4]).expect("valid image");
     // Correct transpose would be 4x8; this is not.
     let bad = Image::from_vec(8, 4, vec![0u8; 8 * 4]).expect("valid image");
-    let mut ext = LaserExtractor::new(1.0);
+    let mut ext = LaserExtractor::new();
     let cfg = LaserExtractConfig {
         axis: ScanAxis::Cols {
             access: ColAccess::Transposed,
@@ -404,7 +405,7 @@ fn u16_and_f32_paths_agree_with_u8() {
         axis: ScanAxis::Rows,
         ..Default::default()
     };
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let a = ext
         .extract_line(img_u8.as_view(), 0..h, &cfg, None)
         .expect("valid extractor arguments");
@@ -478,7 +479,7 @@ fn u16_transposed_access_matches_gather() {
     }
     let img_t = Image::from_vec(h, w, t).expect("valid transposed image");
 
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let gather = ext
         .extract_line(
             img.as_view(),

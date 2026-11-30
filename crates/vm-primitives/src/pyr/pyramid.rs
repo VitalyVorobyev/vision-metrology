@@ -1,5 +1,5 @@
-use crate::core::{AsImageView, BorderMode, Image, ImageView, Pixel};
 use crate::filter::{FirScratch, Kernel1D, separable_fir_f32};
+use crate::raster::{AsImageView, BorderMode, Image, ImageView, Pixel};
 
 use super::downsample::{downsample2x2_mean_to_f32_into, dst_dims};
 
@@ -294,7 +294,7 @@ fn copy_to_f32<P: Pixel>(src: &ImageView<'_, P>, dst: &mut Image<f32>) {
 #[cfg(test)]
 mod tests {
     use super::{PreSmooth, Pyramid, PyramidConfig, base_to_level, level_to_base};
-    use crate::core::Image;
+    use crate::raster::Image;
 
     fn ramp_u8(w: usize, h: usize) -> Image<u8> {
         Image::from_vec(w, h, (0..w * h).map(|i| (i % 251) as u8).collect()).expect("valid image")

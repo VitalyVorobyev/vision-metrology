@@ -6,8 +6,8 @@
 //! where `≥ 0` is a region label and `-1` is an edge-adjacent boundary.
 
 use crate::contour::ContourGraph;
+use vm_primitives::Image;
 use vm_primitives::chamfer_distance;
-use vm_primitives::{Image, ImageView};
 
 /// Configuration for edgel-based region growing.
 #[derive(Debug, Clone, PartialEq)]
@@ -42,18 +42,12 @@ impl Default for RegionGrowConfig {
 ///    connected component in 4-connectivity.
 /// 5. Relabel components with fewer than `min_area` pixels to `-1`.
 ///
-/// Returns an `Image<i32>` of the same dimensions as `img`:
+/// Returns an `Image<i32>` of dimensions `(graph.width, graph.height)`:
 /// - `≥ 0` — region label (0-based).
 /// - `-1`  — boundary or edge-adjacent pixel.
-///
-/// `img` is used only for its dimensions; intensity values are not read.
-pub fn grow_regions(
-    graph: &ContourGraph,
-    img: &ImageView<'_, u8>,
-    cfg: &RegionGrowConfig,
-) -> Image<i32> {
-    let w = img.width();
-    let h = img.height();
+pub fn grow_regions(graph: &ContourGraph, cfg: &RegionGrowConfig) -> Image<i32> {
+    let w = graph.width;
+    let h = graph.height;
     let n = w * h;
 
     if n == 0 {
@@ -157,7 +151,7 @@ pub fn grow_regions(
 mod tests {
     use crate::contour::{Connectivity, ContourBuildConfig, build_graph_from_edgels};
     use vm_primitives::edge::Edgel;
-    use vm_primitives::{Image, Point2f, Vec2f};
+    use vm_primitives::{Point2f, Vec2f};
 
     use super::{RegionGrowConfig, grow_regions};
 
@@ -186,13 +180,11 @@ mod tests {
         };
         let graph = build_graph_from_edgels(w, h, &edgels, &cfg_build);
 
-        let img_data = vec![128u8; w * h];
-        let img = Image::from_vec(w, h, img_data).unwrap();
         let cfg = RegionGrowConfig {
             max_gap: 2.0,
             min_area: 1,
         };
-        let result = grow_regions(&graph, &img.as_view(), &cfg);
+        let result = grow_regions(&graph, &cfg);
 
         // Pixels far to the left and right should have different (or the same) labels but
         // must both be ≥ 0 (interior).
@@ -213,12 +205,11 @@ mod tests {
         let w = 10usize;
         let h = 10usize;
         let graph = build_graph_from_edgels(w, h, &[], &ContourBuildConfig::default());
-        let img = Image::from_vec(w, h, vec![0u8; w * h]).unwrap();
         let cfg = RegionGrowConfig {
             max_gap: 2.0,
             min_area: 1,
         };
-        let result = grow_regions(&graph, &img.as_view(), &cfg);
+        let result = grow_regions(&graph, &cfg);
         // All pixels should be in a single region (label 0).
         assert!(
             result.data().iter().all(|&v| v == 0),
@@ -229,8 +220,7 @@ mod tests {
     #[test]
     fn empty_image_no_panic() {
         let graph = build_graph_from_edgels(0, 0, &[], &ContourBuildConfig::default());
-        let img = Image::from_vec(0, 0, vec![]).unwrap();
-        let result = grow_regions(&graph, &img.as_view(), &RegionGrowConfig::default());
+        let result = grow_regions(&graph, &RegionGrowConfig::default());
         assert_eq!(result.width(), 0);
         assert_eq!(result.height(), 0);
     }

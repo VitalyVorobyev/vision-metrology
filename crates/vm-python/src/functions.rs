@@ -133,15 +133,14 @@ pub fn watershed<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (graph, img, max_gap=2.0, min_area=50))]
+#[pyo3(signature = (graph, max_gap=2.0, min_area=50))]
 pub fn grow_regions<'py>(
     py: Python<'py>,
     graph: &ContourGraph,
-    img: PyReadonlyArray2<'py, u8>,
     max_gap: f32,
     min_area: u32,
 ) -> PyResult<Bound<'py, PyArray2<i32>>> {
-    grow_regions_impl(py, graph, img, max_gap, min_area)
+    grow_regions_impl(py, graph, max_gap, min_area)
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

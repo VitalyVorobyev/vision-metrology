@@ -23,7 +23,7 @@ mod kernel;
 mod median;
 mod workspace;
 
-use crate::core::{AsImageView, BorderMode, Error, Image, Pixel};
+use crate::raster::{AsImageView, BorderMode, Error, Image, Pixel};
 
 // Crate-internal building blocks for other modules (the pyramid pre-smooth uses the FIR).
 pub(crate) use fir::{FirScratch, separable_fir_f32};
@@ -269,7 +269,7 @@ pub fn black_hat_with_border(
 mod api_tests {
     use super::*;
 
-    use crate::core::{ImageView, ImageViewMut};
+    use crate::raster::{ImageView, ImageViewMut};
     use integer::{IntScratch, box_mean_into};
 
     fn img(w: usize, h: usize) -> Image<u8> {

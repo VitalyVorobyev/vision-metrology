@@ -18,7 +18,7 @@
 //! or Fitzgibbon) applied during fitting.
 
 use super::transform::{Point2f, Vec2f};
-use crate::core::raster::Error;
+use crate::raster::Error;
 
 // ---------------------------------------------------------------------------
 // Conic2f

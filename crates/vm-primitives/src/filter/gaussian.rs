@@ -4,7 +4,7 @@
 //! Gaussian to `f32` rounding. From the crossover on, the three-box cascade is used: it costs
 //! the same for every σ, and its error against the untruncated Gaussian is stated in ADR-0023.
 
-use crate::core::BorderMode;
+use crate::raster::BorderMode;
 
 use super::cascade::{CascadeScratch, gaussian_cascade_f32};
 use super::fir::{FirScratch, separable_fir_f32};

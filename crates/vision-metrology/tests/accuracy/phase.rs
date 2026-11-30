@@ -379,7 +379,7 @@ fn scene(clean: &[f64], noise: f64, seed: u64, n: (f64, f64), d: f64) -> Scene {
 /// Run every locator of `family` over the grid and the dense sweep, on shared images.
 fn sweep(family: Family, locators: &[&Locator]) -> Vec<Phased> {
     let mut tools = Tools {
-        edge1d: Edge1DDetector::new(1.0),
+        edge1d: Edge1DDetector::new(),
         edge2d: Edge2DDetector::new(),
     };
     let mut out = vec![Phased::default(); locators.len()];

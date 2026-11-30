@@ -21,7 +21,7 @@ pub use distance::chamfer_distance;
 pub use se::StructuringElement;
 pub use thin::thin_binary;
 
-use crate::core::{AsImageView, Image};
+use crate::raster::{AsImageView, Image};
 
 // ---------------------------------------------------------------------------
 // Parameterized erode / dilate
@@ -129,7 +129,7 @@ pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) 
 
 #[cfg(test)]
 mod tests {
-    use crate::core::Image;
+    use crate::raster::Image;
 
     use crate::{StructuringElement, close_binary, erode_binary, open_binary};
 

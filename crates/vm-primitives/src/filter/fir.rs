@@ -7,7 +7,7 @@
 //! reference at about 6e-5 on 0..255 data (ADR-0023).
 
 use super::kernel::Kernel1D;
-use crate::core::{BorderMode, resolve_index};
+use crate::raster::{BorderMode, resolve_index};
 
 /// Output columns per register block.
 const CH: usize = 32;

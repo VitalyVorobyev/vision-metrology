@@ -9,7 +9,7 @@
 
 use multiversion::multiversion;
 
-use crate::core::{BorderMode, resolve_index};
+use crate::raster::{BorderMode, resolve_index};
 
 /// Maximum kernel radius supported (`2r + 1` fits comfortably without window overflow).
 pub(crate) const MAX_RADIUS: usize = 32_767;

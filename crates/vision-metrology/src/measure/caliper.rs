@@ -103,9 +103,11 @@ impl Caliper {
     }
 
     fn new(placement: Placement, cfg: MeasureConfig) -> Self {
+        let mut det = Edge1DDetector::new();
+        det.set_sigma(cfg.profile.sigma.max(1e-3));
         Self {
             placement,
-            det: Edge1DDetector::new(cfg.profile.sigma.max(1e-3)),
+            det,
             levels_finder: LevelCrossing1D::new(),
             cont: ContinuousProfile::default(),
             cfg,
@@ -631,6 +633,7 @@ fn fill_profile<P: Pixel>(
 ) -> bool {
     let across_denom = (across.saturating_sub(1)).max(1) as f32;
     let (w, h) = (img.width() as f32, img.height() as f32);
+    let border = border.map(P::from_f32_sat);
     let mut inside = true;
     for (i, out) in profile.iter_mut().enumerate() {
         let mut acc = 0.0f32;
@@ -663,6 +666,7 @@ fn fill_strip_profile<P: Pixel>(
 ) -> bool {
     let n = profile.len();
     let (wf, hf) = ((img.width() - 1) as f64, (img.height() - 1) as f64);
+    let border = border.map(P::from_f32_sat);
     let mut inside = true;
     for (i, out) in profile.iter_mut().enumerate() {
         let t = g.along(i, n);

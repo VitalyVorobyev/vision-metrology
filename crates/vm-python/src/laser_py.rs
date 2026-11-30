@@ -253,11 +253,13 @@ pub struct LaserExtractor {
 #[pymethods]
 impl LaserExtractor {
     #[new]
-    #[pyo3(signature = (sigma=1.2))]
-    pub fn new(sigma: f32) -> Self {
-        Self {
-            inner: NativeExtractor::new(sigma),
+    #[pyo3(signature = (sigma=None))]
+    pub fn new(sigma: Option<f32>) -> Self {
+        let mut inner = NativeExtractor::new();
+        if let Some(s) = sigma {
+            inner.set_sigma(s);
         }
+        Self { inner }
     }
 
     /// Update the Gaussian sigma used by the internal 1-D DoG detector.
@@ -304,8 +306,7 @@ pub fn extract_laser_line(
     config: Option<LaserExtractConfig>,
     scan_range: Option<(usize, usize)>,
 ) -> PyResult<LaserLine> {
-    let sigma = config.as_ref().map_or(1.2, |c| c.sigma);
-    let mut ext = LaserExtractor::new(sigma);
+    let mut ext = LaserExtractor::new(None);
     ext.extract_line(py, img, config, scan_range)
 }
 
