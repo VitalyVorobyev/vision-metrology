@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as BackendModule from "../api/backend";
 import type { ImageOut, LabBackend } from "../api/backend";
 import { LabProvider, useLab } from "../state/LabContext";
-import { BlobsPage, EdgesPage, LaserPage, LinesPage } from "./FeaturesPage";
+import { BeadPage, BlobsPage, EdgesPage, LaserPage, LinesPage } from "./FeaturesPage";
 
 const IMAGE: ImageOut = {
   id: "img-1",
@@ -22,6 +22,7 @@ const featuresEdges = vi.fn<LabBackend["featuresEdges"]>();
 const featuresLsd = vi.fn<LabBackend["featuresLsd"]>();
 const featuresSegment = vi.fn<LabBackend["featuresSegment"]>();
 const featuresLaser = vi.fn<LabBackend["featuresLaser"]>();
+const featuresBead = vi.fn<LabBackend["featuresBead"]>();
 const resolveCropUrl = vi.fn<LabBackend["resolveCropUrl"]>();
 
 vi.mock("../api/backend", async (importOriginal) => {
@@ -40,6 +41,7 @@ vi.mock("../api/backend", async (importOriginal) => {
         featuresLsd,
         featuresSegment,
         featuresLaser,
+        featuresBead,
         resolveCropUrl,
         onProgress: () => () => {},
         onBatchProgress: () => () => {},
@@ -85,6 +87,7 @@ describe("FeaturesPage steps", () => {
     featuresLsd.mockReset();
     featuresSegment.mockReset();
     featuresLaser.mockReset();
+    featuresBead.mockReset();
     resolveCropUrl.mockReset();
   });
 
@@ -172,9 +175,32 @@ describe("FeaturesPage steps", () => {
       overlay: [{ kind: "point", tone: "signal", x: 10, y: 96 }],
     });
 
-    renderStep(<LaserPage />);
+    const laserRender = renderStep(<LaserPage />);
     await waitFor(() => expect(screen.getByRole("button", { name: /extract stripe/i })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /extract stripe/i }));
     await waitFor(() => expect(featuresLaser).toHaveBeenCalledTimes(1));
+    laserRender.unmount();
+
+    featuresBead.mockResolvedValueOnce({
+      elapsed_ms: 3.4,
+      stop: "converged",
+      station_count: 10,
+      n_used: 10,
+      support: 1.0,
+      longest_gap: 0.0,
+      width_mean: 18.0,
+      width_std: 0.2,
+      width_min: 17.6,
+      width_max: 18.4,
+      center_rms: 0.04,
+      center_max_dev: 0.08,
+      stations: [{ x: 16, y: 96, width: 18.0, offset: 0.0, confidence: 0.9, reject: null }],
+      overlay: [{ kind: "segment", tone: "signal", x1: 16, y1: 87, x2: 20, y2: 87 }],
+    });
+
+    renderStep(<BeadPage />);
+    await waitFor(() => expect(screen.getByRole("button", { name: /track bead/i })).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /track bead/i }));
+    await waitFor(() => expect(featuresBead).toHaveBeenCalledTimes(1));
   });
 });

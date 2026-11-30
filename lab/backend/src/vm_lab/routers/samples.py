@@ -31,13 +31,16 @@ def _aa_step(signed_inside: np.ndarray) -> np.ndarray:
     return np.clip(signed_inside + 0.5, 0.0, 1.0)
 
 
-def _render_flange(cx: float, cy: float, angle_rad: float, grad_bias: float) -> bytes:
+def _render_flange(
+    cx: float, cy: float, angle_rad: float, grad_bias: float, scale: float = 1.0
+) -> bytes:
     w = h = 256
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
     px, py = xs - cx, ys - cy
     ca, sa = math.cos(angle_rad), math.sin(angle_rad)
-    lx = px * ca + py * sa
-    ly = -px * sa + py * ca
+    inv_s = 1.0 / scale
+    lx = (px * ca + py * sa) * inv_s
+    ly = (-px * sa + py * ca) * inv_s
     r = np.hypot(lx, ly)
 
     sd = np.minimum(72.0 - r, r - 26.0)
@@ -47,7 +50,7 @@ def _render_flange(cx: float, cy: float, angle_rad: float, grad_bias: float) -> 
     notch_dy = np.minimum(-54.0 - ly, ly + 76.0)
     sd = np.minimum(sd, -np.minimum(notch_dx, notch_dy))
 
-    fg = _aa_step(sd)
+    fg = _aa_step(sd * scale)
     bg = 30.0 + grad_bias * ((xs / w) * 28.0 + (ys / h) * 16.0)
     val = bg * (1.0 - fg) + (212.0 + grad_bias * 12.0 * (xs / w - 0.5)) * fg
     return _png_bytes(np.clip(np.round(val), 0, 255).astype(np.uint8))
@@ -126,6 +129,17 @@ def _render_shapes() -> bytes:
     return _png_bytes(np.clip(np.round(val), 0, 255).astype(np.uint8))
 
 
+def _render_bead_ribbon() -> bytes:
+    w, h = 256, 192
+    ys, xs = np.mgrid[0:h, 0:w].astype(np.float32)
+    yc = 96.0 + 20.0 * np.sin(xs / 42.0)
+    hw = 9.0
+    fg = _aa_step(hw - np.abs(ys - yc))
+    bg = 26.0 + 10.0 * (xs / float(w))
+    val = bg * (1.0 - fg) + 214.0 * fg
+    return _png_bytes(np.clip(np.round(val), 0, 255).astype(np.uint8))
+
+
 def _to_out(rec: ImageRecord) -> ImageOut:
     return ImageOut(
         id=rec.id,
@@ -141,9 +155,14 @@ async def load_samples() -> list[ImageOut]:
     specs = (
         ("sample_flange_ref.png", lambda: _render_flange(128.0, 128.0, 0.0, 0.0)),
         ("sample_flange_scene.png", lambda: _render_flange(140.5, 118.25, math.radians(23.0), 1.0)),
+        (
+            "sample_flange_scaled.png",
+            lambda: _render_flange(132.0, 124.0, math.radians(15.0), 0.5, scale=1.25),
+        ),
         ("sample_motion_a.png", lambda: _render_texture(0.0, 0.0)),
         ("sample_motion_b.png", lambda: _render_texture(4.5, -2.75)),
         ("sample_laser_stripe.png", _render_laser_stripe),
+        ("sample_bead_ribbon.png", _render_bead_ribbon),
         ("sample_shapes.png", _render_shapes),
     )
     by_name = {rec.filename: rec for rec in store.images.values()}

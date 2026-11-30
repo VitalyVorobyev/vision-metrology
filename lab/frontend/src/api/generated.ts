@@ -56,6 +56,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/displacement/masked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Compute Masked Displacement */
+        post: operations["compute_masked_displacement_api_displacement_masked_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/features/bead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Features Bead */
+        post: operations["features_bead_api_features_bead_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/features/edges": {
         parameters: {
             query?: never;
@@ -169,6 +203,23 @@ export interface paths {
         put?: never;
         /** Batch Find */
         post: operations["batch_find_api_find_batch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/find/scale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Find Scale */
+        post: operations["find_scale_api_find_scale_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -548,6 +599,108 @@ export interface components {
         BatchFindResponse: {
             /** Items */
             items: components["schemas"]["BatchFindItemOut"][];
+        };
+        /** BeadRequest */
+        BeadRequest: {
+            /**
+             * Coupled
+             * @default true
+             */
+            coupled: boolean;
+            /**
+             * Half Width
+             * @default 2
+             */
+            half_width: number;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Max Offset
+             * @default 24
+             */
+            max_offset: number;
+            /**
+             * Max Width
+             * @default 40
+             */
+            max_width: number;
+            /**
+             * Min Width
+             * @default 6
+             */
+            min_width: number;
+            /**
+             * Passes
+             * @default 3
+             */
+            passes: number;
+            /**
+             * Polarity
+             * @default light
+             * @enum {string}
+             */
+            polarity: "light" | "dark";
+            /** Prior */
+            prior: [
+                number,
+                number
+            ][];
+            /**
+             * Spacing
+             * @default 4
+             */
+            spacing: number;
+            /**
+             * Threshold
+             * @default 12
+             */
+            threshold: number;
+        };
+        /** BeadResponse */
+        BeadResponse: {
+            /** Center Max Dev */
+            center_max_dev?: number | null;
+            /** Center Rms */
+            center_rms?: number | null;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Longest Gap */
+            longest_gap: number;
+            /** N Used */
+            n_used: number;
+            /** Overlay */
+            overlay: components["schemas"]["OverlayPrimitiveOut"][];
+            /** Station Count */
+            station_count: number;
+            /** Stations */
+            stations: components["schemas"]["BeadStationOut"][];
+            /** Stop */
+            stop: string;
+            /** Support */
+            support: number;
+            /** Width Max */
+            width_max?: number | null;
+            /** Width Mean */
+            width_mean?: number | null;
+            /** Width Min */
+            width_min?: number | null;
+            /** Width Std */
+            width_std?: number | null;
+        };
+        /** BeadStationOut */
+        BeadStationOut: {
+            /** Confidence */
+            confidence?: number | null;
+            /** Offset */
+            offset?: number | null;
+            /** Reject */
+            reject?: string | null;
+            /** Width */
+            width?: number | null;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
         };
         /** BlobOut */
         BlobOut: {
@@ -1083,6 +1236,81 @@ export interface components {
             segment_count: number;
             /** Segments */
             segments: components["schemas"]["LineSegmentOut"][];
+        };
+        /** MaskedTranslationPairOut */
+        MaskedTranslationPairOut: {
+            /** Dx */
+            dx?: number | null;
+            /** Dy */
+            dy?: number | null;
+            /** From Image Id */
+            from_image_id: string;
+            /** Gain */
+            gain?: number | null;
+            /** Margin */
+            margin?: number | null;
+            /** Offset */
+            offset?: number | null;
+            /** Region Chi2 */
+            region_chi2?: number | null;
+            /** Residual Rms */
+            residual_rms?: number | null;
+            /** Score */
+            score?: number | null;
+            /** Status */
+            status: string;
+            /** Support */
+            support: number;
+            /** To Image Id */
+            to_image_id: string;
+        };
+        /** MaskedTranslationRequest */
+        MaskedTranslationRequest: {
+            /** Exclude Roi */
+            exclude_roi?: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /** Image Ids */
+            image_ids: string[];
+            /**
+             * Min Margin
+             * @default 0.02
+             */
+            min_margin: number;
+            /**
+             * Min Score
+             * @default 0.5
+             */
+            min_score: number;
+            /**
+             * Min Support
+             * @default 200
+             */
+            min_support: number;
+            /**
+             * Region Check
+             * @default true
+             */
+            region_check: boolean;
+            /**
+             * Search Radius
+             * @default 16
+             */
+            search_radius: number;
+        };
+        /** MaskedTranslationResponse */
+        MaskedTranslationResponse: {
+            /** Cumulative X */
+            cumulative_x: number[];
+            /** Cumulative Y */
+            cumulative_y: number[];
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Pairs */
+            pairs: components["schemas"]["MaskedTranslationPairOut"][];
         };
         /** MatchOut */
         MatchOut: {
@@ -1654,6 +1882,70 @@ export interface components {
             /** Width */
             width: number;
         };
+        /** ScaleFindRequest */
+        ScaleFindRequest: {
+            /**
+             * Angle Margin Deg
+             * @default 45
+             */
+            angle_margin_deg: number | null;
+            /** Center */
+            center?: [
+                number,
+                number
+            ] | null;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Max Matches
+             * @default 1
+             */
+            max_matches: number | null;
+            /**
+             * Method
+             * @default moments
+             * @enum {string}
+             */
+            method: "moments" | "logpolar";
+            /**
+             * Min Score
+             * @default 0.6
+             */
+            min_score: number;
+            /** Model Id */
+            model_id: string;
+            /**
+             * Polarity
+             * @default bright_on_dark
+             * @enum {string}
+             */
+            polarity: "bright_on_dark" | "dark_on_bright";
+            /** Roi */
+            roi?: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            /**
+             * Verify
+             * @default true
+             */
+            verify: boolean;
+        };
+        /** ScaleFindResponse */
+        ScaleFindResponse: {
+            /** Angle */
+            angle?: number | null;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Estimate Score */
+            estimate_score: number;
+            /** Matches */
+            matches: components["schemas"]["MatchOut"][];
+            /** Scale */
+            scale: number;
+        };
         /** SearchTuningIn */
         SearchTuningIn: {
             /** Angle Step */
@@ -1914,6 +2206,72 @@ export interface operations {
             };
         };
     };
+    compute_masked_displacement_api_displacement_masked_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MaskedTranslationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaskedTranslationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    features_bead_api_features_bead_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BeadRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BeadResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     features_edges_api_features_edges_post: {
         parameters: {
             query?: never;
@@ -2130,6 +2488,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BatchFindResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    find_scale_api_find_scale_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScaleFindRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScaleFindResponse"];
                 };
             };
             /** @description Validation Error */

@@ -676,3 +676,96 @@ class LaserResponse(BaseModel):
     mean_score: float | None = None
     samples: list[LaserSampleOut]
     overlay: list[OverlayPrimitiveOut]
+
+
+class BeadRequest(BaseModel):
+    image_id: str
+    prior: list[tuple[float, float]] = Field(min_length=2)
+    polarity: Literal["light", "dark"] = "light"
+    min_width: float = Field(default=6.0, gt=0.0)
+    max_width: float = Field(default=40.0, gt=0.0)
+    spacing: float = Field(default=4.0, gt=0.0)
+    max_offset: float = Field(default=24.0, gt=0.0)
+    half_width: float = Field(default=2.0, ge=0.0)
+    threshold: float = Field(default=12.0, gt=0.0)
+    coupled: bool = True
+    passes: int = Field(default=3, ge=1, le=10)
+
+
+class BeadStationOut(BaseModel):
+    x: float
+    y: float
+    width: float | None = None
+    offset: float | None = None
+    confidence: float | None = None
+    reject: str | None = None
+
+
+class BeadResponse(BaseModel):
+    elapsed_ms: float
+    stop: str
+    station_count: int
+    n_used: int
+    support: float
+    longest_gap: float
+    width_mean: float | None = None
+    width_std: float | None = None
+    width_min: float | None = None
+    width_max: float | None = None
+    center_rms: float | None = None
+    center_max_dev: float | None = None
+    stations: list[BeadStationOut]
+    overlay: list[OverlayPrimitiveOut]
+
+
+class ScaleFindRequest(BaseModel):
+    image_id: str
+    model_id: str
+    method: Literal["moments", "logpolar"] = "moments"
+    polarity: Literal["bright_on_dark", "dark_on_bright"] = "bright_on_dark"
+    roi: Roi | None = None
+    center: tuple[float, float] | None = None
+    angle_margin_deg: float | None = Field(default=45.0, ge=0.0, le=180.0)
+    verify: bool = True
+    min_score: float = Field(default=0.6, ge=0.0, le=1.0)
+    max_matches: int | None = Field(default=1, ge=1)
+
+
+class ScaleFindResponse(BaseModel):
+    elapsed_ms: float
+    scale: float
+    angle: float | None = None
+    estimate_score: float
+    matches: list[MatchOut]
+
+
+class MaskedTranslationRequest(BaseModel):
+    image_ids: list[str] = Field(min_length=2)
+    search_radius: int = Field(default=16, ge=1, le=128)
+    min_support: int = Field(default=200, ge=16)
+    min_score: float = Field(default=0.5, ge=-1.0, le=1.0)
+    min_margin: float = Field(default=0.02, ge=0.0)
+    exclude_roi: Roi | None = None
+    region_check: bool = True
+
+
+class MaskedTranslationPairOut(BaseModel):
+    from_image_id: str
+    to_image_id: str
+    status: str
+    dx: float | None = None
+    dy: float | None = None
+    score: float | None = None
+    margin: float | None = None
+    support: int
+    residual_rms: float | None = None
+    region_chi2: float | None = None
+    gain: float | None = None
+    offset: float | None = None
+
+
+class MaskedTranslationResponse(BaseModel):
+    elapsed_ms: float
+    pairs: list[MaskedTranslationPairOut]
+    cumulative_x: list[float]
+    cumulative_y: list[float]

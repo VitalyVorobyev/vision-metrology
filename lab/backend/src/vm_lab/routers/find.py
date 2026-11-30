@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import time
 
 from fastapi import APIRouter, HTTPException
@@ -13,6 +14,8 @@ from vm_lab.schemas import (
     FindRequest,
     FindResponse,
     MatchOut,
+    ScaleFindRequest,
+    ScaleFindResponse,
 )
 from vm_lab.store import store
 
@@ -123,3 +126,53 @@ async def batch_find(req: BatchFindRequest) -> BatchFindResponse:
                 )
             )
     return BatchFindResponse(items=items)
+
+
+@router.post("/scale", response_model=ScaleFindResponse)
+async def find_scale(req: ScaleFindRequest) -> ScaleFindResponse:
+    if req.image_id not in store.images:
+        raise HTTPException(404, f"no such image: {req.image_id}")
+    if req.model_id not in store.models:
+        raise HTTPException(404, f"no such model: {req.model_id}")
+    img = store.load_array(req.image_id)
+    h, w = img.shape
+    model = store.get_model(req.model_id)
+
+    moments_cfg = vm.MomentScaleConfig(polarity=req.polarity)
+    angle_margin = (
+        math.radians(req.angle_margin_deg)
+        if req.angle_margin_deg is not None and req.angle_margin_deg > 0.0
+        else None
+    )
+    logpolar_cfg = vm.LogPolarScaleConfig(angle_margin=angle_margin)
+    search_cfg = vm.ShapeSearchConfig(min_score=req.min_score, max_matches=req.max_matches)
+    inv_cfg = vm.ScaleInvariantConfig(
+        moments=moments_cfg,
+        logpolar=logpolar_cfg,
+        search=search_cfg,
+    )
+
+    roi = req.roi if req.roi is not None else (0.0, 0.0, float(w), float(h))
+    center = req.center if req.center is not None else (w * 0.5, h * 0.5)
+
+    t0 = time.perf_counter()
+    try:
+        if req.method == "logpolar":
+            est = vm.estimate_scale_logpolar(model, img, center, logpolar_cfg)
+            matches = (
+                vm.find_scale_invariant_center(model, img, center, inv_cfg) if req.verify else []
+            )
+        else:
+            est = vm.estimate_scale_moments(model, img, roi, moments_cfg)
+            matches = vm.find_scale_invariant_roi(model, img, roi, inv_cfg) if req.verify else []
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+    return ScaleFindResponse(
+        elapsed_ms=elapsed_ms,
+        scale=float(est.scale),
+        angle=float(est.angle) if est.angle is not None else None,
+        estimate_score=float(est.score),
+        matches=[_to_match_out(m) for m in matches],
+    )

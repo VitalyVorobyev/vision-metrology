@@ -520,6 +520,48 @@ async fn features_laser(
 }
 
 #[tauri::command]
+async fn features_bead(
+    app: tauri::AppHandle,
+    req: commands::bead::BeadRequest,
+) -> Result<commands::bead::BeadResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "bead", || {
+            commands::bead::features_bead(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn find_scale(
+    app: tauri::AppHandle,
+    req: commands::scale_find::ScaleFindRequest,
+) -> Result<commands::scale_find::ScaleFindResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "find_scale", || {
+            commands::scale_find::find_scale(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn displacement_masked(
+    app: tauri::AppHandle,
+    req: commands::displacement::MaskedTranslationRequest,
+) -> Result<commands::displacement::MaskedTranslationResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "displacement_masked", || {
+            commands::displacement::displacement_masked(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
 fn health() -> &'static str {
     "ok"
 }
@@ -582,6 +624,9 @@ pub fn run() {
             features_segment,
             features_mask_image,
             features_laser,
+            features_bead,
+            find_scale,
+            displacement_masked,
         ])
         .run(tauri::generate_context!())
         .expect("error while running vm-lab-desktop");

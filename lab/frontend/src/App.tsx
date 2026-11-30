@@ -11,7 +11,7 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { AlignPage, MeasurePage } from "./routes/GaugePage";
-import { BlobsPage, EdgesPage, LaserPage, LinesPage } from "./routes/FeaturesPage";
+import { BeadPage, BlobsPage, EdgesPage, LaserPage, LinesPage } from "./routes/FeaturesPage";
 import { FilterPage } from "./routes/FilterPage";
 import { FindPage } from "./routes/find/FindPage";
 import { LibraryPage } from "./routes/LibraryPage";
@@ -33,6 +33,7 @@ export function App() {
         <Route path="/features/lines" element={<LinesPage />} />
         <Route path="/features/blobs" element={<BlobsPage />} />
         <Route path="/features/laser" element={<LaserPage />} />
+        <Route path="/features/bead" element={<BeadPage />} />
 
         <Route path="/recognize" element={<Navigate to="/recognize/teach" replace />} />
         <Route path="/recognize/teach" element={<TeachPage />} />

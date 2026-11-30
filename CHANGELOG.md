@@ -38,14 +38,18 @@ are relative to 0.1.0.
 
 ### Added
 
-- **Lab Filter & Features workspaces (`lab/`)**:
+- **Lab Filter, Features, Bead, Scale & Masked Motion workspaces (`lab/`)**:
   - Added the **Filter** (`/filter`) workspace exposing linear filters (`box_mean`, `binomial`,
     `gaussian`, exact `O(1)` `median`), van Herk grayscale morphology, binary morphology, thinning,
     and chamfer distance transform with canvas preview toggle and one-click Save to Library.
-  - Added the 4-step **Features** (`/features/{edges,lines,blobs,laser}`) workspace exposing
+  - Added the 5-step **Features** (`/features/{edges,lines,blobs,laser,bead}`) workspace exposing
     subpixel edges + contour graph + line/arc primitives, LSD line segments, thresholding + CCL +
-    region growing + blob descriptors, and `LaserExtractor`, with full FastAPI ↔ Tauri ↔ OpenAPI
-    parity and tests.
+    region growing + blob descriptors, `LaserExtractor`, and `BeadTracker`, with full FastAPI ↔
+    Tauri ↔ OpenAPI parity and tests.
+  - Added scale-invariant search (`estimate_scale_moments` / `estimate_scale_logpolar` + verify)
+    in `/recognize/find`, masked translation registration (`TranslationEstimator`) in
+    `/camera/motion`, and synthetic `sample_bead_ribbon.png` and `sample_flange_scaled.png`
+    fixtures to the built-in sample suite.
 - **Documentation portal & hosted performance report (`site/`, `tools/build-site.py`)**:
   - Added a dark-themed landing portal (`site/index.html`, `site/img/vv-logo.svg`) linking the
     mdBook (`/book/`), rustdoc API reference (`/api/`), WASM Playbook (`/playbook/`), and

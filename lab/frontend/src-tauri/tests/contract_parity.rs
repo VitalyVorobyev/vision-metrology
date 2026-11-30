@@ -445,7 +445,7 @@ fn mosaic_samples_formats_and_delete_lifecycle_work_end_to_end() {
 
     // Idempotent synthetic sample suite.
     let s1 = commands::samples::load_samples(&state).expect("samples 1");
-    assert_eq!(s1.len(), 6);
+    assert_eq!(s1.len(), 8);
     let s2 = commands::samples::load_samples(&state).expect("samples 2");
     assert_eq!(
         s1.iter().map(|i| &i.id).collect::<Vec<_>>(),

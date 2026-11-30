@@ -14,6 +14,7 @@ const STEPS = [
   { to: "/features/lines", label: "Lines" },
   { to: "/features/blobs", label: "Blobs" },
   { to: "/features/laser", label: "Laser" },
+  { to: "/features/bead", label: "Bead" },
 ];
 
 export function FeaturesShell({ children }: { children: ReactNode }) {
@@ -28,3 +29,4 @@ export function FeaturesShell({ children }: { children: ReactNode }) {
 
 export { EdgesPage, LinesPage } from "./features/EdgesLinesSteps";
 export { BlobsPage, LaserPage } from "./features/SegmentLaserSteps";
+export { BeadPage } from "./features/BeadStep";

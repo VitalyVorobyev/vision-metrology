@@ -76,9 +76,10 @@ def test_samples_preview_curated_teach_geometry_crop_batch_and_deletes(tmp_path,
     s1 = client.post("/api/samples")
     assert s1.status_code == 200, s1.text
     samples = s1.json()
-    assert len(samples) == 6
+    assert len(samples) == 8
     names = [s["filename"] for s in samples]
     assert "sample_flange_ref.png" in names and "sample_flange_scene.png" in names
+    assert "sample_bead_ribbon.png" in names and "sample_flange_scaled.png" in names
 
     s2 = client.post("/api/samples")
     assert s2.status_code == 200
