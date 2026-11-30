@@ -45,6 +45,14 @@ are relative to 0.1.0.
     `deleteModel`, `deleteCalibration`).
   - Expanded supported image formats in both transports to PNG, JPEG, BMP, TIFF, WebP, PGM, and
     PPM, and fixed Tauri folder scanning to hash files lazily without decoding pixels.
+- **Lab usability and webcam capture (`lab/frontend`)**:
+  - Auto-selected the first loaded image/model across workspaces, added backend health polling with
+    an interactive offline retry indicator in the status bar, and exposed global drag-and-drop,
+    clipboard image paste, sample suite loading, and delete/calibration management controls.
+  - Added browser/WebView webcam capture (`WebcamDialog` via `getUserMedia`) with device selection,
+    resolution presets, single-frame snap, and burst acquisition.
+  - Fixed Verify instance `#` numbering, `MeasureTab` model auto-selection, `vertices` layer swatch
+    colour, and contextual toolbar tools/layer visibility.
 
 - **Image & Filter Ergonomics (`vm-primitives`, `vision-metrology`, `vm-python`)**:
   - Added `AsImageView` (re-exported in both crates' roots and `prelude`s), implemented for `Image<T>`, `ImageView<'_, T>`, `ImageViewMut<'_, T>`, and references to them, and adopted it across primary 2-D entry points (`filter`, `pyr`, `edge`, `morph`, `contour`, `corr`, `laser`, `lsd`, `matching`, `measure`, `scale`, `segment`, `warp`) so callers pass `&img` without `.as_view()`.

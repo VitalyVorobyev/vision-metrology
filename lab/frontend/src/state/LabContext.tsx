@@ -16,7 +16,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import type { MeasurePrimitive, Point, StageHandle, StageView } from "@vitavision/stage2d";
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 
 import type { ContourStat, SelectMode } from "./contourInventory";
@@ -121,11 +121,16 @@ export interface FrameHandles {
   onAngle: (a: number) => void;
 }
 
+export type BackendStatus = "checking" | "connected" | "disconnected";
+
 interface LabState {
   images: ImageOut[];
   models: ModelOut[];
   calibrations: CalibrationOut[];
   imagesLoading: boolean;
+  backendStatus: BackendStatus;
+  backendError: string | null;
+  retryHealth: () => void;
 
   selectedImage: ImageOut | null;
   selectImage: (id: string | null) => void;
@@ -207,6 +212,13 @@ const Ctx = createContext<LabState | null>(null);
 
 export function LabProvider({ children }: { children: ReactNode }) {
   const backend = getBackend();
+  const healthQuery = useQuery({
+    queryKey: ["health"],
+    queryFn: () =>
+      typeof backend.health === "function" ? backend.health() : Promise.resolve({ status: "ok" }),
+    retry: false,
+    refetchInterval: 15_000,
+  });
   const imagesQuery = useQuery({ queryKey: ["images"], queryFn: () => backend.listImages() });
   const modelsQuery = useQuery({ queryKey: ["models"], queryFn: () => backend.listModels() });
   const calibrationsQuery = useQuery({
@@ -271,6 +283,34 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const models = useMemo(() => modelsQuery.data ?? [], [modelsQuery.data]);
   const calibrations = useMemo(() => calibrationsQuery.data ?? [], [calibrationsQuery.data]);
 
+  const selectedImage = useMemo(
+    () => images.find((i) => i.id === selectedImageId) ?? images[0] ?? null,
+    [images, selectedImageId],
+  );
+  const selectedModel = useMemo(
+    () => models.find((m) => m.id === selectedModelId) ?? models[0] ?? null,
+    [models, selectedModelId],
+  );
+
+  useEffect(() => {
+    selectedImageRef.current = selectedImage?.id ?? null;
+  }, [selectedImage]);
+
+  const backendStatus: BackendStatus = healthQuery.isError
+    ? "disconnected"
+    : healthQuery.isSuccess
+      ? "connected"
+      : "checking";
+  const backendError =
+    healthQuery.error instanceof Error
+      ? healthQuery.error.message
+      : healthQuery.isError
+        ? "Backend unreachable"
+        : null;
+  const retryHealth = useCallback(() => {
+    void healthQuery.refetch();
+  }, [healthQuery]);
+
   const selectImage = useCallback((id: string | null) => {
     selectedImageRef.current = id;
     setSelectedImageId(id);
@@ -294,9 +334,12 @@ export function LabProvider({ children }: { children: ReactNode }) {
       models,
       calibrations,
       imagesLoading: imagesQuery.isLoading,
-      selectedImage: images.find((i) => i.id === selectedImageId) ?? null,
+      backendStatus,
+      backendError,
+      retryHealth,
+      selectedImage,
       selectImage,
-      selectedModel: models.find((m) => m.id === selectedModelId) ?? null,
+      selectedModel,
       selectModel: setSelectedModelId,
       roi,
       setRoi,
@@ -330,8 +373,11 @@ export function LabProvider({ children }: { children: ReactNode }) {
       models,
       calibrations,
       imagesQuery.isLoading,
-      selectedImageId,
-      selectedModelId,
+      backendStatus,
+      backendError,
+      retryHealth,
+      selectedImage,
+      selectedModel,
       selectImage,
       roi,
       overlay,

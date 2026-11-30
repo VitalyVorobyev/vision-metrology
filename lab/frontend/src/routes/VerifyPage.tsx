@@ -108,7 +108,7 @@ export function VerifyPage() {
           <Panel title="Instances">
             <Table
               columns={[
-                { key: "i", header: "#", numeric: true, cell: (_m: MatchOut, ) => "" },
+                { key: "i", header: "#", numeric: true, cell: (m: MatchOut) => matches.indexOf(m) + 1 },
                 { key: "score", header: "score", numeric: true, cell: (m: MatchOut) => m.score.toFixed(3) },
                 {
                   key: "angle",

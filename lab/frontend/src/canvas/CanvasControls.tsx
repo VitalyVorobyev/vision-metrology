@@ -27,13 +27,22 @@ const TOOLS: { value: CanvasTool; label: string; icon: typeof Hand }[] = [
 export function ToolGroup({
   tool,
   onTool,
+  showBox = true,
+  showMarquee = true,
 }: {
   tool: CanvasTool;
   onTool: (tool: CanvasTool) => void;
+  showBox?: boolean;
+  showMarquee?: boolean;
 }) {
+  if (!showBox && !showMarquee) return null;
+  const visible = TOOLS.filter(
+    ({ value }) =>
+      value === "pan" || (value === "box" && showBox) || (value === "marquee" && showMarquee),
+  );
   return (
     <>
-      {TOOLS.map(({ value, label, icon: Icon }) => (
+      {visible.map(({ value, label, icon: Icon }) => (
         <StageButton key={value} label={label} pressed={tool === value} onClick={() => onTool(value)}>
           <Icon className="size-4" aria-hidden />
         </StageButton>
@@ -47,7 +56,7 @@ const LAYER_LABELS: { key: keyof LayerVisibility; label: string; swatch?: string
   { key: "roi", label: "ROI box", swatch: overlayRole("selection") },
   { key: "kept", label: "Kept contours", swatch: overlayRole("feature") },
   { key: "dropped", label: "Dropped contours", swatch: overlayRole("structure") },
-  { key: "vertices", label: "Edge points (at 3× and above)", swatch: overlayRole("selection") },
+  { key: "vertices", label: "Edge points (at 3× and above)", swatch: overlayRole("label") },
   { key: "datum", label: "Datum", swatch: overlayRole("model") },
   { key: "model", label: "Model points", swatch: overlayRole("model") },
 ];
@@ -63,11 +72,14 @@ const LAYER_LABELS: { key: keyof LayerVisibility; label: string; swatch?: string
 export function LayersMenu({
   layers,
   onLayer,
+  available,
 }: {
   layers: LayerVisibility;
   onLayer: (key: keyof LayerVisibility, on: boolean) => void;
+  available?: Partial<Record<keyof LayerVisibility, boolean>>;
 }) {
-  const hidden = LAYER_LABELS.filter(({ key }) => !layers[key]).length;
+  const items = LAYER_LABELS.filter(({ key }) => (available ? available[key] !== false : true));
+  const hidden = items.filter(({ key }) => !layers[key]).length;
 
   return (
     <>
@@ -80,7 +92,7 @@ export function LayersMenu({
           </StageButton>
         }
       >
-        {LAYER_LABELS.map(({ key, label, swatch }) => (
+        {items.map(({ key, label, swatch }) => (
           <MenuCheckboxItem key={key} checked={layers[key]} onCheckedChange={(on) => onLayer(key, on)}>
             <span className="flex items-center gap-2">
               {swatch && (

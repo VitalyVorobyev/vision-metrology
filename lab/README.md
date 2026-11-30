@@ -5,10 +5,11 @@ it across a set, rectify, measure with calipers in pixels or millimetres, and se
 evidence behind every number: per-caliper hits and rejection reasons, intensity profiles,
 residuals.
 
-It runs two ways with the same interface:
-- **Desktop app (Tauri).** Calls the Rust library directly. It opens folders by path and
-  supports contour curation and batch runs.
-- **Browser.** Talks to a local FastAPI server over the Python bindings.
+It runs two ways with the same interface and full algorithm parity:
+- **Desktop app (Tauri).** Calls the Rust library directly, plus opens local folders lazily by path.
+- **Browser.** Talks to a local FastAPI server over the Python bindings (`uv run uvicorn vm_lab.app:app --reload`).
+
+Both transports support PNG, JPEG, BMP, TIFF, WebP, PGM, and PPM images, global drag-and-drop and clipboard paste, built-in synthetic sample frames, resource deletion, curated contour teaching, batch find, and calibrated bird's-eye mosaics. Webcam capture (single frame or burst) is built in via `getUserMedia`.
 
 ## Run it
 
@@ -36,22 +37,21 @@ platform's app-data directory.
 
 | Workspace | Screen | What you do |
 |---|---|---|
-| Library | — | Open or drop images, or open a whole folder (desktop); browse thumbnails, pick the current frame |
+| Library | — | Open or drop images (or load the built-in sample suite / capture from webcam), manage models and calibrations, run a model across every frame |
 | Recognize | Teach | Draw a region, inspect the extracted contours, keep or drop them, set the datum (origin and 0° direction), build a shape model |
-| | Find | Search the current frame (or, on desktop, every frame) for the model, and work through the matches: score, position, angle, scale and support, sortable and linked to the canvas |
+| | Find | Search the current frame (or every frame) for the model, and work through the matches: score, position, angle, scale and support, sortable and linked to the canvas |
 | | Verify | Compare the model with a found instance, both rectified into the same frame (checker, wipe, difference) |
 | Gauge | Measure | Calipers and fits at the found pose, in pixels or, with a calibration loaded, millimetres; a caliper list linked to the canvas (hit or rejection reason, edge position, residual against the fit, amplitude) and the selected caliper's profile |
 | | Align | Rectify each found part into a fixed-size, canonically oriented crop |
 | Camera | Motion | Track a window between consecutive frames (subpixel displacement) |
-| | Mosaic | Composite calibrated cameras onto their shared plane (browser only) |
+| | Mosaic | Composite calibrated cameras onto their shared `z = 0` plane |
 
 The header shows the frames as a strip of thumbnails on every screen: click one, or step
 with `[` / `]`. The menu beside it lists every frame by name. After a search across every
 frame, both mark the frames where the model was not found, and stepping to a frame shows
 its own matches.
 
-**Opening files.** Drop images anywhere on the Library, or use Open files…. The desktop app
-opens them where they are; the browser build uploads a copy.
+**Opening files and capturing.** Drop images anywhere in the app, paste screenshots/images with `⌘/Ctrl+V`, open files/folders in Library, load the synthetic sample suite with one click, or acquire frames directly from a connected webcam.
 
 ## On the canvas
 
@@ -96,7 +96,5 @@ caliper's axis, not points that can be projected.
 ## Limits
 
 - **Single user.** It is a local workbench with no accounts and no database.
-- **Desktop-only features.** Folder opening, contour curation and batch find exist only in
-  the desktop app; a browser page cannot read local paths.
-- **Mosaic is browser only.** The browser composites on the calibration's
-  reference plane (`z = 0`), which is meaningful only when that plane lies on the target.
+- **Desktop filesystem shortcuts.** Opening a whole folder lazily from local disk paths is desktop-only; a browser page uploads files instead.
+- **Mosaic plane.** Composites on the calibration's reference plane (`z = 0`), which is meaningful only when that plane lies near the target.
