@@ -11,9 +11,10 @@ use vision_metrology::matching::ShapeSearchTuning as NativeShapeSearchTuning;
 use vision_metrology::matching::{
     ShapeModelConfig as NativeShapeModelConfig, ShapeModelTuning as NativeShapeModelTuning,
 };
-use vm_primitives::{Point2f, PreSmooth as NativePreSmooth};
+use vm_primitives::Point2f;
 
 use super::edge::EdgeConfig;
+use super::{parse_pre_smooth, pre_smooth_to_str};
 use crate::convert::to_rect;
 
 /// Mirrors `vision_metrology::matching::Contrast`.
@@ -124,11 +125,7 @@ impl Default for ShapeModelConfig {
         Self {
             num_levels: n.tuning.num_levels.map(NonZeroUsize::get),
             edge: EdgeConfig::default(),
-            pre_smooth: match n.tuning.pre_smooth {
-                NativePreSmooth::None => "none".to_string(),
-                NativePreSmooth::Binomial121 => "binomial121".to_string(),
-                _ => unreachable!("unhandled PreSmooth variant"),
-            },
+            pre_smooth: pre_smooth_to_str(n.tuning.pre_smooth),
             min_contrast: Contrast::from_native(n.min_contrast),
             max_points: n.tuning.max_points.map(NonZeroUsize::get),
             origin: n.origin.map(|p| (p.x, p.y)),
@@ -219,15 +216,7 @@ impl ShapeModelConfig {
         if self.angle_max < self.angle_min {
             return Err(PyValueError::new_err("angle_max must be >= angle_min"));
         }
-        let pre_smooth = match self.pre_smooth.as_str() {
-            "none" => NativePreSmooth::None,
-            "binomial121" => NativePreSmooth::Binomial121,
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "pre_smooth must be 'none' or 'binomial121', got {other:?}"
-                )));
-            }
-        };
+        let pre_smooth = parse_pre_smooth(&self.pre_smooth)?;
         Ok(NativeShapeModelConfig {
             min_contrast: self.min_contrast.to_native(),
             origin: self.origin.map(|(x, y)| Point2f::new(x, y)),

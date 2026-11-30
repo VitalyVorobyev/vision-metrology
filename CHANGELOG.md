@@ -13,8 +13,17 @@ plus the `vm-python` wheel; the `vm-gallery` crate is gone. Items of `vm_core`, 
 `vm_laser` to `vision_metrology::contour` and `vision_metrology::laser`. The changes below
 are relative to 0.1.0.
 
+### Fixed
+
+- **`Pyramid::build_with` (`pyr`)**: pre-smoothing now filters into scratch before decimation rather
+  than overwriting `level(idx - 1)` in place, keeping `level(0)` an unblurred copy of the source.
+
 ### Added
 
+- **Expanded pyramid pre-smoothing (`PreSmooth`)**: added `Binomial5` (`[1, 4, 6, 4, 1]/16`),
+  `Binomial7` (`[1, 6, 15, 20, 15, 6, 1]/64`), and `BinomialOrder(u8)` (even `2..=12`, up to 13
+  taps) with cached zero-allocation kernel storage in `Pyramid` and matching Python `pre_smooth`
+  strings (`"binomial5"`, `"binomial7"`, `"binomial_order:<2..=12>"`).
 - **Python Playbook (`examples/python/`)**: self-asserting Python recipes (`filtering_and_morphology.py`,
   `contour_primitives_and_blobs.py`, `laser_and_edge1d.py`, `masked_registration.py`, and
   `examples/python/README.md`), all executed continuously in CI against the built wheel.

@@ -15,8 +15,9 @@
 //! level↔level-0 mapping. Never re-derive it inline.
 //!
 //! ## Aliasing
-//! A box mean has no stop-band. [`PreSmooth::Binomial121`] adds a symmetric
-//! 3-tap pre-filter for content that would otherwise alias at coarse levels.
+//! A box mean has no stop-band. [`PreSmooth`] adds a symmetric discrete
+//! binomial low-pass pre-filter (`Binomial121`, `Binomial5`, `Binomial7`, or
+//! `BinomialOrder`) before decimation without altering level-0 pixels.
 //! It is **off by default**: a stored shape model and the scene it is searched
 //! in must share the same kernel.
 

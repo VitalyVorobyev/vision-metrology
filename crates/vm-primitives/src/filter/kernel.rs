@@ -48,7 +48,19 @@ impl Kernel1D {
     ///
     /// # Panics
     /// Panics when `g` is empty, has a non-finite entry, or sums to zero.
+    #[cfg(test)]
     pub(crate) fn from_folded(g: &[f64]) -> Self {
+        let mut k = Self::default();
+        k.rebuild_folded(g);
+        k
+    }
+
+    /// Refill this kernel in place from folded weights `g[0..=r]` (centre first).
+    /// Any non-zero scale is accepted; the result is normalised.
+    ///
+    /// # Panics
+    /// Panics when `g` is empty, has a non-finite entry, or sums to zero.
+    pub(crate) fn rebuild_folded(&mut self, g: &[f64]) {
         assert!(!g.is_empty(), "a kernel needs at least the centre tap");
         assert!(
             g.iter().all(|v| v.is_finite()),
@@ -56,14 +68,18 @@ impl Kernel1D {
         );
         let total = g[0] + 2.0 * g[1..].iter().sum::<f64>();
         assert!(total != 0.0, "kernel must not sum to zero");
-        Self {
-            taps: g.iter().map(|v| (v / total) as f32).collect(),
-        }
+        self.taps.clear();
+        self.taps.extend(g.iter().map(|v| (v / total) as f32));
     }
 
     /// Half-width `r`; the full kernel has `2r + 1` taps.
     pub(crate) fn radius(&self) -> usize {
         self.taps.len() - 1
+    }
+
+    /// Whether the kernel has any taps populated.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.taps.is_empty()
     }
 
     /// Folded taps, centre first, length `r + 1`.

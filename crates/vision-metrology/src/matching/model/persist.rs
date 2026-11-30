@@ -244,22 +244,31 @@ mod tests {
                 }
             })
             .collect();
-        let cfg = ShapeModelConfig {
-            tuning: ShapeModelTuning {
-                pre_smooth: PreSmooth::Binomial121,
+        for pre_smooth in [
+            PreSmooth::Binomial121,
+            PreSmooth::Binomial5,
+            PreSmooth::Binomial7,
+            PreSmooth::BinomialOrder(8),
+        ] {
+            let cfg = ShapeModelConfig {
+                tuning: ShapeModelTuning {
+                    pre_smooth,
+                    ..Default::default()
+                },
                 ..Default::default()
-            },
-            ..Default::default()
-        };
-        let model = ShapeModel::from_polylines(
-            &[Polyline2f { points: square }],
-            ContourOrientation::Outward,
-            &cfg,
-        )
-        .expect("square model builds");
-        let restored =
-            ShapeModel::from_bytes(&model.to_bytes().expect("serializes")).expect("deserializes");
-        assert_eq!(restored.pre_smooth(), PreSmooth::Binomial121);
-        assert_eq!(restored, model);
+            };
+            let model = ShapeModel::from_polylines(
+                &[Polyline2f {
+                    points: square.clone(),
+                }],
+                ContourOrientation::Outward,
+                &cfg,
+            )
+            .expect("square model builds");
+            let restored = ShapeModel::from_bytes(&model.to_bytes().expect("serializes"))
+                .expect("deserializes");
+            assert_eq!(restored.pre_smooth(), pre_smooth);
+            assert_eq!(restored, model);
+        }
     }
 }

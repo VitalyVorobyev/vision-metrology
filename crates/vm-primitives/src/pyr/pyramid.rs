@@ -7,11 +7,12 @@ use super::downsample::{downsample2x2_mean_to_f32_into, dst_dims};
 ///
 /// A plain 2×2 box mean has no stop-band: content finer than the new Nyquist
 /// aliases instead of vanishing, which is how a fine-toothed contour can die at
-/// pyramid level 3–4. A symmetric 3-tap binomial run
-/// before each decimation suppresses that.
+/// pyramid level 3–4. A symmetric discrete binomial low-pass pre-filter
+/// before each decimation suppresses aliasing without mutating the source
+/// level itself.
 ///
-/// The filter is symmetric about the pixel centre, so it does **not** move the
-/// level-to-level coordinate mapping — [`level_to_base`] is unaffected.
+/// All kernels are symmetric about the pixel centre, so they do **not** move
+/// the level-to-level coordinate mapping — [`level_to_base`] is unaffected.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
@@ -24,8 +25,38 @@ pub enum PreSmooth {
     /// [`ShapeModel`]: https://docs.rs/vision-metrology
     #[default]
     None,
-    /// Separable `[1 2 1] / 4` in both axes, with `Clamp` borders.
+    /// Separable 3-tap `[1 2 1] / 4` (2nd-order binomial) in both axes, `Clamp` borders.
     Binomial121,
+    /// Separable 5-tap `[1 4 6 4 1] / 16` Burt–Adelson kernel (`σ = 1.0`), `Clamp` borders.
+    Binomial5,
+    /// Separable 7-tap `[1 6 15 20 15 6 1] / 64` kernel (`σ ≈ 1.22`), `Clamp` borders.
+    Binomial7,
+    /// General symmetric `(order + 1)`-tap binomial kernel; `order` is normalised to even
+    /// values in `2..=12` (giving 3 to 13 taps).
+    BinomialOrder(u8),
+}
+
+impl PreSmooth {
+    /// Returns the even binomial order in `2..=12`, or `None` for [`PreSmooth::None`].
+    #[inline]
+    pub const fn effective_order(self) -> Option<u8> {
+        match self {
+            Self::None => None,
+            Self::Binomial121 => Some(2),
+            Self::Binomial5 => Some(4),
+            Self::Binomial7 => Some(6),
+            Self::BinomialOrder(order) => {
+                let clamped = if order < 2 {
+                    2
+                } else if order > 12 {
+                    12
+                } else {
+                    order
+                };
+                Some((clamped / 2) * 2)
+            }
+        }
+    }
 }
 
 /// How a [`Pyramid`] is built.
@@ -63,6 +94,8 @@ pub struct Pyramid {
     /// Scratch for the separable pre-smooth; empty when `PreSmooth::None`.
     scratch: Vec<f32>,
     fir: FirScratch,
+    cached_order: Option<u8>,
+    kernel: Kernel1D,
 }
 
 impl Pyramid {
@@ -79,10 +112,10 @@ impl Pyramid {
     /// Build from any [`Pixel`] source.
     ///
     /// Level 0 converts `src` to `f32`; every level after it is a 2×2 mean of
-    /// its predecessor, optionally pre-smoothed per `cfg`. Building stops at
-    /// `num_levels` or when the next level would be smaller than 2×2,
-    /// whichever comes first — check [`num_levels`](Self::num_levels) for what
-    /// was actually built.
+    /// its predecessor, optionally pre-smoothed per `cfg` (without mutating
+    /// preceding levels in place). Building stops at `num_levels` or when the
+    /// next level would be smaller than 2×2, whichever comes first — check
+    /// [`num_levels`](Self::num_levels) for what was actually built.
     pub fn build_with<P: Pixel>(
         &mut self,
         src: &ImageView<'_, P>,
@@ -96,17 +129,57 @@ impl Pyramid {
         }
 
         self.ensure(src.width(), src.height(), build_levels);
+        self.ensure_smooth_kernel(cfg.pre_smooth);
         copy_to_f32(src, &mut self.levels[0]);
 
         for idx in 1..build_levels {
             let (head, tail) = self.levels.split_at_mut(idx);
-            let prev = &mut head[idx - 1];
-            if cfg.pre_smooth == PreSmooth::Binomial121 {
-                binomial121_in_place(prev, &mut self.scratch, &mut self.fir);
+            let prev = &head[idx - 1];
+            if cfg.pre_smooth.effective_order().is_some() {
+                let (w, h) = (prev.width(), prev.height());
+                let needed = w * h;
+                if self.scratch.len() < needed {
+                    self.scratch.resize(needed, 0.0);
+                }
+                let scratch_slice = &mut self.scratch[..needed];
+                separable_fir_f32(
+                    prev.data(),
+                    w,
+                    h,
+                    &self.kernel,
+                    BorderMode::Clamp,
+                    &mut self.fir,
+                    scratch_slice,
+                );
+                let filtered = ImageView::from_slice(w, h, w, scratch_slice)
+                    .expect("scratch matches prev dimensions");
+                downsample2x2_mean_to_f32_into(&filtered, &mut tail[0].as_view_mut())
+                    .expect("level dimensions come from the same halving chain");
+            } else {
+                downsample2x2_mean_to_f32_into(&prev.as_view(), &mut tail[0].as_view_mut())
+                    .expect("level dimensions come from the same halving chain");
             }
-            downsample2x2_mean_to_f32_into(&prev.as_view(), &mut tail[0].as_view_mut())
-                .expect("level dimensions come from the same halving chain");
         }
+    }
+
+    fn ensure_smooth_kernel(&mut self, pre_smooth: PreSmooth) {
+        let Some(order) = pre_smooth.effective_order() else {
+            return;
+        };
+        if self.cached_order == Some(order) && !self.kernel.is_empty() {
+            return;
+        }
+        let n = order as usize;
+        let mut row = [0.0f64; 13];
+        row[0] = 1.0;
+        for step in 1..=n {
+            for j in (1..=step).rev() {
+                row[j] += row[j - 1];
+            }
+        }
+        let r = n / 2;
+        self.kernel.rebuild_folded(&row[r..=n]);
+        self.cached_order = Some(order);
     }
 
     /// Level `i`, or `None` when `i >= num_levels()`.
@@ -215,17 +288,6 @@ fn copy_to_f32<P: Pixel>(src: &ImageView<'_, P>, dst: &mut Image<f32>) {
             *d = s.to_f32();
         }
     }
-}
-
-/// Separable `[1 2 1] / 4` in place, `Clamp` borders, through the exact FIR of the
-/// `filter` module. `scratch` holds the filtered copy before it is written back.
-fn binomial121_in_place(img: &mut Image<f32>, scratch: &mut Vec<f32>, fir: &mut FirScratch) {
-    let (w, h) = (img.width(), img.height());
-    scratch.clear();
-    scratch.resize(w * h, 0.0);
-    let kernel = Kernel1D::from_folded(&[2.0, 1.0]);
-    separable_fir_f32(img.data(), w, h, &kernel, BorderMode::Clamp, fir, scratch);
-    img.data_mut().copy_from_slice(scratch);
 }
 
 #[cfg(test)]
@@ -428,5 +490,57 @@ mod tests {
                 assert!((v - 42.0).abs() < 1e-4, "level {l} drifted to {v}");
             }
         }
+    }
+
+    #[test]
+    fn level_zero_is_never_mutated_by_pre_smooth() {
+        let (w, h) = (32usize, 32usize);
+        let data: Vec<u8> = (0..w * h)
+            .map(|i| (((i % w) * 7 + (i / w) * 13) % 256) as u8)
+            .collect();
+        let src = Image::from_vec(w, h, data.clone()).expect("valid image");
+        let expected_f32: Vec<f32> = data.iter().map(|&v| v as f32).collect();
+
+        for pre_smooth in [
+            PreSmooth::Binomial121,
+            PreSmooth::Binomial5,
+            PreSmooth::Binomial7,
+            PreSmooth::BinomialOrder(8),
+        ] {
+            let mut pyr = Pyramid::new();
+            pyr.build_with(&src.as_view(), 4, &PyramidConfig { pre_smooth });
+            assert_eq!(
+                pyr.level(0).unwrap().data(),
+                expected_f32.as_slice(),
+                "level 0 should stay bit-identical to raw source under {pre_smooth:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn larger_binomial_support_attenuates_high_frequencies_more() {
+        let (w, h) = (64usize, 64usize);
+        let data: Vec<u8> = (0..w * h)
+            .map(|i| if (i % w) % 4 < 2 { 0u8 } else { 200 })
+            .collect();
+        let src = Image::from_vec(w, h, data).expect("valid image");
+
+        let span_at_l1 = |pre_smooth: PreSmooth| {
+            let mut pyr = Pyramid::new();
+            pyr.build_with(&src.as_view(), 3, &PyramidConfig { pre_smooth });
+            let d = pyr.level(1).unwrap().data();
+            let lo = d.iter().copied().fold(f32::MAX, f32::min);
+            let hi = d.iter().copied().fold(f32::MIN, f32::max);
+            hi - lo
+        };
+
+        let s3 = span_at_l1(PreSmooth::Binomial121);
+        let s5 = span_at_l1(PreSmooth::Binomial5);
+        let s7 = span_at_l1(PreSmooth::Binomial7);
+        let s10 = span_at_l1(PreSmooth::BinomialOrder(10));
+        assert!(
+            s3 > s5 && s5 > s7 && s7 > s10 && s10 > 0.0,
+            "{s3} > {s5} > {s7} > {s10}"
+        );
     }
 }

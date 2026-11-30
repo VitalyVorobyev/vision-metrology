@@ -1,9 +1,9 @@
 //! Python-visible [`LsdConfig`](vision_metrology::lsd::LsdConfig) mirror.
 
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::lsd::LsdConfig as NativeLsdConfig;
-use vm_primitives::PreSmooth as NativePreSmooth;
+
+use super::{parse_pre_smooth, pre_smooth_to_str};
 
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone)]
@@ -69,11 +69,7 @@ impl Default for LsdConfig {
         let native = NativeLsdConfig::default();
         Self {
             downscale_levels: native.downscale_levels,
-            pre_smooth: match native.pre_smooth {
-                NativePreSmooth::None => "none".to_string(),
-                NativePreSmooth::Binomial121 => "binomial121".to_string(),
-                _ => unreachable!("unhandled PreSmooth variant"),
-            },
+            pre_smooth: pre_smooth_to_str(native.pre_smooth),
             ang_th: native.ang_th,
             log_eps: native.log_eps,
             density_th: native.density_th,
@@ -85,15 +81,7 @@ impl Default for LsdConfig {
 
 impl LsdConfig {
     pub fn to_native(&self) -> PyResult<NativeLsdConfig> {
-        let pre_smooth = match self.pre_smooth.as_str() {
-            "none" => NativePreSmooth::None,
-            "binomial121" => NativePreSmooth::Binomial121,
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "pre_smooth must be 'none' or 'binomial121', got {other:?}"
-                )));
-            }
-        };
+        let pre_smooth = parse_pre_smooth(&self.pre_smooth)?;
         Ok(NativeLsdConfig {
             downscale_levels: self.downscale_levels,
             pre_smooth,
