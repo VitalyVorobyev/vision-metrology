@@ -18,6 +18,21 @@ are relative to 0.1.0.
 - **`Pyramid::build_with` (`pyr`)**: pre-smoothing now filters into scratch before decimation rather
   than overwriting `level(idx - 1)` in place, keeping `level(0)` an unblurred copy of the source.
 
+### Changed
+
+- **Split `vm_primitives::core` into `raster` and `geom` (`vm-primitives`)**: separated the
+  nalgebra-free `vm_primitives::raster` module from `vm_primitives::geom` so `::core` is never
+  shadowed; flat crate-root and prelude re-exports are preserved.
+- **Unified `sample_bilinear` / `sample_bilinear_at` borders (`vm-primitives`)**: both bilinear
+  sampling helpers now accept `BorderMode<T>` (matching `sample_nearest`), and `BorderMode::map`
+  was added.
+- **Zero-argument constructors (`Edge1DDetector`, `LaserExtractor`)**: both `new()` constructors now
+  take no arguments and implement `Default` (`set_sigma` remains for pre-warming kernels), and
+  Python bindings accept an optional `sigma=None`.
+- **`segment::grow_regions` signature (`vision-metrology`, `vm-python`)**: removed the unused image
+  parameter so `grow_regions(graph, cfg)` reads frame dimensions directly from `ContourGraph`.
+- **Restricted internal `edge::convolve_f32` (`vm-primitives`)** to `pub(crate)`.
+
 ### Added
 
 - **Image & Filter Ergonomics (`vm-primitives`, `vision-metrology`, `vm-python`)**:

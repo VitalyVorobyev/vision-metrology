@@ -18,7 +18,8 @@
 //! Gaussian at the continuous offsets of one support row or column, built by a
 //! two-exponential recurrence. Only the taper is evaluated per pixel, as a polynomial.
 
-use crate::core::{AsImageView, Error, ImageView, Pixel, Point2f, Vec2f};
+use crate::geom::{Point2f, Vec2f};
+use crate::raster::{AsImageView, Error, ImageView, Pixel};
 
 /// Where a profile runs: a point, and the direction its offsets and derivative follow.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -328,7 +329,8 @@ fn gaussian_1d(out: &mut [f64], d0: f64, k: &Kernel) {
 #[cfg(test)]
 mod tests {
     use super::{Kernel, ProfileSample, ProfileSampler, ProfileSamplerConfig, ProfileStation};
-    use crate::core::{Error, Image, Point2f, Vec2f};
+    use crate::geom::{Point2f, Vec2f};
+    use crate::raster::{Error, Image};
 
     fn station(x: f32, y: f32, nx: f32, ny: f32) -> ProfileStation {
         ProfileStation {

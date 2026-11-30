@@ -175,11 +175,13 @@ pub struct Edge1DDetector {
 #[pymethods]
 impl Edge1DDetector {
     #[new]
-    #[pyo3(signature = (sigma=1.2))]
-    pub fn new(sigma: f32) -> Self {
-        Self {
-            inner: NativeEdge1DDetector::new(sigma),
+    #[pyo3(signature = (sigma=None))]
+    pub fn new(sigma: Option<f32>) -> Self {
+        let mut inner = NativeEdge1DDetector::new();
+        if let Some(s) = sigma {
+            inner.set_sigma(s);
         }
+        Self { inner }
     }
 
     /// Update the Gaussian sigma, rebuilding the kernel only when changed.

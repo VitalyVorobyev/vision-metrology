@@ -50,11 +50,11 @@ pub fn sample_bilinear<T: Pixel>(
     img: &ImageView<'_, T>,
     x: f32,
     y: f32,
-    border: BorderMode<f32>,
+    border: BorderMode<T>,
 ) -> f32 {
     if img.width() == 0 || img.height() == 0 {
         if let BorderMode::Constant(v) = border {
-            return v;
+            return v.to_f32();
         }
         panic!("cannot sample an empty image with non-constant border");
     }
@@ -81,12 +81,12 @@ fn sample_at_f32<T: Pixel>(
     img: &ImageView<'_, T>,
     x: isize,
     y: isize,
-    border: &BorderMode<f32>,
+    border: &BorderMode<T>,
 ) -> f32 {
     match border {
         BorderMode::Constant(c) => {
             if x < 0 || y < 0 || x >= img.width() as isize || y >= img.height() as isize {
-                *c
+                c.to_f32()
             } else {
                 // SAFETY: Bounds are checked immediately above.
                 unsafe { img.get_unchecked(x as usize, y as usize).to_f32() }
@@ -110,7 +110,7 @@ fn sample_at_f32<T: Pixel>(
 #[cfg(test)]
 mod tests {
     use super::{sample_bilinear, sample_nearest};
-    use crate::core::{BorderMode, Image};
+    use crate::raster::{BorderMode, Image};
 
     #[test]
     fn nearest_on_3x3_with_clamp_and_constant() {
@@ -151,7 +151,7 @@ mod tests {
         let neg_clamp = sample_bilinear(&view, -0.25, -0.25, BorderMode::Clamp);
         assert!((neg_clamp - 0.0).abs() < 1e-6);
 
-        let neg_constant = sample_bilinear(&view, -0.25, -0.25, BorderMode::Constant(100.0));
+        let neg_constant = sample_bilinear(&view, -0.25, -0.25, BorderMode::Constant(100u8));
         // floor-based bilinear at (-0.25, -0.25):
         // p00/p10/p01 are constant(100), p11 is image(0) -> 43.75
         assert!((neg_constant - 43.75).abs() < 1e-6);
@@ -257,7 +257,7 @@ mod tests {
         let img = Image::from_vec(0, 0, Vec::<u8>::new()).expect("valid empty image");
         let v = img.as_view();
         assert_eq!(sample_nearest(&v, 0.0, 0.0, BorderMode::Constant(5u8)), 5);
-        assert!((sample_bilinear(&v, 0.0, 0.0, BorderMode::Constant(5.0)) - 5.0).abs() < 1e-6);
+        assert!((sample_bilinear(&v, 0.0, 0.0, BorderMode::Constant(5u8)) - 5.0).abs() < 1e-6);
     }
 
     #[test]

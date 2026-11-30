@@ -15,7 +15,7 @@
 // `chunks_exact(2)` until clippy 1.98 pointed out that `as_chunks` says the same thing
 // in the type.
 
-use crate::core::{Error, ImageView, ImageViewMut, Pixel};
+use crate::raster::{Error, ImageView, ImageViewMut, Pixel};
 
 /// Destination dimensions for a 2×2 downsample: integer halving, dropping a
 /// trailing odd column or row.
@@ -70,7 +70,7 @@ pub(crate) fn downsample2x2_mean_to_f32_into<P: Pixel>(
 #[cfg(test)]
 mod tests {
     use super::{downsample2x2_mean_to_f32_into, dst_dims};
-    use crate::core::{Image, ImageView, Pixel};
+    use crate::raster::{Image, ImageView, Pixel};
 
     fn img<P: Pixel>(w: usize, h: usize, d: Vec<P>) -> Image<P> {
         Image::from_vec(w, h, d).expect("valid image")

@@ -610,7 +610,7 @@ fn min_required_len(width: usize, height: usize, stride: usize) -> Option<usize>
 #[cfg(test)]
 mod tests {
     use super::{AsImageView, Image, ImageView, ImageViewMut};
-    use crate::core::BorderMode;
+    use crate::raster::BorderMode;
 
     #[test]
     #[allow(clippy::needless_borrows_for_generic_args)]

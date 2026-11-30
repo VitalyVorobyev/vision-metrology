@@ -26,7 +26,7 @@ fn build_horizontal_stripe(width: usize, height: usize, y_l: usize, y_r: usize) 
 fn bench_rows(c: &mut Criterion) {
     let img = build_vertical_stripe(1280, 512, 600, 606);
     let view = img.as_view();
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let cfg = LaserExtractConfig {
         axis: ScanAxis::Rows,
         ..LaserExtractConfig::default()
@@ -45,7 +45,7 @@ fn bench_rows(c: &mut Criterion) {
 fn bench_cols_gather(c: &mut Criterion) {
     let img = build_horizontal_stripe(512, 1280, 600, 606);
     let view = img.as_view();
-    let mut ext = LaserExtractor::new(1.2);
+    let mut ext = LaserExtractor::new();
     let cfg = LaserExtractConfig {
         axis: ScanAxis::Cols {
             access: ColAccess::Gather,

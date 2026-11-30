@@ -16,17 +16,6 @@ pub enum Interp {
     Bilinear,
 }
 
-/// `border` converted to `f32` for the bilinear border-fallback path, which
-/// works in `f32` throughout (same as [`sample_bilinear`]).
-fn border_as_f32<P: Pixel>(border: BorderMode<P>) -> BorderMode<f32> {
-    match border {
-        BorderMode::Clamp => BorderMode::Clamp,
-        BorderMode::Reflect101 => BorderMode::Reflect101,
-        BorderMode::Constant(v) => BorderMode::Constant(v.to_f32()),
-        _ => unreachable!("unhandled BorderMode variant"),
-    }
-}
-
 impl Map {
     /// Resample `src` into `dst` through this map.
     ///
@@ -117,7 +106,6 @@ impl Map {
         }
 
         let (sw, sh) = (src.width() as isize, src.height() as isize);
-        let border_f32 = border_as_f32(border);
 
         for (i, p) in self.coords.iter().enumerate() {
             let (value, valid) = match interp {
@@ -156,7 +144,7 @@ impl Map {
                         let blended = top * (1.0 - dy) + bottom * dy;
                         (P::from_f32_sat(blended), true)
                     } else {
-                        let blended = sample_bilinear(src, p.x, p.y, border_f32);
+                        let blended = sample_bilinear(src, p.x, p.y, border);
                         (P::from_f32_sat(blended), false)
                     }
                 }

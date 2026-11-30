@@ -493,7 +493,6 @@ pub fn run_segment_blobs(
             let graph = build_graph_from_edgels(w, h, &edgels, &ContourBuildConfig::default());
             let reg = grow_regions(
                 &graph,
-                &img.as_view(),
                 &RegionGrowConfig {
                     min_area: params.min_area.max(10),
                     ..Default::default()
@@ -767,7 +766,7 @@ pub fn run_caliper(
         .collect();
 
     let profile = cal.profile().to_vec();
-    let mut e1d = Edge1DDetector::new(sigma);
+    let mut e1d = Edge1DDetector::new();
     let e1d_cfg = Edge1DConfig {
         sigma,
         derivative: match params.derivative.as_str() {
@@ -840,7 +839,7 @@ pub fn run_laser(
         CenterSmoothing::None
     };
 
-    let mut ext = LaserExtractor::new(cfg.tuning.edge_cfg.sigma);
+    let mut ext = LaserExtractor::new();
     let line = ext
         .extract_line(img.as_view(), 0..h, &cfg, None)
         .map_err(|e| format!("{e:?}"))?;

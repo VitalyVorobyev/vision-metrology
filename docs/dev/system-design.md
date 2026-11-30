@@ -73,9 +73,14 @@ the list is contiguous and that every citation resolves.
    per-call allocation allowed is the output container.
 7. **`unsafe` policy.** Only small, justified blocks, each with a `// SAFETY:` comment.
    A guarding `assert!` and the block it protects move together in any refactor.
-   `unsafe_op_in_unsafe_fn` is denied workspace-wide.
+   `unsafe_op_in_unsafe_fn` is denied workspace-wide. The sanctioned public `unsafe fn`
+   accessors are `get_unchecked` and `get_unchecked_mut` on `ImageView` / `ImageViewMut`, each
+   documenting the caller bounds contract and backed by a `// SAFETY:` block.
 8. **Error type.** `vm_primitives::Error` everywhere, with `&'static str` payloads only.
 9. **`'static` public outputs.** No lifetimes in public result types (PyO3 compatibility).
+   Sanctioned exceptions are the borrowed inspection views `GradientBuffers<'a>` (returned by
+   `Edge2DDetector::detect_with_gradients`) and `TiledField<'a>` (returned by
+   `DirectionField::begin_tiled_f32`), neither of which is bound in `vm-python`.
 10. **Config struct plus reusable detector, and no sentinel values.** A config is a plain
     `pub` struct with `Default`, built with `..Default::default()`. A detector owns its
     scratch and is reused across calls. "Absent", "automatic" and "unlimited" are written in
@@ -129,7 +134,7 @@ update its status and date. Do not append a contradicting one.
 | [0001](adr/0001-shape-matching-by-gradient-orientation.md) | Locate parts by gradient-orientation shape matching |
 | [0002](adr/0002-dependency-and-toolchain-policy.md) | Dependency and toolchain policy (crates.io only, MSRV, nalgebra, release profile) |
 | [0003](adr/0003-metric-calibration-bridge.md) | `metric`: the calibration bridge from pixels to millimetres |
-| [0004](adr/0004-core-raster-and-geometry.md) | `core` is a nalgebra-free raster half plus a nalgebra geometry half |
+| [0004](adr/0004-core-raster-and-geometry.md) | `raster` is nalgebra-free; `geom` holds nalgebra geometry and transforms |
 | [0005](adr/0005-stored-model-format.md) | The stored shape model is opaque, read-only and versioned |
 | [0006](adr/0006-absence-is-a-result.md) | A measurement that found nothing is a result |
 | [0007](adr/0007-configs-say-what-they-mean.md) | Configs say what they mean |

@@ -1,4 +1,4 @@
-use crate::core::{BorderMode, resolve_index};
+use crate::raster::{BorderMode, resolve_index};
 
 /// Convolve a 1-D `f32` signal with a symmetric kernel.
 ///
@@ -210,7 +210,7 @@ pub(crate) fn convolve_f64(
 
 #[cfg(test)]
 mod tests {
-    use crate::core::BorderMode;
+    use crate::raster::BorderMode;
 
     use super::{convolve_f32, convolve_f64};
 

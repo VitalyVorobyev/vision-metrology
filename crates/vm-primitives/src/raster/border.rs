@@ -23,6 +23,18 @@ impl<T> Default for BorderMode<T> {
     }
 }
 
+impl<T> BorderMode<T> {
+    /// Transform the constant fill value, leaving `Clamp` and `Reflect101` unchanged.
+    #[inline]
+    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> BorderMode<U> {
+        match self {
+            BorderMode::Clamp => BorderMode::Clamp,
+            BorderMode::Constant(v) => BorderMode::Constant(f(v)),
+            BorderMode::Reflect101 => BorderMode::Reflect101,
+        }
+    }
+}
+
 /// Map a possibly out-of-bounds index `i` into `[0, len)` using `mode`.
 ///
 /// Returns `None` when `mode` is `Constant` (the constant value should be

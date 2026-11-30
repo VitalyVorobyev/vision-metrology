@@ -17,7 +17,7 @@
 
 use multiversion::multiversion;
 
-use crate::core::{BorderMode, resolve_index};
+use crate::raster::{BorderMode, resolve_index};
 
 /// Number of box passes in the cascade.
 const PASSES: usize = 3;

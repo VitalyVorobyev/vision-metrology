@@ -266,7 +266,7 @@ fn laser_stripe_illustration() {
     }
     let img = Image::from_vec(W, H, data).expect("valid image");
 
-    let mut extractor = LaserExtractor::new(1.2);
+    let mut extractor = LaserExtractor::new();
     let stripe = extractor
         .extract_line(img.as_view(), 0..H, &LaserExtractConfig::default(), None)
         .expect("row scan never fails");

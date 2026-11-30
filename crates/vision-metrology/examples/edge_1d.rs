@@ -3,7 +3,7 @@
 //! ## Pipeline
 //! 1. Create a synthetic signal: 64 f32 samples, first 32 at 0.0, last 32 at 100.0.
 //!    This represents a rising step edge at position 32.
-//! 2. Detect edges with `Edge1DDetector::new(sigma)` and a low threshold.
+//! 2. Detect edges with `Edge1DDetector::new()` and a low threshold.
 //! 3. Print the detected edge positions and polarities.
 //! 4. Assert that exactly one rising edge is found near position 32.
 //!
@@ -24,7 +24,7 @@ fn main() {
     // --- Step 2: detect edges ---
     // Use a low positive/negative threshold so the single step edge is found.
     let sigma = 1.2f32;
-    let mut det = Edge1DDetector::new(sigma);
+    let mut det = Edge1DDetector::new();
     let cfg = Edge1DConfig {
         sigma,
         pos_thresh: 1.0,

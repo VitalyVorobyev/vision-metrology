@@ -33,7 +33,7 @@
 //! `(x, y)`. Directions point **dark to bright**, the same convention as
 //! [`Edgel::n`](crate::Edgel).
 
-use crate::core::{AsImageView, Image, Pixel};
+use crate::raster::{AsImageView, Image, Pixel};
 
 use super::edge2d::SmoothKind;
 
@@ -594,7 +594,7 @@ impl core::ops::Deref for TiledField<'_> {
 #[cfg(test)]
 mod tests {
     use super::{DirectionField, SmoothKind};
-    use crate::core::Image;
+    use crate::raster::Image;
 
     /// Disc of radius `r` centred in a `size × size` image, bright on dark.
     fn disc(size: usize, r: f32) -> Image<f32> {

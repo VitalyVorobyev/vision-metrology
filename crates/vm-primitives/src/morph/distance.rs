@@ -24,7 +24,7 @@
 //! assert!((*dist.as_view().get(4, 3).unwrap() - 1.0).abs() < 0.1);
 //! ```
 
-use crate::core::{AsImageView, Image};
+use crate::raster::{AsImageView, Image};
 
 const INF: f32 = f32::MAX / 2.0;
 
@@ -99,7 +99,7 @@ pub fn chamfer_distance(src: impl AsImageView<Pixel = u8>) -> Image<f32> {
 
 #[cfg(test)]
 mod tests {
-    use crate::core::Image;
+    use crate::raster::Image;
 
     use super::chamfer_distance;
 

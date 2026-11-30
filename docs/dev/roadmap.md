@@ -266,13 +266,11 @@ Mosaic works on the desktop.
 
 - Generate the vm-python config conversions instead of mirroring them by hand
   (`src/config/*.rs`, about 3,000 lines).
-- Python bindings for `laser`, `segment::watershed` / region growing and
-  `build_graph_from_edgels`.
 - A weekly miri job over every `unsafe` block.
 
 **Accept:** the Python config conversions are generated from the Rust types and the
-conversion tests pass unchanged; the bindings parity tests cover each new function; miri
-runs clean on every `unsafe` block and the job is green for a week.
+conversion tests pass unchanged; miri runs clean on every `unsafe` block and the job is
+green for a week.
 
 ---
 
@@ -284,7 +282,7 @@ runs clean on every `unsafe` block and the job is green for a week.
   but until calibration-rs's solver chain moves to 0.35 our own lock would sit on 0.34.
 - **A shared raster substrate.** Trigger: a second crate in the family copies `ImageView`
   or `map_index` and the first release has settled the API. Several sibling crates carry their own `ImageView`.
-  Publishing `core::raster` as a common crate would end that, and is worth doing after the
+  Publishing `raster` as a common crate would end that, and is worth doing after the
   first release settles the API ([ADR-0004](adr/0004-core-raster-and-geometry.md)).
 
 [#73]: https://github.com/VitalyVorobyev/vision-metrology/issues/73

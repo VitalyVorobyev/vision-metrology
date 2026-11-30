@@ -289,13 +289,11 @@ pub(crate) fn watershed_impl<'py>(
 pub(crate) fn grow_regions_impl<'py>(
     py: Python<'py>,
     graph: &ContourGraph,
-    img: PyReadonlyArray2<'py, u8>,
     max_gap: f32,
     min_area: u32,
 ) -> PyResult<Bound<'py, PyArray2<i32>>> {
-    let image = image_from_numpy_u8(py, &img)?;
     let cfg = RegionGrowConfig { max_gap, min_area };
-    let out = grow_regions(graph.native(), &image.as_view(), &cfg);
+    let out = grow_regions(graph.native(), &cfg);
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -384,15 +382,14 @@ impl Segmenter {
     }
 
     /// Grow interior regions separated by contour edgels in `graph`.
-    #[pyo3(signature = (graph, img, max_gap=2.0, min_area=50))]
+    #[pyo3(signature = (graph, max_gap=2.0, min_area=50))]
     pub fn grow_regions<'py>(
         &self,
         py: Python<'py>,
         graph: &ContourGraph,
-        img: PyReadonlyArray2<'py, u8>,
         max_gap: f32,
         min_area: u32,
     ) -> PyResult<Bound<'py, PyArray2<i32>>> {
-        grow_regions_impl(py, graph, img, max_gap, min_area)
+        grow_regions_impl(py, graph, max_gap, min_area)
     }
 }

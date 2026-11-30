@@ -29,7 +29,7 @@ fn bench_edge1d(c: &mut Criterion) {
         refine: SubpixRefine::Parabolic3,
         ..Edge1DConfig::default()
     };
-    let mut det = Edge1DDetector::new(cfg.sigma);
+    let mut det = Edge1DDetector::new();
 
     c.bench_function("edge1d_detect_u8_row1280", |b| {
         b.iter(|| {

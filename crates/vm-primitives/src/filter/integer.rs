@@ -11,7 +11,7 @@
 
 use multiversion::multiversion;
 
-use crate::core::{BorderMode, resolve_index};
+use crate::raster::{BorderMode, resolve_index};
 
 /// The value a `Constant` border supplies; unused (0) for the other modes.
 #[inline(always)]

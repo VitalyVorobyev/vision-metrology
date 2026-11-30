@@ -97,7 +97,7 @@ pub fn best_edge_pair(peaks: &[EdgePeak], cfg: &EdgePairConfig) -> Option<EdgePa
 
 #[cfg(test)]
 mod tests {
-    use crate::core::{BorderMode, Image};
+    use crate::raster::{BorderMode, Image};
 
     use super::{EdgePairConfig, best_edge_pair};
     use crate::DoGKernel1D;
@@ -135,7 +135,7 @@ mod tests {
         }
         let sig = blur(&sig, sigma);
 
-        let mut det = Edge1DDetector::new(sigma);
+        let mut det = Edge1DDetector::new();
         let edge_cfg = Edge1DConfig {
             sigma,
             border: BorderMode::Clamp,
@@ -174,7 +174,7 @@ mod tests {
         }
         let img = Image::from_vec(80, 3, data).expect("valid image");
 
-        let mut det = Edge1DDetector::new(sigma);
+        let mut det = Edge1DDetector::new();
         let edge_cfg = Edge1DConfig {
             sigma,
             border: BorderMode::Clamp,

@@ -7,7 +7,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 
 | Algorithm Family | Rust Path | Cargo Feature | Python Surface (`vision_metrology.*`) |
 | --- | --- | --- | --- |
-| Buffers, Geometry, Transforms | `vm_primitives::core` | always enabled | NumPy `ndarray`, `Similarity2f` helpers |
+| Buffers, Geometry, Transforms | `vm_primitives::{raster, geom}` | always enabled | NumPy `ndarray`, `Similarity2f` helpers |
 | Pyramids & Level Mapping | `vm_primitives::pyr` | always enabled | Used inside matchers & detectors |
 | Linear Filters & Exact Median | `vm_primitives::filter` | always enabled | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median` |
 | Binary Morphology & Chamfer | `vm_primitives::morph` | always enabled | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance` |

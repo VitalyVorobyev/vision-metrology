@@ -28,7 +28,7 @@
 //! }
 //! ```
 
-use crate::core::{AsImageView, Image};
+use crate::raster::{AsImageView, Image};
 
 /// Zhang-Suen binary thinning.
 ///
@@ -144,7 +144,7 @@ fn count_01_transitions(n: &[u8; 8]) -> u32 {
 
 #[cfg(test)]
 mod tests {
-    use crate::core::Image;
+    use crate::raster::Image;
 
     use super::thin_binary;
 

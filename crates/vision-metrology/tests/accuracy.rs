@@ -173,7 +173,7 @@ fn edge1d_sweep() -> Measured {
     let offsets = [0.0f32, 0.25, 0.5, 0.75];
     const TRIALS_NOISY: u64 = 25;
 
-    let mut det = Edge1DDetector::new(1.0);
+    let mut det = Edge1DDetector::new();
     let mut cells = Vec::new();
 
     for &sigma in &sigmas {

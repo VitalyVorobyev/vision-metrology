@@ -1,10 +1,11 @@
 #![doc = include_str!("../README.md")]
 
-pub mod core;
 pub mod edge;
 pub mod filter;
+pub mod geom;
 pub mod morph;
 pub mod pyr;
+pub mod raster;
 
 /// The working set, for `use vm_primitives::prelude::*;`.
 ///
@@ -13,28 +14,23 @@ pub mod pyr;
 /// (`DirectionField`, `DoGKernel1D`, `StructuringElement`, the morphology
 /// functions) are deliberately left out; import those from their module.
 pub mod prelude {
-    pub use crate::core::{
-        AsImageView, BorderMode, Circle2f, Conic2f, Ellipse2f, Error, Image, ImageView,
-        ImageViewMut, Line2f, Pixel, Point2f, Rect2f, Similarity2f, Vec2f, Vec2fExt,
-    };
     pub use crate::edge::{
         Edge1DConfig, Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, SmoothKind,
     };
     pub use crate::filter::FilterWorkspace;
+    pub use crate::geom::{
+        Circle2f, Conic2f, Ellipse2f, Line2f, Point2f, Rect2f, Similarity2f, Vec2f, Vec2fExt,
+    };
     pub use crate::pyr::{PreSmooth, Pyramid, PyramidConfig};
+    pub use crate::raster::{
+        AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel,
+    };
 }
 
 // ---------------------------------------------------------------------------
 // Flat re-exports — everything available at crate root
 // ---------------------------------------------------------------------------
 
-pub use core::{
-    Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Ellipse2f, Error, Image, ImageView,
-    ImageViewMut, Isometry2f, Isometry3f, Line2f, Pixel, Point2f, Point3f, Polyline2f,
-    Projective2f, Rect2f, Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset,
-    sample_bilinear, sample_bilinear_at, sample_nearest, similarity_from_parts, similarity_parts,
-    transform_point, transform_vec, wrap_angle,
-};
 pub use edge::{
     Derivative1D, DirectionField, DoGKernel1D, Edge1DConfig, Edge1DDetector, Edge2DConfig,
     Edge2DDetector, EdgePair1D, EdgePairConfig, EdgePeak, EdgePolarity, Edgel, GradientBuffers,
@@ -49,8 +45,18 @@ pub use filter::{
     morph_gradient, morph_gradient_with_border, open_gray, open_gray_with_border, top_hat,
     top_hat_with_border,
 };
+pub use geom::{
+    Affine2f, Circle2f, Conic2f, Ellipse2f, Isometry2f, Isometry3f, Line2f, Point2f, Point3f,
+    Polyline2f, Projective2f, Rect2f, Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset,
+    sample_bilinear_at, similarity_from_parts, similarity_parts, transform_point, transform_vec,
+    wrap_angle,
+};
 pub use morph::{
     StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary, open_binary,
     thin_binary,
 };
 pub use pyr::{PreSmooth, Pyramid, PyramidConfig, base_to_level, level_to_base};
+pub use raster::{
+    AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel, sample_bilinear,
+    sample_nearest,
+};

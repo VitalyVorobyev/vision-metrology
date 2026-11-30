@@ -139,11 +139,6 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   from the images instead. Let `MosaicRequest` carry an explicit plane and return the overlap
   ZNCC.
 
-## Python
-
-- **No `Edge1DDetector` or `LevelCrossing1D` binding.** 1-D detection is reachable only
-  through `Caliper`.
-
 ## Testing
 
 - **Laser extractor over u16/f32.** The generic scan loop makes the full matrix cheap. The
@@ -156,9 +151,7 @@ Findings from the 2026-10 review. Each names the copies to unify; the fixes are 
 where the API is named, so they belong before the release or after it, by decision.
 
 - **1-D kernels and convolution:** `filter::Kernel1D::gaussian`, the DoG in
-  `edge/kernels1d.rs`, an inline unnormalised exp loop in `edge/edge1d.rs`, and
-  `edge::convolve_f32`, which is public next to filter's crate-internal `separable_fir_f32`.
-  Its only external caller is in-crate (`laser/tests.rs`).
+  `edge/kernels1d.rs`, and an inline unnormalised exp loop in `edge/edge1d.rs`.
 - **Median and masked downsample helpers:** `median` is in
   `metric/rig/solve.rs` and `median_of` in `edge/level1d.rs`. `corr/plane.rs` `downsample`
   repeats `pyr`'s 2×2 mean with a mask, and defines a private `Plane` parallel to
@@ -167,27 +160,18 @@ where the API is named, so they belong before the release or after it, by decisi
   `fit/line.rs` and `gauss_newton_step` in `fit/circle.rs` do work that nalgebra provides
   (ADR-0002).
 - **Invariant 19 is partially open.** The `_u8`/`_f32` suffixes and `*3x3_binary_u8` aliases
-  are gone, and `contour`/`matching` diagnostics are generic over `Pixel`, but single-type
-  operations in `morph`, `segment`, and `filter` remain `u8`- or `f32`-specific, and
-  `sample_bilinear` takes `BorderMode<f32>` while `sample_nearest` takes `BorderMode<T>`.
-  Make them generic over `Pixel` and give both samplers one border type if multi-depth
-  callers arrive.
+  are gone, `sample_bilinear` uses `BorderMode<T>`, and `contour`/`matching`/`gaussian` accept
+  generic `Pixel`, while integer-specific operations in `morph`, `segment`, and `filter` remain
+  `u8`-specific until multi-depth callers arrive.
 - **Polarity has five vocabularies:** `EdgePolarity`, `PolaritySelect`, `BeadPolarity`,
   `BlobPolarity` and `matching::Polarity`. One vocabulary with a documented mapping is a
   breaking decision.
 - **`corr` names one concept two ways.** `min_score` is `f32` in `TranslationConfig`,
   `Option<f32>` in `CorrConfig` and `f32` in `DisplacementConfig`. Levels are `max_levels` and
   `max_image_levels`. Invariant 10 says Option for no floor.
-- **Public result types with lifetimes break invariant 9:** `GradientBuffers<'a>` in
-  `edge/edge2d.rs` and `TiledField<'a>` in `edge/gradient.rs`. Neither is bound in vm-python
-  today. Record an exception in `system-design.md`, or return owned data.
-- **Unsafe indexing on `Image`:** public `unsafe fn get_unchecked*` on `Image`, which
-  invariant 7 does not mention.
 - **Error handling is mixed.** `sample_bilinear` panics on an empty image with a
   non-constant border, `edge::conv1d` asserts, and `filter` returns `Error::InvalidConfig`.
   Invariant 8 asks for `Result`.
-- **`pub mod core` shadows the std crate name.** It works because `error.rs` imports from a
-  submodule. Rename before 1.0.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 

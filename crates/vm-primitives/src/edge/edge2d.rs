@@ -20,9 +20,8 @@
 //! is done in higher-level crates.
 
 use super::gradient::{dense_scharr, smooth_binomial3_f32};
-use crate::core::{
-    AsImageView, Image, ImageView, Pixel, Point2f, Vec2f, Vec2fExt, parabolic_peak_offset,
-};
+use crate::geom::{Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
+use crate::raster::{AsImageView, Image, ImageView, Pixel};
 
 /// A single subpixel 2-D edge element (edgel).
 ///
@@ -516,7 +515,7 @@ fn copy_to_tmp<P: Pixel>(src: &ImageView<'_, P>, dst: &mut [f32], dst_w: usize) 
 
 #[cfg(test)]
 mod tests {
-    use crate::core::Image;
+    use crate::raster::Image;
 
     use super::{Edge2DConfig, Edge2DDetector, Edgel, Hysteresis, SmoothKind, Subpix2D};
 

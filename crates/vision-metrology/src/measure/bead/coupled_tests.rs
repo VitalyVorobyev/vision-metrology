@@ -126,7 +126,7 @@ fn solve(
 
 #[test]
 fn issue73_occlusion_and_one_sided_walls() {
-    let mut det = Edge1DDetector::new(4.0);
+    let mut det = Edge1DDetector::new();
     let profiles: Vec<Profiled> = (0..60)
         .map(|k| {
             let valid = move |x: f64| !(25..=28).contains(&k) && !(k >= 45 && x > 10.0);
@@ -196,7 +196,7 @@ fn clean(k_count: usize, h: f64, det: &mut Edge1DDetector) -> Vec<Profiled> {
 
 #[test]
 fn the_walls_do_not_depend_on_the_station_spacing() {
-    let mut det = Edge1DDetector::new(4.0);
+    let mut det = Edge1DDetector::new();
     let cfg = BeadCoupling::default();
     let coarse = solve(&clean(41, 2.0, &mut det), &setup(2.0), &cfg);
     let fine = solve(&clean(81, 1.0, &mut det), &setup(1.0), &cfg);
@@ -216,7 +216,7 @@ fn the_walls_do_not_depend_on_the_station_spacing() {
 
 #[test]
 fn a_dark_bead_is_the_mirror_of_a_light_one() {
-    let mut det = Edge1DDetector::new(4.0);
+    let mut det = Edge1DDetector::new();
     let light = clean(30, 2.0, &mut det);
     let dark: Vec<Profiled> = light
         .iter()
@@ -264,7 +264,7 @@ fn a_dark_bead_is_the_mirror_of_a_light_one() {
 
 #[test]
 fn a_parallel_line_lowers_the_margin() {
-    let mut det = Edge1DDetector::new(4.0);
+    let mut det = Edge1DDetector::new();
     let bead = |x: f64, c: f64| logistic(x - c + 4.0) * logistic(c + 4.0 - x);
     let run = |twin: bool, det: &mut Edge1DDetector| {
         let profiles: Vec<Profiled> = (0..40)

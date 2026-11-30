@@ -1,7 +1,7 @@
 //! Image pyramids for coarse-to-fine processing.
 //!
 //! A [`Pyramid`] halves the image at every level with a 2×2 box mean, and is
-//! generic over the source [`Pixel`](crate::core::Pixel) type: levels are always
+//! generic over the source [`Pixel`](crate::raster::Pixel) type: levels are always
 //! `f32`, inputs may be `u8`, `u16` or `f32`.
 //!
 //! ## Decimation policy

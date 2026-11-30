@@ -2,7 +2,7 @@
 
 mod gray_morph;
 
-use crate::core::{AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel};
+use crate::raster::{AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel};
 
 use super::gaussian::{GaussianScratch, gaussian_into};
 use super::gray_morph::GrayMorphScratch;
