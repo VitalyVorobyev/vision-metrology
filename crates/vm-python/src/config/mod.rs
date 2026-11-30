@@ -92,3 +92,44 @@ pub(crate) fn parse_border<T: Copy>(
         other => Err(not_one_of("border_mode", other, BORDER_MODES)),
     }
 }
+
+/// Convert [`vm_primitives::PreSmooth`] to its canonical Python string representation.
+pub(crate) fn pre_smooth_to_str(smooth: vm_primitives::PreSmooth) -> String {
+    match smooth {
+        vm_primitives::PreSmooth::None => "none".to_string(),
+        vm_primitives::PreSmooth::Binomial121 => "binomial121".to_string(),
+        vm_primitives::PreSmooth::Binomial5 => "binomial5".to_string(),
+        vm_primitives::PreSmooth::Binomial7 => "binomial7".to_string(),
+        vm_primitives::PreSmooth::BinomialOrder(o) => {
+            format!("binomial_order:{}", smooth.effective_order().unwrap_or(o))
+        }
+        _ => "none".to_string(),
+    }
+}
+
+/// Parse a Python `pre_smooth` string into [`vm_primitives::PreSmooth`].
+pub(crate) fn parse_pre_smooth(s: &str) -> pyo3::PyResult<vm_primitives::PreSmooth> {
+    match s {
+        "none" => Ok(vm_primitives::PreSmooth::None),
+        "binomial121" | "binomial3" => Ok(vm_primitives::PreSmooth::Binomial121),
+        "binomial5" => Ok(vm_primitives::PreSmooth::Binomial5),
+        "binomial7" => Ok(vm_primitives::PreSmooth::Binomial7),
+        _ if s.starts_with("binomial_order:") => {
+            let suffix = &s["binomial_order:".len()..];
+            let order: u8 = suffix.parse().map_err(|_| {
+                pyo3::exceptions::PyValueError::new_err(format!(
+                    "invalid binomial order in pre_smooth: {s:?}"
+                ))
+            })?;
+            if !(2..=12).contains(&order) || !order.is_multiple_of(2) {
+                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                    "binomial_order must be an even integer in 2..=12, got {order}"
+                )));
+            }
+            Ok(vm_primitives::PreSmooth::BinomialOrder(order))
+        }
+        other => Err(pyo3::exceptions::PyValueError::new_err(format!(
+            "pre_smooth must be 'none', 'binomial121', 'binomial5', 'binomial7', or 'binomial_order:<2..=12>', got {other:?}"
+        ))),
+    }
+}

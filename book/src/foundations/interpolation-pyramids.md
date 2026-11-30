@@ -33,9 +33,17 @@ non-overlapping $2 \times 2$ block mean:
 $$I_{l+1}(x, y) = \frac{1}{4}\sum_{dy \in \{0,1\}} \sum_{dx \in \{0,1\}} I_l(2x + dx,\; 2y + dy)$$
 
 Trailing odd rows or columns are dropped, and levels are stored as `Image<f32>`. Because a $2 \times 2$
-box mean leaves high spatial frequencies weakly attenuated, `PyramidConfig` optionally applies
-`PreSmooth::Binomial121` ($[1, 2, 1]/4$ separable) before decimation. When teaching a template and
-searching a scene, both sides must share the same `PreSmooth` setting so subpixel peaks agree.
+box mean leaves high spatial frequencies weakly attenuated, `PyramidConfig` optionally applies a
+symmetric discrete binomial pre-filter before decimation without altering `level(0)` itself:
+
+- `PreSmooth::None` — raw $2 \times 2$ box mean (default).
+- `PreSmooth::Binomial121` — 3-tap $[1, 2, 1]/4$ separable pre-filter.
+- `PreSmooth::Binomial5` — 5-tap $[1, 4, 6, 4, 1]/16$ Burt–Adelson kernel ($\sigma = 1.0$).
+- `PreSmooth::Binomial7` — 7-tap $[1, 6, 15, 20, 15, 6, 1]/64$ kernel ($\sigma \approx 1.22$).
+- `PreSmooth::BinomialOrder(order)` — general even order $2\dots 12$ ($3$ to $13$ taps).
+
+When teaching a shape model and searching a scene, both sides must share the same `PreSmooth`
+setting so subpixel peaks and coarse-level responses agree.
 
 <figure>
   <img src="../assets/pyramid-levels.png" alt="Multi-scale pyramid levels illustration" width="560" />

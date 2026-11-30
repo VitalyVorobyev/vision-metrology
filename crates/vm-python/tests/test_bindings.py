@@ -2295,3 +2295,25 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
     assert graph.num_edges >= 1
     regions = vm.grow_regions(graph, box, max_gap=2.0, min_area=20)
     assert regions.shape == box.shape and np.any(regions >= 0)
+
+
+def test_presmooth_modes_in_lsd_and_shape_model():
+    yy, xx = np.mgrid[:64, :64]
+    img = np.where((xx - 32) ** 2 + (yy - 32) ** 2 <= 18**2, 200, 30).astype(np.uint8)
+    for mode in ("none", "binomial121", "binomial5", "binomial7", "binomial_order:8"):
+        segs = vm.detect_line_segments(img, vm.LsdConfig(pre_smooth=mode))
+        assert isinstance(segs, list)
+        model = vm.ShapeModel(
+            img,
+            roi=(8.0, 8.0, 48.0, 48.0),
+            config=vm.ShapeModelConfig(pre_smooth=mode),
+        )
+        assert model.num_levels >= 1
+    with pytest.raises(ValueError):
+        vm.detect_line_segments(img, vm.LsdConfig(pre_smooth="binomial_order:3"))
+    with pytest.raises(ValueError):
+        vm.ShapeModel(
+            img,
+            roi=(8.0, 8.0, 48.0, 48.0),
+            config=vm.ShapeModelConfig(pre_smooth="unknown_filter"),
+        )
