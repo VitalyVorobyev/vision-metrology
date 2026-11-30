@@ -431,12 +431,20 @@ pub struct OverlayPrimitiveOut {
     pub y2: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub r: Option<f32>,
+    #[serde(rename = "startAngle", skip_serializing_if = "Option::is_none")]
+    pub start_angle: Option<f32>,
+    #[serde(rename = "endAngle", skip_serializing_if = "Option::is_none")]
+    pub end_angle: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub width: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<f32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub angle: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dashed: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cross: Option<bool>,
 }

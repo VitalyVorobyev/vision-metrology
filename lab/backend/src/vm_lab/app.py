@@ -12,11 +12,13 @@ from vm_lab.config import settings
 from vm_lab.routers import (
     calibration,
     displacement,
+    features,
     find,
     images,
     measure,
     models,
     mosaic,
+    preprocess,
     rectify,
     samples,
 )
@@ -39,6 +41,8 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(images.router)
+    app.include_router(preprocess.router)
+    app.include_router(features.router)
     app.include_router(models.router)
     app.include_router(calibration.router)
     app.include_router(find.router)

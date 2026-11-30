@@ -413,6 +413,112 @@ async fn mosaic_source_id(mosaic_id: String) -> Result<tauri::ipc::Response, Str
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+// -- preprocess & features ---------------------------------------------------
+
+#[tauri::command]
+async fn preprocess(
+    app: tauri::AppHandle,
+    req: commands::preprocess::PreprocessRequest,
+) -> Result<commands::preprocess::PreprocessResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "preprocess", || {
+            commands::preprocess::preprocess(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn preprocess_image(result_id: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        commands::preprocess::preprocess_image(&result_id)
+    })
+    .await
+    .map_err(|e| format!("task panicked: {e}"))?
+    .map_err(state_err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn preprocess_save(
+    app: tauri::AppHandle,
+    result_id: String,
+    req: Option<commands::preprocess::PreprocessSaveRequest>,
+) -> Result<ImageOut, String> {
+    blocking(&app, move |state| {
+        commands::preprocess::preprocess_save(state, &result_id, req).map_err(state_err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn features_edges(
+    app: tauri::AppHandle,
+    req: commands::features::EdgesRequest,
+) -> Result<commands::features::EdgesResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "edges", || {
+            commands::features::features_edges(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn features_lsd(
+    app: tauri::AppHandle,
+    req: commands::features::LsdRequest,
+) -> Result<commands::features::LsdResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "lsd", || {
+            commands::features::features_lsd(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn features_segment(
+    app: tauri::AppHandle,
+    req: commands::features_seg::SegmentRequest,
+) -> Result<commands::features_seg::SegmentResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "segment", || {
+            commands::features_seg::features_segment(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn features_mask_image(result_id: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        commands::features_seg::features_mask_image(&result_id)
+    })
+    .await
+    .map_err(|e| format!("task panicked: {e}"))?
+    .map_err(state_err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn features_laser(
+    app: tauri::AppHandle,
+    req: commands::features::LaserRequest,
+) -> Result<commands::features::LaserResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "laser", || {
+            commands::features::features_laser(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
 #[tauri::command]
 fn health() -> &'static str {
     "ok"
@@ -468,6 +574,14 @@ pub fn run() {
             mosaic,
             mosaic_image,
             mosaic_source_id,
+            preprocess,
+            preprocess_image,
+            preprocess_save,
+            features_edges,
+            features_lsd,
+            features_segment,
+            features_mask_image,
+            features_laser,
         ])
         .run(tauri::generate_context!())
         .expect("error while running vm-lab-desktop");

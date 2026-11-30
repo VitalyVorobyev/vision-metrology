@@ -41,12 +41,18 @@ import type {
   DirEntry,
   DisplacementRequest,
   DisplacementResponse,
+  EdgesRequest,
+  EdgesResponse,
   FileDropHandlers,
   FindRequestFull,
   FindResponse,
   ImageOut,
   ImageTier,
   LabBackend,
+  LaserRequest,
+  LaserResponse,
+  LsdRequest,
+  LsdResponse,
   MeasureRequest,
   MeasureResponse,
   ModelCreateRequest,
@@ -55,9 +61,14 @@ import type {
   MosaicRequest,
   MosaicResponse,
   OpProgress,
+  PreprocessRequest,
+  PreprocessResponse,
+  PreprocessSaveRequest,
   RectifyRequest,
   RectifyResponse,
   Roi,
+  SegmentRequest,
+  SegmentResponse,
   TeachPreviewRequest,
   ThumbEvent,
 } from "./backend";
@@ -295,6 +306,14 @@ export function createTauriBackend(): LabBackend {
         }
         return blobUrlFor(key, "mosaic_image", { mosaicId, feather: variant === "feather" });
       }
+      if (key.startsWith("preprocess:")) {
+        const resultId = key.slice("preprocess:".length);
+        return blobUrlFor(key, "preprocess_image", { resultId });
+      }
+      if (key.startsWith("mask:")) {
+        const resultId = key.slice("mask:".length);
+        return blobUrlFor(key, "features_mask_image", { resultId });
+      }
       return key;
     },
 
@@ -325,6 +344,30 @@ export function createTauriBackend(): LabBackend {
 
     mosaicSourceIdUrl(mosaicId: string) {
       return `mosaic:${mosaicId}:source_id`;
+    },
+
+    async preprocess(req: PreprocessRequest) {
+      return invoke<PreprocessResponse>("preprocess", { req });
+    },
+
+    async savePreprocess(resultId: string, req?: PreprocessSaveRequest) {
+      return invoke<ImageOut>("preprocess_save", { resultId, req: req ?? null });
+    },
+
+    async featuresEdges(req: EdgesRequest) {
+      return invoke<EdgesResponse>("features_edges", { req });
+    },
+
+    async featuresLsd(req: LsdRequest) {
+      return invoke<LsdResponse>("features_lsd", { req });
+    },
+
+    async featuresSegment(req: SegmentRequest) {
+      return invoke<SegmentResponse>("features_segment", { req });
+    },
+
+    async featuresLaser(req: LaserRequest) {
+      return invoke<LaserResponse>("features_laser", { req });
     },
   };
 }

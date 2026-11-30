@@ -481,3 +481,198 @@ class MosaicResponse(BaseModel):
         default=None, description="null when no pixel is jointly covered by >= 2 cameras"
     )
     seam_disparity_p95: float | None = None
+
+
+# -- preprocess ------------------------------------------------------------------------
+
+PreprocessOp = Literal[
+    "box_mean",
+    "binomial",
+    "gaussian",
+    "median",
+    "erode_gray",
+    "dilate_gray",
+    "open_gray",
+    "close_gray",
+    "morph_gradient",
+    "top_hat",
+    "black_hat",
+    "erode_binary",
+    "dilate_binary",
+    "open_binary",
+    "close_binary",
+    "thin_binary",
+    "chamfer_distance",
+]
+BorderKind = Literal["clamp", "reflect101", "constant"]
+SeShape = Literal["square", "disk"]
+
+
+class PreprocessRequest(BaseModel):
+    image_id: str
+    op: PreprocessOp
+    radius: int = Field(default=2, ge=0, le=64)
+    sigma: float = Field(default=1.2, gt=0.0, le=32.0)
+    order: int = Field(default=4, ge=2, le=12)
+    border: BorderKind = "clamp"
+    constant_value: int = Field(default=0, ge=0, le=255)
+    structuring_element: SeShape = "square"
+    threshold: int | None = Field(default=None, ge=0, le=255)
+
+
+class PreprocessResponse(BaseModel):
+    result_id: str
+    op: PreprocessOp
+    width: int
+    height: int
+    elapsed_ms: float
+    threshold_used: int | None = None
+    min_value: float
+    max_value: float
+    mean_value: float
+    image_url: str
+
+
+class PreprocessSaveRequest(BaseModel):
+    filename: str | None = None
+
+
+# -- features (edges/contours, LSD, segmentation/blobs, laser) -------------------------
+
+
+class EdgesRequest(BaseModel):
+    image_id: str
+    smooth_kind: Literal["none", "binomial3"] = "binomial3"
+    low_thresh: float | None = None
+    high_thresh: float | None = None
+    subpix: Literal["none", "parabolic_along_normal"] = "parabolic_along_normal"
+    build_contours: bool = True
+    connectivity: Literal[4, 8] = 8
+    min_component_size: int = Field(default=8, ge=1)
+    segment_primitives: bool = True
+    max_line_dev: float = Field(default=1.0, gt=0.0)
+    max_arc_dev: float = Field(default=1.0, gt=0.0)
+    min_segment_points: int = Field(default=8, ge=3)
+
+
+class FeatureContourOut(BaseModel):
+    id: int
+    point_count: int
+    length: float
+    closed: bool
+    mean_strength: float
+
+
+class FeaturePrimitiveOut(BaseModel):
+    kind: Literal["line", "arc"]
+    rms: float
+    max_dev: float
+    n_points: int
+    length: float
+    radius: float | None = None
+
+
+class EdgesResponse(BaseModel):
+    elapsed_ms: float
+    edgel_count: int
+    contour_count: int
+    node_count: int
+    junction_count: int
+    line_count: int
+    arc_count: int
+    contours: list[FeatureContourOut]
+    primitives: list[FeaturePrimitiveOut]
+    overlay: list[OverlayPrimitiveOut]
+
+
+class LsdRequest(BaseModel):
+    image_id: str
+    downscale_levels: int = Field(default=0, ge=0, le=4)
+    pre_smooth: Literal["none", "binomial121", "binomial5", "binomial7"] = "none"
+    ang_th: float = Field(default=22.5, gt=0.0, le=90.0)
+    density_th: float = Field(default=0.7, ge=0.0, le=1.0)
+    min_length: float = Field(default=10.0, ge=1.0)
+
+
+class LineSegmentOut(BaseModel):
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    width: float
+    length: float
+    angle_deg: float
+    nfa: float
+
+
+class LsdResponse(BaseModel):
+    elapsed_ms: float
+    segment_count: int
+    segments: list[LineSegmentOut]
+    overlay: list[OverlayPrimitiveOut]
+
+
+class SegmentRequest(BaseModel):
+    image_id: str
+    mode: Literal["otsu", "fixed", "adaptive", "region_grow"] = "otsu"
+    threshold: int = Field(default=128, ge=0, le=255)
+    invert: bool = False
+    radius: int = Field(default=15, ge=1, le=128)
+    offset: float = 5.0
+    max_gap: float = Field(default=2.0, gt=0.0)
+    connectivity: Literal[4, 8] = 8
+    min_area: int = Field(default=25, ge=1)
+    morph_op: Literal["none", "open", "close", "erode", "dilate"] = "none"
+    morph_radius: int = Field(default=1, ge=1, le=32)
+
+
+class BlobOut(BaseModel):
+    label: int
+    pixel_count: int
+    cx: float
+    cy: float
+    bbox: Roi
+    orientation_deg: float
+    semi_major: float
+    semi_minor: float
+    elongation: float
+    perimeter: float
+    circularity: float
+    solidity: float
+    rectangularity: float
+
+
+class SegmentResponse(BaseModel):
+    elapsed_ms: float
+    threshold_used: int | None = None
+    blob_count: int
+    result_id: str
+    mask_url: str
+    blobs: list[BlobOut]
+    overlay: list[OverlayPrimitiveOut]
+
+
+class LaserRequest(BaseModel):
+    image_id: str
+    axis: Literal["rows", "cols"] = "cols"
+    sigma: float = Field(default=1.5, gt=0.0, le=10.0)
+    min_score: float = Field(default=15.0, ge=0.0)
+    min_width: float = Field(default=1.5, gt=0.0)
+    max_width: float = Field(default=25.0, gt=0.0)
+
+
+class LaserSampleOut(BaseModel):
+    x: float
+    y: float
+    width: float
+    score: float
+
+
+class LaserResponse(BaseModel):
+    elapsed_ms: float
+    sample_count: int
+    coverage: float
+    mean_width: float | None = None
+    mean_score: float | None = None
+    samples: list[LaserSampleOut]
+    overlay: list[OverlayPrimitiveOut]

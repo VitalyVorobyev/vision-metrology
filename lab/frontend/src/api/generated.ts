@@ -56,6 +56,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/features/edges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Features Edges */
+        post: operations["features_edges_api_features_edges_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/features/laser": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Features Laser */
+        post: operations["features_laser_api_features_laser_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/features/lsd": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Features Lsd */
+        post: operations["features_lsd_api_features_lsd_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/features/mask/{result_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Mask Image */
+        get: operations["get_mask_image_api_features_mask__result_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/features/segment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Features Segment */
+        post: operations["features_segment_api_features_segment_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/find": {
         parameters: {
             query?: never;
@@ -313,6 +398,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/preprocess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Preprocess */
+        post: operations["run_preprocess_api_preprocess_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preprocess/{result_id}/image": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Preprocess Image */
+        get: operations["get_preprocess_image_api_preprocess__result_id__image_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/preprocess/{result_id}/save": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Preprocess Image */
+        post: operations["save_preprocess_image_api_preprocess__result_id__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/rectify": {
         parameters: {
             query?: never;
@@ -412,6 +548,40 @@ export interface components {
         BatchFindResponse: {
             /** Items */
             items: components["schemas"]["BatchFindItemOut"][];
+        };
+        /** BlobOut */
+        BlobOut: {
+            /** Bbox */
+            bbox: [
+                number,
+                number,
+                number,
+                number
+            ];
+            /** Circularity */
+            circularity: number;
+            /** Cx */
+            cx: number;
+            /** Cy */
+            cy: number;
+            /** Elongation */
+            elongation: number;
+            /** Label */
+            label: number;
+            /** Orientation Deg */
+            orientation_deg: number;
+            /** Perimeter */
+            perimeter: number;
+            /** Pixel Count */
+            pixel_count: number;
+            /** Rectangularity */
+            rectangularity: number;
+            /** Semi Major */
+            semi_major: number;
+            /** Semi Minor */
+            semi_minor: number;
+            /** Solidity */
+            solidity: number;
         };
         /** Body_upload_calibration_api_calibration_post */
         Body_upload_calibration_api_calibration_post: {
@@ -594,6 +764,117 @@ export interface components {
             /** Y Mm */
             y_mm?: number | null;
         };
+        /** EdgesRequest */
+        EdgesRequest: {
+            /**
+             * Build Contours
+             * @default true
+             */
+            build_contours: boolean;
+            /**
+             * Connectivity
+             * @default 8
+             * @enum {integer}
+             */
+            connectivity: 4 | 8;
+            /** High Thresh */
+            high_thresh?: number | null;
+            /** Image Id */
+            image_id: string;
+            /** Low Thresh */
+            low_thresh?: number | null;
+            /**
+             * Max Arc Dev
+             * @default 1
+             */
+            max_arc_dev: number;
+            /**
+             * Max Line Dev
+             * @default 1
+             */
+            max_line_dev: number;
+            /**
+             * Min Component Size
+             * @default 8
+             */
+            min_component_size: number;
+            /**
+             * Min Segment Points
+             * @default 8
+             */
+            min_segment_points: number;
+            /**
+             * Segment Primitives
+             * @default true
+             */
+            segment_primitives: boolean;
+            /**
+             * Smooth Kind
+             * @default binomial3
+             * @enum {string}
+             */
+            smooth_kind: "none" | "binomial3";
+            /**
+             * Subpix
+             * @default parabolic_along_normal
+             * @enum {string}
+             */
+            subpix: "none" | "parabolic_along_normal";
+        };
+        /** EdgesResponse */
+        EdgesResponse: {
+            /** Arc Count */
+            arc_count: number;
+            /** Contour Count */
+            contour_count: number;
+            /** Contours */
+            contours: components["schemas"]["FeatureContourOut"][];
+            /** Edgel Count */
+            edgel_count: number;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Junction Count */
+            junction_count: number;
+            /** Line Count */
+            line_count: number;
+            /** Node Count */
+            node_count: number;
+            /** Overlay */
+            overlay: components["schemas"]["OverlayPrimitiveOut"][];
+            /** Primitives */
+            primitives: components["schemas"]["FeaturePrimitiveOut"][];
+        };
+        /** FeatureContourOut */
+        FeatureContourOut: {
+            /** Closed */
+            closed: boolean;
+            /** Id */
+            id: number;
+            /** Length */
+            length: number;
+            /** Mean Strength */
+            mean_strength: number;
+            /** Point Count */
+            point_count: number;
+        };
+        /** FeaturePrimitiveOut */
+        FeaturePrimitiveOut: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "line" | "arc";
+            /** Length */
+            length: number;
+            /** Max Dev */
+            max_dev: number;
+            /** N Points */
+            n_points: number;
+            /** Radius */
+            radius?: number | null;
+            /** Rms */
+            rms: number;
+        };
         /** FindRequest */
         FindRequest: {
             /**
@@ -682,6 +963,126 @@ export interface components {
             sha256: string;
             /** Width */
             width: number;
+        };
+        /** LaserRequest */
+        LaserRequest: {
+            /**
+             * Axis
+             * @default cols
+             * @enum {string}
+             */
+            axis: "rows" | "cols";
+            /** Image Id */
+            image_id: string;
+            /**
+             * Max Width
+             * @default 25
+             */
+            max_width: number;
+            /**
+             * Min Score
+             * @default 15
+             */
+            min_score: number;
+            /**
+             * Min Width
+             * @default 1.5
+             */
+            min_width: number;
+            /**
+             * Sigma
+             * @default 1.5
+             */
+            sigma: number;
+        };
+        /** LaserResponse */
+        LaserResponse: {
+            /** Coverage */
+            coverage: number;
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Mean Score */
+            mean_score?: number | null;
+            /** Mean Width */
+            mean_width?: number | null;
+            /** Overlay */
+            overlay: components["schemas"]["OverlayPrimitiveOut"][];
+            /** Sample Count */
+            sample_count: number;
+            /** Samples */
+            samples: components["schemas"]["LaserSampleOut"][];
+        };
+        /** LaserSampleOut */
+        LaserSampleOut: {
+            /** Score */
+            score: number;
+            /** Width */
+            width: number;
+            /** X */
+            x: number;
+            /** Y */
+            y: number;
+        };
+        /** LineSegmentOut */
+        LineSegmentOut: {
+            /** Angle Deg */
+            angle_deg: number;
+            /** Length */
+            length: number;
+            /** Nfa */
+            nfa: number;
+            /** Width */
+            width: number;
+            /** X1 */
+            x1: number;
+            /** X2 */
+            x2: number;
+            /** Y1 */
+            y1: number;
+            /** Y2 */
+            y2: number;
+        };
+        /** LsdRequest */
+        LsdRequest: {
+            /**
+             * Ang Th
+             * @default 22.5
+             */
+            ang_th: number;
+            /**
+             * Density Th
+             * @default 0.7
+             */
+            density_th: number;
+            /**
+             * Downscale Levels
+             * @default 0
+             */
+            downscale_levels: number;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Min Length
+             * @default 10
+             */
+            min_length: number;
+            /**
+             * Pre Smooth
+             * @default none
+             * @enum {string}
+             */
+            pre_smooth: "none" | "binomial121" | "binomial5" | "binomial7";
+        };
+        /** LsdResponse */
+        LsdResponse: {
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Overlay */
+            overlay: components["schemas"]["OverlayPrimitiveOut"][];
+            /** Segment Count */
+            segment_count: number;
+            /** Segments */
+            segments: components["schemas"]["LineSegmentOut"][];
         };
         /** MatchOut */
         MatchOut: {
@@ -1109,6 +1510,81 @@ export interface components {
              */
             nz: number;
         };
+        /** PreprocessRequest */
+        PreprocessRequest: {
+            /**
+             * Border
+             * @default clamp
+             * @enum {string}
+             */
+            border: "clamp" | "reflect101" | "constant";
+            /**
+             * Constant Value
+             * @default 0
+             */
+            constant_value: number;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "box_mean" | "binomial" | "gaussian" | "median" | "erode_gray" | "dilate_gray" | "open_gray" | "close_gray" | "morph_gradient" | "top_hat" | "black_hat" | "erode_binary" | "dilate_binary" | "open_binary" | "close_binary" | "thin_binary" | "chamfer_distance";
+            /**
+             * Order
+             * @default 4
+             */
+            order: number;
+            /**
+             * Radius
+             * @default 2
+             */
+            radius: number;
+            /**
+             * Sigma
+             * @default 1.2
+             */
+            sigma: number;
+            /**
+             * Structuring Element
+             * @default square
+             * @enum {string}
+             */
+            structuring_element: "square" | "disk";
+            /** Threshold */
+            threshold?: number | null;
+        };
+        /** PreprocessResponse */
+        PreprocessResponse: {
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Height */
+            height: number;
+            /** Image Url */
+            image_url: string;
+            /** Max Value */
+            max_value: number;
+            /** Mean Value */
+            mean_value: number;
+            /** Min Value */
+            min_value: number;
+            /**
+             * Op
+             * @enum {string}
+             */
+            op: "box_mean" | "binomial" | "gaussian" | "median" | "erode_gray" | "dilate_gray" | "open_gray" | "close_gray" | "morph_gradient" | "top_hat" | "black_hat" | "erode_binary" | "dilate_binary" | "open_binary" | "close_binary" | "thin_binary" | "chamfer_distance";
+            /** Result Id */
+            result_id: string;
+            /** Threshold Used */
+            threshold_used?: number | null;
+            /** Width */
+            width: number;
+        };
+        /** PreprocessSaveRequest */
+        PreprocessSaveRequest: {
+            /** Filename */
+            filename?: string | null;
+        };
         /** RectifyMatchOut */
         RectifyMatchOut: {
             /** Angle */
@@ -1192,6 +1668,81 @@ export interface components {
             max_candidates?: number | null;
             /** Scale Step */
             scale_step?: number | null;
+        };
+        /** SegmentRequest */
+        SegmentRequest: {
+            /**
+             * Connectivity
+             * @default 8
+             * @enum {integer}
+             */
+            connectivity: 4 | 8;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Invert
+             * @default false
+             */
+            invert: boolean;
+            /**
+             * Max Gap
+             * @default 2
+             */
+            max_gap: number;
+            /**
+             * Min Area
+             * @default 25
+             */
+            min_area: number;
+            /**
+             * Mode
+             * @default otsu
+             * @enum {string}
+             */
+            mode: "otsu" | "fixed" | "adaptive" | "region_grow";
+            /**
+             * Morph Op
+             * @default none
+             * @enum {string}
+             */
+            morph_op: "none" | "open" | "close" | "erode" | "dilate";
+            /**
+             * Morph Radius
+             * @default 1
+             */
+            morph_radius: number;
+            /**
+             * Offset
+             * @default 5
+             */
+            offset: number;
+            /**
+             * Radius
+             * @default 15
+             */
+            radius: number;
+            /**
+             * Threshold
+             * @default 128
+             */
+            threshold: number;
+        };
+        /** SegmentResponse */
+        SegmentResponse: {
+            /** Blob Count */
+            blob_count: number;
+            /** Blobs */
+            blobs: components["schemas"]["BlobOut"][];
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Mask Url */
+            mask_url: string;
+            /** Overlay */
+            overlay: components["schemas"]["OverlayPrimitiveOut"][];
+            /** Result Id */
+            result_id: string;
+            /** Threshold Used */
+            threshold_used?: number | null;
         };
         /** TeachPreviewRequest */
         TeachPreviewRequest: {
@@ -1350,6 +1901,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DisplacementResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    features_edges_api_features_edges_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EdgesRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EdgesResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    features_laser_api_features_laser_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LaserRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LaserResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    features_lsd_api_features_lsd_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LsdRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LsdResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_mask_image_api_features_mask__result_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    features_segment_api_features_segment_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SegmentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SegmentResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1874,6 +2588,105 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_preprocess_api_preprocess_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreprocessRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreprocessResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_preprocess_image_api_preprocess__result_id__image_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_preprocess_image_api_preprocess__result_id__save_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                result_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["PreprocessSaveRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOut"];
                 };
             };
             /** @description Validation Error */
