@@ -51,8 +51,8 @@ fn measure(noises: &[f32]) -> Measured {
                     let b = render((dx, dy), 1.3, 17.0, noise, seed * 7919);
                     let result = estimator
                         .estimate(
-                            &a.as_view(),
-                            &b.as_view(),
+                            a.as_view(),
+                            b.as_view(),
                             Some(&mask.as_view()),
                             Some(&mask.as_view()),
                             None,

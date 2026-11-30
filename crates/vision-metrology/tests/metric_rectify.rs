@@ -157,7 +157,7 @@ fn rectify(camera: &CameraModel, pose: &Pose3, raw: &Image<u8>) -> (Image<u8>, V
     let mut dst = vec![0u8; g.w * g.h];
     let mut mask = vec![0u8; g.w * g.h];
     map.apply_with_mask(
-        &raw.as_view(),
+        raw.as_view(),
         &mut dst,
         &mut mask,
         Interp::Bilinear,
@@ -179,7 +179,7 @@ fn model_roi() -> Rect2f {
 fn build_model(rectified_0deg: &Image<u8>) -> ShapeModel {
     ShapeModelBuilder::new()
         .build(
-            &rectified_0deg.as_view(),
+            rectified_0deg.as_view(),
             model_roi(),
             &ShapeModelConfig::default(),
         )
@@ -221,7 +221,7 @@ fn rectify_first_finds_the_model_at_every_tilt() {
         let raw = render_raw(&cam, &pose);
         let (rectified, _mask) = rectify(&cam, &pose, &raw);
 
-        let matches = ShapeMatcher::new().find(&rectified.as_view(), &model, &search_cfg);
+        let matches = ShapeMatcher::new().find(rectified.as_view(), &model, &search_cfg);
         match matches.into_iter().next() {
             Some(m) => {
                 assert!(m.score > 0.95, "tilt {tilt}deg: score {} too low", m.score);

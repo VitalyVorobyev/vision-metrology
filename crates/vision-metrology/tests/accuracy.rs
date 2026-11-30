@@ -267,7 +267,7 @@ fn edge2d_sweep() -> Measured {
             // representative *and* avoids that failure mode.
             let (clean, _, _) = straight_edge_image(EDGE2D_SIZE, angle, 0.0, sigma, 0.0, 0);
             let (_, clean_grads) = det.detect_with_gradients(
-                &clean.as_view(),
+                clean.as_view(),
                 &Edge2DConfig {
                     smooth_kind: SmoothKind::None,
                     ..Edge2DConfig::default()
@@ -290,7 +290,7 @@ fn edge2d_sweep() -> Measured {
                         hysteresis,
                         subpix: Subpix2D::ParabolicAlongNormal,
                     };
-                    let edgels = det.detect(&img.as_view(), &cfg);
+                    let edgels = det.detect(img.as_view(), &cfg);
                     let lo = EDGE2D_MARGIN;
                     let hi = EDGE2D_SIZE as f32 - EDGE2D_MARGIN;
                     for e in &edgels {
@@ -350,7 +350,7 @@ fn caliper_sweep() -> Measured {
                                 ..MeasureConfig::default()
                             };
                             let mut cal = Caliper::rect(rect, cfg);
-                            let edges = cal.measure(&img.as_view()).unwrap_or_else(|r| {
+                            let edges = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                 panic!(
                                     "caliper rejected at angle={angle_deg} sigma={sigma} \
                                      half_width={half_width} lsb={lsb} offset={offset}: {r:?}"
@@ -540,7 +540,7 @@ fn build_l_shape_model() -> ShapeModel {
     let reference = l_shape_at(160.0, 160.0, 0.0);
     ShapeModelBuilder::new()
         .build(
-            &reference.as_view(),
+            reference.as_view(),
             l_shape_roi(),
             &ShapeModelConfig::default(),
         )
@@ -558,7 +558,7 @@ fn expected_position(model: &ShapeModel, cx: f32, cy: f32, angle: f32) -> Point2
 
 fn find_one(scene: &Image<u8>, model: &ShapeModel, cfg: &ShapeSearchConfig) -> Point2f {
     ShapeMatcher::new()
-        .find(&scene.as_view(), model, cfg)
+        .find(scene.as_view(), model, cfg)
         .into_iter()
         .next()
         .expect("model must be found in its own synthetic scene")
@@ -598,7 +598,7 @@ fn shape_matcher_rotation_sweep() -> Measured {
         let angle = (deg as f32).to_radians();
         let scene = l_shape_at(160.0, 160.0, angle);
         let m = ShapeMatcher::new()
-            .find(&scene.as_view(), &model, &cfg)
+            .find(scene.as_view(), &model, &cfg)
             .into_iter()
             .next()
             .unwrap_or_else(|| panic!("not found at {deg} deg"));
@@ -665,7 +665,7 @@ fn build_l_shape_model_scale_range() -> ShapeModel {
     let reference = l_shape_at_scaled(160.0, 160.0, 0.0, 1.0);
     ShapeModelBuilder::new()
         .build(
-            &reference.as_view(),
+            reference.as_view(),
             l_shape_roi(),
             &ShapeModelConfig {
                 scale_range: (0.45, 2.1),
@@ -744,7 +744,7 @@ fn scale_sweep_cells() -> Vec<ScaleCell> {
                 let angle = rot_deg.to_radians();
                 let scene = l_shape_at_scaled(160.0, 160.0, angle, s);
                 if let Some(m) = ShapeMatcher::new()
-                    .find(&scene.as_view(), &model, &cfg)
+                    .find(scene.as_view(), &model, &cfg)
                     .into_iter()
                     .next()
                 {
@@ -879,7 +879,7 @@ fn estimate_verify_sweep_cells() -> Vec<ScaleCell> {
                 let angle = rot_deg.to_radians();
                 let scene = l_shape_at_scaled(160.0, 160.0, angle, s);
                 if let Some(m) =
-                    find_scale_invariant(&model, &scene.as_view(), ScaleHint::Roi(roi), &cfg)
+                    find_scale_invariant(&model, scene.as_view(), ScaleHint::Roi(roi), &cfg)
                         .ok()
                         .and_then(|v| v.into_iter().next())
                 {
@@ -962,32 +962,22 @@ fn scale_estimate_vs_scan_cost() {
     };
 
     // Warm up (pyramid/scratch-buffer allocation should not count).
-    let _ = ShapeMatcher::new().find(&scene.as_view(), &scan_model, &scan_cfg);
-    let _ = find_scale_invariant(
-        &narrow_model,
-        &scene.as_view(),
-        ScaleHint::Roi(roi),
-        &ev_cfg,
-    );
+    let _ = ShapeMatcher::new().find(scene.as_view(), &scan_model, &scan_cfg);
+    let _ = find_scale_invariant(&narrow_model, scene.as_view(), ScaleHint::Roi(roi), &ev_cfg);
 
     const TRIALS: u32 = 5;
     let t0 = std::time::Instant::now();
     for _ in 0..TRIALS {
         let mut matcher = ShapeMatcher::new();
-        let m = matcher.find(&scene.as_view(), &scan_model, &scan_cfg);
+        let m = matcher.find(scene.as_view(), &scan_model, &scan_cfg);
         assert!(!m.is_empty(), "wide scan must find the scene object");
     }
     let scan_time = t0.elapsed() / TRIALS;
 
     let t1 = std::time::Instant::now();
     for _ in 0..TRIALS {
-        let m = find_scale_invariant(
-            &narrow_model,
-            &scene.as_view(),
-            ScaleHint::Roi(roi),
-            &ev_cfg,
-        )
-        .expect("estimate-then-verify succeeds");
+        let m = find_scale_invariant(&narrow_model, scene.as_view(), ScaleHint::Roi(roi), &ev_cfg)
+            .expect("estimate-then-verify succeeds");
         assert!(
             !m.is_empty(),
             "estimate-then-verify must find the scene object"
@@ -1049,7 +1039,7 @@ fn rectify_reference_crop(spec: &CropSpec) -> (Vec<f32>, Vec<u8>) {
     let mut dst = vec![0u8; w * h];
     let mut mask = vec![0u8; w * h];
     map.apply_with_mask(
-        &reference.as_view(),
+        reference.as_view(),
         &mut dst,
         &mut mask,
         Interp::Bilinear,
@@ -1086,7 +1076,7 @@ fn rectify_repeatability_sweep() -> Measured {
         let scene = l_shape_at_scaled(cx, cy, angle, scale);
 
         let m = ShapeMatcher::new()
-            .find(&scene.as_view(), &model, &cfg)
+            .find(scene.as_view(), &model, &cfg)
             .into_iter()
             .next()
             .expect("model must be found under subpixel jitter");
@@ -1095,7 +1085,7 @@ fn rectify_repeatability_sweep() -> Measured {
         let mut dst = vec![0u8; n];
         let mut mask = vec![0u8; n];
         map.apply_with_mask(
-            &scene.as_view(),
+            scene.as_view(),
             &mut dst,
             &mut mask,
             Interp::Bilinear,
@@ -1236,7 +1226,7 @@ fn displacement_sweep(refine: Refine) -> Measured {
                     let prev = corr_frame(0.0, 0.0, lsb, 2 * trial);
                     let curr = corr_frame(dx, dy, lsb, 2 * trial + 1);
                     let d =
-                        displacement(&prev.as_view(), &curr.as_view(), &cfg).unwrap_or_else(|e| {
+                        displacement(prev.as_view(), curr.as_view(), &cfg).unwrap_or_else(|e| {
                             panic!("displacement failed at dx={dx} dy={dy} lsb={lsb}: {e}")
                         });
                     errs.push(d.shift.x - dx);

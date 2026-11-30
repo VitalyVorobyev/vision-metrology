@@ -9,7 +9,7 @@
 //! An overlay can draw each [`Caliper`] from them before an image is available, or for
 //! calipers that found no edge.
 
-use vm_primitives::{Error, ImageView, LevelEdge, Pixel, Similarity2f};
+use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
 pub use super::bead::{BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 pub use super::model::CaliperShape;
@@ -81,7 +81,8 @@ pub struct CaliperTrace {
 /// // Nothing anywhere near the threshold: the response is flat.
 /// assert!(trace.response.iter().all(|r| r.abs() < trace.threshold));
 /// ```
-pub fn explain<P: Pixel>(cal: &mut Caliper, img: &ImageView<'_, P>) -> CaliperTrace {
+pub fn explain<P: Pixel>(cal: &mut Caliper, img: impl AsImageView<Pixel = P>) -> CaliperTrace {
+    let img = img.as_view();
     let (edges, reject) = match cal.measure(img) {
         Ok(edges) => (edges.to_vec(), None),
         Err(reason) => (Vec::new(), Some(reason)),
@@ -165,9 +166,10 @@ pub struct CaliperDiagnostics {
 /// ```
 pub fn explain_model<P: Pixel>(
     model: &MetrologyModel,
-    img: &ImageView<'_, P>,
+    img: impl AsImageView<Pixel = P>,
     fixture: &Similarity2f,
 ) -> Vec<ObjectTrace> {
+    let img = img.as_view();
     let mut cal: Option<Caliper> = None;
     let mut points = Vec::new();
     model
@@ -414,7 +416,7 @@ mod explain_tests {
             let traced = calipers(cfg);
             for (mut a, mut b) in fresh.into_iter().zip(traced) {
                 let want = measured(&mut a, &view);
-                let trace = explain(&mut b, &view);
+                let trace = explain(&mut b, view);
                 let got = match trace.reject {
                     None => Ok(bits(&trace.edges)),
                     Some(reason) => Err(reason),
@@ -422,7 +424,7 @@ mod explain_tests {
                 assert_eq!(got, want, "{cfg:?}");
                 assert!(trace.reject.is_some() || !trace.edges.is_empty());
                 assert_eq!(measured(&mut b, &view), want, "after explain: {cfg:?}");
-                assert_eq!(explain(&mut b, &view), trace, "explaining twice: {cfg:?}");
+                assert_eq!(explain(&mut b, view), trace, "explaining twice: {cfg:?}");
                 match want {
                     Ok(_) => found += 1,
                     Err(_) => rejected += 1,
@@ -456,7 +458,7 @@ mod explain_tests {
     fn the_trace_holds_the_profile_response_and_candidates() {
         let img = scene();
         let mut cal = rect_on_the_bar(Locate::default());
-        let t: CaliperTrace = explain(&mut cal, &img.as_view());
+        let t: CaliperTrace = explain(&mut cal, img.as_view());
         assert_eq!((t.samples, t.across, t.spacing), (61, 13, 1.0));
         assert_eq!(t.threshold, 5.0);
         assert_eq!(t.profile.len(), 61);
@@ -484,7 +486,7 @@ mod explain_tests {
             max_iter: NonZeroUsize::new(5).expect("nonzero"),
             min_contrast: 0.0,
         });
-        let t = explain(&mut half, &img.as_view());
+        let t = explain(&mut half, img.as_view());
         assert_eq!(t.levels.len(), 2);
         assert_eq!(t.levels[0].x * t.spacing + 15.0, t.edges[0].p.x);
     }
@@ -494,7 +496,7 @@ mod explain_tests {
     fn a_trace_serializes() {
         let img = scene();
         let mut cal = rect_on_the_bar(Locate::default());
-        let t = explain(&mut cal, &img.as_view());
+        let t = explain(&mut cal, img.as_view());
         let v = serde_json::to_value(&t).expect("serializable");
         assert_eq!(v["samples"], 61);
         assert_eq!(v["edges"][0]["polarity"], "Rising");
@@ -502,7 +504,7 @@ mod explain_tests {
         assert_eq!(v["profile"].as_array().map(Vec::len), Some(61));
 
         let flat = Image::from_vec(96, 96, vec![128u8; 96 * 96]).expect("valid");
-        let t = explain(&mut cal, &flat.as_view());
+        let t = explain(&mut cal, flat.as_view());
         assert_eq!(
             serde_json::to_value(&t).expect("serializable")["reject"],
             "NoEdge"
@@ -674,8 +676,8 @@ mod explain_model_tests {
     #[test]
     fn explain_model_returns_what_apply_returns() {
         let img = scene();
-        let traces = explain_model(&model(), &img.as_view(), &fixture());
-        let applied = model().apply(&img.as_view(), &fixture());
+        let traces = explain_model(&model(), img.as_view(), &fixture());
+        let applied = model().apply(img.as_view(), &fixture());
         assert_eq!(traces.len(), 4);
         for (i, (trace, applied)) in traces.iter().zip(&applied).enumerate() {
             assert_eq!(&trace.result, applied, "object {i}");
@@ -691,7 +693,7 @@ mod explain_model_tests {
     fn every_caliper_is_traced_where_layout_puts_it() {
         let img = scene();
         let model = model();
-        let traces = explain_model(&model, &img.as_view(), &fixture());
+        let traces = explain_model(&model, img.as_view(), &fixture());
         for (obj, trace) in model.objects().iter().zip(&traces) {
             let placed: Vec<CaliperShape> = trace.calipers.iter().map(|c| c.placement).collect();
             assert_eq!(placed, layout_object(obj, &fixture()));
@@ -700,7 +702,7 @@ mod explain_model_tests {
                     CaliperShape::Rect(r) => Caliper::rect(r, obj.measure),
                     CaliperShape::Radial(r) => Caliper::radial(r, obj.measure),
                 };
-                assert_eq!(caliper.trace, explain(&mut alone, &img.as_view()));
+                assert_eq!(caliper.trace, explain(&mut alone, img.as_view()));
             }
             if let Ok(result) = &trace.result {
                 let firsts: Vec<_> = trace

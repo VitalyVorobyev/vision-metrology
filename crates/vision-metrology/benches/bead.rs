@@ -120,7 +120,7 @@ fn bench_track(c: &mut Criterion) {
         ("bead_track_1280x1024_300poses_s30_3pass", 300, 3, 30.0),
     ] {
         let mut tracker = BeadTracker::new(config(&prior, poses, passes, reach)).expect("valid");
-        let got = tracker.track(&view, &prior).expect("tracked");
+        let got = tracker.track(view, &prior).expect("tracked");
         assert_eq!(got.samples.len(), poses, "{id}");
         assert_eq!(got.track.passes.len(), passes, "{id}");
         assert_eq!(got.summary.support, 1.0, "{id}");
@@ -152,7 +152,7 @@ fn bench_track_gaps(c: &mut Criterion) {
     let view = img.as_view();
     let prior = prior(&ribbon);
     let mut tracker = BeadTracker::new(config(&prior, 300, 3, 15.0)).expect("valid");
-    let got = tracker.track(&view, &prior).expect("tracked");
+    let got = tracker.track(view, &prior).expect("tracked");
     assert_eq!(got.track.passes.len(), 3);
     assert!(
         got.summary.support > 0.6 && got.summary.support < 0.75,
@@ -215,7 +215,7 @@ fn bench_coupled(c: &mut Criterion) {
             ..config(&prior, 300, passes, 8.0)
         };
         let mut tracker = BeadTracker::new(cfg).expect("valid");
-        let got = tracker.track(&view, &prior).expect("tracked");
+        let got = tracker.track(view, &prior).expect("tracked");
         assert_eq!(got.samples.len(), 300, "{id}");
         assert!(
             got.summary.support > 0.95,

@@ -11,7 +11,7 @@
 //! on every call and does not reuse matcher scratch. Do not put it in a
 //! per-frame loop.
 
-use vm_primitives::{DirectionField, Image, ImageView, Pixel};
+use vm_primitives::{AsImageView, DirectionField, Image, Pixel};
 
 use super::config::{Contrast, Polarity};
 use super::matcher::ShapeMatch;
@@ -32,11 +32,12 @@ use super::model::ShapeModel;
 ///
 /// [`ShapeSearchConfig::min_contrast`]: super::config::ShapeSearchConfig::min_contrast
 pub fn match_point_scores<P: Pixel>(
-    scene: &ImageView<'_, P>,
+    scene: impl AsImageView<Pixel = P>,
     model: &ShapeModel,
     m: &ShapeMatch,
     min_contrast: Contrast,
 ) -> Vec<f32> {
+    let scene = scene.as_view();
     let Some(level0) = model.level(0) else {
         return Vec::new();
     };
@@ -122,17 +123,17 @@ mod tests {
             height: 100.0,
         };
         let model = ShapeModelBuilder::new()
-            .build(&img.as_view(), roi, &ShapeModelConfig::default())
+            .build(img.as_view(), roi, &ShapeModelConfig::default())
             .expect("model builds");
 
         let cfg = ShapeSearchConfig::default();
         let m = ShapeMatcher::new()
-            .find(&img.as_view(), &model, &cfg)
+            .find(img.as_view(), &model, &cfg)
             .into_iter()
             .next()
             .expect("self-match");
 
-        let terms = match_point_scores(&img.as_view(), &model, &m, cfg.min_contrast);
+        let terms = match_point_scores(img.as_view(), &model, &m, cfg.min_contrast);
         assert_eq!(terms.len(), model.point_count(0));
 
         let mean = terms.iter().sum::<f32>() / terms.len() as f32;

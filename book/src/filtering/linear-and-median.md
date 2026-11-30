@@ -12,9 +12,9 @@ from $(2r+1)^2$ multiply-adds per pixel to $2(2r+1)$, and `FilterWorkspace` hold
 
 | Operator | Kernel / Scale Parameter | Border Support | Complexity per Pixel |
 | --- | --- | --- | --- |
-| `box_mean` | Radius $r \ge 0$ (`(2r+1) × (2r+1)` uniform mean) | `Clamp`, `Constant`, `Reflect101` | $O(1)$ running sum (independent of $r$) |
-| `binomial` | Order $k \in [1, 4]$ (`[1,2,1]/4` repeated) | `Clamp`, `Constant`, `Reflect101` | $O(k)$ integer shifts for `u8` |
-| `gaussian` | $\sigma > 0$, truncated at radius $r = \lceil 3\sigma \rceil$ | `Clamp`, `Constant`, `Reflect101` | $O(\lceil 3\sigma \rceil)$ separable |
+| `box_mean` | Radius $r \ge 0$ (`(2r+1) × (2r+1)` uniform mean) | `Clamp` default; `*_with_border` for `Constant` / `Reflect101` | $O(1)$ running sum (independent of $r$) |
+| `binomial` | Even order $k \in \{2, 4, 6, 8, 10, 12\}$ (`C(k, j)/2^k`) | `Clamp` default; `*_with_border` for `Constant` / `Reflect101` | $O(k)$ integer shifts for `u8` |
+| `gaussian` | `sigma: f32 > 0`, exact FIR below $\sigma = 8$ ($r = \lceil 3\sigma \rceil$), 3-box cascade from $\sigma = 8$ | `Clamp` default; `*_with_border` for `Constant` / `Reflect101` | $O(\lceil 3\sigma \rceil)$ FIR / $O(1)$ cascade |
 
 For a Gaussian kernel with standard deviation $\sigma$, weights are sampled at integer offsets
 $d \in [-r, r]$ and normalized to unit sum:
@@ -22,8 +22,9 @@ $d \in [-r, r]$ and normalized to unit sum:
 $$k[d] = \frac{\exp\!\left(-\frac{d^2}{2\sigma^2}\right)}{\sum_{j=-r}^{r} \exp\!\left(-\frac{j^2}{2\sigma^2}\right)}, \qquad r = \lceil 3\sigma \rceil$$
 
 Box mean uses a separable sliding-sum recurrence with constant per-pixel work regardless of window
-radius $r$. Binomial smoothing (`order = 1..=4`) uses exact normalized `[1, 2, 1] / 4` passes, giving a
-compact integer-friendly approximation to small Gaussians ($\sigma \approx \sqrt{k / 2}$).
+radius $r$. Binomial smoothing (even `order` in `2..=12`) uses exact integer binomial weights
+(`C(order, j) / 2^order`, rounded half up), giving a compact integer-friendly approximation to
+small Gaussians ($\sigma = \sqrt{\text{order} / 4}$).
 
 ## Exact Median Filtering in $O(1)$ per Radius
 
@@ -45,27 +46,27 @@ Every path computes the **exact** square median `(2r + 1)^2 / 2` order statistic
 ### Rust: Zero-Allocation Workspace vs Free Functions
 
 For single-shot calls, free functions allocate and return an `Image`. For frame-rate pipelines, keep a
-`FilterWorkspace` and call `*_into`:
+`FilterWorkspace` and call `*_into` (with an auto-resized `Image::empty()`, or `*_into_view` for
+strided `ImageViewMut` buffers). Primary entry points default to `BorderMode::Clamp`; `*_with_border`
+and `*_with_border_into` accept an explicit `BorderMode`:
 
 ```rust
-use vision_metrology::{BorderMode, Image};
-use vision_metrology::vm_primitives::filter::FilterWorkspace;
+use vision_metrology::prelude::*;
 
 let src_u8 = Image::<u8>::new_fill(1280, 1024, 120);
-let mut dst_u8 = Image::<u8>::new_fill(1280, 1024, 0);
-let src_f32 = Image::<f32>::new_fill(1280, 1024, 120.0);
-let mut dst_f32 = Image::<f32>::new_fill(1280, 1024, 0.0);
+let mut dst_u8 = Image::empty();
+let mut dst_f32 = Image::empty();
 
 let mut ws = FilterWorkspace::new();
 
-// Zero heap allocations once `ws` has warmed up on this frame size.
-ws.median_into(&src_u8.as_view(), 3, BorderMode::Clamp, &mut dst_u8.as_view_mut())?;
-ws.gaussian_into(&src_f32.as_view(), 1.2, BorderMode::Reflect101, &mut dst_f32.as_view_mut())?;
+// Auto-resizes on first call; zero heap allocations once `ws` has warmed up on this frame size.
+ws.median_into(&src_u8, 3, &mut dst_u8)?;
+ws.gaussian_with_border_into(&src_u8, 1.2, BorderMode::Reflect101, &mut dst_f32)?;
 ```
 
 Notice the input types: integer-histogram and rank filters (`box_mean`, `binomial`, `median`, and
-van Herk grayscale morphology) operate on `u8` views, while continuous-sigma `gaussian` operates
-on `f32` views.
+van Herk grayscale morphology) operate on `u8` inputs, while continuous-sigma `gaussian` accepts
+any `Pixel` (`u8`, `u16`, or `f32`) and returns `Image<f32>`.
 
 ### Python
 
@@ -77,5 +78,5 @@ import vision_metrology as vm
 
 flt = vm.FilterWorkspace()
 denoised = flt.median(img_u8, radius=3)
-smoothed = flt.gaussian(img_f32, sigma=1.2, border="reflect101")
+smoothed = flt.gaussian(img_u8, sigma=1.2, border="reflect101")
 ```

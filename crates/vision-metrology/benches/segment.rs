@@ -28,7 +28,7 @@ fn checkerboard(w: usize, h: usize) -> Image<u8> {
 fn bench_otsu(c: &mut Criterion) {
     let img = checkerboard(W, H);
     c.bench_function("otsu_1280x1024", |b| {
-        b.iter(|| otsu_threshold(&black_box(img.as_view())))
+        b.iter(|| otsu_threshold(black_box(img.as_view())))
     });
 }
 
@@ -39,14 +39,14 @@ fn bench_adaptive(c: &mut Criterion) {
         offset: 0.0,
     };
     c.bench_function("adaptive_threshold_1280x1024", |b| {
-        b.iter(|| adaptive_threshold(&black_box(img.as_view()), &cfg))
+        b.iter(|| adaptive_threshold(black_box(img.as_view()), &cfg))
     });
 }
 
 fn bench_ccl_1280x1024(c: &mut Criterion) {
     let img = checkerboard(W, H);
     c.bench_function("ccl_1280x1024", |b| {
-        b.iter(|| label_connected_components(&black_box(img.as_view()), Connectivity::C8))
+        b.iter(|| label_connected_components(black_box(img.as_view()), Connectivity::C8))
     });
 }
 
@@ -56,7 +56,7 @@ fn bench_watershed(c: &mut Criterion) {
     let grad = Image::from_vec(W, H, data).unwrap();
     let seeds = vec![(0usize, 0usize), (W - 1, 0), (0, H - 1), (W - 1, H - 1)];
     c.bench_function("watershed_1280x1024_4seeds", |b| {
-        b.iter(|| watershed(&black_box(grad.as_view()), black_box(&seeds)))
+        b.iter(|| watershed(black_box(grad.as_view()), black_box(&seeds)))
     });
 }
 

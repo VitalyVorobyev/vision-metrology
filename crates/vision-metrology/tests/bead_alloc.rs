@@ -74,10 +74,10 @@ fn scene() -> (Image<u8>, Vec<Point2f>) {
 fn second_call(cfg: BeadConfig) -> (usize, TrackedBead) {
     let (img, prior) = scene();
     let mut tracker = BeadTracker::new(cfg).expect("valid");
-    tracker.track(&img.as_view(), &prior).expect("tracked");
+    tracker.track(img.as_view(), &prior).expect("tracked");
     COUNT.with(|n| n.set(0));
     ACTIVE.with(|a| a.set(true));
-    let bead = tracker.track(&img.as_view(), &prior).expect("tracked");
+    let bead = tracker.track(img.as_view(), &prior).expect("tracked");
     ACTIVE.with(|a| a.set(false));
     (COUNT.with(Cell::get), bead)
 }

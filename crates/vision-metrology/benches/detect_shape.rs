@@ -61,7 +61,7 @@ fn bench_lsd_detect_u8_1280x1024(c: &mut Criterion) {
     let cfg = LsdConfig::default();
 
     // Warm up scratch buffers
-    let _ = det.detect(&img.as_view(), &cfg);
+    let _ = det.detect(img.as_view(), &cfg);
 
     c.bench_function("lsd_detect_u8_1280x1024", |b| {
         b.iter(|| {
@@ -80,7 +80,7 @@ fn bench_lsd_detect_u8_512x512(c: &mut Criterion) {
     let img = Image::from_vec(w, h, data).expect("valid");
     let mut det = LsdDetector::new();
     let cfg = LsdConfig::default();
-    let _ = det.detect(&img.as_view(), &cfg);
+    let _ = det.detect(img.as_view(), &cfg);
 
     c.bench_function("lsd_detect_u8_512x512", |b| {
         b.iter(|| {

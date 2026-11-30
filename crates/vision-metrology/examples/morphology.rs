@@ -43,7 +43,7 @@ fn main() {
     println!("  Original foreground pixels: {original_fg}");
 
     // --- Step 2: erode with Square(1) (3×3 SE) ---
-    let eroded = erode_binary(&cross.as_view(), &StructuringElement::Square(1));
+    let eroded = erode_binary(cross.as_view(), &StructuringElement::Square(1));
     let eroded_fg = count_fg(eroded.data());
     println!("Eroded (Square(1)): {eroded_fg} foreground pixels remain.");
 
@@ -53,7 +53,7 @@ fn main() {
     );
 
     // --- Step 3: dilate the original with Square(2) (5×5 SE) ---
-    let dilated = dilate_binary(&cross.as_view(), &StructuringElement::Square(2));
+    let dilated = dilate_binary(cross.as_view(), &StructuringElement::Square(2));
     let dilated_fg = count_fg(dilated.data());
     println!("Dilated (Square(2)): {dilated_fg} foreground pixels.");
 
@@ -63,7 +63,7 @@ fn main() {
     );
 
     // --- Step 4: chamfer distance ---
-    let dist_map = chamfer_distance(&cross.as_view());
+    let dist_map = chamfer_distance(cross.as_view());
     let (max_idx, max_dist) = dist_map
         .data()
         .iter()
@@ -92,7 +92,7 @@ fn main() {
     );
 
     // --- Step 5: thinning ---
-    let thinned = thin_binary(&cross.as_view());
+    let thinned = thin_binary(cross.as_view());
     let thinned_fg = count_fg(thinned.data());
     println!("Thinned: {thinned_fg} foreground pixels (skeleton).");
 

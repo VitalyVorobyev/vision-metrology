@@ -4,7 +4,7 @@
 //! Border behavior for adaptive threshold: clamp (values at the image border are
 //! replicated, never wrapped or zeroed).
 
-use vm_primitives::{Image, ImageView};
+use vm_primitives::{AsImageView, Image};
 
 // ---------------------------------------------------------------------------
 // Otsu global threshold
@@ -20,7 +20,7 @@ use vm_primitives::{Image, ImageView};
 ///
 /// # Example
 /// ```
-/// use vm_primitives::{Image, ImageView};
+/// use vm_primitives::{AsImageView, Image};
 /// use vision_metrology::segment::otsu_threshold;
 ///
 /// // Bimodal image: half dark (50), half bright (200).
@@ -31,7 +31,8 @@ use vm_primitives::{Image, ImageView};
 /// // Threshold lies at or between the two peaks: 50 ≤ t < 200.
 /// assert!(t >= 50 && t < 200, "threshold {t} should separate 50 and 200");
 /// ```
-pub fn otsu_threshold(img: &ImageView<'_, u8>) -> u8 {
+pub fn otsu_threshold(img: impl AsImageView<Pixel = u8>) -> u8 {
+    let img = img.as_view();
     let w = img.width();
     let h = img.height();
     let n = w * h;
@@ -131,7 +132,7 @@ impl Default for AdaptiveThreshConfig {
 ///
 /// # Example
 /// ```
-/// use vm_primitives::{Image, ImageView};
+/// use vm_primitives::{AsImageView, Image};
 /// use vision_metrology::segment::{AdaptiveThreshConfig, adaptive_threshold};
 ///
 /// // Uniform image with positive offset: pixel > (mean - offset) = 128 > 127 → all foreground.
@@ -141,7 +142,11 @@ impl Default for AdaptiveThreshConfig {
 /// let out = adaptive_threshold(&img.as_view(), &cfg);
 /// assert!(out.data().iter().all(|&v| v == 255));
 /// ```
-pub fn adaptive_threshold(img: &ImageView<'_, u8>, cfg: &AdaptiveThreshConfig) -> Image<u8> {
+pub fn adaptive_threshold(
+    img: impl AsImageView<Pixel = u8>,
+    cfg: &AdaptiveThreshConfig,
+) -> Image<u8> {
+    let img = img.as_view();
     let w = img.width();
     let h = img.height();
     if w == 0 || h == 0 {
@@ -250,7 +255,7 @@ mod tests {
         data[..n].fill(10);
         data[n..].fill(200);
         let img = Image::from_vec(2, n, data).unwrap();
-        let t = otsu_threshold(&img.as_view());
+        let t = otsu_threshold(img.as_view());
         assert!(
             (10..200).contains(&t),
             "threshold {t} must be in [10, 200) to separate peaks at 10 and 200"
@@ -261,7 +266,7 @@ mod tests {
     fn otsu_all_zeros_returns_zero() {
         // All-zero image: nothing to separate, threshold should be 0.
         let img = Image::from_vec(8, 8, vec![0u8; 64]).unwrap();
-        let t = otsu_threshold(&img.as_view());
+        let t = otsu_threshold(img.as_view());
         assert_eq!(t, 0);
     }
 
@@ -271,7 +276,7 @@ mod tests {
         // so the loop never updates best_t from 0 except at t=100 where
         // weight_fg becomes 0 and we break. Result should be 0 (no separation possible).
         let img = Image::from_vec(4, 4, vec![100u8; 16]).unwrap();
-        let t = otsu_threshold(&img.as_view());
+        let t = otsu_threshold(img.as_view());
         // Either 0 or 99 is valid; the important thing is it doesn't panic.
         let _ = t;
     }
@@ -280,7 +285,7 @@ mod tests {
     fn otsu_empty_image_returns_zero() {
         // Width 0 × height 0: n=0, must return 0 without panicking.
         let img = Image::from_vec(0, 0, vec![]).unwrap();
-        let t = otsu_threshold(&img.as_view());
+        let t = otsu_threshold(img.as_view());
         assert_eq!(t, 0);
     }
 
@@ -299,7 +304,7 @@ mod tests {
             radius: 3,
             offset: 1.0,
         };
-        let out = adaptive_threshold(&img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg);
         assert!(
             out.data().iter().all(|&v| v == 255),
             "uniform image with positive offset: all foreground"
@@ -315,7 +320,7 @@ mod tests {
             radius: 3,
             offset: 0.0,
         };
-        let out = adaptive_threshold(&img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg);
         assert!(
             out.data().iter().all(|&v| v == 0),
             "uniform image, offset=0: all background (pixel not strictly > mean)"
@@ -340,7 +345,7 @@ mod tests {
             radius: 1,
             offset: 0.0,
         };
-        let out = adaptive_threshold(&img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg);
         let v = out.as_view();
         // Pixel (7, 4) is 200 deep in the bright half; local mean is 200 → 200 > 200 is false.
         // This tests the border-clamp behavior is correct without panicking.
@@ -351,7 +356,7 @@ mod tests {
     fn adaptive_empty_image_returns_empty() {
         let img = Image::from_vec(0, 0, vec![]).unwrap();
         let cfg = AdaptiveThreshConfig::default();
-        let out = adaptive_threshold(&img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg);
         assert_eq!(out.width(), 0);
         assert_eq!(out.height(), 0);
     }

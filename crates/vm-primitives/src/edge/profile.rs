@@ -18,7 +18,7 @@
 //! Gaussian at the continuous offsets of one support row or column, built by a
 //! two-exponential recurrence. Only the taper is evaluated per pixel, as a polynomial.
 
-use crate::core::{Error, ImageView, Pixel, Point2f, Vec2f};
+use crate::core::{AsImageView, Error, ImageView, Pixel, Point2f, Vec2f};
 
 /// Where a profile runs: a point, and the direction its offsets and derivative follow.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -162,13 +162,14 @@ impl ProfileSampler {
     /// image's. `out` is untouched on error.
     pub fn sample<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         mask: Option<&ImageView<'_, u8>>,
         stations: &[ProfileStation],
         offsets: &[f32],
         cfg: &ProfileSamplerConfig,
         out: &mut [Option<ProfileSample>],
     ) -> Result<(), Error> {
+        let img = img.as_view();
         if !(cfg.sigma.is_finite() && cfg.sigma > 0.0) {
             return Err(Error::InvalidConfig(
                 "profile sigma must be finite and positive",
@@ -219,7 +220,7 @@ impl ProfileSampler {
             let n = (f64::from(s.n.x) / norm, f64::from(s.n.y) / norm);
             for (o, slot) in offsets.iter().zip(row.iter_mut()) {
                 let o = f64::from(*o);
-                *slot = self.sample_at(img, mask, &k, (px + o * n.0, py + o * n.1), n);
+                *slot = self.sample_at(&img, mask, &k, (px + o * n.0, py + o * n.1), n);
             }
         }
         Ok(())
@@ -377,7 +378,7 @@ mod tests {
         let mut out = [None];
         ProfileSampler::new()
             .sample(
-                &img.as_view(),
+                img.as_view(),
                 mask.map(|m| m.as_view()).as_ref(),
                 &[s],
                 &[0.0],
@@ -472,7 +473,7 @@ mod tests {
         let mut out = vec![None; offsets.len()];
         let cfg = ProfileSamplerConfig { sigma: 1.0 };
         sampler
-            .sample(&img.as_view(), None, &s, &offsets, &cfg, &mut out)
+            .sample(img.as_view(), None, &s, &offsets, &cfg, &mut out)
             .expect("valid");
         let d: Vec<f32> = out.iter().map(|o| o.expect("inside").derivative).collect();
         let worst = d
@@ -522,7 +523,7 @@ mod tests {
         let cfg = ProfileSamplerConfig::default();
         let mut sampler = ProfileSampler::new();
         sampler
-            .sample(&img.as_view(), None, &stations, &offsets, &cfg, &mut out)
+            .sample(img.as_view(), None, &stations, &offsets, &cfg, &mut out)
             .expect("valid");
         // Station 0 runs along +x (normalised), station 1 along −y.
         let values: Vec<f32> = out.iter().map(|o| o.expect("inside").value).collect();
@@ -535,7 +536,7 @@ mod tests {
 
         let mut short = vec![None; 5];
         assert_eq!(
-            sampler.sample(&img.as_view(), None, &stations, &offsets, &cfg, &mut short),
+            sampler.sample(img.as_view(), None, &stations, &offsets, &cfg, &mut short),
             Err(Error::SizeMismatch {
                 expected: 6,
                 actual: 5
@@ -544,18 +545,18 @@ mod tests {
         let bad = [station(10.0, 10.0, 0.0, 0.0)];
         let mut one = vec![None; 3];
         assert!(matches!(
-            sampler.sample(&img.as_view(), None, &bad, &offsets, &cfg, &mut one),
+            sampler.sample(img.as_view(), None, &bad, &offsets, &cfg, &mut one),
             Err(Error::InvalidConfig(_))
         ));
         let sigma = ProfileSamplerConfig { sigma: 0.0 };
         assert!(matches!(
-            sampler.sample(&img.as_view(), None, &stations, &offsets, &sigma, &mut out),
+            sampler.sample(img.as_view(), None, &stations, &offsets, &sigma, &mut out),
             Err(Error::InvalidConfig(_))
         ));
         let mask = Image::new_fill(29, 30, 1u8);
         assert!(matches!(
             sampler.sample(
-                &img.as_view(),
+                img.as_view(),
                 Some(&mask.as_view()),
                 &stations,
                 &offsets,

@@ -715,7 +715,7 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> Optio
                 refine: Refine::None,
                 min_score: f32::NEG_INFINITY,
             };
-            if let Ok(d) = displacement(&rect[0].as_view(), &rect[1].as_view(), &cfg) {
+            if let Ok(d) = displacement(rect[0].as_view(), rect[1].as_view(), &cfg) {
                 scores.push(d.score);
             }
         }
@@ -782,7 +782,7 @@ fn collect_correspondences(
                 refine: Refine::LucasKanade { iters: 5 },
                 min_score: MIN_WINDOW_SCORE,
             };
-            let Ok(d) = displacement(&rect[0].as_view(), &rect[1].as_view(), &cfg) else {
+            let Ok(d) = displacement(rect[0].as_view(), rect[1].as_view(), &cfg) else {
                 continue;
             };
 
@@ -1035,7 +1035,7 @@ fn rectify_all(
         let mut dst = vec![UNCOVERED_FILL; grid.w * grid.h];
         let mut mask = vec![0u8; grid.w * grid.h];
         map.apply_with_mask(
-            &raw.as_view(),
+            raw.as_view(),
             &mut dst,
             &mut mask,
             Interp::Bilinear,

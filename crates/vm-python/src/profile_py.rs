@@ -108,7 +108,7 @@ impl ProfileSampler {
         let mut out = vec![None; stations.len() * offsets.len()];
         let sampler = &mut self.inner;
         with_any_image!(any, view => sampler.sample(
-            &view,
+            view,
             mask.as_ref().map(|m| m.as_view()).as_ref(),
             &stations,
             &offsets,

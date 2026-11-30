@@ -58,6 +58,17 @@ def test_gaussian_matches_a_direct_convolution():
     assert np.max(np.abs(got - naive_separable(f, k))) < 1e-3
 
 
+def test_gaussian_accepts_uint8_and_uint16(img):
+    u16 = (img.astype(np.uint16) * 200).astype(np.uint16)
+    ref_u8 = vm.gaussian(img.astype(np.float32), 1.4, "reflect101")
+    ref_u16 = vm.gaussian(u16.astype(np.float32), 1.4, "reflect101")
+    assert np.array_equal(vm.gaussian(img, 1.4, "reflect101"), ref_u8)
+    assert np.array_equal(vm.gaussian(u16, 1.4, "reflect101"), ref_u16)
+    flt = vm.FilterWorkspace()
+    assert np.array_equal(flt.gaussian(img, 1.4, "reflect101"), ref_u8)
+    assert np.array_equal(flt.gaussian(u16, 1.4, "reflect101"), ref_u16)
+
+
 def test_gaussian_large_sigma_is_within_the_stated_budget():
     # ADR-0023, Phase 3: the cascade is within 5 grey levels of the Gaussian on this fixture.
     rng = np.random.default_rng(2)

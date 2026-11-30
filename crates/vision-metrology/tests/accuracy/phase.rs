@@ -136,9 +136,9 @@ fn strips(
         let truth = scene.d - n.0 * sx - n.1 * sy;
         let mut cal = Caliper::strip(strip, cfg);
         let found = if unit {
-            cal.measure(&scene.unit.as_view())
+            cal.measure(scene.unit.as_view())
         } else {
-            cal.measure(&scene.img.as_view())
+            cal.measure(scene.img.as_view())
         };
         let e = found.unwrap_or_else(|r| panic!("strip rejected: n={n:?} d={}: {r:?}", scene.d));
         let t = f64::from(e[0].t);
@@ -247,7 +247,7 @@ fn rect_default(scene: &Scene, _: &mut Tools, out: &mut Vec<Hit>) {
         };
         let mut cal = Caliper::rect(rect, cfg);
         let e = cal
-            .measure(&scene.img.as_view())
+            .measure(scene.img.as_view())
             .unwrap_or_else(|r| panic!("rect rejected: n={n:?} d={}: {r:?}", scene.d));
         let t = f64::from(e[0].t);
         out.push(Hit {
@@ -307,7 +307,7 @@ fn edge2d_parabolic(scene: &Scene, tools: &mut Tools, out: &mut Vec<Hit>) {
     let n = scene.n;
     let edgels = tools
         .edge2d
-        .detect(&scene.img.as_view(), &Edge2DConfig::default());
+        .detect(scene.img.as_view(), &Edge2DConfig::default());
     let inside = |v: f32| (INTERIOR.0..=INTERIOR.1).contains(&f64::from(v));
     let before = out.len();
     for e in edgels.iter().filter(|e| inside(e.p.x) && inside(e.p.y)) {

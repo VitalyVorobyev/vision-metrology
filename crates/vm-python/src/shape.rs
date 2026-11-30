@@ -82,7 +82,7 @@ impl LsdDetector {
     ) -> PyResult<Bound<'py, PyList>> {
         let any = any_image_from_numpy(py, img)?;
         let cfg = self.cfg.to_native()?;
-        let segs = with_any_image!(any, view => self.det.detect(&view, &cfg));
+        let segs = with_any_image!(any, view => self.det.detect(view, &cfg));
         segments_to_pylist(py, &segs)
     }
 

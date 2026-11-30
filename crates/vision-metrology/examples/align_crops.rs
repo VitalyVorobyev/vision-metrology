@@ -86,7 +86,7 @@ fn main() -> Result<()> {
     let teach_strip = load_strip(&frames[0], args.strip, args.strip_height)?;
     let roi = teach_roi();
     let model = ShapeModelBuilder::new()
-        .build(&teach_strip.as_view(), roi, &ShapeModelConfig::default())
+        .build(teach_strip.as_view(), roi, &ShapeModelConfig::default())
         .map_err(|e| anyhow::anyhow!("model build failed: {e}"))?;
     println!(
         "taught: {} pyramid level(s), {} level-0 points, roi {roi:?}",
@@ -127,7 +127,7 @@ fn main() -> Result<()> {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
         let Some(m) = matcher
-            .find(&strip.as_view(), &model, &search)
+            .find(strip.as_view(), &model, &search)
             .into_iter()
             .next()
         else {
@@ -140,7 +140,7 @@ fn main() -> Result<()> {
         let mut dst = vec![0u8; cw * ch];
         let mut mask = vec![0u8; cw * ch];
         map.apply_with_mask(
-            &strip.as_view(),
+            strip.as_view(),
             &mut dst,
             &mut mask,
             Interp::Bilinear,

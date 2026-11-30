@@ -100,30 +100,18 @@ impl SimilarityEstimator {
             .map(|(x, y, angle, scale)| Similarity2f::new(Vec2f::new(x, y), angle, scale));
         let cfg = self.config.to_native()?;
         let result = match (&a, &b) {
-            (AnyImage::U8(a), AnyImage::U8(b)) => self.inner.estimate(
-                &a.as_view(),
-                &b.as_view(),
-                av.as_ref(),
-                bv.as_ref(),
-                p,
-                &cfg,
-            ),
-            (AnyImage::U16(a), AnyImage::U16(b)) => self.inner.estimate(
-                &a.as_view(),
-                &b.as_view(),
-                av.as_ref(),
-                bv.as_ref(),
-                p,
-                &cfg,
-            ),
-            (AnyImage::F32(a), AnyImage::F32(b)) => self.inner.estimate(
-                &a.as_view(),
-                &b.as_view(),
-                av.as_ref(),
-                bv.as_ref(),
-                p,
-                &cfg,
-            ),
+            (AnyImage::U8(a), AnyImage::U8(b)) => {
+                self.inner
+                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+            }
+            (AnyImage::U16(a), AnyImage::U16(b)) => {
+                self.inner
+                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+            }
+            (AnyImage::F32(a), AnyImage::F32(b)) => {
+                self.inner
+                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+            }
             _ => {
                 return Err(PyValueError::new_err(
                     "similarity images must have matching dtypes",

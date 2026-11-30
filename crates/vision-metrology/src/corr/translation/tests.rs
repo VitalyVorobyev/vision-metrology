@@ -37,7 +37,7 @@ fn subpixel_photometry_and_closure() {
     for shift in [[0.7, -0.3], [-3.2, 1.8], [5.4, -2.6]] {
         let b = image(161, 97, shift, 1.3, 17.0, 0.0);
         let f = estimator
-            .estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+            .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
             .unwrap();
         assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
         let p = f.shift.unwrap();
@@ -46,7 +46,7 @@ fn subpixel_photometry_and_closure() {
         assert!((f.gain.unwrap() - 1.0 / 1.3).abs() < 0.02, "{f:?}");
         assert!((f.offset.unwrap() + 17.0 / 1.3).abs() < 1.0, "{f:?}");
         let r = estimator
-            .estimate(&b.as_view(), &a.as_view(), None, None, None, &cfg)
+            .estimate(b.as_view(), a.as_view(), None, None, None, &cfg)
             .unwrap();
         assert_eq!(r.status, TranslationStatus::Accepted, "{r:?}");
         assert!((p + r.shift.unwrap()).norm() < 0.05, "closure: {f:?} {r:?}");
@@ -70,8 +70,8 @@ fn masks_exclude_static_distractors_and_nonfinite_pixels() {
     }
     let f = TranslationEstimator::new()
         .estimate(
-            &a.as_view(),
-            &b.as_view(),
+            a.as_view(),
+            b.as_view(),
             Some(&mask.as_view()),
             Some(&mask.as_view()),
             None,
@@ -99,15 +99,15 @@ fn failures_are_explicit() {
     let mut e = TranslationEstimator::new();
     let cfg = TranslationConfig::default();
     assert_eq!(
-        e.estimate(&flat.as_view(), &flat.as_view(), None, None, None, &cfg)
+        e.estimate(flat.as_view(), flat.as_view(), None, None, None, &cfg)
             .unwrap()
             .status,
         TranslationStatus::LowTexture
     );
     assert_eq!(
         e.estimate(
-            &a.as_view(),
-            &a.as_view(),
+            a.as_view(),
+            a.as_view(),
             Some(&none.as_view()),
             None,
             None,
@@ -119,7 +119,7 @@ fn failures_are_explicit() {
     );
     let b = image(160, 96, [12.0, 0.0], 1.0, 0.0, 0.0);
     assert_eq!(
-        e.estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+        e.estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
             .unwrap()
             .status,
         TranslationStatus::SearchBoundary
@@ -127,8 +127,8 @@ fn failures_are_explicit() {
     let bad = Image::new_fill(4, 4, 1u8);
     assert!(
         e.estimate(
-            &a.as_view(),
-            &a.as_view(),
+            a.as_view(),
+            a.as_view(),
             Some(&bad.as_view()),
             None,
             None,
@@ -138,8 +138,8 @@ fn failures_are_explicit() {
     );
     assert!(
         e.estimate(
-            &a.as_view(),
-            &a.as_view(),
+            a.as_view(),
+            a.as_view(),
             None,
             None,
             Some(Vec2f::new(f32::NAN, 0.0)),
@@ -157,8 +157,8 @@ fn failures_are_explicit() {
     .unwrap();
     assert_eq!(
         e.estimate(
-            &periodic.as_view(),
-            &periodic.as_view(),
+            periodic.as_view(),
+            periodic.as_view(),
             None,
             None,
             None,
@@ -179,7 +179,7 @@ fn observable_rotation_is_rejected() {
         ..Default::default()
     };
     let f = TranslationEstimator::new()
-        .estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(f.status, TranslationStatus::ModelMismatch, "{f:?}");
     assert!(f.region_error.unwrap() > 0.5);
@@ -196,8 +196,8 @@ fn regional_check_can_be_unavailable() {
     }
     let f = TranslationEstimator::new()
         .estimate(
-            &a.as_view(),
-            &a.as_view(),
+            a.as_view(),
+            a.as_view(),
             Some(&mask.as_view()),
             Some(&mask.as_view()),
             None,
@@ -221,7 +221,7 @@ fn strided_views_and_scratch_capacity() {
     let mut e = TranslationEstimator::new();
     let cfg = TranslationConfig::default();
     let first = e
-        .estimate(&view, &b.as_view(), None, None, None, &cfg)
+        .estimate(view, b.as_view(), None, None, None, &cfg)
         .unwrap();
     let capacity = (
         e.scores.capacity(),
@@ -229,7 +229,7 @@ fn strided_views_and_scratch_capacity() {
         e.previous[0].data.capacity(),
     );
     let next = e
-        .estimate(&view, &b.as_view(), None, None, None, &cfg)
+        .estimate(view, b.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(first, next);
     assert_eq!(
@@ -249,8 +249,8 @@ fn prediction_and_partial_overlap() {
     let b = image(151, 81, [20.7, -3.4], 1.0, 0.0, 0.0);
     let f = TranslationEstimator::new()
         .estimate(
-            &a.as_view(),
-            &b.as_view(),
+            a.as_view(),
+            b.as_view(),
             None,
             None,
             Some(Vec2f::new(20.0, -3.0)),
@@ -276,10 +276,10 @@ fn covariance_responds_to_noise_and_pixel_units() {
     let mut e = TranslationEstimator::new();
     let cfg = TranslationConfig::default();
     let c = e
-        .estimate(&a.as_view(), &clean.as_view(), None, None, None, &cfg)
+        .estimate(a.as_view(), clean.as_view(), None, None, None, &cfg)
         .unwrap();
     let n = e
-        .estimate(&a.as_view(), &noisy.as_view(), None, None, None, &cfg)
+        .estimate(a.as_view(), noisy.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(c.status, TranslationStatus::Accepted, "{c:?}");
     assert_eq!(n.status, TranslationStatus::Accepted, "{n:?}");
@@ -297,8 +297,8 @@ fn covariance_responds_to_noise_and_pixel_units() {
     };
     let s = e
         .estimate(
-            &scaled(&a).as_view(),
-            &scaled(&noisy).as_view(),
+            scaled(&a).as_view(),
+            scaled(&noisy).as_view(),
             None,
             None,
             None,
@@ -317,13 +317,13 @@ fn invalid_config_and_refinement_budget() {
     let mut cfg = TranslationConfig::default();
     cfg.tuning.iterations = std::num::NonZeroUsize::new(1).unwrap();
     let f = TranslationEstimator::new()
-        .estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(f.status, TranslationStatus::RefinementFailed);
     cfg.min_score = f32::NAN;
     assert!(
         TranslationEstimator::new()
-            .estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+            .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
             .is_err()
     );
 }
@@ -342,8 +342,8 @@ fn unrepresentable_photometry_is_a_failed_result_not_infinity() {
     let b = scale(image(161, 97, [0.7, -0.3], 1.0, 0.0, 0.0), 1e-35);
     let result = TranslationEstimator::new()
         .estimate(
-            &a.as_view(),
-            &b.as_view(),
+            a.as_view(),
+            b.as_view(),
             None,
             None,
             None,
@@ -381,8 +381,8 @@ fn speckled_masks_near_integer_shifts_converge() {
         let b = bandpass(&image(w, h, shift, 1.0, 0.0, 0.0), &mb);
         let f = e
             .estimate(
-                &a.as_view(),
-                &b.as_view(),
+                a.as_view(),
+                b.as_view(),
                 Some(&ma.as_view()),
                 Some(&mb.as_view()),
                 None,
@@ -478,8 +478,8 @@ fn sparse_texture_on_a_flat_background_converges() {
     for shift in [[0.89, -0.63], [1.49, -0.78], [-0.37, 1.21]] {
         let f = e
             .estimate(
-                &a.as_view(),
-                &sparse(shift, 1).as_view(),
+                a.as_view(),
+                sparse(shift, 1).as_view(),
                 None,
                 None,
                 None,

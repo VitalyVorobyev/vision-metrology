@@ -14,7 +14,7 @@
 //! value) — a deliberate consistency, not an accident of implementation.
 
 use vm_primitives::{
-    BorderMode, Edge2DConfig, Edge2DDetector, Error, Image, ImageView, Point2f, Rect2f, Vec2f,
+    AsImageView, BorderMode, Edge2DConfig, Edge2DDetector, Error, Image, Point2f, Rect2f, Vec2f,
 };
 
 use crate::corr::{CorrConfig, CorrMetric, CorrTemplate, CorrTemplateConfig, find};
@@ -86,10 +86,11 @@ impl Default for LogPolarScaleConfig {
 ///   under-textured crop).
 pub fn estimate_scale_logpolar(
     model: &ShapeModel,
-    scene: &ImageView<'_, u8>,
+    scene: impl AsImageView<Pixel = u8>,
     approx_center: Point2f,
     cfg: &LogPolarScaleConfig,
 ) -> Result<ScaleEstimate, Error> {
+    let scene = scene.as_view();
     let (lo, hi) = cfg.scale_search;
     if !(lo > 0.0 && hi >= lo) {
         return Err(Error::InvalidConfig(
@@ -144,7 +145,7 @@ pub fn estimate_scale_logpolar(
     let crop_center = Point2f::new(approx_center.x - x0 as f32, approx_center.y - y0 as f32);
 
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(&crop, &cfg.edge);
+    let edgels = det.detect(crop, &cfg.edge);
     let scene_pts: Vec<(Vec2f, f32)> = edgels
         .iter()
         .map(|e| (e.p - crop_center, e.strength))
@@ -175,7 +176,7 @@ pub fn estimate_scale_logpolar(
     );
     let mut teach_lp = vec![0u8; LP_COLS * LP_ROWS];
     teach_map.apply(
-        &teach_canvas.as_view(),
+        teach_canvas.as_view(),
         &mut teach_lp,
         Interp::Bilinear,
         BorderMode::Constant(0),
@@ -191,7 +192,7 @@ pub fn estimate_scale_logpolar(
     );
     let mut scene_lp = vec![0u8; cols_scene * rows_scene];
     scene_map.apply(
-        &scene_canvas.as_view(),
+        scene_canvas.as_view(),
         &mut scene_lp,
         Interp::Bilinear,
         BorderMode::Constant(0),
@@ -201,7 +202,7 @@ pub fn estimate_scale_logpolar(
 
     // ---- correlate: translation in (phi, log r) is (angle, log scale) --
     let template = CorrTemplate::from_image(
-        &teach_lp_img.as_view(),
+        teach_lp_img.as_view(),
         Rect2f {
             x: 0.0,
             y: 0.0,
@@ -215,7 +216,7 @@ pub fn estimate_scale_logpolar(
     )?;
     let m = find(
         &template,
-        &scene_lp_img.as_view(),
+        scene_lp_img.as_view(),
         &CorrConfig {
             rotation: false,
             metric: CorrMetric::Zncc,
@@ -295,13 +296,13 @@ mod tests {
             height: 140.0,
         };
         let model = ShapeModelBuilder::new()
-            .build(&teach_img.as_view(), roi, &ShapeModelConfig::default())
+            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
             .expect("model builds");
 
         let scene_img = disc(220, 110.0, 110.0, 45.0);
         let est = estimate_scale_logpolar(
             &model,
-            &scene_img.as_view(),
+            scene_img.as_view(),
             Point2f::new(110.0, 110.0),
             &LogPolarScaleConfig::default(),
         )
@@ -324,7 +325,7 @@ mod tests {
             height: 140.0,
         };
         let model = ShapeModelBuilder::new()
-            .build(&teach_img.as_view(), roi, &ShapeModelConfig::default())
+            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
             .expect("model builds");
         let scene_img = disc(220, 110.0, 110.0, 30.0);
         let cfg = LogPolarScaleConfig {
@@ -334,7 +335,7 @@ mod tests {
         assert!(
             estimate_scale_logpolar(
                 &model,
-                &scene_img.as_view(),
+                scene_img.as_view(),
                 Point2f::new(110.0, 110.0),
                 &cfg
             )

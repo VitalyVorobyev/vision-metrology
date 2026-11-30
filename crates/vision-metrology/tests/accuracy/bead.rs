@@ -441,7 +441,7 @@ impl TrackErrors {
     fn add(&mut self, tracker: &mut BeadTracker, scene: &TrackScene, noise: f64, seed: u64) {
         let img = scene.clean.noisy(noise, seed).to_u8();
         let got = tracker
-            .track(&img.as_view(), &scene.prior)
+            .track(img.as_view(), &scene.prior)
             .unwrap_or_else(|e| panic!("{} at {noise} DN: {e:?}", scene.label));
         let ribbon = &scene.ribbon;
         for smp in &got.samples {

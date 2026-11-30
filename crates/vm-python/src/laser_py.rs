@@ -288,7 +288,7 @@ impl LaserExtractor {
                 )));
             }
             self.inner
-                .extract_line(&view, start..end, &native_cfg, None)
+                .extract_line(view, start..end, &native_cfg, None)
                 .map_err(|e| PyValueError::new_err(format!("{e}")))?
         });
         Ok(LaserLine::from(line))

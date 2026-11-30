@@ -47,7 +47,7 @@ pub fn displacement(state: &AppState, req: DisplacementRequest) -> AppResult<Dis
         let (prev_id, curr_id) = (&w[0], &w[1]);
         let prev = state.decoded(prev_id)?;
         let curr = state.decoded(curr_id)?;
-        let d = native_displacement(&prev.as_view(), &curr.as_view(), &cfg).map_err(|e| {
+        let d = native_displacement(prev.as_view(), curr.as_view(), &cfg).map_err(|e| {
             crate::error::AppError(format!(
                 "displacement failed between {prev_id} and {curr_id}: {e}"
             ))

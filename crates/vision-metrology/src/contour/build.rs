@@ -1,5 +1,5 @@
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel};
-use vm_primitives::{Image, ImageView, Pixel, thin_binary};
+use vm_primitives::{AsImageView, Image, Pixel, thin_binary};
 
 use super::graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeKind};
 use super::grid::{
@@ -74,11 +74,12 @@ impl Default for ContourBuildConfig {
 /// Equivalent to calling [`Edge2DDetector::detect`] followed by
 /// [`build_graph_from_edgels`].
 pub fn build_graph_from_detector_output<P: Pixel>(
-    img: &ImageView<'_, P>,
+    img: impl AsImageView<Pixel = P>,
     detector: &mut Edge2DDetector,
     edge_cfg: &Edge2DConfig,
     contour_cfg: &ContourBuildConfig,
 ) -> ContourGraph {
+    let img = img.as_view();
     let edgels = detector.detect(img, edge_cfg);
     build_graph_from_edgels(img.width(), img.height(), &edgels, contour_cfg)
 }
@@ -151,7 +152,7 @@ pub fn build_graph_from_edgels(
         // `thin_binary` treats any non-zero value as foreground, so the 0/1
         // occupancy mask can go in directly; it comes back as 0/255.
         let mask = Image::from_vec(width, height, raw_edge).expect("dimensions ok");
-        let skeleton = thin_binary(&mask.as_view());
+        let skeleton = thin_binary(mask.as_view());
         raw_edge = skeleton.data().iter().map(|&v| u8::from(v > 0)).collect();
 
         // Keep `edgel_at` consistent with the thinned mask. Helpers such as
@@ -490,12 +491,8 @@ mod tests {
         let edge_cfg = Edge2DConfig::default();
         let contour_cfg = ContourBuildConfig::default();
 
-        let g = build_graph_from_detector_output(
-            &img.as_view(),
-            &mut detector,
-            &edge_cfg,
-            &contour_cfg,
-        );
+        let g =
+            build_graph_from_detector_output(img.as_view(), &mut detector, &edge_cfg, &contour_cfg);
 
         assert!(!g.edges.is_empty());
     }
@@ -544,7 +541,7 @@ mod tests {
         // An 8-connected outline of the two boundaries is about 450 px.
         let img = ring_image(128, 40.0, 2.0);
         let mut det = Edge2DDetector::new();
-        let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+        let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
         assert!(
             edgels.len() > 400,
             "fixture should produce a rich edgel set"
@@ -634,7 +631,7 @@ mod tests {
         // an unmodified edgel position, not a snapped or averaged one.
         let img = ring_image(128, 40.0, 2.0);
         let mut det = Edge2DDetector::new();
-        let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+        let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
         let g = build_graph_from_edgels(
             128,
             128,

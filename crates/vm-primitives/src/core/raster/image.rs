@@ -1,4 +1,68 @@
 use super::Error;
+use super::pixel::Pixel;
+
+/// Borrow any image or image view as a read-only [`ImageView`].
+///
+/// Implemented for [`Image<T>`], [`ImageView<'_, T>`], [`ImageViewMut<'_, T>`],
+/// and references to them, so algorithms accept `&img`, `&view`, `view`, or
+/// `&mut view_mut` without calling `.as_view()` at every call site.
+pub trait AsImageView {
+    /// Pixel element type.
+    type Pixel;
+
+    /// Borrow as a read-only [`ImageView`].
+    fn as_view(&self) -> ImageView<'_, Self::Pixel>;
+}
+
+impl<T> AsImageView for Image<T> {
+    type Pixel = T;
+
+    #[inline]
+    fn as_view(&self) -> ImageView<'_, T> {
+        Image::as_view(self)
+    }
+}
+
+impl<T> AsImageView for ImageView<'_, T> {
+    type Pixel = T;
+
+    #[inline]
+    fn as_view(&self) -> ImageView<'_, T> {
+        ImageView {
+            width: self.width,
+            height: self.height,
+            stride: self.stride,
+            data: self.data,
+        }
+    }
+}
+
+impl<T> AsImageView for ImageViewMut<'_, T> {
+    type Pixel = T;
+
+    #[inline]
+    fn as_view(&self) -> ImageView<'_, T> {
+        ImageViewMut::as_view(self)
+    }
+}
+
+impl<V: AsImageView + ?Sized> AsImageView for &V {
+    type Pixel = V::Pixel;
+
+    #[inline]
+    fn as_view(&self) -> ImageView<'_, Self::Pixel> {
+        (**self).as_view()
+    }
+}
+
+impl<V: AsImageView + ?Sized> AsImageView for &mut V {
+    type Pixel = V::Pixel;
+
+    #[inline]
+    fn as_view(&self) -> ImageView<'_, Self::Pixel> {
+        (**self).as_view()
+    }
+}
 
 /// Owned, contiguous 2-D image buffer.
 ///
@@ -12,6 +76,38 @@ pub struct Image<T> {
 }
 
 impl<T> Image<T> {
+    /// Create an empty `0 × 0` image with no heap allocation.
+    ///
+    /// Useful as a reusable destination placeholder passed to `FilterWorkspace::*_into`
+    /// methods, which automatically resize the buffer to match the source.
+    #[inline]
+    pub fn empty() -> Self {
+        Self {
+            width: 0,
+            height: 0,
+            data: Vec::new(),
+        }
+    }
+
+    /// Build a `width × height` image by evaluating `f(x, y)` in row-major order.
+    ///
+    /// # Panics
+    /// Panics if `width * height` overflows `usize`.
+    pub fn from_fn(width: usize, height: usize, mut f: impl FnMut(usize, usize) -> T) -> Self {
+        let len = width.checked_mul(height).expect("image size overflow");
+        let mut data = Vec::with_capacity(len);
+        for y in 0..height {
+            for x in 0..width {
+                data.push(f(x, y));
+            }
+        }
+        Self {
+            width,
+            height,
+            data,
+        }
+    }
+
     /// Construct an image from a `Vec<T>`, verifying `data.len() == width * height`.
     ///
     /// # Errors
@@ -78,6 +174,13 @@ impl<T> Image<T> {
     }
 }
 
+impl<T> Default for Image<T> {
+    #[inline]
+    fn default() -> Self {
+        Self::empty()
+    }
+}
+
 impl<T: Clone> Image<T> {
     /// Create a `width × height` image filled with `value`.
     ///
@@ -89,6 +192,48 @@ impl<T: Clone> Image<T> {
             width,
             height,
             data: vec![value; len],
+        }
+    }
+
+    /// Resize the image to `width × height`, preserving existing buffer capacity when
+    /// `width * height <= self.data().capacity()` and filling any growth with `value`.
+    ///
+    /// # Panics
+    /// Panics if `width * height` overflows `usize`.
+    pub fn resize_fill(&mut self, width: usize, height: usize, value: T) {
+        let len = width.checked_mul(height).expect("image size overflow");
+        self.width = width;
+        self.height = height;
+        self.data.resize(len, value);
+    }
+}
+
+impl<T: Pixel> Image<T> {
+    /// Create a `width × height` image initialized to [`Pixel::ZERO`].
+    ///
+    /// # Panics
+    /// Panics if `width * height` overflows `usize`.
+    #[inline]
+    pub fn zeros(width: usize, height: usize) -> Self {
+        Self::new_fill(width, height, T::ZERO)
+    }
+
+    /// Resize the image to `width × height` filled with [`Pixel::ZERO`], reusing existing
+    /// buffer capacity when large enough.
+    ///
+    /// # Panics
+    /// Panics if `width * height` overflows `usize`.
+    #[inline]
+    pub fn resize_zeros(&mut self, width: usize, height: usize) {
+        self.resize_fill(width, height, T::ZERO);
+    }
+
+    /// Convert all pixels to `f32` via [`Pixel::to_f32`], preserving dimensions.
+    pub fn to_f32(&self) -> Image<f32> {
+        Image {
+            width: self.width,
+            height: self.height,
+            data: self.data.iter().map(|&p| p.to_f32()).collect(),
         }
     }
 }
@@ -464,7 +609,59 @@ fn min_required_len(width: usize, height: usize, stride: usize) -> Option<usize>
 
 #[cfg(test)]
 mod tests {
-    use super::{ImageView, ImageViewMut};
+    use super::{AsImageView, Image, ImageView, ImageViewMut};
+    use crate::core::BorderMode;
+
+    #[test]
+    #[allow(clippy::needless_borrows_for_generic_args)]
+    fn as_image_view_supports_images_views_and_references() {
+        let mut img = Image::from_fn(3, 2, |x, y| (y * 10 + x) as u8);
+        fn read_sum(src: impl AsImageView<Pixel = u8>) -> u32 {
+            let v = src.as_view();
+            (0..v.height())
+                .flat_map(|y| v.row(y).iter().copied().map(u32::from))
+                .sum()
+        }
+        let want = read_sum(img.as_view());
+        assert_eq!(want, 36);
+        assert_eq!(read_sum(&img), want);
+        let view = img.as_view();
+        assert_eq!(read_sum(view), want);
+        assert_eq!(read_sum(&view), want);
+        {
+            let mut view_mut = img.as_view_mut();
+            assert_eq!(read_sum(&view_mut), want);
+            assert_eq!(read_sum(&mut view_mut), want);
+            assert_eq!(read_sum(view_mut), want);
+        }
+        assert_eq!(read_sum(&mut img), want);
+        assert_eq!(read_sum(img), want);
+    }
+
+    #[test]
+    fn empty_zeros_resize_and_to_f32_work_and_reuse_capacity() {
+        let empty = Image::<u8>::empty();
+        assert_eq!((empty.width(), empty.height()), (0, 0));
+        assert!(empty.data().is_empty());
+        assert_eq!(Image::<u8>::default(), empty);
+
+        let mut buf = Image::<u16>::zeros(8, 6);
+        assert_eq!((buf.width(), buf.height()), (8, 6));
+        assert!(buf.data().iter().all(|&p| p == 0));
+        let ptr_before = buf.data().as_ptr();
+        buf.resize_zeros(4, 5);
+        assert_eq!((buf.width(), buf.height()), (4, 5));
+        assert_eq!(buf.data().as_ptr(), ptr_before);
+        buf.resize_fill(6, 4, 42);
+        assert_eq!((buf.width(), buf.height()), (6, 4));
+        assert_eq!(buf.data().as_ptr(), ptr_before);
+        assert_eq!(&buf.data()[20..24], &[42, 42, 42, 42]);
+
+        let u = Image::from_fn(2, 2, |x, y| (y * 10 + x) as u8);
+        let f = u.to_f32();
+        assert_eq!(f.data(), &[0.0f32, 1.0, 10.0, 11.0]);
+        assert_eq!(BorderMode::<u8>::default(), BorderMode::Clamp);
+    }
 
     #[test]
     fn view_indexing_with_stride() {

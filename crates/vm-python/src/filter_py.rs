@@ -8,16 +8,17 @@ use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::filter::{
-    FilterWorkspace as NativeFilterWorkspace, binomial as native_binomial,
-    black_hat as native_black_hat, box_mean as native_box_mean, close_gray as native_close_gray,
-    dilate_gray as native_dilate_gray, erode_gray as native_erode_gray,
-    gaussian as native_gaussian, median as native_median, morph_gradient as native_morph_gradient,
-    open_gray as native_open_gray, top_hat as native_top_hat,
+    FilterWorkspace as NativeFilterWorkspace, binomial_with_border as native_binomial,
+    black_hat_with_border as native_black_hat, box_mean_with_border as native_box_mean,
+    close_gray_with_border as native_close_gray, dilate_gray_with_border as native_dilate_gray,
+    erode_gray_with_border as native_erode_gray, gaussian_with_border as native_gaussian,
+    median_with_border as native_median, morph_gradient_with_border as native_morph_gradient,
+    open_gray_with_border as native_open_gray, top_hat_with_border as native_top_hat,
 };
 use vm_primitives::{BorderMode, Error, Image, ImageView};
 
 use crate::config::parse_border;
-use crate::convert::{image_from_numpy, image_from_numpy_u8};
+use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
 
 fn to_array<'py, T: numpy::Element>(
     py: Python<'py>,
@@ -69,21 +70,23 @@ pub fn binomial<'py>(
     run_u8(py, img, border, value, |v, b| native_binomial(v, order, b))
 }
 
-/// Gaussian of standard deviation `sigma` (pixels) on a `float32` image. Below σ = 8 this is the
-/// exact FIR truncated at `ceil(3σ)`; from σ = 8 on, a three-box cascade.
+/// Gaussian of standard deviation `sigma` (pixels) on a `uint8`, `uint16`, or `float32` image.
+/// Below σ = 8 this is the exact FIR truncated at `ceil(3σ)`; from σ = 8 on, a three-box cascade.
 #[pyfunction]
 #[pyo3(signature = (img, sigma, border="clamp", value=0.0))]
 pub fn gaussian<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, f32>,
-    sigma: f64,
+    img: &Bound<'py, PyAny>,
+    sigma: f32,
     border: &str,
     value: f32,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let image = image_from_numpy(py, &img)?;
+    let any = any_image_from_numpy(py, img)?;
     let border = parse_border(border, value)?;
-    let out = native_gaussian(&image.as_view(), sigma, border)
-        .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    let out = with_any_image!(any, view => {
+        native_gaussian(view, sigma, border)
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?
+    });
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
 
@@ -230,7 +233,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.box_mean(v, radius, b)
+            self.inner.box_mean_with_border(*v, radius, b)
         })
     }
 
@@ -245,26 +248,27 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.binomial(v, order, b)
+            self.inner.binomial_with_border(*v, order, b)
         })
     }
 
-    /// Gaussian of standard deviation `sigma` (pixels) on a `float32` image.
+    /// Gaussian of standard deviation `sigma` (pixels) on a `uint8`, `uint16`, or `float32` image.
     #[pyo3(signature = (img, sigma, border="clamp", value=0.0))]
     pub fn gaussian<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, f32>,
-        sigma: f64,
+        img: &Bound<'py, PyAny>,
+        sigma: f32,
         border: &str,
         value: f32,
     ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-        let image = image_from_numpy(py, &img)?;
+        let any = any_image_from_numpy(py, img)?;
         let border = parse_border(border, value)?;
-        let out = self
-            .inner
-            .gaussian(&image.as_view(), sigma, border)
-            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+        let out = with_any_image!(any, view => {
+            self.inner
+                .gaussian_with_border(view, sigma, border)
+                .map_err(|e| PyValueError::new_err(format!("{e}")))?
+        });
         to_array(py, out.width(), out.height(), out.data().to_vec())
     }
 
@@ -279,7 +283,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.median(v, radius, b)
+            self.inner.median_with_border(*v, radius, b)
         })
     }
 
@@ -294,7 +298,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.erode_gray(v, radius, b)
+            self.inner.erode_gray_with_border(*v, radius, b)
         })
     }
 
@@ -309,7 +313,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.dilate_gray(v, radius, b)
+            self.inner.dilate_gray_with_border(*v, radius, b)
         })
     }
 
@@ -324,7 +328,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.open_gray(v, radius, b)
+            self.inner.open_gray_with_border(*v, radius, b)
         })
     }
 
@@ -339,7 +343,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.close_gray(v, radius, b)
+            self.inner.close_gray_with_border(*v, radius, b)
         })
     }
 
@@ -354,7 +358,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.morph_gradient(v, radius, b)
+            self.inner.morph_gradient_with_border(*v, radius, b)
         })
     }
 
@@ -369,7 +373,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.top_hat(v, radius, b)
+            self.inner.top_hat_with_border(*v, radius, b)
         })
     }
 
@@ -384,7 +388,7 @@ impl FilterWorkspace {
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         run_u8(py, img, border, value, |v, b| {
-            self.inner.black_hat(v, radius, b)
+            self.inner.black_hat_with_border(*v, radius, b)
         })
     }
 }

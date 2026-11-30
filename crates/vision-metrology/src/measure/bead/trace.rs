@@ -1,7 +1,7 @@
 //! Seeing why a bead tracker measured what it did: [`explain_bead`] runs the tracker once
 //! through a probe that keeps every station's evidence.
 
-use vm_primitives::{Error, ImageView, Pixel, Point2f, Vec2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Vec2f};
 
 use super::BeadTracker;
 use super::result::{BeadHit, BeadReject, BeadWall, TrackedBead};
@@ -130,11 +130,12 @@ pub struct BeadStationTrace {
 /// ```
 pub fn explain_bead<P: Pixel>(
     tracker: &mut BeadTracker,
-    img: &ImageView<'_, P>,
+    img: impl AsImageView<Pixel = P>,
     prior: &[Point2f],
 ) -> Result<BeadTrace, Error> {
+    let img = img.as_view();
     let mut tracer = Tracer::default();
-    let result = tracker.run(img, prior, &mut tracer)?;
+    let result = tracker.run(&img, prior, &mut tracer)?;
     Ok(BeadTrace {
         result,
         passes: tracer.passes,

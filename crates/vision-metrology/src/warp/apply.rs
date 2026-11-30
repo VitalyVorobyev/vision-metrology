@@ -1,6 +1,8 @@
 //! Resampling a source image through a precomputed [`Map`].
 
-use vm_primitives::{BorderMode, Error, ImageView, Pixel, sample_bilinear, sample_nearest};
+use vm_primitives::{
+    AsImageView, BorderMode, Error, Image, ImageView, Pixel, sample_bilinear, sample_nearest,
+};
 
 use super::map::Map;
 
@@ -37,12 +39,32 @@ impl Map {
     /// [`Error::SizeMismatch`] if `dst.len() != width() * height()`.
     pub fn apply<P: Pixel>(
         &self,
-        src: &ImageView<'_, P>,
+        src: impl AsImageView<Pixel = P>,
         dst: &mut [P],
         interp: Interp,
         border: BorderMode<P>,
     ) -> Result<(), Error> {
-        self.gather(src, dst, None, interp, border)
+        let src = src.as_view();
+        self.gather(&src, dst, None, interp, border)
+    }
+
+    /// Resample `src` through this map and return an owned [`Image<P>`].
+    ///
+    /// Allocates a new destination buffer of size `width() × height()`. For
+    /// zero-allocation per-frame warping, reuse a `Vec<P>` with [`Map::apply`].
+    ///
+    /// # Panics
+    /// Cannot panic: destination buffer dimensions match `width() * height()`.
+    pub fn apply_image<P: Pixel>(
+        &self,
+        src: impl AsImageView<Pixel = P>,
+        interp: Interp,
+        border: BorderMode<P>,
+    ) -> Image<P> {
+        let mut dst = vec![P::ZERO; self.width() * self.height()];
+        self.apply(src, &mut dst, interp, border)
+            .expect("allocated buffer matches map size");
+        Image::from_vec(self.width(), self.height(), dst).expect("valid image dimensions")
     }
 
     /// Resample `src` into `dst` through this map, also reporting per-pixel
@@ -60,13 +82,14 @@ impl Map {
     /// [`Error::SizeMismatch`] if either length is wrong.
     pub fn apply_with_mask<P: Pixel>(
         &self,
-        src: &ImageView<'_, P>,
+        src: impl AsImageView<Pixel = P>,
         dst: &mut [P],
         mask: &mut [u8],
         interp: Interp,
         border: BorderMode<P>,
     ) -> Result<(), Error> {
-        self.gather(src, dst, Some(mask), interp, border)
+        let src = src.as_view();
+        self.gather(&src, dst, Some(mask), interp, border)
     }
 
     fn gather<P: Pixel>(
@@ -169,19 +192,12 @@ mod tests {
         let src = Image::from_vec(4, 3, (0u8..12).collect()).expect("valid image");
         let map = Map::affine(4, 3, &Affine2f::identity());
         let mut dst = vec![0u8; 12];
-        map.apply(&src.as_view(), &mut dst, Interp::Nearest, BorderMode::Clamp)
+        map.apply(src.as_view(), &mut dst, Interp::Nearest, BorderMode::Clamp)
             .expect("apply succeeds");
         assert_eq!(dst, src.data());
 
-        let mut dst_bilinear = vec![0u8; 12];
-        map.apply(
-            &src.as_view(),
-            &mut dst_bilinear,
-            Interp::Bilinear,
-            BorderMode::Clamp,
-        )
-        .expect("apply succeeds");
-        assert_eq!(dst_bilinear, src.data());
+        let img_out = map.apply_image(&src, Interp::Bilinear, BorderMode::Clamp);
+        assert_eq!(img_out.data(), src.data());
     }
 
     #[test]
@@ -193,13 +209,8 @@ mod tests {
         let map = Map::affine(w, h, &m);
 
         let mut dst = vec![0.0f32; w * h];
-        map.apply(
-            &src.as_view(),
-            &mut dst,
-            Interp::Bilinear,
-            BorderMode::Clamp,
-        )
-        .expect("apply succeeds");
+        map.apply(src.as_view(), &mut dst, Interp::Bilinear, BorderMode::Clamp)
+            .expect("apply succeeds");
 
         // Interior pixels: dst(x, y) = src(x + 0.5, y) = 10*y + x + 0.5
         // exactly, since bilinear reproduces a linear ramp exactly.
@@ -228,19 +239,14 @@ mod tests {
 
         let mut mid = vec![0.0f32; w * h];
         forward
-            .apply(
-                &src.as_view(),
-                &mut mid,
-                Interp::Bilinear,
-                BorderMode::Clamp,
-            )
+            .apply(src.as_view(), &mut mid, Interp::Bilinear, BorderMode::Clamp)
             .expect("apply succeeds");
         let mid_img = Image::from_vec(w, h, mid).expect("valid image");
 
         let mut recovered = vec![0.0f32; w * h];
         backward
             .apply(
-                &mid_img.as_view(),
+                mid_img.as_view(),
                 &mut recovered,
                 Interp::Bilinear,
                 BorderMode::Clamp,
@@ -282,10 +288,10 @@ mod tests {
         let mut a = vec![0.0f32; w * h];
         let mut b = vec![0.0f32; w * h];
         via_affine
-            .apply(&src.as_view(), &mut a, Interp::Bilinear, BorderMode::Clamp)
+            .apply(src.as_view(), &mut a, Interp::Bilinear, BorderMode::Clamp)
             .unwrap();
         via_projective
-            .apply(&src.as_view(), &mut b, Interp::Bilinear, BorderMode::Clamp)
+            .apply(src.as_view(), &mut b, Interp::Bilinear, BorderMode::Clamp)
             .unwrap();
         assert_eq!(a, b);
     }
@@ -303,7 +309,7 @@ mod tests {
         let mut dst = vec![0u8; w * h];
         let mut mask = vec![0u8; w * h];
         map.apply_with_mask(
-            &src.as_view(),
+            src.as_view(),
             &mut dst,
             &mut mask,
             Interp::Nearest,
@@ -359,7 +365,7 @@ mod tests {
         let mut strip = vec![0.0f32; sw * sh];
         forward
             .apply(
-                &src.as_view(),
+                src.as_view(),
                 &mut strip,
                 Interp::Bilinear,
                 BorderMode::Clamp,
@@ -382,7 +388,7 @@ mod tests {
         let mut recon = vec![0.0f32; N * N];
         backward
             .apply(
-                &strip_img.as_view(),
+                strip_img.as_view(),
                 &mut recon,
                 Interp::Bilinear,
                 BorderMode::Clamp,
@@ -426,7 +432,7 @@ mod tests {
         let mut short_dst = vec![0u8; 3];
         assert!(
             map.apply(
-                &src.as_view(),
+                src.as_view(),
                 &mut short_dst,
                 Interp::Nearest,
                 BorderMode::Clamp
@@ -438,7 +444,7 @@ mod tests {
         let mut short_mask = vec![0u8; 3];
         assert!(
             map.apply_with_mask(
-                &src.as_view(),
+                src.as_view(),
                 &mut dst,
                 &mut short_mask,
                 Interp::Nearest,

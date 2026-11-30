@@ -27,26 +27,21 @@ Run smoothing, subpixel edge detection, and circle fitting:
 ```rust
 use vision_metrology::prelude::*;
 use vision_metrology::vm_primitives::edge::Hysteresis;
-use vision_metrology::vm_primitives::filter::FilterWorkspace;
+use vision_metrology::vm_primitives::filter;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (w, h) = (128usize, 128usize);
     let (cx_true, cy_true, r_true) = (64.3_f32, 63.7_f32, 30.0_f32);
 
     // Anti-aliased disk centered at (64.3, 63.7) in pixel-center coordinates.
-    let mut img = Image::<f32>::new_fill(w, h, 0.0);
-    for y in 0..h {
-        for x in 0..w {
-            let d = (x as f32 - cx_true).hypot(y as f32 - cy_true) - r_true;
-            let val = if d <= -0.5 { 200.0 } else if d >= 0.5 { 20.0 } else { 110.0 - 180.0 * d };
-            img.as_view_mut().set(x, y, val);
-        }
-    }
+    let img = Image::from_fn(w, h, |x, y| {
+        let d = (x as f32 - cx_true).hypot(y as f32 - cy_true) - r_true;
+        if d <= -0.5 { 200.0 } else if d >= 0.5 { 20.0 } else { 110.0 - 180.0 * d }
+    });
 
-    // Zero-allocation Gaussian pre-smoothing with workspace reuse.
-    let mut ws = FilterWorkspace::new();
-    let mut smooth = Image::<f32>::new_fill(w, h, 0.0);
-    ws.gaussian_into(&img.as_view(), 0.8, BorderMode::Clamp, &mut smooth.as_view_mut())?;
+    // Gaussian pre-smoothing with default Clamp border (zero-allocation reuse is available
+    // via `FilterWorkspace::gaussian_into(&img, 0.8, &mut smooth)`).
+    let smooth = filter::gaussian(&img, 0.8)?;
 
     // Subpixel 2-D edge detection.
     let mut det = Edge2DDetector::new();
@@ -54,7 +49,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hysteresis: Hysteresis::Manual { low: 8.0, high: 20.0 },
         ..Default::default()
     };
-    let edgels = det.detect(&smooth.as_view(), &cfg);
+    let edgels = det.detect(&smooth, &cfg);
 
     // Collect edgel positions and fit a geometric circle.
     let pts: Vec<Point2f> = edgels.iter().map(|e| e.p).collect();

@@ -52,8 +52,8 @@ fn known_similarity_photometry_and_inverse_closure() {
         let b = render(w, h, map, 1.3, 17.);
         let f = estimator
             .estimate(
-                &a.as_view(),
-                &b.as_view(),
+                a.as_view(),
+                b.as_view(),
                 None,
                 None,
                 None,
@@ -66,8 +66,8 @@ fn known_similarity_photometry_and_inverse_closure() {
         assert!((f.offset.unwrap() + 17. / 1.3).abs() < 1.);
         let reverse = estimator
             .estimate(
-                &b.as_view(),
-                &a.as_view(),
+                b.as_view(),
+                a.as_view(),
                 None,
                 None,
                 None,
@@ -114,8 +114,8 @@ fn prediction_masks_stride_and_absence() {
     let mut e = SimilarityEstimator::new();
     let f = e
         .estimate(
-            &a,
-            &b.as_view(),
+            a,
+            b.as_view(),
             None,
             Some(&mask.as_view()),
             Some(prediction),
@@ -127,8 +127,8 @@ fn prediction_masks_stride_and_absence() {
     let flat = Image::new_fill(w, h, 1f32);
     assert_eq!(
         e.estimate(
-            &flat.as_view(),
-            &flat.as_view(),
+            flat.as_view(),
+            flat.as_view(),
             None,
             None,
             None,
@@ -141,8 +141,8 @@ fn prediction_masks_stride_and_absence() {
     let empty = Image::new_fill(w, h, 0u8);
     assert_eq!(
         e.estimate(
-            &a,
-            &b.as_view(),
+            a,
+            b.as_view(),
             None,
             Some(&empty.as_view()),
             None,
@@ -154,8 +154,8 @@ fn prediction_masks_stride_and_absence() {
     );
     assert!(
         e.estimate(
-            &a,
-            &b.as_view(),
+            a,
+            b.as_view(),
             None,
             None,
             None,
@@ -175,7 +175,7 @@ fn bounds_rank_and_regional_unavailability() {
     };
     let mut e = SimilarityEstimator::new();
     assert_eq!(
-        e.estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+        e.estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
             .unwrap()
             .status,
         TranslationStatus::SearchBoundary
@@ -183,21 +183,21 @@ fn bounds_rank_and_regional_unavailability() {
     cfg = SimilarityConfig::default();
     cfg.translation.region_check = None;
     let f = e
-        .estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(f.status, TranslationStatus::Accepted);
     assert_eq!(f.region_error, None);
     assert_eq!(f.regions, 0);
     let line = Image::from_vec(w, h, (0..w * h).map(|i| (i % w) as f32).collect()).unwrap();
     assert_ne!(
-        e.estimate(&line.as_view(), &line.as_view(), None, None, None, &cfg)
+        e.estimate(line.as_view(), line.as_view(), None, None, None, &cfg)
             .unwrap()
             .status,
         TranslationStatus::Accepted
     );
     cfg.max_log_scale = f32::NAN;
     assert!(
-        e.estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+        e.estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
             .is_err()
     );
 }
@@ -241,8 +241,8 @@ fn native_rank_loss_and_single_region_are_explicit() {
     }
     let f = SimilarityEstimator::new()
         .estimate(
-            &a.as_view(),
-            &b.as_view(),
+            a.as_view(),
+            b.as_view(),
             Some(&mask.as_view()),
             Some(&mask.as_view()),
             None,
@@ -272,8 +272,8 @@ fn incompatible_regions_do_not_become_a_similarity_pose() {
     .unwrap();
     let f = SimilarityEstimator::new()
         .estimate(
-            &a.as_view(),
-            &b.as_view(),
+            a.as_view(),
+            b.as_view(),
             None,
             None,
             None,
@@ -309,7 +309,7 @@ fn a_mild_affine_is_rejected_and_the_similarity_is_not() {
     let cfg = SimilarityConfig::default();
     let mut e = SimilarityEstimator::new();
     let f = e
-        .estimate(&a.as_view(), &b.as_view(), None, None, None, &cfg)
+        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
     assert!(f.region_chi2.unwrap() <= cfg.translation.region_check.unwrap().max_chi2);
@@ -327,7 +327,7 @@ fn a_mild_affine_is_rejected_and_the_similarity_is_not() {
     )
     .unwrap();
     let f = e
-        .estimate(&a.as_view(), &stretched.as_view(), None, None, None, &cfg)
+        .estimate(a.as_view(), stretched.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(f.status, TranslationStatus::ModelMismatch, "{f:?}");
 }
@@ -357,8 +357,8 @@ fn speckled_masks_converge() {
         let pb = bandpass(&render(w, h, truth, 1., 0.), &mb);
         let f = e
             .estimate(
-                &pa.as_view(),
-                &pb.as_view(),
+                pa.as_view(),
+                pb.as_view(),
                 Some(&ma.as_view()),
                 Some(&mb.as_view()),
                 None,

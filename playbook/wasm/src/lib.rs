@@ -130,6 +130,18 @@ mod tests {
         let filtered = ops::run_filter(&plate.pixels, plate.width, plate.height, "median", 2.0)
             .expect("median filter");
         assert_eq!(filtered.len(), plate.pixels.len());
+        assert_eq!(
+            ops::run_filter(&plate.pixels, plate.width, plate.height, "binomial", 2.0)
+                .expect("binomial filter")
+                .len(),
+            plate.pixels.len()
+        );
+        assert_eq!(
+            ops::run_filter(&plate.pixels, plate.width, plate.height, "gaussian", 1.5)
+                .expect("gaussian filter")
+                .len(),
+            plate.pixels.len()
+        );
 
         let edges = ops::run_edges_contours(
             &plate.pixels,

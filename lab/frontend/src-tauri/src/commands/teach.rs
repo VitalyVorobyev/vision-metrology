@@ -67,12 +67,12 @@ pub fn contours_in_roi(
     min_contrast: f32,
 ) -> AppResult<Vec<ContourOut>> {
     let (view, x0, y0) = roi_crop(image, roi)?;
-    let floor = Contrast::FractionOfRange(min_contrast).resolve_for(&view);
+    let floor = Contrast::FractionOfRange(min_contrast).resolve_for(view);
 
     let edge_cfg = Edge2DConfig::default();
     let mut detector = Edge2DDetector::new();
     let edgels: Vec<_> = detector
-        .detect(&view, &edge_cfg)
+        .detect(view, &edge_cfg)
         .into_iter()
         .filter(|e| e.strength >= floor)
         .collect();

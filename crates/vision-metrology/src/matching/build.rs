@@ -1,8 +1,8 @@
 //! Shape model creation, from a reference image or from geometry alone.
 
 use vm_primitives::{
-    Edge2DDetector, Edgel, Error, ImageView, Pixel, Point2f, Polyline2f, Pyramid, PyramidConfig,
-    Rect2f, Vec2f, Vec2fExt,
+    AsImageView, Edge2DDetector, Edgel, Error, ImageView, Pixel, Point2f, Polyline2f, Pyramid,
+    PyramidConfig, Rect2f, Vec2f, Vec2fExt,
 };
 
 use super::config::ShapeModelConfig;
@@ -129,7 +129,7 @@ impl ShapeModelBuilder {
     /// - [`Error::InsufficientData`] when too few edge points survive.
     pub fn build<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         roi: Rect2f,
         cfg: &ShapeModelConfig,
     ) -> Result<ShapeModel, Error> {
@@ -159,11 +159,12 @@ impl ShapeModelBuilder {
     /// dimensions differ from `img`'s.
     pub fn build_with_mask<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         roi: Rect2f,
         mask: Option<&ImageView<'_, u8>>,
         cfg: &ShapeModelConfig,
     ) -> Result<ShapeModel, Error> {
+        let img = img.as_view();
         if let Some(m) = mask
             && (m.width() != img.width() || m.height() != img.height())
         {
@@ -177,9 +178,9 @@ impl ShapeModelBuilder {
         // A fractional `min_contrast` is measured against the ROI, not the
         // whole frame: the background the part sits on is not the contrast the
         // model is made of.
-        let min_contrast = cfg.min_contrast.resolve(&sub);
+        let min_contrast = cfg.min_contrast.resolve(sub);
         self.pyr.build_with(
-            &sub,
+            sub,
             crop.levels,
             &PyramidConfig {
                 pre_smooth: cfg.tuning.pre_smooth,
@@ -202,7 +203,7 @@ impl ShapeModelBuilder {
         for level in 0..built {
             let img = self.pyr.level(level).expect("level < num_levels");
             let (lw, lh) = (img.width(), img.height());
-            let edgels = self.det.detect(&img.as_view(), &cfg.tuning.edge);
+            let edgels = self.det.detect(img.as_view(), &cfg.tuning.edge);
 
             // Sub-image level-l coordinates translate to full-image level-l
             // coordinates by a pure shift, because the crop origin was aligned
@@ -864,10 +865,10 @@ mod tests {
         };
 
         let unmasked = ShapeModelBuilder::new()
-            .build(&img.as_view(), full_roi(N), &cfg)
+            .build(img.as_view(), full_roi(N), &cfg)
             .expect("unmasked model builds");
         let masked = ShapeModelBuilder::new()
-            .build_with_mask(&img.as_view(), full_roi(N), Some(&mask.as_view()), &cfg)
+            .build_with_mask(img.as_view(), full_roi(N), Some(&mask.as_view()), &cfg)
             .expect("masked model builds");
 
         // The blob's own edges are gone...
@@ -904,10 +905,10 @@ mod tests {
         let cfg = ShapeModelConfig::default();
 
         let unmasked = ShapeModelBuilder::new()
-            .build(&img.as_view(), full_roi(N), &cfg)
+            .build(img.as_view(), full_roi(N), &cfg)
             .expect("unmasked model builds");
         let masked = ShapeModelBuilder::new()
-            .build_with_mask(&img.as_view(), full_roi(N), Some(&mask.as_view()), &cfg)
+            .build_with_mask(img.as_view(), full_roi(N), Some(&mask.as_view()), &cfg)
             .expect("masked model builds");
 
         let off_unmasked = (unmasked.origin() - centre).norm();
@@ -929,7 +930,7 @@ mod tests {
         let mask = mask_excluding_corner(N);
         let model = ShapeModelBuilder::new()
             .build_with_mask(
-                &img.as_view(),
+                img.as_view(),
                 full_roi(N),
                 Some(&mask.as_view()),
                 &ShapeModelConfig::default(),
@@ -956,7 +957,7 @@ mod tests {
         let mask = mask_excluding_corner(N / 2);
         let err = ShapeModelBuilder::new()
             .build_with_mask(
-                &img.as_view(),
+                img.as_view(),
                 full_roi(N),
                 Some(&mask.as_view()),
                 &ShapeModelConfig::default(),
@@ -971,11 +972,11 @@ mod tests {
         const THETA: f32 = 0.7;
         let img = disc_with_corner_blob(N);
         let plain = ShapeModelBuilder::new()
-            .build(&img.as_view(), full_roi(N), &ShapeModelConfig::default())
+            .build(img.as_view(), full_roi(N), &ShapeModelConfig::default())
             .expect("model builds");
         let turned = ShapeModelBuilder::new()
             .build(
-                &img.as_view(),
+                img.as_view(),
                 full_roi(N),
                 &ShapeModelConfig {
                     reference_angle: THETA,
@@ -1020,7 +1021,7 @@ mod tests {
         const N: usize = 160;
         let img = disc_with_corner_blob(N);
         let model = ShapeModelBuilder::new()
-            .build(&img.as_view(), full_roi(N), &ShapeModelConfig::default())
+            .build(img.as_view(), full_roi(N), &ShapeModelConfig::default())
             .expect("model builds");
 
         assert!(model.num_levels() > 1);

@@ -80,9 +80,7 @@ fn sweep(v: &Variant) -> ([f64; 3], [f64; 3]) {
                         seed([7, bi as u64, ai as u64, k as u64, trial]),
                     );
                     let img = Image::from_vec(SIZE, SIZE, px).expect("valid image");
-                    let got = tracker
-                        .track(&img.as_view(), &prior)
-                        .expect("a valid prior");
+                    let got = tracker.track(img.as_view(), &prior).expect("a valid prior");
                     for hit in got.samples.iter().filter_map(|s| s.hit.ok()) {
                         for (e, truth) in [hit.pair.first, hit.pair.second].iter().zip(edges) {
                             let (x, y) = (f64::from(e.p.x), f64::from(e.p.y));

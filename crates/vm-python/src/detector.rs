@@ -56,7 +56,7 @@ impl EdgeDetector {
     ) -> PyResult<Bound<'py, PyList>> {
         let any = any_image_from_numpy(py, img)?;
         let cfg = self.cfg.to_native()?;
-        let edgels = with_any_image!(any, view => self.det.detect(&view, &cfg));
+        let edgels = with_any_image!(any, view => self.det.detect(view, &cfg));
         edgels_to_pylist(py, &edgels)
     }
 

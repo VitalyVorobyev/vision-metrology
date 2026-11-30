@@ -178,7 +178,7 @@ impl Map {
             let border = parse_border(border_mode, view_constant(&view, border_constant))?;
             let mut dst = vec![Default::default(); w * h];
             self.inner
-                .apply(&view, &mut dst, interp, border)
+                .apply(view, &mut dst, interp, border)
                 .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
             let arr = numpy::ndarray::Array2::from_shape_vec((h, w), dst)
                 .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -208,7 +208,7 @@ impl Map {
             let mut dst = vec![Default::default(); w * h];
             let mut mask = vec![0u8; w * h];
             self.inner
-                .apply_with_mask(&view, &mut dst, &mut mask, interp, border)
+                .apply_with_mask(view, &mut dst, &mut mask, interp, border)
                 .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
             let arr = numpy::ndarray::Array2::from_shape_vec((h, w), dst)
                 .map_err(|e| PyValueError::new_err(format!("{e}")))?;

@@ -1,4 +1,4 @@
-use crate::core::{BorderMode, Image, ImageView, Pixel};
+use crate::core::{AsImageView, BorderMode, Image, ImageView, Pixel};
 use crate::filter::{FirScratch, Kernel1D, separable_fir_f32};
 
 use super::downsample::{downsample2x2_mean_to_f32_into, dst_dims};
@@ -105,7 +105,7 @@ impl Pyramid {
     }
 
     /// Build from any [`Pixel`] source with the default (box-mean) config.
-    pub fn build<P: Pixel>(&mut self, src: &ImageView<'_, P>, num_levels: usize) {
+    pub fn build<P: Pixel>(&mut self, src: impl AsImageView<Pixel = P>, num_levels: usize) {
         self.build_with(src, num_levels, &PyramidConfig::default());
     }
 
@@ -118,10 +118,11 @@ impl Pyramid {
     /// [`num_levels`](Self::num_levels) for what was actually built.
     pub fn build_with<P: Pixel>(
         &mut self,
-        src: &ImageView<'_, P>,
+        src: impl AsImageView<Pixel = P>,
         num_levels: usize,
         cfg: &PyramidConfig,
     ) {
+        let src = src.as_view();
         let build_levels = max_build_levels(src.width(), src.height(), num_levels);
         if build_levels == 0 {
             self.levels.clear();
@@ -130,7 +131,7 @@ impl Pyramid {
 
         self.ensure(src.width(), src.height(), build_levels);
         self.ensure_smooth_kernel(cfg.pre_smooth);
-        copy_to_f32(src, &mut self.levels[0]);
+        copy_to_f32(&src, &mut self.levels[0]);
 
         for idx in 1..build_levels {
             let (head, tail) = self.levels.split_at_mut(idx);
@@ -302,7 +303,7 @@ mod tests {
     #[test]
     fn build_halves_until_1x1() {
         let mut pyr = Pyramid::new();
-        pyr.build(&ramp_u8(16, 16).as_view(), 10);
+        pyr.build(ramp_u8(16, 16).as_view(), 10);
         let dims: Vec<_> = (0..pyr.num_levels())
             .map(|i| {
                 let l = pyr.level(i).expect("built level");
@@ -317,7 +318,7 @@ mod tests {
         let mut pyr = Pyramid::new();
 
         pyr.build(
-            &Image::from_vec(3, 2, vec![1u8, 2, 3, 4, 5, 6])
+            Image::from_vec(3, 2, vec![1u8, 2, 3, 4, 5, 6])
                 .unwrap()
                 .as_view(),
             1,
@@ -328,7 +329,7 @@ mod tests {
         );
 
         pyr.build(
-            &Image::from_vec(2, 1, vec![1000u16, 65535])
+            Image::from_vec(2, 1, vec![1000u16, 65535])
                 .unwrap()
                 .as_view(),
             1,
@@ -336,7 +337,7 @@ mod tests {
         assert_eq!(pyr.level(0).unwrap().data(), &[1000.0, 65535.0]);
 
         pyr.build(
-            &Image::from_vec(2, 1, vec![0.5f32, -1.5]).unwrap().as_view(),
+            Image::from_vec(2, 1, vec![0.5f32, -1.5]).unwrap().as_view(),
             1,
         );
         assert_eq!(pyr.level(0).unwrap().data(), &[0.5, -1.5]);
@@ -352,9 +353,9 @@ mod tests {
             Image::from_vec(8, 8, u8_src.data().iter().map(|&v| u16::from(v)).collect()).unwrap();
 
         let (mut a, mut b, mut c) = (Pyramid::new(), Pyramid::new(), Pyramid::new());
-        a.build(&u8_src.as_view(), 4);
-        b.build(&f32_src.as_view(), 4);
-        c.build(&u16_src.as_view(), 4);
+        a.build(u8_src.as_view(), 4);
+        b.build(f32_src.as_view(), 4);
+        c.build(u16_src.as_view(), 4);
 
         for l in 0..4 {
             assert_eq!(
@@ -373,9 +374,9 @@ mod tests {
     #[test]
     fn rebuilding_at_the_same_size_reuses_buffers() {
         let mut pyr = Pyramid::new();
-        pyr.build(&ramp_u8(32, 32).as_view(), 4);
+        pyr.build(ramp_u8(32, 32).as_view(), 4);
         let ptr = pyr.level(1).unwrap().data().as_ptr();
-        pyr.build(&ramp_u8(32, 32).as_view(), 4);
+        pyr.build(ramp_u8(32, 32).as_view(), 4);
         assert_eq!(
             pyr.level(1).unwrap().data().as_ptr(),
             ptr,
@@ -386,9 +387,9 @@ mod tests {
     #[test]
     fn zero_levels_clears() {
         let mut pyr = Pyramid::new();
-        pyr.build(&ramp_u8(4, 4).as_view(), 2);
+        pyr.build(ramp_u8(4, 4).as_view(), 2);
         assert_eq!(pyr.num_levels(), 2);
-        pyr.build(&ramp_u8(4, 4).as_view(), 0);
+        pyr.build(ramp_u8(4, 4).as_view(), 0);
         assert_eq!(pyr.num_levels(), 0);
     }
 
@@ -411,8 +412,8 @@ mod tests {
     fn default_config_is_bit_identical_to_plain_box_mean() {
         let src = ramp_u8(64, 64);
         let (mut plain, mut cfgd) = (Pyramid::new(), Pyramid::new());
-        plain.build(&src.as_view(), 5);
-        cfgd.build_with(&src.as_view(), 5, &PyramidConfig::default());
+        plain.build(src.as_view(), 5);
+        cfgd.build_with(src.as_view(), 5, &PyramidConfig::default());
         for l in 0..plain.num_levels() {
             assert_eq!(
                 plain.level(l).unwrap().data(),
@@ -440,7 +441,7 @@ mod tests {
 
         let spans = |pre_smooth: PreSmooth| {
             let mut pyr = Pyramid::new();
-            pyr.build_with(&src.as_view(), 4, &PyramidConfig { pre_smooth });
+            pyr.build_with(src.as_view(), 4, &PyramidConfig { pre_smooth });
             (0..pyr.num_levels())
                 .map(|l| {
                     let d = pyr.level(l).expect("built level").data();
@@ -479,7 +480,7 @@ mod tests {
         let src = Image::from_vec(16, 16, vec![42u8; 256]).expect("valid image");
         let mut pyr = Pyramid::new();
         pyr.build_with(
-            &src.as_view(),
+            src.as_view(),
             3,
             &PyramidConfig {
                 pre_smooth: PreSmooth::Binomial121,
@@ -508,7 +509,7 @@ mod tests {
             PreSmooth::BinomialOrder(8),
         ] {
             let mut pyr = Pyramid::new();
-            pyr.build_with(&src.as_view(), 4, &PyramidConfig { pre_smooth });
+            pyr.build_with(src.as_view(), 4, &PyramidConfig { pre_smooth });
             assert_eq!(
                 pyr.level(0).unwrap().data(),
                 expected_f32.as_slice(),
@@ -527,7 +528,7 @@ mod tests {
 
         let span_at_l1 = |pre_smooth: PreSmooth| {
             let mut pyr = Pyramid::new();
-            pyr.build_with(&src.as_view(), 3, &PyramidConfig { pre_smooth });
+            pyr.build_with(src.as_view(), 3, &PyramidConfig { pre_smooth });
             let d = pyr.level(1).unwrap().data();
             let lo = d.iter().copied().fold(f32::MAX, f32::min);
             let hi = d.iter().copied().fold(f32::MIN, f32::max);

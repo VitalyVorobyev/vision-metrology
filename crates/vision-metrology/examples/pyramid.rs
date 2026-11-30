@@ -27,7 +27,7 @@ fn main() {
     // --- Step 2: build 4-level pyramid ---
     println!("Building 4-level Pyramid...");
     let mut pyr = Pyramid::new();
-    pyr.build(&img.as_view(), 4);
+    pyr.build(img.as_view(), 4);
 
     println!("  Built {} levels.", pyr.num_levels());
     assert_eq!(pyr.num_levels(), 4, "expected exactly 4 levels");

@@ -77,7 +77,7 @@ impl CorrTemplate {
     ) -> PyResult<Self> {
         let img = image_from_numpy_u8(py, &image)?;
         let cfg = config.unwrap_or_default().to_native();
-        let inner = NativeCorrTemplate::from_image(&img.as_view(), to_rect(rect), &cfg)
+        let inner = NativeCorrTemplate::from_image(img.as_view(), to_rect(rect), &cfg)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Self { inner })
     }
@@ -121,7 +121,7 @@ pub fn find(
 ) -> PyResult<CorrMatch> {
     let img = image_from_numpy_u8(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
-    let m = native_find(&template.inner, &img.as_view(), &cfg)
+    let m = native_find(&template.inner, img.as_view(), &cfg)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(m.into())
 }
@@ -138,7 +138,7 @@ pub fn find_topk<'py>(
 ) -> PyResult<Bound<'py, PyList>> {
     let img = image_from_numpy_u8(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
-    let ms = native_find_topk(&template.inner, &img.as_view(), k, &cfg)
+    let ms = native_find_topk(&template.inner, img.as_view(), k, &cfg)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     PyList::new(py, ms.into_iter().map(CorrMatch::from))
 }
@@ -181,7 +181,7 @@ pub fn displacement(
     let prev_img = image_from_numpy_u8(py, &prev)?;
     let curr_img = image_from_numpy_u8(py, &curr)?;
     let cfg = config.to_native();
-    let d = native_displacement(&prev_img.as_view(), &curr_img.as_view(), &cfg)
+    let d = native_displacement(prev_img.as_view(), curr_img.as_view(), &cfg)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(Displacement {
         dx: d.shift.x,

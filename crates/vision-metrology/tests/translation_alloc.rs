@@ -56,8 +56,8 @@ fn prepared_estimation_allocates_nothing_even_when_masks_change() {
     let mut estimator = TranslationEstimator::new();
     let initial = estimator
         .estimate(
-            &image.as_view(),
-            &image.as_view(),
+            image.as_view(),
+            image.as_view(),
             Some(&mask.as_view()),
             Some(&mask.as_view()),
             None,
@@ -69,8 +69,8 @@ fn prepared_estimation_allocates_nothing_even_when_masks_change() {
     COUNT.with(|n| n.set(0));
     ACTIVE.with(|a| a.set(true));
     let result = estimator.estimate(
-        &image.as_view(),
-        &image.as_view(),
+        image.as_view(),
+        image.as_view(),
         Some(&mask.as_view()),
         Some(&mask.as_view()),
         None,
@@ -105,8 +105,8 @@ fn prepared_similarity_allocates_nothing_after_empty_evidence() {
     let mut e = SimilarityEstimator::new();
     assert_eq!(
         e.estimate(
-            &image.as_view(),
-            &image.as_view(),
+            image.as_view(),
+            image.as_view(),
             Some(&mask.as_view()),
             Some(&mask.as_view()),
             None,
@@ -120,8 +120,8 @@ fn prepared_similarity_allocates_nothing_after_empty_evidence() {
     COUNT.with(|n| n.set(0));
     ACTIVE.with(|a| a.set(true));
     let result = e.estimate(
-        &image.as_view(),
-        &image.as_view(),
+        image.as_view(),
+        image.as_view(),
         Some(&mask.as_view()),
         Some(&mask.as_view()),
         None,

@@ -25,7 +25,7 @@
 use core::f32::consts::PI;
 
 use vm_primitives::pyr::level_to_base;
-use vm_primitives::{ImageView, Pixel, Point2f, PreSmooth, Pyramid, PyramidConfig, Vec2f};
+use vm_primitives::{AsImageView, Pixel, Point2f, PreSmooth, Pyramid, PyramidConfig, Vec2f};
 
 use super::nfa::log10_nfa;
 
@@ -403,9 +403,10 @@ impl LsdDetector {
     /// `cfg.downscale_levels`.
     pub fn detect<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         cfg: &LsdConfig,
     ) -> Vec<LineSegment2f> {
+        let img = img.as_view();
         if img.width() == 0 || img.height() == 0 {
             return Vec::new();
         }
@@ -705,7 +706,7 @@ mod tests {
 
                     let mut det = LsdDetector::new();
                     let segs = det.detect(
-                        &img.as_view(),
+                        img.as_view(),
                         &LsdConfig {
                             downscale_levels: levels,
                             pre_smooth: pre,
@@ -790,7 +791,7 @@ mod tests {
             downscale_levels: 0, // full resolution so we stay in exact coordinates
             ..LsdConfig::default()
         };
-        let segs = det.detect(&img.as_view(), &cfg);
+        let segs = det.detect(img.as_view(), &cfg);
 
         // At least one segment should be found
         assert!(
@@ -840,7 +841,7 @@ mod tests {
             downscale_levels: 0,
             ..LsdConfig::default()
         };
-        let segs = det.detect(&img.as_view(), &cfg);
+        let segs = det.detect(img.as_view(), &cfg);
 
         assert!(!segs.is_empty(), "no segments on vertical step edge");
 
@@ -874,7 +875,7 @@ mod tests {
             min_length: 200.0, // far larger than image dimensions
             ..LsdConfig::default()
         };
-        let segs = det.detect(&img.as_view(), &cfg);
+        let segs = det.detect(img.as_view(), &cfg);
         assert!(segs.is_empty(), "expected no segments, got {}", segs.len());
     }
 
@@ -889,7 +890,7 @@ mod tests {
             log_eps: -1.0, // stricter threshold: NFA < 0.1
             ..LsdConfig::default()
         };
-        let segs = det.detect(&img.as_view(), &cfg);
+        let segs = det.detect(img.as_view(), &cfg);
         // Under strict NFA control, noise should not produce strong false detections.
         // We allow up to 2 to account for coincidental patterns in the deterministic hash.
         assert!(
@@ -908,7 +909,7 @@ mod tests {
             downscale_levels: 0,
             ..LsdConfig::default()
         };
-        let segs = det.detect(&img.as_view(), &cfg);
+        let segs = det.detect(img.as_view(), &cfg);
         for s in &segs {
             assert!(
                 s.nfa < cfg.log_eps,
@@ -934,8 +935,8 @@ mod tests {
             ..LsdConfig::default()
         };
 
-        let segs_u8 = det.detect(&img_u8.as_view(), &cfg);
-        let segs_f32 = det.detect(&img_f32.as_view(), &cfg);
+        let segs_u8 = det.detect(img_u8.as_view(), &cfg);
+        let segs_f32 = det.detect(img_f32.as_view(), &cfg);
 
         // Both should find at least one segment; counts should match (same data, same gradients)
         assert!(!segs_u8.is_empty());
@@ -950,7 +951,7 @@ mod tests {
     fn empty_image_returns_empty() {
         let img: Image<u8> = Image::from_vec(0, 0, vec![]).expect("valid empty");
         let mut det = LsdDetector::new();
-        let segs = det.detect(&img.as_view(), &LsdConfig::default());
+        let segs = det.detect(img.as_view(), &LsdConfig::default());
         assert!(segs.is_empty());
     }
 } // mod tests

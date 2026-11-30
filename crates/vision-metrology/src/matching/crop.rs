@@ -245,7 +245,7 @@ mod tests {
         let src =
             vm_primitives::Image::from_vec(16, 16, (0..256).map(|v| v as f32).collect()).unwrap();
         map.apply(
-            &src.as_view(),
+            src.as_view(),
             &mut dst,
             crate::warp::Interp::Nearest,
             vm_primitives::BorderMode::Constant(0.0),

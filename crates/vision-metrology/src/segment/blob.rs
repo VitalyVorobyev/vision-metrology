@@ -458,7 +458,7 @@ mod tests {
             }
         }
         let img = Image::from_vec(w, h, data).unwrap();
-        let cl = label_connected_components(&img.as_view(), Connectivity::C8);
+        let cl = label_connected_components(img.as_view(), Connectivity::C8);
         let blobs = blob_features(&cl, 1);
         assert_eq!(blobs.len(), 1);
         let b = &blobs[0];
@@ -492,7 +492,7 @@ mod tests {
             }
         }
         let img = Image::from_vec(w, h, data).unwrap();
-        let cl = label_connected_components(&img.as_view(), Connectivity::C8);
+        let cl = label_connected_components(img.as_view(), Connectivity::C8);
         let blobs = blob_features(&cl, 1);
         assert_eq!(blobs.len(), 1);
         let blob = &blobs[0];
@@ -512,7 +512,7 @@ mod tests {
             }
         }
         let cl = label_connected_components(
-            &Image::from_vec(w, h, aligned).unwrap().as_view(),
+            Image::from_vec(w, h, aligned).unwrap().as_view(),
             Connectivity::C8,
         );
         let b = &blob_features(&cl, 1)[0];
@@ -537,7 +537,7 @@ mod tests {
             }
         }
         let cl_rot = label_connected_components(
-            &Image::from_vec(w, h, rotated).unwrap().as_view(),
+            Image::from_vec(w, h, rotated).unwrap().as_view(),
             Connectivity::C8,
         );
         let br = &blob_features(&cl_rot, 1)[0];
@@ -569,7 +569,7 @@ mod tests {
             }
         }
         let cl = label_connected_components(
-            &Image::from_vec(w, h, data).unwrap().as_view(),
+            Image::from_vec(w, h, data).unwrap().as_view(),
             Connectivity::C4,
         );
         let all = blob_features(&cl, 1);
@@ -585,7 +585,7 @@ mod tests {
         assert_eq!(filtered[0].pixel_count, 10);
 
         let empty =
-            label_connected_components(&Image::new_fill(8, 8, 0u8).as_view(), Connectivity::C8);
+            label_connected_components(Image::new_fill(8, 8, 0u8).as_view(), Connectivity::C8);
         assert!(blob_features(&empty, 1).is_empty());
     }
 }

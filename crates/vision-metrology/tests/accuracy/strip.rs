@@ -262,7 +262,7 @@ fn step_sweep(locate: Locate, obliquity_deg: f64, half_width: f32, across: usize
                         let cell = ((si * 4 + ai) * 3 + ni) as u64 * 4 + pi as u64;
                         let img = unit_image(SIZE, &quantize(&clean, noise, seed(cell, trial)));
                         let mut cal = Caliper::strip(strip, textbook(locate, select, spacing));
-                        let edges = cal.measure(&img.as_view()).unwrap_or_else(|r| {
+                        let edges = cal.measure(img.as_view()).unwrap_or_else(|r| {
                             panic!(
                                 "step rejected: {locate:?} psf={psf} angle={angle} \
                                  obliquity={obliquity_deg} noise={noise} phase={phase}: {r:?}"
@@ -349,7 +349,7 @@ fn bar_sweep(widths: &[f64], noises: &[f64], quantity: BarQuantity) -> Measured 
                             let img = unit_image(SIZE, &px);
                             let mut cal =
                                 Caliper::strip(strip, textbook(PARABOLIC, select, spacing));
-                            let e = cal.measure(&img.as_view()).unwrap_or_else(|r| {
+                            let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                 panic!(
                                     "bar rejected: w={w} psf={psf} angle={angle} \
                                      noise={noise} phase={phase}: {r:?}"
@@ -420,7 +420,7 @@ pub(super) fn rect_pixel_integrated_sweep() -> Measured {
                                 ..MeasureConfig::default()
                             };
                             let mut cal = Caliper::rect(rect, cfg);
-                            let e = cal.measure(&img.as_view()).unwrap_or_else(|r| {
+                            let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                 panic!(
                                     "rect rejected: half_width={half_width} psf={psf} \
                                      angle={angle} noise={noise} phase={phase}: {r:?}"
@@ -491,7 +491,7 @@ pub(super) fn arc_radial_sweep() -> Measured {
                                     half_width,
                                 };
                                 let mut cal = Caliper::radial(radial, cfg);
-                                let e = cal.measure(&img.as_view()).unwrap_or_else(|r| {
+                                let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                     panic!(
                                         "radial rejected: r={radius} psf={psf} \
                                          half_width={half_width} noise={noise}: {r:?}"
@@ -541,7 +541,7 @@ pub(super) fn arc_radial_sweep() -> Measured {
                             let px = quantize(&clean, noise, seed(cell | (4 << 40), trial));
                             let img = u8_image(size, px);
                             let mut cal = Caliper::arc(arc, cfg);
-                            let e = cal.measure(&img.as_view()).unwrap_or_else(|r| {
+                            let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                 panic!(
                                     "arc rejected: r={radius} psf={psf} spoke={spoke_deg} \
                                      noise={noise}: {r:?}"

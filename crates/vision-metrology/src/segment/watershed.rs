@@ -28,7 +28,7 @@
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use vm_primitives::{Image, ImageView};
+use vm_primitives::{AsImageView, Image};
 
 /// Heap entry: `(Reverse(priority_bits), insertion_seq, pixel_idx, label)`.
 /// Lower gradient = higher priority.
@@ -88,7 +88,7 @@ impl PartialOrd for Entry {
 ///
 /// # Example
 /// ```
-/// use vm_primitives::{Image, ImageView};
+/// use vm_primitives::{AsImageView, Image};
 /// use vision_metrology::segment::watershed;
 ///
 /// // 10×5 gradient image, uniform zero gradient.
@@ -99,7 +99,11 @@ impl PartialOrd for Entry {
 /// // At least one region should exist.
 /// assert!(labels.data().iter().any(|&v| v >= 0));
 /// ```
-pub fn watershed(gradient: &ImageView<'_, f32>, markers: &[(usize, usize)]) -> Image<i32> {
+pub fn watershed(
+    gradient: impl AsImageView<Pixel = f32>,
+    markers: &[(usize, usize)],
+) -> Image<i32> {
+    let gradient = gradient.as_view();
     let w = gradient.width();
     let h = gradient.height();
     let n = w * h;
@@ -234,7 +238,7 @@ mod tests {
         // with a boundary somewhere in the middle.
         let data = vec![0.0f32; 11];
         let grad = Image::from_vec(11, 1, data).unwrap();
-        let labels = watershed(&grad.as_view(), &[(0, 0), (10, 0)]);
+        let labels = watershed(grad.as_view(), &[(0, 0), (10, 0)]);
 
         // The leftmost pixel is always label 0 (seed).
         assert_eq!(
@@ -279,14 +283,14 @@ mod tests {
         // in lock-step, putting the boundary exactly halfway between the seeds.
         let grad = Image::from_vec(7, 7, vec![0.0f32; 7 * 7]).unwrap();
 
-        let left_right = watershed(&grad.as_view(), &[(0, 3), (6, 3)]);
+        let left_right = watershed(grad.as_view(), &[(0, 3), (6, 3)]);
         assert_eq!(
             render(&left_right, 7, 7),
             vec!["000#111"; 7],
             "seeds left and right of a plateau must give a vertical midline"
         );
 
-        let top_bottom = watershed(&grad.as_view(), &[(3, 0), (3, 6)]);
+        let top_bottom = watershed(grad.as_view(), &[(3, 0), (3, 6)]);
         assert_eq!(
             render(&top_bottom, 7, 7),
             vec![
@@ -301,7 +305,7 @@ mod tests {
         // Four corner seeds on a plateau partition it into four equal quadrants
         // separated by a one-pixel cross.
         let grad = Image::from_vec(9, 9, vec![0.0f32; 9 * 9]).unwrap();
-        let labels = watershed(&grad.as_view(), &[(0, 0), (8, 0), (0, 8), (8, 8)]);
+        let labels = watershed(grad.as_view(), &[(0, 0), (8, 0), (0, 8), (8, 8)]);
         assert_eq!(
             render(&labels, 9, 9),
             vec![
@@ -330,7 +334,7 @@ mod tests {
         // complete it.
         let (w, h) = (128, 128);
         let grad = Image::from_vec(w, h, vec![0.0f32; w * h]).unwrap();
-        let labels = watershed(&grad.as_view(), &[(0, 64), (127, 64)]);
+        let labels = watershed(grad.as_view(), &[(0, 64), (127, 64)]);
 
         // Same midline property as the 7x7 case, at a size the old code could
         // not reach. With an even width the exact midpoint (63.5) falls between
@@ -356,8 +360,8 @@ mod tests {
         let w = 24;
         let grad = Image::from_vec(w, w, vec![0.0f32; w * w]).unwrap();
         let seeds = [(0, 0), (w - 1, 0), (w / 2, w - 1)];
-        let a = watershed(&grad.as_view(), &seeds);
-        let b = watershed(&grad.as_view(), &seeds);
+        let a = watershed(grad.as_view(), &seeds);
+        let b = watershed(grad.as_view(), &seeds);
         assert_eq!(a.data(), b.data(), "watershed output must be deterministic");
     }
 
@@ -366,7 +370,7 @@ mod tests {
         // 5×5 image, single seed: all reachable pixels get label 0.
         let data = vec![0.0f32; 5 * 5];
         let grad = Image::from_vec(5, 5, data).unwrap();
-        let labels = watershed(&grad.as_view(), &[(2, 2)]);
+        let labels = watershed(grad.as_view(), &[(2, 2)]);
         assert!(
             labels.data().iter().all(|&v| v == 0),
             "single seed: all pixels get label 0"
@@ -378,7 +382,7 @@ mod tests {
         // No markers: all pixels are returned as boundary (-1).
         let data = vec![0.0f32; 4 * 4];
         let grad = Image::from_vec(4, 4, data).unwrap();
-        let labels = watershed(&grad.as_view(), &[]);
+        let labels = watershed(grad.as_view(), &[]);
         assert!(
             labels.data().iter().all(|&v| v == -1),
             "no seeds → all boundary"
@@ -391,7 +395,7 @@ mod tests {
         // The seed pixels must retain their labels.
         let data = vec![0.0f32; 11 * 5];
         let grad = Image::from_vec(11, 5, data).unwrap();
-        let labels = watershed(&grad.as_view(), &[(0, 2), (10, 2)]);
+        let labels = watershed(grad.as_view(), &[(0, 2), (10, 2)]);
 
         let seed0_label = *labels.as_view().get(0, 2).unwrap();
         let seed1_label = *labels.as_view().get(10, 2).unwrap();
@@ -408,7 +412,7 @@ mod tests {
         let mut data = vec![0.0f32; 9];
         data[4] = 1000.0;
         let grad = Image::from_vec(9, 1, data).unwrap();
-        let labels = watershed(&grad.as_view(), &[(0, 0), (8, 0)]);
+        let labels = watershed(grad.as_view(), &[(0, 0), (8, 0)]);
         // Seed pixels keep their labels.
         assert_eq!(*labels.as_view().get(0, 0).unwrap(), 0);
         assert_eq!(*labels.as_view().get(8, 0).unwrap(), 1);

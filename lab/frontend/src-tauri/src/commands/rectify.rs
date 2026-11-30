@@ -83,7 +83,7 @@ pub fn rectify(state: &AppState, req: RectifyRequest) -> AppResult<RectifyRespon
         let mut mask = vec![0u8; width * height];
         crop_map
             .apply_with_mask(
-                &view,
+                view,
                 &mut dst,
                 &mut mask,
                 Interp::Bilinear,

@@ -20,6 +20,11 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Image & Filter Ergonomics (`vm-primitives`, `vision-metrology`, `vm-python`)**:
+  - Added `AsImageView` (re-exported in both crates' roots and `prelude`s), implemented for `Image<T>`, `ImageView<'_, T>`, `ImageViewMut<'_, T>`, and references to them, and adopted it across primary 2-D entry points (`filter`, `pyr`, `edge`, `morph`, `contour`, `corr`, `laser`, `lsd`, `matching`, `measure`, `scale`, `segment`, `warp`) so callers pass `&img` without `.as_view()`.
+  - Added `Image::empty()`, `Image::zeros()`, `Image::from_fn()`, `Image::resize_fill()`, `Image::resize_zeros()`, `Image::to_f32()`, and `Default` on `Image<T>` (`empty()`) and `BorderMode<T>` (`Clamp`).
+  - Simplified `filter` free functions and `FilterWorkspace` methods to default to `BorderMode::Clamp` with explicit `*_with_border` variants, added auto-resizing `*_into(..., &mut Image)` (alongside strided `*_into_view`), re-exported `FilterWorkspace` in both preludes and crate roots, and generalized `gaussian` (Rust and Python) to accept any `Pixel` (`u8`, `u16`, `f32`) with `sigma: f32`.
+  - Added `Map::apply_image` (`vision-metrology::warp`) returning an owned `Image<P>`.
 - **Expanded pyramid pre-smoothing (`PreSmooth`)**: added `Binomial5` (`[1, 4, 6, 4, 1]/16`),
   `Binomial7` (`[1, 6, 15, 20, 15, 6, 1]/64`), and `BinomialOrder(u8)` (even `2..=12`, up to 13
   taps) with cached zero-allocation kernel storage in `Pyramid` and matching Python `pre_smooth`

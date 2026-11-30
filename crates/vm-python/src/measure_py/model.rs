@@ -420,7 +420,7 @@ impl MetrologyModel {
             scale,
             Point2f::new(origin.0, origin.1),
         );
-        let outcomes = with_any_image!(any, view => self.inner.apply(&view, &fixture));
+        let outcomes = with_any_image!(any, view => self.inner.apply(view, &fixture));
         outcomes.into_iter().map(|r| outcome_to_py(py, r)).collect()
     }
 
@@ -447,7 +447,7 @@ impl MetrologyModel {
             Point2f::new(origin.0, origin.1),
         );
         let traces =
-            with_any_image!(any, view => native_explain_model(&self.inner, &view, &fixture));
+            with_any_image!(any, view => native_explain_model(&self.inner, view, &fixture));
         traces
             .into_iter()
             .enumerate()

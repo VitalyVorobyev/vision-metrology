@@ -58,7 +58,7 @@ fn bench_find(c: &mut Criterion) {
     };
 
     let tpl_rot_off = CorrTemplate::from_image(
-        &reference.as_view(),
+        reference.as_view(),
         rect,
         &CorrTemplateConfig {
             rotation: false,
@@ -79,7 +79,7 @@ fn bench_find(c: &mut Criterion) {
     });
 
     let tpl_rot_on = CorrTemplate::from_image(
-        &reference.as_view(),
+        reference.as_view(),
         rect,
         &CorrTemplateConfig {
             rotation: true,
@@ -181,8 +181,8 @@ fn bench_translation(c: &mut Criterion) {
         let mut estimator = TranslationEstimator::new();
         let prepared = estimator
             .estimate(
-                &a.as_view(),
-                &b.as_view(),
+                a.as_view(),
+                b.as_view(),
                 Some(&mask.as_view()),
                 Some(&mask.as_view()),
                 None,
@@ -267,8 +267,8 @@ fn bench_similarity(c: &mut Criterion) {
         let mut e = SimilarityEstimator::new();
         let estimate = e
             .estimate(
-                &a.as_view(),
-                &b.as_view(),
+                a.as_view(),
+                b.as_view(),
                 Some(&mask.as_view()),
                 Some(&mask.as_view()),
                 prediction,

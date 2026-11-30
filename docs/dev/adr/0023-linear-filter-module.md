@@ -70,8 +70,11 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
   Vectorising across rows is the next step if large-σ speed matters.
 - `tools/filter_bench` stays unpublished as the comparator. `filter-bench.yml` runs it on
   x86_64 on demand.
-- The public API takes and returns images, each with a `BorderMode` and a `Result`. Scratch
-  is internal; a reusable-scratch object is open work (see the backlog).
+- The public API accepts any image or view (`impl AsImageView`), defaults to `BorderMode::Clamp`
+  with `*_with_border` variants for explicit borders, and exposes `FilterWorkspace` with
+  auto-resizing `*_into` (`&mut Image`) and strided `*_into_view` (`&mut ImageViewMut`) methods
+  for zero-allocation frame reuse. `gaussian` accepts any `Pixel` (`u8`, `u16`, `f32`) with
+  `sigma: f32`.
 - Consumers: the pyramid pre-smooth uses the FIR. `gradient::smooth_binomial3`, `edge1d` and
   `conv1d` keep their own paths, because their locked expression trees and numbers depend on
   them. Rewiring one changes locked results and needs a measured benefit first.

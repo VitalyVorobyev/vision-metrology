@@ -16,6 +16,13 @@ pub enum BorderMode<T> {
     Reflect101,
 }
 
+impl<T> Default for BorderMode<T> {
+    #[inline]
+    fn default() -> Self {
+        Self::Clamp
+    }
+}
+
 /// Map a possibly out-of-bounds index `i` into `[0, len)` using `mode`.
 ///
 /// Returns `None` when `mode` is `Constant` (the constant value should be

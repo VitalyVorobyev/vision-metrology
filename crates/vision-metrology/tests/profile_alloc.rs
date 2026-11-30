@@ -76,7 +76,7 @@ fn a_warmed_up_sampler_allocates_nothing() {
     let mut sampler = ProfileSampler::new();
     let wide = ProfileSamplerConfig { sigma: 2.5 };
     sampler
-        .sample(&img.as_view(), None, &stations, &offsets, &wide, &mut out)
+        .sample(img.as_view(), None, &stations, &offsets, &wide, &mut out)
         .expect("valid input");
     let n = allocations(|| {
         // The same σ, a smaller one, and a mask: the scratch only shrinks.
@@ -84,7 +84,7 @@ fn a_warmed_up_sampler_allocates_nothing() {
             let cfg = ProfileSamplerConfig { sigma };
             sampler
                 .sample(
-                    &img.as_view(),
+                    img.as_view(),
                     Some(&mask.as_view()),
                     &stations,
                     &offsets,
@@ -118,12 +118,12 @@ fn a_warmed_up_continuous_caliper_allocates_nothing() {
         ..MeasureConfig::default()
     };
     let mut cal = Caliper::strip(strip(48.3, 68.0), cfg);
-    assert_eq!(cal.measure(&img.as_view()).expect("two edges").len(), 2);
+    assert_eq!(cal.measure(img.as_view()).expect("two edges").len(), 2);
     let n = allocations(|| {
         // Moved along the bar, slightly shorter each time, as a tracker moves it.
         for k in 0..8 {
             cal.set_strip(strip(30.0 + 4.0 * k as f32, 68.0 - 0.03 * k as f32));
-            let edges = cal.measure(&img.as_view()).expect("two edges");
+            let edges = cal.measure(img.as_view()).expect("two edges");
             assert_eq!(edges.len(), 2);
         }
     });

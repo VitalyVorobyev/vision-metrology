@@ -554,7 +554,7 @@ export const App: React.FC = () => {
                   options={[
                     ["original", "Original"],
                     ["box_mean", "box_mean (O(1) radius)"],
-                    ["binomial", "binomial (order 1..4)"],
+                    ["binomial", "binomial (passes 1..4)"],
                     ["gaussian", "gaussian (f32 sigma)"],
                     ["median", "median (exact O(1))"],
                     ["erode_gray", "erode_gray (van Herk)"],
@@ -568,7 +568,7 @@ export const App: React.FC = () => {
                 />
                 {filterOp !== "original" && (
                   <Slider
-                    label={filterOp === "gaussian" ? "Sigma (px)" : filterOp === "binomial" ? "Order" : "Radius (px)"}
+                    label={filterOp === "gaussian" ? "Sigma (px)" : filterOp === "binomial" ? "Passes" : "Radius (px)"}
                     min={filterOp === "gaussian" ? 0.5 : 1}
                     max={filterOp === "binomial" ? 4 : filterOp === "gaussian" ? 8 : 20}
                     step={filterOp === "gaussian" ? 0.25 : 1}
