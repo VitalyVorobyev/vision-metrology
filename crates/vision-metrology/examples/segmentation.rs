@@ -15,34 +15,21 @@
 //! cargo run -p vision-metrology --example segmentation
 //! ```
 
-use vision_metrology::Image;
-use vision_metrology::contour::Connectivity;
-use vision_metrology::segment::{component_stats, label_connected_components, otsu_threshold};
+use vision_metrology::prelude::*;
 
 fn main() {
     let (w, h) = (64usize, 64usize);
 
     // --- Step 1: create bimodal image ---
     println!("Generating 64x64 bimodal image (background=30, squares=200)...");
-    let mut data = vec![30u8; w * h];
-
-    // Square A: rows 10–20, cols 10–20
-    for y in 10..=20 {
-        for x in 10..=20 {
-            data[y * w + x] = 200;
-        }
-    }
-    // Square B: rows 40–55, cols 40–55
-    for y in 40..=55 {
-        for x in 40..=55 {
-            data[y * w + x] = 200;
-        }
-    }
-
-    let img = Image::from_vec(w, h, data).expect("valid image");
+    let img = Image::from_fn(w, h, |x, y| {
+        let in_a = (10..=20).contains(&x) && (10..=20).contains(&y);
+        let in_b = (40..=55).contains(&x) && (40..=55).contains(&y);
+        if in_a || in_b { 200u8 } else { 30 }
+    });
 
     // --- Step 2: Otsu thresholding ---
-    let threshold = otsu_threshold(img.as_view());
+    let threshold = otsu_threshold(&img);
     println!("Otsu threshold: {threshold}");
 
     // Otsu maximises between-class variance.  For a very unequal bimodal
@@ -55,15 +42,10 @@ fn main() {
     );
 
     // --- Step 3: binarise and CCL ---
-    let binary_data: Vec<u8> = img
-        .data()
-        .iter()
-        .map(|&v| if v > threshold { 255u8 } else { 0u8 })
-        .collect();
-    let binary = Image::from_vec(w, h, binary_data).expect("valid binary image");
+    let binary = threshold_binary(&img, threshold);
 
     println!("Running label_connected_components (C8)...");
-    let ccl = label_connected_components(binary.as_view(), Connectivity::C8);
+    let ccl = label_connected_components(&binary, Connectivity::C8);
 
     // --- Step 4: print component count ---
     println!("Number of connected components: {}", ccl.num_labels);

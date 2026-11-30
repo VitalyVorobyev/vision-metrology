@@ -86,8 +86,7 @@ is `255` **only if every source tap** read by the kernel lies inside `src` (all 
 step edge in downstream calipers or templates.
 
 ```rust
-use vision_metrology::warp::{Interp, Map};
-use vision_metrology::{BorderMode, Image, Similarity2f, Vec2f};
+use vision_metrology::prelude::*;
 
 let src = Image::<u8>::new_fill(256, 256, 128);
 let part_pose = Similarity2f::new(Vec2f::new(120.0, 95.0), 0.35, 1.0);
@@ -96,7 +95,7 @@ let map = Map::affine(64, 64, &dst_to_src);
 
 let mut dst = vec![0u8; 64 * 64];
 let mut mask = vec![0u8; 64 * 64];
-map.apply_with_mask(&src.as_view(), &mut dst, &mut mask, Interp::Bilinear, BorderMode::Constant(0))?;
+map.apply_with_mask(&src, &mut dst, &mut mask, Interp::Bilinear, BorderMode::Constant(0))?;
 ```
 
 When minifying by more than $2\times$, build a `Pyramid` first and sample from the matching coarse

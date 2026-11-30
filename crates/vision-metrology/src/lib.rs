@@ -26,7 +26,7 @@ pub mod warp;
 /// The lower crate, re-exported whole so one dependency is enough.
 ///
 /// Reach anything not in the curated list below through this: e.g.
-/// `vision_metrology::vm_primitives::morph::chamfer_distance`.
+/// `vision_metrology::vm_primitives::sample_bilinear`.
 pub use vm_primitives;
 
 /// The working set, for `use vision_metrology::prelude::*;`.
@@ -40,10 +40,13 @@ pub use vm_primitives;
 // `vm-primitives` lands here unseen.
 pub mod prelude {
     pub use vm_primitives::{
-        AsImageView, BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector, Edge2DConfig,
-        Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error, FilterWorkspace, Image, ImageView,
-        ImageViewMut, Line2f, Pixel, Point2f, PreSmooth, Pyramid, PyramidConfig, Rect2f,
-        Similarity2f, SmoothKind, Vec2f, Vec2fExt,
+        Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector,
+        Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error, FilterWorkspace,
+        Hysteresis, Image, ImageView, ImageViewMut, Isometry2f, Line2f, Pixel, Point2f, Polyline2f,
+        PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, Similarity2f, SmoothKind,
+        StructuringElement, SubpixRefine, Vec2f, Vec2fExt, binomial, black_hat, box_mean,
+        chamfer_distance, close_binary, close_gray, dilate_binary, dilate_gray, erode_binary,
+        erode_gray, gaussian, median, morph_gradient, open_binary, open_gray, thin_binary, top_hat,
     };
 
     #[cfg(all(feature = "contour", feature = "fit"))]
@@ -53,11 +56,12 @@ pub mod prelude {
     };
     #[cfg(feature = "contour")]
     pub use crate::contour::{
-        Connectivity, ContourBuildConfig, ContourGraph, build_graph_from_edgels,
+        Connectivity, ContourBuildConfig, ContourGraph, build_graph_from_edgels, smooth_polyline,
     };
     #[cfg(feature = "corr")]
     pub use crate::corr::{
         CorrConfig, CorrMatch, CorrTemplate, CorrTemplateConfig, Displacement, DisplacementConfig,
+        Refine, TranslationConfig, TranslationEstimator,
     };
     #[cfg(feature = "fit")]
     pub use crate::fit::{
@@ -69,14 +73,16 @@ pub mod prelude {
     pub use crate::lsd::{LineSegment2f, LsdConfig, LsdDetector};
     #[cfg(feature = "matching")]
     pub use crate::matching::{
-        CropSpec, Polarity, ShapeMatch, ShapeMatcher, ShapeModel, ShapeModelBuilder,
-        ShapeModelConfig, ShapeSearchConfig,
+        Contrast, CropSpec, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel,
+        ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig,
+        ShapeSearchTuning,
     };
     #[cfg(feature = "measure")]
     pub use crate::measure::{
-        BeadConfig, BeadTracker, Caliper, EdgeSelect, EdgeSequence, MeasureConfig, MeasureEdge,
-        MeasureRect, MeasureStrip, MetrologyFit, MetrologyModel, MetrologyObject, MetrologyResult,
-        MetrologyShape, PolaritySelect, RejectReason, TrackedBead,
+        BeadConfig, BeadReject, BeadStop, BeadTracker, Caliper, Derivative, EdgeSelect,
+        EdgeSequence, Locate, MeasureConfig, MeasureEdge, MeasureRect, MeasureStrip, MetrologyFit,
+        MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape, PolaritySelect,
+        RejectReason, TrackedBead,
     };
     #[cfg(feature = "metric")]
     pub use crate::metric::{
@@ -91,9 +97,9 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, BlobFeatures, CcLabel, ComponentStats, MinAreaRect,
-        adaptive_threshold, blob_features, component_stats, label_connected_components,
-        otsu_threshold,
+        AdaptiveThreshConfig, BlobFeatures, CcLabel, ComponentStats, MinAreaRect, RegionGrowConfig,
+        adaptive_threshold, blob_features, component_stats, grow_regions,
+        label_connected_components, otsu_threshold, threshold_binary, watershed,
     };
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};

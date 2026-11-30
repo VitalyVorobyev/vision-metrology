@@ -42,8 +42,7 @@ Metrology residuals live in calibrated pixel coordinates, so tuning constants ar
 | `RobustLoss::Tukey { c }` | $\left(1 - (r/c)^2\right)^2$ for $|r| < c$, else $0$ | Hard redescending rejection; initialized with **graduated non-convexity annealing** (`0.6^iter` schedule shrinking down to `c`) so gross early outliers cannot collapse an algebraic start |
 
 ```rust
-use vision_metrology::fit::{FitConfig, RobustLoss, fit_circle};
-use vision_metrology::{Circle2f, Point2f};
+use vision_metrology::prelude::*;
 
 let truth = Circle2f { center: Point2f::new(100.0, 80.0), radius: 50.0 };
 let mut pts: Vec<Point2f> = (0..40)

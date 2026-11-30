@@ -38,6 +38,18 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Global binary threshold & prelude ergonomics (`vision-metrology`, `vm-python`)**:
+  - Added `vision_metrology::segment::threshold_binary` (pixels `> threshold` map to `255`,
+    else `0`) and delegated `vm-python`'s `threshold_binary` to it.
+  - Expanded `vision_metrology::prelude` (explicit Invariant 17 list) to include `Hysteresis`,
+    `SubpixRefine`, 2-D transforms (`Isometry2f`, `Affine2f`, `Projective2f`), `Polyline2f`, filter
+    free functions (`box_mean`, `binomial`, `gaussian`, `median`, grayscale morphology), binary
+    morphology (`StructuringElement`, `erode_binary`, `dilate_binary`, `open_binary`,
+    `close_binary`, `thin_binary`, `chamfer_distance`), and key domain configs/helpers
+    (`threshold_binary`, `watershed`, `grow_regions`, `RegionGrowConfig`, `Contrast`,
+    `Refinement`, `Locate`, `Derivative`, `BeadReject`, `BeadStop`, `smooth_polyline`,
+    `TranslationConfig`, `TranslationEstimator`, `Refine`), and updated READMEs, book chapters,
+    and examples to use a single `use vision_metrology::prelude::*;`.
 - **Lab transport parity and format support (`lab/`)**:
   - Unified FastAPI and Tauri desktop transports across curated teaching (`teach_preview`,
     `model_geometry`, `model_crop`), search tuning, batch find, bird's-eye `mosaic`, built-in

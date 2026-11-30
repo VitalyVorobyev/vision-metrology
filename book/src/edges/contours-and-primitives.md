@@ -12,9 +12,9 @@ polylines into geometric primitives.
 
 ## Building `ContourGraph`
 
-`build_graph(&img, &edge_cfg, &contour_cfg)` runs `Edge2DDetector` and constructs a `ContourGraph`;
-`build_graph_from_edgels(w, h, &edgels, &contour_cfg)` accepts pre-computed or externally filtered
-edgels directly.
+Detect subpixel edgels with `Edge2DDetector` and build a topology graph via
+`build_graph_from_edgels(w, h, &edgels, &contour_cfg)` (or
+`build_graph_from_detector_output`).
 
 Inside construction:
 
@@ -41,12 +41,11 @@ Inside construction:
   stays within perpendicular tolerance $\varepsilon$ pixels of every intermediate point.
 
 ```rust
-use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels, simplify_polyline_rdp};
-use vision_metrology::{Edge2DConfig, Edge2DDetector, Image};
+use vision_metrology::prelude::*;
 
-let img = Image::<u8>::new_fill(128, 128, 0);
+let img = Image::<u8>::zeros(128, 128);
 let mut det = Edge2DDetector::new();
-let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+let edgels = det.detect(&img, &Edge2DConfig::default());
 let graph = build_graph_from_edgels(128, 128, &edgels, &ContourBuildConfig::default());
 
 for edge in &graph.edges {

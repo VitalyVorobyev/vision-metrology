@@ -26,8 +26,6 @@ Run smoothing, subpixel edge detection, and circle fitting:
 
 ```rust
 use vision_metrology::prelude::*;
-use vision_metrology::vm_primitives::edge::Hysteresis;
-use vision_metrology::vm_primitives::filter;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (w, h) = (128usize, 128usize);
@@ -41,7 +39,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Gaussian pre-smoothing with default Clamp border (zero-allocation reuse is available
     // via `FilterWorkspace::gaussian_into(&img, 0.8, &mut smooth)`).
-    let smooth = filter::gaussian(&img, 0.8)?;
+    let smooth = gaussian(&img, 0.8)?;
 
     // Subpixel 2-D edge detection.
     let mut det = Edge2DDetector::new();

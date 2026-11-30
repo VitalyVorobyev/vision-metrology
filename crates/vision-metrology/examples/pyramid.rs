@@ -11,23 +11,19 @@
 //! cargo run -p vision-metrology --example pyramid
 //! ```
 
-use vision_metrology::Image;
-use vision_metrology::Pyramid;
+use vision_metrology::prelude::*;
 
 fn main() {
     let (w, h) = (128usize, 128usize);
 
     // --- Step 1: generate synthetic gradient image ---
     println!("Generating 128x128 gradient image: pixel = (x + y) % 256 ...");
-    let data: Vec<u8> = (0..h)
-        .flat_map(|y| (0..w).map(move |x| ((x + y) % 256) as u8))
-        .collect();
-    let img = Image::from_vec(w, h, data).expect("valid image dimensions");
+    let img = Image::from_fn(w, h, |x, y| ((x + y) % 256) as u8);
 
     // --- Step 2: build 4-level pyramid ---
     println!("Building 4-level Pyramid...");
     let mut pyr = Pyramid::new();
-    pyr.build(img.as_view(), 4);
+    pyr.build(&img, 4);
 
     println!("  Built {} levels.", pyr.num_levels());
     assert_eq!(pyr.num_levels(), 4, "expected exactly 4 levels");

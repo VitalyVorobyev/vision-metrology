@@ -12,10 +12,7 @@
 //! cargo run -p vision-metrology --example morphology
 //! ```
 
-use vision_metrology::Image;
-use vision_metrology::vm_primitives::morph::{
-    StructuringElement, chamfer_distance, dilate_binary, erode_binary, thin_binary,
-};
+use vision_metrology::prelude::*;
 
 fn count_fg(data: &[u8]) -> usize {
     data.iter().filter(|&&v| v > 0).count()
@@ -28,22 +25,18 @@ fn main() {
     // Horizontal bar: rows 9, 10, 11 (all columns)
     // Vertical bar:   cols 9, 10, 11 (all rows)
     println!("Creating 21x21 binary cross image...");
-    let mut data = vec![0u8; w * h];
-    for y in 0..h {
-        for x in 0..w {
-            let in_horiz = (9..=11).contains(&y);
-            let in_vert = (9..=11).contains(&x);
-            if in_horiz || in_vert {
-                data[y * w + x] = 255;
-            }
+    let cross = Image::from_fn(w, h, |x, y| {
+        if (9..=11).contains(&y) || (9..=11).contains(&x) {
+            255u8
+        } else {
+            0
         }
-    }
-    let cross = Image::from_vec(w, h, data).expect("valid image");
+    });
     let original_fg = count_fg(cross.data());
     println!("  Original foreground pixels: {original_fg}");
 
     // --- Step 2: erode with Square(1) (3×3 SE) ---
-    let eroded = erode_binary(cross.as_view(), &StructuringElement::Square(1));
+    let eroded = erode_binary(&cross, &StructuringElement::Square(1));
     let eroded_fg = count_fg(eroded.data());
     println!("Eroded (Square(1)): {eroded_fg} foreground pixels remain.");
 
@@ -53,7 +46,7 @@ fn main() {
     );
 
     // --- Step 3: dilate the original with Square(2) (5×5 SE) ---
-    let dilated = dilate_binary(cross.as_view(), &StructuringElement::Square(2));
+    let dilated = dilate_binary(&cross, &StructuringElement::Square(2));
     let dilated_fg = count_fg(dilated.data());
     println!("Dilated (Square(2)): {dilated_fg} foreground pixels.");
 
@@ -63,7 +56,7 @@ fn main() {
     );
 
     // --- Step 4: chamfer distance ---
-    let dist_map = chamfer_distance(cross.as_view());
+    let dist_map = chamfer_distance(&cross);
     let (max_idx, max_dist) = dist_map
         .data()
         .iter()
@@ -86,13 +79,13 @@ fn main() {
     // Corner pixels (e.g. (0,0)) should be farthest from the cross.
     // Verify the pixel with max distance is in the background.
     assert_eq!(
-        *cross.as_view().get(max_x, max_y).unwrap(),
+        cross.data()[max_idx],
         0,
         "Pixel with max chamfer distance ({max_x},{max_y}) should be background"
     );
 
     // --- Step 5: thinning ---
-    let thinned = thin_binary(cross.as_view());
+    let thinned = thin_binary(&cross);
     let thinned_fg = count_fg(thinned.data());
     println!("Thinned: {thinned_fg} foreground pixels (skeleton).");
 
