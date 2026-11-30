@@ -28,12 +28,14 @@ import {
 } from "@vitavision/ui";
 import { FileDrop, type PathSource } from "@vitavision/workbench";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { Camera, Sparkles, Trash2 } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
 import { getBackend } from "../api/backend";
 import type { BatchFindItem, BatchProgress, DirEntry, ImageOut } from "../api/backend";
 import { ImageGrid } from "../components/ImageGrid";
+import { WebcamDialog } from "../components/WebcamDialog";
 import { AppShell } from "../shell/AppShell";
 import { useLab } from "../state/LabContext";
 
@@ -42,12 +44,22 @@ export function LibraryPage() {
   const desktop = backend.canOpenFiles();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const { images, models, selectImage, selectedImage, selectModel } = useLab();
+  const {
+    images,
+    models,
+    calibrations,
+    selectImage,
+    selectedImage,
+    selectedModel,
+    selectModel,
+  } = useLab();
 
   const [scanned, setScanned] = useState<DirEntry[] | null>(null);
   const [folder, setFolder] = useState<string | null>(null);
   /** What the last drop or pick brought that this transport cannot open. */
   const [skipped, setSkipped] = useState<string[]>([]);
+  const [webcamOpen, setWebcamOpen] = useState(false);
+  const calibrationInputRef = useRef<HTMLInputElement | null>(null);
 
   const openFolder = useMutation({
     mutationFn: async () => {
@@ -82,6 +94,51 @@ export function LibraryPage() {
       return frames;
     },
     onSuccess: opened,
+  });
+
+  const loadSamples = useMutation({
+    mutationFn: () => backend.loadSamples(),
+    onSuccess: opened,
+  });
+
+  const deleteImage = useMutation({
+    mutationFn: (id: string) => backend.deleteImage(id),
+    onSuccess: (_res, id) => {
+      void queryClient.invalidateQueries({ queryKey: ["images"] });
+      if (selectedImage?.id === id) selectImage(null);
+    },
+  });
+
+  const clearAllImages = useMutation({
+    mutationFn: async () => {
+      for (const img of images) await backend.deleteImage(img.id);
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["images"] });
+      selectImage(null);
+    },
+  });
+
+  const deleteModel = useMutation({
+    mutationFn: (id: string) => backend.deleteModel(id),
+    onSuccess: (_res, id) => {
+      void queryClient.invalidateQueries({ queryKey: ["models"] });
+      if (selectedModel?.id === id) selectModel(null);
+    },
+  });
+
+  const uploadCalibration = useMutation({
+    mutationFn: (file: File) => backend.uploadCalibration(file),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["calibrations"] });
+    },
+  });
+
+  const deleteCalibration = useMutation({
+    mutationFn: (id: string) => backend.deleteCalibration(id),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["calibrations"] });
+    },
   });
 
   /* The shell's native picker and drops, which give paths. Built once: a new source would
@@ -135,14 +192,14 @@ export function LibraryPage() {
       if (scanned === null) return [];
       return backend.openImagePaths(scanned.map((e) => e.path));
     },
-    onSuccess: (opened) => {
+    onSuccess: (openedFrames) => {
       void queryClient.invalidateQueries({ queryKey: ["images"] });
-      if (opened.length > 0) selectImage(opened[0]!.id);
+      if (openedFrames.length > 0) selectImage(openedFrames[0]!.id);
       setScanned(null);
       // Warm the thumbnails in the background rather than making the grid pay
       // for them under the user's scroll. Fire-and-forget on purpose: the grid
       // already works without it, this only makes it smoother.
-      void backend.prewarmThumbnails(opened.map((i) => i.id));
+      void backend.prewarmThumbnails(openedFrames.map((i) => i.id));
     },
   });
 
@@ -158,95 +215,247 @@ export function LibraryPage() {
   const empty = images.length === 0 && scanned === null;
 
   return (
-    <AppShell
-      fullBleed={
-        empty ? (
-          <div className="grid h-full place-items-center p-6">{fileDrop(true)}</div>
-        ) : (
-          <ImageGrid
-            images={images}
-            selectedId={selectedImage?.id ?? null}
-            onSelect={selectImage}
-            onOpen={(id) => {
-              selectImage(id);
-              void navigate("/recognize/teach");
-            }}
-          />
-        )
-      }
-      inspector={
-        <div className="flex flex-col gap-3">
-          <Panel title="Frames">
-            <div className="flex flex-col gap-3">
-              {!desktop && (
-                <Callout tone="info">
-                  This is the browser build: opened files are uploaded into the lab, and
-                  opening a folder needs the desktop app.
-                </Callout>
-              )}
-              {(desktop || !empty) && (
-                <div className="flex gap-2">
+    <>
+      <AppShell
+        fullBleed={
+          empty ? (
+            <div className="grid h-full place-items-center p-6">
+              <div className="flex w-full max-w-md flex-col items-center gap-3">
+                {fileDrop(true)}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<Sparkles />}
+                    loading={loadSamples.isPending}
+                    onClick={() => loadSamples.mutate()}
+                  >
+                    Load sample suite
+                  </Button>
+                  <Button
+                    size="sm"
+                    icon={<Camera />}
+                    onClick={() => setWebcamOpen(true)}
+                  >
+                    Capture from webcam…
+                  </Button>
+                </div>
+                {loadSamples.isError && <ErrorBox>{loadSamples.error.message}</ErrorBox>}
+              </div>
+            </div>
+          ) : (
+            <ImageGrid
+              images={images}
+              selectedId={selectedImage?.id ?? null}
+              onSelect={selectImage}
+              onOpen={(id) => {
+                selectImage(id);
+                void navigate("/recognize/teach");
+              }}
+              onDelete={(id) => deleteImage.mutate(id)}
+            />
+          )
+        }
+        inspector={
+          <div className="flex flex-col gap-3">
+            <Panel title="Frames">
+              <div className="flex flex-col gap-3">
+                {!desktop && (
+                  <Callout tone="info">
+                    Browser mode: upload files, capture from webcam, or load samples directly.
+                    Opening local folders by path requires the desktop app.
+                  </Callout>
+                )}
+                <div className="flex flex-wrap gap-2">
                   {desktop && (
-                    <Button size="sm" variant="primary" loading={openFolder.isPending} onClick={() => openFolder.mutate()}>
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      loading={openFolder.isPending}
+                      onClick={() => openFolder.mutate()}
+                    >
                       Open folder…
                     </Button>
                   )}
                   {/* While the library is empty the drop zone in its place is the file route. */}
                   {!empty && fileDrop(false)}
-                </div>
-              )}
-              {openFolder.isError && <ErrorBox>{openFolder.error.message}</ErrorBox>}
-              {openError && <ErrorBox>{openError.message}</ErrorBox>}
-              {skipped.length > 0 && (
-                <Callout tone="warning">
-                  Not opened: {skipped.join(", ")}. The lab opens {listOf(accept.split(","))} files
-                  {desktop ? "; a folder opens with Open folder…" : "."}
-                </Callout>
-              )}
-
-              {scanned !== null && (
-                <Section step={1} title={`${scanned.length} images in this folder`} hint={folder ?? undefined}>
-                  <div className="flex flex-col gap-2">
-                    <p className="text-xs text-fg-muted">
-                      Nothing has been decoded yet — this is the directory listing and each file's
-                      header.
-                    </p>
+                  <Button
+                    size="sm"
+                    icon={<Sparkles />}
+                    loading={loadSamples.isPending}
+                    onClick={() => loadSamples.mutate()}
+                  >
+                    Samples
+                  </Button>
+                  <Button size="sm" icon={<Camera />} onClick={() => setWebcamOpen(true)}>
+                    Webcam
+                  </Button>
+                  {images.length > 0 && (
                     <Button
                       size="sm"
-                      variant="primary"
-                      loading={registerAll.isPending}
-                      onClick={() => registerAll.mutate()}
+                      variant="ghost"
+                      loading={clearAllImages.isPending}
+                      onClick={() => clearAllImages.mutate()}
                     >
-                      Add all {scanned.length}
+                      Clear all
                     </Button>
-                  </div>
-                </Section>
-              )}
+                  )}
+                </div>
+                {openFolder.isError && <ErrorBox>{openFolder.error.message}</ErrorBox>}
+                {openError && <ErrorBox>{openError.message}</ErrorBox>}
+                {loadSamples.isError && <ErrorBox>{loadSamples.error.message}</ErrorBox>}
+                {deleteImage.isError && <ErrorBox>{deleteImage.error.message}</ErrorBox>}
+                {clearAllImages.isError && <ErrorBox>{clearAllImages.error.message}</ErrorBox>}
+                {skipped.length > 0 && (
+                  <Callout tone="warning">
+                    Not opened: {skipped.join(", ")}. The lab opens {listOf(accept.split(","))} files
+                    {desktop ? "; a folder opens with Open folder…" : "."}
+                  </Callout>
+                )}
 
-              {warming !== null && (
-                <ProgressBar
-                  fraction={warming.done / Math.max(warming.total, 1)}
-                  label={`thumbnails ${warming.done}/${warming.total}`}
+                {scanned !== null && (
+                  <Section step={1} title={`${scanned.length} images in this folder`} hint={folder ?? undefined}>
+                    <div className="flex flex-col gap-2">
+                      <p className="text-xs text-fg-muted">
+                        Nothing has been decoded yet — this is the directory listing and each file&apos;s
+                        header.
+                      </p>
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        loading={registerAll.isPending}
+                        onClick={() => registerAll.mutate()}
+                      >
+                        Add all {scanned.length}
+                      </Button>
+                    </div>
+                  </Section>
+                )}
+
+                {warming !== null && (
+                  <ProgressBar
+                    fraction={warming.done / Math.max(warming.total, 1)}
+                    label={`thumbnails ${warming.done}/${warming.total}`}
+                  />
+                )}
+
+                <p className="text-xs text-fg-subtle">
+                  <Badge tone="neutral">{images.length}</Badge> frames open
+                </p>
+              </div>
+            </Panel>
+
+            <Panel title="Models">
+              <div className="flex flex-col gap-2">
+                {models.length === 0 ? (
+                  <p className="text-xs text-fg-subtle">No taught models yet.</p>
+                ) : (
+                  <ul className="flex flex-col gap-1.5">
+                    {models.map((m) => (
+                      <li
+                        key={m.id}
+                        className="flex items-center justify-between gap-2 rounded-control border border-line px-2 py-1.5 text-xs"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => selectModel(m.id)}
+                          className="min-w-0 flex-1 truncate text-left font-mono text-fg hover:text-signal"
+                        >
+                          {m.id}{" "}
+                          <span className="text-fg-subtle">
+                            ({m.image_id} · {m.point_counts.join("/")})
+                          </span>
+                        </button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={<Trash2 className="size-3.5" />}
+                          aria-label={`Delete model ${m.id}`}
+                          onClick={() => deleteModel.mutate(m.id)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {deleteModel.isError && <ErrorBox>{deleteModel.error.message}</ErrorBox>}
+              </div>
+            </Panel>
+
+            <Panel
+              title="Calibrations"
+              actions={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={uploadCalibration.isPending}
+                  onClick={() => calibrationInputRef.current?.click()}
+                >
+                  Upload JSON…
+                </Button>
+              }
+            >
+              <div className="flex flex-col gap-2">
+                <input
+                  ref={calibrationInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (file) uploadCalibration.mutate(file);
+                    e.target.value = "";
+                  }}
                 />
-              )}
+                {calibrations.length === 0 ? (
+                  <p className="text-xs text-fg-subtle">
+                    No camera calibrations loaded. Upload a rig or table calibration JSON for
+                    millimetre measurement and bird&apos;s-eye mosaics.
+                  </p>
+                ) : (
+                  <ul className="flex flex-col gap-1.5">
+                    {calibrations.map((c) => (
+                      <li
+                        key={c.id}
+                        className="flex items-center justify-between gap-2 rounded-control border border-line px-2 py-1.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1 truncate">
+                          <span className="font-mono text-fg">{c.id}</span>{" "}
+                          <span className="text-fg-subtle">
+                            ({c.filename} · {c.n_cameras} cam)
+                          </span>
+                        </div>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          icon={<Trash2 className="size-3.5" />}
+                          aria-label={`Delete calibration ${c.id}`}
+                          onClick={() => deleteCalibration.mutate(c.id)}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {(uploadCalibration.error ?? deleteCalibration.error) && (
+                  <ErrorBox>
+                    {(uploadCalibration.error ?? deleteCalibration.error)!.message}
+                  </ErrorBox>
+                )}
+              </div>
+            </Panel>
 
-              <p className="text-xs text-fg-subtle">
-                <Badge tone="neutral">{images.length}</Badge> frames open
-              </p>
-            </div>
-          </Panel>
-
-          <BatchPanel
-            onOpenFrame={(id) => {
-              selectImage(id);
-              void navigate("/recognize/verify");
-            }}
-            onPickModel={selectModel}
-            models={models.map((m) => m.id)}
-          />
-        </div>
-      }
-    />
+            <BatchPanel
+              onOpenFrame={(id) => {
+                selectImage(id);
+                void navigate("/recognize/verify");
+              }}
+              onPickModel={selectModel}
+              models={models.map((m) => m.id)}
+            />
+          </div>
+        }
+      />
+      <WebcamDialog open={webcamOpen} onOpenChange={setWebcamOpen} />
+    </>
   );
 }
 

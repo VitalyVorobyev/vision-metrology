@@ -85,11 +85,32 @@ const PREVIEW_LONG_EDGE = 1024;
 const PIXELATED_ABOVE = 4;
 
 export function CanvasStage({ image }: { image: ImageOut }) {
-  const { view, setView, tool, setTool, layers, setLayer, contourSelection, overlayPicker, canvas } =
-    useLab();
+  const {
+    view,
+    setView,
+    tool,
+    setTool,
+    layers,
+    setLayer,
+    roi,
+    roiMode,
+    frameHandles,
+    contourSelection,
+    overlayPicker,
+    canvas,
+  } = useLab();
   const [cursor, setCursor] = useState<Point | null>(null);
   /** Where the pointer last was over the image: a click on it is a click there. */
   const pointerRef = useRef<Point | null>(null);
+
+  const availableLayers: Partial<Record<keyof LayerVisibility, boolean>> = {
+    roi: roiMode || roi !== null,
+    kept: contourSelection !== null,
+    dropped: contourSelection !== null,
+    vertices: contourSelection !== null,
+    datum: frameHandles !== null,
+    model: true,
+  };
 
   const size = useMemo(
     () => ({ width: image.width, height: image.height }),
@@ -136,8 +157,13 @@ export function CanvasStage({ image }: { image: ImageOut }) {
       label={`${image.filename} — image canvas`}
       toolbar={
         <StageToolbar>
-          <ToolGroup tool={tool} onTool={setTool} />
-          <LayersMenu layers={layers} onLayer={setLayer} />
+          <ToolGroup
+            tool={tool}
+            onTool={setTool}
+            showBox={roiMode}
+            showMarquee={contourSelection !== null}
+          />
+          <LayersMenu layers={layers} onLayer={setLayer} available={availableLayers} />
         </StageToolbar>
       }
       readout={<StageReadout cursor={cursor} />}

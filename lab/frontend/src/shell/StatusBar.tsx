@@ -9,11 +9,12 @@
  * far from that is the shell's doing, not the matcher's.
  */
 
-import { cn } from "@vitavision/ui";
+import { Button, cn } from "@vitavision/ui";
 import { useEffect, useState } from "react";
 
 import { getBackend } from "../api/backend";
 import type { OpProgress } from "../api/backend";
+import { useLab } from "../state/LabContext";
 
 interface Entry {
   op: string;
@@ -22,22 +23,64 @@ interface Entry {
 }
 
 export function StatusBar({ note }: { note?: string }) {
+  const backend = getBackend();
+  const isDesktop = backend.canOpenFiles();
+  const { backendStatus, backendError, retryHealth } = useLab();
   const [entry, setEntry] = useState<Entry | null>(null);
 
   useEffect(
     () =>
-      getBackend().onProgress((p: OpProgress) => {
+      backend.onProgress((p: OpProgress) => {
         setEntry({
           op: p.op,
           elapsedMs: p.elapsed_ms,
           running: p.stage === "started",
         });
       }),
-    [],
+    [backend],
   );
+
+  const displayNote = note ?? "Paste image (⌘/Ctrl+V) or drop files anywhere";
 
   return (
     <footer className="flex h-7 shrink-0 items-center gap-3 border-t border-line bg-surface px-4 text-[11px] text-fg-subtle">
+      <span
+        className="flex items-center gap-1.5"
+        title={
+          backendStatus === "disconnected"
+            ? (backendError ?? "Start backend: uv run --directory lab/backend uvicorn vm_lab.app:app --reload")
+            : undefined
+        }
+      >
+        <span
+          aria-hidden
+          className={cn(
+            "size-1.5 rounded-full",
+            backendStatus === "connected" && "bg-normal",
+            backendStatus === "checking" && "animate-pulse bg-signal",
+            backendStatus === "disconnected" && "bg-defect",
+          )}
+        />
+        <span className={cn(backendStatus === "disconnected" && "text-defect")}>
+          {backendStatus === "connected"
+            ? isDesktop
+              ? "Desktop"
+              : "HTTP connected"
+            : backendStatus === "checking"
+              ? "Connecting…"
+              : "Backend offline"}
+        </span>
+        {backendStatus === "disconnected" && (
+          <Button size="sm" variant="ghost" className="h-5 px-1.5 text-[10px]" onClick={retryHealth}>
+            Retry
+          </Button>
+        )}
+      </span>
+
+      <span aria-hidden className="text-line-strong">
+        |
+      </span>
+
       {entry === null ? (
         <span>Ready</span>
       ) : entry.running ? (
@@ -50,7 +93,7 @@ export function StatusBar({ note }: { note?: string }) {
           {entry.op} {entry.elapsedMs?.toFixed(1)} ms
         </span>
       )}
-      {note && <span className="ml-auto truncate">{note}</span>}
+      {displayNote && <span className="ml-auto truncate">{displayNote}</span>}
     </footer>
   );
 }

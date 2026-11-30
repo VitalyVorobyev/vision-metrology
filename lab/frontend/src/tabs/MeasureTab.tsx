@@ -70,6 +70,7 @@ export function MeasureTab({
 }) {
   const { setOverlay, setOverlayPicker, canvas } = useLab();
   const [modelId, setModelId] = useState(models[0]?.id ?? "");
+  const effectiveModelId = models.some((m) => m.id === modelId) ? modelId : (models[0]?.id ?? "");
   const [minScore, setMinScore] = useState(0.7);
   const [objects, setObjects] = useState<MeasureObjectIn[]>([]);
   const [draftKind, setDraftKind] = useState<Kind>("circle");
@@ -93,7 +94,7 @@ export function MeasureTab({
     mutationFn: async () => {
       const response = await getBackend().measure({
         image_id: image.id,
-        model_id: modelId,
+        model_id: effectiveModelId,
         min_score: minScore,
         objects,
         camera_index: cameraIndex,
@@ -196,7 +197,7 @@ export function MeasureTab({
         <div className="flex flex-col gap-3">
           <Field label="Model (defines model frame)">
             <Select
-              value={modelId}
+              value={effectiveModelId}
               onValueChange={setModelId}
               options={models.map((m) => ({ value: m.id, label: `${m.id} (${m.image_id})` }))}
               placeholder="Choose a model…"
@@ -314,7 +315,7 @@ export function MeasureTab({
 
           <Button
             variant="primary"
-            disabled={!modelId || objects.length === 0}
+            disabled={!effectiveModelId || objects.length === 0}
             loading={mutation.isPending}
             onClick={() => mutation.mutate()}
           >
