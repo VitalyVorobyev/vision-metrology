@@ -175,7 +175,7 @@ mod tests {
             height: 120.0,
         };
         ShapeModelBuilder::new()
-            .build(&img.as_view(), roi, &ShapeModelConfig::default())
+            .build(img.as_view(), roi, &ShapeModelConfig::default())
             .expect("disc model builds")
     }
 

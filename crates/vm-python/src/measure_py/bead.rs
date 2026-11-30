@@ -366,7 +366,7 @@ impl BeadTracker {
     ) -> PyResult<TrackedBead> {
         let prior = prior_from_numpy(prior)?;
         let any = any_image_from_numpy(py, image)?;
-        let bead = with_any_image!(any, view => self.inner.track(&view, &prior))
+        let bead = with_any_image!(any, view => self.inner.track(view, &prior))
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         TrackedBead::from_native(py, bead)
     }
@@ -381,7 +381,7 @@ impl BeadTracker {
     ) -> PyResult<BeadTrace> {
         let prior = prior_from_numpy(prior)?;
         let any = any_image_from_numpy(py, image)?;
-        let trace = with_any_image!(any, view => explain_bead(&mut self.inner, &view, &prior))
+        let trace = with_any_image!(any, view => explain_bead(&mut self.inner, view, &prior))
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         BeadTrace::from_native(py, trace)
     }

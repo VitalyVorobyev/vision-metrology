@@ -176,7 +176,7 @@ fn cases() -> Vec<(String, u64)> {
                                         "rect/{name}/a{angle}/l{half_len}/w{half_width}/s{step}/\
                                          g{sigma}/{sname}/{pname}"
                                     ),
-                                    hash_result(cal.measure(&img.as_view())),
+                                    hash_result(cal.measure(img.as_view())),
                                 ));
                             }
                         }
@@ -198,7 +198,7 @@ fn cases() -> Vec<(String, u64)> {
                                 ..MeasureConfig::default()
                             },
                         );
-                        let pairs = cal.measure_pairs(&img.as_view());
+                        let pairs = cal.measure_pairs(img.as_view());
                         let mut h = Fnv::new();
                         h.word(pairs.len() as u32);
                         for p in pairs {
@@ -253,7 +253,7 @@ fn cases() -> Vec<(String, u64)> {
                     ..base
                 },
             )
-            .measure(&img16.as_view()),
+            .measure(img16.as_view()),
         ),
     ));
     out.push((
@@ -266,7 +266,7 @@ fn cases() -> Vec<(String, u64)> {
                     ..base
                 },
             )
-            .measure(&imgf.as_view()),
+            .measure(imgf.as_view()),
         ),
     ));
     for (bname, border) in [
@@ -293,7 +293,7 @@ fn cases() -> Vec<(String, u64)> {
                         ..base
                     },
                 )
-                .measure(&img8.as_view()),
+                .measure(img8.as_view()),
             ),
         ));
     }
@@ -309,14 +309,14 @@ fn cases() -> Vec<(String, u64)> {
                         ..base
                     },
                 )
-                .measure(&img8.as_view()),
+                .measure(img8.as_view()),
             ),
         ));
     }
     let flat = Image::from_vec(64, 64, vec![128u8; 64 * 64]).expect("valid");
     out.push((
         "reject/no_edge".into(),
-        hash_result(Caliper::rect(geom, base).measure(&flat.as_view())),
+        hash_result(Caliper::rect(geom, base).measure(flat.as_view())),
     ));
     out.push((
         "reject/short".into(),
@@ -328,7 +328,7 @@ fn cases() -> Vec<(String, u64)> {
                 },
                 base,
             )
-            .measure(&img8.as_view()),
+            .measure(img8.as_view()),
         ),
     ));
 
@@ -356,7 +356,7 @@ fn cases() -> Vec<(String, u64)> {
         };
         out.push((
             format!("arc/{extent}/{hw}/{step}"),
-            hash_result(Caliper::arc(arc, cfg).measure(&wedge_img.as_view())),
+            hash_result(Caliper::arc(arc, cfg).measure(wedge_img.as_view())),
         ));
     }
     let disc_img = disc(160, 160, Point2f::new(80.3, 79.6), 40.2);
@@ -378,7 +378,7 @@ fn cases() -> Vec<(String, u64)> {
             };
             out.push((
                 format!("radial/{angle}/{hw}/{step}"),
-                hash_result(Caliper::radial(radial, cfg).measure(&disc_img.as_view())),
+                hash_result(Caliper::radial(radial, cfg).measure(disc_img.as_view())),
             ));
         }
     }
@@ -395,7 +395,7 @@ fn cases() -> Vec<(String, u64)> {
         b: Point2f::new(110.0, 22.0),
     }));
     let fixture = Similarity2f::identity();
-    let results = model.apply(&disc_img.as_view(), &fixture);
+    let results = model.apply(disc_img.as_view(), &fixture);
     let mut h = Fnv::new();
     for r in &results {
         match r {

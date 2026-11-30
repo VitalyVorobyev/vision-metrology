@@ -53,8 +53,8 @@ fn results() -> &'static [Measured; 4] {
                         let b = render(truth, 1.3, 17., noise, seed * 7919);
                         let f = e
                             .estimate(
-                                &a.as_view(),
-                                &b.as_view(),
+                                a.as_view(),
+                                b.as_view(),
                                 Some(&mask.as_view()),
                                 Some(&mask.as_view()),
                                 None,

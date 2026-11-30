@@ -39,7 +39,7 @@ mod coupled_tests;
 #[cfg(test)]
 mod tests;
 
-use vm_primitives::{Error, ImageView, Pixel, Point2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f};
 
 pub use config::{BeadCaliper, BeadConfig, BeadPolarity, BeadTuning};
 pub use coupling::{BeadCoupling, BeadPairing};
@@ -158,10 +158,11 @@ impl BeadTracker {
     /// configured spacing ([`Error::InvalidConfig`]).
     pub fn track<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         prior: &[Point2f],
     ) -> Result<TrackedBead, Error> {
-        self.run(img, prior, &mut run::Quiet)
+        let img = img.as_view();
+        self.run(&img, prior, &mut run::Quiet)
     }
 
     /// The one run behind [`track`](Self::track) and

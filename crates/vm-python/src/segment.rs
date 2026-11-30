@@ -105,7 +105,7 @@ impl BlobFeatures {
 
 pub(crate) fn otsu_threshold_impl(py: Python<'_>, img: PyReadonlyArray2<'_, u8>) -> PyResult<u8> {
     let image = image_from_numpy_u8(py, &img)?;
-    Ok(otsu_threshold(&image.as_view()))
+    Ok(otsu_threshold(image.as_view()))
 }
 
 pub(crate) fn threshold_binary_impl<'py>(
@@ -147,7 +147,7 @@ pub(crate) fn label_components_impl<'py>(
         }
     };
 
-    let ccl = label_connected_components(&image.as_view(), conn);
+    let ccl = label_connected_components(image.as_view(), conn);
     let flat: Vec<i32> = ccl.label_map.data().iter().map(|&v| v as i32).collect();
     let arr = numpy::ndarray::Array2::from_shape_vec((image.height(), image.width()), flat)
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("{e}")))?;
@@ -258,7 +258,7 @@ pub(crate) fn adaptive_threshold_impl<'py>(
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy_u8(py, &img)?;
     let cfg = AdaptiveThreshConfig { radius, offset };
-    let out = adaptive_threshold(&image.as_view(), &cfg);
+    let out = adaptive_threshold(image.as_view(), &cfg);
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -279,7 +279,7 @@ pub(crate) fn watershed_impl<'py>(
             )));
         }
     }
-    let out = watershed(&image.as_view(), &markers);
+    let out = watershed(image.as_view(), &markers);
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;

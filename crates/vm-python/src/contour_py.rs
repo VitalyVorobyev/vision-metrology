@@ -307,7 +307,7 @@ pub fn build_contour_graph(
         parse_contour_config(connectivity, min_component_size, record_geometry, thin)?;
     let mut detector = Edge2DDetector::new();
     let inner = with_any_image!(any, view => {
-        build_graph_from_detector_output(&view, &mut detector, &edge_cfg, &contour_cfg)
+        build_graph_from_detector_output(view, &mut detector, &edge_cfg, &contour_cfg)
     });
     Ok(ContourGraph { inner })
 }

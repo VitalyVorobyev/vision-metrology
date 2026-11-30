@@ -70,17 +70,17 @@ fn main() {
         ..Default::default()
     };
     let model = ShapeModelBuilder::new()
-        .build(&reference.as_view(), roi, &cfg)
+        .build(reference.as_view(), roi, &cfg)
         .unwrap();
     let n_lv = model.num_levels();
     println!("model levels: {n_lv}");
 
     // Stage 1: pyramid
     let mut pyr = Pyramid::new();
-    pyr.build(&scene.as_view(), n_lv); // warm
+    pyr.build(scene.as_view(), n_lv); // warm
     let t = Instant::now();
     for _ in 0..50 {
-        pyr.build(&scene.as_view(), n_lv);
+        pyr.build(scene.as_view(), n_lv);
     }
     println!(
         "pyramid build      : {:8.3} ms",
@@ -109,11 +109,11 @@ fn main() {
     // Full find for reference
     let mut matcher = ShapeMatcher::new();
     let scfg = ShapeSearchConfig::default();
-    let _ = matcher.find(&scene.as_view(), &model, &scfg);
+    let _ = matcher.find(scene.as_view(), &model, &scfg);
     let t = Instant::now();
     let mut found = 0usize;
     for _ in 0..50 {
-        found += matcher.find(&scene.as_view(), &model, &scfg).len();
+        found += matcher.find(scene.as_view(), &model, &scfg).len();
     }
     println!(
         "find total         : {:8.3} ms   (found {} / 50)",
@@ -202,11 +202,11 @@ fn main() {
     ];
     for (name, cfg) in cases {
         eprintln!("=== case: {name}");
-        let _ = matcher.find(&clutter.as_view(), &model, &cfg);
+        let _ = matcher.find(clutter.as_view(), &model, &cfg);
         let t = Instant::now();
         let mut n = 0usize;
         for _ in 0..30 {
-            n += matcher.find(&clutter.as_view(), &model, &cfg).len();
+            n += matcher.find(clutter.as_view(), &model, &cfg).len();
         }
         println!(
             "{name:24}: {:8.3} ms  (found {n}/30, truncated {})",

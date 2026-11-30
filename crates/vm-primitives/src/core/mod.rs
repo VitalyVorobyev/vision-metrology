@@ -38,7 +38,8 @@ pub use geom::{
 };
 pub(crate) use raster::resolve_index;
 pub use raster::{
-    BorderMode, Error, Image, ImageView, ImageViewMut, Pixel, sample_bilinear, sample_nearest,
+    AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel, sample_bilinear,
+    sample_nearest,
 };
 
 /// Bilinear sample at a [`Point2f`] — the geometry-side convenience over

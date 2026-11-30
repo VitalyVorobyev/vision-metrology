@@ -1,5 +1,5 @@
-//! Allocation gate for `vm_primitives::filter::FilterWorkspace`: warmed `*_into` calls
-//! allocate nothing on contiguous or strided views (invariant 6).
+//! Allocation gate for `vm_primitives::filter::FilterWorkspace`: warmed `*_into` and
+//! `*_into_view` calls allocate nothing on contiguous or strided views (invariant 6).
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
@@ -48,10 +48,10 @@ fn allocations(f: impl FnOnce()) -> usize {
 #[test]
 fn warmed_filter_workspace_into_allocates_nothing() {
     let (w, h) = (64usize, 48usize);
-    let src_u8 = Image::from_vec(w, h, (0..w * h).map(|i| (i * 19 % 251) as u8).collect()).unwrap();
-    let mut dst_u8 = Image::new_fill(w, h, 0u8);
-    let src_f32 = Image::from_vec(w, h, (0..w * h).map(|i| (i % 100) as f32).collect()).unwrap();
-    let mut dst_f32 = Image::new_fill(w, h, 0.0f32);
+    let src_u8 = Image::from_fn(w, h, |x, y| ((y * w + x) * 19 % 251) as u8);
+    let mut dst_u8 = Image::empty();
+    let src_f32 = Image::from_fn(w, h, |x, y| ((y * w + x) % 100) as f32);
+    let mut dst_f32 = Image::empty();
 
     // Strided views (stride > width).
     let strided_src_u8_buf: Vec<u8> = (0..(w + 8) * h).map(|i| (i % 251) as u8).collect();
@@ -67,51 +67,49 @@ fn warmed_filter_workspace_into_allocates_nothing() {
         ImageViewMut::from_slice_mut(w, h, w + 8, &mut strided_dst_f32_buf).unwrap();
 
     let mut ws = FilterWorkspace::new();
-    // Warm up with the widest parameters and both contiguous and strided paths.
-    ws.box_mean_into(&strided_src_u8, 3, BorderMode::Clamp, &mut strided_dst_u8)
+    // Warm up with the widest parameters across Image auto-resize and strided view paths.
+    ws.box_mean_into(&src_u8, 3, &mut dst_u8).unwrap();
+    ws.box_mean_into_view(strided_src_u8, 3, BorderMode::Clamp, &mut strided_dst_u8)
         .unwrap();
-    ws.binomial_into(
-        &strided_src_u8,
+    ws.binomial_into_view(
+        strided_src_u8,
         6,
         BorderMode::Reflect101,
         &mut strided_dst_u8,
     )
     .unwrap();
-    ws.gaussian_into(
-        &strided_src_f32,
+    ws.gaussian_into(&src_u8, 12.0, &mut dst_f32).unwrap();
+    ws.gaussian_into_view(
+        strided_src_f32,
         12.0,
         BorderMode::Clamp,
         &mut strided_dst_f32,
     )
     .unwrap();
-    ws.gaussian_into(
-        &strided_src_f32,
+    ws.gaussian_into_view(
+        strided_src_f32,
         4.0,
         BorderMode::Constant(1.0),
         &mut strided_dst_f32,
     )
     .unwrap();
-    ws.median_into(
-        &strided_src_u8,
+    ws.median_into_view(
+        strided_src_u8,
         5,
         BorderMode::Reflect101,
         &mut strided_dst_u8,
     )
     .unwrap();
-    ws.open_gray_into(&strided_src_u8, 5, BorderMode::Clamp, &mut strided_dst_u8)
+    ws.open_gray_into_view(strided_src_u8, 5, BorderMode::Clamp, &mut strided_dst_u8)
         .unwrap();
 
     let n = allocations(|| {
         for r in [3, 1, 2] {
-            ws.box_mean_into(
-                &src_u8.as_view(),
-                r,
-                BorderMode::Clamp,
-                &mut dst_u8.as_view_mut(),
-            )
-            .unwrap();
-            ws.box_mean_into(
-                &strided_src_u8,
+            ws.box_mean_into(&src_u8, r, &mut dst_u8).unwrap();
+            ws.box_mean_with_border_into(&src_u8, r, BorderMode::Constant(5), &mut dst_u8)
+                .unwrap();
+            ws.box_mean_into_view(
+                strided_src_u8,
                 r,
                 BorderMode::Constant(5),
                 &mut strided_dst_u8,
@@ -119,31 +117,24 @@ fn warmed_filter_workspace_into_allocates_nothing() {
             .unwrap();
         }
         for order in [6, 2, 4] {
-            ws.binomial_into(
-                &src_u8.as_view(),
-                order,
-                BorderMode::Reflect101,
-                &mut dst_u8.as_view_mut(),
-            )
-            .unwrap();
-            ws.binomial_into(
-                &strided_src_u8,
+            ws.binomial_into(&src_u8, order, &mut dst_u8).unwrap();
+            ws.binomial_with_border_into(&src_u8, order, BorderMode::Reflect101, &mut dst_u8)
+                .unwrap();
+            ws.binomial_into_view(
+                strided_src_u8,
                 order,
                 BorderMode::Clamp,
                 &mut strided_dst_u8,
             )
             .unwrap();
         }
-        for sigma in [4.0, 2.0, 1.5, 12.0, 10.0, 8.0] {
-            ws.gaussian_into(
-                &src_f32.as_view(),
-                sigma,
-                BorderMode::Clamp,
-                &mut dst_f32.as_view_mut(),
-            )
-            .unwrap();
-            ws.gaussian_into(
-                &strided_src_f32,
+        for sigma in [4.0f32, 2.0, 1.5, 12.0, 10.0, 8.0] {
+            ws.gaussian_into(&src_f32, sigma, &mut dst_f32).unwrap();
+            ws.gaussian_into(&src_u8, sigma, &mut dst_f32).unwrap();
+            ws.gaussian_with_border_into(&src_f32, sigma, BorderMode::Reflect101, &mut dst_f32)
+                .unwrap();
+            ws.gaussian_into_view(
+                strided_src_f32,
                 sigma,
                 BorderMode::Constant(0.0),
                 &mut strided_dst_f32,
@@ -151,15 +142,9 @@ fn warmed_filter_workspace_into_allocates_nothing() {
             .unwrap();
         }
         for r in [5, 0, 1, 3] {
-            ws.median_into(
-                &src_u8.as_view(),
-                r,
-                BorderMode::Clamp,
-                &mut dst_u8.as_view_mut(),
-            )
-            .unwrap();
-            ws.median_into(
-                &strided_src_u8,
+            ws.median_into(&src_u8, r, &mut dst_u8).unwrap();
+            ws.median_into_view(
+                strided_src_u8,
                 r,
                 BorderMode::Constant(42),
                 &mut strided_dst_u8,
@@ -176,17 +161,20 @@ fn warmed_filter_workspace_into_allocates_nothing() {
                 FilterWorkspace::top_hat_into,
                 FilterWorkspace::black_hat_into,
             ] {
+                op(&mut ws, &src_u8, r, &mut dst_u8).unwrap();
+            }
+            for op in [
+                FilterWorkspace::erode_gray_into_view,
+                FilterWorkspace::dilate_gray_into_view,
+                FilterWorkspace::open_gray_into_view,
+                FilterWorkspace::close_gray_into_view,
+                FilterWorkspace::morph_gradient_into_view,
+                FilterWorkspace::top_hat_into_view,
+                FilterWorkspace::black_hat_into_view,
+            ] {
                 op(
                     &mut ws,
-                    &src_u8.as_view(),
-                    r,
-                    BorderMode::Clamp,
-                    &mut dst_u8.as_view_mut(),
-                )
-                .unwrap();
-                op(
-                    &mut ws,
-                    &strided_src_u8,
+                    strided_src_u8,
                     r,
                     BorderMode::Constant(128),
                     &mut strided_dst_u8,

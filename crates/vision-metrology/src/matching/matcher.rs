@@ -1,7 +1,7 @@
 //! Coarse-to-fine shape search.
 
 use vm_primitives::{
-    DirectionField, ImageView, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f, TiledField,
+    AsImageView, DirectionField, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f, TiledField,
     Vec2f, similarity_from_parts, wrap_angle,
 };
 
@@ -136,10 +136,11 @@ impl ShapeMatcher {
     /// avoids that by measuring the scene.
     pub fn find<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         model: &ShapeModel,
         cfg: &ShapeSearchConfig,
     ) -> Vec<ShapeMatch> {
+        let img = img.as_view();
         let min_contrast = cfg.min_contrast.resolve(img);
         // Invariant 3: the scene must be decimated with the same kernel the
         // model was, so the choice is read off the model rather than from this

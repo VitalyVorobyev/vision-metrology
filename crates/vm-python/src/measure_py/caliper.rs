@@ -172,7 +172,7 @@ impl Caliper {
         let any = any_image_from_numpy(py, img)?;
         with_any_image!(any, view => {
             self.inner
-                .measure(&view)
+                .measure(view)
                 .map(|edges| edges.iter().copied().map(MeasureEdge::from).collect())
                 .map_err(|r| MeasureRejected::new_err(reject_reason_str(r)))
         })
@@ -188,7 +188,7 @@ impl Caliper {
         with_any_image!(any, view => {
             Ok(self
                 .inner
-                .measure_pairs(&view)
+                .measure_pairs(view)
                 .iter()
                 .copied()
                 .map(MeasurePair::from)
@@ -213,7 +213,7 @@ impl Caliper {
     /// `MeasureRejected`: a rejection is the trace's `reject`.
     pub fn explain(&mut self, py: Python<'_>, img: &Bound<'_, PyAny>) -> PyResult<CaliperTrace> {
         let any = any_image_from_numpy(py, img)?;
-        let trace = with_any_image!(any, view => native_explain(&mut self.inner, &view));
+        let trace = with_any_image!(any, view => native_explain(&mut self.inner, view));
         Ok(CaliperTrace::from_native(py, trace))
     }
 

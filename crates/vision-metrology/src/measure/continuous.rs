@@ -315,7 +315,7 @@ mod tests {
             Caliper::radial(radial, cfg),
         ];
         for cal in &mut cals {
-            let e = cal.measure(&img.as_view()).expect("the step")[0];
+            let e = cal.measure(img.as_view()).expect("the step")[0];
             assert_eq!(e.polarity, EdgePolarity::Rising);
             assert!(
                 off(e.p).abs() < 0.03,
@@ -347,10 +347,10 @@ mod tests {
         let img = step(64, 0.0, 31.37);
         let line = strip(Point2f::new(12.0, 32.0), Point2f::new(52.0, 32.0), 0.0, 1);
         let dog = Caliper::strip(line, MeasureConfig::default())
-            .measure(&img.as_view())
+            .measure(img.as_view())
             .expect("the step")[0];
         let cont = Caliper::strip(line, continuous(1.0))
-            .measure(&img.as_view())
+            .measure(img.as_view())
             .expect("the step")[0];
         // Both responses are per profile sample and read a ramp's slope. The taper narrows
         // the kernel, so a step's peak reads higher: 1.15× in the continuous limit.
@@ -377,10 +377,10 @@ mod tests {
                 ..continuous(1.0)
             };
             let mut cal = Caliper::strip(line, cfg);
-            let e = cal.measure(&img.as_view()).expect("the step")[0];
+            let e = cal.measure(img.as_view()).expect("the step")[0];
             assert!((e.p.x - 31.37).abs() < 0.1, "{locate:?}: edge at {}", e.p.x);
             // The level methods read the smoothed profile as it is.
-            let trace = explain(&mut cal, &img.as_view());
+            let trace = explain(&mut cal, img.as_view());
             assert_eq!(trace.profile, trace.smoothed);
         }
     }
@@ -393,10 +393,10 @@ mod tests {
         let line = strip(Point2f::new(2.0, 20.0), Point2f::new(30.0, 20.0), 0.0, 1);
         let mut cal = Caliper::strip(line, continuous(1.0));
         let e = cal
-            .measure(&img.as_view())
+            .measure(img.as_view())
             .expect("the step, on the valid part")[0];
         assert!((e.p.x - 20.0).abs() < 0.05, "edge at {}", e.p.x);
-        let trace = explain(&mut cal, &img.as_view());
+        let trace = explain(&mut cal, img.as_view());
         assert_eq!(
             trace.response[0], 0.0,
             "an invalid sample carries no response"
@@ -406,7 +406,7 @@ mod tests {
         let mut reject = continuous(1.0);
         reject.profile.off_image = OffImage::Reject;
         assert_eq!(
-            Caliper::strip(line, reject).measure(&img.as_view()),
+            Caliper::strip(line, reject).measure(img.as_view()),
             Err(RejectReason::OffImage)
         );
         let midpoint = MeasureConfig {
@@ -417,7 +417,7 @@ mod tests {
             ..continuous(1.0)
         };
         assert_eq!(
-            Caliper::strip(line, midpoint).measure(&img.as_view()),
+            Caliper::strip(line, midpoint).measure(img.as_view()),
             Err(RejectReason::OffImage),
             "a level method cannot read levels off border fill"
         );
@@ -425,7 +425,7 @@ mod tests {
         let at_border = step(40, 0.0, 1.5);
         let near = strip(Point2f::new(0.0, 20.0), Point2f::new(20.0, 20.0), 0.0, 1);
         assert_eq!(
-            Caliper::strip(near, continuous(1.0)).measure(&at_border.as_view()),
+            Caliper::strip(near, continuous(1.0)).measure(at_border.as_view()),
             Err(RejectReason::OffImage)
         );
     }

@@ -1,6 +1,8 @@
 //! Metrology model: nominal geometry, calipers, robust fit, at a fixture pose.
 
-use vm_primitives::{Circle2f, Error, ImageView, Line2f, Pixel, Point2f, Similarity2f, Vec2fExt};
+use vm_primitives::{
+    AsImageView, Circle2f, Error, ImageView, Line2f, Pixel, Point2f, Similarity2f, Vec2fExt,
+};
 
 use crate::fit::{Fit, FitConfig, fit_circle, fit_line};
 
@@ -200,13 +202,14 @@ impl MetrologyModel {
     /// A `MetrologyObject` that could not be measured names its `Error`.
     pub fn apply<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         fixture: &Similarity2f,
     ) -> Vec<Result<MetrologyResult, Error>> {
+        let img = img.as_view();
         let objects = core::mem::take(&mut self.objects);
         let mut out = Vec::with_capacity(objects.len());
         for obj in &objects {
-            out.push(self.measure_one(img, fixture, obj));
+            out.push(self.measure_one(&img, fixture, obj));
         }
         self.objects = objects;
         out
@@ -426,7 +429,7 @@ mod tests {
             arc: None,
         }));
 
-        let results = model.apply(&img.as_view(), &Similarity2f::identity());
+        let results = model.apply(img.as_view(), &Similarity2f::identity());
         assert_eq!(results.len(), 1);
         let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
             panic!("expected a circle")
@@ -466,7 +469,7 @@ mod tests {
             let img = disc(192, 192, actual, 30.0);
             let fixture = Similarity2f::new(Vec2f::new(tx, ty), rot, 1.0);
 
-            let results = model.apply(&img.as_view(), &fixture);
+            let results = model.apply(img.as_view(), &fixture);
             let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
                 panic!("expected a circle")
             };
@@ -498,7 +501,7 @@ mod tests {
         let img = disc(192, 192, actual, 40.0); // twice the taught radius
         let fixture = Similarity2f::new(Vec2f::new(96.0, 96.0), 0.0, 2.0);
 
-        let results = model.apply(&img.as_view(), &fixture);
+        let results = model.apply(img.as_view(), &fixture);
         let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
             panic!("expected a circle")
         };
@@ -519,7 +522,7 @@ mod tests {
             b: Point2f::new(130.0, 70.0),
         }));
 
-        let results = model.apply(&img.as_view(), &Similarity2f::identity());
+        let results = model.apply(img.as_view(), &Similarity2f::identity());
         let MetrologyFit::Line(fit) = &results[0].as_ref().expect("measured").fit else {
             panic!("expected a line")
         };
@@ -557,7 +560,7 @@ mod tests {
         };
         model.add(obj);
 
-        let results = model.apply(&img.as_view(), &Similarity2f::identity());
+        let results = model.apply(img.as_view(), &Similarity2f::identity());
         let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
             panic!("expected a circle")
         };
@@ -585,7 +588,7 @@ mod tests {
             radius: 25.0,
             arc: None,
         }));
-        let results = model.apply(&img.as_view(), &Similarity2f::identity());
+        let results = model.apply(img.as_view(), &Similarity2f::identity());
 
         assert_eq!(results.len(), 1);
         let hits = &results[0].as_ref().expect("measured").hits;
@@ -611,7 +614,7 @@ mod tests {
         }));
 
         // The slot is still there — index i is object i, always.
-        let checked = model.apply(&img.as_view(), &Similarity2f::identity());
+        let checked = model.apply(img.as_view(), &Similarity2f::identity());
         assert_eq!(checked.len(), 1);
         assert!(checked[0].is_err(), "a flat field cannot yield a circle");
     }
@@ -627,7 +630,7 @@ mod tests {
         });
         obj.n_calipers = 1;
         model.add(obj);
-        let checked = model.apply(&img.as_view(), &Similarity2f::identity());
+        let checked = model.apply(img.as_view(), &Similarity2f::identity());
         assert!(checked[0].is_err());
     }
 }

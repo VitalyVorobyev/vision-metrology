@@ -172,7 +172,7 @@ mod tests {
 
         let mut dst = vec![0.0f32; grid.w * grid.h];
         map.apply(
-            &src.as_view(),
+            src.as_view(),
             &mut dst,
             Interp::Bilinear,
             BorderMode::Constant(0.0),

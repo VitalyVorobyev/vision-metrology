@@ -180,7 +180,7 @@ fn rectify(
     let mut dst = vec![0u8; g.w * g.h];
     let mut mask = vec![0u8; g.w * g.h];
     map.apply_with_mask(
-        &raw.as_view(),
+        raw.as_view(),
         &mut dst,
         &mut mask,
         Interp::Bilinear,

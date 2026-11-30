@@ -28,13 +28,14 @@
 //! }
 //! ```
 
-use crate::core::{Image, ImageView};
+use crate::core::{AsImageView, Image};
 
 /// Zhang-Suen binary thinning.
 ///
 /// Input: binary `u8` image where `> 0` is foreground.
 /// Output: thinned skeleton as a binary `u8` image (`255` = foreground, `0` = background).
-pub fn thin_binary(src: &ImageView<'_, u8>) -> Image<u8> {
+pub fn thin_binary(src: impl AsImageView<Pixel = u8>) -> Image<u8> {
+    let src = src.as_view();
     let w = src.width();
     let h = src.height();
 
@@ -161,7 +162,7 @@ mod tests {
     fn thin_horizontal_bar_to_one_pixel() {
         // A 3-pixel-wide horizontal bar in a 9×7 image (y rows 2..=4).
         let img = make_hbar(9, 7, 2, 4);
-        let skel = thin_binary(&img.as_view());
+        let skel = thin_binary(img.as_view());
         let v = skel.as_view();
 
         // Inner columns (x = 1..7) must have at most 1 foreground row.
@@ -177,7 +178,7 @@ mod tests {
     #[test]
     fn empty_image_returns_empty() {
         let img = Image::from_vec(5, 5, vec![0u8; 25]).unwrap();
-        let skel = thin_binary(&img.as_view());
+        let skel = thin_binary(img.as_view());
         assert!(skel.data().iter().all(|&v| v == 0));
     }
 
@@ -186,7 +187,7 @@ mod tests {
         let mut data = vec![0u8; 5 * 5];
         data[2 * 5 + 2] = 255;
         let img = Image::from_vec(5, 5, data).unwrap();
-        let skel = thin_binary(&img.as_view());
+        let skel = thin_binary(img.as_view());
         assert_eq!(*skel.as_view().get(2, 2).unwrap(), 255);
     }
 }

@@ -10,7 +10,7 @@ pub use config::{RegionCheck, TranslationConfig, TranslationTuning};
 pub use result::{Translation, TranslationStatus};
 
 use plane::Plane;
-use vm_primitives::{Error, ImageView, Pixel, Vec2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel, Vec2f};
 
 /// Reusable masked subpixel translation estimator.
 ///
@@ -194,16 +194,18 @@ impl TranslationEstimator {
     /// non-finite prediction, or non-finite valid f32 pixels.
     pub fn estimate<P: Pixel>(
         &mut self,
-        previous: &ImageView<'_, P>,
-        current: &ImageView<'_, P>,
+        previous: impl AsImageView<Pixel = P>,
+        current: impl AsImageView<Pixel = P>,
         previous_mask: Option<&ImageView<'_, u8>>,
         current_mask: Option<&ImageView<'_, u8>>,
         prediction: Option<Vec2f>,
         cfg: &TranslationConfig,
     ) -> Result<Translation, Error> {
+        let previous = previous.as_view();
+        let current = current.as_view();
         let (mut out, [mean_a, scale_a, mean_b, scale_b]) = self.search(
-            previous,
-            current,
+            &previous,
+            &current,
             previous_mask,
             current_mask,
             prediction,

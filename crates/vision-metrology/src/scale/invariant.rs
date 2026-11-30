@@ -1,7 +1,7 @@
 //! [`find_scale_invariant`]: estimate once, [`ShapeModel::resample_at`],
 //! verify narrow — the whole "estimate-then-verify" strategy in one call.
 
-use vm_primitives::{Error, ImageView, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Error, Point2f, Rect2f};
 
 use crate::matching::{ShapeMatch, ShapeMatcher, ShapeModel, ShapeSearchConfig, pose_from};
 
@@ -63,10 +63,11 @@ pub struct ScaleInvariantConfig {
 /// "not found is a result" convention as [`ShapeMatcher::find`] itself.
 pub fn find_scale_invariant(
     model: &ShapeModel,
-    scene: &ImageView<'_, u8>,
+    scene: impl AsImageView<Pixel = u8>,
     hint: ScaleHint,
     cfg: &ScaleInvariantConfig,
 ) -> Result<Vec<ShapeMatch>, Error> {
+    let scene = scene.as_view();
     let est = match hint {
         ScaleHint::Roi(roi) => estimate_scale_moments(model, scene, roi, &cfg.moments)?,
         ScaleHint::Center(c) => estimate_scale_logpolar(model, scene, c, &cfg.logpolar)?,
@@ -114,7 +115,7 @@ mod tests {
             height: 140.0,
         };
         let model = ShapeModelBuilder::new()
-            .build(&teach_img.as_view(), roi, &ShapeModelConfig::default())
+            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
             .expect("model builds");
 
         let scene = disc(260, 130.0, 130.0, 54.0); // ~1.8x
@@ -125,7 +126,7 @@ mod tests {
             },
             ..Default::default()
         };
-        let matches = find_scale_invariant(&model, &scene.as_view(), ScaleHint::Roi(roi), &cfg)
+        let matches = find_scale_invariant(&model, scene.as_view(), ScaleHint::Roi(roi), &cfg)
             .expect("estimate-then-verify succeeds");
         let m = matches.first().expect("found the disc");
         assert!(

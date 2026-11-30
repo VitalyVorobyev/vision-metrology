@@ -166,7 +166,7 @@ pub(super) fn laser_extractor_sweep() -> Measured {
                         }
                         let img = Image::from_vec(w, h, data).expect("valid");
                         let line = extractor
-                            .extract_line(&img.as_view(), 8..56, &cfg, None)
+                            .extract_line(img.as_view(), 8..56, &cfg, None)
                             .expect("extract");
                         let mut n_valid = 0usize;
                         for s in &line.samples {
@@ -224,7 +224,7 @@ pub(super) fn blob_features_sweep() -> Measured {
             }
 
             let cl_e = label_connected_components(
-                &Image::from_vec(w, h, e_data).expect("valid").as_view(),
+                Image::from_vec(w, h, e_data).expect("valid").as_view(),
                 Connectivity::C8,
             );
             let eb = &blob_features(&cl_e, 1)[0];
@@ -232,7 +232,7 @@ pub(super) fn blob_features_sweep() -> Measured {
             ellipse_errs.push(eb.semi_minor - b_true);
 
             let cl_r = label_connected_components(
-                &Image::from_vec(w, h, r_data).expect("valid").as_view(),
+                Image::from_vec(w, h, r_data).expect("valid").as_view(),
                 Connectivity::C8,
             );
             let rb = &blob_features(&cl_r, 1)[0];

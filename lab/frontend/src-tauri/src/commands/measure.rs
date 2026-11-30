@@ -355,7 +355,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
         });
     }
 
-    let traces = explain_model(&metrology_model, &image.as_view(), &pose);
+    let traces = explain_model(&metrology_model, image.as_view(), &pose);
 
     let mut out_objects = Vec::with_capacity(req.objects.len());
     for (object_index, (obj, trace)) in req.objects.iter().zip(traces).enumerate() {
@@ -537,7 +537,7 @@ mod tests {
         flat.caliper_len = 4.0;
         model.add(flat);
         let img = disc();
-        let traces = explain_model(&model, &img.as_view(), &Similarity2f::identity());
+        let traces = explain_model(&model, img.as_view(), &Similarity2f::identity());
 
         let (rim, rim_overlay) = caliper_results(&traces[0], 0, None);
         assert_eq!(rim.len(), 8);

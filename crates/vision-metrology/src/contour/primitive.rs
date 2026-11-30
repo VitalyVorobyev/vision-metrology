@@ -827,7 +827,7 @@ mod tests {
         let img = Image::from_vec(w, h, data).unwrap();
         let mut det = Edge2DDetector::new();
         let graph = build_graph_from_detector_output(
-            &img.as_view(),
+            img.as_view(),
             &mut det,
             &Edge2DConfig::default(),
             &ContourBuildConfig {

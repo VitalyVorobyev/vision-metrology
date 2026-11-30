@@ -47,7 +47,7 @@ pub fn models_create(state: &AppState, req: ModelCreateRequest) -> AppResult<Mod
 
     let model = ShapeModelBuilder::new()
         .build_with_mask(
-            &view,
+            view,
             roi,
             mask.as_ref().map(Image::as_view).as_ref(),
             &config,
@@ -158,7 +158,7 @@ pub fn model_crop(state: &AppState, req: &ModelCropRequest) -> AppResult<Vec<u8>
     model
         .reference_frame_map(&spec)
         .apply_with_mask(
-            &image.as_view(),
+            image.as_view(),
             &mut dst,
             &mut mask,
             Interp::Bilinear,

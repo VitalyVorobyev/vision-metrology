@@ -88,14 +88,14 @@ fn tpl_cfg(rotation: bool) -> CorrTemplateConfig {
 fn find_recovers_a_pure_translation() {
     let reference = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
     let r = rect();
-    let template = CorrTemplate::from_image(&reference.as_view(), r, &tpl_cfg(true))
+    let template = CorrTemplate::from_image(reference.as_view(), r, &tpl_cfg(true))
         .expect("template compiles");
     assert_eq!(template.width(), 48);
     assert_eq!(template.height(), 48);
 
     let (dx, dy) = (7.0, -4.0);
     let scene = textured(W, H, W as f32 / 2.0 + dx, H as f32 / 2.0 + dy, 0.0);
-    let m = find(&template, &scene.as_view(), &CorrConfig::default()).expect("find succeeds");
+    let m = find(&template, scene.as_view(), &CorrConfig::default()).expect("find succeeds");
 
     // `find` reports corrmatch's own quadratic-peak subpixel refinement, not
     // this crate's Lucas-Kanade stage (that only exists for `displacement`)
@@ -114,7 +114,7 @@ fn find_recovers_a_pure_translation() {
 fn find_recovers_rotation_when_enabled() {
     let reference = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
     let r = rect();
-    let template = CorrTemplate::from_image(&reference.as_view(), r, &tpl_cfg(true))
+    let template = CorrTemplate::from_image(reference.as_view(), r, &tpl_cfg(true))
         .expect("template compiles");
     assert!(template.is_rotated());
 
@@ -124,7 +124,7 @@ fn find_recovers_rotation_when_enabled() {
         rotation: true,
         ..Default::default()
     };
-    let m = find(&template, &scene.as_view(), &search).expect("find succeeds");
+    let m = find(&template, scene.as_view(), &search).expect("find succeeds");
 
     assert!(
         (m.angle - truth_angle).abs() < 0.03,
@@ -137,7 +137,7 @@ fn find_recovers_rotation_when_enabled() {
 #[test]
 fn rotation_search_without_a_rotated_template_is_an_error() {
     let reference = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
-    let template = CorrTemplate::from_image(&reference.as_view(), rect(), &tpl_cfg(false))
+    let template = CorrTemplate::from_image(reference.as_view(), rect(), &tpl_cfg(false))
         .expect("template compiles");
     assert!(!template.is_rotated());
 
@@ -146,17 +146,17 @@ fn rotation_search_without_a_rotated_template_is_an_error() {
         rotation: true,
         ..Default::default()
     };
-    let err = find(&template, &scene.as_view(), &search).unwrap_err();
+    let err = find(&template, scene.as_view(), &search).unwrap_err();
     assert!(matches!(err, Error::InvalidConfig(_)));
 }
 
 #[test]
 fn find_topk_returns_scores_in_descending_order() {
     let reference = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
-    let template = CorrTemplate::from_image(&reference.as_view(), rect(), &tpl_cfg(true))
+    let template = CorrTemplate::from_image(reference.as_view(), rect(), &tpl_cfg(true))
         .expect("template compiles");
     let scene = textured(W, H, W as f32 / 2.0 + 2.0, H as f32 / 2.0, 0.0);
-    let ms = find_topk(&template, &scene.as_view(), 3, &CorrConfig::default())
+    let ms = find_topk(&template, scene.as_view(), 3, &CorrConfig::default())
         .expect("find_topk succeeds");
     assert!(!ms.is_empty());
     for pair in ms.windows(2) {
@@ -181,7 +181,7 @@ fn displacement_recovers_a_subpixel_shift_with_lk() {
         refine: Refine::LucasKanade { iters: 5 },
         min_score: 0.5,
     };
-    let d = displacement(&prev.as_view(), &curr.as_view(), &cfg).expect("displacement succeeds");
+    let d = displacement(prev.as_view(), curr.as_view(), &cfg).expect("displacement succeeds");
     assert!(
         (d.shift.x - dx).abs() < 0.15,
         "shift.x {} vs {dx}",
@@ -208,7 +208,7 @@ fn displacement_window_must_overlap_prev() {
         },
         ..Default::default()
     };
-    let err = displacement(&prev.as_view(), &curr.as_view(), &cfg).unwrap_err();
+    let err = displacement(prev.as_view(), curr.as_view(), &cfg).unwrap_err();
     assert!(matches!(err, Error::InvalidConfig(_)));
 }
 
@@ -227,6 +227,6 @@ fn displacement_below_min_score_is_degenerate() {
         min_score: 0.9,
         ..Default::default()
     };
-    let err = displacement(&prev.as_view(), &curr.as_view(), &cfg).unwrap_err();
+    let err = displacement(prev.as_view(), curr.as_view(), &cfg).unwrap_err();
     assert!(matches!(err, Error::Degenerate(_)));
 }

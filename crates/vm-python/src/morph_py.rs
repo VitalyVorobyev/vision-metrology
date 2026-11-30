@@ -60,7 +60,7 @@ pub fn thin<'py>(
     img: PyReadonlyArray2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy_u8(py, &img)?;
-    let out = thin_binary(&image.as_view());
+    let out = thin_binary(image.as_view());
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?
@@ -75,7 +75,7 @@ pub fn chamfer_distance<'py>(
     img: PyReadonlyArray2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let image = image_from_numpy_u8(py, &img)?;
-    let out = native_chamfer_distance(&image.as_view());
+    let out = native_chamfer_distance(image.as_view());
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?

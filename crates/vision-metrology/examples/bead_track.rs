@@ -108,7 +108,7 @@ fn main() -> Result<()> {
         ..BeadConfig::default()
     };
     let mut tracker = BeadTracker::new(cfg)?;
-    let bead = tracker.track(&img.as_view(), &prior)?;
+    let bead = tracker.track(img.as_view(), &prior)?;
 
     // ── the quality summary ──
     let stats = bead.summary.stats.context("no station found the bead")?;
@@ -196,7 +196,7 @@ fn main() -> Result<()> {
     );
 
     // ── the overlay ──
-    let trace = explain_bead(&mut tracker, &img.as_view(), &prior)?;
+    let trace = explain_bead(&mut tracker, img.as_view(), &prior)?;
     ensure!(
         trace.result == bead,
         "explain_bead returns what track returns"

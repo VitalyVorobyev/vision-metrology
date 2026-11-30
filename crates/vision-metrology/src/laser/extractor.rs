@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use vm_primitives::{Edge1DDetector, Error, ImageView, Pixel};
+use vm_primitives::{AsImageView, Edge1DDetector, Error, ImageView, Pixel};
 
 use super::postprocess::{build_points, smooth_valid_centers};
 use super::scan::{extract_cols_gather_samples, extract_rows_samples};
@@ -63,21 +63,22 @@ impl LaserExtractor {
     /// view is not the transpose of `img`. All other axis modes never fail.
     pub fn extract_line<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         scan_range: Range<usize>,
         cfg: &LaserExtractConfig,
         transposed: Option<&ImageView<'_, P>>,
     ) -> Result<LaserLine, Error> {
+        let img = img.as_view();
         self.detector.set_sigma(cfg.tuning.edge_cfg.sigma);
         let mut samples = match cfg.axis {
-            ScanAxis::Rows => extract_rows_samples(&mut self.detector, img, scan_range, cfg),
+            ScanAxis::Rows => extract_rows_samples(&mut self.detector, &img, scan_range, cfg),
             ScanAxis::Cols {
                 access: ColAccess::Gather,
-            } => extract_cols_gather_samples(&mut self.detector, img, scan_range, cfg),
+            } => extract_cols_gather_samples(&mut self.detector, &img, scan_range, cfg),
             ScanAxis::Cols {
                 access: ColAccess::Transposed,
             } => {
-                let img_t = transposed_view(img, transposed)?;
+                let img_t = transposed_view(&img, transposed)?;
                 extract_rows_samples(&mut self.detector, img_t, scan_range, cfg)
             }
         };

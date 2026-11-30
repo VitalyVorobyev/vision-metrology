@@ -178,7 +178,7 @@ impl Method {
         let mut prior = prior.to_vec();
         let mut last = None;
         for t in &mut self.trackers {
-            let got = t.track(&img.as_view(), &prior).expect("a trackable prior");
+            let got = t.track(img.as_view(), &prior).expect("a trackable prior");
             prior.clone_from(&got.centerline);
             last = Some(got);
         }
@@ -284,7 +284,7 @@ fn a_translation_beyond_the_reach_never_locks_on() {
         for d in [16.0, 20.0, 30.0, 45.0, beyond, beyond + 20.0] {
             for d in [d, -d] {
                 let prior = Perturbation::Translate.prior(&f.ribbon, d);
-                let got = tracker.track(&f.img.as_view(), &prior).expect("tracked");
+                let got = tracker.track(f.img.as_view(), &prior).expect("tracked");
                 eprintln!(
                     "{} at {d} px: {:?}, support {}, rejects {:?}",
                     f.name, got.track.stop, got.summary.support, got.summary.rejects

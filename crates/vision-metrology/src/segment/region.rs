@@ -82,7 +82,7 @@ pub fn grow_regions(
 
     // --- Step 2: chamfer distance map ---
     let mask_img = Image::from_vec(w, h, edgel_mask).expect("valid dims");
-    let dist = chamfer_distance(&mask_img.as_view());
+    let dist = chamfer_distance(mask_img.as_view());
     let dist_data = dist.data();
 
     // --- Step 3: mark interior pixels ---

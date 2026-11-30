@@ -36,6 +36,6 @@ mod sample;
 pub use border::BorderMode;
 pub(crate) use border::resolve_index;
 pub use error::Error;
-pub use image::{Image, ImageView, ImageViewMut};
+pub use image::{AsImageView, Image, ImageView, ImageViewMut};
 pub use pixel::Pixel;
 pub use sample::{sample_bilinear, sample_nearest};

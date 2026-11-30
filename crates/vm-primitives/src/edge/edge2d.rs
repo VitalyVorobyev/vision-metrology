@@ -20,7 +20,9 @@
 //! is done in higher-level crates.
 
 use super::gradient::{dense_scharr, smooth_binomial3_f32};
-use crate::core::{Image, ImageView, Pixel, Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
+use crate::core::{
+    AsImageView, Image, ImageView, Pixel, Point2f, Vec2f, Vec2fExt, parabolic_peak_offset,
+};
 
 /// A single subpixel 2-D edge element (edgel).
 ///
@@ -196,10 +198,15 @@ impl Edge2DDetector {
     /// let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
     /// assert!(edgels.iter().all(|e| (e.p.x - 15.5).abs() < 1.0));
     /// ```
-    pub fn detect<P: Pixel>(&mut self, img: &ImageView<'_, P>, cfg: &Edge2DConfig) -> Vec<Edgel> {
+    pub fn detect<P: Pixel>(
+        &mut self,
+        img: impl AsImageView<Pixel = P>,
+        cfg: &Edge2DConfig,
+    ) -> Vec<Edgel> {
+        let img = img.as_view();
         self.ensure_dims(img.width(), img.height());
         let w = img.width();
-        copy_to_tmp(img, self.tmp.data_mut(), w);
+        copy_to_tmp(&img, self.tmp.data_mut(), w);
         self.detect_from_tmp(cfg)
     }
 
@@ -222,7 +229,7 @@ impl Edge2DDetector {
     /// ```
     pub fn detect_with_gradients<'a, P: Pixel>(
         &'a mut self,
-        img: &ImageView<'_, P>,
+        img: impl AsImageView<Pixel = P>,
         cfg: &Edge2DConfig,
     ) -> (Vec<Edgel>, GradientBuffers<'a>) {
         let edgels = self.detect(img, cfg);
@@ -588,8 +595,8 @@ mod tests {
             ..Edge2DConfig::default()
         };
 
-        let e_none = det.detect(&img.as_view(), &cfg_none);
-        let e_sub = det.detect(&img.as_view(), &cfg_sub);
+        let e_none = det.detect(img.as_view(), &cfg_none);
+        let e_sub = det.detect(img.as_view(), &cfg_sub);
 
         // Thin in x at 20°: about one edgel per interior row.
         assert!(e_none.len() >= 90 && e_none.len() <= 96, "{}", e_none.len());
@@ -624,7 +631,7 @@ mod tests {
         for k in 0..10 {
             let edge_x = 15.0 + k as f32 / 10.0;
             let img = box_step(w, h, edge_x);
-            let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+            let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
             let inner: Vec<&Edgel> = edgels
                 .iter()
                 .filter(|e| (2..h - 2).contains(&e.idx.1))
@@ -656,7 +663,7 @@ mod tests {
         let img = Image::from_vec(w, h, img_u8).expect("valid image");
 
         let mut det = Edge2DDetector::new();
-        let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+        let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
         assert!(!edgels.is_empty());
 
         let pos = edgels.iter().filter(|e| e.n.x > 0.0).count();
@@ -691,8 +698,8 @@ mod tests {
             ..Edge2DConfig::default()
         };
 
-        let c_lo = det.detect(&img.as_view(), &cfg_lo).len();
-        let c_hi = det.detect(&img.as_view(), &cfg_hi).len();
+        let c_lo = det.detect(img.as_view(), &cfg_lo).len();
+        let c_hi = det.detect(img.as_view(), &cfg_hi).len();
 
         assert!(c_lo > 0);
         assert!(c_hi < c_lo);
@@ -711,8 +718,8 @@ mod tests {
         let img32 = Image::from_vec(w, h, img_f32).expect("valid image");
 
         let mut det = Edge2DDetector::new();
-        let e16 = det.detect(&img16.as_view(), &Edge2DConfig::default());
-        let e32 = det.detect(&img32.as_view(), &Edge2DConfig::default());
+        let e16 = det.detect(img16.as_view(), &Edge2DConfig::default());
+        let e32 = det.detect(img32.as_view(), &Edge2DConfig::default());
 
         assert!(!e16.is_empty());
         assert!(!e32.is_empty());
@@ -734,7 +741,7 @@ mod tests {
         let img = Image::from_vec(w, h, img_f).expect("valid image");
 
         let mut det = Edge2DDetector::new();
-        let (_edgels, grads) = det.detect_with_gradients(&img.as_view(), &Edge2DConfig::default());
+        let (_edgels, grads) = det.detect_with_gradients(img.as_view(), &Edge2DConfig::default());
 
         assert_eq!(grads.width, w);
         assert_eq!(grads.height, h);
@@ -784,7 +791,7 @@ mod tests {
             smooth_kind: SmoothKind::None,
             ..Edge2DConfig::default()
         };
-        let (_edgels, grads) = det.detect_with_gradients(&img.as_view(), &cfg);
+        let (_edgels, grads) = det.detect_with_gradients(img.as_view(), &cfg);
 
         // Sum gx values in the column at edge_x across all rows:
         // majority should be positive (left-to-right brightness increase → gx > 0).
@@ -814,8 +821,8 @@ mod tests {
         let cfg = Edge2DConfig::default();
         let mut det = Edge2DDetector::new();
 
-        let edgels_ref = det.detect(&img.as_view(), &cfg);
-        let (edgels_w, grads) = det.detect_with_gradients(&img.as_view(), &cfg);
+        let edgels_ref = det.detect(img.as_view(), &cfg);
+        let (edgels_w, grads) = det.detect_with_gradients(img.as_view(), &cfg);
 
         assert_eq!(
             edgels_ref.len(),

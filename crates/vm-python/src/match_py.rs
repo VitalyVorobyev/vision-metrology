@@ -126,7 +126,7 @@ impl ShapeModel {
             .transpose()?;
         let inner = with_any_image!(any, view => {
             ShapeModelBuilder::new().build_with_mask(
-                &view,
+                view,
                 to_rect(roi),
                 mask_img.as_ref().map(|m| m.as_view()).as_ref(),
                 &cfg,
@@ -310,7 +310,7 @@ impl ShapeMatcher {
     ) -> PyResult<Bound<'py, PyList>> {
         let native = self.cfg.to_native()?;
         let any = any_image_from_numpy(py, image)?;
-        let out = with_any_image!(any, view => self.matcher.find(&view, &model.inner, &native));
+        let out = with_any_image!(any, view => self.matcher.find(view, &model.inner, &native));
         PyList::new(py, out.into_iter().map(ShapeMatch::from))
     }
 

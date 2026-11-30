@@ -2,7 +2,7 @@
 
 use core::num::NonZeroUsize;
 
-use vm_primitives::{Edge2DConfig, ImageView, Pixel, Point2f, PreSmooth, Rect2f};
+use vm_primitives::{AsImageView, Edge2DConfig, ImageView, Pixel, Point2f, PreSmooth, Rect2f};
 
 /// How the sign of the gradient direction is treated when scoring.
 ///
@@ -104,15 +104,16 @@ impl Contrast {
     ///
     /// [`ShapeModelBuilder::build`](super::ShapeModelBuilder::build) resolves
     /// against the ROI crop; pass the same crop here.
-    pub fn resolve_for<P: Pixel>(self, img: &ImageView<'_, P>) -> f32 {
-        self.resolve(img)
+    pub fn resolve_for<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
+        self.resolve(img.as_view())
     }
 
     /// Resolve to Scharr response units, measuring `img` only if needed.
-    pub(crate) fn resolve<P: Pixel>(self, img: &ImageView<'_, P>) -> f32 {
+    pub(crate) fn resolve<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
+        let img = img.as_view();
         match self {
             Contrast::Raw(v) => v,
-            Contrast::FractionOfRange(f) => f * SCHARR_FULL_STEP_GAIN * dynamic_range(img),
+            Contrast::FractionOfRange(f) => f * SCHARR_FULL_STEP_GAIN * dynamic_range(&img),
         }
     }
 
@@ -384,13 +385,13 @@ mod tests {
         let img16 = Image::from_vec(2, 1, vec![0u16, 200 * 257]).expect("valid image");
 
         let c = Contrast::FractionOfRange(0.1);
-        assert_eq!(c.resolve(&img8.as_view()), 0.1 * 16.0 * 200.0);
-        assert_eq!(c.resolve(&img16.as_view()), 0.1 * 16.0 * 200.0 * 257.0);
+        assert_eq!(c.resolve(img8.as_view()), 0.1 * 16.0 * 200.0);
+        assert_eq!(c.resolve(img16.as_view()), 0.1 * 16.0 * 200.0 * 257.0);
 
         // Raw is untouched by the image, which is what makes it the default.
         let r = Contrast::Raw(10.0);
-        assert_eq!(r.resolve(&img8.as_view()), 10.0);
-        assert_eq!(r.resolve(&img16.as_view()), 10.0);
+        assert_eq!(r.resolve(img8.as_view()), 10.0);
+        assert_eq!(r.resolve(img16.as_view()), 10.0);
     }
 
     /// A flat image has no range, so no threshold can be derived from it.
@@ -398,6 +399,6 @@ mod tests {
     fn a_flat_image_has_zero_range() {
         let flat = Image::new_fill(4, 4, 128u8);
         let v: ImageView<'_, u8> = flat.as_view();
-        assert_eq!(Contrast::FractionOfRange(0.5).resolve(&v), 0.0);
+        assert_eq!(Contrast::FractionOfRange(0.5).resolve(v), 0.0);
     }
 }

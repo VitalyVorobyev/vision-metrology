@@ -75,7 +75,7 @@ pub fn run_find(state: &AppState, req: &FindRequest) -> AppResult<Vec<ShapeMatch
 
     let config = search_config(req);
     let mut matcher = ShapeMatcher::new();
-    Ok(matcher.find(&image.as_view(), &model, &config))
+    Ok(matcher.find(image.as_view(), &model, &config))
 }
 
 pub fn find(state: &AppState, req: FindRequest) -> AppResult<FindResponse> {

@@ -50,11 +50,11 @@ independent of whether $r = 3$, $r = 15$, or $r = 45$.
 
 | Operator | Definition | Typical Metrology Use |
 | --- | --- | --- |
-| `open_gray(src, r, border)` | $\text{dilate}(\text{erode}(I))$ | Estimate smooth slowly varying illumination background beneath small bright features |
-| `close_gray(src, r, border)` | $\text{erode}(\text{dilate}(I))$ | Estimate smooth bright background above small dark cracks or beads |
-| `morph_gradient(src, r, border)` | $\text{dilate}(I) - \text{erode}(I)$ | Contrast-normalized non-directional edge response |
-| `top_hat(src, r, border)` | $I - \text{open}(I)$ | Isolate bright objects narrower than $2r+1$ under uneven lighting |
-| `black_hat(src, r, border)` | $\text{close}(I) - I$ | Isolate dark defects/scratches narrower than $2r+1$ under uneven lighting |
+| `open_gray(src, r)` | $\text{dilate}(\text{erode}(I))$ | Estimate smooth slowly varying illumination background beneath small bright features |
+| `close_gray(src, r)` | $\text{erode}(\text{dilate}(I))$ | Estimate smooth bright background above small dark cracks or beads |
+| `morph_gradient(src, r)` | $\text{dilate}(I) - \text{erode}(I)$ | Contrast-normalized non-directional edge response |
+| `top_hat(src, r)` | $I - \text{open}(I)$ | Isolate bright objects narrower than $2r+1$ under uneven lighting |
+| `black_hat(src, r)` | $\text{close}(I) - I$ | Isolate dark defects/scratches narrower than $2r+1$ under uneven lighting |
 
 ### Recipe: Flat-Field Background Removal with `top_hat` / `black_hat`
 

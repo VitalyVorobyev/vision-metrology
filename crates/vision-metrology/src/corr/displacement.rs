@@ -11,7 +11,7 @@
 //! `displacement_quadratic` vs `displacement_lk` rows for the measured
 //! difference.
 
-use vm_primitives::{BorderMode, Error, ImageView, Point2f, Vec2f, sample_bilinear};
+use vm_primitives::{AsImageView, BorderMode, Error, ImageView, Point2f, Vec2f, sample_bilinear};
 
 use super::adapter::{copy_bounds_u8, corr_view, map_corr_err, rect_bounds};
 use super::config::{DisplacementConfig, Refine};
@@ -40,17 +40,19 @@ pub struct Displacement {
 /// `curr`. [`Error::Degenerate`] if the stage-1 score is below
 /// `cfg.min_score`.
 pub fn displacement(
-    prev: &ImageView<'_, u8>,
-    curr: &ImageView<'_, u8>,
+    prev: impl AsImageView<Pixel = u8>,
+    curr: impl AsImageView<Pixel = u8>,
     cfg: &DisplacementConfig,
 ) -> Result<Displacement, Error> {
+    let prev = prev.as_view();
+    let curr = curr.as_view();
     let (wx0, wy0, tw, th) = rect_bounds(prev.width(), prev.height(), cfg.window)?;
     if tw < 2 || th < 2 {
         return Err(Error::InvalidConfig(
             "corr::displacement: window must be at least 2x2",
         ));
     }
-    let tpl_data = copy_bounds_u8(prev, wx0, wy0, tw, th);
+    let tpl_data = copy_bounds_u8(&prev, wx0, wy0, tw, th);
 
     // Stage 1: bounded ZNCC search in a `search`-pixel margin around the
     // window's `prev` position — never the whole scene, so this stays cheap
@@ -74,7 +76,7 @@ pub fn displacement(
     }
     let (roi_w, roi_h) = ((roi_x1 - roi_x0) as usize, (roi_y1 - roi_y0) as usize);
     let (roi_x0, roi_y0) = (roi_x0 as usize, roi_y0 as usize);
-    let scene_data = copy_bounds_u8(curr, roi_x0, roi_y0, roi_w, roi_h);
+    let scene_data = copy_bounds_u8(&curr, roi_x0, roi_y0, roi_w, roi_h);
     let view = corr_view(&scene_data, roi_w, roi_h)?;
 
     let mut match_cfg = corrmatch::MatchConfig::default();
@@ -96,7 +98,7 @@ pub fn displacement(
     let shift = match cfg.refine {
         Refine::None => shift0,
         Refine::LucasKanade { iters } => {
-            lucas_kanade_translation(&tpl_data, tw, th, curr, window_origin, shift0, iters)
+            lucas_kanade_translation(&tpl_data, tw, th, &curr, window_origin, shift0, iters)
         }
     };
 

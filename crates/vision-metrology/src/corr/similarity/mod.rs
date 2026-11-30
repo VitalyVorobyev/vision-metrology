@@ -8,7 +8,9 @@ pub use result::Similarity;
 use super::{RegionCheck, TranslationEstimator, TranslationStatus, plane::Plane};
 use nalgebra::{Matrix4, SVector, Vector4};
 use refine::Pose;
-use vm_primitives::{Error, ImageView, Pixel, Similarity2f, Vec2f, similarity_parts, wrap_angle};
+use vm_primitives::{
+    AsImageView, Error, ImageView, Pixel, Similarity2f, Vec2f, similarity_parts, wrap_angle,
+};
 
 /// Reusable local estimator of rotation, uniform scale and translation.
 ///
@@ -45,13 +47,15 @@ impl SimilarityEstimator {
     /// dimensions, nonfinite prediction, or nonfinite unmasked pixels.
     pub fn estimate<P: Pixel>(
         &mut self,
-        previous: &ImageView<'_, P>,
-        current: &ImageView<'_, P>,
+        previous: impl AsImageView<Pixel = P>,
+        current: impl AsImageView<Pixel = P>,
         previous_mask: Option<&ImageView<'_, u8>>,
         current_mask: Option<&ImageView<'_, u8>>,
         prediction: Option<Similarity2f>,
         cfg: &SimilarityConfig,
     ) -> Result<Similarity, Error> {
+        let previous = previous.as_view();
+        let current = current.as_view();
         cfg.validate()?;
         for (w, h, m) in [
             (previous.width(), previous.height(), previous_mask),
@@ -77,8 +81,8 @@ impl SimilarityEstimator {
         {
             return Err(Error::InvalidConfig("invalid similarity prediction"));
         }
-        let (mean_a, scale_a, na) = self.previous.load(previous, previous_mask)?;
-        let (mean_b, scale_b, nb) = self.current.load(current, current_mask)?;
+        let (mean_a, scale_a, na) = self.previous.load(&previous, previous_mask)?;
+        let (mean_b, scale_b, nb) = self.current.load(&current, current_mask)?;
         let (a, b) = (&self.previous, &self.current);
         let n = a.w * a.h;
         self.warped.resize(n, 0.);

@@ -4,7 +4,7 @@
 use core::num::NonZeroUsize;
 use std::sync::Arc;
 
-use vm_primitives::{Error, ImageView, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Error, Point2f, Rect2f};
 
 use super::adapter::{corr_view, extract_rect_u8, map_corr_err, scene_buf};
 use super::config::{CorrConfig, CorrMetric, CorrTemplateConfig};
@@ -43,11 +43,12 @@ impl CorrTemplate {
     /// corrmatch rejects the patch (e.g. too small, or degenerate — zero
     /// variance).
     pub fn from_image(
-        img: &ImageView<'_, u8>,
+        img: impl AsImageView<Pixel = u8>,
         rect: Rect2f,
         cfg: &CorrTemplateConfig,
     ) -> Result<Self, Error> {
-        let (data, width, height) = extract_rect_u8(img, rect)?;
+        let img = img.as_view();
+        let (data, width, height) = extract_rect_u8(&img, rect)?;
         let tpl = corrmatch::Template::new(data, width, height).map_err(map_corr_err)?;
         let max_levels = cfg.max_levels.map_or(6, NonZeroUsize::get);
 
@@ -159,11 +160,12 @@ fn to_corr_match(m: corrmatch::Match, tw: usize, th: usize) -> CorrMatch {
 /// `scene` smaller than the template).
 pub fn find(
     template: &CorrTemplate,
-    scene: &ImageView<'_, u8>,
+    scene: impl AsImageView<Pixel = u8>,
     cfg: &CorrConfig,
 ) -> Result<CorrMatch, Error> {
+    let scene = scene.as_view();
     let match_cfg = build_match_config(cfg, template.rotation)?;
-    let buf = scene_buf(scene);
+    let buf = scene_buf(&scene);
     let view = corr_view(buf.as_slice(), scene.width(), scene.height())?;
     let matcher = corrmatch::Matcher::from_arc(template.compiled.clone()).with_config(match_cfg);
     let m = matcher.match_image(view).map_err(map_corr_err)?;
@@ -176,12 +178,13 @@ pub fn find(
 /// Same as [`find`].
 pub fn find_topk(
     template: &CorrTemplate,
-    scene: &ImageView<'_, u8>,
+    scene: impl AsImageView<Pixel = u8>,
     k: usize,
     cfg: &CorrConfig,
 ) -> Result<Vec<CorrMatch>, Error> {
+    let scene = scene.as_view();
     let match_cfg = build_match_config(cfg, template.rotation)?;
-    let buf = scene_buf(scene);
+    let buf = scene_buf(&scene);
     let view = corr_view(buf.as_slice(), scene.width(), scene.height())?;
     let matcher = corrmatch::Matcher::from_arc(template.compiled.clone()).with_config(match_cfg);
     let ms = matcher.match_image_topk(view, k).map_err(map_corr_err)?;

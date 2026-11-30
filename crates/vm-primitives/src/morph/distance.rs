@@ -24,7 +24,7 @@
 //! assert!((*dist.as_view().get(4, 3).unwrap() - 1.0).abs() < 0.1);
 //! ```
 
-use crate::core::{Image, ImageView};
+use crate::core::{AsImageView, Image};
 
 const INF: f32 = f32::MAX / 2.0;
 
@@ -33,7 +33,8 @@ const INF: f32 = f32::MAX / 2.0;
 /// Returns an `Image<f32>` where each pixel value is the approximate Euclidean
 /// distance (in pixels) to the nearest foreground (`> 0`) pixel in `src`.
 /// Foreground pixels have distance `0.0`.
-pub fn chamfer_distance(src: &ImageView<'_, u8>) -> Image<f32> {
+pub fn chamfer_distance(src: impl AsImageView<Pixel = u8>) -> Image<f32> {
+    let src = src.as_view();
     let w = src.width();
     let h = src.height();
     let mut dist = vec![INF; w * h];
@@ -108,7 +109,7 @@ mod tests {
         let mut data = vec![0u8; 7 * 7];
         data[3 * 7 + 3] = 255;
         let img = Image::from_vec(7, 7, data).unwrap();
-        let d = chamfer_distance(&img.as_view());
+        let d = chamfer_distance(img.as_view());
         assert_eq!(*d.as_view().get(3, 3).unwrap(), 0.0);
     }
 
@@ -117,7 +118,7 @@ mod tests {
         let mut data = vec![0u8; 7 * 7];
         data[3 * 7 + 3] = 255;
         let img = Image::from_vec(7, 7, data).unwrap();
-        let d = chamfer_distance(&img.as_view());
+        let d = chamfer_distance(img.as_view());
         // Horizontal neighbor is 1 px away; chamfer error < 0.1.
         let dist = *d.as_view().get(4, 3).unwrap();
         assert!((dist - 1.0).abs() < 0.1, "expected ~1.0, got {dist}");
@@ -128,7 +129,7 @@ mod tests {
         let mut data = vec![0u8; 9 * 9];
         data[4 * 9 + 4] = 255;
         let img = Image::from_vec(9, 9, data).unwrap();
-        let d = chamfer_distance(&img.as_view());
+        let d = chamfer_distance(img.as_view());
         let dist = *d.as_view().get(5, 5).unwrap();
         let expected = std::f32::consts::SQRT_2;
         assert!(
@@ -141,7 +142,7 @@ mod tests {
     fn all_foreground_gives_zero_everywhere() {
         let data = vec![255u8; 5 * 5];
         let img = Image::from_vec(5, 5, data).unwrap();
-        let d = chamfer_distance(&img.as_view());
+        let d = chamfer_distance(img.as_view());
         assert!(d.data().iter().all(|&v| v == 0.0));
     }
 
@@ -151,7 +152,7 @@ mod tests {
         let mut data = vec![0u8; 7 * 7];
         data[3 * 7 + 3] = 255;
         let img = Image::from_vec(7, 7, data).unwrap();
-        let d = chamfer_distance(&img.as_view());
+        let d = chamfer_distance(img.as_view());
         let v = d.as_view();
         // Along the top row (y=0), x=3 should be closer than x=0.
         assert!(*v.get(3, 0).unwrap() < *v.get(0, 0).unwrap());

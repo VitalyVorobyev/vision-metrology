@@ -42,7 +42,7 @@ fn main() {
     let img = Image::from_vec(w, h, data).expect("valid image");
 
     // --- Step 2: Otsu thresholding ---
-    let threshold = otsu_threshold(&img.as_view());
+    let threshold = otsu_threshold(img.as_view());
     println!("Otsu threshold: {threshold}");
 
     // Otsu maximises between-class variance.  For a very unequal bimodal
@@ -63,7 +63,7 @@ fn main() {
     let binary = Image::from_vec(w, h, binary_data).expect("valid binary image");
 
     println!("Running label_connected_components (C8)...");
-    let ccl = label_connected_components(&binary.as_view(), Connectivity::C8);
+    let ccl = label_connected_components(binary.as_view(), Connectivity::C8);
 
     // --- Step 4: print component count ---
     println!("Number of connected components: {}", ccl.num_labels);

@@ -60,7 +60,7 @@ mod tests {
         let src: Image<u8> =
             Image::from_vec(w, h, (0..(w * h)).map(|i| i as u8).collect()).expect("valid image");
         let mut dst = vec![0u8; w * h];
-        map.apply(&src.as_view(), &mut dst, Interp::Nearest, BorderMode::Clamp)
+        map.apply(src.as_view(), &mut dst, Interp::Nearest, BorderMode::Clamp)
             .expect("apply succeeds");
         assert_eq!(dst, src.data());
     }
@@ -110,13 +110,8 @@ mod tests {
         )
         .unwrap();
         let mut dst = vec![0.0f32; 64 * 64];
-        map.apply(
-            &src.as_view(),
-            &mut dst,
-            Interp::Bilinear,
-            BorderMode::Clamp,
-        )
-        .expect("apply succeeds");
+        map.apply(src.as_view(), &mut dst, Interp::Bilinear, BorderMode::Clamp)
+            .expect("apply succeeds");
         let expected = vm_primitives::sample_bilinear(
             &src.as_view(),
             corner_src.x,

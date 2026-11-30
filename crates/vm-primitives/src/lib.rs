@@ -14,12 +14,13 @@ pub mod pyr;
 /// functions) are deliberately left out; import those from their module.
 pub mod prelude {
     pub use crate::core::{
-        BorderMode, Circle2f, Conic2f, Ellipse2f, Error, Image, ImageView, ImageViewMut, Line2f,
-        Pixel, Point2f, Rect2f, Similarity2f, Vec2f, Vec2fExt,
+        AsImageView, BorderMode, Circle2f, Conic2f, Ellipse2f, Error, Image, ImageView,
+        ImageViewMut, Line2f, Pixel, Point2f, Rect2f, Similarity2f, Vec2f, Vec2fExt,
     };
     pub use crate::edge::{
         Edge1DConfig, Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, SmoothKind,
     };
+    pub use crate::filter::FilterWorkspace;
     pub use crate::pyr::{PreSmooth, Pyramid, PyramidConfig};
 }
 
@@ -28,11 +29,11 @@ pub mod prelude {
 // ---------------------------------------------------------------------------
 
 pub use core::{
-    Affine2f, BorderMode, Circle2f, Conic2f, Ellipse2f, Error, Image, ImageView, ImageViewMut,
-    Isometry2f, Isometry3f, Line2f, Pixel, Point2f, Point3f, Polyline2f, Projective2f, Rect2f,
-    Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset, sample_bilinear,
-    sample_bilinear_at, sample_nearest, similarity_from_parts, similarity_parts, transform_point,
-    transform_vec, wrap_angle,
+    Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Ellipse2f, Error, Image, ImageView,
+    ImageViewMut, Isometry2f, Isometry3f, Line2f, Pixel, Point2f, Point3f, Polyline2f,
+    Projective2f, Rect2f, Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset,
+    sample_bilinear, sample_bilinear_at, sample_nearest, similarity_from_parts, similarity_parts,
+    transform_point, transform_vec, wrap_angle,
 };
 pub use edge::{
     Derivative1D, DirectionField, DoGKernel1D, Edge1DConfig, Edge1DDetector, Edge2DConfig,
@@ -42,8 +43,11 @@ pub use edge::{
     TiledField, best_edge_pair,
 };
 pub use filter::{
-    FilterWorkspace, binomial, black_hat, box_mean, close_gray, dilate_gray, erode_gray, gaussian,
-    median, morph_gradient, open_gray, top_hat,
+    FilterWorkspace, binomial, binomial_with_border, black_hat, black_hat_with_border, box_mean,
+    box_mean_with_border, close_gray, close_gray_with_border, dilate_gray, dilate_gray_with_border,
+    erode_gray, erode_gray_with_border, gaussian, gaussian_with_border, median, median_with_border,
+    morph_gradient, morph_gradient_with_border, open_gray, open_gray_with_border, top_hat,
+    top_hat_with_border,
 };
 pub use morph::{
     StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary, open_binary,

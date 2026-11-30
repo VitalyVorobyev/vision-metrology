@@ -133,7 +133,7 @@ fn shape_matching_illustration() {
     let scene = Image::from_vec(W, H, scene_data).expect("valid image");
 
     let model = ShapeModelBuilder::new()
-        .build(&reference.as_view(), roi, &ShapeModelConfig::default())
+        .build(reference.as_view(), roi, &ShapeModelConfig::default())
         .expect("model build");
     let cfg = ShapeSearchConfig {
         min_score: 0.6,
@@ -141,7 +141,7 @@ fn shape_matching_illustration() {
         refinement: Refinement::LeastSquares,
         ..Default::default()
     };
-    let matches = ShapeMatcher::new().find(&scene.as_view(), &model, &cfg);
+    let matches = ShapeMatcher::new().find(scene.as_view(), &model, &cfg);
     assert_eq!(matches.len(), 2, "expected both bracket instances");
 
     let mut canvas = image::RgbImage::from_pixel(W as u32, H as u32, BG);
@@ -190,7 +190,7 @@ fn caliper_anatomy_illustration() {
         half_width: 30.0,
     };
     let mut cal = Caliper::rect(rect, MeasureConfig::default());
-    let edge = cal.measure(&img.as_view()).expect("an edge")[0];
+    let edge = cal.measure(img.as_view()).expect("an edge")[0];
     let profile = cal.profile().to_vec();
 
     let panel_w = 220usize;
@@ -268,7 +268,7 @@ fn laser_stripe_illustration() {
 
     let mut extractor = LaserExtractor::new(1.2);
     let stripe = extractor
-        .extract_line(&img.as_view(), 0..H, &LaserExtractConfig::default(), None)
+        .extract_line(img.as_view(), 0..H, &LaserExtractConfig::default(), None)
         .expect("row scan never fails");
     assert!(
         stripe.points.len() > H / 2,
@@ -461,7 +461,7 @@ fn pyramid_levels_illustration() {
     let img = Image::from_vec(W, H, data).expect("valid image");
 
     let mut pyr = Pyramid::new();
-    pyr.build(&img.as_view(), 5);
+    pyr.build(img.as_view(), 5);
 
     const GAP: usize = 10;
     const LABEL_H: usize = 20;
@@ -548,7 +548,7 @@ fn bead_tracking_illustration() {
         ..BeadConfig::default()
     };
     let mut tracker = BeadTracker::new(cfg).expect("a valid config");
-    let trace = explain_bead(&mut tracker, &img.as_view(), &prior).expect("a trackable prior");
+    let trace = explain_bead(&mut tracker, img.as_view(), &prior).expect("a trackable prior");
     let bead = &trace.result;
     assert_ne!(bead.track.stop, BeadStop::TooFewValid);
     assert!(

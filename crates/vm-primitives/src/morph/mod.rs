@@ -21,7 +21,7 @@ pub use distance::chamfer_distance;
 pub use se::StructuringElement;
 pub use thin::thin_binary;
 
-use crate::core::{Image, ImageView};
+use crate::core::{AsImageView, Image};
 
 // ---------------------------------------------------------------------------
 // Parameterized erode / dilate
@@ -33,7 +33,8 @@ use crate::core::{Image, ImageView};
 /// element's support are foreground (`> 0`) in the source.
 /// Out-of-bounds positions are treated as background (conservative: any
 /// border pixel touching the edge will be cleared by erosion).
-pub fn erode_binary(src: &ImageView<'_, u8>, se: &StructuringElement) -> Image<u8> {
+pub fn erode_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
+    let src = src.as_view();
     let w = src.width();
     let h = src.height();
     let mut out = Image::new_fill(w, h, 0u8);
@@ -74,7 +75,8 @@ pub fn erode_binary(src: &ImageView<'_, u8>, se: &StructuringElement) -> Image<u
 /// A pixel is set in the output if **any** pixel in the structuring element's
 /// support is foreground (`> 0`) in the source. Out-of-bounds neighbors are
 /// ignored (treated as background).
-pub fn dilate_binary(src: &ImageView<'_, u8>, se: &StructuringElement) -> Image<u8> {
+pub fn dilate_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
+    let src = src.as_view();
     let w = src.width();
     let h = src.height();
     let mut out = Image::new_fill(w, h, 0u8);
@@ -110,15 +112,15 @@ pub fn dilate_binary(src: &ImageView<'_, u8>, se: &StructuringElement) -> Image<
 }
 
 /// Open = erode then dilate (removes small foreground specks).
-pub fn open_binary(src: &ImageView<'_, u8>, se: &StructuringElement) -> Image<u8> {
+pub fn open_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
     let eroded = erode_binary(src, se);
-    dilate_binary(&eroded.as_view(), se)
+    dilate_binary(&eroded, se)
 }
 
 /// Close = dilate then erode (fills small holes in foreground regions).
-pub fn close_binary(src: &ImageView<'_, u8>, se: &StructuringElement) -> Image<u8> {
+pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
     let dilated = dilate_binary(src, se);
-    erode_binary(&dilated.as_view(), se)
+    erode_binary(&dilated, se)
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +139,7 @@ mod tests {
         data[12] = 255;
         let img = Image::from_vec(5, 5, data).expect("valid image");
 
-        let out = open_binary(&img.as_view(), &StructuringElement::Square(1));
+        let out = open_binary(img.as_view(), &StructuringElement::Square(1));
         assert!(out.data().iter().all(|&v| v == 0));
     }
 
@@ -147,7 +149,7 @@ mod tests {
         data[12] = 0;
         let img = Image::from_vec(5, 5, data).expect("valid image");
 
-        let out = close_binary(&img.as_view(), &StructuringElement::Square(1));
+        let out = close_binary(img.as_view(), &StructuringElement::Square(1));
         assert_eq!(out.data()[12], 255);
     }
 
@@ -158,7 +160,7 @@ mod tests {
         let mut data = vec![0u8; 7 * 7];
         data[3 * 7 + 3] = 255;
         let img = Image::from_vec(7, 7, data).unwrap();
-        let out = erode_binary(&img.as_view(), &StructuringElement::Disk(2));
+        let out = erode_binary(img.as_view(), &StructuringElement::Disk(2));
         // Single isolated pixel cannot survive disk(2) erosion.
         assert!(out.data().iter().all(|&v| v == 0));
     }
@@ -173,7 +175,7 @@ mod tests {
             }
         }
         let img = Image::from_vec(11, 11, data).unwrap();
-        let out = open_binary(&img.as_view(), &StructuringElement::Square(2));
+        let out = open_binary(img.as_view(), &StructuringElement::Square(2));
         assert!(out.data().iter().all(|&v| v == 0));
     }
 

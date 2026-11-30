@@ -71,8 +71,8 @@ fn coupled_explaining_returns_what_track_returns() {
     let img = render(&ribbon).to_u8();
     let prior = perturbed(&ribbon);
     let mut tracker = BeadTracker::new(coupled()).expect("valid");
-    let trace = explain_bead(&mut tracker, &img.as_view(), &prior).expect("explained");
-    let got = tracker.track(&img.as_view(), &prior).expect("tracked");
+    let trace = explain_bead(&mut tracker, img.as_view(), &prior).expect("explained");
+    let got = tracker.track(img.as_view(), &prior).expect("tracked");
     assert_eq!(trace.result, got);
     for (st, smp) in trace.measure.iter().zip(&got.samples) {
         assert_eq!(

@@ -300,37 +300,25 @@ pub fn run_filter(
 ) -> Result<Vec<u8>, String> {
     let img = image_u8(pixels, w, h)?;
     let mut ws = FilterWorkspace::new();
-    let mut dst = Image::<u8>::new_fill(w, h, 0);
+    let mut dst = Image::empty();
     let r = (param.round().max(0.0) as usize).min(45);
 
     match op {
         "original" => return Ok(pixels.to_vec()),
         "box_mean" => {
-            ws.box_mean_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.box_mean_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "binomial" => {
-            let order = r.clamp(1, 4);
-            ws.binomial_into(
-                &img.as_view(),
-                order,
-                BorderMode::Clamp,
-                &mut dst.as_view_mut(),
-            )
-            .map_err(|e| format!("{e:?}"))?;
+            let order = ((r.max(1) * 2).min(12)) & !1;
+            ws.binomial_into(&img, order, &mut dst)
+                .map_err(|e| format!("{e:?}"))?;
         }
         "gaussian" => {
-            let sigma = (param as f64).clamp(0.3, 12.0);
-            let f_data: Vec<f32> = pixels.iter().map(|&p| p as f32).collect();
-            let src_f32 = Image::from_vec(w, h, f_data).map_err(|e| format!("{e:?}"))?;
-            let mut out_f32 = Image::<f32>::new_fill(w, h, 0.0);
-            ws.gaussian_into(
-                &src_f32.as_view(),
-                sigma,
-                BorderMode::Reflect101,
-                &mut out_f32.as_view_mut(),
-            )
-            .map_err(|e| format!("{e:?}"))?;
+            let sigma = param.clamp(0.3, 12.0);
+            let out_f32 = ws
+                .gaussian_with_border(&img, sigma, BorderMode::Reflect101)
+                .map_err(|e| format!("{e:?}"))?;
             return Ok(out_f32
                 .data()
                 .iter()
@@ -338,35 +326,35 @@ pub fn run_filter(
                 .collect());
         }
         "median" => {
-            ws.median_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.median_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "erode_gray" => {
-            ws.erode_gray_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.erode_gray_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "dilate_gray" => {
-            ws.dilate_gray_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.dilate_gray_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "open_gray" => {
-            ws.open_gray_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.open_gray_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "close_gray" => {
-            ws.close_gray_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.close_gray_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "morph_gradient" => {
-            ws.morph_gradient_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.morph_gradient_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "top_hat" => {
-            ws.top_hat_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.top_hat_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         "black_hat" => {
-            ws.black_hat_into(&img.as_view(), r, BorderMode::Clamp, &mut dst.as_view_mut())
+            ws.black_hat_into(&img, r, &mut dst)
                 .map_err(|e| format!("{e:?}"))?;
         }
         other => return Err(format!("unknown filter op: {other}")),
@@ -401,7 +389,7 @@ pub fn run_edges_contours(
         hysteresis,
         ..Default::default()
     };
-    let edgels = det.detect(&img.as_view(), &ecfg);
+    let edgels = det.detect(img.as_view(), &ecfg);
     let bcfg = ContourBuildConfig {
         thin: params.thin,
         min_component_size: params.min_component_size.max(2),
@@ -491,7 +479,7 @@ pub fn run_segment_blobs(
     let (mut mask, threshold_used) = match params.mode.as_str() {
         "adaptive" => {
             let m = adaptive_threshold(
-                &img.as_view(),
+                img.as_view(),
                 &AdaptiveThreshConfig {
                     radius: params.adaptive_radius.clamp(1, 60),
                     offset: params.adaptive_offset,
@@ -501,7 +489,7 @@ pub fn run_segment_blobs(
         }
         "edge_regions" => {
             let mut det = Edge2DDetector::new();
-            let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+            let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
             let graph = build_graph_from_edgels(w, h, &edgels, &ContourBuildConfig::default());
             let reg = grow_regions(
                 &graph,
@@ -520,7 +508,7 @@ pub fn run_segment_blobs(
             (m, 0u8)
         }
         _ => {
-            let t = otsu_threshold(&img.as_view());
+            let t = otsu_threshold(img.as_view());
             let m_vec: Vec<u8> = pixels
                 .iter()
                 .map(|&p| if p > t { 255 } else { 0 })
@@ -533,16 +521,16 @@ pub fn run_segment_blobs(
     let mr = params.morph_radius.clamp(1, 12);
     let se = StructuringElement::Disk(mr);
     mask = match params.morph_op.as_str() {
-        "erode" => erode_binary(&mask.as_view(), &se),
-        "dilate" => dilate_binary(&mask.as_view(), &se),
-        "open" => open_binary(&mask.as_view(), &se),
-        "close" => close_binary(&mask.as_view(), &se),
-        "thin" => thin_binary(&mask.as_view()),
+        "erode" => erode_binary(mask.as_view(), &se),
+        "dilate" => dilate_binary(mask.as_view(), &se),
+        "open" => open_binary(mask.as_view(), &se),
+        "close" => close_binary(mask.as_view(), &se),
+        "thin" => thin_binary(mask.as_view()),
         _ => mask,
     };
 
     let cc: CcLabel =
-        label_connected_components(&mask.as_view(), vision_metrology::contour::Connectivity::C8);
+        label_connected_components(mask.as_view(), vision_metrology::contour::Connectivity::C8);
     let feats = blob_features(&cc, params.min_area.max(4));
     let blobs = feats
         .into_iter()
@@ -580,7 +568,7 @@ pub fn run_fit_shape(
     let img = image_u8(pixels, w, h)?;
     let mut det = Edge2DDetector::new();
     let edgels = det.detect(
-        &img.as_view(),
+        img.as_view(),
         &Edge2DConfig {
             hysteresis: Hysteresis::Manual {
                 low: params.low_thresh.min(params.high_thresh),
@@ -762,7 +750,7 @@ pub fn run_caliper(
 
     let mut cal = Caliper::rect(rect, cfg);
     let hits: Vec<CaliperHitDto> = cal
-        .measure(&img.as_view())
+        .measure(img.as_view())
         .into_iter()
         .flat_map(|edges| edges.iter())
         .map(|e| CaliperHitDto {
@@ -854,7 +842,7 @@ pub fn run_laser(
 
     let mut ext = LaserExtractor::new(cfg.tuning.edge_cfg.sigma);
     let line = ext
-        .extract_line(&img.as_view(), 0..h, &cfg, None)
+        .extract_line(img.as_view(), 0..h, &cfg, None)
         .map_err(|e| format!("{e:?}"))?;
     let valid_widths: Vec<f32> = line
         .samples
@@ -925,7 +913,7 @@ pub fn run_bead(
 
     let mut tracker = BeadTracker::new(cfg).map_err(|e| format!("{e:?}"))?;
     let tracked = tracker
-        .track(&img.as_view(), &prior)
+        .track(img.as_view(), &prior)
         .map_err(|e| format!("{e:?}"))?;
 
     let stations = tracked
@@ -990,7 +978,7 @@ pub fn run_shape_match(
     };
     let mut builder = ShapeModelBuilder::new();
     let model = builder
-        .build(&img.as_view(), roi, &mcfg)
+        .build(img.as_view(), roi, &mcfg)
         .map_err(|e| format!("{e:?}"))?;
     let ref_pts = model.reference_points();
 
@@ -1004,7 +992,7 @@ pub fn run_shape_match(
         ..Default::default()
     };
     let mut matcher = ShapeMatcher::new();
-    let found = matcher.find(&img.as_view(), &model, &scfg);
+    let found = matcher.find(img.as_view(), &model, &scfg);
     let stride = (ref_pts.len() / 240).max(1);
 
     let matches = found

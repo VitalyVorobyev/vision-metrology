@@ -173,7 +173,7 @@ fn setup(common: &CommonArgs) -> Result<Setup> {
         ..Default::default()
     };
     let model = ShapeModelBuilder::new()
-        .build(&reference.as_view(), common.roi, &model_cfg)
+        .build(reference.as_view(), common.roi, &model_cfg)
         .map_err(|e| anyhow::anyhow!("model build: {e}"))?;
     let search = ShapeSearchConfig {
         min_score: common.min_score,
@@ -222,7 +222,7 @@ fn audit(args: AuditArgs) -> Result<()> {
     for (i, path) in frames.iter().enumerate() {
         let scene = load_gray(path)?;
         let t = Instant::now();
-        let found = matcher.find(&scene.as_view(), &s.model, &s.search);
+        let found = matcher.find(scene.as_view(), &s.model, &s.search);
         let dt = t.elapsed().as_secs_f64() * 1e3;
         times.push(dt);
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -272,7 +272,7 @@ fn audit(args: AuditArgs) -> Result<()> {
         );
 
         if rendered < args.diag_count {
-            let terms = match_point_scores(&scene.as_view(), &s.model, m, s.search.min_contrast);
+            let terms = match_point_scores(scene.as_view(), &s.model, m, s.search.min_contrast);
             let diag = overlay::diagnostic(&s.reference, &scene, &s.model, m, &terms);
             diag.save(args.out_dir.join(format!("{name}_diag.png")))?;
             let ov = overlay::overview(&s.reference, &scene, s.roi, &s.model, &found);
@@ -316,7 +316,7 @@ fn rim_relative(
     m: &ShapeMatch,
     r_hint: f32,
 ) -> Option<(f32, f32)> {
-    let edgels = det.detect(&scene.as_view(), &Edge2DConfig::default());
+    let edgels = det.detect(scene.as_view(), &Edge2DConfig::default());
     // The rim circles the image centre region; seed with the frame centre.
     let seed = Point2f::new(scene.width() as f32 * 0.5, scene.height() as f32 * 0.5);
     let band: Vec<Point2f> = edgels
@@ -382,7 +382,7 @@ fn xcheck(args: XcheckArgs) -> Result<()> {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
         let Some(m) = matcher
-            .find(&scene.as_view(), &s.model, &s.search)
+            .find(scene.as_view(), &s.model, &s.search)
             .into_iter()
             .next()
         else {

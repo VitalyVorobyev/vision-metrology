@@ -54,7 +54,7 @@ fn main() {
         density_th: 0.5,
         ..LsdConfig::default()
     };
-    let segs = det.detect(&img.as_view(), &cfg);
+    let segs = det.detect(img.as_view(), &cfg);
 
     // --- Step 3: print results ---
     println!("Detected {} line segment(s):", segs.len());

@@ -98,7 +98,7 @@ fn glue_rig_trajectory_is_smooth() {
     let mut steps = 0usize;
 
     for pair in strips.windows(2) {
-        let d = displacement(&pair[0].as_view(), &pair[1].as_view(), &cfg)
+        let d = displacement(pair[0].as_view(), pair[1].as_view(), &cfg)
             .expect("displacement succeeds on real frames");
         assert!(d.shift.x.is_finite() && d.shift.y.is_finite());
 

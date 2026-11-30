@@ -86,7 +86,7 @@ fn main() -> Result<()> {
         ..ShapeSearchConfig::default()
     };
     let taught_pose = matcher
-        .find(&first.as_view(), &model, &search)
+        .find(first.as_view(), &model, &search)
         .first()
         .map(|m| m.pose)
         .context("no tab found in the teach frame")?;
@@ -144,7 +144,7 @@ fn main() -> Result<()> {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
         let Some(m) = matcher
-            .find(&img.as_view(), &model, &search)
+            .find(img.as_view(), &model, &search)
             .first()
             .cloned()
         else {
@@ -153,7 +153,7 @@ fn main() -> Result<()> {
             continue;
         };
 
-        let results = metrology.apply(&img.as_view(), &m.pose);
+        let results = metrology.apply(img.as_view(), &m.pose);
         let Some(Ok(MetrologyResult {
             fit: MetrologyFit::Circle(fit),
             ..
@@ -209,7 +209,7 @@ fn teach_rim(
     r_hint: f32,
 ) -> Result<vision_metrology::fit::Fit<vision_metrology::Circle2f>> {
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+    let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
     let seed = Point2f::new(img.width() as f32 * 0.5, img.height() as f32 * 0.5);
     let band: Vec<Point2f> = edgels
         .iter()
@@ -241,7 +241,7 @@ fn teach_rim(
 fn build_model(img: &Image<u8>, roi: Rect2f, min_contrast: Contrast) -> Result<ShapeModel> {
     ShapeModelBuilder::new()
         .build(
-            &img.as_view(),
+            img.as_view(),
             roi,
             &ShapeModelConfig {
                 min_contrast,

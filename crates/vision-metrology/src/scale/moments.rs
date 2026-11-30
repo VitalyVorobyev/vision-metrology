@@ -1,6 +1,6 @@
 //! [`estimate_scale_moments`]: scale from a segmented blob's spatial spread.
 
-use vm_primitives::{Error, Image, ImageView, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Error, Image, Point2f, Rect2f};
 
 use crate::contour::Connectivity;
 use crate::matching::ShapeModel;
@@ -75,10 +75,11 @@ impl Default for MomentScaleConfig {
 ///   position (zero spatial extent — nothing to compare against).
 pub fn estimate_scale_moments(
     model: &ShapeModel,
-    scene: &ImageView<'_, u8>,
+    scene: impl AsImageView<Pixel = u8>,
     roi: Rect2f,
     cfg: &MomentScaleConfig,
 ) -> Result<ScaleEstimate, Error> {
+    let scene = scene.as_view();
     let (sw, sh) = (scene.width(), scene.height());
     let x0 = roi.x.round().clamp(0.0, sw as f32) as usize;
     let y0 = roi.y.round().clamp(0.0, sh as f32) as usize;
@@ -91,7 +92,7 @@ pub fn estimate_scale_moments(
     }
     let sub = scene.subview(x0, y0, x1 - x0, y1 - y0)?;
 
-    let t = otsu_threshold(&sub);
+    let t = otsu_threshold(sub);
     let (sub_w, sub_h) = (sub.width(), sub.height());
     let mut mask = vec![0u8; sub_w * sub_h];
     for y in 0..sub_h {
@@ -105,7 +106,7 @@ pub fn estimate_scale_moments(
         }
     }
     let mask_img = Image::from_vec(sub_w, sub_h, mask).expect("dimensions match the buffer");
-    let cl = label_connected_components(&mask_img.as_view(), Connectivity::C8);
+    let cl = label_connected_components(mask_img.as_view(), Connectivity::C8);
     let stats = component_stats(&cl, cfg.min_area);
     let center = Point2f::new(sub_w as f32 * 0.5, sub_h as f32 * 0.5);
     let best = stats
@@ -185,7 +186,7 @@ mod tests {
             height: 120.0,
         };
         let model = ShapeModelBuilder::new()
-            .build(&teach_img.as_view(), roi, &ShapeModelConfig::default())
+            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
             .expect("model builds");
 
         // Scene disc at 1.6x the taught radius, same relative ROI (so the
@@ -195,7 +196,7 @@ mod tests {
         let scene_img = disc(200, 100.0, 100.0, 48.0);
         let est = estimate_scale_moments(
             &model,
-            &scene_img.as_view(),
+            scene_img.as_view(),
             roi,
             &MomentScaleConfig {
                 polarity: BlobPolarity::BrightOnDark,
@@ -221,11 +222,11 @@ mod tests {
             height: 120.0,
         };
         let model = ShapeModelBuilder::new()
-            .build(&teach_img.as_view(), roi, &ShapeModelConfig::default())
+            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
             .expect("model builds");
 
         let flat = Image::new_fill(200, 200, 128u8);
         let cfg = MomentScaleConfig::default();
-        assert!(estimate_scale_moments(&model, &flat.as_view(), roi, &cfg).is_err());
+        assert!(estimate_scale_moments(&model, flat.as_view(), roi, &cfg).is_err());
     }
 }

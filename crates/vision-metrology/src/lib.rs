@@ -40,10 +40,10 @@ pub use vm_primitives;
 // `vm-primitives` lands here unseen.
 pub mod prelude {
     pub use vm_primitives::{
-        BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector, Edge2DConfig, Edge2DDetector,
-        EdgePolarity, Edgel, Ellipse2f, Error, Image, ImageView, ImageViewMut, Line2f, Pixel,
-        Point2f, PreSmooth, Pyramid, PyramidConfig, Rect2f, Similarity2f, SmoothKind, Vec2f,
-        Vec2fExt,
+        AsImageView, BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector, Edge2DConfig,
+        Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error, FilterWorkspace, Image, ImageView,
+        ImageViewMut, Line2f, Pixel, Point2f, PreSmooth, Pyramid, PyramidConfig, Rect2f,
+        Similarity2f, SmoothKind, Vec2f, Vec2fExt,
     };
 
     #[cfg(all(feature = "contour", feature = "fit"))]
@@ -105,8 +105,9 @@ pub mod prelude {
 // this crate's surface actually is. Free functions (sampling, angle and
 // similarity helpers) stay at their `vm_primitives` path.
 pub use vm_primitives::{
-    Affine2f, BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector, Edge2DConfig,
-    Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error, Image, ImageView, ImageViewMut,
-    Isometry2f, Isometry3f, Line2f, Pixel, Point2f, Point3f, Polyline2f, PreSmooth, Projective2f,
-    Pyramid, PyramidConfig, Rect2f, Similarity2f, SmoothKind, SubpixRefine, Vec2f, Vec2fExt, Vec3f,
+    Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector,
+    Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error, FilterWorkspace, Image,
+    ImageView, ImageViewMut, Isometry2f, Isometry3f, Line2f, Pixel, Point2f, Point3f, Polyline2f,
+    PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, Similarity2f, SmoothKind,
+    SubpixRefine, Vec2f, Vec2fExt, Vec3f,
 };
