@@ -118,7 +118,7 @@ def test_features_edges_lsd_segment_and_laser(tmp_path, monkeypatch) -> None:
     assert rg.status_code == 200, rg.text
     assert rg.json()["blob_count"] >= 4
 
-    # Laser stripe extraction on horizontal wave stripe (scan cols)
+    # Laser extraction on synthetic sinusoidal stripe (scan cols)
     laser = client.post(
         "/api/features/laser",
         json={"image_id": laser_id, "axis": "cols", "sigma": 1.5, "min_score": 5.0},
