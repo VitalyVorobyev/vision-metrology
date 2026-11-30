@@ -14,11 +14,8 @@
 //! cargo run -p vision-metrology --example contour_graph
 //! ```
 
-use vision_metrology::Image;
-use vision_metrology::contour::{
-    Connectivity, ContourBuildConfig, NodeKind, build_graph_from_edgels, smooth_polyline,
-};
-use vision_metrology::{Edge2DConfig, Edge2DDetector};
+use vision_metrology::contour::NodeKind;
+use vision_metrology::prelude::*;
 
 fn main() {
     let (w, h) = (128usize, 128usize);
@@ -27,27 +24,20 @@ fn main() {
 
     // --- Step 1: generate ring image ---
     println!("Generating 128x128 ring image (radius 40, ring width 4 px)...");
-    let data: Vec<u8> = (0..h)
-        .flat_map(|y| {
-            (0..w).map(move |x| {
-                let dx = x as f32 - cx;
-                let dy = y as f32 - cy;
-                let dist = (dx * dx + dy * dy).sqrt();
-                if (38.0..=42.0).contains(&dist) {
-                    255u8
-                } else {
-                    0u8
-                }
-            })
-        })
-        .collect();
-    let img = Image::from_vec(w, h, data).expect("valid image");
+    let img = Image::from_fn(w, h, |x, y| {
+        let dist = (x as f32 - cx).hypot(y as f32 - cy);
+        if (38.0..=42.0).contains(&dist) {
+            255u8
+        } else {
+            0
+        }
+    });
 
     // --- Step 2: detect edgels ---
     println!("Running Edge2DDetector...");
     let mut det = Edge2DDetector::new();
     let cfg = Edge2DConfig::default();
-    let edgels = det.detect(img.as_view(), &cfg);
+    let edgels = det.detect(&img, &cfg);
     println!("  Detected {} edgel(s).", edgels.len());
 
     // --- Step 3: build contour graph ---

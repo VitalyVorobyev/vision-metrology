@@ -30,7 +30,7 @@ vision-metrology = "0.1"
 | `measure` | `Caliper` (rect / arc / radial / strip placements; gradient-peak, midpoint or half-contrast edge location; profiles interpolated bilinearly or sampled from a continuous derivative of Gaussian) and `MetrologyModel`: measure a located part and fit the result, with a typed `RejectReason` when a caliper finds nothing, `diagnostics::explain` to trace one measurement, `diagnostics::explain_model` to trace a whole model in one pass, and `diagnostics::layout` for caliper placement; `BeadTracker`: a bead or stripe tracked along a prior curve and measured station by station, with `diagnostics::explain_bead` to trace every station of a run |
 | `metric` | `CameraModel` / `Pose3` / `Plane3` / `PlaneGrid`, exact `pixel_to_plane`, `plane_grid_map` / `undistort_map` for whole images, importers for calibration-rs and `table_calibration` JSON; `rig::RigPoseEstimator`: one rigid SE(2) substrate pose per frame from per-view translations, with provenance, bridging and an RTS smoother |
 | `scale` | Scale estimation for `matching` (moments / log-polar) and `find_scale_invariant`: estimate once, resample the model, verify in a narrow band |
-| `segment` | Otsu and adaptive thresholding, connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity), watershed, edgel region growing |
+| `segment` | Global binary (`threshold_binary`), Otsu, and adaptive thresholding; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); watershed; edgel region growing |
 | `warp` | `Map`: a precomputed `dst → src` coordinate table (affine / projective / polar / log-polar / `from_fn`) with `apply` / `apply_with_mask` and a validity mask |
 
 ## Features
@@ -60,37 +60,28 @@ vision-metrology = { version = "0.1", default-features = false, features = ["mat
 
 ## Importing
 
-`use vision_metrology::prelude::*;` brings in the working set, including the
-`vm-primitives` images, geometry, edge detectors and pyramid. Every name also lives at its module path, for example
-`vision_metrology::contour::ContourGraph`. The most-used `vm-primitives` types (`Image`,
-`Edge2DDetector`, `Pyramid`, geometry) are re-exported at this crate's root. The whole lower
-crate is reachable as `vision_metrology::vm_primitives`, which is where its free functions
-live: `vision_metrology::vm_primitives::{sample_bilinear, wrap_angle}`.
+`use vision_metrology::prelude::*;` brings in the working set — algorithms, configs,
+filters, morphology, `Image`, `Edge2DDetector`, `Pyramid`, and geometry. Every name also
+lives at its module path, for example `vision_metrology::contour::ContourGraph`. The
+most-used `vm-primitives` types are re-exported at this crate's root, and the whole lower
+crate is reachable as `vision_metrology::vm_primitives`, which is where its sampling and
+coordinate helpers live (`vision_metrology::vm_primitives::{sample_bilinear, wrap_angle}`).
 
 ## Example
 
 ```rust
-use vision_metrology::Image;
-use vision_metrology::contour::Connectivity;
-use vision_metrology::segment::{component_stats, label_connected_components, otsu_threshold};
+use vision_metrology::prelude::*;
 
 // Two 32×32 bright squares on a dark background.
-let mut data = vec![20u8; 128 * 128];
-for (y0, x0) in [(16usize, 16usize), (72, 80)] {
-    for y in y0..y0 + 32 {
-        for x in x0..x0 + 32 {
-            data[y * 128 + x] = 200;
-        }
-    }
-}
-let img = Image::from_vec(128, 128, data).expect("valid image");
+let img = Image::from_fn(128, 128, |x, y| {
+    let in_a = (16..48).contains(&x) && (16..48).contains(&y);
+    let in_b = (80..112).contains(&x) && (72..104).contains(&y);
+    if in_a || in_b { 200u8 } else { 20 }
+});
 
-// `otsu_threshold` returns the threshold value, not a mask.
-let t = otsu_threshold(&img.as_view());
-let mask: Vec<u8> = img.data().iter().map(|&v| if v > t { 255 } else { 0 }).collect();
-let mask = Image::from_vec(128, 128, mask).expect("valid image");
-
-let labels = label_connected_components(&mask.as_view(), Connectivity::C8);
+let t = otsu_threshold(&img);
+let mask = threshold_binary(&img, t);
+let labels = label_connected_components(&mask, Connectivity::C8);
 let stats = component_stats(&labels, 16);
 assert_eq!(stats.len(), 2);
 for c in stats {

@@ -7,7 +7,8 @@ use pyo3::types::PyList;
 use vision_metrology::contour::Connectivity;
 use vision_metrology::segment::{
     AdaptiveThreshConfig, CcLabel, RegionGrowConfig, adaptive_threshold, blob_features,
-    component_stats, grow_regions, label_connected_components, otsu_threshold, watershed,
+    component_stats, grow_regions, label_connected_components, otsu_threshold, threshold_binary,
+    watershed,
 };
 use vm_primitives::Image;
 
@@ -113,21 +114,11 @@ pub(crate) fn threshold_binary_impl<'py>(
     img: PyReadonlyArray2<'py, u8>,
     threshold: u8,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let shape = img.shape();
-    let h = shape[0];
-    let w = shape[1];
-    let slice = img.as_slice().map_err(|e| {
-        pyo3::exceptions::PyValueError::new_err(format!("array not C-contiguous: {e}"))
-    })?;
-    let data: Vec<u8> = slice
-        .iter()
-        .map(|&v| if v > threshold { 255u8 } else { 0u8 })
-        .collect();
-    let out = Image::from_vec(w, h, data)
-        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("image error: {e}")))?;
-    let flat = out.data().to_vec();
-    let arr = numpy::ndarray::Array2::from_shape_vec((h, w), flat)
-        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("{e}")))?;
+    let image = image_from_numpy_u8(py, &img)?;
+    let out = threshold_binary(&image, threshold);
+    let arr =
+        numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     Ok(arr.into_pyarray(py))
 }
 

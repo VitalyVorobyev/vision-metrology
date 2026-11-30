@@ -50,15 +50,14 @@ selection and geometric fitting (`fit_line` / `fit_circle` / `fit_ellipse`), and
   `WrongPolarity`, `IncompleteSequence`, etc.) so failed inspections can always be explained and debugged.
 
 ```rust
-use vision_metrology::measure::{MeasureConfig, MetrologyModel, MetrologyShape};
-use vision_metrology::{Circle2f, Image, Isometry2f, Point2f};
+use vision_metrology::prelude::*;
 
 let mut model = MetrologyModel::new();
 model.add_circle(Circle2f { center: Point2f::new(0.0, 0.0), radius: 40.0 }, 24, 15.0, 4.0, MeasureConfig::default());
 
-let scene = Image::<u8>::new_fill(256, 256, 0);
+let scene = Image::<u8>::zeros(256, 256);
 let fixture = Isometry2f::translation(128.0, 128.0);
-let result = model.apply(&scene.as_view(), &fixture);
+let result = model.apply(&scene, &fixture);
 for obj in &result.objects {
     println!("fit={:?}", obj.fit);
 }

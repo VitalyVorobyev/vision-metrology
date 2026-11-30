@@ -54,11 +54,12 @@ vision-metrology = "0.1"
 Requires Rust 1.91 or newer.
 
 ```rust
-use vision_metrology::{Edge2DConfig, Edge2DDetector, Image};
+use vision_metrology::prelude::*;
 
-let img = Image::<u8>::new_fill(64, 64, 0);
+let img = Image::from_fn(64, 64, |x, _y| if x < 32 { 20u8 } else { 200 });
 let mut det = Edge2DDetector::new();
-let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+let edgels = det.detect(&img, &Edge2DConfig::default());
+println!("{} {:?}", edgels.len(), edgels.first());
 ```
 
 Runnable programs are in [`crates/vision-metrology/examples/`](crates/vision-metrology/examples):

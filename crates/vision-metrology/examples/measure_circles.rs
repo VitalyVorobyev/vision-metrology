@@ -23,13 +23,8 @@
 //!
 //! Output is deterministic (no RNG, no file I/O).
 
-use vision_metrology::Circle2f;
-use vision_metrology::contour::{
-    Connectivity, ContourBuildConfig, ContourGraph, NodeId, build_graph_from_edgels,
-};
-use vision_metrology::fit::{Fit, FitConfig, RansacConfig, fit_circle};
-use vision_metrology::{Edge2DConfig, Edge2DDetector};
-use vision_metrology::{Image, Point2f};
+use vision_metrology::contour::{ContourGraph, NodeId};
+use vision_metrology::prelude::*;
 
 // ---------------------------------------------------------------------------
 // Ground-truth circles
@@ -162,7 +157,7 @@ fn main() {
     // --- Step 2: subpixel edge detection ---
     println!("Running Edge2DDetector...");
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
+    let edgels = det.detect(&img, &Edge2DConfig::default());
     println!("  Detected {} edgels.", edgels.len());
 
     // --- Step 3: build contour graph ---

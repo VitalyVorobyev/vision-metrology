@@ -31,14 +31,7 @@ use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
-use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_circle};
-use vision_metrology::matching::{
-    Contrast, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
-};
-use vision_metrology::measure::{
-    MetrologyFit, MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape,
-};
-use vision_metrology::{Edge2DConfig, Edge2DDetector, Image, Point2f, Rect2f};
+use vision_metrology::prelude::*;
 
 #[derive(Parser)]
 #[command(about = "Locate a can-end tab, then measure the rim in the tab's frame")]
@@ -86,7 +79,7 @@ fn main() -> Result<()> {
         ..ShapeSearchConfig::default()
     };
     let taught_pose = matcher
-        .find(first.as_view(), &model, &search)
+        .find(&first, &model, &search)
         .first()
         .map(|m| m.pose)
         .context("no tab found in the teach frame")?;
@@ -143,17 +136,13 @@ fn main() -> Result<()> {
         let img = load_gray(path)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
-        let Some(m) = matcher
-            .find(img.as_view(), &model, &search)
-            .first()
-            .cloned()
-        else {
+        let Some(m) = matcher.find(&img, &model, &search).first().cloned() else {
             println!("{name:>5}  {:>7}  no tab found", "-");
             missed += 1;
             continue;
         };
 
-        let results = metrology.apply(img.as_view(), &m.pose);
+        let results = metrology.apply(&img, &m.pose);
         let Some(Ok(MetrologyResult {
             fit: MetrologyFit::Circle(fit),
             ..
@@ -204,12 +193,9 @@ fn main() -> Result<()> {
 }
 
 /// Fit the rim directly, without a fixture, to teach the model.
-fn teach_rim(
-    img: &Image<u8>,
-    r_hint: f32,
-) -> Result<vision_metrology::fit::Fit<vision_metrology::Circle2f>> {
+fn teach_rim(img: &Image<u8>, r_hint: f32) -> Result<Fit<Circle2f>> {
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
+    let edgels = det.detect(img, &Edge2DConfig::default());
     let seed = Point2f::new(img.width() as f32 * 0.5, img.height() as f32 * 0.5);
     let band: Vec<Point2f> = edgels
         .iter()
@@ -241,7 +227,7 @@ fn teach_rim(
 fn build_model(img: &Image<u8>, roi: Rect2f, min_contrast: Contrast) -> Result<ShapeModel> {
     ShapeModelBuilder::new()
         .build(
-            img.as_view(),
+            img,
             roi,
             &ShapeModelConfig {
                 min_contrast,

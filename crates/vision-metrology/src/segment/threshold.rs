@@ -20,14 +20,11 @@ use vm_primitives::{AsImageView, Image};
 ///
 /// # Example
 /// ```
-/// use vm_primitives::{AsImageView, Image};
-/// use vision_metrology::segment::otsu_threshold;
+/// use vision_metrology::prelude::*;
 ///
 /// // Bimodal image: half dark (50), half bright (200).
-/// let mut data = vec![50u8; 64];
-/// data[32..].fill(200);
-/// let img = Image::from_vec(8, 8, data).unwrap();
-/// let t = otsu_threshold(&img.as_view());
+/// let img = Image::from_fn(8, 8, |_x, y| if y < 4 { 50u8 } else { 200u8 });
+/// let t = otsu_threshold(&img);
 /// // Threshold lies at or between the two peaks: 50 ≤ t < 200.
 /// assert!(t >= 50 && t < 200, "threshold {t} should separate 50 and 200");
 /// ```
@@ -89,6 +86,47 @@ pub fn otsu_threshold(img: impl AsImageView<Pixel = u8>) -> u8 {
 }
 
 // ---------------------------------------------------------------------------
+// Global binary threshold
+// ---------------------------------------------------------------------------
+
+/// Binarize an 8-bit image with a fixed threshold: pixels strictly greater
+/// than `threshold` become `255`, else `0`.
+///
+/// Matches the cut semantics of [`otsu_threshold`], where dark pixels at or
+/// below the threshold map to background (`0`) and bright pixels above it map
+/// to foreground (`255`).
+///
+/// # Example
+/// ```
+/// use vision_metrology::prelude::*;
+///
+/// let img = Image::from_fn(8, 8, |_x, y| if y < 4 { 40u8 } else { 200u8 });
+/// let t = otsu_threshold(&img);
+/// let mask = threshold_binary(&img, t);
+/// assert_eq!(mask.data()[0], 0);
+/// assert_eq!(mask.data()[7 * 8], 255);
+/// ```
+pub fn threshold_binary(img: impl AsImageView<Pixel = u8>, threshold: u8) -> Image<u8> {
+    let img = img.as_view();
+    let w = img.width();
+    let h = img.height();
+    if w == 0 || h == 0 {
+        return Image::zeros(w, h);
+    }
+
+    let mut out = Image::zeros(w, h);
+    let out_data = out.data_mut();
+    for y in 0..h {
+        let src_row = img.row(y);
+        let dst_row = &mut out_data[y * w..(y + 1) * w];
+        for (dst, &px) in dst_row.iter_mut().zip(src_row.iter()) {
+            *dst = if px > threshold { 255 } else { 0 };
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------
 // Adaptive threshold configuration
 // ---------------------------------------------------------------------------
 
@@ -132,14 +170,12 @@ impl Default for AdaptiveThreshConfig {
 ///
 /// # Example
 /// ```
-/// use vm_primitives::{AsImageView, Image};
-/// use vision_metrology::segment::{AdaptiveThreshConfig, adaptive_threshold};
+/// use vision_metrology::prelude::*;
 ///
 /// // Uniform image with positive offset: pixel > (mean - offset) = 128 > 127 → all foreground.
-/// let data = vec![128u8; 64];
-/// let img = Image::from_vec(8, 8, data).unwrap();
+/// let img = Image::new_fill(8, 8, 128u8);
 /// let cfg = AdaptiveThreshConfig { radius: 3, offset: 1.0 };
-/// let out = adaptive_threshold(&img.as_view(), &cfg);
+/// let out = adaptive_threshold(&img, &cfg);
 /// assert!(out.data().iter().all(|&v| v == 255));
 /// ```
 pub fn adaptive_threshold(
@@ -235,7 +271,7 @@ pub fn adaptive_threshold(
 mod tests {
     use vm_primitives::Image;
 
-    use super::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold};
+    use super::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold, threshold_binary};
 
     // ---------------------------------------------------------------------------
     // Otsu tests
@@ -359,5 +395,48 @@ mod tests {
         let out = adaptive_threshold(img.as_view(), &cfg);
         assert_eq!(out.width(), 0);
         assert_eq!(out.height(), 0);
+    }
+
+    #[test]
+    fn threshold_binary_strictly_greater() {
+        let img = Image::from_fn(4, 2, |x, _y| match x {
+            0 => 0,
+            1 => 100,
+            2 => 101,
+            _ => 255,
+        });
+        let out = threshold_binary(&img, 100);
+        assert_eq!(out.as_view().row(0), &[0, 0, 255, 255]);
+        assert_eq!(out.as_view().row(1), &[0, 0, 255, 255]);
+
+        let zero_cut = threshold_binary(&img, 0);
+        assert_eq!(zero_cut.as_view().row(0), &[0, 255, 255, 255]);
+
+        let max_cut = threshold_binary(&img, 255);
+        assert!(max_cut.data().iter().all(|&v| v == 0));
+    }
+
+    #[test]
+    fn threshold_binary_empty_image() {
+        let img = Image::<u8>::zeros(0, 0);
+        let out = threshold_binary(&img, 128);
+        assert_eq!(out.width(), 0);
+        assert_eq!(out.height(), 0);
+    }
+
+    #[test]
+    fn threshold_binary_strided_subview() {
+        let img = Image::from_fn(8, 6, |x, y| (x * 20 + y * 5) as u8);
+        let sub = img.as_view().subview(2, 1, 4, 3).unwrap();
+        let out = threshold_binary(sub, 60);
+        assert_eq!(out.width(), 4);
+        assert_eq!(out.height(), 3);
+        let out_v = out.as_view();
+        for y in 0..3 {
+            for x in 0..4 {
+                let expected = if *sub.get(x, y).unwrap() > 60 { 255 } else { 0 };
+                assert_eq!(*out_v.get(x, y).unwrap(), expected);
+            }
+        }
     }
 }

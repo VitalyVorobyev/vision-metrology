@@ -2,8 +2,9 @@
 //!
 //! This module provides four segmentation modes:
 //!
-//! 1. **Binary thresholding** — Otsu global optimal threshold and adaptive
-//!    (local-mean) threshold.
+//! 1. **Binary thresholding** — global binary thresholding (`threshold_binary`),
+//!    Otsu global optimal threshold (`otsu_threshold`), and adaptive
+//!    (local-mean) threshold (`adaptive_threshold`).
 //! 2. **Connected-component labeling (CCL)** — two-pass union-find with path
 //!    compression; C4 and C8 connectivity.
 //! 3. **Watershed** — marker-based priority-queue flood-fill on a gradient image.
@@ -25,5 +26,5 @@ mod watershed;
 pub use blob::{BlobFeatures, MinAreaRect, blob_features};
 pub use ccl::{CcLabel, ComponentStats, component_stats, label_connected_components};
 pub use region::{RegionGrowConfig, grow_regions};
-pub use threshold::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold};
+pub use threshold::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold, threshold_binary};
 pub use watershed::watershed;

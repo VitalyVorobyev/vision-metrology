@@ -39,16 +39,16 @@
 //! # Quick start
 //!
 //! ```no_run
-//! use vision_metrology::corr::{CorrConfig, CorrTemplate, CorrTemplateConfig, find};
-//! use vision_metrology::{Image, Rect2f};
+//! use vision_metrology::corr;
+//! use vision_metrology::prelude::*;
 //!
 //! # fn main() -> Result<(), vision_metrology::Error> {
-//! let reference: Image<u8> = Image::new_fill(640, 480, 0);
+//! let reference = Image::<u8>::zeros(640, 480);
 //! let rect = Rect2f { x: 280.0, y: 200.0, width: 64.0, height: 64.0 };
-//! let template = CorrTemplate::from_image(&reference.as_view(), rect, &CorrTemplateConfig::default())?;
+//! let template = CorrTemplate::from_image(&reference, rect, &CorrTemplateConfig::default())?;
 //!
-//! let scene: Image<u8> = Image::new_fill(640, 480, 0);
-//! let m = find(&template, &scene.as_view(), &CorrConfig::default())?;
+//! let scene = Image::<u8>::zeros(640, 480);
+//! let m = corr::find(&template, &scene, &CorrConfig::default())?;
 //! println!("score {:.3} at {:?}", m.score, m.position);
 //! # Ok(())
 //! # }

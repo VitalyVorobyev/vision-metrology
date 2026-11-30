@@ -11,8 +11,7 @@
 //! cargo run -p vision-metrology --example edge_2d
 //! ```
 
-use vision_metrology::Image;
-use vision_metrology::{Edge2DConfig, Edge2DDetector};
+use vision_metrology::prelude::*;
 
 fn main() {
     let (w, h) = (64usize, 64usize);
@@ -20,16 +19,13 @@ fn main() {
     // --- Step 1: synthetic step-edge image ---
     // Left half (x < 32) = 0 (dark); right half (x >= 32) = 200 (bright).
     println!("Creating 64x64 step-edge image: x<32 → 0, x>=32 → 200...");
-    let data: Vec<u8> = (0..h)
-        .flat_map(|_y| (0..w).map(|x| if x < 32 { 0u8 } else { 200u8 }))
-        .collect();
-    let img = Image::from_vec(w, h, data).expect("valid image");
+    let img = Image::from_fn(w, h, |x, _y| if x < 32 { 0u8 } else { 200u8 });
 
     // --- Step 2: detect edgels ---
     println!("Running Edge2DDetector with default config...");
     let mut det = Edge2DDetector::new();
     let cfg = Edge2DConfig::default();
-    let edgels = det.detect(img.as_view(), &cfg);
+    let edgels = det.detect(&img, &cfg);
 
     // --- Step 3: print stats ---
     println!("Detected {} edgel(s).", edgels.len());

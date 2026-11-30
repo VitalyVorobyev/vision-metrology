@@ -12,24 +12,21 @@
 //! # Workflow
 //!
 //! ```no_run
-//! use vision_metrology::matching::{
-//!     ShapeMatcher, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
-//! };
-//! use vision_metrology::{Image, Rect2f};
+//! use vision_metrology::prelude::*;
 //!
 //! # fn main() -> Result<(), vision_metrology::Error> {
 //! // 1. Build a model from a reference image and a rectangular ROI.
-//! let reference: Image<u8> = Image::new_fill(1280, 1024, 0);
+//! let reference = Image::<u8>::zeros(1280, 1024);
 //! let roi = Rect2f { x: 500.0, y: 380.0, width: 300.0, height: 270.0 };
 //! let mut builder = ShapeModelBuilder::new();
-//! let model = builder.build(&reference.as_view(), roi, &ShapeModelConfig::default())?;
+//! let model = builder.build(&reference, roi, &ShapeModelConfig::default())?;
 //!
 //! // 2. Search a scene.
-//! let scene: Image<u8> = Image::new_fill(1280, 1024, 0);
+//! let scene = Image::<u8>::zeros(1280, 1024);
 //! let mut matcher = ShapeMatcher::new();
 //! let cfg = ShapeSearchConfig { min_score: 0.6, ..Default::default() };
 //!
-//! for m in matcher.find(&scene.as_view(), &model, &cfg) {
+//! for m in matcher.find(&scene, &model, &cfg) {
 //!     // `pose` maps reference-image coordinates straight into the scene.
 //!     println!("score {:.2} at {:?}, {:.1} deg", m.score, m.position, m.angle().to_degrees());
 //! }

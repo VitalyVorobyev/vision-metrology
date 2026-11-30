@@ -17,8 +17,7 @@
 //! cargo run -p vision-metrology --example line_segments
 //! ```
 
-use vision_metrology::Image;
-use vision_metrology::lsd::{LsdConfig, LsdDetector};
+use vision_metrology::prelude::*;
 
 fn main() {
     let (w, h) = (128usize, 128usize);
@@ -27,22 +26,11 @@ fn main() {
     // Step edges at every rectangle boundary generate gradient-coherent regions
     // that LSD can detect reliably.
     println!("Generating 128x128 image with two bright rectangles on dark background...");
-    let mut data = vec![0u8; w * h];
-
-    // Rectangle A: rows 10–40, cols 20–110
-    for y in 10..=40 {
-        for x in 20..=110 {
-            data[y * w + x] = 200;
-        }
-    }
-    // Rectangle B: rows 55–90, cols 15–60
-    for y in 55..=90 {
-        for x in 15..=60 {
-            data[y * w + x] = 200;
-        }
-    }
-
-    let img = Image::from_vec(w, h, data).expect("valid image");
+    let img = Image::from_fn(w, h, |x, y| {
+        let in_a = (20..=110).contains(&x) && (10..=40).contains(&y);
+        let in_b = (15..=60).contains(&x) && (55..=90).contains(&y);
+        if in_a || in_b { 200u8 } else { 0 }
+    });
 
     // --- Step 2: run LSD at full resolution ---
     // downscale_levels=0 keeps 1-px sampling; density_th lowered slightly for
@@ -54,7 +42,7 @@ fn main() {
         density_th: 0.5,
         ..LsdConfig::default()
     };
-    let segs = det.detect(img.as_view(), &cfg);
+    let segs = det.detect(&img, &cfg);
 
     // --- Step 3: print results ---
     println!("Detected {} line segment(s):", segs.len());

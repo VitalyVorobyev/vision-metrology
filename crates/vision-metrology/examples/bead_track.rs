@@ -33,8 +33,7 @@ use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use ribbon::{Curve, P2, Ribbon, Scene, Step, Stripe, Width};
 use vision_metrology::measure::diagnostics::explain_bead;
-use vision_metrology::measure::{BeadConfig, BeadReject, BeadStop, BeadTracker};
-use vision_metrology::{Image, Point2f};
+use vision_metrology::prelude::*;
 
 #[derive(Parser, Debug)]
 #[command(about = "Track a synthetic bead from a perturbed prior and draw the result")]
@@ -108,7 +107,7 @@ fn main() -> Result<()> {
         ..BeadConfig::default()
     };
     let mut tracker = BeadTracker::new(cfg)?;
-    let bead = tracker.track(img.as_view(), &prior)?;
+    let bead = tracker.track(&img, &prior)?;
 
     // ── the quality summary ──
     let stats = bead.summary.stats.context("no station found the bead")?;
@@ -196,7 +195,7 @@ fn main() -> Result<()> {
     );
 
     // ── the overlay ──
-    let trace = explain_bead(&mut tracker, img.as_view(), &prior)?;
+    let trace = explain_bead(&mut tracker, &img, &prior)?;
     ensure!(
         trace.result == bead,
         "explain_bead returns what track returns"
