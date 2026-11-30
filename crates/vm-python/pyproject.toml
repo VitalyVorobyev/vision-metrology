@@ -7,8 +7,7 @@ name = "vision-metrology"
 # maturin takes the version from Cargo.toml (`version.workspace = true`), so the wheel and
 # the crates cannot drift apart.
 dynamic = ["version"]
-# Only what the bindings expose: laser stripe extraction is a Rust-only module.
-description = "Industrial machine-vision metrology: subpixel edges, shape-based matching, calipers, bead tracking, robust fitting, pixel-to-millimetre calibration, image warping and cross-correlation"
+description = "Industrial machine-vision metrology: subpixel edges, shape-based matching, calipers, bead tracking, laser stripe extraction, robust fitting, pixel-to-millimetre calibration, image warping and cross-correlation"
 readme = "README.md"
 # SPDX expression only: `license-files` cannot reach the repo-root LICENSE-*
 # files because `..` is rejected in its globs.

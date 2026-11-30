@@ -14,7 +14,7 @@ so it is the only dependency you need.
 
 ```toml
 [dependencies]
-vision-metrology = "0.1"
+vision-metrology = "0.2"
 ```
 
 ## Modules
@@ -39,7 +39,7 @@ Each module is a Cargo feature, and all are on by default; `corr-experimental` i
 feature that is off. Build only what you use:
 
 ```toml
-vision-metrology = { version = "0.1", default-features = false, features = ["matching", "measure"] }
+vision-metrology = { version = "0.2", default-features = false, features = ["matching", "measure"] }
 ```
 
 | Feature | Enables | Implies |

@@ -67,11 +67,8 @@ substrate is flagged, not absorbed as motion.
   optional default configs on declarative functions, `ShapeMatch.matrix()` example, and
   deduplicated binding helpers, plus Python bindings for `Edge1DDetector`, `LevelCrossing1D`,
   `LaserExtractor`, `adaptive_threshold`, `watershed`, `grow_regions`, and `build_graph_from_edgels`).
-- Left: settling the registration status / region-check shapes (registration calibration
-  already settled `TranslationConfig` with `region_check: Option<RegionCheck>`).
-- Left: the release itself. Cut `[Unreleased]` in the CHANGELOG as 0.2.0, bump the version
-  (`Cargo.toml` is still 0.1.0), make the manual first crates.io publish, and configure the
-  trusted publishers.
+- Done: cut `[Unreleased]` in `CHANGELOG.md` as `0.2.0` and bumped the workspace version to `0.2.0`.
+- Left: the maintainer release steps (manual first crates.io publish in dependency order `vm-primitives` then `vision-metrology`, configuring crates.io/PyPI trusted publishers, setting `CRATES_IO_TRUSTED_PUBLISHING=true`, and pushing tag `v0.2.0`).
 - Decided: keep `Derivative::DerivativeOfGaussian` as the default caliper derivative.
   Evidence in [docs/performance.md](../performance.md) shows `Derivative::Continuous` is
   13.8× slower at default σ = 1 px (5.4 µs vs 0.39 µs) with worse unblurred step bias

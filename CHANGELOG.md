@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] – 2026-11-30
+
 The seven library crates of 0.1.0 merge into two, `vm-primitives` and `vision-metrology`,
 plus the `vm-python` wheel; the `vm-gallery` crate is gone. Items of `vm_core`, `vm_edge`,
 `vm_pyr` and `vm_morph` move to `vm_primitives::…`, and items of `vm_contour` and
