@@ -38,6 +38,13 @@ are relative to 0.1.0.
 
 ### Added
 
+- **Documentation portal & hosted performance report (`site/`, `tools/build-site.py`)**:
+  - Added a dark-themed landing portal (`site/index.html`, `site/img/vv-logo.svg`) linking the
+    mdBook (`/book/`), rustdoc API reference (`/api/`), WASM Playbook (`/playbook/`), and
+    performance report (`/performance/`), preserving `/vision_metrology/` and `/vm_primitives/`
+    redirects.
+  - Added `tools/build-site.py` / `tools/build-site.sh` to render `/performance/index.html`
+    directly from `docs/performance.md` with timing bars and anchor validation in CI.
 - **Global binary threshold & prelude ergonomics (`vision-metrology`, `vm-python`)**:
   - Added `vision_metrology::segment::threshold_binary` (pixels `> threshold` map to `255`,
     else `0`) and delegated `vm-python`'s `threshold_binary` to it.

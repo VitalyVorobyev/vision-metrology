@@ -72,44 +72,12 @@ jobs:
         run: cargo doc --workspace --all-features --no-deps
 
       - name: Assemble GitHub Pages site
-        run: |
-          rm -rf target/pages
-          mkdir -p target/pages/api target/pages/playbook
-          cp -r book/book/. target/pages/
-          cp -r target/doc/. target/pages/api/
-          cp -r playbook/web/dist/. target/pages/playbook/
-
-          cat > target/pages/api/index.html <<'EOF'
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8" />
-            <meta http-equiv="refresh" content="0; url=vision_metrology/index.html" />
-            <title>vision-metrology API docs</title>
-          </head>
-          <body>
-            <a href="vision_metrology/index.html">Go to vision-metrology API docs</a>
-          </body>
-          </html>
-          EOF
-
-          # Preserve existing rustdoc bookmarks at /<crate>/index.html.
-          for crate in vision_metrology vm_primitives; do
-            mkdir -p "target/pages/${crate}"
-            cat > "target/pages/${crate}/index.html" <<EOF
-          <!doctype html>
-          <html lang="en">
-          <head>
-            <meta charset="utf-8" />
-            <meta http-equiv="refresh" content="0; url=../api/${crate}/index.html" />
-            <title>${crate} API docs</title>
-          </head>
-          <body>
-            <a href="../api/${crate}/index.html">Go to ${crate} API docs</a>
-          </body>
-          </html>
-          EOF
-          done
+        env:
+          OUT_DIR: target/pages
+          BOOK_DIR: book/book
+          API_DIR: target/doc
+          PLAYBOOK_DIR: playbook/web/dist
+        run: ./tools/build-site.sh
 
       - name: Upload artifact for Pages
         uses: actions/upload-pages-artifact@v5

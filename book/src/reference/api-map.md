@@ -45,6 +45,8 @@ Python scripts covering matching workflows live under `examples/python/` (see `e
 
 ## Further Reading
 
+- Return to the [Documentation Portal](/vision-metrology/).
 - Try algorithms live in your browser in the [Interactive WASM Playbook](/vision-metrology/playbook/).
 - Browse full signature-level docs in the [Rust API Reference](/vision-metrology/api/).
-- See exact per-platform benchmark tables in `docs/performance.md` inside the repository.
+- Inspect the [Performance & Accuracy Report](/vision-metrology/performance/) (generated from
+  `docs/performance.md`).

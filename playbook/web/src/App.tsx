@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, Code2, ImageUp, RotateCcw, SlidersHorizontal, Sparkles } from "lucide-react";
+import { BarChart3, BookOpen, Code2, Home, ImageUp, RotateCcw, SlidersHorizontal, Sparkles } from "lucide-react";
 import initWasm, {
   generate_scene_json,
   run_bead_json,
@@ -491,6 +491,13 @@ export const App: React.FC = () => {
               href="../"
               className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 hover:border-sky-500 hover:text-sky-300"
             >
+              <Home className="h-3.5 w-3.5" />
+              Home
+            </a>
+            <a
+              href="../book/"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 hover:border-sky-500 hover:text-sky-300"
+            >
               <BookOpen className="h-3.5 w-3.5" />
               Book
             </a>
@@ -500,6 +507,13 @@ export const App: React.FC = () => {
             >
               <Code2 className="h-3.5 w-3.5" />
               Rust API
+            </a>
+            <a
+              href="../performance/"
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-slate-300 hover:border-sky-500 hover:text-sky-300"
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              Performance
             </a>
           </div>
         </div>
