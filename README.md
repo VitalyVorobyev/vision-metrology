@@ -48,7 +48,7 @@ displacement, image warping, and binary morphology.
 
 ```toml
 [dependencies]
-vision-metrology = "0.1"
+vision-metrology = "0.2"
 ```
 
 Requires Rust 1.91 or newer.
