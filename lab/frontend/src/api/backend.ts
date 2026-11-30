@@ -73,6 +73,27 @@ export type BatchFindItem = Schemas["BatchFindItemOut"];
 export type BatchFindResponse = Schemas["BatchFindResponse"];
 export type FindRequestFull = FindRequest;
 
+export type PreprocessRequest = Schemas["PreprocessRequest"];
+export type PreprocessOp = PreprocessRequest["op"];
+export type BorderKind = NonNullable<PreprocessRequest["border"]>;
+export type SeShape = NonNullable<PreprocessRequest["structuring_element"]>;
+export type PreprocessResponse = Schemas["PreprocessResponse"];
+export type PreprocessSaveRequest = Schemas["PreprocessSaveRequest"];
+
+export type EdgesRequest = Schemas["EdgesRequest"];
+export type EdgesResponse = Schemas["EdgesResponse"];
+export type FeatureContourOut = Schemas["FeatureContourOut"];
+export type FeaturePrimitiveOut = Schemas["FeaturePrimitiveOut"];
+export type LsdRequest = Schemas["LsdRequest"];
+export type LsdResponse = Schemas["LsdResponse"];
+export type LineSegmentOut = Schemas["LineSegmentOut"];
+export type SegmentRequest = Schemas["SegmentRequest"];
+export type SegmentResponse = Schemas["SegmentResponse"];
+export type BlobOut = Schemas["BlobOut"];
+export type LaserRequest = Schemas["LaserRequest"];
+export type LaserResponse = Schemas["LaserResponse"];
+export type LaserSampleOut = Schemas["LaserSampleOut"];
+
 /** Accepted image extensions shared by HTTP upload and Tauri picker/drop. */
 export const ACCEPTED_IMAGE_EXTENSIONS = [
   "png",
@@ -173,6 +194,12 @@ export interface LabBackend {
   mosaic(req: MosaicRequest): Promise<MosaicResponse>;
   mosaicImageUrl(mosaicId: string, feather: boolean): string;
   mosaicSourceIdUrl(mosaicId: string): string;
+  preprocess(req: PreprocessRequest): Promise<PreprocessResponse>;
+  savePreprocess(resultId: string, req?: PreprocessSaveRequest): Promise<ImageOut>;
+  featuresEdges(req: EdgesRequest): Promise<EdgesResponse>;
+  featuresLsd(req: LsdRequest): Promise<LsdResponse>;
+  featuresSegment(req: SegmentRequest): Promise<SegmentResponse>;
+  featuresLaser(req: LaserRequest): Promise<LaserResponse>;
 
   // -- desktop filesystem operations ----------------------------------------
 
@@ -372,6 +399,9 @@ function createHttpBackend(): LabBackend {
     },
 
     resolveCropUrl(key: string) {
+      if (key.startsWith("/")) {
+        return Promise.resolve(`${baseUrl}${key}`);
+      }
       return Promise.resolve(key);
     },
 
@@ -416,6 +446,57 @@ function createHttpBackend(): LabBackend {
 
     mosaicSourceIdUrl(mosaicId: string) {
       return `${baseUrl}/api/mosaic/${mosaicId}/source_id`;
+    },
+
+    async preprocess(req: PreprocessRequest) {
+      return timed("preprocess", async () => {
+        const res = await client.POST("/api/preprocess", { body: req });
+        const data = unwrap<PreprocessResponse>(res, "preprocess result");
+        return {
+          ...data,
+          image_url: data.image_url.startsWith("/") ? `${baseUrl}${data.image_url}` : data.image_url,
+        };
+      });
+    },
+
+    async savePreprocess(resultId: string, req?: PreprocessSaveRequest) {
+      const res = await client.POST("/api/preprocess/{result_id}/save", {
+        params: { path: { result_id: resultId } },
+        body: req ?? {},
+      });
+      return unwrap<ImageOut>(res, "saved preprocessed image");
+    },
+
+    async featuresEdges(req: EdgesRequest) {
+      return timed("edges", async () => {
+        const res = await client.POST("/api/features/edges", { body: req });
+        return unwrap<EdgesResponse>(res, "edge & contour features");
+      });
+    },
+
+    async featuresLsd(req: LsdRequest) {
+      return timed("lsd", async () => {
+        const res = await client.POST("/api/features/lsd", { body: req });
+        return unwrap<LsdResponse>(res, "line segments");
+      });
+    },
+
+    async featuresSegment(req: SegmentRequest) {
+      return timed("segment", async () => {
+        const res = await client.POST("/api/features/segment", { body: req });
+        const data = unwrap<SegmentResponse>(res, "segmentation & blobs");
+        return {
+          ...data,
+          mask_url: data.mask_url.startsWith("/") ? `${baseUrl}${data.mask_url}` : data.mask_url,
+        };
+      });
+    },
+
+    async featuresLaser(req: LaserRequest) {
+      return timed("laser", async () => {
+        const res = await client.POST("/api/features/laser", { body: req });
+        return unwrap<LaserResponse>(res, "laser stripe");
+      });
     },
 
     // -- desktop filesystem-only operations ------------------------------------

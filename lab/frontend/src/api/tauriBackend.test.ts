@@ -260,4 +260,93 @@ describe("createTauriBackend", () => {
     await backend.loadSamples();
     expect(invokeMock).toHaveBeenLastCalledWith("load_samples");
   });
+
+  it("preprocess(), savePreprocess(), features*() and preview blob URLs invoke matching commands", async () => {
+    const backend = createTauriBackend();
+
+    const preReq = {
+      image_id: "img-1",
+      op: "median" as const,
+      radius: 1,
+      sigma: 1.0,
+      order: 3,
+      border: "clamp" as const,
+      constant_value: 0,
+      structuring_element: "square" as const,
+    };
+    invokeMock.mockResolvedValueOnce({ result_id: "pre-1", image_url: "preprocess:pre-1" });
+    const pre = await backend.preprocess(preReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("preprocess", { req: preReq });
+    expect(pre.image_url).toBe("preprocess:pre-1");
+
+    invokeMock.mockResolvedValueOnce([1, 2, 3]);
+    const preUrl = await backend.resolveCropUrl(pre.image_url);
+    expect(preUrl.startsWith("blob:")).toBe(true);
+    expect(invokeMock).toHaveBeenLastCalledWith("preprocess_image", { resultId: "pre-1" });
+
+    invokeMock.mockResolvedValueOnce({ id: "img-2", filename: "a_median.png", width: 8, height: 8, sha256: "x" });
+    await backend.savePreprocess("pre-1");
+    expect(invokeMock).toHaveBeenLastCalledWith("preprocess_save", { resultId: "pre-1", req: null });
+
+    const edgesReq = {
+      image_id: "img-1",
+      smooth_kind: "binomial3" as const,
+      subpix: "parabolic_along_normal" as const,
+      build_contours: true,
+      connectivity: 8 as const,
+      min_component_size: 8,
+      segment_primitives: true,
+      max_line_dev: 1.5,
+      max_arc_dev: 1.5,
+      min_segment_points: 8,
+    };
+    invokeMock.mockResolvedValueOnce({ edgel_count: 10 });
+    await backend.featuresEdges(edgesReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("features_edges", { req: edgesReq });
+
+    const lsdReq = {
+      image_id: "img-1",
+      downscale_levels: 1,
+      pre_smooth: "binomial121" as const,
+      ang_th: 22.5,
+      density_th: 0.7,
+      min_length: 10,
+    };
+    invokeMock.mockResolvedValueOnce({ segment_count: 2 });
+    await backend.featuresLsd(lsdReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("features_lsd", { req: lsdReq });
+
+    const segReq = {
+      image_id: "img-1",
+      mode: "otsu" as const,
+      threshold: 128,
+      invert: false,
+      radius: 15,
+      offset: 5,
+      max_gap: 12,
+      min_area: 10,
+      morph_op: "none" as const,
+      morph_radius: 1,
+      connectivity: 8 as const,
+    };
+    invokeMock.mockResolvedValueOnce({ result_id: "mask-1", mask_url: "mask:mask-1", blob_count: 1, blobs: [], overlay: [], elapsed_ms: 1 });
+    const seg = await backend.featuresSegment(segReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("features_segment", { req: segReq });
+    invokeMock.mockResolvedValueOnce([7, 8]);
+    const maskUrl = await backend.resolveCropUrl(seg.mask_url);
+    expect(maskUrl.startsWith("blob:")).toBe(true);
+    expect(invokeMock).toHaveBeenLastCalledWith("features_mask_image", { resultId: "mask-1" });
+
+    const laserReq = {
+      image_id: "img-1",
+      axis: "rows" as const,
+      sigma: 1.5,
+      min_score: 5.0,
+      min_width: 1.0,
+      max_width: 15.0,
+    };
+    invokeMock.mockResolvedValueOnce({ sample_count: 5 });
+    await backend.featuresLaser(laserReq);
+    expect(invokeMock).toHaveBeenLastCalledWith("features_laser", { req: laserReq });
+  });
 });

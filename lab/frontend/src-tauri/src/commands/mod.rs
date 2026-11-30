@@ -5,11 +5,14 @@
 pub mod batch;
 pub mod calibration;
 pub mod displacement;
+pub mod features;
+pub mod features_seg;
 pub mod find;
 pub mod images;
 pub mod measure;
 pub mod models;
 pub mod mosaic;
+pub mod preprocess;
 pub mod rectify;
 pub mod samples;
 pub mod teach;

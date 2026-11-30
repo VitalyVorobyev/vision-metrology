@@ -174,6 +174,95 @@
         "title": "BatchFindResponse",
         "type": "object"
       },
+      "BlobOut": {
+        "properties": {
+          "bbox": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Bbox",
+            "type": "array"
+          },
+          "circularity": {
+            "title": "Circularity",
+            "type": "number"
+          },
+          "cx": {
+            "title": "Cx",
+            "type": "number"
+          },
+          "cy": {
+            "title": "Cy",
+            "type": "number"
+          },
+          "elongation": {
+            "title": "Elongation",
+            "type": "number"
+          },
+          "label": {
+            "title": "Label",
+            "type": "integer"
+          },
+          "orientation_deg": {
+            "title": "Orientation Deg",
+            "type": "number"
+          },
+          "perimeter": {
+            "title": "Perimeter",
+            "type": "number"
+          },
+          "pixel_count": {
+            "title": "Pixel Count",
+            "type": "integer"
+          },
+          "rectangularity": {
+            "title": "Rectangularity",
+            "type": "number"
+          },
+          "semi_major": {
+            "title": "Semi Major",
+            "type": "number"
+          },
+          "semi_minor": {
+            "title": "Semi Minor",
+            "type": "number"
+          },
+          "solidity": {
+            "title": "Solidity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "pixel_count",
+          "cx",
+          "cy",
+          "bbox",
+          "orientation_deg",
+          "semi_major",
+          "semi_minor",
+          "elongation",
+          "perimeter",
+          "circularity",
+          "solidity",
+          "rectangularity"
+        ],
+        "title": "BlobOut",
+        "type": "object"
+      },
       "Body_upload_calibration_api_calibration_post": {
         "properties": {
           "file": {
@@ -605,6 +694,250 @@
         "title": "EdgeMarkOut",
         "type": "object"
       },
+      "EdgesRequest": {
+        "properties": {
+          "build_contours": {
+            "default": true,
+            "title": "Build Contours",
+            "type": "boolean"
+          },
+          "connectivity": {
+            "default": 8,
+            "enum": [
+              4,
+              8
+            ],
+            "title": "Connectivity",
+            "type": "integer"
+          },
+          "high_thresh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Thresh"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "low_thresh": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Thresh"
+          },
+          "max_arc_dev": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Arc Dev",
+            "type": "number"
+          },
+          "max_line_dev": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Line Dev",
+            "type": "number"
+          },
+          "min_component_size": {
+            "default": 8,
+            "minimum": 1.0,
+            "title": "Min Component Size",
+            "type": "integer"
+          },
+          "min_segment_points": {
+            "default": 8,
+            "minimum": 3.0,
+            "title": "Min Segment Points",
+            "type": "integer"
+          },
+          "segment_primitives": {
+            "default": true,
+            "title": "Segment Primitives",
+            "type": "boolean"
+          },
+          "smooth_kind": {
+            "default": "binomial3",
+            "enum": [
+              "none",
+              "binomial3"
+            ],
+            "title": "Smooth Kind",
+            "type": "string"
+          },
+          "subpix": {
+            "default": "parabolic_along_normal",
+            "enum": [
+              "none",
+              "parabolic_along_normal"
+            ],
+            "title": "Subpix",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_id"
+        ],
+        "title": "EdgesRequest",
+        "type": "object"
+      },
+      "EdgesResponse": {
+        "properties": {
+          "arc_count": {
+            "title": "Arc Count",
+            "type": "integer"
+          },
+          "contour_count": {
+            "title": "Contour Count",
+            "type": "integer"
+          },
+          "contours": {
+            "items": {
+              "$ref": "#/components/schemas/FeatureContourOut"
+            },
+            "title": "Contours",
+            "type": "array"
+          },
+          "edgel_count": {
+            "title": "Edgel Count",
+            "type": "integer"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "junction_count": {
+            "title": "Junction Count",
+            "type": "integer"
+          },
+          "line_count": {
+            "title": "Line Count",
+            "type": "integer"
+          },
+          "node_count": {
+            "title": "Node Count",
+            "type": "integer"
+          },
+          "overlay": {
+            "items": {
+              "$ref": "#/components/schemas/OverlayPrimitiveOut"
+            },
+            "title": "Overlay",
+            "type": "array"
+          },
+          "primitives": {
+            "items": {
+              "$ref": "#/components/schemas/FeaturePrimitiveOut"
+            },
+            "title": "Primitives",
+            "type": "array"
+          }
+        },
+        "required": [
+          "elapsed_ms",
+          "edgel_count",
+          "contour_count",
+          "node_count",
+          "junction_count",
+          "line_count",
+          "arc_count",
+          "contours",
+          "primitives",
+          "overlay"
+        ],
+        "title": "EdgesResponse",
+        "type": "object"
+      },
+      "FeatureContourOut": {
+        "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "length": {
+            "title": "Length",
+            "type": "number"
+          },
+          "mean_strength": {
+            "title": "Mean Strength",
+            "type": "number"
+          },
+          "point_count": {
+            "title": "Point Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "point_count",
+          "length",
+          "closed",
+          "mean_strength"
+        ],
+        "title": "FeatureContourOut",
+        "type": "object"
+      },
+      "FeaturePrimitiveOut": {
+        "properties": {
+          "kind": {
+            "enum": [
+              "line",
+              "arc"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "length": {
+            "title": "Length",
+            "type": "number"
+          },
+          "max_dev": {
+            "title": "Max Dev",
+            "type": "number"
+          },
+          "n_points": {
+            "title": "N Points",
+            "type": "integer"
+          },
+          "radius": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Radius"
+          },
+          "rms": {
+            "title": "Rms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "rms",
+          "max_dev",
+          "n_points",
+          "length"
+        ],
+        "title": "FeaturePrimitiveOut",
+        "type": "object"
+      },
       "FindRequest": {
         "properties": {
           "angle_range": {
@@ -872,6 +1205,275 @@
           "sha256"
         ],
         "title": "ImageOut",
+        "type": "object"
+      },
+      "LaserRequest": {
+        "properties": {
+          "axis": {
+            "default": "cols",
+            "enum": [
+              "rows",
+              "cols"
+            ],
+            "title": "Axis",
+            "type": "string"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "max_width": {
+            "default": 25.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Width",
+            "type": "number"
+          },
+          "min_score": {
+            "default": 15.0,
+            "minimum": 0.0,
+            "title": "Min Score",
+            "type": "number"
+          },
+          "min_width": {
+            "default": 1.5,
+            "exclusiveMinimum": 0.0,
+            "title": "Min Width",
+            "type": "number"
+          },
+          "sigma": {
+            "default": 1.5,
+            "exclusiveMinimum": 0.0,
+            "maximum": 10.0,
+            "title": "Sigma",
+            "type": "number"
+          }
+        },
+        "required": [
+          "image_id"
+        ],
+        "title": "LaserRequest",
+        "type": "object"
+      },
+      "LaserResponse": {
+        "properties": {
+          "coverage": {
+            "title": "Coverage",
+            "type": "number"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "mean_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Score"
+          },
+          "mean_width": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mean Width"
+          },
+          "overlay": {
+            "items": {
+              "$ref": "#/components/schemas/OverlayPrimitiveOut"
+            },
+            "title": "Overlay",
+            "type": "array"
+          },
+          "sample_count": {
+            "title": "Sample Count",
+            "type": "integer"
+          },
+          "samples": {
+            "items": {
+              "$ref": "#/components/schemas/LaserSampleOut"
+            },
+            "title": "Samples",
+            "type": "array"
+          }
+        },
+        "required": [
+          "elapsed_ms",
+          "sample_count",
+          "coverage",
+          "samples",
+          "overlay"
+        ],
+        "title": "LaserResponse",
+        "type": "object"
+      },
+      "LaserSampleOut": {
+        "properties": {
+          "score": {
+            "title": "Score",
+            "type": "number"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "score"
+        ],
+        "title": "LaserSampleOut",
+        "type": "object"
+      },
+      "LineSegmentOut": {
+        "properties": {
+          "angle_deg": {
+            "title": "Angle Deg",
+            "type": "number"
+          },
+          "length": {
+            "title": "Length",
+            "type": "number"
+          },
+          "nfa": {
+            "title": "Nfa",
+            "type": "number"
+          },
+          "width": {
+            "title": "Width",
+            "type": "number"
+          },
+          "x1": {
+            "title": "X1",
+            "type": "number"
+          },
+          "x2": {
+            "title": "X2",
+            "type": "number"
+          },
+          "y1": {
+            "title": "Y1",
+            "type": "number"
+          },
+          "y2": {
+            "title": "Y2",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2",
+          "width",
+          "length",
+          "angle_deg",
+          "nfa"
+        ],
+        "title": "LineSegmentOut",
+        "type": "object"
+      },
+      "LsdRequest": {
+        "properties": {
+          "ang_th": {
+            "default": 22.5,
+            "exclusiveMinimum": 0.0,
+            "maximum": 90.0,
+            "title": "Ang Th",
+            "type": "number"
+          },
+          "density_th": {
+            "default": 0.7,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Density Th",
+            "type": "number"
+          },
+          "downscale_levels": {
+            "default": 0,
+            "maximum": 4.0,
+            "minimum": 0.0,
+            "title": "Downscale Levels",
+            "type": "integer"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "min_length": {
+            "default": 10.0,
+            "minimum": 1.0,
+            "title": "Min Length",
+            "type": "number"
+          },
+          "pre_smooth": {
+            "default": "none",
+            "enum": [
+              "none",
+              "binomial121",
+              "binomial5",
+              "binomial7"
+            ],
+            "title": "Pre Smooth",
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_id"
+        ],
+        "title": "LsdRequest",
+        "type": "object"
+      },
+      "LsdResponse": {
+        "properties": {
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "overlay": {
+            "items": {
+              "$ref": "#/components/schemas/OverlayPrimitiveOut"
+            },
+            "title": "Overlay",
+            "type": "array"
+          },
+          "segment_count": {
+            "title": "Segment Count",
+            "type": "integer"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/LineSegmentOut"
+            },
+            "title": "Segments",
+            "type": "array"
+          }
+        },
+        "required": [
+          "elapsed_ms",
+          "segment_count",
+          "segments",
+          "overlay"
+        ],
+        "title": "LsdResponse",
         "type": "object"
       },
       "MatchOut": {
@@ -2185,6 +2787,203 @@
         "title": "PlaneIn",
         "type": "object"
       },
+      "PreprocessRequest": {
+        "properties": {
+          "border": {
+            "default": "clamp",
+            "enum": [
+              "clamp",
+              "reflect101",
+              "constant"
+            ],
+            "title": "Border",
+            "type": "string"
+          },
+          "constant_value": {
+            "default": 0,
+            "maximum": 255.0,
+            "minimum": 0.0,
+            "title": "Constant Value",
+            "type": "integer"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "box_mean",
+              "binomial",
+              "gaussian",
+              "median",
+              "erode_gray",
+              "dilate_gray",
+              "open_gray",
+              "close_gray",
+              "morph_gradient",
+              "top_hat",
+              "black_hat",
+              "erode_binary",
+              "dilate_binary",
+              "open_binary",
+              "close_binary",
+              "thin_binary",
+              "chamfer_distance"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "order": {
+            "default": 4,
+            "maximum": 12.0,
+            "minimum": 2.0,
+            "title": "Order",
+            "type": "integer"
+          },
+          "radius": {
+            "default": 2,
+            "maximum": 64.0,
+            "minimum": 0.0,
+            "title": "Radius",
+            "type": "integer"
+          },
+          "sigma": {
+            "default": 1.2,
+            "exclusiveMinimum": 0.0,
+            "maximum": 32.0,
+            "title": "Sigma",
+            "type": "number"
+          },
+          "structuring_element": {
+            "default": "square",
+            "enum": [
+              "square",
+              "disk"
+            ],
+            "title": "Structuring Element",
+            "type": "string"
+          },
+          "threshold": {
+            "anyOf": [
+              {
+                "maximum": 255.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold"
+          }
+        },
+        "required": [
+          "image_id",
+          "op"
+        ],
+        "title": "PreprocessRequest",
+        "type": "object"
+      },
+      "PreprocessResponse": {
+        "properties": {
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "height": {
+            "title": "Height",
+            "type": "integer"
+          },
+          "image_url": {
+            "title": "Image Url",
+            "type": "string"
+          },
+          "max_value": {
+            "title": "Max Value",
+            "type": "number"
+          },
+          "mean_value": {
+            "title": "Mean Value",
+            "type": "number"
+          },
+          "min_value": {
+            "title": "Min Value",
+            "type": "number"
+          },
+          "op": {
+            "enum": [
+              "box_mean",
+              "binomial",
+              "gaussian",
+              "median",
+              "erode_gray",
+              "dilate_gray",
+              "open_gray",
+              "close_gray",
+              "morph_gradient",
+              "top_hat",
+              "black_hat",
+              "erode_binary",
+              "dilate_binary",
+              "open_binary",
+              "close_binary",
+              "thin_binary",
+              "chamfer_distance"
+            ],
+            "title": "Op",
+            "type": "string"
+          },
+          "result_id": {
+            "title": "Result Id",
+            "type": "string"
+          },
+          "threshold_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Used"
+          },
+          "width": {
+            "title": "Width",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "result_id",
+          "op",
+          "width",
+          "height",
+          "elapsed_ms",
+          "min_value",
+          "max_value",
+          "mean_value",
+          "image_url"
+        ],
+        "title": "PreprocessResponse",
+        "type": "object"
+      },
+      "PreprocessSaveRequest": {
+        "properties": {
+          "filename": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Filename"
+          }
+        },
+        "title": "PreprocessSaveRequest",
+        "type": "object"
+      },
       "RectifyMatchOut": {
         "properties": {
           "angle": {
@@ -2473,6 +3272,149 @@
         "title": "SearchTuningIn",
         "type": "object"
       },
+      "SegmentRequest": {
+        "properties": {
+          "connectivity": {
+            "default": 8,
+            "enum": [
+              4,
+              8
+            ],
+            "title": "Connectivity",
+            "type": "integer"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "invert": {
+            "default": false,
+            "title": "Invert",
+            "type": "boolean"
+          },
+          "max_gap": {
+            "default": 2.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Max Gap",
+            "type": "number"
+          },
+          "min_area": {
+            "default": 25,
+            "minimum": 1.0,
+            "title": "Min Area",
+            "type": "integer"
+          },
+          "mode": {
+            "default": "otsu",
+            "enum": [
+              "otsu",
+              "fixed",
+              "adaptive",
+              "region_grow"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "morph_op": {
+            "default": "none",
+            "enum": [
+              "none",
+              "open",
+              "close",
+              "erode",
+              "dilate"
+            ],
+            "title": "Morph Op",
+            "type": "string"
+          },
+          "morph_radius": {
+            "default": 1,
+            "maximum": 32.0,
+            "minimum": 1.0,
+            "title": "Morph Radius",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 5.0,
+            "title": "Offset",
+            "type": "number"
+          },
+          "radius": {
+            "default": 15,
+            "maximum": 128.0,
+            "minimum": 1.0,
+            "title": "Radius",
+            "type": "integer"
+          },
+          "threshold": {
+            "default": 128,
+            "maximum": 255.0,
+            "minimum": 0.0,
+            "title": "Threshold",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "image_id"
+        ],
+        "title": "SegmentRequest",
+        "type": "object"
+      },
+      "SegmentResponse": {
+        "properties": {
+          "blob_count": {
+            "title": "Blob Count",
+            "type": "integer"
+          },
+          "blobs": {
+            "items": {
+              "$ref": "#/components/schemas/BlobOut"
+            },
+            "title": "Blobs",
+            "type": "array"
+          },
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "mask_url": {
+            "title": "Mask Url",
+            "type": "string"
+          },
+          "overlay": {
+            "items": {
+              "$ref": "#/components/schemas/OverlayPrimitiveOut"
+            },
+            "title": "Overlay",
+            "type": "array"
+          },
+          "result_id": {
+            "title": "Result Id",
+            "type": "string"
+          },
+          "threshold_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Threshold Used"
+          }
+        },
+        "required": [
+          "elapsed_ms",
+          "blob_count",
+          "result_id",
+          "mask_url",
+          "blobs",
+          "overlay"
+        ],
+        "title": "SegmentResponse",
+        "type": "object"
+      },
       "TeachPreviewRequest": {
         "properties": {
           "image_id": {
@@ -2740,6 +3682,210 @@
         "summary": "Compute Displacement",
         "tags": [
           "displacement"
+        ]
+      }
+    },
+    "/api/features/edges": {
+      "post": {
+        "operationId": "features_edges_api_features_edges_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EdgesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EdgesResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Features Edges",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/api/features/laser": {
+      "post": {
+        "operationId": "features_laser_api_features_laser_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaserRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaserResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Features Laser",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/api/features/lsd": {
+      "post": {
+        "operationId": "features_lsd_api_features_lsd_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LsdRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LsdResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Features Lsd",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/api/features/mask/{result_id}/image": {
+      "get": {
+        "operationId": "get_mask_image_api_features_mask__result_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "title": "Result Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Mask Image",
+        "tags": [
+          "features"
+        ]
+      }
+    },
+    "/api/features/segment": {
+      "post": {
+        "operationId": "features_segment_api_features_segment_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SegmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Features Segment",
+        "tags": [
+          "features"
         ]
       }
     },
@@ -3441,6 +4587,146 @@
         "summary": "Get Source Id",
         "tags": [
           "mosaic"
+        ]
+      }
+    },
+    "/api/preprocess": {
+      "post": {
+        "operationId": "run_preprocess_api_preprocess_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreprocessRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreprocessResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Preprocess",
+        "tags": [
+          "preprocess"
+        ]
+      }
+    },
+    "/api/preprocess/{result_id}/image": {
+      "get": {
+        "operationId": "get_preprocess_image_api_preprocess__result_id__image_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "title": "Result Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Preprocess Image",
+        "tags": [
+          "preprocess"
+        ]
+      }
+    },
+    "/api/preprocess/{result_id}/save": {
+      "post": {
+        "operationId": "save_preprocess_image_api_preprocess__result_id__save_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "result_id",
+            "required": true,
+            "schema": {
+              "title": "Result Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/PreprocessSaveRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Req"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Preprocess Image",
+        "tags": [
+          "preprocess"
         ]
       }
     },

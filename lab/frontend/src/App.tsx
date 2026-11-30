@@ -11,6 +11,8 @@
 import { Navigate, Route, Routes } from "react-router";
 
 import { AlignPage, MeasurePage } from "./routes/GaugePage";
+import { BlobsPage, EdgesPage, LaserPage, LinesPage } from "./routes/FeaturesPage";
+import { FilterPage } from "./routes/FilterPage";
 import { FindPage } from "./routes/find/FindPage";
 import { LibraryPage } from "./routes/LibraryPage";
 import { MosaicPage, MotionPage } from "./routes/CameraPage";
@@ -24,6 +26,13 @@ export function App() {
       <Routes>
         <Route path="/" element={<Navigate to="/library" replace />} />
         <Route path="/library" element={<LibraryPage />} />
+        <Route path="/filter" element={<FilterPage />} />
+
+        <Route path="/features" element={<Navigate to="/features/edges" replace />} />
+        <Route path="/features/edges" element={<EdgesPage />} />
+        <Route path="/features/lines" element={<LinesPage />} />
+        <Route path="/features/blobs" element={<BlobsPage />} />
+        <Route path="/features/laser" element={<LaserPage />} />
 
         <Route path="/recognize" element={<Navigate to="/recognize/teach" replace />} />
         <Route path="/recognize/teach" element={<TeachPage />} />

@@ -455,6 +455,7 @@ function SweepBand({ rect }: { rect: Rect }) {
  * after that, so zooming back out does not drop the pixels already fetched.
  */
 function Photograph({ image }: { image: ImageOut }) {
+  const { previewUrl } = useLab();
   const stage = useStage();
   // Tiers scale the long edge down to `PREVIEW_LONG_EDGE`, and never up.
   const previewWidth =
@@ -466,6 +467,17 @@ function Photograph({ image }: { image: ImageOut }) {
   const preview = useImageUrl(image.id, "preview");
   const full = useLazyImageUrl(image.id, "full", fullFor === image.id);
   const error = preview.error ?? full.error;
+
+  if (previewUrl !== null) {
+    return (
+      <ImageLayer
+        key={previewUrl}
+        src={previewUrl}
+        alt={`${image.filename} — result`}
+        pixelatedAbove={PIXELATED_ABOVE}
+      />
+    );
+  }
 
   return (
     <>

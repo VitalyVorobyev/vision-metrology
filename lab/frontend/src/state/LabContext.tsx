@@ -140,6 +140,10 @@ interface LabState {
   roi: Roi | null;
   setRoi: (roi: Roi | null) => void;
 
+  /** Transient image URL (filtered frame or segmentation mask) drawn instead of the raw frame. */
+  previewUrl: string | null;
+  setPreviewUrl: (url: string | null) => void;
+
   overlay: MeasurePrimitive[];
   setOverlay: (o: MeasurePrimitive[]) => void;
 
@@ -229,6 +233,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
   const [selectedImageId, setSelectedImageId] = useState<string | null>(null);
   const [selectedModelId, setSelectedModelId] = useState<string | null>(null);
   const [roi, setRoi] = useState<Roi | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<MeasurePrimitive[]>([]);
   const [matches, setMatchList] = useState<MatchOut[]>([]);
   const [lastFind, setLastFind] = useState<FindRequestFull | null>(null);
@@ -319,6 +324,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
     // a result about this one. The one exception is a batch run's own result
     // for the new frame, which is about that frame.
     setRoi(null);
+    setPreviewUrl(null);
     setOverlay([]);
     loadBatchMatches(id);
     setContourSelection(null);
@@ -343,6 +349,8 @@ export function LabProvider({ children }: { children: ReactNode }) {
       selectModel: setSelectedModelId,
       roi,
       setRoi,
+      previewUrl,
+      setPreviewUrl,
       overlay,
       setOverlay,
       matches,
@@ -380,6 +388,7 @@ export function LabProvider({ children }: { children: ReactNode }) {
       selectedModel,
       selectImage,
       roi,
+      previewUrl,
       overlay,
       matches,
       lastFind,
