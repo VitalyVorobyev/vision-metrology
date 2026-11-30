@@ -2317,3 +2317,20 @@ def test_presmooth_modes_in_lsd_and_shape_model():
             roi=(8.0, 8.0, 48.0, 48.0),
             config=vm.ShapeModelConfig(pre_smooth="unknown_filter"),
         )
+
+
+def test_contrast_resolve_for_and_contour_graph_metadata():
+    yy, xx = np.mgrid[:64, :64]
+    img = np.where((xx - 32) ** 2 + (yy - 32) ** 2 <= 18**2, 220, 20).astype(np.uint8)
+    thresh = vm.Contrast.fraction_of_range(0.1).resolve_for(img)
+    assert thresh > 0.0
+    edgels = [e for e in vm.detect_edges(img) if e.strength >= thresh]
+    graph = vm.build_graph_from_edgels(64, 64, edgels, record_strengths=True)
+    polylines = graph.polylines()
+    lengths = graph.edge_lengths()
+    scores = graph.edge_scores()
+    loops = graph.edge_is_loops()
+    assert len(polylines) == len(lengths) == len(scores) == len(loops) == graph.num_edges
+    assert len(polylines) >= 1
+    assert any(s > 0.0 for s in scores)
+    assert any(loops)

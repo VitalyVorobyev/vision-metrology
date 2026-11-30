@@ -134,6 +134,25 @@ async fn images_list(app: tauri::AppHandle) -> Result<Vec<ImageOut>, String> {
     blocking(&app, move |state| Ok(commands::images::images_list(state))).await
 }
 
+#[tauri::command]
+async fn images_delete(app: tauri::AppHandle, image_id: String) -> Result<(), String> {
+    blocking(&app, move |state| {
+        commands::images::images_delete(state, &image_id).map_err(state_err)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn load_samples(app: tauri::AppHandle) -> Result<Vec<ImageOut>, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "samples", || {
+            commands::samples::load_samples(state).map_err(state_err)
+        })
+    })
+    .await
+}
+
 /// Absolute path to the cached PNG tier, which the frontend turns into an
 /// `asset:` URL. See `commands::images` for why this is a path and not bytes.
 #[tauri::command]
@@ -216,6 +235,14 @@ async fn models_list(app: tauri::AppHandle) -> Result<Vec<ModelOut>, String> {
 }
 
 #[tauri::command]
+async fn models_delete(app: tauri::AppHandle, model_id: String) -> Result<(), String> {
+    blocking(&app, move |state| {
+        commands::models::models_delete(state, &model_id).map_err(state_err)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn model_geometry(
     app: tauri::AppHandle,
     model_id: String,
@@ -258,6 +285,14 @@ async fn calibration_upload(
 async fn calibration_list(app: tauri::AppHandle) -> Result<Vec<CalibrationOut>, String> {
     blocking(&app, move |state| {
         Ok(commands::calibration::calibration_list(state))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn calibration_delete(app: tauri::AppHandle, calibration_id: String) -> Result<(), String> {
+    blocking(&app, move |state| {
+        commands::calibration::calibration_delete(state, &calibration_id).map_err(state_err)
     })
     .await
 }
@@ -343,6 +378,42 @@ async fn displacement(
 }
 
 #[tauri::command]
+async fn mosaic(
+    app: tauri::AppHandle,
+    req: commands::mosaic::MosaicRequest,
+) -> Result<commands::mosaic::MosaicResponse, String> {
+    let handle = app.clone();
+    blocking(&app, move |state| {
+        timed(&handle, "mosaic", || {
+            commands::mosaic::mosaic(state, req).map_err(state_err)
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn mosaic_image(mosaic_id: String, feather: bool) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        commands::mosaic::mosaic_image(&mosaic_id, feather)
+    })
+    .await
+    .map_err(|e| format!("task panicked: {e}"))?
+    .map_err(state_err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+async fn mosaic_source_id(mosaic_id: String) -> Result<tauri::ipc::Response, String> {
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        commands::mosaic::mosaic_source_id(&mosaic_id)
+    })
+    .await
+    .map_err(|e| format!("task panicked: {e}"))?
+    .map_err(state_err)?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
 fn health() -> &'static str {
     "ok"
 }
@@ -374,22 +445,29 @@ pub fn run() {
             images_open_paths,
             images_scan_dir,
             images_list,
+            images_delete,
+            load_samples,
             image_tier_path,
             prewarm_thumbnails,
             image_data,
             teach_preview,
             models_create,
             models_list,
+            models_delete,
             model_geometry,
             model_crop,
             calibration_upload,
             calibration_list,
+            calibration_delete,
             find,
             batch_find,
             measure,
             rectify,
             rectify_crop,
             displacement,
+            mosaic,
+            mosaic_image,
+            mosaic_source_id,
         ])
         .run(tauri::generate_context!())
         .expect("error while running vm-lab-desktop");

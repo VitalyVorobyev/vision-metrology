@@ -261,6 +261,17 @@ impl ContourGraph {
         self.inner.edges.iter().map(|e| e.length).collect()
     }
 
+    /// Mean gradient strength along each edge, in the same order as `polylines`.
+    /// Populated when built with `record_strengths=True` (`0.0` otherwise).
+    pub fn edge_scores(&self) -> Vec<f32> {
+        self.inner.edges.iter().map(|e| e.score).collect()
+    }
+
+    /// Whether each edge is a closed loop, in the same order as `polylines`.
+    pub fn edge_is_loops(&self) -> Vec<bool> {
+        self.inner.edges.iter().map(|e| e.is_loop).collect()
+    }
+
     /// Segment every edge polyline into straight lines and circular arcs, in edge order.
     #[pyo3(signature = (config=None))]
     pub fn segment_primitives(
@@ -289,7 +300,8 @@ impl ContourGraph {
     connectivity=None,
     min_component_size=None,
     record_geometry=None,
-    thin=None
+    thin=None,
+    record_strengths=None
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn build_contour_graph(
@@ -300,11 +312,17 @@ pub fn build_contour_graph(
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
     thin: Option<bool>,
+    record_strengths: Option<bool>,
 ) -> PyResult<ContourGraph> {
     let any = any_image_from_numpy(py, img)?;
     let edge_cfg: Edge2DConfig = edge_config.unwrap_or_default().to_native()?;
-    let contour_cfg =
-        parse_contour_config(connectivity, min_component_size, record_geometry, thin)?;
+    let contour_cfg = parse_contour_config(
+        connectivity,
+        min_component_size,
+        record_geometry,
+        thin,
+        record_strengths,
+    )?;
     let mut detector = Edge2DDetector::new();
     let inner = with_any_image!(any, view => {
         build_graph_from_detector_output(view, &mut detector, &edge_cfg, &contour_cfg)
@@ -355,6 +373,7 @@ fn parse_contour_config(
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
     thin: Option<bool>,
+    record_strengths: Option<bool>,
 ) -> PyResult<ContourBuildConfig> {
     let conn = match connectivity.as_deref() {
         None | Some("c8") => Connectivity::C8,
@@ -368,7 +387,7 @@ fn parse_contour_config(
     Ok(ContourBuildConfig {
         connectivity: conn,
         min_component_size: min_component_size.unwrap_or(2),
-        record_strengths: false,
+        record_strengths: record_strengths.unwrap_or(false),
         record_geometry: record_geometry.unwrap_or(false),
         thin: thin.unwrap_or(true),
     })
@@ -383,8 +402,10 @@ fn parse_contour_config(
     connectivity=None,
     min_component_size=None,
     record_geometry=None,
-    thin=None
+    thin=None,
+    record_strengths=None
 ))]
+#[allow(clippy::too_many_arguments)]
 pub fn build_graph_from_edgels(
     width: usize,
     height: usize,
@@ -393,9 +414,15 @@ pub fn build_graph_from_edgels(
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
     thin: Option<bool>,
+    record_strengths: Option<bool>,
 ) -> PyResult<ContourGraph> {
-    let contour_cfg =
-        parse_contour_config(connectivity, min_component_size, record_geometry, thin)?;
+    let contour_cfg = parse_contour_config(
+        connectivity,
+        min_component_size,
+        record_geometry,
+        thin,
+        record_strengths,
+    )?;
     if width == 0 || height == 0 || edgels.is_empty() {
         return Ok(ContourGraph {
             inner: native_build_graph_from_edgels(width, height, &[], &contour_cfg),

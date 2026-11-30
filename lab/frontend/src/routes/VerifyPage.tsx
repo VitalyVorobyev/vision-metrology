@@ -32,7 +32,7 @@ export function VerifyPage() {
   const rect = useMemo<Roi | null>(() => (selectedModel ? selectedModel.roi : null), [selectedModel]);
 
   const modelCrop = useAsyncUrl(
-    selectedModel !== null && rect !== null && backend.canOpenFiles()
+    selectedModel !== null && rect !== null
       ? () => backend.modelCropUrl(selectedModel.id, rect, pxPerUnit)
       : null,
     [selectedModel?.id, rect?.join(","), pxPerUnit],

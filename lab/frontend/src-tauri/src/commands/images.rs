@@ -29,10 +29,14 @@ use crate::error::{AppResult, not_found};
 use crate::state::AppState;
 use crate::types::{DirEntryOut, ImageOut};
 
-/// Extensions `images_scan_dir` offers. Deliberately the set `image`'s
-/// enabled codecs can actually decode — listing a `.tif` we cannot open is
-/// worse than not listing it.
-const SCANNED_EXTENSIONS: [&str; 3] = ["png", "bmp", "pgm"];
+/// Extensions `images_scan_dir` offers — the set `image`'s enabled codecs can decode.
+const SCANNED_EXTENSIONS: [&str; 9] = [
+    "png", "jpg", "jpeg", "bmp", "tif", "tiff", "webp", "pgm", "ppm",
+];
+
+pub fn images_delete(state: &AppState, image_id: &str) -> AppResult<()> {
+    state.delete_image(image_id)
+}
 
 fn to_out(id: &str, entry: &crate::state::ImageEntry) -> ImageOut {
     ImageOut {

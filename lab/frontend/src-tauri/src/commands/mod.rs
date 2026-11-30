@@ -9,5 +9,7 @@ pub mod find;
 pub mod images;
 pub mod measure;
 pub mod models;
+pub mod mosaic;
 pub mod rectify;
+pub mod samples;
 pub mod teach;

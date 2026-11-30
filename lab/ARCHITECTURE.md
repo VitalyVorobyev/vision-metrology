@@ -69,10 +69,13 @@ React UI ── LabBackend ─┬─ httpBackend  ── openapi-fetch ──►
 - **Events.** `lab://progress` (`{op, stage, elapsed_ms}`) feeds the status bar,
   `lab://batch` reports per-frame batch-find results, and `lab://thumb`
   (`{image_id, done, total}`) reports each thumbnail `prewarm_thumbnails` renders.
-- **Desktop-only commands** have no HTTP route because a browser cannot read local paths:
-  `images_scan_dir`, `images_open_paths`, `prewarm_thumbnails`, `teach_preview`
-  (+ `keep_contours` on `models_create`), `model_geometry`, `model_crop`, `batch_find`.
-  `LabBackend.canOpenFiles()` gates them in the UI.
+- **Desktop-only filesystem commands** have no HTTP route because a browser cannot read
+  local filesystem paths directly: `images_scan_dir`, `images_open_paths`,
+  `prewarm_thumbnails`, `pickImages`, `pickFolder`, and native file drops (`onFileDrop`).
+  `LabBackend.canOpenFiles()` gates those filesystem affordances in the UI; all vision
+  operations (`teach_preview`, curated `models_create`, `model_geometry`, `model_crop`,
+  `find` tuning, `batch_find`, `measure`, `rectify`, `displacement`, `mosaic`, `load_samples`,
+  and `delete` lifecycle) have full HTTP and Tauri parity.
 - **Crash screen.** `shell/CrashScreen.tsx` is an error boundary plus global error
   handlers. It renders with inline styles and no package imports, so it still works when
   the stylesheet or a UI package is what failed.

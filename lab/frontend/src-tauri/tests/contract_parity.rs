@@ -414,3 +414,100 @@ fn displacement_matches_the_golden() {
         "displacement.pairs[0]",
     );
 }
+
+#[test]
+fn mosaic_samples_formats_and_delete_lifecycle_work_end_to_end() {
+    use std::io::Cursor;
+    use vm_lab_desktop::commands::mosaic::{MosaicCameraIn, MosaicGridIn, MosaicRequest};
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let ids = setup(&state);
+
+    // Format decoding: PNG, JPEG, BMP, WebP, TIFF, PGM.
+    let img = image::GrayImage::from_raw(32, 32, vec![160u8; 32 * 32]).expect("img");
+    for (ext, fmt) in [
+        ("png", image::ImageFormat::Png),
+        ("jpg", image::ImageFormat::Jpeg),
+        ("bmp", image::ImageFormat::Bmp),
+        ("webp", image::ImageFormat::WebP),
+        ("tif", image::ImageFormat::Tiff),
+        ("pgm", image::ImageFormat::Pnm),
+    ] {
+        let mut buf = Vec::new();
+        img.write_to(&mut Cursor::new(&mut buf), fmt)
+            .expect("encode");
+        let uploaded = commands::images::images_upload(&state, format!("f.{ext}"), &buf)
+            .unwrap_or_else(|e| panic!("upload {ext}: {e}"));
+        assert_eq!((uploaded.width, uploaded.height), (32, 32));
+        commands::images::images_delete(&state, &uploaded.id).expect("delete uploaded image");
+    }
+
+    // Idempotent synthetic sample suite.
+    let s1 = commands::samples::load_samples(&state).expect("samples 1");
+    assert_eq!(s1.len(), 6);
+    let s2 = commands::samples::load_samples(&state).expect("samples 2");
+    assert_eq!(
+        s1.iter().map(|i| &i.id).collect::<Vec<_>>(),
+        s2.iter().map(|i| &i.id).collect::<Vec<_>>()
+    );
+
+    // Native mosaic over calibrated cameras (same non-degenerate 2-camera rig as test_mosaic.py).
+    let cal_json = json!({
+        "intrinsic": {
+            "camera0": { "matrix": [[450.0, 0.0, 160.0], [0.0, 450.0, 120.0], [0.0, 0.0, 1.0]], "distortion": [-0.06, 0.008, 0.0004, -0.0002, 0.0], "frame_cols": 320, "frame_rows": 240 },
+            "camera1": { "matrix": [[450.0, 0.0, 160.0], [0.0, 450.0, 120.0], [0.0, 0.0, 1.0]], "distortion": [-0.06, 0.008, 0.0004, -0.0002, 0.0], "frame_cols": 320, "frame_rows": 240 }
+        },
+        "extrinsic": {
+            "camera0": { "sensor2camera": [[1.0, 0.0, 0.0, 80.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 500.0], [0.0, 0.0, 0.0, 1.0]] },
+            "camera1": { "sensor2camera": [[1.0, 0.0, 0.0, -80.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 500.0], [0.0, 0.0, 0.0, 1.0]] }
+        }
+    });
+    let cal_mosaic = commands::calibration::calibration_upload(
+        &state,
+        "mosaic_cal.json".into(),
+        serde_json::to_vec(&cal_json).expect("cal json"),
+    )
+    .expect("upload mosaic cal");
+    let raw_img = image::GrayImage::from_raw(320, 240, vec![160u8; 320 * 240]).expect("raw");
+    let mut raw_png = Vec::new();
+    raw_img
+        .write_to(&mut Cursor::new(&mut raw_png), image::ImageFormat::Png)
+        .expect("raw png");
+    let cam0_img =
+        commands::images::images_upload(&state, "cam0.png".into(), &raw_png).expect("c0");
+    let cam1_img =
+        commands::images::images_upload(&state, "cam1.png".into(), &raw_png).expect("c1");
+
+    let mosaic_resp = commands::mosaic::mosaic(
+        &state,
+        MosaicRequest {
+            calibration_id: cal_mosaic.id.clone(),
+            cameras: vec![
+                MosaicCameraIn {
+                    camera_index: 0,
+                    image_id: cam0_img.id,
+                },
+                MosaicCameraIn {
+                    camera_index: 1,
+                    image_id: cam1_img.id,
+                },
+            ],
+            grid: MosaicGridIn::default(),
+        },
+    )
+    .expect("mosaic");
+    assert_eq!(mosaic_resp.width, 800);
+    assert!(mosaic_resp.union_coverage_fraction > 0.5);
+    assert!(mosaic_resp.overlap_fraction > 0.0);
+    let plain_png = commands::mosaic::mosaic_image(&mosaic_resp.id, false).expect("plain png");
+    let feather_png = commands::mosaic::mosaic_image(&mosaic_resp.id, true).expect("feather png");
+    let sid_png = commands::mosaic::mosaic_source_id(&mosaic_resp.id).expect("source_id png");
+    assert!(!plain_png.is_empty() && !feather_png.is_empty() && !sid_png.is_empty());
+
+    // Delete lifecycle for model and calibration.
+    commands::models::models_delete(&state, &ids.model).expect("delete model");
+    assert!(commands::models::models_delete(&state, &ids.model).is_err());
+    commands::calibration::calibration_delete(&state, &cal_mosaic.id).expect("delete cal");
+    assert!(commands::calibration::calibration_delete(&state, &cal_mosaic.id).is_err());
+}

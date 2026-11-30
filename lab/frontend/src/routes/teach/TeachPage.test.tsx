@@ -135,6 +135,7 @@ describe("TeachPage", () => {
       num_levels_built: 3,
       origin: [670, 487],
       point_counts: [9, 5, 2],
+      reference_angle: 0,
     });
   });
 

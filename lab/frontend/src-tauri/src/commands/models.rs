@@ -70,6 +70,10 @@ pub fn models_list(state: &AppState) -> Vec<ModelOut> {
     out
 }
 
+pub fn models_delete(state: &AppState, model_id: &str) -> AppResult<()> {
+    state.delete_model(model_id)
+}
+
 pub fn to_out(id: &str, e: &crate::state::ModelEntry) -> ModelOut {
     ModelOut {
         id: id.to_string(),

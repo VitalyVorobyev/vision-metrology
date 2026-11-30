@@ -63,7 +63,17 @@ import type {
 } from "./backend";
 
 /** Image extensions the native picker offers — the set the Rust side can decode. */
-const IMAGE_EXTENSIONS = ["png", "bmp", "pgm"];
+const IMAGE_EXTENSIONS = [
+  "png",
+  "jpg",
+  "jpeg",
+  "bmp",
+  "tif",
+  "tiff",
+  "webp",
+  "pgm",
+  "ppm",
+];
 
 /**
  * Blob-URL cache for the few things that only exist in memory.
@@ -103,14 +113,6 @@ async function bytesOf(file: File): Promise<number[]> {
   return Array.from(new Uint8Array(await file.arrayBuffer()));
 }
 
-function unsupportedError(feature: string): Error {
-  return new Error(`${feature} is not available in the desktop build yet (see lab/README.md).`);
-}
-
-function unsupported(feature: string): never {
-  throw unsupportedError(feature);
-}
-
 export function createTauriBackend(): LabBackend {
   return {
     async health() {
@@ -130,6 +132,14 @@ export function createTauriBackend(): LabBackend {
       // move no bytes at all.
       const bytes = await bytesOf(file);
       return invoke<ImageOut>("images_upload", { filename: file.name, bytes });
+    },
+
+    async deleteImage(imageId: string) {
+      await invoke("images_delete", { imageId });
+    },
+
+    async loadSamples() {
+      return invoke<ImageOut[]>("load_samples");
     },
 
     async imageUrl(imageId: string, tier: ImageTier) {
@@ -192,6 +202,10 @@ export function createTauriBackend(): LabBackend {
 
     async teachModel(req: ModelCreateRequest) {
       return invoke<ModelOut>("models_create", { req });
+    },
+
+    async deleteModel(modelId: string) {
+      await invoke("models_delete", { modelId });
     },
 
     async teachPreview(req: TeachPreviewRequest) {
@@ -270,9 +284,18 @@ export function createTauriBackend(): LabBackend {
     },
 
     async resolveCropUrl(key: string) {
-      if (!key.startsWith("crop:")) return key;
-      const [, imageId, modelId, index] = key.split(":");
-      return blobUrlFor(key, "rectify_crop", { imageId, modelId, index: Number(index) });
+      if (key.startsWith("crop:")) {
+        const [, imageId, modelId, index] = key.split(":");
+        return blobUrlFor(key, "rectify_crop", { imageId, modelId, index: Number(index) });
+      }
+      if (key.startsWith("mosaic:")) {
+        const [, mosaicId, variant] = key.split(":");
+        if (variant === "source_id") {
+          return blobUrlFor(key, "mosaic_source_id", { mosaicId });
+        }
+        return blobUrlFor(key, "mosaic_image", { mosaicId, feather: variant === "feather" });
+      }
+      return key;
     },
 
     async listCalibrations() {
@@ -284,20 +307,24 @@ export function createTauriBackend(): LabBackend {
       return invoke<CalibrationOut>("calibration_upload", { filename: file.name, bytes });
     },
 
+    async deleteCalibration(calibrationId: string) {
+      await invoke("calibration_delete", { calibrationId });
+    },
+
     async displacement(req: DisplacementRequest) {
       return invoke<DisplacementResponse>("displacement", { req });
     },
 
-    // Not implemented: the mosaic compositor (`lab/backend/src/vm_lab/routers/mosaic.py`)
-    // has no Tauri command yet (docs/dev/backlog.md, "Lab").
-    mosaic(_req: MosaicRequest): Promise<MosaicResponse> {
-      return Promise.reject(unsupportedError("Bird's-eye mosaic"));
+    async mosaic(req: MosaicRequest) {
+      return invoke<MosaicResponse>("mosaic", { req });
     },
-    mosaicImageUrl(_mosaicId: string, _feather: boolean): string {
-      unsupported("Bird's-eye mosaic");
+
+    mosaicImageUrl(mosaicId: string, feather: boolean) {
+      return `mosaic:${mosaicId}:${feather ? "feather" : "plain"}`;
     },
-    mosaicSourceIdUrl(_mosaicId: string): string {
-      unsupported("Bird's-eye mosaic");
+
+    mosaicSourceIdUrl(mosaicId: string) {
+      return `mosaic:${mosaicId}:source_id`;
     },
   };
 }

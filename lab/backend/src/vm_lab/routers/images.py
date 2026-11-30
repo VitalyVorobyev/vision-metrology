@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
+from PIL import UnidentifiedImageError
 
 from vm_lab.media import TIERS, Tier, ensure_cached, etag_for, render
 from vm_lab.schemas import ImageOut
@@ -9,18 +10,26 @@ from vm_lab.store import store
 
 router = APIRouter(prefix="/api/images", tags=["images"])
 
-_SUFFIXES = {"image/png": ".png", "image/bmp": ".bmp"}
-
 
 @router.post("", response_model=ImageOut)
 async def upload_image(file: UploadFile) -> ImageOut:
-    if file.content_type not in ("image/png", "image/bmp", "image/x-ms-bmp"):
-        raise HTTPException(415, f"unsupported content type: {file.content_type}")
     raw = await file.read()
     if not raw:
         raise HTTPException(400, "empty upload")
-    rec = store.add_image(file.filename or "upload", raw)
+    try:
+        rec = store.add_image(file.filename or "upload", raw)
+    except (UnidentifiedImageError, OSError) as exc:
+        raise HTTPException(415, f"unsupported or invalid image file: {exc}") from None
     return ImageOut(id=rec.id, filename=rec.filename, width=rec.width, height=rec.height, sha256=rec.sha256)
+
+
+@router.delete("/{image_id}")
+async def delete_image(image_id: str) -> dict[str, str]:
+    try:
+        store.delete_image(image_id)
+    except KeyError:
+        raise HTTPException(404, f"no such image: {image_id}") from None
+    return {"deleted": image_id}
 
 
 @router.get("", response_model=list[ImageOut])

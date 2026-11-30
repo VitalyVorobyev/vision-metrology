@@ -17,6 +17,9 @@ are relative to 0.1.0.
 
 - **`Pyramid::build_with` (`pyr`)**: pre-smoothing now filters into scratch before decimation rather
   than overwriting `level(idx - 1)` in place, keeping `level(0)` an unblurred copy of the source.
+- **`warp::Map::apply` / `apply_with_mask` (`vision-metrology`)**: non-finite and extreme out-of-range
+  coordinates now route safely through the fallback border handler instead of overflowing `isize`
+  arithmetic in debug builds.
 
 ### Changed
 
@@ -34,6 +37,14 @@ are relative to 0.1.0.
 - **Restricted internal `edge::convolve_f32` (`vm-primitives`)** to `pub(crate)`.
 
 ### Added
+
+- **Lab transport parity and format support (`lab/`)**:
+  - Unified FastAPI and Tauri desktop transports across curated teaching (`teach_preview`,
+    `model_geometry`, `model_crop`), search tuning, batch find, bird's-eye `mosaic`, built-in
+    synthetic metrology samples (`load_samples`), and resource deletion (`deleteImage`,
+    `deleteModel`, `deleteCalibration`).
+  - Expanded supported image formats in both transports to PNG, JPEG, BMP, TIFF, WebP, PGM, and
+    PPM, and fixed Tauri folder scanning to hash files lazily without decoding pixels.
 
 - **Image & Filter Ergonomics (`vm-primitives`, `vision-metrology`, `vm-python`)**:
   - Added `AsImageView` (re-exported in both crates' roots and `prelude`s), implemented for `Image<T>`, `ImageView<'_, T>`, `ImageViewMut<'_, T>`, and references to them, and adopted it across primary 2-D entry points (`filter`, `pyr`, `edge`, `morph`, `contour`, `corr`, `laser`, `lsd`, `matching`, `measure`, `scale`, `segment`, `warp`) so callers pass `&img` without `.as_view()`.

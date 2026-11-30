@@ -288,16 +288,14 @@ export function TeachPage() {
         roi: roi as Roi,
         min_contrast: minContrast,
         num_levels: numLevels === "" ? null : Number(numLevels),
+        reference_angle: angle,
         // Curation fields only when there is a curation to send: without a preview the
         // caller has not chosen anything, and an empty selection would be a model with no
         // points rather than the rectangle's own answer.
-        ...(preview !== null ? { keep_contours: [...kept], origin, reference_angle: angle } : {}),
+        ...(preview !== null ? { keep_contours: [...kept], origin } : {}),
       });
-      // Draw what was learned, in the frame of the image it was learned from. Reading a
-      // model's points is desktop-only; the browser build shows the build result alone.
-      const geometry = backend.canOpenFiles()
-        ? await backend.modelGeometry(built.id, 0, "reference")
-        : null;
+      // Draw what was learned, in the frame of the image it was learned from.
+      const geometry = await backend.modelGeometry(built.id, 0, "reference");
       return { built, geometry };
     },
     onSuccess: ({ built, geometry }) => {
@@ -306,11 +304,10 @@ export function TeachPage() {
       setModel(built);
       // The contours stay: "is the model what I picked?" is the question a build raises,
       // and clearing the evidence was what made it unanswerable.
-      setOverlay(geometry === null ? [] : modelOverlay(geometry));
+      setOverlay(modelOverlay(geometry));
     },
   });
 
-  const canPreview = backend.canOpenFiles();
   const buildBlocked = roi === null || (preview !== null && (kept.size === 0 || stale));
 
   return (
@@ -334,12 +331,8 @@ export function TeachPage() {
           error={extract.isError ? extract.error.message : null}
           stale={stale && curated}
           elapsedMs={elapsedMs}
-          disabled={roi === null || !selectedImage || !canPreview}
-          disabledReason={
-            canPreview
-              ? null
-              : "Curating contours needs the desktop app; the browser build teaches from the rectangle alone."
-          }
+          disabled={roi === null || !selectedImage}
+          disabledReason={null}
           hasPreview={preview !== null}
         />
 

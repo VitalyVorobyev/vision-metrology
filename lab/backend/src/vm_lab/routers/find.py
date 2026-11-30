@@ -1,13 +1,28 @@
 from __future__ import annotations
 
+import time
+
 from fastapi import APIRouter, HTTPException
 
 import vision_metrology as vm
 
-from vm_lab.schemas import FindRequest, FindResponse, MatchOut
+from vm_lab.schemas import (
+    BatchFindItemOut,
+    BatchFindRequest,
+    BatchFindResponse,
+    FindRequest,
+    FindResponse,
+    MatchOut,
+)
 from vm_lab.store import store
 
 router = APIRouter(prefix="/api/find", tags=["find"])
+
+
+def _to_match_out(m: vm.ShapeMatch) -> MatchOut:
+    return MatchOut(
+        x=m.x, y=m.y, angle=m.angle, scale=m.scale, score=m.score, support=m.support, level=m.level
+    )
 
 
 def run_find(req: FindRequest) -> list[vm.ShapeMatch]:
@@ -17,11 +32,39 @@ def run_find(req: FindRequest) -> list[vm.ShapeMatch]:
         raise HTTPException(404, f"no such model: {req.model_id}")
     img = store.load_array(req.image_id)
     model = store.get_model(req.model_id)
+    tuning = None
+    if req.tuning is not None:
+        d = vm.ShapeSearchTuning()
+        tuning = vm.ShapeSearchTuning(
+            greediness=req.tuning.greediness if req.tuning.greediness is not None else d.greediness,
+            angle_step=req.tuning.angle_step,
+            scale_step=req.tuning.scale_step,
+            last_level=req.tuning.last_level if req.tuning.last_level is not None else d.last_level,
+            max_candidates=(
+                req.tuning.max_candidates
+                if req.tuning.max_candidates is not None
+                else d.max_candidates
+            ),
+            coarse_score_factor=(
+                req.tuning.coarse_score_factor
+                if req.tuning.coarse_score_factor is not None
+                else d.coarse_score_factor
+            ),
+        )
+    min_contrast = (
+        vm.Contrast.fraction_of_range(req.min_contrast)
+        if req.min_contrast is not None
+        else None
+    )
     config = vm.ShapeSearchConfig(
         min_score=req.min_score,
         max_matches=req.max_matches,
         roi=req.roi,
         angle_range=req.angle_range,
+        scale_range=req.scale_range,
+        refinement=req.refinement,
+        min_contrast=min_contrast,
+        tuning=tuning,
     )
     matcher = vm.ShapeMatcher(config)
     return matcher.find(img, model)
@@ -30,11 +73,53 @@ def run_find(req: FindRequest) -> list[vm.ShapeMatch]:
 @router.post("", response_model=FindResponse)
 async def find(req: FindRequest) -> FindResponse:
     matches = run_find(req)
-    return FindResponse(
-        matches=[
-            MatchOut(
-                x=m.x, y=m.y, angle=m.angle, scale=m.scale, score=m.score, support=m.support, level=m.level
+    return FindResponse(matches=[_to_match_out(m) for m in matches])
+
+
+@router.post("/batch", response_model=BatchFindResponse)
+async def batch_find(req: BatchFindRequest) -> BatchFindResponse:
+    items: list[BatchFindItemOut] = []
+    for image_id in req.image_ids:
+        started = time.perf_counter()
+        sub_req = FindRequest(
+            image_id=image_id,
+            model_id=req.model_id,
+            min_score=req.min_score,
+            max_matches=req.max_matches,
+            angle_range=req.angle_range,
+            scale_range=req.scale_range,
+            refinement=req.refinement,
+            min_contrast=req.min_contrast,
+            tuning=req.tuning,
+        )
+        try:
+            matches = run_find(sub_req)
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            items.append(
+                BatchFindItemOut(
+                    image_id=image_id,
+                    matches=[_to_match_out(m) for m in matches],
+                    elapsed_ms=elapsed_ms,
+                )
             )
-            for m in matches
-        ]
-    )
+        except HTTPException as exc:
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            items.append(
+                BatchFindItemOut(
+                    image_id=image_id,
+                    matches=[],
+                    elapsed_ms=elapsed_ms,
+                    error=str(exc.detail),
+                )
+            )
+        except Exception as exc:  # noqa: BLE001 - isolated per-frame error
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            items.append(
+                BatchFindItemOut(
+                    image_id=image_id,
+                    matches=[],
+                    elapsed_ms=elapsed_ms,
+                    error=str(exc),
+                )
+            )
+    return BatchFindResponse(items=items)

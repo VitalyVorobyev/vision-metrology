@@ -31,20 +31,7 @@ type Schemas = components["schemas"];
  */
 export type ImageOut = Schemas["ImageOut"] & { path?: string | null };
 export type ImageTier = Schemas["Tier"];
-/**
- * The contract's teach request, plus the desktop shell's curation fields.
- *
- * `keep_contours`/`origin`/`reference_angle` have no FastAPI counterpart for
- * the same reason `teach_preview` does not (see the desktop-only note below):
- * curating contours needs a preview step the browser shell cannot offer. All
- * three are optional and absent means the old behaviour — the whole rectangle,
- * a centroid origin, and the reference image's own axes.
- */
-export type ModelCreateRequest = Schemas["ModelCreateRequest"] & {
-  keep_contours?: number[] | null;
-  origin?: [number, number] | null;
-  reference_angle?: number;
-};
+export type ModelCreateRequest = Schemas["ModelCreateRequest"];
 export type ModelOut = Schemas["ModelOut"];
 export type FindRequest = Schemas["FindRequest"];
 export type FindResponse = Schemas["FindResponse"];
@@ -61,22 +48,7 @@ export type CaliperProfileOut = Schemas["CaliperProfileOut"];
 export type EdgeMarkOut = Schemas["EdgeMarkOut"];
 export type OverlayPrimitiveOut = Schemas["OverlayPrimitiveOut"];
 export type CropSpecIn = Schemas["CropSpecIn"];
-/**
- * The contract's rectify request, plus the rest of the search that produced
- * the match list being rectified.
- *
- * `rectify` re-runs the search to place its crops, so it has to run the same
- * one the caller's visible match list came from — otherwise the instances are
- * renumbered and a crop index names a different part. Optional, defaulted, and
- * absent for the browser shell, which does not expose these knobs.
- */
-export type RectifyRequest = Schemas["RectifyRequest"] & {
-  angle_range?: [number, number] | null;
-  scale_range?: [number, number] | null;
-  refinement?: string | null;
-  min_contrast?: number | null;
-  tuning?: SearchTuning | null;
-};
+export type RectifyRequest = Schemas["RectifyRequest"];
 export type RectifyResponse = Schemas["RectifyResponse"];
 export type RectifyMatchOut = Schemas["RectifyMatchOut"];
 export type Roi = NonNullable<ModelCreateRequest["roi"]>;
@@ -91,17 +63,31 @@ export type MosaicGridIn = Schemas["MosaicGridIn"];
 export type MosaicRequest = Schemas["MosaicRequest"];
 export type MosaicCameraCoverageOut = Schemas["MosaicCameraCoverageOut"];
 export type MosaicResponse = Schemas["MosaicResponse"];
+export type ContourOut = Schemas["ContourOut"];
+export type TeachPreviewRequest = Schemas["TeachPreviewRequest"];
+export type TeachPreviewResponse = Schemas["TeachPreviewResponse"];
+export type ModelGeometryOut = Schemas["ModelGeometryOut"];
+export type SearchTuning = Schemas["SearchTuningIn"];
+export type BatchFindRequest = Schemas["BatchFindRequest"];
+export type BatchFindItem = Schemas["BatchFindItemOut"];
+export type BatchFindResponse = Schemas["BatchFindResponse"];
+export type FindRequestFull = FindRequest;
+
+/** Accepted image extensions shared by HTTP upload and Tauri picker/drop. */
+export const ACCEPTED_IMAGE_EXTENSIONS = [
+  "png",
+  "jpg",
+  "jpeg",
+  "bmp",
+  "tif",
+  "tiff",
+  "webp",
+  "pgm",
+  "ppm",
+] as const;
 
 /* ---------------------------------------------------------------------------
- * Desktop-only shapes.
- *
- * These have no `openapi.json` counterpart on purpose. Opening a folder and
- * running a model across it are things the browser shell has no honest analogue
- * for — there is no native picker behind a web page, and no path it may read —
- * so mirroring them into FastAPI would mean writing routes with no consumer.
- * The contract and its fixtures keep covering the *shared* subset (images,
- * models, find, measure, rectify, displacement), where parity is still checked
- * exactly, by `src-tauri/tests/contract_parity.rs`. See lab/README.md.
+ * Desktop-only filesystem & event shapes.
  * ------------------------------------------------------------------------ */
 
 /** One image file found by `scanDir`, described without decoding it. */
@@ -111,70 +97,6 @@ export interface DirEntry {
   bytes: number;
   width: number;
   height: number;
-}
-
-/** A candidate contour offered before a model is built. */
-export interface ContourOut {
-  id: number;
-  /** `[x0, y0, x1, y1, …]` in image coordinates. */
-  points: number[];
-  closed: boolean;
-  length: number;
-  mean_strength: number;
-}
-
-export interface TeachPreviewRequest {
-  image_id: string;
-  roi: Roi;
-  min_contrast: number;
-}
-
-export interface TeachPreviewResponse {
-  contours: ContourOut[];
-  total_points: number;
-}
-
-export interface ModelGeometryOut {
-  model_id: string;
-  level: number;
-  origin: [number, number];
-  reference_angle: number;
-  /** `[x, y, dx, dy]` per point, flattened. */
-  points: number[];
-  frame: "reference" | "model";
-}
-
-/** The search-effort knobs, mirroring `matching::ShapeSearchTuning`. */
-export interface SearchTuning {
-  greediness?: number;
-  angle_step?: number | null;
-  scale_step?: number | null;
-  last_level?: number;
-  max_candidates?: number;
-  coarse_score_factor?: number;
-}
-
-export interface BatchFindRequest {
-  model_id: string;
-  image_ids: string[];
-  min_score: number;
-  max_matches?: number | null;
-  angle_range?: [number, number] | null;
-  scale_range?: [number, number] | null;
-  refinement?: string | null;
-  min_contrast?: number | null;
-  tuning?: SearchTuning | null;
-}
-
-export interface BatchFindItem {
-  image_id: string;
-  matches: MatchOut[];
-  elapsed_ms: number;
-  error: string | null;
-}
-
-export interface BatchFindResponse {
-  items: BatchFindItem[];
 }
 
 /** A thumbnail finished warming. */
@@ -200,14 +122,6 @@ export interface OpProgress {
   elapsed_ms: number | null;
 }
 
-/** Extra `FindRequest` fields the desktop shell accepts beyond the contract's. */
-export type FindRequestFull = FindRequest & {
-  scale_range?: [number, number] | null;
-  refinement?: string | null;
-  min_contrast?: number | null;
-  tuning?: SearchTuning | null;
-};
-
 /** Files dragged over the window by the shell, reported as paths. */
 export interface FileDropHandlers {
   /** A drag carrying files entered the window. */
@@ -224,27 +138,45 @@ export interface LabBackend {
   listImages(): Promise<ImageOut[]>;
   /** Copy an image into the lab: the browser's way in, and the desktop's for a bare `File`. */
   uploadImage(file: File): Promise<ImageOut>;
+  deleteImage(imageId: string): Promise<void>;
+  loadSamples(): Promise<ImageOut[]>;
   /** The image files this transport opens, as an `<input accept>` string. */
   imageAccept(): string;
-  /**
-   * The URL an `<img src>` should load for this tier.
-   *
-   * **Asynchronous on purpose.** Over HTTP a URL needs no data and could be
-   * built synchronously; on the desktop the tier has to be rendered and cached
-   * first, and there is no honest synchronous answer. The previous synchronous
-   * signature was satisfied there by returning a 1×1 placeholder and swapping
-   * in the real image on some later render — which is why the canvas stayed
-   * blank until an unrelated state change happened to re-render it. Call this
-   * through `useImageUrl`, which owns the loading state.
-   */
   imageUrl(imageId: string, tier: ImageTier): Promise<string>;
   listModels(): Promise<ModelOut[]>;
+  teachPreview(req: TeachPreviewRequest): Promise<TeachPreviewResponse>;
   teachModel(req: ModelCreateRequest): Promise<ModelOut>;
+  deleteModel(modelId: string): Promise<void>;
+  /** A model's own points, for drawing what was actually learned. */
+  modelGeometry(
+    modelId: string,
+    level: number,
+    frame: "reference" | "model",
+  ): Promise<ModelGeometryOut>;
+  /** The model's reference image through `rect`, as a loadable URL. */
+  modelCropUrl(modelId: string, rect: Roi, pxPerUnit: number): Promise<string>;
   find(req: FindRequestFull): Promise<FindResponse>;
+  /** One model over a whole set of frames. */
+  batchFind(req: BatchFindRequest): Promise<BatchFindResponse>;
+  /** Subscribe to per-image batch progress. Returns an unsubscribe function. */
+  onBatchProgress(cb: (p: BatchProgress) => void): () => void;
+  /** Subscribe to operation timings. Returns an unsubscribe function. */
+  onProgress(cb: (p: OpProgress) => void): () => void;
+  measure(req: MeasureRequest): Promise<MeasureResponse>;
+  rectify(req: RectifyRequest): Promise<RectifyResponse>;
+  rectifyCropUrl(imageId: string, modelId: string, index: number): string;
+  resolveCropUrl(key: string): Promise<string>;
+  listCalibrations(): Promise<CalibrationOut[]>;
+  uploadCalibration(file: File): Promise<CalibrationOut>;
+  deleteCalibration(calibrationId: string): Promise<void>;
+  displacement(req: DisplacementRequest): Promise<DisplacementResponse>;
+  mosaic(req: MosaicRequest): Promise<MosaicResponse>;
+  mosaicImageUrl(mosaicId: string, feather: boolean): string;
+  mosaicSourceIdUrl(mosaicId: string): string;
 
-  // -- desktop-only (see the note above `DirEntry`) --------------------------
+  // -- desktop filesystem operations ----------------------------------------
 
-  /** Is this shell able to open files and folders from disk? */
+  /** Is this shell able to open files and folders from disk by path? */
   canOpenFiles(): boolean;
   /** Native picker; resolves to the chosen paths, or `[]` if cancelled. */
   pickImages(): Promise<string[]>;
@@ -263,47 +195,6 @@ export interface LabBackend {
   prewarmThumbnails(imageIds: string[]): Promise<void>;
   /** Subscribe to thumbnail-warming progress. Returns an unsubscribe function. */
   onThumbReady(cb: (e: ThumbEvent) => void): () => void;
-  /** Candidate contours to curate before a model is built. */
-  teachPreview(req: TeachPreviewRequest): Promise<TeachPreviewResponse>;
-  /** A model's own points, for drawing what was actually learned. */
-  modelGeometry(
-    modelId: string,
-    level: number,
-    frame: "reference" | "model",
-  ): Promise<ModelGeometryOut>;
-  /** The model's reference image through `rect`, as a loadable URL. */
-  modelCropUrl(modelId: string, rect: Roi, pxPerUnit: number): Promise<string>;
-  /** One model over a whole set of frames. */
-  batchFind(req: BatchFindRequest): Promise<BatchFindResponse>;
-  /** Subscribe to per-image batch progress. Returns an unsubscribe function. */
-  onBatchProgress(cb: (p: BatchProgress) => void): () => void;
-  /** Subscribe to operation timings. Returns an unsubscribe function. */
-  onProgress(cb: (p: OpProgress) => void): () => void;
-  measure(req: MeasureRequest): Promise<MeasureResponse>;
-  rectify(req: RectifyRequest): Promise<RectifyResponse>;
-  /** Built, not fetched — same reasoning as `imageUrl`. The response's own
-   * `crop_url` is server-relative, so this is how a caller turns a match `index`
-   * into something an `<img src>` can load. */
-  rectifyCropUrl(imageId: string, modelId: string, index: number): string;
-  /**
-   * Turn what `rectifyCropUrl` returned into something an `<img src>` loads.
-   *
-   * Over HTTP that is already a URL and this is the identity. On the desktop a
-   * crop only exists in memory — it is computed per `rectify` call and never
-   * written to disk, so unlike an image tier it cannot be served as a file and
-   * has to come back over IPC as bytes. Splitting "name the crop" from "fetch
-   * the crop" keeps `rectifyCropUrl` synchronous for the call sites that just
-   * need an identity, without any of them importing a transport.
-   */
-  resolveCropUrl(key: string): Promise<string>;
-  listCalibrations(): Promise<CalibrationOut[]>;
-  uploadCalibration(file: File): Promise<CalibrationOut>;
-  displacement(req: DisplacementRequest): Promise<DisplacementResponse>;
-  mosaic(req: MosaicRequest): Promise<MosaicResponse>;
-  /** Built, not fetched — same reasoning as `imageUrl`. `feather=true` switches from the
-   * default no-blend priority composite to the opt-in display-only linear feather. */
-  mosaicImageUrl(mosaicId: string, feather: boolean): string;
-  mosaicSourceIdUrl(mosaicId: string): string;
 }
 
 /**
@@ -340,9 +231,23 @@ function describeError(error: unknown, what: string): string {
   return `The backend did not return ${what}.`;
 }
 
+const httpModelCrops = new Map<string, string>();
+
 function createHttpBackend(): LabBackend {
   const baseUrl = resolveApiBaseUrl();
   const client = createClient<paths>({ baseUrl });
+  const progressListeners = new Set<(p: OpProgress) => void>();
+
+  async function timed<T>(op: string, fn: () => Promise<T>): Promise<T> {
+    for (const cb of progressListeners) cb({ op, stage: "started", elapsed_ms: null });
+    const started = performance.now();
+    try {
+      return await fn();
+    } finally {
+      const elapsed_ms = performance.now() - started;
+      for (const cb of progressListeners) cb({ op, stage: "finished", elapsed_ms });
+    }
+  }
 
   return {
     async health() {
@@ -355,26 +260,34 @@ function createHttpBackend(): LabBackend {
       return unwrap<ImageOut[]>(res, "the image list");
     },
 
-    // What `POST /api/images` decodes.
-    imageAccept: () => ".png,.bmp",
+    imageAccept: () => ACCEPTED_IMAGE_EXTENSIONS.map((ext) => `.${ext}`).join(","),
 
     async uploadImage(file: File) {
-      const body = new FormData();
-      body.append("file", file);
-      const res = await client.POST("/api/images", {
-        // openapi-fetch's default body serializer passes `FormData` straight through
-        // and lets the browser set `Content-Type` with its boundary; the generated
-        // request type (`{ file: string }`) describes the multipart *schema*, not the
-        // runtime payload, so it does not accept `FormData` without this cast.
-        body: body as unknown as { file: string },
+      return timed("upload", async () => {
+        const body = new FormData();
+        body.append("file", file);
+        const res = await client.POST("/api/images", {
+          body: body as unknown as { file: string },
+        });
+        return unwrap<ImageOut>(res, "the uploaded image");
       });
-      return unwrap<ImageOut>(res, "the uploaded image");
+    },
+
+    async deleteImage(imageId: string) {
+      const res = await client.DELETE("/api/images/{image_id}", {
+        params: { path: { image_id: imageId } },
+      });
+      unwrap<unknown>(res, "delete image acknowledgement");
+    },
+
+    async loadSamples() {
+      return timed("samples", async () => {
+        const res = await client.POST("/api/samples");
+        return unwrap<ImageOut[]>(res, "sample images");
+      });
     },
 
     imageUrl(imageId: string, tier: ImageTier) {
-      // Nothing to await here — the browser fetches this lazily from the
-      // `<img>`. The signature returns a promise because the desktop shell genuinely
-      // needs it to; see `LabBackend.imageUrl`.
       return Promise.resolve(`${baseUrl}/api/images/${imageId}/${tier}`);
     },
 
@@ -383,24 +296,75 @@ function createHttpBackend(): LabBackend {
       return unwrap<ModelOut[]>(res, "the model list");
     },
 
+    async teachPreview(req: TeachPreviewRequest) {
+      return timed("teach_preview", async () => {
+        const res = await client.POST("/api/models/preview", { body: req });
+        return unwrap<TeachPreviewResponse>(res, "teach preview contours");
+      });
+    },
+
     async teachModel(req: ModelCreateRequest) {
-      const res = await client.POST("/api/models", { body: req });
-      return unwrap<ModelOut>(res, "the taught model");
+      return timed("teach", async () => {
+        const res = await client.POST("/api/models", { body: req });
+        return unwrap<ModelOut>(res, "the taught model");
+      });
+    },
+
+    async deleteModel(modelId: string) {
+      const res = await client.DELETE("/api/models/{model_id}", {
+        params: { path: { model_id: modelId } },
+      });
+      unwrap<unknown>(res, "delete model acknowledgement");
+    },
+
+    async modelGeometry(modelId: string, level: number, frame: "reference" | "model") {
+      const res = await client.GET("/api/models/{model_id}/geometry", {
+        params: { path: { model_id: modelId }, query: { level, frame } },
+      });
+      return unwrap<ModelGeometryOut>(res, "model geometry");
+    },
+
+    async modelCropUrl(modelId: string, rect: Roi, pxPerUnit: number) {
+      const key = `${modelId}:${rect.join(",")}:${pxPerUnit}`;
+      const cachedUrl = httpModelCrops.get(key);
+      if (cachedUrl) return cachedUrl;
+      const res = await client.POST("/api/models/{model_id}/crop", {
+        params: { path: { model_id: modelId } },
+        body: { rect, px_per_unit: pxPerUnit },
+        parseAs: "blob",
+      });
+      const blob = unwrap<Blob>(res, "model crop PNG");
+      const url = URL.createObjectURL(blob);
+      httpModelCrops.set(key, url);
+      return url;
     },
 
     async find(req: FindRequest) {
-      const res = await client.POST("/api/find", { body: req });
-      return unwrap<FindResponse>(res, "find results");
+      return timed("find", async () => {
+        const res = await client.POST("/api/find", { body: req });
+        return unwrap<FindResponse>(res, "find results");
+      });
+    },
+
+    async batchFind(req: BatchFindRequest) {
+      return timed("batch_find", async () => {
+        const res = await client.POST("/api/find/batch", { body: req });
+        return unwrap<BatchFindResponse>(res, "batch find results");
+      });
     },
 
     async measure(req: MeasureRequest) {
-      const res = await client.POST("/api/measure", { body: req });
-      return unwrap<MeasureResponse>(res, "measure results");
+      return timed("measure", async () => {
+        const res = await client.POST("/api/measure", { body: req });
+        return unwrap<MeasureResponse>(res, "measure results");
+      });
     },
 
     async rectify(req: RectifyRequest) {
-      const res = await client.POST("/api/rectify", { body: req });
-      return unwrap<RectifyResponse>(res, "rectify results");
+      return timed("rectify", async () => {
+        const res = await client.POST("/api/rectify", { body: req });
+        return unwrap<RectifyResponse>(res, "rectify results");
+      });
     },
 
     rectifyCropUrl(imageId: string, modelId: string, index: number) {
@@ -420,20 +384,30 @@ function createHttpBackend(): LabBackend {
       const body = new FormData();
       body.append("file", file);
       const res = await client.POST("/api/calibration", {
-        // Same FormData/schema mismatch as `uploadImage` above.
         body: body as unknown as { file: string },
       });
       return unwrap<CalibrationOut>(res, "the uploaded calibration");
     },
 
+    async deleteCalibration(calibrationId: string) {
+      const res = await client.DELETE("/api/calibration/{calibration_id}", {
+        params: { path: { calibration_id: calibrationId } },
+      });
+      unwrap<unknown>(res, "delete calibration acknowledgement");
+    },
+
     async displacement(req: DisplacementRequest) {
-      const res = await client.POST("/api/displacement", { body: req });
-      return unwrap<DisplacementResponse>(res, "displacement results");
+      return timed("displacement", async () => {
+        const res = await client.POST("/api/displacement", { body: req });
+        return unwrap<DisplacementResponse>(res, "displacement results");
+      });
     },
 
     async mosaic(req: MosaicRequest) {
-      const res = await client.POST("/api/mosaic", { body: req });
-      return unwrap<MosaicResponse>(res, "mosaic results");
+      return timed("mosaic", async () => {
+        const res = await client.POST("/api/mosaic", { body: req });
+        return unwrap<MosaicResponse>(res, "mosaic results");
+      });
     },
 
     mosaicImageUrl(mosaicId: string, feather: boolean) {
@@ -444,12 +418,7 @@ function createHttpBackend(): LabBackend {
       return `${baseUrl}/api/mosaic/${mosaicId}/source_id`;
     },
 
-    // -- desktop-only ---------------------------------------------------------
-    //
-    // A web page cannot open a native picker or read a path, and the contract
-    // deliberately does not pretend otherwise. `canOpenFiles()` is what the UI
-    // branches on, so these throw rather than return something plausible: a
-    // silent empty list would look like an empty folder.
+    // -- desktop filesystem-only operations ------------------------------------
 
     canOpenFiles: () => false,
     pickImages: () => unsupported("Opening files from disk"),
@@ -457,17 +426,15 @@ function createHttpBackend(): LabBackend {
     openImagePaths: () => unsupported("Opening images by path"),
     onFileDrop: () => () => {},
     scanDir: () => unsupported("Scanning a folder"),
-    // The browser fetches thumbnails over HTTP with its own cache; there is
-    // nothing to warm and nothing to report.
     prewarmThumbnails: async () => {},
     onThumbReady: () => () => {},
-    teachPreview: () => unsupported("Contour preview"),
-    modelGeometry: () => unsupported("Model geometry"),
-    modelCropUrl: () => unsupported("Model crops"),
-    batchFind: () => unsupported("Batch find"),
-    // No events over HTTP; a no-op unsubscribe keeps every call site uniform.
     onBatchProgress: () => () => {},
-    onProgress: () => () => {},
+    onProgress(cb: (p: OpProgress) => void) {
+      progressListeners.add(cb);
+      return () => {
+        progressListeners.delete(cb);
+      };
+    },
   };
 }
 
