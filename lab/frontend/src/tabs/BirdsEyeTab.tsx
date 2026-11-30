@@ -18,6 +18,7 @@ import { useState } from "react";
 
 import { getBackend } from "../api/backend";
 import type { CalibrationOut, ImageOut, MosaicCameraCoverageOut, MosaicRequest } from "../api/backend";
+import { useAsyncUrl } from "../hooks/useImageUrl";
 
 type OverlayMode = "none" | "source_id" | "feather";
 
@@ -103,10 +104,15 @@ export function BirdsEyeTab({
 
   const canRun = calibrationId !== "" && allCamerasChosen(cameraPicks);
 
-  const overlayUrl = (id: string) => {
-    if (overlay === "source_id") return getBackend().mosaicSourceIdUrl(id);
-    return getBackend().mosaicImageUrl(id, overlay === "feather");
-  };
+  const mosaicKey = mutation.data
+    ? overlay === "source_id"
+      ? getBackend().mosaicSourceIdUrl(mutation.data.id)
+      : getBackend().mosaicImageUrl(mutation.data.id, overlay === "feather")
+    : null;
+  const mosaicImage = useAsyncUrl(
+    mosaicKey ? () => getBackend().resolveCropUrl(mosaicKey) : null,
+    [mosaicKey],
+  );
 
   const openZoom = () => {
     setZoomView(null);
@@ -209,17 +215,20 @@ export function BirdsEyeTab({
               ]}
             />
 
+            {mosaicImage.error && <ErrorBox>{mosaicImage.error}</ErrorBox>}
             <button
               type="button"
               className="overflow-hidden rounded border border-line hover:border-line-strong"
               onClick={openZoom}
             >
-              <img
-                src={overlayUrl(mutation.data.id)}
-                alt="bird's-eye mosaic"
-                className="w-full bg-raised"
-                draggable={false}
-              />
+              {mosaicImage.url && (
+                <img
+                  src={mosaicImage.url}
+                  alt="bird's-eye mosaic"
+                  className="w-full bg-raised"
+                  draggable={false}
+                />
+              )}
             </button>
 
             <Table<MosaicCameraCoverageOut>
@@ -250,12 +259,14 @@ export function BirdsEyeTab({
             className="h-96 w-full"
             label="Bird's-eye mosaic"
           >
-            <img
-              src={overlayUrl(mutation.data.id)}
-              alt="bird's-eye mosaic, zoomed"
-              className="h-full w-full"
-              draggable={false}
-            />
+            {mosaicImage.url && (
+              <img
+                src={mosaicImage.url}
+                alt="bird's-eye mosaic, zoomed"
+                className="h-full w-full"
+                draggable={false}
+              />
+            )}
           </ImageStage>
         )}
       </Dialog>

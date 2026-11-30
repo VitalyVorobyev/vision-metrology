@@ -189,10 +189,6 @@ where the API is named, so they belong before the release or after it, by decisi
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.
 - **`ContourOut` drops free data:** per-point strengths and the junction node ids. Add them
   if a question needs them.
-- **`teach_preview` has no browser counterpart and no contract fixture.** It is covered by
-  the transport test and Rust unit tests only.
-- **The Library's "Run across the set" shows in the browser build,** where batch find is
-  desktop-only, so pressing it reports an error instead of being hidden.
 - **Desktop distribution is unsigned.** A real distribution needs a signing identity and
   macOS notarization.
 

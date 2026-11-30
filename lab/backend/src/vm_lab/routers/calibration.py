@@ -41,3 +41,12 @@ async def upload_calibration(file: UploadFile) -> CalibrationOut:
 @router.get("", response_model=list[CalibrationOut])
 async def list_calibrations() -> list[CalibrationOut]:
     return [_to_out(r) for r in store.calibrations.values()]
+
+
+@router.delete("/{calibration_id}")
+async def delete_calibration(calibration_id: str) -> dict[str, str]:
+    try:
+        store.delete_calibration(calibration_id)
+    except KeyError:
+        raise HTTPException(404, f"no such calibration: {calibration_id}") from None
+    return {"deleted": calibration_id}

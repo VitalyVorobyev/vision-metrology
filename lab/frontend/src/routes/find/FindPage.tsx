@@ -57,7 +57,6 @@ const MIN_FRAME = 48;
 
 export function FindPage() {
   const backend = getBackend();
-  const desktop = backend.canOpenFiles();
   const navigate = useNavigate();
   const {
     images,
@@ -129,12 +128,12 @@ export function FindPage() {
   });
 
   /* The model the listed matches came from, which is not necessarily the one picked now. Its
-   * own points (desktop) draw each match as the model; its extent boxes it. */
+   * own points draw each match as the model; its extent boxes it. */
   const matchModelId = lastFind?.model_id ?? null;
   const geometry = useQuery({
     queryKey: ["model-geometry", matchModelId, 0, "model"],
     queryFn: () => backend.modelGeometry(matchModelId!, 0, "model"),
-    enabled: desktop && matchModelId !== null,
+    enabled: matchModelId !== null,
     staleTime: Infinity,
   });
   const geometryData = geometry.data ?? null;
@@ -277,7 +276,7 @@ export function FindPage() {
               >
                 Find
               </Button>
-              {desktop && images.length > 1 && (
+              {images.length > 1 && (
                 <Button
                   disabled={modelId === "" || searchAll.isPending}
                   loading={searchAll.isPending}

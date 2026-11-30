@@ -52,6 +52,16 @@ impl Contrast {
         }
     }
 
+    /// Resolve this contrast threshold into raw Scharr units for `img`
+    /// (`uint8`, `uint16`, or `float32`).
+    pub fn resolve_for(&self, py: Python<'_>, img: &Bound<'_, PyAny>) -> PyResult<f32> {
+        let any = crate::convert::any_image_from_numpy(py, img)?;
+        let native = self.to_native();
+        Ok(crate::convert::with_any_image!(any, view => {
+            native.resolve_for(view)
+        }))
+    }
+
     fn __repr__(&self) -> String {
         match (self.raw, self.fraction) {
             (Some(v), _) => format!("Contrast.raw({v:.4})"),

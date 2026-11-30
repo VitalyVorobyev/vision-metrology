@@ -211,13 +211,53 @@ describe("createTauriBackend", () => {
   });
 
   it("imageAccept() names what the native picker offers", () => {
-    expect(createTauriBackend().imageAccept()).toBe(".png,.bmp,.pgm");
+    expect(createTauriBackend().imageAccept()).toBe(
+      ".png,.jpg,.jpeg,.bmp,.tif,.tiff,.webp,.pgm,.ppm",
+    );
   });
 
-  it("mosaic()/mosaicImageUrl()/mosaicSourceIdUrl() are unsupported in the desktop build", async () => {
+  it("mosaic()/mosaicImageUrl()/mosaicSourceIdUrl() invoke native mosaic and resolve blobs", async () => {
+    invokeMock.mockResolvedValueOnce({ id: "mosaic-1", width: 800, height: 600 });
     const backend = createTauriBackend();
-    await expect(backend.mosaic({} as Parameters<typeof backend.mosaic>[0])).rejects.toThrow(/desktop build/);
-    expect(() => backend.mosaicImageUrl("mosaic-1", false)).toThrow(/desktop build/);
-    expect(() => backend.mosaicSourceIdUrl("mosaic-1")).toThrow(/desktop build/);
+    const res = await backend.mosaic({} as Parameters<typeof backend.mosaic>[0]);
+    expect(res.id).toBe("mosaic-1");
+    expect(invokeMock).toHaveBeenCalledWith("mosaic", { req: {} });
+
+    const imgKey = backend.mosaicImageUrl("mosaic-1", false);
+    const featherKey = backend.mosaicImageUrl("mosaic-1", true);
+    const sidKey = backend.mosaicSourceIdUrl("mosaic-1");
+    expect(imgKey).toBe("mosaic:mosaic-1:plain");
+    expect(featherKey).toBe("mosaic:mosaic-1:feather");
+    expect(sidKey).toBe("mosaic:mosaic-1:source_id");
+
+    invokeMock.mockResolvedValueOnce([1, 2, 3]);
+    const imgUrl = await backend.resolveCropUrl(imgKey);
+    expect(imgUrl.startsWith("blob:")).toBe(true);
+    expect(invokeMock).toHaveBeenLastCalledWith("mosaic_image", {
+      mosaicId: "mosaic-1",
+      feather: false,
+    });
+
+    invokeMock.mockResolvedValueOnce([4, 5, 6]);
+    const sidUrl = await backend.resolveCropUrl(sidKey);
+    expect(sidUrl.startsWith("blob:")).toBe(true);
+    expect(invokeMock).toHaveBeenLastCalledWith("mosaic_source_id", {
+      mosaicId: "mosaic-1",
+    });
+  });
+
+  it("deleteImage()/deleteModel()/deleteCalibration()/loadSamples() invoke matching commands", async () => {
+    const backend = createTauriBackend();
+    invokeMock.mockResolvedValue(undefined);
+    await backend.deleteImage("img-1");
+    expect(invokeMock).toHaveBeenLastCalledWith("images_delete", { imageId: "img-1" });
+    await backend.deleteModel("model-1");
+    expect(invokeMock).toHaveBeenLastCalledWith("models_delete", { modelId: "model-1" });
+    await backend.deleteCalibration("cal-1");
+    expect(invokeMock).toHaveBeenLastCalledWith("calibration_delete", { calibrationId: "cal-1" });
+
+    invokeMock.mockResolvedValueOnce([]);
+    await backend.loadSamples();
+    expect(invokeMock).toHaveBeenLastCalledWith("load_samples");
   });
 });

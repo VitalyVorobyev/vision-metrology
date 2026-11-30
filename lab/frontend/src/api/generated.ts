@@ -22,6 +22,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/calibration/{calibration_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Calibration */
+        delete: operations["delete_calibration_api_calibration__calibration_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/displacement": {
         parameters: {
             query?: never;
@@ -50,6 +67,23 @@ export interface paths {
         put?: never;
         /** Find */
         post: operations["find_api_find_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/find/batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Batch Find */
+        post: operations["batch_find_api_find_batch_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -86,6 +120,23 @@ export interface paths {
         /** Upload Image */
         post: operations["upload_image_api_images_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Image */
+        delete: operations["delete_image_api_images__image_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -137,6 +188,74 @@ export interface paths {
         put?: never;
         /** Create Model */
         post: operations["create_model_api_models_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Teach Preview */
+        post: operations["teach_preview_api_models_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/{model_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Model */
+        delete: operations["delete_model_api_models__model_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/{model_id}/crop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Model Crop */
+        post: operations["model_crop_api_models__model_id__crop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/models/{model_id}/geometry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model Geometry */
+        get: operations["model_geometry_api_models__model_id__geometry_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -228,10 +347,72 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/samples": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Load Samples */
+        post: operations["load_samples_api_samples_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** BatchFindItemOut */
+        BatchFindItemOut: {
+            /** Elapsed Ms */
+            elapsed_ms: number;
+            /** Error */
+            error?: string | null;
+            /** Image Id */
+            image_id: string;
+            /** Matches */
+            matches: components["schemas"]["MatchOut"][];
+        };
+        /** BatchFindRequest */
+        BatchFindRequest: {
+            /** Angle Range */
+            angle_range?: [
+                number,
+                number
+            ] | null;
+            /** Image Ids */
+            image_ids: string[];
+            /** Max Matches */
+            max_matches?: number | null;
+            /** Min Contrast */
+            min_contrast?: number | null;
+            /**
+             * Min Score
+             * @default 0.7
+             */
+            min_score: number;
+            /** Model Id */
+            model_id: string;
+            /** Refinement */
+            refinement?: ("none" | "interpolate" | "least_squares") | null;
+            /** Scale Range */
+            scale_range?: [
+                number,
+                number
+            ] | null;
+            tuning?: components["schemas"]["SearchTuningIn"] | null;
+        };
+        /** BatchFindResponse */
+        BatchFindResponse: {
+            /** Items */
+            items: components["schemas"]["BatchFindItemOut"][];
+        };
         /** Body_upload_calibration_api_calibration_post */
         Body_upload_calibration_api_calibration_post: {
             /** File */
@@ -292,6 +473,19 @@ export interface components {
              * @enum {string}
              */
             status: "hit" | "rejected";
+        };
+        /** ContourOut */
+        ContourOut: {
+            /** Closed */
+            closed: boolean;
+            /** Id */
+            id: number;
+            /** Length */
+            length: number;
+            /** Mean Strength */
+            mean_strength: number;
+            /** Points */
+            points: number[];
         };
         /**
          * CropSpecIn
@@ -414,6 +608,8 @@ export interface components {
             image_id: string;
             /** Max Matches */
             max_matches?: number | null;
+            /** Min Contrast */
+            min_contrast?: number | null;
             /**
              * Min Score
              * @default 0.7
@@ -421,6 +617,8 @@ export interface components {
             min_score: number;
             /** Model Id */
             model_id: string;
+            /** Refinement */
+            refinement?: ("none" | "interpolate" | "least_squares") | null;
             /** Roi */
             roi?: [
                 number,
@@ -428,6 +626,12 @@ export interface components {
                 number,
                 number
             ] | null;
+            /** Scale Range */
+            scale_range?: [
+                number,
+                number
+            ] | null;
+            tuning?: components["schemas"]["SearchTuningIn"] | null;
         };
         /** FindResponse */
         FindResponse: {
@@ -641,6 +845,8 @@ export interface components {
         ModelCreateRequest: {
             /** Image Id */
             image_id: string;
+            /** Keep Contours */
+            keep_contours?: number[] | null;
             /**
              * Min Contrast
              * @description fraction of dtype range
@@ -649,6 +855,16 @@ export interface components {
             min_contrast: number;
             /** Num Levels */
             num_levels?: number | null;
+            /** Origin */
+            origin?: [
+                number,
+                number
+            ] | null;
+            /**
+             * Reference Angle
+             * @default 0
+             */
+            reference_angle: number;
             /** Roi */
             roi: [
                 number,
@@ -656,6 +872,42 @@ export interface components {
                 number,
                 number
             ];
+        };
+        /** ModelCropRequest */
+        ModelCropRequest: {
+            /**
+             * Px Per Unit
+             * @default 1
+             */
+            px_per_unit: number;
+            /** Rect */
+            rect: [
+                number,
+                number,
+                number,
+                number
+            ];
+        };
+        /** ModelGeometryOut */
+        ModelGeometryOut: {
+            /**
+             * Frame
+             * @enum {string}
+             */
+            frame: "reference" | "model";
+            /** Level */
+            level: number;
+            /** Model Id */
+            model_id: string;
+            /** Origin */
+            origin: [
+                number,
+                number
+            ];
+            /** Points */
+            points: number[];
+            /** Reference Angle */
+            reference_angle: number;
         };
         /** ModelOut */
         ModelOut: {
@@ -676,6 +928,11 @@ export interface components {
             ];
             /** Point Counts */
             point_counts: number[];
+            /**
+             * Reference Angle
+             * @default 0
+             */
+            reference_angle: number;
             /** Roi */
             roi: [
                 number,
@@ -884,11 +1141,18 @@ export interface components {
         };
         /** RectifyRequest */
         RectifyRequest: {
+            /** Angle Range */
+            angle_range?: [
+                number,
+                number
+            ] | null;
             crop: components["schemas"]["CropSpecIn"];
             /** Image Id */
             image_id: string;
             /** Max Matches */
             max_matches?: number | null;
+            /** Min Contrast */
+            min_contrast?: number | null;
             /**
              * Min Score
              * @default 0.7
@@ -896,6 +1160,14 @@ export interface components {
             min_score: number;
             /** Model Id */
             model_id: string;
+            /** Refinement */
+            refinement?: ("none" | "interpolate" | "least_squares") | null;
+            /** Scale Range */
+            scale_range?: [
+                number,
+                number
+            ] | null;
+            tuning?: components["schemas"]["SearchTuningIn"] | null;
         };
         /** RectifyResponse */
         RectifyResponse: {
@@ -905,6 +1177,45 @@ export interface components {
             matches: components["schemas"]["RectifyMatchOut"][];
             /** Width */
             width: number;
+        };
+        /** SearchTuningIn */
+        SearchTuningIn: {
+            /** Angle Step */
+            angle_step?: number | null;
+            /** Coarse Score Factor */
+            coarse_score_factor?: number | null;
+            /** Greediness */
+            greediness?: number | null;
+            /** Last Level */
+            last_level?: number | null;
+            /** Max Candidates */
+            max_candidates?: number | null;
+            /** Scale Step */
+            scale_step?: number | null;
+        };
+        /** TeachPreviewRequest */
+        TeachPreviewRequest: {
+            /** Image Id */
+            image_id: string;
+            /**
+             * Min Contrast
+             * @default 0.1
+             */
+            min_contrast: number;
+            /** Roi */
+            roi: [
+                number,
+                number,
+                number,
+                number
+            ];
+        };
+        /** TeachPreviewResponse */
+        TeachPreviewResponse: {
+            /** Contours */
+            contours: components["schemas"]["ContourOut"][];
+            /** Total Points */
+            total_points: number;
         };
         /**
          * Tier
@@ -986,6 +1297,39 @@ export interface operations {
             };
         };
     };
+    delete_calibration_api_calibration__calibration_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                calibration_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     compute_displacement_api_displacement_post: {
         parameters: {
             query?: never;
@@ -1039,6 +1383,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FindResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batch_find_api_find_batch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BatchFindRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchFindResponse"];
                 };
             };
             /** @description Validation Error */
@@ -1114,6 +1491,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_image_api_images__image_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -1232,6 +1642,141 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ModelOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    teach_preview_api_models_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TeachPreviewRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeachPreviewResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_model_api_models__model_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_crop_api_models__model_id__crop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ModelCropRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_geometry_api_models__model_id__geometry_get: {
+        parameters: {
+            query?: {
+                level?: number;
+                frame?: "reference" | "model";
+            };
+            header?: never;
+            path: {
+                model_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelGeometryOut"];
                 };
             };
             /** @description Validation Error */
@@ -1404,6 +1949,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    load_samples_api_samples_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageOut"][];
                 };
             };
         };

@@ -13,6 +13,10 @@ pub fn calibration_upload(
     state.add_calibration(filename, bytes)
 }
 
+pub fn calibration_delete(state: &AppState, calibration_id: &str) -> AppResult<()> {
+    state.delete_calibration(calibration_id)
+}
+
 pub fn calibration_list(state: &AppState) -> Vec<CalibrationOut> {
     let calibrations = state
         .calibrations

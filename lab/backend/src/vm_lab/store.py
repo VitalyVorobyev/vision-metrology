@@ -86,6 +86,7 @@ class ModelRecord:
     origin: tuple[float, float]
     num_levels_built: int
     point_counts: list[int]
+    reference_angle: float = 0.0
 
     @property
     def path(self) -> Path:
@@ -133,6 +134,13 @@ class Store:
         rec = self.images[image_id]
         return np.asarray(PILImage.open(rec.path).convert("L"), dtype=np.uint8)
 
+    def delete_image(self, image_id: str) -> None:
+        rec = self.images.pop(image_id)
+        rec.path.unlink(missing_ok=True)
+        rec.sidecar.unlink(missing_ok=True)
+        for tier in ("thumb", "preview"):
+            (settings.thumbnails_dir / tier / f"{image_id}.webp").unlink(missing_ok=True)
+
     # -- models ------------------------------------------------------------------
 
     def add_model(
@@ -154,6 +162,7 @@ class Store:
             origin=model.origin,
             num_levels_built=model.num_levels,
             point_counts=model.point_counts,
+            reference_angle=model.reference_angle,
         )
         rec.path.parent.mkdir(parents=True, exist_ok=True)
         model.save(str(rec.path))
@@ -161,6 +170,12 @@ class Store:
         self.models[model_id] = rec
         self._model_objs[model_id] = model
         return rec
+
+    def delete_model(self, model_id: str) -> None:
+        rec = self.models.pop(model_id)
+        self._model_objs.pop(model_id, None)
+        rec.path.unlink(missing_ok=True)
+        rec.sidecar.unlink(missing_ok=True)
 
     def get_model(self, model_id: str) -> vm.ShapeModel:
         if model_id not in self._model_objs:
@@ -195,6 +210,12 @@ class Store:
             loader = vm.load_rig_extrinsics if rec.format == "rig_extrinsics" else vm.load_table_calibration
             self._calibration_objs[calibration_id] = loader(raw_bytes)
         return self._calibration_objs[calibration_id]
+
+    def delete_calibration(self, calibration_id: str) -> None:
+        rec = self.calibrations.pop(calibration_id)
+        self._calibration_objs.pop(calibration_id, None)
+        rec.path.unlink(missing_ok=True)
+        rec.sidecar.unlink(missing_ok=True)
 
     # -- startup rehydration -------------------------------------------------------
 

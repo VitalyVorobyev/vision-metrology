@@ -56,6 +56,11 @@ async def rectify(req: RectifyRequest) -> RectifyResponse:
         model_id=req.model_id,
         min_score=req.min_score,
         max_matches=req.max_matches,
+        angle_range=req.angle_range,
+        scale_range=req.scale_range,
+        refinement=req.refinement,
+        min_contrast=req.min_contrast,
+        tuning=req.tuning,
     )
     matches = run_find(find_req)
 

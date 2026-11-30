@@ -1,6 +1,179 @@
 {
   "components": {
     "schemas": {
+      "BatchFindItemOut": {
+        "properties": {
+          "elapsed_ms": {
+            "title": "Elapsed Ms",
+            "type": "number"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "matches": {
+            "items": {
+              "$ref": "#/components/schemas/MatchOut"
+            },
+            "title": "Matches",
+            "type": "array"
+          }
+        },
+        "required": [
+          "image_id",
+          "matches",
+          "elapsed_ms"
+        ],
+        "title": "BatchFindItemOut",
+        "type": "object"
+      },
+      "BatchFindRequest": {
+        "properties": {
+          "angle_range": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angle Range"
+          },
+          "image_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Image Ids",
+            "type": "array"
+          },
+          "max_matches": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Matches"
+          },
+          "min_contrast": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Contrast"
+          },
+          "min_score": {
+            "default": 0.7,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Min Score",
+            "type": "number"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "refinement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "interpolate",
+                  "least_squares"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refinement"
+          },
+          "scale_range": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Range"
+          },
+          "tuning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchTuningIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "model_id",
+          "image_ids"
+        ],
+        "title": "BatchFindRequest",
+        "type": "object"
+      },
+      "BatchFindResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BatchFindItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "BatchFindResponse",
+        "type": "object"
+      },
       "Body_upload_calibration_api_calibration_post": {
         "properties": {
           "file": {
@@ -161,6 +334,42 @@
           "profile"
         ],
         "title": "CaliperResultOut",
+        "type": "object"
+      },
+      "ContourOut": {
+        "properties": {
+          "closed": {
+            "title": "Closed",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "length": {
+            "title": "Length",
+            "type": "number"
+          },
+          "mean_strength": {
+            "title": "Mean Strength",
+            "type": "number"
+          },
+          "points": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Points",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "points",
+          "closed",
+          "length",
+          "mean_strength"
+        ],
+        "title": "ContourOut",
         "type": "object"
       },
       "CropSpecIn": {
@@ -435,6 +644,19 @@
             ],
             "title": "Max Matches"
           },
+          "min_contrast": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Contrast"
+          },
           "min_score": {
             "default": 0.7,
             "maximum": 1.0,
@@ -445,6 +667,22 @@
           "model_id": {
             "title": "Model Id",
             "type": "string"
+          },
+          "refinement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "interpolate",
+                  "least_squares"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refinement"
           },
           "roi": {
             "anyOf": [
@@ -472,6 +710,37 @@
               }
             ],
             "title": "Roi"
+          },
+          "scale_range": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Range"
+          },
+          "tuning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchTuningIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1153,6 +1422,20 @@
             "title": "Image Id",
             "type": "string"
           },
+          "keep_contours": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Keep Contours"
+          },
           "min_contrast": {
             "default": 0.1,
             "description": "fraction of dtype range",
@@ -1171,6 +1454,32 @@
               }
             ],
             "title": "Num Levels"
+          },
+          "origin": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Origin"
+          },
+          "reference_angle": {
+            "default": 0.0,
+            "title": "Reference Angle",
+            "type": "number"
           },
           "roi": {
             "maxItems": 4,
@@ -1198,6 +1507,96 @@
           "roi"
         ],
         "title": "ModelCreateRequest",
+        "type": "object"
+      },
+      "ModelCropRequest": {
+        "properties": {
+          "px_per_unit": {
+            "default": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Px Per Unit",
+            "type": "number"
+          },
+          "rect": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Rect",
+            "type": "array"
+          }
+        },
+        "required": [
+          "rect"
+        ],
+        "title": "ModelCropRequest",
+        "type": "object"
+      },
+      "ModelGeometryOut": {
+        "properties": {
+          "frame": {
+            "enum": [
+              "reference",
+              "model"
+            ],
+            "title": "Frame",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "integer"
+          },
+          "model_id": {
+            "title": "Model Id",
+            "type": "string"
+          },
+          "origin": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Origin",
+            "type": "array"
+          },
+          "points": {
+            "items": {
+              "type": "number"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "reference_angle": {
+            "title": "Reference Angle",
+            "type": "number"
+          }
+        },
+        "required": [
+          "model_id",
+          "level",
+          "origin",
+          "reference_angle",
+          "points",
+          "frame"
+        ],
+        "title": "ModelGeometryOut",
         "type": "object"
       },
       "ModelOut": {
@@ -1249,6 +1648,11 @@
             },
             "title": "Point Counts",
             "type": "array"
+          },
+          "reference_angle": {
+            "default": 0.0,
+            "title": "Reference Angle",
+            "type": "number"
           },
           "roi": {
             "maxItems": 4,
@@ -1852,6 +2256,27 @@
       },
       "RectifyRequest": {
         "properties": {
+          "angle_range": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angle Range"
+          },
           "crop": {
             "$ref": "#/components/schemas/CropSpecIn"
           },
@@ -1870,6 +2295,19 @@
             ],
             "title": "Max Matches"
           },
+          "min_contrast": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Contrast"
+          },
           "min_score": {
             "default": 0.7,
             "maximum": 1.0,
@@ -1880,6 +2318,53 @@
           "model_id": {
             "title": "Model Id",
             "type": "string"
+          },
+          "refinement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "interpolate",
+                  "least_squares"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refinement"
+          },
+          "scale_range": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Range"
+          },
+          "tuning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchTuningIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1914,6 +2399,140 @@
           "matches"
         ],
         "title": "RectifyResponse",
+        "type": "object"
+      },
+      "SearchTuningIn": {
+        "properties": {
+          "angle_step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Angle Step"
+          },
+          "coarse_score_factor": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Coarse Score Factor"
+          },
+          "greediness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Greediness"
+          },
+          "last_level": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Level"
+          },
+          "max_candidates": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Candidates"
+          },
+          "scale_step": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Scale Step"
+          }
+        },
+        "title": "SearchTuningIn",
+        "type": "object"
+      },
+      "TeachPreviewRequest": {
+        "properties": {
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "min_contrast": {
+            "default": 0.1,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "title": "Min Contrast",
+            "type": "number"
+          },
+          "roi": {
+            "maxItems": 4,
+            "minItems": 4,
+            "prefixItems": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "title": "Roi",
+            "type": "array"
+          }
+        },
+        "required": [
+          "image_id",
+          "roi"
+        ],
+        "title": "TeachPreviewRequest",
+        "type": "object"
+      },
+      "TeachPreviewResponse": {
+        "properties": {
+          "contours": {
+            "items": {
+              "$ref": "#/components/schemas/ContourOut"
+            },
+            "title": "Contours",
+            "type": "array"
+          },
+          "total_points": {
+            "title": "Total Points",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "contours",
+          "total_points"
+        ],
+        "title": "TeachPreviewResponse",
         "type": "object"
       },
       "Tier": {
@@ -2037,6 +2656,52 @@
         ]
       }
     },
+    "/api/calibration/{calibration_id}": {
+      "delete": {
+        "operationId": "delete_calibration_api_calibration__calibration_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "calibration_id",
+            "required": true,
+            "schema": {
+              "title": "Calibration Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Calibration Api Calibration  Calibration Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Calibration",
+        "tags": [
+          "calibration"
+        ]
+      }
+    },
     "/api/displacement": {
       "post": {
         "operationId": "compute_displacement_api_displacement_post",
@@ -2114,6 +2779,47 @@
           }
         },
         "summary": "Find",
+        "tags": [
+          "find"
+        ]
+      }
+    },
+    "/api/find/batch": {
+      "post": {
+        "operationId": "batch_find_api_find_batch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchFindRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchFindResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Batch Find",
         "tags": [
           "find"
         ]
@@ -2200,6 +2906,52 @@
           }
         },
         "summary": "Upload Image",
+        "tags": [
+          "images"
+        ]
+      }
+    },
+    "/api/images/{image_id}": {
+      "delete": {
+        "operationId": "delete_image_api_images__image_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Image Api Images  Image Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Image",
         "tags": [
           "images"
         ]
@@ -2353,6 +3105,209 @@
           }
         },
         "summary": "Create Model",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/preview": {
+      "post": {
+        "operationId": "teach_preview_api_models_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TeachPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeachPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Teach Preview",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/{model_id}": {
+      "delete": {
+        "operationId": "delete_model_api_models__model_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Model Api Models  Model Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Model",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/{model_id}/crop": {
+      "post": {
+        "operationId": "model_crop_api_models__model_id__crop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ModelCropRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model Crop",
+        "tags": [
+          "models"
+        ]
+      }
+    },
+    "/api/models/{model_id}/geometry": {
+      "get": {
+        "operationId": "model_geometry_api_models__model_id__geometry_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "model_id",
+            "required": true,
+            "schema": {
+              "title": "Model Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "level",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Level",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "frame",
+            "required": false,
+            "schema": {
+              "default": "reference",
+              "enum": [
+                "reference",
+                "model"
+              ],
+              "title": "Frame",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelGeometryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Model Geometry",
         "tags": [
           "models"
         ]
@@ -2585,6 +3540,31 @@
         "summary": "Get Crop",
         "tags": [
           "rectify"
+        ]
+      }
+    },
+    "/api/samples": {
+      "post": {
+        "operationId": "load_samples_api_samples_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ImageOut"
+                  },
+                  "title": "Response Load Samples Api Samples Post",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Load Samples",
+        "tags": [
+          "samples"
         ]
       }
     }

@@ -31,6 +31,9 @@ class ModelCreateRequest(BaseModel):
     roi: Roi
     min_contrast: float = Field(default=0.1, gt=0, le=1, description="fraction of dtype range")
     num_levels: int | None = None
+    keep_contours: list[int] | None = None
+    origin: tuple[float, float] | None = None
+    reference_angle: float = 0.0
 
 
 class ModelOut(BaseModel):
@@ -42,6 +45,40 @@ class ModelOut(BaseModel):
     origin: tuple[float, float]
     num_levels_built: int
     point_counts: list[int]
+    reference_angle: float = 0.0
+
+
+class ContourOut(BaseModel):
+    id: int
+    points: list[float]
+    closed: bool
+    length: float
+    mean_strength: float
+
+
+class TeachPreviewRequest(BaseModel):
+    image_id: str
+    roi: Roi
+    min_contrast: float = Field(default=0.1, gt=0, le=1)
+
+
+class TeachPreviewResponse(BaseModel):
+    contours: list[ContourOut]
+    total_points: int
+
+
+class ModelGeometryOut(BaseModel):
+    model_id: str
+    level: int
+    origin: tuple[float, float]
+    reference_angle: float
+    points: list[float]
+    frame: Literal["reference", "model"]
+
+
+class ModelCropRequest(BaseModel):
+    rect: Roi
+    px_per_unit: float = Field(default=1.0, gt=0)
 
 
 # -- calibration -------------------------------------------------------------------------
@@ -69,6 +106,15 @@ class PlaneIn(BaseModel):
 # -- find ------------------------------------------------------------------------------
 
 
+class SearchTuningIn(BaseModel):
+    greediness: float | None = None
+    angle_step: float | None = None
+    scale_step: float | None = None
+    last_level: int | None = None
+    max_candidates: int | None = None
+    coarse_score_factor: float | None = None
+
+
 class FindRequest(BaseModel):
     image_id: str
     model_id: str
@@ -76,6 +122,33 @@ class FindRequest(BaseModel):
     max_matches: int | None = None
     roi: Roi | None = None
     angle_range: AngleRange | None = Field(default=None, description="radians")
+    scale_range: tuple[float, float] | None = None
+    refinement: Literal["none", "interpolate", "least_squares"] | None = None
+    min_contrast: float | None = Field(default=None, gt=0, le=1)
+    tuning: SearchTuningIn | None = None
+
+
+class BatchFindRequest(BaseModel):
+    model_id: str
+    image_ids: list[str]
+    min_score: float = Field(default=0.7, ge=0, le=1)
+    max_matches: int | None = None
+    angle_range: AngleRange | None = None
+    scale_range: tuple[float, float] | None = None
+    refinement: Literal["none", "interpolate", "least_squares"] | None = None
+    min_contrast: float | None = Field(default=None, gt=0, le=1)
+    tuning: SearchTuningIn | None = None
+
+
+class BatchFindItemOut(BaseModel):
+    image_id: str
+    matches: list[MatchOut]
+    elapsed_ms: float
+    error: str | None = None
+
+
+class BatchFindResponse(BaseModel):
+    items: list[BatchFindItemOut]
 
 
 class MatchOut(BaseModel):
@@ -292,6 +365,11 @@ class RectifyRequest(BaseModel):
     crop: CropSpecIn
     min_score: float = Field(default=0.7, ge=0, le=1)
     max_matches: int | None = None
+    angle_range: AngleRange | None = None
+    scale_range: tuple[float, float] | None = None
+    refinement: Literal["none", "interpolate", "least_squares"] | None = None
+    min_contrast: float | None = Field(default=None, gt=0, le=1)
+    tuning: SearchTuningIn | None = None
 
 
 class RectifyMatchOut(BaseModel):

@@ -108,44 +108,48 @@ impl Map {
         let (sw, sh) = (src.width() as isize, src.height() as isize);
 
         for (i, p) in self.coords.iter().enumerate() {
-            let (value, valid) = match interp {
-                Interp::Nearest => {
-                    let xi = p.x.round() as isize;
-                    let yi = p.y.round() as isize;
-                    if xi >= 0 && yi >= 0 && xi < sw && yi < sh {
-                        // SAFETY: bounds just checked against `src`'s own
-                        // dimensions.
-                        let v = unsafe { *src.get_unchecked(xi as usize, yi as usize) };
-                        (v, true)
-                    } else {
-                        (sample_nearest(src, p.x, p.y, border), false)
+            let (value, valid) = if !is_safe_index_coord(p.x, p.y) {
+                (oob_fallback(src, p.x, p.y, border), false)
+            } else {
+                match interp {
+                    Interp::Nearest => {
+                        let xi = p.x.round() as isize;
+                        let yi = p.y.round() as isize;
+                        if xi >= 0 && yi >= 0 && xi < sw && yi < sh {
+                            // SAFETY: bounds just checked against `src`'s own
+                            // dimensions.
+                            let v = unsafe { *src.get_unchecked(xi as usize, yi as usize) };
+                            (v, true)
+                        } else {
+                            (sample_nearest(src, p.x, p.y, border), false)
+                        }
                     }
-                }
-                Interp::Bilinear => {
-                    let x0 = p.x.floor() as isize;
-                    let y0 = p.y.floor() as isize;
-                    let (x1, y1) = (x0 + 1, y0 + 1);
-                    if x0 >= 0 && y0 >= 0 && x1 < sw && y1 < sh {
-                        let (x0u, y0u, x1u, y1u) =
-                            (x0 as usize, y0 as usize, x1 as usize, y1 as usize);
-                        let dx = p.x - x0 as f32;
-                        let dy = p.y - y0 as f32;
-                        // SAFETY: all four taps just checked in bounds.
-                        let (p00, p10, p01, p11) = unsafe {
-                            (
-                                src.get_unchecked(x0u, y0u).to_f32(),
-                                src.get_unchecked(x1u, y0u).to_f32(),
-                                src.get_unchecked(x0u, y1u).to_f32(),
-                                src.get_unchecked(x1u, y1u).to_f32(),
-                            )
-                        };
-                        let top = p00 * (1.0 - dx) + p10 * dx;
-                        let bottom = p01 * (1.0 - dx) + p11 * dx;
-                        let blended = top * (1.0 - dy) + bottom * dy;
-                        (P::from_f32_sat(blended), true)
-                    } else {
-                        let blended = sample_bilinear(src, p.x, p.y, border);
-                        (P::from_f32_sat(blended), false)
+                    Interp::Bilinear => {
+                        let x0 = p.x.floor() as isize;
+                        let y0 = p.y.floor() as isize;
+                        let (x1, y1) = (x0 + 1, y0 + 1);
+                        if x0 >= 0 && y0 >= 0 && x1 < sw && y1 < sh {
+                            let (x0u, y0u, x1u, y1u) =
+                                (x0 as usize, y0 as usize, x1 as usize, y1 as usize);
+                            let dx = p.x - x0 as f32;
+                            let dy = p.y - y0 as f32;
+                            // SAFETY: all four taps just checked in bounds.
+                            let (p00, p10, p01, p11) = unsafe {
+                                (
+                                    src.get_unchecked(x0u, y0u).to_f32(),
+                                    src.get_unchecked(x1u, y0u).to_f32(),
+                                    src.get_unchecked(x0u, y1u).to_f32(),
+                                    src.get_unchecked(x1u, y1u).to_f32(),
+                                )
+                            };
+                            let top = p00 * (1.0 - dx) + p10 * dx;
+                            let bottom = p01 * (1.0 - dx) + p11 * dx;
+                            let blended = top * (1.0 - dy) + bottom * dy;
+                            (P::from_f32_sat(blended), true)
+                        } else {
+                            let blended = sample_bilinear(src, p.x, p.y, border);
+                            (P::from_f32_sat(blended), false)
+                        }
                     }
                 }
             };
@@ -157,6 +161,36 @@ impl Map {
         }
 
         Ok(())
+    }
+}
+
+/// Guard against `NaN`, infinities, and magnitudes that overflow `isize` when rounded/floored.
+#[inline]
+fn is_safe_index_coord(x: f32, y: f32) -> bool {
+    const LIMIT: f32 = 1.0e7;
+    x.is_finite() && y.is_finite() && x.abs() <= LIMIT && y.abs() <= LIMIT
+}
+
+#[cold]
+fn oob_fallback<P: Pixel>(src: &ImageView<'_, P>, x: f32, y: f32, border: BorderMode<P>) -> P {
+    match border {
+        BorderMode::Constant(v) => v,
+        _ => {
+            if src.width() == 0 || src.height() == 0 {
+                return P::from_f32_sat(0.0);
+            }
+            let cx = if x.is_nan() {
+                0.0
+            } else {
+                x.clamp(0.0, (src.width() - 1) as f32)
+            };
+            let cy = if y.is_nan() {
+                0.0
+            } else {
+                y.clamp(0.0, (src.height() - 1) as f32)
+            };
+            sample_nearest(src, cx, cy, border)
+        }
     }
 }
 
@@ -440,5 +474,29 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn non_finite_and_huge_coords_do_not_overflow() {
+        let src = Image::from_vec(2, 2, vec![10u8, 20, 30, 40]).expect("valid image");
+        let coords = [
+            (f32::INFINITY, 0.0),
+            (f32::NEG_INFINITY, 0.0),
+            (f32::NAN, f32::NAN),
+            (f32::MAX, f32::MIN),
+        ];
+        let map = Map::from_fn(4, 1, |x, _| coords[x as usize]);
+        for interp in [Interp::Nearest, Interp::Bilinear] {
+            let mut dst = vec![0u8; 4];
+            let mut mask = vec![255u8; 4];
+            map.apply_with_mask(&src, &mut dst, &mut mask, interp, BorderMode::Constant(99))
+                .expect("constant border handles non-finite coords");
+            assert_eq!(dst, [99, 99, 99, 99]);
+            assert_eq!(mask, [0, 0, 0, 0]);
+
+            map.apply_with_mask(&src, &mut dst, &mut mask, interp, BorderMode::Clamp)
+                .expect("clamp border handles non-finite coords");
+            assert_eq!(mask, [0, 0, 0, 0]);
+        }
     }
 }

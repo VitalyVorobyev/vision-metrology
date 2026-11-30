@@ -419,30 +419,72 @@ impl AppState {
             .into_dimensions()
             .map_err(|e| AppError(format!("reading the header of {}: {e}", path.display())))?;
 
-        // The content hash keys the tier cache, so it has to be of the pixels
-        // rather than of the file — two files that decode to the same frame
-        // should share one set of tiers. That costs one decode at open time,
-        // which is also the decode the caller is about to want anyway, so it
-        // is primed into the LRU rather than thrown away.
+        // Compute content hash from the file stream without decoding pixels: opening a folder
+        // reads only directory entries, image headers, and raw file bytes.
+        let mut hasher = Sha256::new();
+        let mut file = std::fs::File::open(&path)
+            .map_err(|e| AppError(format!("reading {}: {e}", path.display())))?;
+        std::io::copy(&mut file, &mut hasher)?;
+        let sha256 = format!("{:x}", hasher.finalize());
+
         let id = self.next_image_id();
         let filename = path
             .file_name()
             .and_then(|n| n.to_str())
             .unwrap_or("image")
             .to_string();
-        let out = self.register_image(
-            id.clone(),
+        self.register_image(
+            id,
             filename,
-            String::new(),
+            sha256,
             w as usize,
             h as usize,
             Some(path.clone()),
             path,
-        )?;
-        let pixels = self.decoded(&id)?;
-        let sha256 = format!("{:x}", Sha256::digest(pixels.data()));
-        self.set_sha(&id, &sha256)?;
-        Ok(crate::types::ImageOut { sha256, ..out })
+        )
+    }
+
+    pub fn delete_image(&self, id: &str) -> AppResult<()> {
+        let entry = self
+            .images
+            .lock()
+            .expect("images mutex poisoned")
+            .remove(id)
+            .ok_or_else(|| crate::error::not_found("image", id))?;
+        self.decoded
+            .lock()
+            .expect("decoded mutex poisoned")
+            .retain(|(eid, _)| eid != id);
+        let dir = images_dir(&self.data_dir);
+        let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
+        if entry.path.is_none() {
+            let _ = std::fs::remove_file(dir.join(format!("{id}.png")));
+        }
+        Ok(())
+    }
+
+    pub fn delete_model(&self, id: &str) -> AppResult<()> {
+        self.models
+            .lock()
+            .expect("models mutex poisoned")
+            .remove(id)
+            .ok_or_else(|| crate::error::not_found("model", id))?;
+        let dir = models_dir(&self.data_dir);
+        let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
+        let _ = std::fs::remove_file(dir.join(format!("{id}.bin")));
+        Ok(())
+    }
+
+    pub fn delete_calibration(&self, id: &str) -> AppResult<()> {
+        self.calibrations
+            .lock()
+            .expect("calibrations mutex poisoned")
+            .remove(id)
+            .ok_or_else(|| crate::error::not_found("calibration", id))?;
+        let dir = calibrations_dir(&self.data_dir);
+        let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
+        let _ = std::fs::remove_file(dir.join(format!("{id}.meta")));
+        Ok(())
     }
 
     fn next_image_id(&self) -> String {
@@ -508,24 +550,6 @@ impl AppState {
             serde_json::to_vec(&sidecar)?,
         )?;
         Ok(())
-    }
-
-    /// Fill in the content hash once the pixels have actually been read.
-    fn set_sha(&self, id: &str, sha256: &str) -> AppResult<()> {
-        let (filename, width, height, path) = {
-            let mut images = self.images.lock().expect("images mutex poisoned");
-            let entry = images
-                .get_mut(id)
-                .ok_or_else(|| crate::error::not_found("image", id))?;
-            entry.sha256 = sha256.to_string();
-            (
-                entry.filename.clone(),
-                entry.width,
-                entry.height,
-                entry.path.clone(),
-            )
-        };
-        self.write_image_sidecar(id, &filename, sha256, width, height, path.as_deref())
     }
 
     pub fn add_model(
@@ -664,4 +688,29 @@ fn load_calibration(format: &str, raw: &[u8]) -> AppResult<Vec<(CameraModel, Pos
         vision_metrology::metric::io::import_table_calibration(raw)
     };
     result.map_err(|e| AppError(format!("loading calibration: {e}")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::AppState;
+
+    #[test]
+    fn open_path_hashes_without_decoding_pixels() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let state = AppState::new(dir.path().to_path_buf()).expect("state");
+        let img_path = dir.path().join("sample.png");
+        image::GrayImage::from_raw(16, 12, vec![128; 16 * 12])
+            .expect("buffer")
+            .save(&img_path)
+            .expect("save png");
+
+        let out = state.add_image_from_path(&img_path).expect("open path");
+        assert!(!out.sha256.is_empty());
+        assert_eq!(out.width, 16);
+        assert_eq!(out.height, 12);
+        assert!(
+            state.decoded.lock().expect("decoded").is_empty(),
+            "add_image_from_path must stay lazy and not populate the decoded LRU"
+        );
+    }
 }
