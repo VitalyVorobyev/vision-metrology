@@ -18,7 +18,7 @@ inline-delimiter = { left = "$", right = "$" }
 [output.html]
 git-repository-url = "https://github.com/VitalyVorobyev/vision-metrology"
 edit-url-template = "https://github.com/VitalyVorobyev/vision-metrology/edit/main/book/{path}"
-site-url = "/vision-metrology/"
+site-url = "/vision-metrology/book/"
 default-theme = "light"
 preferred-dark-theme = "ayu"
 mathjax-support = false

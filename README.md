@@ -100,9 +100,10 @@ and the full binding overview is in the [vm-python README](crates/vm-python/READ
   metrology model, reading `RejectReason`, and tracing a failure with `explain`.
 - [Tracking a bead](docs/bead.md): a prior curve refined by strip calipers, the pair gates,
   the regulariser, reading the quality statistics, and moving a prior from frame to frame.
+- Documentation portal: [vitalyvorobyev.github.io/vision-metrology](https://vitalyvorobyev.github.io/vision-metrology/)
 - [Performance and accuracy](docs/performance.md): speed, accuracy envelopes on
-  synthetic ground truth, and real-data results.
-- Book & tutorials: [The vision-metrology Book](https://vitalyvorobyev.github.io/vision-metrology/)
+  synthetic ground truth, and real-data results ([published report](https://vitalyvorobyev.github.io/vision-metrology/performance/)).
+- Book & tutorials: [The vision-metrology Book](https://vitalyvorobyev.github.io/vision-metrology/book/)
   (build locally with `./tools/build-book.sh`).
 - Interactive browser playground: [vision-metrology Playbook](https://vitalyvorobyev.github.io/vision-metrology/playbook/)
   (compiled from safe Rust to WebAssembly; build locally with `./tools/build-playbook.sh`).

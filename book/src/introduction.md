@@ -56,9 +56,12 @@ applications can depend on a minimal subset or on the full library.
 
 ## Where to Go Next
 
+- Return to the [Documentation Portal](/vision-metrology/) for links across every hosted resource.
 - Try algorithms live in your browser in the [Interactive WASM Playbook](/vision-metrology/playbook/).
 - Start running code immediately in the [Quickstart](quickstart.md).
 - Browse the generated [Rust API Reference](/vision-metrology/api/) for full struct and function
   signatures.
+- Read the [Performance & Accuracy Report](/vision-metrology/performance/) for single-thread
+  benchmarks, deterministic accuracy envelopes, and real-data results.
 - Inspect the runnable Rust examples in `crates/vision-metrology/examples/` and Python examples in
   `examples/python/` inside the repository.

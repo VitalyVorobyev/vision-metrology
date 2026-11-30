@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>vision-metrology</title>
+    <meta
+      name="description"
+      content="vision-metrology — high-precision industrial machine-vision metrology in pure Rust with Python and WebAssembly bindings. Subpixel edges and contours, robust primitive fitting, calipers, shape matching, and calibrated pixel-to-millimetre measurement."
+    />
+    <link rel="icon" type="image/svg+xml" href="./img/vv-logo.svg" />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #060a14;
+        --blue: #5b9dff;
+        --amber: #f2a93d;
+        --teal: #33c6e3;
+        --green: #3ddc84;
+        --ink: #d8e3f2;
+        --muted: #8294b0;
+        --card: #0b1426;
+        --edge: #1b2740;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        min-height: 100%;
+      }
+      body {
+        background:
+          radial-gradient(
+            1100px 700px at 14% -10%,
+            rgba(91, 157, 255, 0.14),
+            transparent 60%
+          ),
+          radial-gradient(
+            1000px 720px at 102% 112%,
+            rgba(242, 169, 61, 0.1),
+            transparent 60%
+          ),
+          var(--bg);
+        color: var(--ink);
+        font:
+          16px/1.6 ui-sans-serif,
+          system-ui,
+          -apple-system,
+          "Segoe UI",
+          Roboto,
+          sans-serif;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 6vh 24px;
+      }
+      main {
+        width: 100%;
+        max-width: 880px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin: 0 0 18px;
+      }
+      .brand img {
+        width: 46px;
+        height: 46px;
+        border-radius: 11px;
+      }
+      .tag {
+        letter-spacing: 0.28em;
+        text-transform: uppercase;
+        font-size: 12px;
+        color: var(--muted);
+        margin: 0;
+      }
+      h1 {
+        margin: 0 0 14px;
+        font-size: clamp(36px, 8vw, 66px);
+        font-weight: 700;
+        line-height: 1.04;
+        letter-spacing: -0.01em;
+        background: linear-gradient(96deg, var(--blue), #eef4fb 54%, var(--amber));
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+      }
+      .lede {
+        margin: 0 0 38px;
+        max-width: 64ch;
+        color: var(--ink);
+      }
+      .lede b {
+        color: #eef4fb;
+        font-weight: 600;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 16px;
+      }
+      a.card {
+        display: block;
+        padding: 22px;
+        border: 1px solid var(--edge);
+        border-radius: 14px;
+        background: linear-gradient(180deg, var(--card), #070d18);
+        text-decoration: none;
+        color: var(--ink);
+        transition:
+          transform 0.15s ease,
+          border-color 0.15s ease,
+          box-shadow 0.15s ease;
+      }
+      a.card:hover {
+        transform: translateY(-3px);
+        border-color: rgba(91, 157, 255, 0.5);
+        box-shadow: 0 12px 42px rgba(91, 157, 255, 0.13);
+      }
+      a.card .h {
+        font-size: 19px;
+        font-weight: 650;
+        margin: 0 0 6px;
+      }
+      a.card.guide .h {
+        color: var(--blue);
+      }
+      a.card.api .h {
+        color: var(--teal);
+      }
+      a.card.demo .h {
+        color: var(--amber);
+      }
+      a.card.perf .h {
+        color: var(--green);
+      }
+      a.card p {
+        margin: 0;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      a.card code {
+        color: #c6d4e8;
+        font-size: 0.9em;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      footer {
+        margin-top: 40px;
+        padding-top: 18px;
+        border-top: 1px solid var(--edge);
+        font-size: 13px;
+        color: var(--muted);
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 18px;
+      }
+      footer a {
+        color: var(--blue);
+        text-decoration: none;
+      }
+      footer a:hover {
+        text-decoration: underline;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="brand">
+        <img src="./img/vv-logo.svg" alt="vitavision" />
+        <p class="tag">Rust · Python · WebAssembly</p>
+      </div>
+      <h1>vision-metrology</h1>
+      <p class="lede">
+        <b>Deterministic subpixel machine vision in pure safe Rust.</b>
+        Locate parts with 360° <b>shape matching</b>, trace junction-aware
+        <b>contours</b>, measure features with fixtured <b>calipers</b>, fit
+        geometric primitives robustly, and convert pixels to
+        <b>millimetres</b> through camera calibration — no OpenCV, no C FFI.
+      </p>
+      <nav class="grid" aria-label="Documentation sections">
+        <a class="card guide" href="./book/">
+          <p class="h">Book</p>
+          <p>
+            The mdBook guide: pixel-centre conventions, filtering, subpixel
+            edges, contour graphs, calipers, bead tracking, and quickstarts.
+          </p>
+        </a>
+        <a class="card api" href="./api/">
+          <p class="h">API reference</p>
+          <p>
+            Generated <code>cargo doc</code> for <code>vision-metrology</code>
+            and <code>vm-primitives</code> — types, configs, and examples.
+          </p>
+        </a>
+        <a class="card demo" href="./playbook/">
+          <p class="h">Playbook</p>
+          <p>
+            Interactive browser playground compiled from safe Rust to
+            WebAssembly. Tune parameters live on synthetic scenes or uploads.
+          </p>
+        </a>
+        <a class="card perf" href="./performance/">
+          <p class="h">Performance</p>
+          <p>
+            Single-thread benchmarks, synthetic subpixel accuracy envelopes,
+            and real-data evaluations pinned in CI.
+          </p>
+        </a>
+      </nav>
+      <footer>
+        <span>
+          Source on
+          <a href="https://github.com/VitalyVorobyev/vision-metrology">GitHub</a>
+        </span>
+        <span>·</span>
+        <span><a href="https://vitavision.dev/">vitavision.dev</a></span>
+        <span>·</span>
+        <span>Apache-2.0 / MIT</span>
+      </footer>
+    </main>
+  </body>
+</html>
