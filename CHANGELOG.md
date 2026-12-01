@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Visual performance report (`tools/build-site.py`, `site/index.html`)**: redesigned
+  `/performance/` into a concise showcase tied to real images, exact resolutions, completed
+  tasks, VGA-to-SXGA scaling, and CI-enforced subpixel accuracy envelopes generated from
+  `docs/assets/showcase-benchmarks.json`.
 - **Real-image showcase gallery (`docs/assets/`, `examples/gen_showcase`, `README.md`, `book/`)**:
   replaced the synthetic gallery figures with real open-licensed photography (Wikimedia Commons
   CC0/CC-BY, DamSegment CC-BY-4.0, HPatches MIT) processed end-to-end by `gen_showcase` in
