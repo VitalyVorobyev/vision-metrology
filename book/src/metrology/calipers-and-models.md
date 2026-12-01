@@ -6,8 +6,8 @@ warps them to any detected pose, extracts subpixel edge points, fits target shap
 reports per-feature residuals and rejection diagnostics.
 
 <figure>
-  <img src="../assets/caliper-anatomy.png" alt="Caliper geometry over an edge and extracted 1D intensity profile" width="520" />
-  <figcaption>A rectangular caliper averages across its width into a low-noise 1-D profile, then localizes the subpixel transition along the scan axis.</figcaption>
+  <img src="../assets/showcase-calipers.png" alt="Radial calipers, subpixel hits, and 1-D edge profile inset on a machined ball bearing" width="600" />
+  <figcaption>104 radial calipers arranged around bore and raceway circles on a ball bearing, with the extracted cross-averaged 1-D edge profile plotted in the inset.</figcaption>
 </figure>
 
 ## Anatomy of a Caliper

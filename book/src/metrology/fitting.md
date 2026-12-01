@@ -6,8 +6,8 @@ ellipses together with explicit goodness-of-fit residuals (`rms`, `max_dev`, `n_
 seeded deterministic RANSAC consensus.
 
 <figure>
-  <img src="../assets/circle-fit.png" alt="Robust geometric circle fitting illustration" width="480" />
-  <figcaption>Subpixel circle fit (`fit_circle`) recovering center and radius to hundredths of a pixel despite outliers.</figcaption>
+  <img src="../assets/showcase-calipers.png" alt="Radial calipers and Tukey robust circle fits on inner bore and outer raceway of a steel ball bearing" width="600" />
+  <figcaption>Subpixel radial calipers and Tukey IRLS `fit_circle` measuring a ball bearing bore and outer raceway while rejecting sky glare and stamp markings (rose).</figcaption>
 </figure>
 
 ## Lines, Circles & Ellipses

@@ -71,3 +71,12 @@ For dense orientation fields without thresholding or thinning (such as gradient-
 | Clean optics ($\le 2\text{ DN}$) | `SmoothKind::None` or `Binomial3` | Sharpest corners, near-zero bias |
 | Typical industrial CMOS ($3\text{–}8\text{ DN}$) | `Edge2DConfig::default()` (`Binomial3`) | Suppresses isolated spurious edgels cleanly |
 | Heavy texture / low SNR | Separable `gaussian` ($\sigma = 0.8\text{–}1.5$) + `SmoothKind::None` | Trades slight corner rounding for smooth normals |
+
+## NFA Line Segment Detection (`LsdDetector`)
+
+For straight geometric segments directly from subpixel gradient regions without thresholding or graph chaining, `lsd::LsdDetector` groups orientation-consistent gradient support and validates each rectangle via Helmholtz a-contrario NFA testing:
+
+<figure>
+  <img src="../assets/showcase-lsd.png" alt="LSD subpixel line segments detected on an Arduino Uno PCB" width="640" />
+  <figcaption>Subpixel line segments detected on a 960×720 PCB frame with `LsdDetector` (`downscale_levels: 0`), highlighting straight header edges, crystal cans, connectors, and QFP pins.</figcaption>
+</figure>

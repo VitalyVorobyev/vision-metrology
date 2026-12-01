@@ -13,16 +13,23 @@ coordinate `i as f32`.
 
 <table>
 <tr>
-<td width="33%"><img src="docs/assets/shape-matching.png" alt="Shape matching"><br>Shape-based matching: a model contour found at two poses</td>
-<td width="33%"><img src="docs/assets/caliper-anatomy.png" alt="Caliper anatomy"><br>A caliper and its cross-averaged 1-D profile</td>
-<td width="33%"><img src="docs/assets/laser-stripe.png" alt="Laser stripe extraction"><br>Laser stripe extraction: subpixel centreline</td>
+<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="360° shape matching on Raspberry Pi Pico 2 castellated pads"><br><strong>Shape matching:</strong> 1 taught pad locates 39 rotated instances on a PCB</td>
+<td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Radial calipers and Tukey circle fit on a steel ball bearing"><br><strong>Calipers &amp; fit:</strong> 104 radial calipers fit bore &amp; outer rim with Tukey rejection</td>
+<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Subpixel contour graph segmented into lines and circular arcs on PCB traces"><br><strong>Contour graph:</strong> copper traces split into lines, circular arcs &amp; junctions</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/circle-fit.png" alt="Robust circle fit"><br>Robust circle fit with outliers rejected</td>
-<td width="33%"><img src="docs/assets/contour-graph.png" alt="Contour graph"><br>Contour graph: a T-junction traced into three edges</td>
-<td width="33%"><img src="docs/assets/birdseye-mosaic.png" alt="Bird's-eye mosaic"><br>Two calibrated cameras composited onto their shared plane</td>
+<td width="33%"><img src="docs/assets/showcase-lsd.png" alt="LSD subpixel line segments detected on an Arduino Uno board"><br><strong>LSD lines:</strong> NFA-validated segments over QFP pins, headers &amp; connectors</td>
+<td width="33%"><img src="docs/assets/showcase-morphology.png" alt="3x3 median, white top-hat, and morphological gradient pipeline on a PCB"><br><strong>Filter &amp; morph:</strong> exact median, white top-hat flattening &amp; morph gradient</td>
+<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Thresholding, connected components, and oriented blob boxes on PCB pads"><br><strong>Blobs &amp; CCL:</strong> separated pads with oriented <code>MinAreaRect</code> boxes &amp; axes</td>
+</tr>
+<tr>
+<td width="33%"><img src="docs/assets/showcase-bead.png" alt="Coupled bead tracking along a concrete crack in DamSegment"><br><strong>Bead tracking:</strong> coarse prior snaps to subpixel walls on a concrete crack</td>
+<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Masked subpixel translation registration under gain shift and occlusion"><br><strong>Registration:</strong> subpixel shift recovery with masked-out foreground glare</td>
+<td width="33%"><img src="docs/assets/birdseye-mosaic.png" alt="Bird's-eye mosaic from two calibrated cameras"><br><strong>Bird's-eye mosaic:</strong> two calibrated cameras rectified onto a shared plane</td>
 </tr>
 </table>
+
+*Real-image overlays rendered directly from `cargo run --release --example gen_showcase --all-features` — see [source attributions](docs/assets/ATTRIBUTION.md).*
 
 ## What it does
 

@@ -224,7 +224,16 @@ run, never absolute times across runs.
 
 ### Illustrations
 
-The PNGs in `docs/assets/` are rendered deterministically from synthetic fixtures:
+The real-image showcase overlays in `docs/assets/showcase-*.png` (and their single-thread
+benchmark manifest `docs/assets/showcase-benchmarks.json`) are generated deterministically
+from the curated open-licensed photographs in `docs/assets/sources/`:
+
+```bash
+cargo run --release -p vision-metrology --example gen_showcase --all-features
+```
+
+Smaller schematic illustrations (`docs/assets/*.png` without the `showcase-` prefix) come
+from synthetic fixtures:
 
 ```bash
 cargo run --release --example gen_illustrations --all-features

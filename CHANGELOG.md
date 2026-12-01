@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Real-image showcase gallery (`docs/assets/`, `examples/gen_showcase`, `README.md`, `book/`)**:
+  replaced the synthetic gallery figures with real open-licensed photography (Wikimedia Commons
+  CC0/CC-BY, DamSegment CC-BY-4.0, HPatches MIT) processed end-to-end by `gen_showcase` in
+  `--release` mode and updated the README, guides, and mdBook chapters with the rendered overlays.
+
 ## [0.2.0] – 2026-11-30
 
 The seven library crates of 0.1.0 merge into two, `vm-primitives` and `vision-metrology`,

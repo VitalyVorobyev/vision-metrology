@@ -43,6 +43,11 @@ algorithms for `u8` images:
 Every path computes the **exact** square median `(2r + 1)^2 / 2` order statistic with clamped borders
 (or any `BorderMode<u8>`).
 
+<figure>
+  <img src="../assets/showcase-morphology.png" alt="Real-PCB median filtering followed by white top-hat illumination flattening and morphological gradient" width="680" />
+  <figcaption>A three-step zero-allocation workspace pipeline on an Arduino Uno PCB: exact 3×3 median denoising flattens sensor grain while keeping fine QFP pin edges intact for subsequent top-hat and gradient extraction.</figcaption>
+</figure>
+
 ### Rust: Zero-Allocation Workspace vs Free Functions
 
 For single-shot calls, free functions allocate and return an `Image`. For frame-rate pipelines, keep a
