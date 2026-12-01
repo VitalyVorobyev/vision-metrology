@@ -9,7 +9,7 @@ ShapeMatcher::find  ->  ShapeMatch::pose  ->  MetrologyModel::apply  ->  Fit + r
        where                 fixture              measure + fit            the measurement
 ```
 
-![Caliper anatomy: a rect caliper box over a synthetic edge, with the extracted 1-D profile plotted alongside it](assets/caliper-anatomy.png)
+![Radial calipers and robust Tukey circle fit on a machined steel bearing, with an inset 1-D radial edge profile](assets/showcase-calipers.png)
 
 ## What a caliper is
 

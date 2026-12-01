@@ -47,6 +47,11 @@ Given a connected-component labeling `cl: &CcLabel` (`blob_features(&cl, min_are
 `vm.blob_features(labels, min_area=...)` on the `uint32` label map in Python), `blob_features`
 extracts comprehensive shape metrics per object:
 
+<figure>
+  <img src="../assets/showcase-blobs.png" alt="Top-hat binarisation, binary opening, CCL, and oriented blob descriptors on Raspberry Pi Pico 2 castellated pads" width="640" />
+  <figcaption>White top-hat illumination normalization followed by `threshold_binary`, `open_binary`, `label_connected_components`, and `blob_features` on a Raspberry Pi Pico 2 board, plotting each pad's oriented `MinAreaRect` and principal axes.</figcaption>
+</figure>
+
 | Feature / Field | Mathematical Definition | Interpretation |
 | --- | --- | --- |
 | `pixel_count`, `centroid` | Pixel count $N$ and $(\bar{x}, \bar{y}) = (\frac{1}{N}\sum x,\; \frac{1}{N}\sum y)$ | Area and subpixel mass center in pixel-center coordinates |

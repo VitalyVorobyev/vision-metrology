@@ -5,8 +5,8 @@ full 360° rotation, and uniform scale**, remaining robust to partial occlusion,
 and dramatic monotonic illumination changes.
 
 <figure>
-  <img src="../assets/shape-matching.png" alt="Shape matching detection overlay showing taught contour aligned to scene instances" width="520" />
-  <figcaption>Template contour taught once from a reference ROI and localized across pose changes in the scene.</figcaption>
+  <img src="../assets/showcase-shape-matching.png" alt="360-degree shape matching on Raspberry Pi Pico 2 castellated edge pads" width="640" />
+  <figcaption>One castellated pad ROI taught once (cyan) and located across 39 rotated instances (0°, 90°, and 180°) on a Raspberry Pi Pico 2 board in a single search.</figcaption>
 </figure>
 
 ## Illumination-Invariant Direction Similarity

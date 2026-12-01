@@ -205,6 +205,10 @@ name = "gen_illustrations"
 required-features = ["contour", "fit", "laser", "matching", "measure"]
 
 [[example]]
+name = "gen_showcase"
+required-features = ["contour", "corr", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
+
+[[example]]
 name = "birdseye_mosaic"
 required-features = ["corr", "metric"]
 

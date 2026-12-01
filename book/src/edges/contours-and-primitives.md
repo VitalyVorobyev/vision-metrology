@@ -6,8 +6,8 @@ inspection need connected curves, closed boundaries, corners, straight segments,
 polylines into geometric primitives.
 
 <figure>
-  <img src="../assets/contour-graph.png" alt="Contour graph showing connected edges and junctions" width="520" />
-  <figcaption>Subpixel contour graph with junction nodes, endpoints, and smooth connected chains.</figcaption>
+  <img src="../assets/showcase-contours.png" alt="Subpixel contour graph on macro PCB copper traces segmented into straight lines, circular arcs, and junctions" width="640" />
+  <figcaption>Real macro PCB traces traced from `Edge2DDetector` into a `ContourGraph` and split by `segment_contour_edge` into fitted straight lines (blue), circular arcs (amber), and junction nodes (rose).</figcaption>
 </figure>
 
 ## Building `ContourGraph`

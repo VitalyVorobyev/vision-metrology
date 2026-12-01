@@ -1,0 +1,20 @@
+# Showcase Source Attribution
+
+All source photographs committed under `docs/assets/sources/` carry permissive open
+licences (CC0, MIT, or CC-BY). They are normalized in resolution for fast,
+reproducible local generation by `cargo run --release --example gen_showcase --all-features`.
+
+| Source file | Subject | Original title & source | Creator / Citation | Licence | Resolution |
+|---|---|---|---|---|---|
+| `bearing.png` | Deep groove ball bearing (`FAG 6304 RSR`) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:1990s_FAG_6304_RSR_single_row_deep_groove_ball_bearing_made_in_Germany_view_1.jpg) | R. Henrik Nilsson | CC-BY-4.0 | 960×948 |
+| `pico2_pcb.png` | Raspberry Pi Pico 2 board (rotated 90° CCW) | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Top_view_of_a_Raspberry_Pi_Pico_2_microcontroller_board.jpg) | Profpcde | CC0-1.0 | 960×720 |
+| `arduino_uno.png` | Microcontroller PCB top view | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Noname_clone_of_Arduino_Uno_-_top.jpg) | Retired electrician | CC0-1.0 | 960×720 |
+| `pcb_traces.png` | Circuit board copper traces & solder pads | [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Labyrinthine_circuit_board_lines_-_Flickr_-_quapan.jpg) | quapan | CC-BY-2.0 | 960×699 |
+| `dam_crack.png` | Concrete crack surface (`Medium/M (1)`) | [DamSegment](https://doi.org/10.17632/z5z6gtt5t4.1) | V. Gharehbaghi, C. R. Bennett, R. Lequesne, H. Zhao & J. Li | CC-BY-4.0 | 640×640 |
+| `hpatches_objects_1.png` | Tabletop scene (`i_objects`, frame 1) | [HPatches](https://github.com/hpatches/hpatches-dataset) | V. Balntas, K. Lenc, A. Vedaldi & K. Mikolajczyk | MIT | 960×636 |
+
+- `showcase-laser.png` projects a physically modelled Gaussian laser-sheet height profile
+  (with optical speckle and shadow occlusion) onto a darkened metallic crop of `bearing.png`
+  (CC-BY-4.0).
+- `birdseye-mosaic.png` is rendered directly from a two-camera calibration fixture via
+  `examples/birdseye_mosaic.rs`.

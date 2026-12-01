@@ -56,6 +56,11 @@ independent of whether $r = 3$, $r = 15$, or $r = 45$.
 | `top_hat(src, r)` | $I - \text{open}(I)$ | Isolate bright objects narrower than $2r+1$ under uneven lighting |
 | `black_hat(src, r)` | $\text{close}(I) - I$ | Isolate dark defects/scratches narrower than $2r+1$ under uneven lighting |
 
+<figure>
+  <img src="../assets/showcase-morphology.png" alt="Median, white top-hat (r=9), and morphological gradient on an Arduino Uno PCB" width="680" />
+  <figcaption>White top-hat ($r = 9$) removes slowly varying glare across the solder mask, leaving silkscreen labels and bright copper pads uniformly isolated in under 3 ms.</figcaption>
+</figure>
+
 ### Recipe: Flat-Field Background Removal with `top_hat` / `black_hat`
 
 Suppose you want to segment dark laser-etched characters or dark defects of width $\le 12\text{ px}$ on

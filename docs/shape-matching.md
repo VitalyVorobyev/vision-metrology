@@ -3,7 +3,7 @@
 Locate a modelled contour in an image under translation, rotation and uniform
 scale — robustly against occlusion, clutter and changes in illumination.
 
-![Shape matching: a model contour overlaid on a synthetic scene, with two found poses and their scores](assets/shape-matching.png)
+![Shape matching: one castellated pad ROI taught on a Raspberry Pi Pico 2 board (cyan) locates 39 rotated instances across 0° and 180° (green)](assets/showcase-shape-matching.png)
 
 ```rust
 use vision_metrology::Rect2f;

@@ -31,6 +31,11 @@ If `previous` and `current` are cropped at different origins $(o_x, o_y)$, full-
 
 $$\Delta \mathbf{p}_{\text{full}} = \text{result.shift} + \mathbf{o}_{\text{current}} - \mathbf{o}_{\text{previous}}$$
 
+<figure>
+  <img src="../assets/showcase-registration.png" alt="Masked subpixel translation registration under photometric gain shift, read noise, and foreground exclusion" width="680" />
+  <figcaption>`TranslationEstimator` recovering a subpixel `(3.35, -1.90)` px shift (0.11 px error, ZNCC 0.99) between real HPatches tabletop crops despite gain/offset shift, read noise, and an explicitly masked-out foreground occluder (hatched red).</figcaption>
+</figure>
+
 ## Camera Calibration, Undistortion & Plane Rectification (`metric`)
 
 `vision_metrology::metric` bridges pixel measurements and millimeter plane coordinates without
