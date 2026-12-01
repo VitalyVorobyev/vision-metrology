@@ -2,7 +2,9 @@
 
 Every release build of `vision-metrology` is continuously gated on both **subpixel accuracy
 envelopes** (enforced deterministically across parameter sweeps) and **Criterion microbenchmarks**
-sized for 1280 × 1024 industrial inspection frames inside a 20–30 ms budget.
+sized for 1280 × 1024 industrial inspection frames inside a 20–30 ms budget. For side-by-side
+processed images with exact resolutions, completed task outputs, and VGA/SXGA timings, see the
+hosted [visual performance report](https://vitalyvorobyev.github.io/vision-metrology/performance/).
 
 ## Accuracy Envelopes (Synthetic Ground Truth)
 
