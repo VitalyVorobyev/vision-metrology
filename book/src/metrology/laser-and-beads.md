@@ -28,6 +28,50 @@ $$c_i = \frac{x_{\text{rise}} + x_{\text{fall}}}{2}, \qquad w_i = x_{\text{fall}
 
 In Python, construct `vm.LaserExtractor()` or call `vm.extract_laser_line(img, config)` directly.
 
+## From Stripe to Millimetres (`laser_line_to_profile`)
+
+With a calibrated camera and a calibrated light sheet, every stripe sample is a point in
+space. `vision_metrology::metric::LaserPlane` holds the sheet $\mathbf n \cdot X + d = 0$ in
+the **camera frame**, in millimetres. Construction normalises $\mathbf n$ and turns it
+towards the camera ($d > 0$), so a calibration that exports the opposite sign gives the same
+results. `metric::laser_line_to_profile` (features `metric` and `laser`) takes each entry of
+`LaserLine::samples`, forms its pixel (`(center, scan_i)` for a row scan, `(scan_i, center)`
+for a column scan), undistorts it into the ray $r = (x, y, 1)$ and intersects:
+
+$$P = -\frac{d}{\mathbf n \cdot r}\, r$$
+
+The result has one entry per sample, in order, with its `scan_i`. Each entry is either a
+`LaserProfilePoint` (the point, the pixel, the extractor's `score` and `width`) or a
+`LaserProfileReject`: `InvalidSample` (no stripe on that line), `GrazingRay` (the ray meets
+the sheet at less than `min_incidence_deg`, 5° by default) or `BehindCamera`.
+`LaserProfile::points()` lists the lifted points alone. With a camera-from-reference `Pose3`,
+the points come back in the reference frame.
+
+The extractor reports no covariance, so none is invented. Each point carries instead its
+**conditioning** `mm_per_px`: the millimetres the point moves per pixel of stripe-centre
+error along the scan direction, $\lVert \partial P / \partial c \rVert$, computed
+analytically through the lens distortion. It grows as $1/\sin$ of the ray-sheet angle, and
+multiplied by the extractor's centre error it gives the profile's.
+
+```rust
+use vision_metrology::laser::{LaserExtractConfig, LaserExtractor};
+use vision_metrology::metric::{LaserPlane, LaserProfileConfig, laser_line_to_profile};
+
+let line = LaserExtractor::new().extract_line(&img, 0..img.height(), &LaserExtractConfig::default(), None)?;
+let sheet = LaserPlane::new(Vec3f::new(2.0, 0.0, 1.0), -520.0)?; // camera frame, mm
+let profile = laser_line_to_profile(&camera, &sheet, &line, Some(&cam_from_table), &LaserProfileConfig::default())?;
+for s in profile.samples() {
+    match s.outcome {
+        Ok(p) => println!("{}: {:?} mm, {:.3} mm/px", s.scan_i, p.point, p.mm_per_px),
+        Err(why) => println!("{}: {why:?}", s.scan_i),
+    }
+}
+```
+
+In Python, `vm.laser_line_to_profile(camera, vm.LaserPlane(n, d), line, pose=None)` returns
+per-sample arrays (`xyz`, `mm_per_px`, `scan_i`) with NaN rows and a `reject` string where a
+sample was rejected. The ray primitives are `vm.pixel_to_ray` and `vm.ray_plane_intersect`.
+
 ## Curve-Prior Bead Tracking (`BeadTracker`)
 
 When inspecting an adhesive bead, solder seam, or weld trace along an expected nominal trajectory,

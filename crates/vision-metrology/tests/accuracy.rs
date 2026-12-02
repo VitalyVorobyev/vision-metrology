@@ -75,6 +75,10 @@ mod translation;
 #[path = "accuracy/shapes_and_laser.rs"]
 mod shapes_and_laser;
 
+// Laser stripes lifted onto a calibrated light sheet, in millimetres.
+#[path = "accuracy/laser_profile.rs"]
+mod laser_profile;
+
 // ── shared fixtures ──────────────────────────────────────────────────────
 
 /// A tiny seeded xorshift64* — deterministic noise without an external RNG
@@ -1540,6 +1544,38 @@ const ROWS: &[Row] = &[
         measure: shapes_and_laser::laser_extractor_sweep,
         bias_envelope: 0.065,
         sigma_envelope: 0.18,
+    },
+    Row {
+        // mm, the extractor and the lift end to end (`accuracy/laser_profile.rs`). Measured:
+        // |bias| 0.0004, sigma 0.0117. ~1.5x, rounded.
+        name: "laser_profile_plane",
+        measure: laser_profile::plane,
+        bias_envelope: 0.0006,
+        sigma_envelope: 0.018,
+    },
+    Row {
+        // mm, clean scan lines away from the riser. Measured: |bias| 0.0007, sigma 0.0103.
+        // ~1.5x, rounded.
+        name: "laser_profile_step",
+        measure: laser_profile::step,
+        bias_envelope: 0.001,
+        sigma_envelope: 0.016,
+    },
+    Row {
+        // mm. Measured: |bias| 0.0023, sigma 0.0159. ~1.5x, rounded.
+        name: "laser_profile_cylinder",
+        measure: laser_profile::cylinder,
+        bias_envelope: 0.0035,
+        sigma_envelope: 0.024,
+    },
+    Row {
+        // `mm_per_px` against a finite difference, relative. Measured: |bias| 2.1e-8,
+        // sigma 3.1e-8. Held at 1e-6, the f32 undistortion's resolution, not 1.5x, so a
+        // platform's rounding cannot fail it.
+        name: "laser_profile_conditioning",
+        measure: laser_profile::conditioning,
+        bias_envelope: 0.000001,
+        sigma_envelope: 0.000001,
     },
     Row {
         // Pixelated rotated ellipse axes + rotated rectangle MinAreaRect dimensions across
