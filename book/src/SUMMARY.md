@@ -24,6 +24,7 @@
 - [Geometric Fitting & Robust Estimators](metrology/fitting.md)
 - [Calipers & Metrology Models](metrology/calipers-and-models.md)
 - [Laser Stripes & Bead Tracking](metrology/laser-and-beads.md)
+- [Planar Curve Geometry](metrology/curve-geometry.md)
 
 # Part V — Matching, Alignment & Mosaicking
 

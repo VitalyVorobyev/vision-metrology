@@ -62,6 +62,10 @@ mod bead;
 #[path = "accuracy/rig.rs"]
 mod rig;
 
+// `curve::Curve` against an analytic spiral, in pixels and on a calibrated plane.
+#[path = "accuracy/curve.rs"]
+mod curve;
+
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;
@@ -1395,6 +1399,55 @@ const ROWS: &[Row] = &[
         measure: rig::rotation,
         bias_envelope: 0.0005,
         sigma_envelope: 0.0045,
+    },
+    Row {
+        // px: vertex arc length minus the true arc length.
+        name: "curve_arc_length",
+        measure: curve::arc_length,
+        bias_envelope: 0.033,
+        sigma_envelope: 0.014,
+    },
+    Row {
+        // px: `at(s)` to the true point at arc length `s`.
+        name: "curve_position",
+        measure: curve::position,
+        bias_envelope: 0.038,
+        sigma_envelope: 0.0098,
+    },
+    Row {
+        // degrees, at the window 2h.
+        name: "curve_normal_angle",
+        measure: curve::normal_angle,
+        bias_envelope: 0.0081,
+        sigma_envelope: 0.0045,
+    },
+    Row {
+        // fraction of the true curvature, at the window 2h.
+        name: "curve_curvature",
+        measure: curve::curvature,
+        bias_envelope: 0.00012,
+        sigma_envelope: 0.0015,
+    },
+    Row {
+        // µm: a pixel curve mapped onto a calibrated plane.
+        name: "curve_plane_position",
+        measure: curve::plane_position,
+        bias_envelope: 0.035,
+        sigma_envelope: 0.016,
+    },
+    Row {
+        // degrees, in the plane.
+        name: "curve_plane_normal_angle",
+        measure: curve::plane_normal_angle,
+        bias_envelope: 0.0081,
+        sigma_envelope: 0.0045,
+    },
+    Row {
+        // fraction of the true curvature, in the plane.
+        name: "curve_plane_curvature",
+        measure: curve::plane_curvature,
+        bias_envelope: 0.00012,
+        sigma_envelope: 0.0023,
     },
     Row {
         name: "translation_masked_clean",

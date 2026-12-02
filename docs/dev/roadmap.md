@@ -12,7 +12,8 @@ The measurement chain runs end to end on real data: rectify → locate → fixtu
 → robust fit → millimetres → pass/fail ([system design](system-design.md)). Beads and
 stripes are tracked along a prior curve and measured station by station
 ([ADR-0018](adr/0018-tracked-curves.md)). Masked translation registration is a
-general-purpose `corr` operator.
+general-purpose `corr` operator. `curve` gives a measured contour its arc length, tangent
+frames and nearest-point queries, in pixels or on a calibrated plane.
 
 The program below turns this into what tracked-curve metrology needs next: one curve model
 from many registered observations, measured on native pixels. A downstream application
@@ -212,18 +213,6 @@ Tracked in [#160]. In build order; each item is one pull request. What stays out
 [ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for these
 operators until a workspace needs one.
 
-### Planar curve geometry, `planned` ([#150])
-
-A feature-gated `curve` module with one curve type: ordered points and an explicit closed
-flag. It takes over the arc-length resampling, tangent and curvature helpers that are
-private to `measure::bead`, and adds queries at arc length and nearest-point projection
-with a side, an arc length and an ambiguity flag. With `metric`, a pixel curve is mapped
-onto a calibrated plane and differentiated there. [#90] keeps scale diagnostics.
-
-**Accept:** position, arc length, normal angle and curvature rows on lines, circles,
-concave polygons and an analytic smooth curve, at several densities; seam continuity on
-closed curves; the bead rows and bench do not move; Python parity and a bench.
-
 ### Offset curves, `planned` ([#151])
 
 A signed offset with a documented join policy. Local folds (`|d·κ| ≥ 1`), cusps and global
@@ -385,7 +374,6 @@ green for a week.
 [#90]: https://github.com/VitalyVorobyev/vision-metrology/issues/90
 [#91]: https://github.com/VitalyVorobyev/vision-metrology/issues/91
 [#92]: https://github.com/VitalyVorobyev/vision-metrology/issues/92
-[#150]: https://github.com/VitalyVorobyev/vision-metrology/issues/150
 [#151]: https://github.com/VitalyVorobyev/vision-metrology/issues/151
 [#152]: https://github.com/VitalyVorobyev/vision-metrology/issues/152
 [#153]: https://github.com/VitalyVorobyev/vision-metrology/issues/153

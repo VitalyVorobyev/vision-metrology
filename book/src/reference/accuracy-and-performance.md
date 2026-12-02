@@ -22,6 +22,8 @@ worst-case cell bias and spread remain below pinned thresholds (`~1.5×` the mea
 | `LaserExtractor` | Stripe centerline | px | `0.0433` | `0.1149` | `0.065 / 0.18` |
 | `segment::blob_features` | Semi-axes & oriented box | px | `0.9666` | `0.4714` | `1.45 / 0.71` |
 | `contour::segment_polyline` | Fillet arc radius | px | `0.0148` | `0.0301` | `0.025 / 0.046` |
+| `curve::Curve` (spacing 0.5–4 px) | Arc length / position at arc length | px | `0.0219 / 0.0254` | `0.0092 / 0.0065` | `0.033 / 0.014` · `0.038 / 0.0098` |
+| `curve::Curve` (window 2 spacings) | Normal angle / curvature | deg / frac | `0.0054 / 0.00007` | `0.0030 / 0.0010` | `0.0081 / 0.0045` · `0.00012 / 0.0015` |
 | `ShapeMatcher` | Translation | px | `0.003` | `0.011` | `0.02 / 0.03` |
 | `ShapeMatcher` | Rotation | deg | `0.000` | `0.001` | `0.05 / 0.05` |
 | `ShapeMatcher` (0.5–2.0×) | Scale / position | frac / px | `0.0017 / 0.0191` | `0.0012 / 0.0048` | `0.003 / 0.0018` · `0.04 / 0.01` |

@@ -36,9 +36,12 @@ acquire → [metric: undistort / rectify] → matching: locate → pose as fixtu
 ```
 
 `warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`,
-`lsd` and `laser` are standalone extractors. `examples/inspect_canend.rs` runs the chain end
-to end on real frames; its reference numbers are in
-[`docs/performance.md`](../performance.md).
+`lsd` and `laser` are standalone extractors. `curve` is the geometry of what they and the
+bead tracker return: one polyline type with arc length, frames and nearest-point queries.
+Its `f64` station kernels are the bead tracker's too, and it maps onto a plane through
+`metric`, point by point, so derivatives are taken in millimetres.
+`examples/inspect_canend.rs` runs the chain end to end on real frames; its reference
+numbers are in [`docs/performance.md`](../performance.md).
 
 `corr::TranslationEstimator` and `corr::SimilarityEstimator` register masked image content with explicit support,
 photometric residuals, uncertainty and motion-model diagnostics. They are reusable
