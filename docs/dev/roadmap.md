@@ -264,15 +264,6 @@ priors in `EdgeTracker`. ADR-0020 is amended.
 not depend on the prior's start vertex within a stated tolerance; the open-curve rows
 unchanged; the example chain mask → boundary → tracked edge runs.
 
-### Pose from point correspondences, `planned` ([#155])
-
-`fit::fit_rigid` and `fit::fit_similarity` over supplied point pairs: a weighted closed
-form, the module's robust loss and seeded RANSAC, a covariance, typed degeneracy.
-
-**Accept:** rotation, translation and scale error, inlier recall and false acceptance
-under noise and outliers; covariance consistent with the Monte Carlo spread; Python parity
-and a bench.
-
 ### Laser 3-D profiles, `planned` ([#156])
 
 `metric::LaserPlane` and `metric::laser_line_to_profile`: each stripe sample is cast and
@@ -390,7 +381,6 @@ green for a week.
 [#152]: https://github.com/VitalyVorobyev/vision-metrology/issues/152
 [#153]: https://github.com/VitalyVorobyev/vision-metrology/issues/153
 [#154]: https://github.com/VitalyVorobyev/vision-metrology/issues/154
-[#155]: https://github.com/VitalyVorobyev/vision-metrology/issues/155
 [#156]: https://github.com/VitalyVorobyev/vision-metrology/issues/156
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158

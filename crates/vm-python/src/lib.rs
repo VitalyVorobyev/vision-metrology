@@ -23,6 +23,7 @@ mod match_py;
 mod measure_py;
 mod metric_py;
 mod morph_py;
+mod pose_py;
 mod profile_py;
 mod rig_py;
 mod scale_py;

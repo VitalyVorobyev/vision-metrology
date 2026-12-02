@@ -53,7 +53,8 @@ corr = ["dep:corrmatch"]
 ## `SimilarityConfig`, `Similarity`). Outside the semver promise until the evidence
 ## supports promotion (backlog, Measurement). Implies `corr`.
 corr-experimental = ["corr"]
-## Robust line / circle / ellipse fitting with reported residuals.
+## Robust line / circle / ellipse fitting, and rigid / similarity pose from point pairs,
+## with reported residuals.
 fit = []
 ## Calipers and metrology models. Measured points are fitted, so this implies `fit`.
 measure = ["fit"]
@@ -154,6 +155,11 @@ required-features = ["corr"]
 name = "rig"
 harness = false
 required-features = ["metric"]
+
+[[bench]]
+name = "fit_pose"
+harness = false
+required-features = ["fit"]
 
 
 # Examples and integration tests are auto-discovered, so the gated ones need an
@@ -291,6 +297,10 @@ workspace = true
 [[test]]
 name = "rig_pose"
 required-features = ["metric"]
+
+[[test]]
+name = "fit_pose"
+required-features = ["fit"]
 
 [[test]]
 name = "rig_alloc"

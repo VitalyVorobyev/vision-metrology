@@ -163,5 +163,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::filter_py::register(m)?;
     crate::edge1d_py::register(m)?;
     crate::laser_py::register(m)?;
+    crate::pose_py::register(m)?;
     Ok(())
 }

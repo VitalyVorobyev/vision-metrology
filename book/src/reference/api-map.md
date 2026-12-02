@@ -16,7 +16,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | 2-D Subpixel Edgels & Fields | `vm_primitives::edge` | always enabled | `EdgeDetector`, `EdgeConfig`, `detect_edges`, `Edgel` |
 | Contour Graphs & Primitives | `vision_metrology::contour` | `contour` (+ `fit`) | `build_contour_graph`, `build_graph_from_edgels`, `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `segment_contour_edge` |
 | Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `blob_features`, `watershed`, `grow_regions` |
-| Robust Line / Circle / Ellipse Fitting | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `RansacConfig`, `fit_line`, `fit_circle`, `fit_ellipse` |
+| Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `RansacConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rigid`, `fit_similarity`, `RigidFit`, `SimilarityFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
 | Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `MeasureRect`/`Arc`/`Radial`/`Strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig` |
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |

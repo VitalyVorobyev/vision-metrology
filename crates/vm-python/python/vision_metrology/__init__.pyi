@@ -570,6 +570,38 @@ class Line:
     max_dev: float
     n_used: int
 
+class PoseFit:
+    """A rigid or similarity transform fitted to point pairs: `dst ≈ T · src`.
+
+    `tx`, `ty`, `rms` and `max_dev` are in the units of the points. `scale` is 1.0
+    for a rigid fit. `covariance` is (3, 3) over `(angle, tx, ty)` for a rigid fit
+    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` for
+    a similarity fitted to two pairs."""
+
+    @property
+    def angle(self) -> float: ...
+    @property
+    def scale(self) -> float: ...
+    @property
+    def tx(self) -> float: ...
+    @property
+    def ty(self) -> float: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def inliers(self) -> npt.NDArray[np.uint32]: ...
+    @property
+    def covariance(self) -> Optional[npt.NDArray[np.float64]]: ...
+    def point_covariance(self, x: float, y: float) -> Optional[npt.NDArray[np.float64]]:
+        """(2, 2) covariance of the mapped point `T · (x, y)`."""
+
+    def matrix(self) -> List[List[float]]:
+        """The transform as a 3×3 homogeneous matrix."""
+
 class ShapeMatch:
     x: float
     y: float
@@ -1814,6 +1846,26 @@ def detect_line_segments(
 def fit_ellipse(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Ellipse]: ...
 def fit_circle(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Circle]: ...
 def fit_line(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Line]: ...
+def fit_rigid(
+    src: PointsF32,
+    dst: PointsF32,
+    weights: Optional[npt.NDArray[np.float32]] = ...,
+    config: Optional[FitConfig] = ...,
+) -> PoseFit:
+    """Fit the rigid transform `dst ≈ T · src` to matched (N, 2) points.
+
+    `weights` is (N,), non-negative; only ratios matter. `config` lengths are in
+    the units of the points. Raises `ValueError` for mismatched lengths, fewer than
+    two pairs, coincident points, or no RANSAC consensus."""
+
+def fit_similarity(
+    src: PointsF32,
+    dst: PointsF32,
+    weights: Optional[npt.NDArray[np.float32]] = ...,
+    config: Optional[FitConfig] = ...,
+) -> PoseFit:
+    """As `fit_rigid`, with a uniform scale as well."""
+
 def find_shape_model(
     model_image: ImageAny,
     roi: Tuple[float, float, float, float],
