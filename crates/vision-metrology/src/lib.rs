@@ -65,7 +65,8 @@ pub mod prelude {
     };
     #[cfg(feature = "fit")]
     pub use crate::fit::{
-        Fit, FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,
+        Fit, FitConfig, RansacConfig, RigidFit, RobustLoss, SimilarityFit, fit_circle, fit_ellipse,
+        fit_line, fit_rigid, fit_similarity,
     };
     #[cfg(feature = "laser")]
     pub use crate::laser::{LaserExtractConfig, LaserExtractor, LaserLine};

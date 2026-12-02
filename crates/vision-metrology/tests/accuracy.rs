@@ -62,6 +62,10 @@ mod bead;
 #[path = "accuracy/rig.rs"]
 mod rig;
 
+// Rigid and similarity pose from point pairs.
+#[path = "accuracy/pose.rs"]
+mod pose;
+
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;
@@ -1286,6 +1290,10 @@ struct Row {
 /// | displacement_lk (px)                 | 0.0204              | 0.0141           | 0.035           | 0.022             |
 /// | rig_pose_translation (mm, 2026-10-16) | 0.0002              | 0.0016           | 0.0004          | 0.0025            |
 /// | rig_pose_rotation (deg, 2026-10-16)  | 0.0003              | 0.0029           | 0.0005          | 0.0045            |
+/// | fit_rigid_rotation (deg, 2026-12-02) | 0.0042              | 0.0633           | 0.0065          | 0.095             |
+/// | fit_rigid_translation (2026-12-02)   | 0.0044              | 0.0424           | 0.0066          | 0.064             |
+/// | fit_similarity_rotation (deg, 2026-12-02) | 0.0077         | 0.0670           | 0.012           | 0.10              |
+/// | fit_similarity_scale (relative, 2026-12-02) | 0.0001       | 0.0011           | 0.0003          | 0.0017            |
 ///
 /// The strip and caliper rows (`accuracy/strip.rs`, measured 2026-10-03) run on
 /// CaliperBench's pixel-integrated image model, the strips with CaliperBench's textbook
@@ -1399,6 +1407,34 @@ const ROWS: &[Row] = &[
         measure: rig::rotation,
         bias_envelope: 0.0005,
         sigma_envelope: 0.0045,
+    },
+    Row {
+        // Degrees.
+        name: "fit_rigid_rotation",
+        measure: pose::rigid_rotation,
+        bias_envelope: 0.0065,
+        sigma_envelope: 0.095,
+    },
+    Row {
+        // The support centroid's mapped position, the worse of x and y.
+        name: "fit_rigid_translation",
+        measure: pose::rigid_translation,
+        bias_envelope: 0.0066,
+        sigma_envelope: 0.064,
+    },
+    Row {
+        // Degrees.
+        name: "fit_similarity_rotation",
+        measure: pose::similarity_rotation,
+        bias_envelope: 0.012,
+        sigma_envelope: 0.10,
+    },
+    Row {
+        // Relative.
+        name: "fit_similarity_scale",
+        measure: pose::similarity_scale,
+        bias_envelope: 0.0003,
+        sigma_envelope: 0.0017,
     },
     Row {
         name: "translation_masked_clean",

@@ -23,7 +23,7 @@ vision-metrology = "0.2"
 |---|---|
 | `contour` | `ContourGraph`: junction-aware topology (T/Y junctions, loops) built from edgels, with per-edge tangent, curvature, arc-length parameterization, Gaussian polyline smoothing, RDP simplification, and line/arc primitive segmentation (`segment_polyline`, `segment_contour_edge`) |
 | `corr` | Cross-correlation matching over `corrmatch` (`CorrTemplate`, `find`, `find_topk`), inter-frame `displacement`, and reusable two-mask `TranslationEstimator` with photometry and motion diagnostics; the experimental local `SimilarityEstimator` is behind `corr-experimental` |
-| `fit` | `fit_line` / `fit_circle` / `fit_ellipse`: algebraic start then geometric refinement, optional `RobustLoss` (Huber/Tukey) and `RansacConfig`; every `Fit<M>` reports `rms` / `max_dev` / `n_used` |
+| `fit` | `fit_line` / `fit_circle` / `fit_ellipse`: algebraic start then geometric refinement, optional `RobustLoss` (Huber/Tukey) and `RansacConfig`; every `Fit<M>` reports `rms` / `max_dev` / `n_used`. `fit_rigid` / `fit_similarity`: the transform `dst ≈ T · src` from supplied point pairs, with optional weights, the same robust options and a parameter covariance |
 | `laser` | `LaserExtractor`: laser stripe centrelines from opposite-polarity 1-D edge pairs, scanning rows or columns, with ROI and prior tracking |
 | `lsd` | `LsdDetector`: line-segment detection with NFA validation |
 | `matching` | `ShapeModel` + `ShapeMatcher`: gradient-orientation similarity, coarse-to-fine search over translation / rotation / uniform scale, subpixel pose refinement, masked teaching, and canonical-pose crops (`matching::crop`) |

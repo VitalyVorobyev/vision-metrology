@@ -19,6 +19,8 @@ worst-case cell bias and spread remain below pinned thresholds (`~1.5×` the mea
 | `Caliper` (rect) | Edge position | px | `0.026` | `0.062` | `0.05 / 0.12` |
 | `fit_circle` | Center & radius | px | `0.325` | `1.135` | `0.50 / 1.75` |
 | `fit_ellipse` | Center & semi-axes | px | `0.4459` | `1.2979` | `0.67 / 1.95` |
+| `fit_rigid` (point pairs, up to 40% wrong) | Rotation / position at the support centroid | deg / point units | `0.0042 / 0.0044` | `0.0633 / 0.0424` | `0.0065 / 0.095` · `0.0066 / 0.064` |
+| `fit_similarity` (point pairs, up to 40% wrong) | Rotation / scale | deg / frac | `0.0077 / 0.0001` | `0.0670 / 0.0011` | `0.012 / 0.10` · `0.0003 / 0.0017` |
 | `LaserExtractor` | Stripe centerline | px | `0.0433` | `0.1149` | `0.065 / 0.18` |
 | `segment::blob_features` | Semi-axes & oriented box | px | `0.9666` | `0.4714` | `1.45 / 0.71` |
 | `contour::segment_polyline` | Fillet arc radius | px | `0.0148` | `0.0301` | `0.025 / 0.046` |

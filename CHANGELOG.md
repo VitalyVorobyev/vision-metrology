@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pose from point correspondences (`fit::fit_rigid`, `fit::fit_similarity`)**: the rigid or
+  similarity transform `dst ≈ T · src` from supplied point pairs with optional weights, by a
+  weighted closed form followed by the module's robust losses and seeded two-pair RANSAC.
+  `RigidFit` and `SimilarityFit` carry the `Fit` statistics, the pairs used and a parameter
+  covariance over `(θ, tx, ty)` and `(θ, tx, ty, ln s)`. Python: `fit_rigid`,
+  `fit_similarity`, `PoseFit`.
 - **Laser stripes as 3-D profiles (`metric::LaserPlane`, `metric::laser_line_to_profile`)**:
   a calibrated light sheet in the camera frame (normalised, sign-independent), and every
   sample of a `LaserLine` lifted onto it in millimetres, in the camera frame or a reference

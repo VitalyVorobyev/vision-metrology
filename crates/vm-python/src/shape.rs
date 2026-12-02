@@ -38,7 +38,7 @@ fn segments_to_pylist<'py>(
     Ok(list)
 }
 
-fn points_from_numpy(pts: PyReadonlyArray2<'_, f32>) -> PyResult<Vec<Point2f>> {
+pub(crate) fn points_from_numpy(pts: PyReadonlyArray2<'_, f32>) -> PyResult<Vec<Point2f>> {
     let shape = pts.shape();
     if shape.len() != 2 || shape[1] != 2 {
         return Err(pyo3::exceptions::PyValueError::new_err(
