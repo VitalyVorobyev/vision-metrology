@@ -544,7 +544,7 @@ The suite pins every cell at 1.5 times its value.
 - **A stripe stronger than the wall** wins at every station where the prior is nearer to
   it, expected offset or not, when stations choose alone. The path pays for the two jumps
   and stays on the wall.
-- **At a blur σ of 3 px** the wall's derivative is 6 DN per px against a threshold of 5,
+- **At a blur σ of 3 px** the wall's derivative is about 8 DN per px against a threshold of 5,
   and about 1% of the observations are noise. The caliper's derivative of Gaussian on a
   bilinear profile (`Derivative::DerivativeOfGaussian`) measures 0.24 px there and
   0.097 px at σ 2 px, and 0.031 px at σ 0.6 px, where the continuous default measures
