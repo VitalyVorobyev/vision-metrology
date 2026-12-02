@@ -2544,3 +2544,107 @@ def test_contrast_resolve_for_and_contour_graph_metadata():
     assert len(polylines) >= 1
     assert any(s > 0.0 for s in scores)
     assert any(loops)
+
+
+# ---------------------------------------------------------------------------
+# curve: planar curve geometry
+# ---------------------------------------------------------------------------
+
+
+def _circle_points(cx, cy, r, n):
+    a = 2.0 * np.pi * np.arange(n) / n
+    return np.stack([cx + r * np.cos(a), cy + r * np.sin(a)], axis=1)
+
+
+def test_curve_measures_a_closed_polygon():
+    square = np.array([[0, 0], [40, 0], [40, 20], [0, 20], [0, 0]], dtype=np.float32)
+    curve = vm.Curve(square, closed=True)
+    assert curve.closed and len(curve) == 4, "the closing repeat is dropped"
+    assert curve.points.dtype == np.float32 and curve.points.shape == (4, 2)
+    assert curve.length == 120.0
+    assert curve.signed_area() == 800.0
+    np.testing.assert_array_equal(curve.arc_lengths(), [0.0, 40.0, 60.0, 100.0])
+
+    mid = curve.at(50.0)
+    assert (mid.s, mid.point, mid.tangent, mid.normal) == (
+        50.0,
+        (40.0, 10.0),
+        (0.0, 1.0),
+        (-1.0, 0.0),
+    )
+    assert curve.at(170.0).point == mid.point, "a closed curve wraps"
+
+    back = curve.reversed()
+    assert back.signed_area() == -800.0
+    np.testing.assert_array_equal(back.points[0], curve.points[0])
+
+    opened = vm.Curve(square)
+    assert not opened.closed and len(opened) == 5
+    assert opened.signed_area() is None
+    assert opened.at(-1.0) is None and opened.at(121.0) is None
+
+
+def test_curve_frames_on_a_circle():
+    curve = vm.Curve(_circle_points(100.0, 80.0, 50.0, 360), closed=True)  # float64 in
+    frames = curve.frames(4.0)
+    assert frames.tangents.shape == (360, 2) and frames.normals.shape == (360, 2)
+    assert frames.curvature.shape == (360,) and frames.curvature.dtype == np.float32
+    inward = np.array([100.0, 80.0]) - curve.points
+    inward /= np.linalg.norm(inward, axis=1, keepdims=True)
+    np.testing.assert_allclose(frames.normals, inward, atol=1e-4)
+    np.testing.assert_allclose(frames.curvature, 1.0 / 50.0, atol=2e-5)
+
+    even = curve.resample_count(40)
+    assert even.closed and len(even) == 40
+    assert len(curve.resample(curve.length / 25.0)) == 25
+    with pytest.raises(ValueError, match="window"):
+        curve.frames(0.0)
+    with pytest.raises(ValueError, match="spacing"):
+        curve.resample(-1.0)
+
+
+def test_curve_nearest_reports_side_and_ambiguity():
+    curve = vm.Curve(_circle_points(64.0, 64.0, 40.0, 180), closed=True)
+    inside = curve.nearest((84.0, 64.0), 1.0)
+    assert inside.side == "positive" and not inside.ambiguous
+    assert abs(inside.distance - 20.0) < 0.01
+    assert inside.signed_distance == inside.distance
+    outside = curve.nearest((64.0, 109.0), 1.0)
+    assert outside.side == "negative"
+    assert abs(outside.signed_distance + 5.0) < 0.01
+    assert curve.nearest((64.0, 64.0), 0.01).ambiguous, "the centre is as near to every point"
+
+    hairpin = vm.Curve(np.array([[0, 0], [100, 0], [100, 10], [0, 10]], dtype=np.float32))
+    mid = hairpin.nearest((40.0, 5.0), 0.0)
+    assert (mid.s, mid.point, mid.distance, mid.ambiguous) == (40.0, (40.0, 0.0), 5.0, True)
+    assert not hairpin.nearest((40.0, 4.5), 0.5).ambiguous
+    with pytest.raises(ValueError, match="tolerance"):
+        hairpin.nearest((1.0, 1.0), -1.0)
+
+
+def test_curve_rejects_what_is_not_a_curve():
+    with pytest.raises(ValueError, match="insufficient data"):
+        vm.Curve(np.zeros((1, 2), dtype=np.float32))
+    with pytest.raises(ValueError, match="zero length"):
+        vm.Curve(np.ones((4, 2), dtype=np.float32))
+    with pytest.raises(ValueError, match="non-finite"):
+        vm.Curve(np.array([[0.0, 0.0], [np.nan, 1.0]]))
+    with pytest.raises(ValueError, match=r"\(N, 2\)"):
+        vm.Curve(np.zeros((4, 3), dtype=np.float32))
+
+
+def test_curve_to_plane_gives_metric_geometry():
+    camera = _identity_camera()
+    pose = np.eye(4, dtype=np.float64)
+    pose[2, 3] = 1000.0  # 1000 mm above the plane at fx = 1000: 1 px is 1 mm
+    pose[:3, :3] = [[0.8, -0.6, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]]
+    plane_mm = _circle_points(5.0, -3.0, 60.0, 240)
+    pixels = vm.project_plane_points(camera, pose, plane_mm.astype(np.float32))
+    curve = vm.Curve(pixels, closed=True).to_plane(camera, pose, vm.Plane3.xy())
+    assert curve.closed and len(curve) == 240
+    np.testing.assert_allclose(curve.points, plane_mm, atol=2e-3)
+    np.testing.assert_allclose(curve.frames(8.0).curvature, 1.0 / 60.0, atol=2e-4)
+
+    edge_on = vm.Plane3((0.0, 0.0, 1.0), 500.0)
+    with pytest.raises(ValueError, match="does not map"):
+        vm.Curve(pixels).to_plane(camera, np.eye(4), edge_on)

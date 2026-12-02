@@ -43,7 +43,7 @@ serde_json = { version = "1", optional = true }
 corrmatch = { version = "0.2", features = ["simd"], optional = true }
 
 [features]
-default = ["contour", "corr", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
+default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
 
 ## Junction-aware contour graph from 2-D edgels.
 contour = []
@@ -54,11 +54,15 @@ corr = ["dep:corrmatch"]
 ## `SimilarityConfig`, `Similarity`). Outside the semver promise until the evidence
 ## supports promotion (backlog, Measurement). Implies `corr`.
 corr-experimental = ["corr"]
+## Planar curve geometry: arc length, resampling, tangent frames, curvature and
+## nearest-point queries. With `metric`, a pixel curve maps onto a calibrated plane.
+curve = []
 ## Robust line / circle / ellipse fitting, and rigid / similarity pose from point pairs,
 ## with reported residuals.
 fit = []
-## Calipers and metrology models. Measured points are fitted, so this implies `fit`.
-measure = ["fit"]
+## Calipers and metrology models. Measured points are fitted, so this implies `fit`;
+## the bead tracker's stations are `curve`'s, so it implies that too.
+measure = ["curve", "fit"]
 ## Laser stripe extraction via opposite-polarity edge pairs.
 laser = []
 ## LSD line-segment detection.
@@ -163,6 +167,11 @@ harness = false
 required-features = ["metric"]
 
 [[bench]]
+name = "curve"
+harness = false
+required-features = ["curve"]
+
+[[bench]]
 name = "fit_pose"
 harness = false
 required-features = ["fit"]
@@ -176,6 +185,10 @@ required-features = ["laser", "metric"]
 # Examples and integration tests are auto-discovered, so the gated ones need an
 # explicit target entry declaring which module they exercise. Without this,
 # `--no-default-features` fails on targets rather than skipping them.
+
+[[example]]
+name = "curve"
+required-features = ["curve", "metric"]
 
 [[example]]
 name = "contour_graph"
@@ -231,7 +244,7 @@ required-features = ["contour", "fit", "laser", "matching", "measure"]
 
 [[example]]
 name = "gen_showcase"
-required-features = ["contour", "corr", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
 
 [[example]]
 name = "birdseye_mosaic"
@@ -245,6 +258,10 @@ required-features = ["measure"]
 [[example]]
 name = "bead_track"
 required-features = ["matching", "measure"]
+
+[[test]]
+name = "curve"
+required-features = ["curve"]
 
 [[test]]
 name = "shape_matching"

@@ -15,6 +15,7 @@ mod config;
 mod contour_py;
 mod convert;
 mod corr_py;
+mod curve_py;
 mod detector;
 mod edge1d_py;
 mod filter_py;
@@ -49,6 +50,7 @@ use config::{
     TranslationConfig, TranslationTuning,
 };
 use corr_py::{CorrMatch, CorrTemplate, Displacement, displacement, find, find_topk};
+use curve_py::{Curve, CurveFrames, CurvePoint, NearestPoint};
 use detector::EdgeDetector;
 use match_py::{CropSpec, LevelInfo, ShapeMatcher, ShapeModel};
 use measure_py::{
@@ -132,6 +134,12 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<RigPoseEstimator>()?;
     m.add_class::<RigTrajectory>()?;
     m.add_class::<RigSmoothed>()?;
+
+    // curve: planar curve geometry
+    m.add_class::<Curve>()?;
+    m.add_class::<CurveFrames>()?;
+    m.add_class::<CurvePoint>()?;
+    m.add_class::<NearestPoint>()?;
 
     // Result types
     m.add_class::<Edgel>()?;

@@ -5,7 +5,8 @@ Algorithms for industrial machine-vision metrology:
 - calipers and robust primitive fitting;
 - the pixel → millimetre calibration bridge;
 - image warping, cross-correlation and masked displacement ([registration guide](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/registration.md));
-- contour topology, laser stripe extraction, segmentation and line segments.
+- contour topology, laser stripe extraction, segmentation and line segments;
+- planar curve geometry: arc length, tangent frames, curvature, nearest points.
 
 Pure Rust: no OpenCV, no FFI.
 
@@ -23,6 +24,7 @@ vision-metrology = "0.2"
 |---|---|
 | `contour` | `ContourGraph`: junction-aware topology (T/Y junctions, loops) built from edgels, with per-edge tangent, curvature, arc-length parameterization, Gaussian polyline smoothing, RDP simplification, and line/arc primitive segmentation (`segment_polyline`, `segment_contour_edge`) |
 | `corr` | Cross-correlation matching over `corrmatch` (`CorrTemplate`, `find`, `find_topk`), inter-frame `displacement`, and reusable two-mask `TranslationEstimator` with photometry and motion diagnostics; the experimental local `SimilarityEstimator` is behind `corr-experimental` |
+| `curve` | `Curve`: an open or closed polyline in pixels or millimetres, with cumulative arc length, uniform resampling, per-vertex tangent / normal / signed curvature over a stated window (`frames`), the point and frame at an arc length (`at`), the nearest point with its distance, side and an ambiguity flag (`nearest`), signed area and reversal; with `metric`, `to_plane` maps a pixel curve onto a calibrated plane |
 | `fit` | `fit_line` / `fit_circle` / `fit_ellipse`: algebraic start then geometric refinement, optional `RobustLoss` (Huber/Tukey) and `RansacConfig`; every `Fit<M>` reports `rms` / `max_dev` / `n_used`. `fit_rigid` / `fit_similarity`: the transform `dst ≈ T · src` from supplied point pairs, with optional weights, the same robust options and a parameter covariance |
 | `laser` | `LaserExtractor`: laser stripe centrelines from opposite-polarity 1-D edge pairs, scanning rows or columns, with ROI and prior tracking |
 | `lsd` | `LsdDetector`: line-segment detection with NFA validation |
@@ -47,11 +49,12 @@ vision-metrology = { version = "0.2", default-features = false, features = ["mat
 | `contour` | `contour` | — |
 | `corr` | `corr` | — |
 | `corr-experimental` | `corr::SimilarityEstimator`, `SimilarityConfig`, `Similarity`: experimental, outside the semver promise until the evidence supports promotion; off by default | `corr` |
+| `curve` | `curve`; `Curve::to_plane` when `metric` is also enabled | — |
 | `fit` | `fit` | — |
 | `laser` | `laser` | — |
 | `lsd` | `lsd` | — |
 | `matching` | `matching` | `warp` (rectified crops build a `warp::Map`) |
-| `measure` | `measure` | `fit` (measured points are fitted) |
+| `measure` | `measure` | `fit` (measured points are fitted), `curve` (the bead tracker's stations) |
 | `metric` | `metric`; with `laser` also on, `metric::laser_line_to_profile` | `warp` (whole-image maps are `warp::Map`s); pulls in `serde_json` for the importers |
 | `scale` | `scale` | `corr`, `matching`, `segment`, `warp` |
 | `segment` | `segment` | `contour` (region growing consumes a `ContourGraph`) |
@@ -97,6 +100,7 @@ for c in stats {
 - [Shape-based object detection](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/shape-matching.md)
 - [Measuring a located part](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/measure.md)
 - [Tracking a bead](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/bead.md)
+- [Planar curve geometry](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/curve.md)
 - [Performance and accuracy](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/performance.md)
 
 Runnable programs are in
@@ -114,6 +118,7 @@ Runnable programs are in
 | `shape_matching` | Building a shape model and locating it, rotated, in a scene |
 | `measure_circles` | Circle metrology: 2-D edges → contour graph → RANSAC circle fit, `rms` / `max_dev` gating |
 | `bead_track` | Tracking a bead from a perturbed prior past a gap and a distractor; rejected stations by reason |
+| `curve` | A contour mapped onto a calibrated plane: perimeter, area, curvature and nearest points in millimetres |
 | `laserline` | Laser stripe extraction from a multi-snap image (`--input`) |
 | `laser_profile` | A rendered laser stripe over a 30 mm step, extracted and lifted to millimetres in a table frame |
 | `inspect_canend` | Locate → fixture → measure → pass/fail on a directory of frames |

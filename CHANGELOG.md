@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Planar curve geometry (`curve`)**: `curve::Curve`, an open or closed polyline in pixels
+  or millimetres, behind the new default-on `curve` feature. It gives cumulative arc length,
+  uniform resampling (`resample`, `resample_count`: ends kept on an open curve, the seam
+  handled on a closed one), per-vertex tangent, normal `n = (−t_y, t_x)` and signed
+  curvature over a stated window (`frames`), the point and the polyline's own frame at an
+  arc length (`at`), the nearest point with distance, signed side and an ambiguity flag
+  (`nearest`), the signed area of a closed curve and `reversed`. With `metric`,
+  `Curve::to_plane` maps a pixel curve onto a calibrated plane so that derivatives are
+  metric. Bound in Python as `Curve`, `CurveFrames`, `CurvePoint` and `NearestPoint`. Guide:
+  `docs/curve.md`; example: `examples/curve.rs`; accuracy rows and a bench.
 - **Ordered boundaries from masks (`vision-metrology::segment`, `vm-python`)**:
   `boundaries` (on a `CcLabel`) and `boundaries_of_mask` trace each region's outer loop and
   every hole along pixel-cell boundaries, as `BoundaryLoop`s with exact half-pixel corners,
@@ -42,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaced the synthetic gallery figures with real open-licensed photography (Wikimedia Commons
   CC0/CC-BY, DamSegment CC-BY-4.0, HPatches MIT) processed end-to-end by `gen_showcase` in
   `--release` mode and updated the README, guides, and mdBook chapters with the rendered overlays.
+- **`measure` implies `curve`**: the bead tracker's arc-length, resampling, chord-tangent
+  and curvature kernels moved into `curve`, where `Curve` is built on the same functions.
+  The tracker's results are unchanged.
 
 ## [0.2.0] – 2026-11-30
 

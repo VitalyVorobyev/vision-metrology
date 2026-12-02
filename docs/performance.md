@@ -69,6 +69,11 @@ Other operators:
 | `metric::laser_line_to_profile`, 1024 samples, camera / reference frame | 131 / 139 µs |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 14.9 ms |
 | `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps | 93 µs / 0.93 ms |
+| `curve::Curve::closed`, 1000 / 10 000 vertices | 2.0 / 20.5 µs |
+| `curve::Curve::resample_count`, 1000 / 10 000 vertices | 4.0 / 41 µs |
+| `curve::Curve::frames`, 1000 / 10 000 vertices, 5 px window | 33 / 413 µs |
+| `curve::Curve::nearest`, one query, 1000 / 10 000 vertices | 4.9 / 48 µs |
+| `curve::Curve::at`, one query, 1000 / 10 000 vertices | 19 / 25 ns |
 
 The masked registration timings were measured 2026-10-16 on Apple M4 Pro (Criterion
 defaults), paired on the same machine with the code before registration calibration:
@@ -889,6 +894,74 @@ Re-run with the registration-calibration solver (frozen observations, 30 iterati
 same presets move by at most 0.004 su in translation bias and σ and 0.002° in rotation, the
 accepted shifts err by 0.004 ± 0.038 px in x and 0.054 ± 0.034 px in y, and the path
 ratios are unchanged (0.987–0.988).
+
+## Planar curve geometry
+
+`curve::Curve`, measured 2026-12-02. The speed rows above use the `curve` bench: a closed
+three-lobed outline about 2000 px long. A nearest-point query visits every segment, so
+its cost is linear in the vertex count; `at` is a binary search.
+
+### Synthetic accuracy
+
+The fixture (`tests/accuracy/curve.rs`) is a logarithmic spiral, `r = a·e^{0.15θ}` over one
+turn. Its arc length, tangent and curvature are closed forms, and its curvature falls by a
+factor of 2.6 along it. Vertices are placed on the true curve at a uniform true spacing
+`h` and stored in `f32`, without noise, so the rows show the polyline's own discretisation
+and the `f32` storage. In pixels the spiral runs from r = 80 to 205 px: 844 px long, with
+curvature from 0.0124 down to 0.0048 1/px. Each spacing is swept over three sub-pixel
+offsets of the centre, and the table gives the worst.
+
+| Spacing `h` | Arc length, px | Position at arc length, px | Normal angle, degrees | Curvature, fraction |
+|---|---:|---:|---:|---:|
+| 0.5 px | −0.0003 ± 0.0001 | 0.0004 ± 0.0001 | −0.0001 ± 0.0003 | 0.000002 ± 0.00096 |
+| 1 px | −0.0014 ± 0.0006 | 0.0016 ± 0.0004 | −0.0003 ± 0.0002 | 0.000004 ± 0.00025 |
+| 2 px | −0.0055 ± 0.0023 | 0.0064 ± 0.0016 | −0.0014 ± 0.0008 | 0.00002 ± 0.00006 |
+| 4 px | −0.0219 ± 0.0092 | 0.0254 ± 0.0065 | −0.0054 ± 0.0030 | 0.00007 ± 0.00004 |
+
+- **Arc length** is each vertex's cumulative chord length minus its true arc length. The
+  chords fall short by the fraction `h²κ²/24`, which accumulates: 0.03 px at the end of
+  the curve at `h` = 4 px.
+- **Position** is the distance from `at(s)` to the true point at arc length `s`, every
+  0.37 px: the chord's sagitta `h²κ/8` across the curve and the arc-length shortfall along
+  it.
+- **Normal angle** and **curvature** are from `frames` at the window `2h`, over the
+  vertices at least `3h` from an end. Curvature is the estimate over the truth, minus one.
+  Its bias grows with `h²`; its spread grows as `h` falls, because the `f32` rounding of
+  the points (about 3·10⁻⁵ px at these coordinates) is divided by a shorter chord.
+- **At the two end vertices** of an open curve the chord is one-sided, and the tangent is
+  off by about `κh/2`: 1.4° at `h` = 4 px on this curve, 0.2° at 0.5 px.
+
+On a calibrated plane, the same spiral in millimetres (r = 20 to 51 mm) lies on a plane
+tilted about 30° to a camera with lens distortion, 450 mm away at about 5 px/mm. Its
+vertices are projected to `f32` pixels and mapped back with `Curve::to_plane`:
+
+| Spacing `h` | Position, µm | Normal angle, degrees | Curvature, fraction |
+|---|---:|---:|---:|
+| 0.25 mm | 0.023 ± 0.010 | −0.0003 ± 0.0008 | 0.000002 ± 0.0015 |
+| 0.5 mm | 0.023 ± 0.010 | −0.0014 ± 0.0009 | 0.00002 ± 0.0004 |
+| 1 mm | 0.023 ± 0.010 | −0.0054 ± 0.0030 | 0.00007 ± 0.0001 |
+
+The position error is the round trip through `f32` pixels and the iterative undistortion.
+The frames are taken in the plane, where the spiral is a spiral: their biases are the
+pixel table's at the same number of vertices, and their spread is the rounding of the
+mapped points.
+
+The accuracy suite pins the worst cell of each column:
+
+| Quantity | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) |
+|---|---|---:|---:|---|
+| vertex arc length | px | 0.0219 | 0.0092 | 0.033 / 0.014 |
+| position at arc length | px | 0.0254 | 0.0065 | 0.038 / 0.0098 |
+| frame normal angle | degrees | 0.0054 | 0.0030 | 0.0081 / 0.0045 |
+| frame curvature | fraction | 0.00007 | 0.00096 | 0.00012 / 0.0015 |
+| position on the plane | µm | 0.023 | 0.010 | 0.035 / 0.016 |
+| frame normal angle on the plane | degrees | 0.0054 | 0.0030 | 0.0081 / 0.0045 |
+| frame curvature on the plane | fraction | 0.00007 | 0.0015 | 0.00012 / 0.0023 |
+
+`tests/curve.rs` checks the cases around them: lines, circles in both orientations, a
+concave polygon and a sine; the seam of a closed curve; duplicate and zero-length
+samples; and nearest points that are ambiguous at the centre of a circle and between two
+branches.
 
 ## Real data: masked translation
 

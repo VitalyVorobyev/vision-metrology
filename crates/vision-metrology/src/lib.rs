@@ -4,6 +4,8 @@
 pub mod contour;
 #[cfg(feature = "corr")]
 pub mod corr;
+#[cfg(feature = "curve")]
+pub mod curve;
 #[cfg(feature = "fit")]
 pub mod fit;
 #[cfg(feature = "laser")]
@@ -63,6 +65,8 @@ pub mod prelude {
         CorrConfig, CorrMatch, CorrTemplate, CorrTemplateConfig, Displacement, DisplacementConfig,
         Refine, TranslationConfig, TranslationEstimator,
     };
+    #[cfg(feature = "curve")]
+    pub use crate::curve::{Curve, CurveFrames, CurvePoint, NearestPoint, Side};
     #[cfg(feature = "fit")]
     pub use crate::fit::{
         Fit, FitConfig, RansacConfig, RigidFit, RobustLoss, SimilarityFit, fit_circle, fit_ellipse,

@@ -106,6 +106,14 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 - **Variation model (golden template).** Teach a per-pixel mean and σ band from N good parts
   warped to a common pose with `warp::Map`, then flag pixels outside it (HALCON
   `create_variation_model`). No design work started. Trigger: a consumer asks for it.
+- **`Curve::nearest` is a linear scan** of every segment, twice. Trigger: a consumer that
+  queries a dense curve many times; it needs a spatial index or a start from the previous
+  answer.
+- **`Curve::frames` has one curvature estimator:** the turn between the neighbouring
+  vertices' tangents, which is the bead tracker's. It needs fine sampling, and its noise
+  grows as the spacing falls unless the window grows with it
+  ([performance](../performance.md#planar-curve-geometry)). A fit-based estimate over the
+  window is the alternative.
 
 ## Edges
 
@@ -149,6 +157,10 @@ where the API is named, so they belong before the release or after it, by decisi
   `metric/rig/solve.rs` and `median_of` in `edge/level1d.rs`. `corr/plane.rs` `downsample`
   repeats `pyr`'s 2×2 mean with a mask, and defines a private `Plane` parallel to
   `Image<f32>`.
+- **Polyline geometry outside `curve`.** `contour/graph.rs` `compute_geometry` (an `f32`
+  symmetric difference per edge) and `contour/primitive.rs` `point_to_segment_dist` repeat
+  what `curve::Curve::frames` and `nearest` do. `Polyline2f` and `Curve` are two polyline
+  types; a `ContourGraph` edge has no conversion to a `Curve`.
 - **Hand-rolled linear solves.** `solve3` in `fit/circle.rs`, `solve_weighted` in
   `fit/line.rs` and `gauss_newton_step` in `fit/circle.rs` do work that nalgebra provides
   (ADR-0002).

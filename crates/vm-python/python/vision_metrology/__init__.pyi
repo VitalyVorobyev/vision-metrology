@@ -1677,6 +1677,99 @@ def load_table_calibration(source: Union[str, bytes]) -> List[Tuple[CameraModel,
     raw bytes). One `(CameraModel, pose)` pair per camera, sorted by index."""
 
 # ---------------------------------------------------------------------------
+# curve: planar curve geometry
+# ---------------------------------------------------------------------------
+
+class CurveFrames:
+    """The tangent, normal and signed curvature at every vertex of a `Curve`, one row
+    per vertex. Normals are `(-t_y, t_x)`; curvature is positive where the curve turns
+    towards its normal, in the inverse of the curve's unit."""
+
+    @property
+    def tangents(self) -> PointsF32: ...
+    @property
+    def normals(self) -> PointsF32: ...
+    @property
+    def curvature(self) -> npt.NDArray[np.float32]: ...
+
+class CurvePoint:
+    """A point of a `Curve` at arc length `s`, with the polyline's own tangent and
+    normal there: those of the segment `s` falls in."""
+
+    @property
+    def s(self) -> float: ...
+    @property
+    def point(self) -> Tuple[float, float]: ...
+    @property
+    def tangent(self) -> Tuple[float, float]: ...
+    @property
+    def normal(self) -> Tuple[float, float]: ...
+
+class NearestPoint:
+    """The point of a `Curve` nearest to a query. `side` is "positive" (the side the
+    normal points to), "negative" or "on"; `signed_distance` carries that sign.
+    `ambiguous` is set when the curve within the query's tolerance of `distance` is in
+    more than one piece, or is the whole curve."""
+
+    @property
+    def s(self) -> float: ...
+    @property
+    def point(self) -> Tuple[float, float]: ...
+    @property
+    def distance(self) -> float: ...
+    @property
+    def signed_distance(self) -> float: ...
+    @property
+    def side(self) -> str: ...
+    @property
+    def ambiguous(self) -> bool: ...
+
+class Curve:
+    """An ordered run of `(N, 2)` points in a plane, open or closed, in the caller's
+    unit: pixels for a curve measured in an image, millimetres on a calibrated plane.
+    A closed curve joins its last point to its first, and a last point equal to the
+    first is dropped. Raises `ValueError` for fewer than two points (three when
+    closed), a non-finite point or a curve without length."""
+
+    def __init__(
+        self, points: Union[PointsF32, npt.NDArray[np.float64]], closed: bool = False
+    ) -> None: ...
+    @property
+    def points(self) -> PointsF32: ...
+    @property
+    def closed(self) -> bool: ...
+    @property
+    def length(self) -> float: ...
+    def __len__(self) -> int: ...
+    def arc_lengths(self) -> npt.NDArray[np.float32]:
+        """Each vertex's arc length from the first vertex."""
+    def resample(self, spacing: float) -> Curve:
+        """The curve at about `spacing` along its length: both ends kept when open,
+        the first vertex kept and the loop divided evenly when closed."""
+    def resample_count(self, count: int) -> Curve:
+        """The curve at `count` points uniform along its length."""
+    def frames(self, window: float) -> CurveFrames:
+        """Tangent, normal and curvature at every vertex. The tangent is the chord
+        from arc length `s - window` to `s + window`; curvature is the turn between
+        the neighbouring vertices' tangents over the arc length between them."""
+    def at(self, s: float) -> Optional[CurvePoint]:
+        """The point at arc length `s`. `None` outside `0..length` on an open curve;
+        a closed curve wraps."""
+    def nearest(self, point: Tuple[float, float], tolerance: float) -> NearestPoint:
+        """The nearest point of the curve to `point`. `tolerance` is the distance
+        margin that decides `ambiguous`."""
+    def signed_area(self) -> Optional[float]:
+        """The signed area of a closed curve, positive when the normal points
+        inwards; `None` for an open curve."""
+    def reversed(self) -> Curve:
+        """The same curve run the other way; a closed curve keeps its first vertex."""
+    def to_plane(self, camera: CameraModel, pose: Pose3, plane: Plane3) -> Curve:
+        """This pixel curve mapped point by point onto a calibrated plane, in
+        millimetres, so that its frames are metric. Raises `ValueError` when a vertex
+        does not map onto the plane."""
+
+
+# ---------------------------------------------------------------------------
 # metric.rig: planar rig substrate poses
 # ---------------------------------------------------------------------------
 
