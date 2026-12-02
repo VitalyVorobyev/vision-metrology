@@ -25,6 +25,7 @@
 - [Calipers & Metrology Models](metrology/calipers-and-models.md)
 - [Laser Stripes & Bead Tracking](metrology/laser-and-beads.md)
 - [Planar Curve Geometry](metrology/curve-geometry.md)
+- [Single-Edge Tracking](metrology/edge-tracking.md)
 
 # Part V — Matching, Alignment & Mosaicking
 

@@ -227,22 +227,10 @@ parity and a bench.
 `segment::boundaries` traces each component's outer loop and holes on cell boundaries,
 with parent links and exact half-pixel vertices; `segment::iso_contours` is marching
 squares on a scalar mask. Shapes cut by the image border are reported as clipped. The mask
-is a prior: placement on native pixels is the single-boundary tracker's.
+is a prior: placement on native pixels is `measure::EdgeTracker`'s.
 
 **Accept:** topology, contour distance and exact area on circles, concave polygons, nested
 holes, diagonal contacts and clipped shapes over a phase sweep; Python parity and a bench.
-
-### Single-boundary tracking, `planned` ([#153])
-
-`measure::EdgeTracker` follows one edge along a caller's open prior: continuous profiles,
-one boundary plane and an absent state on the shared min-path core, robust smoothing, an
-optional mask and expected-offset scoring. It returns the refined curve and the native
-observations separately. A new ADR extends ADR-0018 and ADR-0019.
-
-**Accept:** per-station strongest-edge calipers against the coupled selection on the
-one-wall ribbon: position and angle RMS, wrong-lock rate, coverage, under blur, occlusion
-and a parallel distractor; bridged stations never reported as observed; Python parity and
-a latency bench.
 
 ### Closed curves, `planned` ([#154])
 
@@ -376,7 +364,6 @@ green for a week.
 [#92]: https://github.com/VitalyVorobyev/vision-metrology/issues/92
 [#151]: https://github.com/VitalyVorobyev/vision-metrology/issues/151
 [#152]: https://github.com/VitalyVorobyev/vision-metrology/issues/152
-[#153]: https://github.com/VitalyVorobyev/vision-metrology/issues/153
 [#154]: https://github.com/VitalyVorobyev/vision-metrology/issues/154
 [#155]: https://github.com/VitalyVorobyev/vision-metrology/issues/155
 [#156]: https://github.com/VitalyVorobyev/vision-metrology/issues/156
