@@ -15,6 +15,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `RigidFit` and `SimilarityFit` carry the `Fit` statistics, the pairs used and a parameter
   covariance over `(θ, tx, ty)` and `(θ, tx, ty, ln s)`. Python: `fit_rigid`,
   `fit_similarity`, `PoseFit`.
+- **Laser stripes as 3-D profiles (`metric::LaserPlane`, `metric::laser_line_to_profile`)**:
+  a calibrated light sheet in the camera frame (normalised, sign-independent), and every
+  sample of a `LaserLine` lifted onto it in millimetres, in the camera frame or a reference
+  frame. Per sample: the point, scan index, extractor score and width, and a mm-per-pixel
+  conditioning figure; or a typed `LaserProfileReject` (invalid sample, grazing ray, behind
+  the camera). Accuracy rows on a distorted synthetic camera over a plane, a step and a
+  cylinder, a bench, the `laser_profile` example, and Python bindings, which also add
+  `pixel_to_ray` and `ray_plane_intersect`.
 
 ### Changed
 

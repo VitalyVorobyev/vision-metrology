@@ -63,6 +63,7 @@ Other operators:
 | `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.66 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 187 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 1000 steps × 2 / 3 / 8 views | 1.02 / 1.50 / 2.43 ms |
+| `metric::laser_line_to_profile`, 1024 samples, camera / reference frame | 131 / 139 µs |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 14.9 ms |
 | `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps | 93 µs / 0.93 ms |
 
@@ -241,6 +242,28 @@ How to read the hard rows:
 - **Scale rows.** Every scale in the sweep found every rotation.
 - **`fit_rigid` and `fit_similarity`.** Their fixture is point pairs, not an image:
   [Pose from point correspondences](#pose-from-point-correspondences).
+
+### Laser profiles
+
+`metric::laser_line_to_profile` end to end, measured 2026-12-02: a 640×480 camera with
+Brown–Conrady distortion (`k1 = −0.15`) and a light sheet at about 27° to the optical
+axis, over a tilted plane, a 30 mm step and a cylinder of radius 60 mm. The stripe is a
+Gaussian of σ 1.5 px drawn through the lens, extracted by `LaserExtractor` (row and
+column scans, `min_score` 20) and lifted; noise-free and 2 LSB of uniform noise over three
+seeds. Position error is the signed 3-D error along the direction the point moves with
+the stripe centre, on scan lines that cross the profile once (the rows beside the step's
+riser excluded). The conditioning figure `mm_per_px` (about 0.87 mm/px here) is compared
+with a central difference of an independent `f64` lift.
+
+| Row | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) |
+|---|---|---:|---:|---|
+| position, tilted plane | mm | 0.0004 | 0.0117 | 0.0006 / 0.018 |
+| position, step | mm | 0.0007 | 0.0103 | 0.001 / 0.016 |
+| position, cylinder | mm | 0.0023 | 0.0159 | 0.0035 / 0.024 |
+| `mm_per_px` against a finite difference | relative | 2.1·10⁻⁸ | 3.1·10⁻⁸ | 10⁻⁶ / 10⁻⁶ |
+
+The conditioning envelope is held at the `f32` undistortion's resolution rather than
+1.5× the measurement.
 
 ### Strips and calipers on CaliperBench's image model
 
