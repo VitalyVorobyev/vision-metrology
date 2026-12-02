@@ -57,6 +57,9 @@ Other operators:
 | `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions | 114 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.66 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 187 ms |
+| `segment::boundaries`, 1280×1024 label map, 832 washers (1632 loops, 77 k corners) | 1.72 ms |
+| `segment::boundaries_of_mask`, the same mask, labelling included | 4.41 ms |
+| `segment::iso_contours`, the same washers as an `f32` coverage image | 4.57 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 1000 steps × 2 / 3 / 8 views | 1.02 / 1.50 / 2.43 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 14.9 ms |
 | `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps | 93 µs / 0.93 ms |
@@ -219,6 +222,10 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `LaserExtractor` stripe centre | px | 0.0433 | 0.1149 | 0.065 / 0.18 |
 | `blob_features` axes and box | px | 0.9666 | 0.4714 | 1.45 / 0.71 |
 | `segment_polyline` fillet radius | px | 0.0148 | 0.0301 | 0.025 / 0.046 |
+| `boundaries`, distance to a rasterised circle | px | 0.1065 | 0.3139 | 0.16 / 0.47 |
+| `boundaries`, distance to a rasterised concave polygon | px | 0.2106 | 0.4588 | 0.32 / 0.69 |
+| `boundaries`, topology failures / area minus pixel count | count / px² | 0 | 0 | 0 / 0 (exact) |
+| `iso_contours`, distance to a blurred disc's edge | px | 0.0251 | 0.0260 | 0.038 / 0.039 |
 
 How to read the hard rows:
 - **`Edge2DDetector`.** The worst cell is blur σ = 3 with 5 LSB noise at 45°. Its σ is
@@ -230,6 +237,17 @@ How to read the hard rows:
 - **`fit_circle`.** The worst cell is a 30° arc (nearly a chord) with 10% gross outliers.
   At arcs of 90° or more it is well inside 0.05 px.
 - **Scale rows.** Every scale in the sweep found every rotation.
+- **`boundaries`.** The masks are binary, rasterised by the pixel-centre rule with no
+  anti-aliasing or noise, over 49 phases of the shape against the grid; the polygon is an
+  L at five rotations. Distance is signed, positive outside, sampled every quarter pixel
+  along the loop. The loop runs on cell boundaries, so its distance to the outline is
+  grid quantisation: no point is further than half a pixel diagonal (0.7071 px), which
+  the suite also asserts (measured maximum 0.7063 px). Topology (loops, holes, parents,
+  clipped flags) and area are exact in every cell, under C4 and C8.
+- **`iso_contours`.** A disc with a Gaussian edge profile of σ 0.6, 1 and 2 px at radii
+  5.3, 14 and 37.6 px, contoured at half height over the same 49 phases; the error is
+  linear interpolation of that profile plus the chords between vertices. It is the
+  distance to the mask's own level set, not an accuracy on the image behind the mask.
 
 ### Strips and calipers on CaliperBench's image model
 

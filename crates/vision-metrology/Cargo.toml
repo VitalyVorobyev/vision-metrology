@@ -116,6 +116,11 @@ harness = false
 required-features = ["segment"]
 
 [[bench]]
+name = "boundaries"
+harness = false
+required-features = ["segment"]
+
+[[bench]]
 name = "match_shape"
 harness = false
 required-features = ["matching"]
@@ -179,6 +184,10 @@ required-features = ["contour", "fit"]
 [[example]]
 name = "segmentation"
 required-features = ["segment"]
+
+[[example]]
+name = "mask_boundaries"
+required-features = ["fit", "segment"]
 
 [[example]]
 name = "shape_matching"
@@ -271,7 +280,11 @@ required-features = ["measure"]
 
 [[test]]
 name = "accuracy"
-required-features = ["corr", "fit", "measure", "matching", "metric"]
+required-features = ["corr", "fit", "measure", "matching", "metric", "segment"]
+
+[[test]]
+name = "segment_boundaries"
+required-features = ["segment"]
 
 [[test]]
 name = "metric_rectify"

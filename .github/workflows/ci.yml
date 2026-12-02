@@ -263,7 +263,8 @@ jobs:
         run: |
           set -euo pipefail
           for ex in bead_track contour_graph edge_1d edge_2d line_segments \
-                    measure_circles morphology pyramid segmentation shape_matching; do
+                    mask_boundaries measure_circles morphology pyramid segmentation \
+                    shape_matching; do
             echo "::group::$ex"
             cargo run --release -p vision-metrology --example "$ex"
             echo "::endgroup::"
