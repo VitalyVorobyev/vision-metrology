@@ -21,6 +21,11 @@ generic findings are issues [#73], [#75] and [#78] (still open; [#74] and [#77] 
 shipped). The goal is that such applications stand on
 these operators instead of copies of them.
 
+A second consumer is visual robot guidance. It needs the geometry around a measurement:
+ordered part boundaries, single tracked edges, curve queries and offset paths, a part's
+pose from correspondences, and laser profiles in millimetres. That is the
+[guidance geometry](#guidance-geometry) track ([#160]).
+
 ## How the work is grounded
 
 **Three tiers of evidence.** Every operator reports the tiers that apply to it.
@@ -201,6 +206,94 @@ Then a backlog item and an update to
 
 ---
 
+## Guidance geometry
+
+Tracked in [#160]. In build order; each item is one pull request. What stays outside is in
+[ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for these
+operators until a workspace needs one.
+
+### Planar curve geometry, `planned` ([#150])
+
+A feature-gated `curve` module with one curve type: ordered points and an explicit closed
+flag. It takes over the arc-length resampling, tangent and curvature helpers that are
+private to `measure::bead`, and adds queries at arc length and nearest-point projection
+with a side, an arc length and an ambiguity flag. With `metric`, a pixel curve is mapped
+onto a calibrated plane and differentiated there. [#90] keeps scale diagnostics.
+
+**Accept:** position, arc length, normal angle and curvature rows on lines, circles,
+concave polygons and an analytic smooth curve, at several densities; seam continuity on
+closed curves; the bead rows and bench do not move; Python parity and a bench.
+
+### Offset curves, `planned` ([#151])
+
+A signed offset with a documented join policy. Local folds (`|d·κ| ≥ 1`), cusps and global
+self-intersections are detected and tagged; nothing is repaired silently.
+
+**Accept:** offset-distance error and detected-versus-true invalid extent on a circle
+offset past its radius, a concave polygon and a globally self-intersecting case; Python
+parity and a bench.
+
+### Ordered boundaries from masks, `planned` ([#152])
+
+`segment::boundaries` traces each component's outer loop and holes on cell boundaries,
+with parent links and exact half-pixel vertices; `segment::iso_contours` is marching
+squares on a scalar mask. Shapes cut by the image border are reported as clipped. The mask
+is a prior: placement on native pixels is the single-boundary tracker's.
+
+**Accept:** topology, contour distance and exact area on circles, concave polygons, nested
+holes, diagonal contacts and clipped shapes over a phase sweep; Python parity and a bench.
+
+### Single-boundary tracking, `planned` ([#153])
+
+`measure::EdgeTracker` follows one edge along a caller's open prior: continuous profiles,
+one boundary plane and an absent state on the shared min-path core, robust smoothing, an
+optional mask and expected-offset scoring. It returns the refined curve and the native
+observations separately. A new ADR extends ADR-0018 and ADR-0019.
+
+**Accept:** per-station strongest-edge calipers against the coupled selection on the
+one-wall ribbon: position and angle RMS, wrong-lock rate, coverage, under blur, occlusion
+and a parallel distractor; bridged stations never reported as observed; Python parity and
+a latency bench.
+
+### Closed curves, `planned` ([#154])
+
+A periodic layered min-path and a cyclic smoother in `measure::numeric`, then closed
+priors in `EdgeTracker`. ADR-0020 is amended.
+
+**Accept:** no step at the seam on a circle and a concave closed shape; the result does
+not depend on the prior's start vertex within a stated tolerance; the open-curve rows
+unchanged; the example chain mask → boundary → tracked edge runs.
+
+### Pose from point correspondences, `planned` ([#155])
+
+`fit::fit_rigid` and `fit::fit_similarity` over supplied point pairs: a weighted closed
+form, the module's robust loss and seeded RANSAC, a covariance, typed degeneracy.
+
+**Accept:** rotation, translation and scale error, inlier recall and false acceptance
+under noise and outliers; covariance consistent with the Monte Carlo spread; Python parity
+and a bench.
+
+### Laser 3-D profiles, `planned` ([#156])
+
+`metric::LaserPlane` and `metric::laser_line_to_profile`: each stripe sample is cast and
+intersected with the laser plane, keeping its scan index, with typed rejections and a
+millimetres-per-pixel conditioning figure.
+
+**Accept:** metric position rows on a synthetic camera with distortion over a plane, a
+step and a cylinder; the conditioning figure matches a finite difference; grazing and
+missing samples are typed rejections; Python parity and a bench.
+
+### Conditional
+
+- **Laser-plane import** ([#157]). Trigger: calibration-rs publishes a laser-plane export.
+- **Sparse point tracking** ([#158]). Trigger: a consumer shows a case the masked
+  translation estimator on local patches cannot serve. It starts as a benchmark in `tools/`
+  with a recorded decision.
+- **Local 3-D curve and surface geometry** ([#159]). Trigger: laser 3-D profiles have
+  shipped and a consumer needs local frames from them.
+
+---
+
 ## Interleaved tracks
 
 These run between the milestones.
@@ -292,3 +385,14 @@ green for a week.
 [#90]: https://github.com/VitalyVorobyev/vision-metrology/issues/90
 [#91]: https://github.com/VitalyVorobyev/vision-metrology/issues/91
 [#92]: https://github.com/VitalyVorobyev/vision-metrology/issues/92
+[#150]: https://github.com/VitalyVorobyev/vision-metrology/issues/150
+[#151]: https://github.com/VitalyVorobyev/vision-metrology/issues/151
+[#152]: https://github.com/VitalyVorobyev/vision-metrology/issues/152
+[#153]: https://github.com/VitalyVorobyev/vision-metrology/issues/153
+[#154]: https://github.com/VitalyVorobyev/vision-metrology/issues/154
+[#155]: https://github.com/VitalyVorobyev/vision-metrology/issues/155
+[#156]: https://github.com/VitalyVorobyev/vision-metrology/issues/156
+[#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
+[#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158
+[#159]: https://github.com/VitalyVorobyev/vision-metrology/issues/159
+[#160]: https://github.com/VitalyVorobyev/vision-metrology/issues/160

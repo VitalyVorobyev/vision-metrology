@@ -28,6 +28,21 @@ These are out of scope until a concrete inspection case needs them:
 - **A ridge detector for acquisition without a prior.** A tracked curve's first prior is
   the caller's; ADR-0018 gives the reasons.
 
+These stay outside the library, downstream or in the calibration crates. The library takes
+their outputs (masks, point correspondences, prior curves, calibrations) as plain data:
+
+- **Robot control.** No kinematics, trajectory timing, tool-centre-point selection or path
+  execution. The library's output ends at measured geometry in a stated frame.
+- **Learned inference.** No model runtime. A segmentation or a set of keypoints arrives as
+  a mask or as points.
+- **Acquisition and orchestration.** No cameras, triggering, time synchronisation, scan
+  assembly or frame-to-frame scheduling.
+- **Detectors, descriptors and matching.** `fit` estimates a rigid or similarity pose from
+  correspondences the caller supplies; it does not produce them.
+- **Homography and calibration solvers.** A projective fit from points is calibration
+  ([ADR-0003](0003-metric-calibration-bridge.md)).
+- **SLAM, point-cloud reconstruction and meshes.**
+
 ## Alternatives
 
 Building them speculatively. Each would need its own accuracy rows and bindings before
