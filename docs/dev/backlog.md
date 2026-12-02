@@ -103,16 +103,9 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
-- **Fuzzy / expected-position scoring.** Prefer an edge near the nominal geometry over an
-  equally strong one elsewhere, by scoring candidates against an expected position and
-  amplitude profile before `EdgeSelect` (HALCON `fuzzy_measure_pos`). Trigger: a consumer
-  reports a wrong lock that nominal geometry would have prevented.
 - **Variation model (golden template).** Teach a per-pixel mean and σ band from N good parts
   warped to a common pose with `warp::Map`, then flag pixels outside it (HALCON
   `create_variation_model`). No design work started. Trigger: a consumer asks for it.
-- **Laser profile in millimetres.** Laser image → stripe centreline → 3-D profile through a
-  calibrated laser plane (`LaserPlane`, `laser_line_to_profile`). Trigger: the laser-plane
-  export from calibration-rs.
 
 ## Edges
 
