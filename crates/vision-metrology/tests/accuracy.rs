@@ -66,6 +66,10 @@ mod rig;
 #[path = "accuracy/curve.rs"]
 mod curve;
 
+// Rigid and similarity pose from point pairs.
+#[path = "accuracy/pose.rs"]
+mod pose;
+
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;
@@ -78,6 +82,14 @@ mod translation;
 
 #[path = "accuracy/shapes_and_laser.rs"]
 mod shapes_and_laser;
+
+// Region boundaries and iso-contours against analytic shapes.
+#[path = "accuracy/boundaries.rs"]
+mod boundaries;
+
+// Laser stripes lifted onto a calibrated light sheet, in millimetres.
+#[path = "accuracy/laser_profile.rs"]
+mod laser_profile;
 
 // ── shared fixtures ──────────────────────────────────────────────────────
 
@@ -1286,6 +1298,10 @@ struct Row {
 /// | displacement_lk (px)                 | 0.0204              | 0.0141           | 0.035           | 0.022             |
 /// | rig_pose_translation (mm, 2026-10-16) | 0.0002              | 0.0016           | 0.0004          | 0.0025            |
 /// | rig_pose_rotation (deg, 2026-10-16)  | 0.0003              | 0.0029           | 0.0005          | 0.0045            |
+/// | fit_rigid_rotation (deg, 2026-12-02) | 0.0042              | 0.0633           | 0.0065          | 0.095             |
+/// | fit_rigid_translation (2026-12-02)   | 0.0044              | 0.0424           | 0.0066          | 0.064             |
+/// | fit_similarity_rotation (deg, 2026-12-02) | 0.0077         | 0.0670           | 0.012           | 0.10              |
+/// | fit_similarity_scale (relative, 2026-12-02) | 0.0001       | 0.0011           | 0.0003          | 0.0017            |
 ///
 /// The strip and caliper rows (`accuracy/strip.rs`, measured 2026-10-03) run on
 /// CaliperBench's pixel-integrated image model, the strips with CaliperBench's textbook
@@ -1450,6 +1466,34 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.0023,
     },
     Row {
+        // Degrees.
+        name: "fit_rigid_rotation",
+        measure: pose::rigid_rotation,
+        bias_envelope: 0.0065,
+        sigma_envelope: 0.095,
+    },
+    Row {
+        // The support centroid's mapped position, the worse of x and y.
+        name: "fit_rigid_translation",
+        measure: pose::rigid_translation,
+        bias_envelope: 0.0066,
+        sigma_envelope: 0.064,
+    },
+    Row {
+        // Degrees.
+        name: "fit_similarity_rotation",
+        measure: pose::similarity_rotation,
+        bias_envelope: 0.012,
+        sigma_envelope: 0.10,
+    },
+    Row {
+        // Relative.
+        name: "fit_similarity_scale",
+        measure: pose::similarity_scale,
+        bias_envelope: 0.0003,
+        sigma_envelope: 0.0017,
+    },
+    Row {
         name: "translation_masked_clean",
         measure: translation::clean,
         bias_envelope: 0.002,
@@ -1593,6 +1637,38 @@ const ROWS: &[Row] = &[
         measure: shapes_and_laser::laser_extractor_sweep,
         bias_envelope: 0.065,
         sigma_envelope: 0.18,
+    },
+    Row {
+        // mm, the extractor and the lift end to end (`accuracy/laser_profile.rs`). Measured:
+        // |bias| 0.0004, sigma 0.0117. ~1.5x, rounded.
+        name: "laser_profile_plane",
+        measure: laser_profile::plane,
+        bias_envelope: 0.0006,
+        sigma_envelope: 0.018,
+    },
+    Row {
+        // mm, clean scan lines away from the riser. Measured: |bias| 0.0007, sigma 0.0103.
+        // ~1.5x, rounded.
+        name: "laser_profile_step",
+        measure: laser_profile::step,
+        bias_envelope: 0.001,
+        sigma_envelope: 0.016,
+    },
+    Row {
+        // mm. Measured: |bias| 0.0023, sigma 0.0159. ~1.5x, rounded.
+        name: "laser_profile_cylinder",
+        measure: laser_profile::cylinder,
+        bias_envelope: 0.0035,
+        sigma_envelope: 0.024,
+    },
+    Row {
+        // `mm_per_px` against a finite difference, relative. Measured: |bias| 2.1e-8,
+        // sigma 3.1e-8. Held at 1e-6, the f32 undistortion's resolution, not 1.5x, so a
+        // platform's rounding cannot fail it.
+        name: "laser_profile_conditioning",
+        measure: laser_profile::conditioning,
+        bias_envelope: 0.000001,
+        sigma_envelope: 0.000001,
     },
     Row {
         // Pixelated rotated ellipse axes + rotated rectangle MinAreaRect dimensions across
@@ -1765,6 +1841,41 @@ const ROWS: &[Row] = &[
         measure: bead_coupled::highlight,
         bias_envelope: 0.26,
         sigma_envelope: 0.32,
+    },
+    Row {
+        // Measured: |bias| 0.1065, sigma 0.3139. ~1.5x, rounded.
+        name: "boundary_circle_distance",
+        measure: boundaries::circle_distance,
+        bias_envelope: 0.16,
+        sigma_envelope: 0.47,
+    },
+    Row {
+        // Measured: |bias| 0.2106, sigma 0.4588. ~1.5x, rounded.
+        name: "boundary_polygon_distance",
+        measure: boundaries::polygon_distance,
+        bias_envelope: 0.32,
+        sigma_envelope: 0.69,
+    },
+    Row {
+        // Exact: the count of sweep cells with the wrong loops, parents or clipped flags.
+        name: "boundary_topology",
+        measure: boundaries::topology,
+        bias_envelope: 0.0,
+        sigma_envelope: 0.0,
+    },
+    Row {
+        // Exact: the worst |loop area - pixel count| of a component.
+        name: "boundary_area",
+        measure: boundaries::area,
+        bias_envelope: 0.0,
+        sigma_envelope: 0.0,
+    },
+    Row {
+        // Measured: |bias| 0.0251, sigma 0.0260. ~1.5x, rounded.
+        name: "iso_contour_disc_distance",
+        measure: boundaries::iso_disc_distance,
+        bias_envelope: 0.038,
+        sigma_envelope: 0.039,
     },
 ];
 

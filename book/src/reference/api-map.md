@@ -15,14 +15,15 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | 1-D Subpixel Edges & Level Crossings | `vm_primitives::edge` | always enabled | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig` |
 | 2-D Subpixel Edgels & Fields | `vm_primitives::edge` | always enabled | `EdgeDetector`, `EdgeConfig`, `detect_edges`, `Edgel` |
 | Contour Graphs & Primitives | `vision_metrology::contour` | `contour` (+ `fit`) | `build_contour_graph`, `build_graph_from_edgels`, `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `segment_contour_edge` |
-| Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `blob_features`, `watershed`, `grow_regions` |
-| Robust Line / Circle / Ellipse Fitting | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `RansacConfig`, `fit_line`, `fit_circle`, `fit_ellipse` |
+| Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `blob_features`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `iso_contours` |
+| Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `RansacConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rigid`, `fit_similarity`, `RigidFit`, `SimilarityFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
 | Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `MeasureRect`/`Arc`/`Radial`/`Strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig` |
 | Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint` |
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
 | Image Warping | `vision_metrology::warp` | `warp` | Used internally by rectification & calibration |
 | Camera Calibration & Undistortion | `vision_metrology::metric` | `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `RigPoseEstimator` |
+| Laser Profiles in Millimetres | `vision_metrology::metric` | `metric` + `laser` | `LaserPlane`, `laser_line_to_profile`, `LaserProfile`, `LaserProfileReject` |
 | Shape Matching & Scale Estimation | `vision_metrology::matching`, `scale` | `matching`, `scale` | `ShapeModelBuilder`, `ShapeMatcher`, `find_shape_model`, `find_scale_invariant_*` |
 | Cross-Correlation & Masked Registration | `vision_metrology::corr` | `corr` | `CorrTemplate`, `TranslationEstimator`, `find`, `find_topk`, `displacement` |
 
@@ -34,9 +35,9 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 | --- | --- |
 | `morphology.rs`, `pyramid.rs` | Binary/grayscale morphology & multi-scale pyramids |
 | `edge_1d.rs`, `edge_2d.rs` | 1-D DoG peaks & 2-D subpixel edgels |
-| `contour_graph.rs`, `segmentation.rs` | Contour graphs, Otsu/adaptive threshold, CCL, blobs |
+| `contour_graph.rs`, `segmentation.rs`, `mask_boundaries.rs` | Contour graphs, Otsu/adaptive threshold, CCL, blobs, region boundaries & iso-contours |
 | `line_segments.rs`, `measure_circles.rs` | LSD line segments & end-to-end circle metrology |
-| `laserline.rs`, `bead_track.rs` | Laser stripe extraction & multi-pass bead tracking |
+| `laserline.rs`, `laser_profile.rs`, `bead_track.rs` | Laser stripe extraction, stripes lifted to millimetres & multi-pass bead tracking |
 | `curve.rs` | Arc length, frames, curvature and nearest points of a contour mapped onto a calibrated plane |
 | `shape_matching.rs`, `align_crops.rs`, `birdseye_mosaic.rs` | Shape matching, crop alignment & calibrated mosaicking |
 

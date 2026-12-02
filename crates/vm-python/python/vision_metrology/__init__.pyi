@@ -570,6 +570,38 @@ class Line:
     max_dev: float
     n_used: int
 
+class PoseFit:
+    """A rigid or similarity transform fitted to point pairs: `dst ≈ T · src`.
+
+    `tx`, `ty`, `rms` and `max_dev` are in the units of the points. `scale` is 1.0
+    for a rigid fit. `covariance` is (3, 3) over `(angle, tx, ty)` for a rigid fit
+    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` for
+    a similarity fitted to two pairs."""
+
+    @property
+    def angle(self) -> float: ...
+    @property
+    def scale(self) -> float: ...
+    @property
+    def tx(self) -> float: ...
+    @property
+    def ty(self) -> float: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def inliers(self) -> npt.NDArray[np.uint32]: ...
+    @property
+    def covariance(self) -> Optional[npt.NDArray[np.float64]]: ...
+    def point_covariance(self, x: float, y: float) -> Optional[npt.NDArray[np.float64]]:
+        """(2, 2) covariance of the mapped point `T · (x, y)`."""
+
+    def matrix(self) -> List[List[float]]:
+        """The transform as a 3×3 homogeneous matrix."""
+
 class ShapeMatch:
     x: float
     y: float
@@ -599,6 +631,19 @@ class MinAreaRect:
     height: float
     angle: float
     corners: List[Tuple[float, float]]
+
+class BoundaryLoop:
+    label: int
+    kind: str  # "outer" or "hole"
+    parent: Optional[int]
+    points: PointsF32
+    on_border: npt.NDArray[np.bool_]
+    clipped: bool
+    signed_area: float
+
+class IsoContour:
+    points: PointsF32
+    closed: bool
 
 class BlobFeatures:
     label: int
@@ -1561,6 +1606,68 @@ def project_plane_points(
     `plane_grid_map` uses, point by point. Returns `(N, 2)` pixel
     coordinates; a point behind the camera (`z <= 0`) gets a NaN row."""
 
+def pixel_to_ray(camera: CameraModel, pixels: PointsF32) -> npt.NDArray[np.float64]:
+    """Unit camera-frame rays `(N, 3)` for `(N, 2)` distorted pixels."""
+
+def ray_plane_intersect(
+    origin: Tuple[float, float, float],
+    dirs: npt.NDArray[np.float32],
+    plane: Plane3,
+) -> npt.NDArray[np.float64]:
+    """Intersect the rays `origin + t * dir` (`t >= 0`, `dirs` `(N, 3)`) with
+    `plane`. Returns `(N, 3)` points; a ray parallel to the plane or meeting it
+    behind its origin gets a NaN row."""
+
+class LaserPlane:
+    """A laser light sheet `n . X + d = 0` in the camera frame, millimetres.
+    Construction normalises `n` and turns it to point at the camera
+    (`d > 0`); raises `ValueError` for a non-finite or zero normal and for a
+    sheet through the camera centre."""
+
+    def __init__(self, n: Tuple[float, float, float], d: float) -> None: ...
+    @staticmethod
+    def from_point_normal(
+        point: Tuple[float, float, float], normal: Tuple[float, float, float]
+    ) -> LaserPlane: ...
+    @property
+    def normal(self) -> Tuple[float, float, float]: ...
+    @property
+    def offset(self) -> float: ...
+    def as_plane3(self) -> Plane3: ...
+
+class LaserProfile:
+    """A laser stripe in millimetres: one row per `LaserLine` sample, in
+    sample order. Rejected samples have NaN rows and a reason in `reject`."""
+
+    def __len__(self) -> int: ...
+    @property
+    def scan_i(self) -> npt.NDArray[np.uint64]: ...
+    @property
+    def xyz(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def score(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def width(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def mm_per_px(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def reject(self) -> List[Optional[str]]:
+        """`None`, `"invalid_sample"`, `"grazing_ray"` or `"behind_camera"`."""
+    def points(self) -> npt.NDArray[np.float64]:
+        """`(M, 3)` lifted points only, in sample order."""
+
+def laser_line_to_profile(
+    camera: CameraModel,
+    plane: LaserPlane,
+    line: LaserLine,
+    pose: Optional[Pose3] = ...,
+    min_incidence_deg: float = ...,
+) -> LaserProfile:
+    """Lift every sample of `line` onto the sheet `plane`. Points are in the
+    camera frame, or in the reference frame of `pose` (camera-from-reference,
+    `(4, 4)`). `mm_per_px` is millimetres of 3-D displacement per pixel of
+    stripe-centre error along the scan direction."""
+
 def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a calibration-rs `RigExtrinsicsExport` JSON document (file path
     or raw bytes). One `(CameraModel, pose)` pair per camera."""
@@ -1907,6 +2014,26 @@ def detect_line_segments(
 def fit_ellipse(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Ellipse]: ...
 def fit_circle(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Circle]: ...
 def fit_line(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Line]: ...
+def fit_rigid(
+    src: PointsF32,
+    dst: PointsF32,
+    weights: Optional[npt.NDArray[np.float32]] = ...,
+    config: Optional[FitConfig] = ...,
+) -> PoseFit:
+    """Fit the rigid transform `dst ≈ T · src` to matched (N, 2) points.
+
+    `weights` is (N,), non-negative; only ratios matter. `config` lengths are in
+    the units of the points. Raises `ValueError` for mismatched lengths, fewer than
+    two pairs, coincident points, or no RANSAC consensus."""
+
+def fit_similarity(
+    src: PointsF32,
+    dst: PointsF32,
+    weights: Optional[npt.NDArray[np.float32]] = ...,
+    config: Optional[FitConfig] = ...,
+) -> PoseFit:
+    """As `fit_rigid`, with a uniform scale as well."""
+
 def find_shape_model(
     model_image: ImageAny,
     roi: Tuple[float, float, float, float],
@@ -1926,6 +2053,11 @@ def component_stats(
 def blob_features(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
 ) -> List[BlobFeatures]: ...
+def boundaries(
+    label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = ...
+) -> List[BoundaryLoop]: ...
+def boundaries_of_mask(img: ImageU8, connectivity: int = ...) -> List[BoundaryLoop]: ...
+def iso_contours(img: ImageAny, level: float) -> List[IsoContour]: ...
 def adaptive_threshold(
     img: ImageU8, radius: int = ..., offset: float = ...
 ) -> ImageU8: ...

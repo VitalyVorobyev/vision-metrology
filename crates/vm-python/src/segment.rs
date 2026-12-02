@@ -122,21 +122,24 @@ pub(crate) fn threshold_binary_impl<'py>(
     Ok(arr.into_pyarray(py))
 }
 
+/// `4` or `8` as a [`Connectivity`]; anything else is a `ValueError`.
+pub(crate) fn parse_connectivity(connectivity: u8) -> PyResult<Connectivity> {
+    match connectivity {
+        4 => Ok(Connectivity::C4),
+        8 => Ok(Connectivity::C8),
+        other => Err(PyValueError::new_err(format!(
+            "connectivity must be 4 or 8, got {other}"
+        ))),
+    }
+}
+
 pub(crate) fn label_components_impl<'py>(
     py: Python<'py>,
     img: PyReadonlyArray2<'py, u8>,
     connectivity: Option<u8>,
 ) -> PyResult<(Bound<'py, PyArray2<i32>>, u32)> {
     let image = image_from_numpy_u8(py, &img)?;
-    let conn = match connectivity.unwrap_or(8) {
-        4 => Connectivity::C4,
-        8 => Connectivity::C8,
-        other => {
-            return Err(pyo3::exceptions::PyValueError::new_err(format!(
-                "connectivity must be 4 or 8, got {other}"
-            )));
-        }
-    };
+    let conn = parse_connectivity(connectivity.unwrap_or(8))?;
 
     let ccl = label_connected_components(image.as_view(), conn);
     let flat: Vec<i32> = ccl.label_map.data().iter().map(|&v| v as i32).collect();
@@ -145,7 +148,10 @@ pub(crate) fn label_components_impl<'py>(
     Ok((arr.into_pyarray(py), ccl.num_labels))
 }
 
-fn ccl_from_numpy(label_img: PyReadonlyArray2<'_, i32>, n_labels: u32) -> PyResult<CcLabel> {
+pub(crate) fn ccl_from_numpy(
+    label_img: PyReadonlyArray2<'_, i32>,
+    n_labels: u32,
+) -> PyResult<CcLabel> {
     let shape = label_img.shape();
     let h = shape[0];
     let w = shape[1];

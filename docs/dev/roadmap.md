@@ -222,16 +222,6 @@ self-intersections are detected and tagged; nothing is repaired silently.
 offset past its radius, a concave polygon and a globally self-intersecting case; Python
 parity and a bench.
 
-### Ordered boundaries from masks, `planned` ([#152])
-
-`segment::boundaries` traces each component's outer loop and holes on cell boundaries,
-with parent links and exact half-pixel vertices; `segment::iso_contours` is marching
-squares on a scalar mask. Shapes cut by the image border are reported as clipped. The mask
-is a prior: placement on native pixels is the single-boundary tracker's.
-
-**Accept:** topology, contour distance and exact area on circles, concave polygons, nested
-holes, diagonal contacts and clipped shapes over a phase sweep; Python parity and a bench.
-
 ### Single-boundary tracking, `planned` ([#153])
 
 `measure::EdgeTracker` follows one edge along a caller's open prior: continuous profiles,
@@ -252,25 +242,6 @@ priors in `EdgeTracker`. ADR-0020 is amended.
 **Accept:** no step at the seam on a circle and a concave closed shape; the result does
 not depend on the prior's start vertex within a stated tolerance; the open-curve rows
 unchanged; the example chain mask → boundary → tracked edge runs.
-
-### Pose from point correspondences, `planned` ([#155])
-
-`fit::fit_rigid` and `fit::fit_similarity` over supplied point pairs: a weighted closed
-form, the module's robust loss and seeded RANSAC, a covariance, typed degeneracy.
-
-**Accept:** rotation, translation and scale error, inlier recall and false acceptance
-under noise and outliers; covariance consistent with the Monte Carlo spread; Python parity
-and a bench.
-
-### Laser 3-D profiles, `planned` ([#156])
-
-`metric::LaserPlane` and `metric::laser_line_to_profile`: each stripe sample is cast and
-intersected with the laser plane, keeping its scan index, with typed rejections and a
-millimetres-per-pixel conditioning figure.
-
-**Accept:** metric position rows on a synthetic camera with distortion over a plane, a
-step and a cylinder; the conditioning figure matches a finite difference; grazing and
-missing samples are typed rejections; Python parity and a bench.
 
 ### Conditional
 
@@ -375,11 +346,8 @@ green for a week.
 [#91]: https://github.com/VitalyVorobyev/vision-metrology/issues/91
 [#92]: https://github.com/VitalyVorobyev/vision-metrology/issues/92
 [#151]: https://github.com/VitalyVorobyev/vision-metrology/issues/151
-[#152]: https://github.com/VitalyVorobyev/vision-metrology/issues/152
 [#153]: https://github.com/VitalyVorobyev/vision-metrology/issues/153
 [#154]: https://github.com/VitalyVorobyev/vision-metrology/issues/154
-[#155]: https://github.com/VitalyVorobyev/vision-metrology/issues/155
-[#156]: https://github.com/VitalyVorobyev/vision-metrology/issues/156
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158
 [#159]: https://github.com/VitalyVorobyev/vision-metrology/issues/159

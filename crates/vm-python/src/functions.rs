@@ -158,10 +158,12 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(adaptive_threshold, m)?)?;
     m.add_function(wrap_pyfunction!(watershed, m)?)?;
     m.add_function(wrap_pyfunction!(grow_regions, m)?)?;
+    crate::boundary_py::register(m)?;
     crate::contour_py::register(m)?;
     crate::morph_py::register(m)?;
     crate::filter_py::register(m)?;
     crate::edge1d_py::register(m)?;
     crate::laser_py::register(m)?;
+    crate::pose_py::register(m)?;
     Ok(())
 }
