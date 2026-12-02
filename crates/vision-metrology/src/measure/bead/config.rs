@@ -6,6 +6,7 @@ use vm_primitives::Error;
 
 use super::coupling::{BeadPairing, validate_pairing};
 use crate::fit::RobustLoss;
+pub(super) use crate::measure::stations::{non_negative, positive};
 use crate::measure::{
     Derivative, EdgeSelect, Locate, MeasureConfig, PolaritySelect, ProfileConfig,
 };
@@ -187,24 +188,6 @@ impl Default for BeadConfig {
             tuning: BeadTuning::default(),
             pairing: BeadPairing::PerStation,
         }
-    }
-}
-
-/// `Ok` when `v` is finite and `v > 0`.
-pub(super) fn positive(v: f32, what: &'static str) -> Result<(), Error> {
-    if v.is_finite() && v > 0.0 {
-        Ok(())
-    } else {
-        Err(Error::InvalidConfig(what))
-    }
-}
-
-/// `Ok` when `v` is finite and `v ≥ 0`.
-pub(super) fn non_negative(v: f32, what: &'static str) -> Result<(), Error> {
-    if v.is_finite() && v >= 0.0 {
-        Ok(())
-    } else {
-        Err(Error::InvalidConfig(what))
     }
 }
 

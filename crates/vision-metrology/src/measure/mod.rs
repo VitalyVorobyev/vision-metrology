@@ -39,10 +39,12 @@ mod caliper;
 mod config;
 mod continuous;
 pub mod diagnostics;
+mod edge_track;
 mod model;
 mod numeric;
 mod placement;
 mod select;
+mod stations;
 
 pub use bead::{
     BeadCaliper, BeadConfig, BeadCoupling, BeadHit, BeadPairing, BeadPass, BeadPathScore,
@@ -53,6 +55,10 @@ pub use caliper::Caliper;
 pub use config::{
     Derivative, EdgeSelect, EdgeSequence, Locate, MeasureConfig, OffImage, PolaritySelect,
     ProfileConfig, RejectReason,
+};
+pub use edge_track::{
+    EdgeCaliper, EdgeCoupling, EdgeExpectation, EdgeHit, EdgeReject, EdgeSelection, EdgeStation,
+    EdgeSummary, EdgeTrackConfig, EdgeTrackReject, EdgeTrackTuning, EdgeTracker, TrackedEdge,
 };
 pub use model::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape};
 pub use placement::{MeasureArc, MeasureRadial, MeasureRect, MeasureStrip};

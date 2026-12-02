@@ -30,7 +30,6 @@ mod curve;
 mod pairing;
 mod result;
 mod run;
-mod solve;
 mod stats;
 mod trace;
 

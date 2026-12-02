@@ -7,13 +7,13 @@ use std::f64::consts::TAU;
 use vm_primitives::{EdgePolarity, Error, Point2f};
 
 use super::config::validate;
-use super::curve::{offset_window, step_scale};
+use super::curve::step_scale;
 use super::pairing::{Gates, choose, sort_edges};
-use super::solve::{Penalty, SolveScratch, solve_offsets};
 use super::{BeadCaliper, BeadConfig, BeadPolarity, BeadReject, BeadTuning};
 use crate::curve::stations::{V2, perp};
 use crate::curve::uniform::{arc_lengths, chord_tangents, curvature, resample};
 use crate::fit::RobustLoss;
+use crate::measure::stations::{Penalty, SolveScratch, offset_window, solve_offsets};
 use crate::measure::{Locate, MeasureEdge, RejectReason};
 
 fn resampled(src: &[V2], n: usize) -> Vec<V2> {

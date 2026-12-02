@@ -13,16 +13,18 @@ use vm_primitives::{Error, ImageView, Pixel, Point2f, Vec2f};
 use super::config::{BeadCaliper, BeadConfig, strip_extent};
 use super::coupled_stage::{self, CoupledScratch, Stage};
 use super::coupling::BeadPairing;
-use super::curve::{load_prior, offset_window, station_count, step_scale};
+use super::curve::{load_prior, station_count, step_scale};
 use super::pairing::{Gates, choose, sort_edges};
 use super::result::{
     BeadHit, BeadPass, BeadPathScore, BeadReject, BeadSample, BeadSolve, BeadStop, BeadSummary,
     BeadTrack, BeadWall, TrackedBead,
 };
-use super::solve::{Penalty, SolveScratch, solve_offsets};
-use super::stats::{Tally, bead_stats, longest_run_missing};
+use super::stats::{Tally, bead_stats};
 use crate::curve::stations::{V2, perp};
 use crate::curve::uniform::{arc_lengths, chord_tangents, curvature, resample};
+use crate::measure::stations::{
+    Penalty, SolveScratch, longest_run_missing, offset_window, solve_offsets,
+};
 use crate::measure::{Caliper, MeasureEdge, MeasureStrip, RejectReason};
 
 /// Where one station measures: its point, its unit tangent and normal, and the window

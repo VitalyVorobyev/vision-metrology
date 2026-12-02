@@ -70,6 +70,10 @@ mod curve;
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;
 
+// The edge tracker on the bead fixture's one wall: independent against coupled selection.
+#[path = "accuracy/edge_track.rs"]
+mod edge_track;
+
 #[cfg(feature = "corr-experimental")]
 #[path = "accuracy/similarity.rs"]
 mod similarity;
