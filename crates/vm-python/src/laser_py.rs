@@ -5,9 +5,10 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::laser::{
     CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig as NativeConfig,
-    LaserExtractTuning, LaserExtractor as NativeExtractor, LaserLine as NativeLine, ScanAxis,
+    LaserExtractTuning, LaserExtractor as NativeExtractor, LaserLine as NativeLine,
+    LaserSample as NativeSample, ScanAxis,
 };
-use vm_primitives::BorderMode;
+use vm_primitives::{BorderMode, Point2f};
 
 use crate::config::not_one_of;
 use crate::convert::{any_image_from_numpy, with_any_image};
@@ -213,6 +214,36 @@ impl From<NativeLine> for LaserLine {
             axis_name,
             samples_list,
             pts,
+        }
+    }
+}
+
+impl LaserLine {
+    /// The native line, for `laser_line_to_profile`.
+    pub(crate) fn to_native(&self) -> NativeLine {
+        let axis = if self.axis_name == "cols" {
+            ScanAxis::Cols {
+                access: ColAccess::Gather,
+            }
+        } else {
+            ScanAxis::Rows
+        };
+        NativeLine {
+            axis,
+            samples: self
+                .samples_list
+                .iter()
+                .map(|s| NativeSample {
+                    scan_i: s.scan_i,
+                    center: s.center,
+                    width: s.width,
+                    score: s.score,
+                    left: s.left,
+                    right: s.right,
+                    valid: s.valid,
+                })
+                .collect(),
+            points: self.pts.iter().map(|&[x, y]| Point2f::new(x, y)).collect(),
         }
     }
 }

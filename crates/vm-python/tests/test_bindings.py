@@ -1419,6 +1419,61 @@ def test_pixel_to_plane_matches_pinhole_similar_triangles():
     np.testing.assert_allclose(mm[2], [0.0, 200.0], atol=1e-2)
 
 
+def test_pixel_to_ray_and_ray_plane_intersect():
+    camera = _identity_camera()
+    rays = vm.pixel_to_ray(camera, np.array([[320.0, 240.0], [420.0, 240.0]], dtype=np.float32))
+    assert rays.shape == (2, 3) and rays.dtype == np.float64
+    np.testing.assert_allclose(rays[0], [0.0, 0.0, 1.0], atol=1e-6)
+    np.testing.assert_allclose(np.linalg.norm(rays, axis=1), 1.0, atol=1e-6)
+
+    plane = vm.Plane3((0.0, 0.0, 1.0), -400.0)  # z = 400
+    dirs = np.array([[0.0, 0.0, 1.0], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0]], dtype=np.float32)
+    hits = vm.ray_plane_intersect((0.0, 0.0, 0.0), dirs, plane)
+    np.testing.assert_allclose(hits[0], [0.0, 0.0, 400.0], atol=1e-4)
+    assert np.isnan(hits[1]).all() and np.isnan(hits[2]).all()  # behind, parallel
+
+
+def test_laser_line_to_profile_lifts_a_stripe_onto_the_sheet():
+    # Pinhole camera, no distortion; the sheet 2x + z = 400 over a floor at z = 380 mm
+    # draws a vertical stripe at x = 10 mm, i.e. u = cx + f * 10 / 380.
+    camera = vm.CameraModel(vm.PinholeIntrinsics(500.0, 500.0, 63.5, 47.5))
+    sheet = vm.LaserPlane((2.0, 0.0, 1.0), -400.0)
+    assert vm.LaserPlane((-4.0, 0.0, -2.0), 800.0).normal == pytest.approx(sheet.normal)
+    assert sheet.offset == pytest.approx(400.0 / np.sqrt(5.0), rel=1e-6)
+    u = 63.5 + 500.0 * 10.0 / 380.0
+    x = np.arange(128, dtype=np.float32)
+    img = np.zeros((96, 128), dtype=np.uint8)
+    img[10:] = (20.0 + 180.0 * np.exp(-0.5 * ((x - u) / 1.5) ** 2)).astype(np.uint8)
+    line = vm.extract_laser_line(img, vm.LaserExtractConfig(axis="rows", min_score=20.0))
+
+    profile = vm.laser_line_to_profile(camera, sheet, line)
+    assert len(profile) == 96
+    np.testing.assert_array_equal(profile.scan_i, np.arange(96))
+    assert profile.reject[:10] == ["invalid_sample"] * 10
+    assert np.isnan(profile.xyz[:10]).all() and np.isnan(profile.mm_per_px[:10]).all()
+    lifted = profile.points()
+    assert lifted.shape == (86, 3)
+    np.testing.assert_allclose(lifted[:, 2], 380.0, atol=0.5)
+    np.testing.assert_allclose(lifted[:, 0], 10.0, atol=0.25)
+    assert np.all(profile.mm_per_px[10:] > 0.5)
+
+    # A camera-from-reference pose: the floor is the reference frame's z = 0.
+    pose = np.eye(4, dtype=np.float64)
+    pose[2, 3] = 380.0
+    on_floor = vm.laser_line_to_profile(camera, sheet, line, pose=pose).points()
+    np.testing.assert_allclose(on_floor[:, 2], 0.0, atol=0.5)
+
+    # The sheet x = 10 mm is nearly edge-on to these rays (about 1.5 degrees).
+    grazing = vm.laser_line_to_profile(camera, vm.LaserPlane((1.0, 0.0, 0.0), -10.0), line)
+    assert set(grazing.reject[10:]) == {"grazing_ray"}
+    with pytest.raises(ValueError):
+        vm.LaserPlane((0.0, 0.0, 0.0), 1.0)
+    with pytest.raises(ValueError):
+        vm.LaserPlane((0.0, 0.0, 1.0), 0.0)
+    with pytest.raises(ValueError):
+        vm.laser_line_to_profile(camera, sheet, line, min_incidence_deg=90.0)
+
+
 def test_pixel_to_plane_rejects_a_bad_pose_shape():
     camera = _identity_camera()
     bad_pose = np.eye(3, dtype=np.float64)
