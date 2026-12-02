@@ -2330,6 +2330,82 @@ def test_blob_features_circle_ellipse_and_rotated_rectangle():
     assert rb.rectangularity > 0.94
 
 
+def test_boundaries_ring_island_and_clipping():
+    mask = np.zeros((9, 12), dtype=np.uint8)
+    mask[1:8, 1:8] = 255  # a 7x7 block ...
+    mask[2:7, 2:7] = 0  # ... hollowed into a ring ...
+    mask[4, 4] = 255  # ... with an island in the hole
+    mask[3:6, 10:12] = 255  # and a block cut by the right border
+
+    loops = vm.boundaries_of_mask(mask, 8)
+    assert [(l.label, l.kind, l.parent) for l in loops] == [
+        (1, "outer", None),
+        (1, "hole", 0),
+        (2, "outer", None),
+        (3, "outer", None),
+    ]
+    # Exact areas: enclosed pixel counts, negative for the hole.
+    assert [l.signed_area for l in loops] == [49.0, -25.0, 6.0, 1.0]
+    # Half-pixel corners, clockwise on screen from the top-left one.
+    assert loops[0].points.dtype == np.float32
+    assert loops[0].points.tolist() == [[0.5, 0.5], [7.5, 0.5], [7.5, 7.5], [0.5, 7.5]]
+    assert loops[1].points.tolist() == [[1.5, 1.5], [1.5, 6.5], [6.5, 6.5], [6.5, 1.5]]
+    # Only the block at the right border is clipped, on its right-hand segment.
+    assert [l.clipped for l in loops] == [False, False, True, False]
+    assert loops[2].on_border.tolist() == [False, True, False, False]
+    assert loops[2].points[1].tolist() == [11.5, 2.5]
+
+    # The label-map entry point gives the same loops.
+    labels, n = vm.label_components(mask, 8)
+    again = vm.boundaries(labels, n, 8)
+    assert len(again) == len(loops)
+    for a, b in zip(again, loops):
+        assert np.array_equal(a.points, b.points) and a.kind == b.kind
+
+    # A diagonal contact: one loop under C8, two under C4.
+    diag = np.zeros((4, 4), dtype=np.uint8)
+    diag[1, 1] = diag[2, 2] = 1
+    assert len(vm.boundaries_of_mask(diag)) == 1
+    assert len(vm.boundaries_of_mask(diag, 4)) == 2
+    with pytest.raises(ValueError):
+        vm.boundaries_of_mask(diag, 6)
+
+
+def test_iso_contours_disc_saddle_and_open_chain():
+    yy, xx = np.mgrid[:48, :48].astype(np.float32)
+    d = np.hypot(xx - 23.4, yy - 24.7)
+    soft = np.clip(12.0 - d + 0.5, 0.0, 1.0).astype(np.float32)
+    contours = vm.iso_contours(soft, 0.5)
+    assert len(contours) == 1 and contours[0].closed
+    pts = contours[0].points
+    assert pts.dtype == np.float32 and pts.shape[1] == 2
+    err = np.abs(np.hypot(pts[:, 0] - 23.4, pts[:, 1] - 24.7) - 12.0)
+    assert err.max() < 0.1
+    # Inside on the right: clockwise on screen, a positive shoelace area in image axes.
+    x, y = pts[:, 0].astype(np.float64), pts[:, 1].astype(np.float64)
+    area = 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+    assert abs(area / (np.pi * 144.0) - 1.0) < 0.01
+
+    # The same call takes uint8, and a contour cut by the image is an open chain.
+    step = np.zeros((4, 6), dtype=np.uint8)
+    step[:, 3:] = 200
+    (chain,) = vm.iso_contours(step, 100.0)
+    assert not chain.closed
+    assert chain.points.tolist() == [[2.5, 3.0], [2.5, 2.0], [2.5, 1.0], [2.5, 0.0]]
+
+    # Saddle: the mean of the four corners decides.
+    saddle = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    joined = vm.iso_contours(saddle, 0.4)
+    assert np.allclose(joined[0].points, [[0.6, 0.0], [1.0, 0.4]], atol=1e-6)
+    split = vm.iso_contours(saddle, 0.6)
+    assert np.allclose(split[0].points, [[0.4, 0.0], [0.0, 0.4]], atol=1e-6)
+
+    bad = soft.copy()
+    bad[3, 3] = np.nan
+    with pytest.raises(ValueError):
+        vm.iso_contours(bad, 0.5)
+
+
 def test_contour_primitive_segmentation_and_rdp():
     # RDP keeps endpoints and collinear corners, simplifies straight runs.
     t = np.linspace(0.0, 20.0, 21, dtype=np.float32)

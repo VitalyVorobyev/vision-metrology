@@ -41,6 +41,58 @@ When touching objects must be separated or smooth interiors segmented cleanly wi
 Because `grow_regions` anchors boundaries directly to subpixel `Edge2DDetector` contours rather than
 intensity thresholds, it segments parts even across large lighting jumps inside the frame.
 
+## Ordered Boundaries (`boundaries`) & Iso-Contours (`iso_contours`)
+
+A labelled region becomes ordered geometry in two ways. Both give a **prior**: a curve that says
+where to look. Neither is a measurement of the image the mask was made from, so place calipers or
+a tracker on that image along the prior before reporting a dimension.
+
+**`boundaries(&cl, connectivity)`** (or `boundaries_of_mask(&binary, connectivity)`, which labels
+first; `vm.boundaries(labels, n, connectivity)` and `vm.boundaries_of_mask(mask, connectivity)` in
+Python) follows the cracks between pixels. Pixel $(x, y)$ covers the cell
+$[x - \tfrac12, x + \tfrac12] \times [y - \tfrac12, y + \tfrac12]$, so every vertex of a
+`BoundaryLoop` sits at an exact half-pixel coordinate:
+
+| Convention | Rule |
+| --- | --- |
+| Loops | One `Outer` loop per component and one `Hole` loop per hole; `parent` is the index of the hole's outer loop |
+| Vertices | Corners only (collinear crack vertices are merged); the loop closes from the last point to the first |
+| Winding | The region is on the right of travel on screen (x right, y down): outer loops clockwise, holes counter-clockwise |
+| Area | `signed_area()` $= \tfrac12 \sum (x_i y_{i+1} - x_{i+1} y_i)$ is the enclosed pixel count for an outer loop and minus the hole's pixel count for a hole, exactly |
+| Connectivity | Pass the connectivity the labels were made with. Holes take the complementary one (C4 holes for a C8 foreground) |
+| Diagonal contact | C8: one loop passing through the shared vertex twice. C4: the loop turns away, so two components give two loops |
+| Order | By label; each outer loop followed by its holes in raster order of their first vertex; every loop starts at its top-most, then left-most vertex |
+| Image border | A region cut by the border is closed along it, at $-\tfrac12$ or $\text{size} - \tfrac12$. `on_border[i]` flags segment $i$ and `is_clipped()` the loop: a flagged segment is where the image ended, not an edge of the part |
+
+Any non-zero value in the label map is a region, so a watershed or an external model's label map
+works too. A crack loop is a staircase; thin it with `simplify_polyline_rdp` when a short polygon
+is wanted.
+
+**`iso_contours(&img, level)`** (`vm.iso_contours(img, level)`) is marching squares on a `u8`,
+`u16` or `f32` image, for a soft mask or a probability map:
+
+- Samples are the pixel centres and a pixel is inside when `value >= level`. A vertex lies on the
+  segment between two neighbouring centres, placed by linear interpolation.
+- A saddle cell (inside corners on one diagonal) is decided by the mean of its four corners: at or
+  above the level joins the inside corners, below separates them.
+- The inside is on the right of travel on screen, the winding of an outer `BoundaryLoop`.
+- A contour that reaches the outermost pixel centres is returned as an open chain
+  (`closed == false`) and is never closed along the border.
+- Contours are sorted by their first point in raster order. A loop starts at its top-most, then
+  left-most vertex.
+- A non-finite `level` or pixel is an error (`ValueError` in Python).
+
+```rust
+let labels = label_connected_components(&mask, Connectivity::C8);
+for l in boundaries(&labels, Connectivity::C8) {
+    if l.kind == LoopKind::Outer && !l.is_clipped() {
+        let keep = simplify_polyline_rdp(&l.points, 0.75);
+        // ... l.points[keep[i]] is the prior polygon for label `l.label`
+    }
+}
+let soft_edges = iso_contours(&probability, 0.5)?;
+```
+
 ## Geometric Blob Descriptors (`blob_features`)
 
 Given a connected-component labeling `cl: &CcLabel` (`blob_features(&cl, min_area)` in Rust, or

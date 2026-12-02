@@ -24,6 +24,8 @@ worst-case cell bias and spread remain below pinned thresholds (`~1.5×` the mea
 | `LaserExtractor` | Stripe centerline | px | `0.0433` | `0.1149` | `0.065 / 0.18` |
 | `segment::blob_features` | Semi-axes & oriented box | px | `0.9666` | `0.4714` | `1.45 / 0.71` |
 | `contour::segment_polyline` | Fillet arc radius | px | `0.0148` | `0.0301` | `0.025 / 0.046` |
+| `segment::boundaries` | Distance to a rasterised circle / concave polygon | px | `0.1065 / 0.2106` | `0.3139 / 0.4588` | `0.16 / 0.47` · `0.32 / 0.69` |
+| `segment::iso_contours` | Distance to a blurred disc's edge | px | `0.0251` | `0.0260` | `0.038 / 0.039` |
 | `ShapeMatcher` | Translation | px | `0.003` | `0.011` | `0.02 / 0.03` |
 | `ShapeMatcher` | Rotation | deg | `0.000` | `0.001` | `0.05 / 0.05` |
 | `ShapeMatcher` (0.5–2.0×) | Scale / position | frac / px | `0.0017 / 0.0191` | `0.0012 / 0.0048` | `0.003 / 0.0018` · `0.04 / 0.01` |

@@ -632,6 +632,19 @@ class MinAreaRect:
     angle: float
     corners: List[Tuple[float, float]]
 
+class BoundaryLoop:
+    label: int
+    kind: str  # "outer" or "hole"
+    parent: Optional[int]
+    points: PointsF32
+    on_border: npt.NDArray[np.bool_]
+    clipped: bool
+    signed_area: float
+
+class IsoContour:
+    points: PointsF32
+    closed: bool
+
 class BlobFeatures:
     label: int
     pixel_count: int
@@ -1947,6 +1960,11 @@ def component_stats(
 def blob_features(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
 ) -> List[BlobFeatures]: ...
+def boundaries(
+    label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = ...
+) -> List[BoundaryLoop]: ...
+def boundaries_of_mask(img: ImageU8, connectivity: int = ...) -> List[BoundaryLoop]: ...
+def iso_contours(img: ImageAny, level: float) -> List[IsoContour]: ...
 def adaptive_threshold(
     img: ImageU8, radius: int = ..., offset: float = ...
 ) -> ImageU8: ...

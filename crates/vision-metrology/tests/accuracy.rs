@@ -79,6 +79,10 @@ mod translation;
 #[path = "accuracy/shapes_and_laser.rs"]
 mod shapes_and_laser;
 
+// Region boundaries and iso-contours against analytic shapes.
+#[path = "accuracy/boundaries.rs"]
+mod boundaries;
+
 // Laser stripes lifted onto a calibrated light sheet, in millimetres.
 #[path = "accuracy/laser_profile.rs"]
 mod laser_profile;
@@ -1784,6 +1788,41 @@ const ROWS: &[Row] = &[
         measure: bead_coupled::highlight,
         bias_envelope: 0.26,
         sigma_envelope: 0.32,
+    },
+    Row {
+        // Measured: |bias| 0.1065, sigma 0.3139. ~1.5x, rounded.
+        name: "boundary_circle_distance",
+        measure: boundaries::circle_distance,
+        bias_envelope: 0.16,
+        sigma_envelope: 0.47,
+    },
+    Row {
+        // Measured: |bias| 0.2106, sigma 0.4588. ~1.5x, rounded.
+        name: "boundary_polygon_distance",
+        measure: boundaries::polygon_distance,
+        bias_envelope: 0.32,
+        sigma_envelope: 0.69,
+    },
+    Row {
+        // Exact: the count of sweep cells with the wrong loops, parents or clipped flags.
+        name: "boundary_topology",
+        measure: boundaries::topology,
+        bias_envelope: 0.0,
+        sigma_envelope: 0.0,
+    },
+    Row {
+        // Exact: the worst |loop area - pixel count| of a component.
+        name: "boundary_area",
+        measure: boundaries::area,
+        bias_envelope: 0.0,
+        sigma_envelope: 0.0,
+    },
+    Row {
+        // Measured: |bias| 0.0251, sigma 0.0260. ~1.5x, rounded.
+        name: "iso_contour_disc_distance",
+        measure: boundaries::iso_disc_distance,
+        bias_envelope: 0.038,
+        sigma_envelope: 0.039,
     },
 ];
 

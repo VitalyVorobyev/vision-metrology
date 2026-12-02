@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Ordered boundaries from masks (`vision-metrology::segment`, `vm-python`)**:
+  `boundaries` (on a `CcLabel`) and `boundaries_of_mask` trace each region's outer loop and
+  every hole along pixel-cell boundaries, as `BoundaryLoop`s with exact half-pixel corners,
+  an exact signed area, a parent link for holes and per-segment flags where the image
+  border cut the region. `iso_contours` runs marching squares on a `u8`, `u16` or `f32`
+  image at a given level, returning closed loops and open chains as `IsoContour`s. Python:
+  `boundaries`, `boundaries_of_mask`, `iso_contours`, `BoundaryLoop`, `IsoContour`. Example
+  `mask_boundaries`, bench `boundaries`, accuracy rows in `docs/performance.md`.
 - **Pose from point correspondences (`fit::fit_rigid`, `fit::fit_similarity`)**: the rigid or
   similarity transform `dst ≈ T · src` from supplied point pairs with optional weights, by a
   weighted closed form followed by the module's robust losses and seeded two-pair RANSAC.

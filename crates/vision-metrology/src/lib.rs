@@ -100,8 +100,9 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, BlobFeatures, CcLabel, ComponentStats, MinAreaRect, RegionGrowConfig,
-        adaptive_threshold, blob_features, component_stats, grow_regions,
+        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, CcLabel, ComponentStats, IsoContour,
+        LoopKind, MinAreaRect, RegionGrowConfig, adaptive_threshold, blob_features, boundaries,
+        boundaries_of_mask, component_stats, grow_regions, iso_contours,
         label_connected_components, otsu_threshold, threshold_binary, watershed,
     };
     #[cfg(feature = "warp")]

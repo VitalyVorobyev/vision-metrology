@@ -10,6 +10,7 @@
 // The call is in macro output, not in this crate's code.
 #![allow(clippy::clone_on_copy)]
 
+mod boundary_py;
 mod config;
 mod contour_py;
 mod convert;
