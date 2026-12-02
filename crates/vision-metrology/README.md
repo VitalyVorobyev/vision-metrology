@@ -30,7 +30,7 @@ vision-metrology = "0.2"
 | `lsd` | `LsdDetector`: line-segment detection with NFA validation |
 | `matching` | `ShapeModel` + `ShapeMatcher`: gradient-orientation similarity, coarse-to-fine search over translation / rotation / uniform scale, subpixel pose refinement, masked teaching, and canonical-pose crops (`matching::crop`) |
 | `measure` | `Caliper` (rect / arc / radial / strip placements; gradient-peak, midpoint or half-contrast edge location; profiles interpolated bilinearly or sampled from a continuous derivative of Gaussian) and `MetrologyModel`: measure a located part and fit the result, with a typed `RejectReason` when a caliper finds nothing, `diagnostics::explain` to trace one measurement, `diagnostics::explain_model` to trace a whole model in one pass, and `diagnostics::layout` for caliper placement; `BeadTracker`: a bead or stripe tracked along a prior curve and measured station by station, with `diagnostics::explain_bead` to trace every station of a run; `EdgeTracker`: one edge followed along an open prior curve, with a coupled selection, a validity mask, an expected offset, and observations reported apart from the refined curve |
-| `metric` | `CameraModel` / `Pose3` / `Plane3` / `PlaneGrid`, exact `pixel_to_plane`, `plane_grid_map` / `undistort_map` for whole images, importers for calibration-rs and `table_calibration` JSON; `rig::RigPoseEstimator`: one rigid SE(2) substrate pose per frame from per-view translations, with provenance, bridging and an RTS smoother |
+| `metric` | `CameraModel` / `Pose3` / `Plane3` / `PlaneGrid`, exact `pixel_to_plane`, `plane_grid_map` / `undistort_map` for whole images, importers for calibration-rs and `table_calibration` JSON; `LaserPlane` and `laser_line_to_profile` (with `laser`): a laser stripe lifted onto its calibrated light sheet in millimetres, per sample a point with a mm-per-pixel conditioning figure or a typed rejection; `rig::RigPoseEstimator`: one rigid SE(2) substrate pose per frame from per-view translations, with provenance, bridging and an RTS smoother |
 | `scale` | Scale estimation for `matching` (moments / log-polar) and `find_scale_invariant`: estimate once, resample the model, verify in a narrow band |
 | `segment` | Global binary (`threshold_binary`), Otsu, and adaptive thresholding; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); watershed; edgel region growing |
 | `warp` | `Map`: a precomputed `dst → src` coordinate table (affine / projective / polar / log-polar / `from_fn`) with `apply` / `apply_with_mask` and a validity mask |
@@ -55,7 +55,7 @@ vision-metrology = { version = "0.2", default-features = false, features = ["mat
 | `lsd` | `lsd` | — |
 | `matching` | `matching` | `warp` (rectified crops build a `warp::Map`) |
 | `measure` | `measure` | `fit` (measured points are fitted), `curve` (the bead tracker's stations) |
-| `metric` | `metric` | `warp` (whole-image maps are `warp::Map`s); pulls in `serde_json` for the importers |
+| `metric` | `metric`; with `laser` also on, `metric::laser_line_to_profile` | `warp` (whole-image maps are `warp::Map`s); pulls in `serde_json` for the importers |
 | `scale` | `scale` | `corr`, `matching`, `segment`, `warp` |
 | `segment` | `segment` | `contour` (region growing consumes a `ContourGraph`) |
 | `warp` | `warp` | — |
@@ -121,6 +121,7 @@ Runnable programs are in
 | `edge_tracker` | One edge followed from a perturbed prior past a gap beside a parallel stripe: coupled against independent selection |
 | `curve` | A contour mapped onto a calibrated plane: perimeter, area, curvature and nearest points in millimetres |
 | `laserline` | Laser stripe extraction from a multi-snap image (`--input`) |
+| `laser_profile` | A rendered laser stripe over a 30 mm step, extracted and lifted to millimetres in a table frame |
 | `inspect_canend` | Locate → fixture → measure → pass/fail on a directory of frames |
 | `align_crops` | Teach → find → rectify into canonical model-frame crops |
 | `pose_audit` | Independent ZNCC cross-check of recovered poses, diagnostic overlays |

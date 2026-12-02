@@ -22,6 +22,7 @@ include = [
   "/tests/**",
   "/examples/common/corr.rs",
   "/examples/common/ribbon.rs",
+  "/examples/common/laser_scene.rs",
   "!/tests/caliperbench_protocol.rs",
   "!/tests/fixtures/caliperbench_golden.json",
   "/README.md",
@@ -169,6 +170,11 @@ name = "curve"
 harness = false
 required-features = ["curve"]
 
+[[bench]]
+name = "laser_profile"
+harness = false
+required-features = ["laser", "metric"]
+
 
 # Examples and integration tests are auto-discovered, so the gated ones need an
 # explicit target entry declaring which module they exercise. Without this,
@@ -185,6 +191,10 @@ required-features = ["contour"]
 [[example]]
 name = "laserline"
 required-features = ["laser"]
+
+[[example]]
+name = "laser_profile"
+required-features = ["laser", "metric"]
 
 [[example]]
 name = "line_segments"
@@ -306,7 +316,11 @@ required-features = ["measure"]
 
 [[test]]
 name = "accuracy"
-required-features = ["corr", "fit", "measure", "matching", "metric"]
+required-features = ["corr", "fit", "laser", "measure", "matching", "metric"]
+
+[[test]]
+name = "laser_profile"
+required-features = ["laser", "metric"]
 
 [[test]]
 name = "metric_rectify"

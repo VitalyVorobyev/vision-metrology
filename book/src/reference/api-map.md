@@ -23,6 +23,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
 | Image Warping | `vision_metrology::warp` | `warp` | Used internally by rectification & calibration |
 | Camera Calibration & Undistortion | `vision_metrology::metric` | `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `RigPoseEstimator` |
+| Laser Profiles in Millimetres | `vision_metrology::metric` | `metric` + `laser` | `LaserPlane`, `laser_line_to_profile`, `LaserProfile`, `LaserProfileReject` |
 | Shape Matching & Scale Estimation | `vision_metrology::matching`, `scale` | `matching`, `scale` | `ShapeModelBuilder`, `ShapeMatcher`, `find_shape_model`, `find_scale_invariant_*` |
 | Cross-Correlation & Masked Registration | `vision_metrology::corr` | `corr` | `CorrTemplate`, `TranslationEstimator`, `find`, `find_topk`, `displacement` |
 
@@ -36,7 +37,7 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 | `edge_1d.rs`, `edge_2d.rs` | 1-D DoG peaks & 2-D subpixel edgels |
 | `contour_graph.rs`, `segmentation.rs` | Contour graphs, Otsu/adaptive threshold, CCL, blobs |
 | `line_segments.rs`, `measure_circles.rs` | LSD line segments & end-to-end circle metrology |
-| `laserline.rs`, `bead_track.rs` | Laser stripe extraction & multi-pass bead tracking |
+| `laserline.rs`, `laser_profile.rs`, `bead_track.rs` | Laser stripe extraction, stripes lifted to millimetres & multi-pass bead tracking |
 | `curve.rs` | Arc length, frames, curvature and nearest points of a contour mapped onto a calibrated plane |
 | `shape_matching.rs`, `align_crops.rs`, `birdseye_mosaic.rs` | Shape matching, crop alignment & calibrated mosaicking |
 

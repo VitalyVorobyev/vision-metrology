@@ -1748,6 +1748,68 @@ def project_plane_points(
     `plane_grid_map` uses, point by point. Returns `(N, 2)` pixel
     coordinates; a point behind the camera (`z <= 0`) gets a NaN row."""
 
+def pixel_to_ray(camera: CameraModel, pixels: PointsF32) -> npt.NDArray[np.float64]:
+    """Unit camera-frame rays `(N, 3)` for `(N, 2)` distorted pixels."""
+
+def ray_plane_intersect(
+    origin: Tuple[float, float, float],
+    dirs: npt.NDArray[np.float32],
+    plane: Plane3,
+) -> npt.NDArray[np.float64]:
+    """Intersect the rays `origin + t * dir` (`t >= 0`, `dirs` `(N, 3)`) with
+    `plane`. Returns `(N, 3)` points; a ray parallel to the plane or meeting it
+    behind its origin gets a NaN row."""
+
+class LaserPlane:
+    """A laser light sheet `n . X + d = 0` in the camera frame, millimetres.
+    Construction normalises `n` and turns it to point at the camera
+    (`d > 0`); raises `ValueError` for a non-finite or zero normal and for a
+    sheet through the camera centre."""
+
+    def __init__(self, n: Tuple[float, float, float], d: float) -> None: ...
+    @staticmethod
+    def from_point_normal(
+        point: Tuple[float, float, float], normal: Tuple[float, float, float]
+    ) -> LaserPlane: ...
+    @property
+    def normal(self) -> Tuple[float, float, float]: ...
+    @property
+    def offset(self) -> float: ...
+    def as_plane3(self) -> Plane3: ...
+
+class LaserProfile:
+    """A laser stripe in millimetres: one row per `LaserLine` sample, in
+    sample order. Rejected samples have NaN rows and a reason in `reject`."""
+
+    def __len__(self) -> int: ...
+    @property
+    def scan_i(self) -> npt.NDArray[np.uint64]: ...
+    @property
+    def xyz(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def score(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def width(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def mm_per_px(self) -> npt.NDArray[np.float64]: ...
+    @property
+    def reject(self) -> List[Optional[str]]:
+        """`None`, `"invalid_sample"`, `"grazing_ray"` or `"behind_camera"`."""
+    def points(self) -> npt.NDArray[np.float64]:
+        """`(M, 3)` lifted points only, in sample order."""
+
+def laser_line_to_profile(
+    camera: CameraModel,
+    plane: LaserPlane,
+    line: LaserLine,
+    pose: Optional[Pose3] = ...,
+    min_incidence_deg: float = ...,
+) -> LaserProfile:
+    """Lift every sample of `line` onto the sheet `plane`. Points are in the
+    camera frame, or in the reference frame of `pose` (camera-from-reference,
+    `(4, 4)`). `mm_per_px` is millimetres of 3-D displacement per pixel of
+    stripe-centre error along the scan direction."""
+
 def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a calibration-rs `RigExtrinsicsExport` JSON document (file path
     or raw bytes). One `(CameraModel, pose)` pair per camera."""

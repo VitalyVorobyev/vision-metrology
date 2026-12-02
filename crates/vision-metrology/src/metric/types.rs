@@ -2,7 +2,7 @@
 //! a camera model, poses, and the plane types used to turn a pixel into a
 //! metric position.
 
-use vm_primitives::{Isometry3f, Point2f, Vec3f};
+use vm_primitives::{Error, Isometry3f, Point2f, Point3f, Vec3f};
 
 /// Pinhole camera intrinsics, in pixels.
 ///
@@ -116,6 +116,92 @@ impl Plane3 {
         Self {
             n: Vec3f::new(0.0, 0.0, 1.0),
             d: 0.0,
+        }
+    }
+}
+
+/// A laser light sheet: a plane in the **camera frame**, millimetres.
+///
+/// The plane is `{X : n · X + d = 0}` with `X` a point in the camera frame (origin at the
+/// projection centre, `z` along the optical axis), the same equation as [`Plane3`] but in
+/// a fixed frame: the light sheet is calibrated against the camera that sees it, so a
+/// reference-frame pose is never needed to lift a stripe.
+///
+/// **Construction normalises.** [`LaserPlane::new`] accepts any finite, non-zero normal and
+/// scales `n` and `d` together to a unit normal. It then fixes the sign so that `d > 0`:
+/// the camera centre (`X = 0`) evaluates to `+d`, so the stored normal points from the
+/// sheet **towards the camera**, and `d` is the camera centre's distance from the sheet in
+/// millimetres. A plane and its negation (`-n`, `-d`) therefore construct the same
+/// `LaserPlane`, and nothing downstream depends on the sign a calibration exported.
+///
+/// A sheet through the camera centre (`d = 0`) is rejected: every ray then either lies in
+/// the sheet or meets it only at the centre, so no stripe can be triangulated.
+// No serde derive: deserialising the private fields would bypass `new`'s validation.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LaserPlane {
+    n: Vec3f,
+    d: f32,
+}
+
+impl LaserPlane {
+    /// The sheet `n · X + d = 0` in the camera frame, millimetres.
+    ///
+    /// `n` need not be unit length; it and `d` are scaled together, and the sign is chosen
+    /// so the normal points towards the camera (see the type docs).
+    ///
+    /// # Errors
+    /// [`Error::Degenerate`] when `n` or `d` is not finite, `n` is zero, or the plane passes
+    /// through the camera centre.
+    pub fn new(n: Vec3f, d: f32) -> Result<Self, Error> {
+        if !(n.iter().all(|c| c.is_finite()) && d.is_finite()) {
+            return Err(Error::Degenerate("laser plane is not finite"));
+        }
+        let n64 = n.cast::<f64>();
+        let len = n64.norm();
+        if len == 0.0 || !len.is_finite() {
+            return Err(Error::Degenerate("laser plane normal is zero"));
+        }
+        let sign = if d < 0.0 { -1.0 } else { 1.0 };
+        let unit = n64 * (sign / len);
+        let offset = (d as f64 * sign / len) as f32;
+        if offset <= 0.0 {
+            return Err(Error::Degenerate(
+                "laser plane passes through the camera centre",
+            ));
+        }
+        Ok(Self {
+            n: Vec3f::new(unit.x as f32, unit.y as f32, unit.z as f32),
+            d: offset,
+        })
+    }
+
+    /// The sheet through `point` with normal `normal`, both in the camera frame (mm).
+    ///
+    /// # Errors
+    /// As [`LaserPlane::new`].
+    pub fn from_point_normal(point: Point3f, normal: Vec3f) -> Result<Self, Error> {
+        let d = -(normal.cast::<f64>().dot(&point.coords.cast::<f64>()));
+        Self::new(normal, d as f32)
+    }
+
+    /// Unit normal, camera frame, pointing from the sheet towards the camera.
+    #[inline]
+    pub fn normal(&self) -> Vec3f {
+        self.n
+    }
+
+    /// Offset `d > 0` of `n · X + d = 0`: the camera centre's distance from the sheet, mm.
+    #[inline]
+    pub fn offset(&self) -> f32 {
+        self.d
+    }
+
+    /// The same plane as a [`Plane3`], expressed in the **camera** frame.
+    #[inline]
+    pub fn as_plane3(&self) -> Plane3 {
+        Plane3 {
+            n: self.n,
+            d: self.d,
         }
     }
 }
