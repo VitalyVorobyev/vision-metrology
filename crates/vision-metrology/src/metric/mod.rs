@@ -37,6 +37,12 @@
 //! homogeneous coordinates, distortion is not) — see
 //! [`homography_plane_to_image`]'s own docs for how the two are composed.
 //!
+//! ## Laser profiles
+//! [`LaserPlane`] is a calibrated light sheet in the **camera** frame.
+//! `laser_line_to_profile` (features `metric` and `laser`) lifts every sample of a
+//! `laser::LaserLine` onto it: a 3-D point in millimetres with a conditioning figure, or a
+//! typed rejection.
+//!
 //! ## `f32` storage, `f64` accumulation
 //! Every type here stores `f32`. The iterative undistortion solve, the
 //! ray/plane intersection, and the homography construction all accumulate
@@ -48,6 +54,8 @@
 mod distortion;
 mod homography;
 pub mod io;
+#[cfg(feature = "laser")]
+mod laser_profile;
 mod project;
 pub mod rig;
 mod types;
@@ -55,6 +63,13 @@ mod undistort_map;
 
 pub use distortion::{distort_pixel, undistort_pixel};
 pub use homography::{homography_plane_to_image, plane_grid_map};
+#[cfg(feature = "laser")]
+pub use laser_profile::{
+    LaserProfile, LaserProfileConfig, LaserProfilePoint, LaserProfileReject, LaserProfileSample,
+    laser_line_to_profile,
+};
 pub use project::{pixel_to_plane, pixel_to_ray, plane_to_pixel, ray_plane_intersect};
-pub use types::{BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, Pose3};
+pub use types::{
+    BrownConrady5, CameraModel, LaserPlane, PinholeIntrinsics, Plane3, PlaneGrid, Pose3,
+};
 pub use undistort_map::undistort_map;

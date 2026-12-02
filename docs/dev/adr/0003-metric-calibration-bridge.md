@@ -1,7 +1,7 @@
 # ADR-0003: `metric`, the calibration bridge from pixels to millimetres
 
 - Status: Accepted
-- Date: 2026-08-20
+- Date: 2026-12-02
 
 ## Context
 
@@ -35,6 +35,12 @@ numbers with the right shape and wrong values, not a crash.
   closest point to the reference origin. The axes come from projecting the reference `x`
   axis onto the plane (or `y` when `x` is nearly parallel to the normal), completed
   right-handed. At `n = (0, 0, 1)` it reduces to `PlaneGrid`'s own axes.
+- **A laser sheet lives in the camera frame.** `LaserPlane` is calibrated against the camera
+  that sees the stripe, so lifting a stripe (`laser_line_to_profile`) needs no pose; a
+  `Pose3` only re-expresses the points. Construction normalises the normal and points it at
+  the camera (`d > 0`), so the exported sign cannot change a result. Each lifted point
+  carries an analytic mm-per-pixel conditioning figure, not a covariance: the extractor
+  reports none.
 - **Planar 3-D is handled by rectifying first**, then matching in the rectified view.
   `tests/metric_rectify.rs` checks it on a synthetic tilt sweep of 0–40°: the model is found
   at every tilt, at the same position to a small fraction of a pixel.

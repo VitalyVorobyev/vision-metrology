@@ -65,7 +65,8 @@ pub mod prelude {
     };
     #[cfg(feature = "fit")]
     pub use crate::fit::{
-        Fit, FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,
+        Fit, FitConfig, RansacConfig, RigidFit, RobustLoss, SimilarityFit, fit_circle, fit_ellipse,
+        fit_line, fit_rigid, fit_similarity,
     };
     #[cfg(feature = "laser")]
     pub use crate::laser::{LaserExtractConfig, LaserExtractor, LaserLine};
@@ -86,10 +87,12 @@ pub mod prelude {
     };
     #[cfg(feature = "metric")]
     pub use crate::metric::{
-        BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, Pose3, distort_pixel,
-        homography_plane_to_image, pixel_to_plane, pixel_to_ray, plane_grid_map,
+        BrownConrady5, CameraModel, LaserPlane, PinholeIntrinsics, Plane3, PlaneGrid, Pose3,
+        distort_pixel, homography_plane_to_image, pixel_to_plane, pixel_to_ray, plane_grid_map,
         ray_plane_intersect, undistort_map, undistort_pixel,
     };
+    #[cfg(all(feature = "metric", feature = "laser"))]
+    pub use crate::metric::{LaserProfile, LaserProfileConfig, laser_line_to_profile};
     #[cfg(feature = "scale")]
     pub use crate::scale::{
         ScaleEstimate, ScaleHint, ScaleInvariantConfig, estimate_scale_logpolar,

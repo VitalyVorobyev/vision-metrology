@@ -22,6 +22,7 @@ include = [
   "/tests/**",
   "/examples/common/corr.rs",
   "/examples/common/ribbon.rs",
+  "/examples/common/laser_scene.rs",
   "!/tests/caliperbench_protocol.rs",
   "!/tests/fixtures/caliperbench_golden.json",
   "/README.md",
@@ -53,7 +54,8 @@ corr = ["dep:corrmatch"]
 ## `SimilarityConfig`, `Similarity`). Outside the semver promise until the evidence
 ## supports promotion (backlog, Measurement). Implies `corr`.
 corr-experimental = ["corr"]
-## Robust line / circle / ellipse fitting with reported residuals.
+## Robust line / circle / ellipse fitting, and rigid / similarity pose from point pairs,
+## with reported residuals.
 fit = []
 ## Calipers and metrology models. Measured points are fitted, so this implies `fit`.
 measure = ["fit"]
@@ -160,6 +162,16 @@ name = "rig"
 harness = false
 required-features = ["metric"]
 
+[[bench]]
+name = "fit_pose"
+harness = false
+required-features = ["fit"]
+
+[[bench]]
+name = "laser_profile"
+harness = false
+required-features = ["laser", "metric"]
+
 
 # Examples and integration tests are auto-discovered, so the gated ones need an
 # explicit target entry declaring which module they exercise. Without this,
@@ -172,6 +184,10 @@ required-features = ["contour"]
 [[example]]
 name = "laserline"
 required-features = ["laser"]
+
+[[example]]
+name = "laser_profile"
+required-features = ["laser", "metric"]
 
 [[example]]
 name = "line_segments"
@@ -280,11 +296,15 @@ required-features = ["measure"]
 
 [[test]]
 name = "accuracy"
-required-features = ["corr", "fit", "measure", "matching", "metric", "segment"]
+required-features = ["corr", "fit", "laser", "measure", "matching", "metric", "segment"]
 
 [[test]]
 name = "segment_boundaries"
 required-features = ["segment"]
+
+[[test]]
+name = "laser_profile"
+required-features = ["laser", "metric"]
 
 [[test]]
 name = "metric_rectify"
@@ -304,6 +324,10 @@ workspace = true
 [[test]]
 name = "rig_pose"
 required-features = ["metric"]
+
+[[test]]
+name = "fit_pose"
+required-features = ["fit"]
 
 [[test]]
 name = "rig_alloc"

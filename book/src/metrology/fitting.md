@@ -67,3 +67,87 @@ runs a deterministic LCG-seeded minimal-sample consensus loop (`2` points for li
 IRLS refinement strictly over those inliers.
 
 In Python, call `vm.fit_line`, `vm.fit_circle`, and `vm.fit_ellipse` with `vm.FitConfig` and `vm.RansacConfig`.
+
+## Pose from Point Correspondences
+
+When a part is located by matched points (fiducials, measured features, the output of a
+matcher) rather than by its edges, `fit_rigid` and `fit_similarity` turn the pairs into a pose:
+
+- **`fit_rigid(src, dst, weights, &cfg) -> Result<RigidFit, Error>`**: rotation and translation.
+- **`fit_similarity(src, dst, weights, &cfg) -> Result<SimilarityFit, Error>`**: rotation, uniform
+  scale and translation, for when the scale between the two point sets is not known.
+
+`src[i]` and `dst[i]` are one pair, and the fitted transform maps source to destination:
+$\mathbf{q}_i \approx s\,R(\theta)\,\mathbf{p}_i + \mathbf{t}$, with $s = 1$ for the rigid fit.
+Detection and matching are the caller's; the fit only sees the pairs.
+
+**Units.** The points are in the caller's units, and so are the translation, the residuals and
+every length in `FitConfig` (the loss constants, `inlier_tol`, `tol`). Metric-plane coordinates
+(millimetres on the part's plane) are the intended use. Pixels are valid when the camera looks
+straight at the plane.
+
+**Method.** A weighted closed form (Procrustes; Umeyama with scale) gives the least-squares
+transform. `weights` holds one non-negative weight per pair, proportional to the inverse variance
+of its position error; only ratios matter, and weight zero removes a pair. `RobustLoss` reweights
+the residual $\lVert \mathbf{q}_i - T\,\mathbf{p}_i \rVert$ with the same annealing as the other
+fitters, and `RansacConfig` first finds a consensus from two-pair hypotheses. Two pairs are enough,
+and collinear points are a valid support.
+
+**Result.** `fit` is a `Fit<Isometry2f>` or `Fit<Similarity2f>`: the model, `rms`, `max_dev`,
+`n_used` and the indices of the pairs used. `cov` is the parameter covariance:
+
+| Fit | Parameters, in order | Notes |
+| --- | --- | --- |
+| `RigidFit::cov` | $(\theta, t_x, t_y)$ | 3 × 3; radians and the points' unit |
+| `SimilarityFit::cov` | $(\theta, t_x, t_y, \ln s)$ | 4 × 4; the standard deviation of $\ln s$ is the relative error of the scale. `None` for a fit on two pairs, which leave no residual |
+
+The covariance is the inverse of the normal equations at the final weights, scaled by the residual
+variance. $\mathbf{t}$ is where the origin of `src` lands, so its variance includes the rotation
+error times the distance from the points to that origin. `point_covariance(p)` gives the 2 × 2
+covariance of a mapped point instead, which is the number to read at a pick or a tool position.
+
+```rust
+use vision_metrology::prelude::*;
+
+// Reference positions of six features on the part, in millimetres...
+let src = [
+    Point2f::new(0.0, 0.0), Point2f::new(40.0, 0.0), Point2f::new(80.0, 0.0),
+    Point2f::new(0.0, 25.0), Point2f::new(40.0, 25.0), Point2f::new(80.0, 25.0),
+];
+// ...and where they were measured in this frame. The last pair is a wrong match.
+let truth = Isometry2f::new(Vec2f::new(120.0, 45.0), 0.35);
+let mut dst: Vec<Point2f> = src.iter().map(|p| truth * p).collect();
+dst[5] = Point2f::new(10.0, 300.0);
+
+let cfg = FitConfig {
+    loss: RobustLoss::Tukey { c: 0.5 },
+    ransac: Some(RansacConfig { iters: 100, inlier_tol: 0.2, min_inliers: 4, seed: 1 }),
+    ..Default::default()
+};
+let pose = fit_rigid(&src, &dst, None, &cfg)?;
+assert!((pose.fit.model.rotation.angle() - 0.35).abs() < 1e-4);
+assert_eq!(pose.fit.inliers, [0, 1, 2, 3, 4]);
+```
+
+**Errors.** Mismatched lengths (`SizeMismatch`), fewer than two pairs of positive weight
+(`InsufficientData`), a negative or non-finite weight (`InvalidConfig`), and `Degenerate` for
+non-finite coordinates, coincident points on either side, an undetermined rotation, or no RANSAC
+consensus of `min_inliers` pairs.
+
+**Limits.**
+
+- A part with a symmetry or a repeated pattern, matched consistently wrong (every feature paired
+  with its neighbour one period along, or the part taken half a turn round), gives consistent pairs
+  and a small residual. The pose is wrong and the correspondences cannot show it. Break the
+  ambiguity before the fit: an asymmetric feature, a prior on the pose, or a check against the image.
+- A reflection is never returned. Mirrored pairs give an error when the rotation is undetermined
+  or RANSAC finds no consensus, and otherwise a rotation whose residual is as large as the part.
+- Set `min_inliers` well above what chance gathers. Accuracy, chance consensus sizes and the
+  covariance check are in the
+  [accuracy envelopes](../reference/accuracy-and-performance.md).
+- Affine and projective maps are not fitted. A homography from points belongs with camera
+  calibration.
+
+In Python: `vm.fit_rigid(src, dst, weights=None, config=None)` and `vm.fit_similarity(...)` return
+a `PoseFit` (`angle`, `scale`, `tx`, `ty`, `rms`, `max_dev`, `n_used`, `inliers`, `covariance`,
+`point_covariance(x, y)`, `matrix()`) and raise `ValueError` for the errors above.

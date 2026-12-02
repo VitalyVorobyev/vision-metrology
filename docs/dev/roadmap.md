@@ -254,25 +254,6 @@ priors in `EdgeTracker`. ADR-0020 is amended.
 not depend on the prior's start vertex within a stated tolerance; the open-curve rows
 unchanged; the example chain mask → boundary → tracked edge runs.
 
-### Pose from point correspondences, `planned` ([#155])
-
-`fit::fit_rigid` and `fit::fit_similarity` over supplied point pairs: a weighted closed
-form, the module's robust loss and seeded RANSAC, a covariance, typed degeneracy.
-
-**Accept:** rotation, translation and scale error, inlier recall and false acceptance
-under noise and outliers; covariance consistent with the Monte Carlo spread; Python parity
-and a bench.
-
-### Laser 3-D profiles, `planned` ([#156])
-
-`metric::LaserPlane` and `metric::laser_line_to_profile`: each stripe sample is cast and
-intersected with the laser plane, keeping its scan index, with typed rejections and a
-millimetres-per-pixel conditioning figure.
-
-**Accept:** metric position rows on a synthetic camera with distortion over a plane, a
-step and a cylinder; the conditioning figure matches a finite difference; grazing and
-missing samples are typed rejections; Python parity and a bench.
-
 ### Conditional
 
 - **Laser-plane import** ([#157]). Trigger: calibration-rs publishes a laser-plane export.
@@ -379,8 +360,6 @@ green for a week.
 [#151]: https://github.com/VitalyVorobyev/vision-metrology/issues/151
 [#153]: https://github.com/VitalyVorobyev/vision-metrology/issues/153
 [#154]: https://github.com/VitalyVorobyev/vision-metrology/issues/154
-[#155]: https://github.com/VitalyVorobyev/vision-metrology/issues/155
-[#156]: https://github.com/VitalyVorobyev/vision-metrology/issues/156
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158
 [#159]: https://github.com/VitalyVorobyev/vision-metrology/issues/159
