@@ -982,6 +982,193 @@ class TrackedBead:
     stop: str
     passes: List[BeadPass]
 
+class EdgeCaliper:
+    """The strip caliper an `EdgeTracker` measures each station with. `derivative`
+    is "dog", "smooth_central" or "continuous" (default); `border_mode` is "clamp",
+    "reflect101" or "constant"; `off_image` is "fill" or "reject"."""
+
+    half_width: float
+    threshold: float
+    max_obliquity_deg: float
+    sigma: float
+    step: float
+    border_mode: str
+    border_constant: float
+    derivative: str
+    kernel_radius_px: float
+    off_image: str
+    def __init__(
+        self,
+        half_width: Optional[float] = ...,
+        threshold: Optional[float] = ...,
+        max_obliquity_deg: Optional[float] = ...,
+        sigma: Optional[float] = ...,
+        step: Optional[float] = ...,
+        border_mode: Optional[str] = ...,
+        border_constant: Optional[float] = ...,
+        derivative: Optional[str] = ...,
+        kernel_radius_px: Optional[float] = ...,
+        off_image: Optional[str] = ...,
+    ) -> None: ...
+
+class EdgeExpectation:
+    """Where along the normal an `EdgeTracker` expects its edge: `offset` from the
+    prior along +n and the scoring `width`, px; `weight` is the largest penalty, in
+    units of a saturated edge's score."""
+
+    offset: float
+    width: float
+    weight: float
+    def __init__(
+        self,
+        offset: Optional[float] = ...,
+        width: Optional[float] = ...,
+        weight: Optional[float] = ...,
+    ) -> None: ...
+
+class EdgeCoupling:
+    """The costs of an `EdgeTracker`'s coupled selection. `absent_level` is a
+    derivative response per px; `max_slope` is px of offset per px of curve;
+    `bin_px` is the offset grid."""
+
+    absent_level: float
+    stiffness: float
+    max_slope: float
+    switch_cost: float
+    bin_px: float
+    def __init__(
+        self,
+        absent_level: Optional[float] = ...,
+        stiffness: Optional[float] = ...,
+        max_slope: Optional[float] = ...,
+        switch_cost: Optional[float] = ...,
+        bin_px: Optional[float] = ...,
+    ) -> None: ...
+
+class EdgeTrackTuning:
+    """How an `EdgeTracker` smooths and when it rejects a run. `loss` is "none",
+    "huber" or "tukey" with `loss_scale` in px; `max_gap` is px or `None`."""
+
+    tension_px: float
+    bending_px: float
+    loss: str
+    loss_scale: float
+    irls_iters: int
+    tangent_window_px: float
+    min_support: float
+    max_gap: Optional[float]
+    margin_tol_px: float
+    def __init__(
+        self,
+        tension_px: Optional[float] = ...,
+        bending_px: Optional[float] = ...,
+        loss: Optional[str] = ...,
+        loss_scale: Optional[float] = ...,
+        irls_iters: Optional[int] = ...,
+        tangent_window_px: Optional[float] = ...,
+        min_support: Optional[float] = ...,
+        max_gap: Optional[float] = ...,
+        margin_tol_px: Optional[float] = ...,
+    ) -> None: ...
+
+class EdgeTrackConfig:
+    """What an `EdgeTracker` follows and how. `polarity` is "any" (default),
+    "rising" or "falling" along each scan from -n to +n; `selection` is "coupled"
+    (default, with `coupling`'s costs) or "independent"; `expected` is an
+    `EdgeExpectation` or `None`."""
+
+    polarity: str
+    spacing: float
+    max_offset: float
+    caliper: EdgeCaliper
+    saturation: float
+    expected: Optional[EdgeExpectation]
+    selection: str
+    coupling: EdgeCoupling
+    tuning: EdgeTrackTuning
+    def __init__(
+        self,
+        polarity: Optional[str] = ...,
+        spacing: Optional[float] = ...,
+        max_offset: Optional[float] = ...,
+        caliper: Optional[EdgeCaliper] = ...,
+        saturation: Optional[float] = ...,
+        expected: Optional[EdgeExpectation] = ...,
+        selection: Optional[str] = ...,
+        coupling: Optional[EdgeCoupling] = ...,
+        tuning: Optional[EdgeTrackTuning] = ...,
+    ) -> None: ...
+
+class TrackedEdge:
+    """A tracked edge, as arrays with one entry per station. `curve` is the refined
+    curve, bridged across stations without an observation. `edge`, `offset`,
+    `strength`, `residual` and `weight` are the native observations, NaN where
+    `observed` is False; `station_reject` names the reason there. `margins` is NaN
+    without an observation. `reject` is `None`, "too_few_observed" or
+    "gap_too_long"."""
+
+    curve: PointsF32
+    spacing: float
+    points: PointsF32
+    tangents: PointsF32
+    normals: PointsF32
+    observed: npt.NDArray[np.bool_]
+    edge: PointsF32
+    offset: npt.NDArray[np.float32]
+    strength: npt.NDArray[np.float32]
+    residual: npt.NDArray[np.float32]
+    weight: npt.NDArray[np.float32]
+    smoothed: npt.NDArray[np.float32]
+    margins: npt.NDArray[np.float32]
+    station_reject: List[Optional[str]]
+    n_observed: int
+    support: float
+    longest_gap: float
+    residual_rms: float
+    residual_max: float
+    margin: Optional[float]
+    irls_iters: int
+    rejects: Dict[str, int]
+    reject: Optional[str]
+
+class EdgeTrace:
+    """An edge tracker's run, explained. `result` is what `track` returns; the rest
+    has one entry per station: `windows` (N, 2) of offsets (lo, hi), the strips'
+    ends, and each strip's `CaliperTrace`."""
+
+    result: TrackedEdge
+    windows: PointsF32
+    strip_starts: PointsF32
+    strip_ends: PointsF32
+    calipers: List[CaliperTrace]
+
+class EdgeTracker:
+    """Follows one edge along an open prior curve. Raises `ValueError` for an
+    invalid config."""
+
+    config: EdgeTrackConfig
+    def __init__(self, config: Optional[EdgeTrackConfig] = ...) -> None: ...
+    def track(
+        self,
+        image: ImageAny,
+        prior: Union[PointsF32, npt.NDArray[np.float64]],
+        mask: Optional[ImageU8] = ...,
+    ) -> TrackedEdge:
+        """Track along `prior`, an (N, 2) open polyline. Zeros of `mask`, a uint8
+        array the image's size, carry no evidence. A missing edge is a result with
+        its stations rejected; a bad prior or a mask of another size raises
+        `ValueError`. Reject reasons are the caliper's ("no_edge", "off_image", ...),
+        "masked", "offset" or "absent"."""
+        ...
+    def explain(
+        self,
+        image: ImageAny,
+        prior: Union[PointsF32, npt.NDArray[np.float64]],
+        mask: Optional[ImageU8] = ...,
+    ) -> EdgeTrace:
+        """`track` with every station's evidence kept."""
+        ...
+
 class BeadTracker:
     """Tracks a bead along a prior curve and measures its position and width along the
     refined curve. Raises `ValueError` for an invalid config."""
