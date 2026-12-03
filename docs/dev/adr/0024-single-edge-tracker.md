@@ -25,8 +25,7 @@ and inside a gap it takes whatever is there.
 - **What is shared, without a fork.** The min-path and the Whittaker smoother
   (ADR-0020) are used as they are. The station helpers both trackers need (the banded
   offset solve's wrapper, the fold-free offset window, the range checks, the longest
-  missing run) moved from `measure/bead/` to `measure/stations.rs`, crate-private, with
-  no change in behaviour: the bead tracker's results are bit-identical. The strip
+  missing run) live in `measure/stations.rs`, crate-private. The strip
   caliper, `PolaritySelect`, `RejectReason`, `RobustLoss` and `curve::Curve` are reused
   as public types; the tracker adds no vocabulary of its own for polarity.
 - **What differs from the bead tracker.**
@@ -61,6 +60,22 @@ and inside a gap it takes whatever is there.
   smoothing wrap, and `TrackedEdge::curve` is closed. Whether a curve is closed is the
   prior's to say: the config has no flag for it.
 
+## Alternatives
+
+- **The strongest edge per station.** It is kept as `EdgeSelection::Independent`, the
+  baseline. Alone it takes any parallel edge that is stronger than the wall, and in a gap
+  it takes whatever is there.
+- **The bead tracker's coupled path with one wall.** Its two-wall state space carries a
+  width and one-wall planes that a single boundary has no use for. The one-boundary path
+  has a single offset per station and absence, on the same cores.
+- **A second path implementation for one boundary.** It would fork the min-path and the
+  smoother that ADR-0019 and ADR-0020 keep in one place.
+- **Prototyping in Python first.** ADR-0019's prototype already settled the coupled
+  path; this operator only reduces its state, so the accuracy rows, not a prototype gate,
+  decide the defaults.
+- **A flag for closed priors.** Whether a curve is closed is the prior's to say, so a
+  second source of truth in the config could disagree with it.
+
 ## Consequences
 
 - One exact path per call on an `N × (2·max_offset / bin_px)` grid; the caliper
@@ -72,32 +87,28 @@ and inside a gap it takes whatever is there.
   weaker one. Once the true edge has a gap, the path that stays on the parallel edge
   from end to end is cheaper than the one that leaves the true edge and returns: every
   station locks onto the wrong edge, with full support, near-zero residuals and no
-  rejection. Measured on a 120 DN step with a parallel step 8 px away: a 40 px gap and
-  an 83 DN rival are enough. `tests/edge_tracker_rivals.rs` pins this.
+  rejection. A gap and a strong enough rival are enough; `tests/edge_tracker_rivals.rs`
+  pins the boundary ([performance](../../performance.md#the-edge-tracker)).
 - **The expectation is the remedy, and it is why it is the default.** It charges the
   parallel edge at every station. With the default (width 7 px, weight 1) the same
-  scenes give no wrong lock up to a 115 DN rival and an 80 px gap. It fails at a 160 px
-  gap, 57% of the curve, beside a 115 DN rival: the rival is followed through the gap,
-  and the wall outside it. Its cost is reach: absence is not charged, so an edge far
-  from the expectation is called absent, at about 5 px for an edge at the saturation
-  response and about 9 px for a strong one. The width and weight were chosen on the
-  accuracy rows (a prior 6 px off and one rotated by 3° keep full coverage) and on
-  those probes; a width of 3 px and a weight of 0.5 lost all coverage at 6 px off.
+  scenes give no wrong lock up to a long gap. It fails when the gap is a large part of
+  the curve beside a strong rival: the rival is followed through the gap, and the wall
+  outside it. Its cost is reach: absence is not charged, so an edge far from the
+  expectation is called absent. The width and weight were chosen on the accuracy rows
+  and on those probes ([performance](../../performance.md#the-edge-tracker)); a width of 3 px and a weight of 0.5 lost all coverage
+  when the prior was 6 px off.
 - **A margin is finite or absent.** With independent selection a station without a
   second candidate has no margin; with the path, absence is always a rival.
 - Past the last observation the smoothed curve of an open prior continues on its last
   slope.
 - **A closed prior has no seam, and costs one more path solve.** The first station's step
-  and bend are those of any other station (within 7% of the median on the accuracy
-  rows), and a prior that starts at another vertex gives the same curve to the
-  measurement's noise. The coupled selection takes 8% longer than on an open prior of
-  the same station count with the continuous profile.
+  and bend are those of any other station, and a prior that starts at another vertex
+  gives the same curve to the measurement's noise. The coupled selection takes somewhat
+  longer than on an open prior of the same station count ([performance](../../performance.md#closed-priors)).
 - **A closed prior's margins are refined at most 8 times.** Exact rivals of a cycle can
-  need a path solve for half the states of a station when nothing stands out: a frame of
-  blocky texture took 1.8 times an open call at the default reach and 2.5 times at
-  40 px. With the cap those are 1.16 and 1.12 times. A rival above the solver's bound
-  then counts as the bound, so a margin is a lower bound, never an overstatement; the
-  lower-quartile summary did not move on any measured scene. The path itself is never
+  need a path solve for half the states of a station when nothing stands out, as on a
+  frame of blocky texture ([performance](../../performance.md#closed-priors)). A rival above the solver's bound then counts as the
+  bound, so a margin is a lower bound, never an overstatement. The path itself is never
   approximated.
 - **The refined curve keeps the prior's roughness.** It is the prior moved by a smooth
   offset, so a coarse polygon's corners remain at the scale of their sagitta. A prior

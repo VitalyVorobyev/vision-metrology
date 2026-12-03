@@ -53,8 +53,7 @@ The other workflows:
 - `release-crates.yml` runs on every PR and push to `main`: `cargo package` for
   `vm-primitives` and `vision-metrology` together, which builds each from its packaged
   sources, and `cargo publish --dry-run -p vm-primitives`. A version tag publishes both to
-  crates.io over trusted publishing, once the repository variable
-  `CRATES_IO_TRUSTED_PUBLISHING` is `true`.
+  crates.io over trusted publishing.
 - `publish-docs.yml` publishes the rustdoc to GitHub Pages on every push to `main`.
 - `filter-bench.yml` (manual, and on `filter/**` branches that touch the filter) runs the
   libblur comparator and the integer kernels on x86_64, with the same numbers reported in
@@ -63,19 +62,12 @@ The other workflows:
 
 ## Releasing
 
-The first release has steps that no later release repeats. Remaining work for 0.2.0 is in the
-[roadmap](docs/dev/roadmap.md#v020-consumable).
-
 1. Cut `[Unreleased]` in `CHANGELOG.md` as the new version, and bump the workspace version in
    the root `Cargo.toml`. `pyproject.toml` takes it from there.
-2. Make the first crates.io publish by hand (trusted publishing needs an existing crate), in
-   dependency order: `vm-primitives`, then `vision-metrology`.
-3. Configure the trusted publishers: crates.io for both crates (workflow
-   `release-crates.yml`, environment `crates-io`); PyPI for `vision-metrology` (workflow
-   `python-wheels.yml`, environment `pypi`).
-4. Set the repository variable `CRATES_IO_TRUSTED_PUBLISHING` to `true`.
-5. Tag the version. The tag publishes both crates and the wheels over OIDC. Nothing is stored
-   as a token.
+2. Merge that change to `main`.
+3. Push the tag `vX.Y.Z`. The tag publishes both crates and the wheels over OIDC trusted
+   publishing (crates.io workflow `release-crates.yml`, environment `crates-io`; PyPI
+   workflow `python-wheels.yml`, environment `pypi`). Nothing is stored as a token.
 
 **MSRV.** It is `rust-version` in the root `Cargo.toml`, explained in
 [ADR-0002](docs/dev/adr/0002-dependency-and-toolchain-policy.md). Clippy's

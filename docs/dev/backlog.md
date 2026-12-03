@@ -14,7 +14,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
 - **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the
   search is the candidate descent ([performance](../performance.md)). i8 directions with
-  i16 dot products would cut it 3–4×, but the scores stop being bit-comparable to f32. Do it
+  i16 dot products would cut it, but the scores stop being bit-comparable to f32. Do it
   as its own change with a documented tolerance policy.
 - **`PreparedScene` for several models on one scene.** The shareable per-scene work is a
   small fraction of one search. Revisit only if a multi-model station measures the
@@ -33,10 +33,9 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   strips most regional disagreement is real model error: it far exceeds the local
   covariance, part of it is a rotation that the similarity fit absorbs, and part is
   neither. The calibrated minimum floor (at most 1% false rejects of true translations)
-  halved coverage; the default, chosen by the user, tolerates more, close to the old fixed
-  limit, and coverage is still below the old check's on some sequences
-  (`docs/performance.md`). Pairs that used to fail refinement and now converge are
-  accepted with wider closure. The remedy for rotation is similarity, once promoted; for
+  halved coverage; the default tolerates more, and coverage is still below a fixed
+  limit's on some sequences ([performance](../performance.md#registration-calibration-the-regional-check)). Pairs that
+  converge only under the floor are accepted with wider closure. The remedy for rotation is similarity, once promoted; for
   the rest, a model of the departure, not a looser gate.
 - **The regional covariance ignores a caller's band-pass.** Residuals of DoG-filtered
   images are spatially correlated, so the local covariance is optimistic by a roughly
@@ -44,7 +43,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   with heavier noise (`docs/performance.md`). An effective-sample-size correction of
   the covariance would make the test noise-independent.
 - **Similarity is not yet promoted.** Its recalibrated check raises coverage on the
-  development sequences, but its reciprocal-closure p95 there is worse than before (more,
+  development sequences, but its reciprocal-closure p95 there is worse than translation's (more,
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
   `corr-experimental`; promotion needs closure no worse than translation's on accepted
   pairs and a held-out run.
@@ -66,23 +65,23 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
   edge symmetry, or a two-edge model. Coupled pairing reads the same biased wall: the merge
   happens in the derivative, before any choice between edges.
-- **Silent wrong locks on a textured surface.** On DamSegment cracks, 91% of the calls that
-  fail to lock still report a support of at least 0.5, and no per-call signal separates
-  them (support's AUC is 0.71). A wrong lock is typically another dark line, a pit, a shadow
-  or a parallel crack, measured as well as the crack itself, so no signal of the pair or of
-  the fit can see it. A fix needs evidence from outside the station: the profile's contrast
-  and width against the previous frame's, an ambiguity flag from a second line in the window,
-  or an appearance check along the curve. It needs a design and a dataset whose truth is the
-  dark line, not a mask. Numbers: [performance](../performance.md#real-data-bead-tracking-on-damsegment-cracks).
-- **Coupled pairing has no mask, and wants one pass.** The tracker reads the whole image,
-  so an occluder inside a wall is evidence like any other. The path handles invalid samples,
-  but `track` needs a mask argument and `ProfileSampler` evidence to use it. A second
-  tracking pass re-centres the window on the chosen line and locked less often on
-  DamSegment's development split, so the docs recommend `passes = 1` while `BeadTuning`'s
-  default stays 3 for per-station pairing. A pairing-dependent default would be a breaking
-  change to decide before the release. Prerequisite of [#73](https://github.com/VitalyVorobyev/vision-metrology/issues/73).
-- **`Converged` almost never fires on real data.** 99.9% of DamSegment calls stop on
-  `PassLimit`, because `max|d| < tol` (0.05 px) is far below a rough crack's station noise.
+- **Silent wrong locks on a textured surface.** On DamSegment cracks, most calls that fail
+  to lock still report a high support, and no per-call signal separates them. A wrong lock
+  is typically another dark line, a pit, a shadow or a parallel crack, measured as well as
+  the crack itself, so no signal of the pair or of the fit can see it. A fix needs evidence
+  from outside the station: the profile's contrast and width against the previous frame's,
+  an ambiguity flag from a second line in the window, or an appearance check along the
+  curve. It needs a design and a dataset whose truth is the dark line, not a mask. Numbers:
+  [performance](../performance.md#real-data-bead-tracking-on-damsegment-cracks).
+- **Coupled pairing has no mask, and wants one pass.** `EdgeTracker` takes a mask; the bead
+  tracker's coupled path does not, so an occluder inside a wall is evidence like any other.
+  The path handles invalid samples, but `track` needs a mask argument and `ProfileSampler`
+  evidence to use it. A second tracking pass re-centres the window on the chosen line and
+  locked less often on DamSegment's development split, so the docs recommend `passes = 1`
+  while `BeadTuning`'s default stays 3 for per-station pairing. Whether the default depends
+  on the pairing is an open decision, and a breaking change.
+- **`Converged` almost never fires on real data.** On rough cracks nearly every call stops on
+  `PassLimit`, because `max|d| < tol` is far below a rough crack's station noise.
   Options: an rms test, a test relative to the pass's residual, or keeping `max|d|` and
   documenting `PassLimit` as the normal outcome on rough edges. Changing what `Converged`
   means is an API-semantics decision for the user. Numbers and the candidate tests are in
@@ -115,9 +114,8 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   ([performance](../performance.md#planar-curve-geometry)). A fit-based estimate over the
   window is the alternative.
 - **`Curve::offset` checks every span against each source segment within `|d|`** of it,
-  found on a uniform grid: the cost is the span count times `2|d|/h` at spacing `h`, about
-  9 ms for a 20 px offset of 10 000 vertices 0.2 px apart
-  ([performance](../performance.md#planar-curve-geometry)).
+  found on a uniform grid: the cost is the span count times `2|d|/h` at spacing `h`
+  ([performance](../performance.md#speed)).
   Consecutive segments on a gently curving stretch cannot invalidate each other, so a
   pass that skips them, or a coarser test against chains of segments, would make it
   near linear. Trigger: a consumer offsetting dense curves by many spacings in a frame
@@ -131,10 +129,10 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
-  sweep at every blur. `Derivative::Continuous` does not at σ ≥ 1.5 px (ADR-0021), at 14×–60×
-  the cost; at default σ = 1 px it is 13.8× slower (`5.4 µs` vs `0.39 µs`) with worse
-  unblurred step bias (`0.080 px` vs `0.065 px`) and locking (`2.66` vs `1.79`), so
-  `Derivative::DerivativeOfGaussian` remains the default and `Continuous` stays opt-in.
+  sweep at every blur. `Derivative::Continuous` does not at larger σ (ADR-0021), but costs
+  more, and at the default σ = 1 px it has a worse unblurred step bias and locking
+  ([performance](../performance.md#continuous-profiles)). So
+  `Derivative::DerivativeOfGaussian` is the default and `Continuous` is opt-in.
 - **`SubpixRefine::Centroid` locks** when the derivative peak is wider than its window: the
   truncated window pulls the centroid to the peak sample. A radius of at least 3× the
   response's σ keeps the locking index near that of the parabola (bounds in
@@ -160,8 +158,8 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 
 ## Code health
 
-Findings from the 2026-10 review. Each names the copies to unify; the fixes are breaking
-where the API is named, so they belong before the release or after it, by decision.
+Unscheduled cleanups. Each names the copies to unify; each is breaking where the API is
+named.
 
 - **1-D kernels and convolution:** `filter::Kernel1D::gaussian`, the DoG in
   `edge/kernels1d.rs`, and an inline unnormalised exp loop in `edge/edge1d.rs`.
@@ -176,10 +174,8 @@ where the API is named, so they belong before the release or after it, by decisi
 - **Hand-rolled linear solves.** `solve3` in `fit/circle.rs`, `solve_weighted` in
   `fit/line.rs` and `gauss_newton_step` in `fit/circle.rs` do work that nalgebra provides
   (ADR-0002).
-- **Invariant 19 is partially open.** The `_u8`/`_f32` suffixes and `*3x3_binary_u8` aliases
-  are gone, `sample_bilinear` uses `BorderMode<T>`, and `contour`/`matching`/`gaussian` accept
-  generic `Pixel`, while integer-specific operations in `morph`, `segment`, and `filter` remain
-  `u8`-specific until multi-depth callers arrive.
+- **Invariant 19 is partially open.** Integer-specific operations in `morph`, `segment` and
+  `filter` take `u8` only, until multi-depth callers arrive.
 - **Polarity has five vocabularies:** `EdgePolarity`, `PolaritySelect`, `BeadPolarity`,
   `BlobPolarity` and `matching::Polarity`. One vocabulary with a documented mapping is a
   breaking decision.
@@ -208,5 +204,3 @@ where the API is named, so they belong before the release or after it, by decisi
   if a question needs them.
 - **Desktop distribution is unsigned.** A real distribution needs a signing identity and
   macOS notarization.
-
-[#73]: https://github.com/VitalyVorobyev/vision-metrology/issues/73

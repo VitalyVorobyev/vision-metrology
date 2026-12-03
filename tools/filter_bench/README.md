@@ -1,12 +1,12 @@
 # Filter headroom bench
 
-Phase 0 of the `filter` module ([ADR-0023](../../docs/dev/adr/0023-linear-filter-module.md)).
-It answers one question before any library code is written: how much headroom is there
-over libblur, the strongest pure-Rust blur crate, on the filters the module needs?
+The comparison bench for the `filter` module ([ADR-0023](../../docs/dev/adr/0023-linear-filter-module.md)).
+It measures the headroom over libblur, the strongest pure-Rust blur crate, on the filters
+the module provides.
 
 This is **development tooling**, not library code and not part of CI. The prototype kernels
-in `src/proto.rs` are the first cut that the measurement was made on. The library
-implementation is designed after these numbers, not copied from them.
+in `src/proto.rs` are the bench's own reference implementations, separate from the
+library's.
 
 ## What is here
 

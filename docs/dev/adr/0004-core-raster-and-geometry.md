@@ -13,14 +13,13 @@ the same module. Separately, points and vectors need arithmetic, and the geometr
 
 ## Decision
 
-- `vm_primitives` exposes `raster` and `geom` as distinct top-level modules rather than a single
-  `core` module:
+- `vm_primitives` exposes `raster` and `geom` as distinct top-level modules:
   - **`raster`** (`Image<T>`, `ImageView<T>`, `ImageViewMut<T>`, `AsImageView`, the sealed `Pixel`
     trait over u8/u16/f32, sampling `sample_nearest` / `sample_bilinear`, `BorderMode<T>`,
     `Error`) **names no linear-algebra type**. `sample_bilinear` takes bare `f32` coordinates and
     a uniform `BorderMode<T>` (matching `sample_nearest`).
   - **`geom`** holds the nalgebra aliases `Point2f`/`Vec2f`/`Similarity2f`/…, the `Vec2fExt`
-    trait, transforms, conic shapes, and [`sample_bilinear_at`](../../crates/vm-primitives/src/geom/mod.rs).
+    trait, transforms, conic shapes, and `sample_bilinear_at`.
 - `Point2f` and `Vec2f` are nalgebra aliases rather than crate-local structs, so points cross
   into calibration-rs and corrmatch unconverted.
 
