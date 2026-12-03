@@ -40,6 +40,7 @@ const SETUP: Setup = Setup {
     reach: 10.0,
     h: 4.0,
     margin_tol: 2.0,
+    closed: false,
 };
 
 /// The offsets the coupled path chooses, `None` where absent, and the path.

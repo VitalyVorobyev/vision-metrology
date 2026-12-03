@@ -15,6 +15,10 @@
 //! mask that excludes nothing. The explain bench runs `diagnostics::explain_edge`
 //! on the default 300-pose case.
 //!
+//! The closed benches track a disc of radius 172 px, as long round as the S-bend, under
+//! the same blur, contrast and noise, from a closed prior 2 px outside it and bent by a
+//! further 1 px, with 300 stations.
+//!
 //! ## Measured numbers (2026-12-03, Apple M4 Pro, release, `lto = "thin"`, `codegen-units = 1`)
 //!
 //! | Benchmark                                                  | Time      |
@@ -26,14 +30,26 @@
 //! | `edge_track_1280x1024_300poses_coupled_continuous_gaps_mask` | 3.46 ms   |
 //! | `edge_explain_1280x1024_300poses_coupled_continuous`         | 3.52 ms   |
 //!
+//! Closed against open, measured together on 2026-12-03 (the machine ran about 8% slower
+//! than for the table above):
+//!
+//! | Selection and profile      | Open, 300 poses | Closed, 300 poses | Ratio |
+//! |----------------------------|-----------------|-------------------|-------|
+//! | `coupled_continuous`       | 3.72 ms         | 4.04 ms           | 1.08  |
+//! | `independent_continuous`   | 3.62 ms         | 3.74 ms           | 1.03  |
+//! | `coupled_dog`              | 0.318 ms        | 0.526 ms          | 1.65  |
+//!
 //! Re-run and update this table, and `docs/performance.md`, whenever the tracker's or the
 //! strip caliper's hot path changes.
 
+#[path = "../examples/common/closed_shape.rs"]
+mod closed_shape;
 #[path = "../examples/common/ribbon.rs"]
 mod ribbon;
 
 use std::hint::black_box;
 
+use closed_shape::{Part, Shape};
 use criterion::{Criterion, criterion_group, criterion_main};
 use ribbon::{Curve, P2, Ribbon, Scene, Width};
 use vision_metrology::curve::Curve as Prior;
@@ -163,6 +179,60 @@ fn bench_track_gaps(c: &mut Criterion) {
     );
 }
 
+/// A closed prior of the open benches' length: a disc of radius 172 px, 1080.7 px
+/// round, under the same blur, contrast and noise, tracked from a prior 2 px outside it
+/// and bent by a further 1 px, with the same station count.
+fn bench_track_closed(c: &mut Criterion) {
+    let shape = Shape::Disc {
+        center: P2::new(640.3, 511.6),
+        radius: 172.0,
+    };
+    let len = shape.length();
+    let raster = Part::new(SIZE.0, SIZE.1, shape, 40.0, 180.0, 1.2).render();
+    let img = raster.noisy(2.0, 7).to_u8();
+    let view = img.as_view();
+    let pts = shape.outline(270, 0.0, |s| 2.0 + (std::f64::consts::TAU * s / len).sin());
+    let prior = Prior::closed(pts.into_iter().map(P2::point).collect()).expect("a prior");
+    let coupled = EdgeSelection::default();
+    for (id, selection, dog) in [
+        (
+            "edge_track_closed_1280x1024_300poses_coupled_continuous",
+            coupled,
+            false,
+        ),
+        (
+            "edge_track_closed_1280x1024_300poses_independent_continuous",
+            EdgeSelection::Independent,
+            false,
+        ),
+        (
+            "edge_track_closed_1280x1024_300poses_coupled_dog",
+            coupled,
+            true,
+        ),
+    ] {
+        let mut cfg = EdgeTrackConfig {
+            spacing: prior.length() / 300.0,
+            selection,
+            ..EdgeTrackConfig::new(PolaritySelect::Rising)
+        };
+        if dog {
+            cfg.caliper.profile.derivative = Derivative::DerivativeOfGaussian;
+        }
+        let mut tracker = EdgeTracker::new(cfg).expect("valid");
+        let got = tracker.track(view, &prior, None).expect("tracked");
+        assert_eq!(got.stations.len(), 300, "{id}");
+        assert_eq!(got.summary.support, 1.0, "{id}");
+        assert!(got.curve.is_closed(), "{id}");
+        c.bench_function(id, |b| {
+            b.iter(|| {
+                let edge = tracker.track(black_box(&view), black_box(&prior), None);
+                black_box(edge.expect("tracked").stations.len());
+            });
+        });
+    }
+}
+
 fn bench_explain(c: &mut Criterion) {
     let ribbon = s_bend();
     let img = render(Scene::new(SIZE.0, SIZE.1, ribbon.clone(), 40.0, 180.0, 1.2));
@@ -178,5 +248,11 @@ fn bench_explain(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_track, bench_track_gaps, bench_explain);
+criterion_group!(
+    benches,
+    bench_track,
+    bench_track_gaps,
+    bench_track_closed,
+    bench_explain
+);
 criterion_main!(benches);

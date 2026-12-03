@@ -14,14 +14,15 @@ use crate::measure::{MeasureEdge, RejectReason};
 /// caliper edge, or the reason there is none. A station the curve was bridged across is
 /// never reported as observed.
 ///
-/// With the `serde` feature it serializes, with `curve` as its list of points.
+/// With the `serde` feature it serializes, with `curve` as its list of points; whether
+/// the curve is closed is the prior's to say.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub struct TrackedEdge {
-    /// The refined curve, open, one vertex per station in the prior's direction: station
-    /// `i`'s point moved by its [`smoothed`](EdgeStation::smoothed) offset along its
-    /// normal.
+    /// The refined curve, one vertex per station in the prior's direction: station `i`'s
+    /// point moved by its [`smoothed`](EdgeStation::smoothed) offset along its normal.
+    /// It is closed when the prior is.
     #[cfg_attr(feature = "serde", serde(serialize_with = "curve_points"))]
     pub curve: Curve,
     /// One entry per station, in order along the prior.
@@ -193,7 +194,8 @@ pub struct EdgeSummary {
     pub n_observed: usize,
     /// `n_observed` over the station count, in `[0, 1]`.
     pub support: f32,
-    /// The longest stretch of stations without an observation, in pixels of curve.
+    /// The longest stretch of stations without an observation, in pixels of curve. On a
+    /// closed curve a stretch may run through the first station.
     pub longest_gap: f32,
     /// RMS of the observed stations' residuals to the refined curve, in pixels; 0 without
     /// an observation.

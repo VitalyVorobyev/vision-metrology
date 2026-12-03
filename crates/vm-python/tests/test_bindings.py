@@ -2787,6 +2787,38 @@ def test_edge_tracker_explain_returns_the_track_result_with_its_evidence():
     assert len(trace.calipers[0].edges) >= 1
 
 
+def test_edge_tracker_follows_a_closed_prior_round():
+    # A bright disc; the prior runs clockwise on screen, so +n points into it and the
+    # scan rises.
+    yy, xx = np.mgrid[0:200, 0:220]
+    d = np.hypot(xx - 108.4, yy - 99.7) - 60.0
+    img = np.round(40.0 + 160.0 * np.clip(0.5 - d, 0.0, 1.0)).astype(np.uint8)
+    prior = _circle_points(108.4, 99.7, 63.0, 96).astype(np.float32)
+    tracker = vm.EdgeTracker(vm.EdgeTrackConfig(polarity="rising"))
+    edge = tracker.track(img, prior, closed=True)
+    n = len(edge.station_reject)
+    # One station per interval, none repeated at the seam.
+    assert edge.closed and n == 99 and edge.curve.shape == (n, 2)
+    radius = np.hypot(edge.curve[:, 0] - 108.4, edge.curve[:, 1] - 99.7)
+    np.testing.assert_allclose(radius, 60.0, atol=0.08)
+    assert edge.observed.all() and edge.longest_gap == 0.0 and edge.reject is None
+    np.testing.assert_allclose(np.linalg.norm(edge.points[0] - edge.points[-1]), 4.0, atol=0.1)
+    # Another start vertex, the same curve; a repeated closing point is dropped.
+    turned = np.vstack([np.roll(prior, -37, axis=0), prior[37:38]])
+    again = tracker.track(img, turned, closed=True)
+    assert len(again.station_reject) == n
+    r2 = np.hypot(again.curve[:, 0] - 108.4, again.curve[:, 1] - 99.7)
+    np.testing.assert_allclose(r2, 60.0, atol=0.08)
+    # The same points as an open prior: one more station, and an open curve.
+    opened = tracker.track(img, prior)
+    assert not opened.closed and len(opened.station_reject) == 99
+    trace = tracker.explain(img, prior, closed=True)
+    np.testing.assert_array_equal(trace.result.curve, edge.curve)
+    assert trace.result.closed
+    with pytest.raises(ValueError):
+        tracker.track(img, prior[:2], closed=True)
+
+
 def test_edge_tracker_rejects_bad_arguments():
     img = _step_image()
     with pytest.raises(ValueError, match="polarity"):

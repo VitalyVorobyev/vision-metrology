@@ -1148,13 +1148,15 @@ class EdgeTrackConfig:
 
 class TrackedEdge:
     """A tracked edge, as arrays with one entry per station. `curve` is the refined
-    curve, bridged across stations without an observation. `edge`, `offset`,
+    curve, bridged across stations without an observation; `closed` says whether its
+    last point joins its first. `edge`, `offset`,
     `strength`, `residual` and `weight` are the native observations, NaN where
     `observed` is False; `station_reject` names the reason there. `margins` is
     finite, or NaN where there is no observation or no competing answer. `reject` is `None`, "too_few_observed" or
     "gap_too_long"."""
 
     curve: PointsF32
+    closed: bool
     spacing: float
     points: PointsF32
     tangents: PointsF32
@@ -1190,8 +1192,8 @@ class EdgeTrace:
     calipers: List[CaliperTrace]
 
 class EdgeTracker:
-    """Follows one edge along an open prior curve. Raises `ValueError` for an
-    invalid config."""
+    """Follows one edge along a prior curve, open or closed. Raises `ValueError` for
+    an invalid config."""
 
     config: EdgeTrackConfig
     def __init__(self, config: EdgeTrackConfig) -> None: ...
@@ -1200,9 +1202,11 @@ class EdgeTracker:
         image: ImageAny,
         prior: Union[PointsF32, npt.NDArray[np.float64]],
         mask: Optional[ImageU8] = ...,
+        closed: bool = ...,
     ) -> TrackedEdge:
-        """Track along `prior`, an (N, 2) open polyline. Zeros of `mask`, a uint8
-        array the image's size, carry no evidence. A missing edge is a result with
+        """Track along `prior`, an (N, 2) polyline: open, or with `closed=True` a loop
+        whose last point joins its first, tracked once round with no seam. Zeros of
+        `mask`, a uint8 array the image's size, carry no evidence. A missing edge is a result with
         its stations rejected; a bad prior or a mask of another size raises
         `ValueError`. Reject reasons are the caliper's ("no_edge", "off_image", ...),
         "masked", "offset" or "absent"."""
@@ -1212,6 +1216,7 @@ class EdgeTracker:
         image: ImageAny,
         prior: Union[PointsF32, npt.NDArray[np.float64]],
         mask: Optional[ImageU8] = ...,
+        closed: bool = ...,
     ) -> EdgeTrace:
         """`track` with every station's evidence kept."""
         ...

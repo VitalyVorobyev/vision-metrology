@@ -12,6 +12,11 @@
 //! The step cost is `κ b²/h` per bin squared, and a change of plane costs the switch cost.
 //! A present state is always a caliper edge, so the path chooses among edges and never
 //! invents one.
+//!
+//! On a closed prior the path is the best cycle: the last station steps to the first at
+//! the same cost, and the margins compare whole cycles. The periodic solver's
+//! max-marginals are exact up to a bound it reports, so the margins are read, and the
+//! solver refined, until every margin is under that bound.
 
 // Invariants 6 (scratch reused), 12 (ties to the earlier candidate and the lower state)
 // and 20 (costs accumulate in f64, inside the min-path).
@@ -57,6 +62,8 @@ pub(super) struct Setup {
     pub reach: f64,
     /// The station spacing, in pixels.
     pub h: f64,
+    /// Whether the last station is the first one's neighbour.
+    pub closed: bool,
     /// A different answer is an edge further than this from the chosen one, in pixels.
     pub margin_tol: f64,
 }
@@ -135,7 +142,11 @@ impl EdgePath {
         let sw = cfg.switch_cost;
         self.steps.switch.clear();
         self.steps.switch.extend([0.0, sw, sw, 0.0]);
-        self.path.reset(n, grid, &self.steps);
+        if s.closed {
+            self.path.reset_periodic(n, grid, &self.steps);
+        } else {
+            self.path.reset(n, grid, &self.steps);
+        }
 
         self.slot.clear();
         self.slot.resize(n * nb, NONE);
@@ -179,22 +190,38 @@ impl EdgePath {
             let (plane, m, _) = grid.coords(self.path.path()[k]);
             if plane == ABSENT {
                 self.chosen.push(None);
-                self.margins.push(None);
                 continue;
             }
             debug_assert_eq!(plane, PRESENT);
             let i = self.slot[k * nb + m];
             debug_assert_ne!(i, NONE, "a present state stands for a candidate");
-            let (off, alpha, beta) = self.path.marginal_parts(k);
-            let mut other = f32::INFINITY;
-            for (j, (&x, &y)) in alpha.iter().zip(beta).enumerate() {
-                if j >= nb || j.abs_diff(m) > tol {
-                    other = other.min(x + y);
-                }
-            }
             self.chosen.push((i != NONE).then_some(i as usize));
-            self.margins
-                .push(Some((off + f64::from(other) - best) as f32));
+        }
+        // An open path's max-marginals are exact, so this runs once. A cycle's are exact
+        // up to the solver's bound: refine until the costliest rival is under it.
+        loop {
+            self.margins.clear();
+            let mut costliest = f64::NEG_INFINITY;
+            for k in 0..n {
+                let (plane, m, _) = grid.coords(self.path.path()[k]);
+                if plane == ABSENT {
+                    self.margins.push(None);
+                    continue;
+                }
+                let (off, alpha, beta) = self.path.marginal_parts(k);
+                let mut other = f32::INFINITY;
+                for (j, (&x, &y)) in alpha.iter().zip(beta).enumerate() {
+                    if j >= nb || j.abs_diff(m) > tol {
+                        other = other.min(x + y);
+                    }
+                }
+                let rival = off + f64::from(other);
+                costliest = costliest.max(rival);
+                self.margins.push(Some((rival - best) as f32));
+            }
+            if costliest <= self.path.bound() || !self.path.refine() {
+                break;
+            }
         }
     }
 

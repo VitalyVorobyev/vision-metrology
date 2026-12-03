@@ -270,6 +270,10 @@ required-features = ["matching", "measure"]
 name = "edge_tracker"
 required-features = ["matching", "measure"]
 
+[[example]]
+name = "part_outline"
+required-features = ["contour", "curve", "measure", "metric", "segment"]
+
 [[test]]
 name = "curve"
 required-features = ["curve"]
@@ -328,6 +332,10 @@ required-features = ["measure"]
 
 [[test]]
 name = "edge_tracker_alloc"
+required-features = ["measure"]
+
+[[test]]
+name = "edge_tracker_closed"
 required-features = ["measure"]
 
 [[test]]

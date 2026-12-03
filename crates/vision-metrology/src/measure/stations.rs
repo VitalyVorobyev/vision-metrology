@@ -17,6 +17,8 @@
 //! `ρ` is applied by iteratively reweighted least squares. Each weighted problem is a
 //! symmetric positive definite pentadiagonal system, factored by a banded `LDLᵀ` in `O(N)`:
 //! the shared smoother of `measure::numeric::whittaker` (ADR-0020), with 0/1 base weights.
+//! On a closed loop of stations the penalty is [`Penalty::cyclic`]: the differences wrap,
+//! and the system is solved as exactly.
 
 // Invariant 20: every sum is f64.
 
@@ -72,6 +74,17 @@ pub(super) fn longest_run_missing(found: impl IntoIterator<Item = bool>) -> usiz
         longest = longest.max(run);
     }
     longest
+}
+
+/// [`longest_run_missing`] round a closed loop: a run may pass from the last station to
+/// the first. At most the station count.
+pub(super) fn longest_run_missing_closed(found: &[bool]) -> usize {
+    let lead = found.iter().take_while(|&&f| !f).count();
+    if lead == found.len() {
+        return lead;
+    }
+    let tail = found.iter().rev().take_while(|&&f| !f).count();
+    longest_run_missing(found.iter().copied()).max(lead + tail)
 }
 
 /// IRLS stops once no correction moves by more than this between solves, in pixels.

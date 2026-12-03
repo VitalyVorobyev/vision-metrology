@@ -1,9 +1,10 @@
 //! The station kernels on plain `f64` slices, for a caller that keeps its own scratch:
-//! the bead tracker, whose stations are uniform in arc length.
+//! the bead and edge trackers, whose stations are uniform in arc length.
 //!
 //! Station `i` of a uniform polyline sits at arc length `i·h`, and a point between
-//! stations is linear between them. These are the same kernels [`Curve`](super::Curve)
-//! runs (`stations.rs`), under that parameterisation.
+//! stations is linear between them. A closed one has a last interval, of the same
+//! length, from its last station back to its first. These are the same kernels
+//! [`Curve`](super::Curve) runs (`stations.rs`), under that parameterisation.
 
 use super::stations::{Stations, V2, chord_tangents_on, curvature_by, lerp, resample_by, sub};
 
@@ -27,11 +28,12 @@ pub(crate) fn resample(src: &[V2], cum: &[f64], n: usize, out: &mut Vec<V2>) {
     resample_by(src.len(), |i| src[i], cum, n, |p| out.push(p));
 }
 
-/// Open stations `h` apart: station `i` sits at arc length `i·h`, and a point between
-/// stations is linear between them.
+/// Stations `h` apart: station `i` sits at arc length `i·h`, and a point between stations
+/// is linear between them. When `closed`, the last station is `h` before the first.
 struct Uniform<'a> {
     pts: &'a [V2],
     h: f64,
+    closed: bool,
 }
 
 impl Stations for Uniform<'_> {
@@ -41,11 +43,12 @@ impl Stations for Uniform<'_> {
     }
     #[inline]
     fn closed(&self) -> bool {
-        false
+        self.closed
     }
     #[inline]
     fn length(&self) -> f64 {
-        self.h * (self.pts.len() - 1) as f64
+        let intervals = self.pts.len() - usize::from(!self.closed);
+        self.h * intervals as f64
     }
     #[inline]
     fn s(&self, i: usize) -> f64 {
@@ -61,6 +64,12 @@ impl Stations for Uniform<'_> {
     }
     #[inline]
     fn at(&self, s: f64) -> V2 {
+        if self.closed {
+            let n = self.pts.len();
+            let u = (s / self.h).rem_euclid(n as f64);
+            let k = (u.floor() as usize).min(n - 1);
+            return lerp(self.pts[k], self.pts[(k + 1) % n], u - k as f64);
+        }
         let last = self.pts.len() - 1;
         let u = (s / self.h).clamp(0.0, last as f64);
         let k = (u.floor() as usize).min(last - 1);
@@ -70,10 +79,24 @@ impl Stations for Uniform<'_> {
 
 /// [`chord_tangents_on`] for open stations `h` apart.
 pub(crate) fn chord_tangents(pts: &[V2], h: f64, window: f64, tan: &mut Vec<V2>) {
-    chord_tangents_on(&Uniform { pts, h }, window, tan);
+    let closed = false;
+    chord_tangents_on(&Uniform { pts, h, closed }, window, tan);
+}
+
+/// [`chord_tangents_on`] for a closed loop of at least three stations `h` apart: every
+/// chord is centred, across the seam where it must.
+pub(crate) fn chord_tangents_closed(pts: &[V2], h: f64, window: f64, tan: &mut Vec<V2>) {
+    let closed = true;
+    chord_tangents_on(&Uniform { pts, h, closed }, window, tan);
 }
 
 /// [`curvature_by`] for open stations `h` apart.
 pub(crate) fn curvature(tan: &[V2], h: f64, kappa: &mut Vec<f64>) {
     curvature_by(tan, false, |a, b| (b - a) as f64 * h, kappa);
+}
+
+/// [`curvature_by`] for a closed loop of stations `h` apart: every station's neighbours
+/// are two intervals apart, around the seam.
+pub(crate) fn curvature_closed(tan: &[V2], h: f64, kappa: &mut Vec<f64>) {
+    curvature_by(tan, true, |_, _| 2.0 * h, kappa);
 }
