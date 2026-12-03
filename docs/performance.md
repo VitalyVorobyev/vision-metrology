@@ -143,12 +143,31 @@ Pro (`benches/measure_numeric.rs`):
 | min-path, 300 layers × 65 × 21 cells × 2 planes, bands 8 and 2 | 2.99 ms |
 | min-path, 61 rays × 113 radii, band 8, ends pinned | 25.0 µs |
 
+The periodic variants against the open ones, measured together on 2026-12-03:
+
+| Operation | Open | Periodic |
+|---|---:|---:|
+| robust Whittaker smoother, 1 000 samples | 113 µs | 264 µs |
+| robust Whittaker smoother, 10 000 samples | 1.18 ms | 2.74 ms |
+| robust Whittaker smoother, 100 000 samples | 11.7 ms | 27.3 ms |
+| min-path, 300 layers × 41 bins × 2 planes, band 8, with every layer's rival | 172 µs | 387 µs |
+| the same, path only | | 167 µs |
+
 - **The smoother is linear in its length.** It takes about 20 ns per sample and solve at
   every size: 119, 132 and 123 ns per sample over its six solves. The bead tracker's own
   solves are a few hundred samples long.
 - **The min-path is linear in its states.** It costs about 3.7 ns per state for the
   forward pass, the backward pass and the backtrack together. Most of that is the band
   passes.
+- **The cyclic smoother is 2.3 times the open one.** The loop's system is the open band
+  with two corner blocks, solved exactly with one factorisation and three banded solves
+  where the open one takes one.
+- **The ring's min-path explores a few states of one layer.** The exact best cycle
+  needs a path solve for every state of the layer where the ring is cut that could
+  still win; bounds from two half passes rule the rest out. Here 2 of 82 states are
+  solved, and 2 or 3 on every tracked scene of the test suite, so the path alone costs
+  what an open solve with its backward pass does, and reading every layer's rival
+  doubles it. The worst case, a ring where no state stands out, solves all of them.
 - **The bench's state space is the Python prototype's.** It has a ±8 px reach on a ¼ px
   grid, widths of 2–12 px on a ½ px grid, and present and absent planes. The tracker's
   coupled pairing runs on its stages' profile grids instead (1 px when tracking, 0.5 px
@@ -612,6 +631,50 @@ Speed, on a 1280×1024 frame along an S-bend 1080 px long, search half-width 10 
 
 The continuous profile dominates the default's time; the path costs about 0.13 ms at 300
 stations. A warmed-up tracker allocates only its result (`tests/edge_tracker_alloc.rs`).
+
+#### Closed priors
+
+A closed prior is tracked round a disc of radius 70 px and a kidney (an outer arc of
+radius 88 px, a concave inner arc of radius 36 px and round ends of radius 26 px)
+(`tests/accuracy/edge_track_closed.rs`): 60 DN of contrast, 2 DN of seeded noise over
+five trials, the prior 2 px off and bent, stations every 4 px. A cell is the worse of the
+two shapes; position, angle, wrong locks and coverage are as above.
+
+| Case | Independent: position px / angle ° / wrong locks / coverage | Coupled: position px / angle ° / wrong locks / coverage |
+|---|---|---|
+| clean, blur σ 1 px | 0.040 / 0.15 / 0 / 100% | 0.040 / 0.15 / 0 / 100% |
+| blur σ 2 px | 0.158 / 0.63 / 0 / 100% | 0.158 / 0.63 / 0 / 100% |
+| 40 px gap | 0.040 / 0.21 / 0 / 100% | 0.040 / 0.19 / 0 / 100% |
+| masked occluder, radius 14 px | 0.040 / 0.15 / 0 / 99.4% | 0.040 / 0.15 / 0 / 99.4% |
+
+| Seam and start vertex | Measured | Pinned |
+|---|---:|---:|
+| step of the refined offset at the first station, against the median step | 1.01 × | 1.5 × |
+| bend of the refined curve at the first station, against the median bend | 1.07 × | 1.5 × |
+| worst distance between the curves from 16 start vertices, px | 0.049 | 0.075 |
+
+- **The seam rows** are medians over 80 seams per shape: the prior starts at 16 vertices
+  in each of five trials, so the first station falls all round the outline.
+- **The start vertex moves the stations, not the edge.** The 0.049 px is the two curves'
+  noise, each measured at its own stations. With stations that coincide the curves agree
+  to 2·10⁻⁵ px, and across a 40 px gap on the seam to 0.01 px
+  (`tests/edge_tracker_closed.rs`).
+- **The open rows above are unchanged** by the periodic variants: the open results are
+  identical to the bit.
+
+Speed, closed against open at 300 stations on the same frame size (a disc of radius
+172 px, as long round as the S-bend; measured together on 2026-12-03, on a machine running
+about 8% slower than for the table above):
+
+| Operation | Open | Closed |
+|---|---:|---:|
+| `track`, 300 stations, coupled | 3.72 ms | 4.04 ms |
+| `track`, 300 stations, independent | 3.62 ms | 3.74 ms |
+| `track`, 300 stations, coupled, derivative of Gaussian on a bilinear profile | 0.32 ms | 0.53 ms |
+
+The closed coupled path costs about 0.3 ms more than the open one: the bounds, a second
+conditioned solve and the margins' refinement. A warmed-up tracker still allocates only
+its result.
 
 ## Bead tracking: convergence
 

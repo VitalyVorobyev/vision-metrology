@@ -55,8 +55,11 @@ and inside a gap it takes whatever is there.
 - **The quality summary rejects with a type.** Support, the longest gap, the residuals
   and the lower-quartile margin are reported; `EdgeSummary::reject` says when the run as
   a whole is not to be trusted. An absent edge is an `Ok` result (ADR-0006).
-- **Closed priors are rejected**, as an invalid argument. A closed curve needs a periodic
-  path and a cyclic smoother in `measure::numeric`, which are a separate change.
+- **A closed prior is tracked as a loop**, on the periodic path and the cyclic smoother
+  of ADR-0020. It has one station per interval, `round(L / spacing)` and at least 3, and
+  none repeated at the seam; the tangents, the gap statistics, the margins and the
+  smoothing wrap, and `TrackedEdge::curve` is closed. Whether a curve is closed is the
+  prior's to say: the config has no flag for it.
 
 ## Consequences
 
@@ -82,5 +85,14 @@ and inside a gap it takes whatever is there.
   those probes; a width of 3 px and a weight of 0.5 lost all coverage at 6 px off.
 - **A margin is finite or absent.** With independent selection a station without a
   second candidate has no margin; with the path, absence is always a rival.
-- Past the last observation the smoothed curve continues on its last slope.
+- Past the last observation the smoothed curve of an open prior continues on its last
+  slope.
+- **A closed prior has no seam, and costs one more path solve.** The first station's step
+  and bend are those of any other station (within 7% of the median on the accuracy
+  rows), and a prior that starts at another vertex gives the same curve to the
+  measurement's noise. The coupled selection takes 8% longer than on an open prior of
+  the same station count with the continuous profile.
+- **The refined curve keeps the prior's roughness.** It is the prior moved by a smooth
+  offset, so a coarse polygon's corners remain at the scale of their sagitta. A prior
+  from a mask boundary is tracked twice, the first time with a short bending length.
 - `measure/stations.rs` is the place for helpers a third station-based tracker needs.

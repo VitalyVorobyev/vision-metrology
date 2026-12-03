@@ -51,6 +51,30 @@ more than one caller.
   runs IRLS under a schedule from the caller, so `fit::RobustLoss` and its annealing stay
   in the bead adaptor. ADR-0018's solve now runs on it, and its results are unchanged to
   the bit.
+- **Periodic variants sit beside the open ones, behind the same entries** (amended
+  2026-12-03, for closed priors). The open code paths are untouched, and their results
+  are unchanged to the bit.
+  - *The ring.* `LayeredPath::reset_periodic` adds the step from the last layer back to
+    the first. The best cycle is found exactly by cutting the ring at one layer, the one
+    whose cheapest unary leads its runner-up by most. Two half passes give every state
+    of the cut layer a lower bound on the best cycle through it. The states are then
+    solved as ordinary paths that start and end on them, in the order of their bounds,
+    until the next bound is no better than the best cycle found. Ties go to the lower
+    state, so the result is deterministic.
+  - *Its max-marginals* are the minimum over the solved states, which is exact for every
+    value at or below the next state's bound, `bound()`. A caller that needs larger ones
+    calls `refine()` until they are covered.
+  - *Its cost* is one pass for the bounds and one per solved state, two with
+    max-marginals; the worst case solves every state of the cut layer. Measured on the
+    edge tracker's state space (300 layers, 82 states): 2 states solved, and 2 or 3 on
+    every tracked scene of the test suite.
+  - *The cyclic smoother.* `Penalty::cyclic()` wraps the difference penalty round the
+    loop. The system is the open band plus two corner blocks. The first `n − 2`
+    unknowns keep the open pentadiagonal band, a principal submatrix and so positive
+    definite; the last two are eliminated through a 2 × 2 Schur complement. One banded
+    factorisation and three banded solves per solve, exact for any weights, gaps
+    included; 2.3 times the open solve.
+  - Neither allocates after the warm-up at a given size.
 - **Invariant 13 is amended.** A structured solve that nalgebra lacks lives beside its
   callers, in the module that owns them, rather than beside its only caller.
 
@@ -67,6 +91,10 @@ more than one caller.
   accuracy that the tests can see.
 - **A different state count per layer.** A banded step needs grids that line up, so the
   layers share one grid and `+∞` marks the states a layer lacks.
+- **A ring solved once per state of the cut layer.** That is exact too, and 82 times an
+  open solve on the edge tracker's state space where the bounds leave 2 or 3.
+- **Unrolling the ring twice and reading the middle.** It costs two open solves and is
+  not exact: nothing makes the path return to the state it left.
 - **A dynamic-programming crate.** None offers banded separable transitions with
   max-marginals, and ADR-0002 keeps the dependency list short.
 

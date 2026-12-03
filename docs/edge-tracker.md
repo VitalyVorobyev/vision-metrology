@@ -2,7 +2,7 @@
 
 A part outline, a seam or a step usually has a path that is already roughly known: from a
 segmentation mask, a CAD outline placed by a pose, or the previous frame. `EdgeTracker`
-takes that path as an open prior [`Curve`](curve.md) and returns:
+takes that path as a prior [`Curve`](curve.md), open or closed, and returns:
 - the refined curve, one vertex per station;
 - the native observation at every station: the edge a strip caliper found there, or the
   reason it found none;
@@ -22,13 +22,11 @@ Its cost grows with the number and length of the strips, not with the image area
 ## When to use it
 
 - **One boundary along a known approximate curve.** Each station measures along its own
-  normal, so the tool follows any open curve whose prior is within the search half-width
-  of the edge.
+  normal, so the tool follows any curve, open or closed, whose prior is within the
+  search half-width of the edge.
 - **Use [`BeadTracker`](bead.md) instead** when the object has two walls and a width.
 - **Use a [`Caliper`](measure.md) or a `MetrologyModel` instead** for the lines and
   circles of a located part.
-- **It does not cover** closed curves: `track` rejects a closed prior. Open the curve
-  and track it in overlapping pieces.
 
 ## A first call
 
@@ -58,9 +56,10 @@ first call at a given size, `track` allocates only its result.
 
 ## Conventions
 
-- **Stations.** The prior is resampled to `round(L / spacing) + 1` stations, uniform in
-  arc length, in the prior's direction. The tracker measures once on them and does not
-  move them.
+- **Stations.** An open prior is resampled to `round(L / spacing) + 1` stations, uniform
+  in arc length, in the prior's direction. A closed prior gets `round(L / spacing)` of
+  them, at least 3, one per interval round the loop, the first on the prior's first
+  vertex. The tracker measures once on them and does not move them.
 - **Normal.** A station's tangent `t` is the chord over `±tangent_window_px` of arc
   length; its normal is `n = (−t_y, t_x)`. With y down, that is to the right of travel as
   drawn on screen. Reversing the prior reverses both.
@@ -150,7 +149,8 @@ the object: a clamp, a glare patch, an occluding part.
 
 - `curve`: the refined `Curve`, one vertex per station: the station moved by `smoothed`
   along its normal. Across stations without an observation the curve is bridged by the
-  smoothing; past the last observation it continues on its last slope.
+  smoothing; past the last observation of an open curve it continues on its last slope.
+  It is closed when the prior is.
 - `stations[i]`: the station's `point`, `tangent` and `normal`, its `smoothed` offset,
   and `hit`:
   - `Ok(EdgeHit)`: the caliper's `edge` (its subpixel point, strength and polarity), its
@@ -174,15 +174,43 @@ the observations with their weights; code that needs a continuous path uses the 
 | Field | Meaning |
 |---|---|
 | `n_observed`, `support` | Stations with an observation, and their fraction |
-| `longest_gap` | The longest run of stations without one, in px of curve |
+| `longest_gap` | The longest run of stations without one, in px of curve; on a closed curve a run may pass the first station |
 | `residual_rms`, `residual_max` | The observations against the refined curve, px |
 | `margin` | The lower quartile of the stations' margins: low when a parallel edge competes |
 | `rejects` | Counts by reason |
 | `reject` | `None`, or why the run is not to be trusted: `TooFewObserved` (support below `min_support`), `GapTooLong` (above `max_gap`) |
 
 An edge that is missing, partly or wholly, is an `Ok` result with those stations
-rejected. `track` returns an error only for arguments it cannot track: a closed prior, a
-mask of another size, or a prior whose stations coincide.
+rejected. `track` returns an error only for arguments it cannot track: a mask of another
+size, or a prior whose stations coincide.
+
+## Closed priors
+
+A prior built with `Curve::closed` is tracked once round as a loop. The selection, the
+margins and the smoothing all wrap, so the loop has no seam:
+
+- **The first station is a station like any other.** The coupled path is the best closed
+  path, exactly, and the smoothing penalises the bend between the last station and the
+  first as it does every other. On the accuracy fixtures the step and the bend of the
+  refined curve at the first station are within 7% of the median elsewhere.
+- **The start vertex changes the stations, not the edge.** A prior that starts at another
+  vertex puts its stations elsewhere along the same loop. The refined curves agree to
+  the accuracy of the measurement (0.05 px at worst on the fixtures, at 2 DN of noise),
+  and to 2·10⁻⁵ px when the stations coincide.
+- **A gap or a masked region across the first station** is bridged as it is anywhere
+  else, and `longest_gap` counts it as one run.
+- **Direction.** A closed curve with a positive `signed_area` runs clockwise on screen and
+  its normals point inwards. `segment::boundaries_of_mask` returns outer loops that way,
+  so a bright part on a dark ground is `PolaritySelect::Rising`.
+
+**A rough prior shows in the result.** The tracker moves the prior by a smooth offset, so
+the corners of a coarse polygon stay in the refined curve at the scale of their sagitta.
+For a prior taken from a mask, track twice: first with `tuning.bending_px` at 1 px, which
+lets the curve follow each station's edge, then from that curve with the defaults. The
+[example](#example) does this.
+
+A closed prior costs one more path solve when the coupled selection is used: about 8% of
+a call at the defaults ([performance](performance.md#the-edge-tracker)).
 
 ## From frame to frame
 
@@ -270,6 +298,8 @@ tracker = vm.EdgeTracker(vm.EdgeTrackConfig("falling", max_offset=10.0))  # pola
 prior = np.array([[96.0, 20.0], [96.0, 140.0]], dtype=np.float32)   # (N, 2), open
 edge = tracker.track(image, prior)             # uint8, uint16 or float32
 edge = tracker.track(image, prior, mask=mask)  # uint8, zeros excluded
+loop = tracker.track(image, outline, closed=True)   # the last point joins the first
+loop.closed            # True: `loop.curve` is a closed curve
 
 edge.curve             # (N, 2) float32: the refined curve
 edge.observed          # (N,) bool
@@ -284,8 +314,9 @@ cfg = vm.EdgeTrackConfig("falling", expected=None)   # no expectation: see Limit
 trace = tracker.explain(image, prior)   # trace.result, trace.windows, trace.calipers
 ```
 
-An invalid config, a prior with fewer than two points, a non-finite point or no length, or
-a mask of another size raises `ValueError`. A missing edge does not raise.
+An invalid config, a prior with fewer than two points (three when closed), a non-finite
+point or no length, or a mask of another size raises `ValueError`. A missing edge does not
+raise.
 
 ## Example
 
@@ -295,4 +326,14 @@ stripe, with both selections, checks the result against the truth and writes an 
 
 ```text
 cargo run --release -p vision-metrology --example edge_tracker -- --out edge.png
+```
+
+[`examples/part_outline.rs`](../crates/vision-metrology/examples/part_outline.rs) measures
+a part's outline in millimetres: a threshold, the mask's boundary as a closed prior, the
+edge tracked round it on the image, the curve mapped onto the calibrated plane, and offset
+paths taken there. Every step is scored against the known outline; the tracked outline is
+within 0.007 mm RMS at 5 px per mm.
+
+```text
+cargo run --release -p vision-metrology --example part_outline
 ```

@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **Single-edge tracking (`measure::EdgeTracker`)** (ADR-0024): one boundary followed along
-  an open prior `Curve`. Each station places a strip caliper along its normal and keeps
+  an open or closed prior `Curve`. Each station places a strip caliper along its normal and keeps
   the edges of the configured polarity as candidates; `EdgeSelection::Coupled`, the
   default, chooses one candidate or absence per station as one exact path under
   continuity, and `EdgeSelection::Independent` takes each station's best on its own. An
@@ -21,11 +21,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   curve and the native per-station observations separately (`Result<EdgeHit,
   EdgeReject>` with offset, strength, residual and weight; a bridged station is never an
   observation), and a summary with support, longest gap, residuals, an ambiguity margin
-  and a typed `EdgeTrackReject`. `measure::diagnostics::explain_edge` traces a run. Closed
-  priors are rejected. Bound in Python as `EdgeTracker`, `TrackedEdge`, `EdgeTrace`,
-  `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`, `EdgeCoupling` and
-  `EdgeTrackTuning`. Guide: `docs/edge-tracker.md`; example: `examples/edge_tracker.rs`;
-  accuracy rows against the independent baseline, an allocation gate and a bench.
+  and a typed `EdgeTrackReject`. `measure::diagnostics::explain_edge` traces a run. A
+  closed prior is tracked once round with no seam: one station per interval, the
+  coupled selection as an exact closed path, a cyclic smoothing, a closed
+  `TrackedEdge::curve`, and a gap that may pass the first station; Python takes
+  `closed=True` and returns `TrackedEdge.closed`. Bound in Python as `EdgeTracker`,
+  `TrackedEdge`, `EdgeTrace`, `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`,
+  `EdgeCoupling` and `EdgeTrackTuning`. Guide: `docs/edge-tracker.md`; examples:
+  `examples/edge_tracker.rs`, and
+  `examples/part_outline.rs` for the chain from a mask's boundary to an outline and its
+  offset paths in millimetres; accuracy rows against the independent baseline and for
+  closed priors, an allocation gate and a bench.
 
 - **Planar curve geometry (`curve`)**: `curve::Curve`, an open or closed polyline in pixels
   or millimetres, behind the new default-on `curve` feature. It gives cumulative arc length,
