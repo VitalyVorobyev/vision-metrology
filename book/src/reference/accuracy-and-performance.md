@@ -19,11 +19,15 @@ worst-case cell bias and spread remain below pinned thresholds (`~1.5×` the mea
 | `Caliper` (rect) | Edge position | px | `0.026` | `0.062` | `0.05 / 0.12` |
 | `fit_circle` | Center & radius | px | `0.325` | `1.135` | `0.50 / 1.75` |
 | `fit_ellipse` | Center & semi-axes | px | `0.4459` | `1.2979` | `0.67 / 1.95` |
+| `fit_rigid` (point pairs, up to 40% wrong) | Rotation / position at the support centroid | deg / point units | `0.0042 / 0.0044` | `0.0633 / 0.0424` | `0.0065 / 0.095` · `0.0066 / 0.064` |
+| `fit_similarity` (point pairs, up to 40% wrong) | Rotation / scale | deg / frac | `0.0077 / 0.0001` | `0.0670 / 0.0011` | `0.012 / 0.10` · `0.0003 / 0.0017` |
 | `LaserExtractor` | Stripe centerline | px | `0.0433` | `0.1149` | `0.065 / 0.18` |
 | `segment::blob_features` | Semi-axes & oriented box | px | `0.9666` | `0.4714` | `1.45 / 0.71` |
 | `contour::segment_polyline` | Fillet arc radius | px | `0.0148` | `0.0301` | `0.025 / 0.046` |
 | `curve::Curve` (spacing 0.5–4 px) | Arc length / position at arc length | px | `0.0219 / 0.0254` | `0.0092 / 0.0065` | `0.033 / 0.014` · `0.038 / 0.0098` |
 | `curve::Curve` (window 2 spacings) | Normal angle / curvature | deg / frac | `0.0054 / 0.00007` | `0.0030 / 0.0010` | `0.0081 / 0.0045` · `0.00012 / 0.0015` |
+| `segment::boundaries` | Distance to a rasterised circle / concave polygon | px | `0.1065 / 0.2106` | `0.3139 / 0.4588` | `0.16 / 0.47` · `0.32 / 0.69` |
+| `segment::iso_contours` | Distance to a blurred disc's edge | px | `0.0251` | `0.0260` | `0.038 / 0.039` |
 | `ShapeMatcher` | Translation | px | `0.003` | `0.011` | `0.02 / 0.03` |
 | `ShapeMatcher` | Rotation | deg | `0.000` | `0.001` | `0.05 / 0.05` |
 | `ShapeMatcher` (0.5–2.0×) | Scale / position | frac / px | `0.0017 / 0.0191` | `0.0012 / 0.0048` | `0.003 / 0.0018` · `0.04 / 0.01` |

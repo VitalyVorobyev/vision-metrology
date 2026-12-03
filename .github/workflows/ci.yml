@@ -262,9 +262,9 @@ jobs:
       - name: Run self-asserting examples
         run: |
           set -euo pipefail
-          for ex in bead_track contour_graph curve edge_1d edge_2d edge_tracker \
-                    laser_profile line_segments \
-                    measure_circles morphology pyramid segmentation shape_matching; do
+          for ex in bead_track contour_graph curve edge_1d edge_2d edge_tracker laser_profile \
+                    line_segments mask_boundaries measure_circles morphology pyramid \
+                    segmentation shape_matching; do
             echo "::group::$ex"
             cargo run --release -p vision-metrology --example "$ex"
             echo "::endgroup::"

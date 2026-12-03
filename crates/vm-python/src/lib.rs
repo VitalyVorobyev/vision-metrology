@@ -10,6 +10,7 @@
 // The call is in macro output, not in this crate's code.
 #![allow(clippy::clone_on_copy)]
 
+mod boundary_py;
 mod config;
 mod contour_py;
 mod convert;
@@ -25,6 +26,7 @@ mod match_py;
 mod measure_py;
 mod metric_py;
 mod morph_py;
+mod pose_py;
 mod profile_py;
 mod rig_py;
 mod scale_py;

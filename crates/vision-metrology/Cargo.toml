@@ -57,7 +57,8 @@ corr-experimental = ["corr"]
 ## Planar curve geometry: arc length, resampling, tangent frames, curvature and
 ## nearest-point queries. With `metric`, a pixel curve maps onto a calibrated plane.
 curve = []
-## Robust line / circle / ellipse fitting with reported residuals.
+## Robust line / circle / ellipse fitting, and rigid / similarity pose from point pairs,
+## with reported residuals.
 fit = []
 ## Calipers and metrology models. Measured points are fitted, so this implies `fit`;
 ## the bead tracker's stations are `curve`'s, so it implies that too.
@@ -121,6 +122,11 @@ harness = false
 required-features = ["segment"]
 
 [[bench]]
+name = "boundaries"
+harness = false
+required-features = ["segment"]
+
+[[bench]]
 name = "match_shape"
 harness = false
 required-features = ["matching"]
@@ -171,6 +177,11 @@ harness = false
 required-features = ["curve"]
 
 [[bench]]
+name = "fit_pose"
+harness = false
+required-features = ["fit"]
+
+[[bench]]
 name = "laser_profile"
 harness = false
 required-features = ["laser", "metric"]
@@ -207,6 +218,10 @@ required-features = ["contour", "fit"]
 [[example]]
 name = "segmentation"
 required-features = ["segment"]
+
+[[example]]
+name = "mask_boundaries"
+required-features = ["fit", "segment"]
 
 [[example]]
 name = "shape_matching"
@@ -316,7 +331,11 @@ required-features = ["measure"]
 
 [[test]]
 name = "accuracy"
-required-features = ["corr", "fit", "laser", "measure", "matching", "metric"]
+required-features = ["corr", "fit", "laser", "measure", "matching", "metric", "segment"]
+
+[[test]]
+name = "segment_boundaries"
+required-features = ["segment"]
 
 [[test]]
 name = "laser_profile"
@@ -340,6 +359,10 @@ workspace = true
 [[test]]
 name = "rig_pose"
 required-features = ["metric"]
+
+[[test]]
+name = "fit_pose"
+required-features = ["fit"]
 
 [[test]]
 name = "rig_alloc"

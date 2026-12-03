@@ -69,7 +69,8 @@ pub mod prelude {
     pub use crate::curve::{Curve, CurveFrames, CurvePoint, NearestPoint, Side};
     #[cfg(feature = "fit")]
     pub use crate::fit::{
-        Fit, FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,
+        Fit, FitConfig, RansacConfig, RigidFit, RobustLoss, SimilarityFit, fit_circle, fit_ellipse,
+        fit_line, fit_rigid, fit_similarity,
     };
     #[cfg(feature = "laser")]
     pub use crate::laser::{LaserExtractConfig, LaserExtractor, LaserLine};
@@ -103,8 +104,9 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, BlobFeatures, CcLabel, ComponentStats, MinAreaRect, RegionGrowConfig,
-        adaptive_threshold, blob_features, component_stats, grow_regions,
+        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, CcLabel, ComponentStats, IsoContour,
+        LoopKind, MinAreaRect, RegionGrowConfig, adaptive_threshold, blob_features, boundaries,
+        boundaries_of_mask, component_stats, grow_regions, iso_contours,
         label_connected_components, otsu_threshold, threshold_binary, watershed,
     };
     #[cfg(feature = "warp")]

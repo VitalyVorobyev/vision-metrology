@@ -23,6 +23,13 @@
 //! enable [`RansacConfig`] as well: RANSAC finds the consensus set, then the
 //! robust refinement polishes it.
 //!
+//! # Transforms from point pairs
+//!
+//! [`fit_rigid`] and [`fit_similarity`] fit the transform `dst ≈ T · src` to
+//! matched points, with the same [`FitConfig`]. Their residual is the distance
+//! between a destination and its mapped source, in the units of the points,
+//! and they add a parameter covariance ([`RigidFit`], [`SimilarityFit`]).
+//!
 //! # Numerics
 //!
 //! Points are stored as `f32` (pixel coordinates never need more), but every
@@ -49,11 +56,13 @@ mod circle;
 mod conic;
 mod ellipse;
 mod line;
+mod pose;
 mod ransac;
 
 pub use circle::fit_circle;
 pub use ellipse::fit_ellipse;
 pub use line::fit_line;
+pub use pose::{RigidFit, SimilarityFit, fit_rigid, fit_similarity};
 
 use vm_primitives::Point2f;
 

@@ -49,6 +49,11 @@ Other operators:
 | `fit_line`, 500 points | 1.7 µs |
 | `fit_ellipse`, 100 points | 1.6 µs |
 | `fit_ellipse` with RANSAC, 1000 points | 430 µs |
+| `fit_rigid` / `fit_similarity`, 100 pairs | 1.06 / 1.08 µs |
+| `fit_rigid`, 100 pairs, Tukey loss | 2.2 µs |
+| `fit_rigid`, 1000 pairs | 8.3 µs |
+| `fit_rigid` / `fit_similarity`, 100 pairs, RANSAC (200 draws) and Tukey | 20 / 34 µs |
+| `fit_rigid` / `fit_similarity`, 1000 pairs, RANSAC (200 draws) and Tukey | 170 / 287 µs |
 | `warp::Map::apply`, affine, 640×480, bilinear | 510 µs |
 | `warp::Map::apply`, polar, 640×480, bilinear | 494 µs |
 | `corr::find`, VGA scene, 64×64 template, rotation off / on | 4.60 / 22.1 ms |
@@ -57,6 +62,9 @@ Other operators:
 | `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions | 114 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.66 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 187 ms |
+| `segment::boundaries`, 1280×1024 label map, 832 washers (1632 loops, 77 k corners) | 1.72 ms |
+| `segment::boundaries_of_mask`, the same mask, labelling included | 4.41 ms |
+| `segment::iso_contours`, the same washers as an `f32` coverage image | 4.57 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 1000 steps × 2 / 3 / 8 views | 1.02 / 1.50 / 2.43 ms |
 | `metric::laser_line_to_profile`, 1024 samples, camera / reference frame | 131 / 139 µs |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 14.9 ms |
@@ -225,6 +233,14 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `LaserExtractor` stripe centre | px | 0.0433 | 0.1149 | 0.065 / 0.18 |
 | `blob_features` axes and box | px | 0.9666 | 0.4714 | 1.45 / 0.71 |
 | `segment_polyline` fillet radius | px | 0.0148 | 0.0301 | 0.025 / 0.046 |
+| `boundaries`, distance to a rasterised circle | px | 0.1065 | 0.3139 | 0.16 / 0.47 |
+| `boundaries`, distance to a rasterised concave polygon | px | 0.2106 | 0.4588 | 0.32 / 0.69 |
+| `boundaries`, topology failures / area minus pixel count | count / px² | 0 | 0 | 0 / 0 (exact) |
+| `iso_contours`, distance to a blurred disc's edge | px | 0.0251 | 0.0260 | 0.038 / 0.039 |
+| `fit_rigid` rotation | deg | 0.0042 | 0.0633 | 0.0065 / 0.095 |
+| `fit_rigid` position at the support centroid | point units | 0.0044 | 0.0424 | 0.0066 / 0.064 |
+| `fit_similarity` rotation | deg | 0.0077 | 0.0670 | 0.012 / 0.10 |
+| `fit_similarity` scale | fraction | 0.0001 | 0.0011 | 0.0003 / 0.0017 |
 
 How to read the hard rows:
 - **`Edge2DDetector`.** The worst cell is blur σ = 3 with 5 LSB noise at 45°. Its σ is
@@ -236,6 +252,19 @@ How to read the hard rows:
 - **`fit_circle`.** The worst cell is a 30° arc (nearly a chord) with 10% gross outliers.
   At arcs of 90° or more it is well inside 0.05 px.
 - **Scale rows.** Every scale in the sweep found every rotation.
+- **`boundaries`.** The masks are binary, rasterised by the pixel-centre rule with no
+  anti-aliasing or noise, over 49 phases of the shape against the grid; the polygon is an
+  L at five rotations. Distance is signed, positive outside, sampled every quarter pixel
+  along the loop. The loop runs on cell boundaries, so its distance to the outline is
+  grid quantisation: no point is further than half a pixel diagonal (0.7071 px), which
+  the suite also asserts (measured maximum 0.7063 px). Topology (loops, holes, parents,
+  clipped flags) and area are exact in every cell, under C4 and C8.
+- **`iso_contours`.** A disc with a Gaussian edge profile of σ 0.6, 1 and 2 px at radii
+  5.3, 14 and 37.6 px, contoured at half height over the same 49 phases; the error is
+  linear interpolation of that profile plus the chords between vertices. It is the
+  distance to the mask's own level set, not an accuracy on the image behind the mask.
+- **`fit_rigid` and `fit_similarity`.** Their fixture is point pairs, not an image:
+  [Pose from point correspondences](#pose-from-point-correspondences).
 
 ### Laser profiles
 
@@ -814,6 +843,49 @@ repeatability, because it is measured over different physical cans, so part-to-p
 variation of the rim is inside it.
 
 The can-end dataset is not distributed with this repository.
+
+## Pose from point correspondences
+
+`fit::fit_rigid` and `fit::fit_similarity`, measured 2026-12-02. The fixture
+(`tests/fit_pose/fixture.rs`) is 40 points scattered over a 100 × 80 box, a known
+transform, Gaussian noise of σ per axis on the destinations, and a fraction of destinations
+replaced by points drawn uniformly over the destinations' bounding box (wrong matches). The
+units are arbitrary: read them as millimetres.
+
+The rows in [Accuracy envelopes](#accuracy-envelopes) sweep σ ∈ {0.01, 0.05, 0.2} and 0, 20
+and 40% wrong matches, 100 trials per cell, each with its own support and a rotation
+within ±170°, under one setting: RANSAC with 200 draws, a tolerance of 0.75 and at
+least 12 pairs, then a Tukey loss of 1.0. Every worst cell is σ = 0.2 with 40% wrong
+matches, where 24 true pairs remain; the σ there is what least squares gives on 24 pairs
+(0.2 / √24 = 0.041 in position). `tests/accuracy/pose.rs` pins the rest:
+
+| Quantity | Measured | Enforced |
+|---|---:|---|
+| True pairs used, worst cell | 100% | ≥ 99.5% |
+| Wrong matches used, worst cell | 0.19% | ≤ 0.3% |
+| Unrelated point sets accepted as a pose (500 sets, each model) | 0 | 0 |
+| Largest consensus chance gathers among 40 unrelated pairs, rigid / similarity | 3 / 3 | ≤ 5 |
+| Predicted σ over Monte Carlo σ, least squares, per parameter | 0.970–0.998 | 0.9–1.1 |
+| The same, on a 4 × 4 cluster 360 from the origin | 0.968–0.991 | 0.9–1.1 |
+| The same, RANSAC and Tukey with 20% wrong matches | 0.981–1.014 | 0.9–1.1 |
+
+The covariance rows compare the root of the mean reported variance with the spread of the
+estimate at σ = 0.05, over 2000 trials (400 for the robust row), for `(θ, tx, ty)` and the
+similarity's `ln s`. The covariance describes random error in the pairs used and nothing
+else.
+
+What `tests/fit_pose.rs` checks beside these:
+- **Near-coincident support.** Points within about eight `f32` steps of each other are an
+  error. A tight cluster is a valid support with a weak rotation, and its covariance says
+  so: the far-away origin is uncertain, a point inside the cluster is not.
+- **Repeated geometry.** A grid matched one pitch off, every feature alike, fits with no
+  residual and the wrong translation. The fit cannot detect it. With a third of the pairs
+  one pitch off, the larger consistent group is returned.
+- **Mirrored pairs.** Never a reflection: an error on a square part and under RANSAC, and
+  on an elongated part a rotation whose RMS is as large as the part is wide.
+
+The speed rows use the `fit_pose` bench: the same box with σ = 0.05, and 30% wrong matches
+in the RANSAC cases, whose time is the 200 hypotheses each scored against every pair.
 
 ## Planar rig substrate pose
 

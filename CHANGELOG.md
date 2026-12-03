@@ -35,7 +35,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Curve::to_plane` maps a pixel curve onto a calibrated plane so that derivatives are
   metric. Bound in Python as `Curve`, `CurveFrames`, `CurvePoint` and `NearestPoint`. Guide:
   `docs/curve.md`; example: `examples/curve.rs`; accuracy rows and a bench.
-
+- **Ordered boundaries from masks (`vision-metrology::segment`, `vm-python`)**:
+  `boundaries` (on a `CcLabel`) and `boundaries_of_mask` trace each region's outer loop and
+  every hole along pixel-cell boundaries, as `BoundaryLoop`s with exact half-pixel corners,
+  an exact signed area, a parent link for holes and per-segment flags where the image
+  border cut the region. `iso_contours` runs marching squares on a `u8`, `u16` or `f32`
+  image at a given level, returning closed loops and open chains as `IsoContour`s. Python:
+  `boundaries`, `boundaries_of_mask`, `iso_contours`, `BoundaryLoop`, `IsoContour`. Example
+  `mask_boundaries`, bench `boundaries`, accuracy rows in `docs/performance.md`.
+- **Pose from point correspondences (`fit::fit_rigid`, `fit::fit_similarity`)**: the rigid or
+  similarity transform `dst ≈ T · src` from supplied point pairs with optional weights, by a
+  weighted closed form followed by the module's robust losses and seeded two-pair RANSAC.
+  `RigidFit` and `SimilarityFit` carry the `Fit` statistics, the pairs used and a parameter
+  covariance over `(θ, tx, ty)` and `(θ, tx, ty, ln s)`. Python: `fit_rigid`,
+  `fit_similarity`, `PoseFit`.
 - **Laser stripes as 3-D profiles (`metric::LaserPlane`, `metric::laser_line_to_profile`)**:
   a calibrated light sheet in the camera frame (normalised, sign-independent), and every
   sample of a `LaserLine` lifted onto it in millimetres, in the camera frame or a reference

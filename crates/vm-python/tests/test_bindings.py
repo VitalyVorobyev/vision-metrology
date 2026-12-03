@@ -173,6 +173,85 @@ def test_fit_config_validates_the_loss_name():
         )
 
 
+def _pose_pairs(angle, scale, t, n=30, seed=0):
+    rng = np.random.default_rng(seed)
+    src = (rng.random((n, 2)) * [100.0, 80.0]).astype(np.float32)
+    c, s = np.cos(angle), np.sin(angle)
+    rot = np.array([[c, -s], [s, c]])
+    dst = (scale * src.astype(np.float64) @ rot.T + t).astype(np.float32)
+    return src, dst
+
+
+def test_fit_rigid_recovers_a_pose_and_reports_its_covariance():
+    src, dst = _pose_pairs(0.4, 1.0, [12.0, -7.0])
+    dst = dst + np.random.default_rng(1).normal(0.0, 0.02, dst.shape).astype(np.float32)
+
+    pose = vm.fit_rigid(src, dst)
+    assert abs(pose.angle - 0.4) < 1e-3
+    assert pose.scale == 1.0
+    assert abs(pose.tx - 12.0) < 0.05 and abs(pose.ty + 7.0) < 0.05
+    assert 0.0 < pose.rms < 0.06
+    assert pose.n_used == 30
+    assert pose.inliers.dtype == np.uint32 and list(pose.inliers) == list(range(30))
+
+    # dst = T · src.
+    m = np.array(pose.matrix())
+    mapped = (m @ np.column_stack([src, np.ones(30)]).T).T[:, :2]
+    assert np.abs(mapped - dst).max() < 0.1
+
+    cov = pose.covariance
+    assert cov.shape == (3, 3) and cov.dtype == np.float64
+    assert np.allclose(cov, cov.T) and np.all(np.diag(cov) > 0)
+    centre = src.mean(axis=0)
+    at_centre = pose.point_covariance(float(centre[0]), float(centre[1]))
+    assert at_centre.shape == (2, 2)
+    # The support's centre is better known than the far-away origin.
+    assert np.trace(at_centre) < cov[1, 1] + cov[2, 2]
+
+
+def test_fit_similarity_with_weights_and_ransac():
+    src, dst = _pose_pairs(-0.9, 1.5, [3.0, 40.0], n=40, seed=2)
+    dst[::4] = (np.random.default_rng(3).random((10, 2)) * 150.0).astype(np.float32)
+
+    cfg = vm.FitConfig(
+        loss="tukey", loss_scale=0.5, ransac_iters=300, inlier_tol=0.3, min_inliers=15
+    )
+    pose = vm.fit_similarity(src, dst, config=cfg)
+    assert abs(pose.scale - 1.5) < 1e-3
+    assert abs(pose.angle + 0.9) < 1e-3
+    assert pose.n_used == 30
+    assert not set(pose.inliers) & set(range(0, 40, 4))
+    assert pose.covariance.shape == (4, 4)
+
+    # Weight zero takes a pair out without RANSAC.
+    w = np.ones(40, dtype=np.float32)
+    w[::4] = 0.0
+    weighted = vm.fit_similarity(src, dst, weights=w)
+    assert weighted.n_used == 30 and weighted.rms < 1e-3
+
+    # Two pairs fix a similarity exactly: there is no covariance to report.
+    two = vm.fit_similarity(src[1:3], dst[1:3])
+    assert two.covariance is None and two.point_covariance(0.0, 0.0) is None
+
+
+def test_pose_fit_errors_are_value_errors():
+    import pytest
+
+    src, dst = _pose_pairs(0.1, 1.0, [0.0, 0.0], n=8)
+    with pytest.raises(ValueError, match="size mismatch"):
+        vm.fit_rigid(src, dst[:7])
+    with pytest.raises(ValueError, match="insufficient data"):
+        vm.fit_rigid(src[:1], dst[:1])
+    with pytest.raises(ValueError, match="coincident"):
+        vm.fit_similarity(np.ones((8, 2), dtype=np.float32), dst)
+    with pytest.raises(ValueError, match="weights"):
+        vm.fit_rigid(src, dst, weights=-np.ones(8, dtype=np.float32))
+    with pytest.raises(ValueError, match="no consensus"):
+        vm.fit_rigid(
+            src, dst[::-1].copy(), config=vm.FitConfig(ransac_iters=100, min_inliers=6)
+        )
+
+
 def test_segmentation_free_functions():
     img = np.full((64, 64), 30, dtype=np.uint8)
     img[10:21, 10:21] = 200
@@ -2249,6 +2328,82 @@ def test_blob_features_circle_ellipse_and_rotated_rectangle():
     assert abs(rb.min_area_rect.height - 20.0) < 1.0
     assert len(rb.min_area_rect.corners) == 4
     assert rb.rectangularity > 0.94
+
+
+def test_boundaries_ring_island_and_clipping():
+    mask = np.zeros((9, 12), dtype=np.uint8)
+    mask[1:8, 1:8] = 255  # a 7x7 block ...
+    mask[2:7, 2:7] = 0  # ... hollowed into a ring ...
+    mask[4, 4] = 255  # ... with an island in the hole
+    mask[3:6, 10:12] = 255  # and a block cut by the right border
+
+    loops = vm.boundaries_of_mask(mask, 8)
+    assert [(l.label, l.kind, l.parent) for l in loops] == [
+        (1, "outer", None),
+        (1, "hole", 0),
+        (2, "outer", None),
+        (3, "outer", None),
+    ]
+    # Exact areas: enclosed pixel counts, negative for the hole.
+    assert [l.signed_area for l in loops] == [49.0, -25.0, 6.0, 1.0]
+    # Half-pixel corners, clockwise on screen from the top-left one.
+    assert loops[0].points.dtype == np.float32
+    assert loops[0].points.tolist() == [[0.5, 0.5], [7.5, 0.5], [7.5, 7.5], [0.5, 7.5]]
+    assert loops[1].points.tolist() == [[1.5, 1.5], [1.5, 6.5], [6.5, 6.5], [6.5, 1.5]]
+    # Only the block at the right border is clipped, on its right-hand segment.
+    assert [l.clipped for l in loops] == [False, False, True, False]
+    assert loops[2].on_border.tolist() == [False, True, False, False]
+    assert loops[2].points[1].tolist() == [11.5, 2.5]
+
+    # The label-map entry point gives the same loops.
+    labels, n = vm.label_components(mask, 8)
+    again = vm.boundaries(labels, n, 8)
+    assert len(again) == len(loops)
+    for a, b in zip(again, loops):
+        assert np.array_equal(a.points, b.points) and a.kind == b.kind
+
+    # A diagonal contact: one loop under C8, two under C4.
+    diag = np.zeros((4, 4), dtype=np.uint8)
+    diag[1, 1] = diag[2, 2] = 1
+    assert len(vm.boundaries_of_mask(diag)) == 1
+    assert len(vm.boundaries_of_mask(diag, 4)) == 2
+    with pytest.raises(ValueError):
+        vm.boundaries_of_mask(diag, 6)
+
+
+def test_iso_contours_disc_saddle_and_open_chain():
+    yy, xx = np.mgrid[:48, :48].astype(np.float32)
+    d = np.hypot(xx - 23.4, yy - 24.7)
+    soft = np.clip(12.0 - d + 0.5, 0.0, 1.0).astype(np.float32)
+    contours = vm.iso_contours(soft, 0.5)
+    assert len(contours) == 1 and contours[0].closed
+    pts = contours[0].points
+    assert pts.dtype == np.float32 and pts.shape[1] == 2
+    err = np.abs(np.hypot(pts[:, 0] - 23.4, pts[:, 1] - 24.7) - 12.0)
+    assert err.max() < 0.1
+    # Inside on the right: clockwise on screen, a positive shoelace area in image axes.
+    x, y = pts[:, 0].astype(np.float64), pts[:, 1].astype(np.float64)
+    area = 0.5 * np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y)
+    assert abs(area / (np.pi * 144.0) - 1.0) < 0.01
+
+    # The same call takes uint8, and a contour cut by the image is an open chain.
+    step = np.zeros((4, 6), dtype=np.uint8)
+    step[:, 3:] = 200
+    (chain,) = vm.iso_contours(step, 100.0)
+    assert not chain.closed
+    assert chain.points.tolist() == [[2.5, 3.0], [2.5, 2.0], [2.5, 1.0], [2.5, 0.0]]
+
+    # Saddle: the mean of the four corners decides.
+    saddle = np.array([[1.0, 0.0], [0.0, 1.0]], dtype=np.float32)
+    joined = vm.iso_contours(saddle, 0.4)
+    assert np.allclose(joined[0].points, [[0.6, 0.0], [1.0, 0.4]], atol=1e-6)
+    split = vm.iso_contours(saddle, 0.6)
+    assert np.allclose(split[0].points, [[0.4, 0.0], [0.0, 0.4]], atol=1e-6)
+
+    bad = soft.copy()
+    bad[3, 3] = np.nan
+    with pytest.raises(ValueError):
+        vm.iso_contours(bad, 0.5)
 
 
 def test_contour_primitive_segmentation_and_rdp():
