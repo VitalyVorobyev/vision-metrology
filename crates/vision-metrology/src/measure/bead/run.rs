@@ -10,10 +10,12 @@ use std::num::NonZeroUsize;
 
 use vm_primitives::{Error, ImageView, Pixel, Point2f, Vec2f};
 
+use super::cap::{BeadCap, BeadCapReject, CapCore};
 use super::config::{BeadCaliper, BeadConfig, strip_extent};
 use super::coupled_stage::{self, CoupledScratch, Stage};
 use super::coupling::BeadPairing;
 use super::curve::{load_prior, station_count, step_scale};
+use super::ends::{EndScratch, Side, measure_ends};
 use super::pairing::{Gates, choose, sort_edges};
 use super::result::{
     BeadHit, BeadPass, BeadPathScore, BeadReject, BeadSample, BeadSolve, BeadStop, BeadSummary,
@@ -92,6 +94,17 @@ pub(super) trait Probe {
     /// correction applied to each station, in pixels along its normal. A pass with too
     /// few pairs to solve reports zeros for both.
     fn solved(&mut self, _pass: usize, _weights: &[f64], _corrections: &[f64]) {}
+
+    /// The end stage measured `side` from final station `station`: `core` holds its rays'
+    /// evidence, and `cap` is what it made of them.
+    fn cap(
+        &mut self,
+        _side: Side,
+        _station: usize,
+        _core: &CapCore,
+        _cap: &Result<BeadCap, BeadCapReject>,
+    ) {
+    }
 }
 
 /// The probe [`BeadTracker::track`](super::BeadTracker::track) runs with: it measures and
@@ -136,6 +149,7 @@ pub(super) struct Scratch {
     edges: Vec<MeasureEdge>,
     solve: SolveScratch,
     coupled: CoupledScratch,
+    ends: EndScratch,
 }
 
 /// One stage's strip geometry: every strip of the stage has the same length and counts.
@@ -437,6 +451,18 @@ pub(super) fn run<P: Pixel, R: Probe>(
     let stats = bead_stats(hits);
     let n_used = stats.map_or(0, |st| st.n_used);
     let gap = longest_run_missing(samples.iter().map(|smp| smp.hit.is_ok()));
+    let ends = cfg.ends.as_ref().map(|c| {
+        measure_ends(
+            probe,
+            img,
+            &samples,
+            &s.poses,
+            h,
+            cfg.polarity,
+            c,
+            &mut s.ends,
+        )
+    });
     Ok(TrackedBead {
         centerline: samples.iter().map(|smp| smp.point).collect(),
         spacing: h as f32,
@@ -449,5 +475,6 @@ pub(super) fn run<P: Pixel, R: Probe>(
         },
         samples,
         track: BeadTrack { passes, stop },
+        ends,
     })
 }

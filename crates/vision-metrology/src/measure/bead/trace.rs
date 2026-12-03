@@ -4,6 +4,8 @@
 use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Vec2f};
 
 use super::BeadTracker;
+use super::cap::{BeadCap, BeadCapReject, CapCore};
+use super::ends::Side;
 use super::result::{BeadHit, BeadReject, BeadWall, TrackedBead};
 use super::run::{Outcome, Pose, Probe};
 use crate::measure::diagnostics::{CaliperTrace, explain};
@@ -25,6 +27,44 @@ pub struct BeadTrace {
     /// The final stage's stations, parallel to `result.samples`: the same points, normals
     /// and hits, with each station's window, strip and caliper trace beside them.
     pub measure: Vec<BeadStationTrace>,
+    /// The start's rim search, when [`BeadConfig::ends`](super::BeadConfig::ends) is set
+    /// and the start had an end station: its rays' evidence beside
+    /// `result.ends`' start.
+    pub start_cap: Option<BeadCapTrace>,
+    /// The end's rim search, as `start_cap`.
+    pub end_cap: Option<BeadCapTrace>,
+}
+
+/// One end's rim search, explained: the rays it swept and the evidence on each.
+///
+/// The rays leave `center`; ray `k` of `rays` is at angle `a = πk/(rays − 1)`, in
+/// direction `−cos(a)·u + sin(a)·outward`, where `u` runs along the chord from the
+/// station's `−n` wall to its `+n` wall. When the walls' geometry was rejected
+/// ([`BeadCapReject::Geometry`]) the geometry is zero and the arrays are empty.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
+pub struct BeadCapTrace {
+    /// The final-stage station whose walls the rim starts from.
+    pub station: usize,
+    /// The middle of the chord between the walls' points.
+    pub center: Point2f,
+    /// The unit normal of the chord on the bead's outward side.
+    pub outward: Vec2f,
+    /// Half the chord's length, in pixels.
+    pub half_chord: f32,
+    /// The number of rays.
+    pub rays: usize,
+    /// Each ray's sample radii from `center`, in pixels.
+    pub radii: Vec<f32>,
+    /// Ray-major, `rays × radii.len()`: the derivative along each ray, in input units per
+    /// pixel, signed so that the bead's edge is positive; 0 where `evidence` is false.
+    pub response: Vec<f32>,
+    /// Whether each sample was evidence: valid, and, where positive, on the slope of a
+    /// peak the invalid samples do not hide.
+    pub evidence: Vec<bool>,
+    /// What the end stage made of it, as in [`BeadEnd::cap`](super::BeadEnd::cap).
+    pub cap: Result<BeadCap, BeadCapReject>,
 }
 
 /// One tracking pass, explained: what each station saw, and what the solve made of it.
@@ -140,6 +180,8 @@ pub fn explain_bead<P: Pixel>(
         result,
         passes: tracer.passes,
         measure: tracer.measure,
+        start_cap: tracer.start_cap,
+        end_cap: tracer.end_cap,
     })
 }
 
@@ -149,6 +191,8 @@ pub fn explain_bead<P: Pixel>(
 struct Tracer {
     passes: Vec<BeadPassTrace>,
     measure: Vec<BeadStationTrace>,
+    start_cap: Option<BeadCapTrace>,
+    end_cap: Option<BeadCapTrace>,
 }
 
 impl Probe for Tracer {
@@ -201,6 +245,43 @@ impl Probe for Tracer {
         }
         if let Some(p) = self.passes.get_mut(pass) {
             p.stations.push(station);
+        }
+    }
+
+    fn cap(
+        &mut self,
+        side: Side,
+        station: usize,
+        core: &CapCore,
+        cap: &Result<BeadCap, BeadCapReject>,
+    ) {
+        let fan = core.fan.unwrap_or_default();
+        let p = |[x, y]: [f64; 2]| (x as f32, y as f32);
+        let ((cx, cy), (ox, oy)) = (p(fan.center), p(fan.outward));
+        let traced = BeadCapTrace {
+            station,
+            center: Point2f::new(cx, cy),
+            outward: Vec2f::new(ox, oy),
+            half_chord: fan.half_chord as f32,
+            rays: fan.rays,
+            radii: (0..fan.bins)
+                .map(|j| (j as f64 * fan.step) as f32)
+                .collect(),
+            response: if core.fan.is_some() {
+                core.resp.clone()
+            } else {
+                Vec::new()
+            },
+            evidence: if core.fan.is_some() {
+                core.valid.clone()
+            } else {
+                Vec::new()
+            },
+            cap: cap.clone(),
+        };
+        match side {
+            Side::Start => self.start_cap = Some(traced),
+            Side::End => self.end_cap = Some(traced),
         }
     }
 

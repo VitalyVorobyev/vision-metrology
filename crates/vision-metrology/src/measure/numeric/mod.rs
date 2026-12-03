@@ -2,15 +2,15 @@
 //! and a robust Whittaker smoother (ADR-0020).
 //!
 //! Both are crate-private. The bead tracker's regularised solve (ADR-0018) runs on the
-//! smoother, and its coupled pairing (ADR-0019) on the min-path. The bead-end rim will
-//! be the min-path's second caller, and the first to pin.
+//! smoother, its coupled pairing (ADR-0019) on the min-path, and its measured ends on the
+//! min-path with soft pins.
 
-// Soft pins have no caller until the bead-end rim lands; the tests use them.
+// Some accessors are read only by the tests, the bench and the allocation gate.
 #[cfg_attr(
     not(test),
     allow(
         dead_code,
-        reason = "soft pins' caller, the bead-end rim, is not merged yet"
+        reason = "accessors that only the tests, the bench and the allocation gate read"
     )
 )]
 pub(crate) mod minpath;
