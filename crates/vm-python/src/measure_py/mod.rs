@@ -1,4 +1,5 @@
-//! Python bindings for `measure`: calipers, the metrology model and the bead tracker.
+//! Python bindings for `measure`: calipers, the metrology model, the bead tracker and the edge
+//! tracker.
 //!
 //! ## `RejectReason`
 //!
@@ -38,11 +39,13 @@ use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_an
 mod bead;
 mod bead_trace;
 mod caliper;
+mod edge_track;
 mod model;
 
 pub use bead::{BeadPass, BeadSolve, BeadTracker, TrackedBead};
 pub use bead_trace::{BeadPassTrace, BeadStationTrace, BeadTrace};
 pub use caliper::{Caliper, CaliperTrace};
+pub use edge_track::{EdgeTrace, EdgeTracker, TrackedEdge};
 pub use model::{
     CaliperDiagnostics, CaliperPlacement, MetrologyError, MetrologyModel, MetrologyObject,
     MetrologyResult, MetrologyShape, ObjectTrace,

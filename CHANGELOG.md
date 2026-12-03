@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Single-edge tracking (`measure::EdgeTracker`)** (ADR-0024): one boundary followed along
+  an open prior `Curve`. Each station places a strip caliper along its normal and keeps
+  the edges of the configured polarity as candidates; `EdgeSelection::Coupled`, the
+  default, chooses one candidate or absence per station as one exact path under
+  continuity, and `EdgeSelection::Independent` takes each station's best on its own. An
+  optional `u8` validity mask excludes pixels, and an `EdgeExpectation`, by default on
+  the prior, scores candidates by their distance from an expected offset: it is what
+  keeps a parallel edge from taking the curve. The polarity has no default:
+  `EdgeTrackConfig::new(polarity)` takes it. `TrackedEdge` returns the refined
+  curve and the native per-station observations separately (`Result<EdgeHit,
+  EdgeReject>` with offset, strength, residual and weight; a bridged station is never an
+  observation), and a summary with support, longest gap, residuals, an ambiguity margin
+  and a typed `EdgeTrackReject`. `measure::diagnostics::explain_edge` traces a run. Closed
+  priors are rejected. Bound in Python as `EdgeTracker`, `TrackedEdge`, `EdgeTrace`,
+  `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`, `EdgeCoupling` and
+  `EdgeTrackTuning`. Guide: `docs/edge-tracker.md`; example: `examples/edge_tracker.rs`;
+  accuracy rows against the independent baseline, an allocation gate and a bench.
+
 - **Planar curve geometry (`curve`)**: `curve::Curve`, an open or closed polyline in pixels
   or millimetres, behind the new default-on `curve` feature. It gives cumulative arc length,
   uniform resampling (`resample`, `resample_count`: ends kept on an open curve, the seam

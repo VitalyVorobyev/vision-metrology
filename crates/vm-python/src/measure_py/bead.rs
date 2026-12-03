@@ -35,7 +35,7 @@ fn rows_to_points<T: Copy>(
 
 /// The prior: an `(N, 2)` `float32` or `float64` array of `(x, y)` rows, in any memory
 /// layout; `float64` is rounded to `float32`.
-fn prior_from_numpy(prior: &Bound<'_, PyAny>) -> PyResult<Vec<Point2f>> {
+pub(super) fn prior_from_numpy(prior: &Bound<'_, PyAny>) -> PyResult<Vec<Point2f>> {
     if let Ok(a) = prior.extract::<PyReadonlyArray2<'_, f32>>() {
         rows_to_points(a.as_array(), |v| v)
     } else if let Ok(a) = prior.extract::<PyReadonlyArray2<'_, f64>>() {

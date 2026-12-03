@@ -1,7 +1,10 @@
-//! The regularised normal-offset solve.
+//! What the trackers along a prior curve share per station: the window an offset may
+//! fall in, the regularised normal-offset solve, and the longest run of missing stations.
 //!
-//! Station `i` observed the bead's centre at offset `d̂ᵢ` along its normal (or not at all,
-//! weight 0). The corrections `d` minimise
+//! ## The solve
+//!
+//! Station `i` observed its target (a bead's centre, an edge) at offset `d̂ᵢ` along its
+//! normal (or not at all, weight 0). The corrections `d` minimise
 //!
 //! ```text
 //! Σ wᵢ ρ(dᵢ − d̂ᵢ) + λ0 Σ dᵢ² + (ℓ1/h)² Σ (dᵢ₊₁ − dᵢ)² + (ℓ2/h)⁴ Σ (dᵢ₋₁ − 2dᵢ + dᵢ₊₁)²
@@ -17,9 +20,59 @@
 
 // Invariant 20: every sum is f64.
 
+use vm_primitives::Error;
+
 use crate::fit::RobustLoss;
 pub(super) use crate::measure::numeric::whittaker::Penalty;
 use crate::measure::numeric::whittaker::Smoother;
+
+/// The share of a station's room an offset may use before the curve folds. Evidence on
+/// the concave side stops at `FOLD / |κ|`.
+pub(super) const FOLD: f64 = 0.9;
+
+/// The window `[lo, hi]` an observed offset may fall in at curvature `kappa`: `±reach`,
+/// clipped on the concave side to `FOLD / |κ|`, so no observation asks a station to cross
+/// its centre of curvature. It gates evidence only.
+pub(super) fn offset_window(kappa: f64, reach: f64) -> (f64, f64) {
+    let fold = if kappa != 0.0 {
+        FOLD / kappa.abs()
+    } else {
+        f64::INFINITY
+    };
+    if kappa > 0.0 {
+        (-reach, reach.min(fold))
+    } else {
+        (-reach.min(fold), reach)
+    }
+}
+
+/// `Ok` when `v` is finite and `v > 0`.
+pub(super) fn positive(v: f32, what: &'static str) -> Result<(), Error> {
+    if v.is_finite() && v > 0.0 {
+        Ok(())
+    } else {
+        Err(Error::InvalidConfig(what))
+    }
+}
+
+/// `Ok` when `v` is finite and `v ≥ 0`.
+pub(super) fn non_negative(v: f32, what: &'static str) -> Result<(), Error> {
+    if v.is_finite() && v >= 0.0 {
+        Ok(())
+    } else {
+        Err(Error::InvalidConfig(what))
+    }
+}
+
+/// The longest run of `false` in `found`, in stations.
+pub(super) fn longest_run_missing(found: impl IntoIterator<Item = bool>) -> usize {
+    let (mut run, mut longest) = (0usize, 0usize);
+    for f in found {
+        run = if f { 0 } else { run + 1 };
+        longest = longest.max(run);
+    }
+    longest
+}
 
 /// IRLS stops once no correction moves by more than this between solves, in pixels.
 const IRLS_TOL: f64 = 1e-4;

@@ -2648,3 +2648,109 @@ def test_curve_to_plane_gives_metric_geometry():
     edge_on = vm.Plane3((0.0, 0.0, 1.0), 500.0)
     with pytest.raises(ValueError, match="does not map"):
         vm.Curve(pixels).to_plane(camera, np.eye(4), edge_on)
+
+
+def _step_image(x_edge=99.5, w=200, h=160):
+    """A vertical step: 200 left of `x_edge`, 40 right of it, area-sampled."""
+    cover = np.clip(np.arange(w) + 0.5 - x_edge, 0.0, 1.0)
+    return np.tile(np.round(200.0 - 160.0 * cover).astype(np.uint8), (h, 1))
+
+
+def _step_prior(x=103.0):
+    return np.array([[x, 20.0], [x, 140.0]], dtype=np.float32)
+
+
+def test_edge_track_config_mirrors_the_native_defaults():
+    with pytest.raises(TypeError):
+        vm.EdgeTrackConfig()  # the polarity has no default
+    with pytest.raises(TypeError):
+        vm.EdgeTracker()
+    cfg = vm.EdgeTrackConfig("any")
+    assert (cfg.polarity, cfg.selection) == ("any", "coupled")
+    assert (cfg.spacing, cfg.max_offset, cfg.saturation) == (4.0, 10.0, 10.0)
+    assert (cfg.expected.offset, cfg.expected.width, cfg.expected.weight) == (0.0, 7.0, 1.0)
+    assert vm.EdgeTrackConfig("rising", expected=None).expected is None
+    assert cfg.caliper.derivative == "continuous" and cfg.caliper.half_width == 1.0
+    assert (cfg.coupling.absent_level, cfg.coupling.switch_cost) == (4.0, 2.0)
+    assert cfg.tuning.loss == "huber" and cfg.tuning.max_gap is None
+
+
+def test_edge_tracker_follows_a_step():
+    # The prior runs down the image, so +n points to -x: the scan goes from the dark
+    # side to the bright one.
+    img = _step_image()
+    tracker = vm.EdgeTracker(vm.EdgeTrackConfig(polarity="rising"))
+    edge = tracker.track(img, _step_prior())
+    n = len(edge.station_reject)
+    assert n == 31 and edge.curve.shape == (n, 2) and edge.curve.dtype == np.float32
+    np.testing.assert_allclose(edge.curve[:, 0], 99.5, atol=0.05)
+    assert edge.observed.all() and edge.support == 1.0 and edge.reject is None
+    np.testing.assert_allclose(edge.edge[:, 0], 99.5, atol=0.05)
+    np.testing.assert_allclose(edge.offset, 3.5, atol=0.05)
+    np.testing.assert_allclose(edge.normals, [[-1.0, 0.0]] * n, atol=1e-6)
+    assert edge.residual_max < 0.05 and edge.rejects == {}
+    # The other polarity is not there: a result, not an exception.
+    falling = vm.EdgeTracker(vm.EdgeTrackConfig(polarity="falling")).track(img, _step_prior())
+    assert not falling.observed.any() and falling.reject == "too_few_observed"
+    assert np.isnan(falling.offset).all() and falling.margin is None
+    # Pixel types and float64 priors.
+    wide = tracker.track(img.astype(np.float32), _step_prior().astype(np.float64))
+    np.testing.assert_allclose(wide.curve, edge.curve, atol=1e-3)
+
+
+def test_edge_tracker_mask_and_selection():
+    img = _step_image()
+    mask = np.full(img.shape, 255, dtype=np.uint8)
+    mask[60:100, :] = 0
+    for selection in ("coupled", "independent"):
+        cfg = vm.EdgeTrackConfig(polarity="rising", selection=selection)
+        edge = vm.EdgeTracker(cfg).track(img, _step_prior(), mask=mask)
+        ys = edge.points[:, 1]
+        inside = (ys > 64) & (ys < 96)
+        assert inside.sum() >= 7 and not edge.observed[inside].any()
+        assert all(r == "masked" for r, m in zip(edge.station_reject, inside) if m)
+        assert edge.rejects["masked"] >= inside.sum()
+        assert edge.longest_gap >= 28.0
+        # Bridged, on the edge, and never observed.
+        np.testing.assert_allclose(edge.curve[:, 0], 99.5, atol=0.05)
+        assert np.isnan(edge.edge[inside]).all()
+    limited = vm.EdgeTrackConfig(polarity="rising", tuning=vm.EdgeTrackTuning(max_gap=10.0))
+    assert vm.EdgeTracker(limited).track(img, _step_prior(), mask=mask).reject == "gap_too_long"
+
+
+def test_edge_tracker_explain_returns_the_track_result_with_its_evidence():
+    img = _step_image()
+    tracker = vm.EdgeTracker(vm.EdgeTrackConfig(polarity="rising"))
+    edge = tracker.track(img, _step_prior())
+    trace = tracker.explain(img, _step_prior())
+    np.testing.assert_array_equal(trace.result.curve, edge.curve)
+    np.testing.assert_array_equal(trace.result.offset, edge.offset)
+    n = len(edge.station_reject)
+    assert trace.windows.shape == (n, 2) and len(trace.calipers) == n
+    np.testing.assert_allclose(trace.windows, [[-10.0, 10.0]] * n)
+    assert trace.strip_starts[0, 0] > trace.strip_ends[0, 0]  # scans along -x
+    assert len(trace.calipers[0].edges) >= 1
+
+
+def test_edge_tracker_rejects_bad_arguments():
+    img = _step_image()
+    with pytest.raises(ValueError, match="polarity"):
+        vm.EdgeTrackConfig(polarity="light")
+    with pytest.raises(ValueError, match="selection"):
+        vm.EdgeTrackConfig("any", selection="both")
+    with pytest.raises(ValueError, match="spacing"):
+        vm.EdgeTracker(vm.EdgeTrackConfig("any", spacing=0.0))
+    with pytest.raises(ValueError, match="irls_iters"):
+        vm.EdgeTracker(vm.EdgeTrackConfig("any", tuning=vm.EdgeTrackTuning(irls_iters=0)))
+    tracker = vm.EdgeTracker(vm.EdgeTrackConfig("any"))
+    bad = vm.EdgeTrackConfig("any")
+    bad.max_offset = -1.0
+    with pytest.raises(ValueError, match="max_offset"):
+        tracker.config = bad
+    assert tracker.config.max_offset == 10.0
+    with pytest.raises(ValueError):
+        tracker.track(img, np.zeros((1, 2), dtype=np.float32))
+    with pytest.raises(ValueError, match=r"\(N, 2\)"):
+        tracker.track(img, np.zeros((4, 3), dtype=np.float32))
+    with pytest.raises(ValueError):
+        tracker.track(img, _step_prior(), mask=np.zeros((10, 10), dtype=np.uint8))
