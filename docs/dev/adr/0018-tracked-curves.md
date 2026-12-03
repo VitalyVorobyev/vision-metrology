@@ -106,8 +106,11 @@ several pixels.
   - **The end station comes from the walls, not from the last hit.** A station counts as
     a wall station when its weaker edge is at least half the median over the hits. The
     outermost wall station whose inward neighbour is also one is taken, and the rim
-    starts half a half chord further in. A lone noise pair past the end does not move
-    it, and a square end's corners are not seen only at grazing angles.
+    starts half a half chord further in, but not past the midpoint between the two ends'
+    starting stations. A lone noise pair past the end does not move it, and a square
+    end's corners are not seen only at grazing angles. The outline at an end is the
+    walls up to the end station, then the rim; stations beyond it stay in the result as
+    measured.
   - **The rim is a polar path.** Rays fan over the half turn from the middle of the chord
     between the end station's two walls: from the `−n` wall, through the outward
     direction, to the `+n` wall, out to `reach` half chords. A sample's evidence is the
@@ -116,13 +119,22 @@ several pixels.
     ray, with a quadratic cost on the radius step per unit of arc and a bound on it. The
     first and last rays are pinned softly to the walls' radius, and a parabola refines
     each radius below the bin.
-  - **A sample that cannot be seen is not evidence.** A sample whose support leaves the
-    image or the mask, or that lies on the slope of an edge whose peak cannot be located,
-    counts as the least mean evidence a measured rim may have. The path crosses an
-    unobserved stretch on that, rather than follow a tail into it. Each rim point reports
-    its own evidence, or none.
+  - **What cannot be seen costs nothing.** A sample whose support leaves the image or
+    the mask, or that lies on the slope of an edge whose peak cannot be located, is not
+    evidence; neither is a response inside a small dead zone. Such samples, and positive
+    evidence weaker than the least a rim may have, cost the path what featureless
+    background does: nothing. Near the chord's middle the rays crowd together, and one
+    noise blob would otherwise give several of them an aligned, weak pull. Each rim point
+    reports its own evidence, or none, and the pinned points are the walls' own.
+  - **An end must be seen in front.** A ray within `acos(1/reach)` of the chord meets a
+    wall's continuation within the search, so a bead with no end in reach still gives the
+    rim strong mean evidence. The front rays, the others, are the ones only an end can
+    explain: the end is measured only when enough of their points are observed, their
+    mean evidence reaches the rim's least, and the rim in front stops short of the
+    search's edge.
   - **Absence is a typed result** (ADR-0006): no walls to start from, degenerate geometry,
-    too little of the rim observed, or too little evidence along it.
+    too little of the rim or its front observed, too little evidence along it, or no end
+    in front (`Open`).
   - **One core, three entry points.** `BeadCapper` measures one end from walls the caller
     gives; the tracker and `diagnostics::explain_bead` run the same code, and the trace
     keeps each ray's responses and which samples counted.
@@ -183,6 +195,13 @@ several pixels.
   breaks the rim. The path keeps the rim continuous and says where it was not observed.
 - **An active contour round the end.** It iterates from an initial guess and can stop in a
   local minimum; the path over the fan is exact.
+- **Scoring an unseen sample as the rim's least evidence**, so the path crosses an
+  unobserved stretch on purpose. It also beats valid background and weak true edges,
+  and it hid a missing end behind a rim that ran along the image's border.
+- **Evidence weighted by radius**, the rim's true arc length. It favours the outer side
+  of every edge's response and biased a half disc outwards by most of a pixel.
+- **Refining a chosen bin onto a neighbouring maximum.** A bin beside a maximum is where
+  the path's smoothness held the rim; moving it measured worse on every end fixture.
 
 ## Consequences
 

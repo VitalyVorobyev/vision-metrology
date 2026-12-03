@@ -19,7 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `BeadEnd` per end: its station and `Result<BeadCap, BeadCapReject>`, with the rim, each
   point's evidence (`None` where it was not observed, off the image or under the mask),
   the end's centre, outward direction, extent, mean evidence and coverage, or a typed
-  reason (`NoWalls`, `Geometry`, `Unobserved`, `Weak`). `BeadCapper` measures one end
+  reason (`NoWalls`, `Geometry`, `Unobserved`, `Weak`, `Open`). The rays the walls
+  cannot reach must find the end, so walls that go on past the search are `Open`, not
+  a measured end; the rim starts and ends on the walls' points, and the outline at an
+  end is the walls up to the end station, then the rim. `BeadCapper` measures one end
   from walls the caller gives, with an optional mask; `diagnostics::explain_bead` adds
   each end's rays and evidence as a `BeadCapTrace`. Bound in Python as `BeadCapConfig`,
   `BeadCapTuning`, `BeadConfig.ends`, `TrackedBead.ends`, `BeadEnds`, `BeadEnd`,

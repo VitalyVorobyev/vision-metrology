@@ -349,13 +349,19 @@ How it measures an end:
 1. **It picks the end station from the walls.** Among the stations with a hit, a wall
    station is one whose weaker edge is at least half the median. The tracker takes the
    outermost wall station that has another next to it, and steps in by a quarter of the
-   bead's width. A single station that paired noise past the end does not move it.
+   bead's width, but never past the middle between the two ends. A single station that
+   paired noise past the end does not move it.
 2. **It fans rays from the middle of that station's chord.** They cover the half turn,
    from the wall on the `−n` side, through the direction the end faces, to the wall on
    the `+n` side, and reach `reach` half widths (2 by default).
 3. **It finds the rim along the rays at once.** Along each ray it samples the
    derivative from bead to background, and one exact path chooses a radius per ray. The
    path is kept smooth from ray to ray and starts and finishes on the two walls.
+4. **It checks that an end is there.** The rays close to the chord meet the walls'
+   continuation within the search, so the walls alone look like a strong rim. The front
+   rays, those that cannot reach a wall (the middle third by default), must find the
+   end: enough of their points observed, enough evidence on them, and the rim in front
+   short of the search's edge.
 
 Reading [`BeadEnd`]:
 - `station` is the index of the end station in `samples`; `None` when no station had
@@ -365,15 +371,24 @@ Reading [`BeadEnd`]:
   - `Geometry`: the end station's walls are degenerate;
   - `Unobserved`: less than `min_coverage` of the rim lies on valid image;
   - `Weak`: the rim's mean evidence is below `min_evidence`, as on a flat image or a
-    bead of the other polarity.
+    bead of the other polarity;
+  - `Open`: the walls go on and nothing closes them within the search, as when the
+    prior stops more than `reach` half widths short of the end.
 - A [`BeadCap`] has these fields:
-  - `rim`: one point per ray, from the `−n` wall round the end to the `+n` wall;
+  - `rim`: one point per ray, from the `−n` wall's point round the end to the `+n`
+    wall's, both exactly;
   - `rim_evidence`: each point's evidence in `(−1, 1)`, or `None` where it was not
     observed, either off the image or on the slope of an edge it cannot see whole;
   - `center` and `outward`: the middle of the chord and the direction the end faces;
-  - `half_chord` and `extent`: half the chord, and how far the rim reaches past it;
+  - `half_chord` and `extent`: half the chord, and how far the rim's points with
+    evidence reach past it;
   - `evidence` and `coverage`: the mean evidence over the observed points, and their
     fraction.
+
+**The outline at an end** is the walls up to `station`, then the rim. The stations
+beyond the end station stay in `samples` as they were measured, noise pairs past the end
+included, and their walls lie along the rim's first and last rays: take one or the
+other, not both.
 
 `BeadCapper` measures one end on its own, from two wall points you give, a heading
 towards the end and an optional mask. `explain_bead` returns each end's rays as a
@@ -389,8 +404,12 @@ Things to know:
   rim cuts across.
 - **The end must be visible from its chord's middle.** One radius per ray cannot follow
   an end that curls back over itself.
-- **An end off the image** is `Unobserved` when too little of it is left, or measured
-  over what is there, with the rest of its points marked `None`.
+- **An end off the image** is `Unobserved` when too little of it, or of its front, is
+  left, or measured over what is there, with the rest of its points marked `None`. A bead
+  that runs off the image before it ends is `Unobserved` or `Open`, never measured.
+- **Evidence weaker than `min_evidence` does not draw the rim.** Where nothing is seen,
+  the rim keeps its smooth course between what is, and those points report their weak
+  evidence or `None`.
 
 ## Seeing why
 
@@ -560,7 +579,7 @@ bead.passes[0].path_margin  # the call's competitor flag
 
 ends = vm.BeadTracker(vm.BeadConfig(ends=vm.BeadCapConfig())).track(image, prior).ends
 ends.start.cap.rim      # (K, 2) float32, from the -n wall round to the +n wall
-ends.end.reject         # None, or "no_walls", "geometry", "unobserved", "weak"
+ends.end.reject         # None, or "no_walls", "geometry", "unobserved", "weak", "open"
 
 capper = vm.BeadCapper()  # one end from two wall points and a heading
 cap = capper.measure(image, ((x0, y0), (x1, y1)), (hx, hy))   # raises vm.BeadCapRejected

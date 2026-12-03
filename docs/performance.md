@@ -140,8 +140,8 @@ On the same S-bend, 50 px wide, measured 2026-12-03 (`benches/bead.rs`). The def
 
 | Operation | Time |
 |---|---|
-| `track`, 300 stations, 3 passes, both ends measured | 5.17 ms |
-| `BeadCapper::measure`, one end | 1.23 ms |
+| `track`, 300 stations, 3 passes, both ends measured | 5.15 ms |
+| `BeadCapper::measure`, one end | 1.22 ms |
 
 - **Without `ends` nothing changes.** The 3-pass `track` measured 2.69 ms on this branch
   and on the one before it, in the same session; every other bead bench is within 2%.
@@ -598,20 +598,26 @@ points, and each row is the worst cell. The capper rows start from the walls' ex
 points on the chord; the tracker row starts from a prior 2 px off that runs 10 px past
 both ends of a bead 160 px long.
 
-| End | Worst \|bias\| (px) | Worst σ (px) | Envelope (bias / σ) |
-|---|---:|---:|---|
-| half disc | 0.0412 | 0.0592 | 0.062 / 0.089 |
-| square, half a half chord past the chord | 0.0600 | 0.2650 | 0.09 / 0.40 |
-| cut at 20° | 0.0686 | 0.3187 | 0.11 / 0.48 |
-| half disc, one side off the image (observed points only) | 0.0426 | 0.0644 | 0.064 / 0.097 |
-| square, with a step 30 DN darker 4 px beyond it | 0.0580 | 0.2643 | 0.087 / 0.40 |
-| tracker, a half disc at one end and a square end at the other | 0.0437 | 0.2271 | 0.066 / 0.35 |
+| End | Worst \|bias\| (px) | Worst σ (px) | Envelope (bias / σ) | Worst point (px) / bound |
+|---|---:|---:|---|---|
+| half disc | 0.0403 | 0.0587 | 0.061 / 0.089 | 0.125 / 0.19 |
+| square, half a half chord past the chord | 0.0518 | 0.2625 | 0.078 / 0.40 | 1.03 / 1.6 |
+| cut at 20° | 0.0723 | 0.3160 | 0.11 / 0.48 | 1.55 / 2.3 |
+| half disc, one side off the image (points with evidence) | 0.0418 | 0.0642 | 0.063 / 0.097 | 0.26 / 0.4 |
+| square, with a step 30 DN darker 4 px beyond it | 0.0498 | 0.2618 | 0.075 / 0.40 | 1.03 / 1.6 |
+| tracker, a half disc at one end and a square end at the other | 0.0505 | 0.2218 | 0.076 / 0.34 | 1.06 / 1.6 |
 
 - **A square end's spread is its corners.** The blur rounds a corner, and the rim cuts
-  across it; along the end's straight part and on a half disc the rim is within a tenth
-  of a pixel.
-- **An end off the image is measured over what is left.** The points on the side off the
-  image carry no evidence, and those that do sit as well as on a whole end.
+  across it: the worst points, 1–1.5 px, are there. Along the end's straight part and on
+  a half disc the rim is within a few hundredths of a pixel.
+- **An end off the image is measured over what is left.** The points without evidence
+  form one run at the side off the image, at most 23 of the 61 rays (bounded at 30), and
+  the points with evidence sit as well as on a whole end.
+- **A missing end is not measured.** With no end within two half chords, from a prior
+  stopping 30 px short of it, or with the bead running off the image about 25 px past the
+  end station, the end is `Open` or `Unobserved`: the front rays, which the walls cannot
+  reach, find nothing (`tests/bead_cap.rs`, and the capper's unit tests at 16, 20 and
+  30 px from the image's edge).
 - **A noise pair past the end does not move the end.** Under 25 DN of noise and a caliper
   threshold of 5, the final stage's last hit can pair noise 8–10 px past a square end;
   the measured end station stays inside the bead, and its rim's median distance from
