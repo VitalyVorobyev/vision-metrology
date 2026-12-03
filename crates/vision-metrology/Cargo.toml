@@ -327,6 +327,10 @@ name = "bead_alloc"
 required-features = ["measure"]
 
 [[test]]
+name = "bead_cap"
+required-features = ["measure"]
+
+[[test]]
 name = "edge_tracker"
 required-features = ["measure"]
 

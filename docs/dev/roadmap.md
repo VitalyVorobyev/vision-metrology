@@ -19,7 +19,7 @@ in pixels or on a calibrated plane.
 The open work below turns this into what tracked-curve metrology needs next: one curve
 model from many registered observations, measured on native pixels. A downstream
 application prototype has validated each step on private data. Its generic findings are
-issues [#73], [#75] and [#78]. The goal is that such applications stand on these operators
+issues [#73] and [#75]. The goal is that such applications stand on these operators
 instead of copies of them.
 
 A second consumer is visual robot guidance. It needs the geometry around a measurement:
@@ -60,19 +60,6 @@ substrate is flagged, not absorbed as motion.
 ---
 
 ## v0.3: native boundary evidence
-
-### Bead ends, `in progress` ([#78])
-
-With a prior that runs onto a bead's end, the end station can pair noise: in 1 trial of
-270 the curve's end swung by about 7 px. Tangential extension is not observable with
-normal searches, so the end is measured as a polar rim from the walls' last points: rays
-from the chord's centre, evidence along each ray from the continuous profiles, and a path
-on the shared core pinned to the half chord at both ends. Weak evidence keeps the chord
-and reports the end as unmeasured.
-
-**Accept:** half-disc, flat, skewed, image-clipped and distractor-adjacent ends with rim
-bias and σ; the 1-in-270 swing does not occur with measured ends; Python parity and a
-bench.
 
 ### Public two-boundary benchmark, `blocked: awaiting annotation` ([#85])
 
@@ -235,7 +222,6 @@ green for a week.
 
 [#73]: https://github.com/VitalyVorobyev/vision-metrology/issues/73
 [#75]: https://github.com/VitalyVorobyev/vision-metrology/issues/75
-[#78]: https://github.com/VitalyVorobyev/vision-metrology/issues/78
 [#85]: https://github.com/VitalyVorobyev/vision-metrology/issues/85
 [#86]: https://github.com/VitalyVorobyev/vision-metrology/issues/86
 [#89]: https://github.com/VitalyVorobyev/vision-metrology/issues/89
