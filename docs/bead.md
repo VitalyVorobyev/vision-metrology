@@ -409,7 +409,8 @@ Things to know:
   that runs off the image before it ends is `Unobserved` or `Open`, never measured.
 - **Evidence weaker than `min_evidence` does not draw the rim.** Where nothing is seen,
   the rim keeps its smooth course between what is, and those points report their weak
-  evidence or `None`.
+  evidence or `None`. An end whose edge stays below `min_evidence` is therefore not
+  measured: it is reported `Weak` or `Open`. Lower `min_evidence` for faint ends.
 
 ## Seeing why
 
