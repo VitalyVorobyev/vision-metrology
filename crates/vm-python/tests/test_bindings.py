@@ -2648,3 +2648,58 @@ def test_curve_to_plane_gives_metric_geometry():
     edge_on = vm.Plane3((0.0, 0.0, 1.0), 500.0)
     with pytest.raises(ValueError, match="does not map"):
         vm.Curve(pixels).to_plane(camera, np.eye(4), edge_on)
+
+
+def test_curve_offset_of_a_concave_polygon_is_exact():
+    ell = np.array(
+        [[0, 0], [40, 0], [40, 20], [20, 20], [20, 40], [0, 40]], dtype=np.float32
+    )
+    curve = vm.Curve(ell, closed=True)
+    inner = curve.offset(2.0, join="miter", miter_limit=2.0)
+    assert inner.closed and inner.is_valid() and inner.defects == []
+    np.testing.assert_array_equal(
+        inner.points, [[2, 2], [38, 2], [38, 18], [18, 18], [18, 38], [2, 38]]
+    )
+    np.testing.assert_array_equal(inner.source_s, [0, 40, 60, 80, 100, 120])
+    assert inner.valid.dtype == np.bool_ and inner.valid.all() and len(inner.valid) == 6
+
+    outer = curve.offset(-2.0, join="round", max_angle=np.radians(10.0))
+    arc = outer.points[outer.source_s == 0.0]
+    assert len(arc) == 10, "a right angle in 10-degree chords"
+    np.testing.assert_allclose(np.linalg.norm(arc, axis=1), 2.0, atol=1e-6)
+    assert len(curve.offset(0.0)) == 6
+
+    with pytest.raises(ValueError, match="join"):
+        curve.offset(1.0, join="bevel")
+    with pytest.raises(ValueError, match="miter limit"):
+        curve.offset(1.0, join="miter", miter_limit=0.5)
+    with pytest.raises(ValueError, match="finite"):
+        curve.offset(float("nan"))
+
+
+def test_curve_offset_reports_folds_collapse_and_valid_pieces():
+    circle = vm.Curve(_circle_points(0.0, 0.0, 50.0, 360), closed=True)
+    gone = circle.offset(60.0)
+    assert not gone.valid.any()
+    (collapse,) = gone.defects
+    assert (collapse.kind, collapse.start, collapse.end) == ("collapse", 0, 0)
+    assert collapse.s_end == pytest.approx(circle.length)
+    assert gone.valid_pieces() == []
+
+    # A 4-wide slot offset outwards by 3: its walls' offsets cross, its bottom's folds.
+    slot = np.array(
+        [[0, 0], [60, 0], [60, 60], [32, 60], [32, 40], [28, 40], [28, 60], [0, 60]],
+        dtype=np.float32,
+    )
+    folded = vm.Curve(slot, closed=True).offset(-3.0)
+    (fold,) = folded.defects
+    assert fold.kind == "fold" and (fold.s_start, fold.s_end) == (148.0, 192.0)
+    (piece,) = folded.valid_pieces()
+    assert not piece.closed and piece.is_valid() and len(piece) == len(piece.source_s)
+
+    # Past the end of an open hook, a stretch without a fold.
+    hook = vm.Curve(np.array([[0, 0], [20, 0], [20, 10], [10, 10], [10, 1]], dtype=np.float32))
+    crossed = hook.offset(3.0)
+    assert [d.kind for d in crossed.defects] == ["self_intersection"] * 2
+    assert (crossed.defects[0].s_start, crossed.defects[0].s_end) == (7.0, 13.0)
+    assert "defects=2" in repr(crossed)

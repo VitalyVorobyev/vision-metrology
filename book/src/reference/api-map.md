@@ -19,7 +19,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `RansacConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rigid`, `fit_similarity`, `RigidFit`, `SimilarityFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
 | Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `MeasureRect`/`Arc`/`Radial`/`Strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig` |
-| Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint` |
+| Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetConfig`, `Join` |
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
 | Image Warping | `vision_metrology::warp` | `warp` | Used internally by rectification & calibration |
 | Camera Calibration & Undistortion | `vision_metrology::metric` | `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `RigPoseEstimator` |
@@ -38,7 +38,7 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 | `contour_graph.rs`, `segmentation.rs`, `mask_boundaries.rs` | Contour graphs, Otsu/adaptive threshold, CCL, blobs, region boundaries & iso-contours |
 | `line_segments.rs`, `measure_circles.rs` | LSD line segments & end-to-end circle metrology |
 | `laserline.rs`, `laser_profile.rs`, `bead_track.rs` | Laser stripe extraction, stripes lifted to millimetres & multi-pass bead tracking |
-| `curve.rs` | Arc length, frames, curvature and nearest points of a contour mapped onto a calibrated plane |
+| `curve.rs` | Arc length, frames, curvature, nearest points and offsets of a contour mapped onto a calibrated plane |
 | `shape_matching.rs`, `align_crops.rs`, `birdseye_mosaic.rs` | Shape matching, crop alignment & calibrated mosaicking |
 
 Python scripts covering matching workflows live under `examples/python/` (see `examples/python/README.md`:

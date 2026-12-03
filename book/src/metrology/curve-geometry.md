@@ -73,6 +73,33 @@ The answer is unambiguous when $N$ is one stretch around the nearest point. It i
 when $N$ is in several pieces (another branch is as near) or is the whole curve (the centre of
 a circle). Set $\tau$ above the curve's roughness: its noise and the sagitta of its chords.
 
+## Offset Curves, With Their Invalid Stretches
+
+`offset(d, &cfg)` shifts every segment by the signed distance $d$ along its normal, positive
+towards $+\mathbf{n}$. At an inner corner the two shifted segments are cut where they meet,
+$d \tan(\theta/2)$ before the vertex for a turn $\theta$. At an outer corner the gap is
+joined by `Join::Round` (an arc of radius $|d|$ in chords of at most `max_angle`) or
+`Join::Miter` (the corner extended to $|d| / \cos(\theta/2)$, bevelled past `limit`·$|d|$).
+
+A naive offset folds over where the distance reaches the radius of curvature and can cross
+itself far from any corner. Nothing here repairs that. A point of the offset is valid when
+no part of the source curve is nearer to it than $|d|$:
+
+$$\text{valid}(\mathbf{x}) \iff \min_{s} \lVert \mathbf{x} - \mathbf{c}(s) \rVert \ge |d|$$
+
+Every span is split where it crosses that boundary and tagged. Each invalid stretch is a
+defect with a reason: a `Fold` where $|d\,\kappa| \ge 1$ (a shifted segment turns round
+after its corners are cut; on a smooth curve a swallowtail between two cusps), a
+`SelfIntersection` where another part of the curve is nearer than $|d|$ without a fold, or
+the `Collapse` of a closed curve with nothing valid left. Every output point keeps the arc
+length of the source point it came from, and `valid_pieces()` returns the valid stretches
+as separate open pieces.
+
+On an ellipse with semi-axes $a > b$ offset inwards by $b^2/a < d < b$, the offset folds
+about both ends of the major axis and the swallowtail closes on the axis, where
+$\sqrt{a^2 \sin^2 t + b^2 \cos^2 t} = d\,a/b$. The reported stretches end there to within
+about an eighth of the vertex spacing.
+
 ## From Pixels to Millimetres
 
 With the `metric` feature, `to_plane(&camera, &pose, &plane)` maps a pixel curve onto a
@@ -84,7 +111,11 @@ one under perspective or lens distortion, and nothing here transforms pixel-spac
 let slot_mm = pixel_curve.to_plane(&camera, &pose, &Plane3::xy())?.resample(0.5)?;
 let frames = slot_mm.frames(2.0)?;            // tangent, normal, curvature in mm and 1/mm
 let hit = slot_mm.nearest(tool_xy, 0.05)?;    // distance and side of a tool position
+let path = slot_mm.offset(5.0, &OffsetConfig::default())?; // 5 mm inside, in mm
 ```
+
+Offset in the plane, after `to_plane`. A pixel offset mapped afterwards is not at a
+constant metric distance: the scale varies across a tilted plane and through distortion.
 
 In Python the same type is `vm.Curve(points, closed=False)` with the same methods. The
 runnable example is `examples/curve.rs`; measured accuracy is in

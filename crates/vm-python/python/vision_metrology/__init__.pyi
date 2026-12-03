@@ -1724,6 +1724,47 @@ class NearestPoint:
     @property
     def ambiguous(self) -> bool: ...
 
+class OffsetDefect:
+    """One invalid stretch of an `OffsetCurve`. `kind` is "fold" (the offset folds back
+    where |d·κ| ≥ 1), "self_intersection" (it runs nearer than |d| to another part of
+    the curve) or "collapse" (a closed offset with no valid point). `start` and `end`
+    are output point indices; `s_start` and `s_end` are source arc lengths, and on a
+    closed curve a stretch across the seam ends below where it starts."""
+
+    @property
+    def kind(self) -> str: ...
+    @property
+    def start(self) -> int: ...
+    @property
+    def end(self) -> int: ...
+    @property
+    def s_start(self) -> float: ...
+    @property
+    def s_end(self) -> float: ...
+
+class OffsetCurve:
+    """A signed offset of a `Curve`. Every span is tagged valid or invalid, and the
+    invalid stretches are listed in `defects`; nothing is removed or repaired. A point
+    is valid when no part of the source is nearer to it than |d| (and, with miter
+    joins, it is not inside another corner's miter)."""
+
+    @property
+    def points(self) -> PointsF32: ...
+    @property
+    def source_s(self) -> npt.NDArray[np.float32]:
+        """Per point, the arc length of the source point it is the offset of."""
+    @property
+    def valid(self) -> npt.NDArray[np.bool_]:
+        """Per span (point `i` to `i + 1`, the last back to 0 when closed)."""
+    @property
+    def defects(self) -> List[OffsetDefect]: ...
+    @property
+    def closed(self) -> bool: ...
+    def __len__(self) -> int: ...
+    def is_valid(self) -> bool: ...
+    def valid_pieces(self) -> List[OffsetCurve]:
+        """The valid stretches as separate open offsets; a valid closed offset whole."""
+
 class Curve:
     """An ordered run of `(N, 2)` points in a plane, open or closed, in the caller's
     unit: pixels for a curve measured in an image, millimetres on a calibrated plane.
@@ -1763,6 +1804,19 @@ class Curve:
         inwards; `None` for an open curve."""
     def reversed(self) -> Curve:
         """The same curve run the other way; a closed curve keeps its first vertex."""
+    def offset(
+        self,
+        distance: float,
+        join: str = "round",
+        max_angle: float = 0.08726646,
+        miter_limit: float = 2.0,
+    ) -> OffsetCurve:
+        """The curve offset by the signed `distance` along its normal, positive towards
+        the "positive" side, in the curve's unit. Inner corners are cut; outer ones are
+        joined by `join`: "round" (chords turning at most `max_angle` radians) or
+        "miter" (bevelled past `miter_limit` times the distance). Offset a pixel curve
+        in millimetres after `to_plane`, not before. Raises `ValueError` for a
+        non-finite distance or a join setting out of range."""
     def to_plane(self, camera: CameraModel, pose: Pose3, plane: Plane3) -> Curve:
         """This pixel curve mapped point by point onto a calibrated plane, in
         millimetres, so that its frames are metric. Raises `ValueError` when a vertex

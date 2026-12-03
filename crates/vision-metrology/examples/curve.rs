@@ -7,7 +7,10 @@
 //! 1. maps the pixel curve onto the plane with `Curve::to_plane`;
 //! 2. resamples it at 0.5 mm and takes tangent frames over a 2 mm window;
 //! 3. reads the perimeter, the enclosed area and the curvature of the ends and the sides;
-//! 4. asks for the nearest point of the outline to three tool positions.
+//! 4. asks for the nearest point of the outline to three tool positions;
+//! 5. offsets the outline 5 mm inwards and 3 mm outwards in the plane, and shows that an
+//!    offset past its half-width collapses and that an offset taken in pixels is not a
+//!    metric one.
 //!
 //! It checks every number against the slot's closed form and prints them. It also shows
 //! why the frames are taken in the plane: the same quantities taken from the pixel curve
@@ -21,9 +24,9 @@ use std::f64::consts::{PI, TAU};
 
 use anyhow::{Context, Result, ensure};
 use nalgebra::{Translation3, UnitQuaternion};
-use vision_metrology::curve::{Curve, Side};
+use vision_metrology::curve::{Curve, OffsetConfig, OffsetDefectKind, Side};
 use vision_metrology::metric::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel,
+    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, pixel_to_plane, plane_to_pixel,
 };
 use vision_metrology::{Point2f, Vec2f};
 
@@ -192,6 +195,54 @@ fn main() -> Result<()> {
             (back - tool).norm()
         );
     }
+    // 5. Offsets, in millimetres on the plane: a tool path 5 mm inside the outline and one
+    //    3 mm outside, both at a constant metric distance. An offset past the slot's
+    //    half-width has no valid point, and says so.
+    println!();
+    let cfg = OffsetConfig::default();
+    for (d, radius) in [(5.0f32, RADIUS - 5.0), (-3.0, RADIUS + 3.0)] {
+        let path = slot.offset(d, &cfg)?;
+        ensure!(path.is_valid(), "the {d} mm offset is valid");
+        let length = f64::from(Curve::closed(path.points.clone())?.length());
+        let want = 4.0 * HALF + TAU * radius;
+        let (lo, hi) = distance_range(&slot, &path.points)?;
+        println!(
+            "offset {d:+.0} mm        {length:9.3} mm long (closed form {want:.3}), {lo:.4} … {hi:.4} mm from the outline"
+        );
+        ensure!((length - want).abs() < 0.05, "offset length {length}");
+        ensure!(
+            (lo - f64::from(d.abs())).abs() < 0.01 && (hi - f64::from(d.abs())).abs() < 0.01,
+            "offset distance {lo} … {hi}"
+        );
+    }
+    let gone = slot.offset(25.0, &cfg)?;
+    let kinds: Vec<OffsetDefectKind> = gone.defects.iter().map(|d| d.kind).collect();
+    println!("offset +25 mm        {kinds:?}: past the 20 mm half-width");
+    ensure!(kinds == [OffsetDefectKind::Collapse], "defects {kinds:?}");
+
+    // The same 5 mm taken in pixels at the mean scale and mapped afterwards is not 5 mm
+    // anywhere in particular: the scale varies across a tilted plane.
+    let px_per_mm = image.length() / slot.length();
+    let pixel_path = image.resample(2.0)?.offset(5.0 * px_per_mm, &cfg)?;
+    let mapped = pixel_path
+        .points
+        .iter()
+        .map(|&p| pixel_to_plane(&camera, &pose, &Plane3::xy(), p).context("maps"))
+        .collect::<Result<Vec<_>>>()?;
+    let (lo, hi) = distance_range(&slot, &mapped)?;
+    println!("offset in pixels     {lo:.3} … {hi:.3} mm from the outline (not a metric offset)");
+    ensure!(hi - lo > 0.3, "the pixel offset varies in mm: {lo} … {hi}");
+
     println!("\nall checks passed");
     Ok(())
+}
+
+/// The nearest and furthest distance of `points` from `curve`.
+fn distance_range(curve: &Curve, points: &[Point2f]) -> Result<(f64, f64)> {
+    let mut range = (f64::MAX, 0.0f64);
+    for &p in points {
+        let d = f64::from(curve.nearest(p, 0.0)?.distance);
+        range = (range.0.min(d), range.1.max(d));
+    }
+    Ok(range)
 }

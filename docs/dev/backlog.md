@@ -114,6 +114,18 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   grows as the spacing falls unless the window grows with it
   ([performance](../performance.md#planar-curve-geometry)). A fit-based estimate over the
   window is the alternative.
+- **`Curve::offset` checks every span against each source segment within `|d|`** of it,
+  found on a uniform grid: the cost is the span count times `2|d|/h` at spacing `h`, about
+  9 ms for a 20 px offset of 10 000 vertices 0.2 px apart
+  ([performance](../performance.md#planar-curve-geometry)).
+  Consecutive segments on a gently curving stretch cannot invalidate each other, so a
+  pass that skips them, or a coarser test against chains of segments, would make it
+  near linear. Trigger: a consumer offsetting dense curves by many spacings in a frame
+  budget.
+- **`Curve::offset` has no end caps and no repair.** An open curve's offset ends square
+  across, and invalid stretches are reported, not trimmed or bridged; `valid_pieces` is the
+  only post-processing. Trigger: a consumer that needs a closed stroke outline or a
+  trimmed tool path.
 
 ## Edges
 

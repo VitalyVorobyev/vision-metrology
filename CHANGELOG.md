@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Curve::to_plane` maps a pixel curve onto a calibrated plane so that derivatives are
   metric. Bound in Python as `Curve`, `CurveFrames`, `CurvePoint` and `NearestPoint`. Guide:
   `docs/curve.md`; example: `examples/curve.rs`; accuracy rows and a bench.
+- **Signed offset curves (`curve::Curve::offset`)**: an open or closed curve offset by a
+  signed distance along its normal, exact on the polyline: inner corners cut where the
+  shifted segments meet, outer corners joined by `Join::Round` (chords of at most
+  `max_angle`) or `Join::Miter` (bevelled past `limit`). Nothing is repaired: every span of
+  the `OffsetCurve` is tagged valid or invalid, a point is added where that changes, and
+  each invalid stretch is an `OffsetDefect` with its reason (`Fold` where `|d·κ| ≥ 1`,
+  `SelfIntersection`, or the `Collapse` of a closed curve) and its source arc lengths. Every
+  output point keeps the arc length of the source point it came from; `valid_pieces`
+  returns the valid stretches. Python: `Curve.offset`, `OffsetCurve`, `OffsetDefect`.
+  Offset accuracy rows (circle, spiral, both on a calibrated plane, and the ends of an
+  ellipse's folds), bench entries, and an offset step in `examples/curve.rs`.
 - **Ordered boundaries from masks (`vision-metrology::segment`, `vm-python`)**:
   `boundaries` (on a `CcLabel`) and `boundaries_of_mask` trace each region's outer loop and
   every hole along pixel-cell boundaries, as `BoundaryLoop`s with exact half-pixel corners,

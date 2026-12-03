@@ -66,6 +66,11 @@ mod rig;
 #[path = "accuracy/curve.rs"]
 mod curve;
 
+// `curve::Curve::offset` against closed-form offsets: a circle, the spiral, an ellipse's
+// folds.
+#[path = "accuracy/curve_offset.rs"]
+mod curve_offset;
+
 // Rigid and similarity pose from point pairs.
 #[path = "accuracy/pose.rs"]
 mod pose;
@@ -1464,6 +1469,41 @@ const ROWS: &[Row] = &[
         measure: curve::plane_curvature,
         bias_envelope: 0.00012,
         sigma_envelope: 0.0023,
+    },
+    Row {
+        // px: offset of a circle, distance from the centre minus r − d.
+        name: "curve_offset_circle",
+        measure: curve_offset::circle,
+        bias_envelope: 0.023,
+        sigma_envelope: 0.0125,
+    },
+    Row {
+        // px: offset of the spiral, distance from the true spiral minus |d|.
+        name: "curve_offset_spiral",
+        measure: curve_offset::spiral,
+        bias_envelope: 0.015,
+        sigma_envelope: 0.0092,
+    },
+    Row {
+        // µm: offset of a circle mapped onto a calibrated plane.
+        name: "curve_offset_plane_circle",
+        measure: curve_offset::plane_circle,
+        bias_envelope: 4.3,
+        sigma_envelope: 2.2,
+    },
+    Row {
+        // µm: offset of the spiral mapped onto a calibrated plane.
+        name: "curve_offset_plane_spiral",
+        measure: curve_offset::plane_spiral,
+        bias_envelope: 3.7,
+        sigma_envelope: 2.2,
+    },
+    Row {
+        // px of arc length: each end of a fold's stretch on an ellipse, positive outwards.
+        name: "curve_offset_fold_extent",
+        measure: curve_offset::fold_extent,
+        bias_envelope: 0.22,
+        sigma_envelope: 0.74,
     },
     Row {
         // Degrees.
