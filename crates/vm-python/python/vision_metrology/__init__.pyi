@@ -1005,12 +1005,14 @@ class MeasureRejected(Exception):
 class BeadCapRejected(Exception):
     """Raised by `BeadCapper.measure` when the end was not measured; `args[0]` is one
     of `"geometry"` (the walls or the heading are degenerate), `"unobserved"` (too few
-    rays observed) or `"weak"` (too little evidence along the rim)."""
+    rays observed), `"weak"` (too little evidence along the rim) or `"open"` (no end
+    closes the walls within the search)."""
 
 class BeadCap:
     """A measured bead end's rim. `rim` is (K, 2), one point per ray, from the wall on
-    the -n side round the end to the wall on the +n side; `rim_evidence` is each point's
-    evidence in (-1, 1), NaN where the point was not observed. `center` is the middle of
+    the -n side round the end to the wall on the +n side, starting and ending on the
+    walls' points; `rim_evidence` is each point's evidence in (-1, 1), NaN where the
+    point was not observed. `extent` counts only the points with evidence. `center` is the middle of
     the chord between the walls' last points and `outward` the unit direction the end
     faces; `half_chord` and `extent` (how far the rim reaches past the chord along
     `outward`) are in px; `evidence` is the mean over the observed points and `coverage`
@@ -1028,8 +1030,9 @@ class BeadCap:
 class BeadEnd:
     """One end of a tracked bead. `station` indexes the tracked bead's arrays at the
     station whose walls the rim starts from (`None` without walls). `cap` is the measured
-    rim, or `None` with `reject` naming why: "no_walls", "geometry", "unobserved" or
-    "weak"."""
+    rim, or `None` with `reject` naming why: "no_walls", "geometry", "unobserved",
+    "weak" or "open". The outline at this end is the walls up to `station`, then the
+    rim; the stations beyond it, noise pairs past the end included, stay in the arrays."""
 
     station: Optional[int]
     cap: Optional[BeadCap]

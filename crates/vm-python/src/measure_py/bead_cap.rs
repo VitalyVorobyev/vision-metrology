@@ -21,7 +21,7 @@ create_exception!(
     BeadCapRejected,
     PyException,
     "A bead's end was not measured; `args[0]` names why: \"no_walls\", \"geometry\", \
-     \"unobserved\" or \"weak\"."
+     \"unobserved\", \"weak\" or \"open\"."
 );
 
 fn value_error(e: impl std::fmt::Display) -> PyErr {
@@ -36,7 +36,7 @@ fn xy(p: impl Into<[f32; 2]>) -> (f32, f32) {
 /// A measured end's rim — mirrors `vision_metrology::measure::BeadCap`.
 ///
 /// `rim` is `(K, 2)`, one point per ray, from the wall on the `−n` side round the end to
-/// the wall on the `+n` side; `rim_evidence` is each point's saturated evidence in
+/// the wall on the `+n` side, its first and last points the walls' own; `rim_evidence` is each point's saturated evidence in
 /// `(−1, 1)`, NaN where the point was not observed (off the image, under the mask, or on
 /// an edge whose peak could not be located). `center` is the middle of the chord between
 /// the walls' last points and `outward` the unit direction the end faces, both `(x, y)`;
@@ -101,8 +101,12 @@ fn cap_parts(
 ///
 /// `station` is the index, into the tracked bead's arrays, of the station whose walls the
 /// rim starts from, `None` when the bead has no walls to start from. `cap` is the measured
-/// rim, or `None` with `reject` naming why: `"no_walls"`, `"geometry"`, `"unobserved"` or
-/// `"weak"`.
+/// rim, or `None` with `reject` naming why: `"no_walls"`, `"geometry"`, `"unobserved"`,
+/// `"weak"` or `"open"` (the walls go on past the search, as when a prior stops short).
+///
+/// The bead's outline at this end is its walls up to `station` and the rim from there:
+/// the stations beyond it stay in the tracked bead's arrays, noise pairs past the end
+/// included, and their walls lie along the rim's first and last rays.
 #[pyclass(get_all, skip_from_py_object)]
 pub struct BeadEnd {
     pub station: Option<usize>,
@@ -224,7 +228,8 @@ impl BeadCapTrace {
 /// `−n` and `+n` sides), `heading` as `(x, y)` (along the bead towards the end), the bead's
 /// polarity, `"light"` or `"dark"`, and optionally a `uint8` mask whose zeros carry no
 /// evidence. It returns a `BeadCap`, and raises `BeadCapRejected` when the end was not
-/// measured, its `args[0]` naming why: `"geometry"`, `"unobserved"` or `"weak"`.
+/// measured, its `args[0]` naming why: `"geometry"`, `"unobserved"`, `"weak"` or
+/// `"open"`.
 #[pyclass]
 pub struct BeadCapper {
     inner: NativeBeadCapper,

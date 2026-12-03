@@ -2284,6 +2284,14 @@ def test_bead_capper_measures_an_end_from_its_walls():
     with pytest.raises(vm.BeadCapRejected) as e:
         capper.measure(u8, walls, tuple(t), polarity="dark")
     assert e.value.args[0] == "weak"
+    # Walls in the middle of the capsule: the end lies 60 px on, past the search.
+    middle = (tuple(a - 15.0 * n), tuple(a + 15.0 * n))
+    with pytest.raises(vm.BeadCapRejected) as e:
+        capper.measure(u8, middle, tuple(t))
+    assert e.value.args[0] == "open"
+    # The rim starts and ends on the walls' points.
+    assert np.allclose(cap.rim[0], walls[0], atol=1e-4)
+    assert np.allclose(cap.rim[-1], walls[1], atol=1e-4)
     with pytest.raises(ValueError):
         capper.measure(u8, walls, tuple(t), polarity="grey")
     with pytest.raises(ValueError):
