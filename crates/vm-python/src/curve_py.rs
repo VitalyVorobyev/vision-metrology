@@ -185,6 +185,7 @@ fn defect_kind_str(kind: curve::OffsetDefectKind) -> &'static str {
         curve::OffsetDefectKind::Fold => "fold",
         curve::OffsetDefectKind::SelfIntersection => "self_intersection",
         curve::OffsetDefectKind::Collapse => "collapse",
+        _ => "other",
     }
 }
 

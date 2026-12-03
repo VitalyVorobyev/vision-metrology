@@ -20,6 +20,7 @@ use classify::classify;
 /// gap, on the convex side of the turn. Inner corners are always cut at the intersection
 /// of the two offset segments.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Join {
     /// Extend both offset segments to where they meet. The miter point is
     /// `|d| / cos(θ/2)` from the vertex for a turn `θ`; when that is more than `limit`
@@ -56,6 +57,7 @@ pub struct OffsetConfig {
 
 /// Why a stretch of an [`OffsetCurve`] is invalid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum OffsetDefectKind {
     /// The offset folds back on itself: somewhere in the stretch an offset segment
     /// reverses or shrinks to a point after its corners are cut, where `|d·κ| ≥ 1`. On a
