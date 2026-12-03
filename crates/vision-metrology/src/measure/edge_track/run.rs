@@ -16,9 +16,12 @@ use super::result::{
 };
 use crate::curve::Curve;
 use crate::curve::stations::{V2, perp, station_count};
-use crate::curve::uniform::{arc_lengths, chord_tangents, curvature, resample};
+use crate::curve::uniform::{
+    arc_lengths, chord_tangents, chord_tangents_closed, curvature, curvature_closed, resample,
+};
 use crate::measure::stations::{
-    Penalty, SolveScratch, longest_run_missing, offset_window, solve_offsets,
+    Penalty, SolveScratch, longest_run_missing, longest_run_missing_closed, offset_window,
+    solve_offsets,
 };
 use crate::measure::{Caliper, MeasureEdge, MeasureStrip, RejectReason};
 
@@ -264,11 +267,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
     mask: Option<&ImageView<'_, u8>>,
     probe: &mut R,
 ) -> Result<TrackedEdge, Error> {
-    if prior.is_closed() {
-        return Err(Error::InvalidConfig(
-            "edge tracker priors must be open: closed curves are not supported yet",
-        ));
-    }
+    let closed = prior.is_closed();
     if let Some(m) = mask
         && (m.width(), m.height()) != (img.width(), img.height())
     {
@@ -284,18 +283,32 @@ pub(super) fn run<P: Pixel, R: Probe>(
             .iter()
             .map(|p| [f64::from(p.x), f64::from(p.y)]),
     );
+    if closed {
+        // Once round, back to the first vertex.
+        s.src.push(s.src[0]);
+    }
     let length = arc_lengths(&s.src, &mut s.cum);
-    let n = station_count(length, f64::from(cfg.spacing)).ok_or(Error::InvalidConfig(
+    let ends = station_count(length, f64::from(cfg.spacing)).ok_or(Error::InvalidConfig(
         "edge prior needs more than 2^22 stations at this spacing",
     ))?;
-    resample(&s.src, &s.cum, n, &mut s.pts);
+    // An open prior has a station at each end of every interval; a closed one has a
+    // station per interval, and none repeated at the seam.
+    let n = if closed { (ends - 1).max(3) } else { ends };
+    resample(&s.src, &s.cum, n + usize::from(closed), &mut s.pts);
+    s.pts.truncate(n);
     if s.pts.iter().all(|p| *p == s.pts[0]) {
         return Err(Error::Degenerate("edge prior's stations coincide"));
     }
-    let h = length / (n - 1) as f64;
+    let h = length / (n - usize::from(!closed)) as f64;
     let t = &cfg.tuning;
-    chord_tangents(&s.pts, h, f64::from(t.tangent_window_px), &mut s.tan);
-    curvature(&s.tan, h, &mut s.kappa);
+    let window = f64::from(t.tangent_window_px);
+    if closed {
+        chord_tangents_closed(&s.pts, h, window, &mut s.tan);
+        curvature_closed(&s.tan, h, &mut s.kappa);
+    } else {
+        chord_tangents(&s.pts, h, window, &mut s.tan);
+        curvature(&s.tan, h, &mut s.kappa);
+    }
 
     // Every station's strip, measured; its candidates kept.
     let spec = StripSpec::new(cfg);
@@ -356,6 +369,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
     let setup = Setup {
         reach,
         h,
+        closed,
         margin_tol: f64::from(t.margin_tol_px),
     };
     match &cfg.selection {
@@ -380,13 +394,19 @@ pub(super) fn run<P: Pixel, R: Probe>(
     }
     let n_observed = s.valid.iter().filter(|&&v| v).count();
     let support = n_observed as f64 / n as f64;
-    let gap = longest_run_missing(s.valid.iter().copied()) as f64 * h;
+    let missing = if closed {
+        longest_run_missing_closed(&s.valid)
+    } else {
+        longest_run_missing(s.valid.iter().copied())
+    };
+    let gap = missing as f64 * h;
     let mut reject = None;
     let mut solved = None;
     if n_observed == 0 || support < f64::from(t.min_support) {
         reject = Some(EdgeTrackReject::TooFewObserved);
     } else {
-        let penalty = Penalty::new(0.0, f64::from(t.tension_px), f64::from(t.bending_px), h);
+        let open = Penalty::new(0.0, f64::from(t.tension_px), f64::from(t.bending_px), h);
+        let penalty = if closed { open.cyclic() } else { open };
         solved = Some(
             solve_offsets(
                 &s.obs,
@@ -458,7 +478,11 @@ pub(super) fn run<P: Pixel, R: Probe>(
         0.0
     };
     Ok(TrackedEdge {
-        curve: Curve::open(points)?,
+        curve: if closed {
+            Curve::closed(points)?
+        } else {
+            Curve::open(points)?
+        },
         stations,
         spacing: h as f32,
         summary: EdgeSummary {

@@ -51,6 +51,42 @@ more than one caller.
   runs IRLS under a schedule from the caller, so `fit::RobustLoss` and its annealing stay
   in the bead adaptor. ADR-0018's solve now runs on it, and its results are unchanged to
   the bit.
+- **Periodic variants sit beside the open ones, behind the same entries** (amended
+  2026-12-03, for closed priors). The open code paths are untouched, and their results
+  are unchanged to the bit.
+  - *The ring.* `LayeredPath::reset_periodic` adds the step from the last layer back to
+    the first. The best cycle is found exactly by cutting the ring at one layer, the one
+    whose cheapest unary leads its runner-up by most. Two half passes give every state
+    of the cut layer a lower bound on the best cycle through it. The states are then
+    solved as ordinary paths that start and end on them, in the order of their bounds,
+    until the next bound is no better than the best cycle found.
+  - *Ties.* The best cost is unique. Among cycles that tie for it exactly, the one
+    returned is the first found: by the cut layer's state in search order, a later start
+    winning only when strictly cheaper, then the open rule while backtracking. The cut
+    moves with the ring's start, so the tied cycle can differ between rotations of one
+    ring, which is weaker than the open path's lowest-state rule. A given input always
+    gives the same result.
+  - *Its max-marginals* are the minimum over the solved states, which is exact for every
+    value at or below the next state's bound, `bound()`. A caller that needs larger ones
+    calls `refine()` until they are covered.
+  - *Its cost* is one pass for the bounds and one per solved state, two with
+    max-marginals; the worst case solves every state of the cut layer. Measured on the
+    edge tracker's state space (300 layers, 82 states): 2 states solved, and 2 or 3 on
+    every tracked scene of the test suite.
+  - *Its worst case is a ring with nothing to follow.* On 300 layers of random
+    candidates the path alone took up to 29 of 82 states (2.4 ms), 76 of 162 (6.9 ms)
+    and 111 of 402 (18 ms), with medians of 1, 3 and 14 states: the states to solve grow
+    with the bin count and so does each solve, so the worst time grows with its square.
+    The path is not approximated. Max-marginals are the caller's to bound: a rival above
+    `bound()` needs a solve for every state whose bound is under it, and the edge
+    tracker stops after 8 refinements and reads the bound instead (ADR-0024).
+  - *The cyclic smoother.* `Penalty::cyclic()` wraps the difference penalty round the
+    loop. The system is the open band plus two corner blocks. The first `n − 2`
+    unknowns keep the open pentadiagonal band, a principal submatrix and so positive
+    definite; the last two are eliminated through a 2 × 2 Schur complement. One banded
+    factorisation and three banded solves per solve, exact for any weights, gaps
+    included; 2.3 times the open solve.
+  - Neither allocates after the warm-up at a given size.
 - **Invariant 13 is amended.** A structured solve that nalgebra lacks lives beside its
   callers, in the module that owns them, rather than beside its only caller.
 
@@ -67,6 +103,10 @@ more than one caller.
   accuracy that the tests can see.
 - **A different state count per layer.** A banded step needs grids that line up, so the
   layers share one grid and `+∞` marks the states a layer lacks.
+- **A ring solved once per state of the cut layer.** That is exact too, and 82 times an
+  open solve on the edge tracker's state space where the bounds leave 2 or 3.
+- **Unrolling the ring twice and reading the middle.** It costs two open solves and is
+  not exact: nothing makes the path return to the state it left.
 - **A dynamic-programming crate.** None offers banded separable transitions with
   max-marginals, and ADR-0002 keeps the dependency list short.
 

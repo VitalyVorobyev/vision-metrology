@@ -108,8 +108,8 @@ and the full binding overview is in the [vm-python README](crates/vm-python/READ
   metrology model, reading `RejectReason`, and tracing a failure with `explain`.
 - [Tracking a bead](docs/bead.md): a prior curve refined by strip calipers, the pair gates,
   the regulariser, reading the quality statistics, and moving a prior from frame to frame.
-- [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open prior
-  curve, the coupled selection, the mask and the expected offset, and reading the
+- [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed
+  prior curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
 - [Planar curve geometry](docs/curve.md): arc length and resampling, tangent frames and
   curvature over a stated window, corners, nearest-point queries and their ambiguity,

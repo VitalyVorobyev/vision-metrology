@@ -214,15 +214,6 @@ Tracked in [#160]. In build order; each item is one pull request. What stays out
 [ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for these
 operators until a workspace needs one.
 
-### Closed curves, `planned` ([#154])
-
-A periodic layered min-path and a cyclic smoother in `measure::numeric`, then closed
-priors in `EdgeTracker`. ADR-0020 is amended.
-
-**Accept:** no step at the seam on a circle and a concave closed shape; the result does
-not depend on the prior's start vertex within a stated tolerance; the open-curve rows
-unchanged; the example chain mask → boundary → tracked edge runs.
-
 ### Conditional
 
 - **Laser-plane import** ([#157]). Trigger: calibration-rs publishes a laser-plane export.
@@ -325,7 +316,6 @@ green for a week.
 [#90]: https://github.com/VitalyVorobyev/vision-metrology/issues/90
 [#91]: https://github.com/VitalyVorobyev/vision-metrology/issues/91
 [#92]: https://github.com/VitalyVorobyev/vision-metrology/issues/92
-[#154]: https://github.com/VitalyVorobyev/vision-metrology/issues/154
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158
 [#159]: https://github.com/VitalyVorobyev/vision-metrology/issues/159

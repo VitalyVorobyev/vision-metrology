@@ -14,6 +14,14 @@
 //!   and an absent plane, bands of 8 and 2 bins. Solve, max-marginals and path.
 //! - `minpath_rim_61rays_113radii`: the bead-end rim, 61 rays of 113 radius bins, a band
 //!   of 8 bins, both end rays pinned.
+//! - `whittaker_cyclic_huber_n*`: the same smoother problem as a closed loop, 2.3 times
+//!   the open solve.
+//! - `minpath_edge_300layers_41x2` and `minpath_edge_ring_300layers_41x2`: the edge
+//!   tracker's state space at its defaults (300 stations, 41 offset bins, a present and an
+//!   absent plane, a band of 8 bins; one candidate per station, a second at every third,
+//!   none at one in twelve), as an open path and as a ring. Each solves, and reads every
+//!   station's cheapest rival state as the tracker's margins do; the ring refines until
+//!   those are exact. `minpath_edge_ring_path_300layers_41x2` is the ring's path alone.
 //!
 //! The numbers are in `docs/performance.md`.
 
@@ -54,17 +62,108 @@ fn bench_whittaker(c: &mut Criterion) {
         let base: Vec<f64> = (0..n)
             .map(|i| if i % 10 == 0 { 0.0 } else { 1.0 })
             .collect();
-        let p = Penalty::new(0.0, 0.0, 4.0, 1.0);
-        let mut sm = Smoother::default();
-        let iters = sm.solve_robust(&obs, &base, p, 5, 0.0, |_, _| (huber, true));
-        assert_eq!(iters, Some(5));
-        c.bench_function(&format!("whittaker_huber_n{n}"), |b| {
-            b.iter(|| {
-                let it = sm.solve_robust(black_box(&obs), &base, p, 5, 0.0, |_, _| (huber, true));
-                black_box((it, sm.u[n / 2]));
+        let open = Penalty::new(0.0, 0.0, 4.0, 1.0);
+        for (id, p) in [("whittaker", open), ("whittaker_cyclic", open.cyclic())] {
+            let mut sm = Smoother::default();
+            let iters = sm.solve_robust(&obs, &base, p, 5, 0.0, |_, _| (huber, true));
+            assert_eq!(iters, Some(5));
+            c.bench_function(&format!("{id}_huber_n{n}"), |b| {
+                b.iter(|| {
+                    let it =
+                        sm.solve_robust(black_box(&obs), &base, p, 5, 0.0, |_, _| (huber, true));
+                    black_box((it, sm.u[n / 2]));
+                });
             });
-        });
+        }
     }
+}
+
+/// The edge tracker's unaries: a present plane with a candidate near a slowly varying
+/// offset, a second one at every third layer and none at one in twelve, and a flat
+/// absent plane.
+fn fill_edge(dp: &mut LayeredPath, layers: usize, bins: usize) {
+    for k in 0..layers {
+        let u = dp.unary_mut(k);
+        u[..bins].fill(f32::INFINITY);
+        u[bins..].fill(-1.0);
+        let at = std::f64::consts::TAU * k as f64 / layers as f64;
+        let m = (bins as f64 / 2.0 + 6.0 * at.sin()).round() as usize;
+        if k % 12 != 5 {
+            u[m] = -3.6 + 0.4 * hash01(k) as f32;
+        }
+        if k % 3 == 0 {
+            u[(m + 13) % bins] = -2.5 - hash01(k + 7919) as f32;
+        }
+    }
+}
+
+/// Every layer's cheapest state other than the path's own, as the tracker's margins read
+/// them, refined until each is exact. Returns their sum.
+fn rivals(dp: &mut LayeredPath, layers: usize) -> f64 {
+    loop {
+        let (mut sum, mut costliest) = (0.0f64, f64::NEG_INFINITY);
+        for k in 0..layers {
+            let own = dp.path()[k];
+            let (off, a, b) = dp.marginal_parts(k);
+            let mut other = f32::INFINITY;
+            for (j, (&x, &y)) in a.iter().zip(b).enumerate() {
+                if j != own {
+                    other = other.min(x + y);
+                }
+            }
+            let rival = off + f64::from(other);
+            costliest = costliest.max(rival);
+            sum += rival;
+        }
+        if costliest <= dp.bound() || !dp.refine() {
+            return sum;
+        }
+    }
+}
+
+fn bench_edge_ring(c: &mut Criterion) {
+    let (layers, bins) = (300usize, 41usize);
+    let grid = Grid {
+        planes: 2,
+        dims: [bins, 1],
+    };
+    let steps = Steps {
+        coef: [0.0125, 0.0],
+        band: [8, 0],
+        switch: vec![0.0, 2.0, 2.0, 0.0],
+    };
+    let mut dp = LayeredPath::default();
+    dp.reset(layers, grid, &steps);
+    fill_edge(&mut dp, layers, bins);
+    assert!(dp.solve().is_some());
+    c.bench_function("minpath_edge_300layers_41x2", |b| {
+        b.iter(|| {
+            let best = dp.solve();
+            black_box((best, rivals(&mut dp, layers)));
+        });
+    });
+
+    dp.reset_periodic(layers, grid, &steps);
+    fill_edge(&mut dp, layers, bins);
+    assert!(dp.solve().is_some());
+    rivals(&mut dp, layers);
+    eprintln!(
+        "minpath_edge_ring: {} of {} starts explored",
+        dp.starts_explored(),
+        grid.states()
+    );
+    c.bench_function("minpath_edge_ring_300layers_41x2", |b| {
+        b.iter(|| {
+            let best = dp.solve();
+            black_box((best, rivals(&mut dp, layers)));
+        });
+    });
+    c.bench_function("minpath_edge_ring_path_300layers_41x2", |b| {
+        b.iter(|| {
+            let best = dp.solve_with(false);
+            black_box((best, dp.path()[layers / 2]));
+        });
+    });
 }
 
 fn bench_minpath(c: &mut Criterion) {
@@ -133,5 +232,5 @@ fn bench_minpath(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_whittaker, bench_minpath);
+criterion_group!(benches, bench_whittaker, bench_minpath, bench_edge_ring);
 criterion_main!(benches);

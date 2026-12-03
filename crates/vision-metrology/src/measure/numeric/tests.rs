@@ -5,6 +5,8 @@ use nalgebra::{DMatrix, DVector};
 use super::minpath::{Grid, LayeredPath, Steps};
 use super::whittaker::{Band, Penalty, Smoother};
 
+mod periodic;
+
 /// A seeded LCG in `[0, 1)`.
 struct Lcg(u64);
 

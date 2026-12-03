@@ -176,7 +176,8 @@ pub struct EdgeTrackTuning {
     /// The most reweighted solves, after the first, least-squares one.
     pub irls_iters: NonZeroUsize,
     /// Half-length, in pixels of arc length, of the chord each station's tangent is taken
-    /// over; it shrinks near the ends so the chord stays centred.
+    /// over; it shrinks near the ends of an open prior so the chord stays centred, and is
+    /// at most a quarter of a closed prior's length.
     pub tangent_window_px: f32,
     /// The fraction of stations, in `[0, 1]`, that must observe the edge. Below it the
     /// run is rejected with
@@ -224,7 +225,8 @@ pub struct EdgeTrackConfig {
     /// both lie in the search window, which wall is followed is then arbitrary.
     pub polarity: PolaritySelect,
     /// Arc length between stations, in pixels. The station count is fixed per call:
-    /// `round(L / spacing) + 1`, at least 2, for a prior of length `L`.
+    /// `round(L / spacing) + 1`, at least 2, for an open prior of length `L`; a closed
+    /// one gets `round(L / spacing)`, at least 3.
     pub spacing: f32,
     /// The search half-width: the largest distance, in pixels, between an edge and its
     /// station along the normal.

@@ -133,3 +133,72 @@ fn a_warmed_up_tracker_allocates_only_its_result() {
         assert!(off > 0, "{mode}: stations off the image");
     }
 }
+
+/// A closed prior round a bright disc, with a masked rectangle over part of its rim.
+fn closed_scene() -> (Image<u8>, Image<u8>, Curve) {
+    let (w, h) = (240usize, 220usize);
+    let (cx, cy, r) = (118.4f64, 109.7f64, 70.0f64);
+    let data = (0..w * h)
+        .map(|i| {
+            let d = ((i % w) as f64 - cx).hypot((i / w) as f64 - cy) - r;
+            (40.0 + 150.0 * (0.5 - d).clamp(0.0, 1.0)).round() as u8
+        })
+        .collect();
+    let mask = (0..w * h)
+        .map(|i| {
+            let (x, y) = (i % w, i / w);
+            if (170..200).contains(&x) && (80..130).contains(&y) {
+                0
+            } else {
+                255
+            }
+        })
+        .collect();
+    let prior = (0..90)
+        .map(|k| {
+            let a = std::f64::consts::TAU * f64::from(k) / 90.0;
+            Point2f::new(
+                (cx + (r + 3.0) * a.cos()) as f32,
+                (cy + (r + 3.0) * a.sin()) as f32,
+            )
+        })
+        .collect();
+    (
+        Image::from_vec(w, h, data).expect("sized"),
+        Image::from_vec(w, h, mask).expect("sized"),
+        Curve::closed(prior).expect("a closed prior"),
+    )
+}
+
+#[test]
+fn a_warmed_up_tracker_allocates_only_its_result_on_a_closed_prior() {
+    let (img, mask, prior) = closed_scene();
+    let mask = mask.as_view();
+    let base = EdgeTrackConfig::new(PolaritySelect::Rising);
+    for selection in [EdgeSelection::Independent, base.selection] {
+        let mut tracker = EdgeTracker::new(EdgeTrackConfig { selection, ..base }).expect("valid");
+        tracker
+            .track(img.as_view(), &prior, Some(&mask))
+            .expect("tracked");
+        COUNT.with(|n| n.set(0));
+        ACTIVE.with(|a| a.set(true));
+        let edge = tracker
+            .track(img.as_view(), &prior, Some(&mask))
+            .expect("tracked");
+        ACTIVE.with(|a| a.set(false));
+        let count = COUNT.with(Cell::get);
+        eprintln!("closed, {selection:?}: {count} allocations (bound 4)");
+        assert!(
+            count <= 4,
+            "{selection:?}: {count} allocations, more than 4"
+        );
+        assert!(edge.curve.is_closed());
+        assert!(edge.summary.n_observed > 80, "{selection:?}");
+        let masked = edge
+            .summary
+            .rejects
+            .iter()
+            .any(|r| r.0 == EdgeReject::Masked);
+        assert!(masked, "{selection:?}: masked stations");
+    }
+}

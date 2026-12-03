@@ -171,7 +171,7 @@ pub(super) struct Metrics {
 
 impl Metrics {
     /// The worse of the two, metric by metric.
-    fn worst(self, o: Self) -> Self {
+    pub(super) fn worst(self, o: Self) -> Self {
         Self {
             position_rms: self.position_rms.max(o.position_rms),
             angle_rms_deg: self.angle_rms_deg.max(o.angle_rms_deg),

@@ -143,12 +143,43 @@ Pro (`benches/measure_numeric.rs`):
 | min-path, 300 layers × 65 × 21 cells × 2 planes, bands 8 and 2 | 2.99 ms |
 | min-path, 61 rays × 113 radii, band 8, ends pinned | 25.0 µs |
 
+The periodic variants against the open ones, measured together on 2026-12-03:
+
+| Operation | Open | Periodic |
+|---|---:|---:|
+| robust Whittaker smoother, 1 000 samples | 113 µs | 264 µs |
+| robust Whittaker smoother, 10 000 samples | 1.18 ms | 2.74 ms |
+| robust Whittaker smoother, 100 000 samples | 11.7 ms | 27.3 ms |
+| min-path, 300 layers × 41 bins × 2 planes, band 8, with every layer's rival | 172 µs | 387 µs |
+| the same, path only | | 167 µs |
+
 - **The smoother is linear in its length.** It takes about 20 ns per sample and solve at
   every size: 119, 132 and 123 ns per sample over its six solves. The bead tracker's own
   solves are a few hundred samples long.
 - **The min-path is linear in its states.** It costs about 3.7 ns per state for the
   forward pass, the backward pass and the backtrack together. Most of that is the band
   passes.
+- **The cyclic smoother is 2.3 times the open one.** The loop's system is the open band
+  with two corner blocks, solved exactly with one factorisation and three banded solves
+  where the open one takes one.
+- **The ring's min-path explores a few states of one layer.** The exact best cycle
+  needs a path solve for every state of the layer where the ring is cut that could
+  still win; bounds from two half passes rule the rest out. Here 2 of 82 states are
+  solved, and 2 or 3 on every tracked scene of the test suite, so the path alone costs
+  what an open solve with its backward pass does, and reading every layer's rival
+  doubles it.
+- **A ring with nothing to follow is the ring's worst case.** On 300 layers of random
+  candidates, 40 rings per size, path only:
+
+  | Bins × planes | States solved, median / most | Time, median / most | Open path |
+  |---|---:|---:|---:|
+  | 41 × 2 | 1 / 29 of 82 | 0.25 / 2.4 ms | 0.12 ms |
+  | 81 × 2 | 3 / 76 of 162 | 0.45 / 6.9 ms | 0.13 ms |
+  | 201 × 2 | 14 / 111 of 402 | 2.5 / 18 ms | 0.20 ms |
+
+  The states to solve grow with the bin count and so does each solve: the worst time
+  grows with the square of the bin count. The path stays exact; only the margins' work
+  is capped, by the edge tracker.
 - **The bench's state space is the Python prototype's.** It has a ±8 px reach on a ¼ px
   grid, widths of 2–12 px on a ½ px grid, and present and absent planes. The tracker's
   coupled pairing runs on its stages' profile grids instead (1 px when tracking, 0.5 px
@@ -612,6 +643,74 @@ Speed, on a 1280×1024 frame along an S-bend 1080 px long, search half-width 10 
 
 The continuous profile dominates the default's time; the path costs about 0.13 ms at 300
 stations. A warmed-up tracker allocates only its result (`tests/edge_tracker_alloc.rs`).
+
+#### Closed priors
+
+A closed prior is tracked round a disc of radius 70 px and a kidney (an outer arc of
+radius 88 px, a concave inner arc of radius 36 px and round ends of radius 26 px)
+(`tests/accuracy/edge_track_closed.rs`): 60 DN of contrast, 2 DN of seeded noise over
+five trials, the prior 2 px off and bent, stations every 4 px. A cell is the worse of the
+two shapes; position, angle, wrong locks and coverage are as above.
+
+| Case | Independent: position px / angle ° / wrong locks / coverage | Coupled: position px / angle ° / wrong locks / coverage |
+|---|---|---|
+| clean, blur σ 1 px | 0.040 / 0.15 / 0 / 100% | 0.040 / 0.15 / 0 / 100% |
+| blur σ 2 px | 0.158 / 0.63 / 0 / 100% | 0.158 / 0.63 / 0 / 100% |
+| 40 px gap | 0.040 / 0.21 / 0 / 100% | 0.040 / 0.19 / 0 / 100% |
+| masked occluder, radius 14 px | 0.040 / 0.15 / 0 / 99.4% | 0.040 / 0.15 / 0 / 99.4% |
+
+| Seam and start vertex | Measured | Pinned |
+|---|---:|---:|
+| step of the refined offset at the first station, against the median step | 1.01 × | 1.5 × |
+| bend of the refined curve at the first station, against the median bend | 1.07 × | 1.5 × |
+| worst distance between the curves from 16 start vertices, px | 0.049 | 0.075 |
+
+- **The seam rows** are medians over 80 seams per shape: the prior starts at 16 vertices
+  in each of five trials, so the first station falls all round the outline.
+- **The start vertex moves the stations, not the edge.** The 0.049 px is the two curves'
+  noise, each measured at its own stations. With stations that coincide the curves agree
+  to 2·10⁻⁵ px, and across a 40 px gap on the seam to 0.01 px
+  (`tests/edge_tracker_closed.rs`).
+- **The open rows above are unchanged** by the periodic variants: the open results are
+  identical to the bit.
+
+Speed, closed against open at 300 stations on the same frame size (a disc of radius
+172 px, as long round as the S-bend; measured together on 2026-12-03, on a machine running
+about 8% slower than for the table above):
+
+| Operation | Open | Closed |
+|---|---:|---:|
+| `track`, 300 stations, coupled | 3.72 ms | 4.04 ms |
+| `track`, 300 stations, independent | 3.62 ms | 3.74 ms |
+| `track`, 300 stations, coupled, derivative of Gaussian on a bilinear profile | 0.32 ms | 0.53 ms |
+
+The closed coupled path costs about 0.3 ms more than the open one: the bounds, a second
+conditioned solve and the margins' refinement. A warmed-up tracker still allocates only
+its result.
+
+Frames with no edge to follow are where a closed path costs most, because pricing every
+station's rival exactly takes a solve for many states. The tracker refines its margins at
+most 8 times and reads the solver's bound for a rival it has not priced: a lower bound on
+the margin. 300 stations round a circle of radius 172 px, coupled, on a clean disc, on a
+texture of 6 px blocks and on 25 DN of noise (measured 2026-12-03):
+
+| Scene, search half-width | Open | Closed, refined to the end | Closed, at most 8 refinements |
+|---|---:|---:|---:|
+| disc, 10 px | 3.88 ms | 3.92 ms | 4.00 ms |
+| disc, 40 px | 10.1 ms | 10.4 ms | 10.5 ms |
+| blocky texture, 10 px | 6.32 ms | 11.1 ms | 7.40 ms |
+| blocky texture, 40 px | 19.3 ms | 48.0 ms | 21.7 ms |
+| noise, 10 px | 8.81 ms | 10.7 ms | 9.87 ms |
+| noise, 40 px | 27.3 ms | 31.6 ms | 29.9 ms |
+
+- **The cap is not reached on an edge**: the disc takes one refinement, and its margins
+  are exact.
+- **Where it is reached, only the large margins move.** The blocky texture needs 41
+  refinements at 10 px and 106 at 40 px. With 8, the sum of its stations' margins falls
+  from 123 to 71, and the lower quartile, the run's `margin`, is unchanged at 0.399; on
+  the noise it is unchanged at 0.248.
+- **The path was one solve on all six**, and is exact whatever it takes
+  ([the ring's worst case](#speed)).
 
 ## Bead tracking: convergence
 

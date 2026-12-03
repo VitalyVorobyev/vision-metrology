@@ -21,8 +21,7 @@
 //!   parallel edges; a parallel edge lowers the margin.
 //! - **Sequences.** A prior predicted from the previous frame's refined curve follows a
 //!   moving edge without drift.
-//! - **Arguments.** A closed prior, a mask of another size and an absurd spacing are
-//!   errors.
+//! - **Arguments.** A mask of another size and an absurd spacing are errors.
 //! - **Explaining.** `diagnostics::explain_edge` returns `track`'s result to the bit, with
 //!   every station traced, and leaves the tracker as it was.
 //!
@@ -718,13 +717,6 @@ fn untrackable_arguments_are_errors() {
     let ribbon = ribbon_on(line());
     let img = render(&ribbon).to_u8();
     let mut tracker = EdgeTracker::new(falling()).expect("valid");
-    let square = [(50.0, 50.0), (150.0, 50.0), (150.0, 150.0), (50.0, 150.0)];
-    let closed = Prior::closed(square.iter().map(|&(x, y)| Point2f::new(x, y)).collect())
-        .expect("a closed curve");
-    assert!(matches!(
-        tracker.track(img.as_view(), &closed, None),
-        Err(Error::InvalidConfig(m)) if m.contains("closed")
-    ));
     // More than 2^22 stations.
     let fine = EdgeTrackConfig {
         spacing: 1e-5,

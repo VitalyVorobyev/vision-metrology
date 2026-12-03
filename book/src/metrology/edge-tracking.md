@@ -1,8 +1,8 @@
 # Single-Edge Tracking
 
 A part outline, a seam or a step is one boundary along a curve that is already roughly
-known. `vision_metrology::measure::EdgeTracker` follows it from an open prior
-[`Curve`](curve-geometry.md): a strip caliper at every station along the prior's normal, a
+known. `vision_metrology::measure::EdgeTracker` follows it from a prior
+[`Curve`](curve-geometry.md), open or closed: a strip caliper at every station along the prior's normal, a
 selection of one edge or none per station, and a robust smoothing of the chosen offsets.
 
 ## Candidates and Their Score
@@ -74,4 +74,15 @@ clean scenes at 0.04 px position RMS. Beside a parallel stripe that continues th
 the coupled path at none; beside a stripe stronger than the edge, 29% against none. The
 full table is in the repository's performance report.
 
-Closed curves are not supported: `track` rejects a closed prior.
+## Closed Curves
+
+A closed prior is tracked once round, with one station per interval and none repeated.
+The path is then the cheapest *cycle*: the step from the last station back to the first
+costs what every other step costs. The solver cuts the ring at its least ambiguous
+station, bounds every state of that station from below with two half passes, and solves
+an ordinary path for the states in the order of their bounds until the next bound is no
+better than the best cycle found. On real scenes that is two or three of the 82 states.
+The smoother's penalty wraps in the same way, and its system, a band with two corner
+blocks, is solved exactly by eliminating the last two unknowns. Neither is an
+approximation: the first station is a station like any other, and the result does not
+depend on where the prior starts beyond the measurement's own noise.

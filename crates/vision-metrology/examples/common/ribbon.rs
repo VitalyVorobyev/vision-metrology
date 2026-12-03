@@ -782,7 +782,7 @@ fn boxed(d: f64, w: f64, sigma: f64) -> f64 {
 /// The standard normal CDF, through Numerical Recipes' `erfcc` (fractional error below
 /// 1.2e-7). The tail is computed for `|z|`, so `Φ(−z) = 1 − Φ(z)` to rounding and a box is
 /// symmetric about its centre.
-fn phi(z: f64) -> f64 {
+pub fn phi(z: f64) -> f64 {
     let x = z.abs() * FRAC_1_SQRT_2;
     let t = 1.0 / (1.0 + 0.5 * x);
     let poly = [

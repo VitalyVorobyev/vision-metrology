@@ -1,4 +1,4 @@
-//! The edge tracker: one boundary followed along an open prior curve.
+//! The edge tracker: one boundary followed along a prior curve, open or closed.
 //!
 //! ## Conventions
 //!
@@ -6,10 +6,16 @@
 //!   `round(L / spacing) + 1` of them (at least 2) for a prior of length `L`, in the
 //!   prior's direction. The tracker measures once on them and does not move them: the
 //!   refined curve has one vertex per station, displaced along that station's normal.
+//! - **A closed prior** gets `round(L / spacing)` stations (at least 3), one per interval
+//!   round the loop from its first vertex, and none repeated where the loop closes. The
+//!   selection, the smoothing, the tangents and the longest gap all run round the loop,
+//!   so the first vertex is only where the numbering starts: the result is the same
+//!   curve wherever the prior begins.
 //! - **Tangent and normal.** A station's tangent `t` is the chord over
 //!   `±tangent_window_px` of arc length, pointing towards the prior's end; its normal is
 //!   `n = t.perp() = (−t_y, t_x)`. With y down, that is to the right of travel as drawn on
-//!   screen. Reversing the prior reverses `t` and `n`.
+//!   screen. Reversing the prior reverses `t` and `n`. A closed prior that runs clockwise
+//!   on screen has `n` pointing into the loop.
 //! - **Offsets** are signed distances along `+n`, in pixels.
 //! - **Polarity.** Each strip scans from `−n` to `+n`, and
 //!   [`PolaritySelect::Rising`](super::PolaritySelect::Rising) is dark to bright along
@@ -42,7 +48,8 @@ pub use trace::{EdgeStationTrace, EdgeTrace, explain_edge};
 use super::{Caliper, MeasureStrip};
 use crate::curve::Curve;
 
-/// Follows one edge along an open prior curve: a part outline, a seam, a step.
+/// Follows one edge along a prior curve, open or closed: a part outline, a seam, a
+/// step.
 ///
 /// Every station of the prior places a strip caliper along its normal and keeps each edge
 /// of the configured polarity as a candidate. The selection then chooses one candidate
@@ -134,13 +141,14 @@ impl EdgeTracker {
         Ok(())
     }
 
-    /// Track the edge on `img` along `prior`, an open curve in image coordinates. With a
-    /// `mask`, the pixels it holds 0 at carry no evidence.
+    /// Track the edge on `img` along `prior`, an open or closed curve in image
+    /// coordinates. With a `mask`, the pixels it holds 0 at carry no evidence. The
+    /// refined curve is closed when the prior is.
     ///
     /// An edge that is missing, partly or wholly, is an `Ok` result with those stations
     /// rejected. An error means arguments that cannot be tracked:
-    /// - [`Error::InvalidConfig`] for a closed prior, which is not supported yet, or one
-    ///   so long it needs more than 2²² stations at the configured spacing;
+    /// - [`Error::InvalidConfig`] for a prior so long it needs more than 2²² stations at
+    ///   the configured spacing;
     /// - [`Error::SizeMismatch`] for a mask that is not the image's size;
     /// - [`Error::Degenerate`] for a prior whose stations all coincide.
     pub fn track<P: Pixel>(

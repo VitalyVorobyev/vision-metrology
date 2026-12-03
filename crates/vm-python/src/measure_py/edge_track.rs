@@ -24,7 +24,8 @@ fn value_error(e: impl std::fmt::Display) -> PyErr {
 ///
 /// Every array and list has one entry per station. `curve` is the refined curve, `(N, 2)`:
 /// each station displaced by `smoothed` along its normal, bridged across the stations
-/// that observed nothing. `points`, `tangents` and `normals` are the prior's stations and
+/// that observed nothing. `closed` says whether its last point joins its first, as the
+/// prior's did. `points`, `tangents` and `normals` are the prior's stations and
 /// their unit frames. The native observations are separate: `edge` is each observed edge
 /// point, `offset` its signed distance from the station along the normal, `strength` its
 /// derivative response per px, `residual` its offset minus the smoothed one and `weight`
@@ -41,6 +42,7 @@ fn value_error(e: impl std::fmt::Display) -> PyErr {
 #[pyclass(get_all, skip_from_py_object)]
 pub struct TrackedEdge {
     pub curve: Py<PyArray2<f32>>,
+    pub closed: bool,
     pub spacing: f32,
     pub points: Py<PyArray2<f32>>,
     pub tangents: Py<PyArray2<f32>>,
@@ -109,6 +111,7 @@ impl TrackedEdge {
         let sum = &e.summary;
         Ok(Self {
             curve: rows(py, curve)?,
+            closed: e.curve.is_closed(),
             spacing: e.spacing,
             points: rows(py, points)?,
             tangents: rows(py, tangents)?,
@@ -199,30 +202,39 @@ impl EdgeTrace {
     }
 }
 
-/// Follows one edge along an open prior curve — mirrors
+/// Follows one edge along a prior curve, open or closed — mirrors
 /// `vision_metrology::measure::EdgeTracker`.
 ///
 /// `EdgeTracker(config)` takes an `EdgeTrackConfig`, which has no default because the
 /// polarity has none, and raises `ValueError` for an invalid one. `track(image, prior,
-/// mask=None)` takes a `uint8`, `uint16` or `float32` image, an `(N, 2)` `float32` or
-/// `float64` open polyline, and optionally a `uint8` mask the image's size whose zeros
-/// carry no evidence. It raises `ValueError` for a prior with fewer than two points, a
-/// non-finite point or no length, and for a mask of another size; an edge that is not
-/// there is a `TrackedEdge` with its stations rejected. `explain` takes the same
-/// arguments and raises the same way.
+/// mask=None, closed=False)` takes a `uint8`, `uint16` or `float32` image, an `(N, 2)`
+/// `float32` or `float64` polyline, and optionally a `uint8` mask the image's size whose
+/// zeros carry no evidence. With `closed=True` the prior's last point joins its first
+/// (a last point equal to the first is dropped), the stations go once round, and the
+/// refined curve is closed. It raises `ValueError` for a prior with fewer than two points
+/// (three when closed), a non-finite point or no length, and for a mask of another size;
+/// an edge that is not there is a `TrackedEdge` with its stations rejected. `explain`
+/// takes the same arguments and raises the same way.
 #[pyclass]
 pub struct EdgeTracker {
     inner: NativeEdgeTracker,
     config: EdgeTrackConfig,
 }
 
-/// The prior as an open curve, and the mask as an image.
+/// The prior as a curve, open or closed, and the mask as an image.
 fn arguments(
     py: Python<'_>,
     prior: &Bound<'_, PyAny>,
     mask: Option<PyReadonlyArray2<'_, u8>>,
+    closed: bool,
 ) -> PyResult<(Curve, Option<Image<u8>>)> {
-    let prior = Curve::open(prior_from_numpy(prior)?).map_err(value_error)?;
+    let points = prior_from_numpy(prior)?;
+    let prior = if closed {
+        Curve::closed(points)
+    } else {
+        Curve::open(points)
+    }
+    .map_err(value_error)?;
     let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
     Ok((prior, mask))
 }
@@ -251,16 +263,17 @@ impl EdgeTracker {
         Ok(())
     }
 
-    /// Track the edge on `image` along `prior`.
-    #[pyo3(signature = (image, prior, mask=None))]
+    /// Track the edge on `image` along `prior`, a closed loop when `closed`.
+    #[pyo3(signature = (image, prior, mask=None, closed=false))]
     pub fn track(
         &mut self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
         mask: Option<PyReadonlyArray2<'_, u8>>,
+        closed: bool,
     ) -> PyResult<TrackedEdge> {
-        let (prior, mask) = arguments(py, prior, mask)?;
+        let (prior, mask) = arguments(py, prior, mask, closed)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let edge = with_any_image!(any, view => self.inner.track(view, &prior, mask.as_ref()))
@@ -269,15 +282,16 @@ impl EdgeTracker {
     }
 
     /// Track as `track` does and keep every station's evidence — see `EdgeTrace`.
-    #[pyo3(signature = (image, prior, mask=None))]
+    #[pyo3(signature = (image, prior, mask=None, closed=false))]
     pub fn explain(
         &mut self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
         mask: Option<PyReadonlyArray2<'_, u8>>,
+        closed: bool,
     ) -> PyResult<EdgeTrace> {
-        let (prior, mask) = arguments(py, prior, mask)?;
+        let (prior, mask) = arguments(py, prior, mask, closed)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let trace = with_any_image!(

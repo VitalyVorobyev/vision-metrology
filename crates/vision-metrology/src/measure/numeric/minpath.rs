@@ -26,17 +26,25 @@
 //!   `k`, is `α_k(s) + β_k(s)`: the forward cost of reaching `s`, its unary included, plus
 //!   the backward cost of finishing from it. `min_s M_k(s)` is the best cost at every `k`.
 //! - **Ties** go to the lower state index (plane, then row-major cell): at the last layer,
-//!   and for each predecessor while backtracking.
+//!   and for each predecessor while backtracking. A periodic problem's rule is weaker:
+//!   see the `periodic` module.
 //! - **Precision.** Costs are stored in `f32`, each layer relative to its own minimum, and
 //!   the minima accumulate in `f64`. A stored value is then small near the optimum
 //!   whatever the path's length, and a max-marginal is exact to `f32` rounding of a few
 //!   layers' costs, not of the whole path's.
+//!
+//! - **A periodic problem** ([`reset_periodic`](LayeredPath::reset_periodic)) adds the
+//!   step from the last layer back to the first: `Σₖ T(s_k, s_(k+1) mod L)`. It is solved
+//!   through the same entries; `minpath_periodic.rs` says how, and what it costs.
 //!
 //! The module depends on nothing else in the crate, so the bench and the allocation gate
 //! compile it on its own (`benches/measure_numeric.rs`, `tests/measure_numeric_alloc.rs`).
 
 // Invariants 6 (scratch reused), 12 (explicit tie-breaks) and 20 (the path's cost
 // accumulates in f64).
+
+#[path = "minpath_periodic.rs"]
+mod periodic;
 
 /// The states of one layer: `planes` copies of a `dims[0] × dims[1]` row-major grid. A 1-D
 /// grid is `[n, 1]`.
@@ -109,6 +117,8 @@ pub(crate) struct LayeredPath {
     marginals: bool,
     /// `layers × planes`: whether a plane has a finite unary in a layer.
     live: Vec<bool>,
+    /// The periodic problem's state; unused by an open one.
+    ring: periodic::Ring,
 }
 
 impl LayeredPath {
@@ -157,6 +167,18 @@ impl LayeredPath {
         self.path.clear();
         self.path.resize(layers, 0);
         self.solved = false;
+        self.ring.on = false;
+    }
+
+    /// [`reset`](Self::reset) for a periodic problem: the last layer also steps to the
+    /// first, at the same step cost. [`solve`](Self::solve) then returns the best cycle.
+    ///
+    /// # Panics
+    /// As [`reset`](Self::reset), and with fewer than two layers.
+    pub(crate) fn reset_periodic(&mut self, layers: usize, grid: Grid, steps: &Steps) {
+        assert!(layers >= 2, "a periodic path needs two layers");
+        self.reset(layers, grid, steps);
+        self.ring.on = true;
     }
 
     /// The grid of the last [`reset`](Self::reset).
@@ -219,13 +241,11 @@ impl LayeredPath {
         self.solved = false;
         self.marginals = false;
         let (g, s, n) = (self.grid, self.grid.states(), self.layers);
-        let (cells, planes) = (g.cells(), g.planes);
-        self.live.clear();
-        self.live.extend(
-            self.unary
-                .chunks_exact(cells)
-                .map(|plane| plane.iter().any(|u| u.is_finite())),
-        );
+        let planes = g.planes;
+        self.mark_live();
+        if self.ring.on {
+            return self.solve_periodic(marginals);
+        }
         let live = |k: usize| &self.live[k * planes..(k + 1) * planes];
 
         // Forward: α_0 = u_0, α_k = min over predecessors (α_{k−1} + T) + u_k.
@@ -291,6 +311,17 @@ impl LayeredPath {
         Some(best)
     }
 
+    /// Fill `live`: whether each plane of each layer has a finite unary.
+    fn mark_live(&mut self) {
+        let cells = self.grid.cells();
+        self.live.clear();
+        self.live.extend(
+            self.unary
+                .chunks_exact(cells)
+                .map(|plane| plane.iter().any(|u| u.is_finite())),
+        );
+    }
+
     /// The cheapest predecessor in layer `k` of state `next` in layer `k + 1`, with the
     /// forward pass's arithmetic, so it is the state that pass minimised over.
     fn predecessor(&self, k: usize, next: usize) -> usize {
@@ -328,9 +359,15 @@ impl LayeredPath {
     /// Layer `k`'s max-marginals in parts: `M_k(s) = off + (α[s] + β[s])`, for a caller
     /// that scans a layer. The parts are relative to the layer's own minima, so their `f32`
     /// sum is exact to the rounding of a few layers' costs.
+    ///
+    /// On a periodic problem a value is exact where it is at most
+    /// [`bound`](Self::bound), and an upper bound above it.
     pub(crate) fn marginal_parts(&self, k: usize) -> (f64, &[f32], &[f32]) {
         debug_assert!(self.solved && self.marginals, "no max-marginals");
         let s = self.grid.states();
+        if self.ring.on {
+            return self.ring.parts(k, s);
+        }
         (
             self.alpha_off[k] + self.beta_off[k],
             &self.alpha[k * s..(k + 1) * s],
@@ -342,6 +379,10 @@ impl LayeredPath {
     /// path through it is finite.
     pub(crate) fn max_marginal(&self, k: usize, state: usize) -> f64 {
         debug_assert!(self.solved && self.marginals, "no max-marginals");
+        if self.ring.on {
+            let (off, a, _) = self.ring.parts(k, self.grid.states());
+            return off + f64::from(a[state]);
+        }
         let i = k * self.grid.states() + state;
         self.alpha_off[k] + self.beta_off[k] + f64::from(self.alpha[i]) + f64::from(self.beta[i])
     }

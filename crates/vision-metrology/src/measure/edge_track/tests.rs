@@ -4,7 +4,7 @@
 use vm_primitives::{EdgePolarity, Error, Point2f};
 
 use super::config::{EdgeCoupling, EdgeExpectation, EdgeSelection, EdgeTrackConfig, validate};
-use super::path::{Cand, EdgePath, Setup, sat};
+use super::path::{Cand, EdgePath, MARGIN_REFINES, Setup, sat};
 use crate::measure::{MeasureEdge, PolaritySelect};
 
 const SATURATION: f32 = 10.0;
@@ -40,6 +40,7 @@ const SETUP: Setup = Setup {
     reach: 10.0,
     h: 4.0,
     margin_tol: 2.0,
+    closed: false,
 };
 
 /// The offsets the coupled path chooses, `None` where absent, and the path.
@@ -278,4 +279,101 @@ fn out_of_range_settings_are_rejected() {
         })
         .is_ok()
     );
+}
+
+/// A closed selection with at most `cap` refinements: the chosen candidates, the margins,
+/// and the solver's starts and refinements.
+type Ring = (Vec<Option<usize>>, Vec<Option<f32>>, (usize, usize));
+
+fn ring(stations: &[Vec<Cand>], cap: Option<usize>) -> Ring {
+    let (cands, runs) = flatten(stations);
+    let setup = Setup {
+        closed: true,
+        ..SETUP
+    };
+    let windows = vec![(-setup.reach, setup.reach); runs.len()];
+    let cfg = EdgeCoupling::default();
+    let absent = -sat(cfg.absent_level, SATURATION);
+    let mut path = EdgePath::default();
+    match cap {
+        Some(cap) => path.coupled_within(&cands, &runs, &windows, &setup, &cfg, absent, cap),
+        None => path.coupled(&cands, &runs, &windows, &setup, &cfg, absent),
+    }
+    (path.chosen.clone(), path.margins.clone(), path.work())
+}
+
+/// Uniform in `[0, 1)`, seeded.
+fn uniform(state: &mut u64) -> f64 {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    (*state >> 11) as f64 / (1u64 << 53) as f64
+}
+
+#[test]
+fn a_ring_of_noise_stops_refining_at_the_cap_with_margins_that_never_overstate() {
+    // No edge to follow: every station has three to five candidates of 8 to 48 DN/px
+    // anywhere in the window.
+    let mut seed = 77u64;
+    let stations: Vec<Vec<Cand>> = (0..120)
+        .map(|_| {
+            let count = 3 + (2.99 * uniform(&mut seed)) as usize;
+            (0..count)
+                .map(|_| {
+                    let offset = 19.0 * uniform(&mut seed) - 9.5;
+                    cand(offset, 8.0 + 40.0 * uniform(&mut seed) as f32)
+                })
+                .collect()
+        })
+        .collect();
+    let (chosen, margins, (starts, refines)) = ring(&stations, None);
+    let (exact_chosen, exact, (all, all_refines)) = ring(&stations, Some(usize::MAX));
+    eprintln!("capped: {starts} starts, {refines} refinements; exact: {all}, {all_refines}");
+    // Measured: 12 starts for the path, then 8 refinements capped and 32 to the end.
+    assert_eq!(refines, MARGIN_REFINES, "the cap is reached");
+    assert!(all_refines > 2 * MARGIN_REFINES, "{all_refines} to the end");
+    assert_eq!(starts + all_refines - refines, all, "the path's own starts");
+    // The path is the exact one either way.
+    assert_eq!(chosen, exact_chosen);
+    let (mut same, mut lower) = (0, 0);
+    for (k, (m, e)) in margins.iter().zip(&exact).enumerate() {
+        match (m, e) {
+            (Some(m), Some(e)) => {
+                assert!(*m >= 0.0 && m <= e, "station {k}: {m} above the exact {e}");
+                same += usize::from(m == e);
+                lower += usize::from(m < e);
+            }
+            (None, None) => {}
+            _ => panic!("station {k}: {m:?} vs {e:?}"),
+        }
+    }
+    // The small margins, the ambiguous stations, are exact; the large ones are bounds.
+    assert!(same > 0 && lower > 0, "{same} exact, {lower} lower bounds");
+    let least = |v: &[Option<f32>]| v.iter().flatten().copied().fold(f32::INFINITY, f32::min);
+    assert_eq!(least(&margins), least(&exact));
+}
+
+#[test]
+fn a_clear_ring_refines_under_the_cap_and_its_margins_are_exact() {
+    // One 20 DN/px edge near 0 px at every station; a weaker second one at every fifth.
+    let stations: Vec<Vec<Cand>> = (0..90)
+        .map(|k| {
+            let mut st = vec![cand(0.4 * (k as f64 * 0.3).sin(), 20.0)];
+            if k % 5 == 0 {
+                st.push(cand(7.0, 9.0));
+            }
+            st
+        })
+        .collect();
+    let (chosen, margins, (starts, refines)) = ring(&stations, None);
+    eprintln!("{starts} starts, {refines} refinements");
+    // Measured: 2 starts, 1 refinement.
+    assert!(
+        refines <= 2 && starts <= 3,
+        "{starts} starts, {refines} refinements"
+    );
+    let (exact_chosen, exact, _) = ring(&stations, Some(usize::MAX));
+    assert_eq!(chosen, exact_chosen);
+    assert_eq!(margins, exact);
+    assert!(margins.iter().all(Option::is_some));
 }

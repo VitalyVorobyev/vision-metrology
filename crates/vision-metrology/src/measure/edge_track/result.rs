@@ -14,14 +14,15 @@ use crate::measure::{MeasureEdge, RejectReason};
 /// caliper edge, or the reason there is none. A station the curve was bridged across is
 /// never reported as observed.
 ///
-/// With the `serde` feature it serializes, with `curve` as its list of points.
+/// With the `serde` feature it serializes, with `curve` as its list of points; whether
+/// the curve is closed is the prior's to say.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
 #[non_exhaustive]
 pub struct TrackedEdge {
-    /// The refined curve, open, one vertex per station in the prior's direction: station
-    /// `i`'s point moved by its [`smoothed`](EdgeStation::smoothed) offset along its
-    /// normal.
+    /// The refined curve, one vertex per station in the prior's direction: station `i`'s
+    /// point moved by its [`smoothed`](EdgeStation::smoothed) offset along its normal.
+    /// It is closed when the prior is.
     #[cfg_attr(feature = "serde", serde(serialize_with = "curve_points"))]
     pub curve: Curve,
     /// One entry per station, in order along the prior.
@@ -60,6 +61,11 @@ pub struct EdgeStation {
     /// further than [`margin_tol_px`](super::EdgeTrackTuning::margin_tol_px) from the
     /// chosen one, or, with [`EdgeSelection::Coupled`](super::EdgeSelection::Coupled),
     /// absence; the coupled margin compares whole paths that differ here.
+    ///
+    /// On a closed prior a coupled margin can be a lower bound on that difference: the
+    /// tracker limits the work it spends on rivals of a closed path, and a rival it has
+    /// not priced exactly counts as the least it could cost. A margin is never
+    /// overstated, and the small ones, at the ambiguous stations, are exact.
     ///
     /// `None` at a station that observed nothing, and at one with no different answer:
     /// with [`EdgeSelection::Independent`](super::EdgeSelection::Independent), a station
@@ -193,7 +199,8 @@ pub struct EdgeSummary {
     pub n_observed: usize,
     /// `n_observed` over the station count, in `[0, 1]`.
     pub support: f32,
-    /// The longest stretch of stations without an observation, in pixels of curve.
+    /// The longest stretch of stations without an observation, in pixels of curve. On a
+    /// closed curve a stretch may run through the first station.
     pub longest_gap: f32,
     /// RMS of the observed stations' residuals to the refined curve, in pixels; 0 without
     /// an observation.
@@ -207,7 +214,8 @@ pub struct EdgeSummary {
     /// A margin is a difference of costs: evidence (in `[0, 1)` per pixel of curve) times
     /// the station spacing. A competitor as good as the chosen edge scores about 0. With
     /// the coupled path, a clear edge alone in its window scores about the spacing times
-    /// its evidence above absence.
+    /// its evidence above absence. On a closed prior the stations' margins can be lower
+    /// bounds ([`EdgeStation::margin`]), and so can this.
     pub margin: Option<f32>,
     /// Reweighted smoothing solves run after the first, least-squares one.
     pub irls_iters: usize,

@@ -83,6 +83,12 @@ mod bead_coupled;
 #[path = "accuracy/edge_track.rs"]
 mod edge_track;
 
+// Closed priors: parts with an exact closed outline, and the edge tracker round them.
+#[path = "../examples/common/closed_shape.rs"]
+mod closed_shape;
+#[path = "accuracy/edge_track_closed.rs"]
+mod edge_track_closed;
+
 #[cfg(feature = "corr-experimental")]
 #[path = "accuracy/similarity.rs"]
 mod similarity;
