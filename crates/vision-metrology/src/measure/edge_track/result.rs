@@ -55,9 +55,15 @@ pub struct EdgeStation {
     /// The refined curve's offset from the station along the normal, in pixels: smoothed
     /// where the station observed, bridged where it did not.
     pub smoothed: f32,
-    /// How much the best different answer at this station costs more than the chosen one,
-    /// at an observed station; `+∞` when there is no other answer. A low value marks an
-    /// ambiguous station. See [`EdgeSummary::margin`] for its scale.
+    /// How much more the best different answer at this station costs than the chosen
+    /// one: always finite, and low at an ambiguous station. A different answer is an edge
+    /// further than [`margin_tol_px`](super::EdgeTrackTuning::margin_tol_px) from the
+    /// chosen one, or, with [`EdgeSelection::Coupled`](super::EdgeSelection::Coupled),
+    /// absence; the coupled margin compares whole paths that differ here.
+    ///
+    /// `None` at a station that observed nothing, and at one with no different answer:
+    /// with [`EdgeSelection::Independent`](super::EdgeSelection::Independent), a station
+    /// whose strip holds no other candidate. See [`EdgeSummary::margin`] for the scale.
     pub margin: Option<f32>,
 }
 
@@ -194,11 +200,14 @@ pub struct EdgeSummary {
     pub residual_rms: f32,
     /// The largest `|residual|` among the observed stations, in pixels.
     pub residual_max: f32,
-    /// The lower quartile of the observed stations' margins: the run's ambiguity measure,
-    /// `None` without an observation. A margin is a difference of path costs, evidence
-    /// (in `[0, 1)` per pixel of curve) times the station spacing, so a clear edge alone
-    /// in its window scores about the spacing times its evidence above absence, and a
-    /// competitor as good as the chosen edge scores about 0.
+    /// The lower quartile of the stations' margins: the run's ambiguity measure. `None`
+    /// when no station has a margin: nothing was observed, or, with independent
+    /// selection, no station had a second candidate.
+    ///
+    /// A margin is a difference of costs: evidence (in `[0, 1)` per pixel of curve) times
+    /// the station spacing. A competitor as good as the chosen edge scores about 0. With
+    /// the coupled path, a clear edge alone in its window scores about the spacing times
+    /// its evidence above absence.
     pub margin: Option<f32>,
     /// Reweighted smoothing solves run after the first, least-squares one.
     pub irls_iters: usize,

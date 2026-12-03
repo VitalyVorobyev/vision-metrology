@@ -127,24 +127,53 @@ impl StripSpec {
     }
 }
 
-/// Whether `mask` excludes a pixel of the box around `p` that reaches from `along.0` to
-/// `along.1` px along the scan `n` and `across` px to either side along `t`, sampled
-/// every pixel. Points off the image are not the mask's to exclude.
+/// Half a pixel's diagonal: a pixel whose centre is this close to a box touches it.
+const PIXEL_REACH: f64 = std::f64::consts::FRAC_1_SQRT_2;
+
+/// Whether `mask` excludes a pixel that touches the box around `p` reaching from
+/// `along.0` to `along.1` px along the scan `n` and `across` px to either side along `t`.
+/// Every pixel of the box's bounding rectangle is tested, so an isolated excluded pixel
+/// is found at any orientation. Pixels off the image are not the mask's to exclude.
 fn masked(
     mask: &ImageView<'_, u8>,
     p: V2,
     (n, t): (V2, V2),
-    along: (i32, i32),
-    across: i32,
+    along: (f64, f64),
+    across: f64,
 ) -> bool {
-    let (w, h) = (mask.width() as i64, mask.height() as i64);
-    for c in -across..=across {
-        let c = f64::from(c);
-        for a in along.0..=along.1 {
-            let a = f64::from(a);
-            let x = (p[0] + a * n[0] + c * t[0]).round() as i64;
-            let y = (p[1] + a * n[1] + c * t[1]).round() as i64;
-            if x >= 0 && y >= 0 && x < w && y < h && mask.row(y as usize)[x as usize] == 0 {
+    let (lo, hi) = (along.0 - PIXEL_REACH, along.1 + PIXEL_REACH);
+    let side = across + PIXEL_REACH;
+    // The box's corners bound it.
+    let (mut x0, mut x1, mut y0, mut y1) = (f64::MAX, f64::MIN, f64::MAX, f64::MIN);
+    for a in [lo, hi] {
+        for c in [-side, side] {
+            let (x, y) = (p[0] + a * n[0] + c * t[0], p[1] + a * n[1] + c * t[1]);
+            (x0, x1, y0, y1) = (x0.min(x), x1.max(x), y0.min(y), y1.max(y));
+        }
+    }
+    if !(x0.is_finite() && x1.is_finite() && y0.is_finite() && y1.is_finite()) {
+        return false;
+    }
+    let (w, h) = (mask.width() as f64, mask.height() as f64);
+    let (xa, xb) = (x0.floor().max(0.0), x1.ceil().min(w - 1.0));
+    let (ya, yb) = (y0.floor().max(0.0), y1.ceil().min(h - 1.0));
+    if xa > xb || ya > yb {
+        return false;
+    }
+    for y in ya as usize..=yb as usize {
+        let row = mask.row(y);
+        for (x, &m) in row
+            .iter()
+            .enumerate()
+            .take(xb as usize + 1)
+            .skip(xa as usize)
+        {
+            if m != 0 {
+                continue;
+            }
+            let (dx, dy) = (x as f64 - p[0], y as f64 - p[1]);
+            let (a, c) = (dx * n[0] + dy * n[1], dx * t[0] + dy * t[1]);
+            if a >= lo && a <= hi && c.abs() <= side {
                 return true;
             }
         }
@@ -158,11 +187,11 @@ struct Filter<'a, 'm> {
     mask: Option<&'a ImageView<'m, u8>>,
     /// The image's last column and row.
     last: (f32, f32),
-    /// How far, in pixels, a masked pixel spoils an edge: the smoothing kernel's reach,
-    /// `⌈3σ⌉`.
-    guard: i32,
-    /// The strip's half-width in whole pixels, rounded up.
-    half_lines: i32,
+    /// How far, in pixels, a masked pixel spoils an edge: the derivative kernel's reach,
+    /// `4σ`, and a pixel of interpolation.
+    guard: f64,
+    /// The strip's half-width, in pixels.
+    half_width: f64,
 }
 
 impl Filter<'_, '_> {
@@ -193,7 +222,7 @@ impl Filter<'_, '_> {
             // The kernel reaches `guard` px from the edge along the scan, and as far beyond
             // the strip's outer lines.
             let p = [f64::from(e.p.x), f64::from(e.p.y)];
-            let (g, across) = (self.guard, self.half_lines + self.guard);
+            let (g, across) = (self.guard, self.half_width + self.guard);
             if self
                 .mask
                 .is_some_and(|m| masked(m, p, frame, (-g, g), across))
@@ -278,8 +307,8 @@ pub(super) fn run<P: Pixel, R: Probe>(
             img.width().saturating_sub(1) as f32,
             img.height().saturating_sub(1) as f32,
         ),
-        guard: (3.0 * cfg.caliper.profile.sigma).ceil() as i32,
-        half_lines: cfg.caliper.half_width.ceil() as i32,
+        guard: 4.0 * f64::from(cfg.caliper.profile.sigma) + 1.0,
+        half_width: f64::from(cfg.caliper.half_width),
     };
     s.windows.clear();
     s.strips.clear();
@@ -313,9 +342,8 @@ pub(super) fn run<P: Pixel, R: Probe>(
         };
         // A station that found nothing with excluded pixels in its window is masked,
         // whatever its strip made of what was left.
-        let along = (window.0.floor() as i32, window.1.ceil() as i32);
         let empty = empty.map(|r| match mask {
-            Some(m) if masked(m, point, frame, along, filter.half_lines) => EdgeReject::Masked,
+            Some(m) if masked(m, point, frame, window, filter.half_width) => EdgeReject::Masked,
             _ => r,
         });
         s.runs.push((start, s.cands.len()));

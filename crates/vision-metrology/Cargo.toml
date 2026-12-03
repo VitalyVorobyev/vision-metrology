@@ -326,6 +326,10 @@ name = "edge_tracker_alloc"
 required-features = ["measure"]
 
 [[test]]
+name = "edge_tracker_rivals"
+required-features = ["measure"]
+
+[[test]]
 name = "caliperbench_protocol"
 required-features = ["measure"]
 

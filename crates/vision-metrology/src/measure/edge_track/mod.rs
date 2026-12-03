@@ -15,8 +15,8 @@
 //!   [`PolaritySelect::Rising`](super::PolaritySelect::Rising) is dark to bright along
 //!   that scan.
 //! - **The mask.** A `u8` image the size of the input: 0 excludes a pixel. An edge is
-//!   evidence only when no excluded pixel lies within the smoothing kernel's reach of it,
-//!   `⌈3σ⌉` px, along the scan or beyond the strip's sides.
+//!   evidence only when no excluded pixel lies within the derivative kernel's reach of it,
+//!   `4σ + 1` px, along the scan or beyond the strip's sides.
 
 // Invariants 6 (scratch reused), 12 (no RNG; explicit tie-breaks), 20 (f64 sums) and
 // 21 (residuals reported) shape this module. ADR-0024 records the design.
@@ -75,7 +75,7 @@ use crate::curve::Curve;
 /// // A prior 4 px off the edge, running down the image: its normal points to −x, so the
 /// // step falls from bright to dark along each scan.
 /// let prior = Curve::open(vec![Point2f::new(96.0, 20.0), Point2f::new(96.0, 140.0)]).unwrap();
-/// let cfg = EdgeTrackConfig { polarity: PolaritySelect::Falling, ..Default::default() };
+/// let cfg = EdgeTrackConfig::new(PolaritySelect::Falling);
 /// let mut tracker = EdgeTracker::new(cfg).unwrap();
 /// let edge = tracker.track(&img.as_view(), &prior, None).unwrap();
 ///

@@ -106,10 +106,7 @@ fn perturbed(ribbon: &Ribbon) -> Prior {
 
 /// The default config for the wall's polarity along the fixture's direction.
 fn falling() -> EdgeTrackConfig {
-    EdgeTrackConfig {
-        polarity: PolaritySelect::Falling,
-        ..EdgeTrackConfig::default()
-    }
+    EdgeTrackConfig::new(PolaritySelect::Falling)
 }
 
 /// Whether arc length `s` carries truth: away from the ends and from every gap's ends.
@@ -253,10 +250,7 @@ fn a_reversed_prior_gives_the_same_curve_reversed() {
     let prior = perturbed(&ribbon);
     let forward = track(falling(), &img, &prior);
     // Run the other way, the normal flips: the wall now rises along each scan.
-    let rising = EdgeTrackConfig {
-        polarity: PolaritySelect::Rising,
-        ..EdgeTrackConfig::default()
-    };
+    let rising = EdgeTrackConfig::new(PolaritySelect::Rising);
     let backward = track(rising, &img, &prior.reversed());
     let n = forward.stations.len();
     assert_eq!(backward.stations.len(), n);
@@ -281,7 +275,11 @@ fn a_reversed_prior_gives_the_same_curve_reversed() {
     let none = track(falling(), &img, &prior.reversed());
     assert_eq!(none.summary.n_observed, 0);
     // Either polarity finds the wall both ways.
-    let any = track(EdgeTrackConfig::default(), &img, &prior.reversed());
+    let any = track(
+        EdgeTrackConfig::new(PolaritySelect::Any),
+        &img,
+        &prior.reversed(),
+    );
     assert_eq!(any.summary.n_observed, n);
 }
 
@@ -290,10 +288,7 @@ fn a_missing_edge_is_a_result_not_an_error() {
     let ribbon = ribbon_on(line());
     let prior = perturbed(&ribbon);
     let flat = Image::new_fill(SIZE.0, SIZE.1, 90u8);
-    let wrong = EdgeTrackConfig {
-        polarity: PolaritySelect::Rising,
-        ..EdgeTrackConfig::default()
-    };
+    let wrong = EdgeTrackConfig::new(PolaritySelect::Rising);
     let img = render(&ribbon).to_u8();
     for (name, edge, reason) in [
         (
@@ -616,13 +611,39 @@ fn a_parallel_edge_lowers_the_margin() {
             selection,
             ..falling()
         };
-        let clear = track(cfg, &alone, &prior).summary.margin.expect("observed");
-        let rival = track(cfg, &beside, &prior)
-            .summary
-            .margin
-            .expect("observed");
-        eprintln!("{selection:?}: margin {clear:.3} alone, {rival:.3} beside a parallel edge");
-        assert!(clear > 1.0 && rival < 0.5 * clear, "{clear} / {rival}");
+        let (clear, rival) = (track(cfg, &alone, &prior), track(cfg, &beside, &prior));
+        // A margin is never infinite, whichever the selection.
+        for edge in [&clear, &rival] {
+            assert_eq!(edge.summary.support, 1.0);
+            assert!(
+                edge.stations
+                    .iter()
+                    .all(|s| s.margin.is_none_or(f32::is_finite))
+            );
+        }
+        let beside_margin = rival.summary.margin.expect("every station has a rival");
+        assert!(rival.stations.iter().all(|s| s.margin.is_some()));
+        eprintln!(
+            "{selection:?}: margin {:?} alone, {beside_margin:.3} beside a parallel edge",
+            clear.summary.margin
+        );
+        // Two edges as strong and as far from the prior: next to nothing between them.
+        assert!((0.0..0.5).contains(&beside_margin), "{beside_margin}");
+        match selection {
+            // Alone, an independent station has no rival and so no margin.
+            EdgeSelection::Independent => {
+                assert_eq!(clear.summary.margin, None);
+                assert!(clear.stations.iter().all(|s| s.margin.is_none()));
+            }
+            // The path's rival is absence: a finite margin, and a far larger one.
+            _ => {
+                let alone_margin = clear.summary.margin.expect("absence is a rival");
+                assert!(
+                    alone_margin > 4.0 * beside_margin.max(0.1),
+                    "{alone_margin}"
+                );
+            }
+        }
     }
 }
 

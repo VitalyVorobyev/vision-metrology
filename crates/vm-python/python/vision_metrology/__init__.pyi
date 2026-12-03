@@ -1117,10 +1117,12 @@ class EdgeTrackTuning:
     ) -> None: ...
 
 class EdgeTrackConfig:
-    """What an `EdgeTracker` follows and how. `polarity` is "any" (default),
-    "rising" or "falling" along each scan from -n to +n; `selection` is "coupled"
-    (default, with `coupling`'s costs) or "independent"; `expected` is an
-    `EdgeExpectation` or `None`."""
+    """What an `EdgeTracker` follows and how. `polarity` is required: "rising",
+    "falling" or "any" along each scan from -n to +n (with "any" on a thin bar the
+    wall followed is arbitrary). `selection` is "coupled" (default, with
+    `coupling`'s costs) or "independent". `expected` defaults to an
+    `EdgeExpectation` on the prior; `None` removes it, and with it what keeps a
+    parallel edge from taking the curve."""
 
     polarity: str
     spacing: float
@@ -1133,7 +1135,7 @@ class EdgeTrackConfig:
     tuning: EdgeTrackTuning
     def __init__(
         self,
-        polarity: Optional[str] = ...,
+        polarity: str,
         spacing: Optional[float] = ...,
         max_offset: Optional[float] = ...,
         caliper: Optional[EdgeCaliper] = ...,
@@ -1148,8 +1150,8 @@ class TrackedEdge:
     """A tracked edge, as arrays with one entry per station. `curve` is the refined
     curve, bridged across stations without an observation. `edge`, `offset`,
     `strength`, `residual` and `weight` are the native observations, NaN where
-    `observed` is False; `station_reject` names the reason there. `margins` is NaN
-    without an observation. `reject` is `None`, "too_few_observed" or
+    `observed` is False; `station_reject` names the reason there. `margins` is
+    finite, or NaN where there is no observation or no competing answer. `reject` is `None`, "too_few_observed" or
     "gap_too_long"."""
 
     curve: PointsF32
@@ -1192,7 +1194,7 @@ class EdgeTracker:
     invalid config."""
 
     config: EdgeTrackConfig
-    def __init__(self, config: Optional[EdgeTrackConfig] = ...) -> None: ...
+    def __init__(self, config: EdgeTrackConfig) -> None: ...
     def track(
         self,
         image: ImageAny,

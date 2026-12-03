@@ -106,9 +106,8 @@ fn second_call(cfg: EdgeTrackConfig) -> (usize, TrackedEdge) {
 #[test]
 fn a_warmed_up_tracker_allocates_only_its_result() {
     let base = EdgeTrackConfig {
-        polarity: PolaritySelect::Falling,
         expected: Some(EdgeExpectation::default()),
-        ..EdgeTrackConfig::default()
+        ..EdgeTrackConfig::new(PolaritySelect::Falling)
     };
     for selection in [EdgeSelection::Independent, base.selection] {
         let (count, edge) = second_call(EdgeTrackConfig { selection, ..base });

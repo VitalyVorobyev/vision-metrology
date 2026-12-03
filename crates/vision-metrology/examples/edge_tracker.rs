@@ -111,10 +111,7 @@ fn main() -> Result<()> {
     let prior = prior(&ribbon)?;
     // The ribbon is brighter than its background, and the wall is on its `+n` side: along
     // a scan from `−n` to `+n` the wall falls.
-    let cfg = EdgeTrackConfig {
-        polarity: PolaritySelect::Falling,
-        ..EdgeTrackConfig::default()
-    };
+    let cfg = EdgeTrackConfig::new(PolaritySelect::Falling);
     let mut tracker = EdgeTracker::new(cfg)?;
     let edge = tracker.track(&img, &prior, None)?;
     let mut independent = EdgeTracker::new(EdgeTrackConfig {

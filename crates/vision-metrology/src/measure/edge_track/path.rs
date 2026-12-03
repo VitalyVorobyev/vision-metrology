@@ -70,7 +70,7 @@ pub(super) struct EdgePath {
     slot: Vec<u32>,
     /// Per station, the chosen candidate's index into the candidate list.
     pub chosen: Vec<Option<usize>>,
-    /// Per station, the margin of an observed one.
+    /// Per station, the margin of an observed one that has a rival answer. Always finite.
     pub margins: Vec<Option<f32>>,
     sorted: Vec<f32>,
 }
@@ -88,12 +88,16 @@ impl EdgePath {
                     best = Some(i);
                 }
             }
-            let margin = best.map(|j| {
+            // The best rival: another candidate further than the tolerance. A station
+            // without one has no margin.
+            let margin = best.and_then(|j| {
                 let other = cands[a..b]
                     .iter()
                     .filter(|c| (c.offset - cands[j].offset).abs() > s.margin_tol)
                     .fold(f32::INFINITY, |m, c| m.min(c.cost));
-                (s.h * f64::from(other - cands[j].cost)) as f32
+                other
+                    .is_finite()
+                    .then(|| (s.h * f64::from(other - cands[j].cost)) as f32)
             });
             self.chosen.push(best);
             self.margins.push(margin);
@@ -194,8 +198,8 @@ impl EdgePath {
         }
     }
 
-    /// The lower quartile of the last selection's margins; `None` without an observed
-    /// station.
+    /// The lower quartile of the last selection's margins; `None` when no station has
+    /// one.
     pub(super) fn margin(&mut self) -> Option<f32> {
         self.sorted.clear();
         self.sorted.extend(self.margins.iter().flatten());

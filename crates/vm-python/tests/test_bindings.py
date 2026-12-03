@@ -2661,14 +2661,18 @@ def _step_prior(x=103.0):
 
 
 def test_edge_track_config_mirrors_the_native_defaults():
-    cfg = vm.EdgeTrackConfig()
+    with pytest.raises(TypeError):
+        vm.EdgeTrackConfig()  # the polarity has no default
+    with pytest.raises(TypeError):
+        vm.EdgeTracker()
+    cfg = vm.EdgeTrackConfig("any")
     assert (cfg.polarity, cfg.selection) == ("any", "coupled")
     assert (cfg.spacing, cfg.max_offset, cfg.saturation) == (4.0, 10.0, 10.0)
-    assert cfg.expected is None
+    assert (cfg.expected.offset, cfg.expected.width, cfg.expected.weight) == (0.0, 7.0, 1.0)
+    assert vm.EdgeTrackConfig("rising", expected=None).expected is None
     assert cfg.caliper.derivative == "continuous" and cfg.caliper.half_width == 1.0
     assert (cfg.coupling.absent_level, cfg.coupling.switch_cost) == (4.0, 2.0)
     assert cfg.tuning.loss == "huber" and cfg.tuning.max_gap is None
-    assert vm.EdgeExpectation().width == 3.0
 
 
 def test_edge_tracker_follows_a_step():
@@ -2733,13 +2737,13 @@ def test_edge_tracker_rejects_bad_arguments():
     with pytest.raises(ValueError, match="polarity"):
         vm.EdgeTrackConfig(polarity="light")
     with pytest.raises(ValueError, match="selection"):
-        vm.EdgeTrackConfig(selection="both")
+        vm.EdgeTrackConfig("any", selection="both")
     with pytest.raises(ValueError, match="spacing"):
-        vm.EdgeTracker(vm.EdgeTrackConfig(spacing=0.0))
+        vm.EdgeTracker(vm.EdgeTrackConfig("any", spacing=0.0))
     with pytest.raises(ValueError, match="irls_iters"):
-        vm.EdgeTracker(vm.EdgeTrackConfig(tuning=vm.EdgeTrackTuning(irls_iters=0)))
-    tracker = vm.EdgeTracker()
-    bad = vm.EdgeTrackConfig()
+        vm.EdgeTracker(vm.EdgeTrackConfig("any", tuning=vm.EdgeTrackTuning(irls_iters=0)))
+    tracker = vm.EdgeTracker(vm.EdgeTrackConfig("any"))
+    bad = vm.EdgeTrackConfig("any")
     bad.max_offset = -1.0
     with pytest.raises(ValueError, match="max_offset"):
         tracker.config = bad

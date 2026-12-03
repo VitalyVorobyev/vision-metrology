@@ -14,8 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the edges of the configured polarity as candidates; `EdgeSelection::Coupled`, the
   default, chooses one candidate or absence per station as one exact path under
   continuity, and `EdgeSelection::Independent` takes each station's best on its own. An
-  optional `u8` validity mask excludes pixels, and an optional `EdgeExpectation` scores
-  candidates by their distance from an expected offset. `TrackedEdge` returns the refined
+  optional `u8` validity mask excludes pixels, and an `EdgeExpectation`, by default on
+  the prior, scores candidates by their distance from an expected offset: it is what
+  keeps a parallel edge from taking the curve. The polarity has no default:
+  `EdgeTrackConfig::new(polarity)` takes it. `TrackedEdge` returns the refined
   curve and the native per-station observations separately (`Result<EdgeHit,
   EdgeReject>` with offset, strength, residual and weight; a bridged station is never an
   observation), and a summary with support, longest gap, residuals, an ambiguity margin

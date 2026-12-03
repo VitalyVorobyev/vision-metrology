@@ -5,7 +5,7 @@ use vm_primitives::{EdgePolarity, Error, Point2f};
 
 use super::config::{EdgeCoupling, EdgeExpectation, EdgeSelection, EdgeTrackConfig, validate};
 use super::path::{Cand, EdgePath, Setup, sat};
-use crate::measure::MeasureEdge;
+use crate::measure::{MeasureEdge, PolaritySelect};
 
 const SATURATION: f32 = 10.0;
 
@@ -142,11 +142,12 @@ fn a_margin_is_the_cost_of_the_best_other_answer() {
     ]);
     let mut path = EdgePath::default();
     path.independent(&cands, &runs, &SETUP);
-    assert_eq!(path.margins[0], Some(f32::INFINITY));
+    // No rival, no margin: never infinity.
+    assert_eq!(path.margins[0], None);
     let want = SETUP.h as f32 * (sat(12.0, SATURATION) - sat(6.0, SATURATION));
     assert!((path.margins[1].expect("observed") - want).abs() < 1e-6);
-    // An edge within the tolerance is the same answer.
-    assert_eq!(path.margins[2], Some(f32::INFINITY));
+    // An edge within the tolerance is the same answer, so no rival either.
+    assert_eq!(path.margins[2], None);
 }
 
 #[test]
@@ -195,7 +196,7 @@ fn the_selection_is_the_same_on_a_reused_path() {
 
 #[test]
 fn out_of_range_settings_are_rejected() {
-    let d = EdgeTrackConfig::default();
+    let d = EdgeTrackConfig::new(PolaritySelect::Any);
     assert!(validate(&d).is_ok());
     let mut bad: Vec<EdgeTrackConfig> = Vec::new();
     bad.push(EdgeTrackConfig { spacing: 0.0, ..d });

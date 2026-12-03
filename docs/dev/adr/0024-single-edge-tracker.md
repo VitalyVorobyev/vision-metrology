@@ -42,9 +42,14 @@ and inside a gap it takes whatever is there.
     the strips are oblique to the pixel grid.
   - *A validity mask*: an edge with an excluded pixel within the kernel's reach is not a
     candidate, and a station left without candidates by the mask says so.
-  - *An expected offset*: an optional bounded penalty on a candidate's distance from an
-    expected offset, with a scoring width. It is the tool against a parallel edge that
-    is stronger than the true one, which continuity alone cannot tell apart.
+  - *An expected offset, on by default*: a bounded penalty on a candidate's distance
+    from an expected offset, with a scoring width. The default expects the edge on the
+    prior. It is what separates the edge from a parallel one; `None` remains available.
+  - *The polarity has no default.* `EdgeTrackConfig::new(polarity)` takes it, so a
+    caller cannot follow either wall of a thin bar by omission. `PolaritySelect::Any`
+    is selectable.
+  - *Per-pixel units.* The caliper threshold, the saturation and the absent level are
+    responses per pixel of scan at any profile step.
   - *Independent selection is kept* as `EdgeSelection::Independent`: the baseline the
     accuracy rows compare against, and the cheaper choice on a clean scene.
 - **The quality summary rejects with a type.** Support, the longest gap, the residuals
@@ -57,9 +62,25 @@ and inside a gap it takes whatever is there.
 
 - One exact path per call on an `N × (2·max_offset / bin_px)` grid; the caliper
   dominates the run time, not the path.
-- The path's costs are tuned on the one-wall ribbon fixture. A parallel edge that
-  continues through a gap is followed once its gain over absence exceeds what leaving and
-  rejoining the true edge costs: a strong distractor through a long gap. The guide
-  states the limit, and the expected offset is the remedy.
+- **Without an expectation the result can be silently wrong.** A parallel edge of the
+  same polarity inside the search window is a second complete path. A move between two
+  edges several pixels apart has to pass through the absent plane, at a fixed cost, and
+  the saturation compresses the difference in evidence between a strong edge and a
+  weaker one. Once the true edge has a gap, the path that stays on the parallel edge
+  from end to end is cheaper than the one that leaves the true edge and returns: every
+  station locks onto the wrong edge, with full support, near-zero residuals and no
+  rejection. Measured on a 120 DN step with a parallel step 8 px away: a 40 px gap and
+  an 83 DN rival are enough. `tests/edge_tracker_rivals.rs` pins this.
+- **The expectation is the remedy, and it is why it is the default.** It charges the
+  parallel edge at every station. With the default (width 7 px, weight 1) the same
+  scenes give no wrong lock up to a 115 DN rival and an 80 px gap. It fails at a 160 px
+  gap, 57% of the curve, beside a 115 DN rival: the rival is followed through the gap,
+  and the wall outside it. Its cost is reach: absence is not charged, so an edge far
+  from the expectation is called absent, at about 5 px for an edge at the saturation
+  response and about 9 px for a strong one. The width and weight were chosen on the
+  accuracy rows (a prior 6 px off and one rotated by 3° keep full coverage) and on
+  those probes; a width of 3 px and a weight of 0.5 lost all coverage at 6 px off.
+- **A margin is finite or absent.** With independent selection a station without a
+  second candidate has no margin; with the path, absence is always a rival.
 - Past the last observation the smoothed curve continues on its last slope.
 - `measure/stations.rs` is the place for helpers a third station-based tracker needs.

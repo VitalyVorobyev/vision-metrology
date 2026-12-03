@@ -3,7 +3,8 @@
 //!
 //! The scene is a ribbon 40 px wide, 60 DN on 80 DN, under 2 DN of seeded noise (five
 //! trials), along the fixture's line, arc and sine. The tracker follows its `+n` wall,
-//! 20 px from the centreline, with the default config and the wall's polarity, from a
+//! 20 px from the centreline, with the default config for the wall's polarity (which
+//! expects the edge on the prior), from a
 //! prior that starts 8 px in from each end. Each case runs both selections on the same
 //! images and reports, as the worst of the three curves:
 //! - **position RMS**, px: the refined curve's signed distance from the true wall, over
@@ -24,10 +25,9 @@
 //! - `occluder`: a bright disc of radius 14 px on the wall, excluded by the mask;
 //! - `gap_distractor`: the gap, beside a stripe 3 px wide and 40 DN bright whose far edge
 //!   has the wall's polarity 9 px outside it and continues through the gap;
-//! - `distractor_expected`: the same stripe at 90 DN, stronger than the wall, with no
+//! - `strong_distractor`: the same stripe at 90 DN, stronger than the wall, with no
 //!   gap; the prior wanders by ±4.25 px about 1.25 px outside the wall, so that it is nearer
-//!   the stripe's edge than the wall over a fifth of its length, and the config expects
-//!   the edge on the prior (`EdgeExpectation::default`);
+//!   the stripe's edge than the wall over a fifth of its length;
 //! - `prior_offset`: the prior 6 px off the wall;
 //! - `prior_rotated`: the prior rotated by 3° about its middle.
 
@@ -36,7 +36,7 @@ use std::f64::consts::TAU;
 use vision_metrology::Image;
 use vision_metrology::curve::Curve as PriorCurve;
 use vision_metrology::measure::{
-    EdgeExpectation, EdgeSelection, EdgeTrackConfig, EdgeTracker, PolaritySelect, TrackedEdge,
+    EdgeSelection, EdgeTrackConfig, EdgeTracker, PolaritySelect, TrackedEdge,
 };
 
 use super::ribbon::{Curve, P2, Ribbon, Scene, Stripe, Width};
@@ -91,7 +91,6 @@ struct Case {
     gap: bool,
     occluder: bool,
     stripe: Option<f64>,
-    expected: bool,
     prior: Prior,
 }
 
@@ -102,7 +101,6 @@ const CLEAN: Case = Case {
     gap: false,
     occluder: false,
     stripe: None,
-    expected: false,
     prior: Prior::Bent,
 };
 
@@ -145,9 +143,8 @@ const CASES: [Case; 11] = [
         ..CLEAN
     },
     Case {
-        name: "distractor_expected",
+        name: "strong_distractor",
         stripe: Some(90.0),
-        expected: true,
         prior: Prior::Wander,
         ..CLEAN
     },
@@ -335,15 +332,11 @@ fn run(case: Case) -> [Metrics; 2] {
         let occluder = case.occluder.then(|| {
             ribbon.curve.center(0.5 * len) + ribbon.curve.normal(0.5 * len) * (0.5 * WIDTH)
         });
-        let base = EdgeTrackConfig {
-            polarity: if case.dark {
-                PolaritySelect::Rising
-            } else {
-                PolaritySelect::Falling
-            },
-            expected: case.expected.then(EdgeExpectation::default),
-            ..EdgeTrackConfig::default()
-        };
+        let base = EdgeTrackConfig::new(if case.dark {
+            PolaritySelect::Rising
+        } else {
+            PolaritySelect::Falling
+        });
         let selections = [EdgeSelection::Independent, base.selection];
         for (slot, selection) in worst.iter_mut().zip(selections) {
             let mut tracker =
@@ -417,16 +410,16 @@ const PINS: [[Pin; 2]; 11] = [
         pin(0.233, 1.02, 0.000, 1.000),
     ],
     [
-        pin(0.557, 2.31, 0.019, 0.981),
-        pin(0.588, 2.29, 0.013, 0.987),
+        pin(0.546, 2.54, 0.019, 0.981),
+        pin(0.542, 2.49, 0.010, 0.990),
     ],
     [
         pin(0.055, 0.53, 0.000, 1.000),
         pin(0.055, 0.53, 0.000, 1.000),
     ],
     [
-        pin(0.055, 0.45, 0.000, 1.000),
-        pin(0.055, 0.45, 0.000, 1.000),
+        pin(0.059, 0.47, 0.000, 1.000),
+        pin(0.059, 0.47, 0.000, 1.000),
     ],
     [
         pin(0.293, 6.87, 0.188, 1.000),

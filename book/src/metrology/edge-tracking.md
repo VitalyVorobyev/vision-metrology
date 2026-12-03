@@ -14,8 +14,14 @@ derivative response per pixel) scores
 $$e(g) = \frac{g/s}{1 + g/s}$$
 
 with $s$ the `saturation`, so strength saturates: an edge twice as strong as a clear one is
-not twice as convincing. An optional expected offset $u_0$ with scoring width $w$ adds the
-bounded penalty $\lambda\,(1 - e^{-z^2/2})$, $z = (u - u_0)/w$.
+not twice as convincing. An expected offset $u_0$ with scoring width $w$ adds the bounded
+penalty $\lambda\,(1 - e^{-z^2/2})$, $z = (u - u_0)/w$. By default the edge is expected
+on the prior ($u_0 = 0$, $w = 7$ px, $\lambda = 1$): this is what separates the edge from a
+parallel one of the same polarity. Without it a parallel edge can take the whole curve
+with nothing in the result to show it.
+
+The polarity has no default. `EdgeTrackConfig::new(polarity)` takes it; `Any` is
+selectable, but on a thin bar the wall it follows is arbitrary.
 
 ## The Coupled Selection
 
@@ -30,8 +36,9 @@ minimum is exact, by dynamic programming on the same layered min-path core the b
 tracker's coupled pairing uses. A weaker edge that continues the curve beats a stronger one
 that does not, and a gap is called absent instead of being filled with a stray edge.
 
-Each station's *margin* is the cost of the best path that answers differently there. The
-summary reports the lower quartile: it drops when a parallel edge competes.
+Each station's *margin* is the extra cost of the best path that answers differently
+there. It is always finite. The summary reports the lower quartile: it drops when a
+parallel edge competes.
 
 ## Observations and the Curve
 
@@ -50,7 +57,7 @@ longest gap, the residuals, and a typed rejection when the run should not be tru
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{EdgeTrackConfig, EdgeTracker, PolaritySelect};
 
-let cfg = EdgeTrackConfig { polarity: PolaritySelect::Falling, ..Default::default() };
+let cfg = EdgeTrackConfig::new(PolaritySelect::Falling);
 let mut tracker = EdgeTracker::new(cfg)?;
 let edge = tracker.track(&image, &prior, None)?;
 if edge.summary.reject.is_none() {
@@ -64,7 +71,7 @@ if edge.summary.reject.is_none() {
 On a synthetic one-wall ribbon (60 DN contrast, 2 DN noise) the two selections agree on
 clean scenes at 0.04 px position RMS. Beside a parallel stripe that continues through a
 40 px gap, the independent selection locks onto the stripe at 12% of its observations and
-the coupled path at none; with a stripe stronger than the edge and an expected offset, 29%
-against none. The full table is in the repository's performance report.
+the coupled path at none; beside a stripe stronger than the edge, 29% against none. The
+full table is in the repository's performance report.
 
 Closed curves are not supported: `track` rejects a closed prior.

@@ -45,7 +45,7 @@ let img = Image::from_vec(w, h, data).unwrap();
 // A prior 4 px off the edge, running down the image: its normal points to −x, so the
 // step falls from bright to dark along each scan.
 let prior = Curve::open(vec![Point2f::new(96.0, 20.0), Point2f::new(96.0, 140.0)]).unwrap();
-let cfg = EdgeTrackConfig { polarity: PolaritySelect::Falling, ..Default::default() };
+let cfg = EdgeTrackConfig::new(PolaritySelect::Falling);
 let mut tracker = EdgeTracker::new(cfg).unwrap();
 let edge = tracker.track(&img.as_view(), &prior, None).unwrap();
 
@@ -66,23 +66,30 @@ first call at a given size, `track` allocates only its result.
   drawn on screen. Reversing the prior reverses both.
 - **Offsets** are signed distances along `+n`, in pixels.
 - **Polarity.** Each strip scans from `−n` to `+n`. `PolaritySelect::Rising` is dark to
-  bright along that scan, `Falling` bright to dark, `Any` either. Set it whenever it is
-  known: it removes half of the wrong candidates before any selection.
+  bright along that scan, `Falling` bright to dark. The config has no default for it:
+  `EdgeTrackConfig::new(polarity)` takes it. `Any` accepts either and remains available,
+  but on a thin bar or a line, whose two walls both lie in the search window, which wall
+  is followed is then arbitrary.
 
 ## The config
 
 | Field | Default | Meaning |
 |---|---|---|
-| `polarity` | `Any` | The edge's polarity along the scan |
+| `polarity` | none: required | The edge's polarity along the scan |
 | `spacing` | 4 px | Station spacing along the prior |
 | `max_offset` | 10 px | Search half-width along the normal |
-| `caliper` | half-width 1 px, threshold 5, continuous profile, σ 1 px | The strip caliper of every station |
+| `caliper` | half-width 1 px, threshold 5 per px, continuous profile, σ 1 px | The strip caliper of every station |
 | `saturation` | 10 per px | The derivative response at which an edge's score is half its ceiling |
-| `expected` | `None` | An expected offset and its scoring width |
+| `expected` | on the prior, width 7 px, weight 1 | The expected offset and its scoring width |
 | `selection` | `Coupled` | How one candidate per station is chosen |
 | `tuning` | bending 4 px, Huber 1 px, `min_support` 0.2 | The smoothing and the run-level rejection |
 
-`EdgeTracker::new` returns `Error::InvalidConfig` for a value out of range.
+`EdgeTrackConfig::new(polarity)` fills in every other field. `EdgeTracker::new` returns
+`Error::InvalidConfig` for a value out of range.
+
+The threshold, the saturation and the absent level are derivative responses in input
+units per pixel of scan, whatever the profile's `step`. Re-tune all three for `u16` and
+`f32` images.
 
 ### Selection
 
@@ -103,17 +110,37 @@ already clear one is not twice as convincing.
 
 ### The expected offset
 
-Continuity cannot tell two parallel edges apart when the wrong one is stronger everywhere.
-`expected: Some(EdgeExpectation { offset, width, weight })` adds a bounded penalty,
-`weight · (1 − exp(−z²/2))` with `z = (candidate offset − offset) / width`, in units of a
-saturated edge's score. Use it when the prior is known to be closer to the true edge than
-to its neighbour, with `width` about the prior's uncertainty.
+Strength and continuity cannot tell two parallel edges of the same polarity apart. The
+expectation does: `EdgeExpectation { offset, width, weight }` takes
+`weight · (1 − exp(−z²/2))` off a candidate's score, with
+`z = (candidate offset − offset) / width`. The default expects the edge on the prior
+(`offset` 0) with a width of 7 px and a weight of 1, the full score of a saturated edge.
+
+It has two effects:
+
+- **The nearer edge wins.** A parallel edge 8 px from the prior loses 0.48 of score to an
+  edge on the prior, and a station in a gap prefers absence to it.
+- **The search narrows.** Absence loses nothing, so the coupled path calls an edge absent
+  once its score less the loss falls below the absent level's. With the defaults that is
+  about 5 px from the prior for an edge at the saturation response (10 per px) and about
+  9 px for a strong one (50 per px). A 120 DN step is observed with the prior 8 px off
+  and absent with it 9.7 px off.
+
+Set `offset` when the edge is known to sit to one side of the prior. For a prior that may
+be further off than the default allows, widen `width`, or track twice: the second call
+starts from the first call's refined curve.
+
+`expected: None` removes the term. Then nothing but strength and continuity separates the
+edge from a parallel one, and the result can be silently wrong
+([limitations](#limitations)). Use it only when nothing in the search window runs parallel
+to the edge.
 
 ### The mask
 
 `track` takes an optional `u8` mask the size of the image; 0 excludes a pixel. An edge is
-a candidate only when no excluded pixel lies within the smoothing kernel's reach of it,
-`⌈3σ⌉` px, along the scan or beyond the strip's sides. A station that the mask leaves
+a candidate only when no excluded pixel lies within the derivative kernel's reach of it,
+`4σ + 1` px, along the scan or beyond the strip's sides. Every pixel of that box is
+tested, so one excluded pixel is enough at any orientation. A station that the mask leaves
 without a candidate is rejected as `Masked`. Mask the things that produce edges but are not
 the object: a clamp, a glare patch, an occluding part.
 
@@ -132,9 +159,12 @@ the object: a clamp, a glare patch, an occluding part.
   - `Err(EdgeReject)`: `Caliper(reason)` when the strip found nothing (`NoEdge`,
     `OffImage`, ...), `Masked`, `Offset` when its edges were outside the window, and
     `Absent` when the coupled path passed over the candidates it had.
-- `stations[i].margin`: how much worse the best different answer at that station is,
-  absence or an edge further than `margin_tol_px` away. A small margin means a competing
-  edge; infinity means none.
+- `stations[i].margin`: how much more the best different answer at that station costs.
+  A different answer is an edge further than `margin_tol_px` from the chosen one, or,
+  with the coupled selection, absence. It is always finite, and small where a second
+  edge competes. It is `None` where the station observed nothing, and where there is no
+  different answer: with independent selection, a station whose strip holds one
+  candidate.
 
 A bridged station is never an observation. Code that fits a model to the edge should use
 the observations with their weights; code that needs a continuous path uses the curve.
@@ -201,15 +231,26 @@ for (station, seen) in trace.result.stations.iter().zip(&trace.stations) {
 
 ## Limitations
 
-- **A parallel edge through a long gap.** The coupled path calls a gap absent as long as
-  what it would gain by following a stray edge through it is less than what leaving and
-  rejoining the true edge costs. That gain grows with the gap's length and the cost does
-  not, so a parallel edge that continues through a long enough gap is followed. On the accuracy fixture a stripe two thirds as strong as the edge, 9 px
-  from it, is ignored through a 40 px gap; one stronger than the edge is followed.
-  Mask the gap, set `expected`, narrow `max_offset`, or raise `switch_cost`.
-- **A stronger parallel edge everywhere** wins without `expected`.
-- **Heavy blur.** At a blur σ of 3 px the position RMS on the fixture is 0.4 px, and
-  about 1% of the stations lock onto noise
+- **Without an expectation a parallel edge can take the whole curve, silently.** With
+  `expected: None`, an edge of the same polarity that runs parallel to the true one inside
+  the search window is a second complete path. Moving between two edges several pixels
+  apart costs the path a fixed amount, and strength saturates, so once the true edge has
+  a gap, staying on the parallel edge from end to end is the cheaper path. On a 120 DN
+  step with a gap of 40 px and a parallel step of 83 DN 8 px away, every one of 71
+  stations locks onto the parallel edge, with a support of 1.0, residuals below 0.05 px
+  and no rejection: nothing in the result shows it. A 40 DN parallel step is followed
+  only through the gap. The default expectation is the remedy: with it the same scenes,
+  up to a parallel step of 115 DN and a gap of 80 px, give no wrong lock, and the gap's
+  stations are absent.
+- **A very long gap beside an equally strong parallel edge.** With the default
+  expectation, a parallel step of 115 DN 8 px from a 120 DN wall is followed through a
+  gap of 160 px, 57% of the curve; the wall is still followed outside the gap, and an
+  83 DN one is not followed. Mask the gap, narrow `max_offset`, lower the expectation's
+  `width`, or set `max_gap` so that such a run is rejected.
+- **The expectation limits how far off the prior can be**
+  ([The expected offset](#the-expected-offset)).
+- **Heavy blur.** At a blur σ of 3 px the position RMS on the fixture is 0.36 px, and
+  under 1% of the stations lock onto noise
   ([performance and accuracy](performance.md#the-edge-tracker)).
   `Derivative::DerivativeOfGaussian` in `caliper.profile` is about a third quieter there
   and an order of magnitude faster; the continuous default is more accurate on sharp
@@ -225,7 +266,7 @@ for (station, seen) in trace.result.stations.iter().zip(&trace.stations) {
 import numpy as np
 import vision_metrology as vm
 
-tracker = vm.EdgeTracker(vm.EdgeTrackConfig(polarity="falling", max_offset=10.0))
+tracker = vm.EdgeTracker(vm.EdgeTrackConfig("falling", max_offset=10.0))  # polarity is required
 prior = np.array([[96.0, 20.0], [96.0, 140.0]], dtype=np.float32)   # (N, 2), open
 edge = tracker.track(image, prior)             # uint8, uint16 or float32
 edge = tracker.track(image, prior, mask=mask)  # uint8, zeros excluded
@@ -237,8 +278,9 @@ edge.station_reject    # per station: None, or "no_edge", "masked", "offset", "a
 edge.support, edge.longest_gap, edge.residual_rms, edge.margin
 edge.reject            # None, "too_few_observed" or "gap_too_long"
 
-cfg = vm.EdgeTrackConfig(selection="independent")
-cfg = vm.EdgeTrackConfig(expected=vm.EdgeExpectation(offset=0.0, width=3.0))
+cfg = vm.EdgeTrackConfig("falling", selection="independent")
+cfg = vm.EdgeTrackConfig("falling", expected=vm.EdgeExpectation(offset=2.0, width=4.0))
+cfg = vm.EdgeTrackConfig("falling", expected=None)   # no expectation: see Limitations
 trace = tracker.explain(image, prior)   # trace.result, trace.windows, trace.calipers
 ```
 

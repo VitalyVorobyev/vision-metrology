@@ -15,16 +15,16 @@
 //! mask that excludes nothing. The explain bench runs `diagnostics::explain_edge`
 //! on the default 300-pose case.
 //!
-//! ## Measured numbers (2026-12-02, Apple M4 Pro, release, `lto = "thin"`, `codegen-units = 1`)
+//! ## Measured numbers (2026-12-03, Apple M4 Pro, release, `lto = "thin"`, `codegen-units = 1`)
 //!
 //! | Benchmark                                                  | Time      |
 //! |-------------------------------------------------------------|-----------|
-//! | `edge_track_1280x1024_100poses_coupled_continuous`           | 1.24 ms   |
-//! | `edge_track_1280x1024_300poses_coupled_continuous`           | 3.54 ms   |
-//! | `edge_track_1280x1024_300poses_independent_continuous`       | 3.40 ms   |
-//! | `edge_track_1280x1024_300poses_coupled_dog`                  | 0.30 ms   |
-//! | `edge_track_1280x1024_300poses_coupled_continuous_gaps_mask` | 3.41 ms   |
-//! | `edge_explain_1280x1024_300poses_coupled_continuous`         | 3.62 ms   |
+//! | `edge_track_1280x1024_100poses_coupled_continuous`           | 1.20 ms   |
+//! | `edge_track_1280x1024_300poses_coupled_continuous`           | 3.44 ms   |
+//! | `edge_track_1280x1024_300poses_independent_continuous`       | 3.31 ms   |
+//! | `edge_track_1280x1024_300poses_coupled_dog`                  | 0.29 ms   |
+//! | `edge_track_1280x1024_300poses_coupled_continuous_gaps_mask` | 3.46 ms   |
+//! | `edge_explain_1280x1024_300poses_coupled_continuous`         | 3.52 ms   |
 //!
 //! Re-run and update this table, and `docs/performance.md`, whenever the tracker's or the
 //! strip caliper's hot path changes.
@@ -76,10 +76,9 @@ fn prior(ribbon: &Ribbon) -> Prior {
 /// The default config placing `poses` stations on `prior`.
 fn config(prior: &Prior, poses: usize, selection: EdgeSelection, dog: bool) -> EdgeTrackConfig {
     let mut cfg = EdgeTrackConfig {
-        polarity: PolaritySelect::Falling,
         spacing: prior.length() / (poses - 1) as f32,
         selection,
-        ..EdgeTrackConfig::default()
+        ..EdgeTrackConfig::new(PolaritySelect::Falling)
     };
     if dog {
         cfg.caliper.profile.derivative = Derivative::DerivativeOfGaussian;

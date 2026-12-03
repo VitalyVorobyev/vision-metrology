@@ -21,8 +21,9 @@ pub struct EdgeCaliper {
     /// profile averages. Keep it small on a tight bend, where a straight strip averages
     /// across the curve.
     pub half_width: f32,
-    /// Minimum `|derivative response|` for an edge, on the input pixel scale: re-tune for
-    /// `u16` and `f32` images.
+    /// Minimum `|derivative response|` for an edge, in input units per pixel of scan: the
+    /// unit of [`EdgeTrackConfig::saturation`] and [`EdgeCoupling::absent_level`], whatever
+    /// the profile's step. Re-tune for `u16` and `f32` images.
     pub threshold: f32,
     /// Maximum angle, in degrees, between the strip and the image gradient at an edge.
     /// `180.0` disables the check.
@@ -50,10 +51,11 @@ impl Default for EdgeCaliper {
 
 impl EdgeCaliper {
     /// The caliper config each strip measures with: every gradient-peak edge
-    /// ([`EdgeSelect::All`]) of `polarity`.
+    /// ([`EdgeSelect::All`]) of `polarity`. The caliper's own threshold is per profile
+    /// sample, so it is this one times the step.
     pub fn to_measure_config(&self, polarity: PolaritySelect) -> MeasureConfig {
         MeasureConfig {
-            threshold: self.threshold,
+            threshold: self.threshold * self.profile.step,
             polarity,
             select: EdgeSelect::All,
             locate: Locate::default(),
@@ -66,9 +68,15 @@ impl EdgeCaliper {
 /// Where along the normal the edge is expected, and how much that counts.
 ///
 /// A candidate at offset `o` loses `weight · (1 − exp(−z²/2))` of evidence, with
-/// `z = (o − offset) / width`: nothing at the expected offset, `weight` far from it. The
-/// loss is bounded, so a strong edge away from the expectation can still be chosen; it
-/// only has to be stronger by that much.
+/// `z = (o − offset) / width`: nothing at the expected offset, `weight` far from it.
+///
+/// It is what separates the edge from a parallel one of the same polarity: the nearer to
+/// the expectation wins unless the other is stronger by the difference in loss. It also
+/// narrows the search. Absence loses nothing, so with [`EdgeSelection::Coupled`] an edge
+/// whose evidence less its loss falls below the absent level's is called absent: with
+/// the defaults, an edge at the saturation response beyond about 5 px from the
+/// expectation, and a strong one beyond about 9 px. For a prior that may be further off
+/// than that, widen `width`, lower `weight`, or track twice.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EdgeExpectation {
     /// The expected offset from the prior along `+n`, in pixels. `0.0` expects the edge
@@ -87,8 +95,8 @@ impl Default for EdgeExpectation {
     fn default() -> Self {
         Self {
             offset: 0.0,
-            width: 3.0,
-            weight: 0.5,
+            width: 7.0,
+            weight: 1.0,
         }
     }
 }
@@ -203,13 +211,17 @@ impl Default for EdgeTrackTuning {
 
 /// What an [`EdgeTracker`](super::EdgeTracker) tracks.
 ///
-/// Offsets and spacing are in pixels. The defaults follow an edge of either polarity
-/// within 10 px of its prior.
+/// Offsets and spacing are in pixels. There is no default: the polarity is the caller's
+/// to state, and [`EdgeTrackConfig::new`] fills in the rest, which follows an edge within
+/// 10 px of its prior and expects it on the prior.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EdgeTrackConfig {
     /// Which transition counts, along each station's scan from `−n` to `+n`:
     /// [`PolaritySelect::Rising`] is dark on the `−n` side and bright on the `+n` side.
     /// Reversing the prior reverses `n`, and with it the polarity to ask for.
+    ///
+    /// [`PolaritySelect::Any`] takes either. On a thin bar or a line, whose two walls
+    /// both lie in the search window, which wall is followed is then arbitrary.
     pub polarity: PolaritySelect,
     /// Arc length between stations, in pixels. The station count is fixed per call:
     /// `round(L / spacing) + 1`, at least 2, for a prior of length `L`.
@@ -224,7 +236,10 @@ pub struct EdgeTrackConfig {
     /// evidence `e(g) = (g/s)/(1 + g/s)`, so one very strong edge does not outweigh a run
     /// of ordinary ones.
     pub saturation: f32,
-    /// When set, evidence near an expected offset is preferred.
+    /// Where the edge is expected: by default on the prior. Without it (`None`) nothing
+    /// but strength and continuity separates the edge from a parallel one in the search
+    /// window, and a parallel edge can take the whole curve with nothing in the result to
+    /// show it.
     pub expected: Option<EdgeExpectation>,
     /// How each station's edge is chosen among its candidates.
     pub selection: EdgeSelection,
@@ -232,15 +247,16 @@ pub struct EdgeTrackConfig {
     pub tuning: EdgeTrackTuning,
 }
 
-impl Default for EdgeTrackConfig {
-    fn default() -> Self {
+impl EdgeTrackConfig {
+    /// The default config for an edge of `polarity`.
+    pub fn new(polarity: PolaritySelect) -> Self {
         Self {
-            polarity: PolaritySelect::Any,
+            polarity,
             spacing: 4.0,
             max_offset: 10.0,
             caliper: EdgeCaliper::default(),
             saturation: 10.0,
-            expected: None,
+            expected: Some(EdgeExpectation::default()),
             selection: EdgeSelection::default(),
             tuning: EdgeTrackTuning::default(),
         }

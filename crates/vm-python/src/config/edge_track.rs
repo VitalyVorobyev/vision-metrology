@@ -28,7 +28,7 @@ const LOSSES: &[&str] = &["none", "huber", "tukey"];
 /// `vision_metrology::measure::EdgeCaliper`.
 ///
 /// `half_width` is the strip's half-width along the curve, px; `threshold` the minimum
-/// `|derivative response|` for an edge, on the input pixel scale; `max_obliquity_deg` the
+/// `|derivative response|` for an edge, in input units per px of scan at any `step`; `max_obliquity_deg` the
 /// largest angle between the strip and the gradient at an edge. `sigma` and `step` are
 /// px; `border_mode` is "clamp", "reflect101" or "constant"; `derivative` is "dog",
 /// "smooth_central" or "continuous" (the default); `off_image` is "fill" or "reject".
@@ -344,11 +344,13 @@ impl EdgeTrackTuning {
 /// What an `EdgeTracker` follows and how — mirrors
 /// `vision_metrology::measure::EdgeTrackConfig`.
 ///
-/// `polarity` is "any" (default), "rising" or "falling", along each scan from −n to +n.
+/// `polarity` is required: "rising", "falling" or "any", along each scan from −n to +n.
+/// With "any" on a thin bar or a line, which of its two walls is followed is arbitrary.
 /// `spacing` is the station spacing along the prior and `max_offset` the search
 /// half-width along the normal, both px. `saturation` is the derivative response, in
 /// input units per px, at which an edge's score is half its ceiling. `expected` is an
-/// `EdgeExpectation` or `None`. `selection` is "coupled" (default), which chooses all
+/// `EdgeExpectation`, by default one on the prior; `None` removes it, and with it what
+/// keeps a parallel edge from taking the curve. `selection` is "coupled" (default), which chooses all
 /// stations together with `coupling`'s costs, or "independent", each station's best
 /// candidate on its own.
 #[pyclass(get_all, set_all, from_py_object)]
@@ -370,11 +372,12 @@ impl EdgeTrackConfig {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
-        polarity=None, spacing=None, max_offset=None, caliper=None, saturation=None,
-        expected=None, selection=None, coupling=None, tuning=None
+        polarity, spacing=None, max_offset=None, caliper=None, saturation=None,
+        expected=Some(EdgeExpectation::new(None, None, None)), selection=None, coupling=None,
+        tuning=None
     ))]
     pub fn new(
-        polarity: Option<String>,
+        polarity: String,
         spacing: Option<f32>,
         max_offset: Option<f32>,
         caliper: Option<EdgeCaliper>,
@@ -384,17 +387,13 @@ impl EdgeTrackConfig {
         coupling: Option<EdgeCoupling>,
         tuning: Option<EdgeTrackTuning>,
     ) -> PyResult<Self> {
-        for (name, value, allowed) in [
-            ("polarity", polarity.as_deref(), POLARITIES),
-            ("selection", selection.as_deref(), SELECTIONS),
-        ] {
-            if let Some(v) = value {
-                check_name(name, v, allowed)?;
-            }
+        check_name("polarity", &polarity, POLARITIES)?;
+        if let Some(v) = selection.as_deref() {
+            check_name("selection", v, SELECTIONS)?;
         }
-        let d = Self::default();
+        let d = Self::defaults();
         Ok(Self {
-            polarity: polarity.unwrap_or(d.polarity),
+            polarity,
             spacing: spacing.unwrap_or(d.spacing),
             max_offset: max_offset.unwrap_or(d.max_offset),
             caliper: caliper.unwrap_or(d.caliper),
@@ -419,16 +418,18 @@ impl EdgeTrackConfig {
     }
 }
 
-impl Default for EdgeTrackConfig {
-    fn default() -> Self {
-        let n = NativeEdgeTrackConfig::default();
+impl EdgeTrackConfig {
+    /// The native defaults of every field but the polarity, which has none: the
+    /// constructor replaces the placeholder here.
+    fn defaults() -> Self {
+        let n = NativeEdgeTrackConfig::new(NativePolaritySelect::Any);
         Self {
-            polarity: "any".into(),
+            polarity: String::new(),
             spacing: n.spacing,
             max_offset: n.max_offset,
             caliper: EdgeCaliper::from_native(&n.caliper),
             saturation: n.saturation,
-            expected: None,
+            expected: n.expected.map(|_| EdgeExpectation::new(None, None, None)),
             selection: "coupled".into(),
             coupling: EdgeCoupling::new(None, None, None, None, None),
             tuning: EdgeTrackTuning::from_native(&n.tuning),

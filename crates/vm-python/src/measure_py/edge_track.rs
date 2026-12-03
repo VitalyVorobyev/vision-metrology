@@ -30,11 +30,12 @@ fn value_error(e: impl std::fmt::Display) -> PyErr {
 /// derivative response per px, `residual` its offset minus the smoothed one and `weight`
 /// its weight in the smoothing; all NaN where the station observed nothing, and `reject`
 /// names the reason there (`None` at an observation). `margin` is each observation's
-/// ambiguity margin, NaN without one; `inf` means no competing answer.
+/// ambiguity margin, always finite; NaN where the station observed nothing or has no
+/// competing answer.
 ///
 /// The summary: `n_observed`, `support` (the observed fraction), `longest_gap` (px of
 /// curve without an observation), `residual_rms` and `residual_max` (px), `margin` (the
-/// lower quartile of the stations' margins, `None` without an observation), `rejects`
+/// lower quartile of the stations' margins, `None` when no station has one), `rejects`
 /// (counts by reason), and `reject`, `None` or why the run as a whole is not to be
 /// trusted: "too_few_observed" or "gap_too_long".
 #[pyclass(get_all, skip_from_py_object)]
@@ -201,7 +202,8 @@ impl EdgeTrace {
 /// Follows one edge along an open prior curve — mirrors
 /// `vision_metrology::measure::EdgeTracker`.
 ///
-/// `EdgeTracker(config)` raises `ValueError` for an invalid config. `track(image, prior,
+/// `EdgeTracker(config)` takes an `EdgeTrackConfig`, which has no default because the
+/// polarity has none, and raises `ValueError` for an invalid one. `track(image, prior,
 /// mask=None)` takes a `uint8`, `uint16` or `float32` image, an `(N, 2)` `float32` or
 /// `float64` open polyline, and optionally a `uint8` mask the image's size whose zeros
 /// carry no evidence. It raises `ValueError` for a prior with fewer than two points, a
@@ -228,9 +230,7 @@ fn arguments(
 #[pymethods]
 impl EdgeTracker {
     #[new]
-    #[pyo3(signature = (config=None))]
-    pub fn new(config: Option<EdgeTrackConfig>) -> PyResult<Self> {
-        let config = config.unwrap_or_default();
+    pub fn new(config: EdgeTrackConfig) -> PyResult<Self> {
         let inner = NativeEdgeTracker::new(config.to_native()?).map_err(value_error)?;
         Ok(Self { inner, config })
     }

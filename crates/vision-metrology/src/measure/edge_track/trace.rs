@@ -58,7 +58,9 @@ pub struct EdgeStationTrace {
 /// ```
 /// use vision_metrology::curve::Curve;
 /// use vision_metrology::measure::diagnostics::explain_edge;
-/// use vision_metrology::measure::{EdgeReject, EdgeTrackConfig, EdgeTracker, RejectReason};
+/// use vision_metrology::measure::{
+///     EdgeReject, EdgeTrackConfig, EdgeTracker, PolaritySelect, RejectReason,
+/// };
 /// use vision_metrology::{Image, Point2f};
 ///
 /// // A vertical step at x = 99.5, dark on the left, that ends at y = 100.
@@ -69,7 +71,7 @@ pub struct EdgeStationTrace {
 /// let img = Image::from_vec(w, h, data).unwrap();
 /// let prior = Curve::open(vec![Point2f::new(96.0, 20.0), Point2f::new(96.0, 140.0)]).unwrap();
 ///
-/// let mut tracker = EdgeTracker::new(EdgeTrackConfig::default()).unwrap();
+/// let mut tracker = EdgeTracker::new(EdgeTrackConfig::new(PolaritySelect::Falling)).unwrap();
 /// let trace = explain_edge(&mut tracker, &img.as_view(), &prior, None).unwrap();
 /// assert_eq!(trace.result, tracker.track(&img.as_view(), &prior, None).unwrap());
 ///
