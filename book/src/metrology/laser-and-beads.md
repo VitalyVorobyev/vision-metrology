@@ -94,3 +94,7 @@ When inspecting an adhesive bead, solder seam, or weld trace along an expected n
 4. **Robust regularized solve:** smooths surviving station offsets along arc length via a weighted
    Whittaker smoother, shifts stations along normals, and iterates for `passes` stages before issuing
    a final strict pass emitting per-station `BeadHit` / `BeadReject` diagnostics and quality summary.
+5. **Measured ends (optional):** with `BeadConfig::ends` set, each end is measured as a rim
+   pinned to the last walls: rays fan from the middle of the end station's chord and one exact
+   path over them picks a radius per ray, reported in `TrackedBead::ends` as a `BeadCap` or a
+   typed `BeadCapReject`. `BeadCapper` measures one end from given walls.

@@ -154,7 +154,7 @@ update its status and date. Do not append a contradicting one.
 | [0015](adr/0015-the-lab.md) | The lab: one frontend, two transports, shared UI packages |
 | [0016](adr/0016-scope-what-we-do-not-build.md) | Scope: what this library deliberately does not build |
 | [0017](adr/0017-textbook-edge-location.md) | Textbook edge location and CaliperBench compatibility |
-| [0018](adr/0018-tracked-curves.md) | Tracked curves: a prior, two caliper stages and a regularised normal solve |
+| [0018](adr/0018-tracked-curves.md) | Tracked curves: a prior, two caliper stages, a regularised normal solve and measured ends |
 | [0019](adr/0019-coupled-two-boundary-extraction.md) | Coupled two-boundary extraction: one exact path over both walls |
 | [0020](adr/0020-shared-path-and-smoother-cores.md) | The shared min-path and smoother cores stay inside `measure` |
 | [0021](adr/0021-continuous-profiles.md) | Continuous profiles: a tapered derivative of Gaussian sampled at the point |

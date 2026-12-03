@@ -12,7 +12,7 @@
 
 use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
-pub use super::bead::{BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
+pub use super::bead::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
 pub use super::model::CaliperShape;
 use super::model::{caliper_placements, measure_placed, placeholder_rect};

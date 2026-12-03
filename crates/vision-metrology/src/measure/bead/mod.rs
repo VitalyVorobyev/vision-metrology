@@ -22,11 +22,14 @@
 // Invariants 6 (scratch reused), 12 (no RNG; explicit tie-breaks), 20 (f64 sums) and
 // 21 (residuals reported) shape this module.
 
+mod cap;
+mod cap_config;
 mod config;
 mod coupled;
 mod coupled_stage;
 mod coupling;
 mod curve;
+mod ends;
 mod pairing;
 mod result;
 mod run;
@@ -40,14 +43,17 @@ mod tests;
 
 use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f};
 
+pub use cap::{BeadCap, BeadCapReject, BeadCapper};
+pub use cap_config::{BeadCapConfig, BeadCapTuning};
 pub use config::{BeadCaliper, BeadConfig, BeadPolarity, BeadTuning};
 pub use coupling::{BeadCoupling, BeadPairing};
+pub use ends::{BeadEnd, BeadEnds};
 pub use result::{
     BeadHit, BeadPass, BeadPathScore, BeadReject, BeadSample, BeadSide, BeadSolve, BeadStats,
     BeadStop, BeadSummary, BeadTrack, BeadWall, TrackedBead,
 };
 // Reached only through `measure::diagnostics` (invariant 17).
-pub use trace::{BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
+pub use trace::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 
 use super::{Caliper, MeasureStrip};
 

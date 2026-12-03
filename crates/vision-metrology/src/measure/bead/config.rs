@@ -4,6 +4,7 @@ use std::num::NonZeroUsize;
 
 use vm_primitives::Error;
 
+use super::cap_config::{BeadCapConfig, validate_cap};
 use super::coupling::{BeadPairing, validate_pairing};
 use crate::fit::RobustLoss;
 pub(super) use crate::measure::stations::{non_negative, positive};
@@ -162,6 +163,12 @@ pub struct BeadConfig {
     pub tuning: BeadTuning,
     /// How each stage chooses the bead's walls at its stations.
     pub pairing: BeadPairing,
+    /// When set, each end of the bead is measured after the final stage, as a rim from
+    /// the last station whose walls are the bead's own
+    /// ([`TrackedBead::ends`](super::TrackedBead::ends)). The tracker moves its stations
+    /// only across the curve, so where the bead starts and ends is otherwise unmeasured,
+    /// and a station past the end can pair noise. Off by default.
+    pub ends: Option<BeadCapConfig>,
 }
 
 impl Default for BeadConfig {
@@ -187,6 +194,7 @@ impl Default for BeadConfig {
             },
             tuning: BeadTuning::default(),
             pairing: BeadPairing::PerStation,
+            ends: None,
         }
     }
 }
@@ -252,6 +260,9 @@ pub(super) fn validate(cfg: &BeadConfig) -> Result<(), Error> {
         }
     }
     validate_tuning(&cfg.tuning)?;
+    if let Some(c) = &cfg.ends {
+        validate_cap(c)?;
+    }
     validate_pairing(cfg)
 }
 

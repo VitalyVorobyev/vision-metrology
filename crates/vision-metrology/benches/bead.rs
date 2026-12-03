@@ -15,6 +15,11 @@
 //! with a width range of 2–12 px and a reach of 8 px, the coupled path's prototype state
 //! space, with per-station and with coupled pairing (ADR-0019).
 //!
+//! The ends benches measure the S-bend's two square ends: the 300-pose, 3-pass case with
+//! `BeadConfig::ends` set, and `BeadCapper` alone on one end, from walls 5 px inside it
+//! (61 rays out to two half chords, 25 px, every 0.25 px). Their numbers are in
+//! `docs/performance.md`.
+//!
 //! ## Measured numbers (2026-10-16, Apple M4 Pro, release, `lto = "thin"`, `codegen-units = 1`)
 //!
 //! | Benchmark                                               | Time      |
@@ -52,7 +57,8 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use ribbon::{Curve, P2, Ribbon, Scene, Step, Width};
 use vision_metrology::measure::diagnostics::explain_bead;
 use vision_metrology::measure::{
-    BeadCaliper, BeadConfig, BeadCoupling, BeadPairing, BeadTracker, BeadTuning,
+    BeadCaliper, BeadCapConfig, BeadCapper, BeadConfig, BeadCoupling, BeadPairing, BeadPolarity,
+    BeadTracker, BeadTuning,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -231,11 +237,54 @@ fn bench_coupled(c: &mut Criterion) {
     }
 }
 
+/// The S-bend's square ends: the tracker measuring both, and the capper alone on one.
+fn bench_ends(c: &mut Criterion) {
+    let ribbon = s_bend();
+    let img = render(Scene::new(SIZE.0, SIZE.1, ribbon.clone(), 40.0, 180.0, 1.2));
+    let view = img.as_view();
+    let prior = prior(&ribbon);
+    let cfg = BeadConfig {
+        ends: Some(BeadCapConfig::default()),
+        ..config(&prior, 300, 3, 15.0)
+    };
+    let mut tracker = BeadTracker::new(cfg).expect("valid");
+    let got = tracker.track(view, &prior).expect("tracked");
+    let ends = got.ends.expect("ends are on");
+    assert!(ends.start.cap.is_ok() && ends.end.cap.is_ok(), "{ends:?}");
+    c.bench_function("bead_track_1280x1024_300poses_s15_3pass_ends", |b| {
+        b.iter(|| {
+            let bead = tracker.track(black_box(&view), black_box(&prior));
+            black_box(bead.expect("tracked").ends.is_some());
+        });
+    });
+
+    let s = ribbon.length() - 5.0;
+    let (p, n) = (ribbon.center(s), ribbon.normal(s));
+    let walls = [p - n * 25.0, p + n * 25.0];
+    let heading = ribbon.tangent(s);
+    let mut capper = BeadCapper::new(BeadCapConfig::default()).expect("valid");
+    let cap = capper.measure(view, None, walls, heading, BeadPolarity::Light);
+    assert!(cap.is_ok(), "{cap:?}");
+    c.bench_function("bead_cap_50px_61rays", |b| {
+        b.iter(|| {
+            let cap = capper.measure(
+                black_box(view),
+                None,
+                black_box(walls),
+                heading,
+                BeadPolarity::Light,
+            );
+            black_box(cap.expect("measured").extent);
+        });
+    });
+}
+
 criterion_group!(
     benches,
     bench_track,
     bench_track_gaps,
     bench_explain,
-    bench_coupled
+    bench_coupled,
+    bench_ends
 );
 criterion_main!(benches);

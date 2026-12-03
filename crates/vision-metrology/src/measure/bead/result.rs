@@ -3,6 +3,7 @@
 
 use vm_primitives::{Point2f, Vec2f};
 
+use super::ends::BeadEnds;
 use crate::measure::{MeasureEdge, MeasurePair, RejectReason};
 
 /// A tracked bead: the refined centreline, the final measurement at each of its stations,
@@ -22,6 +23,9 @@ pub struct TrackedBead {
     pub summary: BeadSummary,
     /// What each tracking pass did, and why the loop stopped.
     pub track: BeadTrack,
+    /// Both ends measured as rims from their last walls, when
+    /// [`BeadConfig::ends`](super::BeadConfig::ends) is set; `None` otherwise.
+    pub ends: Option<BeadEnds>,
 }
 
 /// The final measurement at one station.

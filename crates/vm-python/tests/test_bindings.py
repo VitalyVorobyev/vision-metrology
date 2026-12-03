@@ -2192,6 +2192,119 @@ def test_bead_tracker_explain_never_raises_on_a_missing_bead():
         vm.BeadTracker().explain(flat, np.zeros((1, 2), dtype=np.float32))
 
 
+def make_capsule(w=240, h=200, half=15.0, half_len=60.0, sigma=1.0, bg=40.0, fg=180.0):
+    """A light capsule through (120, 100) at 20 degrees: the points within `half` px of
+    a segment `2 * half_len` px long, so both ends are half discs, blurred by `sigma` px
+    (as an edge, exact on the straight walls and close on the ends). Returns the float
+    image, the centre, the unit tangent and a function giving the signed distance of
+    (N, 2) points from the outline."""
+    import math
+
+    t = np.array([math.cos(math.radians(20.0)), math.sin(math.radians(20.0))])
+    a = np.array([120.0, 100.0])
+
+    def sdf(p):
+        q = np.asarray(p, dtype=np.float64) - a
+        s = np.clip(q @ t, -half_len, half_len)
+        return np.linalg.norm(q - np.outer(s, t), axis=1) - half
+
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float64)
+    d = sdf(np.stack([xx.ravel(), yy.ravel()], axis=1)).reshape(h, w)
+    erf = np.vectorize(math.erf)
+    img = bg + (fg - bg) * 0.5 * (1.0 + erf(-d / (sigma * math.sqrt(2.0))))
+    return img, a, t, sdf
+
+
+def test_bead_cap_config_mirrors_the_native_defaults():
+    c = vm.BeadCapConfig()
+    assert (c.sigma, c.saturation, c.reach) == (1.0, 10.0, 2.0)
+    assert c.min_evidence == pytest.approx(0.3) and c.min_coverage == 0.5
+    assert (c.tuning.rays, c.tuning.step_px, c.tuning.max_slope) == (61, 0.25, 8.0)
+    assert vm.BeadConfig().ends is None
+    assert vm.BeadConfig(ends=vm.BeadCapConfig(reach=3.0)).ends.reach == 3.0
+    img, a, t = make_bead()
+    bead = vm.BeadTracker().track(img.round().astype(np.uint8), bead_prior(a, t, offset=0.0))
+    assert bead.ends is None
+    trace = vm.BeadTracker().explain(img.round().astype(np.uint8), bead_prior(a, t, offset=0.0))
+    assert trace.start_cap is None and trace.end_cap is None
+
+
+def test_bead_tracker_measures_both_ends_of_a_capsule():
+    img, a, t, sdf = make_capsule()
+    u8 = img.round().astype(np.uint8)
+    prior = bead_prior(a, t, offset=2.0, half_len=72.0, step=4.0)
+    cfg = vm.BeadConfig(min_width=20.0, max_width=45.0, ends=vm.BeadCapConfig())
+    bead = vm.BeadTracker(cfg).track(u8, prior)
+    for end in (bead.ends.start, bead.ends.end):
+        assert end.reject is None and end.station is not None
+        assert bead.reject[end.station] is None
+        cap = end.cap
+        assert cap.rim.shape == (61, 2) and cap.rim.dtype == np.float32
+        assert cap.rim_evidence.shape == (61,) and np.isfinite(cap.rim_evidence).all()
+        assert cap.coverage == 1.0 and cap.evidence > 0.6
+        assert np.abs(sdf(cap.rim)).max() < 0.5
+        assert abs(np.hypot(*cap.outward) - 1.0) < 1e-5
+    # The start faces back along the prior, the end forward.
+    assert np.dot(bead.ends.start.cap.outward, t) < -0.99
+    assert np.dot(bead.ends.end.cap.outward, t) > 0.99
+
+    trace = vm.BeadTracker(cfg).explain(u8, prior)
+    for traced, end in ((trace.start_cap, trace.result.ends.start),
+                        (trace.end_cap, trace.result.ends.end)):
+        assert traced.station == end.station and traced.rays == 61
+        assert traced.response.shape == (61, traced.radii.shape[0])
+        assert traced.evidence.shape == traced.response.shape
+        assert traced.evidence.dtype == np.bool_
+        assert np.array_equal(traced.cap.rim, end.cap.rim)
+
+
+def test_bead_capper_measures_an_end_from_its_walls():
+    img, a, t, sdf = make_capsule()
+    n = np.array([-t[1], t[0]])
+    b = a + 60.0 * t
+    walls = (tuple(b - 15.0 * n), tuple(b + 15.0 * n))
+    capper = vm.BeadCapper()
+    assert capper.config.tuning.rays == 61
+    cap = capper.measure(img.astype(np.float32), walls, tuple(t))
+    assert np.abs(sdf(cap.rim)).max() < 0.3
+    assert abs(cap.extent - 15.0) < 0.3 and abs(cap.half_chord - 15.0) < 1e-3
+    # The same end through uint8 and a mask that keeps everything.
+    u8 = img.round().astype(np.uint8)
+    keep = np.ones_like(u8)
+    masked = capper.measure(u8, walls, tuple(t), mask=keep)
+    assert np.array_equal(masked.rim, capper.measure(u8, walls, tuple(t)).rim)
+
+    flat = np.full((200, 240), 40, dtype=np.uint8)
+    with pytest.raises(vm.BeadCapRejected) as e:
+        capper.measure(flat, walls, tuple(t))
+    assert e.value.args[0] == "weak"
+    with pytest.raises(vm.BeadCapRejected) as e:
+        capper.measure(u8, (walls[0], walls[0]), tuple(t))
+    assert e.value.args[0] == "geometry"
+    with pytest.raises(vm.BeadCapRejected) as e:
+        capper.measure(u8, walls, tuple(t), polarity="dark")
+    assert e.value.args[0] == "weak"
+    # Walls in the middle of the capsule: the end lies 60 px on, past the search.
+    middle = (tuple(a - 15.0 * n), tuple(a + 15.0 * n))
+    with pytest.raises(vm.BeadCapRejected) as e:
+        capper.measure(u8, middle, tuple(t))
+    assert e.value.args[0] == "open"
+    # The rim starts and ends on the walls' points.
+    assert np.allclose(cap.rim[0], walls[0], atol=1e-4)
+    assert np.allclose(cap.rim[-1], walls[1], atol=1e-4)
+    with pytest.raises(ValueError):
+        capper.measure(u8, walls, tuple(t), polarity="grey")
+    with pytest.raises(ValueError):
+        vm.BeadCapper(vm.BeadCapConfig(tuning=vm.BeadCapTuning(rays=2)))
+    with pytest.raises(ValueError):
+        vm.BeadCapper(vm.BeadCapConfig(tuning=vm.BeadCapTuning(rays=-1)))
+    with pytest.raises(ValueError):
+        vm.BeadTracker(vm.BeadConfig(ends=vm.BeadCapConfig(min_coverage=0.0)))
+    with pytest.raises(ValueError):
+        capper.config = vm.BeadCapConfig(reach=0.5)
+    assert capper.config.reach == 2.0
+
+
 def test_bead_coupling_mirrors_the_native_defaults():
     c = vm.BeadCoupling()
     assert (c.saturation, c.absent_level, c.switch_cost, c.bin_px) == (10.0, 4.0, 2.0, 0.5)

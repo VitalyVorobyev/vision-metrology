@@ -3,13 +3,14 @@
 //! the image and stations go one-sided or absent.
 //!
 //! A result holds the centreline, the samples, the passes, and each pass's and the final
-//! stage's rejection counts when there are any: at most `4 + passes` allocations.
+//! stage's rejection counts when there are any: at most `4 + passes` allocations. With
+//! measured ends (`BeadConfig::ends`), each end's rim and its evidence add two more.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
 use vision_metrology::measure::{
-    BeadConfig, BeadCoupling, BeadPairing, BeadReject, BeadTracker, TrackedBead,
+    BeadCapConfig, BeadConfig, BeadCoupling, BeadPairing, BeadReject, BeadTracker, TrackedBead,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -114,4 +115,23 @@ fn a_warmed_up_tracker_allocates_only_its_result() {
             assert!(one_sided > 0, "the scene has one-sided stations");
         }
     }
+}
+
+#[test]
+fn measured_ends_allocate_only_their_rims() {
+    let cfg = BeadConfig {
+        min_width: 30.0,
+        max_width: 50.0,
+        ends: Some(BeadCapConfig::default()),
+        ..BeadConfig::default()
+    };
+    let (count, bead) = second_call(cfg);
+    let bound = 4 + bead.track.passes.len() + 4;
+    eprintln!("measured ends: {count} allocations (bound {bound})");
+    assert!(count <= bound, "{count} allocations, more than {bound}");
+    let ends = bead.ends.expect("ends are on");
+    assert!(
+        ends.start.station.is_some(),
+        "the scene has a start to measure"
+    );
 }

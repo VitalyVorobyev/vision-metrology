@@ -8,6 +8,7 @@ use vision_metrology::measure::diagnostics::{
 };
 
 use super::bead::{TrackedBead, rows, side_name};
+use super::bead_cap::BeadCapTrace;
 use super::caliper::CaliperTrace;
 use crate::types::MeasurePair;
 
@@ -165,11 +166,15 @@ impl BeadPassTrace {
 /// `result` is what `track` returns for the same config, image and prior. `passes` has
 /// one `BeadPassTrace` per tracking pass, parallel to `result.passes`; `measure` has one
 /// `BeadStationTrace` per station of the final stage, parallel to `result`'s arrays.
+/// `start_cap` and `end_cap` explain each end's measurement as a `BeadCapTrace`; they are
+/// `None` when the ends are not measured or the end had no walls to start from.
 #[pyclass(get_all, skip_from_py_object)]
 pub struct BeadTrace {
     pub result: Py<TrackedBead>,
     pub passes: Vec<Py<BeadPassTrace>>,
     pub measure: Vec<Py<BeadStationTrace>>,
+    pub start_cap: Option<Py<BeadCapTrace>>,
+    pub end_cap: Option<Py<BeadCapTrace>>,
 }
 
 impl BeadTrace {
@@ -184,7 +189,13 @@ impl BeadTrace {
             .into_iter()
             .map(|s| Py::new(py, BeadStationTrace::from_native(py, s)?))
             .collect::<PyResult<_>>()?;
+        let cap = |c: Option<_>| {
+            c.map(|c| Py::new(py, BeadCapTrace::from_native(py, c)?))
+                .transpose()
+        };
         Ok(Self {
+            start_cap: cap(t.start_cap)?,
+            end_cap: cap(t.end_cap)?,
             result: Py::new(py, TrackedBead::from_native(py, t.result)?)?,
             passes,
             measure,

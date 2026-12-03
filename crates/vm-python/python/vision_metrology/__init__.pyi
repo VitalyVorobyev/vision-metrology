@@ -490,13 +490,57 @@ class BeadCoupling:
         margin_quantile: Optional[float] = ...,
     ) -> None: ...
 
+class BeadCapTuning:
+    """The search grid and the smoothness of a bead end's rim. `rays` is the number of
+    rays over the half turn, at least 3; `step_px` the radial step in px; `stiffness` the
+    dimensionless cost of bending the rim; `max_slope` the steepest radius change, in px
+    per px of arc."""
+
+    rays: int
+    step_px: float
+    stiffness: float
+    max_slope: float
+    def __init__(
+        self,
+        rays: Optional[int] = ...,
+        step_px: Optional[float] = ...,
+        stiffness: Optional[float] = ...,
+        max_slope: Optional[float] = ...,
+    ) -> None: ...
+
+class BeadCapConfig:
+    """How a bead's end is measured: set `BeadConfig.ends` to one, or pass one to
+    `BeadCapper`. The rim is searched over rays from the middle of the chord between the
+    walls' last points, out to `reach` half chords, for the edge from bead to background.
+    `sigma` is the derivative's scale in px; `saturation` the edge response, in input
+    units per px, at which evidence reaches half its full weight; `min_evidence` in
+    [0, 1) and `min_coverage` in (0, 1] decide when the rim is measured. `tuning` is a
+    copy: assign a whole new value to change it."""
+
+    sigma: float
+    saturation: float
+    reach: float
+    min_evidence: float
+    min_coverage: float
+    tuning: BeadCapTuning
+    def __init__(
+        self,
+        sigma: Optional[float] = ...,
+        saturation: Optional[float] = ...,
+        reach: Optional[float] = ...,
+        min_evidence: Optional[float] = ...,
+        min_coverage: Optional[float] = ...,
+        tuning: Optional[BeadCapTuning] = ...,
+    ) -> None: ...
+
 class BeadConfig:
     """What a `BeadTracker` tracks and measures. `polarity` is "light" (default) or
     "dark". `clearance` and `min_margin` are off when `None`. `track`, `measure` and
     `tuning` are copies: assign a whole new value to change one. `pairing` is `None`
     (each station's pair chosen on its own) or a `BeadCoupling` (both walls along the
     whole curve at once); coupled pairing needs `min_margin` to be `None` and reads
-    `clearance` as a cost."""
+    `clearance` as a cost. `ends` is `None` (default: the ends are not measured) or a
+    `BeadCapConfig`, which measures the rim of each end into `TrackedBead.ends`."""
 
     polarity: str
     min_width: float
@@ -508,6 +552,7 @@ class BeadConfig:
     measure: BeadCaliper
     tuning: BeadTuning
     pairing: Optional[BeadCoupling]
+    ends: Optional[BeadCapConfig]
     def __init__(
         self,
         polarity: Optional[str] = ...,
@@ -520,6 +565,7 @@ class BeadConfig:
         measure: Optional[BeadCaliper] = ...,
         tuning: Optional[BeadTuning] = ...,
         pairing: Optional[BeadCoupling] = ...,
+        ends: Optional[BeadCapConfig] = ...,
     ) -> None: ...
 
 # ---------------------------------------------------------------------------
@@ -956,6 +1002,49 @@ class MeasureRejected(Exception):
     `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`, `"off_image"`,
     `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"`."""
 
+class BeadCapRejected(Exception):
+    """Raised by `BeadCapper.measure` when the end was not measured; `args[0]` is one
+    of `"geometry"` (the walls or the heading are degenerate), `"unobserved"` (too few
+    rays observed), `"weak"` (too little evidence along the rim) or `"open"` (no end
+    closes the walls within the search)."""
+
+class BeadCap:
+    """A measured bead end's rim. `rim` is (K, 2), one point per ray, from the wall on
+    the -n side round the end to the wall on the +n side, starting and ending on the
+    walls' points; `rim_evidence` is each point's evidence in (-1, 1), NaN where the
+    point was not observed. `extent` counts only the points with evidence. `center` is the middle of
+    the chord between the walls' last points and `outward` the unit direction the end
+    faces; `half_chord` and `extent` (how far the rim reaches past the chord along
+    `outward`) are in px; `evidence` is the mean over the observed points and `coverage`
+    the fraction of points observed."""
+
+    rim: npt.NDArray[np.float32]
+    rim_evidence: npt.NDArray[np.float32]
+    center: Tuple[float, float]
+    outward: Tuple[float, float]
+    half_chord: float
+    extent: float
+    evidence: float
+    coverage: float
+
+class BeadEnd:
+    """One end of a tracked bead. `station` indexes the tracked bead's arrays at the
+    station whose walls the rim starts from (`None` without walls). `cap` is the measured
+    rim, or `None` with `reject` naming why: "no_walls", "geometry", "unobserved",
+    "weak" or "open". The outline at this end is the walls up to `station`, then the
+    rim; the stations beyond it, noise pairs past the end included, stay in the arrays."""
+
+    station: Optional[int]
+    cap: Optional[BeadCap]
+    reject: Optional[str]
+
+class BeadEnds:
+    """Both ends of a tracked bead: `start` at the prior's first point, `end` at its
+    last."""
+
+    start: BeadEnd
+    end: BeadEnd
+
 class BeadSolve:
     """One pass's solve and the correction it applied. Lengths are in px;
     `step_scale` is the fraction of the solved correction applied, below 1 when the
@@ -1026,6 +1115,7 @@ class TrackedBead:
     rejects: Dict[str, int]
     stop: str
     passes: List[BeadPass]
+    ends: Optional[BeadEnds]
 
 class EdgeCaliper:
     """The strip caliper an `EdgeTracker` measures each station with. `derivative`
@@ -1246,15 +1336,57 @@ class BeadTracker:
         never an exception; a bad prior raises `ValueError` as in `track`."""
         ...
 
+class BeadCapper:
+    """Measures one end of a bead from its walls' last points. Raises `ValueError` for
+    an invalid config."""
+
+    config: BeadCapConfig
+    def __init__(self, config: Optional[BeadCapConfig] = ...) -> None: ...
+    def measure(
+        self,
+        image: ImageAny,
+        walls: Tuple[Tuple[float, float], Tuple[float, float]],
+        heading: Tuple[float, float],
+        polarity: str = ...,
+        mask: Optional[ImageU8] = ...,
+    ) -> BeadCap:
+        """Measure the end whose last wall points are `walls` (-n side, then +n side),
+        heading towards the end along `heading`. `polarity` is "light" (default) or
+        "dark"; the mask's zeros carry no evidence. Raises `BeadCapRejected` when the end
+        was not measured."""
+        ...
+
 class BeadTrace:
     """A bead tracker's run, explained. `result` is what `track` returns;
     `passes` has one `BeadPassTrace` per tracking pass, parallel to
     `result.passes`; `measure` has one `BeadStationTrace` per station of the
-    final stage, parallel to `result`'s arrays."""
+    final stage, parallel to `result`'s arrays. `start_cap` and `end_cap` explain
+    each measured end, `None` when the ends are off or the end had no walls."""
 
     result: TrackedBead
     passes: List[BeadPassTrace]
     measure: List[BeadStationTrace]
+    start_cap: Optional[BeadCapTrace]
+    end_cap: Optional[BeadCapTrace]
+
+class BeadCapTrace:
+    """One end's measurement, explained. `station` is the end station; `center`,
+    `outward` and `half_chord` the rays' frame. `radii` holds the search radii in px;
+    `response` is (rays, len(radii)), each ray's edge response at each radius (bead to
+    background positive), and `evidence` the same shape, whether each sample counted.
+    `cap` and `reject` are the end's result. With degenerate walls the frame is zero and
+    the arrays are empty."""
+
+    station: int
+    center: Tuple[float, float]
+    outward: Tuple[float, float]
+    half_chord: float
+    rays: int
+    radii: npt.NDArray[np.float32]
+    response: npt.NDArray[np.float32]
+    evidence: npt.NDArray[np.bool_]
+    cap: Optional[BeadCap]
+    reject: Optional[str]
 
 class BeadPassTrace:
     """One tracking pass, one array row or list entry per station, as the pass

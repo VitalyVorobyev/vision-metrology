@@ -110,8 +110,8 @@ more than one caller.
 
 ## Consequences
 
-- ADR-0019's coupled pairing is the min-path's first caller; the bead-end rim will be the
-  second, and the first to pin.
+- ADR-0019's coupled pairing is the min-path's first caller; the bead-end rim (ADR-0018)
+  is the second, and the first to pin.
 - `benches/measure_numeric.rs` tracks both cores. Its numbers are in
   `docs/performance.md`.
 - A caller's costs and units, such as ADR-0019's per-unit-length data and `1/h`

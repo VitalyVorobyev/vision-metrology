@@ -47,9 +47,10 @@ mod select;
 mod stations;
 
 pub use bead::{
-    BeadCaliper, BeadConfig, BeadCoupling, BeadHit, BeadPairing, BeadPass, BeadPathScore,
-    BeadPolarity, BeadReject, BeadSample, BeadSide, BeadSolve, BeadStats, BeadStop, BeadSummary,
-    BeadTrack, BeadTracker, BeadTuning, BeadWall, TrackedBead,
+    BeadCaliper, BeadCap, BeadCapConfig, BeadCapReject, BeadCapTuning, BeadCapper, BeadConfig,
+    BeadCoupling, BeadEnd, BeadEnds, BeadHit, BeadPairing, BeadPass, BeadPathScore, BeadPolarity,
+    BeadReject, BeadSample, BeadSide, BeadSolve, BeadStats, BeadStop, BeadSummary, BeadTrack,
+    BeadTracker, BeadTuning, BeadWall, TrackedBead,
 };
 pub use caliper::Caliper;
 pub use config::{

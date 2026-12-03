@@ -79,6 +79,12 @@ mod pose;
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;
 
+// Measured bead ends on straight beads with shaped ends, scored by their exact distance.
+#[path = "accuracy/bead_cap.rs"]
+mod bead_cap;
+#[path = "bead/end_scene.rs"]
+mod end_scene;
+
 // The edge tracker on the bead fixture's one wall: independent against coupled selection.
 #[path = "accuracy/edge_track.rs"]
 mod edge_track;
@@ -1370,6 +1376,21 @@ struct Row {
 /// | bead_coupled_gap (px)                | 0.0028              | 0.0579           | 0.0042          | 0.087             |
 /// | bead_coupled_highlight (px)          | 0.1722              | 0.2142           | 0.26            | 0.32              |
 ///
+/// The bead-end rows (`accuracy/bead_cap.rs`, measured 2026-12-03) score every rim point
+/// by its exact signed distance from the end fixture's outline: a bead 20 px wide, axis at
+/// 0°, 17° and 108°, two phases, clean and under 5 DN. The square and skewed ends' spread
+/// is their blurred corners. Each row also bounds every pooled point's distance, and the
+/// clipped row the run of points without evidence, inside `accuracy/bead_cap.rs`:
+///
+/// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
+/// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
+/// | bead_cap_round (px)                  | 0.0403              | 0.0587           | 0.061           | 0.089             |
+/// | bead_cap_square (px)                 | 0.0518              | 0.2625           | 0.078           | 0.40              |
+/// | bead_cap_skew (px)                   | 0.0723              | 0.3160           | 0.11            | 0.48              |
+/// | bead_cap_clipped (px)                | 0.0418              | 0.0642           | 0.063           | 0.097             |
+/// | bead_cap_distractor (px)             | 0.0498              | 0.2618           | 0.075           | 0.40              |
+/// | bead_ends_tracked (px)               | 0.0505              | 0.2218           | 0.076           | 0.34              |
+///
 /// Rows 5-6 are the scale sweep: 12 true scales geometrically spaced 0.5..2.0x, 3 rotations each,
 /// model taught at scale 1.0 with `scale_range = (0.45, 2.1)`. Every scale
 /// found every rotation (100% found-rate — see `BASELINE_FOUND_RATE`'s full
@@ -1891,6 +1912,48 @@ const ROWS: &[Row] = &[
         measure: bead_coupled::highlight,
         bias_envelope: 0.26,
         sigma_envelope: 0.32,
+    },
+    Row {
+        // Measured: |bias| 0.0403, sigma 0.0587. ~1.5x, rounded.
+        name: "bead_cap_round",
+        measure: bead_cap::round,
+        bias_envelope: 0.061,
+        sigma_envelope: 0.089,
+    },
+    Row {
+        // Measured: |bias| 0.0518, sigma 0.2625. ~1.5x, rounded.
+        name: "bead_cap_square",
+        measure: bead_cap::square,
+        bias_envelope: 0.078,
+        sigma_envelope: 0.4,
+    },
+    Row {
+        // Measured: |bias| 0.0723, sigma 0.3160. ~1.5x, rounded.
+        name: "bead_cap_skew",
+        measure: bead_cap::skew,
+        bias_envelope: 0.11,
+        sigma_envelope: 0.48,
+    },
+    Row {
+        // Measured: |bias| 0.0418, sigma 0.0642. ~1.5x, rounded.
+        name: "bead_cap_clipped",
+        measure: bead_cap::clipped,
+        bias_envelope: 0.063,
+        sigma_envelope: 0.097,
+    },
+    Row {
+        // Measured: |bias| 0.0498, sigma 0.2618. ~1.5x, rounded.
+        name: "bead_cap_distractor",
+        measure: bead_cap::distractor,
+        bias_envelope: 0.075,
+        sigma_envelope: 0.4,
+    },
+    Row {
+        // Measured: |bias| 0.0505, sigma 0.2218. ~1.5x, rounded.
+        name: "bead_ends_tracked",
+        measure: bead_cap::tracked,
+        bias_envelope: 0.076,
+        sigma_envelope: 0.34,
     },
     Row {
         // Measured: |bias| 0.1065, sigma 0.3139. ~1.5x, rounded.

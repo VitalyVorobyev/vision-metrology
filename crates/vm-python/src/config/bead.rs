@@ -16,6 +16,7 @@ use vision_metrology::measure::{
     BeadTuning as NativeBeadTuning,
 };
 
+use super::bead_cap::BeadCapConfig;
 use super::bead_coupling::BeadCoupling;
 use super::measure::{DERIVATIVES, Locate, MeasureConfig, OFF_IMAGES, Profile, profile_names};
 use super::{BORDER_MODES, check_name, not_one_of};
@@ -344,6 +345,9 @@ pub struct BeadConfig {
     /// along the whole curve at once, as one exact path. Coupled pairing needs
     /// `min_margin` to be `None`, and reads `clearance` as a cost.
     pub pairing: Option<BeadCoupling>,
+    /// `None` (the default) leaves the bead's ends unmeasured; a `BeadCapConfig` measures
+    /// the rim of each end the tracked bead closes, into `TrackedBead.ends`.
+    pub ends: Option<BeadCapConfig>,
 }
 
 #[pymethods]
@@ -352,7 +356,7 @@ impl BeadConfig {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         polarity=None, min_width=None, max_width=None, spacing=None, clearance=None,
-        min_margin=None, track=None, measure=None, tuning=None, pairing=None
+        min_margin=None, track=None, measure=None, tuning=None, pairing=None, ends=None
     ))]
     pub fn new(
         polarity: Option<String>,
@@ -365,6 +369,7 @@ impl BeadConfig {
         measure: Option<BeadCaliper>,
         tuning: Option<BeadTuning>,
         pairing: Option<BeadCoupling>,
+        ends: Option<BeadCapConfig>,
     ) -> PyResult<Self> {
         if let Some(p) = polarity.as_deref() {
             check_name("polarity", p, BEAD_POLARITIES)?;
@@ -381,13 +386,14 @@ impl BeadConfig {
             measure: measure.unwrap_or(d.measure),
             tuning: tuning.unwrap_or(d.tuning),
             pairing,
+            ends,
         })
     }
 
     fn __repr__(&self) -> String {
         format!(
             "BeadConfig(polarity='{}', min_width={}, max_width={}, spacing={}, clearance={:?}, \
-             min_margin={:?}, pairing={})",
+             min_margin={:?}, pairing={}, ends={})",
             self.polarity,
             self.min_width,
             self.max_width,
@@ -398,6 +404,11 @@ impl BeadConfig {
                 "coupled"
             } else {
                 "per_station"
+            },
+            if self.ends.is_some() {
+                "measured"
+            } else {
+                "none"
             }
         )
     }
@@ -420,6 +431,7 @@ impl Default for BeadConfig {
                 NativeBeadPairing::Coupled(c) => Some(BeadCoupling::from_native(c)),
                 _ => None,
             },
+            ends: n.ends.as_ref().map(BeadCapConfig::from_native),
         }
     }
 }
@@ -449,6 +461,11 @@ impl BeadConfig {
                 .map_or(NativeBeadPairing::PerStation, |c| {
                     NativeBeadPairing::Coupled(c.to_native())
                 }),
+            ends: self
+                .ends
+                .as_ref()
+                .map(BeadCapConfig::to_native)
+                .transpose()?,
         })
     }
 }
