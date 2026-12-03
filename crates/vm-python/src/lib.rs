@@ -43,20 +43,21 @@ use pyo3::wrap_pyfunction;
 use crate::config::SimilarityConfig;
 use crate::config::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig};
 use config::{
-    BeadCaliper, BeadConfig, BeadCoupling, BeadTuning, Contrast, CorrConfig, CorrSearchTuning,
-    CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig, EdgeConfig, FitConfig, Locate,
-    LogPolarScaleConfig, LsdConfig, MeasureConfig, MomentScaleConfig, Refine, RegionCheck,
-    ScaleInvariantConfig, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning,
-    TranslationConfig, TranslationTuning,
+    BeadCaliper, BeadCapConfig, BeadCapTuning, BeadConfig, BeadCoupling, BeadTuning, Contrast,
+    CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig,
+    EdgeConfig, FitConfig, Locate, LogPolarScaleConfig, LsdConfig, MeasureConfig,
+    MomentScaleConfig, Refine, RegionCheck, ScaleInvariantConfig, ShapeModelConfig,
+    ShapeSearchConfig, ShapeSearchTuning, TranslationConfig, TranslationTuning,
 };
 use corr_py::{CorrMatch, CorrTemplate, Displacement, displacement, find, find_topk};
 use curve_py::{Curve, CurveFrames, CurvePoint, NearestPoint, OffsetCurve, OffsetDefect};
 use detector::EdgeDetector;
 use match_py::{CropSpec, LevelInfo, ShapeMatcher, ShapeModel};
 use measure_py::{
-    BeadPass, BeadPassTrace, BeadSolve, BeadStationTrace, BeadTrace, BeadTracker, Caliper,
-    CaliperDiagnostics, CaliperPlacement, CaliperTrace, MeasureRejected, MetrologyError,
-    MetrologyModel, MetrologyObject, MetrologyResult, MetrologyShape, ObjectTrace, TrackedBead,
+    BeadCap, BeadCapRejected, BeadCapTrace, BeadCapper, BeadEnd, BeadEnds, BeadPass, BeadPassTrace,
+    BeadSolve, BeadStationTrace, BeadTrace, BeadTracker, Caliper, CaliperDiagnostics,
+    CaliperPlacement, CaliperTrace, MeasureRejected, MetrologyError, MetrologyModel,
+    MetrologyObject, MetrologyResult, MetrologyShape, ObjectTrace, TrackedBead,
 };
 use metric_py::{
     BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, load_rig_extrinsics,
@@ -95,6 +96,8 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<BeadTuning>()?;
     m.add_class::<BeadConfig>()?;
     m.add_class::<BeadCoupling>()?;
+    m.add_class::<BeadCapTuning>()?;
+    m.add_class::<BeadCapConfig>()?;
     m.add_class::<config::EdgeCaliper>()?;
     m.add_class::<config::EdgeExpectation>()?;
     m.add_class::<config::EdgeCoupling>()?;
@@ -123,6 +126,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Caliper>()?;
     m.add_class::<MetrologyModel>()?;
     m.add_class::<BeadTracker>()?;
+    m.add_class::<BeadCapper>()?;
     m.add_class::<measure_py::EdgeTracker>()?;
     m.add_class::<measure_py::TrackedEdge>()?;
     m.add_class::<measure_py::EdgeTrace>()?;
@@ -178,6 +182,10 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<BeadTrace>()?;
     m.add_class::<BeadPassTrace>()?;
     m.add_class::<BeadStationTrace>()?;
+    m.add_class::<BeadCap>()?;
+    m.add_class::<BeadEnd>()?;
+    m.add_class::<BeadEnds>()?;
+    m.add_class::<BeadCapTrace>()?;
     m.add_class::<CorrMatch>()?;
     m.add_class::<Displacement>()?;
     m.add_class::<Translation>()?;
@@ -189,6 +197,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
 
     // Exceptions
     m.add("MeasureRejected", m.py().get_type::<MeasureRejected>())?;
+    m.add("BeadCapRejected", m.py().get_type::<BeadCapRejected>())?;
 
     // metric: free functions
     m.add_function(wrap_pyfunction!(pixel_to_plane, m)?)?;

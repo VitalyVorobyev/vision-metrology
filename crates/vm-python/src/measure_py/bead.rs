@@ -12,6 +12,7 @@ use vision_metrology::measure::{
 };
 use vm_primitives::Point2f;
 
+use super::bead_cap::BeadEnds;
 use super::bead_trace::BeadTrace;
 use crate::config::BeadConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
@@ -176,6 +177,9 @@ impl BeadPass {
 /// path found no wall), `wall` the one wall of a `"one_sided"` station (NaN elsewhere)
 /// and `wall_side` its side, `"first"` or `"second"`; `path_margin` and `path_evidence`
 /// score the final stage's path. With per-station pairing they are NaN and `None`.
+///
+/// `ends` is `None` unless `BeadConfig.ends` is set; then it holds the measured rim of
+/// each end, as `BeadEnds`.
 #[pyclass(get_all, skip_from_py_object)]
 pub struct TrackedBead {
     pub centerline: Py<PyArray2<f32>>,
@@ -206,6 +210,7 @@ pub struct TrackedBead {
     /// "converged", "pass_limit" or "too_few_valid".
     pub stop: &'static str,
     pub passes: Vec<Py<BeadPass>>,
+    pub ends: Option<Py<BeadEnds>>,
 }
 
 impl TrackedBead {
@@ -271,7 +276,13 @@ impl TrackedBead {
             .map(|p| Py::new(py, BeadPass::from_native(py, p)?))
             .collect::<PyResult<_>>()?;
         let (path_margin, path_evidence) = path_parts(b.summary.path);
+        let ends = b
+            .ends
+            .as_ref()
+            .map(|e| Py::new(py, BeadEnds::from_native(py, e)?))
+            .transpose()?;
         Ok(Self {
+            ends,
             margin: margin.into_pyarray(py).unbind(),
             wall: rows(py, wall)?,
             wall_side,
