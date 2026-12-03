@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Measured bead ends (`BeadConfig::ends`, `measure::BeadCapper`)** (ADR-0018): opt-in,
+  off by default, and a result without it is unchanged to the bit. With a `BeadCapConfig`
+  set, `BeadTracker` measures each end of the bead as a rim pinned to its last walls:
+  rays fan over the half turn from the middle of the chord between the end station's
+  walls, and one exact path over them chooses a radius per ray on the continuous
+  derivative of Gaussian, refined below the bin. The end station is chosen from the
+  walls, so a noise pair past the end does not move it. `TrackedBead::ends` holds a
+  `BeadEnd` per end: its station and `Result<BeadCap, BeadCapReject>`, with the rim, each
+  point's evidence (`None` where it was not observed, off the image or under the mask),
+  the end's centre, outward direction, extent, mean evidence and coverage, or a typed
+  reason (`NoWalls`, `Geometry`, `Unobserved`, `Weak`). `BeadCapper` measures one end
+  from walls the caller gives, with an optional mask; `diagnostics::explain_bead` adds
+  each end's rays and evidence as a `BeadCapTrace`. Bound in Python as `BeadCapConfig`,
+  `BeadCapTuning`, `BeadConfig.ends`, `TrackedBead.ends`, `BeadEnds`, `BeadEnd`,
+  `BeadCap`, `BeadCapper` (raising `BeadCapRejected`) and `BeadTrace.start_cap` /
+  `end_cap`. Guide: `docs/bead.md#measuring-the-ends`; accuracy rows on round, square,
+  skewed, clipped and distracted ends, an allocation gate and a bench.
+
 - **Single-edge tracking (`measure::EdgeTracker`)** (ADR-0024): one boundary followed along
   an open or closed prior `Curve`. Each station places a strip caliper along its normal and keeps
   the edges of the configured polarity as candidates; `EdgeSelection::Coupled`, the

@@ -1,7 +1,7 @@
-# ADR-0018: Tracked curves: a prior, two caliper stages and a regularised normal solve
+# ADR-0018: Tracked curves: a prior, two caliper stages, a regularised normal solve and measured ends
 
 - Status: Accepted
-- Date: 2026-10-07
+- Date: 2026-12-03
 
 ## Context
 
@@ -16,6 +16,12 @@ direction. Calipers placed independently along a prior measure on the wrong norm
 the prior is off. Their raw midpoints also carry wrong edge pairs (reflections, a
 neighbouring edge), gaps and misses. ADR-0008 already keeps centreline refinement and the
 bead-specific gates out of `Caliper`.
+
+An inspection also checks where a bead starts and stops. Stations measure across the
+bead, so the last one with a hit says only that the bead reaches at least that far: the
+end itself lies up to a spacing beyond it, with any shape, round, square or skewed. Under
+noise and a low threshold, a station past the end can pair noise and extend the bead by
+several pixels.
 
 ## Decision
 
@@ -94,6 +100,32 @@ bead-specific gates out of `Caliper`.
 
   `diagnostics::explain_bead` therefore returns `track`'s result to the bit, with each
   station's evidence beside it.
+- **A bead's ends are measured on request, as a rim pinned to its walls.** With
+  `BeadConfig::ends` set, the tracker measures each end of the final stage; it is off by
+  default, and turning it on changes nothing else in the result.
+  - **The end station comes from the walls, not from the last hit.** A station counts as
+    a wall station when its weaker edge is at least half the median over the hits. The
+    outermost wall station whose inward neighbour is also one is taken, and the rim
+    starts half a half chord further in. A lone noise pair past the end does not move
+    it, and a square end's corners are not seen only at grazing angles.
+  - **The rim is a polar path.** Rays fan over the half turn from the middle of the chord
+    between the end station's two walls: from the `−n` wall, through the outward
+    direction, to the `+n` wall, out to `reach` half chords. A sample's evidence is the
+    saturated continuous derivative-of-Gaussian response along its ray (ADR-0021), from
+    bead to background. One exact min-path over the rays (ADR-0020) chooses a radius per
+    ray, with a quadratic cost on the radius step per unit of arc and a bound on it. The
+    first and last rays are pinned softly to the walls' radius, and a parabola refines
+    each radius below the bin.
+  - **A sample that cannot be seen is not evidence.** A sample whose support leaves the
+    image or the mask, or that lies on the slope of an edge whose peak cannot be located,
+    counts as the least mean evidence a measured rim may have. The path crosses an
+    unobserved stretch on that, rather than follow a tail into it. Each rim point reports
+    its own evidence, or none.
+  - **Absence is a typed result** (ADR-0006): no walls to start from, degenerate geometry,
+    too little of the rim observed, or too little evidence along it.
+  - **One core, three entry points.** `BeadCapper` measures one end from walls the caller
+    gives; the tracker and `diagnostics::explain_bead` run the same code, and the trace
+    keeps each ray's responses and which samples counted.
 - **Scope.** The tool handles open, non-branching curves that have a prior. It does not
   cover closed or branching curves, or curved strip placements.
 - **Acquisition without a prior is not built as a library module.** Acquisition means
@@ -142,6 +174,15 @@ bead-specific gates out of `Caliper`.
   already gives.
 - **A built-in ridge detector for the first frame.** It is rejected for the reasons in the
   Decision.
+- **The last hit, or the centreline extrapolated, as the end.** Both inherit the station
+  spacing and a noise pair past the end, and neither says what shape the end has.
+- **A caliper along the tangent.** It measures one point of the end, and a round or skewed
+  end has none that stands for it. The tangent at the end is also where the curve is known
+  least well.
+- **An edge per ray, chosen independently.** A distractor or a missing edge on one ray
+  breaks the rim. The path keeps the rim continuous and says where it was not observed.
+- **An active contour round the end.** It iterates from an initial guess and can stop in a
+  local minimum; the path over the fan is exact.
 
 ## Consequences
 
@@ -160,3 +201,10 @@ bead-specific gates out of `Caliper`.
   concave side. The bias grows with the strip's half width and falls with the radius.
 - The first prior is the caller's. `tools/bead_eval/acquire_eval.py` keeps the acquisition
   evaluation, so the decision can be re-run against a new case.
+- Measured ends are opt-in, and a result without them is unchanged to the bit. Their cost
+  is mostly the rim's samples, which grow with the bead's width; it is in
+  [the performance notes](../../performance.md).
+- A rim has one radius per ray, so an end must be star-shaped from the middle of its
+  chord: an end that curls back over itself cannot be represented.
+- The rim's accuracy rows score it against an exact outline (`tests/accuracy/bead_cap.rs`);
+  a square end's spread is at its blurred corners.

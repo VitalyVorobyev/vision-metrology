@@ -318,6 +318,80 @@ fn bead_ok(bead: &TrackedBead) -> bool {
   - `Caliper(NoEdge)`: the threshold, or a missing bead;
   - `Clearance`: a distractor.
 
+## Measuring the ends
+
+A bead's stations measure across it, so the last station with a hit says only that the
+bead reaches at least that far. The end itself can lie up to a station spacing beyond it,
+round, square or cut at an angle. Set `BeadConfig::ends` to measure each end as a rim:
+
+```rust
+use vision_metrology::measure::{BeadCapConfig, BeadConfig, BeadTracker};
+use vision_metrology::{Error, ImageView, Point2f};
+
+fn ends(img: ImageView<'_, u8>, prior: &[Point2f]) -> Result<(), Error> {
+    let mut tracker = BeadTracker::new(BeadConfig {
+        ends: Some(BeadCapConfig::default()),
+        ..BeadConfig::default()
+    })?;
+    let bead = tracker.track(img, prior)?;
+    let ends = bead.ends.expect("ends were asked for");
+    for end in [&ends.start, &ends.end] {
+        match &end.cap {
+            Ok(cap) => println!("reaches {:.2} px past its chord", cap.extent),
+            Err(why) => println!("not measured: {}", why.as_str()),
+        }
+    }
+    Ok(())
+}
+```
+
+How it measures an end:
+1. **It picks the end station from the walls.** Among the stations with a hit, a wall
+   station is one whose weaker edge is at least half the median. The tracker takes the
+   outermost wall station that has another next to it, and steps in by a quarter of the
+   bead's width. A single station that paired noise past the end does not move it.
+2. **It fans rays from the middle of that station's chord.** They cover the half turn,
+   from the wall on the `−n` side, through the direction the end faces, to the wall on
+   the `+n` side, and reach `reach` half widths (2 by default).
+3. **It finds the rim along the rays at once.** Along each ray it samples the
+   derivative from bead to background, and one exact path chooses a radius per ray. The
+   path is kept smooth from ray to ray and starts and finishes on the two walls.
+
+Reading [`BeadEnd`]:
+- `station` is the index of the end station in `samples`; `None` when no station had
+  walls.
+- `cap` is the measured [`BeadCap`], or the reason it was not measured:
+  - `NoWalls`: no station to start from;
+  - `Geometry`: the end station's walls are degenerate;
+  - `Unobserved`: less than `min_coverage` of the rim lies on valid image;
+  - `Weak`: the rim's mean evidence is below `min_evidence`, as on a flat image or a
+    bead of the other polarity.
+- A [`BeadCap`] has these fields:
+  - `rim`: one point per ray, from the `−n` wall round the end to the `+n` wall;
+  - `rim_evidence`: each point's evidence in `(−1, 1)`, or `None` where it was not
+    observed, either off the image or on the slope of an edge it cannot see whole;
+  - `center` and `outward`: the middle of the chord and the direction the end faces;
+  - `half_chord` and `extent`: half the chord, and how far the rim reaches past it;
+  - `evidence` and `coverage`: the mean evidence over the observed points, and their
+    fraction.
+
+`BeadCapper` measures one end on its own, from two wall points you give, a heading
+towards the end and an optional mask. `explain_bead` returns each end's rays as a
+`BeadCapTrace` in `start_cap` and `end_cap`: the radii, every sample's response and
+whether it counted.
+
+Things to know:
+- **Off by default.** Without `ends`, the result has none, and turning them on changes
+  nothing else.
+- **Cost.** An end costs more than a tracking pass on a wide bead: its samples grow with
+  the bead's width ([performance](performance.md#measured-bead-ends)).
+- **A square end's corners are the least precise part.** The blur rounds them, and the
+  rim cuts across.
+- **The end must be visible from its chord's middle.** One radius per ray cannot follow
+  an end that curls back over itself.
+- **An end off the image** is `Unobserved` when too little of it is left, or measured
+  over what is there, with the rest of its points marked `None`.
+
 ## Seeing why
 
 `track` keeps only what the next call reuses. When a station is rejected, or the curve
@@ -483,6 +557,13 @@ bead = coupled.track(image, prior)
 bead.margin            # per station; NaN where the path found no wall
 bead.wall, bead.wall_side   # the one wall of a "one_sided" station
 bead.passes[0].path_margin  # the call's competitor flag
+
+ends = vm.BeadTracker(vm.BeadConfig(ends=vm.BeadCapConfig())).track(image, prior).ends
+ends.start.cap.rim      # (K, 2) float32, from the -n wall round to the +n wall
+ends.end.reject         # None, or "no_walls", "geometry", "unobserved", "weak"
+
+capper = vm.BeadCapper()  # one end from two wall points and a heading
+cap = capper.measure(image, ((x0, y0), (x1, y1)), (hx, hy))   # raises vm.BeadCapRejected
 ```
 
 An invalid config, or a prior with fewer than two points, a non-finite point or no length,
@@ -493,7 +574,8 @@ raises `ValueError`. A missing bead does not raise: every station is rejected.
 - **Open curves only.** It does not handle closed or branching curves, or more than one
   bead per call.
 - **The tracker moves the curve sideways only.** Stations past the bead's end are
-  rejected, and the curve's ends do not move along it. Where no station supports it, at a
+  rejected, and the curve's ends do not move along it; [measure the
+  ends](#measuring-the-ends) to find where the bead stops. Where no station supports it, at a
   gap or a bare end, the curve is interpolated or extrapolated by the penalties, and
   `longest_gap` says how far.
 - **Strips are straight.** On a bend of radius `R`, averaging `±half_width` along a
@@ -528,3 +610,5 @@ raises `ValueError`. A missing bead does not raise: every station is rejected.
 
 [`BeadTracker`]: ../crates/vision-metrology/src/measure/bead/mod.rs
 [`TrackedBead`]: ../crates/vision-metrology/src/measure/bead/result.rs
+[`BeadEnd`]: ../crates/vision-metrology/src/measure/bead/ends.rs
+[`BeadCap`]: ../crates/vision-metrology/src/measure/bead/cap.rs

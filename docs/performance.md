@@ -132,6 +132,25 @@ Where the time goes, in the 3-pass case:
 - **A longer reach lengthens every tracking strip, and a gap costs as much as the bead.**
   The strips in a gap are sampled all the same.
 
+### Measured bead ends
+
+On the same S-bend, 50 px wide, measured 2026-12-03 (`benches/bead.rs`). The default
+`BeadCapConfig` fans 61 rays out to two half chords, 25 px here, sampled every 0.25 px:
+6,161 samples of the continuous derivative of Gaussian per end.
+
+| Operation | Time |
+|---|---|
+| `track`, 300 stations, 3 passes, both ends measured | 5.17 ms |
+| `BeadCapper::measure`, one end | 1.23 ms |
+
+- **Without `ends` nothing changes.** The 3-pass `track` measured 2.69 ms on this branch
+  and on the one before it, in the same session; every other bead bench is within 2%.
+- **An end costs about half a 3-pass call on a bead this wide.** Nearly all of it is the
+  samples, about 200 ns each with σ 1 px, and their count grows with the bead's width:
+  the rays are fixed, the radii run to two half chords. A coarser radial step halves it
+  (`tuning.step_px` 0.5 px: 0.63 ms) and widens the half disc's spread from 0.06 to
+  0.08 px.
+
 `measure`'s crate-private numerical cores (ADR-0020), measured 2026-10-16 on an Apple M4
 Pro (`benches/measure_numeric.rs`):
 
@@ -568,6 +587,35 @@ How to read them:
   strip reads the centre towards the concave side ([limitations](bead.md#limitations)).
   On a 50 px bead along the same arc, a tracking `half_width` of 0 instead of 2 takes the
   curve's mean offset from 0.010 to 0.004 px.
+
+#### Bead ends
+
+`tests/accuracy/bead_cap.rs` measures ends of a light bead 20 px wide, 140 DN on 40 DN,
+blurred by σ 1 px, with the bead's axis at 0°, 17° and 108° and two sub-pixel phases,
+clean and under 5 DN of noise (5 trials). Every rim point is scored by its exact signed
+distance from the end's outline, positive outside the bead; a cell pools a sweep cell's
+points, and each row is the worst cell. The capper rows start from the walls' exact
+points on the chord; the tracker row starts from a prior 2 px off that runs 10 px past
+both ends of a bead 160 px long.
+
+| End | Worst \|bias\| (px) | Worst σ (px) | Envelope (bias / σ) |
+|---|---:|---:|---|
+| half disc | 0.0412 | 0.0592 | 0.062 / 0.089 |
+| square, half a half chord past the chord | 0.0600 | 0.2650 | 0.09 / 0.40 |
+| cut at 20° | 0.0686 | 0.3187 | 0.11 / 0.48 |
+| half disc, one side off the image (observed points only) | 0.0426 | 0.0644 | 0.064 / 0.097 |
+| square, with a step 30 DN darker 4 px beyond it | 0.0580 | 0.2643 | 0.087 / 0.40 |
+| tracker, a half disc at one end and a square end at the other | 0.0437 | 0.2271 | 0.066 / 0.35 |
+
+- **A square end's spread is its corners.** The blur rounds a corner, and the rim cuts
+  across it; along the end's straight part and on a half disc the rim is within a tenth
+  of a pixel.
+- **An end off the image is measured over what is left.** The points on the side off the
+  image carry no evidence, and those that do sit as well as on a whole end.
+- **A noise pair past the end does not move the end.** Under 25 DN of noise and a caliper
+  threshold of 5, the final stage's last hit can pair noise 8–10 px past a square end;
+  the measured end station stays inside the bead, and its rim's median distance from
+  the outline is 0.2–0.3 px (`tests/bead_cap.rs`).
 
 ### The edge tracker
 
