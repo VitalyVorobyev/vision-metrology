@@ -22,9 +22,9 @@ more than one caller.
   - `minpath::LayeredPath` is the exact min-path.
   - `whittaker::Smoother` is the robust smoother, with its banded `LDLᵀ`.
 
-  Every caller is in `measure`, and no module outside it needs either core now. A public
+  Every caller is in `measure`, and no module outside it needs either core. A public
   operator would carry a semver promise, Python parity and accuracy rows for a generic
-  optimiser whose output is not a measurement. The public API is also under revision.
+  optimiser whose output is not a measurement.
 - **The files depend on nothing else in the crate.** The bench and the allocation gate
   compile them directly through `#[path]`, so the cores are measured and gated without
   being exposed.
@@ -49,11 +49,9 @@ more than one caller.
 - **The smoother.** It has ADR-0018's penalty (damping, tension and bending lengths over
   the spacing) and per-sample base weights: 0 is a gap and a heavy weight is a pin. It
   runs IRLS under a schedule from the caller, so `fit::RobustLoss` and its annealing stay
-  in the bead adaptor. ADR-0018's solve now runs on it, and its results are unchanged to
-  the bit.
-- **Periodic variants sit beside the open ones, behind the same entries** (amended
-  2026-12-03, for closed priors). The open code paths are untouched, and their results
-  are unchanged to the bit.
+  in the bead adaptor. ADR-0018's solve runs on it.
+- **Periodic variants sit beside the open ones, behind the same entries,** for closed
+  priors. The open code paths do not depend on them.
   - *The ring.* `LayeredPath::reset_periodic` adds the step from the last layer back to
     the first. The best cycle is found exactly by cutting the ring at one layer, the one
     whose cheapest unary leads its runner-up by most. Two half passes give every state
@@ -70,13 +68,12 @@ more than one caller.
     value at or below the next state's bound, `bound()`. A caller that needs larger ones
     calls `refine()` until they are covered.
   - *Its cost* is one pass for the bounds and one per solved state, two with
-    max-marginals; the worst case solves every state of the cut layer. Measured on the
-    edge tracker's state space (300 layers, 82 states): 2 states solved, and 2 or 3 on
-    every tracked scene of the test suite.
-  - *Its worst case is a ring with nothing to follow.* On 300 layers of random
-    candidates the path alone took up to 29 of 82 states (2.4 ms), 76 of 162 (6.9 ms)
-    and 111 of 402 (18 ms), with medians of 1, 3 and 14 states: the states to solve grow
-    with the bin count and so does each solve, so the worst time grows with its square.
+    max-marginals; the worst case solves every state of the cut layer. On the edge
+    tracker's state space it solves a few states
+    ([performance](../../performance.md#speed)).
+  - *Its worst case is a ring with nothing to follow.* On random candidates the
+    states to solve grow with the bin count and so does each solve, so the worst time
+    grows with its square ([performance](../../performance.md#speed)).
     The path is not approximated. Max-marginals are the caller's to bound: a rival above
     `bound()` needs a solve for every state whose bound is under it, and the edge
     tracker stops after 8 refinements and reads the bound instead (ADR-0024).
@@ -85,7 +82,7 @@ more than one caller.
     unknowns keep the open pentadiagonal band, a principal submatrix and so positive
     definite; the last two are eliminated through a 2 × 2 Schur complement. One banded
     factorisation and three banded solves per solve, exact for any weights, gaps
-    included; 2.3 times the open solve.
+    included; about twice the open solve ([performance](../../performance.md#speed)).
   - Neither allocates after the warm-up at a given size.
 - **Invariant 13 is amended.** A structured solve that nalgebra lacks lives beside its
   callers, in the module that owns them, rather than beside its only caller.
@@ -103,8 +100,9 @@ more than one caller.
   accuracy that the tests can see.
 - **A different state count per layer.** A banded step needs grids that line up, so the
   layers share one grid and `+∞` marks the states a layer lacks.
-- **A ring solved once per state of the cut layer.** That is exact too, and 82 times an
-  open solve on the edge tracker's state space where the bounds leave 2 or 3.
+- **A ring solved once per state of the cut layer.** That is exact too, and costs as many open
+  solves as the cut layer has states, where the bounds leave a few on the edge tracker's
+  state space.
 - **Unrolling the ring twice and reading the middle.** It costs two open solves and is
   not exact: nothing makes the path return to the state it left.
 - **A dynamic-programming crate.** None offers banded separable transitions with

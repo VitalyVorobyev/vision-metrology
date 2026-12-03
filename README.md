@@ -43,8 +43,10 @@ Alongside that chain: 1-D/2-D subpixel edges, exact integer `filter`s (box mean,
 junction-aware contour graphs and primitive segmentation (lines and circular arcs), laser
 stripe extraction, LSD line segments, thresholding, watershed, region growing, connected
 components with shape descriptors (`blob_features`), ordered region boundaries and
-iso-contours, cross-correlation and inter-frame
-displacement, image warping, and binary morphology.
+iso-contours, cross-correlation and inter-frame displacement, image warping, and binary
+morphology. Planar curves with offset paths (`curve`), single-edge tracking
+(`EdgeTracker`), a pose from point pairs (`fit_rigid`, `fit_similarity`) and laser profiles
+in millimetres (`LaserPlane`) cover the geometry around a measurement.
 
 | Crate | What it is |
 |---|---|
@@ -53,6 +55,12 @@ displacement, image warping, and binary morphology.
 | [`vm-python`](crates/vm-python) | Python bindings, installed as `vision-metrology` and imported as `vision_metrology`. |
 
 ## Quick start
+
+```bash
+cargo add vision-metrology
+```
+
+or in `Cargo.toml`:
 
 ```toml
 [dependencies]
@@ -79,7 +87,13 @@ cargo run -p vision-metrology --example shape_matching -- --help
 
 ### Python
 
-Build and install the extension with [maturin](https://www.maturin.rs/) (Python 3.10+):
+Python 3.10 or newer:
+
+```bash
+pip install vision-metrology
+```
+
+To build from source with [maturin](https://www.maturin.rs/):
 
 ```bash
 cd crates/vm-python && maturin develop --release
@@ -111,6 +125,8 @@ and the full binding overview is in the [vm-python README](crates/vm-python/READ
 - [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed
   prior curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
+- [Registration](docs/registration.md): masked translation between frames, its support,
+  uncertainty and motion-model diagnostics.
 - [Planar curve geometry](docs/curve.md): arc length and resampling, tangent frames and
   curvature over a stated window, corners, nearest-point queries and their ambiguity,
   signed offsets with their folds and self-intersections reported, and mapping a pixel curve

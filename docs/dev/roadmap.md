@@ -1,8 +1,8 @@
 # Roadmap
 
 Open work, in priority order, with acceptance criteria. Status values: `planned`,
-`in progress`. When an item lands it leaves this file: user-visible changes go to
-[`CHANGELOG.md`](../../CHANGELOG.md), and decisions to an ADR. Known debt that is not
+`in progress`, `blocked`, `conditional`. When an item lands it leaves this file:
+user-visible changes go to [`CHANGELOG.md`](../../CHANGELOG.md), and decisions to an ADR. Known debt that is not
 scheduled lives in [`backlog.md`](backlog.md). Each item links its GitHub issue. The
 milestones on GitHub mirror the sections below.
 
@@ -16,17 +16,16 @@ general-purpose `corr` operator. `curve` gives a measured contour its arc length
 frames, nearest-point queries and signed offsets with their invalid stretches reported,
 in pixels or on a calibrated plane.
 
-The program below turns this into what tracked-curve metrology needs next: one curve model
-from many registered observations, measured on native pixels. A downstream application
-prototype has validated each step on private data and reimplemented it locally. Its
-generic findings are issues [#73], [#75] and [#78] (still open; [#74] and [#77] have
-shipped). The goal is that such applications stand on
-these operators instead of copies of them.
+The open work below turns this into what tracked-curve metrology needs next: one curve
+model from many registered observations, measured on native pixels. A downstream
+application prototype has validated each step on private data. Its generic findings are
+issues [#73], [#75] and [#78]. The goal is that such applications stand on these operators
+instead of copies of them.
 
 A second consumer is visual robot guidance. It needs the geometry around a measurement:
 ordered part boundaries, single tracked edges, curve queries and offset paths, a part's
-pose from correspondences, and laser profiles in millimetres. Those operators have
-shipped; what remains of the [guidance geometry](#guidance-geometry) track is conditional.
+pose from correspondences, and laser profiles in millimetres. The remaining work for it is
+[conditional](#conditional-guidance-operators).
 
 ## How the work is grounded
 
@@ -60,39 +59,9 @@ substrate is flagged, not absorbed as motion.
 
 ---
 
-## v0.2.0: consumable
-
-### R: first release, `in progress` ([#79])
-
-- Done: CI packages and installs both library crates and the wheel on every PR, and the
-  publish workflows are in place ([CONTRIBUTING](../../CONTRIBUTING.md#releasing)).
-- Done: API phases 1 (scaffolding, dead surface), 2 (honest structure, preludes, facade
-  root), 3 (`#[non_exhaustive]` on extensible enums, `Debug`/`PartialEq` traits, `DoGKernel1D`
-  getters, `serde`/`matching` decoupling, generic contour/matching diagnostics, and removal
-  of inert `Edge2DConfig::border`, `CorrSearchTuning::parallel`, `as_contiguous_slice_mut`,
-  and public `layout_object`), and 4 (`metric::plane_to_pixel`, Python `fit_circle`,
-  optional default configs on declarative functions, `ShapeMatch.matrix()` example, and
-  deduplicated binding helpers, plus Python bindings for `Edge1DDetector`, `LevelCrossing1D`,
-  `LaserExtractor`, `adaptive_threshold`, `watershed`, `grow_regions`, and `build_graph_from_edgels`).
-- Done: cut `[Unreleased]` in `CHANGELOG.md` as `0.2.0` and bumped the workspace version to `0.2.0`.
-- Left: the maintainer release steps (manual first crates.io publish in dependency order `vm-primitives` then `vision-metrology`, configuring crates.io/PyPI trusted publishers, setting `CRATES_IO_TRUSTED_PUBLISHING=true`, and pushing tag `v0.2.0`).
-- Decided: keep `Derivative::DerivativeOfGaussian` as the default caliper derivative.
-  Evidence in [docs/performance.md](../performance.md) shows `Derivative::Continuous` is
-  13.8× slower at default σ = 1 px (5.4 µs vs 0.39 µs) with worse unblurred step bias
-  (0.080 px vs 0.065 px) and locking index (2.66 vs 1.79), removing grid locking only at
-  larger blurs (σ = 1.5–2.5 px) at 14×–60× cost; keep it opt-in.
-- Decided: drop `_u8`/`_f32` suffixes per invariant 19 (`sample_bilinear`,
-  `filter::{box_mean, binomial, gaussian}`, `morph::*`, `segment::*`) and delete the
-  `*_3x3_binary_u8` aliases. Polarity vocabulary unification remains open.
-
-**Accept:** `vm-primitives` and `vision-metrology` 0.2.0 on crates.io with docs.rs builds;
-the `vision-metrology` 0.2.0 wheel on PyPI imports and runs the README quick start on all
-four targets.
----
-
 ## v0.3: native boundary evidence
 
-### Bead ends, `planned` ([#78])
+### Bead ends, `in progress` ([#78])
 
 With a prior that runs onto a bead's end, the end station can pair noise: in 1 trial of
 270 the curve's end swung by about 7 px. Tangential extension is not observable with
@@ -105,20 +74,18 @@ and reports the end as unmeasured.
 bias and σ; the 1-in-270 swing does not occur with measured ends; Python parity and a
 bench.
 
-### Public two-boundary benchmark, `in progress`: awaiting annotation ([#85])
+### Public two-boundary benchmark, `blocked: awaiting annotation` ([#85])
 
 The existing paired-edge datasets are research-only or carry no licence. We therefore
 annotate cross-sections ourselves on CC BY 4.0 images, HRF vessels and DamSegment cracks,
-and publish the annotations under CC BY 4.0. The stations are frozen: 120 per dataset,
-36 dev and 84 test, by image. The manifests, the evaluation driver and its synthetic
-end-to-end test are in place
-([`tools/bead_eval`](../../tools/bead_eval/README.md#hand-annotated-cross-sections)).
-Remaining work:
-- a person annotates both datasets in two blind passes, about 4 hours;
-- the settings are frozen on dev, including HRF's provisional thresholds;
-- test runs once;
-- the wall and width error go into `performance.md`, for the tracker and the coupled mode,
-  against the annotation mean and beside the annotator's σ.
+and publish the annotations under CC BY 4.0. The stations, manifests and evaluation driver
+are in [`tools/bead_eval`](../../tools/bead_eval/README.md#hand-annotated-cross-sections).
+What remains is the annotator's work:
+- annotate both datasets in two blind passes, about 4 hours;
+- freeze the settings on dev;
+- run test once;
+- report the wall and width error, for the tracker and the coupled mode, against the
+  annotation mean and beside the annotator's σ, in `performance.md`.
 
 **Accept:** licence recorded; dev/test split with the settings frozen on dev; numbers with
 bootstrap intervals in `performance.md`.
@@ -136,9 +103,9 @@ distractor also present in the blank, missing observations, an actual gap, injec
 registration error, and a bead that moves relative to its substrate. No public dataset
 has many registered observations of one curve, so this is the public stand-in.
 
-The generator is available in [`tools/sequence_bench/`](../../tools/sequence_bench/README.md),
-deterministic and in CI, with presets for #73, #74 and #78. The rig poses (#74) report on
-it; what remains is the fusion's and the bead ends' numbers, which they report as they land.
+The generator is [`tools/sequence_bench/`](../../tools/sequence_bench/README.md): it is
+deterministic and in CI, with presets for #73 and #78. Open: the fusion's and the bead
+ends' numbers on it.
 
 **Accept:** deterministic and in CI; truth per station, per frame and per view; the
 consuming operators' numbers in `performance.md`.
@@ -191,7 +158,7 @@ agreement does not check scale; the path-length ratio against an external path d
 synthetic plane-height error is caught by the path ratio and not by cross-view agreement.
 One reference supplies nominal geometry, never statistical tolerances.
 
-### Appearance-assisted localization, `planned`, conditional ([#92])
+### Appearance-assisted localization, `conditional` ([#92])
 
 Only if fusion leaves a measurable wrong-lock residue. Fit `a·A_s(u − δ) + b` per station
 against the fused profiles, and compare with the gradient calipers.
@@ -199,7 +166,7 @@ against the fused profiles, and compare with the gradient calipers.
 **Accept:** fewer wrong locks on held-out sequences and adversarial synthetic gradients,
 at a reported coverage and cost; mismatch stays explicit; the reference is fixed.
 
-### Planar pose graph, conditional ([#91])
+### Planar pose graph, `conditional` ([#91])
 
 Not scheduled. It starts only if chained poses drift beyond a threshold on synthetic loop
 sequences and a consumer still reports layout drift after adopting rig poses and fusion.
@@ -208,11 +175,11 @@ Then a backlog item and an update to
 
 ---
 
-## Guidance geometry
+## Conditional guidance operators
 
-The operators are in `CHANGELOG.md`. What stays outside is in
+What stays outside the library is in
 [ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for these
-operators until a workspace needs one. Each remaining item waits for its trigger:
+operators until a workspace needs one. Each item waits for its trigger:
 
 - **Laser-plane import** ([#157]). Trigger: calibration-rs publishes a laser-plane export.
 - **Sparse point tracking** ([#158]). Trigger: a consumer shows a case the masked
@@ -223,47 +190,11 @@ operators until a workspace needs one. Each remaining item waits for its trigger
 
 ---
 
-## Interleaved tracks
+## Alongside the milestones
 
 These run between the milestones.
 
-### C1: accuracy coverage, `done`
-
-The suite (`tests/accuracy.rs`) covers edges, the strip, rect, arc and radial calipers,
-circle fitting, ellipse fitting (`fit_ellipse`), laser stripe extraction (`LaserExtractor`),
-blob features (`blob_features`), contour primitive segmentation (`segment_polyline`), shape
-matching (translation, rotation, scale), rectified crops, displacement, and masked
-translation. All rows have pinned ~1.5× envelopes and appear in
-[`docs/performance.md`](../performance.md).
-
-### C2: blob features, `done`
-
-- Done: `segment::blob_features`, `BlobFeatures`, and `MinAreaRect` (second-order central
-  moments, orientation, semi-axes, elongation, 4-direction Cauchy–Crofton perimeter,
-  circularity, convex hull, convex area, solidity, rotating-calipers minimum-area rectangle,
-  rectangularity), plus Python bindings (`blob_features`, `Segmenter.blob_features`,
-  `BlobFeatures`, `MinAreaRect`).
-
-**Accept:** analytic shapes (ellipse, rotated rectangle) recover their parameters within a
-pinned tolerance; Python parity.
-
-### B3: `filter`, `done` ([ADR-0023](adr/0023-linear-filter-module.md))
-
-- Done: `box_mean`, `binomial`, `gaussian`, `median` (`O(1)` per radius), van Herk–Gil-Werman
-  grayscale morphology (`erode_gray`, `dilate_gray`, `open_gray`, `close_gray`,
-  `morph_gradient`, `top_hat`, `black_hat`), `FilterWorkspace` with reusable scratch and
-  zero-allocation `*_into` methods (invariant 6), and full Python bindings.
-- Remaining large-σ cascade vectorisation is tracked in the [backlog](backlog.md).
-- The rank-filter scope stops at median ([ADR-0016](adr/0016-scope-what-we-do-not-build.md)).
-- Shipped and measured: [performance](../performance.md#linear-filters); design in ADR-0023.
-
-**Accept:** integer paths (box, binomial, median, and grayscale morphology on `u8`) match the
-naive integer reference bit for bit on seeded fixtures. Float paths match an f64 naive
-reference within a stated bound: a few ulp for the FIR, and 5 grey levels on the test fixture
-for the cascade against the untruncated Gaussian. Median and grayscale morphology costs are
-measured constant in radius.
-
-### Lab catch-up, `planned`
+### Lab catch-up, `planned` ([#170])
 
 - Move to `@vitavision/stage2d` 0.10 and `@vitavision/ui` 0.11. stage2d's `PointSet`,
   `ShapeEditor`, `HeatmapLayer` and cross-layer hit-test replace what the lab draws or
@@ -281,7 +212,7 @@ Mosaic works on the desktop.
 [lab-ui#78]: https://github.com/VitalyVorobyev/lab-ui/issues/78
 [lab-ui#84]: https://github.com/VitalyVorobyev/lab-ui/issues/84
 
-### C3: bindings and CI, `planned`
+### Bindings and CI, `planned` ([#171])
 
 - Generate the vm-python config conversions instead of mirroring them by hand
   (`src/config/*.rs`, about 3,000 lines).
@@ -295,19 +226,16 @@ green for a week.
 
 ## Later
 
-- **Direct `calibration-rs` dependency.** Trigger: calibration-rs's solver chain reaches 0.35. It replaces the `metric` mirror types
-  ([ADR-0003](adr/0003-metric-calibration-bridge.md)). The nalgebra range already lets
-  the two share one nalgebra ([ADR-0002](adr/0002-dependency-and-toolchain-policy.md)),
-  but until calibration-rs's solver chain moves to 0.35 our own lock would sit on 0.34.
+- **Direct `calibration-rs` dependency.** Trigger: calibration-rs's solver chain reaches
+  nalgebra 0.35. It replaces the `metric` mirror types ([ADR-0003](adr/0003-metric-calibration-bridge.md)). The nalgebra range lets
+  the two share one nalgebra ([ADR-0002](adr/0002-dependency-and-toolchain-policy.md)).
 - **A shared raster substrate.** Trigger: a second crate in the family copies `ImageView`
-  or `map_index` and the first release has settled the API. Several sibling crates carry their own `ImageView`.
-  Publishing `raster` as a common crate would end that, and is worth doing after the
-  first release settles the API ([ADR-0004](adr/0004-core-raster-and-geometry.md)).
+  or `map_index`. Publishing `raster` as a common crate would end the copies
+  ([ADR-0004](adr/0004-core-raster-and-geometry.md)).
 
 [#73]: https://github.com/VitalyVorobyev/vision-metrology/issues/73
 [#75]: https://github.com/VitalyVorobyev/vision-metrology/issues/75
 [#78]: https://github.com/VitalyVorobyev/vision-metrology/issues/78
-[#79]: https://github.com/VitalyVorobyev/vision-metrology/issues/79
 [#85]: https://github.com/VitalyVorobyev/vision-metrology/issues/85
 [#86]: https://github.com/VitalyVorobyev/vision-metrology/issues/86
 [#89]: https://github.com/VitalyVorobyev/vision-metrology/issues/89
@@ -317,3 +245,5 @@ green for a week.
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158
 [#159]: https://github.com/VitalyVorobyev/vision-metrology/issues/159
+[#170]: https://github.com/VitalyVorobyev/vision-metrology/issues/170
+[#171]: https://github.com/VitalyVorobyev/vision-metrology/issues/171

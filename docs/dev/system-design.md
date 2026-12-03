@@ -44,11 +44,12 @@ millimetres. An offset reports its folds and self-intersections and repairs none
 `examples/inspect_canend.rs` runs the chain end to end on real frames; its reference
 numbers are in [`docs/performance.md`](../performance.md).
 
-`corr::TranslationEstimator` and `corr::SimilarityEstimator` register masked image content with explicit support,
-photometric residuals, uncertainty and motion-model diagnostics. They are reusable
-operators, not a sequence or inspection framework. Similarity uses the existing
-`Similarity2f` previous-to-current frame map; anchor orchestration stays in caller tooling. Callers transport geometry between
-native images; image filtering, annotations and reference learning stay outside it.
+`corr::TranslationEstimator` and `corr::SimilarityEstimator` register masked image content
+with explicit support, photometric residuals, uncertainty and motion-model diagnostics.
+They are reusable operators, not a sequence or inspection framework. Similarity uses the
+`Similarity2f` previous-to-current frame map; anchor orchestration stays in caller tooling.
+Callers transport geometry between native images; image filtering, annotations and
+reference learning stay outside it.
 The specialized two-mask algorithm is the narrow native exception in ADR-0011.
 
 ## Invariants
@@ -103,8 +104,9 @@ the list is contiguous and that every citation resolves.
     in the module that owns them ([ADR-0002](adr/0002-dependency-and-toolchain-policy.md),
     [ADR-0020](adr/0020-shared-path-and-smoother-cores.md)).
 14. **File size.** Soft cap of about 600 code lines per source file (tests excluded).
-    Crossing it means splitting in the same change. Known offenders are listed in
-    `backlog.md`, and `tools/check-invariants.py` fails on any other file over 600.
+    Crossing it means splitting in the same change. `tools/check-invariants.py` fails on
+    any file over 600 code lines, unless the size-cap item in `backlog.md`'s Code health
+    section lists it.
 15. **vm-python parity.** A change that adds public Rust API updates the bindings, the
     `.pyi` stubs and a Python test in the same PR, unless the vm-python README lists the
     item as not bound.

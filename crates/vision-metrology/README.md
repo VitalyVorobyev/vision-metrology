@@ -102,6 +102,7 @@ for c in stats {
 - [Tracking a bead](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/bead.md)
 - [Tracking an edge](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/edge-tracker.md)
 - [Planar curve geometry](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/curve.md)
+- [Registration](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/registration.md)
 - [Performance and accuracy](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/performance.md)
 
 Runnable programs are in
@@ -121,6 +122,7 @@ Runnable programs are in
 | `bead_track` | Tracking a bead from a perturbed prior past a gap and a distractor; rejected stations by reason |
 | `edge_tracker` | One edge followed from a perturbed prior past a gap beside a parallel stripe: coupled against independent selection |
 | `curve` | A contour mapped onto a calibrated plane: perimeter, area, curvature, nearest points and offsets in millimetres |
+| `part_outline` | A part's outline in millimetres: a mask's boundary as a closed prior, tracked as one edge on the image |
 | `laserline` | Laser stripe extraction from a multi-snap image (`--input`) |
 | `laser_profile` | A rendered laser stripe over a 30 mm step, extracted and lifted to millimetres in a table frame |
 | `inspect_canend` | Locate → fixture → measure → pass/fail on a directory of frames |

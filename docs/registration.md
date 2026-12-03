@@ -108,8 +108,8 @@ disagreement between two quadrants; noisy pairs are allowed proportionally more.
 default floor is a tolerance, not a calibration: 0.06 px is the smallest floor with at
 most 1% false rejects of true translations on a synthetic DoG-band texture under read
 noise and on HPatches development self-pairs, and real strips' quadrants disagree by
-more than noise, so the default tolerates more (0.1 px), close to the previous fixed
-limit. A smaller floor rejects more model error at the cost of coverage; an observable
+more than noise, so the default tolerates more (0.1 px). A smaller floor rejects more model error at the
+cost of coverage; an observable
 rotation of a 320×97 strip is rejected at either. [performance.md](performance.md) has
 the numbers for both. Acceptance with an unavailable regional check does not certify a
 translation-only scene, and there is no estimate of rotation or deformation in this

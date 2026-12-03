@@ -9,6 +9,12 @@ cross-correlation. numpy in, numpy out.
 - Python 3.10 or newer; ABI3 wheels (`abi3-py310`).
 - Ships `__init__.pyi` and `py.typed`, so type checkers and IDEs see the real signatures.
 
+## Install
+
+```bash
+pip install vision-metrology
+```
+
 ## Install from source
 
 ```bash

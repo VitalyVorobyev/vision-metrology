@@ -356,8 +356,7 @@ leave the pose unchanged. Covariance has no certified statistical coverage.
 ### Private sequence results
 
 The following compares the two operators using identical prepared inputs, with the
-calibrated regional check; "before" is the previous check (corner extrapolation, fixed
-0.5 px) on the same inputs. Sequences A–F keep their development/held-out split, camera
+calibrated regional check. Sequences A–F keep their development/held-out split, camera
 groups and masks, and E and F ran once with the settings frozen. The raw multi-strip
 sequence G has 141 frames, with each of its three strips evaluated independently using the
 explicit caller-selected valid texture ROI x/y/w/h = 5/5/100/85. It has no camera groups,
@@ -370,41 +369,35 @@ Camera handover, registration or reciprocity loss breaks composition. Failed con
 stay unavailable. The closure column reports all native estimates accepted in both
 directions, including those withheld by the sequence gate.
 
-| Run | Translation accepted (before) | Similarity accepted / pairs (before) | Reciprocal sequence steps (before) | Closure samples; median / p95 px (before) | Python estimate median ms |
+| Run | Translation accepted | Similarity accepted / pairs | Reciprocal sequence steps | Closure samples; median / p95 px | Python estimate median ms |
 |---|---|---|---|---|---|
-| G | 326 (289) | 255 / 420 (147) | 213 (118) | 232; 0.089 / 0.287 (124; 0.069 / 0.237) | 2.02 |
-| A | 265 (284) | 246 / 484 (53) | 190 (20) | 209; 0.040 / 0.379 (22; 0.099 / 0.268) | 6.91 |
-| B | 205 (327) | 205 / 546 (68) | 160 (31) | 179; 0.069 / 0.381 (32; 0.077 / 0.162) | 7.32 |
-| C | 63 (70) | 3 / 139 (0) | 1 (0) | 1; 0.014 / 0.014 (0) | 7.16 |
-| D | 20 (47) | 18 / 259 (10) | 10 (2) | 10; 0.060 / 0.178 (3; 0.201 / 1.401) | 4.96 |
-| E | 54 (104) | 3 / 197 (9) | 3 (2) | 3; 0.099 / 0.196 (2; 0.120 / 0.183) | 7.77 |
-| F | 15 (16) | 12 / 237 (6) | 1 (1) | 2; 0.206 / 0.377 (1; 0.157) | 3.01 |
+| G | 326 | 255 / 420 | 213 | 232; 0.089 / 0.287 | 2.02 |
+| A | 265 | 246 / 484 | 190 | 209; 0.040 / 0.379 | 6.91 |
+| B | 205 | 205 / 546 | 160 | 179; 0.069 / 0.381 | 7.32 |
+| C | 63 | 3 / 139 | 1 | 1; 0.014 / 0.014 | 7.16 |
+| D | 20 | 18 / 259 | 10 | 10; 0.060 / 0.178 | 4.96 |
+| E | 54 | 3 / 197 | 3 | 3; 0.099 / 0.196 | 7.77 |
+| F | 15 | 12 / 237 | 1 | 2; 0.206 / 0.377 | 3.01 |
 
-On A and B similarity now accepts more pairs than translation, and many more than before;
-its closure p95 is worse than before there. On the pairs accepted both before and after,
-A's p95 is 0.309 → 0.422 px (16 pairs) and B's 0.163 → 0.165 px (21); the newly accepted
-pairs' p95 is 0.38 px on both. Similarity's closure is a corner distance over the whole
-strip, translation's a shift distance, so the two columns do not compare directly.
+On A and B similarity accepts more pairs than translation. Similarity's closure is a
+corner distance over the whole strip, translation's a shift distance, so the two columns
+do not compare directly.
 
-On G, translation accepts 326 of 420 pairs (289 before), and its closure p95 widens
-from 0.064 to 0.146 px. On the 259 pairs accepted both before and after it is
-0.065 → 0.069 px; the 61 newly accepted pairs, 38 of which used to fail refinement,
-carry a p95 of 0.24 px. Pairs that converge only slowly are lower-quality evidence, even
-when the regional check accepts them. G similarity's closure p95 also widens
-(0.237 → 0.287 px) as its coverage rises from 35.0% to 60.7%.
+On G, translation accepts 326 of 420 pairs, with a closure p95 of 0.146 px. Pairs that
+converge only slowly are lower-quality evidence, even when the regional check accepts
+them. G similarity's closure p95 is 0.287 px at a coverage of 60.7%.
 
 | Run | Model mismatch | Ambiguity | Low texture | Refinement | Search bound | Handover |
 |---|---|---|---|---|---|---|
-| G | 7 (101) | 76 | 74 (89) | 6 (5) | 2 | 0 |
-| A | 156 (352) | 60 | 21 (17) | 1 (2) | 0 | 0 |
-| B | 288 (411) | 11 | 0 | 41 (55) | 0 | 1 |
-| C | 134 (137) | 2 | 0 | 0 | 0 | 0 |
-| D | 229 (236) | 2 | 0 | 10 (11) | 0 | 0 |
-| E | 192 (186) | 0 | 0 | 0 | 0 | 2 |
-| F | 126 (123) | 93 | 0 | 5 (14) | 0 | 1 |
+| G | 7 | 76 | 74 | 6 | 2 | 0 |
+| A | 156 | 60 | 21 | 1 | 0 | 0 |
+| B | 288 | 11 | 0 | 41 | 0 | 1 |
+| C | 134 | 2 | 0 | 0 | 0 | 0 |
+| D | 229 | 2 | 0 | 10 | 0 | 0 |
+| E | 192 | 0 | 0 | 0 | 0 | 2 |
+| F | 126 | 93 | 0 | 5 | 0 | 1 |
 
-G provides three reciprocally supported anchor corrections (three before); A–F provide
-none. Closures and generated cached
+G provides three reciprocally supported anchor corrections; A–F provide none. Closures and generated cached
 estimates are not independent motion truth. This is exploratory validation; it does not
 establish accuracy on private pixels or a production reference-learning pipeline, and
 similarity stays experimental (backlog).
