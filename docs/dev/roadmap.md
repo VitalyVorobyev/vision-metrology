@@ -13,7 +13,8 @@ The measurement chain runs end to end on real data: rectify → locate → fixtu
 stripes are tracked along a prior curve and measured station by station
 ([ADR-0018](adr/0018-tracked-curves.md)). Masked translation registration is a
 general-purpose `corr` operator. `curve` gives a measured contour its arc length, tangent
-frames and nearest-point queries, in pixels or on a calibrated plane.
+frames, nearest-point queries and signed offsets with their invalid stretches reported,
+in pixels or on a calibrated plane.
 
 The program below turns this into what tracked-curve metrology needs next: one curve model
 from many registered observations, measured on native pixels. A downstream application
@@ -213,15 +214,6 @@ Tracked in [#160]. In build order; each item is one pull request. What stays out
 [ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for these
 operators until a workspace needs one.
 
-### Offset curves, `planned` ([#151])
-
-A signed offset with a documented join policy. Local folds (`|d·κ| ≥ 1`), cusps and global
-self-intersections are detected and tagged; nothing is repaired silently.
-
-**Accept:** offset-distance error and detected-versus-true invalid extent on a circle
-offset past its radius, a concave polygon and a globally self-intersecting case; Python
-parity and a bench.
-
 ### Closed curves, `planned` ([#154])
 
 A periodic layered min-path and a cyclic smoother in `measure::numeric`, then closed
@@ -333,7 +325,6 @@ green for a week.
 [#90]: https://github.com/VitalyVorobyev/vision-metrology/issues/90
 [#91]: https://github.com/VitalyVorobyev/vision-metrology/issues/91
 [#92]: https://github.com/VitalyVorobyev/vision-metrology/issues/92
-[#151]: https://github.com/VitalyVorobyev/vision-metrology/issues/151
 [#154]: https://github.com/VitalyVorobyev/vision-metrology/issues/154
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158

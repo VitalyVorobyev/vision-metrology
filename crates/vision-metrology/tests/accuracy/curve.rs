@@ -29,9 +29,9 @@ const TURN: f64 = std::f64::consts::TAU;
 
 /// A logarithmic spiral about `centre`, starting at radius `a`.
 #[derive(Clone, Copy)]
-struct Spiral {
-    a: f64,
-    centre: (f64, f64),
+pub(super) struct Spiral {
+    pub(super) a: f64,
+    pub(super) centre: (f64, f64),
 }
 
 impl Spiral {
@@ -40,7 +40,7 @@ impl Spiral {
         (1.0 + B * B).sqrt() / B
     }
 
-    fn length(&self) -> f64 {
+    pub(super) fn length(&self) -> f64 {
         self.a * Self::stretch() * ((B * TURN).exp() - 1.0)
     }
 
@@ -50,7 +50,7 @@ impl Spiral {
         ((r / self.a).ln() / B, r)
     }
 
-    fn point(&self, s: f64) -> (f64, f64) {
+    pub(super) fn point(&self, s: f64) -> (f64, f64) {
         let (theta, r) = self.polar(s);
         (
             self.centre.0 + r * theta.cos(),
@@ -69,12 +69,12 @@ impl Spiral {
     }
 
     /// True arc lengths `h` apart, from the start.
-    fn stations(&self, h: f64) -> Vec<f64> {
+    pub(super) fn stations(&self, h: f64) -> Vec<f64> {
         let n = (self.length() / h).floor() as usize;
         (0..=n).map(|i| i as f64 * h).collect()
     }
 
-    fn sampled(&self, h: f64) -> (Vec<f64>, Curve) {
+    pub(super) fn sampled(&self, h: f64) -> (Vec<f64>, Curve) {
         let s = self.stations(h);
         let points = s
             .iter()
@@ -88,7 +88,7 @@ impl Spiral {
 }
 
 /// The pixel cells: every spacing at three sub-pixel offsets of the centre.
-fn pixel_cells() -> Vec<(f64, Spiral)> {
+pub(super) fn pixel_cells() -> Vec<(f64, Spiral)> {
     let mut cells = Vec::new();
     for h in [0.5, 1.0, 2.0, 4.0] {
         for offset in [(0.0, 0.0), (0.31, 0.77), (0.5, 0.13)] {
@@ -103,7 +103,7 @@ fn pixel_cells() -> Vec<(f64, Spiral)> {
 }
 
 /// One cell's mean and standard deviation, printed under `--nocapture`.
-fn cell(row: &str, h: f64, err: &[f32]) -> (f32, f32) {
+pub(super) fn cell(row: &str, h: f64, err: &[f32]) -> (f32, f32) {
     let (mean, std) = mean_std(err);
     eprintln!(
         "curve {row} h {h}: {mean:+.3e} ± {std:.3e} ({} samples)",
@@ -184,7 +184,7 @@ pub(super) fn curvature() -> Measured {
 
 // ── on a calibrated plane ────────────────────────────────────────────────
 
-fn camera() -> CameraModel {
+pub(super) fn camera() -> CameraModel {
     CameraModel {
         intrinsics: PinholeIntrinsics {
             fx: 2400.0,
@@ -203,7 +203,7 @@ fn camera() -> CameraModel {
     }
 }
 
-fn pose() -> Pose3 {
+pub(super) fn pose() -> Pose3 {
     Pose3::from_parts(
         Translation3::new(4.0, -6.0, 450.0),
         UnitQuaternion::from_euler_angles(0.45, 0.25, 0.3),

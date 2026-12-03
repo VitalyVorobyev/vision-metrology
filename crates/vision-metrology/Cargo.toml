@@ -54,8 +54,9 @@ corr = ["dep:corrmatch"]
 ## `SimilarityConfig`, `Similarity`). Outside the semver promise until the evidence
 ## supports promotion (backlog, Measurement). Implies `corr`.
 corr-experimental = ["corr"]
-## Planar curve geometry: arc length, resampling, tangent frames, curvature and
-## nearest-point queries. With `metric`, a pixel curve maps onto a calibrated plane.
+## Planar curve geometry: arc length, resampling, tangent frames, curvature,
+## nearest-point queries and signed offsets. With `metric`, a pixel curve maps onto a
+## calibrated plane.
 curve = []
 ## Robust line / circle / ellipse fitting, and rigid / similarity pose from point pairs,
 ## with reported residuals.
@@ -271,6 +272,10 @@ required-features = ["matching", "measure"]
 
 [[test]]
 name = "curve"
+required-features = ["curve"]
+
+[[test]]
+name = "curve_offset"
 required-features = ["curve"]
 
 [[test]]

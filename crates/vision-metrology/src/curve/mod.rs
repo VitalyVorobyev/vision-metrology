@@ -12,7 +12,10 @@
 //! - the point nearest to a query, with its arc length, distance, side and whether a
 //!   second branch is as near ([`Curve::nearest`]);
 //! - the signed area of a closed curve and the curve run backwards
-//!   ([`Curve::signed_area`], [`Curve::reversed`]).
+//!   ([`Curve::signed_area`], [`Curve::reversed`]);
+//! - the curve offset by a signed distance, with every stretch where the offset folds or
+//!   runs nearer than that distance to the curve reported, not repaired
+//!   ([`Curve::offset`]).
 //!
 //! # Units and conventions
 //!
@@ -68,9 +71,11 @@
 
 mod frames;
 mod nearest;
+mod offset;
 #[cfg(feature = "metric")]
 mod plane;
 pub(crate) mod stations;
+
 // The slice-level entries have one caller, the bead tracker.
 #[cfg(feature = "measure")]
 pub(crate) mod uniform;
@@ -79,6 +84,7 @@ use vm_primitives::{Error, Point2f};
 
 pub use frames::{CurveFrames, CurvePoint};
 pub use nearest::{NearestPoint, Side};
+pub use offset::{Join, OffsetConfig, OffsetCurve, OffsetDefect, OffsetDefectKind};
 use stations::{MAX_STATIONS, Stations, V2, lerp, resample_by, station_count, sub};
 
 #[inline]

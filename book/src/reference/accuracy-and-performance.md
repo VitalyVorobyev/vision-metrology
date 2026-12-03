@@ -26,6 +26,9 @@ worst-case cell bias and spread remain below pinned thresholds (`~1.5×` the mea
 | `contour::segment_polyline` | Fillet arc radius | px | `0.0148` | `0.0301` | `0.025 / 0.046` |
 | `curve::Curve` (spacing 0.5–4 px) | Arc length / position at arc length | px | `0.0219 / 0.0254` | `0.0092 / 0.0065` | `0.033 / 0.014` · `0.038 / 0.0098` |
 | `curve::Curve` (window 2 spacings) | Normal angle / curvature | deg / frac | `0.0054 / 0.00007` | `0.0030 / 0.0010` | `0.0081 / 0.0045` · `0.00012 / 0.0015` |
+| `curve::Curve::offset` (spacing 0.5–4 px) | Offset distance, circle / spiral | px | `0.0155 / 0.0097` | `0.0083 / 0.0061` | `0.023 / 0.0125` · `0.015 / 0.0092` |
+| `curve::Curve::offset` (on a plane, 0.25–1 mm) | Offset distance, circle / spiral | µm | `2.88 / 2.46` | `1.45 / 1.49` | `4.3 / 2.2` · `3.7 / 2.2` |
+| `curve::Curve::offset` (ellipse folds) | Ends of a fold's stretch | px | `0.149` | `0.492` | `0.22 / 0.74` |
 | `segment::boundaries` | Distance to a rasterised circle / concave polygon | px | `0.1065 / 0.2106` | `0.3139 / 0.4588` | `0.16 / 0.47` · `0.32 / 0.69` |
 | `segment::iso_contours` | Distance to a blurred disc's edge | px | `0.0251` | `0.0260` | `0.038 / 0.039` |
 | `ShapeMatcher` | Translation | px | `0.003` | `0.011` | `0.02 / 0.03` |

@@ -50,7 +50,7 @@ use config::{
     TranslationConfig, TranslationTuning,
 };
 use corr_py::{CorrMatch, CorrTemplate, Displacement, displacement, find, find_topk};
-use curve_py::{Curve, CurveFrames, CurvePoint, NearestPoint};
+use curve_py::{Curve, CurveFrames, CurvePoint, NearestPoint, OffsetCurve, OffsetDefect};
 use detector::EdgeDetector;
 use match_py::{CropSpec, LevelInfo, ShapeMatcher, ShapeModel};
 use measure_py::{
@@ -148,6 +148,8 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<CurveFrames>()?;
     m.add_class::<CurvePoint>()?;
     m.add_class::<NearestPoint>()?;
+    m.add_class::<OffsetCurve>()?;
+    m.add_class::<OffsetDefect>()?;
 
     // Result types
     m.add_class::<Edgel>()?;

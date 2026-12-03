@@ -170,6 +170,130 @@ impl NearestPoint {
     }
 }
 
+fn parse_join(join: &str, max_angle: f32, miter_limit: f32) -> PyResult<curve::Join> {
+    match join {
+        "round" => Ok(curve::Join::Round { max_angle }),
+        "miter" => Ok(curve::Join::Miter { limit: miter_limit }),
+        other => Err(PyValueError::new_err(format!(
+            "join must be 'round' or 'miter', got '{other}'"
+        ))),
+    }
+}
+
+fn defect_kind_str(kind: curve::OffsetDefectKind) -> &'static str {
+    match kind {
+        curve::OffsetDefectKind::Fold => "fold",
+        curve::OffsetDefectKind::SelfIntersection => "self_intersection",
+        curve::OffsetDefectKind::Collapse => "collapse",
+        _ => "other",
+    }
+}
+
+/// One invalid stretch of an `OffsetCurve`. `kind` is "fold", "self_intersection" or
+/// "collapse"; `start` and `end` are output point indices, `s_start` and `s_end` source
+/// arc lengths (on a closed curve a stretch across the seam ends below where it starts).
+#[pyclass(skip_from_py_object)]
+pub struct OffsetDefect {
+    #[pyo3(get)]
+    kind: &'static str,
+    #[pyo3(get)]
+    start: usize,
+    #[pyo3(get)]
+    end: usize,
+    #[pyo3(get)]
+    s_start: f32,
+    #[pyo3(get)]
+    s_end: f32,
+}
+
+#[pymethods]
+impl OffsetDefect {
+    fn __repr__(&self) -> String {
+        format!(
+            "OffsetDefect(kind='{}', start={}, end={}, s_start={}, s_end={})",
+            self.kind, self.start, self.end, self.s_start, self.s_end
+        )
+    }
+}
+
+/// A signed offset of a `Curve`, with every span tagged valid or invalid and the invalid
+/// stretches listed in `defects`. Nothing is removed or repaired.
+#[pyclass(skip_from_py_object)]
+pub struct OffsetCurve {
+    inner: curve::OffsetCurve,
+}
+
+#[pymethods]
+impl OffsetCurve {
+    /// `(N, 2)`: the offset polyline; a closed one does not repeat its first point.
+    #[getter]
+    fn points(&self, py: Python<'_>) -> Py<PyArray2<f32>> {
+        let p = &self.inner.points;
+        pairs(py, p.len(), p.iter().map(|p| (p.x, p.y)))
+    }
+
+    /// `(N,)`: per point, the arc length of the source point it is the offset of.
+    #[getter]
+    fn source_s(&self, py: Python<'_>) -> Py<PyArray1<f32>> {
+        self.inner.source_s.clone().into_pyarray(py).unbind()
+    }
+
+    /// `(M,)` bool: per span (point `i` to `i + 1`, the last back to 0 when closed),
+    /// whether it is valid.
+    #[getter]
+    fn valid(&self, py: Python<'_>) -> Py<PyArray1<bool>> {
+        self.inner.valid.clone().into_pyarray(py).unbind()
+    }
+
+    /// The invalid stretches, in order along the offset.
+    #[getter]
+    fn defects(&self) -> Vec<OffsetDefect> {
+        self.inner
+            .defects
+            .iter()
+            .map(|d| OffsetDefect {
+                kind: defect_kind_str(d.kind),
+                start: d.start,
+                end: d.end,
+                s_start: d.s_start,
+                s_end: d.s_end,
+            })
+            .collect()
+    }
+
+    #[getter]
+    fn closed(&self) -> bool {
+        self.inner.closed
+    }
+
+    /// Whether every span is valid.
+    fn is_valid(&self) -> bool {
+        self.inner.is_valid()
+    }
+
+    /// The valid stretches as separate open offsets; a valid closed offset whole.
+    fn valid_pieces(&self) -> Vec<OffsetCurve> {
+        self.inner
+            .valid_pieces()
+            .into_iter()
+            .map(|inner| OffsetCurve { inner })
+            .collect()
+    }
+
+    fn __len__(&self) -> usize {
+        self.inner.points.len()
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "OffsetCurve({} points, closed={}, defects={})",
+            self.inner.points.len(),
+            if self.inner.closed { "True" } else { "False" },
+            self.inner.defects.len()
+        )
+    }
+}
+
 /// An ordered run of points in a plane, open or closed, in the caller's unit.
 #[pyclass(skip_from_py_object)]
 pub struct Curve {
@@ -267,6 +391,25 @@ impl Curve {
         Self {
             inner: self.inner.reversed(),
         }
+    }
+
+    /// The curve offset by the signed `distance` along its normal, positive towards
+    /// the "positive" side. `join` is "round" (arcs of chords turning at most
+    /// `max_angle` radians) or "miter" (bevelled past `miter_limit` times the distance).
+    /// Raises `ValueError` for a non-finite distance or a join setting out of range.
+    #[pyo3(signature = (distance, join = "round", max_angle = 5f32.to_radians(), miter_limit = 2.0))]
+    fn offset(
+        &self,
+        distance: f32,
+        join: &str,
+        max_angle: f32,
+        miter_limit: f32,
+    ) -> PyResult<OffsetCurve> {
+        let cfg = curve::OffsetConfig {
+            join: parse_join(join, max_angle, miter_limit)?,
+        };
+        let inner = self.inner.offset(distance, &cfg).map_err(native_err)?;
+        Ok(OffsetCurve { inner })
     }
 
     /// This pixel curve on a calibrated plane, in the plane's millimetres. `pose` is

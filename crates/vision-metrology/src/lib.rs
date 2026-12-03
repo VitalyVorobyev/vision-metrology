@@ -66,7 +66,9 @@ pub mod prelude {
         Refine, TranslationConfig, TranslationEstimator,
     };
     #[cfg(feature = "curve")]
-    pub use crate::curve::{Curve, CurveFrames, CurvePoint, NearestPoint, Side};
+    pub use crate::curve::{
+        Curve, CurveFrames, CurvePoint, NearestPoint, OffsetConfig, OffsetCurve, Side,
+    };
     #[cfg(feature = "fit")]
     pub use crate::fit::{
         Fit, FitConfig, RansacConfig, RigidFit, RobustLoss, SimilarityFit, fit_circle, fit_ellipse,

@@ -112,8 +112,9 @@ and the full binding overview is in the [vm-python README](crates/vm-python/READ
   curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
 - [Planar curve geometry](docs/curve.md): arc length and resampling, tangent frames and
-  curvature over a stated window, corners, nearest-point queries and their ambiguity, and
-  mapping a pixel curve onto a calibrated plane.
+  curvature over a stated window, corners, nearest-point queries and their ambiguity,
+  signed offsets with their folds and self-intersections reported, and mapping a pixel curve
+  onto a calibrated plane.
 - Documentation portal: [vitalyvorobyev.github.io/vision-metrology](https://vitalyvorobyev.github.io/vision-metrology/)
 - [Performance and accuracy](docs/performance.md): speed, accuracy envelopes on
   synthetic ground truth, and real-data results ([published report](https://vitalyvorobyev.github.io/vision-metrology/performance/)).
