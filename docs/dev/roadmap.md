@@ -25,8 +25,8 @@ these operators instead of copies of them.
 
 A second consumer is visual robot guidance. It needs the geometry around a measurement:
 ordered part boundaries, single tracked edges, curve queries and offset paths, a part's
-pose from correspondences, and laser profiles in millimetres. That is the
-[guidance geometry](#guidance-geometry) track ([#160]).
+pose from correspondences, and laser profiles in millimetres. Those operators have
+shipped; what remains of the [guidance geometry](#guidance-geometry) track is conditional.
 
 ## How the work is grounded
 
@@ -210,18 +210,16 @@ Then a backlog item and an update to
 
 ## Guidance geometry
 
-Tracked in [#160]. In build order; each item is one pull request. What stays outside is in
+The operators are in `CHANGELOG.md`. What stays outside is in
 [ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for these
-operators until a workspace needs one.
-
-### Conditional
+operators until a workspace needs one. Each remaining item waits for its trigger:
 
 - **Laser-plane import** ([#157]). Trigger: calibration-rs publishes a laser-plane export.
 - **Sparse point tracking** ([#158]). Trigger: a consumer shows a case the masked
   translation estimator on local patches cannot serve. It starts as a benchmark in `tools/`
   with a recorded decision.
-- **Local 3-D curve and surface geometry** ([#159]). Trigger: laser 3-D profiles have
-  shipped and a consumer needs local frames from them.
+- **Local 3-D curve and surface geometry** ([#159]). Trigger: a consumer needs local
+  frames from laser 3-D profiles.
 
 ---
 
@@ -319,4 +317,3 @@ green for a week.
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158
 [#159]: https://github.com/VitalyVorobyev/vision-metrology/issues/159
-[#160]: https://github.com/VitalyVorobyev/vision-metrology/issues/160
