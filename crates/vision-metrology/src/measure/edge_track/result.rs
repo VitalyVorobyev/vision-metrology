@@ -62,6 +62,11 @@ pub struct EdgeStation {
     /// chosen one, or, with [`EdgeSelection::Coupled`](super::EdgeSelection::Coupled),
     /// absence; the coupled margin compares whole paths that differ here.
     ///
+    /// On a closed prior a coupled margin can be a lower bound on that difference: the
+    /// tracker limits the work it spends on rivals of a closed path, and a rival it has
+    /// not priced exactly counts as the least it could cost. A margin is never
+    /// overstated, and the small ones, at the ambiguous stations, are exact.
+    ///
     /// `None` at a station that observed nothing, and at one with no different answer:
     /// with [`EdgeSelection::Independent`](super::EdgeSelection::Independent), a station
     /// whose strip holds no other candidate. See [`EdgeSummary::margin`] for the scale.
@@ -209,7 +214,8 @@ pub struct EdgeSummary {
     /// A margin is a difference of costs: evidence (in `[0, 1)` per pixel of curve) times
     /// the station spacing. A competitor as good as the chosen edge scores about 0. With
     /// the coupled path, a clear edge alone in its window scores about the spacing times
-    /// its evidence above absence.
+    /// its evidence above absence. On a closed prior the stations' margins can be lower
+    /// bounds ([`EdgeStation::margin`]), and so can this.
     pub margin: Option<f32>,
     /// Reweighted smoothing solves run after the first, least-squares one.
     pub irls_iters: usize,

@@ -16,6 +16,12 @@
 //! - **The search.** Starts are explored in increasing `lb`, the lower state first on a
 //!   tie. The path is exact once the next start's bound reaches the best cycle found. A
 //!   later start replaces the best cycle only when it is strictly cheaper.
+//! - **Ties.** The best cost is unique; among cycles that tie for it exactly, the one
+//!   returned is the first found: by the cut layer's state in the order of the search,
+//!   then the open solver's lower-state rule while backtracking from the cut. The cut
+//!   moves with the ring's start, so the tied cycle chosen can differ between two
+//!   rotations of the same ring. This is weaker than the open path's rule. For a given
+//!   input the result is still deterministic.
 //! - **The cut** is the layer whose cheapest state beats its runner-up by the most in
 //!   unary cost (the first such layer): there the other starts' bounds are highest. The
 //!   choice changes the work, never the cost of the result.
@@ -29,7 +35,12 @@
 //! **Cost.** With `P` the work of one open forward pass, `O(L · planes · cells · (planes +
 //! B_0 + B_1))`: the bound is `P`, and each explored start is `P`, or `2P` with
 //! max-marginals. The worst case explores every state of the cut layer. On an edge that
-//! is clear at the cut the path takes one start, and its margins two or three.
+//! is clear at the cut the path takes one start, and its margins two or three. A ring
+//! with nothing to follow is the costly case: on 300 layers of random candidates the
+//! path alone took up to 29 starts of 82 states, 76 of 162 and 111 of 402 (medians 1, 3
+//! and 14), so its worst time grows with the square of the bin count. Max-marginals up
+//! to a high rival need a start for every state whose bound is under it; a caller bounds
+//! that by how often it calls [`refine`](LayeredPath::refine).
 
 use super::{LayeredPath, normalise, transfer};
 

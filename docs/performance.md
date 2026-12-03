@@ -167,7 +167,19 @@ The periodic variants against the open ones, measured together on 2026-12-03:
   still win; bounds from two half passes rule the rest out. Here 2 of 82 states are
   solved, and 2 or 3 on every tracked scene of the test suite, so the path alone costs
   what an open solve with its backward pass does, and reading every layer's rival
-  doubles it. The worst case, a ring where no state stands out, solves all of them.
+  doubles it.
+- **A ring with nothing to follow is the ring's worst case.** On 300 layers of random
+  candidates, 40 rings per size, path only:
+
+  | Bins × planes | States solved, median / most | Time, median / most | Open path |
+  |---|---:|---:|---:|
+  | 41 × 2 | 1 / 29 of 82 | 0.25 / 2.4 ms | 0.12 ms |
+  | 81 × 2 | 3 / 76 of 162 | 0.45 / 6.9 ms | 0.13 ms |
+  | 201 × 2 | 14 / 111 of 402 | 2.5 / 18 ms | 0.20 ms |
+
+  The states to solve grow with the bin count and so does each solve: the worst time
+  grows with the square of the bin count. The path stays exact; only the margins' work
+  is capped, by the edge tracker.
 - **The bench's state space is the Python prototype's.** It has a ±8 px reach on a ¼ px
   grid, widths of 2–12 px on a ½ px grid, and present and absent planes. The tracker's
   coupled pairing runs on its stages' profile grids instead (1 px when tracking, 0.5 px
@@ -675,6 +687,30 @@ about 8% slower than for the table above):
 The closed coupled path costs about 0.3 ms more than the open one: the bounds, a second
 conditioned solve and the margins' refinement. A warmed-up tracker still allocates only
 its result.
+
+Frames with no edge to follow are where a closed path costs most, because pricing every
+station's rival exactly takes a solve for many states. The tracker refines its margins at
+most 8 times and reads the solver's bound for a rival it has not priced: a lower bound on
+the margin. 300 stations round a circle of radius 172 px, coupled, on a clean disc, on a
+texture of 6 px blocks and on 25 DN of noise (measured 2026-12-03):
+
+| Scene, search half-width | Open | Closed, refined to the end | Closed, at most 8 refinements |
+|---|---:|---:|---:|
+| disc, 10 px | 3.88 ms | 3.92 ms | 4.00 ms |
+| disc, 40 px | 10.1 ms | 10.4 ms | 10.5 ms |
+| blocky texture, 10 px | 6.32 ms | 11.1 ms | 7.40 ms |
+| blocky texture, 40 px | 19.3 ms | 48.0 ms | 21.7 ms |
+| noise, 10 px | 8.81 ms | 10.7 ms | 9.87 ms |
+| noise, 40 px | 27.3 ms | 31.6 ms | 29.9 ms |
+
+- **The cap is not reached on an edge**: the disc takes one refinement, and its margins
+  are exact.
+- **Where it is reached, only the large margins move.** The blocky texture needs 41
+  refinements at 10 px and 106 at 40 px. With 8, the sum of its stations' margins falls
+  from 123 to 71, and the lower quartile, the run's `margin`, is unchanged at 0.399; on
+  the noise it is unchanged at 0.248.
+- **The path was one solve on all six**, and is exact whatever it takes
+  ([the ring's worst case](#speed)).
 
 ## Bead tracking: convergence
 

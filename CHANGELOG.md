@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a typed `EdgeTrackReject`. `measure::diagnostics::explain_edge` traces a run. A
   closed prior is tracked once round with no seam: one station per interval, the
   coupled selection as an exact closed path, a cyclic smoothing, a closed
-  `TrackedEdge::curve`, and a gap that may pass the first station; Python takes
+  `TrackedEdge::curve`, and a gap that may pass the first station (a closed path's
+  margins are refined at most 8 times, and can then be lower bounds); Python takes
   `closed=True` and returns `TrackedEdge.closed`. Bound in Python as `EdgeTracker`,
   `TrackedEdge`, `EdgeTrace`, `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`,
   `EdgeCoupling` and `EdgeTrackTuning`. Guide: `docs/edge-tracker.md`; examples:

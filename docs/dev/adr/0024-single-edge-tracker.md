@@ -92,6 +92,13 @@ and inside a gap it takes whatever is there.
   rows), and a prior that starts at another vertex gives the same curve to the
   measurement's noise. The coupled selection takes 8% longer than on an open prior of
   the same station count with the continuous profile.
+- **A closed prior's margins are refined at most 8 times.** Exact rivals of a cycle can
+  need a path solve for half the states of a station when nothing stands out: a frame of
+  blocky texture took 1.8 times an open call at the default reach and 2.5 times at
+  40 px. With the cap those are 1.16 and 1.12 times. A rival above the solver's bound
+  then counts as the bound, so a margin is a lower bound, never an overstatement; the
+  lower-quartile summary did not move on any measured scene. The path itself is never
+  approximated.
 - **The refined curve keeps the prior's roughness.** It is the prior moved by a smooth
   offset, so a coarse polygon's corners remain at the scale of their sagitta. A prior
   from a mask boundary is tracked twice, the first time with a short bending length.

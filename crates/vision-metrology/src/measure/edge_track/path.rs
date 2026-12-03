@@ -16,7 +16,9 @@
 //! On a closed prior the path is the best cycle: the last station steps to the first at
 //! the same cost, and the margins compare whole cycles. The periodic solver's
 //! max-marginals are exact up to a bound it reports, so the margins are read, and the
-//! solver refined, until every margin is under that bound.
+//! solver refined, until every margin is under that bound or [`MARGIN_REFINES`]
+//! refinements are spent. A rival still above the bound then counts as the bound: the
+//! margin is a lower bound on the true one.
 
 // Invariants 6 (scratch reused), 12 (ties to the earlier candidate and the lower state)
 // and 20 (costs accumulate in f64, inside the min-path).
@@ -35,6 +37,14 @@ const PLANES: usize = 2;
 const MARGIN_QUANTILE: f64 = 0.25;
 
 const NONE: u32 = u32::MAX;
+
+/// The most refinements of a cycle's max-marginals one selection makes for its margins.
+/// Each costs a forward and a backward pass round the ring. A clear edge needs none or
+/// one; a ring with no edge to follow would otherwise take a start for half its states,
+/// and its margins that matter, the small ones, are exact before the first. Measured on
+/// 300 stations of blocky texture: 8 keeps a closed call within 1.2 times the open one,
+/// where refining to the end takes 1.8 times at the default reach and 2.5 times at 40 px.
+pub(super) const MARGIN_REFINES: usize = 8;
 
 /// `e(g) = (g/s)/(1 + g/s)` for a response `g ≥ 0`.
 #[inline]
@@ -80,6 +90,8 @@ pub(super) struct EdgePath {
     /// Per station, the margin of an observed one that has a rival answer. Always finite.
     pub margins: Vec<Option<f32>>,
     sorted: Vec<f32>,
+    /// How often the last coupled selection refined a cycle's max-marginals.
+    refines: usize,
 }
 
 impl EdgePath {
@@ -121,6 +133,22 @@ impl EdgePath {
         s: &Setup,
         cfg: &EdgeCoupling,
         absent_cost: f32,
+    ) {
+        self.coupled_within(cands, runs, windows, s, cfg, absent_cost, MARGIN_REFINES);
+    }
+
+    /// [`coupled`](Self::coupled) with at most `cap` refinements of a cycle's
+    /// max-marginals.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn coupled_within(
+        &mut self,
+        cands: &[Cand],
+        runs: &[(usize, usize)],
+        windows: &[(f64, f64)],
+        s: &Setup,
+        cfg: &EdgeCoupling,
+        absent_cost: f32,
+        cap: usize,
     ) {
         let n = runs.len();
         debug_assert_eq!(windows.len(), n);
@@ -198,9 +226,14 @@ impl EdgePath {
             self.chosen.push((i != NONE).then_some(i as usize));
         }
         // An open path's max-marginals are exact, so this runs once. A cycle's are exact
-        // up to the solver's bound: refine until the costliest rival is under it.
+        // up to the solver's bound: refine while a rival is above it, at most
+        // `MARGIN_REFINES` times. A rival still above the bound then counts as the bound,
+        // which no cycle through an unexplored start can undercut: the margin is a lower
+        // bound, never an overstatement.
+        self.refines = 0;
         loop {
             self.margins.clear();
+            let bound = self.path.bound();
             let mut costliest = f64::NEG_INFINITY;
             for k in 0..n {
                 let (plane, m, _) = grid.coords(self.path.path()[k]);
@@ -217,12 +250,20 @@ impl EdgePath {
                 }
                 let rival = off + f64::from(other);
                 costliest = costliest.max(rival);
-                self.margins.push(Some((rival - best) as f32));
+                self.margins.push(Some((rival.min(bound) - best) as f32));
             }
-            if costliest <= self.path.bound() || !self.path.refine() {
+            if costliest <= bound || self.refines == cap || !self.path.refine() {
                 break;
             }
+            self.refines += 1;
         }
+    }
+
+    /// The starts the last coupled selection's solver explored, and how many of them
+    /// were refinements for the margins.
+    #[cfg(test)]
+    pub(super) fn work(&self) -> (usize, usize) {
+        (self.path.starts_explored(), self.refines)
     }
 
     /// The lower quartile of the last selection's margins; `None` when no station has

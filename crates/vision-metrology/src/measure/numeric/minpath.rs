@@ -26,7 +26,8 @@
 //!   `k`, is `α_k(s) + β_k(s)`: the forward cost of reaching `s`, its unary included, plus
 //!   the backward cost of finishing from it. `min_s M_k(s)` is the best cost at every `k`.
 //! - **Ties** go to the lower state index (plane, then row-major cell): at the last layer,
-//!   and for each predecessor while backtracking.
+//!   and for each predecessor while backtracking. A periodic problem's rule is weaker:
+//!   see the `periodic` module.
 //! - **Precision.** Costs are stored in `f32`, each layer relative to its own minimum, and
 //!   the minima accumulate in `f64`. A stored value is then small near the optimum
 //!   whatever the path's length, and a max-marginal is exact to `f32` rounding of a few

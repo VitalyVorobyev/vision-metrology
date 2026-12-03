@@ -181,6 +181,95 @@ fn the_best_cycle_and_its_max_marginals_equal_brute_force() {
     assert!(checked > 300 && paths > 250 && infeasible > 5 && early > 100);
 }
 
+/// A small ring with integer costs, so that cycles tie exactly: up to 6 layers and 8
+/// states of one or two planes, a band of 0 to 2, a switch cost of 0 to 2, and unaries
+/// that are flat, or small integers, with holes.
+fn tied_ring(rng: &mut Lcg, dp: &mut LayeredPath) -> Steps {
+    let planes = 1 + rng.below(2);
+    let cells = 1 + rng.below(if planes == 2 { 4 } else { 8 });
+    let states = planes * cells;
+    // Brute force enumerates states^layers cycles.
+    let mut layers = 2 + rng.below(5);
+    while states.pow(layers as u32) > 40_000 {
+        layers -= 1;
+    }
+    let grid = Grid {
+        planes,
+        dims: [cells, 1],
+    };
+    let mut switch = vec![0.0f32; planes * planes];
+    for (i, v) in switch.iter_mut().enumerate() {
+        if i % (planes + 1) != 0 {
+            *v = rng.below(3) as f32;
+        }
+    }
+    let steps = Steps {
+        coef: [rng.below(3) as f32, 0.0],
+        band: [rng.below(3), 0],
+        switch,
+    };
+    dp.reset_periodic(layers, grid, &steps);
+    let flat = rng.next() < 0.25;
+    let holes = [0.0, 0.1, 0.4][rng.below(3)];
+    let levels = 1 + rng.below(4);
+    for k in 0..layers {
+        for u in dp.unary_mut(k) {
+            *u = if rng.next() < holes {
+                f32::INFINITY
+            } else if flat {
+                0.0
+            } else {
+                rng.below(levels) as f32
+            };
+        }
+    }
+    steps
+}
+
+#[test]
+fn flat_and_tied_rings_equal_brute_force() {
+    let mut rng = Lcg(2024);
+    let mut dp = LayeredPath::default();
+    let (mut checked, mut tied, mut infeasible, mut largest) = (0, 0, 0, 0);
+    for _ in 0..1500 {
+        let steps = tied_ring(&mut rng, &mut dp);
+        let want = brute(&dp, &steps);
+        largest = largest.max(dp.grid().states().pow(dp.layers() as u32));
+        for marginals in [false, true] {
+            let Some(best) = dp.solve_with(marginals) else {
+                assert!(
+                    want.best.is_infinite(),
+                    "no cycle, brute force {}",
+                    want.best
+                );
+                infeasible += usize::from(marginals);
+                continue;
+            };
+            // Integer costs: the best cycle's cost is exact, and the path attains it.
+            assert_eq!(best, want.best);
+            assert_eq!(cycle_cost(&dp, &steps, dp.path()), best);
+            if !marginals {
+                continue;
+            }
+            let bound = dp.bound();
+            assert!(bound >= best);
+            check_marginals(&dp, &want, bound);
+            while dp.refine() {}
+            check_marginals(&dp, &want, f64::INFINITY);
+            checked += 1;
+            tied += usize::from(want.second == want.best);
+        }
+    }
+    eprintln!(
+        "{checked} rings, {tied} with a tied best cycle, {infeasible} infeasible, up to \
+         {largest} cycles"
+    );
+    assert!(
+        checked > 1000 && tied > 500 && infeasible > 20,
+        "{checked} {tied} {infeasible}"
+    );
+}
+
 #[test]
 fn the_forward_pass_alone_gives_the_same_cycle() {
     let mut rng = Lcg(23);
@@ -262,6 +351,37 @@ fn a_clear_ring_takes_few_starts() {
     );
     // Measured: 42 starts over the 40 rings, at most 3.
     assert!(total <= 60 && most <= 5, "{total} starts, at most {most}");
+
+    // With max-marginals, refined until the cheapest other state of every layer with a
+    // present path state is exact, as the edge tracker reads its margins.
+    let mut counts = Vec::new();
+    for seed in 0..40 {
+        edge_ring(&mut dp, layers, bins, 0, &mut Lcg(seed));
+        let best = dp.solve().expect("a cycle");
+        loop {
+            // A layer whose path state is absent has no margin.
+            let costliest = (0..layers)
+                .filter(|&k| dp.path()[k] < bins)
+                .map(|k| {
+                    (0..2 * bins)
+                        .filter(|&s| s != dp.path()[k])
+                        .map(|s| dp.max_marginal(k, s))
+                        .fold(f64::INFINITY, f64::min)
+                })
+                .fold(best, f64::max);
+            if costliest <= dp.bound() || !dp.refine() {
+                break;
+            }
+        }
+        counts.push(dp.starts_explored());
+    }
+    counts.sort_unstable();
+    let (few, most) = (counts.iter().filter(|&&c| c <= 3).count(), counts[39]);
+    eprintln!("with every layer's rival: {few} of 40 rings in 3 starts or fewer, at most {most}");
+    // Measured: 26 of the 40 rings take 2 or 3 starts; the rest 18 to 42. Where some
+    // layer's rival costs more than leaving the edge at the cut does, every absent bin of
+    // the cut layer is a start to rule out: the edge tracker caps these refinements.
+    assert!(few >= 20 && most <= bins + 4, "{few} rings, at most {most}");
 }
 
 #[test]

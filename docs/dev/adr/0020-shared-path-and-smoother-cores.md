@@ -59,8 +59,13 @@ more than one caller.
     whose cheapest unary leads its runner-up by most. Two half passes give every state
     of the cut layer a lower bound on the best cycle through it. The states are then
     solved as ordinary paths that start and end on them, in the order of their bounds,
-    until the next bound is no better than the best cycle found. Ties go to the lower
-    state, so the result is deterministic.
+    until the next bound is no better than the best cycle found.
+  - *Ties.* The best cost is unique. Among cycles that tie for it exactly, the one
+    returned is the first found: by the cut layer's state in search order, a later start
+    winning only when strictly cheaper, then the open rule while backtracking. The cut
+    moves with the ring's start, so the tied cycle can differ between rotations of one
+    ring, which is weaker than the open path's lowest-state rule. A given input always
+    gives the same result.
   - *Its max-marginals* are the minimum over the solved states, which is exact for every
     value at or below the next state's bound, `bound()`. A caller that needs larger ones
     calls `refine()` until they are covered.
@@ -68,6 +73,13 @@ more than one caller.
     max-marginals; the worst case solves every state of the cut layer. Measured on the
     edge tracker's state space (300 layers, 82 states): 2 states solved, and 2 or 3 on
     every tracked scene of the test suite.
+  - *Its worst case is a ring with nothing to follow.* On 300 layers of random
+    candidates the path alone took up to 29 of 82 states (2.4 ms), 76 of 162 (6.9 ms)
+    and 111 of 402 (18 ms), with medians of 1, 3 and 14 states: the states to solve grow
+    with the bin count and so does each solve, so the worst time grows with its square.
+    The path is not approximated. Max-marginals are the caller's to bound: a rival above
+    `bound()` needs a solve for every state whose bound is under it, and the edge
+    tracker stops after 8 refinements and reads the bound instead (ADR-0024).
   - *The cyclic smoother.* `Penalty::cyclic()` wraps the difference penalty round the
     loop. The system is the open band plus two corner blocks. The first `n − 2`
     unknowns keep the open pentadiagonal band, a principal submatrix and so positive

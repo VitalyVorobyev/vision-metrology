@@ -209,8 +209,15 @@ For a prior taken from a mask, track twice: first with `tuning.bending_px` at 1 
 lets the curve follow each station's edge, then from that curve with the defaults. The
 [example](#example) does this.
 
+**Margins on a closed prior can be lower bounds.** Pricing a rival of a closed path
+exactly can take many solves when nothing in the window stands out, so the tracker spends
+at most eight refinements on it. A rival it has not priced exactly counts as the least it
+could cost: a margin is never overstated, and the small margins, at the ambiguous
+stations, are exact. On a clear edge every margin is exact.
+
 A closed prior costs one more path solve when the coupled selection is used: about 8% of
-a call at the defaults ([performance](performance.md#the-edge-tracker)).
+a call at the defaults, and up to 16% on the measured frames with no edge to follow
+([performance](performance.md#the-edge-tracker)).
 
 ## From frame to frame
 
