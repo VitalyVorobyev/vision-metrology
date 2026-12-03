@@ -6,7 +6,8 @@
 //! half the median of the hits' weaker edges. The end starts from the outermost wall
 //! station whose neighbour towards the middle is one too, and steps inwards over wall
 //! stations by half a half chord, a quarter of the bead's width: a rim pinned right at a
-//! square end would meet it at a grazing angle. The end station's edges are the rim's
+//! square end would meet it at a grazing angle. On a short bead neither end steps past
+//! the midpoint between the two starting stations. The end station's edges are the rim's
 //! pinned ends, and its tangent, pointing out of the bead, is the heading.
 
 use vm_primitives::{ImageView, Pixel, Point2f, Vec2f};
@@ -18,6 +19,13 @@ use super::result::BeadSample;
 use super::run::{Pose, Probe};
 
 /// One end of a tracked bead.
+///
+/// The bead's outline at this end is its walls up to [`station`](Self::station) and the
+/// rim from there. Stations beyond the end station stay in
+/// [`TrackedBead::samples`](super::TrackedBead::samples) as they were measured, noise pairs
+/// past the end included; their walls lie along the rim's first and last rays, so an
+/// outline takes the walls from the far end up to the end station and then the rim, not
+/// both.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
@@ -80,31 +88,37 @@ fn weaker_edges(
     (!sorted.is_empty()).then(|| sorted[(sorted.len() - 1) / 2])
 }
 
-/// The end station from `side`, among the wall stations (`amps` at least `floor`): from
-/// the outermost one with a wall station inwards, inwards along their run by the whole
-/// number of stations nearest [`BACK_OFF`] half chords, or until the run ends.
-/// `width(i)` is station `i`'s width, and the stations are `spacing` px apart.
-fn end_station(
+/// The start's and the end's stations, among the wall stations (`amps` at least
+/// `floor`). Each starts from the outermost wall station with a wall station inwards and
+/// moves inwards along their run by the whole number of stations nearest [`BACK_OFF`]
+/// half chords, until the run ends or it would pass the midpoint between the two
+/// starting stations: on a short bead the ends never cross. `width(i)` is station `i`'s
+/// width, and the stations are `spacing` px apart. Both are `None` without two adjacent
+/// wall stations.
+fn end_stations(
     amps: &[Option<f32>],
     floor: f32,
-    side: Side,
     width: impl Fn(usize) -> f64,
     spacing: f64,
-) -> Option<usize> {
+) -> [Option<usize>; 2] {
     let wall = |i: usize| amps[i].is_some_and(|a| a >= floor);
     let n = amps.len();
-    // Station indices from the end inwards.
-    let inwards = |k: usize| match side {
-        Side::Start => k,
-        Side::End => n - 1 - k,
+    let first = (0..n.saturating_sub(1)).find(|&i| wall(i) && wall(i + 1));
+    let last = (1..n).rev().find(|&i| wall(i) && wall(i - 1));
+    let (Some(a), Some(b)) = (first, last) else {
+        return [None, None];
     };
-    let first = (0..n.saturating_sub(1)).find(|&k| wall(inwards(k)) && wall(inwards(k + 1)))?;
-    let steps = (BACK_OFF * 0.5 * width(inwards(first)) / spacing).round() as usize;
-    let mut k = first;
-    while k < first + steps && k + 1 < n && wall(inwards(k + 1)) {
-        k += 1;
+    // `a < b`: the lowest adjacent pair starts at `a`, the highest ends at `b`.
+    let steps = |i: usize| (BACK_OFF * 0.5 * width(i) / spacing).round() as usize;
+    let mut start = a;
+    while start < a + steps(a) && 2 * (start + 1) <= a + b && wall(start + 1) {
+        start += 1;
     }
-    Some(inwards(k))
+    let mut end = b;
+    while end + steps(b) > b && 2 * (end - 1) > a + b && wall(end - 1) {
+        end -= 1;
+    }
+    [Some(start), Some(end)]
 }
 
 /// The end stage's buffers.
@@ -129,16 +143,15 @@ pub(super) fn measure_ends<P: Pixel, R: Probe>(
     s: &mut EndScratch,
 ) -> BeadEnds {
     let median = weaker_edges(samples, &mut s.amps, &mut s.sorted);
-    let mut one = |side: Side| {
-        let station = median.and_then(|m| {
-            end_station(
-                &s.amps,
-                WALL_FRACTION * m,
-                side,
-                |i| samples[i].hit.map_or(0.0, |h| f64::from(h.pair.width)),
-                spacing,
-            )
-        });
+    let stations = median.map_or([None, None], |m| {
+        end_stations(
+            &s.amps,
+            WALL_FRACTION * m,
+            |i| samples[i].hit.map_or(0.0, |h| f64::from(h.pair.width)),
+            spacing,
+        )
+    });
+    let mut one = |side: Side, station: Option<usize>| {
         // A wall station is a hit.
         let Some((i, Ok(hit))) = station.map(|i| (i, samples[i].hit)) else {
             return BeadEnd {
@@ -157,8 +170,8 @@ pub(super) fn measure_ends<P: Pixel, R: Probe>(
             cap,
         }
     };
-    let start = one(Side::Start);
-    let end = one(Side::End);
+    let start = one(Side::Start, stations[0]);
+    let end = one(Side::End, stations[1]);
     BeadEnds { start, end }
 }
 
@@ -181,12 +194,10 @@ mod tests {
             a(19.0),
         ];
         // Stations 4 px apart on a bead 4 px wide: no step back.
-        let at = |side| end_station(&amps, 10.0, side, |_| 4.0, 4.0);
-        assert_eq!(at(Side::Start), Some(2));
-        assert_eq!(at(Side::End), Some(5));
+        assert_eq!(end_stations(&amps, 10.0, |_| 4.0, 4.0), [Some(2), Some(5)]);
         let lone = [a(20.0)];
-        assert_eq!(end_station(&lone, 10.0, Side::End, |_| 4.0, 4.0), None);
-        assert_eq!(end_station(&[], 10.0, Side::Start, |_| 4.0, 4.0), None);
+        assert_eq!(end_stations(&lone, 10.0, |_| 4.0, 4.0), [None, None]);
+        assert_eq!(end_stations(&[], 10.0, |_| 4.0, 4.0), [None, None]);
     }
 
     #[test]
@@ -194,10 +205,30 @@ mod tests {
         let amps = [Some(20.0); 8];
         // 30 px wide, 4 px apart: half a half chord is 7.5 px, two steps back.
         let w = |_| 30.0;
-        assert_eq!(end_station(&amps, 10.0, Side::Start, w, 4.0), Some(2));
-        assert_eq!(end_station(&amps, 10.0, Side::End, w, 4.0), Some(5));
+        assert_eq!(end_stations(&amps, 10.0, w, 4.0), [Some(2), Some(5)]);
         // The run of wall stations ends first.
-        let short = [Some(20.0), Some(20.0), None, Some(20.0)];
-        assert_eq!(end_station(&short, 10.0, Side::Start, w, 4.0), Some(1));
+        let short = [Some(20.0), Some(20.0), None, Some(20.0), Some(20.0)];
+        assert_eq!(end_stations(&short, 10.0, w, 4.0), [Some(1), Some(3)]);
+    }
+
+    #[test]
+    fn the_end_stations_never_cross_on_a_short_bead() {
+        let w = |_| 30.0;
+        // Four wall stations, each end wanting two steps back: they stop either side of
+        // the middle.
+        assert_eq!(
+            end_stations(&[Some(20.0); 4], 10.0, w, 4.0),
+            [Some(1), Some(2)]
+        );
+        // Three: the middle station is the start's; the end stays put.
+        assert_eq!(
+            end_stations(&[Some(20.0); 3], 10.0, w, 4.0),
+            [Some(1), Some(2)]
+        );
+        // Two: both ends start from their own station and do not move.
+        assert_eq!(
+            end_stations(&[Some(20.0); 2], 10.0, w, 4.0),
+            [Some(0), Some(1)]
+        );
     }
 }

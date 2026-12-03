@@ -35,6 +35,17 @@ const BLUR: f64 = 1.0;
 const NOISE_DN: f64 = 5.0;
 const TRIALS: u64 = 5;
 
+// Bounds on any one rim point's distance from the outline, px, about 1.5x the worst
+// measured (round 0.125, square 1.03, skew 1.55, clipped 0.26, tracked 1.06; the
+// distractor row shares the square's), and on the clipped end's run of points without
+// evidence (23 rays measured, of 61).
+const WORST_ROUND: f64 = 0.19;
+const WORST_SQUARE: f64 = 1.6;
+const WORST_SKEW: f64 = 2.3;
+const WORST_CLIPPED: f64 = 0.4;
+const UNOBSERVED_CLIPPED: usize = 30;
+const WORST_TRACKED: f64 = 1.6;
+
 /// A scene whose end at `b` is `end`, the axis at `angle_deg`, the chord's centre moved
 /// by `phase` px off the pixel grid; the body runs 60 px back, off the scene's far side.
 fn scene(end: End, angle_deg: f64, phase: f64) -> EndScene {
@@ -65,9 +76,17 @@ fn cap(img: &Image<u8>, sc: &EndScene) -> Option<BeadCap> {
 }
 
 /// The worst cell of a capper row: every angle and phase, clean and noisy, with `adjust`
-/// applied to each scene; `observed_only` pools only the rim points with evidence.
-fn capper_row(end: End, adjust: impl Fn(EndScene) -> EndScene, observed_only: bool) -> Measured {
-    let mut cells = Vec::new();
+/// applied to each scene; `observed_only` pools only the rim points with evidence. Every
+/// pooled point must lie within `worst` px of the outline, and a run of points without
+/// evidence is at most `unobserved` rays long and ends at the `+n` wall.
+fn capper_row(
+    end: End,
+    adjust: impl Fn(EndScene) -> EndScene,
+    observed_only: bool,
+    worst: f64,
+    unobserved: usize,
+) -> Measured {
+    let (mut cells, mut far, mut run) = (Vec::new(), 0.0f64, 0usize);
     for angle in [0.0, 17.0, 108.0] {
         for phase in [0.0, 0.37] {
             let sc = adjust(scene(end, angle, phase));
@@ -78,6 +97,18 @@ fn capper_row(end: End, adjust: impl Fn(EndScene) -> EndScene, observed_only: bo
                     let rim = cap(&img, &sc).unwrap_or_else(|| {
                         panic!("{end:?} at {angle}° phase {phase} noise {noise}: not measured")
                     });
+                    let none = rim.rim_evidence.iter().filter(|e| e.is_none()).count();
+                    let tail = rim
+                        .rim_evidence
+                        .iter()
+                        .rev()
+                        .take_while(|e| e.is_none())
+                        .count();
+                    assert_eq!(
+                        none, tail,
+                        "{end:?} at {angle}°: the points without evidence are one run at the +n wall"
+                    );
+                    run = run.max(none);
                     let kept: Vec<Point2f> = rim
                         .rim
                         .iter()
@@ -85,27 +116,47 @@ fn capper_row(end: End, adjust: impl Fn(EndScene) -> EndScene, observed_only: bo
                         .filter(|(_, e)| !observed_only || e.is_some())
                         .map(|(p, _)| *p)
                         .collect();
-                    d.extend(sc.distances(&kept).into_iter().map(|v| v as f32));
+                    let dist = sc.distances(&kept);
+                    far = dist.iter().fold(far, |m, v| m.max(v.abs()));
+                    d.extend(dist.into_iter().map(|v| v as f32));
                 }
                 cells.push(mean_std(&d));
             }
         }
     }
+    eprintln!("{end:?}: worst point {far:.3} px, longest unobserved run {run}");
+    assert!(
+        far <= worst,
+        "{end:?}: a rim point {far:.3} px off, bound {worst}"
+    );
+    assert!(
+        run <= unobserved,
+        "{end:?}: {run} unobserved points, bound {unobserved}"
+    );
     Measured::worst_of(cells.into_iter())
 }
 
 pub fn round() -> Measured {
-    capper_row(End::Round, |s| s, false)
+    // Measured: worst point 0.125 px.
+    capper_row(End::Round, |s| s, false, WORST_ROUND, 0)
 }
 
 pub fn square() -> Measured {
-    capper_row(End::Square { depth: 0.5 * HALF }, |s| s, false)
+    // Measured: worst point 1.03 px, at a blurred corner.
+    capper_row(
+        End::Square { depth: 0.5 * HALF },
+        |s| s,
+        false,
+        WORST_SQUARE,
+        0,
+    )
 }
 
 pub fn skew() -> Measured {
     let angle = 20f64.to_radians();
     let depth = 0.5 * HALF + HALF * angle.tan();
-    capper_row(End::Skew { depth, angle }, |s| s, false)
+    // Measured: worst point 1.55 px, at the sharper corner.
+    capper_row(End::Skew { depth, angle }, |s| s, false, WORST_SKEW, 0)
 }
 
 pub fn clipped() -> Measured {
@@ -124,6 +175,8 @@ pub fn clipped() -> Measured {
             s
         },
         true,
+        WORST_CLIPPED,
+        UNOBSERVED_CLIPPED,
     )
 }
 
@@ -155,12 +208,14 @@ pub fn distractor() -> Measured {
             ..s
         },
         false,
+        WORST_SQUARE,
+        0,
     )
 }
 
 /// The tracker with measured ends: both rims, pooled per cell over the trials.
 pub fn tracked() -> Measured {
-    let mut cells = Vec::new();
+    let (mut cells, mut far) = (Vec::new(), 0.0f64);
     for angle in [0.0, 17.0, 108.0] {
         let a = f64::to_radians(angle);
         let t = [a.cos(), a.sin()];
@@ -205,11 +260,15 @@ pub fn tracked() -> Measured {
                     let rim = end.cap.as_ref().unwrap_or_else(|r| {
                         panic!("tracked end at {angle}°, noise {noise}: {}", r.as_str())
                     });
-                    d.extend(sc.distances(&rim.rim).into_iter().map(|v| v as f32));
+                    let dist = sc.distances(&rim.rim);
+                    far = dist.iter().fold(far, |m, v| m.max(v.abs()));
+                    d.extend(dist.into_iter().map(|v| v as f32));
                 }
             }
             cells.push(mean_std(&d));
         }
     }
+    eprintln!("tracked: worst point {far:.3} px");
+    assert!(far <= WORST_TRACKED, "tracked: a rim point {far:.3} px off");
     Measured::worst_of(cells.into_iter())
 }

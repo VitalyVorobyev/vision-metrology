@@ -311,3 +311,57 @@ fn configs_out_of_range_are_rejected() {
     );
     assert_eq!(capper.config(), &ok);
 }
+
+/// A vertical bead `2r` wide, centred on `x = 40`, with no end anywhere.
+fn straight(r: f64) -> impl Fn(f64, f64) -> f64 {
+    move |x, _| (x - 40.0).abs() - r
+}
+
+#[test]
+fn a_bead_with_no_end_within_reach_is_open() {
+    // The walls alone give the rim strong mean evidence; only the front tells.
+    for r in [10.0f32, 30.0] {
+        let img = render(120, 120, 40.0, 180.0, 1.0, straight(f64::from(r)));
+        let c = |x: f32| Point2f::new(x, 70.0);
+        let got = measure(&img, [c(40.0 - r), c(40.0 + r)], UP);
+        assert_eq!(got, Err(BeadCapReject::Open), "r {r}");
+    }
+    // An end just past the search is open too.
+    let img = render(80, 80, 40.0, 180.0, 1.0, square(10.0, 21.0));
+    assert_eq!(measure(&img, walls(10.0), UP), Err(BeadCapReject::Open));
+}
+
+#[test]
+fn a_bead_running_off_the_image_is_not_measured() {
+    // The bead runs up off the top edge, its walls' last points 16, 20 and 30 px below.
+    for gap in [16.0f32, 20.0, 30.0] {
+        let img = render(80, 80, 40.0, 180.0, 1.0, straight(10.0));
+        let w = [Point2f::new(30.0, gap), Point2f::new(50.0, gap)];
+        let got = measure(&img, w, UP);
+        assert!(
+            matches!(got, Err(BeadCapReject::Unobserved | BeadCapReject::Open)),
+            "{gap} px from the edge: {got:?}"
+        );
+    }
+}
+
+#[test]
+fn the_rim_joins_the_walls_exactly() {
+    let img = render(80, 80, 40.0, 200.0, 0.8, half_disc(10.0));
+    let w = walls(10.0);
+    let cap = measure(&img, w, UP).expect("measured");
+    assert_eq!(cap.rim[0], w[0]);
+    assert_eq!(*cap.rim.last().unwrap(), w[1]);
+    assert!((cap.extent - 10.0).abs() < 0.3, "{}", cap.extent);
+}
+
+#[test]
+fn a_flat_stretch_is_background_not_evidence() {
+    // Every response on a flat image is rounding, inside the dead zone: each sample is
+    // valid background, and the rim has no evidence.
+    let img = Image::from_fn(80, 80, |_, _| 40u8);
+    let mut capper = BeadCapper::new(BeadCapConfig::default()).unwrap();
+    let got = capper.measure(&img, None, walls(10.0), UP, BeadPolarity::Light);
+    assert_eq!(got, Err(BeadCapReject::Weak));
+    assert!(capper.core.valid.iter().all(|&v| v));
+}

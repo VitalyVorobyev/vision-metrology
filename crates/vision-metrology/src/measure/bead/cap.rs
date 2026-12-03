@@ -14,12 +14,23 @@
 //!
 //! The rim's state on each ray is a radius bin, on the shared min-path (ADR-0020): one
 //! plane of one dimension. Ray `k` pays `−h·Δa·e` for the saturated evidence `e` of its
-//! bin, or `−h·Δa·e_min` where the sample is not evidence, for the rim's least mean
-//! evidence `e_min`, and a step between rays pays
+//! bin where it is evidence, negative or at least the rim's least mean evidence `e_min`,
+//! and nothing elsewhere: not evidence, or weaker positive evidence costs what featureless
+//! background does. A step between rays pays
 //! `κ·b²·Δj²/(h·Δa)`, bounded by the slope. The first and last rays are softly pinned to
-//! the bins within one of `h`, so the rim starts at `L` and ends at `R`. Each chosen bin at
-//! a local maximum of the evidence moves to the vertex of the parabola through it and its
-//! neighbours, within half a bin.
+//! the bins within one of `h`, and their rim points are then placed on `L` and `R`
+//! exactly. Every other chosen bin with evidence at a local maximum of the response moves
+//! to the vertex of the parabola through it and its neighbours, within half a bin.
+//!
+//! ## When an end is measured
+//!
+//! A ray at angle `a` from the chord meets a wall's extension at `h/|cos a|`, within the
+//! search when `|cos a| ≥ 1/reach`. The walls alone can therefore give a rim strong mean
+//! evidence. The *front* rays, those with `|cos a| < 1/reach` (the middle third at the
+//! default reach) and always the ray or two nearest `o`, are the ones only an end can
+//! explain: the end is measured when enough of their points are observed, their mean
+//! evidence reaches the least a rim may have, and the rim in front does not run to the
+//! search's edge.
 
 // Invariants 6 (scratch reused), 12 (ties to the lower bin, through the min-path) and
 // 20 (positions and sums in f64).
@@ -39,8 +50,8 @@ use crate::measure::numeric::minpath::{Grid, LayeredPath, Steps};
 #[non_exhaustive]
 pub struct BeadCap {
     /// One point per ray, in image coordinates: from the first wall's last point, round
-    /// the end on its outward side, to the second wall's. The first and last points lie
-    /// within a radius step of the walls' points, plus at most half a step of refinement.
+    /// the end on its outward side, to the second wall's. The first and last points are
+    /// the walls' points.
     pub rim: Vec<Point2f>,
     /// Each rim point's saturated evidence, in `(−1, 1)`, parallel to `rim`; `None` where
     /// its sample's support left the image or the mask, or where it lies on the slope of
@@ -54,8 +65,8 @@ pub struct BeadCap {
     pub outward: Vec2f,
     /// Half the chord's length, in pixels.
     pub half_chord: f32,
-    /// How far the rim reaches past the chord along `outward`, in pixels: its largest
-    /// `(p − center)·outward`. A round end of radius `half_chord` reads `half_chord`, a
+    /// How far the rim reaches past the chord along `outward`, in pixels: the largest
+    /// `(p − center)·outward` over the points with evidence. A round end of radius `half_chord` reads `half_chord`, a
     /// square end at the chord reads about 0.
     pub extent: f32,
     /// The mean of `rim_evidence` over the points that have one, in `(−1, 1)`.
@@ -75,22 +86,29 @@ pub enum BeadCapReject {
     /// The walls' points coincide or are not finite, the heading is zero, not finite or
     /// along the chord, or the chord is too long for the radius grid.
     Geometry,
-    /// Fewer rays than [`BeadCapConfig::min_coverage`] were observed at the rim: the end
-    /// lies off the image or under the mask.
+    /// Less than [`BeadCapConfig::min_coverage`] of the rim's points, or of its front
+    /// points, have evidence: the end lies off the image or under the mask.
     Unobserved,
     /// The rim's mean evidence was below [`BeadCapConfig::min_evidence`]: no edge of the
-    /// bead's polarity closes the end within the search.
+    /// bead's polarity bounds it, as on a flat image or a bead of the other polarity.
     Weak,
+    /// The walls are there but no end closes the bead within the search: the front points'
+    /// mean evidence is below [`BeadCapConfig::min_evidence`], or the rim in front runs to
+    /// the search's edge. The bead goes on past [`reach`](BeadCapConfig::reach) half
+    /// chords, as when a prior stops short of the end.
+    Open,
 }
 
 impl BeadCapReject {
-    /// A stable snake_case name: `"no_walls"`, `"geometry"`, `"unobserved"` or `"weak"`.
+    /// A stable snake_case name: `"no_walls"`, `"geometry"`, `"unobserved"`, `"weak"` or
+    /// `"open"`.
     pub fn as_str(self) -> &'static str {
         match self {
             Self::NoWalls => "no_walls",
             Self::Geometry => "geometry",
             Self::Unobserved => "unobserved",
             Self::Weak => "weak",
+            Self::Open => "open",
         }
     }
 }
@@ -285,10 +303,12 @@ fn located_peak(raw: &[bool], g: &[f32], j: usize) -> bool {
 }
 
 /// Whether each sample is evidence, into `ok`: valid (`raw`) and, where the derivative `g`
-/// is positive, on the slope of a peak that [`located_peak`] accepts. A climb from a
-/// sample moves to its larger neighbour while one is larger, so it runs one way: climbs to
-/// the left are resolved from the left, climbs to the right from the right.
-fn climbs_to_peak(raw: &[bool], g: &[f32], ok: &mut [bool]) {
+/// is above the dead zone `eps`, on the slope of a peak that [`located_peak`] accepts. A
+/// derivative at or below `eps` is not an edge, so rounding on a flat stretch does not
+/// decide it. A climb from a sample moves to its larger neighbour while one is larger, so
+/// it runs one way: climbs to the left are resolved from the left, climbs to the right
+/// from the right.
+fn climbs_to_peak(raw: &[bool], g: &[f32], eps: f32, ok: &mut [bool]) {
     let m = g.len();
     let up = |j: usize| {
         let mut best = j;
@@ -305,7 +325,7 @@ fn climbs_to_peak(raw: &[bool], g: &[f32], ok: &mut [bool]) {
     for j in 0..m {
         ok[j] = raw[j]
             && match up(j) {
-                n if n == j => g[j] > 0.0 && located_peak(raw, g, j),
+                n if n == j => g[j] > eps && located_peak(raw, g, j),
                 n if n < j => ok[n],
                 _ => false,
             };
@@ -316,7 +336,33 @@ fn climbs_to_peak(raw: &[bool], g: &[f32], ok: &mut [bool]) {
         }
     }
     for j in 0..m {
-        ok[j] = raw[j] && (g[j] <= 0.0 || ok[j]);
+        ok[j] = raw[j] && (g[j] <= eps || ok[j]);
+    }
+}
+
+/// Whether ray `k` is a front ray, one only an end can explain: `|cos a| < 1/reach`, or
+/// among the rays nearest the outward direction.
+fn is_front(fan: &Fan, reach: f64, k: usize) -> bool {
+    let cos = |k: usize| (PI * k as f64 / (fan.rays - 1) as f64).cos().abs();
+    let nearest = (0..fan.rays).map(cos).fold(f64::INFINITY, f64::min);
+    let c = cos(k);
+    c < 1.0 / reach || c <= nearest + 1e-12
+}
+
+/// A front point within this many bins of the search's last bin has run to its edge.
+const EDGE_BINS: usize = 2;
+
+/// The refined bin of an evidence sample at `j` on a ray's responses `g`, evidence where
+/// `ok`: at a local maximum, the vertex of the parabola through it and its neighbours,
+/// within half a bin; elsewhere `j`. A bin beside a maximum is where the path's smoothness
+/// held the rim, and moving it onto the maximum measured worse on every end fixture.
+fn refine(g: &[f32], ok: &[bool], j: usize) -> f64 {
+    let m = g.len();
+    let peak = j > 0 && j + 1 < m && ok[j] && g[j] > 0.0 && g[j] >= g[j - 1] && g[j] >= g[j + 1];
+    if peak {
+        j as f64 + vertex(g[j - 1], g[j], g[j + 1])
+    } else {
+        j as f64
     }
 }
 
@@ -425,6 +471,8 @@ impl CapCore {
                 }
             }
         }
+        // Responses this small are no edge: a flat image's rounding is not evidence.
+        let eps = 1e-3 * cfg.saturation;
         // A rising derivative that runs into an invalid sample is the tail of an edge that
         // cannot be seen: a positive sample is evidence only where climbing the derivative
         // from it along the ray ends on a peak seen to fall on both sides.
@@ -436,7 +484,7 @@ impl CapCore {
         {
             let start = self.valid.len();
             self.valid.resize(start + raw.len(), false);
-            climbs_to_peak(raw, g, &mut self.valid[start..]);
+            climbs_to_peak(raw, g, eps, &mut self.valid[start..]);
         }
         for (r, &v) in self.resp.iter_mut().zip(&self.valid) {
             if !v {
@@ -465,17 +513,20 @@ impl CapCore {
         };
         self.path.reset(k_rays, grid, &self.steps);
         let s = cfg.saturation;
-        // A sample that is not evidence stands for the least evidence a rim may have, so
-        // the path crosses an unobserved stretch rather than chase what is weaker.
-        let unseen = (-w * f64::from(cfg.min_evidence)) as f32;
+        // A sample that is not evidence costs what featureless background does: nothing.
+        // Neither does positive evidence weaker than a rim's least: near the chord's middle
+        // the rays crowd together, and one noise blob gives several of them a weak, aligned
+        // response that would otherwise draw the rim across an unobserved stretch.
+        let floor = cfg.min_evidence;
         for k in 0..k_rays {
             let resp = &self.resp[k * m..(k + 1) * m];
             let valid = &self.valid[k * m..(k + 1) * m];
             for ((u, &g), &v) in self.path.unary_mut(k).iter_mut().zip(resp).zip(valid) {
-                *u = if v {
-                    (-w * f64::from(sat(g, s))) as f32
+                let e = sat(g, s);
+                *u = if v && (e <= 0.0 || e >= floor) {
+                    (-w * f64::from(e)) as f32
                 } else {
-                    unseen
+                    0.0
                 };
             }
         }
@@ -493,43 +544,57 @@ impl CapCore {
 
     /// The rim from the solved path.
     fn read_out(&self, fan: &Fan, cfg: &BeadCapConfig) -> Result<BeadCap, BeadCapReject> {
-        let m = fan.bins;
-        let mut rim = Vec::with_capacity(fan.rays);
-        let mut rim_evidence = Vec::with_capacity(fan.rays);
+        let (k_rays, m) = (fan.rays, fan.bins);
+        let reach = f64::from(cfg.reach);
+        let mut rim = Vec::with_capacity(k_rays);
+        let mut rim_evidence = Vec::with_capacity(k_rays);
         let (mut sum, mut count, mut extent) = (0.0f64, 0usize, f64::NEG_INFINITY);
+        let (mut front_sum, mut front_seen, mut front) = (0.0f64, 0usize, 0usize);
+        let mut open = false;
         for (k, &j) in self.path.path().iter().enumerate() {
-            let at = k * m;
-            let seen = self.valid[at + j];
-            let mut r = j as f64;
-            let e = seen.then(|| sat(self.resp[at + j], cfg.saturation));
+            let (g, ok) = (
+                &self.resp[k * m..(k + 1) * m],
+                &self.valid[k * m..(k + 1) * m],
+            );
+            let e = ok[j].then(|| sat(g[j], cfg.saturation));
+            let d = fan.ray(k);
+            // The pinned rays end on the walls' points themselves.
+            let r = if k == 0 || k + 1 == k_rays {
+                fan.half_chord
+            } else if e.is_some() {
+                refine(g, ok, j) * fan.step
+            } else {
+                j as f64 * fan.step
+            };
             if let Some(e) = e {
                 sum += f64::from(e);
                 count += 1;
-                if j > 0 && j + 1 < m {
-                    let (a, b, c) = (
-                        self.resp[at + j - 1],
-                        self.resp[at + j],
-                        self.resp[at + j + 1],
-                    );
-                    if b > 0.0 && b >= a && b >= c {
-                        r += vertex(a, b, c);
-                    }
-                }
+                extent = extent.max(r * (d[0] * fan.outward[0] + d[1] * fan.outward[1]));
             }
-            r *= fan.step;
-            let d = fan.ray(k);
+            if is_front(fan, reach, k) {
+                front += 1;
+                if let Some(e) = e {
+                    front_sum += f64::from(e);
+                    front_seen += 1;
+                }
+                open |= j + 1 + EDGE_BINS >= m;
+            }
             let p = [fan.center[0] + r * d[0], fan.center[1] + r * d[1]];
-            extent = extent.max(r * (d[0] * fan.outward[0] + d[1] * fan.outward[1]));
             rim.push(Point2f::new(p[0] as f32, p[1] as f32));
             rim_evidence.push(e);
         }
-        let coverage = count as f64 / fan.rays as f64;
-        if coverage < f64::from(cfg.min_coverage) {
+        let min_coverage = f64::from(cfg.min_coverage);
+        let coverage = count as f64 / k_rays as f64;
+        if coverage < min_coverage || (front_seen as f64) < min_coverage * front as f64 {
             return Err(BeadCapReject::Unobserved);
         }
+        let min_evidence = f64::from(cfg.min_evidence);
         let evidence = sum / count as f64;
-        if evidence < f64::from(cfg.min_evidence) {
+        if evidence < min_evidence {
             return Err(BeadCapReject::Weak);
+        }
+        if open || front_sum / (front_seen as f64) < min_evidence {
+            return Err(BeadCapReject::Open);
         }
         Ok(BeadCap {
             rim,

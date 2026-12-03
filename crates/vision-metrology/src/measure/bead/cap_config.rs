@@ -13,9 +13,12 @@ use super::config::{non_negative, positive};
 /// ray is the derivative of Gaussian along it, signed so that the bead's own edge (bead to
 /// background, outwards) is positive and softly saturated, `e(g) = (g/s)/(1 + |g|/s)` for
 /// the [`saturation`](Self::saturation) `s`, so that one strong edge cannot carry the rim.
-/// An edge the other way round, such as a highlight inside the bead, counts against. A
-/// sample is evidence where its support lies on valid pixels and, where positive, its
-/// edge's peak is seen to fall on both sides along the ray.
+/// An edge the other way round counts against: a highlight inside the bead does on its
+/// near flank, while its far flank has the bead's polarity and counts for. A sample is
+/// evidence where its support lies on valid pixels and, where its response is above a
+/// small dead zone, its edge's peak is seen to fall on both sides along the ray. Any
+/// other sample, and positive evidence below [`min_evidence`](Self::min_evidence), costs
+/// the path nothing, as featureless background does.
 ///
 /// Lengths are in pixels, except [`reach`](Self::reach), which is in half chords.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -32,12 +35,12 @@ pub struct BeadCapConfig {
     pub reach: f32,
     /// The least mean evidence, in `[0, 1)`, of a measured rim's points with evidence;
     /// below it the end is reported as [`BeadCapReject::Weak`](super::BeadCapReject::Weak).
-    /// A sample that is not evidence (off the image, under the mask, or on the slope of
-    /// an edge that cannot be located) counts as this much in the path, so the rim crosses
-    /// an unobserved stretch rather than follow weaker evidence.
+    /// The front points, on the rays that the walls cannot reach within the search, must
+    /// reach it too, or the end is [`BeadCapReject::Open`](super::BeadCapReject::Open).
+    /// Positive evidence below it costs the rim's path nothing, as background does.
     pub min_evidence: f32,
-    /// The rim is measured when at least this fraction of its rays, in `(0, 1]`, is
-    /// observed at the chosen radius; below it the end is reported as
+    /// The rim is measured when at least this fraction of its points, in `(0, 1]`, and of
+    /// its front points, has evidence; below it the end is reported as
     /// [`BeadCapReject::Unobserved`](super::BeadCapReject::Unobserved).
     pub min_coverage: f32,
     /// How finely and how stiffly the rim is searched.

@@ -12,6 +12,8 @@
 //!   wall to the `+n` wall.
 //! - **Absence.** A bead running off the image leaves that end unobserved; an image
 //!   without a bead has no walls at either end.
+//! - **No false ends.** A prior stopping 30 px short of the end, and a bead running off
+//!   the image about 25 px past the end station, are not reported as measured ends.
 //! - **Explaining.** `explain_bead` returns `track`'s ends to the bit, with each end's
 //!   rays and evidence.
 
@@ -192,7 +194,7 @@ fn a_noise_pair_past_the_end_does_not_move_the_measured_end() {
         d.sort_by(f64::total_cmp);
         let (median, worst) = (d[d.len() / 2], d[d.len() - 1]);
         eprintln!("  measured end: median {median:.2} px, worst {worst:.2} px from the outline");
-        // Measured: medians 0.20 and 0.26 px, worst 1.86 and 1.33 px.
+        // Measured: medians 0.20 and 0.28 px, worst 1.86 and 1.33 px.
         assert!(
             median < 0.4 && worst < 2.8,
             "median {median:.2}, worst {worst:.2}"
@@ -244,6 +246,61 @@ fn an_end_off_the_image_is_unobserved_and_a_missing_bead_has_no_walls() {
         assert_eq!(e.station, None);
         assert_eq!(e.cap, Err(BeadCapReject::NoWalls));
     }
+}
+
+/// The end, measured from a prior along the axis from `s0` to `s1` on `sc`.
+fn end_from(sc: &EndScene, s0: f64, s1: f64) -> (TrackedBead, f64) {
+    let bead = track(config(), &sc.image(0.0, 0), &prior(sc, s0, s1));
+    let (t, _) = sc.frame();
+    let i = bead
+        .ends
+        .as_ref()
+        .unwrap()
+        .end
+        .station
+        .expect("an end station");
+    let p = bead.samples[i].point;
+    let along = (f64::from(p.x) - sc.a[0]) * t[0] + (f64::from(p.y) - sc.a[1]) * t[1];
+    (bead, along)
+}
+
+#[test]
+fn a_prior_stopping_short_of_the_end_leaves_it_open() {
+    // The prior stops 30 px short of the square end, so the end station lies more than
+    // the search's two half chords (30 px) from it: the walls go on, and no end closes them.
+    let sc = scene();
+    let (bead, at) = end_from(&sc, -12.0, 130.0);
+    assert!(
+        160.0 - at > 30.0,
+        "the end station is {:.1} px from the end",
+        160.0 - at
+    );
+    let ends = bead.ends.unwrap();
+    assert_eq!(ends.end.cap, Err(BeadCapReject::Open));
+    assert!(ends.start.cap.is_ok(), "{:?}", ends.start.cap);
+}
+
+#[test]
+fn a_bead_running_off_the_image_is_not_measured_as_ended() {
+    // The bead runs on past the image's right edge, and the prior stops where the end
+    // station lies about 25 px from it, inside the search's two half chords.
+    let (t, _) = scene().frame();
+    let sc = EndScene {
+        b: [50.0 + 260.0 * t[0], 60.0 + 260.0 * t[1]],
+        ..scene()
+    };
+    let (bead, at) = end_from(&sc, -12.0, 195.0);
+    let border = (259.0 - sc.a[0]) / t[0];
+    let gap = border - at;
+    assert!(
+        (20.0..30.0).contains(&gap),
+        "the end station is {gap:.1} px from the edge"
+    );
+    let cap = &bead.ends.unwrap().end.cap;
+    assert!(
+        matches!(cap, Err(BeadCapReject::Open | BeadCapReject::Unobserved)),
+        "{cap:?}"
+    );
 }
 
 #[test]
