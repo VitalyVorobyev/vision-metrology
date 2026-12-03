@@ -27,6 +27,7 @@ mod bead;
 mod bead_coupling;
 mod corr;
 mod edge;
+mod edge_track;
 mod fit;
 mod lsd;
 mod matching;
@@ -40,6 +41,9 @@ pub use corr::{
     Refine,
 };
 pub use edge::EdgeConfig;
+pub use edge_track::{
+    EdgeCaliper, EdgeCoupling, EdgeExpectation, EdgeTrackConfig, EdgeTrackTuning,
+};
 pub use fit::FitConfig;
 pub use lsd::LsdConfig;
 pub use matching::{Contrast, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning};

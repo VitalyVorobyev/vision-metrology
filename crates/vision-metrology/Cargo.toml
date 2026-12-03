@@ -148,6 +148,11 @@ harness = false
 required-features = ["measure"]
 
 [[bench]]
+name = "edge_tracker"
+harness = false
+required-features = ["measure"]
+
+[[bench]]
 name = "measure_numeric"
 harness = false
 required-features = ["measure"]
@@ -260,6 +265,11 @@ required-features = ["measure"]
 name = "bead_track"
 required-features = ["matching", "measure"]
 
+# The shared overlay helpers draw shape matches too, so they need `matching`.
+[[example]]
+name = "edge_tracker"
+required-features = ["matching", "measure"]
+
 [[test]]
 name = "curve"
 required-features = ["curve"]
@@ -310,6 +320,18 @@ required-features = ["measure"]
 
 [[test]]
 name = "bead_alloc"
+required-features = ["measure"]
+
+[[test]]
+name = "edge_tracker"
+required-features = ["measure"]
+
+[[test]]
+name = "edge_tracker_alloc"
+required-features = ["measure"]
+
+[[test]]
+name = "edge_tracker_rivals"
 required-features = ["measure"]
 
 [[test]]

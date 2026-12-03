@@ -29,7 +29,7 @@ vision-metrology = "0.2"
 | `laser` | `LaserExtractor`: laser stripe centrelines from opposite-polarity 1-D edge pairs, scanning rows or columns, with ROI and prior tracking |
 | `lsd` | `LsdDetector`: line-segment detection with NFA validation |
 | `matching` | `ShapeModel` + `ShapeMatcher`: gradient-orientation similarity, coarse-to-fine search over translation / rotation / uniform scale, subpixel pose refinement, masked teaching, and canonical-pose crops (`matching::crop`) |
-| `measure` | `Caliper` (rect / arc / radial / strip placements; gradient-peak, midpoint or half-contrast edge location; profiles interpolated bilinearly or sampled from a continuous derivative of Gaussian) and `MetrologyModel`: measure a located part and fit the result, with a typed `RejectReason` when a caliper finds nothing, `diagnostics::explain` to trace one measurement, `diagnostics::explain_model` to trace a whole model in one pass, and `diagnostics::layout` for caliper placement; `BeadTracker`: a bead or stripe tracked along a prior curve and measured station by station, with `diagnostics::explain_bead` to trace every station of a run |
+| `measure` | `Caliper` (rect / arc / radial / strip placements; gradient-peak, midpoint or half-contrast edge location; profiles interpolated bilinearly or sampled from a continuous derivative of Gaussian) and `MetrologyModel`: measure a located part and fit the result, with a typed `RejectReason` when a caliper finds nothing, `diagnostics::explain` to trace one measurement, `diagnostics::explain_model` to trace a whole model in one pass, and `diagnostics::layout` for caliper placement; `BeadTracker`: a bead or stripe tracked along a prior curve and measured station by station, with `diagnostics::explain_bead` to trace every station of a run; `EdgeTracker`: one edge followed along an open prior curve, with a coupled selection, a validity mask, an expected offset, and observations reported apart from the refined curve |
 | `metric` | `CameraModel` / `Pose3` / `Plane3` / `PlaneGrid`, exact `pixel_to_plane`, `plane_grid_map` / `undistort_map` for whole images, importers for calibration-rs and `table_calibration` JSON; `LaserPlane` and `laser_line_to_profile` (with `laser`): a laser stripe lifted onto its calibrated light sheet in millimetres, per sample a point with a mm-per-pixel conditioning figure or a typed rejection; `rig::RigPoseEstimator`: one rigid SE(2) substrate pose per frame from per-view translations, with provenance, bridging and an RTS smoother |
 | `scale` | Scale estimation for `matching` (moments / log-polar) and `find_scale_invariant`: estimate once, resample the model, verify in a narrow band |
 | `segment` | Global binary (`threshold_binary`), Otsu, and adaptive thresholding; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); watershed; edgel region growing; ordered region boundaries (`boundaries`: outer loops and holes on pixel-cell boundaries, exact area) and marching-squares `iso_contours`, both priors for a measurement |
@@ -100,6 +100,7 @@ for c in stats {
 - [Shape-based object detection](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/shape-matching.md)
 - [Measuring a located part](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/measure.md)
 - [Tracking a bead](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/bead.md)
+- [Tracking an edge](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/edge-tracker.md)
 - [Planar curve geometry](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/curve.md)
 - [Performance and accuracy](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/performance.md)
 
@@ -118,6 +119,7 @@ Runnable programs are in
 | `shape_matching` | Building a shape model and locating it, rotated, in a scene |
 | `measure_circles` | Circle metrology: 2-D edges → contour graph → RANSAC circle fit, `rms` / `max_dev` gating |
 | `bead_track` | Tracking a bead from a perturbed prior past a gap and a distractor; rejected stations by reason |
+| `edge_tracker` | One edge followed from a perturbed prior past a gap beside a parallel stripe: coupled against independent selection |
 | `curve` | A contour mapped onto a calibrated plane: perimeter, area, curvature, nearest points and offsets in millimetres |
 | `laserline` | Laser stripe extraction from a multi-snap image (`--input`) |
 | `laser_profile` | A rendered laser stripe over a 30 mm step, extracted and lifted to millimetres in a table frame |

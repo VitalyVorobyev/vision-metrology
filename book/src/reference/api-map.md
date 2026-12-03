@@ -18,7 +18,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `blob_features`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `iso_contours` |
 | Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `RansacConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rigid`, `fit_similarity`, `RigidFit`, `SimilarityFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
-| Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `MeasureRect`/`Arc`/`Radial`/`Strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig` |
+| Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `MeasureRect`/`Arc`/`Radial`/`Strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig`, `EdgeTracker`, `EdgeTrackConfig` |
 | Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetConfig`, `Join` |
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
 | Image Warping | `vision_metrology::warp` | `warp` | Used internally by rectification & calibration |

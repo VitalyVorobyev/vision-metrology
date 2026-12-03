@@ -614,6 +614,8 @@ fitted primitive through a camera calibration with the `metric` module
   the fixture this module applies, is found in the first place.
 - [Tracking a bead](bead.md) — strip calipers along a prior curve, refined into a
   centreline and measured station by station.
+- [Tracking an edge](edge-tracker.md) — one boundary followed along a prior curve by
+  strip calipers and a coupled selection.
 - [Performance and accuracy](performance.md) — the caliper's measured bias and
   noise envelope, and the can-end reference numbers.
 

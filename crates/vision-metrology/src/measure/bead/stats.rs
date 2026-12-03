@@ -22,16 +22,6 @@ impl Tally {
     }
 }
 
-/// The longest run of `false` in `found`, in stations.
-pub(super) fn longest_run_missing(found: impl IntoIterator<Item = bool>) -> usize {
-    let (mut run, mut longest) = (0usize, 0usize);
-    for f in found {
-        run = if f { 0 } else { run + 1 };
-        longest = longest.max(run);
-    }
-    longest
-}
-
 /// Position and width statistics over `hits`; `None` when there are none.
 pub(super) fn bead_stats<'a>(hits: impl Iterator<Item = &'a BeadHit>) -> Option<BeadStats> {
     let (mut n, mut off2, mut off_max) = (0usize, 0.0f64, 0.0f64);

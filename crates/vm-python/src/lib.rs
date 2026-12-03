@@ -95,6 +95,11 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<BeadTuning>()?;
     m.add_class::<BeadConfig>()?;
     m.add_class::<BeadCoupling>()?;
+    m.add_class::<config::EdgeCaliper>()?;
+    m.add_class::<config::EdgeExpectation>()?;
+    m.add_class::<config::EdgeCoupling>()?;
+    m.add_class::<config::EdgeTrackTuning>()?;
+    m.add_class::<config::EdgeTrackConfig>()?;
     m.add_class::<CropSpec>()?;
     m.add_class::<CorrTemplateTuning>()?;
     m.add_class::<CorrTemplateConfig>()?;
@@ -118,6 +123,9 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Caliper>()?;
     m.add_class::<MetrologyModel>()?;
     m.add_class::<BeadTracker>()?;
+    m.add_class::<measure_py::EdgeTracker>()?;
+    m.add_class::<measure_py::TrackedEdge>()?;
+    m.add_class::<measure_py::EdgeTrace>()?;
     m.add_class::<Map>()?;
     m.add_class::<CorrTemplate>()?;
 
