@@ -259,9 +259,12 @@ describe("CanvasStage", () => {
     await screen.findByRole("application");
 
     const stage = container.querySelector("[data-stage]") as HTMLElement;
-    // The layers are sized by this box, so it is the whole of the registration contract.
-    expect(stage.style.width).toBe("1280px");
-    expect(stage.style.height).toBe("1024px");
+    // The layers are sized by this box, so it is the whole of the registration contract. Since
+    // stage2d 0.17 the box is the zoomed image (image size x scale, fit here) and is only
+    // translated, so the check is the image's aspect at the fit scale, not 1280 x 1024.
+    const fit = Math.min(box.width / 1280, box.height / 1024);
+    expect(parseFloat(stage.style.width)).toBeCloseTo(1280 * fit, 3);
+    expect(parseFloat(stage.style.height)).toBeCloseTo(1024 * fit, 3);
 
     const overlays = stage.querySelectorAll("svg");
     expect(overlays.length).toBeGreaterThanOrEqual(3); // results, surface, contours, roi
@@ -509,8 +512,10 @@ describe("CanvasStage", () => {
     await screen.findByRole("application");
 
     const stage = container.querySelector("[data-stage]") as HTMLElement;
-    // 500 / 240: the frame fills the viewport's height.
-    expect(stage.style.transform).toContain(`scale(${500 / 240})`);
+    // 500 / 240: the frame fills the viewport's height. The box is the zoomed image, so the
+    // scale shows in its size rather than in a CSS scale().
+    expect(parseFloat(stage.style.height)).toBeCloseTo(500, 3);
+    expect(parseFloat(stage.style.width)).toBeCloseTo(320 * (500 / 240), 3);
   });
 
   it("hands the panels the stage's own handle", async () => {
@@ -521,7 +526,9 @@ describe("CanvasStage", () => {
     const handle = handleSpy.mock.calls[handleSpy.mock.calls.length - 1]![0];
     act(() => handle.current!.zoomTo(2));
     const stage = container.querySelector("[data-stage]") as HTMLElement;
-    expect(stage.style.transform).toContain("scale(2)");
+    // Box is the zoomed image (1280 x 1024 at 2x), not a scale(2) transform.
+    expect(parseFloat(stage.style.width)).toBeCloseTo(2 * 1280, 3);
+    expect(parseFloat(stage.style.height)).toBeCloseTo(2 * 1024, 3);
   });
 
   it("puts the zoom controls over the image, not in a panel", async () => {
