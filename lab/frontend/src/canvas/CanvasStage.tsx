@@ -255,6 +255,10 @@ function Layers({ image }: { image: ImageOut }) {
             editable={roiMode}
             draw={drawRegion}
             minSize={MIN_ROI}
+            // The ROI is a pixel box in `0..width × 0..height` (`canvas/roi.ts`). stage2d's
+            // default bounds moved to the image's centre-convention extent (-0.5-based) in
+            // 0.10, which would let a dragged region start at -0.5; keep the lab's own limits.
+            bounds={{ x: 0, y: 0, width: image.width, height: image.height }}
           />
         )}
 

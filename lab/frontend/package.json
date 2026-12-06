@@ -19,7 +19,7 @@
     "@tauri-apps/api": "~2.11.1",
     "@tauri-apps/plugin-dialog": "~2.7.2",
     "@vitavision/charts": "^0.8.5",
-    "@vitavision/stage2d": "^0.8.0",
+    "@vitavision/stage2d": "^0.17.0",
     "@vitavision/ui": "^0.14.3",
     "@vitavision/workbench": "^0.3.4",
     "lucide-react": "^1.51.0",
