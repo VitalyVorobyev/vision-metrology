@@ -59,7 +59,7 @@ substrate is flagged, not absorbed as motion.
 
 ---
 
-## v0.3: native boundary evidence
+## v0.4: many observations, one model
 
 ### Public two-boundary benchmark, `blocked: awaiting annotation` ([#85])
 
@@ -76,10 +76,6 @@ What remains is the annotator's work:
 
 **Accept:** licence recorded; dev/test split with the settings frozen on dev; numbers with
 bootstrap intervals in `performance.md`.
-
----
-
-## v0.4: many observations, one model
 
 ### Synthetic sequence benchmark, `in progress` ([#86])
 

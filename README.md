@@ -64,7 +64,7 @@ or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-vision-metrology = "0.2"
+vision-metrology = "0.3"
 ```
 
 Requires Rust 1.91 or newer.

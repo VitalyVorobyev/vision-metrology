@@ -4120,7 +4120,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vision-metrology"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "corrmatch",
  "libm",
@@ -4132,7 +4132,7 @@ dependencies = [
 
 [[package]]
 name = "vm-lab-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "image",
  "serde",
@@ -4148,7 +4148,7 @@ dependencies = [
 
 [[package]]
 name = "vm-primitives"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "multiversion",
  "nalgebra",
