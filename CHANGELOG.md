@@ -7,53 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] – 2026-12-07
+
+The geometry around a measurement, for visual robot guidance: curve queries and signed
+offsets, ordered boundaries from masks, a single tracked edge along a prior curve, a part's
+pose from point pairs, and laser stripes as profiles in millimetres. The bead tracker
+measures the bead's ends. Every addition is bound in Python. The new `curve` feature is on
+by default, and `measure` implies it. The changes below are relative to 0.2.0.
+
+### Breaking
+
+- **`measure::BeadConfig` has a new public field, `ends: Option<BeadCapConfig>`**. A struct
+  literal that names every field no longer compiles. Add `ends: None` to keep the old
+  behaviour, or build from `..BeadConfig::default()`. `ends: None` gives results identical
+  to 0.2.0. Nothing else in the Rust API changed incompatibly (`cargo semver-checks`
+  against `v0.2.0`), and the Python API only gained names and keyword arguments.
+
 ### Added
-
-- **Measured bead ends (`BeadConfig::ends`, `measure::BeadCapper`)** (ADR-0018): opt-in,
-  off by default, and a result without it is unchanged to the bit. With a `BeadCapConfig`
-  set, `BeadTracker` measures each end of the bead as a rim pinned to its last walls:
-  rays fan over the half turn from the middle of the chord between the end station's
-  walls, and one exact path over them chooses a radius per ray on the continuous
-  derivative of Gaussian, refined below the bin. The end station is chosen from the
-  walls, so a noise pair past the end does not move it. `TrackedBead::ends` holds a
-  `BeadEnd` per end: its station and `Result<BeadCap, BeadCapReject>`, with the rim, each
-  point's evidence (`None` where it was not observed, off the image or under the mask),
-  the end's centre, outward direction, extent, mean evidence and coverage, or a typed
-  reason (`NoWalls`, `Geometry`, `Unobserved`, `Weak`, `Open`). The rays the walls
-  cannot reach must find the end, so walls that go on past the search are `Open`, not
-  a measured end; the rim starts and ends on the walls' points, and the outline at an
-  end is the walls up to the end station, then the rim. `BeadCapper` measures one end
-  from walls the caller gives, with an optional mask; `diagnostics::explain_bead` adds
-  each end's rays and evidence as a `BeadCapTrace`. Bound in Python as `BeadCapConfig`,
-  `BeadCapTuning`, `BeadConfig.ends`, `TrackedBead.ends`, `BeadEnds`, `BeadEnd`,
-  `BeadCap`, `BeadCapper` (raising `BeadCapRejected`) and `BeadTrace.start_cap` /
-  `end_cap`. Guide: `docs/bead.md#measuring-the-ends`; accuracy rows on round, square,
-  skewed, clipped and distracted ends, an allocation gate and a bench.
-
-- **Single-edge tracking (`measure::EdgeTracker`)** (ADR-0024): one boundary followed along
-  an open or closed prior `Curve`. Each station places a strip caliper along its normal and keeps
-  the edges of the configured polarity as candidates; `EdgeSelection::Coupled`, the
-  default, chooses one candidate or absence per station as one exact path under
-  continuity, and `EdgeSelection::Independent` takes each station's best on its own. An
-  optional `u8` validity mask excludes pixels, and an `EdgeExpectation`, by default on
-  the prior, scores candidates by their distance from an expected offset: it is what
-  keeps a parallel edge from taking the curve. The polarity has no default:
-  `EdgeTrackConfig::new(polarity)` takes it. `TrackedEdge` returns the refined
-  curve and the native per-station observations separately (`Result<EdgeHit,
-  EdgeReject>` with offset, strength, residual and weight; a bridged station is never an
-  observation), and a summary with support, longest gap, residuals, an ambiguity margin
-  and a typed `EdgeTrackReject`. `measure::diagnostics::explain_edge` traces a run. A
-  closed prior is tracked once round with no seam: one station per interval, the
-  coupled selection as an exact closed path, a cyclic smoothing, a closed
-  `TrackedEdge::curve`, and a gap that may pass the first station (a closed path's
-  margins are refined at most 8 times, and can then be lower bounds); Python takes
-  `closed=True` and returns `TrackedEdge.closed`. Bound in Python as `EdgeTracker`,
-  `TrackedEdge`, `EdgeTrace`, `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`,
-  `EdgeCoupling` and `EdgeTrackTuning`. Guide: `docs/edge-tracker.md`; examples:
-  `examples/edge_tracker.rs`, and
-  `examples/part_outline.rs` for the chain from a mask's boundary to an outline and its
-  offset paths in millimetres; accuracy rows against the independent baseline and for
-  closed priors, an allocation gate and a bench.
 
 - **Planar curve geometry (`curve`)**: `curve::Curve`, an open or closed polyline in pixels
   or millimetres, behind the new default-on `curve` feature. It gives cumulative arc length,
@@ -84,6 +54,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image at a given level, returning closed loops and open chains as `IsoContour`s. Python:
   `boundaries`, `boundaries_of_mask`, `iso_contours`, `BoundaryLoop`, `IsoContour`. Example
   `mask_boundaries`, bench `boundaries`, accuracy rows in `docs/performance.md`.
+- **Single-edge tracking (`measure::EdgeTracker`)** (ADR-0024): one boundary followed along
+  an open or closed prior `Curve`. Each station places a strip caliper along its normal and keeps
+  the edges of the configured polarity as candidates; `EdgeSelection::Coupled`, the
+  default, chooses one candidate or absence per station as one exact path under
+  continuity, and `EdgeSelection::Independent` takes each station's best on its own. An
+  optional `u8` validity mask excludes pixels, and an `EdgeExpectation`, by default on
+  the prior, scores candidates by their distance from an expected offset: it is what
+  keeps a parallel edge from taking the curve. The polarity has no default:
+  `EdgeTrackConfig::new(polarity)` takes it. `TrackedEdge` returns the refined
+  curve and the native per-station observations separately (`Result<EdgeHit,
+  EdgeReject>` with offset, strength, residual and weight; a bridged station is never an
+  observation), and a summary with support, longest gap, residuals, an ambiguity margin
+  and a typed `EdgeTrackReject`. `measure::diagnostics::explain_edge` traces a run. A
+  closed prior is tracked once round with no seam: one station per interval, the
+  coupled selection as an exact closed path, a cyclic smoothing, a closed
+  `TrackedEdge::curve`, and a gap that may pass the first station (a closed path's
+  margins are refined at most 8 times, and can then be lower bounds); Python takes
+  `closed=True` and returns `TrackedEdge.closed`. Bound in Python as `EdgeTracker`,
+  `TrackedEdge`, `EdgeTrace`, `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`,
+  `EdgeCoupling` and `EdgeTrackTuning`. Guide: `docs/edge-tracker.md`; examples:
+  `examples/edge_tracker.rs`, and
+  `examples/part_outline.rs` for the chain from a mask's boundary to an outline and its
+  offset paths in millimetres; accuracy rows against the independent baseline and for
+  closed priors, an allocation gate and a bench.
 - **Pose from point correspondences (`fit::fit_rigid`, `fit::fit_similarity`)**: the rigid or
   similarity transform `dst ≈ T · src` from supplied point pairs with optional weights, by a
   weighted closed form followed by the module's robust losses and seeded two-pair RANSAC.
@@ -98,9 +92,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the camera). Accuracy rows on a distorted synthetic camera over a plane, a step and a
   cylinder, a bench, the `laser_profile` example, and Python bindings, which also add
   `pixel_to_ray` and `ray_plane_intersect`.
+- **Measured bead ends (`BeadConfig::ends`, `measure::BeadCapper`)** (ADR-0018): opt-in,
+  off by default, and a result without it is unchanged to the bit. With a `BeadCapConfig`
+  set, `BeadTracker` measures each end of the bead as a rim pinned to its last walls:
+  rays fan over the half turn from the middle of the chord between the end station's
+  walls, and one exact path over them chooses a radius per ray on the continuous
+  derivative of Gaussian, refined below the bin. The end station is chosen from the
+  walls, so a noise pair past the end does not move it. `TrackedBead::ends` holds a
+  `BeadEnd` per end: its station and `Result<BeadCap, BeadCapReject>`, with the rim, each
+  point's evidence (`None` where it was not observed, off the image or under the mask),
+  the end's centre, outward direction, extent, mean evidence and coverage, or a typed
+  reason (`NoWalls`, `Geometry`, `Unobserved`, `Weak`, `Open`). The rays the walls
+  cannot reach must find the end, so walls that go on past the search are `Open`, not
+  a measured end; the rim starts and ends on the walls' points, and the outline at an
+  end is the walls up to the end station, then the rim. `BeadCapper` measures one end
+  from walls the caller gives, with an optional mask; `diagnostics::explain_bead` adds
+  each end's rays and evidence as a `BeadCapTrace`. Bound in Python as `BeadCapConfig`,
+  `BeadCapTuning`, `BeadConfig.ends`, `TrackedBead.ends`, `BeadEnds`, `BeadEnd`,
+  `BeadCap`, `BeadCapper` (raising `BeadCapRejected`) and `BeadTrace.start_cap` /
+  `end_cap`. Guide: `docs/bead.md#measuring-the-ends`; accuracy rows on round, square,
+  skewed, clipped and distracted ends, an allocation gate and a bench.
 
 ### Changed
 
+- **`measure` implies `curve`**: the bead tracker's arc-length, resampling, chord-tangent
+  and curvature kernels moved into `curve`, where `Curve` is built on the same functions.
+  The tracker's results are unchanged.
 - **Visual performance report (`tools/build-site.py`, `site/index.html`)**: redesigned
   `/performance/` into a concise showcase tied to real images, exact resolutions, completed
   tasks, VGA-to-SXGA scaling, and CI-enforced subpixel accuracy envelopes generated from
@@ -109,9 +126,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   replaced the synthetic gallery figures with real open-licensed photography (Wikimedia Commons
   CC0/CC-BY, DamSegment CC-BY-4.0, HPatches MIT) processed end-to-end by `gen_showcase` in
   `--release` mode and updated the README, guides, and mdBook chapters with the rendered overlays.
-- **`measure` implies `curve`**: the bead tracker's arc-length, resampling, chord-tangent
-  and curvature kernels moved into `curve`, where `Curve` is built on the same functions.
-  The tracker's results are unchanged.
 
 ## [0.2.0] – 2026-11-30
 
