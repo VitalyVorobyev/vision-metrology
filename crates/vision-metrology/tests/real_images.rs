@@ -182,6 +182,7 @@ fn trace_boundaries() {
     assert_eq!((img.width(), img.height()), (960, 699));
     let edgels = Edge2DDetector::new().detect(&img, &Edge2DConfig::default());
     let graph = pcb::trace_graph(&img, &edgels);
+    check_trace_topology(&graph);
     let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph));
     eprintln!("segment {n} allocations, {bytes} bytes");
     let fitted: Vec<_> = segments.iter().flat_map(samples).collect();
@@ -273,4 +274,121 @@ fn short_v_must_not_be_a_single_line() {
     ];
     let out = segment_polyline(&pts, false, &cfg);
     assert!(out.is_empty(), "{out:?}");
+}
+// Probe uninterrupted graph chains. No detector-specific edge or node IDs.
+fn chain_at(graph: &ContourGraph, x: f32, y: f32) -> &vision_metrology::contour::GraphEdge {
+    let point = Point2f::new(x, y);
+    let mut chains = graph
+        .edges
+        .iter()
+        .filter(|e| e.points.iter().any(|p| (*p - point).norm() <= 2.5));
+    let chain = chains
+        .next()
+        .unwrap_or_else(|| panic!("no chain at {point:?}"));
+    assert!(chains.next().is_none(), "ambiguous chain at {point:?}");
+    chain
+}
+
+fn check_trace_topology(graph: &ContourGraph) {
+    // The upper boundary continues around the bend. Its lower neighbour
+    // remains separate. Neither boundary branches along this straight run.
+    let upper = chain_at(graph, 355., 172.);
+    let lower = chain_at(graph, 355., 180.);
+    assert_eq!(upper.id, chain_at(graph, 505., 213.).id);
+    assert_eq!(lower.id, chain_at(graph, 445., 180.).id);
+    assert_ne!(upper.id, lower.id);
+    assert!(
+        !graph
+            .iter_junctions()
+            .any(|n| (355.0..445.0).contains(&n.p.x) && (169.0..183.0).contains(&n.p.y))
+    );
+    // A bore must be an isolated loop through all four quadrants.
+    for (x, y) in [(92., 282.), (654., 360.)] {
+        let ring = chain_at(graph, x, y - 10.);
+        assert!(ring.is_loop && ring.a == ring.b);
+        assert!(
+            graph.nodes[ring.a]
+                .incident_edges
+                .iter()
+                .all(|&id| id == ring.id)
+        );
+        for (dx, dy) in [(10., 0.), (0., 10.), (-10., 0.)] {
+            assert_eq!(ring.id, chain_at(graph, x + dx, y + dy).id);
+        }
+    }
+}
+
+#[test]
+fn topology_distinguishes_cuts_and_bridges_at_equal_probe_coverage() {
+    use vision_metrology::contour::Connectivity;
+    let build = |cut: bool, bridge: bool| {
+        let mut points = Vec::new();
+        for y in 4..=20 {
+            for x in 4..=40 {
+                let ring = (x <= 20 && (y == 4 || y == 20)) || x == 4 || x == 20;
+                let pair = x == 32 || x == 36;
+                if (ring && !(cut && (x, y) == (12, 4)))
+                    || pair
+                    || (bridge && y == 12 && (33..36).contains(&x))
+                {
+                    points.push(Edgel {
+                        p: Point2f::new(x as f32, y as f32),
+                        idx: (x, y),
+                        n: Vec2f::new(1., 0.),
+                        strength: 1.,
+                    });
+                }
+            }
+        }
+        let cfg = ContourBuildConfig {
+            connectivity: Connectivity::C4,
+            min_component_size: 2,
+            ..Default::default()
+        };
+        build_graph_from_edgels(44, 24, &points, &cfg)
+    };
+    let intact = build(false, false);
+    let probes: Vec<_> = intact
+        .edges
+        .iter()
+        .flat_map(|e| e.points.iter().copied())
+        .collect();
+    for (cut, bridge) in [(false, false), (true, false), (false, true)] {
+        let graph = build(cut, bridge);
+        assert_eq!(
+            coverage(
+                graph.edges.iter().flat_map(|e| e.points.iter().copied()),
+                &probes
+            ),
+            probes.len()
+        );
+        assert_eq!(chain_at(&graph, 4., 12.).is_loop, !cut);
+        assert_eq!(graph.num_junctions(), if bridge { 2 } else { 0 });
+        assert_eq!(graph.num_ends(), if cut { 6 } else { 4 });
+    }
+}
+
+#[test]
+fn nearby_targets_compete_for_unique_detections() {
+    let point = |x| Point2f::new(x, 30.);
+    let detection = |x| ShapeMatch {
+        position: point(x),
+        pose: Similarity2f::identity(),
+        score: 1.,
+        support: 20,
+        level: 0,
+    };
+    let labels = [(point(10.), 0.), (point(16.), 0.)];
+    // x=12 reaches both labels. The nearer label can instead take x=6.
+    let shared = pcb::evaluate(&[detection(12.)], &labels);
+    assert_eq!((shared.hits, shared.extra), (1, 0));
+    assert_eq!(shared.missed, [point(16.)]);
+    for xs in [[12., 6.], [6., 12.]] {
+        let r = pcb::evaluate(&xs.map(detection), &labels);
+        assert_eq!((r.hits, r.extra, r.worst_px), (2, 0, 4.));
+        assert!(r.missed.is_empty());
+    }
+    let duplicate = pcb::evaluate(&[detection(10.), detection(10.)], &labels);
+    assert_eq!((duplicate.hits, duplicate.extra), (1, 1));
+    assert_eq!(duplicate.missed, [point(16.)]);
 }

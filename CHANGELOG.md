@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Pose-limit accuracy measurements, checks for clipped oblique bars and
+  contour connectivity, and one-to-one scoring for nearby PCB labels.
+
 ### Changed
 
+- The performance site uses the accuracy guide’s summary tables, including
+  separate units for translation, rotation and scale.
 - The Rust and Python quick starts measure the same bar. The PCB examples show
   the teaching region, annotated match coverage and fitted trace boundaries.
 - Contour segmentation reuses adjacent fits and borrows contiguous samples.
