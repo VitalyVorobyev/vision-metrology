@@ -95,19 +95,59 @@ pub struct PadReport {
     pub worst_deg: f32,
 }
 
+// Maximum-cardinality assignment for small labelled scenes. If a candidate
+// is taken, try to move its owner before declaring a miss. Never reuse a hit.
+fn assign(
+    target: usize,
+    neighbours: &[Vec<usize>],
+    owners: &mut [Option<usize>],
+    seen: &mut [bool],
+) -> bool {
+    for &i in &neighbours[target] {
+        if seen[i] {
+            continue;
+        }
+        seen[i] = true;
+        if owners[i].is_none_or(|old| assign(old, neighbours, owners, seen)) {
+            owners[i] = Some(target);
+            return true;
+        }
+    }
+    false
+}
+
 pub fn evaluate(matches: &[ShapeMatch], targets: &[(Point2f, f32)]) -> PadReport {
+    // Prefer nearer detections, breaking distance ties in detector order.
+    let neighbours: Vec<Vec<usize>> = targets
+        .iter()
+        .map(|&(p, _)| {
+            let distance = |i: usize| (matches[i].position - p).norm();
+            let mut candidates: Vec<_> =
+                (0..matches.len()).filter(|&i| distance(i) <= 5.).collect();
+            candidates.sort_by(|&a, &b| distance(a).total_cmp(&distance(b)));
+            candidates
+        })
+        .collect();
+    let mut owners = vec![None; matches.len()];
+    let mut seen = vec![false; matches.len()];
     let mut result = PadReport::default();
-    for &(p, deg) in targets {
-        let Some(m) = matches.iter().find(|m| (m.position - p).norm() <= 5.) else {
+    for (target, &(p, _)) in targets.iter().enumerate() {
+        seen.fill(false);
+        if !assign(target, &neighbours, &mut owners, &mut seen) {
             result.missed.push(p);
+        }
+    }
+    for (m, owner) in matches.iter().zip(owners) {
+        let Some(target) = owner else {
+            result.extra += 1;
             continue;
         };
+        let (p, deg) = targets[target];
         result.hits += 1;
         result.worst_px = result.worst_px.max((m.position - p).norm());
         let err = (m.angle().to_degrees() - deg + 180.).rem_euclid(360.) - 180.;
         assert!(err.is_finite());
         result.worst_deg = result.worst_deg.max(err.abs());
     }
-    result.extra = matches.len() - result.hits;
     result
 }

@@ -10,7 +10,7 @@ illustrate performance under specific conditions.
 The [Pico board](assets/sources/pico2_pcb.png) has 20 castellated pads on each
 long side and three on the right. One top pad supplies the model and counts
 toward the total. A detection must be within 5 px of a labelled hole centre.
-Each pad counts once. The positions are approximate visual labels.
+Each pad and each detection count at most once. The positions are approximate visual labels.
 
 | Search minimum | Final cutoff | Grid only | Interpolated | Least squares |
 |---|---|---:|---:|---:|
@@ -42,7 +42,34 @@ approximate circle on a reflective joint. Its outline is partly obscured.
 
 A fit can cross a gap between observations, which can increase coverage.
 These local checks cannot establish connectivity or subpixel accuracy.
+The upper boundary continues around the bend and the lower boundary stays
+separate along the straight run. Both bore contours close without branches.
 A junction marks connected image edges. Reflections also produce junctions.
+
+### Pose limits
+
+A synthetic L-shaped bracket is searched at a minimum score of 0.6.
+One grid spans ±3° and scales 0.97–1.03. The other spans 177–183° at unit
+scale. Each has seven poses near, on and beyond the limits, each with and
+without a nine-column occluder. Of the 28 actual poses, 16 are inside and
+12 outside. The table counts a hit within 5 px of the transformed model
+origin. No run truncated or returned extra instances.
+
+| Policy | Hits | Estimates outside grid | Hits with actual pose outside | Worst position (px) | Worst angle (°) | Worst relative scale (%) |
+|---|---:|---:|---:|---:|---:|---:|
+| Grid only | 28 | 8 | 12 | 0.647 | 1.000 | 3.163 |
+| Interpolation | 28 | 20 | 12 | 0.308 | 0.616 | 3.163 |
+| Least squares | 28 | 20 | 12 | 0.026 | 0.0064 | 0.050 |
+| Reject fits outside | 8 | 0 | 0 | 0.025 | 0.0008 | 0.035 |
+| Fall back to an earlier result | 20 | 0 | 4 | 0.647 | 1.000 | 2.135 |
+
+Errors cover accepted hits only. Even grid-only search allows local steps
+beyond the interval during pyramid descent. Strict rejection loses eight
+valid poses. Choosing the highest-scoring in-range result from separate
+grid and interpolation searches recovers them but also admits four
+out-of-range parts. Each result carries its own score and support. This
+comparison uses a single object and does not establish a safe inspection
+tolerance. Check the fitted pose and measurement uncertainty separately.
 
 ### PCB stage timings
 
@@ -434,6 +461,13 @@ image. The rect, arc and radial calipers use the default `MeasureConfig`.
 | `Caliper` (rect), pixel-integrated step | px | 0.067 | 0.304 | 0.10 / 0.46 |
 | `Caliper` (radial and arc), radii 20 and 40 px | px | 0.074 | 0.229 | 0.11 / 0.35 |
 
+A separate border check uses 10 px bars at 15°, 30° and 45°, four phases,
+blur σ 1.2 px and no noise. Extending the strip 30 px beyond its original
+start leaves both edges visible. Strict mode rejects every clipped strip.
+Fill changes the width by less than 0.001 px. Reusing the original strip
+reproduces its width exactly. The largest absolute mean bias is 0.0081 px
+rounded up. This synthetic check excludes calibration and camera drift.
+
 How to read them:
 - **The worst cell is PSF σ 2.5 px with 5 DN noise, in every row.**
   - The textbook smoothing, one 0.5 px sample, leaves the broad gradient peak of such an
@@ -642,6 +676,13 @@ both walls' signed error over every final hit, worst over the curves:
   clearance of 4 px keeps the internal reversal's edge from standing in for the wall.
   Without it the reversal, as strong as the wall, pairs with the visible wall along the
   whole curve.
+
+A separate border check uses 10 px bars at 15°, 30° and 45°, four phases,
+blur σ 1.2 px and no noise. Extending the strip 30 px beyond its original
+start leaves both edges visible. Strict mode rejects every clipped strip.
+Fill changes the width by less than 0.001 px. Reusing the original strip
+reproduces its width exactly. The largest absolute mean bias is 0.0081 px
+rounded up. This synthetic check excludes calibration and camera drift.
 
 How to read them:
 - **The worst cell is σ 1.5 px with 5 DN of noise, in every row.** Without noise, every bias

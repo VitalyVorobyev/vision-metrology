@@ -587,3 +587,50 @@ fn the_closed_form_matches_quadrature() {
         }
     }
 }
+
+#[test]
+fn oblique_bar_width_survives_clipped_strip_reuse() {
+    // The scan is normal to the bar. Extend the start beyond the left border
+    // while leaving both measured edges inside. Preserve half-pixel spacing.
+    for angle in [15., 30., 45.] {
+        let n = normal(angle);
+        let direction = vision_metrology::Vec2f::new(n.0 as f32, n.1 as f32);
+        for mode in [OffImage::Reject, OffImage::Fill] {
+            let mut cfg = textbook(PARABOLIC, EdgeSelect::All, 0.5);
+            cfg.profile.off_image = mode;
+            let (valid, _) = strip_through(n, 1., 3, n, 0.);
+            let clipped = MeasureStrip {
+                start: valid.start - direction * 30.,
+                samples: NonZeroUsize::new(141),
+                ..valid
+            };
+            let mut cal = Caliper::strip(valid, cfg);
+            let mut errors = Vec::new();
+            for phase in [0., 0.25, 0.5, 0.75] {
+                let d = 32. * (n.0 + n.1) + phase;
+                let clean = render_steps(65, n, &[(d - 5., 1.), (d + 5., -1.)], 1.2);
+                let image = unit_image(65, &quantize(&clean, 0., 0));
+                let [pair] = cal.measure_pairs(&image) else {
+                    panic!("expected one pair")
+                };
+                let width = pair.width;
+                errors.push(width - 10.);
+                cal.set_strip(clipped);
+                let pairs = cal.measure_pairs(&image);
+                if mode == OffImage::Reject {
+                    assert!(pairs.is_empty());
+                } else {
+                    assert_eq!(pairs.len(), 1);
+                    assert!((pairs[0].width - width).abs() < 0.001);
+                }
+                cal.set_strip(valid);
+                let pairs = cal.measure_pairs(&image);
+                assert_eq!(pairs.len(), 1);
+                assert_eq!(pairs[0].width, width);
+            }
+            let (bias, spread) = mean_std(&errors);
+            eprintln!("{angle}° {mode:?} width bias={bias} spread={spread}");
+            assert!(bias.abs() < 0.11 && spread < 0.18);
+        }
+    }
+}

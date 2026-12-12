@@ -73,12 +73,26 @@ Suppression visits scores in descending order. Filtering the results cannot
 let a weaker pose remove a stronger one. The candidate cap still applies
 before refinement. Keep defaults unchanged pending independent validation.
 
-The gallery labels are more than 10 px apart. A 5 px acceptance radius
-therefore assigns a detection to at most one label. Duplicate detections
-count as extras. The labelled positions are approximate and the teaching
+The [pose sweep](../performance.md#pose-limits) measures position, angle and
+relative scale error alongside misses and out-of-range poses. Even grid-only
+search can leave a nondegenerate interval during local descent. Keep the
+best-fit pose available for measurement. Falling back to an earlier result
+can make an out-of-tolerance part appear acceptable.
+
+The pad evaluator maximizes the number of unique pairs within 5 px by
+reassigning contested detections. It tries nearer candidates first, with
+detector order breaking ties. It does not minimize total position error.
+Duplicate detections count as extras. The labelled positions are approximate and the teaching
 pad counts as a hit. Rotation, brightness and masking checks exercise the
 same underlying observations. The solder rim probes measure proximity only.
 A line joining two disconnected edges can pass that check.
+
+The straight run has no branch between x = 355 and 445. Its upper side
+continues to (505, 213). Both via bores must contain a closed isolated
+chain through all four quadrant probes. The solder rim around (295, 347)
+is ambiguous and has no junction labels. In the synthetic control, cutting
+one sample from a loop adds two ends. Joining parallel chains creates two
+junctions. Both corruptions preserve every 2.5 px proximity probe.
 
 ## Evidence by family
 
@@ -114,8 +128,9 @@ for a default recommendation.
   reconciling optional and mandatory correlation thresholds. Renames and
   changed defaults need migration examples and binding parity.
 - Keep the matching width examples and Python API map checked against the
-  installed packages. The site generator and performance guide still maintain
-  separate accuracy tables. Source both from one record to prevent drift.
+  installed packages. Edit the two summary tables in the performance guide
+  and run `./tools/build-site.sh`. The site reads the same estimator labels,
+  units, measured values and limits.
 - The example runner shares photo loading and PCB operations with tests and
   benches. Move the other scenes to the same arrangement when adding labels.
   Keep rendering and timing outside the library. Replace the contour scene's
@@ -150,6 +165,7 @@ git lfs pull --include="docs/assets/sources/*.png"
 shasum -a 256 -c docs/assets/sources.sha256
 cargo test --release -p vision-metrology --test real_images -- --include-ignored --nocapture
 cargo test --release -p vision-metrology --test shape_matching
+cargo test --release -p vision-metrology --all-features --test accuracy -- refinement_near_grid_limits oblique_bar_width --nocapture
 cargo bench -p vision-metrology --bench real_pcb -- --warm-up-time 1 --measurement-time 4 --sample-size 20 --noplot
 python -m pytest crates/vm-python/tests/test_{review_contracts,contour_support,pair_bounds,bindings}.py
 ```
