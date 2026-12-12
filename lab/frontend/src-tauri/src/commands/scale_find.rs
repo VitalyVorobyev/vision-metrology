@@ -35,7 +35,7 @@ pub struct ScaleFindRequest {
     #[serde(default = "default_min_score")]
     pub min_score: f32,
     #[serde(default = "default_max_matches")]
-    pub max_matches: Option<usize>,
+    pub max_matches: Option<NonZeroUsize>,
 }
 
 fn default_method() -> String {
@@ -53,8 +53,8 @@ fn default_verify() -> bool {
 fn default_min_score() -> f32 {
     0.6
 }
-fn default_max_matches() -> Option<usize> {
-    Some(1)
+fn default_max_matches() -> Option<NonZeroUsize> {
+    Some(NonZeroUsize::MIN)
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -96,7 +96,7 @@ pub fn find_scale(state: &AppState, req: ScaleFindRequest) -> AppResult<ScaleFin
     };
     let search = ShapeSearchConfig {
         min_score: req.min_score,
-        max_matches: req.max_matches.and_then(NonZeroUsize::new),
+        max_matches: req.max_matches,
         ..ShapeSearchConfig::default()
     };
     let inv_cfg = ScaleInvariantConfig {

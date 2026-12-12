@@ -1,8 +1,8 @@
 # `lab/contract/`
 
 The contract between the lab's two transports
-([ADR-0015](../../docs/dev/adr/0015-the-lab.md)). Both artifacts here are generated and
-committed, and their diff is the contract changing.
+([ADR-0015](../../docs/dev/adr/0015-the-lab.md)). The schema and golden responses are generated and committed. The match-limit fixture
+records the expected behavior over a generated scene.
 
 - `openapi.json`: the FastAPI backend's OpenAPI schema, the source of the frontend's typed
   HTTP client (`lab/frontend/src/api/generated.ts`).
@@ -36,6 +36,8 @@ Commit the regenerated files with the change that caused them.
 | File | What it is |
 |---|---|
 | `disc.png` | 128x128, anti-aliased bright disc (centre `(64, 64)`, radius `24`) — the teach/find/measure/rectify target. |
+| `multi_disc.png` | Three copies of the disc at known centers, used to distinguish unlimited search from a finite cap. |
+| `match_limits.json` | Shared requests and expected counts for omitted, null, one, several, and zero limits. |
 | `frame_a.png`, `frame_b.png` | 112x112 deterministic value-noise textures; `frame_b`'s content is `frame_a`'s shifted by exactly `(4.0, 3.0)` px — the displacement pair. |
 | `calibration.json` | A copy of `crates/vision-metrology/tests/fixtures/table_calibration.json` (2 real cameras) — the mm-path calibration upload. |
 | `rectify_crop.png` | The rectified crop PNG from the `rectify` fixture's first match, for a pixel-tolerance image comparison (not just the JSON metadata). |
@@ -67,6 +69,14 @@ A replay test performs the identical substitution on its own run's freshly-assig
 before comparing against the committed golden, so the assertion is
 `normalize(actual) == golden` up to a float tolerance: `1e-3` relative or absolute in the
 Python replay, `1e-2` in the Rust replay.
+
+## Match limits
+
+Omitting `max_matches` searches without a cap for find, batch find, and rectify.
+Scale find defaults to one. Explicit `null` searches without a cap on all four
+operations. Positive integers cap the results for each image, and both transports
+reject zero at request validation. The match-limit replay checks counts and distinct
+centers, so it remains stable when equally good instances change order.
 
 ## Replays
 

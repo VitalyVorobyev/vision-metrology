@@ -1,7 +1,5 @@
 //! `find` — mirrors `lab/backend/src/vm_lab/routers/find.py`'s `run_find`.
 
-use std::num::NonZeroUsize;
-
 use vision_metrology::matching::{
     Contrast, Refinement, ShapeMatch, ShapeMatcher, ShapeSearchConfig, ShapeSearchTuning,
 };
@@ -35,7 +33,7 @@ pub fn search_config(req: &FindRequest) -> ShapeSearchConfig {
 
     ShapeSearchConfig {
         min_score: req.min_score,
-        max_matches: req.max_matches.and_then(NonZeroUsize::new),
+        max_matches: req.max_matches,
         roi: req.roi.map(|r| Rect2f {
             x: r[0],
             y: r[1],

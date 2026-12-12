@@ -1,23 +1,30 @@
-"""Desired API contracts. Strict XPASS forces removal of each marker on repair."""
+"""Regression tests for the Python shape search match limit."""
 
-import numpy as np
+import inspect
+
 import pytest
 
 import vision_metrology as vm
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="constructor collapses None into omitted")
-def test_explicit_none_means_unlimited():
+def test_omitted_match_limit_defaults_to_one():
     assert vm.ShapeSearchConfig().max_matches == 1
-    assert vm.ShapeSearchConfig(max_matches=None).max_matches is None
+    assert inspect.signature(vm.ShapeSearchConfig).parameters["max_matches"].default == 1
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="pair path ignores strict bounds")
-def test_pairs_honor_off_image_rejection():
-    image = np.full((48, 64), 20, dtype=np.uint8)
-    image[:, 20:41] = 200
-    cfg = vm.MeasureConfig(off_image="reject")
-    cal = vm.Caliper.strip((-5.0, 24.0), (58.0, 24.0), half_width=4.0, config=cfg)
-    with pytest.raises(vm.MeasureRejected, match="off_image"):
-        cal.measure(image)
-    assert not cal.measure_pairs(image)
+@pytest.mark.parametrize("limit", [None, 1, 3])
+def test_match_limit_is_preserved(limit):
+    assert vm.ShapeSearchConfig(max_matches=limit).max_matches == limit
+    cfg = vm.ShapeSearchConfig()
+    cfg.max_matches = limit
+    assert cfg.max_matches == limit
+
+
+def test_zero_match_limit_is_rejected():
+    with pytest.raises(ValueError, match="zero"):
+        vm.ShapeSearchConfig(max_matches=0)
+
+    cfg = vm.ShapeSearchConfig()
+    with pytest.raises(ValueError, match="zero"):
+        cfg.max_matches = 0
+    assert cfg.max_matches == 1

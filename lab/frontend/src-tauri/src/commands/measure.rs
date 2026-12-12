@@ -159,7 +159,7 @@ fn resolve_fixture(state: &AppState, req: &MeasureRequest) -> AppResult<(Fixture
         image_id: req.image_id.clone(),
         model_id: req.model_id.clone(),
         min_score: req.min_score,
-        max_matches: Some(1),
+        max_matches: Some(std::num::NonZeroUsize::MIN),
         ..FindRequest::default()
     };
     let matches = run_find(state, &find_req)?;

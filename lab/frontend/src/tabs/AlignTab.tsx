@@ -15,6 +15,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { getBackend } from "../api/backend";
+import { parseMatchLimit } from "../api/transforms";
 import { CropImage } from "../components/CropImage";
 import type { ImageOut, ModelOut, Roi } from "../api/backend";
 
@@ -61,13 +62,15 @@ export function AlignTab({ image, models }: { image: ImageOut; models: ModelOut[
     if (m) setRect(m.roi);
   };
 
+  const { matchLimit, validMatchLimit } = parseMatchLimit(maxMatches);
+
   const mutation = useMutation({
     mutationFn: () =>
       getBackend().rectify({
         image_id: image.id,
         model_id: modelId,
         min_score: minScore,
-        max_matches: maxMatches === "" ? null : Number(maxMatches),
+        max_matches: matchLimit,
         crop: { rect, px_per_unit: pxPerUnit, normalize_scale: normalizeScale },
       }),
     onSuccess: () => setZoomIndex(null),
@@ -79,7 +82,7 @@ export function AlignTab({ image, models }: { image: ImageOut; models: ModelOut[
   };
 
   const [, , rw, rh] = rect;
-  const canRun = modelId !== "" && rw > 0 && rh > 0;
+  const canRun = modelId !== "" && validMatchLimit && rw > 0 && rh > 0;
 
   return (
     <div className="flex flex-col gap-4">
@@ -119,8 +122,9 @@ export function AlignTab({ image, models }: { image: ImageOut; models: ModelOut[
             <Field label="Min score" annotation="0–1">
               <NumberInput min={0} max={1} step={0.05} value={minScore} onValueChange={setMinScore} />
             </Field>
-            <Field label="Max matches" annotation="optional">
+            <Field label="Max matches" annotation="blank = every instance">
               <NumberInput
+                min={1}
                 value={maxMatches}
                 onChange={(e) => setMaxMatches(e.target.value)}
                 placeholder="all"

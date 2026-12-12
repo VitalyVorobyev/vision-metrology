@@ -23,14 +23,16 @@ export function ScaleFindSection({
   imageId,
   modelId,
   minScore,
-  maxMatches,
+  matchLimit,
+  validMatchLimit,
   roi,
   onMatches,
 }: {
   imageId: string | null;
   modelId: string;
   minScore: number;
-  maxMatches: string;
+  matchLimit: number | null;
+  validMatchLimit: boolean;
   roi: [number, number, number, number] | null;
   onMatches: (matches: MatchOut[], req: FindRequestFull) => void;
 }) {
@@ -43,7 +45,6 @@ export function ScaleFindSection({
     mutationFn: async () => {
       if (!imageId) throw new Error("Open an image first.");
       if (!modelId) throw new Error("Select a model first.");
-      const maxM = maxMatches === "" ? null : Number(maxMatches);
       return getBackend().findScale({
         image_id: imageId,
         model_id: modelId,
@@ -54,7 +55,7 @@ export function ScaleFindSection({
         angle_margin_deg: angleMarginDeg,
         verify,
         min_score: minScore,
-        max_matches: maxM,
+        max_matches: matchLimit,
       });
     },
     onSuccess: (res: ScaleFindResponse) => {
@@ -63,7 +64,7 @@ export function ScaleFindSection({
         image_id: imageId,
         model_id: modelId,
         min_score: minScore,
-        max_matches: maxMatches === "" ? null : Number(maxMatches),
+        max_matches: matchLimit,
         roi,
         angle_range: null,
         tuning: null,
@@ -110,7 +111,7 @@ export function ScaleFindSection({
         )}
         <Switch label="Verify with narrow shape search" checked={verify} onCheckedChange={setVerify} />
         <Button
-          disabled={modelId === "" || imageId === null}
+          disabled={!validMatchLimit || modelId === "" || imageId === null}
           loading={scaleSearch.isPending}
           onClick={() => scaleSearch.mutate()}
         >

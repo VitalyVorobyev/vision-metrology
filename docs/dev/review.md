@@ -1,7 +1,7 @@
 # Inspection reliability review
 
-**Release recommendation.** Fix strict bounds, contour acceptance and match-limit
-parity before recommending these paths for unattended inspection. Preserve the
+**Release recommendation.** Validate feature selection against independent
+images before using the gallery settings for unattended inspection. Preserve the
 current synthetic accuracy gates. The weakest evidence is for **choosing the
 right feature** when several plausible edges or poses exist. A small residual
 only measures agreement with the observations selected.
@@ -12,55 +12,23 @@ are direct observations. The matrix distinguishes these checks from existing
 evidence. The public dataset archives and splits were verified without rerunning
 held-out experiments. No new private-data results are claimed.
 
-## Corrections in priority order
+## Measurement contracts
 
-### High — strict bounds are bypassed by paired measurements
+- Paired and single-edge calipers share profile bounds checks. Strict rejection
+  clears previous results. The reuse tests exercise clipped and valid strips,
+  including continuous derivative support outside the image.
+- Every emitted contour primitive must meet its support and deviation limits.
+  Repeated closing points count once. Unsupported gaps remain visible in the
+  source graph. The trace photo yields 919 lines and 826 arcs. Check coverage
+  separately from counts. The corner detector uses a stride set by
+  `smooth_sigma`. Fits use raw samples.
+- Python shape search returns at most one match by default. Explicit `None`
+  removes the limit. Lab defaults to unlimited for find, batch and rectify,
+  and one for scale search. Explicit null removes the limit everywhere.
+  Both Lab transports exercise the [multi-instance fixture](../../lab/contract/fixtures/match_limits.json).
+  A finite limit must be positive.
 
-In `measure/caliper.rs`, `measure` tests the return from `build_profile`.
-`measure_pairs` discards it and passes `false` to `extract`. With a strip from
-(−5, 24) to (58, 24) and reject mode, the same image gives an off-image
-rejection and a plausible 21 px pair respectively. This can admit a measurement
-that the caller explicitly disallowed.
-
-Share the bounds check. Clear previous edges and pairs on rejection. Preserve the
-slice API with an empty result and expose the reason through diagnostics. Exercise
-valid → clipped → valid reuse, cross-strip clipping, both derivative modes and
-fill mode. Remove the Python expected-failure marker when fixed.
-
-### High — emitted lines violate segment configuration
-
-In `contour/primitive.rs`, `try_whole_contour` fits a line to a short input
-without checking deviation. Three points (0,0), (5,5), (10,0) give a line with
-3.33 px maximum deviation for a 0.1 px limit and eight-point minimum.
-`finalize_span` also falls back to a line without checking these limits.
-The photo skips short **graph edges** before fitting, yet 459 of 1,378 lines
-have non-wrapping ranges shorter than eight points. No line in that photograph
-exceeded 0.75 px. The synthetic and photographic failures are distinct.
-
-Enforce both constraints at emission, including wrapping ranges, and preserve
-unfitted observations on the source graph. Check raw support, gaps, sharp corners,
-reversed order and cyclic shifts of closed loops before changing merge policy.
-Promote the ignored regression and replace the short-line ceiling with zero.
-`smooth_sigma` currently selects an integer stride for turns. Either implement
-the documented Gaussian on the corner path or deprecate the misleading field.
-Keep raw samples for fitting.
-
-### High — browser and desktop match limits diverge
-
-In `vm-python/src/config/matching.rs`, the constructor's
-`max_matches.or(d.max_matches)` collapses explicit `None` to one. Property
-assignment preserves unlimited search. Lab's FastAPI find route forwards
-`None` to the constructor. The Tauri command maps a missing value directly
-to unlimited. This difference is established by code inspection and the
-binding test. End-to-end Lab parity still needs a multi-instance fixture.
-
-Distinguish omitted (one) from explicit null (unlimited) in the Python
-constructor. Keep the Lab schema's nullable meaning on both paths. Test omitted,
-null, one, several and zero in bindings, stubs, Lab contract fixtures and both
-transports, including batch and scale search. Document the behavior change
-for callers passing explicit `None`.
-
-### Medium — search score and pose limits need separate treatment
+## Search score and pose limits
 
 `matching/matcher.rs` tests the level-zero grid score before interpolation,
 then tests the refined pose again before suppression. The four missing holes
@@ -98,7 +66,7 @@ for a default recommendation.
 | Raster, sampling, pyramids | Validated for tested pixel centres, strides, borders and level mapping | Combine odd-size ROIs, extreme coordinates and mixed dtypes through the full chain |
 | Filters and morphology | Validated against integer and floating references. Large-sigma Gaussian is approximate | Compare cascade error on measured edge positions near the crossover |
 | 1-D and 2-D edges | Validated for synthetic phase, blur and noise sweeps. Precision depends on estimator | Measure repeated translated real edges with a calibrated stage |
-| Calipers and models | Limited by paired bounds and placement-dependent spacing. Strip and phase suites provide analytic truth | Verify rejection parity and repeatability under clipping and obliquity |
+| Calipers and models | Limited by placement-dependent spacing. Strip and phase suites provide analytic truth | Verify repeatability under clipping and obliquity |
 | Shape matching and scale | Limited. Synthetic pose sweeps and the pad checks separate localization from recall | Independent labelled poses, occlusion and score inflation at reduced scale |
 | Contour graph and primitives | Limited. Connectivity fixtures and synthetic fillets cannot certify topology on reflections | Label true junctions, breaks and loops separately from raw intensity edges |
 | LSD | Insufficient real accuracy evidence. Synthetic steps and NFA checks plus a gallery smoke check | Label endpoints and orientation, measure split/merge rates and false alarms on texture |
@@ -134,12 +102,9 @@ for a default recommendation.
 
 ## Performance decisions
 
-See the [stage measurements](../performance.md#pcb-stage-timings). Prioritize
-primitive segmentation. `merge_smooth_run` allocates gathered points and
-re-fits every neighboring pair after one merge. Benchmark reusable point
-storage and cached adjacent fits with deterministic tie order. Include long
-noisy runs and short closed loops. Compare geometry, support and allocations
-before accepting speedups.
+See the [stage measurements](../performance.md#pcb-stage-timings). Primitive segmentation borrows
+contiguous samples and caches adjacent fits. Keep the comparison with exhaustive
+recomputation for tie order, wrapping spans and noisy runs.
 
 Next measure `ShapeMatcher::run`'s per-call tiled-view collection and
 `laser/scan.rs`'s column buffer against reusable scratch. The gallery excludes
@@ -149,12 +114,10 @@ specific application. Do not promise whole-frame throughput from a kernel time.
 ## Reproduction
 
 Run from the root with LFS sources present and the current wheel installed.
-The last two commands deliberately expose known failures.
 
 ```sh
 cargo test --release -p vision-metrology --test real_images -- --nocapture
 cargo test --release -p vision-metrology --test real_images search_sweep -- --ignored --nocapture
 cargo bench -p vision-metrology --bench real_pcb -- --warm-up-time 1 --measurement-time 4 --sample-size 20 --noplot
-cargo test --release -p vision-metrology --test real_images short_v -- --ignored
-python -m pytest --runxfail crates/vm-python/tests/test_review_contracts.py
+python -m pytest crates/vm-python/tests/test_{review_contracts,contour_support,pair_bounds}.py
 ```

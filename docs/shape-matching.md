@@ -134,8 +134,8 @@ reporting the feature rather than the feature plus its background.
 
 ## When instances are missing
 
-The default reports one match. Set `max_matches: None` in Rust to request all
-instances. In Python, set `cfg.max_matches = None` after construction.
+The default reports one match. To request all instances, set `max_matches: None` in
+Rust or use `ShapeSearchConfig(max_matches=None)` in Python.
 Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
 
 The search tests the score before and after refinement. A marginal grid pose

@@ -265,15 +265,13 @@ impl Caliper {
     /// Ignores [`MeasureConfig::select`] and [`MeasureConfig::polarity`] —
     /// pairing needs every edge of both polarities to be visible.
     /// [`MeasureConfig::locate`] still applies; [`Locate::MidpointCrossing`] finds a
-    /// single edge, so it never forms a pair.
+    /// single edge, so it never forms a pair. With [`OffImage::Reject`], a
+    /// clipped profile returns no pairs. Use [`Self::measure`] for the reason.
     pub fn measure_pairs<P: Pixel>(&mut self, img: impl AsImageView<Pixel = P>) -> &[MeasurePair] {
-        let img = img.as_view();
-        let _ = self.build_profile(&img);
-
         let saved = (self.cfg.select, self.cfg.polarity);
         self.cfg.select = EdgeSelect::All;
         self.cfg.polarity = PolaritySelect::Any;
-        let _ = self.extract(&img, false);
+        let _ = self.measure(img);
         (self.cfg.select, self.cfg.polarity) = saved;
 
         pair_edges(&self.edges, &mut self.pairs);
@@ -343,6 +341,7 @@ impl Caliper {
         self.chosen.clear();
         self.levels.clear();
         self.edges.clear();
+        self.pairs.clear();
     }
 
     /// Locate edges on the profile, gate and select them, and fill `edges`.
@@ -873,6 +872,21 @@ mod tests {
         let e = last.measure(img.as_view()).expect("an edge");
         assert_eq!(e.len(), 1);
         assert!((e[0].p.x - 59.5).abs() < 0.1);
+    }
+
+    #[test]
+    fn pairs_respect_strict_bounds_after_a_valid_measurement() {
+        let img = bar_image(128, 96, 40, 70);
+        let mut cfg = MeasureConfig::default();
+        cfg.profile.off_image = super::OffImage::Reject;
+        let inside = rect(64., 48., 0., 50., 10.);
+        let mut cal = Caliper::rect(inside, cfg);
+        assert_eq!(cal.measure_pairs(&img).len(), 1);
+        cal.set_rect(rect(64., 4., 0., 50., 10.));
+        assert!(cal.measure_pairs(&img).is_empty());
+        assert_eq!(cal.measure(&img), Err(RejectReason::OffImage));
+        cal.set_rect(inside);
+        assert_eq!(cal.measure_pairs(&img).len(), 1);
     }
 
     /// The bar-width measurement a caliper exists to make.

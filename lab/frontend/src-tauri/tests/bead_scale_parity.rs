@@ -87,7 +87,7 @@ fn bead_scale_and_masked_translation_work_end_to_end() {
             angle_margin_deg: Some(45.0),
             verify: true,
             min_score: 0.5,
-            max_matches: Some(1),
+            max_matches: Some(std::num::NonZeroUsize::MIN),
         },
     )
     .expect("moments");
@@ -111,7 +111,7 @@ fn bead_scale_and_masked_translation_work_end_to_end() {
             angle_margin_deg: Some(45.0),
             verify: true,
             min_score: 0.5,
-            max_matches: Some(1),
+            max_matches: Some(std::num::NonZeroUsize::MIN),
         },
     )
     .expect("logpolar");

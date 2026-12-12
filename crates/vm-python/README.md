@@ -91,9 +91,8 @@ print(trace.reject, len(trace.candidates), trace.edges)
 Each Rust config is a Python class with keyword arguments, for example
 `vm.ShapeSearchConfig(min_score=0.6)`.
 - **Automatic and unlimited values are `None`.** For example, `num_levels=None` picks the
-  pyramid depth. For unlimited shape matches, set `cfg.max_matches = None` **after**
-  constructing `cfg = vm.ShapeSearchConfig()`. Passing `None` to the constructor
-  retains its one-match default.
+  pyramid depth. `vm.ShapeSearchConfig(max_matches=None)` requests unlimited shape
+  matches. Omit `max_matches` to default to one, or pass a positive integer to set a cap.
 - **Search effort is nested.** `ShapeSearchConfig.tuning` (`ShapeSearchTuning`) holds
   `greediness`, `max_candidates` and the other rarely touched fields.
 - **Contrast thresholds carry their unit.** Use `vm.Contrast.raw(v)` (Scharr response on

@@ -226,7 +226,7 @@ fn teaching_is_curated_and_the_model_can_be_drawn() {
             image_id: image_id.clone(),
             model_id: plain.id.clone(),
             min_score: 0.4,
-            max_matches: Some(1),
+            max_matches: Some(std::num::NonZeroUsize::MIN),
             ..FindRequest::default()
         },
     )
@@ -249,7 +249,7 @@ fn teaching_is_curated_and_the_model_can_be_drawn() {
             image_ids: opened.iter().map(|i| i.id.clone()).collect(),
             search: BatchSearchIn {
                 min_score: 0.3,
-                max_matches: Some(1),
+                max_matches: Some(std::num::NonZeroUsize::MIN),
                 ..BatchSearchIn::default()
             },
         },

@@ -63,9 +63,10 @@ and `ContourPrimitive::Arc` spans:
 Corner detection uses a stride derived from `smooth_sigma` to compare
 turning angles. Use `smooth_polyline` separately for Gaussian smoothing.
 The segmentation step fits raw points, considers line and arc candidates,
-and greedily merges adjacent spans. A short span can still produce a
-fallback line. Check each result's inclusive point range and `max_dev`
-before using it for inspection.
+and greedily merges adjacent spans. Each result meets the configured
+minimum support and its line or arc deviation limit. Unsupported spans leave
+gaps. Inspect inclusive point ranges to locate them. A repeated closing point
+counts once.
 
 In Python, call `vm.segment_polyline` for one ordered polyline or
 `graph.segment_primitives()` for a `vm.ContourGraph`.

@@ -54,7 +54,6 @@ pub fn trace_segments(graph: &ContourGraph) -> Vec<ContourPrimitive> {
     graph
         .edges
         .iter()
-        .filter(|e| e.points.len() >= cfg.min_segment_points)
         .flat_map(|edge| segment_contour_edge(edge, &cfg))
         .collect()
 }

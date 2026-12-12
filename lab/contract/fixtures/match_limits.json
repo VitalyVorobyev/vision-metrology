@@ -1,0 +1,26 @@
+{
+  "centers": [[64, 64], [176, 64], [288, 64]],
+  "requests": {
+    "find": {"image_id": "$SCENE", "model_id": "$MODEL_ID", "min_score": 0.8},
+    "batch": {"image_ids": ["$SCENE", "$IMAGE_ID"], "model_id": "$MODEL_ID", "min_score": 0.8},
+    "rectify": {
+      "image_id": "$SCENE",
+      "model_id": "$MODEL_ID",
+      "min_score": 0.8,
+      "crop": {"rect": [24, 24, 80, 80]}
+    },
+    "scale": {
+      "image_id": "$SCENE",
+      "model_id": "$MODEL_ID",
+      "min_score": 0.8,
+      "roi": [24, 24, 80, 80]
+    }
+  },
+  "cases": [
+    {"name": "omitted", "fields": {}, "count": 3, "scale_count": 1},
+    {"name": "unlimited", "fields": {"max_matches": null}, "count": 3, "scale_count": 3},
+    {"name": "one", "fields": {"max_matches": 1}, "count": 1, "scale_count": 1},
+    {"name": "several", "fields": {"max_matches": 2}, "count": 2, "scale_count": 2},
+    {"name": "zero", "fields": {"max_matches": 0}, "count": null, "scale_count": null}
+  ]
+}

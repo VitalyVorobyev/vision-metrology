@@ -6,9 +6,9 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 
 ## Inspection reliability
 
-The [engineering review](review.md) prioritizes strict caliper bounds, contour
-acceptance, Python match limits and search refinement. It includes reproducers,
-test coverage and exit criteria. Keep those findings there until resolved.
+Use the [engineering review](review.md) to prioritize independent pose labels,
+false alarms on lookalikes, topology checks at reflective joints and repeatability
+under clipping. Compare proposal and final score thresholds separately.
 
 ## Shape matching
 

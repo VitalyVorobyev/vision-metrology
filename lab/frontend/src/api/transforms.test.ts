@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { formatMeasurement, rectToRoi } from "./transforms";
+import { formatMeasurement, parseMatchLimit, rectToRoi } from "./transforms";
 
 describe("rectToRoi", () => {
   it("normalizes a rectangle dragged in the positive direction", () => {
@@ -33,5 +33,16 @@ describe("formatMeasurement", () => {
     expect(formatMeasurement("mm", 39.988, null)).toBe("—");
     expect(formatMeasurement("mm", 39.988, undefined)).toBe("—");
     expect(formatMeasurement("px", null, 40.5)).toBe("—");
+  });
+});
+
+describe("parseMatchLimit", () => {
+  it("distinguishes unlimited from a finite cap", () => {
+    expect(parseMatchLimit("")).toEqual({ matchLimit: null, validMatchLimit: true });
+    expect(parseMatchLimit("3")).toEqual({ matchLimit: 3, validMatchLimit: true });
+  });
+
+  it.each(["0", "-1", "1.5", "NaN", "9007199254740992"])("rejects %s", (input) => {
+    expect(parseMatchLimit(input).validMatchLimit).toBe(false);
   });
 });

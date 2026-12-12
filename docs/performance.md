@@ -51,14 +51,19 @@ Use within-run comparisons. The gallery separately reports short-run medians.
 | Search 960 × 720, score 0.65 | 82.0 ms | 80.5–83.4 ms |
 | Detect edges on 960 × 699 traces | 20.4 ms | 20.1–20.6 ms |
 | Build graph from edgels | 18.6 ms | 18.0–19.1 ms |
-| Fit primitives on graph edges | 86.0 ms | 84.3–87.7 ms |
-| Detect, build and fit together | 124.8 ms | 121.8–127.6 ms |
+| Fit primitives on graph edges | 16.6 ms | 16.1–17.2 ms |
+| Detect, build and fit together | 40.6 ms | 40.4–40.8 ms |
+
+In a paired run on the trace photo, recomputing every adjacent fit and copying
+each span took 50.0 ms for fitting and 74.7 ms for the full pipeline. Borrowing
+contiguous spans and caching unchanged fits gave the last two rows. The rendered
+boundaries were identical. Individual edge and graph times were measured
+separately under different load.
 
 Reusing the matcher reduced allocation requests from 51 (26.3 MB) to 15
-(50.3 kB) for the same 43 detections. Primitive segmentation alone made
-535,987 requests (94.1 MB). These totals include output containers and
-count the full requested size on reallocation. They measure allocation
-traffic, not peak resident memory.
+(50.3 kB) for the same 43 detections. Caching and borrowing reduced segmentation
+requests from 533,903 (93.7 MB) to 122,766 (25.4 MB). Totals include output
+containers and count the full request on reallocation. Peak memory can differ.
 
 ## Speed
 

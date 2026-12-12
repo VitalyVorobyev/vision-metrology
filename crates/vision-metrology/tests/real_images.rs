@@ -211,7 +211,7 @@ fn trace_boundaries() {
         .count();
     eprintln!("non-wrapping lines below 8 points {short}, over tolerance {over}");
     assert_eq!(over, 0);
-    assert!(short <= 500, "fragmentation: {short} short lines");
+    assert_eq!(short, 0, "lines with insufficient support");
     for (name, targets, min_pct) in [
         ("straight", straight, 90),
         ("bores", bores, 90),
@@ -240,7 +240,6 @@ fn trace_boundaries() {
 }
 
 #[test]
-#[ignore = "known defect: short contour bypasses both segment gates"]
 fn short_v_must_not_be_a_single_line() {
     let cfg = ContourSegmentConfig {
         min_segment_points: 8,
