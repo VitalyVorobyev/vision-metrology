@@ -141,8 +141,9 @@ Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was h
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
 `Refinement::None` with the refined output and check distractors before lowering
-the threshold. Rotation and scale ranges constrain the search grid. Check the
-returned pose separately if you require strict limits.
+the threshold. Rotation and scale ranges set the initial search grid.
+Local pyramid steps and refinement can move outside it. Check the returned
+pose separately if you require strict limits. See the [pose comparison](performance.md#pose-limits).
 
 ## Speed
 

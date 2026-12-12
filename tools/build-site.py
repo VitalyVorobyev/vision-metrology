@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Assemble and verify the static portal site for vision-metrology.
 
-Generates `/performance/index.html` from `docs/assets/showcase-benchmarks.json`
-and the rendered `docs/assets/showcase-*.png` overlays (copying referenced images
+Generates `/performance/index.html` from `docs/performance.md`,
+`docs/assets/showcase-benchmarks.json` and the rendered `docs/assets/showcase-*.png` overlays (copying referenced images
 into `/performance/img/`), copies `site/index.html` and `site/img/`, optionally
 merges prebuilt mdBook (`--book-dir`), rustdoc (`--api-dir`), and WASM Playbook
 (`--playbook-dir`) bundles, writes legacy crate redirects, and checks that all
@@ -27,18 +27,31 @@ ASSETS_DIR = REPO / "docs" / "assets"
 
 INLINE_CODE_RE = re.compile(r"(`[^`]+`)")
 
-# Worst-case measurements and test envelopes from `tests/accuracy.rs`
-ACCURACY_ROWS: list[tuple[str, str, str, str, str, str]] = [
-    ("Edge1DDetector", "Edge position", "px", "0.042", "0.095", "0.07 / 0.15"),
-    ("Edge2DDetector", "Edgel position", "px", "0.097", "1.608", "0.15 / 2.40"),
-    ("Caliper (rect)", "Edge position", "px", "0.026", "0.062", "0.05 / 0.12"),
-    ("fit_circle", "Center & radius", "px", "0.325", "1.135", "0.50 / 1.75"),
-    ("fit_ellipse", "Center & semi-axes", "px", "0.4459", "1.2979", "0.67 / 1.95"),
-    ("LaserExtractor", "Stripe centerline", "px", "0.0433", "0.1149", "0.065 / 0.18"),
-    ("contour::segment_polyline", "Fillet arc radius", "px", "0.0148", "0.0301", "0.025 / 0.046"),
-    ("ShapeMatcher", "Translation / rotation", "px / deg", "0.003 / 0.000", "0.011 / 0.001", "0.02 / 0.03 · 0.05 / 0.05"),
-    ("corr::TranslationEstimator", "Masked motion (noisy)", "px", "0.0871", "0.0104", "0.14 / 0.016"),
-]
+def accuracy_rows(guide: str) -> list[list[str]]:
+    """Read the two five-column summary tables before the specialist sweeps."""
+    _, heading, section = guide.partition("## Accuracy envelopes\n")
+    if not heading:
+        raise ValueError("Missing accuracy envelopes in docs/performance.md")
+    section = section.split("\n### ", 1)[0]
+    tables = [block for block in section.split("\n\n") if block.startswith("| Operator |")]
+    if len(tables) != 2:
+        raise ValueError("Expected masked translation and operator tables in docs/performance.md")
+    rows = []
+    for table in tables:
+        header, separator, *body = table.splitlines()
+        if not (
+            header.startswith("| Operator | Unit | Worst ")
+            and "| Worst σ | Envelope" in header
+            and separator.startswith("|---")
+            and body
+        ):
+            raise ValueError(f"Unexpected accuracy table format: {header}")
+        for line in body:
+            cells = [cell.strip() for cell in line.strip("|").split("|")]
+            if len(cells) != 5 or not all(cells) or " / " not in cells[-1]:
+                raise ValueError(f"Malformed accuracy row: {line}")
+            rows.append(cells)
+    return rows
 
 
 def render_inline_code(text: str) -> str:
@@ -150,19 +163,18 @@ def render_scaling_table(scaling: list[dict[str, Any]]) -> str:
 def render_accuracy_table() -> str:
     rows: list[str] = [
         '<div class="card"><div class="table-wrap"><table><thead><tr>',
-        "<th>Operator</th>",
-        "<th>Quantity</th>",
+        "<th>Operator and quantity</th>",
         "<th>Unit</th>",
         '<th class="num">Measured |Bias|</th>',
         '<th class="num">Measured &sigma;</th>',
         '<th class="num">Test limit (Bias / &sigma;)</th>',
         "</tr></thead><tbody>",
     ]
-    for op, qty, unit, bias, sigma, envelope in ACCURACY_ROWS:
+    guide = (REPO / "docs" / "performance.md").read_text(encoding="utf-8")
+    for op, unit, bias, sigma, envelope in accuracy_rows(guide):
         rows.append(
             "<tr>"
-            f"<td><code>{html.escape(op)}</code></td>"
-            f"<td>{html.escape(qty)}</td>"
+            f"<td>{render_inline_code(op)}</td>"
             f"<td class=\"muted\">{html.escape(unit)}</td>"
             f'<td class="num"><code>{html.escape(bias)}</code></td>'
             f'<td class="num"><code>{html.escape(sigma)}</code></td>'

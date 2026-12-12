@@ -2047,3 +2047,6 @@ fn accuracy_envelopes_hold() {
         );
     }
 }
+
+#[path = "accuracy/pose_limits.rs"]
+mod pose_limits;
