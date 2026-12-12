@@ -29,3 +29,10 @@ export function formatMeasurement(
   const value = unit === "mm" ? mmValue : pxValue;
   return value === null || value === undefined ? "—" : `${value.toFixed(digits)} ${unit}`;
 }
+
+/** Blank requests every instance. Only positive integer limits can be submitted. */
+export function parseMatchLimit(input: string) {
+  const matchLimit = input === "" ? null : Number(input);
+  const validMatchLimit = matchLimit === null || (Number.isSafeInteger(matchLimit) && matchLimit >= 1);
+  return { matchLimit, validMatchLimit };
+}

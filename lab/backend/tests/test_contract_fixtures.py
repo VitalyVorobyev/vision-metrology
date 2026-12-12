@@ -69,6 +69,8 @@ def test_committed_synthetic_images_match_the_generator():
     committed_a = np.asarray(PILImage.open(_FIXTURES_DIR / "frame_a.png"))
     committed_b = np.asarray(PILImage.open(_FIXTURES_DIR / "frame_b.png"))
 
+    with PILImage.open(_FIXTURES_DIR / "multi_disc.png") as committed_multi:
+        assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(gen._multi_disc_png()))), committed_multi)
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(disc))), committed_disc)
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(frame_a))), committed_a)
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(frame_b))), committed_b)
@@ -108,3 +110,49 @@ def test_calibration_fixture_matches_the_upstream_vision_metrology_fixture():
     silently going stale if the upstream fixture is ever regenerated."""
     committed = (_FIXTURES_DIR / "calibration.json").read_bytes()
     assert committed == gen._CAL_SRC.read_bytes()
+
+
+def test_match_limits():
+    fixture = _golden("match_limits")
+    client, tmp = gen.isolated_client()
+    with tmp:
+        disc = client.post(
+            "/api/images", files={"file": ("disc.png", (_FIXTURES_DIR / "disc.png").read_bytes(), "image/png")}
+        ).json()
+        scene = client.post(
+            "/api/images", files={"file": ("multi_disc.png", (_FIXTURES_DIR / "multi_disc.png").read_bytes(), "image/png")}
+        ).json()
+        taught = client.post("/api/models", json=_golden("teach")["request"] | {"image_id": disc["id"]})
+        assert taught.status_code == 200, taught.text
+        ids = {"$IMAGE_ID": disc["id"], "$SCENE": scene["id"], "$MODEL_ID": taught.json()["id"]}
+        routes = {"find": "/api/find", "batch": "/api/find/batch", "rectify": "/api/rectify", "scale": "/api/find/scale"}
+
+        for operation, request in fixture["requests"].items():
+            for case in fixture["cases"]:
+                count = case["scale_count" if operation == "scale" else "count"]
+                response = client.post(routes[operation], json=gen._normalize(request, ids) | case["fields"])
+                context = f"{operation}.{case['name']}"
+                if count is None:
+                    assert response.status_code == 422, (context, response.text)
+                    assert response.json()["detail"][0]["loc"] == ["body", "max_matches"]
+                    continue
+                assert response.status_code == 200, (context, response.text)
+                body = response.json()
+                if operation == "batch":
+                    first, second = body["items"]
+                    assert first["error"] is None and second["error"] is None, (context, body)
+                    _assert_match_centers(second["matches"], fixture["centers"][:1], 1, context)
+                    body = first
+                _assert_match_centers(body["matches"], fixture["centers"], count, context)
+
+
+def _assert_match_centers(matches, centers, count, context):
+    assert len(matches) == count, (context, matches)
+    seen = set()
+    for match in matches:
+        nearby = [
+            (x, y) for x, y in centers
+            if math.hypot(match["x"] - x, match["y"] - y) < 1.0
+        ]
+        assert len(nearby) == 1 and nearby[0] not in seen, (context, match)
+        seen.add(nearby[0])

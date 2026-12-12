@@ -12,50 +12,15 @@ mod minpath;
 #[path = "../src/measure/numeric/whittaker.rs"]
 mod whittaker;
 
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
+#[path = "support/alloc.rs"]
+mod alloc;
 
 use minpath::{Grid, LayeredPath, Steps};
 use whittaker::{Penalty, Smoother};
 
-thread_local! {
-    static ACTIVE: Cell<bool> = const { Cell::new(false) };
-    static COUNT: Cell<usize> = const { Cell::new(0) };
-}
-
-struct CountAllocator;
-// SAFETY: every operation delegates the identical layout/pointer to System.
-unsafe impl GlobalAlloc for CountAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if ACTIVE.try_with(Cell::get).unwrap_or(false) {
-            let _ = COUNT.try_with(|n| n.set(n.get() + 1));
-        }
-        // SAFETY: caller guarantees the allocation layout is valid.
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        // SAFETY: caller guarantees pointer and layout came from this allocator.
-        unsafe { System.dealloc(pointer, layout) }
-    }
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        if ACTIVE.try_with(Cell::get).unwrap_or(false) {
-            let _ = COUNT.try_with(|n| n.set(n.get() + 1));
-        }
-        // SAFETY: caller guarantees the pointer, layout and requested size are valid.
-        unsafe { System.realloc(pointer, layout, size) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountAllocator = CountAllocator;
-
 /// The allocations `f` makes on this thread.
 fn allocations(f: impl FnOnce()) -> usize {
-    COUNT.with(|n| n.set(0));
-    ACTIVE.with(|a| a.set(true));
-    f();
-    ACTIVE.with(|a| a.set(false));
-    COUNT.with(Cell::get)
+    alloc::count(f).0
 }
 
 fn fill(dp: &mut LayeredPath, seed: usize) {

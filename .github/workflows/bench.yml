@@ -29,6 +29,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Fetch offline image fixtures
+        if: inputs.package != 'vm-primitives'
+        run: git lfs pull --include="docs/assets/sources/*.png"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -53,7 +57,7 @@ jobs:
           print("Runner: `ubuntu-latest` (shared; treat as indicative, not as a")
           print("reference — M4 Pro reference numbers are in docs/performance.md).")
           print()
-          print("| Benchmark | Low | Median | High |")
+          print("| Benchmark | Low | Estimate | High |")
           print("|---|---|---|---|")
           name = None
           for line in lines:
@@ -62,6 +66,7 @@ jobs:
                   r"time:\s*\[([\d.]+ \S+) ([\d.]+ \S+) ([\d.]+ \S+)\]", line
               )
               if t:
+                  name = line[:t.start()].strip() or name
                   print(f"| `{name}` | {t.group(1)} | **{t.group(2)}** | {t.group(3)} |")
               elif m and "time:" not in line and not line.startswith((" ", "\t")):
                   # criterion prints the bench id on its own line above `time:`

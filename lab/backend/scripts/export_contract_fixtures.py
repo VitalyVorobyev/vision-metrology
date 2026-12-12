@@ -84,6 +84,15 @@ def _disc_array(w: int, h: int, cx: float, cy: float, r: float) -> np.ndarray:
     return (20.0 + 180.0 * cover).round().astype(np.uint8)
 
 
+def _multi_disc_png() -> bytes:
+    """Three distinct copies of the disc taught in the core fixtures."""
+    return _png_bytes(
+        np.maximum.reduce(
+            [_disc_array(352, IMG_SIZE, x, 64.0, DISC_RADIUS) for x in (64.0, 176.0, 288.0)]
+        )
+    )
+
+
 # Deterministic, RNG-free value noise (bilinear-interpolated Hermite-eased integer-grid
 # hash), same construction as `crates/vision-metrology/tests/accuracy.rs`'s
 # `corr_texture` (a different, independent hash — no need to bit-match Rust's, only to
@@ -313,6 +322,7 @@ def main() -> None:
         for filename, payload in run.images.items():
             (_FIXTURES_DIR / filename).write_bytes(payload)
         (_FIXTURES_DIR / "rectify_crop.png").write_bytes(run.crop_png)
+        (_FIXTURES_DIR / "multi_disc.png").write_bytes(_multi_disc_png())
         for name, fixture in run.fixtures.items():
             path = _FIXTURES_DIR / f"{name}.json"
             path.write_text(json.dumps(fixture, indent=2, sort_keys=True) + "\n")

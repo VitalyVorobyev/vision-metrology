@@ -334,15 +334,15 @@ impl ShapeSearchTuning {
 #[derive(Debug, Clone)]
 pub struct ShapeSearchConfig {
     pub min_score: f32,
-    /// `None` reports every instance.
-    pub max_matches: Option<usize>,
+    /// A positive limit, defaulting to one. `None` reports every instance.
+    pub max_matches: Option<NonZeroUsize>,
     pub max_overlap: f32,
     /// Region, in level-0 image coordinates, as `(x, y, width, height)`.
     /// `None` searches the whole image.
     pub roi: Option<(f32, f32, f32, f32)>,
-    /// Rotation range to sweep, in radians. `None` uses the model's own range.
+    /// Unwrapped rotation grid in radians. Disjoint model and search ranges give no matches.
     pub angle_range: Option<(f32, f32)>,
-    /// Scale range to sweep. `None` uses the model's own range.
+    /// Scale grid intersected with the model range. Refinement can move outside this grid.
     pub scale_range: Option<(f32, f32)>,
     pub min_contrast: Contrast,
     /// "none", "interpolate" or "least_squares".
@@ -355,7 +355,7 @@ impl Default for ShapeSearchConfig {
         let n = NativeShapeSearchConfig::default();
         Self {
             min_score: n.min_score,
-            max_matches: n.max_matches.map(NonZeroUsize::get),
+            max_matches: n.max_matches,
             max_overlap: n.max_overlap,
             roi: n.roi.map(|r| (r.x, r.y, r.width, r.height)),
             angle_range: n.angle_range,
@@ -373,7 +373,7 @@ impl ShapeSearchConfig {
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
         min_score=None,
-        max_matches=None,
+        max_matches=NativeShapeSearchConfig::default().max_matches,
         max_overlap=None,
         roi=None,
         angle_range=None,
@@ -381,10 +381,10 @@ impl ShapeSearchConfig {
         min_contrast=None,
         refinement=None,
         tuning=None
-    ))]
+    ), text_signature = "(min_score=None, max_matches=1, max_overlap=None, roi=None, angle_range=None, scale_range=None, min_contrast=None, refinement=None, tuning=None)")]
     pub fn new(
         min_score: Option<f32>,
-        max_matches: Option<usize>,
+        max_matches: Option<NonZeroUsize>,
         max_overlap: Option<f32>,
         roi: Option<(f32, f32, f32, f32)>,
         angle_range: Option<(f32, f32)>,
@@ -396,7 +396,7 @@ impl ShapeSearchConfig {
         let d = Self::default();
         Self {
             min_score: min_score.unwrap_or(d.min_score),
-            max_matches: max_matches.or(d.max_matches),
+            max_matches,
             max_overlap: max_overlap.unwrap_or(d.max_overlap),
             roi: roi.or(d.roi),
             angle_range: angle_range.or(d.angle_range),
@@ -438,7 +438,7 @@ impl ShapeSearchConfig {
         };
         Ok(NativeShapeSearchConfig {
             min_score: self.min_score,
-            max_matches: self.max_matches.and_then(NonZeroUsize::new),
+            max_matches: self.max_matches,
             max_overlap: self.max_overlap,
             roi: self.roi.map(to_rect),
             angle_range: self.angle_range,

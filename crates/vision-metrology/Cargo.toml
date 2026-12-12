@@ -24,6 +24,9 @@ include = [
   "/examples/common/ribbon.rs",
   "/examples/common/laser_scene.rs",
   "!/tests/caliperbench_protocol.rs",
+  # The PCB tests and benches use repository-only photos and showcase helpers.
+  "!/tests/real_images.rs",
+  "!/benches/real_pcb.rs",
   "!/tests/fixtures/caliperbench_golden.json",
   "/README.md",
   "/LICENSE-MIT",
@@ -388,3 +391,12 @@ required-features = ["fit"]
 [[test]]
 name = "rig_alloc"
 required-features = ["metric"]
+
+[[test]]
+name = "real_images"
+required-features = ["matching", "contour", "fit"]
+
+[[bench]]
+name = "real_pcb"
+harness = false
+required-features = ["matching", "contour", "fit"]

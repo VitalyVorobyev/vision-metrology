@@ -4,12 +4,13 @@ OpenAPI schema (consumed by the frontend for types) something concrete to descri
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 Roi = tuple[float, float, float, float]  # (x, y, w, h), source-image pixels
 AngleRange = tuple[float, float]
+MatchLimit = Annotated[int, Field(strict=True, ge=1)]
 
 
 # -- images --------------------------------------------------------------------------
@@ -119,7 +120,7 @@ class FindRequest(BaseModel):
     image_id: str
     model_id: str
     min_score: float = Field(default=0.7, ge=0, le=1)
-    max_matches: int | None = None
+    max_matches: MatchLimit | None = Field(default=None, description="Null searches without a match limit.")
     roi: Roi | None = None
     angle_range: AngleRange | None = Field(default=None, description="radians")
     scale_range: tuple[float, float] | None = None
@@ -132,7 +133,7 @@ class BatchFindRequest(BaseModel):
     model_id: str
     image_ids: list[str]
     min_score: float = Field(default=0.7, ge=0, le=1)
-    max_matches: int | None = None
+    max_matches: MatchLimit | None = Field(default=None, description="Null searches without a match limit.")
     angle_range: AngleRange | None = None
     scale_range: tuple[float, float] | None = None
     refinement: Literal["none", "interpolate", "least_squares"] | None = None
@@ -364,7 +365,7 @@ class RectifyRequest(BaseModel):
     model_id: str
     crop: CropSpecIn
     min_score: float = Field(default=0.7, ge=0, le=1)
-    max_matches: int | None = None
+    max_matches: MatchLimit | None = Field(default=None, description="Null searches without a match limit.")
     angle_range: AngleRange | None = None
     scale_range: tuple[float, float] | None = None
     refinement: Literal["none", "interpolate", "least_squares"] | None = None
@@ -728,7 +729,7 @@ class ScaleFindRequest(BaseModel):
     angle_margin_deg: float | None = Field(default=45.0, ge=0.0, le=180.0)
     verify: bool = True
     min_score: float = Field(default=0.6, ge=0.0, le=1.0)
-    max_matches: int | None = Field(default=1, ge=1)
+    max_matches: MatchLimit | None = Field(default=1, description="Null searches without a match limit.")
 
 
 class ScaleFindResponse(BaseModel):

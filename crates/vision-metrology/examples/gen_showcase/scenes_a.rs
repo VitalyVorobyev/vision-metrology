@@ -1,6 +1,7 @@
 //! First five real-image showcase generators (matching, calipers, contours, LSD, morphology).
 
-use anyhow::{Context, Result};
+use crate::pcb;
+use anyhow::Result;
 use image::{Rgb, RgbImage};
 use vision_metrology::contour::NodeKind;
 use vision_metrology::prelude::*;
@@ -17,34 +18,8 @@ pub fn run_shape_matching() -> Result<TaskBenchmark> {
     let photo = load_source("pico2_pcb.png")?;
     let (w, h) = (photo.luma.width(), photo.luma.height());
 
-    // Teach ONE top castellated pad (x=363..388, y=225..256).
-    let roi = Rect2f {
-        x: 363.0,
-        y: 225.0,
-        width: 25.0,
-        height: 31.0,
-    };
-    let model_cfg = ShapeModelConfig {
-        polarity: Polarity::Match,
-        tuning: ShapeModelTuning {
-            num_levels: std::num::NonZeroUsize::new(3),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let model = ShapeModelBuilder::new()
-        .build(&photo.luma, roi, &model_cfg)
-        .context("building Pico 2 castellated pad shape model")?;
-
-    let search_cfg = ShapeSearchConfig {
-        min_score: 0.70,
-        max_matches: None,
-        max_overlap: 0.25,
-        min_contrast: Contrast::Raw(18.0),
-        refinement: Refinement::LeastSquares,
-        ..Default::default()
-    };
-
+    let (roi, model) = pcb::pad_model(&photo.luma)?;
+    let search_cfg = pcb::pad_search();
     let mut matcher = ShapeMatcher::new();
     let (median_ms, fps) = bench_median_ms(2, 10, || {
         matcher.find(&photo.luma, &model, &search_cfg).len()
@@ -69,52 +44,44 @@ pub fn run_shape_matching() -> Result<TaskBenchmark> {
         aa_cross(&mut canvas, m.position, 5.0, 1.5, AMBER);
     }
 
-    let mean_score = if matches.is_empty() {
-        0.0
-    } else {
-        matches.iter().map(|m| m.score).sum::<f32>() / matches.len() as f32
-    };
-
-    // 2.5x zoom-like (2x integer) inset on bottom-right showing rotated pad matches (180 deg)
-    let raw_copy = canvas.clone();
-    blit_zoom_inset(
-        &mut canvas,
-        &raw_copy,
-        395,
-        460,
-        140,
-        62,
-        w as i32 - 300,
-        h as i32 - 144,
-        2,
-        AMBER,
+    let truth = pcb::pads();
+    let report = pcb::evaluate(&matches, &truth);
+    for &p in &report.missed {
+        aa_cross(&mut canvas, p, 10., 3., ROSE);
+    }
+    anyhow::ensure!(
+        report.extra == 0 && report.missed.is_empty() && report.worst_deg < 8.,
+        "check pad labels: {report:?}"
     );
+    let overlay = canvas.clone();
+    for (x, src, label, color) in [
+        (25, &photo.rgb, "INPUT", WHITE),
+        (505, &overlay, "MATCHES", GREEN),
+    ] {
+        blit_zoom_inset(&mut canvas, src, 155, 441, 206, 64, x, 566, 2, color);
+        draw_pill(&mut canvas, x, 530, label, 2, color);
+    }
     draw_pill(
         &mut canvas,
-        16,
-        16,
+        24,
+        28,
         &format!(
-            "TAUGHT: 1 PAD | FOUND {} INSTANCES (0/180 DEG)",
-            matches.len()
+            "{} / {} PADS   |   {} EXTRA   |   MIN SCORE {:.2}",
+            report.hits,
+            truth.len(),
+            report.extra,
+            search_cfg.min_score
         ),
-        2,
-        CYAN,
-    );
-    draw_pill(
-        &mut canvas,
-        16,
-        56,
-        &format!("MEAN SCORE {:.2} | {:.2} MS", mean_score, median_ms),
         2,
         GREEN,
     );
     draw_pill(
         &mut canvas,
-        w as i32 - 296,
-        h as i32 - 176,
-        "2X ZOOM (BOTTOM ROW 180 DEG)",
-        1,
-        AMBER,
+        24,
+        74,
+        "TEACH ROI IN CYAN   |   FULL ROTATION SEARCH",
+        2,
+        CYAN,
     );
 
     save_asset(&canvas, "showcase-shape-matching.png")?;
@@ -128,7 +95,7 @@ pub fn run_shape_matching() -> Result<TaskBenchmark> {
         height: h,
         pixel_format: "u8".into(),
         task: "Teach one castellated edge pad from an ROI and locate every matching instance across full 360° orientation on a Raspberry Pi Pico 2 board.".into(),
-        output_summary: format!("{} instances detected (mean score {:.2}, {} model points)", matches.len(), mean_score, model.reference_points().len()),
+        output_summary: format!("{}/{} labelled pads, {} extra detections, including the teaching location (min score {:.2})",report.hits,truth.len(),report.extra,search_cfg.min_score),
         median_ms,
         fps,
         source_credit: "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)".into(),
@@ -335,17 +302,23 @@ pub fn run_calipers_and_fit() -> Result<TaskBenchmark> {
         16,
         54,
         &format!(
-            "OUTER R={:.2} PX (RMS {:.2}, {}/{} INLIERS) | {:.2} MS",
+            "OUTER R={:.2} PX (RMS {:.2}, {}/{} INLIERS)",
             r_out,
             rms_out,
             out_cnt,
-            results[1].hits.len(),
-            median_ms
+            results[1].hits.len()
         ),
         2,
         AMBER,
     );
 
+    anyhow::ensure!(
+        (153.0..165.0).contains(&r_in)
+            && (390.0..410.0).contains(&r_out)
+            && in_cnt >= 30
+            && out_cnt >= 20,
+        "bearing fit lost support"
+    );
     save_asset(&canvas, "showcase-calipers.png")?;
 
     Ok(TaskBenchmark {
@@ -371,17 +344,6 @@ pub fn run_contours_and_primitives() -> Result<TaskBenchmark> {
 
     let mut det = Edge2DDetector::new();
     let e_cfg = Edge2DConfig::default();
-    let b_cfg = ContourBuildConfig {
-        min_component_size: 16,
-        ..Default::default()
-    };
-    let s_cfg = ContourSegmentConfig {
-        max_line_dev: 0.75,
-        max_arc_dev: 0.75,
-        min_segment_points: 8,
-        ..Default::default()
-    };
-
     let run_once = |det: &mut Edge2DDetector| -> (
         usize,
         usize,
@@ -391,24 +353,13 @@ pub fn run_contours_and_primitives() -> Result<TaskBenchmark> {
         Vec<Point2f>,
     ) {
         let edgels = det.detect(&photo.luma, &e_cfg);
-        let graph = build_graph_from_edgels(w, h, &edgels, &b_cfg);
-        let mut prims = Vec::new();
-        let mut n_lines = 0usize;
-        let mut n_arcs = 0usize;
-        for edge in &graph.edges {
-            if edge.points.len() < 8 {
-                continue;
-            }
-            let segs = segment_contour_edge(edge, &s_cfg);
-            for p in segs {
-                match &p {
-                    ContourPrimitive::Line(_) => n_lines += 1,
-                    ContourPrimitive::Arc(_) => n_arcs += 1,
-                    _ => {}
-                }
-                prims.push(p);
-            }
-        }
+        let graph = pcb::trace_graph(&photo.luma, &edgels);
+        let prims = pcb::trace_segments(&graph);
+        let n_lines = prims
+            .iter()
+            .filter(|p| matches!(p, ContourPrimitive::Line(_)))
+            .count();
+        let n_arcs = prims.len() - n_lines;
         let junctions: Vec<Point2f> = graph
             .nodes
             .iter()
@@ -449,48 +400,40 @@ pub fn run_contours_and_primitives() -> Result<TaskBenchmark> {
         aa_disc(&mut canvas, *j, 3.0, ROSE, 0.92);
     }
 
-    // 2x zoom inset on a trace bend / via region in bottom-right
-    let annotated = canvas.clone();
-    blit_zoom_inset(
-        &mut canvas,
-        &annotated,
-        500,
-        140,
-        150,
-        105,
-        w as i32 - 316,
-        h as i32 - 226,
-        2,
-        CYAN,
-    );
-
+    // Keep the entire output visible. The lower strip compares the same
+    // difficult solder joints and straight runs before and after fitting.
+    let mut panel = RgbImage::from_pixel(w as u32, h as u32 + 300, BG_DARK);
+    image::imageops::replace(&mut panel, &canvas, 0, 0);
+    for (x, src, label, color) in [
+        (14, &photo.rgb, "INPUT", WHITE),
+        (490, &canvas, "FITTED BOUNDARIES", CYAN),
+    ] {
+        blit_zoom_inset(
+            &mut panel,
+            src,
+            268,
+            262,
+            226,
+            96,
+            x,
+            h as i32 + 92,
+            2,
+            color,
+        );
+        draw_pill(&mut panel, x, h as i32 + 50, label, 2, color);
+    }
     draw_pill(
-        &mut canvas,
-        16,
-        16,
+        &mut panel,
+        14,
+        h as i32 + 8,
         &format!(
-            "{} EDGELS -> {} EDGES | {} LINES (BLUE) + {} ARCS (AMBER)",
-            n_edgels, n_edges, n_lines, n_arcs
+            "{n_lines} LINES (BLUE)   {n_arcs} ARCS (AMBER)   {} GRAPH JUNCTIONS (ROSE)",
+            junctions.len()
         ),
         2,
         WHITE,
     );
-    draw_pill(
-        &mut canvas,
-        16,
-        54,
-        &format!("{} JUNCTIONS (ROSE) | {:.2} MS", junctions.len(), median_ms),
-        2,
-        GREEN,
-    );
-    draw_pill(
-        &mut canvas,
-        w as i32 - 312,
-        h as i32 - 256,
-        "2X ZOOM: LINE/ARC CORNERS",
-        1,
-        CYAN,
-    );
+    let canvas = panel;
 
     save_asset(&canvas, "showcase-contours.png")?;
 
@@ -503,7 +446,7 @@ pub fn run_contours_and_primitives() -> Result<TaskBenchmark> {
         height: h,
         pixel_format: "u8".into(),
         task: "Extract 2-D subpixel edgels on macro PCB copper traces, build a junction-aware ContourGraph, and segment edges into fitted straight lines and circular arcs.".into(),
-        output_summary: format!("{} lines, {} arcs, {} junctions ({:.0} edgels)", n_lines, n_arcs, junctions.len(), n_edgels),
+        output_summary: format!("{} lines, {} arcs, {} junctions ({n_edges} graph edges, {} edgels)", n_lines, n_arcs, junctions.len(), n_edgels),
         median_ms,
         fps,
         source_credit: "Labyrinthine PCB macro (quapan, Wikimedia Commons, CC-BY-2.0)".into(),
@@ -562,10 +505,7 @@ pub fn run_lsd() -> Result<TaskBenchmark> {
         &mut canvas,
         16,
         54,
-        &format!(
-            "FULL {}X{} FRAME | {:.2} MS ({:.0} FPS)",
-            w, h, median_ms, fps
-        ),
+        &format!("FULL {}X{} FRAME", w, h),
         2,
         GREEN,
     );
@@ -578,6 +518,10 @@ pub fn run_lsd() -> Result<TaskBenchmark> {
         GREEN,
     );
 
+    anyhow::ensure!(
+        kept > 0 && segs.iter().all(|s| s.length.is_finite()),
+        "invalid segments"
+    );
     save_asset(&canvas, "showcase-lsd.png")?;
 
     Ok(TaskBenchmark {
@@ -588,8 +532,8 @@ pub fn run_lsd() -> Result<TaskBenchmark> {
         width: w,
         height: h,
         pixel_format: "u8".into(),
-        task: "Detect NFA-validated subpixel line segments across an entire microcontroller PCB in one pass without threshold tuning.".into(),
-        output_summary: format!("{} segments detected ({} >= 12 px)", segs.len(), kept),
+        task: "Detect NFA-validated subpixel line segments across an entire microcontroller PCB in one pass with a 10 px minimum length.".into(),
+        output_summary: format!("{} segments detected ({} >= 10 px)", segs.len(), kept),
         median_ms,
         fps,
         source_credit: "Arduino Uno top view (Wikimedia Commons, CC0-1.0)".into(),
@@ -644,12 +588,12 @@ pub fn run_morphology() -> Result<TaskBenchmark> {
         }
     }
 
-    draw_pill(&mut canvas, 6, 8, "1. INPUT + MEDIAN (R=1)", 2, WHITE);
+    draw_pill(&mut canvas, 6, 8, "1. INPUT", 2, WHITE);
     draw_pill(
         &mut canvas,
         (cw + gutter + 6) as i32,
         8,
-        "2. WHITE TOP-HAT (R=9)",
+        "2. MEDIAN + TOP-HAT",
         2,
         AMBER,
     );
@@ -657,11 +601,31 @@ pub fn run_morphology() -> Result<TaskBenchmark> {
         &mut canvas,
         (2 * (cw + gutter) + 6) as i32,
         8,
-        &format!("3. MORPH GRADIENT | {:.2} MS", median_ms),
+        "3. MEDIAN + GRADIENT",
         2,
         GREEN,
     );
 
+    for y in 0..h {
+        let mv = med.as_view();
+        let tv = tophat.as_view();
+        let gv = grad.as_view();
+        anyhow::ensure!(tv.row(y).iter().zip(mv.row(y)).all(|(t, m)| t <= m));
+        // A 3x3 gradient is local max minus local min.
+        if y > 0 && y + 1 < h {
+            for x in (1..w - 1).step_by(23) {
+                let mut lo = u8::MAX;
+                let mut hi = 0;
+                for j in y - 1..=y + 1 {
+                    for &v in &mv.row(j)[x - 1..=x + 1] {
+                        lo = lo.min(v);
+                        hi = hi.max(v);
+                    }
+                }
+                anyhow::ensure!(gv.row(y)[x] == hi - lo);
+            }
+        }
+    }
     save_asset(&canvas, "showcase-morphology.png")?;
 
     Ok(TaskBenchmark {
@@ -673,7 +637,7 @@ pub fn run_morphology() -> Result<TaskBenchmark> {
         height: h,
         pixel_format: "u8".into(),
         task: "Run bit-exact 3×3 median denoising, O(1)-per-radius white top-hat illumination flattening (r=9), and morphological gradient over a full frame.".into(),
-        output_summary: "3-op workspace pipeline (0 steady-state allocations)".into(),
+        output_summary: "Median followed by separate top-hat and gradient filters".into(),
         median_ms,
         fps,
         source_credit: "Arduino Uno top view (Wikimedia Commons, CC0-1.0)".into(),

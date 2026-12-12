@@ -27,6 +27,7 @@ import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react
 import { useNavigate } from "react-router";
 
 import { getBackend } from "../../api/backend";
+import { parseMatchLimit } from "../../api/transforms";
 import type { BatchProgress, FindRequestFull } from "../../api/backend";
 import { matchBoxOverlay, matchMarker, matchOverlay } from "../../overlay/modelOverlay";
 import { stepThrough } from "../../state/contourInventory";
@@ -91,11 +92,13 @@ export function FindPage() {
     if (selectedModel === null && models.length > 0) selectModel(models[0]!.id);
   }, [models, selectedModel, selectModel]);
 
+  const { matchLimit, validMatchLimit } = parseMatchLimit(maxMatches);
+
   /** The search the panel describes, less its frame. */
   const searchRequest = (): Omit<FindRequestFull, "image_id"> => ({
     model_id: modelId,
     min_score: minScore,
-    max_matches: maxMatches === "" ? null : Number(maxMatches),
+    max_matches: matchLimit,
     roi: null,
     angle_range:
       angleLo !== "" && angleHi !== ""
@@ -271,7 +274,8 @@ export function FindPage() {
               imageId={selectedImage?.id ?? null}
               modelId={modelId}
               minScore={minScore}
-              maxMatches={maxMatches}
+              matchLimit={matchLimit}
+              validMatchLimit={validMatchLimit}
               roi={null}
               onMatches={(foundMatches, req) => {
                 setMatches(foundMatches, req);
@@ -283,7 +287,7 @@ export function FindPage() {
               <Button
                 variant="primary"
                 className="flex-1"
-                disabled={modelId === "" || selectedImage === null}
+                disabled={!validMatchLimit || modelId === "" || selectedImage === null}
                 loading={search.isPending}
                 onClick={() => search.mutate()}
               >
@@ -291,7 +295,7 @@ export function FindPage() {
               </Button>
               {images.length > 1 && (
                 <Button
-                  disabled={modelId === "" || searchAll.isPending}
+                  disabled={!validMatchLimit || modelId === "" || searchAll.isPending}
                   loading={searchAll.isPending}
                   onClick={() => searchAll.mutate()}
                   title="Run this search on every open frame"

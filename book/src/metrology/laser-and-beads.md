@@ -6,7 +6,7 @@ partial dropouts without scanning the whole image wastefully.
 
 <figure>
   <img src="../assets/showcase-laser.png" alt="Subpixel laser-sheet extraction across stepped machined metal with speckle and occlusion gap" width="640" />
-  <figcaption>`LaserExtractor` brackets the Gaussian stripe between opposite-polarity DoG peaks across brushed steel texture, preserving crisp step transitions and rejecting the occluded gap.</figcaption>
+  <figcaption>`LaserExtractor` brackets a simulated Gaussian stripe between opposite-polarity DoG peaks across brushed steel texture, preserving crisp step transitions and rejecting the occluded gap.</figcaption>
 </figure>
 
 ## Opposite-Polarity Laser Extraction (`LaserExtractor`)

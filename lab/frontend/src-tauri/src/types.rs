@@ -8,6 +8,8 @@
 //! present-but-`null` here where the Python side would omit it entirely is fine; both
 //! deserialize to the same TypeScript value.
 
+use std::num::NonZeroUsize;
+
 use serde::{Deserialize, Serialize};
 
 // -- images --------------------------------------------------------------------------
@@ -155,7 +157,7 @@ pub struct FindRequest {
     #[serde(default = "default_min_score")]
     pub min_score: f32,
     #[serde(default)]
-    pub max_matches: Option<usize>,
+    pub max_matches: Option<NonZeroUsize>,
     #[serde(default)]
     pub roi: Option<[f32; 4]>,
     #[serde(default)]
@@ -211,7 +213,7 @@ pub struct BatchSearchIn {
     #[serde(default = "default_min_score")]
     pub min_score: f32,
     #[serde(default)]
-    pub max_matches: Option<usize>,
+    pub max_matches: Option<NonZeroUsize>,
     #[serde(default)]
     pub angle_range: Option<(f32, f32)>,
     #[serde(default)]
@@ -501,7 +503,7 @@ pub struct RectifyRequest {
     #[serde(default = "default_min_score")]
     pub min_score: f32,
     #[serde(default)]
-    pub max_matches: Option<usize>,
+    pub max_matches: Option<NonZeroUsize>,
     /// The rest of the search that produced the match list the caller is
     /// rectifying **by index**.
     ///

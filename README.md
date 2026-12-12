@@ -8,110 +8,81 @@ High-precision image processing for industrial machine-vision metrology, in pure
 Python bindings. Locate a part, measure it with subpixel calipers, fit primitives robustly,
 and report the result in millimetres through a camera calibration.
 
-No OpenCV, no FFI. Coordinates follow the **pixel-centre** convention: integer `i` means
-coordinate `i as f32`.
+[Start with a width measurement](#measure-a-width) in Rust or Python, or [browse the guides](#guides).
 
 <table>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="360° shape matching on Raspberry Pi Pico 2 castellated pads"><br><strong>Shape matching:</strong> 1 taught pad locates 39 rotated instances on a PCB</td>
+<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="360° shape matching on Raspberry Pi Pico 2 castellated pads"><br><strong>Shape matching:</strong> 43/43 labelled pads, including the teaching pad, on one PCB</td>
 <td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Radial calipers and Tukey circle fit on a steel ball bearing"><br><strong>Calipers &amp; fit:</strong> 104 radial calipers fit bore &amp; outer rim with Tukey rejection</td>
-<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Subpixel contour graph segmented into lines and circular arcs on PCB traces"><br><strong>Contour graph:</strong> copper traces split into lines, circular arcs &amp; junctions</td>
+<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Subpixel contour graph segmented into lines and circular arcs on PCB traces"><br><strong>Contour graph:</strong> trace boundaries fitted with lines and arcs, with graph junctions marked</td>
 </tr>
 <tr>
 <td width="33%"><img src="docs/assets/showcase-lsd.png" alt="LSD subpixel line segments detected on an Arduino Uno board"><br><strong>LSD lines:</strong> NFA-validated segments over QFP pins, headers &amp; connectors</td>
 <td width="33%"><img src="docs/assets/showcase-morphology.png" alt="3x3 median, white top-hat, and morphological gradient pipeline on a PCB"><br><strong>Filter &amp; morph:</strong> exact median, white top-hat flattening &amp; morph gradient</td>
-<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Thresholding, connected components, and oriented blob boxes on PCB pads"><br><strong>Blobs &amp; CCL:</strong> separated pads with oriented <code>MinAreaRect</code> boxes &amp; axes</td>
+<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Thresholding, connected components, and oriented blob boxes on PCB pads"><br><strong>Blobs &amp; CCL:</strong> bright regions with oriented <code>MinAreaRect</code> boxes &amp; axes</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-bead.png" alt="Coupled bead tracking along a concrete crack in DamSegment"><br><strong>Bead tracking:</strong> coarse prior snaps to subpixel walls on a concrete crack</td>
-<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Masked subpixel translation registration under gain shift and occlusion"><br><strong>Registration:</strong> subpixel shift recovery with masked-out foreground glare</td>
+<td width="33%"><img src="docs/assets/showcase-bead.png" alt="Coupled bead tracking along a concrete crack in DamSegment"><br><strong>Bead tracking:</strong> wall estimates along a supplied crack path</td>
+<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Masked subpixel translation registration under gain shift and occlusion"><br><strong>Registration:</strong> simulated shift and glare on a real photograph</td>
 <td width="33%"><img src="docs/assets/birdseye-mosaic.png" alt="Bird's-eye mosaic from two calibrated cameras"><br><strong>Bird's-eye mosaic:</strong> two calibrated cameras rectified onto a shared plane</td>
 </tr>
 </table>
 
-*Real-image overlays rendered directly from `cargo run --release --example gen_showcase --all-features` — see [source attributions](docs/assets/ATTRIBUTION.md).*
+The pad search uses a score threshold of 0.65 chosen on this image.
+[See the measurements and limitations](docs/performance.md#pcb-examples)
+and [image credits](docs/assets/ATTRIBUTION.md).
 
-## What it does
+## Measure a width
 
-```
-undistort / rectify → locate the part → use its pose as a fixture → calipers
-                    → robust fit with residuals → millimetres → pass / fail
-```
+Both examples measure a bright bar occupying columns 20 through 40. Its edges
+lie at 19.5 and 40.5, so the width is **21 pixels**. Integer coordinates mark
+pixel centres. To measure a physical length, [map the edges to a calibrated plane](docs/measure.md).
 
-Alongside that chain: 1-D/2-D subpixel edges, exact integer `filter`s (box mean, binomial,
-`O(1)` median, van Herk–Gil-Werman grayscale morphology) and `f32` Gaussian smoothing,
-junction-aware contour graphs and primitive segmentation (lines and circular arcs), laser
-stripe extraction, LSD line segments, thresholding, watershed, region growing, connected
-components with shape descriptors (`blob_features`), ordered region boundaries and
-iso-contours, cross-correlation and inter-frame displacement, image warping, and binary
-morphology. Planar curves with offset paths (`curve`), single-edge tracking
-(`EdgeTracker`), a pose from point pairs (`fit_rigid`, `fit_similarity`) and laser profiles
-in millimetres (`LaserPlane`) cover the geometry around a measurement.
+### Rust
 
-| Crate | What it is |
-|---|---|
-| [`vision-metrology`](crates/vision-metrology) | The domain algorithms. It re-exports `vm-primitives`, so it is the only dependency you need. Module and feature tables are in its README. |
-| [`vm-primitives`](crates/vm-primitives) | Building blocks: images and sampling, geometry, pyramids, filters, edges, morphology. |
-| [`vm-python`](crates/vm-python) | Python bindings, installed as `vision-metrology` and imported as `vision_metrology`. |
-
-## Quick start
-
-```bash
-cargo add vision-metrology
-```
-
-or in `Cargo.toml`:
-
-```toml
-[dependencies]
-vision-metrology = "0.3"
-```
-
-Requires Rust 1.91 or newer.
+In a Rust 1.91+ project, run `cargo add vision-metrology` and put this in `src/main.rs`.
 
 ```rust
 use vision_metrology::prelude::*;
 
-let img = Image::from_fn(64, 64, |x, _y| if x < 32 { 20u8 } else { 200 });
-let mut det = Edge2DDetector::new();
-let edgels = det.detect(&img, &Edge2DConfig::default());
-println!("{} {:?}", edgels.len(), edgels.first());
-```
-
-Runnable programs are in [`crates/vision-metrology/examples/`](crates/vision-metrology/examples):
-
-```bash
-cargo run -p vision-metrology --example measure_circles
-cargo run -p vision-metrology --example shape_matching -- --help
+fn main() {
+    let img = Image::from_fn(64, 48, |x, _| if (20..41).contains(&x) { 200u8 } else { 20 });
+    let strip = MeasureStrip {
+        start: Point2f::new(5.0, 24.0),
+        end: Point2f::new(58.0, 24.0),
+        half_width: 4.0,
+        samples: None,
+        across: None,
+    };
+    let mut cal = Caliper::strip(strip, MeasureConfig::default());
+    for pair in cal.measure_pairs(&img) {
+        println!("{:.1} px", pair.width);
+    }
+}
 ```
 
 ### Python
 
-Python 3.10 or newer:
-
-```bash
-pip install vision-metrology
-```
-
-To build from source with [maturin](https://www.maturin.rs/):
-
-```bash
-cd crates/vm-python && maturin develop --release
-```
+With Python 3.10+, run `python -m pip install vision-metrology`.
 
 ```python
 import numpy as np
 import vision_metrology as vm
 
-img = np.zeros((64, 64), dtype=np.uint8)
-img[:, 32:] = 200
-
-edgels = vm.EdgeDetector(vm.EdgeConfig()).detect(img)
-print(len(edgels), edgels[0])
+img = np.full((48, 64), 20, dtype=np.uint8)
+img[:, 20:41] = 200
+cal = vm.Caliper.strip((5.0, 24.0), (58.0, 24.0), half_width=4.0)
+bar, = cal.measure_pairs(img)
+print(bar.width)  # 21.0
 ```
 
-More runnable Python Playbook recipes are indexed in [`examples/python/README.md`](examples/python/README.md),
-and the full binding overview is in the [vm-python README](crates/vm-python/README.md).
+For real images, check the number of pairs before using a width. See the
+[caliper guide](docs/measure.md) for polarity, thresholds and rejected measurements.
+
+From a checkout, run `cargo run -p vision-metrology --example measure_circles`
+to fit three circles and inspect the residuals. Explore the [Python recipes](examples/python/README.md)
+or browse [domain algorithms](crates/vision-metrology), [image primitives](crates/vm-primitives)
+and [Python bindings](crates/vm-python).
 
 ## Guides
 
@@ -134,10 +105,8 @@ and the full binding overview is in the [vm-python README](crates/vm-python/READ
 - Documentation portal: [vitalyvorobyev.github.io/vision-metrology](https://vitalyvorobyev.github.io/vision-metrology/)
 - [Performance and accuracy](docs/performance.md): speed, accuracy envelopes on
   synthetic ground truth, and real-data results ([published report](https://vitalyvorobyev.github.io/vision-metrology/performance/)).
-- Book & tutorials: [The vision-metrology Book](https://vitalyvorobyev.github.io/vision-metrology/book/)
-  (build locally with `./tools/build-book.sh`).
-- Interactive browser playground: [vision-metrology Playbook](https://vitalyvorobyev.github.io/vision-metrology/playbook/)
-  (compiled from safe Rust to WebAssembly; build locally with `./tools/build-playbook.sh`).
+- Book & tutorials: [The vision-metrology Book](https://vitalyvorobyev.github.io/vision-metrology/book/).
+- Interactive browser playground: [vision-metrology Playbook](https://vitalyvorobyev.github.io/vision-metrology/playbook/).
 - API reference: `cargo doc --open`, or the
   [published rustdoc](https://vitalyvorobyev.github.io/vision-metrology/api/).
 

@@ -8,8 +8,8 @@
 The shape matcher can scan a discrete scale range, but:
 
 - its cost grows linearly with the width of the range;
-- a model taught with the default `scale_range = (1, 1)` cannot be found away from 1.0 at
-  all, however wide the search asks;
+- a model taught with the default `scale_range = (1, 1)` only searches the grid at 1.0.
+  Local refinement can still move the fitted scale away from 1.0;
 - at `scale < 1`, rounding rotated points to pixels can make two model points read the same
   scene pixel, which slightly inflates the score.
 

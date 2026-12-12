@@ -1,6 +1,6 @@
 //! Remaining four real-image showcase generators (blobs/watershed, bead tracking, registration, laser).
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use image::{Rgb, RgbImage};
 use vision_metrology::corr::TranslationStatus;
 use vision_metrology::laser::{ColAccess, LaserExtractConfig, LaserExtractor, ScanAxis};
@@ -72,7 +72,10 @@ pub fn run_blobs() -> Result<TaskBenchmark> {
         &mut canvas,
         14,
         14,
-        &format!("THRESH + OPEN + CCL + BLOB FEATURES: {} PADS", blobs.len()),
+        &format!(
+            "THRESH + OPEN + CCL + BLOB FEATURES: {} REGIONS",
+            blobs.len()
+        ),
         2,
         CYAN,
     );
@@ -80,14 +83,12 @@ pub fn run_blobs() -> Result<TaskBenchmark> {
         &mut canvas,
         14,
         50,
-        &format!(
-            "MIN-AREA RECT + AXES | MEAN SOLIDITY {:.2} | {:.2} MS",
-            mean_solidity, median_ms
-        ),
+        &format!("MIN-AREA RECT + AXES | MEAN SOLIDITY {:.2}", mean_solidity),
         2,
         GREEN,
     );
 
+    anyhow::ensure!(!blobs.is_empty() && mean_solidity.is_finite());
     save_asset(&canvas, "showcase-blobs.png")?;
 
     Ok(TaskBenchmark {
@@ -212,7 +213,7 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
         &mut canvas,
         14,
         h as i32 - 42,
-        &format!("MEAN WIDTH {:.1} PX | {:.2} MS", mean_w, median_ms),
+        &format!("MEAN WIDTH {:.1} PX", mean_w),
         2,
         GREEN,
     );
@@ -225,6 +226,7 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
         AMBER,
     );
 
+    anyhow::ensure!(support_pct >= 90. && (2.0..18.0).contains(&mean_w));
     save_asset(&canvas, "showcase-bead.png")?;
 
     Ok(TaskBenchmark {
@@ -368,19 +370,23 @@ pub fn run_registration() -> Result<TaskBenchmark> {
         12,
         (ch + 12) as i32,
         &format!(
-            "SHIFT=({:+.2},{:+.2}) PX | ERR {:.3} PX | ZNCC {:.2} | GAIN {:.2} | RMS {:.1} DN | {:.1} MS",
+            "SHIFT=({:+.2},{:+.2}) PX | ERR {:.3} PX | ZNCC {:.2} | GAIN {:.2} | RMS {:.1} DN",
             got.x,
             got.y,
             err,
             score,
             res.gain.unwrap_or(1.0),
             rms,
-            median_ms,
         ),
         1,
         if status_ok { GREEN } else { AMBER },
     );
 
+    anyhow::ensure!(
+        status_ok && err < 0.25,
+        "registration failed: {err} px, {:?}",
+        res.status
+    );
     save_asset(&canvas, "showcase-registration.png")?;
 
     Ok(TaskBenchmark {
@@ -391,7 +397,7 @@ pub fn run_registration() -> Result<TaskBenchmark> {
         width: cw,
         height: ch,
         pixel_format: "u8".into(),
-        task: "Register two real tabletop frames across subpixel motion, gain/offset shift, read noise, and a masked-out foreground occluder with regional χ² validation.".into(),
+        task: "Register a tabletop photograph and a simulated second frame across subpixel motion, gain/offset shift, read noise, and a masked-out foreground occluder with regional χ² validation.".into(),
         output_summary: format!("shift ({:+.2}, {:+.2}) px (err {:.3} px, ZNCC {:.2}, {} px support)", got.x, got.y, err, score, res.support),
         median_ms,
         fps,
@@ -495,6 +501,15 @@ pub fn run_laser() -> Result<TaskBenchmark> {
     });
     let line = extractor.extract_line(&img, 0..w, &cfg, None)?;
 
+    let mut worst = 0.0f32;
+    for p in &line.points {
+        let expected = true_y(p.x as usize).context("spurious point in laser gap")?;
+        worst = worst.max((p.y - expected).abs());
+    }
+    anyhow::ensure!(
+        line.points.len() >= 710 && worst < 1.0,
+        "stripe error {worst} px"
+    );
     let mut canvas = rgb;
     // Draw extracted points continuously within valid segments
     for win in line.points.windows(2) {
@@ -564,10 +579,7 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         &mut canvas,
         14,
         50,
-        &format!(
-            "{}X{} COL SCAN | {:.2} MS ({:.0} FPS)",
-            w, h, median_ms, fps
-        ),
+        &format!("SIMULATED STRIPE   {}X{}", w, h),
         2,
         AMBER,
     );
@@ -583,10 +595,10 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         width: w,
         height: h,
         pixel_format: "u8".into(),
-        task: "Extract subpixel opposite-polarity centreline across a stepped laser-sheet height profile on brushed steel texture with speckle and a step occlusion gap.".into(),
+        task: "Extract subpixel opposite-polarity centreline across a simulated stepped laser-sheet height profile on brushed steel texture with speckle and a step occlusion gap.".into(),
         output_summary: format!("{} subpixel points extracted across {} columns", line.points.len(), w),
         median_ms,
         fps,
-        source_credit: "Brushed steel texture crop from bearing.png (CC-BY-4.0) + physical Gaussian stripe".into(),
+        source_credit: "Brushed steel texture crop from bearing.png (CC-BY-4.0) + simulated Gaussian stripe".into(),
     })
 }

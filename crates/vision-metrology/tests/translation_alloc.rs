@@ -1,42 +1,11 @@
 //! Allocation gate for the prepared native registration path.
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::cell::Cell;
+#[path = "support/alloc.rs"]
+mod alloc;
 
 use vision_metrology::{
     Image,
     corr::{TranslationConfig, TranslationEstimator, TranslationStatus},
 };
-
-thread_local! {
-    static ACTIVE: Cell<bool> = const { Cell::new(false) };
-    static COUNT: Cell<usize> = const { Cell::new(0) };
-}
-
-struct CountAllocator;
-// SAFETY: every operation delegates the identical layout/pointer to System.
-unsafe impl GlobalAlloc for CountAllocator {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        if ACTIVE.try_with(Cell::get).unwrap_or(false) {
-            let _ = COUNT.try_with(|n| n.set(n.get() + 1));
-        }
-        // SAFETY: caller guarantees the allocation layout is valid.
-        unsafe { System.alloc(layout) }
-    }
-    unsafe fn dealloc(&self, pointer: *mut u8, layout: Layout) {
-        // SAFETY: caller guarantees pointer and layout came from this allocator.
-        unsafe { System.dealloc(pointer, layout) }
-    }
-    unsafe fn realloc(&self, pointer: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        if ACTIVE.try_with(Cell::get).unwrap_or(false) {
-            let _ = COUNT.try_with(|n| n.set(n.get() + 1));
-        }
-        // SAFETY: caller guarantees the pointer, layout and requested size are valid.
-        unsafe { System.realloc(pointer, layout, size) }
-    }
-}
-
-#[global_allocator]
-static ALLOCATOR: CountAllocator = CountAllocator;
 
 #[test]
 fn prepared_estimation_allocates_nothing_even_when_masks_change() {
@@ -66,18 +35,16 @@ fn prepared_estimation_allocates_nothing_even_when_masks_change() {
         .unwrap();
     assert_eq!(initial.status, TranslationStatus::InsufficientSupport);
     mask.data_mut().fill(1);
-    COUNT.with(|n| n.set(0));
-    ACTIVE.with(|a| a.set(true));
-    let result = estimator.estimate(
-        image.as_view(),
-        image.as_view(),
-        Some(&mask.as_view()),
-        Some(&mask.as_view()),
-        None,
-        &cfg,
-    );
-    ACTIVE.with(|a| a.set(false));
-    let count = COUNT.with(Cell::get);
+    let (count, result, _) = alloc::count(|| {
+        estimator.estimate(
+            image.as_view(),
+            image.as_view(),
+            Some(&mask.as_view()),
+            Some(&mask.as_view()),
+            None,
+            &cfg,
+        )
+    });
     assert_eq!(count, 0, "prepared registration must allocate nothing");
     assert_eq!(result.unwrap().status, TranslationStatus::Accepted);
 }
@@ -117,18 +84,16 @@ fn prepared_similarity_allocates_nothing_after_empty_evidence() {
         TranslationStatus::InsufficientSupport
     );
     mask.data_mut().fill(1);
-    COUNT.with(|n| n.set(0));
-    ACTIVE.with(|a| a.set(true));
-    let result = e.estimate(
-        image.as_view(),
-        image.as_view(),
-        Some(&mask.as_view()),
-        Some(&mask.as_view()),
-        None,
-        &cfg,
-    );
-    ACTIVE.with(|a| a.set(false));
-    let count = COUNT.with(Cell::get);
+    let (count, result, _) = alloc::count(|| {
+        e.estimate(
+            image.as_view(),
+            image.as_view(),
+            Some(&mask.as_view()),
+            Some(&mask.as_view()),
+            None,
+            &cfg,
+        )
+    });
     assert_eq!(count, 0, "prepared similarity must allocate nothing");
     assert_eq!(result.unwrap().status, TranslationStatus::Accepted);
 }

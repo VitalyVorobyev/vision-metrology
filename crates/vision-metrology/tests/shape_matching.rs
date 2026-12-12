@@ -924,3 +924,40 @@ fn the_pyramid_kernel_survives_persistence() {
     let b = find_one(&scene, &restored, &ShapeSearchConfig::default()).expect("restored finds");
     assert_eq!(a.score, b.score);
 }
+
+#[test]
+fn search_requires_a_shared_pose_grid_even_when_the_scene_matches() {
+    let model = build_bracket_model(&ShapeModelConfig {
+        angle_range: (0.0, 0.1),
+        ..Default::default()
+    });
+    let scene = bracket_at(256.0, 256.0, 0.0, 1.0);
+    let mut matcher = ShapeMatcher::new();
+    let mut cfg = ShapeSearchConfig {
+        angle_range: Some((-0.1, 0.0)),
+        scale_range: Some((0.9, 1.0)),
+        ..Default::default()
+    };
+    // Each interval touches the model at just one endpoint.
+    assert_eq!(matcher.find(&scene, &model, &cfg).len(), 1);
+    for (angle, scale) in [
+        ((-0.2, -0.1), (1.0, 1.0)),
+        ((0.2, 0.3), (1.0, 1.0)),
+        ((0.0, 0.0), (0.8, 0.9)),
+        ((0.0, 0.0), (1.1, 1.2)),
+    ] {
+        cfg.angle_range = Some(angle);
+        cfg.scale_range = Some(scale);
+        assert!(
+            matcher.find(&scene, &model, &cfg).is_empty(),
+            "{angle:?} {scale:?}"
+        );
+        assert!(!matcher.truncated());
+    }
+    assert_eq!(
+        matcher
+            .find(&scene, &model, &ShapeSearchConfig::default())
+            .len(),
+        1
+    );
+}

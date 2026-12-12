@@ -107,7 +107,7 @@ fn main() {
         let base = FindRequest {
             image_id: id.clone(),
             model_id: model.id.clone(),
-            max_matches: Some(1),
+            max_matches: Some(std::num::NonZeroUsize::MIN),
             ..FindRequest::default()
         };
         for (label, req) in [

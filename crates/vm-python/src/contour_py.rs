@@ -56,11 +56,11 @@ pub struct ContourSegmentConfig {
     pub max_line_dev: f32,
     /// Maximum allowed radial point deviation for a circular arc (pixels).
     pub max_arc_dev: f32,
-    /// Gaussian sigma (points) used when estimating corner turning angles.
+    /// Corner scale in points, rounded to select the turning-angle stride.
     pub smooth_sigma: f32,
     /// Minimum local turning angle (radians) treated as a hard corner breakpoint.
     pub corner_angle_rad: f32,
-    /// Minimum number of contour points required to fit an arc.
+    /// Minimum support of each emitted line or arc.
     pub min_segment_points: usize,
     /// Largest circle radius accepted as an arc; flatter segments stay lines.
     pub max_arc_radius: f32,
@@ -167,10 +167,26 @@ impl ContourPrimitive {
     }
 }
 
-fn convert_primitive(p: NativePrimitive) -> ContourPrimitive {
+fn convert_primitives(
+    prims: Vec<NativePrimitive>,
+    pts: &[Point2f],
+    closed: bool,
+) -> Vec<ContourPrimitive> {
+    // Match segment_polyline's treatment of a repeated closing vertex.
+    let mut n = pts.len();
+    if closed && n > 2 && (pts[n - 1] - pts[0]).norm() < 1e-4 {
+        n -= 1;
+    }
+    prims.into_iter().map(|p| convert_primitive(p, n)).collect()
+}
+
+fn convert_primitive(p: NativePrimitive, n: usize) -> ContourPrimitive {
+    let support = |(a, b): (usize, usize)| {
+        if a <= b { b - a + 1 } else { n - a + b + 1 }
+    };
     match p {
         NativePrimitive::Line(l) => {
-            let n_used = l.range.1.abs_diff(l.range.0) + 1;
+            let n_used = support(l.range);
             ContourPrimitive {
                 kind: "line".to_string(),
                 start: (l.start.x, l.start.y),
@@ -193,7 +209,7 @@ fn convert_primitive(p: NativePrimitive) -> ContourPrimitive {
             }
         }
         NativePrimitive::Arc(a) => {
-            let n_used = a.range.1.abs_diff(a.range.0) + 1;
+            let n_used = support(a.range);
             ContourPrimitive {
                 kind: "arc".to_string(),
                 start: (a.start.x, a.start.y),
@@ -282,12 +298,7 @@ impl ContourGraph {
         self.inner
             .edges
             .iter()
-            .map(|e| {
-                segment_contour_edge(e, &cfg)
-                    .into_iter()
-                    .map(convert_primitive)
-                    .collect()
-            })
+            .map(|e| convert_primitives(segment_contour_edge(e, &cfg), &e.points, e.is_loop))
             .collect()
     }
 }
@@ -362,10 +373,11 @@ pub fn segment_polyline(
 ) -> PyResult<Vec<ContourPrimitive>> {
     let pts = parse_points_f32(&points)?;
     let cfg = config.unwrap_or_default().to_native();
-    Ok(native_segment_polyline(&pts, is_closed, &cfg)
-        .into_iter()
-        .map(convert_primitive)
-        .collect())
+    Ok(convert_primitives(
+        native_segment_polyline(&pts, is_closed, &cfg),
+        &pts,
+        is_closed,
+    ))
 }
 
 fn parse_contour_config(

@@ -278,10 +278,12 @@ pub struct ShapeSearchConfig {
     /// Region, in level-0 image coordinates, the model's reference point may
     /// lie in. `None` searches the whole image.
     pub roi: Option<Rect2f>,
-    /// Rotation range to sweep; `None` uses the model's own range. A range
-    /// wider than the model's is clamped to the model's.
+    /// Unwrapped rotation grid in radians. Intersected with the model range.
+    /// `None` uses the model range. Disjoint ranges yield no matches.
+    /// Local refinement can move beyond the grid.
     pub angle_range: Option<(f32, f32)>,
-    /// Scale range to sweep; `None` uses the model's own range.
+    /// Scale grid intersected with the model range. `None` uses the model range.
+    /// Disjoint ranges yield no matches. Local refinement can move beyond the grid.
     pub scale_range: Option<(f32, f32)>,
     /// Scene gradients weaker than this contribute nothing to the score.
     pub min_contrast: Contrast,

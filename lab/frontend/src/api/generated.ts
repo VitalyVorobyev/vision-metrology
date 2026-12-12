@@ -575,7 +575,10 @@ export interface components {
             ] | null;
             /** Image Ids */
             image_ids: string[];
-            /** Max Matches */
+            /**
+             * Max Matches
+             * @description Null searches without a match limit.
+             */
             max_matches?: number | null;
             /** Min Contrast */
             min_contrast?: number | null;
@@ -1040,7 +1043,10 @@ export interface components {
             ] | null;
             /** Image Id */
             image_id: string;
-            /** Max Matches */
+            /**
+             * Max Matches
+             * @description Null searches without a match limit.
+             */
             max_matches?: number | null;
             /** Min Contrast */
             min_contrast?: number | null;
@@ -1853,7 +1859,10 @@ export interface components {
             crop: components["schemas"]["CropSpecIn"];
             /** Image Id */
             image_id: string;
-            /** Max Matches */
+            /**
+             * Max Matches
+             * @description Null searches without a match limit.
+             */
             max_matches?: number | null;
             /** Min Contrast */
             min_contrast?: number | null;
@@ -1898,6 +1907,7 @@ export interface components {
             image_id: string;
             /**
              * Max Matches
+             * @description Null searches without a match limit.
              * @default 1
              */
             max_matches: number | null;

@@ -9,6 +9,9 @@ contributors is in [`docs/dev/`](docs/dev):
 
 ## Quality gates
 
+From a checkout without Git LFS objects, first run
+`git lfs pull --include="docs/assets/sources/*.png"` to fetch the offline fixtures.
+
 Run from the workspace root before every commit:
 
 ```bash
@@ -216,13 +219,18 @@ run, never absolute times across runs.
 
 ### Illustrations
 
-The real-image showcase overlays in `docs/assets/showcase-*.png` (and their single-thread
-benchmark manifest `docs/assets/showcase-benchmarks.json`) are generated deterministically
+The showcase overlays in `docs/assets/showcase-*.png` are generated
 from the curated open-licensed photographs in `docs/assets/sources/`:
 
 ```bash
 cargo run --release -p vision-metrology --example gen_showcase --all-features
 ```
+
+Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.json`.
+Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
+Run `cargo test --release -p vision-metrology --test real_images` for the
+annotated PCB checks and `cargo bench -p vision-metrology --bench real_pcb`
+for isolated stage timings. See the [review](docs/dev/review.md) for limitations.
 
 Smaller schematic illustrations (`docs/assets/*.png` without the `showcase-` prefix) come
 from synthetic fixtures:

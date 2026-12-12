@@ -1,9 +1,76 @@
 # Performance and accuracy
 
-Measured numbers for the library: speed, accuracy on synthetic ground truth, and results
-on real captures. Speed is measured on an Apple M4 Pro, single thread, release profile.
-Every accuracy figure is the worst cell of a deterministic sweep, and the test suite fails
-if it is exceeded.
+Speed depends on image content, search settings and hardware. Timings use one
+thread on an Apple M4 Pro in release mode unless stated otherwise. Synthetic
+sweeps measure error against known geometry. The real-image examples below
+illustrate performance under specific conditions.
+
+## PCB examples
+
+The [Pico board](assets/sources/pico2_pcb.png) has 20 castellated pads on each
+long side and three on the right. One top pad supplies the model and counts
+toward the total. A detection must be within 5 px of a labelled hole centre.
+Each pad counts once. The positions are approximate visual labels.
+
+| Search minimum | Final cutoff | Grid only | Interpolated | Least squares |
+|---|---|---:|---:|---:|
+| 0.70 | 0.70 | 42/43 | 41/43 | 39/43 |
+| 0.65 | 0.70 | 42/43 | 42/43 | 40/43 |
+| 0.65 | 0.65 | 43/43 | 43/43 | 43/43 |
+
+The middle row filters the returned matches by score. The lower search
+minimum admits more candidates throughout the pyramid. Only one additional
+least-squares fit clears 0.70. All six searches reached the candidate cap.
+
+There were no extra detections. At 0.65 with least squares, the largest
+orientation difference from the nominal board axes was 2.73°. The same
+settings found no pads in the bearing or trace photos. Masking three pads
+left 40 detections on the 40 visible pads. Rotating the board by 90° and
+darkening it by 15 intensity levels gave 43 hits and no extras. The threshold was
+selected on this board. Other boards, lighting and distractors need independent checks.
+
+On the [trace photo](assets/sources/pcb_traces.png), count the labelled locations
+within 2.5 px of a detected boundary at each stage. The solder rim is an
+approximate circle on a reflective joint. Its outline is partly obscured.
+
+| Probe | Edgels | Graph points | Fitted lines and arcs |
+|---|---:|---:|---:|
+| Two sides of a straight run | 180/180 | 180/180 | 180/180 |
+| Diagonal after a bend | 60/60 | 60/60 | 60/60 |
+| Two via bores | 72/72 | 72/72 | 72/72 |
+| Solder rim | 48/72 | 46/72 | 49/72 |
+
+A fit can cross a gap between observations, which can increase coverage.
+These local checks cannot establish connectivity or subpixel accuracy.
+A junction marks connected image edges. Reflections also produce junctions.
+
+### PCB stage timings
+
+Apple M4 Pro, single thread, Rust 1.100 release build, 20 Criterion samples
+per operation. These estimates exclude image decoding, Python conversion
+and overlay rendering. The machine was shared with other workloads.
+Use within-run comparisons. The gallery separately reports short-run medians.
+
+| Operation | Estimate | Confidence interval |
+|---|---:|---:|
+| Teach one 25 × 31 pad | 44 µs | 42–47 µs |
+| Search 960 × 720, score 0.70 | 74.7 ms | 71.6–78.5 ms |
+| Search 960 × 720, score 0.65 | 82.0 ms | 80.5–83.4 ms |
+| Detect edges on 960 × 699 traces | 20.4 ms | 20.1–20.6 ms |
+| Build graph from edgels | 18.6 ms | 18.0–19.1 ms |
+| Fit primitives on graph edges | 16.6 ms | 16.1–17.2 ms |
+| Detect, build and fit together | 40.6 ms | 40.4–40.8 ms |
+
+In a paired run on the trace photo, recomputing every adjacent fit and copying
+each span took 50.0 ms for fitting and 74.7 ms for the full pipeline. Borrowing
+contiguous spans and caching unchanged fits gave the last two rows. The rendered
+boundaries were identical. Individual edge and graph times were measured
+separately under different load.
+
+Reusing the matcher reduced allocation requests from 51 (26.3 MB) to 15
+(50.3 kB) for the same 43 detections. Caching and borrowing reduced segmentation
+requests from 533,903 (93.7 MB) to 122,766 (25.4 MB). Totals include output
+containers and count the full request on reallocation. Peak memory can differ.
 
 ## Speed
 
@@ -103,7 +170,7 @@ prior 2 px off and bent by a further 1 px, every configured pass run:
 | `track`, 300 stations, 3 passes, 30% of the bead in gaps and a distractor beside it | 2.66 ms |
 | `explain_bead`, 300 stations, 3 passes | 3.68 ms |
 
-With coupled pairing (ADR-0019), on the same S-bend with a bead 6 px wide under 2 DN of
+With coupled pairing, on the same S-bend with a bead 6 px wide under 2 DN of
 noise, a width range of 2–12 px, a reach of ±8 px and 300 stations: the prototype's state
 space, on the tracking stage's 1 px profile grid and the final stage's 0.5 px one.
 
@@ -151,7 +218,7 @@ On the same S-bend, 50 px wide, measured 2026-12-03 (`benches/bead.rs`). The def
   (`tuning.step_px` 0.5 px: 0.63 ms) and widens the half disc's spread from 0.06 to
   0.08 px.
 
-`measure`'s crate-private numerical cores (ADR-0020), measured 2026-10-16 on an Apple M4
+`measure`'s crate-private numerical cores, measured 2026-10-16 on an Apple M4
 Pro (`benches/measure_numeric.rs`):
 
 | Operation | Time |
@@ -228,12 +295,11 @@ Gaussian is behind libblur on x86_64: 0.47x to 0.67x on the default target, and 
 0.99x with AVX2 and FMA. The cause is not identified. Fusing the tap update gains at most
 10%, and only where FMA is hardware: without it `mul_add` is a library call, 10 to 20
 times slower. The shared runner moved timings by up to 40% between runs, so only ratios
-within one run count. The workflow is `filter-bench.yml`.
+within one run count.
 
 The box is exact on every target; libblur's box differs from the rounded integer mean by
 up to 1 LSB. The Gaussian is exact below σ = 8 and a three-box cascade above it, about
-4.5 to 4.8 ms at every σ from 8 on the M4, so it is flat in σ. The cascade's error budget is
-in ADR-0023. Median uses a vectorized 3×3 sorting network at r = 1 (0.28 ms on 1280×1024)
+4.5 to 4.8 ms at every σ from 8 on the M4, so it is flat in σ. Median uses a vectorized 3×3 sorting network at r = 1 (0.28 ms on 1280×1024)
 and an L1-striped `u16` Perreault–Hébert histogram for larger radii, keeping cost constant in
 radius in safe Rust. Grayscale morphology (`erode_gray`, `dilate_gray`, `open_gray`,
 `close_gray`, `morph_gradient`, `top_hat`, `black_hat`) uses separable van Herk–Gil-Werman
@@ -969,7 +1035,7 @@ Two offline evaluations on DamSegment cracks. Methods and full tables are in
 - **Acquisition:** a detected path seeds the tracker about as well as the truth does, so a
   ridge detector's sub-pixel output adds nothing. The open problem is choosing the bead
   among other lines.
-- **Coupled pairing** (ADR-0019) locks
+- **Coupled pairing** locks
   more often and accepts fewer wrong locks at equal coverage. Its margin does not separate
   the wrong locks that remain (AUC about 0.5).
 
@@ -1288,7 +1354,7 @@ calibrated minimum floor (registration calibration, below). E and F ran once at 
 floor, with the settings frozen. Coverage counts every pair, including camera handovers. Closure statistics include only
 pairs accepted in both directions. Python estimate times include image/mask conversion
 but exclude I/O, mask preparation and filtering; those preparation costs are separately
-reported by the evaluator. Their p95 can exceed the 5 ms online budget in the roadmap.
+reported by the evaluator. Their p95 can exceed the 5 ms online budget.
 
 The failure counts (model mismatch / ambiguity / refinement budget / camera handover)
 are 158/60/1/0, 326/5/9/1, 74/2/0/0, 236/3/0/0, 141/0/0/2 and 128/93/0/1 in table
@@ -1343,8 +1409,7 @@ defaults were chosen on seed 1), 400 before.
 | 12 DN / 4 DN / none | 0.0% → 0.2% (0.7%) | 4.8% → 0.4% |
 
 The local covariance assumes independent residuals; after a band-pass they are
-correlated, so at heavier noise the covariance is optimistic and false rejects grow
-(backlog). Rejection of the negative controls at the stated noise, after (before), 200
+correlated, so at heavier noise the covariance is optimistic and false rejects grow. Rejection of the negative controls at the stated noise, after (before), 200
 trials (100 before):
 
 | Departure | Rejected |
@@ -1404,7 +1469,7 @@ At the calibrated minimum floor the test therefore rejects much more on these st
 than the old check: translation coverage at 0.06 px is 30.8%, 19.4%, 16.5% and 2.7% (E
 5.1%, F 4.2%). The default 0.1 px tolerates more of that model error, close to the old
 limit, with closure p95 no worse than before on A–F (table above). That is a tolerance
-choice, not a calibration (backlog).
+choice, not a calibration.
 
 ### Convergence
 

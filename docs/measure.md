@@ -182,6 +182,12 @@ for pair in cal.measure_pairs(&img.as_view()) {
 // centre 41.50, width 16.00
 ```
 
+With `OffImage::Reject`, `measure_pairs` returns an empty slice when any
+profile sample (or continuous-derivative support) leaves the image, just as
+`measure` returns `RejectReason::OffImage`. For a rejection reason, call
+`measure` or `diagnostics::explain`. With `OffImage::Fill`, paired measurements use the configured border
+sampling and can return pairs from the partly filled profile.
+
 Pairing needs every edge, so `measure_pairs` ignores `select` and `polarity`.
 `locate` still applies, except that `MidpointCrossing` finds a single edge and
 so never forms a pair.

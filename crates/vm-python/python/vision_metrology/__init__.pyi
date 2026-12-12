@@ -152,7 +152,7 @@ class ShapeSearchConfig:
     def __init__(
         self,
         min_score: Optional[float] = ...,
-        max_matches: Optional[int] = ...,
+        max_matches: Optional[int] = 1,
         max_overlap: Optional[float] = ...,
         roi: Optional[Tuple[float, float, float, float]] = ...,
         angle_range: Optional[Tuple[float, float]] = ...,

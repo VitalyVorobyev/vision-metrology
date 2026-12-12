@@ -66,7 +66,7 @@ runs a deterministic LCG-seeded minimal-sample consensus loop (`2` points for li
 `5` for ellipses) first, keeps the consensus inliers within `inlier_tol`, and then runs full geometric
 IRLS refinement strictly over those inliers.
 
-In Python, call `vm.fit_line`, `vm.fit_circle`, and `vm.fit_ellipse` with `vm.FitConfig` and `vm.RansacConfig`.
+In Python, call `vm.fit_line`, `vm.fit_circle`, and `vm.fit_ellipse` with `vm.FitConfig`. Set `ransac_iters`, `inlier_tol`, `min_inliers` and `seed` on that config.
 
 ## Pose from Point Correspondences
 

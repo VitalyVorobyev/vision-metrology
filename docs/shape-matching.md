@@ -3,7 +3,7 @@
 Locate a modelled contour in an image under translation, rotation and uniform
 scale — robustly against occlusion, clutter and changes in illumination.
 
-![Shape matching: one castellated pad ROI taught on a Raspberry Pi Pico 2 board (cyan) locates 39 rotated instances across 0° and 180° (green)](assets/showcase-shape-matching.png)
+![Shape matching: one castellated pad ROI taught on a Raspberry Pi Pico 2 board (cyan) locates all 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
 
 ```rust
 use vision_metrology::Rect2f;
@@ -132,6 +132,18 @@ square parked in one ROI corner, masking the square out moves the default origin
 from 14 px off the disc's centre to under 1 px — so `ShapeMatch::position` starts
 reporting the feature rather than the feature plus its background.
 
+## When instances are missing
+
+The default reports one match. To request all instances, set `max_matches: None` in
+Rust or use `ShapeSearchConfig(max_matches=None)` in Python.
+Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
+
+The search tests the score before and after refinement. A marginal grid pose
+may never reach refinement, and a refined pose can score lower. Compare
+`Refinement::None` with the refined output and check distractors before lowering
+the threshold. Rotation and scale ranges constrain the search grid. Check the
+returned pose separately if you require strict limits.
+
 ## Speed
 
 `ShapeSearchTuning::greediness` controls early termination. At `0.0` the abort bound is provably
@@ -242,9 +254,14 @@ Positions are level-0 pixel centres, as everywhere in this library.
 
 ## Angle ranges are not wrapped
 
-`angle_range` is used verbatim. A range straddling ±π is written unwrapped —
-170° to 190° is `(2.967, 3.316)`, not `(2.967, −2.967)`. Only the angle of a
-finished `ShapeMatch` is wrapped into `(−π, π]`.
+The model and search ranges must overlap in both angle and scale.
+A single shared endpoint gives one grid value. Disjoint ranges return
+no matches. For example, a model taught at scale `(1, 1)` cannot search
+`(0.8, 0.9)`. Teach the wider range or resample the model first.
+
+Use the same unwrapped angle convention for both ranges. To search from
+170° to 190°, allow that interval in the model and request `(2.967, 3.316)`
+in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
 
 ## Refinement
 

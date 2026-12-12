@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Rust and Python quick starts measure the same bar. The PCB examples show
+  the teaching region, annotated match coverage and fitted trace boundaries.
+- Contour segmentation reuses adjacent fits and borrows contiguous samples.
+
+### Fixed
+
+- Shape matching returns no instances when the requested angle or scale grid
+  has no overlap with the model. A shared endpoint remains searchable.
+- Paired calipers honor strict bounds and clear stale results on rejection.
+- Contour primitives respect minimum support and deviation limits. Unsupported
+  spans leave gaps. Python counts support across closed contour seams.
+- Python `ShapeSearchConfig(max_matches=None)` requests unlimited matches.
+  Omit the argument for one match. Lab accepts null for unlimited matches on
+  both transports. Python and Lab reject zero limits.
+
 ## [0.3.0] – 2026-12-07
 
 The geometry around a measurement, for visual robot guidance: curve queries and signed

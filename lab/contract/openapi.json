@@ -71,12 +71,14 @@
           "max_matches": {
             "anyOf": [
               {
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Null searches without a match limit.",
             "title": "Max Matches"
           },
           "min_contrast": {
@@ -1240,12 +1242,14 @@
           "max_matches": {
             "anyOf": [
               {
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Null searches without a match limit.",
             "title": "Max Matches"
           },
           "min_contrast": {
@@ -3585,12 +3589,14 @@
           "max_matches": {
             "anyOf": [
               {
+                "minimum": 1.0,
                 "type": "integer"
               },
               {
                 "type": "null"
               }
             ],
+            "description": "Null searches without a match limit.",
             "title": "Max Matches"
           },
           "min_contrast": {
@@ -3751,6 +3757,7 @@
               }
             ],
             "default": 1,
+            "description": "Null searches without a match limit.",
             "title": "Max Matches"
           },
           "method": {

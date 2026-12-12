@@ -48,11 +48,11 @@ applications can depend on a minimal subset or on the full library.
 
    while parabolic or zero-crossing interpolation localizes the gradient extremum well below one
    pixel.
-3. **Zero-allocation steady-state loops.** Expensive algorithms separate reusable workspaces
-   (`FilterWorkspace`, `Edge2DDetector`, `MetrologyModel`, `ShapeMatcher`) from
-   per-frame inputs so repeated frame processing performs zero heap allocations.
-4. **Deterministic execution.** Algorithms avoid unseeded randomness, so identical inputs and
-   configurations reproduce bitwise-identical or platform-deterministic results in CI and production.
+3. **Reusable workspaces.** Keep detectors and filter workspaces across frames.
+   This reduces allocation traffic. Some operators still allocate temporary storage
+   and return owned results.
+4. **Deterministic execution.** Algorithms avoid unseeded randomness. Allow for
+   floating-point rounding differences across platforms.
 
 ## Where to Go Next
 

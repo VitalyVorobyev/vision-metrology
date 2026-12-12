@@ -511,3 +511,97 @@ fn mosaic_samples_formats_and_delete_lifecycle_work_end_to_end() {
     commands::calibration::calibration_delete(&state, &cal_mosaic.id).expect("delete cal");
     assert!(commands::calibration::calibration_delete(&state, &cal_mosaic.id).is_err());
 }
+
+#[test]
+fn match_limits_follow_the_lab_contract() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let ids = setup(&state);
+    let bytes = std::fs::read(fixtures_dir().join("multi_disc.png")).expect("multi_disc.png");
+    let scene = commands::images::images_upload(&state, "multi_disc.png".into(), &bytes)
+        .expect("upload multi_disc")
+        .id;
+    let fixture = golden("match_limits");
+    let centers = fixture["centers"].as_array().expect("centers");
+    let cases = fixture["cases"].as_array().expect("cases");
+    for (operation, request) in fixture["requests"].as_object().expect("requests") {
+        let request_json = request
+            .to_string()
+            .replace("$SCENE", &scene)
+            .replace("$IMAGE_ID", &ids.image)
+            .replace("$MODEL_ID", &ids.model);
+        for case in cases {
+            let context = format!("{operation}.{}", case["name"].as_str().expect("case name"));
+            let count = case[if operation == "scale" {
+                "scale_count"
+            } else {
+                "count"
+            }]
+            .as_u64();
+            let mut request: Value = serde_json::from_str(&request_json).expect("request JSON");
+            request
+                .as_object_mut()
+                .expect("request object")
+                .extend(case["fields"].as_object().expect("limit fields").clone());
+
+            // Deserialize the request exactly as Tauri does, including missing vs null.
+            macro_rules! invoke {
+                ($call:expr) => {
+                    match serde_json::from_value(request) {
+                        Ok(req) => serde_json::to_value($call(req).expect(&context))
+                            .expect("response JSON"),
+                        Err(err) if count.is_none() => {
+                            assert!(err.to_string().contains("nonzero"), "{context}: {err}");
+                            continue;
+                        }
+                        Err(err) => panic!("{context}: {err}"),
+                    }
+                };
+            }
+            let response = match operation.as_str() {
+                "find" => invoke!(|req| commands::find::find(&state, req)),
+                "batch" => invoke!(|req| commands::batch::batch_find(&state, &req, |_| {})),
+                "rectify" => invoke!(|req| commands::rectify::rectify(&state, req)),
+                "scale" => invoke!(|req| commands::scale_find::find_scale(&state, req)),
+                _ => panic!("unknown operation: {operation}"),
+            };
+
+            let count = count.expect("invalid max_matches must be rejected") as usize;
+            let matches = if operation == "batch" {
+                let items = response["items"].as_array().expect("batch items");
+                assert_eq!(items.len(), 2, "{context}");
+                assert!(
+                    items.iter().all(|item| item["error"].is_null()),
+                    "{context}: {items:?}"
+                );
+                assert_match_centers(&items[1]["matches"], &centers[..1], 1, &context);
+                &items[0]["matches"]
+            } else {
+                &response["matches"]
+            };
+            assert_match_centers(matches, centers, count, &context);
+        }
+    }
+}
+
+fn assert_match_centers(matches: &Value, centers: &[Value], count: usize, context: &str) {
+    let matches = matches.as_array().expect("matches");
+    assert_eq!(matches.len(), count, "{context}: {matches:?}");
+    let mut seen = std::collections::HashSet::new();
+    for m in matches {
+        let x = m["x"].as_f64().expect("match x");
+        let y = m["y"].as_f64().expect("match y");
+        let index = centers
+            .iter()
+            .position(|c| {
+                let cx = c[0].as_f64().expect("center x");
+                let cy = c[1].as_f64().expect("center y");
+                (x - cx).hypot(y - cy) < 1.0
+            })
+            .unwrap_or_else(|| panic!("{context}: spurious match at ({x}, {y})"));
+        assert!(
+            seen.insert(index),
+            "{context}: duplicate match at ({x}, {y})"
+        );
+    }
+}
