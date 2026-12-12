@@ -79,7 +79,7 @@ pub(crate) fn suppress(
     mask: &mut InstanceMask,
     (width, height): (usize, usize),
     points: &[ModelPoint],
-    mut matches: Vec<ShapeMatch>,
+    matches: &mut [ShapeMatch],
     max_overlap: f32,
     max_matches: Option<NonZeroUsize>,
     scratch: &mut Vec<(i32, i32)>,
@@ -107,18 +107,18 @@ pub(crate) fn suppress(
     // allocated rather than sized up front.
     let cap = max_matches.map(NonZeroUsize::get);
     if cap == Some(1) || matches.len() < 2 {
-        matches.truncate(cap.unwrap_or(matches.len()));
-        return matches;
+        return matches[..matches.len().min(1)].to_vec();
     }
 
     mask.begin(width, height);
-    let mut kept: Vec<ShapeMatch> = Vec::new();
+    let mut kept = 0;
     let n = points.len().max(1);
 
-    for m in matches {
-        if cap.is_some_and(|c| kept.len() >= c) {
+    for i in 0..matches.len() {
+        if cap == Some(kept) {
             break;
         }
+        let m = &matches[i];
         let (sn, cs) = m.angle().sin_cos();
         let s = m.scale();
         scratch.clear();
@@ -136,9 +136,11 @@ pub(crate) fn suppress(
         for &(x, y) in scratch.iter() {
             mask.mark(x, y);
         }
-        kept.push(m);
+        // Only move past already rejected entries. Unvisited scores stay ordered.
+        matches.swap(kept, i);
+        kept += 1;
     }
-    kept
+    matches[..kept].to_vec()
 }
 
 #[cfg(test)]
@@ -181,7 +183,7 @@ mod tests {
             &mut mask,
             (200, 200),
             &ring(),
-            vec![at(100.0, 100.0, 0.8), at(101.0, 100.0, 0.9)],
+            &mut [at(100.0, 100.0, 0.8), at(101.0, 100.0, 0.9)],
             0.5,
             None,
             &mut scratch,
@@ -198,7 +200,7 @@ mod tests {
             &mut mask,
             (300, 300),
             &ring(),
-            vec![at(60.0, 60.0, 0.8), at(220.0, 220.0, 0.9)],
+            &mut [at(60.0, 60.0, 0.8), at(220.0, 220.0, 0.9)],
             0.5,
             None,
             &mut scratch,
@@ -229,7 +231,7 @@ mod tests {
             &mut mask,
             (200, 200),
             &big,
-            vec![at(100.0, 100.0, 0.9)],
+            &mut [at(100.0, 100.0, 0.9)],
             0.5,
             None,
             &mut scratch,
@@ -240,7 +242,7 @@ mod tests {
             &mut mask,
             (200, 200),
             &small,
-            vec![at(100.0, 100.0, 0.9), at(100.0, 100.0, 0.8)],
+            &mut [at(100.0, 100.0, 0.9), at(100.0, 100.0, 0.8)],
             0.5,
             None,
             &mut scratch,
@@ -256,7 +258,7 @@ mod tests {
             &mut mask,
             (400, 400),
             &ring(),
-            vec![
+            &mut [
                 at(60.0, 60.0, 0.7),
                 at(200.0, 60.0, 0.9),
                 at(60.0, 200.0, 0.8),
@@ -271,10 +273,32 @@ mod tests {
     }
 
     #[test]
+    fn rejected_candidates_do_not_consume_the_limit_or_change_tie_order() {
+        let first = at(60., 60., 0.9);
+        let second = at(60., 200., 0.7);
+        let mut candidates = [
+            at(200., 60., 0.7),
+            at(61., 60., 0.8),
+            second.clone(),
+            first.clone(),
+        ];
+        let result = suppress(
+            &mut InstanceMask::default(),
+            (300, 300),
+            &ring(),
+            &mut candidates,
+            0.5,
+            NonZeroUsize::new(2),
+            &mut Vec::new(),
+        );
+        assert_eq!(result, [first, second]);
+    }
+
+    #[test]
     fn output_order_is_deterministic_for_equal_scores() {
         let mut mask = InstanceMask::default();
         let mut scratch = Vec::new();
-        let input = vec![
+        let mut input = [
             at(200.0, 60.0, 0.75),
             at(60.0, 200.0, 0.75),
             at(60.0, 60.0, 0.75),
@@ -283,7 +307,7 @@ mod tests {
             &mut mask,
             (400, 400),
             &ring(),
-            input.clone(),
+            &mut input.clone(),
             0.5,
             None,
             &mut scratch,
@@ -292,7 +316,7 @@ mod tests {
             &mut mask,
             (400, 400),
             &ring(),
-            input,
+            &mut input,
             0.5,
             None,
             &mut scratch,

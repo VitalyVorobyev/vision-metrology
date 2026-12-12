@@ -146,11 +146,20 @@ See the [stage measurements](../performance.md#pcb-stage-timings). Primitive seg
 contiguous samples and caches adjacent fits. Keep the comparison with exhaustive
 recomputation for tie order, wrapping spans and noisy runs.
 
-A warm search still allocates. The temporary `Vec<TiledField>` in
-`ShapeMatcher::run` and the input vector to `matching/nms.rs::suppress` are
-candidates for reuse under invariant 6. The counter includes returned
-containers and reallocations. Attribute those requests before choosing
-scratch storage. Tiled views borrow pyramid levels during a search. The gallery excludes
+The [allocation checks](../performance.md#reusing-search-and-stripe-buffers)
+cover repeated calls, changes in pyramid depth and mixed pixel types.
+`ShapeMatcher::run` swaps references to its candidate buffers so the top-level
+capacity survives an odd number of descent steps. Each tiled borrow lasts
+one step, except the last one used for refinement. Suppression compacts
+sorted scratch before copying the accepted prefix. Its mask uses the base
+image dimensions even when descent stops early.
+
+The laser gather loop keeps native pixel widths. Select the buffer once per
+image. Adding a sealed pixel type requires a corresponding entry in
+`laser/extractor.rs` and a mixed-type reuse check. Retaining scratch trades
+resident memory for fewer allocations. Measure both for large batches.
+
+The gallery excludes
 file decoding, drawing and Python conversion. Measure those separately for a
 specific application. Do not promise whole-frame throughput from a kernel time.
 
@@ -163,7 +172,7 @@ release profiles for `caliper_bits`. Its macOS hashes depend on optimization.
 ```sh
 git lfs pull --include="docs/assets/sources/*.png"
 shasum -a 256 -c docs/assets/sources.sha256
-cargo test --release -p vision-metrology --test real_images -- --include-ignored --nocapture
+cargo test --release -p vision-metrology --all-features --test real_images -- --include-ignored --nocapture
 cargo test --release -p vision-metrology --test shape_matching
 cargo test --release -p vision-metrology --all-features --test accuracy -- refinement_near_grid_limits oblique_bar_width --nocapture
 cargo bench -p vision-metrology --bench real_pcb -- --warm-up-time 1 --measurement-time 4 --sample-size 20 --noplot

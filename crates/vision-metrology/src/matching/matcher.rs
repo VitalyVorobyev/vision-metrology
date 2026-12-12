@@ -75,7 +75,8 @@ impl MapBuffers {
 /// Reusable coarse-to-fine shape matcher.
 ///
 /// Reuses the scene pyramid, one [`DirectionField`] per level and candidate
-/// buffers. Tiled views, intermediate matches and results can still allocate.
+/// buffers. Once sized for the scene and candidate count, only the returned
+/// matches allocate. Changing pyramid depths can resize image buffers.
 ///
 /// # Example
 /// ```no_run
@@ -107,6 +108,7 @@ pub struct ShapeMatcher {
     next: Vec<Candidate>,
     maps: MapBuffers,
     mask: InstanceMask,
+    refined: Vec<ShapeMatch>,
     nms_scratch: Vec<(i32, i32)>,
     truncated: bool,
 }
@@ -189,6 +191,7 @@ impl ShapeMatcher {
             next,
             maps,
             mask,
+            refined,
             nms_scratch,
             truncated,
             ..
@@ -200,9 +203,8 @@ impl ShapeMatcher {
         // built lazily, tile by tile, as the descent asks for them. On a
         // 1280×1024 scene this removes ~5 ms of gradient work per call.
         //
-        // The split is what lets the tiled sessions (each holding `&mut` to one
-        // field and `&` to its pyramid level) coexist with the fully-built top
-        // field they are descended from.
+        // Borrow one tiled field per descent step. Keep only the final
+        // session alive for subpixel refinement.
         let (lower, upper) = fields[..n_lv].split_at_mut(top);
         upper[0].build_image_f32(
             pyr.level(top).expect("top < n_lv"),
@@ -210,18 +212,6 @@ impl ShapeMatcher {
             min_contrast,
         );
         let top_field: &DirectionField = &upper[0];
-        let mut tiled: Vec<TiledField<'_>> = lower
-            .iter_mut()
-            .enumerate()
-            .map(|(level, f)| {
-                f.begin_tiled_f32(
-                    pyr.level(level).expect("level < n_lv"),
-                    model.smooth(),
-                    min_contrast,
-                )
-            })
-            .collect();
-
         // ---- exhaustive top level -----------------------------------------
         let field = top_field;
         let span = Span::for_level(cfg.roi, top, field.width(), field.height());
@@ -258,9 +248,14 @@ impl ShapeMatcher {
         *truncated = cap_candidates(cands, cfg.tuning.max_candidates);
 
         // ---- propagate down ------------------------------------------------
-        for level in (last..top).rev() {
+        // Swapping local references keeps the larger top-level buffer
+        // available for the next search at any depth.
+        let (mut cands, mut next) = (cands, next);
+        let mut final_tiles = None;
+        for (level, field) in lower.iter_mut().enumerate().skip(last).rev() {
             let lvl = model.level(level).expect("level < num_levels");
             let img = pyr.level(level).expect("level < n_lv");
+            let mut tiled = field.begin_tiled_f32(img, model.smooth(), min_contrast);
             let span = Span::for_level(cfg.roi, level, img.width(), img.height());
             let thresh = if level > last {
                 cfg.min_score * cfg.tuning.coarse_score_factor
@@ -272,15 +267,9 @@ impl ShapeMatcher {
             for cand in cands.iter() {
                 // Candidates arrive in the coarser level's coordinates;
                 // `refine_candidate` evaluates around the doubled position.
-                ensure_tiles_at(
-                    &mut tiled[level],
-                    lvl.radius,
-                    2 * cand.x,
-                    2 * cand.y,
-                    cand.scale,
-                );
+                ensure_tiles_at(&mut tiled, lvl.radius, 2 * cand.x, 2 * cand.y, cand.scale);
                 if let Some(best) = refine_candidate(
-                    &tiled[level],
+                    &tiled,
                     &lvl.points,
                     span,
                     *cand,
@@ -296,7 +285,10 @@ impl ShapeMatcher {
                     next.push(best);
                 }
             }
-            core::mem::swap(cands, next);
+            core::mem::swap(&mut cands, &mut next);
+            if level == last {
+                final_tiles = Some(tiled);
+            }
         }
 
         // ---- refine, score, suppress ---------------------------------------
@@ -304,13 +296,14 @@ impl ShapeMatcher {
         let up = (1usize << last) as f32;
         let shift = 0.5 * (up - 1.0);
 
-        let mut out: Vec<ShapeMatch> = Vec::new();
+        refined.clear();
         for cand in cands.iter() {
-            if last < top {
-                // These candidates are already in level-`last` coordinates.
-                ensure_tiles_at(&mut tiled[last], lvl.radius, cand.x, cand.y, cand.scale);
-            }
-            let field: &DirectionField = if last < top { &tiled[last] } else { top_field };
+            let field: &DirectionField = if let Some(tiled) = final_tiles.as_mut() {
+                ensure_tiles_at(tiled, lvl.radius, cand.x, cand.y, cand.scale);
+                tiled
+            } else {
+                top_field
+            };
             let mut pose = Pose {
                 x: cand.x as f32,
                 y: cand.y as f32,
@@ -346,7 +339,7 @@ impl ShapeMatcher {
             }
 
             let position = Point2f::new(up * pose.x + shift, up * pose.y + shift);
-            out.push(ShapeMatch {
+            refined.push(ShapeMatch {
                 pose: pose_from(position, pose.angle, pose.scale, model.origin()),
                 position,
                 score,
@@ -355,12 +348,12 @@ impl ShapeMatcher {
             });
         }
 
-        let (w0, h0) = (fields[0].width(), fields[0].height());
+        let base = pyr.level(0).expect("nonempty pyramid");
         suppress(
             mask,
-            (w0, h0),
+            (base.width(), base.height()),
             &model.level(0).expect("level 0 exists").points,
-            out,
+            refined,
             cfg.max_overlap,
             cfg.max_matches,
             nms_scratch,

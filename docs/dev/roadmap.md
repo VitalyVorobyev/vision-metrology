@@ -91,14 +91,6 @@ oblique gauge bar at known offsets, with unclipped controls. **Accept** when
 the report separates missed features, false bridges and width bias from
 repeatability, with the calibration uncertainty and rejection rate included.
 
-### Measure allocations (`planned`)
-
-Profile one warmed matcher on repeated scenes and changing pyramid depths.
-Separate temporary tiled views, candidate storage and returned results.
-Then profile column scans in `laser/scan.rs`. **Accept** an optimization
-only with paired Criterion results, allocation counts, unchanged tie order
-and unchanged accuracy checks. Keep wall-clock thresholds out of CI.
-
 ---
 
 ## v0.4: many observations, one model

@@ -31,6 +31,11 @@ fn castellations() {
     let (n, warm, bytes) = alloc::count(|| matcher.find(&board.luma, &model, &cfg));
     eprintln!("warm search {n} allocations, {bytes} bytes");
     assert_eq!(matches, warm);
+    assert_eq!(
+        (n, bytes),
+        (1, std::mem::size_of_val(warm.as_slice())),
+        "warm search must allocate only its output"
+    );
     let r = pcb::evaluate(&matches, &truth);
     eprintln!("gallery: {r:?}");
     assert!(
@@ -391,4 +396,97 @@ fn nearby_targets_compete_for_unique_detections() {
     let duplicate = pcb::evaluate(&[detection(10.), detection(10.)], &labels);
     assert_eq!((duplicate.hits, duplicate.extra), (1, 1));
     assert_eq!(duplicate.missed, [point(16.)]);
+}
+
+#[test]
+#[ignore = "allocation profile on the release PCB fixture"]
+fn matcher_storage_across_depth_changes() {
+    let board = photo::load_source("pico2_pcb.png").unwrap().luma;
+    let (roi, deep) = pcb::pad_model(&board).unwrap();
+    let mut teach = ShapeModelConfig::default();
+    teach.tuning.num_levels = std::num::NonZeroUsize::new(1);
+    let shallow = ShapeModelBuilder::new().build(&board, roi, &teach).unwrap();
+    assert!(shallow.num_levels() < deep.num_levels());
+    let mut matcher = ShapeMatcher::new();
+    let mut cfg = pcb::pad_search();
+    for model in [&deep, &shallow, &deep] {
+        let expected = ShapeMatcher::new().find(&board, model, &cfg);
+        let (first, actual, bytes) = alloc::count(|| matcher.find(&board, model, &cfg));
+        assert_eq!(expected, actual);
+        let (warm, again, warm_bytes) = alloc::count(|| matcher.find(&board, model, &cfg));
+        assert_eq!(actual, again);
+        assert_eq!(
+            (warm, warm_bytes),
+            (1, std::mem::size_of_val(again.as_slice()))
+        );
+        eprintln!(
+            "depth {} change {first}/{bytes} warm {warm}/{warm_bytes} output {} capacity {}",
+            model.num_levels(),
+            actual.len(),
+            again.capacity()
+        );
+    }
+    // A coarse stopping level skips the lower tiled field. Its base-space
+    // suppression mask must still have the full dimensions on a fresh matcher.
+    cfg.tuning.last_level = 1;
+    let coarse = ShapeMatcher::new().find(&board, &deep, &cfg);
+    assert!(!coarse.is_empty());
+    assert_eq!(matcher.find(&board, &deep, &cfg), coarse);
+    cfg.tuning.last_level = 0;
+    for cap in [1, 3] {
+        cfg.max_matches = std::num::NonZeroUsize::new(cap);
+        let (n, matches, bytes) = alloc::count(|| matcher.find(&board, &deep, &cfg));
+        assert_eq!(matches.len(), cap);
+        assert_eq!((n, bytes), (1, std::mem::size_of_val(matches.as_slice())));
+        eprintln!(
+            "cap {cap} requests {n}/{bytes} capacity {}",
+            matches.capacity()
+        );
+    }
+}
+
+#[cfg(feature = "laser")]
+#[test]
+fn gathered_column_storage() {
+    use vision_metrology::laser::{ColAccess, LaserExtractConfig, LaserExtractor, ScanAxis};
+    let img = Image::from_fn(
+        512,
+        1280,
+        |_, y| if (600..606).contains(&y) { 255u8 } else { 0 },
+    );
+    let transpose = Image::from_fn(1280, 512, |x, y| img.as_view().row(x)[y]);
+    let mut ext = LaserExtractor::new();
+    let mut cfg = LaserExtractConfig {
+        axis: ScanAxis::Cols {
+            access: ColAccess::Gather,
+        },
+        ..Default::default()
+    };
+    let first = ext.extract_line(&img, 0..512, &cfg, None).unwrap();
+    let (n, gather, bytes) = alloc::count(|| ext.extract_line(&img, 0..512, &cfg, None).unwrap());
+    assert_eq!(gather, first);
+    cfg.axis = ScanAxis::Cols {
+        access: ColAccess::Transposed,
+    };
+    ext.extract_line(&img, 0..512, &cfg, Some(&transpose.as_view()))
+        .unwrap();
+    let (other, transposed, total) = alloc::count(|| {
+        ext.extract_line(&img, 0..512, &cfg, Some(&transpose.as_view()))
+            .unwrap()
+    });
+    eprintln!("laser gather {n}/{bytes}, transposed {other}/{total}");
+    assert_eq!(gather.points.len(), 512);
+    assert_eq!(gather.points, transposed.points);
+    assert_eq!((n, bytes), (other, total));
+    // Selecting another pixel type must not discard the u8 scratch.
+    cfg.axis = ScanAxis::Cols {
+        access: ColAccess::Gather,
+    };
+    let word = Image::from_fn(512, 1280, |x, y| u16::from(img.as_view().row(y)[x]));
+    let float = Image::from_fn(512, 1280, |x, y| f32::from(img.as_view().row(y)[x]));
+    assert_eq!(ext.extract_line(&word, 0..512, &cfg, None).unwrap(), first);
+    assert_eq!(ext.extract_line(&float, 0..512, &cfg, None).unwrap(), first);
+    let (again, line, size) = alloc::count(|| ext.extract_line(&img, 0..512, &cfg, None).unwrap());
+    assert_eq!(line, first);
+    assert_eq!((again, size), (other, total));
 }
