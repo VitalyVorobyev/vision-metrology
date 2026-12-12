@@ -94,10 +94,32 @@ contiguous spans and caching unchanged fits gave the last two rows. The rendered
 boundaries were identical. Individual edge and graph times were measured
 separately under different load.
 
-Reusing the matcher reduced allocation requests from 51 (26.3 MB) to 15
-(50.3 kB) for the same 43 detections. Caching and borrowing reduced segmentation
-requests from 533,903 (93.7 MB) to 122,766 (25.4 MB). Totals include output
-containers and count the full request on reallocation. Peak memory can differ.
+Caching and borrowing reduced segmentation requests from 533,903 (93.7 MB)
+to 122,766 (25.4 MB). Totals include output containers and count the full
+request on reallocation. Peak memory can differ.
+
+### Reusing search and stripe buffers
+
+Reuse one matcher for a stream of similar scenes. On the board above, a
+cold search made 46 allocation requests (26.3 MB). The next search needed
+one request for the result. The number of bytes depends on the platform.
+
+| Warm operation | Allocation requests | Bytes requested |
+|---|---:|---:|
+| Find all 43 pads | 1 | 2,064 |
+| Return at most three matches | 1 | 144 |
+| Return one match | 1 | 48 |
+| Gather 512 columns from a 512 × 1280 u8 stripe image | 2 | 20,480 |
+| Use an existing transpose of that stripe image | 2 | 20,480 |
+
+The stripe extractor returns two vectors, samples and points. It retains
+a separate column buffer for each pixel type used. The transpose cost is
+excluded. These checks use default smoothing and a continuous six-pixel stripe.
+
+Larger candidate sets can require more scratch. Switching the same matcher
+from a two-level model to one level required six requests (11.1 MB), and
+returning to two levels took two requests (0.69 MB). Repeating each model
+without a depth change needed only the output allocation.
 
 ## Speed
 

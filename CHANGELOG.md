@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Shape matching reuses candidate and suppression buffers and allocates the
+  result to fit the accepted matches. Laser column scans reuse native pixel
+  buffers across calls.
 - The performance site uses the accuracy guide’s summary tables, including
   separate units for translation, rotation and scale.
 - The Rust and Python quick starts measure the same bar. The PCB examples show

@@ -1,5 +1,6 @@
 //! The reusable [`LaserExtractor`] and its public entry points.
 
+use std::any::Any;
 use std::ops::Range;
 
 use vm_primitives::{AsImageView, Edge1DDetector, Error, ImageView, Pixel};
@@ -10,12 +11,31 @@ use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, Sc
 
 /// Reusable laser stripe extractor.
 ///
-/// Owns scratch buffers for 1-D edge detection and column gathering. All
-/// `extract_line_*` methods are allocation-free per row/column scan after
-/// initial construction.
+/// Reuses detector scratch and a native-width column buffer per pixel type.
+/// Column buffers allocate only on first use or growth.
 #[derive(Debug, Clone)]
 pub struct LaserExtractor {
     detector: Edge1DDetector,
+    columns: Columns,
+}
+
+// Keep the generic extractor usable across all three sealed Pixel types.
+// Type selection occurs once per image, outside the column loop.
+#[derive(Debug, Clone, Default)]
+struct Columns {
+    u8s: Vec<u8>,
+    u16s: Vec<u16>,
+    floats: Vec<f32>,
+}
+
+impl Columns {
+    fn buffer<P: Pixel>(&mut self) -> &mut Vec<P> {
+        (&mut self.u8s as &mut dyn Any)
+            .downcast_mut::<Vec<P>>()
+            .or_else(|| (&mut self.u16s as &mut dyn Any).downcast_mut())
+            .or_else(|| (&mut self.floats as &mut dyn Any).downcast_mut())
+            .expect("one buffer for every sealed Pixel type")
+    }
 }
 
 /// Resolve the transposed view that [`ColAccess::Transposed`] requires.
@@ -49,6 +69,7 @@ impl LaserExtractor {
     pub fn new() -> Self {
         Self {
             detector: Edge1DDetector::new(),
+            columns: Columns::default(),
         }
     }
 
@@ -80,7 +101,13 @@ impl LaserExtractor {
             ScanAxis::Rows => extract_rows_samples(&mut self.detector, &img, scan_range, cfg),
             ScanAxis::Cols {
                 access: ColAccess::Gather,
-            } => extract_cols_gather_samples(&mut self.detector, &img, scan_range, cfg),
+            } => extract_cols_gather_samples(
+                &mut self.detector,
+                &img,
+                scan_range,
+                cfg,
+                self.columns.buffer(),
+            ),
             ScanAxis::Cols {
                 access: ColAccess::Transposed,
             } => {

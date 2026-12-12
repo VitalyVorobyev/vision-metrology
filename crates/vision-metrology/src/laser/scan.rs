@@ -96,17 +96,15 @@ pub(super) fn extract_cols_gather_samples<P: Pixel>(
     img: &ImageView<'_, P>,
     scan_range: Range<usize>,
     cfg: &LaserExtractConfig,
+    col_buf: &mut Vec<P>,
 ) -> Vec<LaserSample> {
     assert!(
         scan_range.end <= img.width(),
         "scan range out of col bounds"
     );
     let mut samples = Vec::with_capacity(scan_range.end.saturating_sub(scan_range.start));
-    // One allocation per call, alongside the output vector — not per scan line.
-    // A typed scratch cannot live in the extractor without making the pixel
-    // type part of its signature.
-    let mut col_buf: Vec<P> = Vec::with_capacity(img.height());
-    let col_buf = &mut col_buf;
+    col_buf.clear();
+    col_buf.reserve(img.height());
     let mut tr = Tracker::new();
 
     for scan_i in scan_range {

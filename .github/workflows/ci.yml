@@ -282,7 +282,7 @@ jobs:
       - name: Validate showcase measurements without updating tracked assets
         run: |
           sha256sum --check docs/assets/sources.sha256
-          cargo test --release -p vision-metrology --test real_images search_sweep -- --ignored
+          cargo test --release -p vision-metrology --test real_images -- --ignored
           cargo build --release -p vision-metrology --example gen_showcase
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/target/release/examples/gen_showcase"
