@@ -340,9 +340,9 @@ pub struct ShapeSearchConfig {
     /// Region, in level-0 image coordinates, as `(x, y, width, height)`.
     /// `None` searches the whole image.
     pub roi: Option<(f32, f32, f32, f32)>,
-    /// Rotation range to sweep, in radians. `None` uses the model's own range.
+    /// Unwrapped rotation grid in radians. Disjoint model and search ranges give no matches.
     pub angle_range: Option<(f32, f32)>,
-    /// Scale range to sweep. `None` uses the model's own range.
+    /// Scale grid intersected with the model range. Refinement can move outside this grid.
     pub scale_range: Option<(f32, f32)>,
     pub min_contrast: Contrast,
     /// "none", "interpolate" or "least_squares".

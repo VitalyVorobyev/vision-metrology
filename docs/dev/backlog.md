@@ -4,12 +4,6 @@ Known debt and unscheduled features. Each item has enough context to be picked u
 When an item is scheduled it moves to [`roadmap.md`](roadmap.md); when it lands it is
 deleted here. Measured numbers live in [`performance.md`](../performance.md), not here.
 
-## Inspection reliability
-
-Use the [engineering review](review.md) to prioritize independent pose labels,
-false alarms on lookalikes, topology checks at reflective joints and repeatability
-under clipping. Compare proposal and final score thresholds separately.
-
 ## Shape matching
 
 - **Calibrate `Contrast::FractionOfRange` on real data.** Its conversion assumes Scharr's

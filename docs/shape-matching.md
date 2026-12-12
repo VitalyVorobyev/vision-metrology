@@ -254,9 +254,14 @@ Positions are level-0 pixel centres, as everywhere in this library.
 
 ## Angle ranges are not wrapped
 
-`angle_range` is used verbatim. A range straddling ±π is written unwrapped —
-170° to 190° is `(2.967, 3.316)`, not `(2.967, −2.967)`. Only the angle of a
-finished `ShapeMatch` is wrapped into `(−π, π]`.
+The model and search ranges must overlap in both angle and scale.
+A single shared endpoint gives one grid value. Disjoint ranges return
+no matches. For example, a model taught at scale `(1, 1)` cannot search
+`(0.8, 0.9)`. Teach the wider range or resample the model first.
+
+Use the same unwrapped angle convention for both ranges. To search from
+170° to 190°, allow that interval in the model and request `(2.967, 3.316)`
+in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
 
 ## Refinement
 

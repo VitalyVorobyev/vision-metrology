@@ -16,6 +16,16 @@ fn castellations() {
     let cfg = pcb::pad_search();
     let truth = pcb::pads();
     assert_eq!(truth.len(), 43);
+    let disjoint = ShapeSearchConfig {
+        scale_range: Some((0.8, 0.9)),
+        ..cfg.clone()
+    };
+    let (requests, empty, _) = alloc::count(|| matcher.find(&board.luma, &model, &disjoint));
+    assert!(empty.is_empty() && !matcher.truncated());
+    assert_eq!(
+        requests, 0,
+        "disjoint search should skip pyramid construction"
+    );
     let (n, matches, bytes) = alloc::count(|| matcher.find(&board.luma, &model, &cfg));
     eprintln!("cold search {n} allocations, {bytes} bytes");
     let (n, warm, bytes) = alloc::count(|| matcher.find(&board.luma, &model, &cfg));
@@ -58,7 +68,7 @@ fn search_sweep() {
             Refinement::LeastSquares,
         ] {
             cfg.refinement = refinement;
-            let found = matcher.find(&board, &model, &cfg);
+            let mut found = matcher.find(&board, &model, &cfg);
             let scores = [20, 22, 37, 41].map(|i| {
                 found
                     .iter()
@@ -70,6 +80,16 @@ fn search_sweep() {
                 matcher.truncated(),
                 pcb::evaluate(&found, &truth)
             );
+            if threshold < 0.70 {
+                // NMS consumes descending scores. A lower-scoring pose cannot
+                // suppress an accepted one. This changes proposal generation
+                // at every level while fixing final acceptance at 0.70.
+                found.retain(|m| m.score >= 0.70);
+                let r = pcb::evaluate(&found, &truth);
+                eprintln!("proposal {threshold}, final 0.70 {refinement:?}: {r:?}");
+                assert_eq!(r.extra, 0);
+                assert!(r.hits >= 39 && r.worst_deg < 8., "{r:?}");
+            }
         }
     }
     cfg.tuning.greediness = 0.;

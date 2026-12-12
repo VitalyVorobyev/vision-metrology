@@ -12,6 +12,10 @@ are direct observations. The matrix distinguishes these checks from existing
 evidence. The public dataset archives and splits were verified without rerunning
 held-out experiments. No new private-data results are claimed.
 
+Use the [inspection roadmap](roadmap.md#inspection-reliability) for work order,
+dependencies and acceptance criteria. The [reproduction commands](#reproduction)
+exercise these contracts without access to private images.
+
 ## Measurement contracts
 
 - Paired and single-edge calipers share profile bounds checks. Strict rejection
@@ -27,6 +31,11 @@ held-out experiments. No new private-data results are claimed.
   and one for scale search. Explicit null removes the limit everywhere.
   Both Lab transports exercise the [multi-instance fixture](../../lab/contract/fixtures/match_limits.json).
   A finite limit must be positive.
+- Model and search intervals intersect before pyramid construction. A gap
+  means no matches and no truncation. One shared endpoint remains searchable.
+  The bracket regression covers angle and scale gaps on either side, followed
+  by a valid search with the same matcher. The PCB check requires zero
+  allocations for an empty grid.
 
 ## Search score and pose limits
 
@@ -49,11 +58,27 @@ edge alignment, so a lower orientation score alone does not establish a worse
 pose. The second hole's fitted scale reaches 1.0805 despite a (1,1) search grid.
 Check pose limits before using the transform as a metric fixture.
 
-Compare a lower proposal threshold with a fixed final acceptance threshold.
-Measure recall, false alarms, pose and scale error, truncation and time together.
-Use independent boards, blank scenes, glare, occlusions and lookalikes. Keep
-the default unchanged until that comparison exists. A rotated, darkened copy
-of the gallery image checks coordinate handling only.
+A controlled example separates pose accuracy from constraint enforcement.
+In `test_fixed_angle_grid_seeds_local_pose_refinement`, the bracket is rotated
+by −4°, −2°, 0°, 2° and 4° with a grid fixed at 0° and unit scale. Grid-only
+matches score above 0.9 even at ±4°. Least squares recovers all five angles
+within 0.1° and maps the bracket centre within 0.1 px per axis. The result
+can be accurate and outside the requested interval at the same time. A hard
+clamp would change the pose, score and support that callers rely on.
+
+The [fixed-cutoff comparison](../performance.md#pcb-examples) recovers the
+second hole by searching at 0.65 and accepting at 0.70. This also lowers
+the coarse thresholds, so it cannot isolate the effect of one pyramid level.
+Suppression visits scores in descending order. Filtering the results cannot
+let a weaker pose remove a stronger one. The candidate cap still applies
+before refinement. Keep defaults unchanged pending independent validation.
+
+The gallery labels are more than 10 px apart. A 5 px acceptance radius
+therefore assigns a detection to at most one label. Duplicate detections
+count as extras. The labelled positions are approximate and the teaching
+pad counts as a hit. Rotation, brightness and masking checks exercise the
+same underlying observations. The solder rim probes measure proximity only.
+A line joining two disconnected edges can pass that check.
 
 ## Evidence by family
 
@@ -106,18 +131,37 @@ See the [stage measurements](../performance.md#pcb-stage-timings). Primitive seg
 contiguous samples and caches adjacent fits. Keep the comparison with exhaustive
 recomputation for tie order, wrapping spans and noisy runs.
 
-Next measure `ShapeMatcher::run`'s per-call tiled-view collection and
-`laser/scan.rs`'s column buffer against reusable scratch. The gallery excludes
+A warm search still allocates. The temporary `Vec<TiledField>` in
+`ShapeMatcher::run` and the input vector to `matching/nms.rs::suppress` are
+candidates for reuse under invariant 6. The counter includes returned
+containers and reallocations. Attribute those requests before choosing
+scratch storage. Tiled views borrow pyramid levels during a search. The gallery excludes
 file decoding, drawing and Python conversion. Measure those separately for a
 specific application. Do not promise whole-frame throughput from a kernel time.
 
 ## Reproduction
 
-Run from the root with LFS sources present and the current wheel installed.
+Run from the root. The [contribution guide](../../CONTRIBUTING.md#python-bindings)
+covers wheel installation and the full gates. Use the standard debug and
+release profiles for `caliper_bits`. Its macOS hashes depend on optimization.
 
 ```sh
-cargo test --release -p vision-metrology --test real_images -- --nocapture
-cargo test --release -p vision-metrology --test real_images search_sweep -- --ignored --nocapture
+git lfs pull --include="docs/assets/sources/*.png"
+shasum -a 256 -c docs/assets/sources.sha256
+cargo test --release -p vision-metrology --test real_images -- --include-ignored --nocapture
+cargo test --release -p vision-metrology --test shape_matching
 cargo bench -p vision-metrology --bench real_pcb -- --warm-up-time 1 --measurement-time 4 --sample-size 20 --noplot
-python -m pytest crates/vm-python/tests/test_{review_contracts,contour_support,pair_bounds}.py
+python -m pytest crates/vm-python/tests/test_{review_contracts,contour_support,pair_bounds,bindings}.py
 ```
+
+- [The PCB module](../../crates/vision-metrology/examples/gen_showcase/pcb.rs)
+  supplies the teaching region, settings and labels. Keep these shared by
+  the gallery, [tests](../../crates/vision-metrology/tests/real_images.rs)
+  and [benchmarks](../../crates/vision-metrology/benches/real_pcb.rs).
+- `castellations` checks repeated output, recall, extras and negative images.
+  `search_sweep` prints the four marginal scores, truncation and controlled
+  perturbations. `trace_boundaries` prints coverage by stage and allocations.
+  Diagnose the first stage that loses coverage before changing the next one.
+- [Lab fixtures](../../lab/contract/README.md) cover browser and desktop
+  requests. Run `bun install --frozen-lockfile` in `lab/frontend` before UI
+  tests so the canvas uses the locked shared packages.

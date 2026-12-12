@@ -3,8 +3,8 @@
 Open work, in priority order, with acceptance criteria. Status values: `planned`,
 `in progress`, `blocked`, `conditional`. When an item lands it leaves this file:
 user-visible changes go to [`CHANGELOG.md`](../../CHANGELOG.md), and decisions to an ADR. Known debt that is not
-scheduled lives in [`backlog.md`](backlog.md). Each item links its GitHub issue. The
-milestones on GitHub mirror the sections below.
+scheduled lives in [`backlog.md`](backlog.md). Release tracks link to their GitHub issues. The
+[inspection work](#inspection-reliability) has a separate order of execution.
 
 ## Where the library stands
 
@@ -56,6 +56,78 @@ detection belong in the calibration crates ([ADR-0003](adr/0003-metric-calibrati
 The motion models are not expanded further. Registration must not depend on the tracked
 object: callers mask it out, and a test checks that an object moving relative to its
 substrate is flagged, not absorbed as motion.
+
+---
+
+## Inspection reliability
+
+This work runs alongside the release milestones. [PR #179](https://github.com/VitalyVorobyev/vision-metrology/pull/179)
+covers the inspection review. Start with the [evidence and reproduction commands](review.md).
+The [PCB measurements](../performance.md#pcb-examples) are development checks.
+Use the [dataset intake rules](../../tools/datasets/README.md#intake-checklist)
+for independent evidence. Keep raw images and annotations independent of detector output.
+
+### 1. Measure pose error after refinement (`planned`)
+
+**Next offline task.** Start from the [fixed-angle example](review.md#search-score-and-pose-limits).
+Extend the asymmetric bracket fixture in `crates/vision-metrology/tests/shape_matching.rs`.
+Use the model origin mapped by the known transform as position truth. Reuse
+`scale_sweep_cells` in `tests/accuracy.rs` for the found-rate and error statistics.
+Include misses in the recall denominator. Sweep motions near both ends of a
+narrow angle and scale range, a fixed scale, an interval crossing π and
+partially occluded instances. Include poses just outside the requested grid.
+
+Compare grid only, interpolation and least squares at identical settings.
+Record misses, extra instances, wrapped angular error, position error in pixels,
+relative scale error and the fraction of final poses outside the grid. Separate
+errors on accepted poses from coverage. Compare the costs of rejecting an
+out-of-range pose and keeping its best valid predecessor. Recompute score and
+support at any replacement pose.
+
+**Accept** when deterministic tests cover the limits and the accuracy report
+quantifies the trade-off. Keep the existing grid contract until a stricter
+policy has evidence on independent scenes. Any public option needs Rust and
+Python parity and a check of both Lab transports.
+
+### 2. Verify instance selection on independent boards (`blocked` on labelled images)
+
+Collect separate captures with glare, adjacent lookalikes, partial occlusions,
+empty fields and scale changes. Split by physical board and capture session
+before tuning. Keep all transformations of an image in its split. Record the
+teaching region and exclude it from independent recall. For crowded scenes
+replace the separated-pad evaluator with one-to-one assignment, testing
+duplicates, competing detections and unmatched labels.
+
+**Accept** when a frozen configuration has per-scene counts of hits, misses,
+extras, false positives per negative frame, pose errors, truncation and time.
+Compare a shared score threshold with a lower proposal threshold at the same
+final cutoff. Report uncertainty across boards. Change defaults only if
+held-out recall improves at the agreed false-alarm and pose-error limits.
+
+### 3. Check contour topology and measurement repeatability (`planned`)
+
+- Label visible junctions, expected connections, isolated loops and forbidden
+  bridges on the trace photo. Mark ambiguous reflections separately. Add a
+  synthetic broken loop and a close parallel pair with known connectivity.
+  In `trace_boundaries`, score edgels, graph and fits separately. **Accept** when
+  deliberately cutting a connection or joining the pair fails the test even if
+  point coverage stays high. Keep the raw graph available across gaps in fits.
+- Extend the strip tests to oblique bars crossing image borders. **Accept** when
+  strict rejection, fill and valid reuse agree across Rust and Python and the
+  measured width bias stays inside the existing synthetic envelope. Calibrated
+  repeat captures are required before claiming physical repeatability.
+
+### 4. Reduce duplication and measure allocations (`planned`)
+
+- Give the site and performance guide one accuracy record. **Accept** when
+  generation checks both outputs against identical units, estimator settings
+  and values. Reuse the bindings work in [#171] for
+  config parity. Exercise the quick starts against the installed packages.
+- Profile one warmed matcher on repeated scenes and changing pyramid depths.
+  Separate temporary tiled views, candidate storage and returned results.
+  Then profile column scans in `laser/scan.rs`. **Accept** an optimization
+  only with paired Criterion results, allocation counts, unchanged tie order
+  and unchanged accuracy checks. Keep wall-clock thresholds out of CI.
 
 ---
 

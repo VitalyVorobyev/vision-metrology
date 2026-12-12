@@ -14,6 +14,13 @@ fn benchmark(c: &mut Criterion) {
         b.iter(|| pcb::pad_model(&board).unwrap())
     });
     let (_, model) = pcb::pad_model(&board).unwrap();
+    let disjoint = ShapeSearchConfig {
+        scale_range: Some((0.8, 0.9)),
+        ..pcb::pad_search()
+    };
+    c.bench_function("pico_960x720/disjoint_scale", |b| {
+        b.iter(|| matcher.find(&board, &model, &disjoint))
+    });
     for threshold in [0.70, 0.65] {
         let mut cfg = pcb::pad_search();
         cfg.min_score = threshold;

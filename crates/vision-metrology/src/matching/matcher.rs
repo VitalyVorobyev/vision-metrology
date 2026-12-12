@@ -74,9 +74,8 @@ impl MapBuffers {
 
 /// Reusable coarse-to-fine shape matcher.
 ///
-/// Owns the scene pyramid, one [`DirectionField`] per level, and every scratch
-/// buffer the search needs. The only allocation per call is the returned
-/// `Vec<ShapeMatch>`.
+/// Reuses the scene pyramid, one [`DirectionField`] per level and candidate
+/// buffers. Tiled views, intermediate matches and results can still allocate.
 ///
 /// # Example
 /// ```no_run
@@ -140,6 +139,14 @@ impl ShapeMatcher {
         model: &ShapeModel,
         cfg: &ShapeSearchConfig,
     ) -> Vec<ShapeMatch> {
+        self.truncated = false;
+        // An empty grid cannot produce candidates. Avoid even scanning for contrast.
+        let Some(angles) = intersect(cfg.angle_range, model.angle_range()) else {
+            return Vec::new();
+        };
+        let Some(scales) = intersect(cfg.scale_range, model.scale_range()) else {
+            return Vec::new();
+        };
         let img = img.as_view();
         let min_contrast = cfg.min_contrast.resolve(img);
         // Invariant 3: the scene must be decimated with the same kernel the
@@ -152,7 +159,7 @@ impl ShapeMatcher {
                 pre_smooth: model.pre_smooth(),
             },
         );
-        self.run(model, cfg, min_contrast)
+        self.run(model, cfg, min_contrast, angles, scales)
     }
 
     fn run(
@@ -160,8 +167,9 @@ impl ShapeMatcher {
         model: &ShapeModel,
         cfg: &ShapeSearchConfig,
         min_contrast: f32,
+        angles: (f32, f32),
+        scales: (f32, f32),
     ) -> Vec<ShapeMatch> {
-        self.truncated = false;
         let n_lv = model.num_levels().min(self.pyr.num_levels());
         if n_lv == 0 || cfg.min_score > 1.0 {
             return Vec::new();
@@ -173,15 +181,6 @@ impl ShapeMatcher {
         let top = n_lv - 1;
 
         let last = cfg.tuning.last_level.min(top);
-        let angles = intersect(
-            cfg.angle_range.unwrap_or(model.angle_range()),
-            model.angle_range(),
-        );
-        let scales = intersect(
-            cfg.scale_range.unwrap_or(model.scale_range()),
-            model.scale_range(),
-        );
-
         let Self {
             pyr,
             fields,
@@ -414,11 +413,12 @@ fn step_at(configured: Option<f32>, derived: f32, level: usize) -> f32 {
     }
 }
 
-/// Narrow `want` to what `allowed` permits, keeping the result ordered.
-fn intersect(want: (f32, f32), allowed: (f32, f32)) -> (f32, f32) {
-    let lo = want.0.max(allowed.0);
-    let hi = want.1.min(allowed.1);
-    if hi < lo { (lo, lo) } else { (lo, hi) }
+/// A shared endpoint is one grid value. A gap leaves no value to search.
+fn intersect(requested: Option<(f32, f32)>, allowed: (f32, f32)) -> Option<(f32, f32)> {
+    let (start, end) = requested.unwrap_or(allowed);
+    let lo = start.max(allowed.0);
+    let hi = end.min(allowed.1);
+    (start <= end && lo <= hi).then_some((lo, hi))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -634,11 +634,14 @@ mod tests {
     }
 
     #[test]
-    fn range_intersection_never_widens_and_never_inverts() {
-        assert_eq!(intersect((-1.0, 1.0), (-0.5, 0.5)), (-0.5, 0.5));
-        assert_eq!(intersect((0.1, 0.2), (-1.0, 1.0)), (0.1, 0.2));
-        // Disjoint ranges collapse to a single value rather than inverting.
-        let r = intersect((2.0, 3.0), (-1.0, 1.0));
-        assert!(r.0 <= r.1);
+    fn range_intersection_distinguishes_empty_from_fixed() {
+        let model = (-0.5, 0.5);
+        assert_eq!(intersect(None, model), Some(model));
+        assert_eq!(intersect(Some((-1.0, 1.0)), model), Some(model));
+        assert_eq!(intersect(Some((0.1, 0.2)), model), Some((0.1, 0.2)));
+        assert_eq!(intersect(Some((0.5, 0.7)), model), Some((0.5, 0.5)));
+        for range in [(0.6, 1.0), (-1.0, -0.6), (0.2, 0.1), (f32::NAN, 0.0)] {
+            assert_eq!(intersect(Some(range), model), None);
+        }
     }
 }

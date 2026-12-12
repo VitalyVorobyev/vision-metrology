@@ -12,14 +12,21 @@ long side and three on the right. One top pad supplies the model and counts
 toward the total. A detection must be within 5 px of a labelled hole centre.
 Each pad counts once. The positions are approximate visual labels.
 
-| Minimum score | Grid only | Interpolated | Least squares |
-|---|---:|---:|---:|
-| 0.70 | 42/43 | 41/43 | 39/43 |
-| 0.65 | 43/43 | 43/43 | 43/43 |
+| Search minimum | Final cutoff | Grid only | Interpolated | Least squares |
+|---|---|---:|---:|---:|
+| 0.70 | 0.70 | 42/43 | 41/43 | 39/43 |
+| 0.65 | 0.70 | 42/43 | 42/43 | 40/43 |
+| 0.65 | 0.65 | 43/43 | 43/43 | 43/43 |
+
+The middle row filters the returned matches by score. The lower search
+minimum admits more candidates throughout the pyramid. Only one additional
+least-squares fit clears 0.70. All six searches reached the candidate cap.
 
 There were no extra detections. At 0.65 with least squares, the largest
 orientation difference from the nominal board axes was 2.73°. The same
-settings found no pads in the bearing or trace photos. The threshold was
+settings found no pads in the bearing or trace photos. Masking three pads
+left 40 detections on the 40 visible pads. Rotating the board by 90° and
+darkening it by 15 intensity levels gave 43 hits and no extras. The threshold was
 selected on this board. Other boards, lighting and distractors need independent checks.
 
 On the [trace photo](assets/sources/pcb_traces.png), count the labelled locations

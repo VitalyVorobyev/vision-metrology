@@ -385,6 +385,40 @@ def test_reference_frame_map_rectifies_the_model_s_own_image():
     assert crop[10, 10] == pytest.approx(float(reference[int(BRACKET_ROI[1]) + 10, int(BRACKET_ROI[0]) + 10]), abs=1.5)
 
 
+@pytest.mark.parametrize(
+    "ranges",
+    [{"angle_range": (-0.2, -0.1)}, {"scale_range": (0.8, 0.9)}],
+)
+def test_disjoint_grid_cannot_match_reference(ranges):
+    image = make_bracket()
+    config = vm.ShapeModelConfig(angle_min=0.0, angle_max=0.1)
+    model = vm.ShapeModel(image, BRACKET_ROI, config)
+    assert vm.ShapeMatcher(vm.ShapeSearchConfig()).find(image, model)
+    assert vm.ShapeMatcher(vm.ShapeSearchConfig(**ranges)).find(image, model) == []
+
+
+@pytest.mark.parametrize("degrees", [-4.0, -2.0, 0.0, 2.0, 4.0])
+def test_fixed_angle_grid_seeds_local_pose_refinement(degrees):
+    """The search grid controls proposals. It cannot certify fixture tolerances."""
+    config = vm.ShapeModelConfig(angle_min=0.0, angle_max=0.0)
+    model = vm.ShapeModel(make_bracket(), BRACKET_ROI, config)
+    scene = make_bracket(cx=115.0, cy=70.0, angle=np.deg2rad(degrees))
+
+    for mode in ("none", "interpolate", "least_squares"):
+        matcher = vm.ShapeMatcher(vm.ShapeSearchConfig(min_score=0.6, refinement=mode))
+        (match,) = matcher.find(scene, model)
+        assert not matcher.truncated
+        assert match.score > 0.9
+        if mode == "none":
+            assert match.angle == pytest.approx(0.0)
+            assert match.scale == pytest.approx(1.0)
+        elif mode == "least_squares":
+            assert np.rad2deg(match.angle) == pytest.approx(degrees, abs=0.1)
+            assert match.scale == pytest.approx(1.0, abs=0.005)
+            center = np.array(match.matrix(model.origin)) @ [100.0, 80.0, 1.0]
+            np.testing.assert_allclose(center[:2], [115.0, 70.0], atol=0.1)
+
+
 def test_shape_matcher_recovers_a_rotated_instance():
     import math
 

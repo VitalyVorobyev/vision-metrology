@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Shape matching returns no instances when the requested angle or scale grid
+  has no overlap with the model. A shared endpoint remains searchable.
 - Paired calipers honor strict bounds and clear stale results on rejection.
 - Contour primitives respect minimum support and deviation limits. Unsupported
   spans leave gaps. Python counts support across closed contour seams.
