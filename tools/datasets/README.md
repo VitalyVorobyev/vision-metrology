@@ -1,7 +1,7 @@
 # Public datasets
 
 The registry of every external dataset this repository evaluates on, or has considered.
-Nothing from a dataset is committed here: the data goes into the git-ignored `data/`, and
+Benchmark archives and their evaluation images stay outside Git: the data goes into the git-ignored `data/`, and
 only its source, licence, checksums and split of IDs are tracked.
 
 | File | Holds |
@@ -22,6 +22,15 @@ python3 tools/datasets/make_split.py hpatches --check       # the split reproduc
 
 Both scripts use the standard library only and take `--data-root` for a `data/` folder
 elsewhere, such as the main checkout's from a worktree.
+
+## Offline examples
+
+The fixed [gallery photos](../../docs/assets/ATTRIBUTION.md) are an explicit
+exception for documentation and development regression tests. Their normalized
+files are pinned in `docs/assets/sources.sha256`. Treat every such photo as seen,
+including any corresponding source in a benchmark. Never tune on a gallery
+image and count it as independent test evidence. Adding a benchmark still
+requires the intake checklist below.
 
 ## Statuses
 

@@ -69,7 +69,7 @@ Install the wheel and NumPy:
 pip install vision-metrology numpy
 ```
 
-Run the matching pipeline directly on a NumPy array:
+Run the same circle fit on a NumPy array:
 
 ```python
 import numpy as np
@@ -85,7 +85,7 @@ edgels = vm.EdgeDetector(vm.EdgeConfig(low_thresh=8.0, high_thresh=20.0)).detect
 pts = np.array([[e.x, e.y] for e in edgels], dtype=np.float32)
 
 fit = vm.fit_circle(pts)
-assert fit is not None
+assert fit is not None and abs(fit.r - 30.0) < 0.1
 print(f"center=({fit.cx:.3f}, {fit.cy:.3f}), r={fit.r:.3f}, rms={fit.rms:.4f}")
 ```
 

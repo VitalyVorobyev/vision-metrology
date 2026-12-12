@@ -27,8 +27,7 @@ ASSETS_DIR = REPO / "docs" / "assets"
 
 INLINE_CODE_RE = re.compile(r"(`[^`]+`)")
 
-# Exact worst-case measured cells and CI-enforced envelopes from `tests/accuracy.rs`
-# (mirrored in `book/src/reference/accuracy-and-performance.md`).
+# Worst-case measurements and test envelopes from `tests/accuracy.rs`
 ACCURACY_ROWS: list[tuple[str, str, str, str, str, str]] = [
     ("Edge1DDetector", "Edge position", "px", "0.042", "0.095", "0.07 / 0.15"),
     ("Edge2DDetector", "Edgel position", "px", "0.097", "1.608", "0.15 / 2.40"),
@@ -156,7 +155,7 @@ def render_accuracy_table() -> str:
         "<th>Unit</th>",
         '<th class="num">Measured |Bias|</th>',
         '<th class="num">Measured &sigma;</th>',
-        '<th class="num">CI Envelope (Bias / &sigma;)</th>',
+        '<th class="num">Test limit (Bias / &sigma;)</th>',
         "</tr></thead><tbody>",
     ]
     for op, qty, unit, bias, sigma, envelope in ACCURACY_ROWS:
@@ -180,7 +179,7 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>vision-metrology &middot; Performance &amp; accuracy</title>
-<meta name="description" content="Real-image task benchmarks with exact resolutions and outputs, VGA/SXGA scaling, and CI-enforced subpixel accuracy envelopes for vision-metrology." />
+<meta name="description" content="Real-image task benchmarks with exact resolutions and outputs, VGA/SXGA scaling, and measured subpixel accuracy envelopes for vision-metrology." />
 <link rel="icon" type="image/svg+xml" href="../img/vv-logo.svg" />
 <style>
   :root {{
@@ -421,24 +420,23 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
     <h1>Performance &amp; accuracy</h1>
     <p class="sub">
       Single-thread timings tied directly to the actual images, pixel dimensions, and outputs produced
-      by each pipeline — plus VGA-to-SXGA resolution scaling and CI-pinned subpixel accuracy bounds.
+      by each pipeline — plus VGA-to-SXGA resolution scaling and synthetic accuracy bounds.
     </p>
   </header>
   <div class="chips">
     <span class="chip">Host: <b>{host}</b></span>
-    <span class="chip">Showcase tasks: <b>{task_count} real images</b></span>
-    <span class="chip">Reproduce: <code>{generated_by}</code></span>
+    <span class="chip">Showcase tasks: <b>{task_count} examples</b></span>
   </div>
   <nav class="toc" aria-label="Sections">
-    <a href="#benchmarks">Real-image tasks</a>
+    <a href="#benchmarks">Example tasks</a>
     <a href="#scaling">Resolution scaling</a>
     <a href="#accuracy">Subpixel accuracy</a>
   </nav>
 
-  <h2 id="benchmarks">Real-image tasks</h2>
+  <h2 id="benchmarks">Example tasks</h2>
   <p class="section-lead">
     Each card shows the processed output image (click to open full resolution), input dimensions,
-    median single-thread execution time, and measured output summary.
+    median single-thread execution time, and measured output summary. The registration shift and laser stripe are simulated. Counts alone do not measure accuracy.
   </p>
   {task_cards_html}
 
@@ -448,15 +446,14 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
   </p>
   {scaling_table_html}
 
-  <h2 id="accuracy">Subpixel accuracy (CI-pinned synthetic ground truth)</h2>
+  <h2 id="accuracy">Subpixel accuracy on synthetic images</h2>
   <p class="section-lead">
-    Worst-case bias and spread enforced in <code>tests/accuracy.rs</code> on anti-aliased synthetic
-    ground truth with seeded noise up to 5 grey levels (<code>u8</code> quantized).
+    Measured bias and spread on synthetic fixtures. Each limit applies to the tested conditions.
   </p>
   {accuracy_table_html}
 
   <div class="foot">
-    <span>Full benchmark &amp; ablation log: <a href="{perf_doc_url}">docs/performance.md</a></span>
+    <span>Measurement methods and limitations: <a href="{perf_doc_url}">docs/performance.md</a></span>
     <span>&middot;</span>
     <span><a href="{attrib_url}">Image sources &amp; licenses</a></span>
     <span>&middot;</span>
@@ -577,7 +574,6 @@ def main() -> None:
     perf_html = PERFORMANCE_HTML_TEMPLATE.format(
         host=html.escape(str(report["host"])),
         task_count=len(tasks),
-        generated_by=html.escape(str(report["generated_by"])),
         task_cards_html=render_task_cards(tasks),
         scaling_table_html=render_scaling_table(scaling),
         accuracy_table_html=render_accuracy_table(),

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The Rust and Python quick starts measure the same bar. The PCB examples show
+  the teaching region, annotated match coverage and fitted trace boundaries.
+
 ## [0.3.0] – 2026-12-07
 
 The geometry around a measurement, for visual robot guidance: curve queries and signed

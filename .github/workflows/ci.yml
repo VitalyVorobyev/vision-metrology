@@ -101,6 +101,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Fetch offline image fixtures
+        run: git lfs pull --include="docs/assets/sources/*.png"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -188,6 +191,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Fetch offline image fixtures
+        run: git lfs pull --include="docs/assets/sources/*.png"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -249,6 +255,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Fetch offline image fixtures
+        run: git lfs pull --include="docs/assets/sources/*.png"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -269,6 +278,14 @@ jobs:
             cargo run --release -p vision-metrology --example "$ex"
             echo "::endgroup::"
           done
+
+      - name: Validate showcase measurements without updating tracked assets
+        run: |
+          sha256sum --check docs/assets/sources.sha256
+          cargo test --release -p vision-metrology --test real_images search_sweep -- --ignored
+          cargo build --release -p vision-metrology --example gen_showcase
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/target/release/examples/gen_showcase"
 
   python:
     name: Python bindings (ubuntu)
@@ -327,6 +344,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Fetch offline image fixtures
+        run: git lfs pull --include="docs/assets/sources/*.png"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -352,6 +372,9 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Fetch offline image fixtures
+        run: git lfs pull --include="docs/assets/sources/*.png"
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable

@@ -1,0 +1,257 @@
+//! Offline, deliberately small development fixtures. See docs/dev/review.md.
+#[path = "support/alloc.rs"]
+mod alloc;
+#[path = "../examples/gen_showcase/pcb.rs"]
+mod pcb;
+#[path = "../examples/gen_showcase/photo.rs"]
+mod photo;
+use vision_metrology::prelude::*;
+
+#[test]
+fn castellations() {
+    let board = photo::load_source("pico2_pcb.png").unwrap();
+    assert_eq!(board.rgb.dimensions(), (960, 720));
+    let (_, model) = pcb::pad_model(&board.luma).unwrap();
+    let mut matcher = ShapeMatcher::new();
+    let cfg = pcb::pad_search();
+    let truth = pcb::pads();
+    assert_eq!(truth.len(), 43);
+    let (n, matches, bytes) = alloc::count(|| matcher.find(&board.luma, &model, &cfg));
+    eprintln!("cold search {n} allocations, {bytes} bytes");
+    let (n, warm, bytes) = alloc::count(|| matcher.find(&board.luma, &model, &cfg));
+    eprintln!("warm search {n} allocations, {bytes} bytes");
+    assert_eq!(matches, warm);
+    let r = pcb::evaluate(&matches, &truth);
+    eprintln!("gallery: {r:?}");
+    assert!(
+        r.missed.is_empty() && r.extra == 0 && r.worst_deg < 8.,
+        "{r:?}"
+    );
+    let mut stricter = cfg.clone();
+    stricter.min_score = 0.70;
+    let strict = matcher.find(&board.luma, &model, &stricter);
+    eprintln!("truncated at 0.70: {}", matcher.truncated());
+    let r = pcb::evaluate(&strict, &truth);
+    eprintln!("0.70: {r:?}");
+    assert!(r.hits >= 39 && r.extra == 0, "{r:?}");
+    for name in ["pcb_traces.png", "bearing.png"] {
+        let other = photo::load_source(name).unwrap();
+        let false_positives = matcher.find(&other.luma, &model, &cfg);
+        assert!(false_positives.is_empty(), "{name}: {false_positives:?}");
+    }
+}
+
+// Diagnostic sweep shares the development photo. Keep it out of slow debug CI.
+#[test]
+#[ignore = "run in release mode to diagnose threshold and refinement sensitivity"]
+fn search_sweep() {
+    let board = photo::load_source("pico2_pcb.png").unwrap().luma;
+    let (_, model) = pcb::pad_model(&board).unwrap();
+    let mut matcher = ShapeMatcher::new();
+    let truth = pcb::pads();
+    let mut cfg = pcb::pad_search();
+    for threshold in [0.65, 0.70] {
+        cfg.min_score = threshold;
+        for refinement in [
+            Refinement::None,
+            Refinement::Interpolate,
+            Refinement::LeastSquares,
+        ] {
+            cfg.refinement = refinement;
+            let found = matcher.find(&board, &model, &cfg);
+            let scores = [20, 22, 37, 41].map(|i| {
+                found
+                    .iter()
+                    .find(|m| (m.position - truth[i].0).norm() < 5.)
+                    .map(|m| (m.score, m.scale()))
+            });
+            eprintln!(
+                "{threshold} {refinement:?} cap={} {:?} {scores:?}",
+                matcher.truncated(),
+                pcb::evaluate(&found, &truth)
+            );
+        }
+    }
+    cfg.tuning.greediness = 0.;
+    cfg.tuning.max_candidates = 4096;
+    let found = matcher.find(&board, &model, &cfg);
+    eprintln!(
+        "expanded search cap={} {:?}",
+        matcher.truncated(),
+        pcb::evaluate(&found, &truth)
+    );
+
+    // Hide three adjacent bottom pads. Any detection in the hidden area
+    // must count as an extra, even though the original photo had pads there.
+    let occluded = Image::from_fn(960, 720, |x, y| {
+        if (200..297).contains(&x) && (445..510).contains(&y) {
+            45
+        } else {
+            board.as_view().row(y)[x]
+        }
+    });
+    let mut visible = truth.clone();
+    visible.drain(21..24);
+    let r = pcb::evaluate(
+        &matcher.find(&occluded, &model, &pcb::pad_search()),
+        &visible,
+    );
+    eprintln!("occluded: {r:?}");
+    assert!(r.hits == 40 && r.extra == 0 && r.worst_deg < 8., "{r:?}");
+
+    let rotated = Image::from_fn(720, 960, |x, y| {
+        board.as_view().row(x)[959 - y].saturating_sub(15)
+    });
+    let rotated_truth: Vec<_> = truth
+        .iter()
+        .map(|(p, a)| (Point2f::new(p.y, 959. - p.x), a - 90.))
+        .collect();
+    let r = pcb::evaluate(
+        &matcher.find(&rotated, &model, &pcb::pad_search()),
+        &rotated_truth,
+    );
+    eprintln!("rotated with brightness change: {r:?}");
+    assert!(r.hits >= 40 && r.extra == 0 && r.worst_deg < 8.);
+}
+
+// Sample each fitted primitive at <= 0.5 px intervals, including endpoints.
+// Measuring distance to an infinite supporting line or circle hides gaps.
+fn samples(p: &ContourPrimitive) -> Vec<Point2f> {
+    let length = match p {
+        ContourPrimitive::Line(l) => (l.end - l.start).norm(),
+        ContourPrimitive::Arc(a) => a.circle.radius * a.sweep_angle.abs(),
+        _ => panic!("unhandled primitive"),
+    };
+    assert!(length.is_finite() && length < 10000.);
+    let n = (2. * length).ceil().max(1.) as usize;
+    (0..=n)
+        .map(|i| {
+            let t = i as f32 / n as f32;
+            match p {
+                ContourPrimitive::Line(l) => l.start + (l.end - l.start) * t,
+                ContourPrimitive::Arc(a) => a.circle.point_at(a.start_angle + t * a.sweep_angle),
+                _ => unreachable!(),
+            }
+        })
+        .collect()
+}
+
+// Only inspect labelled windows. A neighbouring trace is ~15 px away.
+// The index bounds work per query without a full-frame distance transform.
+fn coverage(points: impl Iterator<Item = Point2f>, targets: &[Point2f]) -> usize {
+    let mut rows = vec![Vec::new(); 699];
+    for p in points {
+        assert!(p.x.is_finite() && p.y.is_finite());
+        rows[(p.y as usize).min(698)].push(p);
+    }
+    targets
+        .iter()
+        .filter(|&&q| {
+            let y = q.y as usize;
+            rows[y - 3..=y + 3]
+                .iter()
+                .flatten()
+                .any(|p| (p.x - q.x).abs() <= 2.5 && (*p - q).norm() <= 2.5)
+        })
+        .count()
+}
+
+#[test]
+fn trace_boundaries() {
+    let img = photo::load_source("pcb_traces.png").unwrap().luma;
+    assert_eq!((img.width(), img.height()), (960, 699));
+    let edgels = Edge2DDetector::new().detect(&img, &Edge2DConfig::default());
+    let graph = pcb::trace_graph(&img, &edgels);
+    let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph));
+    eprintln!("segment {n} allocations, {bytes} bytes");
+    let fitted: Vec<_> = segments.iter().flat_map(samples).collect();
+    // Two sides of a horizontal trace and two isolated via bores, marked
+    // from the photograph. These are geometric probes, not precision truth.
+    let straight: Vec<_> = (355..445)
+        .flat_map(|x| [172., 180.].map(|y| Point2f::new(x as f32, y)))
+        .collect();
+    let bores: Vec<_> = [(92., 282.), (654., 360.)]
+        .into_iter()
+        .flat_map(|(x, y)| {
+            (0..36).map(move |i| {
+                let (s, c) = (i as f32 * 10.).to_radians().sin_cos();
+                Point2f::new(x + 10. * c, y + 10. * s)
+            })
+        })
+        .collect();
+    let bend: Vec<_> = (0..60)
+        .map(|d| Point2f::new(464. + d as f32, 172. + d as f32))
+        .collect();
+    let solder: Vec<_> = (0..72)
+        .map(|i| {
+            let (s, c) = (i as f32 * 5.).to_radians().sin_cos();
+            Point2f::new(295. + 26. * c, 347. + 26. * s)
+        })
+        .collect();
+    // The space between the two runs should remain empty.
+    let gap: Vec<_> = (355..445).map(|x| Point2f::new(x as f32, 183.5)).collect();
+    assert_eq!(
+        coverage(fitted.iter().copied(), &gap),
+        0,
+        "bridged clean gap"
+    );
+    let short = segments
+        .iter()
+        .filter(|p| {
+            let ContourPrimitive::Line(line) = p else {
+                return false;
+            };
+            let (start, end) = line.range;
+            end >= start && end - start < 7
+        })
+        .count();
+    let over = segments
+        .iter()
+        .filter(|p| matches!(p,ContourPrimitive::Line(l) if l.max_dev>0.7501))
+        .count();
+    eprintln!("non-wrapping lines below 8 points {short}, over tolerance {over}");
+    assert_eq!(over, 0);
+    assert!(short <= 500, "fragmentation: {short} short lines");
+    for (name, targets, min_pct) in [
+        ("straight", straight, 90),
+        ("bores", bores, 90),
+        ("bend", bend, 80),
+        ("solder", solder, 55),
+    ] {
+        let counts = [
+            coverage(edgels.iter().map(|e| e.p), &targets),
+            coverage(
+                graph.edges.iter().flat_map(|e| e.points.iter().copied()),
+                &targets,
+            ),
+            coverage(fitted.iter().copied(), &targets),
+        ];
+        eprintln!(
+            "{name}: edgels, graph, fits = {counts:?} / {}",
+            targets.len()
+        );
+        assert!(
+            counts
+                .into_iter()
+                .all(|n| n * 100 >= targets.len() * min_pct),
+            "{name}: {counts:?}"
+        );
+    }
+}
+
+#[test]
+#[ignore = "known defect: short contour bypasses both segment gates"]
+fn short_v_must_not_be_a_single_line() {
+    let cfg = ContourSegmentConfig {
+        min_segment_points: 8,
+        max_line_dev: 0.1,
+        ..Default::default()
+    };
+    let pts = [
+        Point2f::new(0., 0.),
+        Point2f::new(5., 5.),
+        Point2f::new(10., 0.),
+    ];
+    let out = segment_polyline(&pts, false, &cfg);
+    assert!(out.is_empty(), "{out:?}");
+}

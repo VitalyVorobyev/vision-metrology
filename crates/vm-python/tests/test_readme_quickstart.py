@@ -26,7 +26,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-READMES = [REPO / "README.md", REPO / "crates" / "vm-python" / "README.md"]
+READMES = [
+    REPO / "README.md",
+    REPO / "crates" / "vm-python" / "README.md",
+    REPO / "book" / "src" / "quickstart.md",
+]
 
 _BLOCK = re.compile(r"^```python\n(.*?)^```", re.S | re.M)
 _EXPECTED = re.compile(r"^\s*print\(.*\)\s*#\s*(-?[\d.]+(?:\s+-?[\d.]+)*)\s*$")
@@ -67,10 +71,27 @@ def run_snippet(label: str, code: str) -> None:
 
 def test_readme_snippets_run() -> None:
     found = snippets()
-    # One in the top-level README, two in the bindings README.
-    assert len(found) >= 3, [label for label, _ in found]
+    # One in the root README, two in the bindings README and one in the book.
+    assert len(found) >= 4, [label for label, _ in found]
     for label, code in found:
         run_snippet(label, code)
+
+
+def test_book_python_api_map() -> None:
+    import vision_metrology as vm
+
+    path = REPO / "book" / "src" / "reference" / "api-map.md"
+    names = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        cells = line.split("|")
+        if len(cells) == 6 and line.startswith("| "):
+            names.extend(re.findall(r"`([\w.]+)`", cells[4]))
+    assert names, "missing Python API table"
+    for name in names:
+        obj = vm
+        for part in name.split("."):
+            assert hasattr(obj, part), f"book lists missing Python API {name}"
+            obj = getattr(obj, part)
 
 
 def test_installed_package() -> None:

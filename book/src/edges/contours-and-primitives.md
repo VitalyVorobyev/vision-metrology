@@ -7,7 +7,7 @@ polylines into geometric primitives.
 
 <figure>
   <img src="../assets/showcase-contours.png" alt="Subpixel contour graph on macro PCB copper traces segmented into straight lines, circular arcs, and junctions" width="640" />
-  <figcaption>Real macro PCB traces traced from `Edge2DDetector` into a `ContourGraph` and split by `segment_contour_edge` into fitted straight lines (blue), circular arcs (amber), and junction nodes (rose).</figcaption>
+  <figcaption>Blue lines and amber arcs follow intensity boundaries. Rose markers are graph junctions, which can also arise from solder reflections. The inset compares the same area before and after fitting.</figcaption>
 </figure>
 
 ## Building `ContourGraph`
@@ -60,15 +60,12 @@ Requires both the `contour` and `fit` Cargo features (both enabled by default). 
 and `segment_contour_edge` split an ordered point sequence into geometric `ContourPrimitive::Line`
 and `ContourPrimitive::Arc` spans:
 
-1. **Corner detection:** estimates smoothed local turning angles (Gaussian window `smooth_sigma`)
-   and inserts hard breakpoints wherever a turn exceeds `corner_angle_rad`.
-2. **Candidate span classification & greedy merging:** spans with at least `min_segment_points` points
-   test orthogonal-distance line fit against `max_line_dev` and geometric circle fit against
-   `max_arc_dev` (requiring radius $\le \text{max\_arc\_radius}$ and angular sweep
-   $\ge \text{min\_arc\_sweep\_rad}$ so near-straight segments stay lines). Adjacent compatible
-   primitives merge greedily when their combined fit remains within tolerance, selecting the primitive
-   with lower RMS residual.
+Corner detection uses a stride derived from `smooth_sigma` to compare
+turning angles. Use `smooth_polyline` separately for Gaussian smoothing.
+The segmentation step fits raw points, considers line and arc candidates,
+and greedily merges adjacent spans. A short span can still produce a
+fallback line. Check each result's inclusive point range and `max_dev`
+before using it for inspection.
 
-In Python, `vm.build_contour_graph`, `vm.build_graph_from_edgels`, `vm.smooth_polyline`,
-`vm.simplify_polyline_rdp`, `vm.segment_polyline`, and `vm.segment_contour_edge` expose identical
-topology and primitive types.
+In Python, call `vm.segment_polyline` for one ordered polyline or
+`graph.segment_primitives()` for a `vm.ContourGraph`.

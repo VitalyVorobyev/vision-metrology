@@ -182,6 +182,10 @@ for pair in cal.measure_pairs(&img.as_view()) {
 // centre 41.50, width 16.00
 ```
 
+If the strip can extend outside the image, check its bounds first.
+`measure_pairs` can return pairs even with `OffImage::Reject`. Use `measure`
+with that setting to check for `RejectReason::OffImage`.
+
 Pairing needs every edge, so `measure_pairs` ignores `select` and `polarity`.
 `locate` still applies, except that `MidpointCrossing` finds a single edge and
 so never forms a pair.

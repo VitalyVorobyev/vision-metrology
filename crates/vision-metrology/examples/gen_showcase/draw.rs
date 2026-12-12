@@ -5,7 +5,7 @@
 use std::path::Path;
 
 use anyhow::{Context, Result};
-use image::{ImageReader, Rgb, RgbImage};
+use image::{Rgb, RgbImage};
 use vision_metrology::prelude::*;
 
 pub const GREEN: [u8; 3] = [61, 220, 132];
@@ -16,31 +16,7 @@ pub const BLUE: [u8; 3] = [91, 157, 255];
 pub const WHITE: [u8; 3] = [238, 244, 251];
 pub const BG_DARK: Rgb<u8> = Rgb([11, 20, 38]);
 
-/// Loaded RGB photograph paired with BT.601 luma `Image<u8>`.
-pub struct Photo {
-    pub rgb: RgbImage,
-    pub luma: Image<u8>,
-}
-
-/// Load a PNG from `docs/assets/sources/<name>` into RGB + `Image<u8>` luma.
-pub fn load_source(name: &str) -> Result<Photo> {
-    let path = Path::new("docs/assets/sources").join(name);
-    let dyn_img = ImageReader::open(&path)
-        .with_context(|| format!("opening {}", path.display()))?
-        .decode()
-        .with_context(|| format!("decoding {}", path.display()))?;
-    let rgb = dyn_img.to_rgb8();
-    let (w, h) = (rgb.width() as usize, rgb.height() as usize);
-    let mut luma_buf = Vec::with_capacity(w * h);
-    for p in rgb.pixels() {
-        let y = (0.299 * f32::from(p[0]) + 0.587 * f32::from(p[1]) + 0.114 * f32::from(p[2]))
-            .round()
-            .clamp(0.0, 255.0) as u8;
-        luma_buf.push(y);
-    }
-    let luma = Image::from_vec(w, h, luma_buf).context("building luma Image<u8>")?;
-    Ok(Photo { rgb, luma })
-}
+pub use crate::photo::load_source;
 
 /// Save an `RgbImage` into `docs/assets/<name>`.
 pub fn save_asset(img: &RgbImage, name: &str) -> Result<()> {

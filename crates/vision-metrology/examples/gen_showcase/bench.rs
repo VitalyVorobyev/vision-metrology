@@ -54,7 +54,7 @@ pub fn bench_median_ms<T, F: FnMut() -> T>(warmups: usize, iters: usize, mut f: 
         samples_ms.push(t0.elapsed().as_secs_f64() * 1_000.0);
     }
     samples_ms.sort_by(|a, b| a.total_cmp(b));
-    let median = samples_ms[samples_ms.len() / 2];
+    let median = (samples_ms[(iters - 1) / 2] + samples_ms[iters / 2]) * 0.5;
     let fps = if median > 0.0 { 1_000.0 / median } else { 0.0 };
     (
         (median * 1000.0).round() / 1000.0,
@@ -139,7 +139,7 @@ pub fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
             op: "`LsdDetector::detect` (`u8`, full frame)".into(),
             vga_ms: lsd_vga,
             sxga_ms: lsd_sxga,
-            notes: "Scale-0.8 region growing with NFA validation".into(),
+            notes: "Pyramid level 1, region growing with NFA validation".into(),
         },
     ])
 }

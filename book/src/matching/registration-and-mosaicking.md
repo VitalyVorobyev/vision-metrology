@@ -33,7 +33,7 @@ $$\Delta \mathbf{p}_{\text{full}} = \text{result.shift} + \mathbf{o}_{\text{curr
 
 <figure>
   <img src="../assets/showcase-registration.png" alt="Masked subpixel translation registration under photometric gain shift, read noise, and foreground exclusion" width="680" />
-  <figcaption>`TranslationEstimator` recovering a subpixel `(3.35, -1.90)` px shift (0.11 px error, ZNCC 0.99) between real HPatches tabletop crops despite gain/offset shift, read noise, and an explicitly masked-out foreground occluder (hatched red).</figcaption>
+  <figcaption>`TranslationEstimator` recovering a subpixel `(3.35, -1.90)` px shift (0.11 px error, ZNCC 0.99) between a real HPatches crop and a transformed copy despite gain/offset shift, read noise, and an explicitly masked-out foreground occluder (hatched red).</figcaption>
 </figure>
 
 ## Camera Calibration, Undistortion & Plane Rectification (`metric`)
@@ -57,7 +57,7 @@ than hardcoding one compositor inside the library:
 
 <figure>
   <img src="../assets/birdseye-mosaic.png" alt="Bird's-eye rectified mosaic composed from two calibrated cameras" width="560" />
-  <figcaption>Real two-camera calibrated target rectified onto a shared millimeter plane via `plane_grid_map` and stitched without seams (`examples/birdseye_mosaic.rs`).</figcaption>
+  <figcaption>Real two-camera calibrated target rectified onto a shared millimeter plane via `plane_grid_map` and composed without blending.</figcaption>
 </figure>
 
 1. Refine inter-camera tilt/plane pose or stepped stage trajectory with `RigPoseEstimator` (`estimate`

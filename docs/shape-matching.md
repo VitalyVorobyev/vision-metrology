@@ -3,7 +3,7 @@
 Locate a modelled contour in an image under translation, rotation and uniform
 scale — robustly against occlusion, clutter and changes in illumination.
 
-![Shape matching: one castellated pad ROI taught on a Raspberry Pi Pico 2 board (cyan) locates 39 rotated instances across 0° and 180° (green)](assets/showcase-shape-matching.png)
+![Shape matching: one castellated pad ROI taught on a Raspberry Pi Pico 2 board (cyan) locates all 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
 
 ```rust
 use vision_metrology::Rect2f;
@@ -131,6 +131,18 @@ The effect is not only on the point count. On a synthetic disc with a bright
 square parked in one ROI corner, masking the square out moves the default origin
 from 14 px off the disc's centre to under 1 px — so `ShapeMatch::position` starts
 reporting the feature rather than the feature plus its background.
+
+## When instances are missing
+
+The default reports one match. Set `max_matches: None` in Rust to request all
+instances. In Python, set `cfg.max_matches = None` after construction.
+Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
+
+The search tests the score before and after refinement. A marginal grid pose
+may never reach refinement, and a refined pose can score lower. Compare
+`Refinement::None` with the refined output and check distractors before lowering
+the threshold. Rotation and scale ranges constrain the search grid. Check the
+returned pose separately if you require strict limits.
 
 ## Speed
 

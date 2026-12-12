@@ -6,7 +6,7 @@ and dramatic monotonic illumination changes.
 
 <figure>
   <img src="../assets/showcase-shape-matching.png" alt="360-degree shape matching on Raspberry Pi Pico 2 castellated edge pads" width="640" />
-  <figcaption>One castellated pad ROI taught once (cyan) and located across 39 rotated instances (0°, 90°, and 180°) on a Raspberry Pi Pico 2 board in a single search.</figcaption>
+  <figcaption>The cyan rectangle teaches one pad. A score threshold of 0.65 finds all 43 labelled pads in this photograph, including the teaching location.</figcaption>
 </figure>
 
 ## Illumination-Invariant Direction Similarity

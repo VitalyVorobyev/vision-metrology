@@ -4,6 +4,12 @@ Known debt and unscheduled features. Each item has enough context to be picked u
 When an item is scheduled it moves to [`roadmap.md`](roadmap.md); when it lands it is
 deleted here. Measured numbers live in [`performance.md`](../performance.md), not here.
 
+## Inspection reliability
+
+The [engineering review](review.md) prioritizes strict caliper bounds, contour
+acceptance, Python match limits and search refinement. It includes reproducers,
+test coverage and exit criteria. Keep those findings there until resolved.
+
 ## Shape matching
 
 - **Calibrate `Contrast::FractionOfRange` on real data.** Its conversion assumes Scharr's

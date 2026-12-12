@@ -9,6 +9,8 @@
 
 mod bench;
 mod draw;
+mod pcb;
+mod photo;
 mod scenes_a;
 mod scenes_b;
 
