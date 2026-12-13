@@ -1,5 +1,5 @@
 //! Inputs and operators shared by the gallery, offline regressions and Criterion.
-use anyhow::{Context, Result};
+use anyhow::Result;
 use vision_metrology::prelude::*;
 
 pub fn pad_model(image: &Image<u8>) -> Result<(Rect2f, ShapeModel)> {
@@ -10,31 +10,12 @@ pub fn pad_model(image: &Image<u8>) -> Result<(Rect2f, ShapeModel)> {
         width: 25.0,
         height: 31.0,
     };
-    let model_cfg = ShapeModelConfig {
-        polarity: Polarity::Match,
-        tuning: ShapeModelTuning {
-            num_levels: std::num::NonZeroUsize::new(3),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let model = ShapeModelBuilder::new()
-        .build(image, roi, &model_cfg)
-        .context("building Pico 2 castellated pad shape model")?;
-
-    Ok((roi, model))
+    Ok((roi, recipe::teach(image, roi)?))
 }
 
-pub fn pad_search() -> ShapeSearchConfig {
-    ShapeSearchConfig {
-        min_score: 0.65,
-        max_matches: None,
-        max_overlap: 0.25,
-        min_contrast: Contrast::Raw(18.0),
-        refinement: Refinement::LeastSquares,
-        ..Default::default()
-    }
-}
+#[path = "../inspection/recipe.rs"]
+mod recipe;
+pub use recipe::search as pad_search;
 
 pub fn trace_graph(image: &Image<u8>, edgels: &[Edgel]) -> ContourGraph {
     let cfg = ContourBuildConfig {
@@ -58,32 +39,8 @@ pub fn trace_segments(graph: &ContourGraph) -> Vec<ContourPrimitive> {
         .collect()
 }
 
-// Hole centres read from the unmarked photo. Adjacent targets are >30 px
-// apart so 5 px acceptance disks cannot overlap. Angles follow image axes.
 pub fn pads() -> Vec<(Point2f, f32)> {
-    let mut truth = Vec::new();
-    for (i, x) in [
-        182, 214, 246, 278, 310, 343, 375, 407, 440, 472, 504, 536, 569, 601, 634, 666, 699, 732,
-        764, 797,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        truth.push((Point2f::new(x as f32, 247. - 0.53 * i as f32), 0.));
-    }
-    for (i, x) in [
-        183, 216, 249, 281, 314, 346, 378, 411, 443, 475, 508, 541, 573, 606, 639, 671, 704, 736,
-        769, 802,
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        truth.push((Point2f::new(x as f32, 474. - 0.48 * i as f32), 180.));
-    }
-    for y in [318., 350., 383.] {
-        truth.push((Point2f::new(797., y), 90.));
-    }
-    truth
+    recipe::targets(include_bytes!("../../../../tools/inspection/pads.json")).expect("pad labels")
 }
 
 #[derive(Debug, Default)]
@@ -95,45 +52,11 @@ pub struct PadReport {
     pub worst_deg: f32,
 }
 
-// Maximum-cardinality assignment for small labelled scenes. If a candidate
-// is taken, try to move its owner before declaring a miss. Never reuse a hit.
-fn assign(
-    target: usize,
-    neighbours: &[Vec<usize>],
-    owners: &mut [Option<usize>],
-    seen: &mut [bool],
-) -> bool {
-    for &i in &neighbours[target] {
-        if seen[i] {
-            continue;
-        }
-        seen[i] = true;
-        if owners[i].is_none_or(|old| assign(old, neighbours, owners, seen)) {
-            owners[i] = Some(target);
-            return true;
-        }
-    }
-    false
-}
-
 pub fn evaluate(matches: &[ShapeMatch], targets: &[(Point2f, f32)]) -> PadReport {
-    // Prefer nearer detections, breaking distance ties in detector order.
-    let neighbours: Vec<Vec<usize>> = targets
-        .iter()
-        .map(|&(p, _)| {
-            let distance = |i: usize| (matches[i].position - p).norm();
-            let mut candidates: Vec<_> =
-                (0..matches.len()).filter(|&i| distance(i) <= 5.).collect();
-            candidates.sort_by(|&a, &b| distance(a).total_cmp(&distance(b)));
-            candidates
-        })
-        .collect();
-    let mut owners = vec![None; matches.len()];
-    let mut seen = vec![false; matches.len()];
+    let owners = recipe::owners(matches, targets, 5.);
     let mut result = PadReport::default();
     for (target, &(p, _)) in targets.iter().enumerate() {
-        seen.fill(false);
-        if !assign(target, &neighbours, &mut owners, &mut seen) {
+        if !owners.contains(&Some(target)) {
             result.missed.push(p);
         }
     }

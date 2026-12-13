@@ -400,3 +400,7 @@ required-features = ["matching", "contour", "fit"]
 name = "real_pcb"
 harness = false
 required-features = ["matching", "contour", "fit"]
+
+[[example]]
+name = "inspection"
+required-features = ["matching"]

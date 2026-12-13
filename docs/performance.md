@@ -29,6 +29,12 @@ left 40 detections on the 40 visible pads. Rotating the board by 90° and
 darkening it by 15 intensity levels gave 43 hits and no extras. The threshold was
 selected on this board. Other boards, lighting and distractors need independent checks.
 
+Excluding the teaching pad leaves 42 targets on the same board. With least
+squares, a shared cutoff of 0.65 found 42/42 and 0.70 found 38/42. The four
+misses at 0.70 were on the bottom row and the right edge. Neither cutoff
+produced an extra on the board or the two negative photos. All three scenes
+hit the candidate cap at both cutoffs.
+
 On the [trace photo](assets/sources/pcb_traces.png), count the labelled locations
 within 2.5 px of a detected boundary at each stage. The solder rim is an
 approximate circle on a reflective joint. Its outline is partly obscured.
