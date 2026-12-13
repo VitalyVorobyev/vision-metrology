@@ -73,11 +73,9 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   an ambiguity flag from a second line in the window, or an appearance check along the
   curve. It needs a design and a dataset whose truth is the dark line, not a mask. Numbers:
   [performance](../performance.md#real-data-bead-tracking-on-damsegment-cracks).
-- **Coupled pairing has no mask, and wants one pass.** `EdgeTracker` takes a mask; the bead
-  tracker's coupled path does not, so an occluder inside a wall is evidence like any other.
-  The path handles invalid samples, but `track` needs a mask argument and `ProfileSampler`
-  evidence to use it. A second tracking pass re-centres the window on the chosen line and
-  locked less often on DamSegment's development split, so the docs recommend `passes = 1`
+- **Coupled pairing wants one pass.** A second tracking pass re-centres the window
+  on the chosen line and locked less often on DamSegment's development split.
+  The docs recommend `passes = 1`
   while `BeadTuning`'s default stays 3 for per-station pairing. Whether the default depends
   on the pairing is an open decision, and a breaking change.
 - **`Converged` almost never fires on real data.** On rough cracks nearly every call stops on

@@ -20,32 +20,18 @@
 //! (61 rays out to two half chords, 25 px, every 0.25 px). Their numbers are in
 //! `docs/performance.md`.
 //!
-//! ## Measured numbers (2026-10-16, Apple M4 Pro, release, `lto = "thin"`, `codegen-units = 1`)
+//! ## Measured ranges on Apple M4 Pro, release
 //!
-//! | Benchmark                                               | Time      |
-//! |----------------------------------------------------------|-----------|
-//! | `bead_track_1280x1024_100poses_s15_1pass`                 | ~0.45 ms  |
-//! | `bead_track_1280x1024_300poses_s15_1pass`                 | ~1.35 ms  |
-//! | `bead_track_1280x1024_300poses_s15_3pass`                 | ~2.60 ms  |
-//! | `bead_track_1280x1024_300poses_s30_3pass`                 | ~3.03 ms  |
-//! | `bead_track_1280x1024_300poses_s15_3pass_30pct_gaps`      | ~2.66 ms  |
-//! | `bead_explain_1280x1024_300poses_s15_3pass`               | ~3.68 ms  |
-//! | `bead_track_narrow_300poses_s8_3pass`                     | ~0.95 ms  |
-//! | `bead_track_narrow_300poses_s8_1pass_coupled`             | ~1.51 ms  |
-//! | `bead_track_narrow_300poses_s8_3pass_coupled`             | ~2.46 ms  |
+//! Criterion estimates across three runs under varying load. The continuous cases
+//! verify identical results before timing the cost of an all-visible mask.
 //!
-//! The coupled calls stay within the default 3-pass call's 2.6 ms: the tracker's budget.
+//! | 300 stations, narrow bead, one coupled pass | Time |
+//! |---|---|
+//! | Default derivative | 2.22–3.94 ms |
+//! | Continuous | 24.28–33.37 ms |
+//! | Continuous with visibility | 26.73–42.86 ms |
 //!
-//! A call measures one strip per station in each pass and once more in the final stage,
-//! about 2.1 µs a strip at a reach of 15 px. Profiled on the 300-pose, 3-pass case, the
-//! strip calipers take 96% of the time (profile sampling 75%, smoothing and edge location
-//! 21%, of which refilling the smoothing kernel at 955 of the 1200 strips is 1.4%), and the
-//! solves, the pairing and the curve geometry about 3%. A 30 px reach lengthens every
-//! tracking strip; a gap's strips cost what the bead's do; explaining allocates a caliper
-//! trace per station and pass.
-//!
-//! Re-run and update this table, and `docs/performance.md`, whenever the tracker's or the
-//! strip caliper's hot path changes.
+//! See `docs/performance.md` for all cases and measurement conditions.
 
 #[path = "../examples/common/ribbon.rs"]
 mod ribbon;
@@ -58,7 +44,7 @@ use ribbon::{Curve, P2, Ribbon, Scene, Step, Width};
 use vision_metrology::measure::diagnostics::explain_bead;
 use vision_metrology::measure::{
     BeadCaliper, BeadCapConfig, BeadCapper, BeadConfig, BeadCoupling, BeadPairing, BeadPolarity,
-    BeadTracker, BeadTuning,
+    BeadTracker, BeadTuning, Derivative,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -232,6 +218,39 @@ fn bench_coupled(c: &mut Criterion) {
             b.iter(|| {
                 let bead = tracker.track(black_box(&view), black_box(&prior));
                 black_box(bead.expect("tracked").samples.len());
+            });
+        });
+    }
+    // Identical work with and without visibility checks. Mask creation and the
+    // equivalence check are outside the timed loop.
+    let mut cfg = BeadConfig {
+        min_width: 2.0,
+        max_width: 12.0,
+        pairing: BeadPairing::Coupled(BeadCoupling::default()),
+        ..config(&prior, 300, 1, 8.0)
+    };
+    cfg.track.profile.derivative = Derivative::Continuous;
+    cfg.measure.profile.derivative = Derivative::Continuous;
+    let mut tracker = BeadTracker::new(cfg).unwrap();
+    let mask = Image::from_vec(SIZE.0, SIZE.1, vec![1u8; SIZE.0 * SIZE.1]).unwrap();
+    let visible = mask.as_view();
+    let reference = tracker.track(view, &prior).unwrap();
+    assert!(reference.summary.support > 0.95);
+    assert_eq!(
+        tracker
+            .track_with_mask(view, &prior, Some(&visible))
+            .unwrap(),
+        reference
+    );
+    for (name, mask) in [
+        ("bead_coupled_continuous_300poses", None),
+        ("bead_coupled_continuous_300poses_visible", Some(&visible)),
+    ] {
+        c.bench_function(name, |b| {
+            b.iter(|| {
+                tracker
+                    .track_with_mask(black_box(view), black_box(&prior), black_box(mask))
+                    .unwrap()
             });
         });
     }

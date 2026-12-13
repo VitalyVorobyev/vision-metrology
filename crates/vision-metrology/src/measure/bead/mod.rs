@@ -53,7 +53,9 @@ pub use result::{
     BeadStop, BeadSummary, BeadTrack, BeadWall, TrackedBead,
 };
 // Reached only through `measure::diagnostics` (invariant 17).
-pub use trace::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
+pub use trace::{
+    BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead, explain_bead_with_mask,
+};
 
 use super::{Caliper, MeasureStrip};
 
@@ -166,8 +168,23 @@ impl BeadTracker {
         img: impl AsImageView<Pixel = P>,
         prior: &[Point2f],
     ) -> Result<TrackedBead, Error> {
-        let img = img.as_view();
-        self.run(&img, prior, &mut run::Quiet)
+        self.track_with_mask(img, prior, None)
+    }
+
+    /// Track as in [`Self::track`], excluding zero pixels of a same-sized visibility
+    /// mask from tracking, final measurement and optional end caps. Nonzero pixels
+    /// are visible. A mask requires [`super::Derivative::Continuous`] in both stages.
+    /// Invalid support follows each profile's off-image policy.
+    ///
+    /// Returns [`Error::SizeMismatch`] for a different mask shape and
+    /// [`Error::InvalidConfig`] for unsupported derivatives.
+    pub fn track_with_mask<P: Pixel>(
+        &mut self,
+        img: impl AsImageView<Pixel = P>,
+        prior: &[Point2f],
+        mask: Option<&ImageView<'_, u8>>,
+    ) -> Result<TrackedBead, Error> {
+        self.run(&img.as_view(), prior, mask, &mut run::Quiet)
     }
 
     /// The one run behind [`track`](Self::track) and
@@ -176,14 +193,34 @@ impl BeadTracker {
         &mut self,
         img: &ImageView<'_, P>,
         prior: &[Point2f],
+        mask: Option<&ImageView<'_, u8>>,
         probe: &mut R,
     ) -> Result<TrackedBead, Error> {
+        if let Some(m) = mask {
+            if (m.width(), m.height()) != (img.width(), img.height()) {
+                return Err(Error::SizeMismatch {
+                    expected: img.width() * img.height(),
+                    actual: m.width() * m.height(),
+                });
+            }
+            if [
+                self.cfg.track.profile.derivative,
+                self.cfg.measure.profile.derivative,
+            ]
+            .iter()
+            .any(|d| *d != super::Derivative::Continuous)
+            {
+                return Err(Error::InvalidConfig(
+                    "masked bead tracking requires continuous derivatives in both stages",
+                ));
+            }
+        }
         run::run(
             &self.cfg,
             &mut self.track,
             &mut self.measure,
             &mut self.scratch,
-            img,
+            super::caliper::Input { image: img, mask },
             prior,
             probe,
         )

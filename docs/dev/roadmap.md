@@ -130,8 +130,8 @@ consuming operators' numbers in `performance.md`.
 
 ### Multi-observation fusion, `planned` ([#73])
 
-- Prerequisite: the coupled extraction needs a mask argument before it can read occluded
-  observations ([backlog, Measurement](backlog.md#measurement)).
+- Use [masked continuous tracking](../bead.md#excluding-an-occluder) as the
+  single-observation baseline at matched coverage.
 - Stations in the model's own coordinates. Each observation is sampled in its native
   frame through the caller's map, as soft-saturated continuous profiles, weighted by
   visibility, registration uncertainty and whether the edge's support lies on the

@@ -17,6 +17,14 @@ use super::placement::{
 };
 use super::select::{Candidate, MeasureEdge, MeasurePair, pair_edges, select_edges};
 
+/// Image and optional visibility travelling together through sampling, refinement
+/// and the obliquity gate. Only bead tracking supplies a mask, after validation.
+#[derive(Clone, Copy)]
+pub(super) struct Input<'a, P: Pixel> {
+    pub image: &'a ImageView<'a, P>,
+    pub mask: Option<&'a ImageView<'a, u8>>,
+}
+
 /// A reusable caliper: place it, then measure frame after frame.
 ///
 /// Owns the profile buffer, the 1-D detector and the output vectors, so a
@@ -245,12 +253,22 @@ impl Caliper {
         img: impl AsImageView<Pixel = P>,
     ) -> Result<&[MeasureEdge], RejectReason> {
         let img = img.as_view();
-        let inside = self.build_profile(&img);
+        self.measure_input(Input {
+            image: &img,
+            mask: None,
+        })
+    }
+
+    pub(super) fn measure_input<P: Pixel>(
+        &mut self,
+        input: Input<'_, P>,
+    ) -> Result<&[MeasureEdge], RejectReason> {
+        let inside = self.build_profile(input);
         if !inside && self.cfg.profile.off_image == OffImage::Reject {
             self.clear_results();
             return Err(RejectReason::OffImage);
         }
-        match self.extract(&img, !inside) {
+        match self.extract(input, !inside) {
             Some(reason) => Err(reason),
             None => Ok(&self.edges),
         }
@@ -301,13 +319,14 @@ impl Caliper {
     /// Returns `false` when any sample fell outside the image (for `Continuous`, when any
     /// sample's support did), so the caller can report [`RejectReason::OffImage`] rather
     /// than silently measuring border fill.
-    fn build_profile<P: Pixel>(&mut self, img: &ImageView<'_, P>) -> bool {
+    fn build_profile<P: Pixel>(&mut self, input: Input<'_, P>) -> bool {
+        let img = input.image;
         let n = self.placement.profile_len(self.cfg.profile.step);
         self.profile.clear();
         self.profile.resize(n, 0.0);
         if self.continuous() {
             let scan = self.scan();
-            return self.cont.build(img, scan, &mut self.profile);
+            return self.cont.build(input, scan, &mut self.profile);
         }
         if n == 0 || img.width() == 0 || img.height() == 0 {
             return false;
@@ -345,11 +364,7 @@ impl Caliper {
     }
 
     /// Locate edges on the profile, gate and select them, and fill `edges`.
-    fn extract<P: Pixel>(
-        &mut self,
-        img: &ImageView<'_, P>,
-        off_image: bool,
-    ) -> Option<RejectReason> {
+    fn extract<P: Pixel>(&mut self, input: Input<'_, P>, off_image: bool) -> Option<RejectReason> {
         self.clear_results();
         let n = self.profile.len();
         if n < 3 {
@@ -365,14 +380,14 @@ impl Caliper {
         let spacing = self.placement.sigma_spacing(self.cfg.profile.step, n);
         let found = match self.cfg.locate {
             Locate::GradientPeak { refine } => self
-                .gradient_candidates(img, spacing, refine)
-                .and_then(|()| self.gate_and_select(img)),
+                .gradient_candidates(input, spacing, refine)
+                .and_then(|()| self.gate_and_select(input)),
             Locate::MidpointCrossing {
                 endpoint_samples,
                 min_contrast,
             } => self
                 .midpoint_candidate(spacing, endpoint_samples, min_contrast)
-                .and_then(|()| self.gate_and_select(img)),
+                .and_then(|()| self.gate_and_select(input)),
             Locate::HalfContrast {
                 flank_near_px,
                 flank_far_px,
@@ -387,8 +402,8 @@ impl Caliper {
                     max_iter,
                     min_contrast,
                 };
-                self.gradient_candidates(img, spacing, SubpixRefine::Parabolic3)
-                    .and_then(|()| self.gate_and_select(img))
+                self.gradient_candidates(input, spacing, SubpixRefine::Parabolic3)
+                    .and_then(|()| self.gate_and_select(input))
                     .and_then(|()| self.refine_half_contrast(spacing, &hc))
             }
         };
@@ -423,7 +438,7 @@ impl Caliper {
     /// image space.
     fn gradient_candidates<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        input: Input<'_, P>,
         spacing: f32,
         refine: SubpixRefine,
     ) -> Result<(), RejectReason> {
@@ -438,7 +453,7 @@ impl Caliper {
         let placement = self.placement;
         let peaks = if self.continuous() {
             let scan = self.scan();
-            self.cont.find_peaks(img, scan, threshold);
+            self.cont.find_peaks(input, scan, threshold);
             &self.cont.peaks
         } else {
             self.det.detect_in_ref(&self.profile, &det_cfg)
@@ -533,7 +548,7 @@ impl Caliper {
     }
 
     /// Obliquity gate on `cands`, then `select` into `chosen`.
-    fn gate_and_select<P: Pixel>(&mut self, img: &ImageView<'_, P>) -> Result<(), RejectReason> {
+    fn gate_and_select<P: Pixel>(&mut self, input: Input<'_, P>) -> Result<(), RejectReason> {
         // The image gradient at the edge must point along the scan axis, give or take.
         if self.cfg.max_obliquity_deg < 180.0 {
             let cos_max = self.cfg.max_obliquity_deg.to_radians().cos();
@@ -541,7 +556,7 @@ impl Caliper {
             let placement = self.placement;
             self.cands.retain(|c| {
                 let dir = placement.scan_dir(c.x, denom);
-                match local_gradient(img, c.edge.p) {
+                match local_gradient(input, c.edge.p) {
                     Some(g) => g.dot(&dir).abs() >= cos_max,
                     None => false,
                 }
@@ -701,7 +716,20 @@ fn bilinear_inside<P: Pixel>(img: &ImageView<'_, P>, x: f64, y: f64) -> f64 {
 
 /// Unit image-gradient direction at `p`, by central differences on bilinear
 /// samples. `None` when the gradient is too weak to have a direction.
-fn local_gradient<P: Pixel>(img: &ImageView<'_, P>, p: Point2f) -> Option<Vec2f> {
+fn local_gradient<P: Pixel>(input: Input<'_, P>, p: Point2f) -> Option<Vec2f> {
+    let img = input.image;
+    // The four bilinear probes at ±1 px can reach beyond a narrow Gaussian.
+    if let Some(mask) = input.mask {
+        let x = (p.x.floor() as usize).min(mask.width().checked_sub(1)?);
+        let y = (p.y.floor() as usize).min(mask.height().checked_sub(1)?);
+        let right = x.saturating_add(2).min(mask.width() - 1);
+        let bottom = y.saturating_add(2).min(mask.height() - 1);
+        if (y.saturating_sub(1)..=bottom)
+            .any(|j| mask.row(j)[x.saturating_sub(1)..=right].contains(&0))
+        {
+            return None;
+        }
+    }
     let at = |x: f32, y: f32| sample_bilinear(img, x, y, BorderMode::Clamp);
     let gx = 0.5 * (at(p.x + 1.0, p.y) - at(p.x - 1.0, p.y));
     let gy = 0.5 * (at(p.x, p.y + 1.0) - at(p.x, p.y - 1.0));

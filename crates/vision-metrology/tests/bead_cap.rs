@@ -346,3 +346,29 @@ fn an_invalid_end_config_is_rejected() {
     };
     assert!(BeadTracker::new(cfg).is_err());
 }
+
+#[test]
+fn visibility_reaches_end_rays_between_the_walls() {
+    use vision_metrology::measure::Derivative;
+    let sc = scene();
+    let img = sc.image(0.0, 0);
+    let p = prior(&sc, -12.0, 172.0);
+    let mut cfg = config();
+    cfg.track.profile.derivative = Derivative::Continuous;
+    cfg.measure.profile.derivative = Derivative::Continuous;
+    let mut tracker = BeadTracker::new(cfg).unwrap();
+    let reference = tracker.track(&img, &p).unwrap().ends.unwrap();
+    assert!(reference.end.cap.is_ok());
+    let mut mask = Image::from_vec(sc.width, sc.height, vec![255u8; sc.width * sc.height]).unwrap();
+    // Cover the square cut across its middle, leaving the opposite end clear.
+    for y in 78..98 {
+        mask.as_view_mut().row_mut(y)[201..215].fill(0);
+    }
+    let got = tracker
+        .track_with_mask(&img, &p, Some(&mask.as_view()))
+        .unwrap()
+        .ends
+        .unwrap();
+    assert!(got.start.cap.is_ok());
+    assert!(matches!(got.end.cap, Err(BeadCapReject::Unobserved)));
+}

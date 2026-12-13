@@ -8,7 +8,8 @@ use super::cap::{BeadCap, BeadCapReject, CapCore};
 use super::ends::Side;
 use super::result::{BeadHit, BeadReject, BeadWall, TrackedBead};
 use super::run::{Outcome, Pose, Probe};
-use crate::measure::diagnostics::{CaliperTrace, explain};
+use crate::measure::caliper::Input;
+use crate::measure::diagnostics::{CaliperTrace, explain_input};
 use crate::measure::{Caliper, MeasureEdge, MeasureStrip, RejectReason};
 
 /// A bead tracker's run, explained: its result, and each station's evidence in every
@@ -131,7 +132,7 @@ pub struct BeadStationTrace {
 /// tracking pass and in the final stage, with each pass's robust weights and corrections.
 ///
 /// It runs the tracker once, through the same code as `track`, and measures each strip
-/// through [`explain`], whose edges and rejection are
+/// through the diagnostic caliper, whose edges and rejection are
 /// [`Caliper::measure`]'s to the bit. Its `result` is therefore what `track` returns for
 /// the same config, image and prior, and the tracker's later results are unchanged. It
 /// fails as `track` does. It allocates a [`CaliperTrace`] per station and pass, so it
@@ -173,9 +174,19 @@ pub fn explain_bead<P: Pixel>(
     img: impl AsImageView<Pixel = P>,
     prior: &[Point2f],
 ) -> Result<BeadTrace, Error> {
+    explain_bead_with_mask(tracker, img, prior, None)
+}
+
+/// Trace [`BeadTracker::track_with_mask`] with identical visibility and validation.
+pub fn explain_bead_with_mask<P: Pixel>(
+    tracker: &mut BeadTracker,
+    img: impl AsImageView<Pixel = P>,
+    prior: &[Point2f],
+    mask: Option<&ImageView<'_, u8>>,
+) -> Result<BeadTrace, Error> {
     let img = img.as_view();
     let mut tracer = Tracer::default();
-    let result = tracker.run(&img, prior, &mut tracer)?;
+    let result = tracker.run(&img, prior, mask, &mut tracer)?;
     Ok(BeadTrace {
         result,
         passes: tracer.passes,
@@ -185,7 +196,7 @@ pub fn explain_bead<P: Pixel>(
     })
 }
 
-/// The probe [`explain_bead`] runs with: it measures through [`explain`] and keeps what
+/// The probe [`explain_bead`] runs with: it measures through the diagnostic caliper and keeps what
 /// every station and pass did.
 #[derive(Debug, Default)]
 struct Tracer {
@@ -201,10 +212,10 @@ impl Probe for Tracer {
     fn measure<P: Pixel>(
         &mut self,
         cal: &mut Caliper,
-        img: &ImageView<'_, P>,
+        img: Input<'_, P>,
         edges: &mut Vec<MeasureEdge>,
     ) -> (Result<(), RejectReason>, CaliperTrace) {
-        let trace = explain(cal, img);
+        let trace = explain_input(cal, img);
         edges.clear();
         edges.extend_from_slice(&trace.edges);
         (trace.reject.map_or(Ok(()), Err), trace)

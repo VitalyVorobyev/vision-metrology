@@ -2,13 +2,13 @@
 //!
 //! The algorithm is written once, over a [`Probe`] that performs each caliper measurement
 //! and is told what each station and pass did. [`Quiet`] only measures; the tracing probe
-//! in `trace.rs` measures through `diagnostics::explain` and records everything. Each stage
+//! in `trace.rs` measures through `diagnostics::explain_input` and records everything. Each stage
 //! chooses its stations' walls per station (`pairing.rs`) or along the whole curve
 //! (`coupled_stage.rs`), as the config's pairing says.
 
 use std::num::NonZeroUsize;
 
-use vm_primitives::{Error, ImageView, Pixel, Point2f, Vec2f};
+use vm_primitives::{Error, Pixel, Point2f, Vec2f};
 
 use super::cap::{BeadCap, BeadCapReject, CapCore};
 use super::config::{BeadCaliper, BeadConfig, strip_extent};
@@ -24,6 +24,7 @@ use super::result::{
 use super::stats::{Tally, bead_stats};
 use crate::curve::stations::{V2, perp};
 use crate::curve::uniform::{arc_lengths, chord_tangents, curvature, resample};
+use crate::measure::caliper::Input;
 use crate::measure::stations::{
     Penalty, SolveScratch, longest_run_missing, offset_window, solve_offsets,
 };
@@ -73,7 +74,7 @@ pub(super) trait Probe {
     fn measure<P: Pixel>(
         &mut self,
         cal: &mut Caliper,
-        img: &ImageView<'_, P>,
+        img: Input<'_, P>,
         edges: &mut Vec<MeasureEdge>,
     ) -> (Result<(), RejectReason>, Self::Seen);
 
@@ -117,11 +118,13 @@ impl Probe for Quiet {
     fn measure<P: Pixel>(
         &mut self,
         cal: &mut Caliper,
-        img: &ImageView<'_, P>,
+        img: Input<'_, P>,
         edges: &mut Vec<MeasureEdge>,
     ) -> (Result<(), RejectReason>, ()) {
         edges.clear();
-        let measured = cal.measure(img).map(|found| edges.extend_from_slice(found));
+        let measured = cal
+            .measure_input(img)
+            .map(|found| edges.extend_from_slice(found));
         (measured, ())
     }
 }
@@ -212,10 +215,10 @@ fn frame(s: &mut Scratch, h: f64, window: f64) {
 /// Drop the edges located outside the image, in border fill: they are not evidence, and a
 /// strip off the image would otherwise find whatever the border mode extends from the
 /// image's edge.
-pub(super) fn retain_inside<P: Pixel>(edges: &mut Vec<MeasureEdge>, img: &ImageView<'_, P>) {
+pub(super) fn retain_inside<P: Pixel>(edges: &mut Vec<MeasureEdge>, img: Input<'_, P>) {
     let (w, h) = (
-        img.width().saturating_sub(1) as f32,
-        img.height().saturating_sub(1) as f32,
+        img.image.width().saturating_sub(1) as f32,
+        img.image.height().saturating_sub(1) as f32,
     );
     edges.retain(|e| e.p.x >= 0.0 && e.p.y >= 0.0 && e.p.x <= w && e.p.y <= h);
 }
@@ -225,7 +228,7 @@ pub(super) fn retain_inside<P: Pixel>(edges: &mut Vec<MeasureEdge>, img: &ImageV
 fn measure_station<P: Pixel, R: Probe>(
     probe: &mut R,
     cal: &mut Caliper,
-    img: &ImageView<'_, P>,
+    img: Input<'_, P>,
     edges: &mut Vec<MeasureEdge>,
     spec: &StripSpec,
     g: &Gates,
@@ -272,7 +275,7 @@ fn pose_at(s: &Scratch, i: usize, reach: f64) -> Pose {
 fn measure_stage<P: Pixel, R: Probe>(
     probe: &mut R,
     cal: &mut Caliper,
-    img: &ImageView<'_, P>,
+    img: Input<'_, P>,
     s: &mut Scratch,
     cfg: &BeadConfig,
     c: &BeadCaliper,
@@ -329,7 +332,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
     track_cal: &mut Caliper,
     measure_cal: &mut Caliper,
     s: &mut Scratch,
-    img: &ImageView<'_, P>,
+    img: Input<'_, P>,
     prior: &[Point2f],
     probe: &mut R,
 ) -> Result<TrackedBead, Error> {

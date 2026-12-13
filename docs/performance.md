@@ -207,65 +207,55 @@ filtering are excluded. The native allocation gate finds zero allocations after
 preparation even when masks change. Both 320×97 cases fit a 5 ms frame budget; this is
 not a claim that a complete application sustains that rate.
 
-Bead tracking on a 1280×1024 frame: an S-shaped bead 50 px wide and 1080 px long, its
-prior 2 px off and bent by a further 1 px, every configured pass run:
+### Bead tracking
+
+Times are ranges of Criterion point estimates across three runs on a shared
+Apple M4 Pro (release, 10–20 samples per run, 1 s warm-up, 2–3 s measurement).
+The machine load varied substantially. These ranges show the scale of the work
+and do not establish small performance differences.
+
+The 1280×1024 frame contains an S-shaped bead 50 px wide and 1080 px long.
+The prior is 2 px off and bent by a further 1 px. Every configured pass runs.
 
 | Operation | Time |
 |---|---|
-| `track`, 100 stations, 1 pass | 0.45 ms |
-| `track`, 300 stations, 1 pass | 1.35 ms |
-| `track`, 300 stations, 3 passes | 2.60 ms |
-| `track`, 300 stations, 3 passes, reach ±30 px | 3.03 ms |
-| `track`, 300 stations, 3 passes, 30% of the bead in gaps and a distractor beside it | 2.66 ms |
-| `explain_bead`, 300 stations, 3 passes | 3.68 ms |
+| `track`, 100 stations, 1 pass | 0.56–1.67 ms |
+| `track`, 300 stations, 1 pass | 1.75–3.03 ms |
+| `track`, 300 stations, 3 passes | 3.13–6.79 ms |
+| Same, reach ±30 px | 3.82–7.07 ms |
+| Same as 3 passes at default reach, 30% gaps and a distractor | 3.37–6.03 ms |
+| `explain_bead`, 300 stations, 3 passes | 5.54–11.36 ms |
 
-With coupled pairing, on the same S-bend with a bead 6 px wide under 2 DN of
-noise, a width range of 2–12 px, a reach of ±8 px and 300 stations: the prototype's state
-space, on the tracking stage's 1 px profile grid and the final stage's 0.5 px one.
+Each pass measures one strip per station. The final stage adds another
+strip at each station, for 1200 strips with 300 stations and three passes.
+A gap still requires sampling the strips.
 
-| Operation | Time |
+The narrow case uses the same bend, a 6 px bead, width bounds of 2–12 px,
+a reach of ±8 px and 300 stations. The tracking grid is 1 px and the final
+grid is 0.5 px.
+
+| Pairing and sampling | Time |
 |---|---|
-| `track`, per-station pairing, 3 passes | 0.95 ms |
-| `track`, coupled pairing, 1 pass | 1.51 ms |
-| `track`, coupled pairing, 3 passes | 2.46 ms |
+| Per station, 3 passes | 1.50–2.19 ms |
+| Coupled, 1 pass | 2.22–3.94 ms |
+| Coupled, 3 passes | 3.80–5.41 ms |
+| Coupled, 1 pass, continuous derivatives | 24.28–33.37 ms |
+| Same continuous call with an all-visible mask | 26.73–42.86 ms |
 
-- **Within the tracker's budget.** The coupled call costs less than the default 3-pass
-  `track` above, 2.60 ms, with one tracking pass or three.
-- **The path's planes are pruned.** A one-wall plane has no state where both walls lie on
-  the image, and the min-path skips it there, which is exact; that took the 3-pass call
-  from 2.76 to 2.46 ms. The passes between the first and the final stage run the forward
-  pass alone, since their margins are not reported.
-
-Where the time goes, in the 3-pass case:
-- **Each strip costs about 2.1 µs.** A call measures one strip per station in each pass and
-  once more in the final stage: 1200 strips here.
-- **The caliper is nearly all of it.** Sampling the strips' profiles takes 75% of the time,
-  and smoothing them and locating their edges 21%. The solves, the pairing and the curve
-  geometry take about 3%.
-- **Most strips refill the caliper's smoothing kernel.** A strip's sample spacing differs
-  from the last one's by a few ulps, so 955 of the 1200 strips refill the kernel in place,
-  about 37 ns each: 1.4% of the call.
-- **A longer reach lengthens every tracking strip, and a gap costs as much as the bead.**
-  The strips in a gap are sampled all the same.
+Continuous sampling in both stages dominates the cost of enabling visibility.
+The all-visible mask keeps the work comparable and gives an identical result.
+It excludes mask construction and says little about scenes with large holes.
 
 ### Measured bead ends
 
-On the same S-bend, 50 px wide, measured 2026-12-03 (`benches/bead.rs`). The default
-`BeadCapConfig` fans 61 rays out to two half chords, 25 px here, sampled every 0.25 px:
-6,161 samples of the continuous derivative of Gaussian per end.
+On the 50 px bead, the default `BeadCapConfig` fans 61 rays out to two half
+chords, 25 px here, sampled every 0.25 px. That gives 6,161 continuous
+derivative samples per end. The sample count grows with bead width.
 
 | Operation | Time |
 |---|---|
-| `track`, 300 stations, 3 passes, both ends measured | 5.15 ms |
-| `BeadCapper::measure`, one end | 1.22 ms |
-
-- **Without `ends` nothing changes.** The 3-pass `track` measured 2.69 ms on this branch
-  and on the one before it, in the same session; every other bead bench is within 2%.
-- **An end costs about half a 3-pass call on a bead this wide.** Nearly all of it is the
-  samples, about 200 ns each with σ 1 px, and their count grows with the bead's width:
-  the rays are fixed, the radii run to two half chords. A coarser radial step halves it
-  (`tuning.step_px` 0.5 px: 0.63 ms) and widens the half disc's spread from 0.06 to
-  0.08 px.
+| `track`, 300 stations, 3 passes, both ends measured | 8.00–9.71 ms |
+| `BeadCapper::measure`, one end | 1.84–2.44 ms |
 
 `measure`'s crate-private numerical cores, measured 2026-10-16 on an Apple M4
 Pro (`benches/measure_numeric.rs`):
