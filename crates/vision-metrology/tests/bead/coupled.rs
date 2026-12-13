@@ -190,3 +190,78 @@ fn a_parallel_bead_midway_lowers_the_first_pass_margin() {
     assert!(twin < 1.0, "midway between two beads: {twin}");
     assert!(alone > 4.0 && near > twin, "{alone} / {near}");
 }
+
+#[test]
+fn masked_pixels_never_change_tracking_or_measurement() {
+    use vision_metrology::measure::Derivative;
+    use vision_metrology::measure::diagnostics::explain_bead_with_mask;
+    use vision_metrology::{Error, Image};
+
+    let ribbon = bead(line());
+    let mut img = render(&ribbon).to_u8();
+    let prior = perturbed(&ribbon);
+    let (w, h) = SIZE;
+    let mut mask = Image::from_vec(w, h, vec![1u8; w * h]).unwrap();
+    let mut cfg = coupled();
+    cfg.track.profile.derivative = Derivative::Continuous;
+    cfg.measure.profile.derivative = Derivative::Continuous;
+    let mut tracker = BeadTracker::new(cfg).unwrap();
+    let reference = tracker.track(&img, &prior).unwrap();
+    assert_eq!(
+        tracker
+            .track_with_mask(&img, &prior, Some(&mask.as_view()))
+            .unwrap(),
+        reference
+    );
+    let wrong = Image::from_vec(h, w, vec![1u8; w * h]).unwrap();
+    assert!(matches!(
+        tracker.track_with_mask(&img, &prior, Some(&wrong.as_view())),
+        Err(Error::SizeMismatch { .. })
+    ));
+    for row in mask.data_mut().chunks_exact_mut(w) {
+        row[130..200].fill(0);
+    }
+    let mask = mask.as_view();
+    let got = tracker.track_with_mask(&img, &prior, Some(&mask)).unwrap();
+    assert!(got.summary.support > 0.3 && got.summary.support < 0.9);
+    assert!(
+        got.samples
+            .iter()
+            .any(|s| s.hit.is_err() && s.wall.is_none())
+    );
+    for row in img.data_mut().chunks_exact_mut(w) {
+        for value in &mut row[130..200] {
+            *value = 255 - *value;
+        }
+    }
+    let trace = explain_bead_with_mask(&mut tracker, &img, &prior, Some(&mask)).unwrap();
+    assert_eq!(trace.result, got);
+    assert_ne!(tracker.track(&img, &prior).unwrap(), got);
+}
+
+#[test]
+fn a_mask_can_hide_just_one_wall() {
+    use vision_metrology::measure::Derivative;
+    use vision_metrology::{Image, Point2f};
+    let (w, h) = (220, 180);
+    let mut img = Image::from_vec(w, h, vec![40u8; w * h]).unwrap();
+    for y in 65..115 {
+        img.as_view_mut().row_mut(y).fill(180);
+    }
+    let mut mask = Image::from_vec(w, h, vec![255u8; w * h]).unwrap();
+    for y in 55..75 {
+        mask.as_view_mut().row_mut(y)[80..140].fill(0);
+    }
+    let mut cfg = coupled();
+    cfg.track.profile.derivative = Derivative::Continuous;
+    cfg.measure.profile.derivative = Derivative::Continuous;
+    let prior = [Point2f::new(20., 89.5), Point2f::new(200., 89.5)];
+    let got = BeadTracker::new(cfg)
+        .unwrap()
+        .track_with_mask(&img, &prior, Some(&mask.as_view()))
+        .unwrap();
+    let middle = &got.samples[got.samples.len() / 2];
+    assert!(middle.hit.is_err());
+    assert!(middle.wall.is_some());
+    assert!(got.samples[0].hit.is_ok());
+}

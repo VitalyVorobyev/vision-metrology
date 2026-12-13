@@ -2347,6 +2347,27 @@ def test_bead_coupling_mirrors_the_native_defaults():
     assert vm.BeadConfig(pairing=vm.BeadCoupling(bin_px=1.0)).pairing.bin_px == 1.0
 
 
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16, np.float32])
+def test_bead_visibility(dtype):
+    img, a, t = make_bead()
+    image = img.round().astype(dtype)
+    prior = bead_prior(a, t, offset=0.0)
+    mask = np.ones(image.shape, dtype=np.uint8)
+    stage = vm.BeadCaliper(derivative="continuous")
+    tracker = vm.BeadTracker(vm.BeadConfig(track=stage, measure=stage, pairing=vm.BeadCoupling()))
+    ref = tracker.track(image, prior)
+    assert ref.support == 1.0
+    assert np.array_equal(tracker.track(image, prior, mask=mask).width, ref.width)
+    with pytest.raises(ValueError):
+        tracker.explain(image, prior, mask=mask[1:])
+    with pytest.raises(ValueError, match="continuous"):
+        vm.BeadTracker().track(image, prior, mask=mask)
+    mask.fill(0)
+    assert tracker.track(image, prior, mask=mask).support == 0.0
+    assert tracker.explain(image, prior, mask=mask).result.support == 0.0
+    assert tracker.track(image, prior).support == 1.0
+
+
 def test_coupled_pairing_tracks_and_reports_its_margins():
     img, a, t = make_bead()
     u8 = img.round().astype(np.uint8)

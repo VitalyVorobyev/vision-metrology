@@ -5,7 +5,7 @@ use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use vision_metrology::measure::diagnostics::explain_bead;
+use vision_metrology::measure::diagnostics::explain_bead_with_mask;
 use vision_metrology::measure::{
     BeadPass as NativeBeadPass, BeadPathScore, BeadReject, BeadSide, BeadSolve as NativeBeadSolve,
     BeadTracker as NativeBeadTracker, TrackedBead as NativeTrackedBead,
@@ -15,7 +15,7 @@ use vm_primitives::Point2f;
 use super::bead_cap::BeadEnds;
 use super::bead_trace::BeadTrace;
 use crate::config::BeadConfig;
-use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
 
 /// The rows of an `(N, 2)` array as points, in any memory layout.
 fn rows_to_points<T: Copy>(
@@ -369,30 +369,41 @@ impl BeadTracker {
     }
 
     /// Track the bead on `image` from `prior` and measure it along the refined curve.
+    /// A same-sized uint8 mask excludes zeros and requires continuous derivatives
+    /// in both stages.
+    #[pyo3(signature = (image, prior, *, mask=None))]
     pub fn track(
         &mut self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
+        mask: Option<PyReadonlyArray2<'_, u8>>,
     ) -> PyResult<TrackedBead> {
         let prior = prior_from_numpy(prior)?;
+        let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
+        let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let bead = with_any_image!(any, view => self.inner.track(view, &prior))
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let bead =
+            with_any_image!(any, view => self.inner.track_with_mask(view, &prior, mask.as_ref()))
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
         TrackedBead::from_native(py, bead)
     }
 
     /// Track as `track` does and keep every station's evidence — see `BeadTrace`. A
     /// rejected station is part of the trace, never an exception.
+    #[pyo3(signature = (image, prior, *, mask=None))]
     pub fn explain(
         &mut self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
+        mask: Option<PyReadonlyArray2<'_, u8>>,
     ) -> PyResult<BeadTrace> {
         let prior = prior_from_numpy(prior)?;
+        let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
+        let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let trace = with_any_image!(any, view => explain_bead(&mut self.inner, view, &prior))
+        let trace = with_any_image!(any, view => explain_bead_with_mask(&mut self.inner, view, &prior, mask.as_ref()))
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         BeadTrace::from_native(py, trace)
     }

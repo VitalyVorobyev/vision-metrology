@@ -1318,10 +1318,12 @@ class BeadTracker:
     config: BeadConfig
     def __init__(self, config: Optional[BeadConfig] = ...) -> None: ...
     def track(
-        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]]
+        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
+        *, mask: Optional[ImageU8] = ...,
     ) -> TrackedBead:
         """Track from `prior`, an (N, 2) float32 or float64 polyline in any memory
-        layout. A missing bead is a result
+        layout. A same-sized uint8 mask excludes zeros and requires continuous
+        derivatives in both stages. A missing bead is a result
         with every station rejected; a prior with fewer than two points, a non-finite
         point or no length raises `ValueError`. Reject reasons are the caliper's
         (`"no_edge"`, `"off_image"`, ...) or the pair gates' (`"no_pair"`, `"width"`,
@@ -1329,7 +1331,8 @@ class BeadTracker:
         (`"absent"`, `"one_sided"`)."""
         ...
     def explain(
-        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]]
+        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
+        *, mask: Optional[ImageU8] = ...,
     ) -> BeadTrace:
         """`track` with every station's evidence kept: `result` is what `track`
         returns for the same arguments. A rejected station is part of the trace,

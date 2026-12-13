@@ -12,7 +12,9 @@
 
 use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
-pub use super::bead::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
+pub use super::bead::{
+    BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead, explain_bead_with_mask,
+};
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
 pub use super::model::CaliperShape;
 use super::model::{caliper_placements, measure_placed, placeholder_rect};
@@ -85,7 +87,20 @@ pub struct CaliperTrace {
 /// ```
 pub fn explain<P: Pixel>(cal: &mut Caliper, img: impl AsImageView<Pixel = P>) -> CaliperTrace {
     let img = img.as_view();
-    let (edges, reject) = match cal.measure(img) {
+    explain_input(
+        cal,
+        super::caliper::Input {
+            image: &img,
+            mask: None,
+        },
+    )
+}
+
+pub(super) fn explain_input<P: Pixel>(
+    cal: &mut Caliper,
+    img: super::caliper::Input<'_, P>,
+) -> CaliperTrace {
+    let (edges, reject) = match cal.measure_input(img) {
         Ok(edges) => (edges.to_vec(), None),
         Err(reason) => (Vec::new(), Some(reason)),
     };

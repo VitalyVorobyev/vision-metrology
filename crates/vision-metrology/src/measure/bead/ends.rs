@@ -10,13 +10,14 @@
 //! the midpoint between the two starting stations. The end station's edges are the rim's
 //! pinned ends, and its tangent, pointing out of the bead, is the heading.
 
-use vm_primitives::{ImageView, Pixel, Point2f, Vec2f};
+use vm_primitives::{Pixel, Point2f, Vec2f};
 
 use super::cap::{BeadCap, BeadCapReject, CapCore};
 use super::cap_config::BeadCapConfig;
 use super::config::BeadPolarity;
 use super::result::BeadSample;
 use super::run::{Pose, Probe};
+use crate::measure::caliper::Input;
 
 /// One end of a tracked bead.
 ///
@@ -134,7 +135,7 @@ pub(super) struct EndScratch {
 #[allow(clippy::too_many_arguments)]
 pub(super) fn measure_ends<P: Pixel, R: Probe>(
     probe: &mut R,
-    img: &ImageView<'_, P>,
+    img: Input<'_, P>,
     samples: &[BeadSample],
     poses: &[Pose],
     spacing: f64,
@@ -163,7 +164,9 @@ pub(super) fn measure_ends<P: Pixel, R: Probe>(
         let sign = if side == Side::End { 1.0 } else { -1.0 };
         let heading = Vec2f::new((sign * t[0]) as f32, (sign * t[1]) as f32);
         let walls: [Point2f; 2] = [hit.pair.first.p, hit.pair.second.p];
-        let cap = s.core.measure(img, None, walls, heading, polarity, cfg);
+        let cap = s
+            .core
+            .measure(img.image, img.mask, walls, heading, polarity, cfg);
         probe.cap(side, i, &s.core, &cap);
         BeadEnd {
             station: Some(i),

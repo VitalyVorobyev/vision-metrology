@@ -196,6 +196,20 @@ The cost terms, the margin definitions and the measured trade-off are in
 [`tools/bead_eval/README.md`](../tools/bead_eval/README.md#coupled-two-boundary-extraction)
 and the [results](../tools/bead_eval/README.md#results).
 
+## Excluding an occluder
+
+Set both `cfg.track.profile.derivative` and `cfg.measure.profile.derivative` to
+`Derivative::Continuous` before building the tracker. Pass a same-sized `u8` image to
+`tracker.track_with_mask(&image, &prior, Some(&mask.as_view()))`. Zero hides a pixel.
+Any nonzero value keeps it. Use `diagnostics::explain_bead_with_mask` for the same
+measurement with traces.
+
+The mask applies to every pass, subpixel refinement, final measurement and optional
+end caps. A sample whose support touches a hidden pixel is unavailable. With the
+default off-image policy, coupled pairing can keep the other wall. `OffImage::Reject`
+drops the entire strip if any sample is unavailable. Half-contrast location also
+needs a complete profile. Leave a margin around the wall you want to measure.
+
 ## The regulariser
 
 A pass observes an offset `d̂ᵢ` at each station that found the bead. It then solves for the
@@ -578,6 +592,15 @@ bead.margin            # per station; NaN where the path found no wall
 bead.wall, bead.wall_side   # the one wall of a "one_sided" station
 bead.passes[0].path_margin  # the call's competitor flag
 
+# visibility is a uint8 array with image.shape, zero where the bead is hidden.
+masked = vm.BeadTracker(vm.BeadConfig(
+    track=vm.BeadCaliper(derivative="continuous"),
+    measure=vm.BeadCaliper(derivative="continuous", max_offset=3, half_width=1, step=0.5),
+    pairing=vm.BeadCoupling(), tuning=vm.BeadTuning(passes=1),
+))
+bead = masked.track(image, prior, mask=visibility)
+trace = masked.explain(image, prior, mask=visibility)
+
 ends = vm.BeadTracker(vm.BeadConfig(ends=vm.BeadCapConfig())).track(image, prior).ends
 ends.start.cap.rim      # (K, 2) float32, from the -n wall round to the +n wall
 ends.end.reject         # None, or "no_walls", "geometry", "unobserved", "weak", "open"
@@ -609,8 +632,6 @@ raises `ValueError`. A missing bead does not raise: every station is rejected.
   `bending_px`, more passes, a previous result or a densely sampled path all help.
 - **Thresholds are on the input pixel scale.** Scale `threshold` with the image, e.g. by
   256 for a `u16` image that holds 8-bit data shifted up.
-- **No mask.** The tracker reads the whole image; a wall goes one-sided only where it
-  leaves the image, not where an occluder covers it.
 - **`Locate::HalfContrast` is fragile near distractors.** It refines every edge on the
   strip, and one that fails rejects the whole strip. Its flanks must not reach the
   opposite edge (`flank_far_px < min_width`), and `Locate::MidpointCrossing` is not

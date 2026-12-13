@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Bead tracking and its diagnostics accept visibility masks with continuous
+  derivatives in both stages, including coupled pairing and end measurements.
 - A reproducible bead-end benchmark reports signed errors and missing rays for
   five synthetic scenes at two wall placements.
 - Pose-limit accuracy measurements, checks for clipped oblique bars and

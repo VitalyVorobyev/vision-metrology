@@ -7,7 +7,7 @@
 //! whole support did). A wall with no caliper edge within the snap radius is not
 //! measured: the station keeps the other wall alone, or none.
 
-use vm_primitives::{ImageView, Pixel, Point2f};
+use vm_primitives::{Pixel, Point2f};
 
 use super::config::BeadPolarity;
 use super::coupled::{
@@ -17,6 +17,7 @@ use super::coupling::BeadCoupling;
 use super::pairing::sort_edges;
 use super::result::{BeadHit, BeadPathScore, BeadReject, BeadSide, BeadWall};
 use super::run::{Outcome, Pose, Probe, StripSpec, retain_inside};
+use crate::measure::caliper::Input;
 use crate::measure::{Caliper, MeasureEdge, MeasurePair, MeasureStrip, RejectReason};
 
 /// One coupled stage's settings.
@@ -53,7 +54,7 @@ pub(super) struct CoupledScratch {
 pub(super) fn measure<P: Pixel, R: Probe>(
     probe: &mut R,
     cal: &mut Caliper,
-    img: &ImageView<'_, P>,
+    img: Input<'_, P>,
     poses: &[Pose],
     edges: &mut Vec<MeasureEdge>,
     outs: &mut Vec<Outcome>,
@@ -129,7 +130,7 @@ pub(super) fn measure<P: Pixel, R: Probe>(
 fn push_evidence<P: Pixel>(
     ev: &mut Evidence,
     cal: &Caliper,
-    img: &ImageView<'_, P>,
+    img: Input<'_, P>,
     strip: &MeasureStrip,
     samples: usize,
 ) -> bool {
@@ -140,8 +141,8 @@ fn push_evidence<P: Pixel>(
         return false;
     };
     let (w, h) = (
-        img.width().saturating_sub(1) as f32,
-        img.height().saturating_sub(1) as f32,
+        img.image.width().saturating_sub(1) as f32,
+        img.image.height().saturating_sub(1) as f32,
     );
     let (p0, p1) = (strip.start, strip.end);
     let denom = (samples - 1).max(1) as f32;

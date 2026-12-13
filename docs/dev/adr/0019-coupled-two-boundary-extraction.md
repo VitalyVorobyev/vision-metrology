@@ -118,6 +118,6 @@ beads with known walls. The library's operator reproduces the dense variant.
   distractor; tests pin the parallel line's margin and the one-sided walls.
 - An edge that merges with a nearby one in the derivative still biases its wall: the path
   chooses between edges, and cannot separate them.
-- The tracker takes no mask, so occlusion inside the image is not a one-wall case for it;
-  the path itself handles any invalid samples, as its unit tests on issue #73's profiles
-  show.
+- Visibility masks require continuous derivatives in both tracker stages. Invalid
+  samples can leave one wall visible. Rejecting a whole strip on missing support
+  also removes that wall.

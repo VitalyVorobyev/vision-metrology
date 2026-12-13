@@ -8,8 +8,9 @@
 //! scan direction.
 
 use vm_primitives::edge::{ProfileSample, ProfileSampler, ProfileSamplerConfig, ProfileStation};
-use vm_primitives::{EdgePeak, EdgePolarity, ImageView, Pixel, Point2f, Vec2f};
+use vm_primitives::{EdgePeak, EdgePolarity, Pixel, Point2f, Vec2f};
 
+use super::caliper::Input;
 use super::placement::Placement;
 
 /// Newton steps per peak, at most.
@@ -45,12 +46,7 @@ pub(super) struct Scan {
 impl ContinuousProfile {
     /// Fill `profile` with the smoothed intensity and `resp` with the derivative at every
     /// profile sample. Returns whether every sample was valid.
-    pub fn build<P: Pixel>(
-        &mut self,
-        img: &ImageView<'_, P>,
-        scan: Scan,
-        profile: &mut [f32],
-    ) -> bool {
+    pub fn build<P: Pixel>(&mut self, img: Input<'_, P>, scan: Scan, profile: &mut [f32]) -> bool {
         let n = profile.len();
         self.stations.clear();
         for i in 0..n {
@@ -94,7 +90,7 @@ impl ContinuousProfile {
     /// The derivative peaks of `resp` above `threshold`, each refined on the continuous
     /// response, into `peaks`. A peak next to an invalid sample, or whose refinement
     /// reaches one, is dropped: it is not evidence.
-    pub fn find_peaks<P: Pixel>(&mut self, img: &ImageView<'_, P>, scan: Scan, threshold: f32) {
+    pub fn find_peaks<P: Pixel>(&mut self, img: Input<'_, P>, scan: Scan, threshold: f32) {
         self.peaks.clear();
         for i in 1..self.resp.len().saturating_sub(1) {
             if !(self.valid[i - 1] && self.valid[i] && self.valid[i + 1]) {
@@ -125,7 +121,7 @@ impl ContinuousProfile {
     /// vertex, at most half a sample per step and never past the neighbouring samples.
     fn refine<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: Input<'_, P>,
         scan: Scan,
         i: usize,
         polarity: EdgePolarity,
@@ -160,7 +156,7 @@ impl ContinuousProfile {
     /// one rounded point.
     fn response_at<P: Pixel>(
         &mut self,
-        img: &ImageView<'_, P>,
+        img: Input<'_, P>,
         scan: Scan,
         x: f64,
         delta_px: f32,
@@ -184,7 +180,7 @@ impl ContinuousProfile {
 
     /// Sample every station at `offsets`. Stations a placement builds from finite
     /// geometry are valid; anything else leaves every sample invalid.
-    fn run<P: Pixel>(&mut self, img: &ImageView<'_, P>, scan: Scan, offsets: &[f32]) {
+    fn run<P: Pixel>(&mut self, img: Input<'_, P>, scan: Scan, offsets: &[f32]) {
         self.samples.clear();
         self.samples
             .resize(self.stations.len() * offsets.len(), None);
@@ -193,7 +189,14 @@ impl ContinuousProfile {
         };
         if self
             .sampler
-            .sample(img, None, &self.stations, offsets, &cfg, &mut self.samples)
+            .sample(
+                img.image,
+                img.mask,
+                &self.stations,
+                offsets,
+                &cfg,
+                &mut self.samples,
+            )
             .is_err()
         {
             self.samples.iter_mut().for_each(|s| *s = None);
