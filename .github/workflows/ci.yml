@@ -285,6 +285,7 @@ jobs:
           cargo test --release -p vision-metrology --test real_images -- --ignored
           cargo test --release -p vision-metrology --example inspection
           cargo run --release -p vision-metrology --example inspection
+          cargo run --release -p vision-metrology --example contour_inspection
           python3 tools/inspection/check.py target/inspection/report.json
           cargo build --release -p vision-metrology --example gen_showcase
           cd "$RUNNER_TEMP"

@@ -58,6 +58,28 @@ The upper boundary continues around the bend and the lower boundary stays
 separate along the straight run. Both bore contours close without branches.
 A junction marks connected image edges. Reflections also produce junctions.
 
+### Contour continuity
+
+At each reference position, a graph point within 2.5 px counts once.
+The best single edge column limits the count to one edge of the graph.
+The last column counts consecutive unsupported positions after fitting,
+including runs that cross the circle's starting point. Each circle uses
+72 positions at 5° spacing. The [Arduino mounting holes](assets/sources/arduino_uno.png)
+are approximate 19 px radius circles read from the photograph.
+
+| Rim | Graph coverage | Best single edge | Fitted coverage | Longest missed run |
+|---|---:|---:|---:|---:|
+| Reflective solder joint | 46/72 | 14/72 | 49/72 | 8 |
+| North mounting hole | 72/72 | 37/72 | 72/72 | 0 |
+| East mounting hole | 72/72 | 30/72 | 72/72 | 0 |
+| Southeast mounting hole | 72/72 | 72/72 | 72/72 | 0 |
+| Southwest mounting hole | 72/72 | 31/72 | 66/72 | 5 |
+
+Every hole has complete graph coverage. Only the southeast hole has a single
+edge near every sample. Joining fragments indiscriminately could connect the
+rim to background texture. These probes cannot distinguish a real junction
+from a reflection.
+
 ### Pose limits
 
 A synthetic L-shaped bracket is searched at a minimum score of 0.6.

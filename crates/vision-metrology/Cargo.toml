@@ -404,3 +404,7 @@ required-features = ["matching", "contour", "fit"]
 [[example]]
 name = "inspection"
 required-features = ["matching"]
+
+[[example]]
+name = "contour_inspection"
+required-features = ["contour", "fit"]

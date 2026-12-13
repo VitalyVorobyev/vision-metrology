@@ -58,3 +58,38 @@ The [recipe](../../crates/vision-metrology/examples/inspection/recipe.rs)
 shares the gallery's three-level shape model, search settings and scoring.
 The [gate](check.py) is specific to the three development fixtures. Define
 separate expectations for other suites.
+
+## Ordered boundary probes
+
+```bash
+cargo run --release -p vision-metrology --example contour_inspection
+cargo test --release -p vision-metrology --test real_images
+```
+
+The runner accepts the same `--manifest`, `--images` and `--out` flags.
+It writes `target/contours/report.json` and three overlays per image, named
+by zero-based scene index and stage. Each overlay marks the **reference**
+positions. Green means supported, pink means missing or an unexpected
+edge in a labelled gap, and blue means a clear gap. In the graph overlay,
+amber marks support only from edges outside the best single chain.
+
+The [probe file](contours.json) defines approximate lines and circles read
+from the unmarked photos. Each line includes both endpoints. Each circle
+starts at image +x and runs clockwise once, without repeating its start.
+Choose the sample count before looking at detector output. A probe marked
+`empty` tests a space that should stay clear.
+
+- `hits` records nearby evidence at each ordered position. The fitted stage
+  samples the finite extent of every line and arc at most 0.5 px apart.
+- `covered` counts positions with evidence. `longest_error` counts consecutive
+  misses, or consecutive unexpected hits on an empty probe. A run can wrap
+  across the start of a circle. Compare runs at the same sample spacing.
+- `best_chain`, when present, lists the probe indices supported by the graph
+  edge with the most distinct hits. A chain can leave and rejoin the probe.
+  Inspect junctions and loop closure separately.
+- `pipeline_ms` covers edge detection, graph construction and segmentation.
+  Decoding, scoring and rendering are excluded.
+
+The [results](../../docs/performance.md#pcb-examples) describe local support.
+A nearby shadow can satisfy a probe. Neither proximity nor fragmentation
+by itself determines whether the intended physical boundary was recovered.
