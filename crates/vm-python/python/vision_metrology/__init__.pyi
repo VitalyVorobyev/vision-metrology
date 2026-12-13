@@ -98,6 +98,7 @@ class ShapeSearchTuning:
     last_level: int
     max_candidates: int
     coarse_score_factor: float
+    proposal_min_score: Optional[float]
     def __init__(
         self,
         greediness: Optional[float] = ...,
@@ -106,6 +107,7 @@ class ShapeSearchTuning:
         last_level: Optional[int] = ...,
         max_candidates: Optional[int] = ...,
         coarse_score_factor: Optional[float] = ...,
+        proposal_min_score: Optional[float] = ...,
     ) -> None: ...
 
 class ShapeModelConfig:

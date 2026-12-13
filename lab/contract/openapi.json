@@ -3928,6 +3928,17 @@
             ],
             "title": "Max Candidates"
           },
+          "proposal_min_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Proposal Min Score"
+          },
           "scale_step": {
             "anyOf": [
               {

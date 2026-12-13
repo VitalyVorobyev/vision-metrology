@@ -141,7 +141,21 @@ Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was h
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
 `Refinement::None` with the refined output and check distractors before lowering
-the threshold. Rotation and scale ranges set the initial search grid.
+the threshold.
+
+To admit more grid poses while keeping the final cutoff, set
+`cfg.tuning.proposal_min_score = Some(0.65)` and `cfg.min_score = 0.70` in Rust.
+In Python, pass `ShapeSearchConfig(min_score=0.70,
+tuning=ShapeSearchTuning(proposal_min_score=0.65))`. The proposal value also
+sets the base for `coarse_score_factor`. The final score is checked before
+overlap suppression. Omitting the proposal value uses the final cutoff at
+both stages. A proposal outside [0, min_score] returns no matches.
+
+A lower threshold can increase work or crowd the candidate list. Check
+truncation, missed targets and false positives on separate scenes. See the
+[PCB comparison](performance.md#pcb-examples).
+
+Rotation and scale ranges set the initial search grid.
 Local pyramid steps and refinement can move outside it. Check the returned
 pose separately if you require strict limits. See the [pose comparison](performance.md#pose-limits).
 

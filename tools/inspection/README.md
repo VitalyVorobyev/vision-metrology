@@ -8,6 +8,7 @@ shasum -a 256 -c docs/assets/sources.sha256
 cargo run --release -p vision-metrology --example inspection
 python3 tools/inspection/check.py target/inspection/report.json
 cargo run --release -p vision-metrology --example inspection -- --score 0.70 --out target/strict
+cargo run --release -p vision-metrology --example inspection -- --proposal 0.65 --score 0.70 --out target/split
 ```
 
 Open the output directory's `report.json` and `scene-*.png`. Green marks a
@@ -29,9 +30,9 @@ comes from the same board. The other photos contain no target pads. These
 scenes test regressions on familiar data. They cannot establish production
 recall or calibrated pose accuracy.
 
-See [PCB results](../../docs/performance.md#pcb-examples) for both thresholds.
-The gate checks counts and pose bounds at 0.65. The stricter run diagnoses
-sensitivity.
+See [PCB results](../../docs/performance.md#pcb-examples) for the threshold comparison.
+The gate checks counts and pose bounds at 0.65. Compare `strict` and `split` to isolate the effect of
+proposal generation at a fixed final cutoff.
 
 ## Add a suite
 

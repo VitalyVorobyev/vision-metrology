@@ -224,7 +224,10 @@ class Run:
         )
 
         # -- find ----------------------------------------------------------------------
-        find_req = {"image_id": image_id, "model_id": model_id, "min_score": 0.5}
+        find_req = {
+            "image_id": image_id, "model_id": model_id, "min_score": 0.5,
+            "tuning": {"proposal_min_score": 0.45},
+        }
         find_resp = client.post("/api/find", json=find_req).json()
         self.fixtures["find"] = _fixture(
             "find", "POST /api/find of the taught model against its own image.", find_req, find_resp, mapping

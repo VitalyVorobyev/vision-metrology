@@ -114,6 +114,7 @@ class SearchTuningIn(BaseModel):
     last_level: int | None = None
     max_candidates: int | None = None
     coarse_score_factor: float | None = None
+    proposal_min_score: float | None = None
 
 
 class FindRequest(BaseModel):

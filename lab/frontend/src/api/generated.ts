@@ -1968,6 +1968,8 @@ export interface components {
             last_level?: number | null;
             /** Max Candidates */
             max_candidates?: number | null;
+            /** Proposal Min Score */
+            proposal_min_score?: number | null;
             /** Scale Step */
             scale_step?: number | null;
         };

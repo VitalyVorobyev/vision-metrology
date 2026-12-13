@@ -7,6 +7,8 @@ from pathlib import Path
 
 def check(report):
     expected = {"pico2_pcb.png": (42, 6), "pcb_traces.png": (0, None), "bearing.png": (0, None)}
+    if report.get("proposal_min_score") is not None:
+        raise ValueError("the baseline uses one threshold")
     if not math.isclose(report["min_score"], 0.65, abs_tol=1e-7) or report["radius_px"] != 5:
         raise ValueError("unexpected recipe")
     for row in report["scenes"]:

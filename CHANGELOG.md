@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shape matching accepts an optional `proposal_min_score` in Rust, Python
+  and Lab search tuning. Existing searches retain a shared threshold. Rust
+  callers using exhaustive `ShapeSearchTuning` literals must add
+  `proposal_min_score: None` or use `..Default::default()`.
 - An offline inspection benchmark scores labelled instances and negatives,
   excludes the teaching target and exports annotated images and JSON.
 - Bead tracking and its diagnostics accept visibility masks with continuous

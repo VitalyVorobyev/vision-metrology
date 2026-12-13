@@ -176,18 +176,20 @@ fn find_matches_the_golden() {
     let state = AppState::new(dir.path().to_path_buf()).expect("state");
     let ids = setup(&state);
 
-    let resp = commands::find::find(
-        &state,
-        FindRequest {
-            image_id: ids.image.clone(),
-            model_id: ids.model.clone(),
-            min_score: 0.5,
-            ..FindRequest::default()
-        },
-    )
-    .expect("find");
+    let fixture = golden("find");
+    let mut request: FindRequest =
+        serde_json::from_value(fixture["request"].clone()).expect("find request");
+    request.image_id = ids.image.clone();
+    request.model_id = ids.model.clone();
+    assert_eq!(
+        commands::find::search_config(&request)
+            .tuning
+            .proposal_min_score,
+        Some(0.45)
+    );
+    let resp = commands::find::find(&state, request).expect("find");
     let actual = serde_json::to_value(&resp).expect("serialize");
-    assert_agrees(&actual, &golden("find")["response"], "find");
+    assert_agrees(&actual, &fixture["response"], "find");
 }
 
 #[test]

@@ -25,6 +25,7 @@ pub fn search_config(req: &FindRequest) -> ShapeSearchConfig {
             scale_step: t.scale_step,
             last_level: t.last_level.unwrap_or(d.tuning.last_level),
             max_candidates: t.max_candidates.unwrap_or(d.tuning.max_candidates),
+            proposal_min_score: t.proposal_min_score,
             coarse_score_factor: t
                 .coarse_score_factor
                 .unwrap_or(d.tuning.coarse_score_factor),

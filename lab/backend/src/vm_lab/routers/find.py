@@ -48,6 +48,7 @@ def run_find(req: FindRequest) -> list[vm.ShapeMatch]:
                 if req.tuning.max_candidates is not None
                 else d.max_candidates
             ),
+            proposal_min_score=req.tuning.proposal_min_score,
             coarse_score_factor=(
                 req.tuning.coarse_score_factor
                 if req.tuning.coarse_score_factor is not None
