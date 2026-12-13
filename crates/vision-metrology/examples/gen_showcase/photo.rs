@@ -14,7 +14,11 @@ pub fn load_source(name: &str) -> Result<Photo> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../docs/assets/sources")
         .join(name);
-    let dyn_img = ImageReader::open(&path)
+    load(&path)
+}
+
+pub fn load(path: &Path) -> Result<Photo> {
+    let dyn_img = ImageReader::open(path)
         .with_context(|| format!("opening {}", path.display()))?
         .decode()
         .with_context(|| format!("decoding {}", path.display()))?;

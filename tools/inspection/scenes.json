@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "teaching": "pico2_pcb.png",
+  "roi": [363, 225, 25, 31],
+  "radius_px": 5,
+  "scenes": [
+    {"image": "pico2_pcb.png", "size": [960, 720], "labels": "pads.json", "taught": 6},
+    {"image": "pcb_traces.png", "size": [960, 699], "labels": "empty.json"},
+    {"image": "bearing.png", "size": [960, 948], "labels": "empty.json"}
+  ]
+}

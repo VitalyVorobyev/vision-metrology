@@ -1,31 +1,12 @@
 # Roadmap
 
-Open work, in priority order, with acceptance criteria. Status values: `planned`,
-`in progress`, `blocked`, `conditional`. When an item lands it leaves this file:
-user-visible changes go to [`CHANGELOG.md`](../../CHANGELOG.md), and decisions to an ADR. Known debt that is not
-scheduled lives in [`backlog.md`](backlog.md). Release tracks link to their GitHub issues. The
-[inspection work](#inspection-reliability) has a separate order of execution.
-
-## Where the library stands
-
-The measurement chain runs end to end on real data: rectify → locate → fixture → calipers
-→ robust fit → millimetres → pass/fail ([system design](system-design.md)). Beads and
-stripes are tracked along a prior curve and measured station by station
-([ADR-0018](adr/0018-tracked-curves.md)). Masked translation registration is a
-general-purpose `corr` operator. `curve` gives a measured contour its arc length, tangent
-frames, nearest-point queries and signed offsets with their invalid stretches reported,
-in pixels or on a calibrated plane.
-
-The open work below turns this into what tracked-curve metrology needs next: one curve
-model from many registered observations, measured on native pixels. A downstream
-application prototype has validated each step on private data. Its generic findings are
-issues [#73] and [#75]. The goal is that such applications stand on these operators
-instead of copies of them.
-
-A second consumer is visual robot guidance. It needs the geometry around a measurement:
-ordered part boundaries, single tracked edges, curve queries and offset paths, a part's
-pose from correspondences, and laser profiles in millimetres. The remaining work for it is
-[conditional](#conditional-guidance-operators).
+[Inspection reliability](#inspection-reliability) is the next milestone. Prioritize
+choosing the right feature and measuring its error on real parts. Use bead inspection,
+PCB inspection, mechanical parts and laser profiles to exercise shared operators.
+Keep the existing `BeadTracker` interface while extracting shared behavior where a
+second application needs it. See the [review](review.md) for known failure modes,
+[backlog](backlog.md) for unscheduled debt and [system design](system-design.md) for
+the measurement chain.
 
 ## How the work is grounded
 
@@ -61,13 +42,28 @@ substrate is flagged, not absorbed as motion.
 
 ## Inspection reliability
 
-This work runs alongside the release milestones. [PR #179](https://github.com/VitalyVorobyev/vision-metrology/pull/179)
-covers the inspection review. Start with the [evidence and reproduction commands](review.md).
-The [PCB measurements](../performance.md#pcb-examples) are development checks.
-Use the [dataset intake rules](../../tools/datasets/README.md#intake-checklist)
-for independent evidence. Keep raw images and annotations independent of detector output.
+Work in the order below. When labels or captures block a step, continue with
+the next independent one. Keep [fusion](#9-many-observations-one-model)
+behind a measured single-frame baseline.
 
-### Verify instance selection on independent boards (`blocked` on labelled images)
+### 1. Expand the real-image suite (`in progress`)
+
+Start with the [offline inspection runner](../../tools/inspection/README.md).
+Follow the [intake checklist](../../tools/datasets/README.md#intake-checklist).
+Record provenance, split, physical part, session, raw image checksum and labels
+independent of detector output. Keep a small deterministic CI subset. Publish
+overlays including misses, extras and ambiguous regions alongside per-scene
+errors, coverage, truncation and separate release timings. Retain the synthetic
+phase sweeps for subpixel claims.
+
+Plan for 30–50 scenes each for repeated instances, contours and mechanical
+features, 40–60 paired-edge scenes, 30–50 registration pairs, 20–30 laser
+profiles and 30–50 negative or ambiguous scenes. These are collection targets.
+**Accept** each family when its frozen recipe and split reproduce the report
+offline and a deliberately bad prediction fails the quality gate. Gallery
+images from one part are development checks.
+
+### 2. Verify instance selection on independent boards (`blocked` on labelled images)
 
 Collect separate captures with glare, adjacent lookalikes, partial occlusions,
 empty fields and scale changes. Split by physical board and capture session
@@ -83,6 +79,14 @@ Compare a shared score threshold with a lower proposal threshold at the same
 final cutoff. Report uncertainty across boards. Change defaults only if
 held-out recall improves at the agreed false-alarm and pose-error limits.
 
+### 3. Measure contour topology and primitive accuracy (`planned`)
+
+Score ordered support, fragmented runs, false bridges, junctions and endpoint
+error on clean and reflective surfaces. Compare finite fitted lines and arcs
+with the same labelled probes as the raw graph. **Accept** a change when
+fragmentation falls without bridging labelled gaps or weakening deviation
+bounds. Include touching parts, holes and uneven illumination.
+
 ### Validate physical measurements (`blocked` on calibrated captures)
 
 Label junctions and breaks independently on reflective joints. Separate
@@ -93,9 +97,7 @@ repeatability, with the calibration uncertainty and rejection rate included.
 
 ---
 
-## v0.4: many observations, one model
-
-### Public two-boundary benchmark, `blocked: awaiting annotation` ([#85])
+### 4. Public two-boundary benchmark, `blocked: awaiting annotation` ([#85])
 
 The existing paired-edge datasets are research-only or carry no licence. We therefore
 annotate cross-sections ourselves on CC BY 4.0 images, HRF vessels and DamSegment cracks,
@@ -110,6 +112,46 @@ What remains is the annotator's work:
 
 **Accept:** licence recorded; dev/test split with the settings frozen on dev; numbers with
 bootstrap intervals in `performance.md`.
+
+### 5. Acquire and measure general curves (`planned`)
+
+Prototype ridge and valley selection in the [acquisition evaluation](../../tools/bead_eval/README.md#acquisition-without-a-prior).
+Compare paths against existing baselines on
+unseeded lines with distractors. Score correct path selection, junctions,
+missed length and false length. Share paired-wall measurement across slots,
+seams and beads. **Accept** when independent sections give wall and width
+errors at matched coverage, including one-sided occlusion and real gaps.
+Keep acquisition separate from prior-driven tracking. Follow
+[ADR-0016](adr/0016-scope-what-we-do-not-build.md) before adding a detector
+to the library. Require a real no-prior use case, scale selection and an
+improvement over existing path selection on cluttered images.
+
+### 6. Qualify measurements (`planned`)
+
+Measure wrong locks at fixed coverage for poses, edges and paired walls.
+Separate support, rival hypotheses, fit residual and calibration uncertainty.
+**Accept** a confidence rule only after comparing its held-out false accepts
+and rejections with support alone.
+
+### 7. Geometric relationships and reference inspection (`planned`)
+
+- Compose fitted features into gap, slot width, parallelism, perpendicularity
+  and concentricity measurements. Verify residuals and repeatability against
+  calibrated parts, including partial features.
+- Register multiple good parts to a reference. Estimate per-pixel variation
+  on valid support. Score missing and excess material on separate parts,
+  reporting false alarms on good parts under pose and lighting changes.
+
+### 8. Optimize validated operators (`planned`)
+
+Profile representative accepted and rejected cases. Preserve accuracy,
+coverage and allocation gates. Report paired Criterion timings, including
+the continuous derivative cost, before changing defaults.
+
+## 9. Many observations, one model
+
+Resume fusion after the paired-wall and wrong-lock baselines are frozen.
+Compare native single-frame and fused estimates on the same visible support.
 
 ### Synthetic sequence benchmark, `in progress` ([#86])
 
@@ -155,7 +197,7 @@ the fused extraction compared as aggregates.
 
 ---
 
-## v0.5: online and metric
+## Online and metric measurement
 
 ### Measurement plan, `planned` ([#89])
 

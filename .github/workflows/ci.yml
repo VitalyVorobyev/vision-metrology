@@ -283,6 +283,9 @@ jobs:
         run: |
           sha256sum --check docs/assets/sources.sha256
           cargo test --release -p vision-metrology --test real_images -- --ignored
+          cargo test --release -p vision-metrology --example inspection
+          cargo run --release -p vision-metrology --example inspection
+          python3 tools/inspection/check.py target/inspection/report.json
           cargo build --release -p vision-metrology --example gen_showcase
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/target/release/examples/gen_showcase"

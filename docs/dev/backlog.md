@@ -84,25 +84,9 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   documenting `PassLimit` as the normal outcome on rough edges. Changing what `Converged`
   means is an API-semantics decision for the user. Numbers and the candidate tests are in
   [performance](../performance.md#bead-tracking-convergence).
-- **Acquisition without a prior** is not built ([ADR-0018](adr/0018-tracked-curves.md)).
-  A detected path seeds the tracker as well as the truth does, so a ridge detector adds
-  nothing; the open problem is choosing the bead among other lines
-  ([performance](../performance.md#finding-a-bead-without-a-prior-and-choosing-both-walls)). Revisit when:
-  - an inspection case has no prior source at all (no reference part, CAD or robot path, or
-    taught frame), in a deployment that cannot run a Python or OpenCV detector for the first
-    frame;
-  - a selection rule works on real images (width, polarity and contrast gates, or a region
-    that leaves one candidate per bead);
-  - `filter` gains recursive Gaussian derivatives, which would make a full-image Hessian at a
-    wide bead's scale cheap. Any such module is its own module, never on the prior-driven
-    path, with sub-pixel centre and width from the Hessian (Steger), real scale selection
-    (ADR-0016), accuracy rows and a bench.
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
-- **Variation model (golden template).** Teach a per-pixel mean and σ band from N good parts
-  warped to a common pose with `warp::Map`, then flag pixels outside it (HALCON
-  `create_variation_model`). No design work started. Trigger: a consumer asks for it.
 - **`Curve::nearest` is a linear scan** of every segment, twice. Trigger: a consumer that
   queries a dense curve many times; it needs a spatial index or a start from the previous
   answer.
