@@ -216,9 +216,31 @@ Report the bias and σ, and the count they rest on.
   ratio.
   `rig_eval.py <out-dir>…` runs `RigPoseEstimator` on a generated rig preset and prints
   these as JSON, with the registration's own error against the exact image motion.
-- **Caps.** The rim's radial error along rays from the chord's midpoint, against
-  `truth.caps` (`scene.ray_hit` intersects a ray with a rim polyline): bias and σ over the
-  rays, and the share of rays reported unmeasured.
+
+## Bead-end evaluation
+
+Install the Python binding, then run from the workspace root.
+
+```bash
+for name in cap-half-disc cap-flat cap-skewed cap-clipped cap-distractor; do
+  python tools/sequence_bench/generate.py --preset "$name" --out-dir "/tmp/bench/$name"
+done
+python tools/sequence_bench/cap_eval.py /tmp/bench/cap-*
+python tools/sequence_bench/cap_eval.py --inset 5 /tmp/bench/cap-*
+```
+
+The five straight presets face image +x. The evaluator takes the terminal
+chord from `truth.caps`, the polarity from `truth.json` and the visibility mask
+from each frame. It never uses the registration mask, which excludes material.
+An inset moves the anchors back in pixels and includes the wall segments
+between the anchors and the labelled rim in the reference outline.
+
+Each JSON row reports the seed, time, view, rejection, missing interior
+rays and signed error statistics. The radial reference is the first
+intersection from the chord midpoint. For a straight cut at zero inset the
+reference collapses to the origin, so the evaluator reports normal error
+if the detector accepts it. Missing evidence and the two anchors contribute
+no errors. See the [results](../../docs/performance.md#end-placement-on-synthetic-sequences).
 
 [#73]: https://github.com/VitalyVorobyev/vision-metrology/issues/73
 [#74]: https://github.com/VitalyVorobyev/vision-metrology/issues/74
