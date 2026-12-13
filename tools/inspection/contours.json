@@ -1,0 +1,23 @@
+[
+  {
+    "image": "pcb_traces.png", "size": [960,699],
+    "probes": [
+      {"name":"upper", "path":{"line":[[355,172],[444,172]]}, "samples":90},
+      {"name":"lower", "path":{"line":[[355,180],[444,180]]}, "samples":90},
+      {"name":"bend", "path":{"line":[[464,172],[523,231]]}, "samples":60},
+      {"name":"left bore", "path":{"circle":[[92,282],10]}, "samples":36},
+      {"name":"right bore", "path":{"circle":[[654,360],10]}, "samples":36},
+      {"name":"solder", "path":{"circle":[[295,347],26]}, "samples":72},
+      {"name":"gap", "path":{"line":[[355,183.5],[444,183.5]]}, "samples":90, "empty":true}
+    ]
+  },
+  {
+    "image": "arduino_uno.png", "size": [960,720],
+    "probes": [
+      {"name":"north", "path":{"circle":[[281,96],19]}, "samples":72},
+      {"name":"east", "path":{"circle":[[828,265],19]}, "samples":72},
+      {"name":"southeast", "path":{"circle":[[831,568],19]}, "samples":72},
+      {"name":"southwest", "path":{"circle":[[267,622],19]}, "samples":72}
+    ]
+  }
+]

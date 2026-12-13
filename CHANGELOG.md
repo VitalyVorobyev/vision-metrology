@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Ordered contour probes report the longest unsupported run and best
+  single-edge coverage on two board photographs.
 - Shape matching accepts an optional `proposal_min_score` in Rust, Python
   and Lab search tuning. Existing searches retain a shared threshold. Rust
   callers using exhaustive `ShapeSearchTuning` literals must add

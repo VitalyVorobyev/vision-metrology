@@ -79,11 +79,12 @@ Run the [strict and split recipes](../../tools/inspection/README.md) at the
 same final cutoff. Report uncertainty across boards. Change defaults only if
 held-out recall improves at the agreed false-alarm and pose-error limits.
 
-### 3. Measure contour topology and primitive accuracy (`planned`)
+### 3. Measure contour topology and primitive accuracy (`in progress`)
 
-Score ordered support, fragmented runs, false bridges, junctions and endpoint
-error on clean and reflective surfaces. Compare finite fitted lines and arcs
-with the same labelled probes as the raw graph. **Accept** a change when
+Extend the [ordered probes](../../tools/inspection/README.md#ordered-boundary-probes)
+with independent junction, break and endpoint labels. Investigate the
+[fragmented rims](../performance.md#contour-continuity) before joining edges.
+Score false bridges, endpoint errors and fragmentation on separate captures. **Accept** a change when
 fragmentation falls without bridging labelled gaps or weakening deviation
 bounds. Include touching parts, holes and uneven illumination.
 

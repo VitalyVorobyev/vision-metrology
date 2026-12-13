@@ -144,46 +144,42 @@ fn search_sweep() {
     assert!(r.hits >= 40 && r.extra == 0 && r.worst_deg < 8.);
 }
 
-// Sample each fitted primitive at <= 0.5 px intervals, including endpoints.
-// Measuring distance to an infinite supporting line or circle hides gaps.
-fn samples(p: &ContourPrimitive) -> Vec<Point2f> {
-    let length = match p {
-        ContourPrimitive::Line(l) => (l.end - l.start).norm(),
-        ContourPrimitive::Arc(a) => a.circle.radius * a.sweep_angle.abs(),
-        _ => panic!("unhandled primitive"),
-    };
-    assert!(length.is_finite() && length < 10000.);
-    let n = (2. * length).ceil().max(1.) as usize;
-    (0..=n)
-        .map(|i| {
-            let t = i as f32 / n as f32;
-            match p {
-                ContourPrimitive::Line(l) => l.start + (l.end - l.start) * t,
-                ContourPrimitive::Arc(a) => a.circle.point_at(a.start_angle + t * a.sweep_angle),
-                _ => unreachable!(),
-            }
-        })
-        .collect()
+#[path = "../examples/contour_inspection/support.rs"]
+mod support;
+
+fn probes(name: &str, image: &Image<u8>) -> support::Scene {
+    let scenes: Vec<support::Scene> =
+        serde_json::from_str(include_str!("../../../tools/inspection/contours.json")).unwrap();
+    let scene = scenes
+        .into_iter()
+        .find(|scene| scene.image == name)
+        .unwrap();
+    assert_eq!(scene.size, [image.width() as u32, image.height() as u32]);
+    scene
 }
 
-// Only inspect labelled windows. A neighbouring trace is ~15 px away.
-// The index bounds work per query without a full-frame distance transform.
-fn coverage(points: impl Iterator<Item = Point2f>, targets: &[Point2f]) -> usize {
-    let mut rows = vec![Vec::new(); 699];
-    for p in points {
-        assert!(p.x.is_finite() && p.y.is_finite());
-        rows[(p.y as usize).min(698)].push(p);
+#[test]
+fn mounting_hole_boundaries() {
+    let img = photo::load_source("arduino_uno.png").unwrap().luma;
+    let scene = probes("arduino_uno.png", &img);
+    let edgels = Edge2DDetector::new().detect(&img, &Edge2DConfig::default());
+    let graph = pcb::trace_graph(&img, &edgels);
+    let index = support::Stages::new(img.height(), &edgels, &graph, &pcb::trace_segments(&graph));
+    assert_eq!(scene.probes.len(), 4);
+    for probe in &scene.probes {
+        let (points, closed) = probe.points(scene.size).unwrap();
+        assert!(closed && !probe.empty && points.len() == 72);
+        let [raw, chain, fit] = index.score(&points, closed, false);
+        assert!(raw.covered >= 70 && chain.covered >= 70, "{}", probe.name);
+        assert!(
+            fit.covered >= 63 && fit.longest_error <= 7,
+            "{}",
+            probe.name
+        );
+        // Preserve the long isolated chain. The other rims meet shadows and copper.
+        let min = if probe.name == "southeast" { 68 } else { 24 };
+        assert!(chain.best_chain.len() >= min, "{}", probe.name);
     }
-    targets
-        .iter()
-        .filter(|&&q| {
-            let y = q.y as usize;
-            rows[y - 3..=y + 3]
-                .iter()
-                .flatten()
-                .any(|p| (p.x - q.x).abs() <= 2.5 && (*p - q).norm() <= 2.5)
-        })
-        .count()
 }
 
 #[test]
@@ -195,37 +191,8 @@ fn trace_boundaries() {
     check_trace_topology(&graph);
     let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph));
     eprintln!("segment {n} allocations, {bytes} bytes");
-    let fitted: Vec<_> = segments.iter().flat_map(samples).collect();
-    // Two sides of a horizontal trace and two isolated via bores, marked
-    // from the photograph. These are geometric probes, not precision truth.
-    let straight: Vec<_> = (355..445)
-        .flat_map(|x| [172., 180.].map(|y| Point2f::new(x as f32, y)))
-        .collect();
-    let bores: Vec<_> = [(92., 282.), (654., 360.)]
-        .into_iter()
-        .flat_map(|(x, y)| {
-            (0..36).map(move |i| {
-                let (s, c) = (i as f32 * 10.).to_radians().sin_cos();
-                Point2f::new(x + 10. * c, y + 10. * s)
-            })
-        })
-        .collect();
-    let bend: Vec<_> = (0..60)
-        .map(|d| Point2f::new(464. + d as f32, 172. + d as f32))
-        .collect();
-    let solder: Vec<_> = (0..72)
-        .map(|i| {
-            let (s, c) = (i as f32 * 5.).to_radians().sin_cos();
-            Point2f::new(295. + 26. * c, 347. + 26. * s)
-        })
-        .collect();
-    // The space between the two runs should remain empty.
-    let gap: Vec<_> = (355..445).map(|x| Point2f::new(x as f32, 183.5)).collect();
-    assert_eq!(
-        coverage(fitted.iter().copied(), &gap),
-        0,
-        "bridged clean gap"
-    );
+    let scene = probes("pcb_traces.png", &img);
+    let index = support::Stages::new(img.height(), &edgels, &graph, &segments);
     let short = segments
         .iter()
         .filter(|p| {
@@ -243,30 +210,35 @@ fn trace_boundaries() {
     eprintln!("non-wrapping lines below 8 points {short}, over tolerance {over}");
     assert_eq!(over, 0);
     assert_eq!(short, 0, "lines with insufficient support");
-    for (name, targets, min_pct) in [
-        ("straight", straight, 90),
-        ("bores", bores, 90),
-        ("bend", bend, 80),
-        ("solder", solder, 55),
-    ] {
-        let counts = [
-            coverage(edgels.iter().map(|e| e.p), &targets),
-            coverage(
-                graph.edges.iter().flat_map(|e| e.points.iter().copied()),
-                &targets,
-            ),
-            coverage(fitted.iter().copied(), &targets),
-        ];
-        eprintln!(
-            "{name}: edgels, graph, fits = {counts:?} / {}",
-            targets.len()
-        );
-        assert!(
-            counts
-                .into_iter()
-                .all(|n| n * 100 >= targets.len() * min_pct),
-            "{name}: {counts:?}"
-        );
+    assert_eq!(scene.probes.len(), 7);
+    for probe in &scene.probes {
+        let (points, closed) = probe.points(scene.size).unwrap();
+        let stages = index.score(&points, closed, probe.empty);
+        let counts = stages.each_ref().map(|stage| stage.covered);
+        eprintln!("{}: {counts:?}", probe.name);
+        if probe.empty {
+            assert_eq!(counts, [0; 3], "bridged clean gap");
+        } else {
+            if probe.name == "solder" {
+                assert!(stages[2].longest_error <= 12);
+            } else {
+                assert!(
+                    stages[1].best_chain.len() * 100 >= points.len() * 90,
+                    "{}",
+                    probe.name
+                );
+            }
+            let min_pct = match probe.name.as_str() {
+                "bend" => 80,
+                "solder" => 55,
+                _ => 90,
+            };
+            assert!(
+                counts
+                    .into_iter()
+                    .all(|n| n * 100 >= points.len() * min_pct)
+            );
+        }
     }
 }
 
@@ -366,10 +338,9 @@ fn topology_distinguishes_cuts_and_bridges_at_equal_probe_coverage() {
     for (cut, bridge) in [(false, false), (true, false), (false, true)] {
         let graph = build(cut, bridge);
         assert_eq!(
-            coverage(
-                graph.edges.iter().flat_map(|e| e.points.iter().copied()),
-                &probes
-            ),
+            support::Index::graph(24, &graph)
+                .score(&probes, false, false)
+                .covered,
             probes.len()
         );
         assert_eq!(chain_at(&graph, 4., 12.).is_loop, !cut);
