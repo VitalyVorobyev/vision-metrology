@@ -752,6 +752,33 @@ both ends of a bead 160 px long.
   the measured end station stays inside the bead, and its rim's median distance from
   the outline is 0.2–0.3 px (`tests/bead_cap.rs`).
 
+#### End placement on synthetic sequences
+
+A 20 px stripe on a textured background ends in a half disc, a square
+cut or a 30° cut. The table compares the default `BeadCapper` starting at
+the labelled wall endpoints with starting 5 px back along both walls.
+Each row uses one generated frame (seed 86), the visibility mask and a
+known heading. This isolates end measurement from wall tracking.
+
+| End | At labelled endpoints | 5 px back | Mean radial error (px) | σ (px) | Max absolute error (px) |
+|---|---|---|---:|---:|---:|
+| Half disc | 59/59 | 59/59 | +0.106 | 0.106 | 0.305 |
+| Square | Weak | 59/59 | −0.030 | 0.322 | 1.263 |
+| 30° cut | Weak | 59/59 | +0.067 | 0.344 | 1.263 |
+| Half disc beyond the frame | Unobserved | Unobserved | — | — | — |
+| Half disc with a dark edge beyond it | 59/59 | 59/59 | +0.106 | 0.106 | 0.305 |
+
+Errors use the 5 px placement and only interior rays with evidence. Positive
+means beyond the first crossing of the outline. The two fixed anchors are
+excluded. A rejection leaves all 59 interior rays unmeasured.
+
+At the labelled endpoints both complete half discs have mean error +0.024 px
+and σ 0.060 px. For straight cuts the chord coincides with the end, leaving
+no forward distance to the edge along interior rays. Setting the anchors
+back gives the detector space to locate the transition. These two placements
+illustrate the trade-off on this geometry. The preferred distance depends on
+the width, shape and available image support.
+
 ### The edge tracker
 
 `EdgeTracker` follows one wall of the bead fixture's ribbon (`tests/accuracy/edge_track.rs`):

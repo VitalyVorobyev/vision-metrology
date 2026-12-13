@@ -121,8 +121,9 @@ registration error, and a bead that moves relative to its substrate. No public d
 has many registered observations of one curve, so this is the public stand-in.
 
 The generator is [`tools/sequence_bench/`](../../tools/sequence_bench/README.md): it is
-deterministic and in CI, with presets for #73 and #78. Open: the fusion's and the bead
-ends' numbers on it.
+deterministic and in CI. Use the [bead-end report](../performance.md#end-placement-on-synthetic-sequences)
+as a companion to the remaining fusion comparison. Report single-frame and fused
+wall errors at matched coverage on each fusion preset.
 
 **Accept:** deterministic and in CI; truth per station, per frame and per view; the
 consuming operators' numbers in `performance.md`.

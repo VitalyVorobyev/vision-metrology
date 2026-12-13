@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- A reproducible bead-end benchmark reports signed errors and missing rays for
+  five synthetic scenes at two wall placements.
 - Pose-limit accuracy measurements, checks for clipped oblique bars and
   contour connectivity, and one-to-one scoring for nearby PCB labels.
 
