@@ -22,6 +22,8 @@ struct Args {
     out: PathBuf,
     #[arg(long, default_value_t = 0.65)]
     score: f32,
+    #[arg(long)]
+    proposal: Option<f32>,
 }
 
 #[derive(Deserialize)]
@@ -133,7 +135,10 @@ fn main() -> Result<()> {
         suite.version == 1
             && !suite.scenes.is_empty()
             && suite.radius_px > 0.
-            && (0.0..=1.).contains(&args.score),
+            && (0.0..=1.).contains(&args.score)
+            && args
+                .proposal
+                .is_none_or(|v| (0.0..=args.score).contains(&v)),
         "invalid suite or score"
     );
     let source = photo::load(&args.images.join(&suite.teaching))?;
@@ -159,6 +164,7 @@ fn main() -> Result<()> {
     let mut matcher = ShapeMatcher::new();
     let mut cfg = recipe::search();
     cfg.min_score = args.score;
+    cfg.tuning.proposal_min_score = args.proposal;
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
     fs::create_dir_all(&args.out)?;
@@ -192,7 +198,7 @@ fn main() -> Result<()> {
         row["truncated"] = json!(matcher.truncated());
         rows.push(row);
     }
-    let report = json!({"version":1,"teaching":suite.teaching,"roi":suite.roi,"radius_px":suite.radius_px,"min_score":args.score,"scenes":rows});
+    let report = json!({"version":1,"teaching":suite.teaching,"roi":suite.roi,"radius_px":suite.radius_px,"min_score":args.score,"proposal_min_score":args.proposal,"scenes":rows});
     fs::write(
         args.out.join("report.json"),
         serde_json::to_vec_pretty(&report)?,

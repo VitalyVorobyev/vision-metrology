@@ -185,6 +185,7 @@ pub struct SearchTuningIn {
     pub last_level: Option<usize>,
     pub max_candidates: Option<usize>,
     pub coarse_score_factor: Option<f32>,
+    pub proposal_min_score: Option<f32>,
 }
 
 /// One image's worth of `batch_find` result.

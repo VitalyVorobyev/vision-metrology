@@ -961,3 +961,32 @@ fn search_requires_a_shared_pose_grid_even_when_the_scene_matches() {
         1
     );
 }
+
+#[test]
+fn separate_proposal_and_acceptance_scores() {
+    let model = build_bracket_model(&ShapeModelConfig::default());
+    let scene = bracket_at(247.4, 266.6, 0.37, 1.0);
+    let mut matcher = ShapeMatcher::new();
+    let mut cfg = ShapeSearchConfig {
+        min_score: 0.55,
+        refinement: Refinement::LeastSquares,
+        ..Default::default()
+    };
+    let expected = matcher.find(&scene, &model, &cfg);
+    assert_eq!(expected.len(), 1);
+    let score = expected[0].score;
+    assert!((0.55..1.).contains(&score));
+    cfg.tuning.proposal_min_score = Some(cfg.min_score);
+    cfg.min_score = score;
+    assert_eq!(matcher.find(&scene, &model, &cfg), expected);
+    cfg.min_score = score.next_up();
+    assert!(matcher.find(&scene, &model, &cfg).is_empty());
+    cfg.min_score = 0.55;
+    for invalid in [-0.1, 0.6, f32::NAN, f32::INFINITY] {
+        cfg.tuning.proposal_min_score = Some(invalid);
+        assert!(matcher.find(&scene, &model, &cfg).is_empty());
+        assert!(!matcher.truncated());
+    }
+    cfg.tuning.proposal_min_score = None;
+    assert_eq!(matcher.find(&scene, &model, &cfg), expected);
+}

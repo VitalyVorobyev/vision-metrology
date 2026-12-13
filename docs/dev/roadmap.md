@@ -69,14 +69,14 @@ Collect separate captures with glare, adjacent lookalikes, partial occlusions,
 empty fields and scale changes. Split by physical board and capture session
 before tuning. Keep all transformations of an image in its split. Record the
 teaching region and exclude it from independent recall. Use the one-to-one
-assignment in `examples/gen_showcase/pcb.rs`. Compare strict rejection and
+assignment in [the inspection recipe](../../crates/vision-metrology/examples/inspection/recipe.rs). Compare strict rejection and
 fallback against the [pose sweep](../performance.md#pose-limits) before
 proposing any change to the search contract.
 
 **Accept** when a frozen configuration has per-scene counts of hits, misses,
 extras, false positives per negative frame, pose errors, truncation and time.
-Compare a shared score threshold with a lower proposal threshold at the same
-final cutoff. Report uncertainty across boards. Change defaults only if
+Run the [strict and split recipes](../../tools/inspection/README.md) at the
+same final cutoff. Report uncertainty across boards. Change defaults only if
 held-out recall improves at the agreed false-alarm and pose-error limits.
 
 ### 3. Measure contour topology and primitive accuracy (`planned`)

@@ -69,8 +69,9 @@ clamp would change the pose, score and support that callers rely on.
 The [fixed-cutoff comparison](../performance.md#pcb-examples) recovers the
 second hole by searching at 0.65 and accepting at 0.70. This also lowers
 the coarse thresholds, so it cannot isolate the effect of one pyramid level.
-Suppression visits scores in descending order. Filtering the results cannot
-let a weaker pose remove a stronger one. The candidate cap still applies
+The release sweep checks that the two-threshold search agrees with filtering
+the lower-threshold output for every refinement mode. Suppression visits
+scores in descending order. The candidate cap still applies
 before refinement. Keep defaults unchanged pending independent validation.
 
 The [pose sweep](../performance.md#pose-limits) measures position, angle and
@@ -83,7 +84,7 @@ The pad evaluator maximizes the number of unique pairs within 5 px by
 reassigning contested detections. It tries nearer candidates first, with
 detector order breaking ties. It does not minimize total position error.
 Duplicate detections count as extras. The labelled positions are approximate and the teaching
-pad counts as a hit. Rotation, brightness and masking checks exercise the
+pad counts in the gallery. The offline inspection report excludes it. Rotation, brightness and masking checks exercise the
 same underlying observations. The solder rim probes measure proximity only.
 A line joining two disconnected edges can pass that check.
 

@@ -258,6 +258,8 @@ pub struct ShapeSearchTuning {
     pub last_level: usize,
     pub max_candidates: usize,
     pub coarse_score_factor: f32,
+    /// Optional grid threshold before final pose scoring.
+    pub proposal_min_score: Option<f32>,
 }
 
 impl Default for ShapeSearchTuning {
@@ -270,6 +272,7 @@ impl Default for ShapeSearchTuning {
             last_level: t.last_level,
             max_candidates: t.max_candidates,
             coarse_score_factor: t.coarse_score_factor,
+            proposal_min_score: t.proposal_min_score,
         }
     }
 }
@@ -284,7 +287,8 @@ impl ShapeSearchTuning {
         scale_step=None,
         last_level=None,
         max_candidates=None,
-        coarse_score_factor=None
+        coarse_score_factor=None,
+        proposal_min_score=None
     ))]
     pub fn new(
         greediness: Option<f32>,
@@ -293,6 +297,7 @@ impl ShapeSearchTuning {
         last_level: Option<usize>,
         max_candidates: Option<usize>,
         coarse_score_factor: Option<f32>,
+        proposal_min_score: Option<f32>,
     ) -> Self {
         let d = Self::default();
         Self {
@@ -302,6 +307,7 @@ impl ShapeSearchTuning {
             last_level: last_level.unwrap_or(d.last_level),
             max_candidates: max_candidates.unwrap_or(d.max_candidates),
             coarse_score_factor: coarse_score_factor.unwrap_or(d.coarse_score_factor),
+            proposal_min_score,
         }
     }
 
@@ -322,6 +328,7 @@ impl ShapeSearchTuning {
             last_level: self.last_level,
             max_candidates: self.max_candidates,
             coarse_score_factor: self.coarse_score_factor,
+            proposal_min_score: self.proposal_min_score,
         }
     }
 }

@@ -142,6 +142,11 @@ impl ShapeMatcher {
         cfg: &ShapeSearchConfig,
     ) -> Vec<ShapeMatch> {
         self.truncated = false;
+        if let Some(score) = cfg.tuning.proposal_min_score
+            && !(0.0..=cfg.min_score).contains(&score)
+        {
+            return Vec::new();
+        }
         // An empty grid cannot produce candidates. Avoid even scanning for contrast.
         let Some(angles) = intersect(cfg.angle_range, model.angle_range()) else {
             return Vec::new();
@@ -219,11 +224,16 @@ impl ShapeMatcher {
             return Vec::new();
         }
         let lvl = model.level(top).expect("top < num_levels");
-        let coarse = if top > last {
-            cfg.min_score * cfg.tuning.coarse_score_factor
-        } else {
-            cfg.min_score
+        // The final pose is scored independently after refinement.
+        let proposal = cfg.tuning.proposal_min_score.unwrap_or(cfg.min_score);
+        let threshold = |level| {
+            if level > last {
+                proposal * cfg.tuning.coarse_score_factor
+            } else {
+                proposal
+            }
         };
+        let coarse = threshold(top);
         let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, coarse);
         let ang = Grid::angles(angles, step_at(cfg.tuning.angle_step, lvl.angle_step, top));
         let sca = Grid::scales(scales, step_at(cfg.tuning.scale_step, lvl.scale_step, top));
@@ -257,11 +267,7 @@ impl ShapeMatcher {
             let img = pyr.level(level).expect("level < n_lv");
             let mut tiled = field.begin_tiled_f32(img, model.smooth(), min_contrast);
             let span = Span::for_level(cfg.roi, level, img.width(), img.height());
-            let thresh = if level > last {
-                cfg.min_score * cfg.tuning.coarse_score_factor
-            } else {
-                cfg.min_score
-            };
+            let thresh = threshold(level);
             let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, thresh);
             next.clear();
             for cand in cands.iter() {

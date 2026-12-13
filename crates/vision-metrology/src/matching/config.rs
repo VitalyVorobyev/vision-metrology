@@ -316,7 +316,12 @@ pub struct ShapeSearchTuning {
     pub last_level: usize,
     /// Maximum candidates carried between pyramid levels.
     pub max_candidates: usize,
-    /// Multiplier applied to `min_score` at levels above `last_level`.
+    /// Optional lower score to admit grid poses to refinement. Defaults to
+    /// [`ShapeSearchConfig::min_score`], which still gates every reported pose.
+    /// Must lie in `[0, min_score]`. An invalid value yields no matches.
+    /// Lowering this threshold may fill the candidate budget sooner.
+    pub proposal_min_score: Option<f32>,
+    /// Multiplier applied to the proposal threshold above `last_level`.
     ///
     /// Coarse levels are box-downsampled without pre-smoothing, so a real match
     /// scores slightly lower there; this keeps it alive long enough to descend.
@@ -347,6 +352,7 @@ impl Default for ShapeSearchTuning {
             scale_step: None,
             last_level: 0,
             max_candidates: 128,
+            proposal_min_score: None,
             coarse_score_factor: 0.9,
         }
     }

@@ -12,15 +12,15 @@ long side and three on the right. One top pad supplies the model and counts
 toward the total. A detection must be within 5 px of a labelled hole centre.
 Each pad and each detection count at most once. The positions are approximate visual labels.
 
-| Search minimum | Final cutoff | Grid only | Interpolated | Least squares |
+| Proposal minimum | Final cutoff | Grid only | Interpolated | Least squares |
 |---|---|---:|---:|---:|
 | 0.70 | 0.70 | 42/43 | 41/43 | 39/43 |
 | 0.65 | 0.70 | 42/43 | 42/43 | 40/43 |
 | 0.65 | 0.65 | 43/43 | 43/43 | 43/43 |
 
-The middle row filters the returned matches by score. The lower search
+The middle row uses a separate proposal threshold. The lower search
 minimum admits more candidates throughout the pyramid. Only one additional
-least-squares fit clears 0.70. All six searches reached the candidate cap.
+least-squares fit clears 0.70. All searches reached the candidate cap.
 
 There were no extra detections. At 0.65 with least squares, the largest
 orientation difference from the nominal board axes was 2.73°. The same
@@ -30,10 +30,16 @@ darkening it by 15 intensity levels gave 43 hits and no extras. The threshold wa
 selected on this board. Other boards, lighting and distractors need independent checks.
 
 Excluding the teaching pad leaves 42 targets on the same board. With least
-squares, a shared cutoff of 0.65 found 42/42 and 0.70 found 38/42. The four
-misses at 0.70 were on the bottom row and the right edge. Neither cutoff
-produced an extra on the board or the two negative photos. All three scenes
-hit the candidate cap at both cutoffs.
+squares, a shared cutoff of 0.65 found 42/42 and 0.70 found 38/42. Proposing
+at 0.65 and accepting at 0.70 found 39/42. The four
+misses at 0.70 were on the bottom row and the right edge. All three settings
+produced zero extras on the board and the two negative photos. Every scene
+hit the candidate cap.
+
+On this 960×720 board, a shared 0.70 threshold took 57.0 ms per search,
+compared with 64.3 ms for the split thresholds and 62.9 ms for a shared
+0.65 threshold (Criterion, 15 samples, 1 s warm-up, 4 s measurement).
+The extra recall at a final cutoff of 0.70 costs about 7 ms on this scene.
 
 On the [trace photo](assets/sources/pcb_traces.png), count the labelled locations
 within 2.5 px of a detected boundary at each stage. The solder rim is an

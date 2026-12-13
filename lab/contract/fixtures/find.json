@@ -4,7 +4,10 @@
   "request": {
     "image_id": "$IMAGE_ID",
     "min_score": 0.5,
-    "model_id": "$MODEL_ID"
+    "model_id": "$MODEL_ID",
+    "tuning": {
+      "proposal_min_score": 0.45
+    }
   },
   "response": {
     "matches": [

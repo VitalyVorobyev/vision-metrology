@@ -90,7 +90,12 @@ fn search_sweep() {
                 // suppress an accepted one. This changes proposal generation
                 // at every level while fixing final acceptance at 0.70.
                 found.retain(|m| m.score >= 0.70);
-                let r = pcb::evaluate(&found, &truth);
+                let mut split = cfg.clone();
+                split.min_score = 0.70;
+                split.tuning.proposal_min_score = Some(threshold);
+                let actual = matcher.find(&board, &model, &split);
+                assert_eq!(actual, found);
+                let r = pcb::evaluate(&actual, &truth);
                 eprintln!("proposal {threshold}, final 0.70 {refinement:?}: {r:?}");
                 assert_eq!(r.extra, 0);
                 assert!(r.hits >= 39 && r.worst_deg < 8., "{r:?}");

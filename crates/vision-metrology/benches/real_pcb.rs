@@ -32,6 +32,14 @@ fn benchmark(c: &mut Criterion) {
             b.iter(|| matcher.find(&board, &model, &cfg))
         });
     }
+    let mut split = pcb::pad_search();
+    split.min_score = 0.70;
+    split.tuning.proposal_min_score = Some(0.65);
+    let found = matcher.find(&board, &model, &split);
+    assert!(found.iter().all(|m| m.score >= split.min_score));
+    c.bench_function("pico_960x720/propose_0.65_accept_0.70", |b| {
+        b.iter(|| matcher.find(&board, &model, &split))
+    });
     let traces = photo::load_source("pcb_traces.png").unwrap().luma;
     let mut detector = Edge2DDetector::new();
     let cfg = Edge2DConfig::default();

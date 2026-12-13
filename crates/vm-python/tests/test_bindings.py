@@ -624,6 +624,25 @@ def test_shape_search_config_has_nested_tuning():
     assert vm.ShapeSearchConfig().tuning.greediness != 0.3
 
 
+def test_shape_proposals_keep_the_final_score_gate():
+    reference = make_bracket()
+    model = vm.ShapeModel(reference, BRACKET_ROI)
+    scene = make_bracket(cx=115.0, cy=70.0, angle=0.61)
+    assert vm.ShapeSearchTuning().proposal_min_score is None
+
+    def search(proposal, final):
+        cfg = vm.ShapeSearchConfig(
+            min_score=final, refinement="least_squares",
+            tuning=vm.ShapeSearchTuning(proposal_min_score=proposal),
+        )
+        return vm.ShapeMatcher(cfg).find(scene, model)
+
+    candidate, = search(None, 0.6)
+    assert search(0.6, candidate.score)[0].score == candidate.score
+    assert candidate.score < 1.0 and not search(0.6, 1.0)
+    assert not search(0.8, 0.6)
+
+
 def test_shape_model_config_carries_an_edge_config():
     cfg = vm.ShapeModelConfig(edge=vm.EdgeConfig(smooth_kind="none"))
     assert cfg.edge.smooth_kind == "none"
