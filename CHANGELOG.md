@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] – 2026-12-19
+
+### Breaking
+
+- **`ShapeSearchTuning` has a new public field, `proposal_min_score: Option<f32>`**, the
+  separate shape proposal threshold. A struct literal that names every field no longer
+  compiles. Add `proposal_min_score: None` to keep the old shared threshold, or build from
+  `..Default::default()`.
+
 ### Added
 
 - Ordered contour probes report the longest unsupported run and best

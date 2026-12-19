@@ -19,7 +19,7 @@ Add `vision-metrology` to your `Cargo.toml`:
 
 ```toml
 [dependencies]
-vision-metrology = "0.3"
+vision-metrology = "0.4"
 ```
 
 Run smoothing, subpixel edge detection, and circle fitting:
