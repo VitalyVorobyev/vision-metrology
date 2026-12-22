@@ -152,6 +152,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Mosaic
 
+- **Strong distortion folds far points back into the image.** With `k1 = -0.25` the radial
+  polynomial turns over, so a point in front of the camera but far outside its view gets a
+  valid pixel, in both `plane_grid_map` and `plane_to_pixel`. Reject a normalised radius
+  past the polynomial's turning point, once for both.
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset
   from the overlap and apply them before compositing. Needs an accuracy fixture with a known
   exposure ratio.

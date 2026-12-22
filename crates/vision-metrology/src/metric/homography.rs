@@ -21,6 +21,7 @@ use nalgebra::Matrix3;
 use vm_primitives::{Point2f, Projective2f};
 
 use super::distortion::distort_pixel;
+use super::project::min_visible_depth;
 use super::types::{CameraModel, PlaneGrid, Pose3};
 use crate::warp::{Map, NOWHERE};
 
@@ -56,14 +57,24 @@ fn plane_to_camera_matrix(pose: &Pose3, grid: &PlaneGrid) -> Matrix3<f64> {
     Matrix3::from_columns(&[m0, m1, m2])
 }
 
-/// Normalized camera coordinates of grid pixel `(x, y)`, or `None` when it
-/// lies on or behind the camera plane. The depth is the third component, and
-/// the division would mirror a point with a negative one back into the image.
-/// Entirely in `f64`.
+/// Normalized camera coordinates of grid pixel `(x, y)`, or `None` when its
+/// depth, the third component, is not above `min_depth`: the division would
+/// mirror a point behind the camera back into the image. Entirely in `f64`.
 #[inline]
-fn project_grid_pixel(m: &Matrix3<f64>, x: f32, y: f32) -> Option<Point2f> {
+fn project_grid_pixel(m: &Matrix3<f64>, min_depth: f64, x: f32, y: f32) -> Option<Point2f> {
     let p = m * nalgebra::Vector3::new(x as f64, y as f64, 1.0);
-    (p.z > 0.0).then(|| Point2f::new((p.x / p.z) as f32, (p.y / p.z) as f32))
+    (p.z > min_depth).then(|| Point2f::new((p.x / p.z) as f32, (p.y / p.z) as f32))
+}
+
+/// [`min_visible_depth`] of the grid's farthest corner.
+fn grid_min_depth(pose: &Pose3, grid: &PlaneGrid) -> f64 {
+    let end = |origin: f32, len: usize| {
+        let origin = origin as f64;
+        let last = origin + len as f64 * grid.mm_per_px as f64;
+        origin.abs().max(last.abs())
+    };
+    let (x, y) = (end(grid.origin_mm.x, grid.w), end(grid.origin_mm.y, grid.h));
+    min_visible_depth(pose, x.hypot(y))
 }
 
 /// The **ideal** (undistorted) homography mapping [`PlaneGrid`] pixel
@@ -117,9 +128,10 @@ pub fn homography_plane_to_image(
 /// whole-image preview/mosaic.
 pub fn plane_grid_map(camera: &CameraModel, pose: &Pose3, grid: &PlaneGrid) -> Map {
     let m = plane_to_camera_matrix(pose, grid);
+    let min_depth = grid_min_depth(pose, grid);
     let camera = *camera;
     Map::from_fn(grid.w, grid.h, move |x, y| {
-        match project_grid_pixel(&m, x, y) {
+        match project_grid_pixel(&m, min_depth, x, y) {
             Some(normalized) => {
                 let distorted = distort_pixel(&camera, normalized);
                 (distorted.x, distorted.y)
@@ -330,29 +342,45 @@ mod tests {
         check_against_pointwise::<u8>(&camera, 0.0);
     }
 
-    /// The camera centre lies on the plane: every cell is at depth zero or
-    /// projects along the plane, and none may be sampled.
+    /// The centre cell stands for the camera centre itself, so its depth is
+    /// zero up to rounding, of either sign.
     #[test]
-    fn a_plane_through_the_camera_centre_has_no_valid_cell_at_zero_depth() {
-        let camera = vga_camera();
-        let grid = PlaneGrid {
-            origin_mm: Point2f::new(-2.0, -2.0),
-            mm_per_px: 1.0,
-            w: 5,
-            h: 5,
-        };
-        let map = plane_grid_map(&camera, &Pose3::identity(), &grid);
+    fn the_cell_at_the_camera_centre_is_outside_its_view() {
+        let mut camera = vga_camera();
+        // Bends a far-off direction back into the image.
+        camera.distortion.k1 = -0.25;
         let src = Image::from_vec(640, 480, vec![200u8; 640 * 480]).unwrap();
-        let (mut dst, mut mask) = (vec![0u8; 25], vec![1u8; 25]);
-        map.apply_with_mask(
-            &src,
-            &mut dst,
-            &mut mask,
-            Interp::Nearest,
-            BorderMode::Constant(7),
-        )
-        .unwrap();
-        assert_eq!(mask, [0; 25]);
-        assert_eq!(dst, [7; 25]);
+        let mut wrong = Vec::new();
+        for i in 0..200 {
+            let angle = 0.1 + 0.013 * i as f32;
+            let rot = nalgebra::UnitQuaternion::from_euler_angles(angle, 0.3, 0.2);
+            let pose: Pose3 =
+                nalgebra::convert(nalgebra::Isometry3::from_parts(Default::default(), rot));
+            for (cell, mm_per_px) in [(5usize, 3.0f32), (13, 0.1), (7, 900.0)] {
+                let at = -(cell as f32) * mm_per_px;
+                let (w, h) = (2 * cell + 1, 2 * cell + 1);
+                let origin_mm = Point2f::new(at, at);
+                let grid = PlaneGrid {
+                    origin_mm,
+                    mm_per_px,
+                    w,
+                    h,
+                };
+                let (mut dst, mut mask) = (vec![0u8; w * h], vec![1u8; w * h]);
+                plane_grid_map(&camera, &pose, &grid)
+                    .apply_with_mask(
+                        &src,
+                        &mut dst,
+                        &mut mask,
+                        Interp::Nearest,
+                        BorderMode::Constant(7),
+                    )
+                    .unwrap();
+                if (mask[w * h / 2], dst[w * h / 2]) != (0, 7) {
+                    wrong.push((angle, mm_per_px));
+                }
+            }
+        }
+        assert!(wrong.is_empty(), "sampled at (angle, mm/px): {wrong:?}");
     }
 }

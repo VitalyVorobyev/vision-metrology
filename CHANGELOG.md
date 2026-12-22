@@ -19,9 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or `angle_margin` that is not finite is an error.
 - **`plane_grid_map` drew a mirrored image behind the camera.** In an oblique view, grid
   pixels past the plane's horizon were filled with real pixels and marked valid. They are
-  now invalid and get the border value. `Map::projective` treats a pixel exactly on the
-  homography's horizon the same way, and `RigPoseEstimator` rejects a shift that crosses
-  the horizon as `Unliftable`.
+  now invalid and get the border value. A point at the camera centre is invalid as well,
+  also in `plane_to_pixel`. `Map::projective` treats a pixel exactly on the homography's
+  horizon the same way, and `RigPoseEstimator` rejects a shift that crosses the horizon as
+  `Unliftable`.
 - `LaserExtractor::extract_line` panicked when `scan_range` ended past the image. It now
   returns `Error::OutOfBounds`.
 - The laser's `prior_weight` was documented as a blend with the previous position. It is a
