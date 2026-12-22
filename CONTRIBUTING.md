@@ -255,7 +255,13 @@ Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
 Run `cargo test --release -p vision-metrology --test real_images` for the
 annotated PCB checks and `cargo bench -p vision-metrology --bench real_pcb`
-for isolated stage timings. See the [review](docs/dev/review.md) for limitations.
+for isolated stage timings. Two slow diagnostics print the threshold sweep and the
+pose-limit errors:
+
+```bash
+cargo test --release -p vision-metrology --all-features --test real_images -- --include-ignored --nocapture
+cargo test --release -p vision-metrology --all-features --test accuracy -- refinement_near_grid_limits oblique_bar_width --nocapture
+```
 
 Smaller schematic illustrations (`docs/assets/*.png` without the `showcase-` prefix) come
 from synthetic fixtures:
