@@ -5,7 +5,15 @@ name: Python Wheels
 # Only a published GitHub release on this repository uploads, over PyPI trusted publishing
 # (OIDC); no token is stored.
 on:
+  # On a pull request, only when the change can affect packaging or the README snippets
+  # that the smoke job runs. Every push to main builds all wheels.
   pull_request:
+    paths:
+      - ".github/workflows/python-wheels.yml"
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - "README.md"
+      - "crates/vm-python/**"
   push:
     branches: [main]
   workflow_dispatch:
