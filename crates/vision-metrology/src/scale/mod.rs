@@ -29,10 +29,11 @@
 //!   approximate center and stored teach data
 //!   ([`ShapeModel::teach_point_count`](crate::matching::ShapeModel::teach_point_count)
 //!   `> 0`), which every model built by this crate carries; a model loaded
-//!   from a format-3 document has none. Builds a synthetic edge-density
-//!   raster from the model's own teach points, log-polar-unwraps it and the scene around the hint
-//!   center ([`crate::warp::Map::log_polar`]), and finds the scale (and,
-//!   within a bounded margin, the rotation) as a translation via
+//!   from a format-3 document has none. Draws the model's own teach points
+//!   and the scene's edges around the hint center into log-polar
+//!   edge-density rasters (the geometry of [`crate::warp::Map::log_polar`]),
+//!   and finds the scale (and, within a bounded margin, the rotation) as a
+//!   translation via
 //!   [`crate::corr`] ZNCC — the classic Fourier-Mellin trick, without an
 //!   FFT.
 //!

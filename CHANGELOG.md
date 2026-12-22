@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`estimate_scale_logpolar` read about 20% low for models under 31 px in radius**, at the
+  default search range, and `find_scale_invariant` with a centre hint then searched the
+  wrong scale. Parts over about 250 px in radius, and some small ones near the top of the
+  search range, failed with "no candidates found". The estimate is now within 1% for
+  parts over 10 px in radius. Estimates and scores change slightly everywhere. A
+  `scale_search` or `angle_margin` that is not finite is an error.
+
 ## [0.4.2] – 2026-12-22
 
 ### Fixed
