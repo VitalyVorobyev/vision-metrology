@@ -137,8 +137,10 @@ query on the inner side of a sampled arc is nearest to two neighbouring chords a
 With `tolerance = 0` only exact ties are flagged, such chord pairs included. Between
 equally near points the one with the smaller arc length is returned.
 
-`side` is `On` when the query is on the curve, and also when it lies past an open end
-exactly along the end's tangent.
+`side` is `On` only when the query is on the curve, at distance 0. Outside a corner both
+segments decide the side, so for a closed curve that does not cross itself it separates the
+inside from the outside everywhere. A query past an open end, exactly in line with the end
+segment, counts as `Positive` past the last vertex and `Negative` before the first.
 
 ## Offsets
 

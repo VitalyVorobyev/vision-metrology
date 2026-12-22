@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`Curve::nearest` put a point on the wrong side of a corner.** When a vertex was nearest,
+  only the segment that ends there decided the side. For the square from (0, 0) to (40, 40),
+  the point (50, 0) read as on the curve with a signed distance of 0 instead of −10, and
+  outside an acute corner a point could read as 10 px inside. Of random queries around random
+  polygons, one in six was wrong. `side` now agrees with a point-in-polygon test for every
+  closed curve that does not cross itself. `Side::On` now means a distance of 0 only: a point
+  exactly in line with an open end counts as `Positive` past the last vertex and `Negative`
+  before the first. `distance`, `s` and `point` are unchanged.
+
 ## [0.4.3] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry
