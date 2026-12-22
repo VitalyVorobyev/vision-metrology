@@ -148,16 +148,7 @@ impl EdgeReject {
     /// A stable lowercase name, for logs and bindings.
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Caliper(r) => match r {
-                RejectReason::ProfileTooShort => "profile_too_short",
-                RejectReason::NoEdge => "no_edge",
-                RejectReason::WrongPolarity => "wrong_polarity",
-                RejectReason::TooOblique => "too_oblique",
-                RejectReason::OffImage => "off_image",
-                RejectReason::IncompleteSequence => "incomplete_sequence",
-                RejectReason::LowContrast => "low_contrast",
-                RejectReason::NoCrossing => "no_crossing",
-            },
+            Self::Caliper(r) => r.as_str(),
             Self::Masked => "masked",
             Self::Offset => "offset",
             Self::Absent => "absent",

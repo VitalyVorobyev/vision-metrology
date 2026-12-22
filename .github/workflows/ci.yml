@@ -379,8 +379,11 @@ jobs:
           pip install scipy pillow
           pytest tools/registration_eval tools/sequence_bench -q
 
+  # Pushes to main only. A pull request gets Windows and macOS through the
+  # release-profile job below; hosted macOS runners are few and shared.
   cross-build:
     name: Cross-platform Build/Test
+    if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:

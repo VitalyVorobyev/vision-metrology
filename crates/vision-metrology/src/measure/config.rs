@@ -300,3 +300,19 @@ pub enum RejectReason {
     /// with the expected polarity, or a half-contrast edge has no crossing near it.
     NoCrossing,
 }
+
+impl RejectReason {
+    /// A stable snake_case name, for logs and bindings.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ProfileTooShort => "profile_too_short",
+            Self::NoEdge => "no_edge",
+            Self::WrongPolarity => "wrong_polarity",
+            Self::TooOblique => "too_oblique",
+            Self::OffImage => "off_image",
+            Self::IncompleteSequence => "incomplete_sequence",
+            Self::LowContrast => "low_contrast",
+            Self::NoCrossing => "no_crossing",
+        }
+    }
+}

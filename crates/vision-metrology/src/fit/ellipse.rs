@@ -4,7 +4,7 @@ use vm_primitives::{Ellipse2f, Error, Point2f};
 
 use super::conic::fit_fitzgibbon;
 use super::ransac::ransac_fit_ellipse;
-use super::{Fit, FitConfig, RobustLoss};
+use super::{Fit, FitConfig, RobustLoss, positively_weighted};
 
 /// Fit an ellipse, minimising approximate orthogonal distance.
 ///
@@ -52,7 +52,7 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
         });
     }
 
-    let (subset, inliers) = match cfg.ransac {
+    let (subset, consensus) = match cfg.ransac {
         Some(rc) => {
             let mut scratch = Vec::new();
             let e = ransac_fit_ellipse(
@@ -74,10 +74,10 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
             }
             (
                 idx.iter().map(|&i| pts[i as usize]).collect::<Vec<_>>(),
-                idx,
+                Some(idx),
             )
         }
-        None => (pts.to_vec(), Vec::new()),
+        None => (pts.to_vec(), None),
     };
 
     let mut ellipse = fit_fitzgibbon(&subset)?.to_ellipse()?;
@@ -116,24 +116,7 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
         }
     }
 
-    let used: Vec<u32> = if cfg.loss == RobustLoss::None {
-        inliers
-    } else if inliers.is_empty() {
-        weights
-            .iter()
-            .enumerate()
-            .filter(|&(_, &w)| w > 0.0)
-            .map(|(i, _)| i as u32)
-            .collect()
-    } else {
-        inliers
-            .iter()
-            .zip(&weights)
-            .filter(|&(_, &w)| w > 0.0)
-            .map(|(&i, _)| i)
-            .collect()
-    };
-
+    let used = positively_weighted(consensus, &weights);
     Ok(Fit::summarize(ellipse, pts, used, |e, p| {
         sampson(e, p).unwrap_or(0.0)
     }))

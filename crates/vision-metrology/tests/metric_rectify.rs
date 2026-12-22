@@ -56,6 +56,10 @@ use vision_metrology::metric::{
 use vision_metrology::warp::{Interp, Map};
 use vision_metrology::{BorderMode, Image, Point2f, Rect2f};
 
+#[path = "support/shapes.rs"]
+mod shapes;
+use shapes::{sdf_box, smoothstep};
+
 const DARK: f32 = 40.0;
 const BRIGHT: f32 = 220.0;
 
@@ -63,22 +67,10 @@ const BRIGHT: f32 = 220.0;
 // `tests/accuracy.rs` uses for `ShapeMatcher`, just evaluated in mm rather
 // than pixels.
 
-fn sdf_box(p: (f32, f32), half: (f32, f32)) -> f32 {
-    let dx = p.0.abs() - half.0;
-    let dy = p.1.abs() - half.1;
-    let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
-    outside + dx.max(dy).min(0.0)
-}
-
 fn sdf_l_shape_mm(p: (f32, f32)) -> f32 {
     let a = sdf_box((p.0, p.1 + 25.0), (35.0, 10.0));
     let b = sdf_box((p.0 + 25.0, p.1), (10.0, 35.0));
     a.min(b)
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// Intensity of the plane pattern at plane-frame `(x_mm, y_mm)` — the L-shape
