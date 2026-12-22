@@ -5,8 +5,8 @@ full 360° rotation, and uniform scale**, remaining robust to partial occlusion,
 and dramatic monotonic illumination changes.
 
 <figure>
-  <img src="../assets/showcase-shape-matching.png" alt="360-degree shape matching on Raspberry Pi Pico 2 castellated edge pads" width="640" />
-  <figcaption>The cyan rectangle teaches one pad. A score threshold of 0.65 finds all 43 labelled pads in this photograph, including the teaching location.</figcaption>
+  <img src="../assets/showcase-shape-matching.png" alt="Castellated pads located on a Raspberry Pi Pico 2 board" width="640" />
+  <figcaption>The cyan rectangle teaches one pad. A score threshold of 0.65 finds all 43 labelled pads in this photograph, including the teaching location. Green dots are the model at each pose, amber crosses the positions.</figcaption>
 </figure>
 
 ## Illumination-Invariant Direction Similarity

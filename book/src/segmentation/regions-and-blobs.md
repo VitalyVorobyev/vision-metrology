@@ -100,8 +100,8 @@ Given a connected-component labeling `cl: &CcLabel` (`blob_features(&cl, min_are
 extracts comprehensive shape metrics per object:
 
 <figure>
-  <img src="../assets/showcase-blobs.png" alt="Top-hat binarisation, binary opening, CCL, and oriented blob descriptors on Raspberry Pi Pico 2 castellated pads" width="640" />
-  <figcaption>White top-hat illumination normalization followed by `threshold_binary`, `open_binary`, `label_connected_components`, and `blob_features` on a Raspberry Pi Pico 2 board, plotting each pad's oriented `MinAreaRect` and principal axes.</figcaption>
+  <img src="../assets/showcase-blobs.png" alt="Bright regions of a circuit board with oriented boxes" width="640" />
+  <figcaption>Bright regions after a top-hat, a threshold and an opening, each with its smallest enclosing rectangle (green) and major axis (amber).</figcaption>
 </figure>
 
 | Feature / Field | Mathematical Definition | Interpretation |

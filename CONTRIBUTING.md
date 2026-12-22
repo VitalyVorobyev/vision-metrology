@@ -239,12 +239,17 @@ run, never absolute times across runs.
 
 ### Illustrations
 
-The showcase overlays in `docs/assets/showcase-*.png` are generated
-from the curated open-licensed photographs in `docs/assets/sources/`:
+`docs/assets/showcase-*.png` and `pyramid-levels.png` are generated from the open-licensed
+photographs in `docs/assets/sources/`:
 
 ```bash
 cargo run --release -p vision-metrology --example gen_showcase --all-features
 ```
+
+Re-run it and commit the results when a change alters what a figure shows. Each scene
+asserts what its caption says, so a behaviour change fails the run instead of quietly
+changing a picture. Figures share one size and colour code and carry no text; see
+`gen_showcase/draw.rs`.
 
 Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.json`.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
@@ -252,22 +257,11 @@ Run `cargo test --release -p vision-metrology --test real_images` for the
 annotated PCB checks and `cargo bench -p vision-metrology --bench real_pcb`
 for isolated stage timings. See the [review](docs/dev/review.md) for limitations.
 
-Smaller schematic illustrations (`docs/assets/*.png` without the `showcase-` prefix) come
-from synthetic fixtures:
-
-```bash
-cargo run --release --example gen_illustrations --all-features
-```
-
 Build the user book locally and check all figures and KaTeX expressions with:
 
 ```bash
 ./tools/build-book.sh
 ```
-
-Re-run it and commit the results when a change alters what an illustration shows. The
-renderer asserts its own fixtures, so a behaviour change fails the run instead of quietly
-changing a picture.
 
 `docs/assets/birdseye-mosaic.png` comes from a real two-camera calibration, which is not
 distributed:

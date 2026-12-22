@@ -12,19 +12,19 @@ and report the result in millimetres through a camera calibration.
 
 <table>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="360° shape matching on Raspberry Pi Pico 2 castellated pads"><br><strong>Shape matching:</strong> 43/43 labelled pads, including the teaching pad, on one PCB</td>
-<td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Radial calipers and Tukey circle fit on a steel ball bearing"><br><strong>Calipers &amp; fit:</strong> 104 radial calipers fit bore &amp; outer rim with Tukey rejection</td>
-<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Subpixel contour graph segmented into lines and circular arcs on PCB traces"><br><strong>Contour graph:</strong> trace boundaries fitted with lines and arcs, with graph junctions marked</td>
+<td width="33%"><img src="docs/assets/showcase-shape-matching.png" alt="Castellated pads located on a Raspberry Pi Pico 2 board"><br><strong>Shape matching:</strong> one pad taught (cyan), all 43 found</td>
+<td width="33%"><img src="docs/assets/showcase-calipers.png" alt="Calipers and a circle fitted to the bore of a ball bearing"><br><strong>Calipers and fits:</strong> a bore circle that rejects bad edge points (rose)</td>
+<td width="33%"><img src="docs/assets/showcase-contours.png" alt="Circuit board traces outlined by fitted lines and arcs"><br><strong>Contours:</strong> traces as fitted lines (green) and arcs (amber)</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-lsd.png" alt="LSD subpixel line segments detected on an Arduino Uno board"><br><strong>LSD lines:</strong> NFA-validated segments over QFP pins, headers &amp; connectors</td>
-<td width="33%"><img src="docs/assets/showcase-morphology.png" alt="3x3 median, white top-hat, and morphological gradient pipeline on a PCB"><br><strong>Filter &amp; morph:</strong> exact median, white top-hat flattening &amp; morph gradient</td>
-<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Thresholding, connected components, and oriented blob boxes on PCB pads"><br><strong>Blobs &amp; CCL:</strong> bright regions with oriented <code>MinAreaRect</code> boxes &amp; axes</td>
+<td width="33%"><img src="docs/assets/showcase-lsd.png" alt="Line segments found on an Arduino Uno board"><br><strong>Line segments:</strong> straight edges over a whole board</td>
+<td width="33%"><img src="docs/assets/showcase-morphology.png" alt="Input, median, top-hat and gradient of a circuit board"><br><strong>Filters:</strong> input, median, top-hat and gradient</td>
+<td width="33%"><img src="docs/assets/showcase-blobs.png" alt="Bright regions of a circuit board with oriented boxes"><br><strong>Blobs:</strong> bright regions with their oriented boxes</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/assets/showcase-bead.png" alt="Coupled bead tracking along a concrete crack in DamSegment"><br><strong>Bead tracking:</strong> wall estimates along a supplied crack path</td>
-<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Masked subpixel translation registration under gain shift and occlusion"><br><strong>Registration:</strong> simulated shift and glare on a real photograph</td>
-<td width="33%"><img src="docs/assets/birdseye-mosaic.png" alt="Bird's-eye mosaic from two calibrated cameras"><br><strong>Bird's-eye mosaic:</strong> two calibrated cameras rectified onto a shared plane</td>
+<td width="33%"><img src="docs/assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline"><br><strong>Bead tracking:</strong> both walls and the centreline of a crack</td>
+<td width="33%"><img src="docs/assets/showcase-registration.png" alt="Two frames and their difference before and after registration"><br><strong>Registration:</strong> the difference before and after a masked subpixel shift</td>
+<td width="33%"><img src="docs/assets/showcase-laser.png" alt="A laser stripe with its centreline and the error per column"><br><strong>Laser profiles:</strong> a simulated stripe, and its error per column</td>
 </tr>
 </table>
 

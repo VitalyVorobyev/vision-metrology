@@ -3,7 +3,7 @@
 Locate a modelled contour in an image under translation, rotation and uniform
 scale — robustly against occlusion, clutter and changes in illumination.
 
-![Shape matching: one castellated pad ROI taught on a Raspberry Pi Pico 2 board (cyan) locates all 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
+![One pad taught on a Raspberry Pi Pico 2 board (cyan) locates all 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
 
 ```rust
 use vision_metrology::Rect2f;

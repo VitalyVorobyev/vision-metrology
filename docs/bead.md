@@ -17,11 +17,10 @@ prior ─► stations ─► strips along the normals ─► edge pairs ─► r
 refined stations ─► stricter strips ─► one hit or reason per station + statistics   (final stage)
 ```
 
-![Bead tracking on a DamSegment concrete crack: a coarse perturbed prior (dashed cyan) snaps across blue strip spans to subpixel crack walls (amber) and regularised centreline (green)](assets/showcase-bead.png)
+![A concrete crack with its tracked walls and centreline](assets/showcase-bead.png)
 
-The dashed cyan line is the coarse prior, blue ticks are the search strips, green is the
-refined centreline, and amber markers are the tracked opposite-polarity walls (with a 2×
-zoom inset on the top right). On synthetic stress cases, [`examples/bead_track.rs`](../crates/vision-metrology/examples/bead_track.rs)
+The dashed cyan line is the coarse prior, the amber dots are the walls found at each
+station, and green is the smoothed centreline. On synthetic stress cases, [`examples/bead_track.rs`](../crates/vision-metrology/examples/bead_track.rs)
 also exercises gap and interference rejections.
 
 ## When to use it

@@ -9,7 +9,10 @@ ShapeMatcher::find  ->  ShapeMatch::pose  ->  MetrologyModel::apply  ->  Fit + r
        where                 fixture              measure + fit            the measurement
 ```
 
-![Radial calipers and robust Tukey circle fit on a machined steel bearing, with an inset 1-D radial edge profile](assets/showcase-calipers.png)
+![Radial calipers and the circle fitted to the bore of a ball bearing](assets/showcase-calipers.png)
+
+Calipers (cyan) start from a nominal circle a few pixels off. The fit (green) uses the
+amber edge points and rejects the rose ones.
 
 ## What a caliper is
 

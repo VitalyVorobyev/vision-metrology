@@ -13,8 +13,7 @@ reproducible local generation by `cargo run --release --example gen_showcase --a
 | `dam_crack.png` | Concrete crack surface (`Medium/M (1)`) | [DamSegment](https://doi.org/10.17632/z5z6gtt5t4.1) | V. Gharehbaghi, C. R. Bennett, R. Lequesne, H. Zhao & J. Li | CC-BY-4.0 | 640×640 |
 | `hpatches_objects_1.png` | Tabletop scene (`i_objects`, frame 1) | [HPatches](https://github.com/hpatches/hpatches-dataset) | V. Balntas, K. Lenc, A. Vedaldi & K. Mikolajczyk | MIT | 960×636 |
 
-- `showcase-laser.png` projects a physically modelled Gaussian laser-sheet height profile
-  (with optical speckle and shadow occlusion) onto a darkened metallic crop of `bearing.png`
-  (CC-BY-4.0).
+- `showcase-laser.png` adds a simulated laser stripe, with speckle and a gap, to a darkened
+  crop of `bearing.png` (CC-BY-4.0).
 - `birdseye-mosaic.png` is rendered directly from a two-camera calibration fixture via
   `examples/birdseye_mosaic.rs`.

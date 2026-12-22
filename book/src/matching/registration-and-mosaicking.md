@@ -32,8 +32,8 @@ If `previous` and `current` are cropped at different origins $(o_x, o_y)$, full-
 $$\Delta \mathbf{p}_{\text{full}} = \text{result.shift} + \mathbf{o}_{\text{current}} - \mathbf{o}_{\text{previous}}$$
 
 <figure>
-  <img src="../assets/showcase-registration.png" alt="Masked subpixel translation registration under photometric gain shift, read noise, and foreground exclusion" width="680" />
-  <figcaption>`TranslationEstimator` recovering a subpixel `(3.35, -1.90)` px shift (0.11 px error, ZNCC 0.99) between a real HPatches crop and a transformed copy despite gain/offset shift, read noise, and an explicitly masked-out foreground occluder (hatched red).</figcaption>
+  <img src="../assets/showcase-registration.png" alt="Two frames and their difference before and after registration" width="640" />
+  <figcaption>A photo (top left) and a copy with a simulated shift, gain change, noise and occluder (top right). Below, what differs after the photometric fit, brightened five times: before the shift is applied, and after. The hatched area is masked out. The shift is recovered to 0.11 px.</figcaption>
 </figure>
 
 ## Camera Calibration, Undistortion & Plane Rectification (`metric`)
