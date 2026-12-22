@@ -145,6 +145,16 @@ def _naive_morph(a, r, mode_fn, border="edge", val=0):
     return out
 
 
+def _naive_composite(a, r, first, second, border, val):
+    """`second` over `first`. A constant border is a plane of `val` around the image, so
+    both run on the image padded with it."""
+    p = 2 * r if border == "constant" else 0
+    h, w = a.shape
+    plane = np.pad(a, p, constant_values=val)
+    out = _naive_morph(_naive_morph(plane, r, first, border, val), r, second, border, val)
+    return out[p : p + h, p : p + w]
+
+
 @pytest.mark.parametrize("radius", [0, 1, 4])
 @pytest.mark.parametrize(
     ("border", "np_border", "val"),
@@ -153,8 +163,8 @@ def _naive_morph(a, r, mode_fn, border="edge", val=0):
 def test_gray_morphology_is_exact(img, radius, border, np_border, val):
     e = _naive_morph(img, radius, np.min, np_border, val)
     d = _naive_morph(img, radius, np.max, np_border, val)
-    o = _naive_morph(e, radius, np.max, np_border, val)
-    c = _naive_morph(d, radius, np.min, np_border, val)
+    o = _naive_composite(img, radius, np.min, np.max, np_border, val)
+    c = _naive_composite(img, radius, np.max, np.min, np_border, val)
     assert np.array_equal(vm.erode_gray(img, radius, border, val), e)
     assert np.array_equal(vm.dilate_gray(img, radius, border, val), d)
     assert np.array_equal(vm.open_gray(img, radius, border, val), o)
@@ -175,3 +185,17 @@ def test_gray_morphology_invalid_radius_raises(img):
         vm.erode_gray(img, 32768)
     with pytest.raises(ValueError):
         vm.top_hat(img, 32768)
+
+
+@pytest.mark.parametrize("value", [0, 90, 255])
+def test_constant_border_puts_open_and_close_on_a_plane(img, value):
+    r = 4
+    plane = np.pad(img, 2 * r, constant_values=value)
+    inside = (slice(2 * r, -2 * r),) * 2
+    filters = vm.FilterWorkspace()
+    for name in ["open_gray", "close_gray", "top_hat", "black_hat"]:
+        want = getattr(vm, name)(plane, r, "constant", value)[inside]
+        np.testing.assert_array_equal(getattr(vm, name)(img, r, "constant", value), want)
+        np.testing.assert_array_equal(getattr(filters, name)(img, r, "constant", value), want)
+    assert (vm.close_gray(img, r, "constant", value) >= img).all()
+    assert (vm.open_gray(img, r, "constant", value) <= img).all()

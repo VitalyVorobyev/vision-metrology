@@ -30,7 +30,8 @@ Inside construction:
    - **Degree `2`** → interior chain vertex traced into a `GraphEdge`
 3. **Component filtering & optional attributes:** components smaller than `min_component_size` are
    pruned. Setting `record_strengths = true` keeps per-vertex gradient magnitude; `record_geometry = true`
-   computes smoothed tangents, curvature $\kappa$, and arc-length parameterizations along every `GraphEdge`.
+   computes tangents, curvature $\kappa$ (positive where the arc turns from $+x$ towards $+y$, clockwise on
+   screen), and arc-length parameterizations along every `GraphEdge`.
 
 ## Polyline Smoothing & Simplification
 

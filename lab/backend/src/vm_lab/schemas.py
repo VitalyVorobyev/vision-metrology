@@ -30,7 +30,9 @@ class ImageOut(BaseModel):
 class ModelCreateRequest(BaseModel):
     image_id: str
     roi: Roi
-    min_contrast: float = Field(default=0.1, gt=0, le=1, description="fraction of dtype range")
+    min_contrast: float = Field(
+        default=0.1, gt=0, le=1, description="fraction of the ROI's grey-value range"
+    )
     num_levels: int | None = None
     keep_contours: list[int] | None = None
     origin: tuple[float, float] | None = None

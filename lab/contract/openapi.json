@@ -2567,7 +2567,7 @@
           },
           "min_contrast": {
             "default": 0.1,
-            "description": "fraction of dtype range",
+            "description": "fraction of the ROI's grey-value range",
             "exclusiveMinimum": 0.0,
             "maximum": 1.0,
             "title": "Min Contrast",

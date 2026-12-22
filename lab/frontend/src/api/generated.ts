@@ -1494,7 +1494,7 @@ export interface components {
             keep_contours?: number[] | null;
             /**
              * Min Contrast
-             * @description fraction of dtype range
+             * @description fraction of the ROI's grey-value range
              * @default 0.1
              */
             min_contrast: number;

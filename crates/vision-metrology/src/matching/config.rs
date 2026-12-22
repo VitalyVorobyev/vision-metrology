@@ -73,9 +73,9 @@ pub enum Contrast {
     ///
     /// The unsmoothed Scharr operator answers such a step with
     /// `16 · (max − min)` of the image, so `FractionOfRange(f)` resolves to
-    /// `f · 16 · (max − min)`. The default binomial pre-smooth spreads a real
-    /// step over two pixels and so reaches roughly half of that, which makes
-    /// `f ≈ 0.1` the practical "clearly a real edge" setting and
+    /// `f · 16 · (max − min)`. The default binomial pre-smooth lowers the
+    /// response to three quarters of that, and optical blur lowers it further,
+    /// which makes `f ≈ 0.1` the practical "clearly a real edge" setting and
     /// `f ≈ 0.0025` the equivalent of the historical `Raw(10.0)` on `u8`.
     ///
     /// Costs one min/max pass over the image per call.
