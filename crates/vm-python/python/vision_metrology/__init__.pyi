@@ -2292,7 +2292,8 @@ class Plane3:
         """The plane `z = 0`."""
 
 class PlaneGrid:
-    """A metric raster on the reference frame's `z = 0` plane."""
+    """A metric raster on the reference frame's `z = 0` plane. `origin_mm` is the centre
+    of grid pixel (0, 0)."""
 
     origin_mm: Tuple[float, float]
     mm_per_px: float

@@ -36,7 +36,7 @@ and [image credits](docs/assets/ATTRIBUTION.md).
 
 Both examples measure a bright bar occupying columns 20 through 40. Its edges
 lie at 19.5 and 40.5, so the width is **21 pixels**. Integer coordinates mark
-pixel centres. To measure a physical length, [map the edges to a calibrated plane](docs/measure.md).
+pixel centres. To measure a physical length, [map the edges to a calibrated plane](docs/metric.md).
 
 ### Rust
 
@@ -96,6 +96,10 @@ and [Python bindings](crates/vm-python).
 - [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed
   prior curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
+- [Laser stripes and profiles](docs/laser.md): stripe centres per row or column, and
+  3-D points in millimetres from a calibrated light sheet.
+- [Metric measurement](docs/metric.md): pixels to millimetres on a plane, poses,
+  rectified views and calibration import.
 - [Registration](docs/registration.md): masked translation between frames, its support,
   uncertainty and motion-model diagnostics.
 - [Planar curve geometry](docs/curve.md): arc length and resampling, tangent frames and

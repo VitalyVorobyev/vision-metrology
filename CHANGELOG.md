@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The example figures are redrawn at one size with one colour code. The crack walls and the
   bearing's bore were drawn in the wrong place.
 - The Python type stubs have docstrings and show the real default arguments.
+- New guides for [laser profiles](docs/laser.md) and [metric measurement](docs/metric.md).
+  The Rust snippets of the book and the guides now run in the test suite.
+- `PlaneGrid::origin_mm` is documented as the centre of grid pixel `(0, 0)`, which is what
+  the maps have always used, and not its corner.
 
 ## [0.4.1] – 2026-12-22
 

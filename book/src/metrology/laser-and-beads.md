@@ -40,50 +40,13 @@ for a column scan), undistorts it into the ray $r = (x, y, 1)$ and intersects:
 
 $$P = -\frac{d}{\mathbf n \cdot r}\, r$$
 
-The result has one entry per sample, in order, with its `scan_i`. Each entry is either a
-`LaserProfilePoint` (the point, the pixel, the extractor's `score` and `width`) or a
-`LaserProfileReject`: `InvalidSample` (no stripe on that line), `GrazingRay` (the ray meets
-the sheet at less than `min_incidence_deg`, 5° by default) or `BehindCamera`.
-`LaserProfile::points()` lists the lifted points alone. With a camera-from-reference `Pose3`,
-the points come back in the reference frame.
+A line without a stripe, or whose ray is nearly parallel to the sheet, gets a reason instead of
+a point. Each point carries its **conditioning** `mm_per_px`,
+$\lVert \partial P / \partial c \rVert$: the millimetres it moves per pixel of stripe-centre
+error, lens distortion included. It grows as $1/\sin$ of the angle between ray and sheet.
 
-The extractor reports no covariance, so none is invented. Each point carries instead its
-**conditioning** `mm_per_px`: the millimetres the point moves per pixel of stripe-centre
-error along the scan direction, $\lVert \partial P / \partial c \rVert$, computed
-analytically through the lens distortion. It grows as $1/\sin$ of the ray-sheet angle, and
-multiplied by the extractor's centre error it gives the profile's.
-
-```rust
-# fn main() -> Result<(), vision_metrology::Error> {
-use vision_metrology::laser::{LaserExtractConfig, LaserExtractor};
-use vision_metrology::metric::{LaserPlane, LaserProfileConfig, laser_line_to_profile};
-# use vision_metrology::metric::{CameraModel, PinholeIntrinsics, Pose3};
-# use vision_metrology::{Image, Vec3f};
-#
-# let img = Image::<u8>::from_fn(640, 480, |x, _| if (300..305).contains(&x) { 200 } else { 10 });
-# let camera = CameraModel {
-#     intrinsics: PinholeIntrinsics { fx: 1000.0, fy: 1000.0, cx: 320.0, cy: 240.0, skew: 0.0 },
-#     distortion: Default::default(),
-# };
-# let cam_from_table = Pose3::translation(0.0, 0.0, 500.0);
-
-let line = LaserExtractor::new().extract_line(&img, 0..img.height(), &LaserExtractConfig::default(), None)?;
-let sheet = LaserPlane::new(Vec3f::new(2.0, 0.0, 1.0), -520.0)?; // camera frame, mm
-let profile = laser_line_to_profile(&camera, &sheet, &line, Some(&cam_from_table), &LaserProfileConfig::default())?;
-for s in profile.samples() {
-    match s.outcome {
-        Ok(p) => println!("{}: {:?} mm, {:.3} mm/px", s.scan_i, p.point, p.mm_per_px),
-        Err(why) => println!("{}: {why:?}", s.scan_i),
-    }
-}
-# assert_eq!(profile.points().len(), 480);
-# Ok(())
-# }
-```
-
-In Python, `vm.laser_line_to_profile(camera, vm.LaserPlane(n, d), line, pose=None)` returns
-per-sample arrays (`xyz`, `mm_per_px`, `scan_i`) with NaN rows and a `reject` string where a
-sample was rejected. The ray primitives are `vm.pixel_to_ray` and `vm.ray_plane_intersect`.
+The [laser guide](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/laser.md)
+has runnable code, the settings to choose, the frames and the usual failures.
 
 ## Curve-Prior Bead Tracking (`BeadTracker`)
 

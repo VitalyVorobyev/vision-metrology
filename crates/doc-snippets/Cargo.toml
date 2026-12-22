@@ -10,7 +10,7 @@ publish = false
 [lib]
 doc = false
 
-[dependencies]
+[dev-dependencies]
 vision-metrology = { path = "../vision-metrology", version = "0.4.1", features = ["serde", "corr-experimental"] }
 nalgebra = { workspace = true }
 

@@ -1,0 +1,127 @@
+# Laser stripes and profiles
+
+`laser::LaserExtractor` finds the centre of a laser stripe on every row or column of an
+image. `metric::laser_line_to_profile` turns those centres into 3-D points in millimetres,
+given a calibrated camera and light sheet.
+
+## Extract a stripe
+
+```rust
+use vision_metrology::Image;
+use vision_metrology::laser::{LaserExtractConfig, LaserExtractor};
+
+// A vertical stripe, 2 px σ, centred on x = 40.3.
+let img = Image::from_fn(96, 64, |x, _| {
+    let d = (x as f32 - 40.3) / 2.0;
+    10.0 + 200.0 * (-0.5 * d * d).exp()
+});
+
+let mut extractor = LaserExtractor::new();
+let line = extractor.extract_line(
+    img.as_view(),
+    0..img.height(),
+    &LaserExtractConfig::default(),
+    None,
+).expect("row scans never fail");
+assert_eq!(line.points.len(), 64);
+assert!((line.points[10].x - 40.3).abs() < 0.05);
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+x = np.arange(96, dtype=np.float32)
+row = 10 + 200 * np.exp(-0.5 * ((x - 40.3) / 2) ** 2)
+img = np.tile(row.astype(np.float32), (64, 1))
+
+line = vm.LaserExtractor().extract_line(img, vm.LaserExtractConfig(axis="rows"))
+print(round(float(line.points()[10, 0]), 1))  # 40.3
+```
+
+The centre is the midpoint between the stripe's rising and falling edge. It stays usable
+when the stripe saturates, where the position of the brightest pixel means nothing.
+
+- `line.samples` has one entry per scan line. An entry with `valid == false` found no
+  stripe, and its other values mean nothing.
+- `line.points` has the valid centres only, as image points.
+
+Reuse one extractor over a sequence: it keeps its buffers.
+
+## Choose the settings
+
+| Setting | Default | Change it when |
+|---|---|---|
+| `axis` | rows | The stripe runs closer to horizontal: scan columns |
+| `min_width`, `max_width` | 2–10 px | Always check these against your stripe. The width is the distance between its two edges, not its full extent: about 4.8 px for a Gaussian stripe of σ 2 px |
+| `min_score` | 0 | Reflections or texture are taken for the stripe. The score is the sum of the two edge strengths, less a penalty for distance from the expected place, so it scales with contrast |
+| `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines |
+| `max_gap_scans` | 5 | After this many empty lines the search starts afresh |
+| `roi_half_width` | 32 px | The stripe is wider, or moves quickly |
+| `smoothing` | none | Single lines jump. The running median keeps corners |
+
+In Rust the last four are in `LaserExtractConfig::tuning`.
+
+Scanning columns copies each column first. If you already hold a transposed image,
+`ColAccess::Transposed` avoids the copy.
+
+## From pixels to millimetres
+
+You need the camera's intrinsics and distortion, and the light sheet as a plane in the
+**camera frame**, in millimetres. Both come from a calibration; this library does not
+calibrate.
+
+```rust
+use vision_metrology::{Error, Vec3f};
+use vision_metrology::laser::LaserLine;
+use vision_metrology::metric::{
+    BrownConrady5, CameraModel, LaserPlane, LaserProfileConfig, PinholeIntrinsics,
+    laser_line_to_profile,
+};
+
+fn print_profile(line: &LaserLine) -> Result<(), Error> {
+    let camera = CameraModel {
+        intrinsics: PinholeIntrinsics { fx: 800.0, fy: 800.0, cx: 47.5, cy: 31.5, skew: 0.0 },
+        distortion: BrownConrady5::default(),
+    };
+    // The sheet 2x + z = 520, in the camera frame.
+    let sheet = LaserPlane::new(Vec3f::new(2.0, 0.0, 1.0), -520.0)?;
+
+    let cfg = LaserProfileConfig::default();
+    let profile = laser_line_to_profile(&camera, &sheet, line, None, &cfg)?;
+    for sample in profile.samples() {
+        match sample.outcome {
+            Ok(p) => println!("{}: {:?} mm, {:.3} mm/px", sample.scan_i, p.point, p.mm_per_px),
+            Err(why) => println!("{}: {why:?}", sample.scan_i),
+        }
+    }
+    Ok(())
+}
+```
+
+In Python, `vm.laser_line_to_profile(camera, sheet, line, pose=None)` returns arrays with
+one row per scan line: `xyz`, `mm_per_px`, `score`, `width` and `scan_i`. A rejected line
+has NaN in `xyz` and its reason in `reject`.
+
+- **Frame.** Points are in the camera frame. Pass a pose, camera from reference, to get
+  them in the reference frame, such as a table. See [Metric measurement](metric.md#poses).
+- **Rejections.** A scan line has no point when it has no stripe (`InvalidSample`), when
+  its ray meets the sheet at less than `min_incidence_deg`, 5° by default (`GrazingRay`),
+  or when they meet behind the camera (`BehindCamera`).
+- **Precision.** `mm_per_px` says how far the point moves for one pixel of error in the
+  stripe centre. Multiply it by the centre error you expect. It grows quickly as the ray
+  and the sheet become parallel, so compare it across the field before you fix the
+  camera's position.
+
+The `laser_profile` example measures the height of a 30 mm step this way. The accuracy on
+synthetic scenes is in
+[performance and accuracy](performance.md#laser-profiles).
+
+## When it fails
+
+| Symptom | Usual cause |
+|---|---|
+| Most lines are invalid | The stripe is outside `min_width` to `max_width`, or `axis` is wrong |
+| The centre follows a reflection | `min_score` is too low, or `roi_half_width` includes the reflection |
+| Lines are lost after a step | The step exceeds `max_jump_px` |
+| Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |

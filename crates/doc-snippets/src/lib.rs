@@ -29,11 +29,12 @@ pages! {
     book_curve_geometry => "book/src/metrology/curve-geometry.md",
     book_edge_tracking => "book/src/metrology/edge-tracking.md",
     book_fitting => "book/src/metrology/fitting.md",
-    book_laser_and_beads => "book/src/metrology/laser-and-beads.md",
     guide_bead => "docs/bead.md",
     guide_curve => "docs/curve.md",
     guide_edge_tracker => "docs/edge-tracker.md",
+    guide_laser => "docs/laser.md",
     guide_measure => "docs/measure.md",
+    guide_metric => "docs/metric.md",
     guide_registration => "docs/registration.md",
     guide_shape_matching => "docs/shape-matching.md",
 }

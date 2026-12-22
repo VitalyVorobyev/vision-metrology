@@ -121,6 +121,10 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   `docs/performance.md`). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
 
+- **`Edge1DDetector` reports rounding noise at its default thresholds of 0.** A clean step
+  also yields edges of strength 1e-7. A threshold relative to the strongest response would
+  drop them, and moves results.
+
 ## Mosaic
 
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset
@@ -164,6 +168,10 @@ named.
 - **`corr` names one concept two ways.** `min_score` is `f32` in `TranslationConfig`,
   `Option<f32>` in `CorrConfig` and `f32` in `DisplacementConfig`. Levels are `max_levels` and
   `max_image_levels`. Invariant 10 says Option for no floor.
+- **Python arguments that do nothing or differ from Rust.** `Edge1DDetector(sigma)`,
+  `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every call.
+  `adaptive_threshold` defaults `offset` to 5; Rust defaults to 0. `Segmenter` requires
+  arguments that the free functions default. Fix them with the next breaking release.
 - **Error handling is mixed.** `sample_bilinear` panics on an empty image with a
   non-constant border, `edge::conv1d` asserts, and `filter` returns `Error::InvalidConfig`.
   Invariant 8 asks for `Result`.

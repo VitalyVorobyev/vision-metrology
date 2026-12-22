@@ -102,6 +102,8 @@ for c in stats {
 - [Tracking a bead](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/bead.md)
 - [Tracking an edge](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/edge-tracker.md)
 - [Planar curve geometry](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/curve.md)
+- [Laser stripes and profiles](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/laser.md)
+- [Metric measurement](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/metric.md)
 - [Registration](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/registration.md)
 - [Performance and accuracy](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/performance.md)
 
