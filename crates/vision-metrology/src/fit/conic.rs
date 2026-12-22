@@ -19,6 +19,7 @@ use nalgebra::{Matrix2, Matrix3, Matrix6, SVD, Vector2, Vector3};
 use vm_primitives::{Error, Point2f};
 
 use super::ellipse_geom::{EllipseF64, wide};
+use super::is_line_to_rounding;
 
 // ---------------------------------------------------------------------------
 // Coordinate normalisation helpers
@@ -124,6 +125,15 @@ pub(super) fn fit_fitzgibbon(pts: &[Point2f]) -> Result<EllipseF64, Error> {
 
     // Scatter matrix in normalised coordinates.
     let s = scatter_matrix_xy(pts.iter().map(|&p| (wide(p) - origin) / scale));
+
+    // Rounded points of a line pass through a thin ellipse, which measures the rounding.
+    let max = pts.iter().fold(Vector2::zeros(), |m: Vector2<f64>, &p| {
+        m.sup(&wide(p).abs())
+    }) / scale;
+    let mean = |i, j| s[(i, j)] / pts.len() as f64;
+    if is_line_to_rounding(mean(3, 3), mean(3, 4), mean(4, 4), max.x, max.y) {
+        return Err(Error::Degenerate("ellipse fit: points are collinear"));
+    }
 
     // Block-partition S into 3×3 sub-blocks:
     //   S = [[S11, S12], [S21, S22]]

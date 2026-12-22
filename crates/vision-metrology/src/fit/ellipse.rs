@@ -30,7 +30,9 @@ use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 /// whatever the fit: the curve stays within the noise of the points while centre
 /// and axes trade against each other. A small `rms` does not show this. On the
 /// shortest or noisiest arcs an open curve can fit better than any ellipse. The
-/// result is then a very long ellipse, and how long depends on `max_iters`.
+/// result is then a very long ellipse whose major axis depends on `max_iters`
+/// and stops at 100 times the RMS spread of the points. The result does not show
+/// that either limit was reached.
 ///
 /// # Errors
 /// - [`Error::InsufficientData`] with fewer than 5 points.

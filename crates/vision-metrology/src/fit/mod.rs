@@ -318,6 +318,33 @@ pub(crate) fn ensure_finite(pts: &[Point2f]) -> Result<(), Error> {
     }
 }
 
+/// Relative rounding of an `f32` coordinate: half a step.
+pub(crate) const HALF_STEP: f64 = 0.5 * f32::EPSILON as f64;
+
+/// Whether points with these mean central second moments are a straight line, as far as `f32`
+/// coordinates of magnitude up to `max_x` and `max_y` can tell.
+///
+/// Rounding moves a coordinate `v` by at most `|v| · HALF_STEP`, so it moves a point of a line
+/// with unit normal `n` off it by at most `h = HALF_STEP · (|nx| · max_x + |ny| · max_y)`. The
+/// RMS distance to the best line, the root of the smaller eigenvalue, is then at most `h`. An
+/// arc of sagitta `s` has an RMS distance of `0.3 · s`, so it counts as a line below
+/// `s = 3.4 · h`, which is also about the largest sagitta that rounding can fake.
+///
+/// The magnitudes are those of the coordinates as passed in: centring does not undo rounding.
+pub(crate) fn is_line_to_rounding(xx: f64, xy: f64, yy: f64, max_x: f64, max_y: f64) -> bool {
+    let gap = ((xx - yy) * (xx - yy) + 4.0 * xy * xy).sqrt();
+    let major = 0.5 * (xx + yy + gap);
+    if major <= 0.0 {
+        return true;
+    }
+    let minor = (xx * yy - xy * xy) / major;
+    // The normal is the eigenvector of `minor`: xx = major·(1 − nx²) + minor·nx².
+    let nx = ((major - xx) / gap).max(0.0).sqrt();
+    let ny = ((major - yy) / gap).max(0.0).sqrt();
+    let h = HALF_STEP * (nx * max_x + ny * max_y);
+    minor <= h * h
+}
+
 /// The original indices of the points a robust fit gave any weight, in ascending order; an
 /// error when there are fewer than the `need` that determine the model.
 ///

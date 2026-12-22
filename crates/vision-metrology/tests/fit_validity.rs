@@ -406,6 +406,82 @@ fn circles_of_any_size_fit_and_lines_do_not() {
     }
 }
 
+/// `f32` rounding bends a sloped line. Neither a circle nor an ellipse may fit that bend,
+/// however fine or far away the line is.
+#[test]
+fn sloped_lines_are_neither_circles_nor_ellipses() {
+    for slope in [0.0, 0.01, 0.3, 0.37, 1.0 / 3.0, 1.0, 1.7, 30.0] {
+        for step in [1e-5, 1e-3, 0.1, 1.1, 70.0] {
+            for (x0, y0) in [(0.0, 0.0), (0.0, 1.3), (640.0, -480.0), (8000.0, 6000.0)] {
+                for n in [5, 40, 300] {
+                    for swap in [false, true] {
+                        let pts: Vec<Point2f> = (0..n)
+                            .map(|i| i as f64 * step)
+                            .map(|t| ((x0 + t) as f32, (y0 + slope * t) as f32))
+                            .map(|(u, v)| if swap { (v, u) } else { (u, v) })
+                            .map(|(u, v)| Point2f::new(u, v))
+                            .collect();
+                        let ransac = RansacConfig {
+                            iters: 50,
+                            inlier_tol: 0.1 * step as f32,
+                            ..RansacConfig::default()
+                        };
+                        for ransac in [None, Some(ransac)] {
+                            let cfg = FitConfig {
+                                ransac,
+                                ..FitConfig::default()
+                            };
+                            let what = format!(
+                                "({x0}, {y0}), slope {slope}, {n} steps of {step}, swap {swap}, \
+                                 RANSAC {}",
+                                ransac.is_some()
+                            );
+                            let circle = fit_circle(&pts, &cfg);
+                            assert!(circle.is_err(), "{what}: {:?}", circle.map(|f| f.model));
+                            let ellipse = fit_ellipse(&pts, &cfg);
+                            assert!(ellipse.is_err(), "{what}: {:?}", ellipse.map(|f| f.model));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The other side: an arc whose sagitta is ten roundings of its coordinates is an arc.
+#[test]
+fn shallow_arcs_above_the_rounding_still_fit() {
+    for (cx, cy) in [(0.0, 0.0), (640.0, 480.0), (8000.0, 6000.0)] {
+        for chord in [10.0, 300.0, 2000.0] {
+            for start in [0.0f64, 0.6, 1.5, 2.9] {
+                let magnitude = f64::max(cx, cy) + chord;
+                let sagitta = 10.0 * magnitude * f32::EPSILON as f64;
+                let r = chord * chord / (8.0 * sagitta);
+                let half = 0.5 * chord / r;
+                // On the arc's middle, so that the coordinates stay of that magnitude; the
+                // difference of cosines without cancellation.
+                let pts: Vec<Point2f> = (0..60)
+                    .map(|i| half * (i as f64 / 29.5 - 1.0))
+                    .map(|t| (r * t.sin(), -2.0 * r * (0.5 * t).sin().powi(2)))
+                    .map(|(u, v)| {
+                        let (s, c) = start.sin_cos();
+                        Point2f::new((cx + u * c - v * s) as f32, (cy + u * s + v * c) as f32)
+                    })
+                    .collect();
+                let fit = fit_circle(&pts, &FitConfig::default()).unwrap_or_else(|e| {
+                    panic!("({cx}, {cy}), chord {chord}, angle {start}, r {r}: {e}")
+                });
+                let ratio = fit.model.radius as f64 / r;
+                assert!(
+                    (0.8..1.25).contains(&ratio),
+                    "({cx}, {cy}), chord {chord}, angle {start}: radius {} of {r}",
+                    fit.model.radius
+                );
+            }
+        }
+    }
+}
+
 /// The reported residuals are orthogonal distances, also where an algebraic distance is not
 /// one: far outside, at a sharp end, and at the centre.
 #[test]

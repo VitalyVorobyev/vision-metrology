@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use vm_primitives::{Circle2f, Error, Point2f};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
+use super::{Fit, FitConfig, RobustLoss, ensure_finite, is_line_to_rounding, positively_weighted};
 
 /// Fit a circle, minimising orthogonal distance.
 ///
@@ -129,9 +129,12 @@ fn step_size(from: &Circle2f, to: &Circle2f) -> f32 {
 fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
     let n = pts.len() as f64;
     let (mut mx, mut my) = (0.0f64, 0.0f64);
+    let (mut max_x, mut max_y) = (0.0f32, 0.0f32);
     for p in pts {
         mx += p.x as f64;
         my += p.y as f64;
+        max_x = max_x.max(p.x.abs());
+        max_y = max_y.max(p.y.abs());
     }
     mx /= n;
     my /= n;
@@ -154,6 +157,12 @@ fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
     mxz /= n;
     myz /= n;
     mzz /= n;
+
+    if is_line_to_rounding(mxx, mxy, myy, max_x as f64, max_y as f64) {
+        return Err(Error::Degenerate(
+            "circle fit: points are collinear or coincident",
+        ));
+    }
 
     // Characteristic polynomial of the Taubin constraint, solved by Newton
     // from 0 — the root of interest is the smallest positive one.
@@ -186,13 +195,6 @@ fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
     }
 
     let det = 2.0 * (mxx * myy - mxy * mxy) - 2.0 * x * (mxx + myy) + 4.0 * x * x;
-    // Below the rounding of the moments it is made of, not of a fixed size: that would call
-    // a small circle collinear.
-    if det.abs() <= f64::EPSILON * cov_xy * cov_xy {
-        return Err(Error::Degenerate(
-            "circle fit: points are collinear or coincident",
-        ));
-    }
     let cx = (mxz * (myy - x) - myz * mxy) / det;
     let cy = (myz * (mxx - x) - mxz * mxy) / det;
     let r = (cx * cx + cy * cy + cov_xy - x - x).max(0.0).sqrt();
@@ -352,7 +354,8 @@ fn circle_through(a: Point2f, b: Point2f, c: Point2f) -> Option<Circle2f> {
     let (cx, cy) = (c.x as f64, c.y as f64);
     let terms = [ax * (by - cy), bx * (cy - ay), cx * (ay - by)];
     let d = 2.0 * (terms[0] + terms[1] + terms[2]);
-    // Twice the triangle's area, against the rounding of its terms.
+    // Zero to the rounding of the sum. Whether `f32` points are a line is decided on the
+    // consensus, in `taubin`: three neighbours on a real arc often look like one.
     if d.abs() <= 4.0 * f64::EPSILON * terms.iter().map(|t| t.abs()).sum::<f64>() {
         return None;
     }
