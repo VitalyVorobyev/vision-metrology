@@ -1,20 +1,14 @@
-//! Number-of-False-Alarms (NFA) computation for line validation.
+//! Number of False Alarms (NFA): the expected number of rectangles, among all those
+//! tested, in which noise would align at least as many pixels.
 //!
-//! The NFA for a region of `n` pixels having `k` pixels aligned within
-//! angle tolerance `p` is:
+//! For `n` pixels of which `k` are aligned, each with probability `p` under noise:
 //!
 //! ```text
-//! NFA(n, k, p) = N_T * C(n, k) * p^k * (1 - p)^(n - k)
+//! NFA(n, k, p) = N_T · Σ_{i=k}^{n} C(n, i) · p^i · (1 − p)^(n − i)
 //! ```
 //!
-//! where `N_T` is the number of tests (proportional to `W * H * max_segs^2`).
-//!
-//! All arithmetic is performed in log₁₀ domain to avoid overflow.
-//! `lgamma` from the `libm` crate is used for the log-binomial coefficient.
-//!
-//! A segment is accepted when `log10(NFA) < log_eps` (i.e. NFA < 10^log_eps).
-//! With the default `log_eps = 0.0`, this means fewer than 1 false alarm on
-//! average over the full image.
+//! where `N_T` is the number of tests. All arithmetic is in the log₁₀ domain, because the
+//! terms underflow for long segments.
 
 /// Compute `log10 C(n, k) = log10(n!) - log10(k!) - log10((n-k)!)`
 /// using Stirling-based `lgamma` from libm.
@@ -36,29 +30,27 @@ pub(crate) fn log10_binomial(n: u64, k: u64) -> f64 {
     v / ln10
 }
 
-/// Compute `log10(NFA)` for a region with `n` total pixels, `k` aligned pixels,
-/// alignment probability `p` (fraction of angle range), and `n_tests` total tests.
-///
-/// # Parameters
-/// - `n_tests`: number of independent tests (`N_T = W * H * max_segs * (max_segs-1) / 2`,
-///   typically pre-computed once per frame).
-/// - `n`: region pixel count.
-/// - `k`: aligned pixel count (pixels within `ang_th` of the region angle).
-/// - `p`: per-pixel alignment probability = `ang_th / π` (fraction of the half-circle).
-///
-/// # Returns
-/// `log10(NFA)`. Negative values indicate a valid (statistically significant) segment.
-pub(crate) fn log10_nfa(n_tests: f64, n: u64, k: u64, p: f64) -> f64 {
-    if k == 0 {
-        return f64::INFINITY;
+/// `log10(NFA)` of `k` aligned pixels among `n`, each aligned with probability `p` under
+/// noise, with `log10_tests` the logarithm of the number of tests. Negative values mean
+/// less than one false alarm per image.
+pub(crate) fn log10_nfa(log10_tests: f64, n: u64, k: u64, p: f64) -> f64 {
+    // At or below the expected count the tail is of order one: no evidence.
+    if k as f64 <= n as f64 * p {
+        return log10_tests;
     }
-    let ln10 = core::f64::consts::LN_10;
-    let log10_p = p.ln() / ln10;
-    let log10_q = (1.0 - p).ln() / ln10;
-    let log10_c = log10_binomial(n, k);
-    let log10_nt = n_tests.log10();
-
-    log10_nt + log10_c + k as f64 * log10_p + (n - k) as f64 * log10_q
+    let first = log10_binomial(n, k) + k as f64 * p.log10() + (n - k) as f64 * (1.0 - p).log10();
+    // Above the mean the terms fall faster than a geometric series, so the sum relative to
+    // the first term is short.
+    let odds = p / (1.0 - p);
+    let (mut term, mut sum) = (1.0f64, 1.0f64);
+    for i in k + 1..=n {
+        term *= (n - i + 1) as f64 / i as f64 * odds;
+        sum += term;
+        if term < 1e-6 * sum {
+            break;
+        }
+    }
+    log10_tests + first + sum.log10()
 }
 
 #[cfg(test)]
@@ -87,7 +79,7 @@ mod tests {
         // negative log NFA (very significant).
         // p = 22.5 / 180 ≈ 0.125; n=100, k=100 aligned
         let p = 22.5_f64 / 180.0;
-        let n_tests = 1e8_f64; // W*H * max_segs^2 / 2 for 1280x1024
+        let n_tests = 8.0;
         let log_nfa = log10_nfa(n_tests, 100, 100, p);
         // With 100 perfect aligned pixels out of 100, NFA should be strongly negative
         assert!(log_nfa < -10.0, "log_nfa={log_nfa}");
@@ -99,9 +91,28 @@ mod tests {
         let p = 22.5_f64 / 180.0;
         let n: u64 = 100;
         let k = (p * n as f64).round() as u64; // k ≈ expected by chance
-        let n_tests = 1e8_f64;
+        let n_tests = 8.0;
         let log_nfa = log10_nfa(n_tests, n, k, p);
         // For a random alignment fraction, NFA should be >> 1 (positive log10)
         assert!(log_nfa > 0.0, "log_nfa={log_nfa}");
+    }
+
+    /// The tail in the log domain against a direct sum, where that does not underflow.
+    #[test]
+    fn nfa_is_the_binomial_tail() {
+        for (n, k, p) in [(20u64, 8u64, 0.125f64), (60, 30, 0.25), (12, 12, 0.125)] {
+            let tail: f64 = (k..=n)
+                .map(|i| {
+                    10f64.powf(log10_binomial(n, i))
+                        * p.powi(i as i32)
+                        * (1.0 - p).powi((n - i) as i32)
+                })
+                .sum();
+            let got = log10_nfa(3.0, n, k, p);
+            assert!(
+                (got - 3.0 - tail.log10()).abs() < 1e-5,
+                "n={n} k={k} p={p}: {got}"
+            );
+        }
     }
 }
