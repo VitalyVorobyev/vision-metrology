@@ -217,7 +217,7 @@ stations, are exact. On a clear edge every margin is exact.
 
 A closed prior costs one more path solve when the coupled selection is used: about 8% of
 a call at the defaults, and up to 16% on the measured frames with no edge to follow
-([performance](performance.md#the-edge-tracker)).
+([performance](evidence/edge-tracker.md#the-edge-tracker)).
 
 ## From frame to frame
 
@@ -292,7 +292,7 @@ fn why(tracker: &mut EdgeTracker, img: &Image<u8>, prior: &Curve) -> Result<(), 
   ([The expected offset](#the-expected-offset)).
 - **Heavy blur.** At a blur σ of 3 px the position RMS on the fixture is 0.36 px, and
   under 1% of the stations lock onto noise
-  ([performance and accuracy](performance.md#the-edge-tracker)).
+  ([performance and accuracy](evidence/edge-tracker.md#the-edge-tracker)).
   `Derivative::DerivativeOfGaussian` in `caliper.profile` is about a third quieter there
   and an order of magnitude faster; the continuous default is more accurate on sharp
   edges.

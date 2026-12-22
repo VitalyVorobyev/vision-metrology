@@ -156,11 +156,11 @@ both stages. A proposal outside [0, min_score] returns no matches.
 
 A lower threshold can increase work or crowd the candidate list. Check
 truncation, missed targets and false positives on separate scenes. See the
-[PCB comparison](performance.md#pcb-examples).
+[PCB comparison](evidence/pcb.md#pcb-examples).
 
 Rotation and scale ranges set the initial search grid.
 Local pyramid steps and refinement can move outside it. Check the returned
-pose separately if you require strict limits. See the [pose comparison](performance.md#pose-limits).
+pose separately if you require strict limits. See the [pose comparison](evidence/pcb.md#pose-limits).
 
 ## Speed
 
@@ -175,7 +175,7 @@ samples the whole contour rather than one arc.
 
 A full 360° `find` on a 1280×1024 scene takes a few milliseconds; tracked mode
 (a small ROI plus an angle prior from the previous frame) is faster still. The
-measured numbers are in [performance and accuracy](performance.md#speed).
+measured numbers are in [performance and accuracy](evidence/speed.md#speed).
 
 Below the top pyramid level the gradient field is built **lazily, tile by
 tile**, only where surviving candidates actually look — a full-frame fine-level
@@ -261,7 +261,7 @@ the model at that scale and pins its own `scale_range` to a narrow `(0.95, 1.05)
 search that follows costs the same regardless of how far the true scale turned out to be
 from 1.0. On a synthetic scene this is about 2.2–2.4× faster than a wide scan,
 with identical found-rate and accuracy
-([performance and accuracy](performance.md#speed)).
+([performance and accuracy](evidence/speed.md#speed)).
 
 Call `estimate_scale_moments`/`estimate_scale_logpolar` and
 `ShapeModel::resample_at`/`ShapeMatcher::find` directly instead of `find_scale_invariant`
@@ -313,23 +313,13 @@ unobservable — a circle has no orientation. The solver falls back from 4 to 3 
 2 degrees of freedom rather than inverting a singular matrix, and returns the
 unrefined pose if even that fails.
 
-## Real-data results
+## Checking poses on your own data
 
-`examples/pose_audit` runs a model over a directory of frames and audits every
-recovered pose with an independent second opinion: corrmatch's masked ZNCC of
-the pose-warped reference against the scene, a different algorithm over
-different data. On 256 frames of beverage can ends across six folders, every
-frame was found and the worst independent ZNCC was 0.82. A wrong angle or a
-25 px offset drops it by 0.3 or more. The per-folder table is in
-[performance and accuracy](performance.md#real-data-shape-matching).
-
-A model built under dome illumination and searched against the *dark-field*
-images of the same parts — fully inverted contrast — is found in all 50 frames
-at median score 0.936 with `Polarity::IgnoreGlobal` and is not found at all
-with `Polarity::Match`. The independent ZNCC of those poses is **negative**
-(median −0.52): an anti-correlated intensity patch at a high-scoring gradient
-pose is exactly what a correct pose under inverted illumination must look
-like.
+`examples/pose_audit` runs a model over a directory of frames and checks every recovered
+pose against an independent algorithm: corrmatch's masked ZNCC of the pose-warped
+reference against the scene. A wrong angle or a small offset lowers it clearly. Results on
+an industrial dataset, inverted illumination included, are in
+[matching on can ends](evidence/matching.md).
 
 ## Next: measuring the located part
 

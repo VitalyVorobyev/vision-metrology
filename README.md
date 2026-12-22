@@ -29,7 +29,7 @@ and report the result in millimetres through a camera calibration.
 </table>
 
 The pad search uses a score threshold of 0.65 chosen on this image.
-[See the measurements and limitations](docs/performance.md#pcb-examples)
+[See the measurements and limitations](docs/evidence/pcb.md#pcb-examples)
 and [image credits](docs/assets/ATTRIBUTION.md).
 
 ## Measure a width

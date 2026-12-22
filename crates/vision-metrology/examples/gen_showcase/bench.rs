@@ -112,7 +112,7 @@ pub fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
             notes: "O(1)-per-pixel separable running sum, exact rounding".into(),
         },
         ScalingRow {
-            op: "`filter::gaussian` (`f32` out, σ = 2.0)".into(),
+            op: "`filter::gaussian` (`u8` in, `f32` out, σ = 2.0)".into(),
             vga_ms: gauss_vga,
             sxga_ms: gauss_sxga,
             notes: "SIMD separable convolution into reusable workspace".into(),

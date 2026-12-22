@@ -240,7 +240,7 @@ rays and signed error statistics. The radial reference is the first
 intersection from the chord midpoint. For a straight cut at zero inset the
 reference collapses to the origin, so the evaluator reports normal error
 if the detector accepts it. Missing evidence and the two anchors contribute
-no errors. See the [results](../../docs/performance.md#end-placement-on-synthetic-sequences).
+no errors. See the [results](../../docs/evidence/bead.md#end-placement-on-synthetic-sequences).
 
 [#73]: https://github.com/VitalyVorobyev/vision-metrology/issues/73
 [#74]: https://github.com/VitalyVorobyev/vision-metrology/issues/74

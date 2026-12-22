@@ -34,7 +34,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   covariance, part of it is a rotation that the similarity fit absorbs, and part is
   neither. The calibrated minimum floor (at most 1% false rejects of true translations)
   halved coverage; the default tolerates more, and coverage is still below a fixed
-  limit's on some sequences ([performance](../performance.md#registration-calibration-the-regional-check)). Pairs that
+  limit's on some sequences ([performance](../evidence/registration.md#registration-calibration-the-regional-check)). Pairs that
   converge only under the floor are accepted with wider closure. The remedy for rotation is similarity, once promoted; for
   the rest, a model of the departure, not a looser gate.
 - **The regional covariance ignores a caller's band-pass.** Residuals of DoG-filtered
@@ -72,7 +72,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   from outside the station: the profile's contrast and width against the previous frame's,
   an ambiguity flag from a second line in the window, or an appearance check along the
   curve. It needs a design and a dataset whose truth is the dark line, not a mask. Numbers:
-  [performance](../performance.md#real-data-bead-tracking-on-damsegment-cracks).
+  [performance](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
 - **Coupled pairing wants one pass.** A second tracking pass re-centres the window
   on the chosen line and locked less often on DamSegment's development split.
   The docs recommend `passes = 1`
@@ -83,7 +83,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   Options: an rms test, a test relative to the pass's residual, or keeping `max|d|` and
   documenting `PassLimit` as the normal outcome on rough edges. Changing what `Converged`
   means is an API-semantics decision for the user. Numbers and the candidate tests are in
-  [performance](../performance.md#bead-tracking-convergence).
+  [performance](../evidence/bead.md#bead-tracking-convergence).
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
@@ -93,11 +93,11 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 - **`Curve::frames` has one curvature estimator:** the turn between the neighbouring
   vertices' tangents, which is the bead tracker's. It needs fine sampling, and its noise
   grows as the spacing falls unless the window grows with it
-  ([performance](../performance.md#planar-curve-geometry)). A fit-based estimate over the
+  ([performance](../evidence/curve.md#planar-curve-geometry)). A fit-based estimate over the
   window is the alternative.
 - **`Curve::offset` checks every span against each source segment within `|d|`** of it,
   found on a uniform grid: the cost is the span count times `2|d|/h` at spacing `h`
-  ([performance](../performance.md#speed)).
+  ([performance](../evidence/speed.md#speed)).
   Consecutive segments on a gently curving stretch cannot invalidate each other, so a
   pass that skips them, or a coarser test against chains of segments, would make it
   near linear. Trigger: a consumer offsetting dense curves by many spacings in a frame
@@ -113,7 +113,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
   sweep at every blur. `Derivative::Continuous` does not at larger σ (ADR-0021), but costs
   more, and at the default σ = 1 px it has a worse unblurred step bias and locking
-  ([performance](../performance.md#continuous-profiles)). So
+  ([performance](../evidence/edges-and-calipers.md#continuous-profiles)). So
   `Derivative::DerivativeOfGaussian` is the default and `Continuous` is opt-in.
 - **`SubpixRefine::Centroid` locks** when the derivative peak is wider than its window: the
   truncated window pulls the centroid to the peak sample. A radius of at least 3× the
@@ -144,42 +144,43 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 
 ## Code health
 
-Unscheduled cleanups. Each names the copies to unify; each is breaking where the API is
-named.
+Similar-looking code that is deliberately separate: the 1-D kernels and the medians differ
+in precision and tie order, and the polarity enums name different things. Merging them
+moves results or meaning.
 
-- **1-D kernels and convolution:** `filter::Kernel1D::gaussian`, the DoG in
-  `edge/kernels1d.rs`, and an inline unnormalised exp loop in `edge/edge1d.rs`.
-- **Median and masked downsample helpers:** `median` is in
-  `metric/rig/solve.rs` and `median_of` in `edge/level1d.rs`. `corr/plane.rs` `downsample`
-  repeats `pyr`'s 2×2 mean with a mask, and defines a private `Plane` parallel to
-  `Image<f32>`.
-- **Polyline geometry outside `curve`.** `contour/graph.rs` `compute_geometry` (an `f32`
-  symmetric difference per edge) and `contour/primitive.rs` `point_to_segment_dist` repeat
-  what `curve::Curve::frames` and `nearest` do. `Polyline2f` and `Curve` are two polyline
-  types; a `ContourGraph` edge has no conversion to a `Curve`.
-- **Hand-rolled linear solves.** `solve3` in `fit/circle.rs`, `solve_weighted` in
-  `fit/line.rs` and `gauss_newton_step` in `fit/circle.rs` do work that nalgebra provides
-  (ADR-0002).
+- **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
+  parity:
+  - `corr` names one concept two ways. `min_score` is `f32` in `TranslationConfig` and
+    `DisplacementConfig` but `Option<f32>` in `CorrConfig`, and levels are `max_levels` and
+    `max_image_levels`. Invariant 10 says `Option` for no floor.
+  - Python reports failure three ways: `fit_circle`, `fit_line` and `fit_ellipse` return
+    `None`, `fit_rigid` raises `ValueError`, and calipers raise `MeasureRejected`.
+  - Python takes connectivity as an `int` in `label_components` and `boundaries`, and as a
+    `str` in `build_contour_graph`.
+  - Derivative names differ: `"dog"` and `"smooth_central"` in Python,
+    `"derivative_of_gaussian"` and `"smooth_then_central"` in the npm package.
+  - Some Python arguments do nothing or differ from Rust. `Edge1DDetector(sigma)`,
+    `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
+    call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
+    requires arguments that the free functions default.
+- **A short strip constructor in Rust,** taking endpoints and width with automatic
+  sampling, as Python has. Additive.
+- **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points
+  to get arc length, frames or offsets.
+- **`solve3` in `fit/circle.rs`** is a 3×3 solve that nalgebra provides (ADR-0002). nalgebra
+  may change the last bits, so replacing it needs an equivalence test.
 - **Invariant 19 is partially open.** Integer-specific operations in `morph`, `segment` and
   `filter` take `u8` only, until multi-depth callers arrive.
-- **Polarity has five vocabularies:** `EdgePolarity`, `PolaritySelect`, `BeadPolarity`,
-  `BlobPolarity` and `matching::Polarity`. One vocabulary with a documented mapping is a
-  breaking decision.
-- **`corr` names one concept two ways.** `min_score` is `f32` in `TranslationConfig`,
-  `Option<f32>` in `CorrConfig` and `f32` in `DisplacementConfig`. Levels are `max_levels` and
-  `max_image_levels`. Invariant 10 says Option for no floor.
-- **Python arguments that do nothing or differ from Rust.** `Edge1DDetector(sigma)`,
-  `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every call.
-  `adaptive_threshold` defaults `offset` to 5; Rust defaults to 0. `Segmenter` requires
-  arguments that the free functions default. Fix them with the next breaking release.
-- **Error handling is mixed.** `sample_bilinear` panics on an empty image with a
-  non-constant border, `edge::conv1d` asserts, and `filter` returns `Error::InvalidConfig`.
-  Invariant 8 asks for `Result`.
+- **`sample_bilinear` panics** on an empty image with a non-constant border, and
+  `edge::conv1d` asserts. Invariant 8 asks for `Result`; both are inner-loop functions, so the
+  panic is at least to be documented.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 
 ## Waiting on upstream
 
+- **corrmatch 0.3.** Its new API replaces the rotation modes and the unmasked template plan
+  that `corr` uses. Migrate when it is on crates.io.
 - **corrmatch scale search.** corrmatch has rotation but no scale, so the ZNCC cross-check
   in `pose_audit` is valid at scale ≈ 1 only.
 - **corrmatch `u16`/`f32`.** `corr` is `u8`-only because corrmatch is

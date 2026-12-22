@@ -123,4 +123,4 @@ Both return one `(CameraModel, Pose3)` per camera, in millimetres.
   3-D points.
 - `metric::rig` combines the motion that several fixed cameras see on one moving plane into
   a single pose per frame. Its accuracy is in
-  [performance and accuracy](performance.md#planar-rig-substrate-pose).
+  [performance and accuracy](evidence/pose-and-rig.md#planar-rig-substrate-pose).

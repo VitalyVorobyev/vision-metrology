@@ -1,0 +1,109 @@
+# Pose from correspondences and planar rigs
+
+Accuracy of `fit_rigid`, `fit_similarity` and `RigPoseEstimator`.
+The headline numbers are in the [performance guide](../performance.md).
+
+## Pose from point correspondences
+
+The fixture for `fit::fit_rigid` and `fit::fit_similarity`
+(`tests/fit_pose/fixture.rs`) is 40 points scattered over a 100 × 80 box, a known
+transform, Gaussian noise of σ per axis on the destinations, and a fraction of destinations
+replaced by points drawn uniformly over the destinations' bounding box (wrong matches). The
+units are arbitrary: read them as millimetres.
+
+The rows in [Accuracy envelopes](../performance.md#accuracy-envelopes) sweep σ ∈ {0.01, 0.05, 0.2} and 0, 20
+and 40% wrong matches, 100 trials per cell, each with its own support and a rotation
+within ±170°, under one setting: RANSAC with 200 draws, a tolerance of 0.75 and at
+least 12 pairs, then a Tukey loss of 1.0. Every worst cell is σ = 0.2 with 40% wrong
+matches, where 24 true pairs remain; the σ there is what least squares gives on 24 pairs
+(0.2 / √24 = 0.041 in position). `tests/accuracy/pose.rs` pins the rest:
+
+| Quantity | Measured | Enforced |
+|---|---:|---|
+| True pairs used, worst cell | 100% | ≥ 99.5% |
+| Wrong matches used, worst cell | 0.19% | ≤ 0.3% |
+| Unrelated point sets accepted as a pose (500 sets, each model) | 0 | 0 |
+| Largest consensus chance gathers among 40 unrelated pairs, rigid / similarity | 3 / 3 | ≤ 5 |
+| Predicted σ over Monte Carlo σ, least squares, per parameter | 0.970–0.998 | 0.9–1.1 |
+| The same, on a 4 × 4 cluster 360 from the origin | 0.968–0.991 | 0.9–1.1 |
+| The same, RANSAC and Tukey with 20% wrong matches | 0.981–1.014 | 0.9–1.1 |
+
+The covariance rows compare the root of the mean reported variance with the spread of the
+estimate at σ = 0.05, over 2000 trials (400 for the robust row), for `(θ, tx, ty)` and the
+similarity's `ln s`. The covariance describes random error in the pairs used and nothing
+else.
+
+What `tests/fit_pose.rs` checks beside these:
+- **Near-coincident support.** Points within about eight `f32` steps of each other are an
+  error. A tight cluster is a valid support with a weak rotation, and its covariance says
+  so: the far-away origin is uncertain, a point inside the cluster is not.
+- **Repeated geometry.** A grid matched one pitch off, every feature alike, fits with no
+  residual and the wrong translation. The fit cannot detect it. With a third of the pairs
+  one pitch off, the larger consistent group is returned.
+- **Mirrored pairs.** Never a reflection: an error on a square part and under RANSAC, and
+  on an elongated part a rotation whose RMS is as large as the part is wide.
+
+The speed rows use the `fit_pose` bench: the same box with σ = 0.05, and 30% wrong matches
+in the RANSAC cases, whose time is the 200 hypotheses each scored against every pair.
+
+## Planar rig substrate pose
+
+The speed rows of `metric::rig::RigPoseEstimator` use the
+`rig` bench: one view 3 px wrong every tenth step, so the biweight runs from both starts
+there. A step costs about 0.5 µs per view.
+
+### Synthetic accuracy
+
+The fixture (`tests/rig/fixture.rs`) has three affine views 120° apart around the plane
+origin, 30 mm out, at 20 px/mm with their own shear and aspect, and a known per-step
+increment: 0.4 mm along x with a slow sine across it and 0.011° of rotation per step on
+average. Shifts get 0.05 px of Gaussian noise per axis, and the estimator runs with its
+defaults (shift floor 0.05 px). Per-step increment error over 300 steps and eight seeds:
+
+| Component | Bias | σ |
+|---|---:|---:|
+| tx | −0.000005 mm | 0.0015 mm |
+| ty | 0.00002 mm | 0.0015 mm |
+| θ | −0.00002° | 0.0028° |
+
+The accuracy suite pins the worst seed: translation |bias| 0.0002 mm and σ 0.0016 mm
+(envelope 0.0004 / 0.0025), rotation |bias| 0.0003° and σ 0.0029° (envelope 0.0005 /
+0.0045). The cases `tests/rig_pose.rs` checks:
+
+- **Noise-free** shifts give every increment to 2·10⁻⁵ mm and 2·10⁻⁶ rad, and the
+  300-step pose to 2·10⁻³ mm.
+- **The final pose** after 300 noisy steps lies within 4σ of its reported covariance in
+  every seed.
+- **A bridged step** carries the previous increment with a larger covariance; after three
+  bridged steps in 60 the pose is within 0.05 mm.
+- **A gross view** 3 px (~60σ) wrong is rejected by the biweight, leaving the step within
+  0.004 mm and 10⁻⁴ rad. Huber alone gives it weight below 0.1 but leaves at least twice
+  that error.
+- **A single-view step** holds the previous rotation increment (or zero), and its
+  translation is off by the rotation error times the lever to the origin.
+- **The smoother** brings the increment RMS below 0.6 of the raw one at 0.2 px of noise,
+  fills a three-step gap to 0.02 mm and gates a consistent 0.5 mm spike.
+- **A 1% plane-height error** leaves the views agreeing to 10⁻³ mm while the path-length
+  ratio reads 0.990.
+
+### Synthetic sequence benchmark
+
+`tools/sequence_bench` presets `rig-bridged`, `rig-gross` and `rig-single-view`, seed 86, by
+`tools/sequence_bench/rig_eval.py`. The settings were frozen before the run:
+`TranslationEstimator` defaults except `region_check=None` (the substrate rotates
+0.48° per frame on the arc, so one view's regions disagree by design), the shift lifted
+at the centroid of the previous frame's registration mask, and `RigPoseEstimator`
+defaults anchored at the given frame-0 pose. Errors are per-step increment errors over
+the 39 steps against `truth.poses`.
+
+| Preset | tx bias / σ (su) | ty bias / σ (su) | θ bias / σ (°) | Provenance | Path ratio |
+|---|---|---|---|---|---:|
+| rig-bridged | 0.033 / 0.018 | −0.008 / 0.003 | −0.0007 / 0.0083 | bridged at frames 20, 21; all others measured | 0.987 |
+| rig-gross | 0.035 / 0.021 | 0.018 / 0.016 | 0.0016 / 0.0082 | the moving camera rejected on all ten steps it moves (times 14→15 to 23→24), the other two weighted ≥ 0.96 | 0.988 |
+| rig-single-view | 0.034 / 0.018 | −0.003 / 0.020 | −0.0007 / 0.0083 | single-view at frames 20, 21, with view 0 | 0.988 |
+
+The translation bias is the registration's, not the lift's: against the exact image motion
+of each lift point, the accepted shifts err by 0.002 ± 0.037 px in x and 0.052 ± 0.034 px
+in y (111 shifts, rig-bridged), and the 1.2% path shortfall follows from it. Under that
+error, the steps' residual scale has median 1.00 at the default 0.05 px shift floor; the
+registration's own covariances (σ 0.003–0.005 px) would put every view 10–50σ off.

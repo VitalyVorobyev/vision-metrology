@@ -115,7 +115,7 @@ has NaN in `xyz` and its reason in `reject`.
 
 The `laser_profile` example measures the height of a 30 mm step this way. The accuracy on
 synthetic scenes is in
-[performance and accuracy](performance.md#laser-profiles).
+[performance and accuracy](evidence/edges-and-calipers.md#laser-profiles).
 
 ## When it fails
 
