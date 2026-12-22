@@ -16,8 +16,9 @@ use super::coupled::{
 use super::coupling::BeadCoupling;
 use super::pairing::sort_edges;
 use super::result::{BeadHit, BeadPathScore, BeadReject, BeadSide, BeadWall};
-use super::run::{Outcome, Pose, Probe, StripSpec, retain_inside};
+use super::run::{Outcome, Pose, Probe, retain_inside};
 use crate::measure::caliper::Input;
+use crate::measure::strip::StripSpec;
 use crate::measure::{Caliper, MeasureEdge, MeasurePair, MeasureStrip, RejectReason};
 
 /// One coupled stage's settings.
@@ -72,7 +73,7 @@ pub(super) fn measure<P: Pixel, R: Probe>(
     // Holds nothing for the quiet probe, so it does not allocate.
     let mut seen = Vec::with_capacity(poses.len());
     for (i, pose) in poses.iter().enumerate() {
-        let strip = st.spec.place(pose);
+        let strip = st.spec.place(pose.point, pose.normal);
         cal.set_strip(strip);
         let (measured, sn) = probe.measure(cal, img, edges);
         seen.push(sn);

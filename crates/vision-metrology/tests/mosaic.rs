@@ -59,6 +59,10 @@ use vision_metrology::metric::{
 use vision_metrology::warp::{Interp, Map};
 use vision_metrology::{BorderMode, Image, Point2f, Point3f};
 
+#[path = "support/shapes.rs"]
+mod shapes;
+use shapes::smoothstep;
+
 const DARK: f32 = 40.0;
 const BRIGHT: f32 = 220.0;
 
@@ -81,11 +85,6 @@ const FIDUCIALS_MM: &[(f32, f32, &str)] = &[
 
 fn sdf_disc(p: (f32, f32), c: (f32, f32), r: f32) -> f32 {
     ((p.0 - c.0).powi(2) + (p.1 - c.1).powi(2)).sqrt() - r
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// Intensity of the plane pattern at plane-frame `(x_mm, y_mm)`: bright

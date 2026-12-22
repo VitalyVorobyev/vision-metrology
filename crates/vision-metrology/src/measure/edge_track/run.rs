@@ -5,12 +5,10 @@
 //! and is told what each station came to. [`Quiet`] only measures; the tracing probe in
 //! `trace.rs` measures through `diagnostics::explain` and keeps every station's evidence.
 
-use std::num::NonZeroUsize;
-
 use vm_primitives::{Error, ImageView, Pixel, Point2f, Vec2f};
 
-use super::config::{EdgeSelection, EdgeTrackConfig, strip_extent};
-use super::path::{Cand, EdgePath, Setup, sat};
+use super::config::{EdgeSelection, EdgeTrackConfig, strip_spec};
+use super::path::{Cand, EdgePath, Setup};
 use super::result::{
     EdgeHit, EdgeReject, EdgeStation, EdgeSummary, EdgeTrackReject, Tally, TrackedEdge,
 };
@@ -23,6 +21,7 @@ use crate::measure::stations::{
     Penalty, SolveScratch, longest_run_missing, longest_run_missing_closed, offset_window,
     solve_offsets,
 };
+use crate::measure::strip::sat;
 use crate::measure::{Caliper, MeasureEdge, MeasureStrip, RejectReason};
 
 /// What the run reports to, and measures through.
@@ -93,41 +92,6 @@ pub(super) struct Scratch {
     valid: Vec<bool>,
     path: EdgePath,
     solve: SolveScratch,
-}
-
-/// The strip geometry of a run: every strip has the same length and counts.
-#[derive(Debug, Clone, Copy)]
-struct StripSpec {
-    half_len: f64,
-    half_width: f32,
-    samples: NonZeroUsize,
-    across: NonZeroUsize,
-}
-
-impl StripSpec {
-    /// The strips, as [`strip_extent`] sizes them; the config's validation caps the counts.
-    fn new(cfg: &EdgeTrackConfig) -> Self {
-        let e = strip_extent(cfg);
-        let count = |v: f64| NonZeroUsize::new(v as usize).unwrap_or(NonZeroUsize::MIN);
-        Self {
-            half_len: e.half_len,
-            half_width: cfg.caliper.half_width,
-            samples: count(e.samples),
-            across: count(e.across),
-        }
-    }
-
-    /// The strip through `point`, scanning along `normal` from `−n` to `+n`.
-    fn place(&self, [x, y]: V2, [nx, ny]: V2) -> MeasureStrip {
-        let h = self.half_len;
-        MeasureStrip {
-            start: Point2f::new((x - h * nx) as f32, (y - h * ny) as f32),
-            end: Point2f::new((x + h * nx) as f32, (y + h * ny) as f32),
-            half_width: self.half_width,
-            samples: Some(self.samples),
-            across: Some(self.across),
-        }
-    }
 }
 
 /// Half a pixel's diagonal: a pixel whose centre is this close to a box touches it.
@@ -311,7 +275,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
     }
 
     // Every station's strip, measured; its candidates kept.
-    let spec = StripSpec::new(cfg);
+    let spec = strip_spec(cfg);
     let reach = f64::from(cfg.max_offset);
     let filter = Filter {
         cfg,

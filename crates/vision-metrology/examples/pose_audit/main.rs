@@ -45,6 +45,10 @@ use vision_metrology::matching::{
 use vision_metrology::vm_primitives::wrap_angle;
 use vision_metrology::{Edge2DConfig, Edge2DDetector, Image, Point2f, Rect2f};
 
+#[path = "../common/files.rs"]
+mod files;
+use files::load_gray;
+
 #[derive(Parser)]
 #[command(about = "Audit shape-matching poses with independent checks")]
 struct Cli {
@@ -129,14 +133,6 @@ fn parse_polarity(s: &str) -> Result<Polarity> {
         "ignore-local" => Polarity::IgnoreLocal,
         other => bail!("unknown polarity {other:?}"),
     })
-}
-
-fn load_gray(path: &Path) -> Result<Image<u8>> {
-    let img = image::open(path)
-        .with_context(|| format!("loading {}", path.display()))?
-        .to_luma8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    Image::from_vec(w, h, img.into_raw()).context("image buffer")
 }
 
 fn frames_in(dir: &Path) -> Result<Vec<PathBuf>> {

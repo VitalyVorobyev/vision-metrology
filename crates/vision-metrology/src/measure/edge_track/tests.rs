@@ -4,7 +4,8 @@
 use vm_primitives::{EdgePolarity, Error, Point2f};
 
 use super::config::{EdgeCoupling, EdgeExpectation, EdgeSelection, EdgeTrackConfig, validate};
-use super::path::{Cand, EdgePath, MARGIN_REFINES, Setup, sat};
+use super::path::{Cand, EdgePath, MARGIN_REFINES, Setup};
+use crate::measure::strip::sat;
 use crate::measure::{MeasureEdge, PolaritySelect};
 
 const SATURATION: f32 = 10.0;

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `RejectReason::as_str`: a stable snake_case name for each rejection reason, the same one
+  the Python and npm packages report.
+
 ### Fixed
 
 - **`LsdDetector` missed most line segments.** Each rejected region discarded the

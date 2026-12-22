@@ -57,7 +57,8 @@ pub use trace::{
     BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead, explain_bead_with_mask,
 };
 
-use super::{Caliper, MeasureStrip};
+use super::Caliper;
+use super::strip::placeholder_strip;
 
 /// Tracks an elongated bead or stripe along a prior curve, and measures its position and
 /// width at every station of the refined curve.
@@ -108,17 +109,6 @@ pub struct BeadTracker {
     track: Caliper,
     measure: Caliper,
     scratch: run::Scratch,
-}
-
-/// A strip to create the calipers on; every station replaces it.
-fn placeholder_strip() -> MeasureStrip {
-    MeasureStrip {
-        start: Point2f::origin(),
-        end: Point2f::new(1.0, 0.0),
-        half_width: 0.0,
-        samples: None,
-        across: None,
-    }
 }
 
 impl BeadTracker {

@@ -31,9 +31,7 @@ use pyo3::{
     create_exception,
     exceptions::{PyException, PyValueError},
 };
-use vision_metrology::measure::{
-    MeasureArc, MeasureRadial, MeasureRect, MeasureStrip, RejectReason as NativeRejectReason,
-};
+use vision_metrology::measure::{MeasureArc, MeasureRadial, MeasureRect, MeasureStrip};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
 
 mod bead;
@@ -73,20 +71,6 @@ fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> Simi
         position.y - scale * (sn * origin.x + cs * origin.y),
     );
     similarity_from_parts(t, wrap_angle(angle), scale)
-}
-
-fn reject_reason_str(r: NativeRejectReason) -> &'static str {
-    match r {
-        NativeRejectReason::ProfileTooShort => "profile_too_short",
-        NativeRejectReason::NoEdge => "no_edge",
-        NativeRejectReason::WrongPolarity => "wrong_polarity",
-        NativeRejectReason::TooOblique => "too_oblique",
-        NativeRejectReason::OffImage => "off_image",
-        NativeRejectReason::IncompleteSequence => "incomplete_sequence",
-        NativeRejectReason::LowContrast => "low_contrast",
-        NativeRejectReason::NoCrossing => "no_crossing",
-        _ => unreachable!("unhandled RejectReason variant"),
-    }
 }
 
 fn rect_from(center: (f32, f32), angle: f32, half_len: f32, half_width: f32) -> MeasureRect {

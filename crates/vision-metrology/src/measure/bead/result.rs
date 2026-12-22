@@ -192,16 +192,7 @@ impl BeadReject {
     /// `"absent"`, `"one_sided"`).
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::Caliper(r) => match r {
-                RejectReason::ProfileTooShort => "profile_too_short",
-                RejectReason::NoEdge => "no_edge",
-                RejectReason::WrongPolarity => "wrong_polarity",
-                RejectReason::TooOblique => "too_oblique",
-                RejectReason::OffImage => "off_image",
-                RejectReason::IncompleteSequence => "incomplete_sequence",
-                RejectReason::LowContrast => "low_contrast",
-                RejectReason::NoCrossing => "no_crossing",
-            },
+            Self::Caliper(r) => r.as_str(),
             Self::NoPair => "no_pair",
             Self::Width => "width",
             Self::Offset => "offset",

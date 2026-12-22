@@ -20,21 +20,15 @@ use vision_metrology::matching::{
 };
 use vision_metrology::{Image, Point2f, Rect2f};
 
+#[path = "support/shapes.rs"]
+mod shapes;
+use shapes::{sdf_box, smoothstep};
+
 const W: usize = 480;
 const H: usize = 360;
 
 /// Anti-aliased L-bracket (same construction as the shape-matching tests).
 fn bracket(cx: f32, cy: f32, angle: f32) -> Image<u8> {
-    fn sdf_box(p: (f32, f32), half: (f32, f32)) -> f32 {
-        let dx = p.0.abs() - half.0;
-        let dy = p.1.abs() - half.1;
-        let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
-        outside + dx.max(dy).min(0.0)
-    }
-    fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
-        let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
-        t * t * (3.0 - 2.0 * t)
-    }
     let (sn, cs) = angle.sin_cos();
     let mut data = vec![0u8; W * H];
     for y in 0..H {

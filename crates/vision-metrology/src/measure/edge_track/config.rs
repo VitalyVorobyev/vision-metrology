@@ -6,6 +6,7 @@ use vm_primitives::Error;
 
 use crate::fit::RobustLoss;
 use crate::measure::stations::{non_negative, positive};
+use crate::measure::strip::StripSpec;
 use crate::measure::{
     Derivative, EdgeSelect, Locate, MeasureConfig, PolaritySelect, ProfileConfig,
 };
@@ -265,36 +266,17 @@ impl EdgeTrackConfig {
     }
 }
 
-/// The most samples, along times across, one strip may average.
-const MAX_STRIP_SAMPLES: f64 = (1u64 << 22) as f64;
 /// The most offset bins per station a coupled path may have.
 const MAX_PATH_BINS: f64 = (1u64 << 16) as f64;
-
-/// The strip geometry, with the counts in `f64` so an absurd config cannot overflow them
-/// before validation rejects it.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct StripExtent {
-    /// Half the strip's length, in pixels.
-    pub half_len: f64,
-    /// Samples along the strip, both ends included.
-    pub samples: f64,
-    /// Lines across it.
-    pub across: f64,
-}
 
 /// The strips a tracker measures with: long enough to hold an edge at the search
 /// half-width and the smoothing kernel, `max_offset + 3σ + step` each side, rounded up so
 /// that the length is a whole number of steps; about one line per pixel across.
-pub(super) fn strip_extent(cfg: &EdgeTrackConfig) -> StripExtent {
+pub(super) fn strip_spec(cfg: &EdgeTrackConfig) -> StripSpec {
     let c = &cfg.caliper;
     let step = f64::from(c.profile.step);
     let reach = f64::from(cfg.max_offset) + 3.0 * f64::from(c.profile.sigma) + step;
-    let steps = (2.0 * reach / step).ceil();
-    StripExtent {
-        half_len: 0.5 * steps * step,
-        samples: steps + 1.0,
-        across: (2.0 * f64::from(c.half_width)).floor() + 1.0,
-    }
+    StripSpec::new(reach, step, c.half_width)
 }
 
 /// Check every setting of `cfg`.
@@ -309,8 +291,7 @@ pub(super) fn validate(cfg: &EdgeTrackConfig) -> Result<(), Error> {
         "edge saturation must be finite and positive",
     )?;
     validate_caliper(&cfg.caliper)?;
-    let e = strip_extent(cfg);
-    if e.samples * e.across > MAX_STRIP_SAMPLES {
+    if strip_spec(cfg).is_too_dense() {
         return Err(Error::InvalidConfig(
             "edge strips would average more than 2^22 samples: lower max_offset or \
              half_width, or raise the step",

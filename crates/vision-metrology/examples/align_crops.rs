@@ -33,6 +33,10 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use vision_metrology::prelude::*;
 
+#[path = "common/files.rs"]
+mod files;
+use files::{frames_in, load_gray};
+
 #[derive(Parser)]
 #[command(about = "Teach the glue nozzle in one camera strip, then rectify N frames to it")]
 struct Cli {
@@ -209,29 +213,6 @@ fn load_strip(path: &Path, index: usize, h: usize) -> Result<Image<u8>> {
         data[row * w..(row + 1) * w].copy_from_slice(&src_row);
     }
     Image::from_vec(w, h, data).map_err(|e| anyhow::anyhow!("{e}"))
-}
-
-fn load_gray(path: &Path) -> Result<Image<u8>> {
-    let img = image::open(path)
-        .with_context(|| format!("opening {}", path.display()))?
-        .to_luma8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    Image::from_vec(w, h, img.into_raw()).map_err(|e| anyhow::anyhow!("{e}"))
-}
-
-fn frames_in(dir: &Path) -> Result<Vec<PathBuf>> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
-        .with_context(|| format!("reading {}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            matches!(
-                p.extension().and_then(|e| e.to_str()),
-                Some("bmp" | "png" | "BMP" | "PNG")
-            )
-        })
-        .collect();
-    out.sort();
-    Ok(out)
 }
 
 fn write_png(path: &Path, w: usize, h: usize, data: &[u8]) -> Result<()> {
