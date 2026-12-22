@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`watershed` flooded negative values backwards.** A negated distance transform, the usual
+  relief for splitting touching parts, gave wrong regions. Every finite value now floods in
+  order and `-0.0` equals `0.0`. NaN floods last. Results for non-negative images are
+  unchanged.
+- **`close_binary` removed foreground at the image border.** A mask that filled the image lost
+  a frame as wide as the structuring element's radius. Closing now only adds pixels. Results
+  change within one radius of the border, and only from background to foreground. The same
+  holds for `close` in Python.
+- The documentation of four results was wrong; the results are unchanged:
+  - `chamfer_distance` is within −5.7 % and +5.4 % of the true distance. It claimed 0.07 px at
+    any distance.
+  - `GraphEdge::curvatures` is positive where the arc turns clockwise on screen. The opposite
+    sign was documented.
+  - `adaptive_threshold` averages the part of the window inside the image, and does not repeat
+    border pixels.
+  - `Edgel::strength`, the gradients of `Edge2DDetector` and `DirectionField::mag` are raw
+    Scharr responses: 16 times the height of a sharp step, or 12 times with the default
+    smoothing. They were documented in input units.
+
 ## [0.4.2] – 2026-12-22
 
 ### Fixed

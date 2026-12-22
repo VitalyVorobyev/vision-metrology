@@ -7,8 +7,12 @@
 //! - [`erode_binary`] / [`dilate_binary`] — parameterized by a [`StructuringElement`].
 //! - [`open_binary`] / [`close_binary`] — opening and closing.
 //!
+//! All four treat everything outside the image as background: they return what they would
+//! for the same pixels inside a larger image padded with background. So opening never adds
+//! foreground and closing never removes any, at the border too.
+//!
 //! ## Distance transform
-//! - [`chamfer_distance`] — 3-4-5 chamfer approximation to Euclidean distance.
+//! - [`chamfer_distance`] — 3-4 chamfer approximation to Euclidean distance.
 //!
 //! ## Skeletonization
 //! - [`thin_binary`] — Zhang-Suen iterative thinning.
@@ -21,7 +25,7 @@ pub use distance::chamfer_distance;
 pub use se::StructuringElement;
 pub use thin::thin_binary;
 
-use crate::raster::{AsImageView, Image};
+use crate::raster::{AsImageView, Image, ImageView};
 
 // ---------------------------------------------------------------------------
 // Parameterized erode / dilate
@@ -31,17 +35,75 @@ use crate::raster::{AsImageView, Image};
 ///
 /// A pixel is set in the output only if **all** pixels in the structuring
 /// element's support are foreground (`> 0`) in the source.
-/// Out-of-bounds positions are treated as background (conservative: any
-/// border pixel touching the edge will be cleared by erosion).
+///
+/// Everything outside the image is background, so a region that touches the
+/// border is eroded from that side too: a full image loses a frame as wide as
+/// the element's radius.
 pub fn erode_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
+    erode_inner(src.as_view(), se, 0)
+}
+
+/// Dilate a binary image using the given structuring element.
+///
+/// A pixel is set in the output if **any** pixel in the structuring element's
+/// support is foreground (`> 0`) in the source.
+///
+/// Everything outside the image is background, so the border adds nothing. The
+/// output has the size of the source: growth past the border is cut off.
+pub fn dilate_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
+    dilate_padded(src.as_view(), se, 0)
+}
+
+/// Open = erode then dilate (removes small foreground specks).
+///
+/// Never adds foreground, and opening twice changes nothing more. Everything
+/// outside the image is background, so a part cut by the border opens as if it
+/// ended there: with a disk, its corners at the border are rounded.
+pub fn open_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
+    let eroded = erode_binary(src, se);
+    dilate_binary(&eroded, se)
+}
+
+/// Close = dilate then erode (fills small holes in foreground regions).
+///
+/// Never removes foreground, and closing twice changes nothing more. Everything
+/// outside the image is background, so a narrow gap between a region and the
+/// border stays open.
+///
+/// The dilation is kept past the border, on a scratch image larger than the
+/// source by the element's radius on every side.
+///
+/// ```
+/// use vm_primitives::{Image, StructuringElement, close_binary};
+///
+/// // A region that fills the image is kept whole, up to the border.
+/// let full = Image::new_fill(5, 5, 255u8);
+/// let out = close_binary(&full, &StructuringElement::Square(1));
+/// assert_eq!(out.data(), full.data());
+/// ```
+pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
     let src = src.as_view();
+    if src.width() == 0 || src.height() == 0 {
+        return Image::new_fill(src.width(), src.height(), 0);
+    }
+    // The erosion looks one radius past the frame. Cropping the dilation to the frame first
+    // would show it background there and remove foreground at the border.
+    let pad = se.radius();
+    let dilated = dilate_padded(src, se, pad);
+    erode_inner(dilated.as_view(), se, pad)
+}
+
+/// Erosion of the pixels of `src` at least `pad` from its border.
+// Inlined so that the callers with `pad = 0` pay nothing for it.
+#[inline(always)]
+fn erode_inner(src: ImageView<'_, u8>, se: &StructuringElement, pad: usize) -> Image<u8> {
     let w = src.width();
     let h = src.height();
-    let mut out = Image::new_fill(w, h, 0u8);
+    let mut out = Image::new_fill(w - 2 * pad, h - 2 * pad, 0u8);
     let r = se.radius() as isize;
 
-    for y in 0..h {
-        for x in 0..w {
+    for y in pad..h - pad {
+        for x in pad..w - pad {
             let mut all_set = true;
             'se: for dy in -r..=r {
                 for dx in -r..=r {
@@ -64,34 +126,35 @@ pub fn erode_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) 
                     }
                 }
             }
-            *out.as_view_mut().get_mut(x, y).expect("in-bounds") = if all_set { 255 } else { 0 };
+            *out.as_view_mut()
+                .get_mut(x - pad, y - pad)
+                .expect("in-bounds") = if all_set { 255 } else { 0 };
         }
     }
     out
 }
 
-/// Dilate a binary image using the given structuring element.
-///
-/// A pixel is set in the output if **any** pixel in the structuring element's
-/// support is foreground (`> 0`) in the source. Out-of-bounds neighbors are
-/// ignored (treated as background).
-pub fn dilate_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
-    let src = src.as_view();
+/// Dilation of `src` on a frame larger by `pad` on every side: source pixel `(x, y)` is
+/// output pixel `(x + pad, y + pad)`.
+#[inline(always)]
+fn dilate_padded(src: ImageView<'_, u8>, se: &StructuringElement, pad: usize) -> Image<u8> {
     let w = src.width();
     let h = src.height();
-    let mut out = Image::new_fill(w, h, 0u8);
+    let mut out = Image::new_fill(w + 2 * pad, h + 2 * pad, 0u8);
     let r = se.radius() as isize;
 
-    for y in 0..h {
-        for x in 0..w {
+    for y in 0..h + 2 * pad {
+        let cy = y as isize - pad as isize;
+        for x in 0..w + 2 * pad {
+            let cx = x as isize - pad as isize;
             let mut any_set = false;
             'se: for dy in -r..=r {
                 for dx in -r..=r {
                     if !se.contains(dx, dy) {
                         continue;
                     }
-                    let nx = x as isize + dx;
-                    let ny = y as isize + dy;
+                    let nx = cx + dx;
+                    let ny = cy + dy;
                     if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
                         continue;
                     }
@@ -111,18 +174,6 @@ pub fn dilate_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement)
     out
 }
 
-/// Open = erode then dilate (removes small foreground specks).
-pub fn open_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
-    let eroded = erode_binary(src, se);
-    dilate_binary(&eroded, se)
-}
-
-/// Close = dilate then erode (fills small holes in foreground regions).
-pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
-    let dilated = dilate_binary(src, se);
-    erode_binary(&dilated, se)
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -131,7 +182,7 @@ pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) 
 mod tests {
     use crate::raster::Image;
 
-    use crate::{StructuringElement, close_binary, erode_binary, open_binary};
+    use crate::{StructuringElement, close_binary, dilate_binary, erode_binary, open_binary};
 
     #[test]
     fn open_removes_single_pixel_speck() {
@@ -189,5 +240,131 @@ mod tests {
         // (2,2) is inside the square but outside the disk (dist = 2√2 > 2).
         assert!(!disk.contains(2, 2));
         assert!(sq.contains(2, 2));
+    }
+
+    /// Every structuring element up to radius 4.
+    fn elements() -> impl Iterator<Item = StructuringElement> {
+        (0..=4).flat_map(|r| [StructuringElement::Square(r), StructuringElement::Disk(r)])
+    }
+
+    /// Masks that reach the border: full, pseudo-random at several densities, and frames
+    /// that are empty or one pixel wide or high.
+    fn masks() -> Vec<Image<u8>> {
+        let mut state = 0x9e37_79b9_u32;
+        let mut out = Vec::new();
+        for (w, h) in [
+            (5, 5),
+            (17, 11),
+            (1, 9),
+            (9, 1),
+            (1, 1),
+            (0, 0),
+            (0, 3),
+            (3, 0),
+        ] {
+            out.push(Image::new_fill(w, h, 255u8));
+            for percent in [5, 30, 60, 90] {
+                out.push(Image::from_fn(w, h, |_, _| {
+                    state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    // 1 rather than 255: any non-zero value is foreground.
+                    u8::from((state >> 16) % 100 < percent)
+                }));
+            }
+        }
+        out
+    }
+
+    /// `src` with `pad` background pixels on every side.
+    fn padded(src: &Image<u8>, pad: usize) -> Image<u8> {
+        let (w, h) = (src.width(), src.height());
+        Image::from_fn(w + 2 * pad, h + 2 * pad, |x, y| {
+            let inside = (pad..pad + w).contains(&x) && (pad..pad + h).contains(&y);
+            if inside {
+                src.data()[(y - pad) * w + x - pad]
+            } else {
+                0
+            }
+        })
+    }
+
+    fn cropped(src: &Image<u8>, pad: usize) -> Image<u8> {
+        let (w, h) = (src.width() - 2 * pad, src.height() - 2 * pad);
+        Image::from_fn(w, h, |x, y| src.data()[(y + pad) * src.width() + x + pad])
+    }
+
+    #[test]
+    fn close_keeps_a_full_image() {
+        for (w, h) in [(5, 5), (1, 7), (7, 1), (1, 1)] {
+            let full = Image::new_fill(w, h, 255u8);
+            for se in elements() {
+                let out = close_binary(&full, &se);
+                assert_eq!(out.data(), full.data(), "{w}x{h} {se:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn close_never_removes_and_open_never_adds() {
+        for mask in masks() {
+            for se in elements() {
+                let size = (mask.width(), mask.height());
+                let (opened, closed) = (open_binary(&mask, &se), close_binary(&mask, &se));
+                assert_eq!((opened.width(), opened.height()), size);
+                assert_eq!((closed.width(), closed.height()), size);
+                for (i, &v) in mask.data().iter().enumerate() {
+                    let (o, c) = (opened.data()[i], closed.data()[i]);
+                    assert!([o, c].iter().all(|v| [0, 255].contains(v)));
+                    assert!(
+                        v == 0 || c == 255,
+                        "{size:?} {se:?}: close removed pixel {i}"
+                    );
+                    assert!(v > 0 || o == 0, "{size:?} {se:?}: open added pixel {i}");
+                }
+                // Both are idempotent, which a wrong border rule also breaks.
+                assert_eq!(
+                    open_binary(&opened, &se).data(),
+                    opened.data(),
+                    "{size:?} {se:?}"
+                );
+                assert_eq!(
+                    close_binary(&closed, &se).data(),
+                    closed.data(),
+                    "{size:?} {se:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_frame_acts_as_a_window_onto_a_background_plane() {
+        // The documented border rule: adding background around the image changes nothing.
+        type Op = fn(&Image<u8>, &StructuringElement) -> Image<u8>;
+        let ops: [(&str, Op); 4] = [
+            ("erode", |i, se| erode_binary(i, se)),
+            ("dilate", |i, se| dilate_binary(i, se)),
+            ("open", |i, se| open_binary(i, se)),
+            ("close", |i, se| close_binary(i, se)),
+        ];
+        for mask in masks() {
+            for se in elements() {
+                for (name, op) in ops {
+                    let want = cropped(&op(&padded(&mask, 10), &se), 10);
+                    let (w, h) = (mask.width(), mask.height());
+                    assert_eq!(op(&mask, &se).data(), want.data(), "{name} {w}x{h} {se:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn close_reads_a_strided_view() {
+        let image = Image::from_fn(12, 9, |x, y| u8::from((x * 7 + y * 5) % 3 == 0));
+        let view = image.as_view();
+        let part = view.subview(2, 1, 7, 6).unwrap();
+        let copy = Image::from_fn(7, 6, |x, y| *part.get(x, y).unwrap());
+        for se in elements() {
+            let (got, want) = (close_binary(part, &se), close_binary(&copy, &se));
+            assert_eq!(got.data(), want.data(), "{se:?}");
+        }
     }
 }

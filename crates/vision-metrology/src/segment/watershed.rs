@@ -1,8 +1,9 @@
-//! Marker-based watershed segmentation on a gradient magnitude image.
+//! Marker-based watershed segmentation of a relief: a gradient magnitude, or a negated
+//! distance transform.
 //!
 //! Uses a priority-queue flood-fill (Beucher-Meyer algorithm):
 //! 1. Initialise: label each seed and push its unlabelled 4-neighbours.
-//! 2. Pop the lowest-gradient pixel from the heap.
+//! 2. Pop the lowest pixel from the heap.
 //!    - If it is a seed or already a boundary, skip it.
 //!    - If a *different* label already claimed it, it is where two fronts met:
 //!      mark it a boundary and stop.
@@ -30,8 +31,23 @@ use std::collections::BinaryHeap;
 
 use vm_primitives::{AsImageView, Image};
 
-/// Heap entry: `(Reverse(priority_bits), insertion_seq, pixel_idx, label)`.
-/// Lower gradient = higher priority.
+/// An integer that orders relief values the way they flood: `-inf`, the finite values with
+/// `-0.0 == 0.0`, `+inf`, then every NaN alike.
+///
+/// The bits of an `f32` order like the value only for one sign. Negative values need all bits
+/// flipped, and the others the sign bit set to land above them.
+#[inline]
+fn flood_level(v: f32) -> u32 {
+    const SIGN: u32 = 1 << 31;
+    if v.is_nan() {
+        return u32::MAX;
+    }
+    // Adding +0.0 turns -0.0 into +0.0 and changes nothing else.
+    let bits = (v + 0.0).to_bits();
+    if bits & SIGN == 0 { bits | SIGN } else { !bits }
+}
+
+/// Heap entry. The lowest [`flood_level`] is popped first.
 #[derive(Eq, PartialEq)]
 struct Entry {
     priority: Reverse<u32>,
@@ -45,9 +61,9 @@ impl Ord for Entry {
     fn cmp(&self, other: &Self) -> std::cmp::Ordering {
         // `BinaryHeap` is a max-heap, so "greater" means "popped sooner".
         //
-        // Primary: lower gradient first (hence `Reverse`).
+        // Primary: lower relief first (hence `Reverse`).
         //
-        // Secondary: **FIFO** among equal gradients, i.e. smaller `seq` is
+        // Secondary: **FIFO** among equal levels, i.e. smaller `seq` is
         // greater. This is what makes plateaus come out right. On a flat
         // region every pixel has the same priority, so the tiebreak alone
         // decides the order the fronts advance in. FIFO advances every front
@@ -71,9 +87,17 @@ impl PartialOrd for Entry {
     }
 }
 
-/// Run marker-based watershed on a gradient-magnitude image.
+/// Run marker-based watershed on a relief, flooding from the lowest values up.
 ///
-/// `gradient` is an `f32` image where higher values indicate stronger edges.
+/// `gradient` is the relief: regions meet along its ridges. A gradient magnitude puts the
+/// boundaries on edges. A negated distance to the background splits touching parts at their
+/// necks (second example).
+///
+/// Only the order of the values matters, so any finite values work, negative ones included,
+/// and `-0.0` equals `0.0`. Negative infinity floods before every finite value, positive
+/// infinity after them, and NaN last of all. Such pixels are still labelled: exclude pixels by
+/// masking the result.
+///
 /// `markers` is a list of seed pixel coordinates `(x, y)` in pixel-center convention.
 /// Each seed defines a distinct region; its label equals its index in the slice.
 ///
@@ -98,6 +122,24 @@ impl PartialOrd for Entry {
 /// let labels = watershed(&grad.as_view(), &[(0, 2), (9, 2)]);
 /// // At least one region should exist.
 /// assert!(labels.data().iter().any(|&v| v >= 0));
+/// ```
+///
+/// Two touching discs, split by the negated distance to the background:
+/// ```
+/// use vm_primitives::{Image, chamfer_distance};
+/// use vision_metrology::segment::watershed;
+///
+/// let disc = |x: usize, cx: i32, y: usize| (x as i32 - cx).pow(2) + (y as i32 - 16).pow(2) <= 144;
+/// // `chamfer_distance` measures to the nearest non-zero pixel, so the background is 255.
+/// let background = Image::from_fn(54, 33, |x, y| {
+///     if disc(x, 16, y) || disc(x, 36, y) { 0u8 } else { 255 }
+/// });
+/// let distance = chamfer_distance(&background);
+/// let relief = Image::from_fn(54, 33, |x, y| -distance.data()[y * 54 + x]);
+///
+/// let labels = watershed(&relief, &[(16, 16), (36, 16)]);
+/// let row: Vec<i32> = (24..29).map(|x| labels.data()[16 * 54 + x]).collect();
+/// assert_eq!(row, [0, 0, -1, 1, 1]);
 /// ```
 pub fn watershed(
     gradient: impl AsImageView<Pixel = f32>,
@@ -146,7 +188,7 @@ pub fn watershed(
             if labels[nidx] == UNLABELLED {
                 let g = gradient.get(nx as usize, ny as usize).expect("in-bounds");
                 heap.push(Entry {
-                    priority: Reverse(g.to_bits()),
+                    priority: Reverse(flood_level(*g)),
                     seq,
                     idx: nidx,
                     label: seed_label as i32,
@@ -204,7 +246,7 @@ pub fn watershed(
             if nlbl == UNLABELLED {
                 let g = gradient.get(nx as usize, ny as usize).expect("in-bounds");
                 heap.push(Entry {
-                    priority: Reverse(g.to_bits()),
+                    priority: Reverse(flood_level(*g)),
                     seq,
                     idx: nidx,
                     label,
@@ -226,7 +268,7 @@ pub fn watershed(
 
 #[cfg(test)]
 mod tests {
-    use vm_primitives::Image;
+    use vm_primitives::{Image, chamfer_distance};
 
     use super::watershed;
 
@@ -416,5 +458,129 @@ mod tests {
         // Seed pixels keep their labels.
         assert_eq!(*labels.as_view().get(0, 0).unwrap(), 0);
         assert_eq!(*labels.as_view().get(8, 0).unwrap(), 1);
+    }
+
+    /// A relief of integers in `0..levels`, so that equal values are common.
+    fn terrain(w: usize, h: usize, levels: u32) -> Image<f32> {
+        let mut state = 0x9e37_79b9_u32;
+        Image::from_fn(w, h, |_, _| {
+            state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            ((state >> 16) % levels) as f32
+        })
+    }
+
+    #[test]
+    fn a_shifted_relief_floods_the_same() {
+        // Only the order of the values matters, so subtracting a constant that `f32`
+        // represents exactly must not move a single label.
+        for (w, h) in [(37, 23), (1, 40), (40, 1)] {
+            let relief = terrain(w, h, 9);
+            let seeds = [(0, 0), (w - 1, h - 1), (w / 2, h / 2)];
+            let want = watershed(&relief, &seeds);
+            for shift in [4.0, 1000.0] {
+                let moved = Image::from_fn(w, h, |x, y| relief.data()[y * w + x] - shift);
+                let got = watershed(&moved, &seeds);
+                assert!(got.data() == want.data(), "{w}x{h} shifted by -{shift}");
+            }
+        }
+    }
+
+    #[test]
+    fn negated_distance_splits_touching_discs() {
+        // (centre x, centre y, radius) of the two discs, and the x of the chord they share.
+        let cases = [
+            ([(20, 20, 12), (40, 20, 12)], 30.0),
+            ([(22, 24, 14), (41, 24, 9)], 34.5),
+        ];
+        for (discs, neck) in cases {
+            let (w, h) = (64, 48);
+            let inside = |x: usize, y: usize, (cx, cy, r): (i32, i32, i32)| {
+                (x as i32 - cx).pow(2) + (y as i32 - cy).pow(2) <= r * r
+            };
+            let part = |x: usize, y: usize| discs.iter().any(|&d| inside(x, y, d));
+            let outside = Image::from_fn(w, h, |x, y| if part(x, y) { 0u8 } else { 255 });
+            let depth = chamfer_distance(&outside);
+            let relief = Image::from_fn(w, h, |x, y| -depth.data()[y * w + x]);
+
+            let seeds = discs.map(|(cx, cy, _)| (cx as usize, cy as usize));
+            let labels = watershed(&relief, &seeds);
+            for y in 0..h {
+                for x in 0..w {
+                    let from_neck = x as f32 - neck;
+                    if part(x, y) && from_neck.abs() > 1.5 {
+                        let want = i32::from(from_neck > 0.0);
+                        let got = labels.data()[y * w + x];
+                        assert_eq!(got, want, "disc pixel ({x},{y}), neck at x = {neck}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn negative_zero_equals_zero() {
+        let row = |v: [f32; 7]| Image::from_vec(7, 1, v.to_vec()).unwrap();
+        let mixed = row([0.0, -0.0, -0.0, -0.0, 0.0, 0.0, 0.0]);
+        let labels = watershed(&mixed, &[(0, 0), (6, 0)]);
+        assert_eq!(labels.data(), &[0, 0, 0, -1, 1, 1, 1]);
+    }
+
+    #[test]
+    fn non_finite_values_flood_in_the_documented_order() {
+        // A barrier on each side of a middle pixel at the lowest level: the front that crosses
+        // the lower barrier claims the middle at once.
+        let ascending = [
+            f32::NEG_INFINITY,
+            f32::MIN,
+            -1.0,
+            0.0,
+            1.0,
+            f32::MAX,
+            f32::INFINITY,
+            f32::NAN,
+        ];
+        for (i, &low) in ascending.iter().enumerate() {
+            for &high in &ascending[i + 1..] {
+                let run = |left, right| {
+                    let v = vec![0.0, left, f32::NEG_INFINITY, right, 0.0];
+                    let relief = Image::from_vec(5, 1, v).unwrap();
+                    watershed(&relief, &[(0, 0), (4, 0)]).data()[2]
+                };
+                assert_eq!(run(low, high), 0, "{low} floods before {high}");
+                assert_eq!(run(high, low), 1, "{low} floods before {high}");
+            }
+        }
+        // The sign and payload of a NaN do not matter.
+        let v = vec![0.0, -f32::NAN, f32::NAN, f32::NAN, 0.0];
+        let relief = Image::from_vec(5, 1, v).unwrap();
+        let labels = watershed(&relief, &[(0, 0), (4, 0)]);
+        assert_eq!(labels.data(), &[0, 0, -1, 1, 1]);
+    }
+
+    #[test]
+    fn a_non_negative_relief_with_ties_keeps_its_labels() {
+        let labels = watershed(terrain(16, 8, 4), &[(1, 1), (14, 2), (7, 7)]);
+        assert_eq!(
+            render(&labels, 16, 8),
+            [
+                "000000000000#111",
+                "0000000000##1111",
+                "00000000#0#11111",
+                "0000000#1#111111",
+                "0000000#11111111",
+                "000000#111111111",
+                "000000###1111111",
+                "00000#22#1111111",
+            ]
+        );
+    }
+
+    #[test]
+    fn empty_relief_gives_an_empty_label_image() {
+        for (w, h) in [(0, 0), (0, 5), (5, 0)] {
+            let relief = Image::from_vec(w, h, Vec::new()).unwrap();
+            let labels = watershed(&relief, &[]);
+            assert_eq!((labels.width(), labels.height()), (w, h));
+        }
     }
 }

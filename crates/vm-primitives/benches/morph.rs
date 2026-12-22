@@ -1,6 +1,8 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
-use vm_primitives::{Image, StructuringElement, chamfer_distance, open_binary, thin_binary};
+use vm_primitives::{
+    Image, StructuringElement, chamfer_distance, close_binary, open_binary, thin_binary,
+};
 
 /// A deterministic binary scene with structure at several scales: filled
 /// discs, a thick diagonal band and thin lines — enough foreground to make
@@ -79,5 +81,27 @@ fn bench_open3x3(c: &mut Criterion) {
     });
 }
 
-criterion_group!(benches, bench_chamfer, bench_thin, bench_open3x3);
+fn bench_close(c: &mut Criterion) {
+    let img = binary_scene(1280, 1024);
+    let view = img.as_view();
+    for (name, se) in [
+        ("morph_close3x3_1280x1024", StructuringElement::Square(1)),
+        ("morph_close_disk5_1280x1024", StructuringElement::Disk(5)),
+    ] {
+        c.bench_function(name, |b| {
+            b.iter(|| {
+                let out = close_binary(black_box(&view), &se);
+                black_box(out.data()[0]);
+            });
+        });
+    }
+}
+
+criterion_group!(
+    benches,
+    bench_chamfer,
+    bench_thin,
+    bench_open3x3,
+    bench_close
+);
 criterion_main!(benches);

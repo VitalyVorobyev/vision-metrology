@@ -250,7 +250,8 @@ impl DirectionField {
         &self.dir
     }
 
-    /// Gradient magnitudes, `width · height` entries, in input pixel units.
+    /// Gradient magnitudes, `width · height` entries, in the Scharr response units of
+    /// `min_mag` (see [`build`](Self::build)): 16 times the height of a sharp step.
     #[inline]
     pub fn mag(&self) -> &[f32] {
         &self.mag

@@ -33,7 +33,7 @@ class EdgeConfig:
 
     `smooth_kind` is "binomial3" (default) or "none"; `subpix` is
     "parabolic_along_normal" (default) or "none". `low_thresh` and `high_thresh` are
-    hysteresis thresholds on the gradient response, which scales with the pixel values.
+    hysteresis thresholds in the units of `Edgel.strength`, which scales with the pixel values.
     With both `None` (default) they are 0.1 and 0.2 times the strongest response in the
     image; with only one set, the other is 0."""
 
@@ -113,7 +113,8 @@ class Contrast:
 
     @staticmethod
     def raw(value: float) -> Contrast:
-        """A gradient response in units of the image's own pixel values."""
+        """A raw gradient response, which scales with the pixel values: 16 times the height
+        of a sharp step, or 12 times after the default smoothing."""
     @staticmethod
     def fraction_of_range(value: float) -> Contrast:
         """A fraction of the response to a step across the dtype's full range. The same value
@@ -696,7 +697,9 @@ class BeadConfig:
 
 class Edgel:
     """One subpixel edge point: position in pixel-centre coordinates, unit normal
-    `(nx, ny)` from dark to bright, and gradient `strength`."""
+    `(nx, ny)` from dark to bright, and gradient `strength`. A sharp step of height `h` along
+    a row or a column has strength `12 * h`, or `16 * h` with `smooth_kind="none"`; a blurred
+    one has less."""
 
     x: float
     y: float
@@ -2909,11 +2912,15 @@ def adaptive_threshold(
     img: ImageU8, radius: int = 15, offset: float = 5.0
 ) -> ImageU8:
     """255 where a pixel is greater than the mean of the square of side `2 * radius + 1`
-    around it minus `offset`, 0 elsewhere."""
+    around it minus `offset`, 0 elsewhere. At the border the mean is over the part of the
+    square inside the image."""
 def watershed(
     gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
 ) -> npt.NDArray[np.int32]:
-    """Grow regions from the `(x, y)` pixels `markers` over a gradient image. Each pixel gets
+    """Grow regions from the `(x, y)` pixels `markers` over a relief, lowest values first, so
+    they meet along its ridges: a gradient magnitude, or `-chamfer_distance(background)` to
+    split touching parts. Only the order of the values matters and negative ones are fine;
+    -inf floods first, +inf after every finite value and NaN last. Each pixel gets
     the index of its marker, from 0; pixels on a boundary or not reached are -1. Raises
     `ValueError` for a marker outside the image."""
 def grow_regions(
@@ -2994,19 +3001,23 @@ def top_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) ->
 def black_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Black top-hat (close(img) - img) on uint8."""
 def erode(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
-    """Shrink the non-zero regions of a mask.
+    """Shrink the non-zero regions of a mask, from the image border too: outside counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def dilate(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Grow the non-zero regions of a mask.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def open(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
-    """Erode, then dilate: removes specks and thin bridges.
+    """Erode, then dilate: removes specks and thin bridges, and never adds to a region.
+    Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def close(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
-    """Dilate, then erode: fills pinholes and narrow cracks.
+    """Dilate, then erode: fills pinholes and narrow cracks, and never removes from a region,
+    at the border too. Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def thin(img: ImageU8) -> ImageU8:
     """Reduce the non-zero regions of a mask to lines one pixel wide."""
 def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]:
     """Approximate Euclidean distance of each pixel to the nearest non-zero pixel, as
-    `float32`; 0 on the non-zero pixels."""
+    `float32`; 0 on the non-zero pixels. The others are 5.7 % below to 5.4 % above the true
+    distance, and exact along a row or a column. In a mask without non-zero pixels every
+    value is above 1e37."""
