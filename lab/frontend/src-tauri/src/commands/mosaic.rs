@@ -201,20 +201,16 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
         let entry = cals
             .get(&req.calibration_id)
             .ok_or_else(|| not_found("calibration", &req.calibration_id))?;
-        entry.cameras.clone()
+        req.cameras
+            .iter()
+            .map(|c| entry.camera(c.camera_index))
+            .collect::<AppResult<Vec<_>>>()?
     };
 
     let mut cams = Vec::with_capacity(req.cameras.len());
     let mut imgs = Vec::with_capacity(req.cameras.len());
-    for c in &req.cameras {
-        if c.camera_index >= cal_cameras.len() {
-            return Err(AppError(format!(
-                "camera_index {} out of range (calibration has {} cameras)",
-                c.camera_index,
-                cal_cameras.len()
-            )));
-        }
-        cams.push(cal_cameras[c.camera_index]);
+    for (c, camera) in req.cameras.iter().zip(cal_cameras) {
+        cams.push(camera);
         imgs.push(state.decoded(&c.image_id)?);
     }
 

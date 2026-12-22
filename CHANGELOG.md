@@ -15,6 +15,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The lab's millimetre circle radius and centre were wrong under a tilted camera.** They
+  converted the pixel fit, but the circle is an ellipse in the image: at 40 degrees of tilt
+  a 40 mm radius read 34.5 mm, with the centre 2.7 mm off. Both lab apps now convert the
+  measured edges to the plane and fit there, and report the fit's `rms` in millimetres.
+- **The lab's browser server turned 16-bit grayscale images white.** It clipped every value
+  above 255. It now scales them to 8 bits, as the desktop app does, and like it refuses a
+  32-bit integer TIFF.
+- **The lab could overwrite a stored file after a restart.** An image, model or calibration
+  it had not loaded gave up its name to the next upload. Ids now continue from every stored
+  file. A calibration that cannot be used stays listed and says why when used, and a damaged
+  file no longer stops the browser server from starting.
+- Python's `MetrologyResult` did not say which caliper edges its fit had used. Its new
+  `inliers` lists them as indices into `hits`.
+- The lab measured on a plane without a direction, and with a camera that has a zero focal
+  length or a value that is not finite. Both apps now refuse them with a message; a rig
+  stays usable through its other cameras.
 - **`import_table_calibration` (`load_table_calibration` in Python) read some half-turned
   cameras as not rotated**, so every result through such a camera was wrong without an error.
   This happened to a `sensor2camera` rotation of exactly half a turn about the y axis and

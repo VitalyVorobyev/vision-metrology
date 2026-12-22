@@ -32,13 +32,17 @@ _FIXTURES_DIR = Path(__file__).resolve().parents[2] / "contract" / "fixtures"
 
 REL_TOL = 1e-3
 ABS_TOL = 1e-3
+# A length in millimetres can be far smaller than 1e-3, so it gets a floor of its own,
+# as in `contract_parity.rs`.
+MM_ABS_TOL = 1e-5
 
 
 def _assert_close(actual: Any, expected: Any, path: str = "$") -> None:
     if isinstance(expected, bool) or isinstance(actual, bool):
         assert actual == expected, f"{path}: {actual!r} != {expected!r}"
     elif isinstance(expected, (int, float)) and isinstance(actual, (int, float)):
-        assert math.isclose(actual, expected, rel_tol=REL_TOL, abs_tol=ABS_TOL), f"{path}: {actual} != {expected}"
+        abs_tol = MM_ABS_TOL if path.endswith("_mm") else ABS_TOL
+        assert math.isclose(actual, expected, rel_tol=REL_TOL, abs_tol=abs_tol), f"{path}: {actual} != {expected}"
     elif isinstance(expected, dict):
         assert isinstance(actual, dict), f"{path}: expected a dict, got {type(actual)}"
         assert actual.keys() == expected.keys(), f"{path}: key mismatch: {sorted(actual)} vs {sorted(expected)}"
@@ -72,6 +76,9 @@ def test_committed_synthetic_images_match_the_generator():
     with PILImage.open(_FIXTURES_DIR / "multi_disc.png") as committed_multi:
         assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(gen._multi_disc_png()))), committed_multi)
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(disc))), committed_disc)
+    with PILImage.open(_FIXTURES_DIR / "tilted_circle.png") as committed_tilted:
+        assert np.array_equal(gen._tilted_circle_array(), committed_tilted)
+    assert (_FIXTURES_DIR / "tilted_calibration.json").read_bytes() == gen._tilted_calibration_json()
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(frame_a))), committed_a)
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(frame_b))), committed_b)
 

@@ -28,7 +28,7 @@ pub fn calibration_list(state: &AppState) -> Vec<CalibrationOut> {
             id: e.id.clone(),
             filename: e.filename.clone(),
             format: e.format.clone(),
-            n_cameras: e.cameras.len(),
+            n_cameras: e.n_cameras,
         })
         .collect();
     out.sort_by(|a, b| a.id.cmp(&b.id));

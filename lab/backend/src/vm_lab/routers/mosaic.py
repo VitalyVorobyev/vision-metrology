@@ -35,7 +35,7 @@ from vm_lab.schemas import (
     MosaicRequest,
     MosaicResponse,
 )
-from vm_lab.store import store
+from vm_lab.store import check_camera, store
 
 router = APIRouter(prefix="/api/mosaic", tags=["mosaic"])
 
@@ -70,7 +70,10 @@ def _etag(payload: bytes) -> str:
 def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarray]]:
     if req.calibration_id not in store.calibrations:
         raise HTTPException(404, f"no such calibration: {req.calibration_id}")
-    cameras = store.get_calibration(req.calibration_id)
+    try:
+        cameras = store.get_calibration(req.calibration_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     resolved: list[tuple[vm.CameraModel, np.ndarray]] = []
     for c in req.cameras:
         if not 0 <= c.camera_index < len(cameras):
@@ -81,6 +84,10 @@ def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarra
             )
         if c.image_id not in store.images:
             raise HTTPException(404, f"no such image: {c.image_id}")
+        try:
+            check_camera(c.camera_index, *cameras[c.camera_index])
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from None
         resolved.append(cameras[c.camera_index])
     return resolved
 

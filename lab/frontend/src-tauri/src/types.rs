@@ -467,9 +467,16 @@ pub struct MeasureObjectResultOut {
     pub rms: Option<f32>,
     pub max_dev: Option<f32>,
     pub n_used: Option<usize>,
+    /// The millimetre values come from a fit on the plane: the edges the pixel fit used,
+    /// each converted, then fitted with the same loss. A line has no millimetre geometry
+    /// here, only `rms_mm` and `n_used_mm`.
     pub circle_cx_mm: Option<f32>,
     pub circle_cy_mm: Option<f32>,
     pub circle_r_mm: Option<f32>,
+    /// RMS residual of the fit on the plane, in mm.
+    pub rms_mm: Option<f32>,
+    /// How many edges the fit on the plane used.
+    pub n_used_mm: Option<usize>,
     pub calipers: Vec<CaliperResultOut>,
     pub overlay: Vec<OverlayPrimitiveOut>,
 }

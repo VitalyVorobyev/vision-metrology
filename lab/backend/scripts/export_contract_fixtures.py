@@ -1,6 +1,7 @@
 """Generate `lab/contract/fixtures/`: golden request/response pairs for the core
-operations — teach, find, measure (with and without calibration/mm), rectify,
-displacement — captured from small, deterministic synthetic PNGs.
+operations — teach, find, measure (with and without calibration/mm, and of a circle
+under a tilted camera), rectify, displacement — captured from small, deterministic
+synthetic PNGs.
 
 ## Why these exist
 
@@ -21,7 +22,8 @@ for identifiers the store assigns at runtime (`img-N`, `model-N`, `cal-N`) — t
 not reproducible across separate runs of the two backends (the Tauri store has its own
 counters) and would make every diff noise. Each id-shaped string is replaced, everywhere
 it appears (including embedded in a URL like `crop_url`), by a fixed placeholder:
-`$IMAGE_ID`, `$FRAME_A_ID`, `$FRAME_B_ID`, `$MODEL_ID`, `$CALIBRATION_ID`. Nothing else is
+`$IMAGE_ID`, `$FRAME_A_ID`, `$FRAME_B_ID`, `$MODEL_ID`, `$CALIBRATION_ID`,
+`$TILTED_IMAGE_ID`, `$TILTED_CALIBRATION_ID`. Nothing else is
 normalized — this API has no timestamps, and every other field (geometry, scores, pixel
 values) is deterministic given the same synthetic input.
 
@@ -144,6 +146,62 @@ def _png_bytes(pixels: np.ndarray) -> bytes:
     return buf.getvalue()
 
 
+# A circle of known size on the plane z = 0, seen by a camera tilted about its x axis: it
+# images to an ellipse, so a millimetre radius is right only if the edge points are
+# converted to the plane before the fit. The pose is camera from reference, as the lab's
+# calibration formats store it; there is no lens distortion.
+TILTED_W, TILTED_H = 400, 320
+TILTED_F = 800.0
+TILTED_CX, TILTED_CY = 199.5, 159.5
+TILTED_DEG = 40.0
+TILTED_STANDOFF_MM = 400.0
+TILTED_CIRCLE_CENTER_MM = (20.0, 10.0)
+TILTED_CIRCLE_RADIUS_MM = 40.0
+# The nominal circle the calipers are placed on, in pixels: near the middle of the ellipse.
+TILTED_NOMINAL = {"cx": 239.0, "cy": 175.0, "r": 70.0, "caliper_len": 16.0}
+
+
+def _tilted_circle_array() -> np.ndarray:
+    """Anti-aliased bright circle of `TILTED_CIRCLE_RADIUS_MM`: each of 4 x 4 samples per
+    pixel is cast back to the plane and tested there."""
+    n = 4
+    offsets = (np.arange(n) + 0.5) / n - 0.5
+    u = (np.arange(TILTED_W)[:, None] + offsets).ravel()
+    v = (np.arange(TILTED_H)[:, None] + offsets).ravel()
+    u, v = np.meshgrid((u - TILTED_CX) / TILTED_F, (v - TILTED_CY) / TILTED_F)
+    s, c = np.sin(np.radians(TILTED_DEG)), np.cos(np.radians(TILTED_DEG))
+    # `p_cam = R p_ref + t` with R about x, t = (0, 0, standoff), inverted on the ray.
+    dir_y, dir_z = c * v + s, -s * v + c
+    origin_y, origin_z = -s * TILTED_STANDOFF_MM, -c * TILTED_STANDOFF_MM
+    t = -origin_z / dir_z
+    x, y = t * u, origin_y + t * dir_y
+    cx, cy = TILTED_CIRCLE_CENTER_MM
+    inside = np.hypot(x - cx, y - cy) <= TILTED_CIRCLE_RADIUS_MM
+    cover = inside.reshape(TILTED_H, n, TILTED_W, n).mean(axis=(1, 3))
+    return (20.0 + 180.0 * cover).round().astype(np.uint8)
+
+
+def _tilted_calibration_json() -> bytes:
+    """A one-camera rig export (translation in metres) for `_tilted_circle_array`."""
+    half = np.radians(TILTED_DEG) / 2.0
+    doc = {
+        "kind": "rig_extrinsics",
+        "cameras": [
+            {
+                "k": {"fx": TILTED_F, "fy": TILTED_F, "cx": TILTED_CX, "cy": TILTED_CY, "skew": 0.0},
+                "dist": {"k1": 0.0, "k2": 0.0, "k3": 0.0, "p1": 0.0, "p2": 0.0},
+            }
+        ],
+        "cam_se3_rig": [
+            {
+                "rotation": [round(float(np.sin(half)), 12), 0.0, 0.0, round(float(np.cos(half)), 12)],
+                "translation": [0.0, 0.0, TILTED_STANDOFF_MM / 1000.0],
+            }
+        ],
+    }
+    return (json.dumps(doc, indent=2) + "\n").encode()
+
+
 # -- normalization -------------------------------------------------------------------
 
 
@@ -173,7 +231,7 @@ class Run:
     """One full pass through the operation sequence against `client`.
 
     `fixtures[name]` is the normalized `{operation, description, request, response}`
-    dict for each of the six operations; `images[filename]` and `crop_png` are the raw
+    dict for each operation; `images[filename]` and `crop_png` are the raw
     PNG bytes involved, for a caller that wants to write or compare them too. Both
     `export_contract_fixtures.main` (write mode) and
     `tests/test_contract_fixtures.py` (replay mode) build one of these and only differ
@@ -272,6 +330,43 @@ class Run:
             "POST /api/measure with calibration_id/camera_index/plane -> mm fields populated.",
             measure_mm_req,
             measure_mm_resp,
+            mapping,
+        )
+
+        # -- measure a circle under a tilted camera ------------------------------------------
+        tilted_bytes = _png_bytes(_tilted_circle_array())
+        tilted_cal_bytes = _tilted_calibration_json()
+        self.images["tilted_circle.png"] = tilted_bytes
+        self.images["tilted_calibration.json"] = tilted_cal_bytes
+        tilted_id = client.post("/api/images", files={"file": ("tilted_circle.png", tilted_bytes, "image/png")}).json()["id"]
+        tilted_calibration_id = client.post(
+            "/api/calibration", files={"file": ("tilted_calibration.json", tilted_cal_bytes, "application/json")}
+        ).json()["id"]
+        mapping |= {tilted_id: "$TILTED_IMAGE_ID", tilted_calibration_id: "$TILTED_CALIBRATION_ID"}
+        origin_x, origin_y = model["origin"]
+        measure_tilted_req = {
+            "image_id": tilted_id,
+            "model_id": model_id,
+            # The identity fixture: the nominal circle is given in this image's pixels.
+            "fixture": {"x": origin_x, "y": origin_y, "angle": 0.0, "scale": 1.0},
+            "calibration_id": tilted_calibration_id,
+            "objects": [
+                {
+                    "kind": "circle",
+                    "label": "tilted circle",
+                    "n_calipers": 24,
+                    "caliper_width": 2.0,
+                    **TILTED_NOMINAL,
+                }
+            ],
+        }
+        measure_tilted_resp = client.post("/api/measure", json=measure_tilted_req).json()
+        self.fixtures["measure_tilted"] = _fixture(
+            "measure_tilted",
+            "POST /api/measure of a circle of known size seen by a camera tilted 40 degrees -> "
+            "millimetre values from a fit on the plane.",
+            measure_tilted_req,
+            measure_tilted_resp,
             mapping,
         )
 

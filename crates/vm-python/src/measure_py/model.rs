@@ -157,6 +157,8 @@ pub struct MetrologyResult {
     pub max_dev: f32,
     pub n_used: usize,
     pub hits: Vec<MeasureEdge>,
+    /// Indices into `hits` of the edges the fit used.
+    pub inliers: Vec<u32>,
 }
 
 #[pymethods]
@@ -192,6 +194,7 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
                 max_dev,
                 n_used,
                 hits,
+                inliers: f.inliers,
             },
             vision_metrology::measure::MetrologyFit::Circle(f) => Self {
                 kind: "circle",
@@ -208,6 +211,7 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
                 max_dev,
                 n_used,
                 hits,
+                inliers: f.inliers,
             },
             _ => unreachable!("unhandled MetrologyFit variant"),
         }

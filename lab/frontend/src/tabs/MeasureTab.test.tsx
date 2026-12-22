@@ -64,13 +64,14 @@ const RESPONSE: MeasureResponse = {
 };
 
 const measure = vi.fn<LabBackend["measure"]>();
+const listCalibrations = vi.fn<LabBackend["listCalibrations"]>();
 
 function fakeBackend(): LabBackend {
   return {
     canOpenFiles: () => false,
     listImages: async () => [IMAGE],
     listModels: async () => [MODEL],
-    listCalibrations: async () => [],
+    listCalibrations,
     imageUrl: async () => "data:image/png;base64,",
     measure,
     onProgress: () => () => {},
@@ -152,6 +153,7 @@ describe("MeasureTab's caliper inventory", () => {
   beforeEach(() => {
     frame.mockReset();
     measure.mockReset().mockResolvedValue(RESPONSE);
+    listCalibrations.mockReset().mockResolvedValue([]);
   });
 
   it("lists every caliper with its verdict, edge, residual and amplitude", async () => {
@@ -228,5 +230,47 @@ describe("MeasureTab's caliper inventory", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     expect(Object.values(boxStates()).includes("selected")).toBe(false);
     expect(screen.queryByRole("img", { name: /Intensity along caliper/ })).toBeNull();
+  });
+});
+
+/** Pick `option` in the calibration list, whose trigger currently reads `current`. */
+async function chooseCalibration(current: RegExp, option: RegExp) {
+  const trigger = screen.getAllByRole("combobox").find((c) => current.test(c.textContent));
+  fireEvent.keyDown(trigger!, { key: "ArrowDown" });
+  fireEvent.keyDown(await screen.findByRole("option", { name: option }), { key: "Enter" });
+}
+
+/** The radius and rms cells of the first result. */
+function resultCells(): string[] {
+  const row = within(screen.getAllByRole("table")[0]!).getAllByRole("row")[1]!;
+  return within(row)
+    .getAllByRole("cell")
+    .slice(2, 4)
+    .map((cell) => cell.textContent);
+}
+
+describe("MeasureTab's results in millimetres", () => {
+  beforeEach(() => {
+    listCalibrations
+      .mockReset()
+      .mockResolvedValue([{ id: "cal-1", filename: "rig.json", format: "rig_extrinsics", n_cameras: 1 }]);
+    const calibrated = { ...RESPONSE.objects[0]!, circle_r_mm: 9.5, rms_mm: 0.004, n_used_mm: 2 };
+    measure.mockReset().mockImplementation(async (request) => ({
+      ...RESPONSE,
+      objects: [request.calibration_id === undefined ? RESPONSE.objects[0]! : calibrated],
+    }));
+  });
+
+  it("goes back to pixels when the calibration is removed", async () => {
+    renderTab();
+    await screen.findByRole("button", { name: "Add object" });
+    await chooseCalibration(/Choose/, /cal-1/);
+    await runMeasure();
+    fireEvent.click(screen.getByRole("radio", { name: "mm" }));
+    expect(resultCells()).toEqual(["9.500 mm", "0.004 mm"]);
+
+    await chooseCalibration(/cal-1/, /None/);
+    fireEvent.click(screen.getByRole("button", { name: "Run measure" }));
+    await waitFor(() => expect(resultCells()).toEqual(["24.000 px", "0.010 px"]));
   });
 });
