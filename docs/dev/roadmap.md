@@ -92,9 +92,6 @@ operators that fail under a plain change of input. Each fix starts from a failin
   ellipses far from the origin lose precision; `fit_line` accepts NaN.
 - **Regions.** `watershed` orders negative values backwards; `close_binary` removes
   foreground at the image border.
-- **Scale, laser and calibration.** The log-polar scale estimate is biased for small
-  models. The laser's `prior_weight` acts in grey levels, not as the blend it documents. A
-  plane grid that crosses the horizon maps points behind the camera to valid pixels.
 - **Release gate.** A version tag publishes without waiting for the tests. The lab backend's
   tests are not in CI.
 - **Lab.** A circle in millimetres is a projected pixel circle; it must be fitted to
@@ -113,7 +110,8 @@ All breaking changes land together, with a migration table and binding parity.
 
 - **Decisions already made**, listed as such in the [backlog](backlog.md#measurement): the
   bead tracker's stopping rule and reported lock quality, σ from the real spacing, the tie
-  rule of `EdgeSelect::Strongest`, and the noise floor of `Edge1DDetector`.
+  rule of `EdgeSelect::Strongest`, the noise floor of `Edge1DDetector`, the laser's distance
+  penalty as a fraction, and the visible side of `Map::projective`.
 - **`Contrast::FractionOfRange` on real data** ([backlog](backlog.md#shape-matching)):
   recommend one value, or document the unit as uncalibrated.
 - **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of

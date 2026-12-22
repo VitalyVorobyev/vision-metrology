@@ -425,7 +425,9 @@ pub fn pixel_to_plane<'py>(
 
 /// The runtime bird's-eye `dst -> src` map: destination is `grid` pixel
 /// coordinates, source is the raw (distorted) camera image. Composes the
-/// ideal plane->image homography with forward Brown-Conrady distortion.
+/// ideal plane->image homography with forward Brown-Conrady distortion. A
+/// grid pixel on or behind the camera plane has no source, so
+/// `Map.apply_with_mask` reports it invalid.
 #[pyfunction]
 pub fn plane_grid_map<'py>(
     camera: CameraModel,

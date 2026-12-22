@@ -108,15 +108,28 @@ pub fn pixel_to_plane(
     Some(Point2f::new(local.dot(&u), local.dot(&v)))
 }
 
+/// The depth a point of the reference plane must exceed to be in front of the
+/// camera, for one at `distance` from the reference origin.
+///
+/// A depth is a sum that cancels to rounding noise of either sign at the camera
+/// centre. The pose and the plane coordinates are `f32`, so the noise is about
+/// `1e-7` of the summed lengths, and no camera sees a point this close to it.
+pub(super) fn min_visible_depth(pose: &Pose3, distance: f64) -> f64 {
+    let t = pose.translation.vector;
+    1e-6 * (distance + (t.x as f64).hypot(t.y as f64).hypot(t.z as f64))
+}
+
 /// Project a point on the reference `z = 0` plane into raw (distorted) pixel coordinates.
 ///
 /// Maps `(plane_xy.x, plane_xy.y, 0.0)` through `pose` (camera-from-reference), divides by
 /// depth `z`, and applies forward Brown–Conrady distortion via [`distort_pixel`]. Returns
-/// `None` when the point lies on or behind the camera plane (`z <= 0`) or is non-finite.
+/// `None` when the point lies on or behind the camera plane (`z <= 0`, up to rounding) or is
+/// non-finite.
 pub fn plane_to_pixel(camera: &CameraModel, pose: &Pose3, plane_xy: Point2f) -> Option<Point2f> {
     let p_ref = Point3f::new(plane_xy.x, plane_xy.y, 0.0);
     let p_cam = pose * p_ref;
-    if !p_cam.z.is_finite() || p_cam.z <= 0.0 {
+    let distance = (plane_xy.x as f64).hypot(plane_xy.y as f64);
+    if !p_cam.z.is_finite() || p_cam.z as f64 <= min_visible_depth(pose, distance) {
         return None;
     }
     let normalized = Point2f::new(p_cam.x / p_cam.z, p_cam.y / p_cam.z);

@@ -55,7 +55,7 @@ fn jacobian(g: &Matrix3<f64>, x: f64, y: f64) -> Option<Matrix2<f64>> {
 /// The displacement is the exact plane distance between `g(c)` and `g(c + d)`. Its
 /// covariance is the pixel covariance (floored by `floor_px` in quadrature) through the
 /// local Jacobian at the midpoint. `None` for non-finite input, a point sent to
-/// infinity, or a covariance that is not positive definite.
+/// infinity, a shift across the plane's horizon, or a covariance that is not positive definite.
 pub(super) fn lift(g: &Matrix3<f64>, shift: &ViewShift, floor_px: f64) -> Option<Lift> {
     let (cx, cy) = (shift.centroid.x as f64, shift.centroid.y as f64);
     let (dx, dy) = (shift.d_px.x as f64, shift.d_px.y as f64);
@@ -66,8 +66,14 @@ pub(super) fn lift(g: &Matrix3<f64>, shift: &ViewShift, floor_px: f64) -> Option
     {
         return None;
     }
-    let (p0, _) = map(g, cx, cy)?;
-    let (p1, _) = map(g, cx + dx, cy + dy)?;
+    let (p0, w0) = map(g, cx, cy)?;
+    let (p1, w1) = map(g, cx + dx, cy + dy)?;
+    // The plane's horizon lies between the two points, so one of them does not
+    // see the plane. Their signs, unlike either sign alone, do not depend on
+    // the homography's arbitrary scale.
+    if (w0 > 0.0) != (w1 > 0.0) {
+        return None;
+    }
     let j = jacobian(g, cx + 0.5 * dx, cy + 0.5 * dy)?;
     let f2 = floor_px * floor_px;
     let cov_px = Matrix2::new(sxx + f2, sxy, sxy, syy + f2);
@@ -128,5 +134,16 @@ mod tests {
         let g = Matrix3::new(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.01, 0.0, 1.0);
         assert!(lift(&g, &shift((100.0, 0.0), (1.0, 0.0), 0.01), 0.01).is_none());
         assert!(lift(&g, &shift((f32::NAN, 0.0), (1.0, 0.0), 0.01), 0.01).is_none());
+    }
+
+    /// The region would have to pass through infinity to make this shift, whichever sign
+    /// the homography's scale has.
+    #[test]
+    fn a_shift_across_the_horizon_does_not_lift() {
+        for sign in [1.0, -1.0] {
+            let g = sign * Matrix3::new(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.01, 0.0, 1.0);
+            assert!(lift(&g, &shift((95.0, 0.0), (2.0, 0.0), 0.01), 0.01).is_some());
+            assert!(lift(&g, &shift((99.0, 0.0), (3.0, 0.0), 0.01), 0.01).is_none());
+        }
     }
 }

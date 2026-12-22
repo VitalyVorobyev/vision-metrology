@@ -81,3 +81,5 @@ mod map;
 
 pub use apply::Interp;
 pub use map::Map;
+#[cfg(feature = "metric")]
+pub(crate) use map::NOWHERE;

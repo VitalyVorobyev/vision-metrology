@@ -4,6 +4,11 @@ use core::ops::Range;
 
 use vm_primitives::{Affine2f, Point2f, Projective2f};
 
+/// The source coordinate of a destination pixel that has none. It is outside
+/// every source, so [`Map::apply_with_mask`] reports it invalid. Infinite
+/// rather than `NaN`, so that equal maps compare equal.
+pub(crate) const NOWHERE: (f32, f32) = (f32::INFINITY, f32::INFINITY);
+
 /// A precomputed `dst → src` coordinate map, built once and applied to as
 /// many frames as needed.
 ///
@@ -84,9 +89,23 @@ impl Map {
     /// Same `dst → src` direction as [`Map::affine`]. An affine transform
     /// embedded as a homography (bottom row `[0, 0, 1]`) produces the
     /// identical map — `projective` is a strict superset.
+    ///
+    /// A destination pixel exactly on the homography's horizon, where the
+    /// homogeneous divisor is zero, has no source and is reported invalid.
+    /// Pixels on **both** sides of the horizon are mapped: a homography is
+    /// defined up to scale, so its sign does not say which side a camera
+    /// sees. When the destination crosses the horizon, restrict it to the
+    /// visible side, or use `metric::plane_grid_map`, which knows the
+    /// camera's depth.
     pub fn projective(w: usize, h: usize, h_: &Projective2f) -> Self {
         let h_ = *h_;
+        let m = *h_.matrix();
         Self::from_fn(w, h, move |x, y| {
+            // nalgebra returns the undivided point for a zero divisor.
+            let divisor = m[(2, 0)] * x + m[(2, 1)] * y + m[(2, 2)];
+            if divisor == 0.0 {
+                return NOWHERE;
+            }
             let p = h_ * Point2f::new(x, y);
             (p.x, p.y)
         })

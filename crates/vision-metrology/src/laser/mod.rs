@@ -3,7 +3,7 @@
 //! Core strategy:
 //! - Run 1D DoG edge detection on each scan line.
 //! - Select bright-on-dark opposite-polarity edge pairs.
-//! - Use ROI + continuity prior for speed and robustness.
+//! - Use an ROI and a predicted centre for speed and robustness.
 //!
 //! Axis modes:
 //! - [`ScanAxis::Rows`] is fastest (contiguous row slices).

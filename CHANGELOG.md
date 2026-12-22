@@ -15,6 +15,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`estimate_scale_logpolar` read about 20% low for models under 31 px in radius**, at the
+  default search range, and `find_scale_invariant` with a centre hint then searched the
+  wrong scale. Parts over about 250 px in radius, and some small ones near the top of the
+  search range, failed with "no candidates found". Parts with an edge near the reference
+  point could match at a wrong scale. On synthetic solid parts the estimate is now within
+  1.5% when the part is 15 px or more in radius in the scene, and within 3% from 8 px. Thin
+  rings, crosses, spokes and text are less certain. A part whose strong edges all lie in the
+  inner quarter of its radius, such as a hub with a faint rim, can now be estimated worse
+  than before: give a `ScaleHint::Roi`, or search with `scale_range`. Estimates and scores
+  change slightly everywhere, and cluttered scenes take up to about 1.7 times as long. A
+  `scale_search` or `angle_margin` that is not finite is an error.
+- **`plane_grid_map` drew a mirrored image behind the camera.** In an oblique view, grid
+  pixels past the plane's horizon were filled with real pixels and marked valid. They are
+  now invalid and get the border value. A point at the camera centre is invalid as well,
+  also in `plane_to_pixel`. `Map::projective` treats a pixel exactly on the homography's
+  horizon the same way, and `RigPoseEstimator` rejects a shift that crosses the horizon as
+  `Unliftable`.
+- `LaserExtractor::extract_line` panicked when `scan_range` ended past the image. It now
+  returns `Error::OutOfBounds`.
+- The laser's `prior_weight` was documented as a blend with the previous position. It is a
+  penalty in intensity units, and the documentation now says what to set for images that are
+  not 8-bit. The [laser guide](docs/laser.md#images-that-are-not-8-bit) has the values.
 - **The lab's millimetre circle radius and centre were wrong under a tilted camera.** They
   converted the pixel fit, but the circle is an ellipse in the image: at 40 degrees of tilt
   a 40 mm radius read 34.5 mm, with the centre 2.7 mm off. Both lab apps now convert the

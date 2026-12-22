@@ -24,6 +24,12 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Scale search in clutter with no prior.** `find_scale_invariant` needs a segmentable
   ROI or an approximate centre. With neither, the options are a coarse scan at the top
   pyramid level, or a small bank of models pre-resampled at K scales.
+- **The log-polar estimate computes its column weights for every row.** Once per point is
+  enough from a radius of 8 px, with the same accuracy: a prototype fell from 1.15–1.7 times
+  the 0.4.2 time to 1.03–1.25 in clutter.
+- **`find_scale_invariant` can verify at the wrong scale.** A 10 px disc at scale 0.7, with
+  an estimate of 0.706, comes back at 0.794 with a score of 0.999: the rebuilt model fits a
+  smooth edge at several scales.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 
@@ -57,6 +63,20 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   can-end reference numbers, which are re-baselined once.
 - **Decided for 0.5: `EdgeSelect::Strongest` breaks ties towards the earlier edge,** as
   `StrongestInOrder` does. Only exact ties move.
+- **Decided for 0.5: the laser's distance penalty is a fraction, with an explicit noise
+  gate.** Today `prior_weight` is subtracted in intensity units, so scaling an `f32` image
+  changes which pairs are kept. The score becomes `strength / (1 + k·|Δ|)`, with `Δ` the
+  distance from the predicted centre and `k` 0.02 per px by default, the form that
+  `best_edge_pair` uses for its width. Today's penalty also hides a noise floor, since it
+  rejects weak pairs at `min_score = 0`, so the gate must be stated separately. In a trial
+  without the gate, none of 26,920 samples of the existing fixtures moved. On synthetic 8-bit
+  scenes with noise and a rival reflection about 10% of samples moved at contrast 10–20, under
+  1% from 40 up, and 24% on lines with no stripe.
+- **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
+  sides of the horizon, because a homography's sign is arbitrary, so a destination that
+  crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
+  sign. A caller with an estimated homography, usually normalised to `h33 = 1`, must orient
+  it, which goes into the migration table.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
@@ -138,6 +158,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Mosaic
 
+- **Strong distortion folds far points back into the image.** With `k1 = -0.25` the radial
+  polynomial turns over, so a point in front of the camera but far outside its view gets a
+  valid pixel, in both `plane_grid_map` and `plane_to_pixel`. Reject a normalised radius
+  past the polynomial's turning point, once for both.
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset
   from the overlap and apply them before compositing. Needs an accuracy fixture with a known
   exposure ratio.
