@@ -38,6 +38,7 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 | `contour_graph.rs`, `segmentation.rs`, `mask_boundaries.rs` | Contour graphs, Otsu/adaptive threshold, CCL, blobs, region boundaries & iso-contours |
 | `line_segments.rs`, `measure_circles.rs` | LSD line segments & end-to-end circle metrology |
 | `laserline.rs`, `laser_profile.rs`, `bead_track.rs` | Laser stripe extraction, stripes lifted to millimetres & multi-pass bead tracking |
+| `edge_tracker.rs`, `part_outline.rs` | Following one edge along a prior, and a part's outline from a rough mask |
 | `curve.rs` | Arc length, frames, curvature, nearest points and offsets of a contour mapped onto a calibrated plane |
 | `shape_matching.rs`, `align_crops.rs`, `birdseye_mosaic.rs` | Shape matching, crop alignment & calibrated mosaicking |
 

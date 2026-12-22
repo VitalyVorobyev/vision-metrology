@@ -1,14 +1,14 @@
 # Linear Filters & Exact Median
 
 Low-level image filtering in `vm_primitives::filter` provides fast separable convolutions and exact
-order-statistic filtering for both `u8` and `f32` images, with zero-allocation `FilterWorkspace` reuse.
+order-statistic filtering. A `FilterWorkspace` keeps the scratch buffers between frames.
 
 ## Separable Linear Convolutions
 
 A 2-D kernel $K$ is **separable** when it factors as an outer product $K = \mathbf{k}_y \mathbf{k}_x^\top$.
 Convolving horizontally by width $2r+1$ and then vertically by height $2r+1$ reduces arithmetic cost
-from $(2r+1)^2$ multiply-adds per pixel to $2(2r+1)$, and `FilterWorkspace` holds a single `f32` (or
-`i32` fixed-point for `u8`) scratch buffer so no intermediate allocation occurs across frames.
+from $(2r+1)^2$ multiply-adds per pixel to $2(2r+1)$, and `FilterWorkspace` keeps the
+intermediate buffers so that a warmed-up workspace allocates nothing for frames of the same size.
 
 | Operator | Kernel / Scale Parameter | Border Support | Complexity per Pixel |
 | --- | --- | --- | --- |
@@ -56,6 +56,7 @@ strided `ImageViewMut` buffers). Primary entry points default to `BorderMode::Cl
 and `*_with_border_into` accept an explicit `BorderMode`:
 
 ```rust
+# fn main() -> Result<(), vision_metrology::Error> {
 use vision_metrology::prelude::*;
 
 let src_u8 = Image::<u8>::new_fill(1280, 1024, 120);
@@ -67,6 +68,8 @@ let mut ws = FilterWorkspace::new();
 // Auto-resizes on first call; zero heap allocations once `ws` has warmed up on this frame size.
 ws.median_into(&src_u8, 3, &mut dst_u8)?;
 ws.gaussian_with_border_into(&src_u8, 1.2, BorderMode::Reflect101, &mut dst_f32)?;
+# Ok(())
+# }
 ```
 
 Notice the input types: integer-histogram and rank filters (`box_mean`, `binomial`, `median`, and
@@ -79,7 +82,10 @@ Python exposes matching free functions (`vm.box_mean`, `vm.binomial`, `vm.gaussi
 plus a reusable `vm.FilterWorkspace` class for tight frame loops:
 
 ```python
+import numpy as np
 import vision_metrology as vm
+
+img_u8 = np.random.default_rng(0).integers(0, 256, (480, 640), dtype=np.uint8)
 
 flt = vm.FilterWorkspace()
 denoised = flt.median(img_u8, radius=3)

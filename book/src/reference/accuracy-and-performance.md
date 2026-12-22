@@ -23,7 +23,8 @@ build. Include conversion, data transfer and any output that runs per frame.
 Measure initial model creation separately from repeated search.
 
 - Reuse detector and filter workspaces. Check allocations under the actual workload.
-- In Python, supply contiguous arrays in a supported dtype to avoid unnecessary copies.
+- In Python, supply C-contiguous arrays in a supported dtype. Each call copies the image once;
+  count that copy in the frame time.
 - Restrict position and rotation only when the expected motion is bounded.
   Test recovery after the part leaves that range.
 - Include cluttered and empty frames. More candidate poses or fragmented

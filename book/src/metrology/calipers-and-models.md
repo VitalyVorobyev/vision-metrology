@@ -2,8 +2,8 @@
 
 Object matching tells you *where* a part landed; `vision_metrology::measure` answers *what its true
 dimensions are*. A `MetrologyModel` attaches calipers to nominal object primitives in model space,
-warps them to any detected pose, extracts subpixel edge points, fits target shapes robustly, and
-reports per-feature residuals and rejection diagnostics.
+moves them to any detected pose, extracts subpixel edge points, fits the shapes robustly, and
+reports the residuals of each fit.
 
 <figure>
   <img src="../assets/showcase-calipers.png" alt="Radial calipers and the circle fitted to the bore of a ball bearing" width="640" />
@@ -14,10 +14,14 @@ reports per-feature residuals and rejection diagnostics.
 
 Four placement geometries cover the standard industrial inspection patterns:
 
-- **`MeasureRect`** — straight scan strip parameterized by center, scan direction $\theta$, `length`, and `half_width`.
-- **`MeasureArc`** — curved scan swath along a circular arc (preserves sharpness on tight curved rims).
-- **`MeasureRadial`** — radial spokes outward/inward around a circle center.
-- **`MeasureStrip`** — polyline-normal cross-section strip used directly along general curves and beads.
+- **`MeasureRect`** scans along a straight axis and averages across it. It takes `center`, the scan
+  direction `angle`, `half_len` and `half_width`. Use it for straight edges.
+- **`MeasureRadial`** scans along a radius of a circle and averages along the arc. Use it to measure a
+  circular edge itself, such as a bore or a rim.
+- **`MeasureArc`** scans *along* a circular arc and averages radially. Use it for features that *cross*
+  the circular path, such as gear teeth or slots. It does not measure the circle's own edge.
+- **`MeasureStrip`** scans in a straight line from `start` to `end`, with sample counts you can fix. Use
+  it when the endpoints matter, for example across a curve along its normal.
 
 Across each scan line of length $L$, the caliper averages `n` bilinear (or continuous Gaussian) samples
 perpendicular to the scan vector, suppressing uncorrelated sensor noise by $\frac{1}{\sqrt{n}}$:
@@ -34,31 +38,58 @@ parallel to the averaging axis; widening across high curvature blurs the transit
 | Setting | Choices | When to Choose |
 | --- | --- | --- |
 | `Derivative` | `DerivativeOfGaussian` (default), `SmoothThenCentral { radius_px }`, `Continuous` | `DerivativeOfGaussian` handles general edges quickly; `Continuous` evaluates an analytic $C^1$ 2-D DoG response via `ProfileSampler`, eliminating subpixel phase clustering on tilted subpixel edges at higher compute cost |
-| `Locate` | `GradientPeak { refine }`, half-contrast level crossing variants | `GradientPeak` hits maximum slope; half-contrast midpoint tracks physical edges even on asymmetric shadows, bevels, or saturation |
+| `Locate` | `GradientPeak { refine }`, `MidpointCrossing { .. }`, `HalfContrast { .. }` | `GradientPeak` finds the maximum slope. `MidpointCrossing` finds the midpoint between the levels at the two ends of the scan. `HalfContrast` finds the midpoint between the levels on either side of the edge, which suits asymmetric transitions |
 | `PolaritySelect` | `Any`, `Rising`, `Falling` | Filter out opposing contrast transitions from adjacent features or surface glare |
 | `EdgeSelect` | `All`, `First`, `Last`, `Strongest`, `StrongestInOrder(EdgeSequence)` | Isolate single walls, bars (`Rising` then `Falling`), or grooves reliably |
 
 ## Fixturing with `MetrologyModel`
 
-You define `MetrologyObject` features (lines, circles, rectangles, ellipses) once in nominal model
-coordinates. Every call to `model.apply(&scene, pose)` transforms every caliper to `pose`, executes
-selection and geometric fitting (`fit_line` / `fit_circle` / `fit_ellipse`), and populates a
-`MetrologyResult` with:
+You describe each feature once, as a `MetrologyObject` in model coordinates. Its shape is a
+`MetrologyShape::Line` or a `MetrologyShape::Circle`; a circle can be limited to an arc. The object also
+sets the number of calipers, their half-length and half-width, and the measuring and fitting configuration.
 
-- Fitted `MetrologyShape` and `MetrologyFit` (`rms`, `max_dev`, `n_used`) per feature.
-- Per-caliper `MeasureEdge` hits and structured `RejectReason` (`OffImage`, `LowContrast`,
-  `WrongPolarity`, `IncompleteSequence`, etc.) so failed inspections can always be explained and debugged.
+`model.apply(&scene, &pose)` moves every caliper by the `Similarity2f` pose, finds the edges and fits the
+shapes. It returns one `Result<MetrologyResult, Error>` per object, in the order they were added, so one
+failed feature does not hide the others. A `MetrologyResult` holds:
+
+- `fit`: `MetrologyFit::Line` or `MetrologyFit::Circle` in image coordinates, with `rms()`, `max_dev()`
+  and `n_used()`.
+- `hits`: the `MeasureEdge` of every caliper that found an edge.
+
+To see why a caliper found nothing, call `measure::diagnostics::explain_model` with the same scene and pose. It
+gives each caliper's `RejectReason`, such as `OffImage`, `LowContrast`, `WrongPolarity` or
+`IncompleteSequence`.
 
 ```rust
 use vision_metrology::prelude::*;
 
+// A bore of radius 40 px, drawn around the model origin.
 let mut model = MetrologyModel::new();
-model.add_circle(Circle2f { center: Point2f::new(0.0, 0.0), radius: 40.0 }, 24, 15.0, 4.0, MeasureConfig::default());
+model.add(MetrologyObject {
+    n_calipers: 24,
+    caliper_len: 15.0,
+    caliper_width: 4.0,
+    ..MetrologyObject::new(MetrologyShape::Circle {
+        center: Point2f::new(0.0, 0.0),
+        radius: 40.0,
+        arc: None,
+    })
+});
 
-let scene = Image::<u8>::zeros(256, 256);
-let fixture = Isometry2f::translation(128.0, 128.0);
-let result = model.apply(&scene, &fixture);
-for obj in &result.objects {
-    println!("fit={:?}", obj.fit);
+// A dark disc of radius 41 px on a bright background.
+let scene = Image::<u8>::from_fn(256, 256, |x, y| {
+    let d = (x as f32 - 128.0).hypot(y as f32 - 128.0) - 41.0;
+    (120.0 + 80.0 * d.clamp(-1.0, 1.0)) as u8
+});
+let pose = Similarity2f::new(Vec2f::new(128.0, 128.0), 0.0, 1.0);
+
+for object in model.apply(&scene, &pose) {
+    match object {
+        Ok(result) => println!("{:?}, rms {:.3} px", result.fit, result.rms()),
+        Err(why) => println!("not measured: {why}"),
+    }
 }
+# let fitted = model.apply(&scene, &pose).remove(0).unwrap();
+# let MetrologyFit::Circle(fit) = &fitted.fit else { panic!("expected a circle") };
+# assert!((fit.model.radius - 41.0).abs() < 0.1, "{}", fit.model.radius);
 ```

@@ -30,19 +30,23 @@ Two consequences matter in practice:
 
 `vm_primitives::Image<T>` owns a tightly packed row-major `Vec<T>` buffer (`stride == width`),
 while `ImageView<'a, T>` and `ImageViewMut<'a, T>` represent borrowed, possibly **strided** slices
-(for example, zero-copy crops into a larger image or NumPy arrays with row padding):
+(for example, zero-copy crops into a larger image, or camera buffers with row padding):
 
 ```rust
+# fn main() -> Result<(), vision_metrology::Error> {
 use vision_metrology::{Image, ImageView};
 
 let img = Image::<u8>::new_fill(640, 480, 128);
 let view: ImageView<'_, u8> = img.as_view();
-let sub = view.sub_view(100, 50, 200, 120)?; // zero-copy crop with stride 640
+let sub = view.subview(100, 50, 200, 120)?; // x, y, width, height; the stride stays 640
+# assert_eq!((sub.width(), sub.height(), sub.stride()), (200, 120, 640));
+# Ok(())
+# }
 ```
 
-- Pixel element types supported across algorithms implement `vm_primitives::Pixel` (`u8`, `u16`, `f32`, plus `i16`/`i32` on select maps and label buffers).
+- Algorithms that are generic over the pixel type accept `vm_primitives::Pixel`: `u8`, `u16` and `f32`. Label maps are plain `Image<u32>` or `Image<i32>` buffers.
 - Prefer passing `&ImageView` over cloning sub-images.
-- In Python, contiguous `uint8` and `float32` 2-D NumPy arrays cross the FFI boundary without copies when contiguous in C order.
+- In Python, images are 2-D NumPy arrays in C order. Each call copies the array into an `Image`. A non-contiguous array, such as a crop or a transpose, raises `ValueError`; pass `np.ascontiguousarray(crop)`.
 
 ## Numeric Precision & Angle Conventions
 

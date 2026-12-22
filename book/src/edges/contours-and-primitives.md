@@ -13,8 +13,8 @@ polylines into geometric primitives.
 ## Building `ContourGraph`
 
 Detect subpixel edgels with `Edge2DDetector` and build a topology graph via
-`build_graph_from_edgels(w, h, &edgels, &contour_cfg)` (or
-`build_graph_from_detector_output`).
+`build_graph_from_edgels(w, h, &edgels, &contour_cfg)`. `build_graph_from_detector_output` does both steps
+in one call.
 
 Inside construction:
 
@@ -25,7 +25,7 @@ Inside construction:
    every surviving grid cell.
 2. **Crossing-number node classification:** each foreground pixel counts transitions around its 8
    neighbors (`Connectivity::C8` default, or `C4`):
-   - **Degree `1`** → `NodeKind::Endpoint`
+   - **Degree `1`** → `NodeKind::End`
    - **Degree `>= 3`** → `NodeKind::Junction`
    - **Degree `2`** → interior chain vertex traced into a `GraphEdge`
 3. **Component filtering & optional attributes:** components smaller than `min_component_size` are
@@ -58,7 +58,7 @@ for edge in &graph.edges {
 
 Requires both the `contour` and `fit` Cargo features (both enabled by default). `segment_polyline`
 and `segment_contour_edge` split an ordered point sequence into geometric `ContourPrimitive::Line`
-and `ContourPrimitive::Arc` spans:
+and `ContourPrimitive::Arc` spans.
 
 Corner detection uses a stride derived from `smooth_sigma` to compare
 turning angles. Use `smooth_polyline` separately for Gaussian smoothing.

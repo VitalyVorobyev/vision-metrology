@@ -107,11 +107,29 @@ calibrated plane vertex by vertex and returns a curve in millimetres. Frames are
 from the mapped curve, in the plane. A tangent or normal computed in pixels is not a metric
 one under perspective or lens distortion, and nothing here transforms pixel-space normals.
 
-```rust,ignore
+```rust
+# use vision_metrology::curve::{Curve, OffsetConfig};
+# use vision_metrology::metric::{CameraModel, PinholeIntrinsics, Plane3, Pose3};
+# use vision_metrology::{Error, Point2f, Vec3f};
+# fn main() -> Result<(), Error> {
+# let camera = CameraModel {
+#     intrinsics: PinholeIntrinsics { fx: 1000.0, fy: 1000.0, cx: 320.0, cy: 240.0, skew: 0.0 },
+#     distortion: Default::default(),
+# };
+# let pose = Pose3::translation(0.0, 0.0, 500.0);
+# let pixel_curve = Curve::closed((0..180).map(|i| {
+#     let t = (i as f32 * 2.0).to_radians();
+#     Point2f::new(320.0 + 80.0 * t.cos(), 240.0 + 80.0 * t.sin())
+# }).collect())?;
+# let tool_xy = Point2f::new(45.0, 0.0);
 let slot_mm = pixel_curve.to_plane(&camera, &pose, &Plane3::xy())?.resample(0.5)?;
 let frames = slot_mm.frames(2.0)?;            // tangent, normal, curvature in mm and 1/mm
 let hit = slot_mm.nearest(tool_xy, 0.05)?;    // distance and side of a tool position
 let path = slot_mm.offset(5.0, &OffsetConfig::default())?; // 5 mm inside, in mm
+# assert!((hit.distance - 5.0).abs() < 0.1);
+# assert!(!path.valid_pieces().is_empty() && !frames.tangents.is_empty());
+# Ok(())
+# }
 ```
 
 Offset in the plane, after `to_plane`. A pixel offset mapped afterwards is not at a

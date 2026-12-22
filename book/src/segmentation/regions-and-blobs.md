@@ -13,15 +13,16 @@ $$\sigma_B^2(t) = \omega_0(t)\,\omega_1(t)\,\bigl(\mu_0(t) - \mu_1(t)\bigr)^2$$
 - **`adaptive_threshold(&img_u8, &cfg)`** compares each pixel $I(x, y)$ against the local square mean
   over $(2r + 1) \times (2r + 1)$ (`AdaptiveThreshConfig { radius: 15, offset: 0.0 }`, clamped borders):
 
-$$\text{fg}(x, y) \iff I(x, y) > \mu_{r}(x, y) + \text{offset}$$
+$$\text{fg}(x, y) \iff I(x, y) > \mu_{r}(x, y) - \text{offset}$$
 
   Handles slowly varying gradients where no single global threshold separates foreground everywhere.
-  Positive `offset` makes segmentation stricter.
+  A positive `offset` admits more foreground; a negative one demands pixels brighter than their
+  surroundings.
 
 ## Connected Components (`ccl`)
 
-`label_connected_components(&binary_u8)` performs single-pass two-stage equivalence labeling (`CcLabel`),
-returning a `label_map: Image<u32>` (`0` background, `1..=K` foreground components) and `num_labels`.
+`label_connected_components(&binary_u8, connectivity)` labels regions in two passes with union-find, under
+`Connectivity::C4` or `C8`. The returned `CcLabel` holds a `label_map: Image<u32>` (`0` background, `1..=K` foreground components) and `num_labels`.
 Calling `component_stats(&cc, min_area)` aggregates area (`pixel_count`), bounding box `bbox`, and
 pixel-center centroid per component with `pixel_count >= min_area`.
 
@@ -31,7 +32,7 @@ When touching objects must be separated or smooth interiors segmented cleanly wi
 
 - **`watershed(gradient, markers)`** runs Meyer's priority-flood watershed on a `f32` gradient magnitude
   map starting from explicit `(x, y)` seed pixels (`markers`), assigning each pixel its nearest catchment
-  basin label (`1..=markers.len()` as `i32`, boundaries/unlabeled `<= 0`). Pair it with eroded distance-map
+  basin label: the index of its marker, from `0`, as `i32`. Watershed lines and unreached pixels are `-1`. Pair it with eroded distance-map
   peaks or known fixture seeds to split touching parts cleanly.
 - **`grow_regions(&graph, &cfg)`** turns a `ContourGraph` into filled region labels (`Image<i32>`):
   1. Rasterizes all graph edgels and computes `chamfer_distance` from edge cells.
@@ -83,7 +84,19 @@ is wanted.
 - A non-finite `level` or pixel is an error (`ValueError` in Python).
 
 ```rust
+# fn main() -> Result<(), vision_metrology::Error> {
+use vision_metrology::prelude::*;
+
+let mask = Image::<u8>::from_fn(64, 64, |x, y| {
+    if (10..40).contains(&x) && (20..50).contains(&y) { 255 } else { 0 }
+});
+let probability = Image::<f32>::from_fn(64, 64, |x, y| {
+    let d = (x as f32 - 32.0).hypot(y as f32 - 32.0) - 15.0;
+    (0.5 - 0.2 * d).clamp(0.0, 1.0)
+});
+
 let labels = label_connected_components(&mask, Connectivity::C8);
+# assert_eq!(boundaries(&labels, Connectivity::C8).len(), 1);
 for l in boundaries(&labels, Connectivity::C8) {
     if l.kind == LoopKind::Outer && !l.is_clipped() {
         let keep = simplify_polyline_rdp(&l.points, 0.75);
@@ -91,13 +104,16 @@ for l in boundaries(&labels, Connectivity::C8) {
     }
 }
 let soft_edges = iso_contours(&probability, 0.5)?;
+# assert_eq!(soft_edges.len(), 1);
+# Ok(())
+# }
 ```
 
 ## Geometric Blob Descriptors (`blob_features`)
 
-Given a connected-component labeling `cl: &CcLabel` (`blob_features(&cl, min_area)` in Rust, or
-`vm.blob_features(labels, min_area=...)` on the `uint32` label map in Python), `blob_features`
-extracts comprehensive shape metrics per object:
+`blob_features(&cl, min_area)` measures the shape of every component of a `CcLabel` with at least
+`min_area` pixels. In Python, pass what `label_components` returned:
+`labels, n = vm.label_components(mask)`, then `vm.blob_features(labels, n, min_area=20)`.
 
 <figure>
   <img src="../assets/showcase-blobs.png" alt="Bright regions of a circuit board with oriented boxes" width="640" />

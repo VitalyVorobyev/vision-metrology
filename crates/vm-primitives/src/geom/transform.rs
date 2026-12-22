@@ -22,7 +22,8 @@ pub type Vec2f = nalgebra::Vector2<f32>;
 
 /// 2-D vector operations this crate relies on beyond nalgebra's inherent set.
 pub trait Vec2fExt: Sized {
-    /// Rotate by +90° (counter-clockwise in a y-down image frame): `(x, y) → (−y, x)`.
+    /// Rotate by +90°, from +x towards +y (clockwise on screen, where y points down):
+    /// `(x, y) → (−y, x)`.
     ///
     /// Turns an edge tangent into a normal, and builds the rotational column of
     /// a similarity Jacobian.
