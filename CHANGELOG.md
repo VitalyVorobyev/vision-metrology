@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now invalid and get the border value. `Map::projective` treats a pixel exactly on the
   homography's horizon the same way, and `RigPoseEstimator` rejects a shift that crosses
   the horizon as `Unliftable`.
+- `LaserExtractor::extract_line` panicked when `scan_range` ended past the image. It now
+  returns `Error::OutOfBounds`.
 
 ## [0.4.2] – 2026-12-22
 

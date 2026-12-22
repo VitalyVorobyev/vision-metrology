@@ -2,6 +2,7 @@
 //!
 //! Two generic loops over [`Pixel`] — rows and gathered columns — cover
 //! `u8`, `u16` and `f32`; the compiler emits a specialised copy per type.
+//! `extract_line` has checked that the scan range lies inside the image.
 
 use std::ops::Range;
 
@@ -55,10 +56,6 @@ pub(super) fn extract_rows_samples<P: Pixel>(
     scan_range: Range<usize>,
     cfg: &LaserExtractConfig,
 ) -> Vec<LaserSample> {
-    assert!(
-        scan_range.end <= img.height(),
-        "scan range out of row bounds"
-    );
     let mut samples = Vec::with_capacity(scan_range.end.saturating_sub(scan_range.start));
     let mut tr = Tracker::new();
 
@@ -98,10 +95,6 @@ pub(super) fn extract_cols_gather_samples<P: Pixel>(
     cfg: &LaserExtractConfig,
     col_buf: &mut Vec<P>,
 ) -> Vec<LaserSample> {
-    assert!(
-        scan_range.end <= img.width(),
-        "scan range out of col bounds"
-    );
     let mut samples = Vec::with_capacity(scan_range.end.saturating_sub(scan_range.start));
     col_buf.clear();
     col_buf.reserve(img.height());

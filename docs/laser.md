@@ -22,7 +22,7 @@ let line = extractor.extract_line(
     0..img.height(),
     &LaserExtractConfig::default(),
     None,
-).expect("row scans never fail");
+).expect("the rows are inside the image");
 assert_eq!(line.points.len(), 64);
 assert!((line.points[10].x - 40.3).abs() < 0.05);
 ```
