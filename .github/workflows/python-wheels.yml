@@ -2,13 +2,22 @@ name: Python Wheels
 
 # Every PR builds the wheels exactly as a release does and installs each one into a clean
 # virtual environment, so what reaches PyPI has been imported and run on its own platform.
-# Only a published GitHub release on this repository uploads, over PyPI trusted publishing
-# (OIDC); no token is stored.
+# Only a published GitHub release on this repository, or a manual run naming an existing tag,
+# uploads, over PyPI trusted publishing (OIDC); no token is stored.
+#
+# No job runs on a GitHub macOS machine: they are often unavailable for hours. The macOS wheel
+# is cross-built on Linux with zig and smoke-tested on a Mac before the release
+# (CONTRIBUTING.md).
 on:
   pull_request:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish, e.g. v0.4.1; empty builds and tests only"
+        required: false
+        type: string
   release:
     types: [published]
 
@@ -37,12 +46,12 @@ jobs:
             os: ubuntu-24.04-arm
             target: aarch64-unknown-linux-gnu
             manylinux: '2_28'
-          # One universal2 wheel serves Intel and Apple-silicon Macs; the smoke job runs
-          # its arm64 slice.
+          # One universal2 wheel serves Intel and Apple-silicon Macs.
           - name: macos-universal2
-            os: macos-latest
+            os: ubuntu-latest
             target: universal2-apple-darwin
             manylinux: ''
+            zig: --zig
           - name: windows-x86_64
             os: windows-latest
             target: x86_64-pc-windows-msvc
@@ -51,6 +60,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Build wheel
         uses: PyO3/maturin-action@v1
@@ -59,7 +70,7 @@ jobs:
         with:
           target: ${{ matrix.target }}
           manylinux: ${{ matrix.manylinux }}
-          args: --release --manifest-path crates/vm-python/Cargo.toml --out dist
+          args: --release ${{ matrix.zig }} --manifest-path crates/vm-python/Cargo.toml --out dist
 
       - name: Upload wheel artifact
         uses: actions/upload-artifact@v7
@@ -74,7 +85,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: [linux-x86_64, linux-aarch64, macos-universal2, windows-x86_64]
+        name: [linux-x86_64, linux-aarch64, windows-x86_64]
         # The abi3 floor and the newest CPython: one wheel serves both.
         python: ['3.10', '3.13']
         include:
@@ -82,14 +93,14 @@ jobs:
             os: ubuntu-latest
           - name: linux-aarch64
             os: ubuntu-24.04-arm
-          - name: macos-universal2
-            os: macos-latest
           - name: windows-x86_64
             os: windows-latest
     steps:
       # For the READMEs and the smoke script only; the package under test is the wheel.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -127,6 +138,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Build sdist
         uses: PyO3/maturin-action@v1
@@ -146,8 +159,8 @@ jobs:
     # publisher for this repository, this workflow and the `pypi` environment.
     if: >-
       github.repository == 'VitalyVorobyev/vision-metrology' &&
-      github.event_name == 'release' && github.event.action == 'published' &&
-      startsWith(github.event.release.tag_name, 'v')
+      (github.event_name == 'release' || github.event_name == 'workflow_dispatch') &&
+      startsWith(inputs.tag || github.event.release.tag_name, 'v')
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
@@ -165,7 +178,7 @@ jobs:
       # wheel on PyPI under a version nobody tagged.
       - name: Check the artifacts carry the tag's version
         env:
-          TAG: ${{ github.event.release.tag_name }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
         run: |
           set -euo pipefail
           ver="${TAG#v}"

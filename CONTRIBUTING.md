@@ -49,11 +49,15 @@ The other workflows:
 - `bench.yml` runs on demand and writes a criterion table to the job summary. Shared
   runners make its numbers indicative only.
 - `python-wheels.yml` runs on every PR and push to `main`: it builds the abi3 wheels for
-  Linux x86_64 and aarch64, macOS (universal2) and Windows, and the sdist. It installs each
-  wheel into a clean venv on its own platform, under Python 3.10 and 3.13, and runs
+  Linux x86_64 and aarch64, macOS (universal2, cross-built on Linux) and Windows, and the
+  sdist. It installs each wheel except the macOS one into a clean venv on its own platform,
+  under Python 3.10 and 3.13, and runs
   `crates/vm-python/tests/test_readme_quickstart.py`, which executes the READMEs'
-  self-contained Python snippets as written. Only a published release uploads to PyPI, over
-  a trusted publisher.
+  self-contained Python snippets as written. No job waits for a GitHub macOS machine, so
+  test that wheel on a Mac: download the `wheels-macos-universal2` artifact, install it into
+  a clean venv and run the same file. Only a published release, or a manual run with an
+  existing tag (`gh workflow run python-wheels.yml -f tag=vX.Y.Z`), uploads to PyPI, over a
+  trusted publisher.
 - `release-crates.yml` runs on every PR and push to `main`: `cargo package` for
   `vm-primitives` and `vision-metrology` together, which builds each from its packaged
   sources, and `cargo publish --dry-run -p vm-primitives`. A version tag publishes both to
@@ -72,7 +76,7 @@ The other workflows:
 1. Cut `[Unreleased]` in `CHANGELOG.md` as the new version, and bump the workspace version in
    the root `Cargo.toml`. `pyproject.toml` takes it from there.
 2. Merge that change to `main`.
-3. Push the tag `vX.Y.Z`. The tag publishes both crates and the npm package over OIDC
+3. Test the macOS wheel of that commit on a Mac (above), then push the tag `vX.Y.Z`. The tag publishes both crates and the npm package over OIDC
    trusted publishing (crates.io workflow `release-crates.yml`, environment `crates-io`;
    npm workflow `release-npm.yml`, environment `npm`). A published GitHub release for the
    tag publishes the wheels (`python-wheels.yml`, environment `pypi`). Nothing is stored
