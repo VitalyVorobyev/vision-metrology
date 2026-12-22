@@ -76,9 +76,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
   evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
   often and accepts fewer wrong locks
-  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). On the fixtures of `tests/bead/basins.rs` it gives up
-  capture range: more than 10% in 5 of 16 basins with three passes, and in 14 of 16 with one,
-  where a bump of σ 15 px converges from 2.3 px instead of 15.5 px. A default must survive a
+  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). On the fixtures of
+  `tests/bead/basins.rs` it gives up capture range: more than 10% in 5 of 16 basins with
+  three passes, and in 14 of 16 with one, where a bump of σ 15 px converges from 2.3 px instead of 15.5 px. A default must survive a
   poor prior, so the choice stays with the caller. **To do:** add a coupled variant of the
   basin test, record its numbers in the bead evidence, and state the trade in the
   [guide](../bead.md), which recommends one coupled pass without naming the lost capture
