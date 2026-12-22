@@ -413,6 +413,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The lab's contract fixtures: `.gitattributes` tracks `*.png` in Git LFS.
+      - name: Fetch the contract fixtures
+        run: git lfs pull --include="lab/contract/fixtures/*.png"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
@@ -453,6 +457,17 @@ jobs:
         run: |
           pip install scipy pillow
           pytest tools/registration_eval tools/sequence_bench -q
+
+      - name: Test the release gate
+        run: pytest tools/test_check_ci_green.py -q
+
+      # The contract fixtures keep the lab's two transports in step only if both replay
+      # them; the desktop side runs in the `lab` job.
+      - name: Test the lab backend
+        working-directory: lab/backend
+        run: |
+          pip install . httpx
+          pytest
 
   # Pushes to main only. A pull request gets Windows and macOS through the
   # manual run described at the top; hosted macOS runners are few and shared.

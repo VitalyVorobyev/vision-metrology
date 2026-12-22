@@ -22,8 +22,7 @@ app shell.
   command builds a config, calls the library, and translates the result.
 - **Contract fixtures are the anti-drift gate.** `lab/contract/fixtures/` holds golden
   request/response JSON over small synthetic images, and each transport replays them, so a
-  change on either side fails the replay it broke. CI gates only the Tauri replay; the
-  FastAPI replay runs with the backend's pytest, which CI does not run. Regeneration and
+  change on either side fails the replay it broke. CI runs both replays. Regeneration and
   replay are described in
   [`lab/contract/README.md`](../../../lab/contract/README.md).
 - **The desktop crate is its own Cargo workspace.** It declares an empty `[workspace]`, so the
