@@ -2190,7 +2190,9 @@ class Map:
         """From a `dst -> src` affine matrix, `(3, 3)` with a last row of `[0, 0, 1]`."""
     @staticmethod
     def projective(w: int, h: int, matrix: Matrix3x3) -> Map:
-        """From a `dst -> src` homography, `(3, 3)`."""
+        """From a `dst -> src` homography, `(3, 3)`. A pixel exactly on its horizon is
+        reported invalid; pixels on both sides of it are mapped, because a homography's
+        sign does not say which side a camera sees. Use `plane_grid_map` for that."""
     @staticmethod
     def polar(
         center: Tuple[float, float],
@@ -2312,7 +2314,8 @@ def pixel_to_plane(
 
 def plane_grid_map(camera: CameraModel, pose: Pose3, grid: PlaneGrid) -> Map:
     """The runtime bird's-eye `dst -> src` map: destination is `grid` pixel
-    coordinates, source is the raw (distorted) camera image."""
+    coordinates, source is the raw (distorted) camera image. A grid pixel on or
+    behind the camera plane has no source: `Map.apply_with_mask` reports it invalid."""
 
 def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     """Build a `dst -> src` undistortion map for a `w x h` image shot by

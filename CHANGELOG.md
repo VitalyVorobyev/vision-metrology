@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   search range, failed with "no candidates found". The estimate is now within 1% for
   parts over 10 px in radius. Estimates and scores change slightly everywhere. A
   `scale_search` or `angle_margin` that is not finite is an error.
+- **`plane_grid_map` drew a mirrored image behind the camera.** In an oblique view, grid
+  pixels past the plane's horizon were filled with real pixels and marked valid. They are
+  now invalid and get the border value. `Map::projective` treats a pixel exactly on the
+  homography's horizon the same way, and `RigPoseEstimator` rejects a shift that crosses
+  the horizon as `Unliftable`.
 
 ## [0.4.2] – 2026-12-22
 

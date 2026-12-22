@@ -22,7 +22,7 @@ use vm_primitives::{Point2f, Projective2f};
 
 use super::distortion::distort_pixel;
 use super::types::{CameraModel, PlaneGrid, Pose3};
-use crate::warp::Map;
+use crate::warp::{Map, NOWHERE};
 
 /// `M`: the (camera-intrinsics-free) `dst grid → camera-frame direction`
 /// homogeneous map for `grid` under `pose`.
@@ -56,12 +56,14 @@ fn plane_to_camera_matrix(pose: &Pose3, grid: &PlaneGrid) -> Matrix3<f64> {
     Matrix3::from_columns(&[m0, m1, m2])
 }
 
-/// Apply a homogeneous 3x3 map to `(x, y, 1)` and perspective-divide,
-/// entirely in `f64`.
+/// Normalized camera coordinates of grid pixel `(x, y)`, or `None` when it
+/// lies on or behind the camera plane. The depth is the third component, and
+/// the division would mirror a point with a negative one back into the image.
+/// Entirely in `f64`.
 #[inline]
-fn apply_homogeneous(m: &Matrix3<f64>, x: f32, y: f32) -> Point2f {
+fn project_grid_pixel(m: &Matrix3<f64>, x: f32, y: f32) -> Option<Point2f> {
     let p = m * nalgebra::Vector3::new(x as f64, y as f64, 1.0);
-    Point2f::new((p.x / p.z) as f32, (p.y / p.z) as f32)
+    (p.z > 0.0).then(|| Point2f::new((p.x / p.z) as f32, (p.y / p.z) as f32))
 }
 
 /// The **ideal** (undistorted) homography mapping [`PlaneGrid`] pixel
@@ -70,6 +72,11 @@ fn apply_homogeneous(m: &Matrix3<f64>, x: f32, y: f32) -> Point2f {
 /// This cannot include Brown-Conrady distortion (see this module's own docs) —
 /// use [`plane_grid_map`] to get the actual `dst → src` map over the raw,
 /// distorted camera image.
+///
+/// The matrix keeps its scale: the third homogeneous component of the image
+/// of `(col, row, 1)` is that point's depth in the camera frame, in the
+/// pose's length units. Where it is not positive the point is not visible,
+/// and dividing by it gives a mirrored pixel.
 pub fn homography_plane_to_image(
     camera: &CameraModel,
     pose: &Pose3,
@@ -102,7 +109,8 @@ pub fn homography_plane_to_image(
 /// [`Map::apply_with_mask`] (same reasoning as
 /// [`crate::matching::CropSpec`]'s rectify path): a grid pixel outside the
 /// camera's field of view has no real content, and `Clamp` would fabricate
-/// texture there.
+/// texture there. That includes grid pixels on or behind the camera plane,
+/// which a grid reaching past the plane's horizon in an oblique view has.
 ///
 /// For point-wise measurements, use [`pixel_to_plane`](super::pixel_to_plane)
 /// instead — it is exact, this is a per-pixel resample built for a
@@ -111,9 +119,13 @@ pub fn plane_grid_map(camera: &CameraModel, pose: &Pose3, grid: &PlaneGrid) -> M
     let m = plane_to_camera_matrix(pose, grid);
     let camera = *camera;
     Map::from_fn(grid.w, grid.h, move |x, y| {
-        let normalized = apply_homogeneous(&m, x, y);
-        let distorted = distort_pixel(&camera, normalized);
-        (distorted.x, distorted.y)
+        match project_grid_pixel(&m, x, y) {
+            Some(normalized) => {
+                let distorted = distort_pixel(&camera, normalized);
+                (distorted.x, distorted.y)
+            }
+            None => NOWHERE,
+        }
     })
 }
 
@@ -209,5 +221,138 @@ mod tests {
         let center = h * Point2f::new(50.0, 50.0);
         assert!((center.x - camera.intrinsics.cx).abs() < 1e-2);
         assert!((center.y - camera.intrinsics.cy).abs() < 1e-2);
+    }
+
+    /// A camera 300 mm above the plane, looking along `+x` and 10° down, so
+    /// that the plane's horizon crosses the image and the grid reaches far
+    /// behind the camera.
+    fn oblique_view() -> (Pose3, PlaneGrid) {
+        let (sn, cs) = 10.0f64.to_radians().sin_cos();
+        // Rows are the camera's axes in the reference frame.
+        let r = Matrix3::new(0.0, -1.0, 0.0, -sn, 0.0, -cs, cs, 0.0, -sn);
+        let rot = nalgebra::Rotation3::from_matrix_unchecked(r);
+        let t = -(rot * nalgebra::Vector3::new(0.0, 0.0, 300.0));
+        let pose = nalgebra::Isometry3::from_parts(
+            t.into(),
+            nalgebra::UnitQuaternion::from_rotation_matrix(&rot),
+        );
+        let grid = PlaneGrid {
+            origin_mm: Point2f::new(-4000.0, -2000.0),
+            mm_per_px: 25.0,
+            w: 321,
+            h: 161,
+        };
+        (nalgebra::convert(pose), grid)
+    }
+
+    /// Scores the map cell by cell against point-wise projection, which
+    /// refuses a point behind the camera.
+    fn check_against_pointwise<P: vm_primitives::Pixel>(camera: &CameraModel, fill: f32) {
+        let (pose, grid) = oblique_view();
+        let (sw, sh) = (640usize, 480usize);
+        let value = |x: f32, y: f32| 10.0 + 0.1 * x + 0.2 * y;
+        let src = Image::<P>::from_vec(
+            sw,
+            sh,
+            (0..sw * sh)
+                .map(|i| P::from_f32_sat(value((i % sw) as f32, (i / sw) as f32)))
+                .collect(),
+        )
+        .unwrap();
+
+        let map = plane_grid_map(camera, &pose, &grid);
+        let n = grid.w * grid.h;
+        let (mut dst, mut masked, mut mask) = (vec![P::ZERO; n], vec![P::ZERO; n], vec![0u8; n]);
+        let border = BorderMode::Constant(P::from_f32_sat(fill));
+        map.apply(&src, &mut dst, Interp::Bilinear, border).unwrap();
+        map.apply_with_mask(&src, &mut masked, &mut mask, Interp::Bilinear, border)
+            .unwrap();
+
+        let (mut seen, mut behind) = (0, 0);
+        for i in 0..n {
+            let at = Point2f::new(
+                grid.origin_mm.x + (i % grid.w) as f32 * grid.mm_per_px,
+                grid.origin_mm.y + (i / grid.w) as f32 * grid.mm_per_px,
+            );
+            assert_eq!(dst[i].to_f32(), masked[i].to_f32());
+            match crate::metric::plane_to_pixel(camera, &pose, at) {
+                None => {
+                    behind += 1;
+                    assert_eq!(mask[i], 0, "{at:?} is behind the camera");
+                    assert_eq!(dst[i].to_f32(), fill, "{at:?} is behind the camera");
+                }
+                Some(px) => {
+                    let inside = |v: f32, len: usize, m: f32| v > m && v < (len - 1) as f32 - m;
+                    // A hundredth of a pixel of slack at the image border.
+                    if inside(px.x, sw, 0.01) && inside(px.y, sh, 0.01) {
+                        seen += 1;
+                        assert_eq!(mask[i], 255, "{at:?} is seen at {px:?}");
+                        let err = dst[i].to_f32() - value(px.x, px.y);
+                        assert!(err.abs() < 1.1, "{at:?}: {err} grey levels off");
+                    } else if !(inside(px.x, sw, -0.01) && inside(px.y, sh, -0.01)) {
+                        assert_eq!(mask[i], 0, "{at:?} projects outside, to {px:?}");
+                    }
+                }
+            }
+        }
+        assert!(
+            seen > 1000 && behind > 1000,
+            "the grid must cross the horizon: {seen} seen, {behind} behind"
+        );
+    }
+
+    fn vga_camera() -> CameraModel {
+        CameraModel {
+            intrinsics: PinholeIntrinsics {
+                fx: 500.0,
+                fy: 500.0,
+                cx: 320.0,
+                cy: 240.0,
+                skew: 0.0,
+            },
+            distortion: Default::default(),
+        }
+    }
+
+    #[test]
+    fn cells_behind_the_camera_are_outside_its_view() {
+        let camera = vga_camera();
+        check_against_pointwise::<u8>(&camera, 0.0);
+        check_against_pointwise::<u16>(&camera, 0.0);
+        check_against_pointwise::<f32>(&camera, -1.0);
+    }
+
+    #[test]
+    fn cells_behind_a_distorted_camera_are_outside_its_view() {
+        let mut camera = vga_camera();
+        camera.distortion.k1 = 0.05;
+        camera.distortion.p1 = 0.001;
+        check_against_pointwise::<u8>(&camera, 0.0);
+    }
+
+    /// The camera centre lies on the plane: every cell is at depth zero or
+    /// projects along the plane, and none may be sampled.
+    #[test]
+    fn a_plane_through_the_camera_centre_has_no_valid_cell_at_zero_depth() {
+        let camera = vga_camera();
+        let grid = PlaneGrid {
+            origin_mm: Point2f::new(-2.0, -2.0),
+            mm_per_px: 1.0,
+            w: 5,
+            h: 5,
+        };
+        let map = plane_grid_map(&camera, &Pose3::identity(), &grid);
+        let src = Image::from_vec(640, 480, vec![200u8; 640 * 480]).unwrap();
+        let (mut dst, mut mask) = (vec![0u8; 25], vec![1u8; 25]);
+        map.apply_with_mask(
+            &src,
+            &mut dst,
+            &mut mask,
+            Interp::Nearest,
+            BorderMode::Constant(7),
+        )
+        .unwrap();
+        assert_eq!(mask, [0; 25]);
+        assert_eq!(dst, [7; 25]);
     }
 }
