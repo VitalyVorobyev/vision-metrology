@@ -17,23 +17,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`LsdDetector` missed most line segments.** Each rejected region discarded the
   remaining candidates of similar gradient strength. On the Arduino example photo it now
   finds 1167 segments of 10 px or more, up from 71. Results change on every image.
+- The documentation showed functions that don't exist and wrong defaults. The Rust snippets
+  of the README, the book and the guides now run in the test suite, and the Python type
+  stubs have docstrings and the real default arguments. New guides cover
+  [laser profiles](docs/laser.md) and [metric measurement](docs/metric.md).
+- `PlaneGrid::origin_mm` is documented as the centre of grid pixel `(0, 0)`, which is what
+  the maps have always used, and not its corner.
 
 ### Changed
 
+- The example figures are redrawn at one size with one colour code. The crack walls and the
+  bearing's bore were drawn in the wrong place.
+- The performance guide holds the headline numbers and the commands behind them. The full
+  tables are in `docs/evidence/`.
 - `LsdDetector` follows the published method more closely. A thin line gives one segment
   per side. False alarms are counted over the whole rectangle. Regions that bend are
   refined into straight pieces, so `density_th` is now the share of its rectangle that a
   region fills. The gradient floor scales with the image's intensity range, so `f32`
   images in 0–1 work. The API and the default configuration are unchanged.
-- The example figures are redrawn at one size with one colour code. The crack walls and the
-  bearing's bore were drawn in the wrong place.
-- The Python type stubs have docstrings and show the real default arguments.
-- New guides for [laser profiles](docs/laser.md) and [metric measurement](docs/metric.md).
-  The Rust snippets of the book and the guides now run in the test suite.
-- `PlaneGrid::origin_mm` is documented as the centre of grid pixel `(0, 0)`, which is what
-  the maps have always used, and not its corner.
-- The performance guide holds the headline numbers and the commands behind them. The full
-  tables are in `docs/evidence/`.
 - `fit_line` and `fit_circle` without a robust loss or RANSAC allocate only the index list
   they return. Contour segmentation is faster; every result is unchanged.
 - `Edge2DDetector` is faster, most of all on textured images, and holds two bytes less
