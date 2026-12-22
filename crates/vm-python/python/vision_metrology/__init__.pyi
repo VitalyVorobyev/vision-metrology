@@ -2839,14 +2839,17 @@ def detect_line_segments(
 ) -> List[LineSegment]:
     """Straight line segments of an image, with `LsdConfig()` when `config` is `None`."""
 def fit_ellipse(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Ellipse]:
-    """Fit an ellipse to `(N, 2)` points; `None` when they do not determine one. Raises
-    `ValueError` for an array of another shape or an invalid config."""
+    """Fit an ellipse to `(N, 2)` points by orthogonal distance; `None` when they do not
+    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
+    shape or an invalid config."""
 def fit_circle(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Circle]:
-    """Fit a circle to `(N, 2)` points; `None` when they do not determine one. Raises
-    `ValueError` for an array of another shape or an invalid config."""
+    """Fit a circle to `(N, 2)` points by orthogonal distance; `None` when they do not
+    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
+    shape or an invalid config."""
 def fit_line(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Line]:
     """Fit a line to `(N, 2)` points by orthogonal distance; `None` when they do not
-    determine one. Raises `ValueError` for an array of another shape or an invalid config."""
+    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
+    shape or an invalid config."""
 def fit_rigid(
     src: PointsF32,
     dst: PointsF32,

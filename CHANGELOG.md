@@ -17,6 +17,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   above 255. It now scales them to 8 bits, as the desktop app does.
 - Python's `MetrologyResult` did not say which caliper edges its fit had used. Its new
   `inliers` lists them as indices into `hits`.
+- **`fit_ellipse` returned its algebraic start.** With the default configuration nothing was
+  refined, and `RobustLoss::Huber` changed nothing. It now minimises the orthogonal distance,
+  with every loss. On a 90° arc of a 100×50 px ellipse with 0.3 px noise, the bias of the
+  semi-major axis falls from −10.8 px to about 0.1 px or less, and its median absolute error
+  from 10.8 to 4.0 px. `rms` and `max_dev` are true orthogonal distances. Without RANSAC a
+  fit takes about 3 times as long on exact points, 5 to 7 times on noisy ones and 13 times
+  on a 45° arc. Results change on noisy points.
+- **`fit_ellipse` failed on large ellipses and lost precision far from the image origin.**
+  Semi-axes from about 1000 px were rejected as degenerate, and a 10×8 px ellipse at
+  (8000, 6000) reported an `rms` of 0.26 px for exact points. It now works alike at any
+  position and size. `Ellipse2f::contains` had the second fault too.
+- **A NaN point could pass a form gate.** `fit_line` returned a NaN line with `max_dev` 0.
+  `fit_line`, `fit_circle` and `fit_ellipse` now return `Error::Degenerate` (`None` in Python)
+  for a non-finite coordinate, also with RANSAC, which used to skip the point. `fit_rigid`
+  and `fit_similarity` already did.
+- **`fit_circle` rejected small circles as collinear**, from a radius of about 0.001 down,
+  which matters for points in metres.
+- `fit_circle` and `fit_ellipse` return an error for points on a line at any size, slope and
+  position. They used to fit the `f32` rounding of a sloped line and return a circle of
+  millions of pixels. An arc too flat to tell from that rounding is refused as well: a
+  sagitta below about 0.002 px at 8000 px from the origin.
+- `fit_line`, `fit_circle` and `fit_ellipse` return an error when the robust loss leaves
+  fewer points than the model needs (2, 3 and 5). With none left they used to report all
+  points as used.
+- `Ellipse2f::from_conic` accepts an ellipse of any size and rejects a conic without real
+  points, for which it returned an ellipse.
 
 ## [0.4.2] – 2026-12-22
 

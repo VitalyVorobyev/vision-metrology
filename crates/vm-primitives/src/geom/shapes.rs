@@ -29,6 +29,12 @@ use crate::raster::Error;
 /// Coefficients `[A, B, C, D, E, F]` define the conic up to a non-zero scalar
 /// multiple. Fitting routines normalise the coefficients according to their
 /// chosen constraint (Bookstein: `‖c‖ = 1`; Fitzgibbon: `4AC − B² = 1`).
+///
+/// # Precision
+/// The coefficients are `f32` and refer to the image origin, so their terms cancel
+/// for a small curve far away: the size of an ellipse is lost once its distance from
+/// the origin is a few thousand times its semi-minor axis. Prefer [`Ellipse2f`] for
+/// geometry, or move the origin near the curve first.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Conic2f {
     /// Coefficients `[A, B, C, D, E, F]`.
@@ -69,8 +75,11 @@ impl Conic2f {
     ///
     /// Fails with [`Error::Degenerate`] when:
     /// - The conic is not an ellipse (`discriminant ≥ 0`).
-    /// - The matrix `M = [[A, B/2], [B/2, C]]` is near-singular.
-    /// - The resulting ellipse has zero or negative semi-axis.
+    /// - The matrix `M = [[A, B/2], [B/2, C]]` is singular to `f32` precision.
+    /// - It has no real point, or only one.
+    ///
+    /// The tests compare the coefficients with each other, so neither the size of the
+    /// ellipse nor a common factor changes the outcome.
     ///
     /// # Returns
     /// `Ok(Ellipse2f)` on success.
@@ -197,15 +206,19 @@ impl Ellipse2f {
     /// Uses the Sampson algebraic distance approximation (fast, sub-pixel
     /// accuracy within a few pixels of the curve).
     pub fn contains(&self, p: Point2f, tol: f32) -> bool {
-        // Convert to conic and use algebraic distance / gradient norm.
-        if let Ok(c) = self.to_conic() {
-            let d = c.eval(p);
-            let g = c.grad_norm(p);
-            if g > 1e-8 {
-                return (d / g).abs() < tol;
-            }
+        let (a, b) = (self.semi_major() as f64, self.semi_minor() as f64);
+        if a <= 0.0 || b <= 0.0 {
+            return false;
         }
-        false
+        // From the centre and along the axes: conic coefficients would cancel far from the
+        // origin.
+        let (sa, ca) = (self.angle as f64).sin_cos();
+        let dx = p.x as f64 - self.center.x as f64;
+        let dy = p.y as f64 - self.center.y as f64;
+        let (u, v) = (dx * ca + dy * sa, dy * ca - dx * sa);
+        let (gu, gv) = (u / (a * a), v / (b * b));
+        let f = u * gu + v * gv - 1.0;
+        f.abs() < tol as f64 * 2.0 * gu.hypot(gv)
     }
 
     /// Convert the geometric ellipse back to algebraic conic form.
@@ -250,46 +263,42 @@ impl Ellipse2f {
     /// Returns `Err(Error::Degenerate)` when the conic is not an ellipse or is
     /// numerically degenerate.
     pub fn from_conic(c: &Conic2f) -> Result<Self, Error> {
-        if !c.is_ellipse() {
-            return Err(Error::Degenerate("conic discriminant ≥ 0: not an ellipse"));
-        }
         let [a, b, cc, d, e, f] = c.coeffs.map(|v| v as f64);
+        // Half a step of rounding per coefficient, relative to its term. A difference below
+        // the sum of those is not a value; an absolute threshold would depend on the size
+        // of the ellipse and on the factor of the coefficients.
+        const HALF_STEP: f64 = 0.5 * f32::EPSILON as f64;
 
         // Centre: solve 2Ax + By + D = 0, Bx + 2Cy + E = 0
-        // Determinant of [[2A, B], [B, 2C]]
-        let det_m = 4.0 * a * cc - b * b;
-        if det_m.abs() < 1e-12 {
+        // Determinant of [[2A, B], [B, 2C]], the negated discriminant.
+        let (ac4, b_sq) = (4.0 * a * cc, b * b);
+        let det_m = ac4 - b_sq;
+        if ac4 <= b_sq {
+            return Err(Error::Degenerate("conic discriminant ≥ 0: not an ellipse"));
+        }
+        if det_m <= 2.0 * HALF_STEP * b_sq {
             return Err(Error::Degenerate("conic matrix is singular"));
         }
         let cx = (-2.0 * cc * d + b * e) / det_m;
         let cy = (-2.0 * a * e + b * d) / det_m;
 
         // Value at centre: F(cx, cy). For an ellipse, F(centre) ≠ 0.
-        // We normalise by dividing all coefficients by −F(centre) so that the centred
-        // quadratic form becomes A'u² + B'uv + C'v² = 1 where (u,v) = (x−cx, y−cy).
-        // After dividing, the matrix [[A', B'/2],[B'/2, C']] must be positive-definite
-        // (both eigenvalues positive). The sign of F(centre) tells us which factor to use:
-        //   F(centre) < 0 → interior is negative → divide by −F(centre) > 0 → A', C' keep sign of A, C → OK.
-        //   F(centre) > 0 → divide by −F(centre) < 0 → A', C' flip sign.
-        // We handle both by checking the trace after normalisation.
-        let f0 = a * cx * cx + b * cx * cy + cc * cy * cy + d * cx + e * cy + f;
-        if f0.abs() < 1e-14 {
+        // Dividing all coefficients by −F(centre) turns the centred quadratic form into
+        // A'u² + B'uv + C'v² = 1 where (u,v) = (x−cx, y−cy). Its matrix must be
+        // positive-definite, which fails when F(centre) has the sign of A and C: then no
+        // real point satisfies the equation.
+        let terms = [a * cx * cx, b * cx * cy, cc * cy * cy, d * cx, e * cy, f];
+        let f0: f64 = terms.iter().sum();
+        let rounding = HALF_STEP * terms.iter().map(|t| t.abs()).sum::<f64>();
+        // A NaN fails this test too.
+        let resolved = f0.abs() > rounding;
+        if !resolved {
             return Err(Error::Degenerate(
                 "conic value at centre is zero: degenerate ellipse",
             ));
         }
-        // First attempt: divide by −f0.
         let inv_f0 = -1.0 / f0;
-        let mut an = a * inv_f0;
-        let mut bn = b * inv_f0;
-        let mut cn = cc * inv_f0;
-        // If the centred matrix trace is negative, the normalisation was in the wrong direction.
-        // Flip sign (equivalent to dividing by +f0 instead of −f0).
-        if an + cn < 0.0 {
-            an = -an;
-            bn = -bn;
-            cn = -cn;
-        }
+        let (an, bn, cn) = (a * inv_f0, b * inv_f0, cc * inv_f0);
 
         // Eigendecomposition of [[an, bn/2], [bn/2, cn]]
         // Eigenvalues: λ = ((an + cn) ± sqrt((an - cn)^2 + bn^2)) / 2
@@ -412,6 +421,70 @@ mod tests {
             c.to_ellipse().is_err(),
             "to_ellipse should fail for hyperbola"
         );
+    }
+
+    /// Degeneracy is a property of the shape, not of its size: the same ellipse in other
+    /// units, and the same conic times any factor, convert alike.
+    #[test]
+    fn conic_conversion_does_not_depend_on_scale() {
+        for a in [1e-3f32, 0.1, 5.0, 1000.0, 3000.0, 1e5] {
+            for ratio in [1.0f32, 5.0] {
+                let ell = Ellipse2f {
+                    center: Point2f::new(0.5 * a, -0.25 * a),
+                    semi_axes: Vec2f::new(a, a / ratio),
+                    angle: -0.6,
+                };
+                let conic = ell.to_conic().expect("to_conic");
+                for k in [1.0f32, -1.0, 1e-4, 1e4] {
+                    let c = Conic2f {
+                        coeffs: conic.coeffs.map(|v| v * k),
+                    };
+                    let back = c
+                        .to_ellipse()
+                        .unwrap_or_else(|e| panic!("a={a} ratio={ratio} k={k}: {e}"));
+                    let err = (back.center - ell.center)
+                        .norm()
+                        .max((back.semi_axes - ell.semi_axes).norm());
+                    assert!(
+                        err < 1e-5 * a,
+                        "a={a} ratio={ratio} k={k}: off by {err}, {back:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    /// `x² + y² + 1 = 0` has no real point.
+    #[test]
+    fn an_imaginary_conic_is_not_an_ellipse() {
+        for k in [1.0f32, -1.0, 1e-6] {
+            let c = Conic2f {
+                coeffs: [k, 0.0, k, 0.0, 0.0, k],
+            };
+            assert!(c.to_ellipse().is_err(), "k={k}: {:?}", c.to_ellipse());
+        }
+        // A single point: zero axes.
+        let point = Conic2f {
+            coeffs: [1.0, 0.0, 1.0, -20.0, -10.0, 125.0],
+        };
+        assert!(point.to_ellipse().is_err());
+    }
+
+    /// Fails with a boundary test in absolute coordinates, where the terms cancel.
+    #[test]
+    fn contains_works_far_from_the_origin() {
+        let ell = Ellipse2f {
+            center: Point2f::new(8000.0, 6000.0),
+            semi_axes: Vec2f::new(10.0, 8.0),
+            angle: 0.3,
+        };
+        for i in 0..64 {
+            let p = ell.point_at(i as f32 * PI / 32.0);
+            assert!(ell.contains(p, 0.01), "{p:?} is on the ellipse");
+            let out = ell.center + (p - ell.center) * 1.1;
+            assert!(!ell.contains(out, 0.5), "{out:?} is about 0.9 px outside");
+        }
+        assert!(!ell.contains(ell.center, 1.0));
     }
 
     #[test]

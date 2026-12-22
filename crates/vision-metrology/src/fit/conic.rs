@@ -7,54 +7,35 @@
 //! rescaled to satisfy `a₁ᵀ C₁₁ a₁ = 1` (the actual constraint).
 //!
 //! Input coordinates are translated to their centroid and scaled to unit
-//! variance before forming the scatter matrix. The resulting coefficients are
-//! mapped back to original coordinate space before returning.
+//! variance before forming the scatter matrix. The ellipse is read off the
+//! coefficients in that frame and then moved back, so its precision does not
+//! depend on where the points are.
 //!
 //! # References
 //! - Fitzgibbon, A., Pilu, M., Fisher, R.B. (1999). Direct least squares
 //!   fitting of ellipses. IEEE TPAMI 21(5), 476–480.
 
-use nalgebra::{Matrix3, Matrix6, SVD, Vector3};
+use nalgebra::{Matrix2, Matrix3, Matrix6, SVD, Vector2, Vector3};
 use vm_primitives::{Error, Point2f};
 
-use vm_primitives::Conic2f;
+use super::ellipse_geom::{EllipseF64, wide};
+use super::is_line_to_rounding;
 
 // ---------------------------------------------------------------------------
 // Coordinate normalisation helpers
 // ---------------------------------------------------------------------------
 
-/// Compute translation (centroid) and uniform scale such that normalised points
-/// have zero mean and RMS distance ≈ 1 from the origin.
-///
-/// Returns `(cx, cy, scale)`. Apply as: `x' = (x - cx) / scale`, `y' = (y - cy) / scale`.
-/// Reject inputs that cannot produce a meaningful fit.
-///
-/// One non-finite coordinate contaminates the centroid, hence every normalised
-/// coordinate, hence the whole scatter matrix. Past that point the eigenvalues
-/// are all NaN and any ordering of them is meaningless, so catch it at the
-/// boundary and return an error rather than panicking inside the solver.
-fn ensure_finite(pts: &[Point2f]) -> Result<(), Error> {
-    if pts.iter().any(|p| !p.x.is_finite() || !p.y.is_finite()) {
-        return Err(Error::Degenerate("conic fit: input points must be finite"));
-    }
-    Ok(())
-}
-
-fn normalise_params(pts: &[Point2f]) -> (f64, f64, f64) {
+/// Centroid and RMS distance from it: `x' = (x - cx) / scale`, `y' = (y - cy) / scale`
+/// have zero mean and unit spread.
+pub(super) fn normalise_params(pts: &[Point2f]) -> (Vector2<f64>, f64) {
     let n = pts.len() as f64;
-    let cx: f64 = pts.iter().map(|p| p.x as f64).sum::<f64>() / n;
-    let cy: f64 = pts.iter().map(|p| p.y as f64).sum::<f64>() / n;
-    let rms: f64 = pts
+    let c = pts.iter().map(|&p| wide(p)).sum::<Vector2<f64>>() / n;
+    let var = pts
         .iter()
-        .map(|p| {
-            let dx = p.x as f64 - cx;
-            let dy = p.y as f64 - cy;
-            dx * dx + dy * dy
-        })
+        .map(|&p| (wide(p) - c).norm_squared())
         .sum::<f64>()
         / n;
-    let scale = rms.sqrt().max(1e-10);
-    (cx, cy, scale)
+    (c, var.sqrt())
 }
 
 // ---------------------------------------------------------------------------
@@ -69,10 +50,10 @@ fn design_row_xy(x: f64, y: f64) -> [f64; 6] {
 }
 
 /// Accumulate `DᵀD` (6×6 scatter matrix) from a normalised set of points.
-fn scatter_matrix_xy(xs: &[f64], ys: &[f64]) -> Matrix6<f64> {
+fn scatter_matrix_xy(pts: impl Iterator<Item = Vector2<f64>>) -> Matrix6<f64> {
     let mut s = Matrix6::<f64>::zeros();
-    for (&x, &y) in xs.iter().zip(ys.iter()) {
-        let r = design_row_xy(x, y);
+    for p in pts {
+        let r = design_row_xy(p.x, p.y);
         for i in 0..6 {
             for j in i..6 {
                 let v = r[i] * r[j];
@@ -90,33 +71,22 @@ fn scatter_matrix_xy(xs: &[f64], ys: &[f64]) -> Matrix6<f64> {
 // Denormalisation
 // ---------------------------------------------------------------------------
 
-/// Transform conic coefficients fitted in normalised space `(x', y')` back to
-/// original space `(x, y)` where `x = cx + scale * x'`.
-///
-/// The conic in normalised space is `a'·(x')² + b'·x'y' + c'·(y')² + d'·x' + e'·y' + f' = 0`.
-/// Substituting `x' = (x - cx)/s` and `y' = (y - cy)/s`:
-///
-/// ```text
-/// a = a'/s²        b = b'/s²        c = c'/s²
-/// d = (-2a'·cx - b'·cy + d'·s) / s²
-/// e = (-b'·cx - 2c'·cy + e'·s) / s²
-/// f = (a'·cx² + b'·cx·cy + c'·cy² - d'·s·cx - e'·s·cy + f'·s²) / s²
-/// ```
-fn denormalise_conic(coeffs: &[f64; 6], cx: f64, cy: f64, scale: f64) -> [f32; 6] {
+/// The ellipse of a conic fitted in normalised coordinates, in the original ones. `None`
+/// when it has no real points or its axes are not both finite and positive.
+pub(super) fn ellipse_of(
+    coeffs: &[f64; 6],
+    origin: Vector2<f64>,
+    scale: f64,
+) -> Option<EllipseF64> {
     let [a, b, c, d, e, f] = *coeffs;
-    let s = scale;
-    let s2 = s * s;
-
-    let an = a / s2;
-    let bn = b / s2;
-    let cn = c / s2;
-    let dn = (-2.0 * a * cx - b * cy + d * s) / s2;
-    let en = (-b * cx - 2.0 * c * cy + e * s) / s2;
-    let fn_ = (a * cx * cx + b * cx * cy + c * cy * cy - d * s * cx - e * s * cy + f * s2) / s2;
-
-    [
-        an as f32, bn as f32, cn as f32, dn as f32, en as f32, fn_ as f32,
-    ]
+    let q = Matrix2::new(a, 0.5 * b, 0.5 * b, c);
+    let center = q.try_inverse()? * Vector2::new(d, e) * -0.5;
+    let at_center = 0.5 * (d * center.x + e * center.y) + f;
+    // (p − center)ᵀ Q (p − center) = −F(center), so the shape matrix is (Q / −F)^(−1/2).
+    let eig = (q / -at_center).symmetric_eigen();
+    let axes = eig.eigenvalues.map(|l| l.sqrt().recip());
+    let shape = eig.eigenvectors * Matrix2::from_diagonal(&axes) * eig.eigenvectors.transpose();
+    EllipseF64::from_shape(origin + center * scale, shape * scale)
 }
 
 // ---------------------------------------------------------------------------
@@ -137,7 +107,9 @@ fn denormalise_conic(coeffs: &[f64; 6], cx: f64, cy: f64, scale: f64) -> [f32; 6
 /// - [`Error::InsufficientData`] when `pts.len() < 5`.
 /// - [`Error::Degenerate`] when no valid ellipse eigenvector is found or the
 ///   system is numerically singular.
-pub(crate) fn fit_fitzgibbon(pts: &[Point2f]) -> Result<Conic2f, Error> {
+///
+/// The points must be finite; the public fitters check that.
+pub(super) fn fit_fitzgibbon(pts: &[Point2f]) -> Result<EllipseF64, Error> {
     if pts.len() < 5 {
         return Err(Error::InsufficientData {
             need: 5,
@@ -145,15 +117,23 @@ pub(crate) fn fit_fitzgibbon(pts: &[Point2f]) -> Result<Conic2f, Error> {
         });
     }
 
-    ensure_finite(pts)?;
-
     // Normalise coordinates for numerical stability.
-    let (cx, cy, scale) = normalise_params(pts);
-    let xs: Vec<f64> = pts.iter().map(|p| (p.x as f64 - cx) / scale).collect();
-    let ys: Vec<f64> = pts.iter().map(|p| (p.y as f64 - cy) / scale).collect();
+    let (origin, scale) = normalise_params(pts);
+    if scale <= 0.0 {
+        return Err(Error::Degenerate("ellipse fit: points are coincident"));
+    }
 
     // Scatter matrix in normalised coordinates.
-    let s = scatter_matrix_xy(&xs, &ys);
+    let s = scatter_matrix_xy(pts.iter().map(|&p| (wide(p) - origin) / scale));
+
+    // Rounded points of a line pass through a thin ellipse, which measures the rounding.
+    let max = pts.iter().fold(Vector2::zeros(), |m: Vector2<f64>, &p| {
+        m.sup(&wide(p).abs())
+    }) / scale;
+    let mean = |i, j| s[(i, j)] / pts.len() as f64;
+    if is_line_to_rounding(mean(3, 3), mean(3, 4), mean(4, 4), max.x, max.y) {
+        return Err(Error::Degenerate("ellipse fit: points are collinear"));
+    }
 
     // Block-partition S into 3×3 sub-blocks:
     //   S = [[S11, S12], [S21, S22]]
@@ -233,13 +213,9 @@ pub(crate) fn fit_fitzgibbon(pts: &[Point2f]) -> Result<Conic2f, Error> {
     // Assemble full normalised-space coefficient vector.
     let raw_n = [a1[0], a1[1], a1[2], a2[0], a2[1], a2[2]];
 
-    // Ensure leading coefficient A is positive.
-    let sign = if raw_n[0] >= 0.0 { 1.0_f64 } else { -1.0_f64 };
-    let raw_n = raw_n.map(|v| v * sign);
-
-    // Map back to original coordinate space.
-    let coeffs = denormalise_conic(&raw_n, cx, cy, scale);
-    Ok(Conic2f { coeffs })
+    ellipse_of(&raw_n, origin, scale).ok_or(Error::Degenerate(
+        "ellipse fit: the points do not determine an ellipse",
+    ))
 }
 
 // ---------------------------------------------------------------------------
@@ -274,9 +250,7 @@ mod tests {
             angle: PI / 4.0,
         };
         let pts = ellipse_points(&ell, 20);
-        let conic = fit_fitzgibbon(&pts).expect("fitzgibbon fit");
-        assert!(conic.is_ellipse(), "result should be ellipse");
-        let recovered = conic.to_ellipse().expect("to_ellipse");
+        let recovered = fit_fitzgibbon(&pts).expect("fitzgibbon fit").to_f32();
         assert!(
             (recovered.center.x - 60.0).abs() < 0.5,
             "cx={}",
@@ -303,38 +277,5 @@ mod tests {
     fn insufficient_data_returns_error() {
         let pts = vec![Point2f::new(1.0, 2.0); 3];
         assert!(fit_fitzgibbon(&pts).is_err());
-    }
-
-    #[test]
-    fn non_finite_points_report_degenerate_not_panic() {
-        // A NaN coordinate propagates into the scatter matrix and makes every
-        // eigenvalue NaN. `partial_cmp` returns None for NaN, so ranking them
-        // with `.unwrap()` would panic inside library code on ordinary bad
-        // input rather than return an error.
-        let pts = vec![
-            Point2f::new(0.0, 0.0),
-            Point2f::new(1.0, 0.0),
-            Point2f::new(2.0, 1.0),
-            Point2f::new(f32::NAN, 2.0),
-            Point2f::new(0.0, 3.0),
-            Point2f::new(-1.0, 1.0),
-        ];
-        assert!(
-            matches!(fit_fitzgibbon(&pts), Err(Error::Degenerate(_))),
-            "non-finite input must be reported as degenerate"
-        );
-    }
-
-    #[test]
-    fn infinite_points_report_degenerate_not_panic() {
-        let pts = vec![
-            Point2f::new(0.0, 0.0),
-            Point2f::new(1.0, 0.0),
-            Point2f::new(f32::INFINITY, 1.0),
-            Point2f::new(1.0, 2.0),
-            Point2f::new(0.0, 3.0),
-            Point2f::new(-1.0, 1.0),
-        ];
-        assert!(matches!(fit_fitzgibbon(&pts), Err(Error::Degenerate(_))));
     }
 }

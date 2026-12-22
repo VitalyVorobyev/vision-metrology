@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use vm_primitives::{Error, Line2f, Point2f, Vec2f, Vec2fExt};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, RobustLoss, positively_weighted};
+use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 
 /// Orthogonal distance from `p` to the line, signed by which side it falls on.
 #[inline]
@@ -32,8 +32,8 @@ pub(crate) fn line_distance(l: &Line2f, p: Point2f) -> f32 {
 ///
 /// # Errors
 /// - [`Error::InsufficientData`] with fewer than 2 points.
-/// - [`Error::Degenerate`] when the points are coincident, or when a robust loss
-///   has down-weighted all but one of them.
+/// - [`Error::Degenerate`] when a point is not finite, when the points are
+///   coincident, or when a robust loss has down-weighted all but one of them.
 ///
 /// # Example
 /// ```
@@ -56,6 +56,7 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
             got: pts.len(),
         });
     }
+    ensure_finite(pts)?;
 
     // A single gross outlier can flip the principal axis outright: 30 points
     // on y = 10 plus one at (15, 60) makes the y-spread exceed the x-spread, so
@@ -77,7 +78,7 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
     // allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
         let used = consensus.unwrap_or_default();
-        return Ok(Fit::summarize(line, pts, used, line_distance));
+        return Fit::summarize(line, pts, used, line_distance);
     }
 
     let max_resid = subset
@@ -109,8 +110,8 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
 
     // A zero-weight point took no part in the fit and must not count towards
     // the reported residuals either. Indices are into the *original* slice.
-    let used = positively_weighted(consensus, &weights);
-    Ok(Fit::summarize(line, pts, used, line_distance))
+    let used = positively_weighted(consensus, &weights, 2)?;
+    Fit::summarize(line, pts, used, line_distance)
 }
 
 /// One weighted total-least-squares solve.
