@@ -7,11 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] – 2026-12-23
+
+This release corrects results that were wrong without an error. Results change where an entry
+says so; no signature changes.
+
 ### Added
 
 - Python: coordinate arguments accept `float64` as well as `float32`, so the output of
   `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
   `float32`; a finite value too large for that raises `ValueError`.
+- Python: `MetrologyResult.inliers` lists the caliper edges that the fit used, as indices into
+  `hits`.
 
 ### Fixed
 
@@ -48,8 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it had not loaded gave up its name to the next upload. Ids now continue from every stored
   file. A calibration that cannot be used stays listed and says why when used, and a damaged
   file no longer stops the browser server from starting.
-- Python's `MetrologyResult` did not say which caliper edges its fit had used. Its new
-  `inliers` lists them as indices into `hits`.
 - The lab measured on a plane without a direction, and with a camera that has a zero focal
   length or a value that is not finite. Both apps now refuse them with a message; a rig
   stays usable through its other cameras.

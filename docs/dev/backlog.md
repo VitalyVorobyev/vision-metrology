@@ -30,6 +30,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`find_scale_invariant` can verify at the wrong scale.** A 10 px disc at scale 0.7, with
   an estimate of 0.706, comes back at 0.794 with a score of 0.999: the rebuilt model fits a
   smooth edge at several scales.
+- **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
+  7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
+- **A model with an infinite `angle_range` saves but does not load.**
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 
@@ -141,6 +144,12 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Edges
 
+- **A linear ramp longer than the 1-D kernel gives several equal edges.** A ramp of 16 px
+  gives three, none at its centre.
+- **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
+  running sums, so a NaN makes every pixel NaN, and one `f32::MAX` pixel ruins distant ones.
+- **`LabelGrid::at`** in `segment/boundary.rs` indexes in `i32`, which overflows above 2³¹
+  pixels.
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
   sweep at every blur. `Derivative::Continuous` does not at larger σ (ADR-0021), but costs
@@ -224,6 +233,9 @@ moves results or meaning.
     requires arguments that the free functions default.
   - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
     mask.
+  - `watershed` names its input `gradient`, but any relief works.
+  - `LaserExtractor` gives different lines for `ColAccess::Gather` and `Transposed` on one
+    image: with a brighter reflection 70 px away, 120 of 120 against 31 stay on the stripe.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
     `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
     It matters for ellipse arcs under about 60° and for robust losses with a small budget.
