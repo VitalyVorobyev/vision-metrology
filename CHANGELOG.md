@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`LsdDetector` missed most line segments.** Each rejected region discarded the
+  remaining candidates of similar gradient strength. On the Arduino example photo it now
+  finds 1167 segments of 10 px or more, up from 71. Results change on every image.
+
+### Changed
+
+- `LsdDetector` follows the published method more closely. A thin line gives one segment
+  per side. False alarms are counted over the whole rectangle. Regions that bend are
+  refined into straight pieces, so `density_th` is now the share of its rectangle that a
+  region fills. The gradient floor scales with the image's intensity range, so `f32`
+  images in 0–1 work. The API and the default configuration are unchanged.
+
 ## [0.4.1] – 2026-12-22
 
 ### Added

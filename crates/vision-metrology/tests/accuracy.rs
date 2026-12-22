@@ -104,6 +104,10 @@ mod translation;
 #[path = "accuracy/shapes_and_laser.rs"]
 mod shapes_and_laser;
 
+// Line segments on blurred edges: position, angle and ends.
+#[path = "accuracy/lsd.rs"]
+mod lsd;
+
 // Region boundaries and iso-contours against analytic shapes.
 #[path = "accuracy/boundaries.rs"]
 mod boundaries;
@@ -1691,6 +1695,29 @@ const ROWS: &[Row] = &[
         measure: strip::step_parabolic_sweep,
         bias_envelope: 0.27,
         sigma_envelope: 1.2,
+    },
+    Row {
+        // Edges at 0..90 deg, blur sigma 0.5..2, up to 5 LSB noise, full and half resolution.
+        // Measured: |bias| 0.0450, sigma 0.0302. ~1.5x, rounded.
+        name: "lsd_position",
+        measure: lsd::position,
+        bias_envelope: 0.07,
+        sigma_envelope: 0.046,
+    },
+    Row {
+        // The same sweep, in degrees. Measured: |bias| 0.0515, sigma 0.0327. ~1.5x, rounded.
+        name: "lsd_angle",
+        measure: lsd::angle,
+        bias_envelope: 0.08,
+        sigma_envelope: 0.05,
+    },
+    Row {
+        // Half resolution only. Worst at sigma 2 with 5 LSB noise, where one side in 30 splits.
+        // Measured: |bias| 2.7319, sigma 4.1180. ~1.5x, rounded.
+        name: "lsd_ends",
+        measure: lsd::ends,
+        bias_envelope: 4.1,
+        sigma_envelope: 6.2,
     },
     Row {
         // Worst cell: 150 deg arc with 10% gross outliers (40 points); above 240 deg it is

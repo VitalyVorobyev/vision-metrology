@@ -39,11 +39,16 @@
 //! with `vm_primitives::edge` and `vm_primitives::raster`).
 //!
 //! ## Allocation policy
-//! All per-frame scratch allocations (gradient images, region buffers, bucket
-//! arrays) are owned by [`LsdDetector`] and reused across `detect` calls. Only
+//! All per-frame scratch allocations (level-line field, region buffers, seed
+//! order) are owned by [`LsdDetector`] and reused across `detect` calls. Only
 //! the output `Vec<LineSegment2f>` is allocated per call.
 
 mod detect;
+mod field;
 mod nfa;
+mod rect;
+mod region;
+#[cfg(test)]
+mod tests;
 
 pub use detect::{LineSegment2f, LsdConfig, LsdDetector};

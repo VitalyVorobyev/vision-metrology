@@ -355,7 +355,7 @@ required-features = ["measure"]
 
 [[test]]
 name = "accuracy"
-required-features = ["corr", "fit", "laser", "measure", "matching", "metric", "segment"]
+required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metric", "segment"]
 
 [[test]]
 name = "segment_boundaries"
@@ -394,7 +394,7 @@ required-features = ["metric"]
 
 [[test]]
 name = "real_images"
-required-features = ["matching", "contour", "fit"]
+required-features = ["matching", "contour", "fit", "lsd"]
 
 [[bench]]
 name = "real_pcb"
