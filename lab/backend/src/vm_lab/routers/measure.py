@@ -35,10 +35,22 @@ from vm_lab.schemas import (
     MeasureRequest,
     MeasureResponse,
     OverlayPrimitiveOut,
+    PlaneIn,
 )
-from vm_lab.store import store
+from vm_lab.store import check_camera, store
 
 router = APIRouter(prefix="/api/measure", tags=["measure"])
+
+
+def _plane(plane: PlaneIn) -> vm.Plane3:
+    """The request's plane. One without a direction, or with a value that is not finite in
+    float32, cannot be measured on and is refused here: the desktop command
+    (`commands/measure.rs`, `plane_from`) does the same."""
+    values = np.array([plane.nx, plane.ny, plane.nz, plane.d])
+    finite = bool((np.abs(values) <= np.finfo(np.float32).max).all())
+    if not finite or not values[:3].astype(np.float32).any():
+        raise HTTPException(400, "plane needs a finite, non-zero normal and a finite offset")
+    return vm.Plane3((plane.nx, plane.ny, plane.nz), plane.d)
 
 
 def _resolve_metric(req: MeasureRequest) -> tuple[vm.CameraModel, np.ndarray, vm.Plane3] | None:
@@ -48,14 +60,20 @@ def _resolve_metric(req: MeasureRequest) -> tuple[vm.CameraModel, np.ndarray, vm
         return None
     if req.calibration_id not in store.calibrations:
         raise HTTPException(404, f"no such calibration: {req.calibration_id}")
-    cameras = store.get_calibration(req.calibration_id)
+    try:
+        cameras = store.get_calibration(req.calibration_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     if not 0 <= req.camera_index < len(cameras):
         raise HTTPException(
             400, f"camera_index {req.camera_index} out of range (calibration has {len(cameras)} cameras)"
         )
     camera, pose = cameras[req.camera_index]
-    plane = vm.Plane3((req.plane.nx, req.plane.ny, req.plane.nz), req.plane.d)
-    return camera, pose, plane
+    try:
+        check_camera(req.camera_index, camera, pose)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    return camera, pose, _plane(req.plane)
 
 
 def _pixel_to_plane_mm(metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], x: float, y: float) -> tuple[float, float] | None:
@@ -65,6 +83,38 @@ def _pixel_to_plane_mm(metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], x: 
     if not np.isfinite(out).all():
         return None
     return float(out[0]), float(out[1])
+
+
+def _fit_on_plane(
+    metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], raw: vm.MetrologyResult, fit: vm.FitConfig
+) -> vm.Circle | vm.Line | None:
+    """`raw`'s shape in millimetres: the edges the pixel fit used, each converted to the
+    plane, then fitted with the same loss. A circle seen at an angle is an ellipse in the
+    image, so converting the pixel fit instead would be wrong.
+
+    The loss constant and the stopping tolerance are lengths, so they are converted too, by
+    the millimetres that one pixel along the fit's normal spans at the edges. `None` when
+    too few edges reach the plane to fit, or a pixel there spans no length on it (the plane
+    passes through the camera centre)."""
+    camera, pose, plane = metric
+    hits = raw.hits
+    pixels = np.array([[hits[i].x, hits[i].y] for i in raw.inliers], dtype=np.float32)
+    if raw.kind == "circle":
+        normals = pixels - np.array([raw.circle.cx, raw.circle.cy], dtype=np.float32)
+        normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+    else:
+        normals = np.array([-raw.line.dy, raw.line.dx], dtype=np.float32)
+    points = vm.pixel_to_plane(camera, pose, plane, pixels)
+    steps = np.linalg.norm(vm.pixel_to_plane(camera, pose, plane, pixels + normals) - points, axis=1)
+    reached = np.isfinite(steps)
+    if not reached.any():
+        return None
+    mm_per_px = float(steps[reached].mean())
+    if not 0.0 < mm_per_px < math.inf:
+        return None
+    config = vm.FitConfig(loss=fit.loss, loss_scale=fit.loss_scale * mm_per_px, tol=fit.tol * mm_per_px)
+    fit_shape = vm.fit_circle if raw.kind == "circle" else vm.fit_line
+    return fit_shape(points[reached].astype(np.float32), config=config)
 
 
 # The lab's polarity names, read along the scan, as `vm.MeasureConfig` spells them. The
@@ -257,18 +307,13 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
                 )
             )
 
-        circle_cx_mm = circle_cy_mm = circle_r_mm = None
-        if metric is not None and raw.kind == "circle" and raw.circle is not None:
-            center_mm = _pixel_to_plane_mm(metric, raw.circle.cx, raw.circle.cy)
-            # Radius via two diametral points (exact per point; the distance
-            # between them is a fronto-parallel-view approximation of the
-            # radius under a tilted camera, see MeasureObjectResultOut docs).
-            p1_mm = _pixel_to_plane_mm(metric, raw.circle.cx + raw.circle.r, raw.circle.cy)
-            p2_mm = _pixel_to_plane_mm(metric, raw.circle.cx - raw.circle.r, raw.circle.cy)
-            if center_mm is not None:
-                circle_cx_mm, circle_cy_mm = center_mm
-            if p1_mm is not None and p2_mm is not None:
-                circle_r_mm = math.hypot(p1_mm[0] - p2_mm[0], p1_mm[1] - p2_mm[1]) / 2.0
+        circle_cx_mm = circle_cy_mm = circle_r_mm = rms_mm = n_used_mm = None
+        if metric is not None:
+            on_plane = _fit_on_plane(metric, raw, _fit_config(obj))
+            if on_plane is not None:
+                rms_mm, n_used_mm = on_plane.rms, on_plane.n_used
+                if raw.kind == "circle":
+                    circle_cx_mm, circle_cy_mm, circle_r_mm = on_plane.cx, on_plane.cy, on_plane.r
 
         out_objects.append(
             MeasureObjectResultOut(
@@ -287,6 +332,8 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
                 circle_cx_mm=circle_cx_mm,
                 circle_cy_mm=circle_cy_mm,
                 circle_r_mm=circle_r_mm,
+                rms_mm=rms_mm,
+                n_used_mm=n_used_mm,
                 calipers=calipers,
                 overlay=overlay,
             )

@@ -1433,10 +1433,20 @@ export interface components {
             message?: string | null;
             /** N Used */
             n_used?: number | null;
+            /**
+             * N Used Mm
+             * @description How many edges the fit on the plane used.
+             */
+            n_used_mm?: number | null;
             /** Overlay */
             overlay?: components["schemas"]["OverlayPrimitiveOut"][];
             /** Rms */
             rms?: number | null;
+            /**
+             * Rms Mm
+             * @description RMS residual of the fit on the plane, in mm.
+             */
+            rms_mm?: number | null;
         };
         /** MeasureRequest */
         MeasureRequest: {

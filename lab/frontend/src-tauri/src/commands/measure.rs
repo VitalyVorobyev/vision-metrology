@@ -6,7 +6,7 @@
 //! caliper was rejected and why, and carry its raw profile; the placements are the ones
 //! the measurement used.
 
-use vision_metrology::fit::{FitConfig, RobustLoss};
+use vision_metrology::fit::{FitConfig, RobustLoss, fit_circle, fit_line};
 use vision_metrology::measure::diagnostics::{CaliperShape, ObjectTrace, explain_model};
 use vision_metrology::measure::{
     EdgeSelect, MeasureConfig as NativeMeasureConfig, MetrologyFit, MetrologyModel,
@@ -21,6 +21,7 @@ use crate::state::AppState;
 use crate::types::{
     CaliperProfileOut, CaliperResultOut, EdgeMarkOut, FindRequest, FixtureIn, MeasureObjectIn,
     MeasureObjectResultOut, MeasureRequest, MeasureResponse, MeasureShapeKind, OverlayPrimitiveOut,
+    PlaneIn,
 };
 
 /// `Translation(position) ∘ sR ∘ Translation(−origin)`, as a similarity — identical to
@@ -132,23 +133,91 @@ fn resolve_metric(state: &AppState, req: &MeasureRequest) -> AppResult<Option<Me
     let entry = calibrations
         .get(cal_id)
         .ok_or_else(|| not_found("calibration", cal_id))?;
-    let (camera, pose) = *entry.cameras.get(req.camera_index).ok_or_else(|| {
-        AppError(format!(
-            "camera_index {} out of range (calibration has {} cameras)",
-            req.camera_index,
-            entry.cameras.len()
-        ))
-    })?;
-    let plane = Plane3 {
-        n: vm_primitives::Vec3f::new(req.plane.nx, req.plane.ny, req.plane.nz),
-        d: req.plane.d,
-    };
-    Ok(Some((camera, pose, plane)))
+    let (camera, pose) = entry.camera(req.camera_index)?;
+    Ok(Some((camera, pose, plane_from(&req.plane)?)))
+}
+
+/// The request's plane. One without a direction, or with a value that is not finite,
+/// cannot be measured on and is refused here: the browser server
+/// (`routers/measure.py`, `_plane`) does the same.
+fn plane_from(p: &PlaneIn) -> AppResult<Plane3> {
+    let finite = [p.nx, p.ny, p.nz, p.d].iter().all(|v| v.is_finite());
+    if !finite || [p.nx, p.ny, p.nz] == [0.0; 3] {
+        return Err(AppError(
+            "plane needs a finite, non-zero normal and a finite offset".to_string(),
+        ));
+    }
+    Ok(Plane3 {
+        n: vm_primitives::Vec3f::new(p.nx, p.ny, p.nz),
+        d: p.d,
+    })
 }
 
 fn pixel_to_plane_mm(metric: &Metric, p: Point2f) -> Option<(f32, f32)> {
     let (camera, pose, plane) = metric;
     pixel_to_plane(camera, pose, plane, p).map(|q| (q.x, q.y))
+}
+
+/// `pixel_fit`'s shape in millimetres: the `hits` it used, each converted to the plane,
+/// then fitted with the same loss (mirrors the Python router's `_fit_on_plane`). A circle
+/// seen at an angle is an ellipse in the image, so converting the pixel fit instead would
+/// be wrong.
+///
+/// The loss constant and the stopping tolerance are lengths, so they are converted too, by
+/// the millimetres that one pixel along the fit's normal spans at the edges. `None` when too
+/// few edges reach the plane to fit, or a pixel there spans no length on it (the plane
+/// passes through the camera centre).
+fn fit_on_plane(
+    metric: &Metric,
+    pixel_fit: &MetrologyFit,
+    hits: &[Point2f],
+    cfg: FitConfig,
+) -> Option<MetrologyFit> {
+    let inliers = match pixel_fit {
+        MetrologyFit::Circle(f) => &f.inliers,
+        MetrologyFit::Line(f) => &f.inliers,
+        _ => unreachable!("unhandled MetrologyFit variant"),
+    };
+    let mut points = Vec::with_capacity(inliers.len());
+    let mut mm_per_px = 0.0;
+    for &i in inliers {
+        let p = hits[i as usize];
+        let normal = match pixel_fit {
+            MetrologyFit::Circle(f) => (p - f.model.center).normalize(),
+            MetrologyFit::Line(f) => Vec2f::new(-f.model.dir.y, f.model.dir.x),
+            _ => unreachable!("unhandled MetrologyFit variant"),
+        };
+        let (camera, pose, plane) = metric;
+        if let (Some(a), Some(b)) = (
+            pixel_to_plane(camera, pose, plane, p),
+            pixel_to_plane(camera, pose, plane, p + normal),
+        ) {
+            points.push(a);
+            mm_per_px += (b - a).norm();
+        }
+    }
+    if points.is_empty() {
+        return None;
+    }
+    mm_per_px /= points.len() as f32;
+    if mm_per_px <= 0.0 || !mm_per_px.is_finite() {
+        return None;
+    }
+    let loss = match cfg.loss {
+        RobustLoss::Huber { k } => RobustLoss::Huber { k: k * mm_per_px },
+        RobustLoss::Tukey { c } => RobustLoss::Tukey { c: c * mm_per_px },
+        other => other,
+    };
+    let cfg = FitConfig {
+        loss,
+        tol: cfg.tol * mm_per_px,
+        ..cfg
+    };
+    match pixel_fit {
+        MetrologyFit::Circle(_) => fit_circle(&points, &cfg).ok().map(MetrologyFit::Circle),
+        MetrologyFit::Line(_) => fit_line(&points, &cfg).ok().map(MetrologyFit::Line),
+        _ => unreachable!("unhandled MetrologyFit variant"),
+    }
 }
 
 fn resolve_fixture(state: &AppState, req: &MeasureRequest) -> AppResult<(FixtureIn, &'static str)> {
@@ -366,6 +435,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                     circle_cx_mm: None,
                     circle_cy_mm: None,
                     circle_r_mm: None,
+                    rms_mm: None,
+                    n_used_mm: None,
                     calipers,
                     overlay: cal_overlay,
                 });
@@ -438,22 +509,18 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
             };
 
         let (mut circle_cx_mm, mut circle_cy_mm, mut circle_r_mm) = (None, None, None);
-        if let (Some(m), MetrologyFit::Circle(f)) = (&metric, &raw.fit) {
-            let center_mm = pixel_to_plane_mm(m, f.model.center);
-            let p1_mm = pixel_to_plane_mm(
-                m,
-                Point2f::new(f.model.center.x + f.model.radius, f.model.center.y),
-            );
-            let p2_mm = pixel_to_plane_mm(
-                m,
-                Point2f::new(f.model.center.x - f.model.radius, f.model.center.y),
-            );
-            if let Some((x, y)) = center_mm {
-                circle_cx_mm = Some(x);
-                circle_cy_mm = Some(y);
-            }
-            if let (Some(p1), Some(p2)) = (p1_mm, p2_mm) {
-                circle_r_mm = Some(((p1.0 - p2.0).powi(2) + (p1.1 - p2.1).powi(2)).sqrt() / 2.0);
+        let (mut rms_mm, mut n_used_mm) = (None, None);
+        if let Some(m) = &metric {
+            let hits: Vec<Point2f> = raw.hits.iter().map(|e| e.p).collect();
+            match fit_on_plane(m, &raw.fit, &hits, fit_from(obj.fit.as_ref())) {
+                Some(MetrologyFit::Circle(f)) => {
+                    circle_cx_mm = Some(f.model.center.x);
+                    circle_cy_mm = Some(f.model.center.y);
+                    circle_r_mm = Some(f.model.radius);
+                    (rms_mm, n_used_mm) = (Some(f.rms), Some(f.n_used));
+                }
+                Some(MetrologyFit::Line(f)) => (rms_mm, n_used_mm) = (Some(f.rms), Some(f.n_used)),
+                _ => {}
             }
         }
 
@@ -474,6 +541,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
             circle_cx_mm,
             circle_cy_mm,
             circle_r_mm,
+            rms_mm,
+            n_used_mm,
             calipers,
             overlay,
         });
@@ -489,7 +558,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
 #[cfg(test)]
 mod tests {
     use super::*;
-    use vm_primitives::Image;
+    use vision_metrology::metric::PinholeIntrinsics;
+    use vm_primitives::{Image, Vec3f};
 
     /// A disc of radius 30 at (64, 64) on a dark 128 × 128 image.
     fn disc() -> Image<u8> {
@@ -570,5 +640,101 @@ mod tests {
         }
         assert!(flat_overlay.iter().all(|o| o.tone == Some("defect")));
         assert_eq!(flat_overlay[2].id.as_deref(), Some("caliper-1-2"));
+    }
+
+    /// A camera looking straight at the plane, so millimetres are pixels times a constant.
+    fn head_on(mm_per_px: f32) -> Metric {
+        let camera = CameraModel {
+            intrinsics: PinholeIntrinsics {
+                fx: 800.0,
+                fy: 800.0,
+                cx: 200.0,
+                cy: 160.0,
+                skew: 0.0,
+            },
+            ..Default::default()
+        };
+        let pose = Pose3::new(Vec3f::new(0.0, 0.0, 800.0 * mm_per_px), Vec3f::zeros());
+        (camera, pose, Plane3::xy())
+    }
+
+    /// `n` points on a circle of 40 px at (230, 180).
+    fn rim_points(n: usize) -> Vec<Point2f> {
+        (0..n)
+            .map(|i| {
+                let (s, c) = (i as f32 / n as f32 * std::f32::consts::TAU).sin_cos();
+                Point2f::new(230.0 + 40.0 * c, 180.0 + 40.0 * s)
+            })
+            .collect()
+    }
+
+    fn circle(fit: Option<MetrologyFit>) -> vision_metrology::fit::Fit<vm_primitives::Circle2f> {
+        match fit {
+            Some(MetrologyFit::Circle(f)) => f,
+            other => panic!("expected a circle, got {other:?}"),
+        }
+    }
+
+    /// Head on, the fit on the plane is the pixel fit times the scale, so the robust loss
+    /// must down-weight the same points and the refinement stop at the same place, whatever
+    /// the millimetres per pixel. Errors are compared in pixels.
+    #[test]
+    fn the_lengths_of_the_fit_settings_are_converted_to_the_plane() {
+        let mut points = rim_points(36);
+        for (i, p) in points.iter_mut().enumerate() {
+            let out = if i % 5 == 0 { 3.0 } else { 0.0 } - if i % 7 == 3 { 1.5 } else { 0.0 };
+            *p += (*p - Point2f::new(230.0, 180.0)).normalize() * out;
+        }
+        for mm_per_px in [5.0, 0.0002] {
+            for loss in [
+                RobustLoss::None,
+                RobustLoss::Huber { k: 2.0 },
+                RobustLoss::Tukey { c: 4.0 },
+            ] {
+                let cfg = FitConfig {
+                    loss,
+                    ..FitConfig::default()
+                };
+                let pixel = fit_circle(&points, &cfg).expect("fits");
+                let pixel_fit = MetrologyFit::Circle(pixel.clone());
+                let mm = circle(fit_on_plane(&head_on(mm_per_px), &pixel_fit, &points, cfg));
+                let (c, p) = (mm.model.center, pixel.model.center);
+                for (name, on_plane, in_image) in [
+                    ("cx", c.x, p.x - 200.0),
+                    ("cy", c.y, p.y - 160.0),
+                    ("r", mm.model.radius, pixel.model.radius),
+                    ("rms", mm.rms, pixel.rms),
+                ] {
+                    let got = on_plane / mm_per_px;
+                    assert!(
+                        (got - in_image).abs() < 0.002,
+                        "{loss:?} at {mm_per_px} mm/px: {name} {got} != {in_image} px"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_edges_the_pixel_fit_used_are_fitted_on_the_plane() {
+        let mut points = rim_points(12);
+        points[4].x += 25.0;
+        let tukey = FitConfig {
+            loss: RobustLoss::Tukey { c: 2.0 },
+            ..FitConfig::default()
+        };
+        let pixel = fit_circle(&points, &tukey).expect("fits");
+        assert_eq!(pixel.n_used, 11, "the outlier is rejected");
+
+        // Without a loss of its own, the fit on the plane is exact only if it never sees it.
+        let pixel_fit = MetrologyFit::Circle(pixel);
+        let mm = circle(fit_on_plane(
+            &head_on(0.5),
+            &pixel_fit,
+            &points,
+            FitConfig::default(),
+        ));
+        assert!((mm.model.radius - 20.0).abs() < 1e-3);
+        assert!(mm.rms < 1e-3);
     }
 }

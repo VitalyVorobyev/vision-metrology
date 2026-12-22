@@ -13,6 +13,9 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import logging
+import re
+from collections.abc import Iterator
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -22,6 +25,8 @@ from PIL import Image as PILImage
 import vision_metrology as vm
 
 from vm_lab.config import settings
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -97,6 +102,76 @@ class ModelRecord:
         return settings.models_dir / f"{self.id}.json"
 
 
+def _to_gray8(img: PILImage.Image) -> PILImage.Image:
+    """`img` as 8-bit grayscale. A 16-bit grayscale file is scaled by its full range,
+    rounding, as the desktop app does (`image`'s `to_luma8`); Pillow's own conversion
+    clips it at 255. Pillow opens such a file in an "I;16" mode, or "I" for a PGM. A TIFF
+    in mode "I" holds signed or 32-bit integers, which the desktop app refuses too."""
+    if img.mode == "I" and img.format == "TIFF":
+        raise ValueError("signed or 32-bit integer TIFF is not supported: save it as 8- or 16-bit grayscale")
+    if img.mode == "I" or img.mode.startswith("I;16"):
+        values = np.clip(np.asarray(img, dtype=np.int64), 0, 65535)
+        return PILImage.fromarray(((values + 128) // 257).astype(np.uint8))
+    return img.convert("L")
+
+
+def check_camera(index: int, camera: vm.CameraModel, pose: np.ndarray) -> None:
+    """`ValueError` for a camera that loads but cannot project: a parameter or pose that is
+    not finite, or a zero focal length. The desktop app checks the same (`state.rs`)."""
+    k, d = camera.intrinsics, camera.distortion
+    values = [k.fx, k.fy, k.cx, k.cy, k.skew, d.k1, d.k2, d.k3, d.p1, d.p2]
+    if not (np.isfinite(values).all() and np.isfinite(pose).all()) or k.fx == 0.0 or k.fy == 0.0:
+        raise ValueError(
+            f"calibration camera {index} needs finite parameters, a finite pose and non-zero focal lengths"
+        )
+
+
+def _check_usable(cameras: list[tuple[vm.CameraModel, np.ndarray]]) -> None:
+    """`ValueError` if no camera of the rig can be used. A rig with some bad cameras is
+    kept: each is refused when a request names it."""
+    faults = []
+    for index, (camera, pose) in enumerate(cameras):
+        try:
+            check_camera(index, camera, pose)
+        except ValueError as exc:
+            faults.append(str(exc))
+    if cameras and len(faults) == len(cameras):
+        raise ValueError(faults[0])
+
+
+def _highest_id(directory: Path, prefix: str) -> int:
+    """The highest `N` any file `<prefix>-N.*` is named for, whether or not it can be read."""
+    matches = (re.match(rf"{prefix}-(\d+)\.", path.name) for path in directory.glob(f"{prefix}-*"))
+    return max((int(m[1]) for m in matches if m), default=0)
+
+
+def _claim(directory: Path, prefix: str, number: int, suffixes: tuple[str, str]) -> tuple[str, int]:
+    """Create the empty files of the first free id from `number` up, and return that id and
+    the next number to try. An existing file is never opened for writing."""
+    directory.mkdir(parents=True, exist_ok=True)
+    while True:
+        paths = [directory / f"{prefix}-{number}{suffix}" for suffix in suffixes]
+        if not any(path.exists() for path in paths):
+            for path in paths:
+                path.touch(exist_ok=False)
+            return f"{prefix}-{number}", number + 1
+        number += 1
+
+
+def _sidecars(directory: Path, pattern: str) -> Iterator[tuple[Path, dict]]:
+    """Each sidecar that can be read and parsed. One that cannot is logged and left alone:
+    it must not stop the server from starting."""
+    for path in sorted(directory.glob(pattern)):
+        try:
+            data = json.loads(path.read_text())
+            if not isinstance(data, dict):
+                raise ValueError("not a JSON object")
+        except (OSError, ValueError) as exc:
+            log.warning("ignoring %s: %s", path, exc)
+            continue
+        yield path, data
+
+
 class Store:
     """Process-wide registries. One instance (`store`, below); FastAPI depends on it
     directly rather than through a DI container — this is a single-user local workbench,
@@ -117,14 +192,12 @@ class Store:
 
     def add_image(self, filename: str, raw_bytes: bytes) -> ImageRecord:
         img = PILImage.open(io.BytesIO(raw_bytes))
-        img = img.convert("L")  # grayscale-convert on ingest, per the lab's scope
+        img = _to_gray8(img)  # grayscale-convert on ingest, per the lab's scope
         sha256 = hashlib.sha256(img.tobytes()).hexdigest()
-        image_id = f"img-{self._next_image}"
-        self._next_image += 1
+        image_id, self._next_image = _claim(settings.images_dir, "img", self._next_image, (".png", ".json"))
         rec = ImageRecord(
             id=image_id, filename=filename, width=img.width, height=img.height, sha256=sha256
         )
-        rec.path.parent.mkdir(parents=True, exist_ok=True)
         img.save(rec.path, "PNG")
         rec.sidecar.write_text(json.dumps(asdict(rec)))
         self.images[image_id] = rec
@@ -151,8 +224,7 @@ class Store:
         num_levels: int | None,
         model: vm.ShapeModel,
     ) -> ModelRecord:
-        model_id = f"model-{self._next_model}"
-        self._next_model += 1
+        model_id, self._next_model = _claim(settings.models_dir, "model", self._next_model, (".bin", ".json"))
         rec = ModelRecord(
             id=model_id,
             image_id=image_id,
@@ -164,7 +236,6 @@ class Store:
             point_counts=model.point_counts,
             reference_angle=model.reference_angle,
         )
-        rec.path.parent.mkdir(parents=True, exist_ok=True)
         model.save(str(rec.path))
         rec.sidecar.write_text(json.dumps(asdict(rec)))
         self.models[model_id] = rec
@@ -190,13 +261,14 @@ class Store:
         fmt = detect_calibration_format(doc)
         loader = vm.load_rig_extrinsics if fmt == "rig_extrinsics" else vm.load_table_calibration
         cameras = loader(raw_bytes)  # raises ValueError on a malformed document
+        _check_usable(cameras)
 
-        calibration_id = f"cal-{self._next_calibration}"
-        self._next_calibration += 1
+        calibration_id, self._next_calibration = _claim(
+            settings.calibrations_dir, "cal", self._next_calibration, (".json", ".meta.json")
+        )
         rec = CalibrationRecord(
             id=calibration_id, filename=filename, format=fmt, n_cameras=len(cameras)
         )
-        rec.path.parent.mkdir(parents=True, exist_ok=True)
         rec.path.write_bytes(raw_bytes)
         rec.sidecar.write_text(json.dumps(asdict(rec)))
         self.calibrations[calibration_id] = rec
@@ -206,7 +278,10 @@ class Store:
     def get_calibration(self, calibration_id: str) -> list[tuple[vm.CameraModel, np.ndarray]]:
         if calibration_id not in self._calibration_objs:
             rec = self.calibrations[calibration_id]
-            raw_bytes = rec.path.read_bytes()
+            try:
+                raw_bytes = rec.path.read_bytes()
+            except OSError as exc:
+                raise ValueError(f"calibration {calibration_id} cannot be read: {exc.strerror}") from None
             loader = vm.load_rig_extrinsics if rec.format == "rig_extrinsics" else vm.load_table_calibration
             self._calibration_objs[calibration_id] = loader(raw_bytes)
         return self._calibration_objs[calibration_id]
@@ -221,26 +296,37 @@ class Store:
 
     def rehydrate(self) -> None:
         settings.ensure()
-        for sidecar in sorted(settings.images_dir.glob("img-*.json")):
-            data = json.loads(sidecar.read_text())
-            rec = ImageRecord(**data)
+        # From every file there is, so that no id is given out twice.
+        self._next_image = _highest_id(settings.images_dir, "img") + 1
+        self._next_model = _highest_id(settings.models_dir, "model") + 1
+        self._next_calibration = _highest_id(settings.calibrations_dir, "cal") + 1
+        for path, data in _sidecars(settings.images_dir, "img-*.json"):
+            try:
+                rec = ImageRecord(**data)
+            except TypeError as exc:
+                log.warning("ignoring %s: %s", path, exc)
+                continue
             if rec.path.is_file():
                 self.images[rec.id] = rec
-                self._next_image = max(self._next_image, int(rec.id.split("-")[1]) + 1)
-        for sidecar in sorted(settings.models_dir.glob("model-*.json")):
-            data = json.loads(sidecar.read_text())
-            data["roi"] = tuple(data["roi"])
-            data["origin"] = tuple(data["origin"])
-            rec = ModelRecord(**data)
+        for path, data in _sidecars(settings.models_dir, "model-*.json"):
+            try:
+                data["roi"] = tuple(data["roi"])
+                data["origin"] = tuple(data["origin"])
+                rec = ModelRecord(**data)
+            except (KeyError, TypeError) as exc:
+                log.warning("ignoring %s: %s", path, exc)
+                continue
             if rec.path.is_file():
                 self.models[rec.id] = rec
-                self._next_model = max(self._next_model, int(rec.id.split("-")[1]) + 1)
-        for sidecar in sorted(settings.calibrations_dir.glob("cal-*.meta.json")):
-            data = json.loads(sidecar.read_text())
-            rec = CalibrationRecord(**data)
+        for path, data in _sidecars(settings.calibrations_dir, "cal-*.meta.json"):
+            try:
+                rec = CalibrationRecord(**data)
+            except TypeError as exc:
+                log.warning("ignoring %s: %s", path, exc)
+                continue
+            # Listed whether or not its data loads: `get_calibration` says why on use.
             if rec.path.is_file():
                 self.calibrations[rec.id] = rec
-                self._next_calibration = max(self._next_calibration, int(rec.id.split("-")[1]) + 1)
 
 
 store = Store()

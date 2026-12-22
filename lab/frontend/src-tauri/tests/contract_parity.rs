@@ -23,6 +23,10 @@ use vm_lab_desktop::types::{
 
 const REL_TOL: f64 = 1e-2;
 const ABS_TOL: f64 = 1e-2;
+/// Millimetre values are compared much more tightly: on a small part an absolute 1e-2 is
+/// larger than an rms, or than the error of a radius.
+const MM_REL_TOL: f64 = 1e-3;
+const MM_ABS_TOL: f64 = 1e-5;
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -69,10 +73,15 @@ fn assert_agrees(actual: &Value, expected: &Value, path: &str) {
             let a = actual
                 .as_f64()
                 .unwrap_or_else(|| panic!("{path}: expected a number, got {actual:?}"));
-            let ok = (a - e).abs() <= ABS_TOL || (a - e).abs() <= REL_TOL * e.abs();
+            let (abs_tol, rel_tol) = if path.ends_with("_mm") {
+                (MM_ABS_TOL, MM_REL_TOL)
+            } else {
+                (ABS_TOL, REL_TOL)
+            };
+            let ok = (a - e).abs() <= abs_tol || (a - e).abs() <= rel_tol * e.abs();
             assert!(
                 ok,
-                "{path}: {a} != {e} (tolerance {ABS_TOL} abs / {REL_TOL} rel)"
+                "{path}: {a} != {e} (tolerance {abs_tol} abs / {rel_tol} rel)"
             );
         }
         other => {
@@ -322,12 +331,119 @@ fn measure_matches_the_golden() {
     let actual_mm = serde_json::to_value(&resp_mm).expect("serialize");
     let expected_mm = &golden("measure_mm")["response"];
     let (a_obj, e_obj) = (&actual_mm["objects"][0], &expected_mm["objects"][0]);
-    for field in ["circle_cx_mm", "circle_cy_mm", "circle_r_mm"] {
+    for field in [
+        "circle_cx_mm",
+        "circle_cy_mm",
+        "circle_r_mm",
+        "rms_mm",
+        "n_used_mm",
+    ] {
         assert_agrees(
             &a_obj[field],
             &e_obj[field],
             &format!("measure_mm.objects[0].{field}"),
         );
+    }
+}
+
+/// A circle of known size seen by a camera tilted 40 degrees: the millimetre values come
+/// from a fit on the plane, and agree with the browser path's.
+#[test]
+fn measure_tilted_matches_the_golden_and_the_true_circle() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let ids = setup(&state);
+    let png = std::fs::read(fixtures_dir().join("tilted_circle.png")).expect("tilted_circle.png");
+    let cal = std::fs::read(fixtures_dir().join("tilted_calibration.json"))
+        .expect("tilted_calibration.json");
+
+    let fixture = golden("measure_tilted");
+    let mut request = fixture["request"].clone();
+    request["image_id"] = json!(
+        commands::images::images_upload(&state, "tilted_circle.png".into(), &png)
+            .expect("upload tilted image")
+            .id
+    );
+    request["model_id"] = json!(ids.model);
+    request["calibration_id"] = json!(
+        commands::calibration::calibration_upload(&state, "tilted_calibration.json".into(), cal)
+            .expect("upload tilted calibration")
+            .id
+    );
+    let request: MeasureRequest = serde_json::from_value(request).expect("measure request");
+    let resp = commands::measure::measure(&state, request).expect("measure");
+    let actual = serde_json::to_value(&resp).expect("serialize");
+    let obj = &actual["objects"][0];
+    let number = |field: &str| {
+        obj[field]
+            .as_f64()
+            .unwrap_or_else(|| panic!("{field}: {obj}"))
+    };
+
+    // The true circle (`export_contract_fixtures.TILTED_CIRCLE_*`).
+    let radius_error = (number("circle_r_mm") - 40.0).abs();
+    let center_error = (number("circle_cx_mm") - 20.0).hypot(number("circle_cy_mm") - 10.0);
+    assert!(radius_error < 0.05, "radius {radius_error} mm off");
+    assert!(center_error < 0.05, "centre {center_error} mm off");
+
+    let expected = &fixture["response"]["objects"][0];
+    for field in [
+        "kind",
+        "circle_cx",
+        "circle_cy",
+        "circle_r",
+        "rms",
+        "n_used",
+        "circle_cx_mm",
+        "circle_cy_mm",
+        "circle_r_mm",
+        "rms_mm",
+        "n_used_mm",
+    ] {
+        assert_agrees(&obj[field], &expected[field], field);
+    }
+}
+
+/// Camera 0 of the table rig sits on the default plane, so every pixel meets it at the
+/// camera centre. The measurement still comes back, in pixels only.
+#[test]
+fn a_plane_through_the_camera_centre_gives_no_millimetre_result() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let ids = setup(&state);
+
+    for loss in ["l2", "huber", "tukey"] {
+        let request: MeasureRequest = serde_json::from_value(json!({
+            "image_id": ids.image,
+            "model_id": ids.model,
+            "min_score": 0.5,
+            "calibration_id": ids.calibration,
+            "camera_index": 0,
+            "objects": [
+                {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0,
+                 "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0,
+                 "fit": {"loss": loss}},
+                {"kind": "line", "ax": 40.0, "ay": 52.0, "bx": 40.0, "by": 76.0,
+                 "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0,
+                 "fit": {"loss": loss}},
+            ],
+        }))
+        .expect("measure request");
+        let resp = commands::measure::measure(&state, request).expect("measure");
+        let actual = serde_json::to_value(&resp).expect("serialize");
+        let radius = actual["objects"][0]["circle_r"].as_f64().expect("a circle");
+        assert!((radius - 24.0).abs() < 0.1, "{loss}: r = {radius}");
+        for obj in actual["objects"].as_array().expect("objects") {
+            for field in [
+                "circle_cx_mm",
+                "circle_cy_mm",
+                "circle_r_mm",
+                "rms_mm",
+                "n_used_mm",
+            ] {
+                assert!(obj[field].is_null(), "{loss}: {field} = {}", obj[field]);
+            }
+        }
     }
 }
 
