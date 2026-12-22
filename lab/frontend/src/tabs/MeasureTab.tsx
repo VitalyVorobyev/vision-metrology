@@ -355,12 +355,13 @@ export function MeasureTab({
                 numeric: true,
                 cell: (r) => formatMeasurement(unit, r.circle_r, r.circle_r_mm),
               },
-              { key: "rms", header: "rms", numeric: true, cell: (r) => (r.rms !== null && r.rms !== undefined ? r.rms.toFixed(3) : "—") },
+              { key: "rms", header: "rms", numeric: true, cell: (r) => formatMeasurement(unit, r.rms, r.rms_mm) },
               {
                 key: "max_dev",
                 header: "max_dev",
                 numeric: true,
-                cell: (r) => (r.max_dev !== null && r.max_dev !== undefined ? r.max_dev.toFixed(3) : "—"),
+                // Always pixels: the plane fit reports no largest deviation.
+                cell: (r) => formatMeasurement("px", r.max_dev, null),
               },
               { key: "n_used", header: "n_used", numeric: true, cell: (r) => r.n_used ?? "—" },
               {

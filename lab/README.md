@@ -11,6 +11,10 @@ It runs two ways with the same interface and full algorithm parity:
 
 Both transports support PNG, JPEG, BMP, TIFF, WebP, PGM, and PPM images, global drag-and-drop and clipboard paste, built-in synthetic sample frames, resource deletion, curated contour teaching, batch find, and calibrated bird's-eye mosaics. Webcam capture (single frame or burst) is built in via `getUserMedia`.
 
+Every image is converted to 8-bit grayscale when it is loaded. Convert 16-bit captures to
+8 bits yourself first: the desktop app rescales them, but the browser server clips a
+16-bit grayscale file at 255.
+
 ## Run it
 
 Desktop, with no server needed:
@@ -38,6 +42,12 @@ platform's app-data directory.
 | Workspace | Screen | What you do |
 |---|---|---|
 | Library | — | Open or drop images (or load the built-in sample suite / capture from webcam), manage models and calibrations, run a model across every frame |
+| Filter | — | Smooth, apply grayscale or binary morphology, thin a mask or compute a distance map, and save the result to the Library |
+| Features | Edges | Extract subpixel edges and contours, and split them into lines and arcs |
+| | Lines | Detect line segments |
+| | Blobs | Threshold or grow regions and list each blob's area, centroid and shape |
+| | Laser | Extract a laser stripe column by column or row by row |
+| | Bead | Track a bead along a path and report its width and position |
 | Recognize | Teach | Draw a region, inspect the extracted contours, keep or drop them, set the datum (origin and 0° direction), build a shape model |
 | | Find | Search the current frame (or every frame) for the model, and work through the matches: score, position, angle, scale and support, sortable and linked to the canvas |
 | | Verify | Compare the model with a found instance, both rectified into the same frame (checker, wipe, difference) |
@@ -89,9 +99,16 @@ the preview stale and asks you to re-extract before building.
 ## Calibration and millimetres
 
 Load a calibration-rs rig export or a `table_calibration` JSON file. Measure then adds
-millimetre values for fitted circle centres and radii and for caliper edge positions,
-alongside the pixel values. `rms` and `max_dev` stay in pixels: they are residuals along a
-caliper's axis, not points that can be projected.
+millimetre values alongside the pixel values:
+
+- **Circles:** centre, radius and `rms`. They come from a second fit on the measurement
+  plane, over the caliper edges the pixel fit used, each converted to millimetres, with the
+  same loss. A circle seen at an angle is an ellipse in the image, so the pixel `rms` then
+  includes that shape difference and the millimetre `rms` does not.
+- **Lines:** `rms` only; the line's position and direction are reported in pixels.
+- **Caliper edges:** their positions.
+
+`max_dev` and the per-caliper residuals stay in pixels.
 
 ## Limits
 

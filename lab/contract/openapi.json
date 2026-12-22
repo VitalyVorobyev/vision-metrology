@@ -2422,6 +2422,18 @@
               }
             ],
             "title": "Rms"
+          },
+          "rms_mm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "RMS residual of the fit on the plane, in mm.",
+            "title": "Rms Mm"
           }
         },
         "required": [

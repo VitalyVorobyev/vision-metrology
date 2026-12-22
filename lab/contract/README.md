@@ -40,8 +40,9 @@ Commit the regenerated files with the change that caused them.
 | `match_limits.json` | Shared requests and expected counts for omitted, null, one, several, and zero limits. |
 | `frame_a.png`, `frame_b.png` | 112x112 deterministic value-noise textures; `frame_b`'s content is `frame_a`'s shifted by exactly `(4.0, 3.0)` px — the displacement pair. |
 | `calibration.json` | A copy of `crates/vision-metrology/tests/fixtures/table_calibration.json` (2 real cameras) — the mm-path calibration upload. |
+| `tilted_circle.png`, `tilted_calibration.json` | A circle of radius 40 mm centred at `(20, 10)` mm on `z = 0`, seen by one camera tilted 40 degrees. Ground truth for the millimetre values. |
 | `rectify_crop.png` | The rectified crop PNG from the `rectify` fixture's first match, for a pixel-tolerance image comparison (not just the JSON metadata). |
-| `teach.json`, `find.json`, `measure.json`, `measure_mm.json`, `rectify.json`, `displacement.json` | `{operation, description, request, response}` — one per core operation. `measure.json` has no calibration (pixel units only); `measure_mm.json` sets `calibration_id`/`camera_index`/`plane` and asserts the mm fields populate. |
+| `teach.json`, `find.json`, `measure.json`, `measure_mm.json`, `measure_tilted.json`, `rectify.json`, `displacement.json` | `{operation, description, request, response}` — one per operation. `measure.json` has no calibration (pixel units only); `measure_mm.json` sets `calibration_id`/`camera_index`/`plane` and asserts the mm fields populate; `measure_tilted.json` measures the tilted circle, and both transports also check it against the true circle. |
 
 ## Normalization
 
@@ -59,6 +60,8 @@ id-shaped string is replaced, everywhere it appears — including embedded in a 
 | `frame_b.png`'s id | `$FRAME_B_ID` |
 | the taught model's id | `$MODEL_ID` |
 | the calibration's id | `$CALIBRATION_ID` |
+| `tilted_circle.png`'s id | `$TILTED_IMAGE_ID` |
+| `tilted_calibration.json`'s id | `$TILTED_CALIBRATION_ID` |
 
 Nothing else is normalized: this API has no timestamps, and every other field
 (geometry, scores, pixel values, mm conversions) is deterministic given the same

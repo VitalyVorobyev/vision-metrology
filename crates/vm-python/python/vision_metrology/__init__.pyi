@@ -997,7 +997,8 @@ class MetrologyObject:
 
 class MetrologyResult:
     """One measured object, in image coordinates. `line` or `circle` holds the fit,
-    according to `kind`; `hits` the edge of every caliper that found one. `rms` and
+    according to `kind`; `hits` the edge of every caliper that found one, and `inliers`
+    the indices into `hits` of those the fit used, in ascending order. `rms` and
     `max_dev` are in pixels."""
 
     kind: str
@@ -1007,6 +1008,7 @@ class MetrologyResult:
     max_dev: float
     n_used: int
     hits: List[MeasureEdge]
+    inliers: List[int]
 
 class MetrologyError:
     """Stands in the results for an object that could not be measured; `message` says

@@ -67,6 +67,34 @@ def _pixel_to_plane_mm(metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], x: 
     return float(out[0]), float(out[1])
 
 
+def _fit_on_plane(
+    metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], raw: vm.MetrologyResult, fit: vm.FitConfig
+) -> vm.Circle | vm.Line | None:
+    """`raw`'s shape in millimetres: the edges the pixel fit used, each converted to the
+    plane, then fitted with the same loss. A circle seen at an angle is an ellipse in the
+    image, so converting the pixel fit instead would be wrong.
+
+    The loss constant is a length, so it is converted too, by the millimetres that one
+    pixel along the fit's normal spans at the edges. `None` when too few edges reach the
+    plane to fit."""
+    camera, pose, plane = metric
+    hits = raw.hits
+    pixels = np.array([[hits[i].x, hits[i].y] for i in raw.inliers], dtype=np.float32)
+    if raw.kind == "circle":
+        normals = pixels - np.array([raw.circle.cx, raw.circle.cy], dtype=np.float32)
+        normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+    else:
+        normals = np.array([-raw.line.dy, raw.line.dx], dtype=np.float32)
+    points = vm.pixel_to_plane(camera, pose, plane, pixels)
+    steps = np.linalg.norm(vm.pixel_to_plane(camera, pose, plane, pixels + normals) - points, axis=1)
+    reached = np.isfinite(steps)
+    if not reached.any():
+        return None
+    config = vm.FitConfig(loss=fit.loss, loss_scale=fit.loss_scale * float(steps[reached].mean()))
+    fit_shape = vm.fit_circle if raw.kind == "circle" else vm.fit_line
+    return fit_shape(points[reached].astype(np.float32), config=config)
+
+
 # The lab's polarity names, read along the scan, as `vm.MeasureConfig` spells them. The
 # desktop command (`commands/measure.rs`, `polarity_from`) maps them the same way.
 _POLARITY = {"bright_to_dark": "falling", "dark_to_bright": "rising", "either": "any", None: "any"}
@@ -257,18 +285,13 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
                 )
             )
 
-        circle_cx_mm = circle_cy_mm = circle_r_mm = None
-        if metric is not None and raw.kind == "circle" and raw.circle is not None:
-            center_mm = _pixel_to_plane_mm(metric, raw.circle.cx, raw.circle.cy)
-            # Radius via two diametral points (exact per point; the distance
-            # between them is a fronto-parallel-view approximation of the
-            # radius under a tilted camera, see MeasureObjectResultOut docs).
-            p1_mm = _pixel_to_plane_mm(metric, raw.circle.cx + raw.circle.r, raw.circle.cy)
-            p2_mm = _pixel_to_plane_mm(metric, raw.circle.cx - raw.circle.r, raw.circle.cy)
-            if center_mm is not None:
-                circle_cx_mm, circle_cy_mm = center_mm
-            if p1_mm is not None and p2_mm is not None:
-                circle_r_mm = math.hypot(p1_mm[0] - p2_mm[0], p1_mm[1] - p2_mm[1]) / 2.0
+        circle_cx_mm = circle_cy_mm = circle_r_mm = rms_mm = None
+        if metric is not None:
+            on_plane = _fit_on_plane(metric, raw, _fit_config(obj))
+            if on_plane is not None:
+                rms_mm = on_plane.rms
+                if raw.kind == "circle":
+                    circle_cx_mm, circle_cy_mm, circle_r_mm = on_plane.cx, on_plane.cy, on_plane.r
 
         out_objects.append(
             MeasureObjectResultOut(
@@ -287,6 +310,7 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
                 circle_cx_mm=circle_cx_mm,
                 circle_cy_mm=circle_cy_mm,
                 circle_r_mm=circle_r_mm,
+                rms_mm=rms_mm,
                 calipers=calipers,
                 overlay=overlay,
             )

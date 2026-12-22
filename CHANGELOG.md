@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The lab's millimetre circle radius and centre were wrong under a tilted camera.** They
+  converted the pixel fit, but the circle is an ellipse in the image: at 40 degrees of tilt
+  a 40 mm radius read 34.5 mm, with the centre 2.7 mm off. Both lab apps now convert the
+  measured edges to the plane and fit there, and report the fit's `rms` in millimetres.
+- Python's `MetrologyResult` did not say which caliper edges its fit had used. Its new
+  `inliers` lists them as indices into `hits`.
+
 ## [0.4.2] – 2026-12-22
 
 ### Fixed

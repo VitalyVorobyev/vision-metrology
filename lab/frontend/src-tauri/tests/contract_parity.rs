@@ -322,12 +322,69 @@ fn measure_matches_the_golden() {
     let actual_mm = serde_json::to_value(&resp_mm).expect("serialize");
     let expected_mm = &golden("measure_mm")["response"];
     let (a_obj, e_obj) = (&actual_mm["objects"][0], &expected_mm["objects"][0]);
-    for field in ["circle_cx_mm", "circle_cy_mm", "circle_r_mm"] {
+    for field in ["circle_cx_mm", "circle_cy_mm", "circle_r_mm", "rms_mm"] {
         assert_agrees(
             &a_obj[field],
             &e_obj[field],
             &format!("measure_mm.objects[0].{field}"),
         );
+    }
+}
+
+/// A circle of known size seen by a camera tilted 40 degrees: the millimetre values come
+/// from a fit on the plane, and agree with the browser path's.
+#[test]
+fn measure_tilted_matches_the_golden_and_the_true_circle() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let ids = setup(&state);
+    let png = std::fs::read(fixtures_dir().join("tilted_circle.png")).expect("tilted_circle.png");
+    let cal = std::fs::read(fixtures_dir().join("tilted_calibration.json"))
+        .expect("tilted_calibration.json");
+
+    let fixture = golden("measure_tilted");
+    let mut request = fixture["request"].clone();
+    request["image_id"] = json!(
+        commands::images::images_upload(&state, "tilted_circle.png".into(), &png)
+            .expect("upload tilted image")
+            .id
+    );
+    request["model_id"] = json!(ids.model);
+    request["calibration_id"] = json!(
+        commands::calibration::calibration_upload(&state, "tilted_calibration.json".into(), cal)
+            .expect("upload tilted calibration")
+            .id
+    );
+    let request: MeasureRequest = serde_json::from_value(request).expect("measure request");
+    let resp = commands::measure::measure(&state, request).expect("measure");
+    let actual = serde_json::to_value(&resp).expect("serialize");
+    let obj = &actual["objects"][0];
+    let number = |field: &str| {
+        obj[field]
+            .as_f64()
+            .unwrap_or_else(|| panic!("{field}: {obj}"))
+    };
+
+    // The true circle (`export_contract_fixtures.TILTED_CIRCLE_*`).
+    let radius_error = (number("circle_r_mm") - 40.0).abs();
+    let center_error = (number("circle_cx_mm") - 20.0).hypot(number("circle_cy_mm") - 10.0);
+    assert!(radius_error < 0.05, "radius {radius_error} mm off");
+    assert!(center_error < 0.05, "centre {center_error} mm off");
+
+    let expected = &fixture["response"]["objects"][0];
+    for field in [
+        "kind",
+        "circle_cx",
+        "circle_cy",
+        "circle_r",
+        "rms",
+        "n_used",
+        "circle_cx_mm",
+        "circle_cy_mm",
+        "circle_r_mm",
+        "rms_mm",
+    ] {
+        assert_agrees(&obj[field], &expected[field], field);
     }
 }
 

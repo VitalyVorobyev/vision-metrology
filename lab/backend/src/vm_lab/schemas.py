@@ -327,13 +327,14 @@ class MeasureObjectResultOut(BaseModel):
     n_used: int | None = None
     message: str | None = None
 
-    # Millimetre values, present only when `MeasureRequest.calibration_id` was set.
-    # `circle_r_mm` is measured via two diametral points converted through
-    # `pixel_to_plane` (exact at each point; a fronto-parallel-view
-    # approximation for the radius itself under a tilted camera).
+    # Millimetre values, present only when `MeasureRequest.calibration_id` was set. They
+    # come from a fit on the plane: the edges the pixel fit used, each converted through
+    # `pixel_to_plane`, then fitted with the same loss. A line has no millimetre geometry
+    # here, only `rms_mm`.
     circle_cx_mm: float | None = None
     circle_cy_mm: float | None = None
     circle_r_mm: float | None = None
+    rms_mm: float | None = Field(default=None, description="RMS residual of the fit on the plane, in mm.")
 
     calipers: list[CaliperResultOut] = Field(default_factory=list)
     overlay: list[OverlayPrimitiveOut] = Field(default_factory=list)

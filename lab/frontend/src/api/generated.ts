@@ -1437,6 +1437,11 @@ export interface components {
             overlay?: components["schemas"]["OverlayPrimitiveOut"][];
             /** Rms */
             rms?: number | null;
+            /**
+             * Rms Mm
+             * @description RMS residual of the fit on the plane, in mm.
+             */
+            rms_mm?: number | null;
         };
         /** MeasureRequest */
         MeasureRequest: {

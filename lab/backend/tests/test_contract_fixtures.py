@@ -72,6 +72,9 @@ def test_committed_synthetic_images_match_the_generator():
     with PILImage.open(_FIXTURES_DIR / "multi_disc.png") as committed_multi:
         assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(gen._multi_disc_png()))), committed_multi)
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(disc))), committed_disc)
+    with PILImage.open(_FIXTURES_DIR / "tilted_circle.png") as committed_tilted:
+        assert np.array_equal(gen._tilted_circle_array(), committed_tilted)
+    assert (_FIXTURES_DIR / "tilted_calibration.json").read_bytes() == gen._tilted_calibration_json()
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(frame_a))), committed_a)
     assert np.array_equal(np.asarray(PILImage.open(io.BytesIO(frame_b))), committed_b)
 
