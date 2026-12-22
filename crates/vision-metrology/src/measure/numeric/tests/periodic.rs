@@ -420,14 +420,10 @@ fn dense_cyclic(obs: &[f64], w: &[f64], p: Penalty) -> Vec<f64> {
     let d2 = DMatrix::from_fn(n, n, |r, c| {
         one(c == r) - 2.0 * one(c == (r + 1) % n) + one(c == (r + 2) % n)
     });
-    let mut a = DMatrix::from_diagonal(&DVector::from_column_slice(w))
+    let a = DMatrix::from_diagonal(&DVector::from_column_slice(w))
         + DMatrix::identity(n, n) * p.damping
         + d1.transpose() * &d1 * p.tension
         + d2.transpose() * &d2 * p.bending;
-    let guard = 1e-9 * (0..n).map(|i| a[(i, i)]).fold(1.0, f64::max);
-    for i in 0..n {
-        a[(i, i)] += guard;
-    }
     let rhs = DVector::from_iterator(
         n,
         w.iter()
@@ -549,15 +545,13 @@ fn the_cyclic_penalty_has_no_seam() {
     let mut sm = Smoother::default();
     // A constant passes exactly.
     assert!(sm.solve(&vec![2.5; n], &vec![1.0; n], p));
-    // To the diagonal guard, which acts as a faint damping.
-    assert!(sm.u.iter().all(|u| (u - 2.5).abs() < 1e-4));
+    assert!(sm.u.iter().all(|u| (u - 2.5).abs() < 1e-12));
 
-    // One observation gives that constant all the way round, to the guard again: it damps
-    // 64 samples against one unit of weight.
+    // One observation gives that constant all the way round.
     let mut w = vec![0.0; n];
     w[10] = 1.0;
     assert!(sm.solve(&vec![-4.0; n], &w, p));
-    assert!(sm.u.iter().all(|u| (u + 4.0).abs() < 1e-2), "{:?}", sm.u);
+    assert!(sm.u.iter().all(|u| (u + 4.0).abs() < 1e-12), "{:?}", sm.u);
 
     // The open smoother passes a ramp, step and all; the cyclic one closes it.
     let ramp: Vec<f64> = (0..n).map(|i| 0.1 * i as f64).collect();

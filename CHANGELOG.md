@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in the interior. On evenly spaced points interior values change by rounding only. Tangents
   and normals are unchanged. The bead and edge trackers use the same curvature to keep a curve
   from folding, so a track may change near an end that bends sharply.
+- **Stiff smoothing pulled a tracked edge or bead back towards the prior.** At 1 px station
+  spacing, an edge 5 px from the prior read 4.98 px off at `bending_px` 30, 4.82 at 50 and
+  1.68 at 100. A constant or linear offset now passes in full at every `bending_px`,
+  `tension_px` and `spacing` the config accepts, with stations missing too. This holds for
+  `EdgeTracker`, open and closed, and `BeadTracker`. At the default settings an edge changes
+  by rounding only, and a bead on a noisy image by up to 0.0002 px in its centreline and
+  0.003 px in a station's width. With both lengths at 0, a gap is now bridged by a
+  straight line, where the curve used to jump back to the prior. The smoothing itself is
+  about 20 % faster on an open curve and twice as fast on a closed one.
 
 ## [0.4.3] – 2026-12-23
 

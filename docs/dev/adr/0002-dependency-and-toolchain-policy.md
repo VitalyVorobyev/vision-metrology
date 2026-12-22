@@ -32,9 +32,8 @@ publishable and its CI reproducible, and its users build it on their own toolcha
   the smoke job applies exactly that step.
 - **A structured solve nalgebra lacks gets a small routine beside its callers,** in the
   module that owns them. It runs in `f64`, and its tests check it against nalgebra's dense
-  solver. The pentadiagonal smoother that `measure` shares (ADR-0018, ADR-0020) is the
-  case: nalgebra has no banded solver, and a dense Cholesky costs O(N³) where the band
-  costs O(N).
+  solver. The smoother that `measure` shares (ADR-0018, ADR-0020) is the case: nalgebra
+  has no banded solver, and a dense Cholesky costs O(N³) where the smoother costs O(N).
 - **The MSRV follows the strictest dependency.** `rust-version` in the root `Cargo.toml`
   is the highest `rust-version` of any dependency, dev-dependencies included, because the
   MSRV CI job builds `--all-targets`; `corrmatch` sets it. Clippy's `incompatible_msrv`

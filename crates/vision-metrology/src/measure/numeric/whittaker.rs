@@ -1,5 +1,5 @@
 //! A robust Whittaker smoother: weighted, regularised least squares on a uniformly sampled
-//! sequence, solved by a banded `LDLᵀ` in `O(n)`.
+//! sequence, solved exactly in `O(n)` by one pass forward and one back.
 //!
 //! The sequence `u` minimises
 //!
@@ -13,28 +13,47 @@
 //! frequency `ω` by `1 / (1 + λ0 + ℓ1²ω² + ℓ2⁴ω⁴)`.
 //!
 //! A weight of 0 is a gap: that sample's observation is never read, whatever it holds. A
-//! heavy weight is a pin: the solution passes through that observation. `ρ` is applied by
-//! iteratively reweighted least squares; each weighted problem is a symmetric positive
-//! definite pentadiagonal system.
+//! heavy weight is a pin: the solution passes through that observation. Without any weight
+//! the solution is 0. `ρ` is applied by iteratively reweighted least squares.
+//!
+//! **The solve** eliminates the samples in order and keeps what they say about the current
+//! value `u` and the step `δ` that led to it as a sum of two squares,
+//!
+//! ```text
+//! p (u − lag·δ − a)² + ν (δ − b)².
+//! ```
+//!
+//! A new sample, the tension, the bending and the move to the next sample each update
+//! `p`, `lag`, `ν` by sums, products and quotients of non-negative numbers, and `a`, `b` by
+//! steps towards what is new. No update subtracts two large numbers, so no stiffness costs
+//! accuracy, and a constant passes to the last bit. The normal equations, by contrast, hold
+//! the data as the difference of entries `(ℓ2/h)⁴` large, and lose it from
+//! `ℓ2/h ≈ 10³` on.
 //!
 //! **A cyclic sequence** ([`Penalty::cyclic`]) is a closed loop: the differences wrap, so
-//! the last sample is the first one's neighbour and the two sums have `n` terms each. The
-//! system is then pentadiagonal with three entries in each far corner. Its last two
-//! unknowns are split off as a border: the leading `n − 2` are an open band, a principal
-//! submatrix of a positive definite matrix and so positive definite itself, and the
-//! border's 2 × 2 Schur complement closes the loop. One factorisation and three band
-//! solves instead of one, exact, and still `O(n)`.
+//! the last sample is the first one's neighbour and the two sums have `n` terms each. It is
+//! solved as the open sequence of the `n` samples and the first two again, with those four
+//! pinned: once for the data with the pins at 0, and once each for a unit first value and a
+//! unit first step without data. The first value and step then minimise a quadratic in two
+//! variables. One elimination with three right-hand sides, exact, and still `O(n)`.
 //!
 //! The module depends on nothing else in the crate, so the bench and the allocation gate
 //! compile it on its own (`benches/measure_numeric.rs`, `tests/measure_numeric_alloc.rs`).
 
-// Invariant 13: nalgebra has no banded solver; this one lives beside its callers in
-// `measure`, in f64, and is tested against nalgebra's dense Cholesky. Invariant 20: every
-// sum is f64. Invariant 6: the buffers are reused.
+// Invariant 13: nalgebra has no structured least-squares solver; this one lives beside its
+// callers in `measure`, in f64, and is tested against nalgebra's dense ones. Invariant 20:
+// every sum is f64. Invariant 6: the buffers are reused.
 
-/// A diagonal guard, relative to the largest diagonal entry, that keeps a system with no
-/// data and no damping positive definite.
-const GUARD: f64 = 1e-9;
+/// A tension relative to the largest weight that settles what the data leaves open: a
+/// slope seen by a single sample, or a gap without any penalty. It passes a constant.
+const FAINT_TENSION: f64 = 1e-12;
+
+/// The largest penalty coefficient. Stiffer is as stiff, over any sequence that fits in
+/// memory, and the products of the solve stay finite.
+const STIFFEST: f64 = 1e60;
+
+/// The weight of a pinned sample, above any penalty.
+const PIN: f64 = 1e100;
 
 /// The penalty coefficients: `λ0`, `(ℓ1/h)²` and `(ℓ2/h)⁴`, and whether the sequence is a
 /// closed loop.
@@ -52,9 +71,9 @@ impl Penalty {
     /// spacing `h`, all lengths in the same unit.
     pub(crate) fn new(damping: f64, l1: f64, l2: f64, h: f64) -> Self {
         Self {
-            damping,
-            tension: (l1 / h).powi(2),
-            bending: (l2 / h).powi(4),
+            damping: damping.min(STIFFEST),
+            tension: (l1 / h).powi(2).min(STIFFEST),
+            bending: (l2 / h).powi(4).min(STIFFEST),
             wrap: false,
         }
     }
@@ -65,254 +84,128 @@ impl Penalty {
     }
 }
 
-/// A symmetric pentadiagonal matrix and its `LDLᵀ` factors, in reusable buffers.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Band {
-    /// `A[i][i]`.
-    pub diag: Vec<f64>,
-    /// `A[i][i+1]`, `n − 1` entries.
-    pub off1: Vec<f64>,
-    /// `A[i][i+2]`, `n − 2` entries.
-    pub off2: Vec<f64>,
-    /// `L[i][i−1]`, at index `i`.
-    l1: Vec<f64>,
-    /// `L[i][i−2]`, at index `i`.
-    l2: Vec<f64>,
-    /// The pivots `D[i]`.
-    piv: Vec<f64>,
-    /// The last two unknowns of a cyclic system; unused by an open one.
-    border: Border,
+/// What one eliminated step leaves for the pass back, for `R` right-hand sides: the step
+/// before sample `i` is `slope + value_gain·(uᵢ − value) + slope_gain·(δᵢ − slope)`.
+#[derive(Debug, Clone, Copy)]
+struct Link<const R: usize> {
+    value_gain: f64,
+    slope_gain: f64,
+    value: [f64; R],
+    slope: [f64; R],
 }
 
-/// The border of a cyclic system `[[A11, A12], [A12ᵀ, A22]]`, whose `A11` is the band.
-#[derive(Debug, Clone, Default)]
-struct Border {
-    /// `A12`: the last two columns, over the band's rows.
-    col: [Vec<f64>; 2],
-    /// `A22` as `[a00, a01, a11]`.
-    corner: [f64; 3],
-    /// `A11⁻¹ A12`.
-    y: [Vec<f64>; 2],
-    /// The Schur complement `A22 − A12ᵀ A11⁻¹ A12` as `[s00, s01, s11]`.
-    schur: [f64; 3],
-}
-
-fn dot(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b).map(|(x, y)| x * y).sum()
-}
-
-impl Band {
-    /// Resize to `n × n`, all zero.
-    pub(crate) fn zero(&mut self, n: usize) {
-        for (v, len) in [
-            (&mut self.diag, n),
-            (&mut self.off1, n.saturating_sub(1)),
-            (&mut self.off2, n.saturating_sub(2)),
-        ] {
-            v.clear();
-            v.resize(len, 0.0);
-        }
+/// Minimise `Σ wᵢ (uᵢ − oᵢ)² + tension Σ δᵢ² + bending Σ (δᵢ₊₁ − δᵢ)²` over an open
+/// sequence of `n` samples, with `δᵢ = uᵢ₊₁ − uᵢ`, for `R` sets of observations at once.
+///
+/// `sample(i)` is `(wᵢ, oᵢ)`; an observation of weight 0 must still be finite. `out(i, uᵢ,
+/// δᵢ)` is called for `i = n − 1` down to 0, with a `δ` of 0 at the last sample. `tension`
+/// is positive.
+#[inline(always)]
+fn solve_open<const R: usize>(
+    n: usize,
+    sample: impl Fn(usize) -> (f64, [f64; R]),
+    tension: f64,
+    bending: f64,
+    links: &mut Vec<Link<R>>,
+    mut out: impl FnMut(usize, [f64; R], [f64; R]),
+) {
+    links.clear();
+    if n == 0 {
+        return;
     }
-
-    /// `diag(w) + λ0 I + (ℓ1/h)² D1ᵀD1 + (ℓ2/h)⁴ D2ᵀD2`, plus the guard.
-    #[inline]
-    pub(crate) fn assemble(&mut self, w: &[f64], p: Penalty) {
-        let n = w.len();
-        self.zero(n);
-        for (a, &wi) in self.diag.iter_mut().zip(w) {
-            *a = wi + p.damping;
-        }
-        // D1: rows e[r+1] − e[r].
-        for r in 0..n.saturating_sub(1) {
-            self.diag[r] += p.tension;
-            self.diag[r + 1] += p.tension;
-            self.off1[r] -= p.tension;
-        }
-        // D2: rows e[r] − 2e[r+1] + e[r+2]; the outer products of (1, −2, 1).
-        for r in 0..n.saturating_sub(2) {
-            self.diag[r] += p.bending;
-            self.diag[r + 1] += 4.0 * p.bending;
-            self.diag[r + 2] += p.bending;
-            self.off1[r] -= 2.0 * p.bending;
-            self.off1[r + 1] -= 2.0 * p.bending;
-            self.off2[r] += p.bending;
-        }
-        let guard = GUARD * self.diag.iter().copied().fold(1.0, f64::max);
-        for a in &mut self.diag {
-            *a += guard;
-        }
-    }
-
-    /// Add `v` to `A[i][j]` and `A[j][i]` of a cyclic system of `m + 2` unknowns, whose
-    /// band holds the first `m`.
-    fn add(&mut self, m: usize, i: usize, j: usize, v: f64) {
-        let (i, j) = (i.min(j), i.max(j));
-        if j < m {
-            // Inside the band two indices are neighbours along the loop without wrapping.
-            match j - i {
-                0 => self.diag[i] += v,
-                1 => self.off1[i] += v,
-                _ => self.off2[i] += v,
+    // The first sample: no step leads to it.
+    let (mut p, mut a) = sample(0);
+    // The step after it: nothing known but the tension.
+    let (mut lag, mut nu, mut b) = (1.0f64, tension, [0.0f64; R]);
+    for i in 1..n {
+        // Here the squares are in (uᵢ, δᵢ₋₁). The sample at `i`:
+        let (w, o) = sample(i);
+        if w > 0.0 {
+            let total = p + w;
+            let kept = p / total;
+            let pull = w * kept * lag;
+            nu += pull * lag;
+            let (step, share) = (pull / nu, w / total);
+            for r in 0..R {
+                let miss = o[r] - a[r];
+                a[r] += share * miss;
+                b[r] += step * (miss - lag * b[r]);
             }
-        } else if i < m {
-            self.border.col[j - m][i] += v;
-        } else {
-            self.border.corner[(i - m) + (j - m)] += v;
+            p = total;
+            lag *= kept;
         }
+        if i + 1 == n {
+            break;
+        }
+        // Eliminate δᵢ₋₁, which the bending ties to δᵢ.
+        let stiff = bending + nu;
+        let keep = bending / stiff;
+        let all = 1.0 / (stiff + p * lag * lag);
+        let mut link = Link {
+            value_gain: p * lag * all,
+            slope_gain: bending * all,
+            value: a,
+            slope: b,
+        };
+        let next_lag = lag * keep;
+        for r in 0..R {
+            link.value[r] += lag * b[r];
+            a[r] += (lag - next_lag) * b[r];
+        }
+        links.push(link);
+        p *= stiff * all;
+        nu *= keep;
+        // The tension on δᵢ, and the move to uᵢ₊₁ = uᵢ + δᵢ.
+        let taut = nu + tension;
+        for v in &mut b {
+            *v *= nu / taut;
+        }
+        nu = taut;
+        lag = next_lag + 1.0;
     }
-
-    /// [`assemble`](Self::assemble) for a closed loop of `n ≥ 3` samples: the same terms
-    /// with the differences wrapping, the last two unknowns in the border.
-    pub(crate) fn assemble_cyclic(&mut self, w: &[f64], p: Penalty) {
-        let n = w.len();
-        assert!(n >= 3, "a cyclic system needs three samples");
-        let m = n - 2;
-        self.zero(m);
-        for c in &mut self.border.col {
-            c.clear();
-            c.resize(m, 0.0);
-        }
-        self.border.corner = [0.0; 3];
-        for (i, &wi) in w.iter().enumerate() {
-            self.add(m, i, i, wi + p.damping);
-        }
-        for r in 0..n {
-            let (a, b, c) = (r, (r + 1) % n, (r + 2) % n);
-            // D1: e[b] − e[a].
-            self.add(m, a, a, p.tension);
-            self.add(m, b, b, p.tension);
-            self.add(m, a, b, -p.tension);
-            // D2: e[a] − 2e[b] + e[c].
-            self.add(m, a, a, p.bending);
-            self.add(m, b, b, 4.0 * p.bending);
-            self.add(m, c, c, p.bending);
-            self.add(m, a, b, -2.0 * p.bending);
-            self.add(m, b, c, -2.0 * p.bending);
-            self.add(m, a, c, p.bending);
-        }
-        let [c0, _, c1] = self.border.corner;
-        let guard = GUARD
-            * self
-                .diag
-                .iter()
-                .copied()
-                .fold(c0.max(c1).max(1.0), f64::max);
-        for a in &mut self.diag {
-            *a += guard;
-        }
-        self.border.corner[0] += guard;
-        self.border.corner[2] += guard;
+    if n == 1 {
+        out(0, a, [0.0; R]);
+        return;
     }
-
-    /// Factor a cyclic system: the band, then the border's Schur complement. `false` when
-    /// the matrix is not positive definite.
-    pub(crate) fn factor_cyclic(&mut self) -> bool {
-        if !self.factor() {
-            return false;
-        }
-        let mut b = std::mem::take(&mut self.border);
-        for (y, col) in b.y.iter_mut().zip(&b.col) {
-            y.clone_from(col);
-            self.solve_in_place(y);
-        }
-        b.schur = [
-            b.corner[0] - dot(&b.col[0], &b.y[0]),
-            b.corner[1] - dot(&b.col[0], &b.y[1]),
-            b.corner[2] - dot(&b.col[1], &b.y[1]),
-        ];
-        let [s00, s01, s11] = b.schur;
-        let det = s00 * s11 - s01 * s01;
-        self.border = b;
-        s00.is_finite() && s00 > 0.0 && det.is_finite() && det > 0.0
+    let mut u = a;
+    let mut delta = b;
+    for r in 0..R {
+        u[r] += lag * b[r];
     }
-
-    /// Solve the cyclic `A x = x` in place with the factors of the last
-    /// [`factor_cyclic`](Self::factor_cyclic).
-    pub(crate) fn solve_cyclic_in_place(&self, x: &mut [f64]) {
-        let b = &self.border;
-        let (head, tail) = x.split_at_mut(x.len() - 2);
-        self.solve_in_place(head);
-        let r0 = tail[0] - dot(&b.col[0], head);
-        let r1 = tail[1] - dot(&b.col[1], head);
-        let [s00, s01, s11] = b.schur;
-        let det = s00 * s11 - s01 * s01;
-        let (t0, t1) = ((s11 * r0 - s01 * r1) / det, (s00 * r1 - s01 * r0) / det);
-        for ((v, &y0), &y1) in head.iter_mut().zip(&b.y[0]).zip(&b.y[1]) {
-            *v -= y0 * t0 + y1 * t1;
+    out(n - 1, u, [0.0; R]);
+    for i in (0..n - 1).rev() {
+        for r in 0..R {
+            u[r] -= delta[r];
         }
-        tail[0] = t0;
-        tail[1] = t1;
-    }
-
-    /// Factor `A = L D Lᵀ` in place of the factor buffers. `false` when a pivot is not
-    /// positive and finite: the matrix is not positive definite.
-    #[inline]
-    pub(crate) fn factor(&mut self) -> bool {
-        let n = self.diag.len();
-        for v in [&mut self.l1, &mut self.l2, &mut self.piv] {
-            v.clear();
-            v.resize(n, 0.0);
-        }
-        for i in 0..n {
-            let mut d = self.diag[i];
-            if i >= 2 {
-                self.l2[i] = self.off2[i - 2] / self.piv[i - 2];
-                d -= self.l2[i] * self.l2[i] * self.piv[i - 2];
+        out(i, u, delta);
+        if i > 0 {
+            let link = &links[i - 1];
+            for r in 0..R {
+                delta[r] = link.slope[r]
+                    + link.value_gain * (u[r] - link.value[r])
+                    + link.slope_gain * (delta[r] - link.slope[r]);
             }
-            if i >= 1 {
-                let mut a = self.off1[i - 1];
-                if i >= 2 {
-                    a -= self.l2[i] * self.piv[i - 2] * self.l1[i - 1];
-                }
-                self.l1[i] = a / self.piv[i - 1];
-                d -= self.l1[i] * self.l1[i] * self.piv[i - 1];
-            }
-            if !(d.is_finite() && d > 0.0) {
-                return false;
-            }
-            self.piv[i] = d;
-        }
-        true
-    }
-
-    /// Solve `A x = x` in place with the factors of the last [`factor`](Self::factor).
-    #[inline]
-    pub(crate) fn solve_in_place(&self, x: &mut [f64]) {
-        let n = x.len();
-        for i in 1..n {
-            let mut v = x[i] - self.l1[i] * x[i - 1];
-            if i >= 2 {
-                v -= self.l2[i] * x[i - 2];
-            }
-            x[i] = v;
-        }
-        for (v, &d) in x.iter_mut().zip(&self.piv) {
-            *v /= d;
-        }
-        for i in (0..n.saturating_sub(1)).rev() {
-            let mut v = x[i] - self.l1[i + 1] * x[i + 1];
-            if i + 2 < n {
-                v -= self.l2[i + 2] * x[i + 2];
-            }
-            x[i] = v;
         }
     }
 }
 
-/// The smoother: its system and buffers, reused from call to call.
+/// The smoother: its buffers, reused from call to call.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Smoother {
-    pub band: Band,
     /// The last solve's weights: the base weights times the robust ones, 0 at a gap.
     pub weights: Vec<f64>,
     /// The solution `u`.
     pub u: Vec<f64>,
     prev: Vec<f64>,
+    links: Vec<Link<1>>,
+    links_cyclic: Vec<Link<3>>,
+    /// The three solutions of a cyclic problem.
+    parts: Vec<[f64; 3]>,
 }
 
 impl Smoother {
     /// One weighted least-squares solve with weights `w`, into [`u`](Self::u). `false`
-    /// when the factorisation loses positive definiteness.
+    /// when the solution is not finite.
     pub(crate) fn solve(&mut self, obs: &[f64], w: &[f64], p: Penalty) -> bool {
         self.weights.clear();
         self.weights.extend_from_slice(w);
@@ -321,7 +214,8 @@ impl Smoother {
 
     /// The robust solve: a least-squares solve with the base weights `base`, then up to
     /// `max_iters` solves reweighted by `schedule`. Returns the reweighted solves run, or
-    /// `None` when a factorisation loses positive definiteness.
+    /// `None` when a
+    /// solution is not finite.
     ///
     /// `schedule(k, r0)` gives the robust weight function for reweighted solve `k` (from
     /// 0), with `r0` the largest least-squares residual `|ûᵢ − uᵢ|` over the weighted
@@ -377,42 +271,111 @@ impl Smoother {
 
     /// One weighted solve with [`weights`](Self::weights), into [`u`](Self::u).
     fn solve_weighted(&mut self, obs: &[f64], p: Penalty) -> bool {
+        let heaviest = self.weights.iter().copied().fold(0.0, f64::max);
+        self.u.clear();
+        self.u.resize(self.weights.len(), 0.0);
+        if heaviest <= 0.0 {
+            // No data: the prior.
+            return true;
+        }
+        let tension = p.tension + FAINT_TENSION * heaviest;
         if p.wrap {
-            return self.solve_weighted_cyclic(obs, p);
+            self.solve_cyclic(obs, p, tension, heaviest);
+        } else {
+            let (w, u) = (&self.weights, &mut self.u);
+            solve_open::<1>(
+                w.len(),
+                |i| {
+                    let (w, o) = damped(w[i], obs[i], p.damping);
+                    (w, [o])
+                },
+                tension,
+                p.bending,
+                &mut self.links,
+                |i, [v], _| u[i] = v,
+            );
         }
-        self.band.assemble(&self.weights, p);
-        if !self.band.factor() {
-            return false;
-        }
-        self.load(obs);
-        self.band.solve_in_place(&mut self.u);
-        true
+        // Every value is a sum from the last one down to the first.
+        self.u.first().is_none_or(|v| v.is_finite())
     }
 
     /// [`solve_weighted`](Self::solve_weighted) on a closed loop. Kept out of line, so
     /// the open solve compiles as it did before there was a cyclic one.
     #[inline(never)]
-    fn solve_weighted_cyclic(&mut self, obs: &[f64], p: Penalty) -> bool {
-        self.band.assemble_cyclic(&self.weights, p);
-        if !self.band.factor_cyclic() {
-            return false;
-        }
-        self.load(obs);
-        self.band.solve_cyclic_in_place(&mut self.u);
-        true
-    }
-
-    /// The right-hand side `w · obs` into [`u`](Self::u).
-    #[inline]
-    fn load(&mut self, obs: &[f64]) {
-        self.u.clear();
-        // A zero-weight sample's observation is never read, whatever it holds.
-        self.u.extend(
-            self.weights
-                .iter()
-                .zip(obs)
-                .map(|(&w, &o)| if w > 0.0 { w * o } else { 0.0 }),
+    fn solve_cyclic(&mut self, obs: &[f64], p: Penalty, tension: f64, heaviest: f64) {
+        let n = self.weights.len();
+        assert!(n >= 3, "a cyclic system needs three samples");
+        let weights = &self.weights;
+        // Values are solved for from one observation up, which leaves a constant exact.
+        let origin = weights.iter().position(|&w| w == heaviest);
+        let origin = origin.map_or(0.0, |i| damped(heaviest, obs[i], p.damping).1);
+        let sample = |i: usize| {
+            let (w, o) = damped(weights[i], obs[i], p.damping);
+            (w, o - origin)
+        };
+        self.parts.clear();
+        self.parts.resize(n, [0.0; 3]);
+        let parts = &mut self.parts;
+        // The energy of a unit first value and a unit first step, `[aa, ab, bb]`, and the
+        // data's pull on each. The solution with the pins at 0 is orthogonal to both.
+        let (mut e, mut g) = ([0.0f64; 3], [0.0f64; 2]);
+        let mut add = |k: f64, a: f64, b: f64| {
+            e[0] += k * a * a;
+            e[1] += k * a * b;
+            e[2] += k * b * b;
+        };
+        let mut after = [0.0f64; 3];
+        solve_open::<3>(
+            n + 2,
+            |i| match i % n {
+                0 => (PIN, [0.0, 1.0, 0.0]),
+                1 => (PIN, [0.0, 1.0, 1.0]),
+                _ => {
+                    let (w, o) = sample(i);
+                    (w, [o, 0.0, 0.0])
+                }
+            },
+            tension,
+            p.bending,
+            &mut self.links_cyclic,
+            |i, u, delta| {
+                if i < n {
+                    let (w, o) = sample(i);
+                    add(w, u[1], u[2]);
+                    add(tension, delta[1], delta[2]);
+                    add(p.bending, after[1] - delta[1], after[2] - delta[2]);
+                    g[0] += w * o * u[1];
+                    g[1] += w * o * u[2];
+                    parts[i] = u;
+                }
+                after = delta;
+            },
         );
+        let across = e[1] / e[2];
+        let value = (g[0] - across * g[1]) / (e[0] - across * e[1]);
+        let step = (g[1] - e[1] * value) / e[2];
+        for (u, part) in self.u.iter_mut().zip(&self.parts) {
+            *u = origin + part[0] + value * part[1] + step * part[2];
+        }
+    }
+}
+
+/// A sample of weight `w` at `obs` and the damping towards 0, as one weighted sample. The
+/// observation of a sample without weight is never read.
+#[inline]
+fn damped(w: f64, obs: f64, damping: f64) -> (f64, f64) {
+    if w > 0.0 {
+        let total = w + damping;
+        (
+            total,
+            if damping > 0.0 {
+                obs * (w / total)
+            } else {
+                obs
+            },
+        )
+    } else {
+        (damping, 0.0)
     }
 }
 

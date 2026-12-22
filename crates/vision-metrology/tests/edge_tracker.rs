@@ -181,6 +181,67 @@ fn a_perturbed_prior_lands_on_the_edge() {
     }
 }
 
+/// A prior off by a constant is corrected in full however stiff the smoothing, on a line
+/// and round a closed circle, across a masked stretch.
+#[test]
+fn a_constant_offset_passes_at_any_stiffness() {
+    let c = Point2f::new(130.0, 120.0);
+    let blur = |d: f32| 40.0 + 140.0 / (1.0 + (-d / 0.6).exp());
+    let image = |inside: &dyn Fn(f32, f32) -> f32| {
+        let at = |i: usize| blur(inside((i % 260) as f32, (i / 260) as f32));
+        Image::from_vec(260, 240, (0..260 * 240).map(at).collect()).expect("an image")
+    };
+    let half = image(&|x, _| 80.0 - x);
+    let disc = image(&|x, y| 80.0 - (Point2f::new(x, y) - c).norm());
+    let straight =
+        |x: f32| Prior::open(vec![Point2f::new(x, 20.0), Point2f::new(x, 220.0)]).expect("a line");
+    let circle = |r: f32| {
+        let at = |k: usize| {
+            let (sin, cos) = (k as f32 / 180.0 * std::f32::consts::TAU).sin_cos();
+            Point2f::new(c.x + r * cos, c.y + r * sin)
+        };
+        Prior::closed((0..180).map(at).collect()).expect("a circle")
+    };
+    let mut mask = Image::new_fill(260, 240, 255u8);
+    for i in (0..260 * 240).filter(|i| (90..140).contains(&(i / 260)) && i % 260 < 120) {
+        mask.data_mut()[i] = 0;
+    }
+    for spacing in [1.0f32, 4.0] {
+        for bending_px in [4.0f32, 30.0, 50.0, 100.0, 1e4, f32::MAX] {
+            let run = |img: &Image<f32>, prior: &Prior| {
+                // Both normals point into the bright side.
+                let mut cfg = EdgeTrackConfig::new(PolaritySelect::Rising);
+                cfg.spacing = spacing;
+                cfg.tuning.bending_px = bending_px;
+                let mut tracker = EdgeTracker::new(cfg).expect("a valid config");
+                tracker
+                    .track(img.as_view(), prior, Some(&mask.as_view()))
+                    .expect("a trackable prior")
+            };
+            let open = run(&half, &straight(75.0));
+            let closed = run(&disc, &circle(75.0));
+            for (name, edge) in [("line", open), ("circle", closed)] {
+                let sum = &edge.summary;
+                assert!(
+                    sum.support < 0.95 && sum.reject.is_none(),
+                    "{name}: {sum:?}"
+                );
+                for (st, p) in edge.stations.iter().zip(edge.curve.points()) {
+                    let off = match name {
+                        "line" => p.x - 80.0,
+                        _ => (p - c).norm() - 80.0,
+                    };
+                    // The circle's own offsets vary by the prior's chords, 0.01 px.
+                    assert!(
+                        off.abs() < 0.03 && (st.smoothed.abs() - 5.0).abs() < 0.03,
+                        "{name}, h {spacing}, bending {bending_px}: off by {off} at {p:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn tracking_is_deterministic() {
     let ribbon = ribbon_on(sine());

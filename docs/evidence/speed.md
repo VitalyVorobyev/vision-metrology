@@ -148,13 +148,14 @@ The periodic variants against the open ones, measured together:
 
 - **The smoother is linear in its length.** It takes about 20 ns per sample and solve at
   every size: 112, 116 and 115 ns per sample over its six solves. The bead tracker's own
-  solves are a few hundred samples long.
+  solves are a few hundred samples long. The smoother's rows, open and periodic, are for a
+  banded factorisation of its normal equations. The solve in use now took 0.78 of the open
+  times and 0.45 of the periodic ones when the two ran in turn.
 - **The min-path is linear in its states.** It costs about 3.7 ns per state for the
   forward pass, the backward pass and the backtrack together. Most of that is the band
   passes.
-- **The cyclic smoother is 2.2 times the open one.** The loop's system is the open band
-  with two corner blocks, solved exactly with one factorisation and three banded solves
-  where the open one takes one.
+- **The cyclic smoother costs about 1.3 times the open one.** It eliminates the samples
+  once, with three right-hand sides where the open one has one.
 - **The ring's min-path explores a few states of one layer.** The exact best cycle
   needs a path solve for every state of the layer where the ring is cut that could
   still win; bounds from two half passes rule the rest out. Here 2 of 82 states are
