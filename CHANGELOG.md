@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   they return. Contour segmentation is faster; every result is unchanged.
 - `Edge2DDetector` is faster, most of all on textured images, and holds two bytes less
   scratch per pixel. Every edgel is unchanged.
+- `DirectionField` builds faster, in full and in tiles, with unchanged values. Its
+  documentation states the right Scharr gain, 16, for choosing `min_mag`.
 
 ## [0.4.1] – 2026-12-22
 

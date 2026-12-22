@@ -19,7 +19,7 @@
 //! This module is intentionally single-scale. Pyramid/multi-scale integration
 //! is done in higher-level crates.
 
-use super::gradient::{dense_scharr, smooth_binomial3_f32};
+use super::gradient::{rows_around, scharr_row, smooth_binomial3_f32};
 use crate::geom::{Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
 use crate::raster::{AsImageView, Image, ImageView, Pixel};
 
@@ -281,17 +281,24 @@ impl Edge2DDetector {
 
     /// Scharr gradient over `self.tmp` (already pre-smoothed by the caller).
     ///
-    /// Calls [`dense_scharr`] — the same kernel `DirectionField` builds
-    /// itself from, kept as a single shared function rather than two
-    /// duplicated expression trees.
+    /// Calls [`scharr_row`], the kernel `DirectionField` builds itself from.
     fn compute_scharr(&mut self) {
         let (w, h) = (self.tmp.width(), self.tmp.height());
-        let (gx, gy, mag) = (self.gx.data_mut(), self.gy.data_mut(), self.mag.data_mut());
-        dense_scharr(self.tmp.data(), w, h, |idx, gxx, gyy, m| {
-            gx[idx] = gxx;
-            gy[idx] = gyy;
-            mag[idx] = m;
-        });
+        let planes = self
+            .gx
+            .data_mut()
+            .chunks_exact_mut(w)
+            .zip(self.gy.data_mut().chunks_exact_mut(w))
+            .zip(self.mag.data_mut().chunks_exact_mut(w));
+        for (y, ((gx, gy), mag)) in planes.enumerate() {
+            let out = gx.iter_mut().zip(gy).zip(mag);
+            let src = rows_around(self.tmp.data(), y, w, h);
+            scharr_row(src, 0, out, |((gx, gy), mag), gxx, gyy, m| {
+                *gx = gxx;
+                *gy = gyy;
+                *mag = m;
+            });
+        }
     }
 
     fn non_max_suppression(&mut self) {
