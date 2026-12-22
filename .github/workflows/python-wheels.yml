@@ -1,7 +1,7 @@
 name: Python Wheels
 
-# Every PR builds the wheels exactly as a release does and installs each one into a clean
-# virtual environment, so what reaches PyPI has been imported and run on its own platform.
+# Builds the wheels exactly as a release does and installs them into clean virtual
+# environments, so what reaches PyPI has been imported and run on its own platform.
 # Only a published GitHub release on this repository, or a manual run naming an existing tag,
 # uploads, over PyPI trusted publishing (OIDC); no token is stored.
 #
@@ -9,7 +9,15 @@ name: Python Wheels
 # is cross-built on Linux with zig and smoke-tested on a Mac before the release
 # (CONTRIBUTING.md).
 on:
+  # On a pull request, only when the change can affect packaging or the README snippets
+  # that the smoke job runs. Every push to main builds all wheels.
   pull_request:
+    paths:
+      - ".github/workflows/python-wheels.yml"
+      - "Cargo.lock"
+      - "**/Cargo.toml"
+      - "README.md"
+      - "crates/vm-python/**"
   push:
     branches: [main]
   workflow_dispatch:
