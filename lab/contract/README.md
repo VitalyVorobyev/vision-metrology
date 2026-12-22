@@ -71,7 +71,8 @@ what makes that reproducible.
 A replay test performs the identical substitution on its own run's freshly-assigned ids
 before comparing against the committed golden, so the assertion is
 `normalize(actual) == golden` up to a float tolerance: `1e-3` relative or absolute in the
-Python replay, `1e-2` in the Rust replay.
+Python replay, `1e-2` in the Rust replay. The Rust replay compares millimetre values
+(`*_mm`) to `1e-3` relative, or `1e-5` mm.
 
 ## Match limits
 

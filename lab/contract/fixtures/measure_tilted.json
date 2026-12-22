@@ -1371,6 +1371,7 @@
         "max_dev": 10.761665344238281,
         "message": null,
         "n_used": 24,
+        "n_used_mm": 24,
         "overlay": [
           {
             "angle": 0.0,

@@ -330,11 +330,12 @@ class MeasureObjectResultOut(BaseModel):
     # Millimetre values, present only when `MeasureRequest.calibration_id` was set. They
     # come from a fit on the plane: the edges the pixel fit used, each converted through
     # `pixel_to_plane`, then fitted with the same loss. A line has no millimetre geometry
-    # here, only `rms_mm`.
+    # here, only `rms_mm` and `n_used_mm`.
     circle_cx_mm: float | None = None
     circle_cy_mm: float | None = None
     circle_r_mm: float | None = None
     rms_mm: float | None = Field(default=None, description="RMS residual of the fit on the plane, in mm.")
+    n_used_mm: int | None = Field(default=None, description="How many edges the fit on the plane used.")
 
     calipers: list[CaliperResultOut] = Field(default_factory=list)
     overlay: list[OverlayPrimitiveOut] = Field(default_factory=list)

@@ -156,9 +156,10 @@ fn pixel_to_plane_mm(metric: &Metric, p: Point2f) -> Option<(f32, f32)> {
 /// seen at an angle is an ellipse in the image, so converting the pixel fit instead would
 /// be wrong.
 ///
-/// The loss constant is a length, so it is converted too, by the millimetres that one pixel
-/// along the fit's normal spans at the edges. `None` when too few edges reach the plane to
-/// fit.
+/// The loss constant and the stopping tolerance are lengths, so they are converted too, by
+/// the millimetres that one pixel along the fit's normal spans at the edges. `None` when too
+/// few edges reach the plane to fit, or a pixel there spans no length on it (the plane
+/// passes through the camera centre).
 fn fit_on_plane(
     metric: &Metric,
     pixel_fit: &MetrologyFit,
@@ -192,12 +193,19 @@ fn fit_on_plane(
         return None;
     }
     mm_per_px /= points.len() as f32;
+    if mm_per_px <= 0.0 || !mm_per_px.is_finite() {
+        return None;
+    }
     let loss = match cfg.loss {
         RobustLoss::Huber { k } => RobustLoss::Huber { k: k * mm_per_px },
         RobustLoss::Tukey { c } => RobustLoss::Tukey { c: c * mm_per_px },
         other => other,
     };
-    let cfg = FitConfig { loss, ..cfg };
+    let cfg = FitConfig {
+        loss,
+        tol: cfg.tol * mm_per_px,
+        ..cfg
+    };
     match pixel_fit {
         MetrologyFit::Circle(_) => fit_circle(&points, &cfg).ok().map(MetrologyFit::Circle),
         MetrologyFit::Line(_) => fit_line(&points, &cfg).ok().map(MetrologyFit::Line),
@@ -421,6 +429,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                     circle_cy_mm: None,
                     circle_r_mm: None,
                     rms_mm: None,
+                    n_used_mm: None,
                     calipers,
                     overlay: cal_overlay,
                 });
@@ -492,8 +501,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                 _ => unreachable!("unhandled MetrologyFit variant"),
             };
 
-        let (mut circle_cx_mm, mut circle_cy_mm, mut circle_r_mm, mut rms_mm) =
-            (None, None, None, None);
+        let (mut circle_cx_mm, mut circle_cy_mm, mut circle_r_mm) = (None, None, None);
+        let (mut rms_mm, mut n_used_mm) = (None, None);
         if let Some(m) = &metric {
             let hits: Vec<Point2f> = raw.hits.iter().map(|e| e.p).collect();
             match fit_on_plane(m, &raw.fit, &hits, fit_from(obj.fit.as_ref())) {
@@ -501,9 +510,9 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                     circle_cx_mm = Some(f.model.center.x);
                     circle_cy_mm = Some(f.model.center.y);
                     circle_r_mm = Some(f.model.radius);
-                    rms_mm = Some(f.rms);
+                    (rms_mm, n_used_mm) = (Some(f.rms), Some(f.n_used));
                 }
-                Some(MetrologyFit::Line(f)) => rms_mm = Some(f.rms),
+                Some(MetrologyFit::Line(f)) => (rms_mm, n_used_mm) = (Some(f.rms), Some(f.n_used)),
                 _ => {}
             }
         }
@@ -526,6 +535,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
             circle_cy_mm,
             circle_r_mm,
             rms_mm,
+            n_used_mm,
             calipers,
             overlay,
         });
@@ -659,36 +669,42 @@ mod tests {
     }
 
     /// Head on, the fit on the plane is the pixel fit times the scale, so the robust loss
-    /// must down-weight the same points, whatever the millimetres per pixel.
+    /// must down-weight the same points and the refinement stop at the same place, whatever
+    /// the millimetres per pixel. Errors are compared in pixels.
     #[test]
-    fn the_loss_constant_is_a_length_on_the_plane() {
+    fn the_lengths_of_the_fit_settings_are_converted_to_the_plane() {
         let mut points = rim_points(36);
         for (i, p) in points.iter_mut().enumerate() {
             let out = if i % 5 == 0 { 3.0 } else { 0.0 } - if i % 7 == 3 { 1.5 } else { 0.0 };
             *p += (*p - Point2f::new(230.0, 180.0)).normalize() * out;
         }
-        for loss in [
-            RobustLoss::None,
-            RobustLoss::Huber { k: 2.0 },
-            RobustLoss::Tukey { c: 4.0 },
-        ] {
-            let cfg = FitConfig {
-                loss,
-                ..FitConfig::default()
-            };
-            let pixel = fit_circle(&points, &cfg).expect("fits");
-            let pixel_fit = MetrologyFit::Circle(pixel.clone());
-            let mm = circle(fit_on_plane(&head_on(5.0), &pixel_fit, &points, cfg));
-            let c = mm.model.center;
-            assert!((c.x - (pixel.model.center.x - 200.0) * 5.0).abs() < 0.01);
-            assert!((c.y - (pixel.model.center.y - 160.0) * 5.0).abs() < 0.01);
-            assert!(
-                (mm.model.radius - pixel.model.radius * 5.0).abs() < 0.01,
-                "{loss:?}: {} != 5 * {}",
-                mm.model.radius,
-                pixel.model.radius
-            );
-            assert!((mm.rms - pixel.rms * 5.0).abs() < 0.01, "{loss:?}");
+        for mm_per_px in [5.0, 0.0002] {
+            for loss in [
+                RobustLoss::None,
+                RobustLoss::Huber { k: 2.0 },
+                RobustLoss::Tukey { c: 4.0 },
+            ] {
+                let cfg = FitConfig {
+                    loss,
+                    ..FitConfig::default()
+                };
+                let pixel = fit_circle(&points, &cfg).expect("fits");
+                let pixel_fit = MetrologyFit::Circle(pixel.clone());
+                let mm = circle(fit_on_plane(&head_on(mm_per_px), &pixel_fit, &points, cfg));
+                let (c, p) = (mm.model.center, pixel.model.center);
+                for (name, on_plane, in_image) in [
+                    ("cx", c.x, p.x - 200.0),
+                    ("cy", c.y, p.y - 160.0),
+                    ("r", mm.model.radius, pixel.model.radius),
+                    ("rms", mm.rms, pixel.rms),
+                ] {
+                    let got = on_plane / mm_per_px;
+                    assert!(
+                        (got - in_image).abs() < 0.002,
+                        "{loss:?} at {mm_per_px} mm/px: {name} {got} != {in_image} px"
+                    );
+                }
+            }
         }
     }
 

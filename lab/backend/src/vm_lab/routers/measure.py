@@ -74,9 +74,10 @@ def _fit_on_plane(
     plane, then fitted with the same loss. A circle seen at an angle is an ellipse in the
     image, so converting the pixel fit instead would be wrong.
 
-    The loss constant is a length, so it is converted too, by the millimetres that one
-    pixel along the fit's normal spans at the edges. `None` when too few edges reach the
-    plane to fit."""
+    The loss constant and the stopping tolerance are lengths, so they are converted too, by
+    the millimetres that one pixel along the fit's normal spans at the edges. `None` when
+    too few edges reach the plane to fit, or a pixel there spans no length on it (the plane
+    passes through the camera centre)."""
     camera, pose, plane = metric
     hits = raw.hits
     pixels = np.array([[hits[i].x, hits[i].y] for i in raw.inliers], dtype=np.float32)
@@ -90,7 +91,10 @@ def _fit_on_plane(
     reached = np.isfinite(steps)
     if not reached.any():
         return None
-    config = vm.FitConfig(loss=fit.loss, loss_scale=fit.loss_scale * float(steps[reached].mean()))
+    mm_per_px = float(steps[reached].mean())
+    if not 0.0 < mm_per_px < math.inf:
+        return None
+    config = vm.FitConfig(loss=fit.loss, loss_scale=fit.loss_scale * mm_per_px, tol=fit.tol * mm_per_px)
     fit_shape = vm.fit_circle if raw.kind == "circle" else vm.fit_line
     return fit_shape(points[reached].astype(np.float32), config=config)
 
@@ -285,11 +289,11 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
                 )
             )
 
-        circle_cx_mm = circle_cy_mm = circle_r_mm = rms_mm = None
+        circle_cx_mm = circle_cy_mm = circle_r_mm = rms_mm = n_used_mm = None
         if metric is not None:
             on_plane = _fit_on_plane(metric, raw, _fit_config(obj))
             if on_plane is not None:
-                rms_mm = on_plane.rms
+                rms_mm, n_used_mm = on_plane.rms, on_plane.n_used
                 if raw.kind == "circle":
                     circle_cx_mm, circle_cy_mm, circle_r_mm = on_plane.cx, on_plane.cy, on_plane.r
 
@@ -311,6 +315,7 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
                 circle_cy_mm=circle_cy_mm,
                 circle_r_mm=circle_r_mm,
                 rms_mm=rms_mm,
+                n_used_mm=n_used_mm,
                 calipers=calipers,
                 overlay=overlay,
             )

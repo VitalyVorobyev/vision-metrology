@@ -32,13 +32,52 @@ def _two_point_radius(obj: dict) -> float:
     return float(np.linalg.norm(a - b)) / 2.0
 
 
+@pytest.mark.parametrize("loss", ["l2", "huber", "tukey"])
+def test_a_plane_through_the_camera_centre_gives_no_millimetre_result(loss):
+    """Camera 0 of the table rig sits on the default plane, so every pixel meets it at the
+    camera centre. The measurement still comes back, in pixels only."""
+    client, tmp = gen.isolated_client()
+    fixtures = Path(gen._FIXTURES_DIR)
+    with tmp:
+        image = client.post(
+            "/api/images", files={"file": ("disc.png", (fixtures / "disc.png").read_bytes(), "image/png")}
+        ).json()
+        cal = client.post(
+            "/api/calibration",
+            files={"file": ("calibration.json", (fixtures / "calibration.json").read_bytes(), "application/json")},
+        ).json()
+        model = client.post("/api/models", json={"image_id": image["id"], "roi": list(gen.ROI), "min_contrast": 0.15}).json()
+        settings = {"n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0, "fit": {"loss": loss}}
+        response = client.post(
+            "/api/measure",
+            json={
+                "image_id": image["id"],
+                "model_id": model["id"],
+                "min_score": 0.5,
+                "calibration_id": cal["id"],
+                "camera_index": 0,
+                "objects": [
+                    {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0, **settings},
+                    {"kind": "line", "ax": 40.0, "ay": 52.0, "bx": 40.0, "by": 76.0, **settings},
+                ],
+            },
+        )
+
+    assert response.status_code == 200, response.text
+    circle, line = response.json()["objects"]
+    assert circle["circle_r"] == pytest.approx(24.0, abs=0.1)
+    for obj in (circle, line):
+        for field in ("circle_cx_mm", "circle_cy_mm", "circle_r_mm", "rms_mm", "n_used_mm"):
+            assert obj[field] is None, (field, obj[field])
+
+
 def test_tilted_circle_is_measured_in_millimetres_on_the_plane():
     client, tmp = gen.isolated_client()
     with tmp:
         run = gen.Run(client)
 
     obj = run.fixtures["measure_tilted"]["response"]["objects"][0]
-    assert obj["n_used"] == 24, obj
+    assert obj["n_used"] == obj["n_used_mm"] == 24, obj
 
     old_error = abs(_two_point_radius(obj) - TRUE_R)
     radius_error = abs(obj["circle_r_mm"] - TRUE_R)
@@ -72,19 +111,21 @@ def _bumpy_circle() -> np.ndarray:
     return np.stack([230.0 + radius * np.cos(angles), 180.0 + radius * np.sin(angles)], 1).astype(np.float32)
 
 
+@pytest.mark.parametrize("mm_per_px", [5.0, 0.0002])
 @pytest.mark.parametrize("loss", ["none", "huber", "tukey"])
-def test_the_loss_constant_is_a_length_on_the_plane(loss):
+def test_the_lengths_of_the_fit_settings_are_converted_to_the_plane(loss, mm_per_px):
     """Head on, the fit on the plane is the pixel fit times the scale, so the robust loss
-    must down-weight the same points, whatever the millimetres per pixel."""
+    must down-weight the same points and the refinement stop at the same place, whatever
+    the millimetres per pixel. Errors are compared in pixels."""
     points = _bumpy_circle()
     config = vm.FitConfig(loss=loss, loss_scale=2.0 if loss == "huber" else 4.0)
     pixel = vm.fit_circle(points, config=config)
-    on_plane = _fit_on_plane(_head_on(5.0), _raw_circle(points, list(range(36)), pixel), config)
+    on_plane = _fit_on_plane(_head_on(mm_per_px), _raw_circle(points, list(range(36)), pixel), config)
 
-    assert on_plane.cx == pytest.approx((pixel.cx - 200.0) * 5.0, abs=0.01)
-    assert on_plane.cy == pytest.approx((pixel.cy - 160.0) * 5.0, abs=0.01)
-    assert on_plane.r == pytest.approx(pixel.r * 5.0, abs=0.01)
-    assert on_plane.rms == pytest.approx(pixel.rms * 5.0, abs=0.01)
+    assert on_plane.cx / mm_per_px == pytest.approx(pixel.cx - 200.0, abs=0.002)
+    assert on_plane.cy / mm_per_px == pytest.approx(pixel.cy - 160.0, abs=0.002)
+    assert on_plane.r / mm_per_px == pytest.approx(pixel.r, abs=0.002)
+    assert on_plane.rms / mm_per_px == pytest.approx(pixel.rms, abs=0.002)
 
 
 def test_only_the_edges_the_pixel_fit_used_are_fitted_on_the_plane():

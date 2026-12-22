@@ -2405,6 +2405,18 @@
             ],
             "title": "N Used"
           },
+          "n_used_mm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How many edges the fit on the plane used.",
+            "title": "N Used Mm"
+          },
           "overlay": {
             "items": {
               "$ref": "#/components/schemas/OverlayPrimitiveOut"

@@ -101,10 +101,13 @@ the preview stale and asks you to re-extract before building.
 Load a calibration-rs rig export or a `table_calibration` JSON file. Measure then adds
 millimetre values alongside the pixel values:
 
-- **Circles:** centre, radius and `rms`. They come from a second fit on the measurement
-  plane, over the caliper edges the pixel fit used, each converted to millimetres, with the
-  same loss. A circle seen at an angle is an ellipse in the image, so the pixel `rms` then
-  includes that shape difference and the millimetre `rms` does not.
+- **Circles:** radius and `rms` in the results table; the API also returns the centre. They
+  come from a second fit on the measurement plane, over the caliper edges the pixel fit
+  used, each converted to millimetres, with the same loss. A circle seen at an angle is an
+  ellipse in the image, so the pixel `rms` then includes that shape difference and the
+  millimetre `rms` does not. Under a strong tilt the `tukey` loss (an API setting) takes
+  the difference for outliers and rejects good edges: at 40 degrees it can keep 4 of 24.
+  The millimetre values describe only the edges kept, so check `n_used`.
 - **Lines:** `rms` only; the line's position and direction are reported in pixels.
 - **Caliper edges:** their positions.
 

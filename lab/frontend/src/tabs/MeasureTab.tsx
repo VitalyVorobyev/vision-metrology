@@ -80,6 +80,8 @@ export function MeasureTab({
   const [calibrationId, setCalibrationId] = useState("");
   const [cameraIndex, setCameraIndex] = useState(0);
   const [unit, setUnit] = useState<MeasureUnit>("px");
+  // Millimetres need a calibration: without one the toggle is hidden and results are in pixels.
+  const shownUnit: MeasureUnit = calibrationId ? unit : "px";
   const queryClient = useQueryClient();
   const calibrationFileInputRef = useRef<HTMLInputElement>(null);
   const uploadCalibrationMutation = useMutation({
@@ -187,7 +189,7 @@ export function MeasureTab({
 
   const activeEdge = active?.caliper.profile.edges[0];
   const activeMm =
-    calibrationId && unit === "mm" && activeEdge?.x_mm != null && activeEdge.y_mm != null
+    shownUnit === "mm" && activeEdge?.x_mm != null && activeEdge.y_mm != null
       ? `${activeEdge.x_mm.toFixed(3)}, ${activeEdge.y_mm.toFixed(3)}`
       : null;
 
@@ -353,9 +355,9 @@ export function MeasureTab({
                 key: "r",
                 header: "radius",
                 numeric: true,
-                cell: (r) => formatMeasurement(unit, r.circle_r, r.circle_r_mm),
+                cell: (r) => formatMeasurement(shownUnit, r.circle_r, r.circle_r_mm),
               },
-              { key: "rms", header: "rms", numeric: true, cell: (r) => formatMeasurement(unit, r.rms, r.rms_mm) },
+              { key: "rms", header: "rms", numeric: true, cell: (r) => formatMeasurement(shownUnit, r.rms, r.rms_mm) },
               {
                 key: "max_dev",
                 header: "max_dev",
@@ -363,7 +365,13 @@ export function MeasureTab({
                 // Always pixels: the plane fit reports no largest deviation.
                 cell: (r) => formatMeasurement("px", r.max_dev, null),
               },
-              { key: "n_used", header: "n_used", numeric: true, cell: (r) => r.n_used ?? "—" },
+              {
+                key: "n_used",
+                header: "n_used",
+                numeric: true,
+                // Of the fit whose radius and rms are shown.
+                cell: (r) => (shownUnit === "mm" ? r.n_used_mm : r.n_used) ?? "—",
+              },
               {
                 key: "rejects",
                 header: "rejected",
