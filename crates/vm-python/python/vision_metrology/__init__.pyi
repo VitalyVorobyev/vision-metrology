@@ -2,9 +2,12 @@
 library. See crates/vm-python/README.md for the guide; this file is the
 contract IDEs and mypy see.
 
-Array arguments may have any memory layout: C order, Fortran order, a crop, a
-transpose or a strided view. The layout never changes a result. A C-ordered array
-converts fastest.
+Array arguments may have any memory layout (C order, Fortran order, a crop, a
+transpose or a strided view) and either byte order. Neither changes a result. A
+C-ordered array in native byte order converts fastest.
+
+The mask of a `numpy.ma` masked array is ignored, so the values under it are used.
+Fill them first, or pass a `mask` argument where a function has one.
 """
 
 # Hand-maintained: keep in step with `src/lib.rs`'s `#[pymodule]` registration

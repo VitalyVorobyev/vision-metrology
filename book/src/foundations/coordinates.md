@@ -46,7 +46,7 @@ let sub = view.subview(100, 50, 200, 120)?; // x, y, width, height; the stride s
 
 - Algorithms that are generic over the pixel type accept `vm_primitives::Pixel`: `u8`, `u16` and `f32`. Label maps are plain `Image<u32>` or `Image<i32>` buffers.
 - Prefer passing `&ImageView` over cloning sub-images.
-- In Python, images are 2-D NumPy arrays. Each call copies the array into an `Image`. Any memory layout works, including a crop, a transpose or a Fortran-ordered array; a C-ordered array converts fastest.
+- In Python, images are 2-D NumPy arrays. Each call copies the array into an `Image`. Any memory layout works, including a crop, a transpose or a Fortran-ordered array, in either byte order; a C-ordered array in native byte order converts fastest. The mask of a `numpy.ma` masked array is ignored, so fill the masked values first or pass a `mask` argument where a function has one.
 
 ## Numeric Precision & Angle Conventions
 

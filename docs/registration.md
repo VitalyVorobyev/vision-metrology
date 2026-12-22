@@ -139,7 +139,7 @@ if result.status == "accepted":
 `vm.RegionCheck(max_chi2=..., bias_floor_px=...)` configures the regional test, and
 `TranslationConfig(region_check=None)` disables it; results carry `region_chi2`.
 Python accepts matching `uint8`, `uint16` or `float32` images and `uint8` masks, in any
-memory layout. Configuration is captured as a copy at construction. The usual
+memory layout and byte order. Configuration is captured as a copy at construction. The usual
 numpy-to-image conversion copies inputs; only the native numerical scratch has the
 allocation-free guarantee. Python status names are the Rust names in snake case.
 

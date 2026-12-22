@@ -159,10 +159,14 @@ pub(crate) fn ccl_from_numpy(
 ) -> PyResult<CcLabel> {
     let (h, w) = (label_img.shape()[0], label_img.shape()[1]);
     let labels = label_img.row_major()?;
-    let limit = max_label.unwrap_or(u32::MAX);
-    // A negative label wraps to a value above `i32::MAX`.
-    let out_of_range = |&v: &i32| v < 0 || v as u32 > limit;
-    if let Some(i) = labels.iter().position(out_of_range) {
+    // A negative label wraps to a value above `i32::MAX`, so one unsigned limit covers both
+    // ends. The maximum is taken without an early exit, which the compiler vectorizes; the
+    // first label out of range is looked up only when there is one.
+    let limit = max_label.map_or(i32::MAX as u32, |m| m.min(i32::MAX as u32));
+    let largest = labels.iter().fold(0u32, |m, &v| m.max(v as u32));
+    if largest > limit
+        && let Some(i) = labels.iter().position(|&v| v as u32 > limit)
+    {
         let (v, x, y) = (labels[i], i % w, i / w);
         let hint = if v < 0 {
             "; `watershed` and `grow_regions` number regions from 0 and mark boundaries -1, \
@@ -170,9 +174,13 @@ pub(crate) fn ccl_from_numpy(
         } else {
             ""
         };
+        let regions = match max_label {
+            Some(_) => format!("1..={n_labels} for regions (n_labels = {n_labels})"),
+            None => "a positive label for each region".into(),
+        };
         return Err(PyValueError::new_err(format!(
             "label_img holds label {v} at (x={x}, y={y}): expected 0 for background and \
-             1..={n_labels} for regions (n_labels = {n_labels}){hint}"
+             {regions}{hint}"
         )));
     }
     let data: Vec<u32> = labels.iter().map(|&v| v as u32).collect();

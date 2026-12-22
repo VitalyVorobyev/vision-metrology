@@ -16,6 +16,7 @@ use pyo3::prelude::*;
 
 use vision_metrology::warp::{Interp as NativeInterp, Map as NativeMap};
 use vision_metrology::{Affine2f, Pixel, Point2f, Projective2f};
+use vm_primitives::BorderMode;
 
 use crate::config::parse_border;
 use crate::convert::{any_image_from_numpy, with_any_image};
@@ -38,6 +39,21 @@ fn parse_interp(interp: &str) -> PyResult<NativeInterp> {
             "interp must be 'nearest' or 'bilinear', got '{other}'"
         ))),
     }
+}
+
+/// Every border mode but `constant` reads the source, so the source needs a pixel.
+fn check_source<P, B>(
+    view: &vision_metrology::ImageView<'_, P>,
+    border: &BorderMode<B>,
+) -> PyResult<()> {
+    let (w, h) = (view.width(), view.height());
+    if (w == 0 || h == 0) && !matches!(border, BorderMode::Constant(_)) {
+        return Err(PyValueError::new_err(format!(
+            "img of shape ({h}, {w}) has no pixel to sample; only border_mode='constant' \
+             can fill the output without one"
+        )));
+    }
+    Ok(())
 }
 
 fn view_constant<P: Pixel>(_view: &vision_metrology::ImageView<'_, P>, border_constant: f32) -> P {
@@ -172,6 +188,7 @@ impl Map {
 
         with_any_image!(any, view => {
             let border = parse_border(border_mode, view_constant(&view, border_constant))?;
+            check_source(&view, &border)?;
             let mut dst = vec![Default::default(); w * h];
             self.inner
                 .apply(view, &mut dst, interp, border)
@@ -201,6 +218,7 @@ impl Map {
 
         with_any_image!(any, view => {
             let border = parse_border(border_mode, view_constant(&view, border_constant))?;
+            check_source(&view, &border)?;
             let mut dst = vec![Default::default(); w * h];
             let mut mask = vec![0u8; w * h];
             self.inner

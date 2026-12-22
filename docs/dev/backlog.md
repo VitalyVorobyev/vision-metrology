@@ -163,6 +163,8 @@ moves results or meaning.
     `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
     call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
     requires arguments that the free functions default.
+  - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
+    mask.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points

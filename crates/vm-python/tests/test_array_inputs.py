@@ -1,5 +1,5 @@
-"""Array arguments: the memory layout never changes a result, and bad input raises a
-typed error that says what was expected.
+"""Array arguments: neither the memory layout nor the byte order changes a result, and
+bad input raises a typed error that says what was expected and what was received.
 
 Every callable that the stubs type with an array parameter needs a case in `CASES`, so
 a new binding without one fails `test_every_array_parameter_has_a_case`.
@@ -9,6 +9,7 @@ import ast
 import importlib.resources as res
 import inspect
 import math
+import re
 import sys
 
 import numpy as np
@@ -49,7 +50,14 @@ def field_view(a):
     return record["v"]
 
 
-LAYOUTS = [fortran, strided, reversed_strides, field_view]
+def byte_swapped(a):
+    """The other byte order; a one-byte item has none and passes through."""
+    swapped = a.astype(a.dtype.newbyteorder())
+    assert swapped.dtype.isnative == (a.dtype.itemsize == 1)
+    return swapped
+
+
+LAYOUTS = [fortran, strided, reversed_strides, field_view, byte_swapped]
 
 
 def misread(a):
@@ -642,6 +650,16 @@ def test_every_array_parameter_has_a_case():
             assert arrays == wanted[name], f"{name}: a case must pass every array parameter"
 
 
+def test_no_parameter_escapes_the_enumeration():
+    """A parameter without a specific type could take an array and go unnoticed."""
+    vague = []
+    for _, name, fn, _ in stubbed():
+        catch_all = [p for p in (fn.args.vararg, fn.args.kwarg) if p is not None]
+        vague += [f"{name}({p.arg})" for p in parameters(fn) + catch_all
+                  if p.annotation is None or mentions(p.annotation, {"Any", "object"})]
+    assert vague == []
+
+
 def test_every_runtime_callable_is_stubbed():
     """The enumeration above reads the stubs, so they must list every callable and
     parameter of the extension."""
@@ -709,13 +727,97 @@ RGB = np.zeros((8, 9, 3), np.uint8)
     lambda: vm.Map.affine(4, 4, AFFINE).apply(RGB),
 ], ids=["detect_edges", "ShapeModel", "Map.apply"])
 def test_a_colour_image_is_refused_by_its_shape(call):
-    with pytest.raises(ValueError, match=r"expected a 2-D array, got shape \(8, 9, 3\)"):
+    refusal = r"expected a 2-D array, got dtype uint8 and shape \(8, 9, 3\)"
+    with pytest.raises(ValueError, match=refusal):
         call()
 
 
 def message(error):
     """The text with its notes: from Python 3.11 a note names the argument."""
     return "\n".join([str(error), *getattr(error, "__notes__", [])])
+
+
+def shape_text(shape):
+    return str(tuple(int(n) for n in shape))
+
+
+def empty_shapes(shape):
+    """`shape` with each axis in turn of length 0; for 2-D also 0x5, 5x0 and 0x0."""
+    shapes = {shape[:i] + (0,) + shape[i + 1:] for i in range(len(shape))}
+    if len(shape) == 2:
+        shapes |= {(0, 5), (5, 0), (0, 0)}
+    return sorted(shapes)
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_an_empty_array_gives_a_result_or_a_typed_error(name):
+    call, arrays, _ = CASES[name]
+    variants = [{p: np.zeros(shape, a.dtype)}
+                for p, a in arrays.items() for shape in empty_shapes(a.shape)]
+    # Every 2-D array empty at once, as when a camera delivers nothing.
+    variants += [{p: np.zeros(shape, a.dtype) for p, a in arrays.items() if a.ndim == 2}
+                 for shape in [(0, 5), (5, 0), (0, 0)]]
+    failures = []
+    for replaced in variants:
+        try:
+            call(**{**arrays, **replaced})
+        except Exception:  # typed: a `ValueError`, a rejected measurement and so on
+            pass
+        except KeyboardInterrupt:
+            raise
+        except BaseException as e:  # a Rust panic is not an `Exception`
+            shapes = {p: v.shape for p, v in replaced.items()}
+            failures.append(f"{shapes}: {type(e).__name__}: {e}")
+    assert failures == []
+
+
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_a_refused_array_is_named_by_dtype_and_shape(name):
+    call, arrays, _ = CASES[name]
+    failures = []
+    for parameter, value in arrays.items():
+        # Another dtype, or one dimension too many.
+        dtypes = [np.bool_, np.int64, np.float64, np.complex64]
+        for bad in [value.astype(d) for d in dtypes] + [value[..., None]]:
+            tried = f"{parameter} {bad.dtype.name} {bad.shape}"
+            try:
+                call(**{**arrays, parameter: bad})
+            except (TypeError, ValueError) as e:
+                text = message(e)
+                if not (re.search(rf"got dtype {bad.dtype.name}\b", text)
+                        and f"shape {shape_text(bad.shape)}" in text):
+                    failures.append(f"{tried}: {text!r}")
+            else:
+                if bad.dtype == np.complex64 or bad.ndim != value.ndim:
+                    failures.append(f"{tried}: accepted")
+    assert failures == []
+
+
+@pytest.mark.parametrize("shape", [(0, 5), (5, 0), (0, 0)])
+@pytest.mark.parametrize("method", ["apply", "apply_with_mask"])
+def test_a_map_needs_a_source_pixel_unless_the_border_is_constant(method, shape):
+    apply = getattr(vm.Map.affine(4, 3, AFFINE), method)
+    img = np.zeros(shape, np.uint8)
+    for border_mode in ["clamp", "reflect101"]:
+        with pytest.raises(ValueError, match=rf"shape \({shape[0]}, {shape[1]}\)"):
+            apply(img, border_mode=border_mode)
+    out = apply(img, border_mode="constant", border_constant=7.0)
+    out = out[0] if method == "apply_with_mask" else out
+    assert out.shape == (3, 4) and (out == 7).all()
+
+
+def test_the_mask_of_a_masked_array_is_ignored():
+    img = bracket()
+    masked = np.ma.array(img, mask=img > 100)
+    assert canon(vm.box_mean(masked, 2)) == canon(vm.box_mean(img, 2))
+
+
+def test_boundaries_states_no_upper_limit_on_labels():
+    label_img = labels()
+    label_img[0, 0] = -1
+    with pytest.raises(ValueError, match="label -1") as error:
+        vm.boundaries(label_img, 3)
+    assert "1..=" not in str(error.value)
 
 
 @pytest.mark.parametrize("call, parameter", [
@@ -726,22 +828,22 @@ def message(error):
 def test_a_colour_image_is_refused_by_a_uint8_function(call, parameter):
     with pytest.raises(TypeError) as error:
         call()
-    assert "expected a 2-D array, got shape (8, 9, 3)" in message(error.value)
+    assert "expected a 2-D uint8 array, got dtype uint8 and shape (8, 9, 3)" in message(error.value)
     if sys.version_info >= (3, 11):
         assert f"'{parameter}'" in message(error.value)
 
 
 def test_wrong_dtype_of_a_typed_array_names_both_dtypes():
-    with pytest.raises(TypeError, match="expected a uint8 array, got dtype float64"):
+    with pytest.raises(TypeError, match=r"expected a 2-D uint8 array, got dtype float64 and shape"):
         vm.otsu_threshold(np.zeros((4, 4)))
-    with pytest.raises(TypeError, match="expected a float32 array, got dtype float64"):
+    with pytest.raises(TypeError, match=r"expected a 2-D float32 array, got dtype float64 and shape"):
         vm.fit_line(np.zeros((4, 2)))
 
 
 def test_wrong_dimensions_of_points_and_signals_name_the_shape():
-    with pytest.raises(TypeError, match=r"expected a 2-D array, got shape \(5,\)"):
+    with pytest.raises(TypeError, match=r"expected a 2-D \w+ array, got dtype \w+ and shape \(5,\)"):
         vm.fit_line(np.zeros(5, np.float32))
-    with pytest.raises(TypeError, match=r"expected a 1-D array, got shape \(5, 2\)"):
+    with pytest.raises(TypeError, match=r"expected a 1-D \w+ array, got dtype \w+ and shape \(5, 2\)"):
         vm.Edge1DDetector().detect(np.zeros((5, 2), np.float32))
     for call in (lambda p: vm.fit_line(p), lambda p: vm.smooth_polyline(p, 1.0),
                  lambda p: vm.Curve(p)):
@@ -774,8 +876,9 @@ LABEL_IDS = ["component_stats", "blob_features", "boundaries",
 def test_a_negative_label_is_refused(function):
     label_img = two_regions()
     label_img[0, 3] = -1
-    with pytest.raises(ValueError, match=r"label -1 at \(x=3, y=0\).*1\.\.=2"):
+    with pytest.raises(ValueError, match=r"label -1 at \(x=3, y=0\)") as error:
         function(label_img, 2)
+    assert ("1..=2" in str(error.value)) == (function is not vm.boundaries)
 
 
 @pytest.mark.parametrize(

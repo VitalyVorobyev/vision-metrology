@@ -3,7 +3,7 @@
 //! A sequence is passed whole: per step and view arrays, step-major. A step-view whose
 //! `d_px` row holds a NaN is a missing shift. Poses are `(tx, ty, theta)` rows.
 
-use crate::convert::InDyn;
+use crate::convert::{InDyn, shape_text};
 use std::borrow::Cow;
 
 use numpy::ndarray::{Array, IxDyn};
@@ -42,8 +42,9 @@ fn shaped<'a, T: numpy::Element + Copy>(
 ) -> PyResult<Cow<'a, [T]>> {
     if a.shape() != shape {
         return Err(PyValueError::new_err(format!(
-            "{name} must be shape {shape:?}, got {:?}",
-            a.shape()
+            "{name} must be shape {}, got {}",
+            shape_text(shape),
+            a.received()
         )));
     }
     a.row_major()
@@ -377,14 +378,16 @@ impl RigPoseEstimator {
         let hs = plane_to_image.shape();
         if hs.len() != 3 || hs[1] != 3 || hs[2] != 3 {
             return Err(PyValueError::new_err(format!(
-                "plane_to_image must be shape (V, 3, 3), got {hs:?}"
+                "plane_to_image must be shape (V, 3, 3), got {}",
+                plane_to_image.received()
             )));
         }
         let v = hs[0];
         let ds = d_px.shape();
         if ds.len() != 3 || ds[1] != v || ds[2] != 2 {
             return Err(PyValueError::new_err(format!(
-                "d_px must be shape (S, {v}, 2), got {ds:?}"
+                "d_px must be shape (S, {v}, 2), got {}",
+                d_px.received()
             )));
         }
         let s = ds[0];

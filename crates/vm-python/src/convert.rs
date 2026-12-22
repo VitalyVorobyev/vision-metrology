@@ -1,9 +1,9 @@
 //! Conversion between numpy arrays and the library's types.
 //!
 //! ## Array arguments
-//! Every array argument is read through [`InArray`], which accepts any memory layout. The
-//! data is borrowed when it is C-ordered and aligned; otherwise numpy makes a C-ordered
-//! copy first. The slice of the wrapped array is private to `InArray`, so no binding can
+//! Every array argument is read through [`InArray`], which accepts any memory layout and
+//! either byte order. The data is borrowed when it is native, C-ordered and aligned;
+//! otherwise numpy first makes a copy that is. The slice of the wrapped array is private to `InArray`, so no binding can
 //! read a Fortran-ordered or strided buffer as row-major. Images are then copied into an
 //! owned `Image`. The GIL is held for the whole call, conversion and algorithm alike.
 //!
@@ -38,7 +38,8 @@ pub(crate) fn to_rect(roi: (f32, f32, f32, f32)) -> Rect2f {
     }
 }
 
-/// A numpy array argument of element type `T` and dimension `D`, in any memory layout.
+/// A numpy array argument of element type `T` and dimension `D`, in any memory layout and
+/// byte order.
 pub struct InArray<'py, T: Element, D: Dimension>(PyReadonlyArray<'py, T, D>);
 
 pub type In1<'py, T> = InArray<'py, T, Ix1>;
@@ -49,16 +50,42 @@ impl<'a, 'py, T: Element, D: Dimension> FromPyObject<'a, 'py> for InArray<'py, T
     type Error = PyErr;
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
-        match obj.extract::<PyReadonlyArray<'py, T, D>>() {
-            Ok(array) => Ok(Self(array)),
-            Err(e) => Err(mismatch::<T, D>(&obj).unwrap_or_else(|| e.into())),
+        let error = match obj.extract::<PyReadonlyArray<'py, T, D>>() {
+            Ok(array) => return Ok(Self(array)),
+            Err(e) => e,
+        };
+        if let Some(native) = native_order::<T>(&obj)?
+            && let Ok(array) = native.extract::<PyReadonlyArray<'py, T, D>>()
+        {
+            return Ok(Self(array));
         }
+        Err(mismatch::<T, D>(&obj).unwrap_or_else(|| error.into()))
     }
+}
+
+/// A C-ordered copy in native byte order of an array of `T` stored in the other one; `None`
+/// for anything else.
+fn native_order<'py, T: Element>(obj: &Bound<'py, PyAny>) -> PyResult<Option<Bound<'py, PyAny>>> {
+    let Ok(array) = obj.cast::<PyUntypedArray>() else {
+        return Ok(None);
+    };
+    let (got, wanted) = (array.dtype(), T::get_dtype(obj.py()));
+    let swapped = got.is_native_byteorder() == Some(false)
+        && got.kind() == wanted.kind()
+        && got.itemsize() == wanted.itemsize();
+    swapped
+        .then(|| obj.call_method1("astype", (wanted, "C")))
+        .transpose()
 }
 
 impl<T: Element + Copy, D: Dimension> InArray<'_, T, D> {
     pub fn shape(&self) -> &[usize] {
         self.0.shape()
+    }
+
+    /// What was received, for an error about the shape: `dtype float64 and shape (8, 8)`.
+    pub fn received(&self) -> String {
+        dtype_and_shape(self.0.as_untyped())
     }
 
     /// The elements in row-major (C) order, whatever the array's memory layout.
@@ -81,21 +108,35 @@ impl<T: Element + Copy, D: Dimension> InArray<'_, T, D> {
 /// Why `obj`, a numpy array, is not a `D`-dimensional array of `T`; `None` otherwise.
 fn mismatch<T: Element, D: Dimension>(obj: &Bound<'_, PyAny>) -> Option<PyErr> {
     let array = obj.cast::<PyUntypedArray>().ok()?;
-    if let Some(ndim) = D::NDIM
-        && array.ndim() != ndim
-    {
-        return Some(PyTypeError::new_err(format!(
-            "expected a {ndim}-D array, got shape {}",
-            shape_text(array.shape())
-        )));
-    }
     let wanted = T::get_dtype(obj.py());
-    (!array.dtype().is_equiv_to(&wanted)).then(|| {
+    let wrong_ndim = D::NDIM.is_some_and(|ndim| array.ndim() != ndim);
+    (wrong_ndim || !array.dtype().is_equiv_to(&wanted)).then(|| {
+        let ndim = D::NDIM.map_or_else(String::new, |ndim| format!("{ndim}-D "));
         PyTypeError::new_err(format!(
-            "expected a {wanted} array, got dtype {}",
-            array.dtype()
+            "expected a {ndim}{wanted} array, got {}",
+            dtype_and_shape(array)
         ))
     })
+}
+
+/// What an array argument was, for an error message: `dtype float64 and shape (8, 8)`.
+fn dtype_and_shape(array: &Bound<'_, PyUntypedArray>) -> String {
+    format!(
+        "dtype {} and shape {}",
+        array.dtype(),
+        shape_text(array.shape())
+    )
+}
+
+/// [`dtype_and_shape`] of an array, else the type's name.
+fn received(obj: &Bound<'_, PyAny>) -> String {
+    match obj.cast::<PyUntypedArray>() {
+        Ok(array) => dtype_and_shape(array),
+        Err(_) => obj
+            .get_type()
+            .name()
+            .map_or_else(|_| "another type".into(), |name| name.to_string()),
+    }
 }
 
 /// A shape as Python writes it: `(8, 8, 3)`, `(5,)`.
@@ -155,7 +196,8 @@ pub(crate) fn points_from_float_array(
             .collect())
     } else {
         Err(PyValueError::new_err(format!(
-            "{name} must be a 2-D (N, 2) float32 or float64 numpy array"
+            "{name} must be a 2-D (N, 2) float32 or float64 numpy array, got {}",
+            received(obj)
         )))
     }
 }
@@ -171,8 +213,8 @@ pub enum AnyImage {
 ///
 /// Tries `uint8`, then `uint16`, then `float32`; numpy's own `FromPyObject`
 /// for `PyReadonlyArray2<T>` does the dtype check, so this only has to try
-/// each in turn. Anything else is a `ValueError`: one naming the shape for an
-/// array that is not 2-D, else one naming the three dtypes that work.
+/// each in turn. Anything else is a `ValueError` naming what was received and
+/// what is expected: a 2-D array, or one of the three dtypes.
 pub(crate) fn any_image_from_numpy<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
@@ -186,17 +228,16 @@ pub(crate) fn any_image_from_numpy<'py>(
     if let Ok(a) = img.extract::<In2<'py, f32>>() {
         return Ok(AnyImage::F32(image_from_numpy(py, &a)?));
     }
-    if let Ok(a) = img.cast::<PyUntypedArray>()
-        && a.ndim() != 2
-    {
-        return Err(PyValueError::new_err(format!(
-            "expected a 2-D array, got shape {}",
-            shape_text(a.shape())
-        )));
-    }
-    Err(PyValueError::new_err(
-        "unsupported array dtype: expected uint8, uint16 or float32",
-    ))
+    let wrong_ndim = img.cast::<PyUntypedArray>().is_ok_and(|a| a.ndim() != 2);
+    let expected = if wrong_ndim {
+        "expected a 2-D array"
+    } else {
+        "expected a uint8, uint16 or float32 array"
+    };
+    Err(PyValueError::new_err(format!(
+        "{expected}, got {}",
+        received(img)
+    )))
 }
 
 /// Run `$body` with `$view` bound to the `ImageView<'_, P>` inside an

@@ -10,7 +10,6 @@ use vm_primitives::{Point2f, Vec2f};
 
 use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 
-/// `(N, 2)` `float32` rows, in any memory layout.
 /// The three `(N, M)` arrays `ProfileSampler.sample` returns.
 type Profiles<'py> = (
     Bound<'py, PyArray2<f32>>,
