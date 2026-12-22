@@ -43,6 +43,7 @@ use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Vec2f};
 use super::cap_config::{BeadCapConfig, radius_bins, validate_cap};
 use super::config::BeadPolarity;
 use crate::measure::numeric::minpath::{Grid, LayeredPath, Steps};
+use crate::measure::strip::sat;
 
 /// A measured bead end: the rim from the first wall's last point round to the second's.
 #[derive(Debug, Clone, PartialEq)]
@@ -257,13 +258,6 @@ pub(super) struct CapCore {
     steps: Steps,
     /// The last measurement's rays; `None` when its geometry was rejected.
     pub fan: Option<Fan>,
-}
-
-/// `e(g) = (g/s)/(1 + |g/s|)`.
-#[inline]
-fn sat(g: f32, s: f32) -> f32 {
-    let x = g / s;
-    x / (1.0 + x.abs())
 }
 
 /// The vertex of the parabola through `(−1, a)`, `(0, b)`, `(1, c)`, within half a step.

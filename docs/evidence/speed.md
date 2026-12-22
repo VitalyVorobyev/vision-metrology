@@ -31,7 +31,7 @@ stations on a circle of radius 300 px with radial directions, offsets 0.5 px apa
 | 100 stations × 41 offsets | 379 µs | 1.57 ms |
 | 400 stations × 11 offsets | 415 µs | 1.69 ms |
 | 400 stations × 41 offsets | 1.50 ms | 6.27 ms |
-| one strip caliper, 40 px, 41 samples (`Derivative::Continuous`) | 4.2 µs | 18.7 µs |
+| one strip caliper, 40 px, 41 samples (`Derivative::Continuous`) | 4.2 µs | 15.9 µs |
 
 A sample costs about 0.09 µs at σ 1 px and 0.4 µs at σ 2.5 px, growing with the
 support's `π (4σ)²` pixels. The same strip with the default derivative takes 0.29 µs.

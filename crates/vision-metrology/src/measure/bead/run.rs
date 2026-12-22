@@ -6,12 +6,10 @@
 //! chooses its stations' walls per station (`pairing.rs`) or along the whole curve
 //! (`coupled_stage.rs`), as the config's pairing says.
 
-use std::num::NonZeroUsize;
-
 use vm_primitives::{Error, Pixel, Point2f, Vec2f};
 
 use super::cap::{BeadCap, BeadCapReject, CapCore};
-use super::config::{BeadCaliper, BeadConfig, strip_extent};
+use super::config::{BeadCaliper, BeadConfig, strip_spec};
 use super::coupled_stage::{self, CoupledScratch, Stage};
 use super::coupling::BeadPairing;
 use super::curve::{load_prior, station_count, step_scale};
@@ -28,6 +26,7 @@ use crate::measure::caliper::Input;
 use crate::measure::stations::{
     Penalty, SolveScratch, longest_run_missing, offset_window, solve_offsets,
 };
+use crate::measure::strip::StripSpec;
 use crate::measure::{Caliper, MeasureEdge, MeasureStrip, RejectReason};
 
 /// Where one station measures: its point, its unit tangent and normal, and the window
@@ -155,43 +154,6 @@ pub(super) struct Scratch {
     ends: EndScratch,
 }
 
-/// One stage's strip geometry: every strip of the stage has the same length and counts.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct StripSpec {
-    half_len: f64,
-    half_width: f32,
-    pub samples: NonZeroUsize,
-    across: NonZeroUsize,
-}
-
-impl StripSpec {
-    /// The stage's strips, as [`strip_extent`] sizes them; the config's validation caps
-    /// the counts.
-    fn new(c: &BeadCaliper, cfg: &BeadConfig) -> Self {
-        let e = strip_extent(c, cfg);
-        let count = |v: f64| NonZeroUsize::new(v as usize).unwrap_or(NonZeroUsize::MIN);
-        Self {
-            half_len: e.half_len,
-            half_width: c.half_width,
-            samples: count(e.samples),
-            across: count(e.across),
-        }
-    }
-
-    /// The strip through `pose`, scanning along its normal.
-    pub(super) fn place(&self, pose: &Pose) -> MeasureStrip {
-        let ([x, y], [nx, ny]) = (pose.point, pose.normal);
-        let h = self.half_len;
-        MeasureStrip {
-            start: Point2f::new((x - h * nx) as f32, (y - h * ny) as f32),
-            end: Point2f::new((x + h * nx) as f32, (y + h * ny) as f32),
-            half_width: self.half_width,
-            samples: Some(self.samples),
-            across: Some(self.across),
-        }
-    }
-}
-
 /// The gates of a stage whose caliper is `c`.
 fn gates(cfg: &BeadConfig, c: &BeadCaliper) -> Gates {
     Gates {
@@ -235,7 +197,7 @@ fn measure_station<P: Pixel, R: Probe>(
     pose: &Pose,
     station: (Option<usize>, usize),
 ) -> Outcome {
-    let strip = spec.place(pose);
+    let strip = spec.place(pose.point, pose.normal);
     cal.set_strip(strip);
     let (measured, seen) = probe.measure(cal, img, edges);
     let hit = match measured {
@@ -282,7 +244,7 @@ fn measure_stage<P: Pixel, R: Probe>(
     h: f64,
     pass: Option<usize>,
 ) -> Option<BeadPathScore> {
-    let spec = StripSpec::new(c, cfg);
+    let spec = strip_spec(c, cfg);
     let reach = f64::from(c.max_offset);
     s.poses.clear();
     for i in 0..s.pts.len() {

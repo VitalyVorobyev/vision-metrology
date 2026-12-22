@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `RejectReason::as_str`: a stable snake_case name for each rejection reason, the same one
+  the Python and npm packages report.
+
 ### Fixed
 
 - **`LsdDetector` missed most line segments.** Each rejected region discarded the
@@ -24,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   bearing's bore were drawn in the wrong place.
 - The performance guide holds the headline numbers and the commands behind them. The full
   tables are in `docs/evidence/`.
+- `fit_line` and `fit_circle` without a robust loss or RANSAC allocate only the index list
+  they return. Contour segmentation is faster; every result is unchanged.
+- `Edge2DDetector` is faster, most of all on textured images, and holds two bytes less
+  scratch per pixel. Every edgel is unchanged.
+- `DirectionField` builds faster, in full and in tiles, with unchanged values. Its
+  documentation states the right Scharr gain, 16, for choosing `min_mag`.
+- `thin_binary` is faster: it revisits only the remaining foreground. Every skeleton is
+  unchanged.
 
 ## [0.4.1] – 2026-12-22
 

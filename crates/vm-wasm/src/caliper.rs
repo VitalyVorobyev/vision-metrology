@@ -214,17 +214,6 @@ pub struct CaliperOutput {
 /// How far outside the image a segment end may lie, pixels.
 const MAX_OVERHANG: f32 = 4096.0;
 
-fn snake_case(name: &str) -> String {
-    let mut out = String::new();
-    for c in name.chars() {
-        if c.is_ascii_uppercase() && !out.is_empty() {
-            out.push('_');
-        }
-        out.push(c.to_ascii_lowercase());
-    }
-    out
-}
-
 /// Scan from `start` to `end`.
 pub fn run(
     img: ImageView<'_, u8>,
@@ -281,7 +270,7 @@ pub fn run(
         ],
         edges: trace.edges.iter().map(EdgeDto::from).collect(),
         pairs,
-        rejected: trace.reject.map(|r| snake_case(&format!("{r:?}"))),
+        rejected: trace.reject.map(|r| r.as_str().to_owned()),
         profile: trace.profile,
         response: trace.response,
         profile_spacing: trace.spacing,

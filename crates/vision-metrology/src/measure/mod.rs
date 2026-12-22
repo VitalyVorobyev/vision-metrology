@@ -45,6 +45,7 @@ mod numeric;
 mod placement;
 mod select;
 mod stations;
+mod strip;
 
 pub use bead::{
     BeadCaliper, BeadCap, BeadCapConfig, BeadCapReject, BeadCapTuning, BeadCapper, BeadConfig,

@@ -46,13 +46,6 @@ const NONE: u32 = u32::MAX;
 /// where refining to the end takes 1.8 times at the default reach and 2.5 times at 40 px.
 pub(super) const MARGIN_REFINES: usize = 8;
 
-/// `e(g) = (g/s)/(1 + g/s)` for a response `g ≥ 0`.
-#[inline]
-pub(super) fn sat(g: f32, s: f32) -> f32 {
-    let x = g / s;
-    x / (1.0 + x.abs())
-}
-
 /// One candidate edge of one station.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Cand {

@@ -231,27 +231,45 @@ impl<M> Fit<M> {
         inliers: Vec<u32>,
         dist: impl Fn(&M, Point2f) -> f32,
     ) -> Self {
-        let idx: Vec<u32> = if inliers.is_empty() {
-            (0..pts.len() as u32).collect()
+        let (rms, max_dev, inliers) = if inliers.is_empty() {
+            let (rms, max_dev) = residual_stats(pts.iter().map(|&p| dist(&model, p)));
+            (rms, max_dev, (0..pts.len() as u32).collect())
         } else {
-            inliers
+            let used = inliers.iter().map(|&i| pts[i as usize]);
+            let (rms, max_dev) = residual_stats(used.map(|p| dist(&model, p)));
+            (rms, max_dev, inliers)
         };
-        let mut sum_sq = 0.0f64;
-        let mut max_dev = 0.0f32;
-        for &i in &idx {
-            let d = dist(&model, pts[i as usize]).abs();
-            sum_sq += (d as f64) * (d as f64);
-            max_dev = max_dev.max(d);
-        }
-        let n = idx.len().max(1);
         Self {
             model,
-            rms: (sum_sq / n as f64).sqrt() as f32,
+            rms,
             max_dev,
-            n_used: idx.len(),
-            inliers: idx,
+            n_used: inliers.len(),
+            inliers,
         }
     }
+}
+
+/// `(rms, largest magnitude)` of `residuals`; zeros when there are none.
+fn residual_stats(residuals: impl ExactSizeIterator<Item = f32>) -> (f32, f32) {
+    let n = residuals.len().max(1);
+    let mut sum_sq = 0.0f64;
+    let mut max_dev = 0.0f32;
+    for r in residuals {
+        let d = r.abs();
+        sum_sq += (d as f64) * (d as f64);
+        max_dev = max_dev.max(d);
+    }
+    ((sum_sq / n as f64).sqrt() as f32, max_dev)
+}
+
+/// The original indices of the points a robust fit gave any weight, in ascending order.
+///
+/// `weights` runs parallel to `consensus`, or to the whole input when there is none.
+pub(crate) fn positively_weighted(consensus: Option<Vec<u32>>, weights: &[f64]) -> Vec<u32> {
+    let mut used = consensus.unwrap_or_else(|| (0..weights.len() as u32).collect());
+    let mut w = weights.iter();
+    used.retain(|_| w.next().is_some_and(|&w| w > 0.0));
+    used
 }
 
 #[cfg(test)]
@@ -364,5 +382,29 @@ mod tests {
             "the outlier is dropped"
         );
         assert_eq!(fit.inliers.len(), fit.n_used);
+    }
+
+    /// With a consensus stage the weights run parallel to the consensus, so the reported
+    /// indices must still be those of the input slice.
+    #[test]
+    fn robust_inliers_after_ransac_index_the_input() {
+        use super::{FitConfig, RansacConfig, fit_line};
+        use vm_primitives::Point2f;
+
+        // Points 0..5 are gross outliers; point 10 is within the RANSAC tolerance but
+        // beyond Tukey's radius.
+        let mut pts: Vec<Point2f> = (0..5)
+            .map(|i| Point2f::new(i as f32, 200.0 + 40.0 * i as f32))
+            .collect();
+        pts.extend((0..40).map(|i| Point2f::new(i as f32, 10.0)));
+        pts[10].y += 0.9;
+        let cfg = FitConfig {
+            loss: RobustLoss::Tukey { c: 0.5 },
+            ransac: Some(RansacConfig::default()),
+            ..FitConfig::default()
+        };
+        let fit = fit_line(&pts, &cfg).expect("fits");
+        let expected: Vec<u32> = (5..45).filter(|&i| i != 10).collect();
+        assert_eq!(fit.inliers, expected);
     }
 }

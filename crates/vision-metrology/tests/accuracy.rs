@@ -37,6 +37,10 @@ use vision_metrology::{
 };
 use vm_primitives::{Hysteresis, Subpix2D, wrap_angle};
 
+#[path = "support/shapes.rs"]
+mod shapes;
+use shapes::{sdf_box, smoothstep};
+
 // Strip and caliper rows on CaliperBench's pixel-integrated image model.
 #[path = "accuracy/strip.rs"]
 mod strip;
@@ -517,24 +521,12 @@ fn fit_circle_sweep() -> Measured {
 
 const SM_SIZE: usize = 320;
 
-fn sdf_box(p: (f32, f32), half: (f32, f32)) -> f32 {
-    let dx = p.0.abs() - half.0;
-    let dy = p.1.abs() - half.1;
-    let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
-    outside + dx.max(dy).min(0.0)
-}
-
 /// An L-shape: asymmetric, with straight edges and corners, so both
 /// translation and rotation are well constrained.
 fn sdf_l_shape(p: (f32, f32)) -> f32 {
     let a = sdf_box((p.0, p.1 + 25.0), (35.0, 10.0));
     let b = sdf_box((p.0 + 25.0, p.1), (10.0, 35.0));
     a.min(b)
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 /// `l_shape_at` at an explicit true `scale`: the L-shape's SDF is evaluated

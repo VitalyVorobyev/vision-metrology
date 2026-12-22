@@ -33,6 +33,10 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use vision_metrology::prelude::*;
 
+#[path = "common/files.rs"]
+mod files;
+use files::{frames_in, load_gray};
+
 #[derive(Parser)]
 #[command(about = "Locate a can-end tab, then measure the rim in the tab's frame")]
 struct Cli {
@@ -235,29 +239,6 @@ fn build_model(img: &Image<u8>, roi: Rect2f, min_contrast: Contrast) -> Result<S
             },
         )
         .map_err(|e| anyhow::anyhow!("model build failed: {e}"))
-}
-
-fn frames_in(dir: &PathBuf) -> Result<Vec<PathBuf>> {
-    let mut out: Vec<PathBuf> = std::fs::read_dir(dir)
-        .with_context(|| format!("reading {}", dir.display()))?
-        .filter_map(|e| e.ok().map(|e| e.path()))
-        .filter(|p| {
-            matches!(
-                p.extension().and_then(|e| e.to_str()),
-                Some("bmp" | "png" | "BMP" | "PNG")
-            )
-        })
-        .collect();
-    out.sort();
-    Ok(out)
-}
-
-fn load_gray(path: &PathBuf) -> Result<Image<u8>> {
-    let img = image::open(path)
-        .with_context(|| format!("opening {}", path.display()))?
-        .to_luma8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    Image::from_vec(w, h, img.into_raw()).map_err(|e| anyhow::anyhow!("{e}"))
 }
 
 fn parse_roi(s: &str) -> Result<Rect2f, String> {

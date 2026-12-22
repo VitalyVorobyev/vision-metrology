@@ -26,8 +26,11 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, bail};
 use clap::{Parser, ValueEnum};
-use image::ImageReader;
 use vision_metrology::prelude::*;
+
+#[path = "common/files.rs"]
+mod files;
+use files::load_gray;
 
 #[path = "common/overlay.rs"]
 mod overlay;
@@ -143,16 +146,6 @@ fn main() -> Result<()> {
 }
 
 // ── real data ─────────────────────────────────────────────────────────────────
-
-fn load_gray(path: &Path) -> Result<Image<u8>> {
-    let img = ImageReader::open(path)
-        .with_context(|| format!("opening {}", path.display()))?
-        .decode()
-        .with_context(|| format!("decoding {}", path.display()))?
-        .to_luma8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    Image::from_vec(w, h, img.into_raw()).map_err(Into::into)
-}
 
 fn build_model(args: &Args, model_path: &Path, roi: Rect2f) -> Result<ShapeModel> {
     let reference = load_gray(model_path)?;

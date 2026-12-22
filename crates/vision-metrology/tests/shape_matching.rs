@@ -12,19 +12,14 @@ use vision_metrology::matching::{
 use vision_metrology::{Image, Point2f, Polyline2f, Rect2f, Vec2f};
 use vm_primitives::wrap_angle;
 
+#[path = "support/shapes.rs"]
+mod shapes;
+use shapes::{sdf_box, smoothstep};
+
 const W: usize = 512;
 const H: usize = 512;
 
 // ── fixtures ────────────────────────────────────────────────────────────────
-
-/// Signed distance to an axis-aligned box centred on the origin. Negative
-/// inside.
-fn sdf_box(p: (f32, f32), half: (f32, f32)) -> f32 {
-    let dx = p.0.abs() - half.0;
-    let dy = p.1.abs() - half.1;
-    let outside = (dx.max(0.0).powi(2) + dy.max(0.0).powi(2)).sqrt();
-    outside + dx.max(dy).min(0.0)
-}
 
 /// F1: an L-bracket — asymmetric, with straight edges and corners, so both
 /// translation and rotation are well constrained.
@@ -51,11 +46,6 @@ fn sdf_comb(p: (f32, f32)) -> f32 {
     let k = (p.0 / 8.0).round().clamp(-7.0, 7.0);
     let tooth = sdf_box((p.0 - 8.0 * k, p.1 - 2.0), (2.0, 16.0));
     spine.min(tooth)
-}
-
-fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
-    let t = ((x - edge0) / (edge1 - edge0)).clamp(0.0, 1.0);
-    t * t * (3.0 - 2.0 * t)
 }
 
 struct Render {

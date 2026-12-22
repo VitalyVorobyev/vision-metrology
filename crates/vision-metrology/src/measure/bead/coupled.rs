@@ -27,6 +27,7 @@ use vm_primitives::EdgePolarity;
 use super::config::BeadPolarity;
 use super::coupling::BeadCoupling;
 use crate::measure::numeric::minpath::{Grid, LayeredPath, Steps};
+use crate::measure::strip::sat;
 
 /// Both walls measured.
 pub(super) const BOTH: usize = 0;
@@ -133,13 +134,6 @@ pub(super) fn wall_polarities(p: BeadPolarity) -> (EdgePolarity, EdgePolarity) {
         BeadPolarity::Light => (EdgePolarity::Rising, EdgePolarity::Falling),
         BeadPolarity::Dark => (EdgePolarity::Falling, EdgePolarity::Rising),
     }
-}
-
-/// `e(g) = (g/s)/(1 + |g/s|)`.
-#[inline]
-fn sat(g: f32, s: f32) -> f32 {
-    let x = g / s;
-    x / (1.0 + x.abs())
 }
 
 /// The coupled path's solver and buffers.
