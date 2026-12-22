@@ -43,7 +43,7 @@ arbitrary normals, with a validity mask.
 - **The Gaussian is separable; the taper is not.** Each sample evaluates the 1-D Gaussian
   at its support's continuous column and row offsets, two exponentials per axis through a
   recurrence. The taper is a polynomial in `|d|²` per pixel. This is the part of the
-  planned `filter` module this needs. Image-wide separable filtering stays in `filter`.
+  `filter` module this needs. Image-wide separable filtering stays in `filter`.
 - **Validity is strict.** A sample is `None` when any pixel of its support lies outside the
   image, is excluded by the mask (zero), or is not finite. There is no valid-weight
   fraction: a partial support would bias the derivative towards the side that remains,
