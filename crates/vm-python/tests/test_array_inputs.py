@@ -837,11 +837,12 @@ def test_wrong_dtype_of_a_typed_array_names_both_dtypes():
     with pytest.raises(TypeError, match=r"expected a 2-D uint8 array, got dtype float64 and shape"):
         vm.otsu_threshold(np.zeros((4, 4)))
     with pytest.raises(TypeError, match=r"expected a 2-D float32 array, got dtype float64 and shape"):
-        vm.fit_line(np.zeros((4, 2)))
+        vm.Map.affine(4, 4, np.eye(3))
 
 
 def test_wrong_dimensions_of_points_and_signals_name_the_shape():
-    with pytest.raises(TypeError, match=r"expected a 2-D \w+ array, got dtype \w+ and shape \(5,\)"):
+    refusal = r"expected a 2-D float32 or float64 array, got dtype float32 and shape \(5,\)"
+    with pytest.raises(TypeError, match=refusal):
         vm.fit_line(np.zeros(5, np.float32))
     with pytest.raises(TypeError, match=r"expected a 1-D \w+ array, got dtype \w+ and shape \(5, 2\)"):
         vm.Edge1DDetector().detect(np.zeros((5, 2), np.float32))
@@ -906,3 +907,58 @@ def test_watershed_labels_work_after_the_documented_shift():
         vm.component_stats(regions, 2)
     shifted = np.where(regions >= 0, regions + 1, 0).astype(np.int32)
     assert [s.label for s in vm.component_stats(shifted, 2)] == [1, 2]
+
+
+# ---------------------------------------------------------------------------
+# Coordinates: float64 is accepted and rounded to float32
+# ---------------------------------------------------------------------------
+
+COORDINATES = {"pts", "points", "src", "dst", "pixels", "points_mm", "normals", "prior", "dirs"}
+COORDINATE_ARGUMENTS = [(name, p) for name, (_, arrays, _) in sorted(CASES.items())
+                        for p in arrays if p in COORDINATES]
+
+
+def test_no_coordinate_parameter_is_stubbed_as_float32_only():
+    assert [f"{name}({p.arg})" for _, name, fn, _ in stubbed() for p in parameters(fn)
+            if p.annotation is not None and mentions(p.annotation, {"PointsF32"})] == []
+
+
+@pytest.mark.parametrize("name, parameter", COORDINATE_ARGUMENTS)
+def test_float64_coordinates_give_the_float32_result(name, parameter):
+    call, arrays, _ = CASES[name]
+    single = arrays[parameter].astype(np.float32)
+    assert canon(call(**{**arrays, parameter: single.astype(np.float64)})) == canon(
+        call(**{**arrays, parameter: single}))
+
+
+@pytest.mark.parametrize("name, parameter", COORDINATE_ARGUMENTS)
+def test_a_finite_coordinate_beyond_float32_is_refused(name, parameter):
+    call, arrays, _ = CASES[name]
+    huge = arrays[parameter].astype(np.float64)
+    huge[1, 0] = -1e39
+    with pytest.raises(ValueError, match="-1e39, which overflows float32"):
+        call(**{**arrays, parameter: huge})
+
+
+@pytest.mark.parametrize("name, parameter", COORDINATE_ARGUMENTS)
+def test_a_nan_coordinate_reaches_the_operator(name, parameter):
+    call, arrays, _ = CASES[name]
+    holed = arrays[parameter].astype(np.float64)
+    holed[1, 0] = np.nan
+    try:
+        call(**{**arrays, parameter: holed})
+    except Exception as e:  # the operator's own report; a Rust panic is not an `Exception`
+        assert "overflows" not in str(e)
+
+
+def test_millimetres_from_pixel_to_plane_go_straight_into_a_fit():
+    camera = vm.CameraModel(vm.PinholeIntrinsics(500.0, 500.0, 60.0, 40.0))
+    pose = np.eye(4)
+    pose[2, 3] = 300.0
+    t = np.linspace(0.0, 2.0 * np.pi, 40, endpoint=False)
+    rim = np.stack([60.0 + 30.0 * np.cos(t), 40.0 + 30.0 * np.sin(t)], axis=1)
+    millimetres = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), rim)
+    assert millimetres.dtype == np.float64
+    circle = vm.fit_circle(millimetres)
+    np.testing.assert_allclose([circle.cx, circle.cy, circle.r], [0.0, 0.0, 18.0], atol=1e-3)
+    assert vm.Fitter().fit_circle(millimetres).r == circle.r

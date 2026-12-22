@@ -174,31 +174,74 @@ pub(crate) fn rows_from_numpy<const K: usize, T: Element + Copy>(
     Ok(array.row_major()?.as_chunks::<K>().0.to_vec())
 }
 
-/// The `(x, y)` rows of an `(N, 2)` `float32` array as points.
-pub(crate) fn points_from_numpy(array: &In2<'_, f32>, name: &str) -> PyResult<Vec<Point2f>> {
-    let rows = rows_from_numpy::<2, f32>(array, name)?;
-    Ok(rows.iter().map(|&[x, y]| Point2f::new(x, y)).collect())
+/// An `(N, K)` argument of coordinates: `float32`, or `float64`, which is rounded to
+/// `float32`. Another dtype is a `TypeError`.
+pub enum Coords<'py> {
+    F32(In2<'py, f32>),
+    F64(In2<'py, f64>),
 }
 
-/// As [`points_from_numpy`], for an argument that may also be `float64`, which is rounded
-/// to `float32`.
+impl<'a, 'py> FromPyObject<'a, 'py> for Coords<'py> {
+    type Error = PyErr;
+
+    fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        if let Ok(array) = obj.extract::<In2<'py, f32>>() {
+            return Ok(Self::F32(array));
+        }
+        if let Ok(array) = obj.extract::<In2<'py, f64>>() {
+            return Ok(Self::F64(array));
+        }
+        Err(PyTypeError::new_err(format!(
+            "expected a 2-D float32 or float64 array, got {}",
+            received(&obj)
+        )))
+    }
+}
+
+impl Coords<'_> {
+    /// The rows of the `(N, K)` array. `name` is the argument's name for the error message.
+    pub fn rows<const K: usize>(&self, name: &str) -> PyResult<Vec<[f32; K]>> {
+        match self {
+            Self::F32(array) => rows_from_numpy::<K, f32>(array, name),
+            Self::F64(array) => rows_from_numpy::<K, f64>(array, name)?
+                .into_iter()
+                .map(|row| narrow(row, name))
+                .collect(),
+        }
+    }
+
+    /// The `(x, y)` rows of an `(N, 2)` array as points.
+    pub fn points(&self, name: &str) -> PyResult<Vec<Point2f>> {
+        let rows = self.rows::<2>(name)?;
+        Ok(rows.iter().map(|&[x, y]| Point2f::new(x, y)).collect())
+    }
+}
+
+/// Round a row to `float32`. NaN and infinity stay what they are, for the operator to
+/// report; a finite value that would become infinite is a `ValueError`.
+fn narrow<const K: usize>(row: [f64; K], name: &str) -> PyResult<[f32; K]> {
+    if let Some(v) = row
+        .iter()
+        .find(|v| v.is_finite() && (**v as f32).is_infinite())
+    {
+        return Err(PyValueError::new_err(format!(
+            "{name} holds {v:e}, which overflows float32"
+        )));
+    }
+    Ok(row.map(|v| v as f32))
+}
+
+/// As [`Coords::points`], for an argument whose wrong dtype is a `ValueError`.
 pub(crate) fn points_from_float_array(
     obj: &Bound<'_, PyAny>,
     name: &str,
 ) -> PyResult<Vec<Point2f>> {
-    if let Ok(a) = obj.extract::<In2<'_, f32>>() {
-        points_from_numpy(&a, name)
-    } else if let Ok(a) = obj.extract::<In2<'_, f64>>() {
-        let rows = rows_from_numpy::<2, f64>(&a, name)?;
-        Ok(rows
-            .iter()
-            .map(|&[x, y]| Point2f::new(x as f32, y as f32))
-            .collect())
-    } else {
-        Err(PyValueError::new_err(format!(
+    match obj.extract::<Coords<'_>>() {
+        Ok(array) => array.points(name),
+        Err(_) => Err(PyValueError::new_err(format!(
             "{name} must be a 2-D (N, 2) float32 or float64 numpy array, got {}",
             received(obj)
-        )))
+        ))),
     }
 }
 

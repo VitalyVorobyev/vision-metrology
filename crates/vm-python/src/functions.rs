@@ -1,6 +1,6 @@
 //! Declarative module-level APIs.
 
-use crate::convert::In2;
+use crate::convert::{Coords, In2};
 use numpy::PyArray2;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -41,7 +41,7 @@ pub fn detect_line_segments<'py>(
 #[pyo3(signature = (pts, config=None))]
 pub fn fit_ellipse<'py>(
     py: Python<'py>,
-    pts: In2<'py, f32>,
+    pts: Coords<'py>,
     config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
     fit_ellipse_impl(py, pts, config.unwrap_or_default())
@@ -51,7 +51,7 @@ pub fn fit_ellipse<'py>(
 #[pyo3(signature = (pts, config=None))]
 pub fn fit_circle<'py>(
     py: Python<'py>,
-    pts: In2<'py, f32>,
+    pts: Coords<'py>,
     config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
     fit_circle_impl(py, pts, config.unwrap_or_default())
@@ -61,7 +61,7 @@ pub fn fit_circle<'py>(
 #[pyo3(signature = (pts, config=None))]
 pub fn fit_line<'py>(
     py: Python<'py>,
-    pts: In2<'py, f32>,
+    pts: Coords<'py>,
     config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
     fit_line_impl(py, pts, config.unwrap_or_default())

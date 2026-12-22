@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python: coordinate arguments accept `float64` as well as `float32`, so the output of
+  `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
+  `float32`; a finite value too large for that raises `ValueError`.
+
 ### Fixed
 
 - **Python: some arrays gave wrong numbers without an error.** A Fortran-ordered array, such

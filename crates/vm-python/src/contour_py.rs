@@ -1,7 +1,7 @@
 //! Python bindings for `contour`: edgel graph construction, smoothing, RDP simplification,
 //! and contour-to-primitive (line/arc) segmentation.
 
-use crate::convert::{In2, points_from_numpy};
+use crate::convert::Coords;
 use numpy::{IntoPyArray, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -328,30 +328,30 @@ pub fn build_contour_graph(
 #[pyfunction]
 pub fn smooth_polyline<'py>(
     py: Python<'py>,
-    points: In2<'py, f32>,
+    points: Coords<'py>,
     sigma: f32,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let pts = points_from_numpy(&points, "points")?;
+    let pts = points.points("points")?;
     let smoothed = native_smooth_polyline(&pts, sigma);
     points_to_pyarray(py, &smoothed)
 }
 
 /// Iterative Ramer–Douglas–Peucker polyline simplification returning sorted kept vertex indices.
 #[pyfunction]
-pub fn simplify_polyline_rdp(points: In2<'_, f32>, epsilon: f32) -> PyResult<Vec<usize>> {
-    let pts = points_from_numpy(&points, "points")?;
+pub fn simplify_polyline_rdp(points: Coords<'_>, epsilon: f32) -> PyResult<Vec<usize>> {
+    let pts = points.points("points")?;
     Ok(native_simplify_polyline_rdp(&pts, epsilon))
 }
 
-/// Segment an `(N, 2)` float32 polyline into straight lines and circular arcs.
+/// Segment an `(N, 2)` float polyline into straight lines and circular arcs.
 #[pyfunction]
 #[pyo3(signature = (points, is_closed=false, config=None))]
 pub fn segment_polyline(
-    points: In2<'_, f32>,
+    points: Coords<'_>,
     is_closed: bool,
     config: Option<ContourSegmentConfig>,
 ) -> PyResult<Vec<ContourPrimitive>> {
-    let pts = points_from_numpy(&points, "points")?;
+    let pts = points.points("points")?;
     let cfg = config.unwrap_or_default().to_native();
     Ok(convert_primitives(
         native_segment_polyline(&pts, is_closed, &cfg),

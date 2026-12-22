@@ -1,6 +1,6 @@
 //! Python bindings for `fit::fit_rigid` and `fit::fit_similarity`.
 
-use crate::convert::{In1, In2, points_from_numpy};
+use crate::convert::{Coords, In1};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
@@ -156,18 +156,14 @@ fn native_err(e: vm_primitives::Error) -> PyErr {
 
 type Pairs = (Vec<Point2f>, Vec<Point2f>, Option<Vec<f32>>);
 
-fn pairs(src: In2<'_, f32>, dst: In2<'_, f32>, weights: Option<In1<'_, f32>>) -> PyResult<Pairs> {
+fn pairs(src: Coords<'_>, dst: Coords<'_>, weights: Option<In1<'_, f32>>) -> PyResult<Pairs> {
     let weights = weights
         .map(|w| w.row_major().map(|w| w.into_owned()))
         .transpose()?;
-    Ok((
-        points_from_numpy(&src, "src")?,
-        points_from_numpy(&dst, "dst")?,
-        weights,
-    ))
+    Ok((src.points("src")?, dst.points("dst")?, weights))
 }
 
-/// Fit the rigid transform `dst ≈ T · src` to `(N, 2)` float32 point pairs.
+/// Fit the rigid transform `dst ≈ T · src` to `(N, 2)` float point pairs.
 ///
 /// `weights`, when given, is `(N,)` float32, non-negative; only ratios matter. Raises
 /// `ValueError` for mismatched lengths, fewer than two pairs, coincident points or no
@@ -175,8 +171,8 @@ fn pairs(src: In2<'_, f32>, dst: In2<'_, f32>, weights: Option<In1<'_, f32>>) ->
 #[pyfunction]
 #[pyo3(signature = (src, dst, weights=None, config=None))]
 pub fn fit_rigid(
-    src: In2<'_, f32>,
-    dst: In2<'_, f32>,
+    src: Coords<'_>,
+    dst: Coords<'_>,
     weights: Option<In1<'_, f32>>,
     config: Option<FitConfig>,
 ) -> PyResult<PoseFit> {
@@ -189,12 +185,12 @@ pub fn fit_rigid(
 }
 
 /// Fit the similarity transform (rotation, uniform scale, translation)
-/// `dst ≈ T · src` to `(N, 2)` float32 point pairs. Arguments and errors as `fit_rigid`.
+/// `dst ≈ T · src` to `(N, 2)` float point pairs. Arguments and errors as `fit_rigid`.
 #[pyfunction]
 #[pyo3(signature = (src, dst, weights=None, config=None))]
 pub fn fit_similarity(
-    src: In2<'_, f32>,
-    dst: In2<'_, f32>,
+    src: Coords<'_>,
+    dst: Coords<'_>,
     weights: Option<In1<'_, f32>>,
     config: Option<FitConfig>,
 ) -> PyResult<PoseFit> {

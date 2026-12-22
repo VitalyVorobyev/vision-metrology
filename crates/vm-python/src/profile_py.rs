@@ -1,6 +1,6 @@
 //! Python binding for `vm_primitives::edge::ProfileSampler`.
 
-use crate::convert::{In1, In2, rows_from_numpy};
+use crate::convert::{Coords, In1, In2};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
@@ -69,13 +69,13 @@ impl ProfileSampler {
         &mut self,
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
-        points: In2<'py, f32>,
-        normals: In2<'py, f32>,
+        points: Coords<'py>,
+        normals: Coords<'py>,
         offsets: In1<'py, f32>,
         mask: Option<In2<'py, u8>>,
     ) -> PyResult<Profiles<'py>> {
-        let p = rows_from_numpy::<2, f32>(&points, "points")?;
-        let n = rows_from_numpy::<2, f32>(&normals, "normals")?;
+        let p = points.rows::<2>("points")?;
+        let n = normals.rows::<2>("normals")?;
         if p.len() != n.len() {
             return Err(PyValueError::new_err(format!(
                 "points and normals must have the same length, got {} and {}",

@@ -8,6 +8,10 @@ C-ordered array in native byte order converts fastest.
 
 The mask of a `numpy.ma` masked array is ignored, so the values under it are used.
 Fill them first, or pass a `mask` argument where a function has one.
+
+Coordinate arguments, such as `pts`, `pixels` and `src`, accept float32 or float64,
+and float64 is rounded to float32. A finite value too large for float32 raises
+`ValueError`; NaN is passed on to the operator.
 """
 
 # Hand-maintained: keep in step with `src/lib.rs`'s `#[pymodule]` registration
@@ -29,6 +33,9 @@ from . import experimental as experimental
 ImageU8 = npt.NDArray[np.uint8]
 ImageAny = Union[npt.NDArray[np.uint8], npt.NDArray[np.uint16], npt.NDArray[np.float32]]
 PointsF32 = npt.NDArray[np.float32]  # (N, 2)
+# Coordinate arguments: float64, as `pixel_to_plane` returns, is rounded to float32.
+PointsIn = Union[npt.NDArray[np.float32], npt.NDArray[np.float64]]  # (N, 2)
+RaysIn = Union[npt.NDArray[np.float32], npt.NDArray[np.float64]]  # (N, 3)
 SignalF32 = npt.NDArray[np.float32]  # (N,)
 
 # ---------------------------------------------------------------------------
@@ -1534,7 +1541,7 @@ class EdgeTracker:
     def track(
         self,
         image: ImageAny,
-        prior: Union[PointsF32, npt.NDArray[np.float64]],
+        prior: PointsIn,
         mask: Optional[ImageU8] = None,
         closed: bool = False,
     ) -> TrackedEdge:
@@ -1548,7 +1555,7 @@ class EdgeTracker:
     def explain(
         self,
         image: ImageAny,
-        prior: Union[PointsF32, npt.NDArray[np.float64]],
+        prior: PointsIn,
         mask: Optional[ImageU8] = None,
         closed: bool = False,
     ) -> EdgeTrace:
@@ -1562,7 +1569,7 @@ class BeadTracker:
     config: BeadConfig
     def __init__(self, config: Optional[BeadConfig] = None) -> None: ...
     def track(
-        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
+        self, image: ImageAny, prior: PointsIn,
         *, mask: Optional[ImageU8] = None,
     ) -> TrackedBead:
         """Track from `prior`, an (N, 2) float32 or float64 polyline in any memory
@@ -1575,7 +1582,7 @@ class BeadTracker:
         (`"absent"`, `"one_sided"`)."""
         ...
     def explain(
-        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
+        self, image: ImageAny, prior: PointsIn,
         *, mask: Optional[ImageU8] = None,
     ) -> BeadTrace:
         """`track` with every station's evidence kept: `result` is what `track`
@@ -1714,8 +1721,8 @@ class ProfileSampler:
     def sample(
         self,
         img: ImageAny,
-        points: PointsF32,
-        normals: PointsF32,
+        points: PointsIn,
+        normals: PointsIn,
         offsets: npt.NDArray[np.float32],
         mask: Optional[ImageU8] = None,
     ) -> Tuple[npt.NDArray[np.float32], npt.NDArray[np.float32], npt.NDArray[np.bool_]]:
@@ -1741,11 +1748,11 @@ class Fitter:
     """Fits lines, circles and ellipses with one `FitConfig`."""
 
     def __init__(self, config: Optional[FitConfig] = None) -> None: ...
-    def fit_ellipse(self, pts: PointsF32) -> Optional[Ellipse]:
+    def fit_ellipse(self, pts: PointsIn) -> Optional[Ellipse]:
         """Same as the function `fit_ellipse`."""
-    def fit_circle(self, pts: PointsF32) -> Optional[Circle]:
+    def fit_circle(self, pts: PointsIn) -> Optional[Circle]:
         """Same as the function `fit_circle`."""
-    def fit_line(self, pts: PointsF32) -> Optional[Line]:
+    def fit_line(self, pts: PointsIn) -> Optional[Line]:
         """Same as the function `fit_line`."""
     def config(self) -> FitConfig:
         """A copy of the current settings."""
@@ -2315,7 +2322,7 @@ class PlaneGrid:
     ) -> None: ...
 
 def pixel_to_plane(
-    camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsF32
+    camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsIn
 ) -> npt.NDArray[np.float64]:
     """Project `(N, 2)` pixel coordinates onto `plane`, vectorized. Returns
     `(N, 2)` plane-frame `(x_mm, y_mm)`; a pixel whose ray misses the plane
@@ -2330,7 +2337,7 @@ def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     `camera`."""
 
 def project_plane_points(
-    camera: CameraModel, pose: Pose3, points_mm: PointsF32
+    camera: CameraModel, pose: Pose3, points_mm: PointsIn
 ) -> npt.NDArray[np.float64]:
     """Project `(N, 2)` reference-frame `z = 0` plane points (`x_mm, y_mm`)
     into `camera`'s raw (distorted) pixel space: `pose * (x_mm, y_mm, 0)`,
@@ -2338,12 +2345,12 @@ def project_plane_points(
     `plane_grid_map` uses, point by point. Returns `(N, 2)` pixel
     coordinates; a point behind the camera (`z <= 0`) gets a NaN row."""
 
-def pixel_to_ray(camera: CameraModel, pixels: PointsF32) -> npt.NDArray[np.float64]:
+def pixel_to_ray(camera: CameraModel, pixels: PointsIn) -> npt.NDArray[np.float64]:
     """Unit camera-frame rays `(N, 3)` for `(N, 2)` distorted pixels."""
 
 def ray_plane_intersect(
     origin: Tuple[float, float, float],
-    dirs: npt.NDArray[np.float32],
+    dirs: RaysIn,
     plane: Plane3,
 ) -> npt.NDArray[np.float64]:
     """Intersect the rays `origin + t * dir` (`t >= 0`, `dirs` `(N, 3)`) with
@@ -2518,7 +2525,7 @@ class Curve:
     closed), a non-finite point or a curve without length."""
 
     def __init__(
-        self, points: Union[PointsF32, npt.NDArray[np.float64]], closed: bool = False
+        self, points: PointsIn, closed: bool = False
     ) -> None: ...
     @property
     def points(self) -> PointsF32:
@@ -2847,18 +2854,18 @@ def detect_line_segments(
     img: ImageAny, config: Optional[LsdConfig] = None
 ) -> List[LineSegment]:
     """Straight line segments of an image, with `LsdConfig()` when `config` is `None`."""
-def fit_ellipse(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Ellipse]:
+def fit_ellipse(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Ellipse]:
     """Fit an ellipse to `(N, 2)` points; `None` when they do not determine one. Raises
     `ValueError` for an array of another shape or an invalid config."""
-def fit_circle(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Circle]:
+def fit_circle(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Circle]:
     """Fit a circle to `(N, 2)` points; `None` when they do not determine one. Raises
     `ValueError` for an array of another shape or an invalid config."""
-def fit_line(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Line]:
+def fit_line(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Line]:
     """Fit a line to `(N, 2)` points by orthogonal distance; `None` when they do not
     determine one. Raises `ValueError` for an array of another shape or an invalid config."""
 def fit_rigid(
-    src: PointsF32,
-    dst: PointsF32,
+    src: PointsIn,
+    dst: PointsIn,
     weights: Optional[npt.NDArray[np.float32]] = None,
     config: Optional[FitConfig] = None,
 ) -> PoseFit:
@@ -2869,8 +2876,8 @@ def fit_rigid(
     two pairs, coincident points, or no RANSAC consensus."""
 
 def fit_similarity(
-    src: PointsF32,
-    dst: PointsF32,
+    src: PointsIn,
+    dst: PointsIn,
     weights: Optional[npt.NDArray[np.float32]] = None,
     config: Optional[FitConfig] = None,
 ) -> PoseFit:
@@ -2972,14 +2979,14 @@ def extract_laser_line(
 ) -> LaserLine:
     """Extract a laser stripe in one call; the arguments are those of
     `LaserExtractor.extract_line`."""
-def smooth_polyline(points: PointsF32, sigma: float) -> PointsF32:
+def smooth_polyline(points: PointsIn, sigma: float) -> PointsF32:
     """Smooth `(N, 2)` points along the polyline with a Gaussian of `sigma` pixels of arc
     length."""
-def simplify_polyline_rdp(points: PointsF32, epsilon: float) -> List[int]:
+def simplify_polyline_rdp(points: PointsIn, epsilon: float) -> List[int]:
     """Ramer-Douglas-Peucker simplification: the ascending indices of the points to keep, so
     that every dropped point lies within `epsilon` pixels of the simplified line."""
 def segment_polyline(
-    points: PointsF32,
+    points: PointsIn,
     is_closed: bool = False,
     config: Optional[ContourSegmentConfig] = None,
 ) -> List[ContourPrimitive]:

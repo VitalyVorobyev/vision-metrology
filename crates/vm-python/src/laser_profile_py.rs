@@ -5,7 +5,7 @@
 //! `min_incidence_deg` keyword. The profile comes back as arrays, one row per sample, with
 //! NaN rows and a reason string where a sample was rejected.
 
-use crate::convert::{In2, rows_from_numpy};
+use crate::convert::{Coords, In2};
 use numpy::{IntoPyArray, PyArray1, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -232,10 +232,10 @@ pub fn laser_line_to_profile(
 pub fn pixel_to_ray<'py>(
     py: Python<'py>,
     camera: CameraModel,
-    pixels: In2<'py, f32>,
+    pixels: Coords<'py>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let camera = camera_from_py(camera)?;
-    let rows = rows_from_numpy::<2, f32>(&pixels, "pixels")?;
+    let rows = pixels.rows::<2>("pixels")?;
     rows3(
         py,
         rows.iter().map(|p| {
@@ -252,12 +252,12 @@ pub fn pixel_to_ray<'py>(
 pub fn ray_plane_intersect<'py>(
     py: Python<'py>,
     origin: (f32, f32, f32),
-    dirs: In2<'py, f32>,
+    dirs: Coords<'py>,
     plane: Plane3,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let plane = plane_from_py(plane)?;
     let o = Point3f::new(origin.0, origin.1, origin.2);
-    let rows = rows_from_numpy::<3, f32>(&dirs, "dirs")?;
+    let rows = dirs.rows::<3>("dirs")?;
     rows3(
         py,
         rows.iter().map(|d| {

@@ -46,6 +46,11 @@ pose[:3, 3] = [0, 0, 400]  # camera from reference, mm
 pixels = np.array([[319.5, 239.5], [400.0, 300.0]], np.float32)
 a, b = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), pixels)
 print(round(float(np.linalg.norm(b - a)), 2))  # 50.43
+
+t = np.linspace(0, 2 * np.pi, 16, endpoint=False)  # edge points of a circle
+rim = np.stack([319.5 + 100 * np.cos(t), 239.5 + 100 * np.sin(t)], axis=1)
+circle = vm.fit_circle(vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), rim))
+print(round(circle.r, 2))  # 50.08, in mm
 ```
 
 `pixel_to_plane` removes the lens distortion and intersects the pixel's ray with the plane.

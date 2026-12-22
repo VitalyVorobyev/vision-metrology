@@ -8,7 +8,7 @@
 //! robotics stacks) already uses.
 //! [`pose_from_numpy`]/[`pose_to_numpy`] are the two conversion points.
 
-use crate::convert::{In2, points_from_numpy};
+use crate::convert::{Coords, In2};
 use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, Translation3, UnitQuaternion};
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::{PyIOError, PyValueError};
@@ -374,7 +374,7 @@ pub(crate) fn plane_from_py(plane: Plane3) -> PyResult<NativePlane3> {
 
 /// Project pixels onto `plane` under `camera`/`pose`, vectorized.
 ///
-/// `pixels` is an `(N, 2)` `float32` array of `(x, y)` pixel coordinates.
+/// `pixels` is an `(N, 2)` `float32` or `float64` array of `(x, y)` pixel coordinates.
 /// Returns an `(N, 2)` `float64` array of plane-frame `(x_mm, y_mm)`
 /// coordinates; a pixel whose ray misses the plane (parallel, or behind the
 /// camera) gets a `NaN` row rather than raising, so a batch never fails as a
@@ -385,13 +385,13 @@ pub fn pixel_to_plane<'py>(
     camera: CameraModel,
     pose: In2<'py, f64>,
     plane: Plane3,
-    pixels: In2<'py, f32>,
+    pixels: Coords<'py>,
 ) -> PyResult<Py<PyArray2<f64>>> {
     let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
     let plane = plane_from_py(plane)?;
 
-    let points = points_from_numpy(&pixels, "pixels")?;
+    let points = pixels.points("pixels")?;
     let n = points.len();
 
     // Pure-Rust per-point loop, no Python calls inside — computed with the
@@ -446,7 +446,7 @@ pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> PyResult<Map> {
 /// divide, then lens distortion, the forward geometry `plane_grid_map`
 /// uses, point by point.
 ///
-/// `points_mm` is an `(N, 2)` `float32` array of `(x_mm, y_mm)` reference-
+/// `points_mm` is an `(N, 2)` `float32` or `float64` array of `(x_mm, y_mm)` reference-
 /// frame plane coordinates. Returns an `(N, 2)` `float64` array of raw
 /// pixel coordinates; a point behind the camera (`z <= 0`) gets a `NaN` row.
 #[pyfunction]
@@ -454,12 +454,12 @@ pub fn project_plane_points<'py>(
     py: Python<'py>,
     camera: CameraModel,
     pose: In2<'py, f64>,
-    points_mm: In2<'py, f32>,
+    points_mm: Coords<'py>,
 ) -> PyResult<Py<PyArray2<f64>>> {
     let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
 
-    let points = points_from_numpy(&points_mm, "points_mm")?;
+    let points = points_mm.points("points_mm")?;
     let n = points.len();
 
     // Pure-Rust per-point loop, no Python calls inside — same convention as
