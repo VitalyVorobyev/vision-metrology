@@ -27,8 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`fit_circle` rejected small circles as collinear**, from a radius of about 0.001 down,
   which matters for points in metres.
 - `fit_circle` and `fit_ellipse` return an error for points on a line at any size, slope and
-  position. They used to fit the `f32` rounding of a sloped line and return circles of 10⁸ px
-  or more.
+  position. They used to fit the `f32` rounding of a sloped line and return a circle of
+  millions of pixels. An arc too flat to tell from that rounding is refused as well: a
+  sagitta below about 0.002 px at 8000 px from the origin.
 - `fit_line`, `fit_circle` and `fit_ellipse` return an error when the robust loss leaves
   fewer points than the model needs (2, 3 and 5). With none left they used to report all
   points as used.
