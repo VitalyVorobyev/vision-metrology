@@ -29,19 +29,36 @@ SignalF32 = npt.NDArray[np.float32]  # (N,)
 # ---------------------------------------------------------------------------
 
 class EdgeConfig:
+    """Settings of `EdgeDetector` and `detect_edges`.
+
+    `smooth_kind` is "binomial3" (default) or "none"; `subpix` is
+    "parabolic_along_normal" (default) or "none". `low_thresh` and `high_thresh` are
+    hysteresis thresholds on the gradient response, which scales with the pixel values.
+    With both `None` (default) they are 0.1 and 0.2 times the strongest response in the
+    image; with only one set, the other is 0."""
+
     smooth_kind: str
     low_thresh: Optional[float]
     high_thresh: Optional[float]
     subpix: str
     def __init__(
         self,
-        smooth_kind: Optional[str] = ...,
-        low_thresh: Optional[float] = ...,
-        high_thresh: Optional[float] = ...,
-        subpix: Optional[str] = ...,
+        smooth_kind: Optional[str] = None,
+        low_thresh: Optional[float] = None,
+        high_thresh: Optional[float] = None,
+        subpix: Optional[str] = None,
     ) -> None: ...
 
 class LsdConfig:
+    """Settings of `LsdDetector` and `detect_line_segments`; `None` means the default.
+
+    `downscale_levels` (1) halves the image that many times before detecting; 0 keeps
+    fine detail. `pre_smooth` ("binomial121") filters before each halving. `ang_th`
+    (22.5) is the gradient-angle tolerance in degrees. `log_eps` (0) is the acceptance
+    threshold on log10 of the number of false alarms. `density_th` (0.7) is the least
+    share of its rectangle a segment's support must fill. `n_bins` (1024) orders the
+    pixels by gradient. `min_length` (3) is in pixels of the input image."""
+
     downscale_levels: int
     pre_smooth: str
     ang_th: float
@@ -51,16 +68,25 @@ class LsdConfig:
     min_length: float
     def __init__(
         self,
-        downscale_levels: Optional[int] = ...,
-        pre_smooth: Optional[str] = ...,
-        ang_th: Optional[float] = ...,
-        log_eps: Optional[float] = ...,
-        density_th: Optional[float] = ...,
-        n_bins: Optional[int] = ...,
-        min_length: Optional[float] = ...,
+        downscale_levels: Optional[int] = None,
+        pre_smooth: Optional[str] = None,
+        ang_th: Optional[float] = None,
+        log_eps: Optional[float] = None,
+        density_th: Optional[float] = None,
+        n_bins: Optional[int] = None,
+        min_length: Optional[float] = None,
     ) -> None: ...
 
 class FitConfig:
+    """Settings of the line, circle, ellipse and pose fits; `None` means the default.
+
+    `loss` is "none" (default, least squares), "huber" or "tukey", with the constant
+    `loss_scale` (2). `ransac_iters` (0) greater than 0 first draws that many random
+    samples, seeded by `seed` (42), and fits the largest set of at least `min_inliers`
+    (5) points within `inlier_tol` (1) of a sample's model. Refinement stops after
+    `max_iters` (20) or when the update falls below `tol` (1e-4). Lengths are in the
+    units of the points."""
+
     loss: str
     loss_scale: float
     ransac_iters: int
@@ -71,14 +97,14 @@ class FitConfig:
     tol: float
     def __init__(
         self,
-        loss: Optional[str] = ...,
-        loss_scale: Optional[float] = ...,
-        ransac_iters: Optional[int] = ...,
-        inlier_tol: Optional[float] = ...,
-        min_inliers: Optional[int] = ...,
-        seed: Optional[int] = ...,
-        max_iters: Optional[int] = ...,
-        tol: Optional[float] = ...,
+        loss: Optional[str] = None,
+        loss_scale: Optional[float] = None,
+        ransac_iters: Optional[int] = None,
+        inlier_tol: Optional[float] = None,
+        min_inliers: Optional[int] = None,
+        seed: Optional[int] = None,
+        max_iters: Optional[int] = None,
+        tol: Optional[float] = None,
     ) -> None: ...
 
 class Contrast:
@@ -86,12 +112,26 @@ class Contrast:
     never a bare float."""
 
     @staticmethod
-    def raw(value: float) -> Contrast: ...
+    def raw(value: float) -> Contrast:
+        """A gradient response in units of the image's own pixel values."""
     @staticmethod
-    def fraction_of_range(value: float) -> Contrast: ...
-    def resolve_for(self, img: ImageAny) -> float: ...
+    def fraction_of_range(value: float) -> Contrast:
+        """A fraction of the response to a step across the dtype's full range. The same value
+        suits `uint8`, `uint16` and `float32` images of equal contrast."""
+    def resolve_for(self, img: ImageAny) -> float:
+        """This threshold as a raw response for `img`."""
 
 class ShapeSearchTuning:
+    """How hard a shape search works; `None` means the default.
+
+    `greediness` (0.9) in [0, 1] stops scoring a pose early: 0 never drops a pose that
+    would pass, 1 is fastest and can miss an occluded part. `angle_step` (radians) and
+    `scale_step` are the grid steps at full resolution, by default derived from the
+    model's radius. `last_level` (0) is the finest pyramid level searched.
+    `max_candidates` (128) limits the poses kept between levels. `coarse_score_factor`
+    (0.9) lowers the score threshold on the coarser levels. `proposal_min_score`, at
+    most `min_score`, lets weaker poses into the refinement."""
+
     greediness: float
     angle_step: Optional[float]
     scale_step: Optional[float]
@@ -101,16 +141,30 @@ class ShapeSearchTuning:
     proposal_min_score: Optional[float]
     def __init__(
         self,
-        greediness: Optional[float] = ...,
-        angle_step: Optional[float] = ...,
-        scale_step: Optional[float] = ...,
-        last_level: Optional[int] = ...,
-        max_candidates: Optional[int] = ...,
-        coarse_score_factor: Optional[float] = ...,
-        proposal_min_score: Optional[float] = ...,
+        greediness: Optional[float] = None,
+        angle_step: Optional[float] = None,
+        scale_step: Optional[float] = None,
+        last_level: Optional[int] = None,
+        max_candidates: Optional[int] = None,
+        coarse_score_factor: Optional[float] = None,
+        proposal_min_score: Optional[float] = None,
     ) -> None: ...
 
 class ShapeModelConfig:
+    """How a `ShapeModel` is taught; `None` means the default.
+
+    `min_contrast` (`Contrast.raw(0)`) keeps edges with a weaker gradient out of the
+    model. `origin` is the reference point in image coordinates, by default the centroid
+    of the model points. `reference_angle` (0, radians) is the part's own zero direction
+    in the image. `angle_min`, `angle_max` (-pi, pi; not wrapped) and `scale_min`,
+    `scale_max` (1, 1) bound the poses the model is searched over. `polarity` is "match"
+    (default), "ignore_global" or "ignore_local".
+
+    `num_levels` is chosen automatically by default. `max_points` (512) limits the
+    points per level: set the attribute to `None` for no limit. `min_points_per_level`
+    is 8. `pre_smooth` ("none") filters before each pyramid step, for the model and the
+    scene alike. `edge` configures the edge detector."""
+
     num_levels: Optional[int]
     edge: EdgeConfig
     pre_smooth: str
@@ -126,22 +180,32 @@ class ShapeModelConfig:
     min_points_per_level: int
     def __init__(
         self,
-        num_levels: Optional[int] = ...,
-        edge: Optional[EdgeConfig] = ...,
-        pre_smooth: Optional[str] = ...,
-        min_contrast: Optional[Contrast] = ...,
-        max_points: Optional[int] = ...,
-        origin: Optional[Tuple[float, float]] = ...,
-        reference_angle: Optional[float] = ...,
-        angle_min: Optional[float] = ...,
-        angle_max: Optional[float] = ...,
-        scale_min: Optional[float] = ...,
-        scale_max: Optional[float] = ...,
-        polarity: Optional[str] = ...,
-        min_points_per_level: Optional[int] = ...,
+        num_levels: Optional[int] = None,
+        edge: Optional[EdgeConfig] = None,
+        pre_smooth: Optional[str] = None,
+        min_contrast: Optional[Contrast] = None,
+        max_points: Optional[int] = None,
+        origin: Optional[Tuple[float, float]] = None,
+        reference_angle: Optional[float] = None,
+        angle_min: Optional[float] = None,
+        angle_max: Optional[float] = None,
+        scale_min: Optional[float] = None,
+        scale_max: Optional[float] = None,
+        polarity: Optional[str] = None,
+        min_points_per_level: Optional[int] = None,
     ) -> None: ...
 
 class ShapeSearchConfig:
+    """What a `ShapeMatcher` looks for. `None` means the default, except that
+    `max_matches=None` reports every instance.
+
+    `min_score` (0.5) is in [0, 1]. `max_overlap` (0.5) is the largest share of a match's
+    points that may lie on a better match. `roi` is `(x, y, width, height)` for the
+    position of the model's origin, by default the whole image. `angle_range` (radians,
+    not wrapped) and `scale_range` narrow the model's own ranges. `min_contrast`
+    (`Contrast.raw(10)`) is the weakest scene gradient that counts. `refinement` is
+    "interpolate" (default), "least_squares" (more accurate) or "none"."""
+
     min_score: float
     max_matches: Optional[int]
     max_overlap: float
@@ -153,15 +217,15 @@ class ShapeSearchConfig:
     tuning: ShapeSearchTuning
     def __init__(
         self,
-        min_score: Optional[float] = ...,
+        min_score: Optional[float] = None,
         max_matches: Optional[int] = 1,
-        max_overlap: Optional[float] = ...,
-        roi: Optional[Tuple[float, float, float, float]] = ...,
-        angle_range: Optional[Tuple[float, float]] = ...,
-        scale_range: Optional[Tuple[float, float]] = ...,
-        min_contrast: Optional[Contrast] = ...,
-        refinement: Optional[str] = ...,
-        tuning: Optional[ShapeSearchTuning] = ...,
+        max_overlap: Optional[float] = None,
+        roi: Optional[Tuple[float, float, float, float]] = None,
+        angle_range: Optional[Tuple[float, float]] = None,
+        scale_range: Optional[Tuple[float, float]] = None,
+        min_contrast: Optional[Contrast] = None,
+        refinement: Optional[str] = None,
+        tuning: Optional[ShapeSearchTuning] = None,
     ) -> None: ...
 
 class LevelInfo:
@@ -187,36 +251,56 @@ class CropSpec:
         self,
         rect: Tuple[float, float, float, float],
         px_per_unit: float,
-        normalize_scale: bool = ...,
+        normalize_scale: bool = True,
     ) -> None: ...
     @property
-    def output_size(self) -> Tuple[int, int]: ...
+    def output_size(self) -> Tuple[int, int]:
+        """`(width, height)` of the crop, in pixels."""
 
 class CorrTemplateTuning:
+    """The angle bank of a rotated `CorrTemplate`; `None` means the default.
+
+    `coarse_angle_step_deg` (10) is the step at the coarsest level, `min_angle_step_deg`
+    (0.5) the finest step at any level. `fill_value` (0) fills the corners a rotation
+    exposes. `precompute_coarsest` (`True`) builds the coarsest level at once instead of
+    on first use."""
+
     coarse_angle_step_deg: float
     min_angle_step_deg: float
     fill_value: int
     precompute_coarsest: bool
     def __init__(
         self,
-        coarse_angle_step_deg: Optional[float] = ...,
-        min_angle_step_deg: Optional[float] = ...,
-        fill_value: Optional[int] = ...,
-        precompute_coarsest: Optional[bool] = ...,
+        coarse_angle_step_deg: Optional[float] = None,
+        min_angle_step_deg: Optional[float] = None,
+        fill_value: Optional[int] = None,
+        precompute_coarsest: Optional[bool] = None,
     ) -> None: ...
 
 class CorrTemplateConfig:
+    """How a `CorrTemplate` is compiled. `rotation` (default `True`) builds the angle
+    bank that `CorrConfig(rotation=True)` needs. `max_levels` is the number of pyramid
+    levels, by default at most 6."""
+
     rotation: bool
     max_levels: Optional[int]
     tuning: CorrTemplateTuning
     def __init__(
         self,
-        rotation: Optional[bool] = ...,
-        max_levels: Optional[int] = ...,
-        tuning: Optional[CorrTemplateTuning] = ...,
+        rotation: Optional[bool] = None,
+        max_levels: Optional[int] = None,
+        tuning: Optional[CorrTemplateTuning] = None,
     ) -> None: ...
 
 class CorrSearchTuning:
+    """How hard a correlation search works; `None` means the default.
+
+    `max_image_levels` is at most 6 by default. `beam_width` (8) candidates are kept per
+    level, `per_angle_topk` (3) peaks per angle at the coarsest. `nms_radius` (6) and
+    `roi_radius` (8) are in pixels of the current level. `angle_half_range_steps` (1) is
+    in steps of the angle bank. Patches with a variance below `min_var_i` (1e-8) are
+    skipped by "zncc"."""
+
     max_image_levels: Optional[int]
     beam_width: int
     per_angle_topk: int
@@ -226,26 +310,30 @@ class CorrSearchTuning:
     min_var_i: float
     def __init__(
         self,
-        max_image_levels: Optional[int] = ...,
-        beam_width: Optional[int] = ...,
-        per_angle_topk: Optional[int] = ...,
-        nms_radius: Optional[int] = ...,
-        roi_radius: Optional[int] = ...,
-        angle_half_range_steps: Optional[int] = ...,
-        min_var_i: Optional[float] = ...,
+        max_image_levels: Optional[int] = None,
+        beam_width: Optional[int] = None,
+        per_angle_topk: Optional[int] = None,
+        nms_radius: Optional[int] = None,
+        roi_radius: Optional[int] = None,
+        angle_half_range_steps: Optional[int] = None,
+        min_var_i: Optional[float] = None,
     ) -> None: ...
 
 class CorrConfig:
+    """Settings of `find` and `find_topk`. `rotation` (default `False`) needs a template
+    compiled with rotation. `metric` is "zncc" (default) or "ssd". `min_score` is the
+    lowest score to accept, by default none."""
+
     rotation: bool
     metric: str
     min_score: Optional[float]
     tuning: CorrSearchTuning
     def __init__(
         self,
-        rotation: Optional[bool] = ...,
-        metric: Optional[str] = ...,
-        min_score: Optional[float] = ...,
-        tuning: Optional[CorrSearchTuning] = ...,
+        rotation: Optional[bool] = None,
+        metric: Optional[str] = None,
+        min_score: Optional[float] = None,
+        tuning: Optional[CorrSearchTuning] = None,
     ) -> None: ...
 
 class Refine:
@@ -253,11 +341,17 @@ class Refine:
     `Refine.lucas_kanade(iters=...)`, never a bare string."""
 
     @staticmethod
-    def none() -> Refine: ...
+    def none() -> Refine:
+        """Keep the subpixel peak of the correlation search."""
     @staticmethod
-    def lucas_kanade(iters: int = ...) -> Refine: ...
+    def lucas_kanade(iters: int = 3) -> Refine:
+        """Polish the shift with `iters` Lucas-Kanade iterations."""
 
 class DisplacementConfig:
+    """Settings of `displacement`. `window` is `(x, y, width, height)` in the previous
+    image; `search` the largest shift `(x, y)` looked for, in pixels; `refine` defaults to
+    `Refine.lucas_kanade(3)`; `min_score` is the lowest correlation accepted."""
+
     window: Tuple[float, float, float, float]
     search: Tuple[int, int]
     refine: Refine
@@ -265,31 +359,34 @@ class DisplacementConfig:
     def __init__(
         self,
         window: Tuple[float, float, float, float],
-        search: Tuple[int, int] = ...,
-        refine: Optional[Refine] = ...,
-        min_score: float = ...,
+        search: Tuple[int, int] = (12, 12),
+        refine: Optional[Refine] = None,
+        min_score: float = 0.5,
     ) -> None: ...
 
 class MomentScaleConfig:
-    """`estimate_scale_moments` parameters."""
+    """Settings of `estimate_scale_moments`. `polarity` defaults to "dark_on_bright" and
+    `min_area` to 25 pixels."""
 
     polarity: str  # 'dark_on_bright' or 'bright_on_dark'
     min_area: int
     def __init__(
-        self, polarity: Optional[str] = ..., min_area: Optional[int] = ...
+        self, polarity: Optional[str] = None, min_area: Optional[int] = None
     ) -> None: ...
 
 class LogPolarScaleConfig:
-    """`estimate_scale_logpolar` parameters."""
+    """Settings of `estimate_scale_logpolar`. `scale_search` (0.4, 2.5) is the range of
+    scales tried. `angle_margin` in radians also searches rotation; `None` (default) does
+    not."""
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
     edge: EdgeConfig
     def __init__(
         self,
-        scale_search: Optional[Tuple[float, float]] = ...,
-        angle_margin: Optional[float] = ...,
-        edge: Optional[EdgeConfig] = ...,
+        scale_search: Optional[Tuple[float, float]] = None,
+        angle_margin: Optional[float] = None,
+        edge: Optional[EdgeConfig] = None,
     ) -> None: ...
 
 class ScaleInvariantConfig:
@@ -300,9 +397,9 @@ class ScaleInvariantConfig:
     search: ShapeSearchConfig
     def __init__(
         self,
-        moments: Optional[MomentScaleConfig] = ...,
-        logpolar: Optional[LogPolarScaleConfig] = ...,
-        search: Optional[ShapeSearchConfig] = ...,
+        moments: Optional[MomentScaleConfig] = None,
+        logpolar: Optional[LogPolarScaleConfig] = None,
+        search: Optional[ShapeSearchConfig] = None,
     ) -> None: ...
 
 class Locate:
@@ -319,12 +416,12 @@ class Locate:
     tol_px: float
     max_iter: int
     @staticmethod
-    def gradient_peak(refine: str = ..., centroid_radius: int = ...) -> Locate:
+    def gradient_peak(refine: str = "parabolic", centroid_radius: int = 2) -> Locate:
         """A local extremum of the derivative. `refine` is "none", "parabolic"
         (default), "gaussian" (log-parabola) or "centroid"."""
         ...
     @staticmethod
-    def midpoint_crossing(endpoint_samples: int = ..., min_contrast: float = ...) -> Locate:
+    def midpoint_crossing(endpoint_samples: int = 3, min_contrast: float = 0.05) -> Locate:
         """One edge where the smoothed profile crosses the mean of its end levels
         (medians of the first and last `endpoint_samples` samples), nearest the
         middle. Raises `MeasureRejected("low_contrast")` when the levels differ by
@@ -333,10 +430,10 @@ class Locate:
         ...
     @staticmethod
     def half_contrast(
-        flank_px: Tuple[float, float] = ...,
-        tol_px: float = ...,
-        max_iter: int = ...,
-        min_contrast: float = ...,
+        flank_px: Tuple[float, float] = (3.0, 8.0),
+        tol_px: float = 0.01,
+        max_iter: int = 5,
+        min_contrast: float = 0.0,
     ) -> Locate:
         """Gradient peaks, each moved to the crossing of its local half-contrast
         level: the mean of the medians `flank_px[0]` to `flank_px[1]` pixels before
@@ -344,6 +441,15 @@ class Locate:
         ...
 
 class MeasureConfig:
+    """How a caliper samples its profile and finds edges on it; `None` means the default.
+
+    `sigma` (1 px) smooths the profile, sampled every `step` (1 px). `threshold` (5) is
+    the weakest derivative response, in units of the pixel values per pixel. `polarity`
+    is "any" (default), "rising" or "falling" along the scan. `max_obliquity_deg` (180,
+    off) is the largest angle between the scan and the image gradient at an edge.
+    `border_mode` is "clamp" (default), "reflect101" or "constant" with
+    `border_constant`. `locate` defaults to `Locate.gradient_peak()`."""
+
     sigma: float
     threshold: float
     polarity: str
@@ -359,19 +465,19 @@ class MeasureConfig:
     off_image: str
     def __init__(
         self,
-        sigma: Optional[float] = ...,
-        threshold: Optional[float] = ...,
-        polarity: Optional[str] = ...,
-        select: Optional[str] = ...,
-        sequence: Optional[List[str]] = ...,
-        step: Optional[float] = ...,
-        max_obliquity_deg: Optional[float] = ...,
-        border_mode: Optional[str] = ...,
-        border_constant: Optional[float] = ...,
-        derivative: Optional[str] = ...,
-        kernel_radius_px: Optional[float] = ...,
-        locate: Optional[Locate] = ...,
-        off_image: Optional[str] = ...,
+        sigma: Optional[float] = None,
+        threshold: Optional[float] = None,
+        polarity: Optional[str] = None,
+        select: Optional[str] = None,
+        sequence: Optional[List[str]] = None,
+        step: Optional[float] = None,
+        max_obliquity_deg: Optional[float] = None,
+        border_mode: Optional[str] = None,
+        border_constant: Optional[float] = None,
+        derivative: Optional[str] = None,
+        kernel_radius_px: Optional[float] = None,
+        locate: Optional[Locate] = None,
+        off_image: Optional[str] = None,
     ) -> None:
         """`select` is "all" (default), "first", "last", "strongest" or
         "in_order"; "in_order" needs `sequence`, one or two of "rising",
@@ -393,7 +499,7 @@ class BeadCaliper:
     tracking stage's (`max_offset` 15 px, `half_width` 2 px); `BeadConfig()` measures
     with a stricter one. Every strip keeps all edges of both polarities. The string
     fields take the names `MeasureConfig`'s do; `locate` may not be
-    `Locate.midpoint_crossing()`."""
+    `Locate.midpoint_crossing()`. The other defaults are those of `MeasureConfig`."""
 
     max_offset: float
     half_width: float
@@ -409,18 +515,18 @@ class BeadCaliper:
     off_image: str
     def __init__(
         self,
-        max_offset: Optional[float] = ...,
-        half_width: Optional[float] = ...,
-        threshold: Optional[float] = ...,
-        locate: Optional[Locate] = ...,
-        max_obliquity_deg: Optional[float] = ...,
-        sigma: Optional[float] = ...,
-        step: Optional[float] = ...,
-        border_mode: Optional[str] = ...,
-        border_constant: Optional[float] = ...,
-        derivative: Optional[str] = ...,
-        kernel_radius_px: Optional[float] = ...,
-        off_image: Optional[str] = ...,
+        max_offset: Optional[float] = None,
+        half_width: Optional[float] = None,
+        threshold: Optional[float] = None,
+        locate: Optional[Locate] = None,
+        max_obliquity_deg: Optional[float] = None,
+        sigma: Optional[float] = None,
+        step: Optional[float] = None,
+        border_mode: Optional[str] = None,
+        border_constant: Optional[float] = None,
+        derivative: Optional[str] = None,
+        kernel_radius_px: Optional[float] = None,
+        off_image: Optional[str] = None,
     ) -> None: ...
     def to_measure_config(self) -> MeasureConfig:
         """The `MeasureConfig` each strip of this stage measures with: every edge
@@ -432,7 +538,10 @@ class BeadTuning:
     "none", "huber" (default, `loss_scale` 1 px) or "tukey", applied by `irls_iters`
     reweighted solves after a least-squares one. Corrections shorter than about
     `2*pi*bending_px` are suppressed in one pass and decay over passes. `passes` and
-    `irls_iters` must be at least 1, or the config raises `ValueError` when used."""
+    `irls_iters` must be at least 1, or the config raises `ValueError` when used.
+
+    Defaults: `passes` 3, `tol` 0.05 px, `damping` 0, `tension_px` 2, `bending_px` 4,
+    `irls_iters` 5, `tangent_window_px` 10, `min_support` 0.2."""
 
     passes: int
     tol: float
@@ -446,16 +555,16 @@ class BeadTuning:
     min_support: float
     def __init__(
         self,
-        passes: Optional[int] = ...,
-        tol: Optional[float] = ...,
-        damping: Optional[float] = ...,
-        tension_px: Optional[float] = ...,
-        bending_px: Optional[float] = ...,
-        loss: Optional[str] = ...,
-        loss_scale: Optional[float] = ...,
-        irls_iters: Optional[int] = ...,
-        tangent_window_px: Optional[float] = ...,
-        min_support: Optional[float] = ...,
+        passes: Optional[int] = None,
+        tol: Optional[float] = None,
+        damping: Optional[float] = None,
+        tension_px: Optional[float] = None,
+        bending_px: Optional[float] = None,
+        loss: Optional[str] = None,
+        loss_scale: Optional[float] = None,
+        irls_iters: Optional[int] = None,
+        tangent_window_px: Optional[float] = None,
+        min_support: Optional[float] = None,
     ) -> None: ...
 
 class BeadCoupling:
@@ -464,7 +573,11 @@ class BeadCoupling:
     with states for one visible wall and for absence. `saturation` and `absent_level`
     are derivative responses in input units per px; the stiffnesses, `switch_cost` and
     `offset_prior` are dimensionless; the slopes are px per px of curve; `bin_px` and
-    `margin_tol_px` are px; `margin_quantile` is in (0, 1]."""
+    `margin_tol_px` are px; `margin_quantile` is in (0, 1].
+
+    Defaults: `saturation` 10, `absent_level` 4, `wall_stiffness` 0.2, `width_stiffness`
+    0.5, `max_wall_slope` 1, `max_width_slope` 0.5, `switch_cost` 2, `offset_prior` 0.1,
+    `bin_px` 0.5, `margin_tol_px` 5, `margin_quantile` 0.25."""
 
     saturation: float
     absent_level: float
@@ -479,24 +592,24 @@ class BeadCoupling:
     margin_quantile: float
     def __init__(
         self,
-        saturation: Optional[float] = ...,
-        absent_level: Optional[float] = ...,
-        wall_stiffness: Optional[float] = ...,
-        width_stiffness: Optional[float] = ...,
-        max_wall_slope: Optional[float] = ...,
-        max_width_slope: Optional[float] = ...,
-        switch_cost: Optional[float] = ...,
-        offset_prior: Optional[float] = ...,
-        bin_px: Optional[float] = ...,
-        margin_tol_px: Optional[float] = ...,
-        margin_quantile: Optional[float] = ...,
+        saturation: Optional[float] = None,
+        absent_level: Optional[float] = None,
+        wall_stiffness: Optional[float] = None,
+        width_stiffness: Optional[float] = None,
+        max_wall_slope: Optional[float] = None,
+        max_width_slope: Optional[float] = None,
+        switch_cost: Optional[float] = None,
+        offset_prior: Optional[float] = None,
+        bin_px: Optional[float] = None,
+        margin_tol_px: Optional[float] = None,
+        margin_quantile: Optional[float] = None,
     ) -> None: ...
 
 class BeadCapTuning:
     """The search grid and the smoothness of a bead end's rim. `rays` is the number of
     rays over the half turn, at least 3; `step_px` the radial step in px; `stiffness` the
     dimensionless cost of bending the rim; `max_slope` the steepest radius change, in px
-    per px of arc."""
+    per px of arc. Defaults: 61, 0.25, 0.05 and 8."""
 
     rays: int
     step_px: float
@@ -504,10 +617,10 @@ class BeadCapTuning:
     max_slope: float
     def __init__(
         self,
-        rays: Optional[int] = ...,
-        step_px: Optional[float] = ...,
-        stiffness: Optional[float] = ...,
-        max_slope: Optional[float] = ...,
+        rays: Optional[int] = None,
+        step_px: Optional[float] = None,
+        stiffness: Optional[float] = None,
+        max_slope: Optional[float] = None,
     ) -> None: ...
 
 class BeadCapConfig:
@@ -517,7 +630,10 @@ class BeadCapConfig:
     `sigma` is the derivative's scale in px; `saturation` the edge response, in input
     units per px, at which evidence reaches half its full weight; `min_evidence` in
     [0, 1) and `min_coverage` in (0, 1] decide when the rim is measured. `tuning` is a
-    copy: assign a whole new value to change it."""
+    copy: assign a whole new value to change it.
+
+    Defaults: `sigma` 1, `saturation` 10, `reach` 2, `min_evidence` 0.3, `min_coverage`
+    0.5."""
 
     sigma: float
     saturation: float
@@ -527,12 +643,12 @@ class BeadCapConfig:
     tuning: BeadCapTuning
     def __init__(
         self,
-        sigma: Optional[float] = ...,
-        saturation: Optional[float] = ...,
-        reach: Optional[float] = ...,
-        min_evidence: Optional[float] = ...,
-        min_coverage: Optional[float] = ...,
-        tuning: Optional[BeadCapTuning] = ...,
+        sigma: Optional[float] = None,
+        saturation: Optional[float] = None,
+        reach: Optional[float] = None,
+        min_evidence: Optional[float] = None,
+        min_coverage: Optional[float] = None,
+        tuning: Optional[BeadCapTuning] = None,
     ) -> None: ...
 
 class BeadConfig:
@@ -542,7 +658,11 @@ class BeadConfig:
     (each station's pair chosen on its own) or a `BeadCoupling` (both walls along the
     whole curve at once); coupled pairing needs `min_margin` to be `None` and reads
     `clearance` as a cost. `ends` is `None` (default: the ends are not measured) or a
-    `BeadCapConfig`, which measures the rim of each end into `TrackedBead.ends`."""
+    `BeadCapConfig`, which measures the rim of each end into `TrackedBead.ends`.
+
+    Defaults: `min_width` 30, `max_width` 80 and `spacing` 4, in px. `track` is
+    `BeadCaliper()`; `measure` searches 3 px either side with a `half_width` of 1 and a
+    `step` of 0.5."""
 
     polarity: str
     min_width: float
@@ -557,17 +677,17 @@ class BeadConfig:
     ends: Optional[BeadCapConfig]
     def __init__(
         self,
-        polarity: Optional[str] = ...,
-        min_width: Optional[float] = ...,
-        max_width: Optional[float] = ...,
-        spacing: Optional[float] = ...,
-        clearance: Optional[float] = ...,
-        min_margin: Optional[float] = ...,
-        track: Optional[BeadCaliper] = ...,
-        measure: Optional[BeadCaliper] = ...,
-        tuning: Optional[BeadTuning] = ...,
-        pairing: Optional[BeadCoupling] = ...,
-        ends: Optional[BeadCapConfig] = ...,
+        polarity: Optional[str] = None,
+        min_width: Optional[float] = None,
+        max_width: Optional[float] = None,
+        spacing: Optional[float] = None,
+        clearance: Optional[float] = None,
+        min_margin: Optional[float] = None,
+        track: Optional[BeadCaliper] = None,
+        measure: Optional[BeadCaliper] = None,
+        tuning: Optional[BeadTuning] = None,
+        pairing: Optional[BeadCoupling] = None,
+        ends: Optional[BeadCapConfig] = None,
     ) -> None: ...
 
 # ---------------------------------------------------------------------------
@@ -575,6 +695,9 @@ class BeadConfig:
 # ---------------------------------------------------------------------------
 
 class Edgel:
+    """One subpixel edge point: position in pixel-centre coordinates, unit normal
+    `(nx, ny)` from dark to bright, and gradient `strength`."""
+
     x: float
     y: float
     nx: float
@@ -582,6 +705,10 @@ class Edgel:
     strength: float
 
 class LineSegment:
+    """A line segment from `(x1, y1)` to `(x2, y2)` in pixel-centre coordinates. `width`
+    is that of its support region and `length` its own, in pixels; `angle` is in radians;
+    `nfa` is log10 of the number of false alarms, so lower is more significant."""
+
     x1: float
     y1: float
     x2: float
@@ -592,6 +719,9 @@ class LineSegment:
     length: float
 
 class Circle:
+    """A fitted circle: centre `(cx, cy)` and radius `r`. `rms` and `max_dev` are the RMS
+    and the largest radial distance of the `n_used` points the fit used."""
+
     cx: float
     cy: float
     r: float
@@ -600,6 +730,10 @@ class Circle:
     n_used: int
 
 class Ellipse:
+    """A fitted ellipse: centre `(cx, cy)`, semi-axes `a` and `b`, and the `angle` of the
+    major axis in radians. `rms` and `max_dev` are the RMS and the largest distance of the
+    `n_used` points the fit used."""
+
     cx: float
     cy: float
     a: float
@@ -610,6 +744,10 @@ class Ellipse:
     n_used: int
 
 class Line:
+    """A fitted line through `(px, py)` along the unit direction `(dx, dy)`. `rms` and
+    `max_dev` are the RMS and the largest orthogonal distance of the `n_used` points the
+    fit used."""
+
     px: float
     py: float
     dx: float
@@ -627,7 +765,8 @@ class PoseFit:
     a similarity fitted to two pairs."""
 
     @property
-    def angle(self) -> float: ...
+    def angle(self) -> float:
+        """Rotation in radians, in (-pi, pi]."""
     @property
     def scale(self) -> float: ...
     @property
@@ -641,7 +780,8 @@ class PoseFit:
     @property
     def n_used(self) -> int: ...
     @property
-    def inliers(self) -> npt.NDArray[np.uint32]: ...
+    def inliers(self) -> npt.NDArray[np.uint32]:
+        """Indices of the pairs the fit used, ascending."""
     @property
     def covariance(self) -> Optional[npt.NDArray[np.float64]]: ...
     def point_covariance(self, x: float, y: float) -> Optional[npt.NDArray[np.float64]]:
@@ -651,6 +791,11 @@ class PoseFit:
         """The transform as a 3×3 homogeneous matrix."""
 
 class ShapeMatch:
+    """One found instance of a `ShapeModel`. `(x, y)` is where the model's origin landed
+    in the scene, `angle` is in radians in (-pi, pi], and `score` in [0, 1] is about 1
+    minus the occluded fraction. `support` counts the model points that found a gradient;
+    `level` is the pyramid level of the score."""
+
     x: float
     y: float
     angle: float
@@ -658,11 +803,22 @@ class ShapeMatch:
     score: float
     support: int
     level: int
-    def matrix(self, origin: Tuple[float, float]) -> List[List[float]]: ...
-    def model_frame_map(self, spec: CropSpec) -> Map: ...
-    def model_frame_pose(self, spec: CropSpec) -> List[List[float]]: ...
+    def matrix(self, origin: Tuple[float, float]) -> List[List[float]]:
+        """The 2x3 matrix `[[a, b, tx], [c, d, ty]]` from the model frame to the scene, as
+        nested lists. `origin` is `ShapeModel.origin`. With a `reference_angle` of 0 the
+        model frame is the reference image."""
+    def model_frame_map(self, spec: CropSpec) -> Map:
+        """The map that cuts this instance out of the scene, upright in the model frame.
+        Pass it the scene with `Map.apply_with_mask(scene, border_mode="constant")`."""
+    def model_frame_pose(self, spec: CropSpec) -> List[List[float]]:
+        """The 2x3 matrix behind `model_frame_map`: model frame to scene, with the scale set
+        to 1 when `spec.normalize_scale` is true."""
 
 class ComponentStats:
+    """Size and position of one labelled component. `(cx, cy)` is its centroid. The
+    bounding box runs from `(bbox_x, bbox_y)` between the outermost pixel centres, so
+    `bbox_w` and `bbox_h` are one less than the number of columns and rows."""
+
     label: int
     pixel_count: int
     cx: float
@@ -673,6 +829,10 @@ class ComponentStats:
     bbox_h: float
 
 class MinAreaRect:
+    """The smallest rectangle around a component, pixel edges included. `width >= height`;
+    `angle` is that of the long side in radians, in (-pi/2, pi/2]. `corners` run clockwise
+    on screen."""
+
     cx: float
     cy: float
     width: float
@@ -681,6 +841,14 @@ class MinAreaRect:
     corners: List[Tuple[float, float]]
 
 class BoundaryLoop:
+    """One closed boundary of a labelled region, along the edges between pixels.
+
+    `points` are its corners at half-pixel coordinates; the last joins the first. The
+    region is on the right of travel on screen. `parent` is the index of a hole's outer
+    loop in the returned list. `signed_area` is the enclosed pixel count, negative for a
+    hole. `on_border[i]` flags the segment from point `i` as lying on the image border,
+    and `clipped` says whether any does."""
+
     label: int
     kind: str  # "outer" or "hole"
     parent: Optional[int]
@@ -690,10 +858,21 @@ class BoundaryLoop:
     signed_area: float
 
 class IsoContour:
+    """One contour of a level: a closed loop, or a chain that ends at the outermost pixel
+    centres (`closed` is `False`). `points` are in pixel-centre coordinates."""
+
     points: PointsF32
     closed: bool
 
 class BlobFeatures:
+    """Shape measurements of one labelled component, in pixels and radians.
+
+    Position and bounding box are as in `ComponentStats`. `mu20`, `mu11` and `mu02` are
+    central moments; `orientation`, `semi_major` and `semi_minor` describe the ellipse
+    with the same moments, and `elongation` is the ratio of its axes. `circularity`,
+    `solidity` (against the convex hull) and `rectangularity` (against `min_area_rect`)
+    are in [0, 1]. `convex_hull` runs clockwise on screen."""
+
     label: int
     pixel_count: int
     cx: float
@@ -729,6 +908,9 @@ class MeasureEdge:
     polarity: str
 
 class MeasurePair:
+    """Two edges of opposite polarity: one bar or gap. `(cx, cy)` is the midpoint and
+    `width` the distance along the scan, in pixels."""
+
     first: MeasureEdge
     second: MeasureEdge
     cx: float
@@ -768,6 +950,9 @@ class ScaleEstimate:
 # ---------------------------------------------------------------------------
 
 class MetrologyShape:
+    """A nominal line or circle in model coordinates. Construct with `line` or `circle`;
+    `kind` says which, and only that shape's fields have meaning."""
+
     kind: str
     a: Tuple[float, float]
     b: Tuple[float, float]
@@ -775,15 +960,25 @@ class MetrologyShape:
     radius: float
     arc: Optional[Tuple[float, float]]
     @staticmethod
-    def line(a: Tuple[float, float], b: Tuple[float, float]) -> MetrologyShape: ...
+    def line(a: Tuple[float, float], b: Tuple[float, float]) -> MetrologyShape:
+        """A segment from `a` to `b`; its calipers scan across it."""
     @staticmethod
     def circle(
         center: Tuple[float, float],
         radius: float,
-        arc: Optional[Tuple[float, float]] = ...,
-    ) -> MetrologyShape: ...
+        arc: Optional[Tuple[float, float]] = None,
+    ) -> MetrologyShape:
+        """A circle, or with `arc = (start, extent)` in radians only that part of it; its
+        calipers scan radially."""
 
 class MetrologyObject:
+    """One nominal shape and how to measure it; `None` means the default.
+
+    `n_calipers` (32) calipers are spread along the shape. Each reaches `caliper_len` (10)
+    either side of it and averages over `caliper_width` (5) either side of its axis, in
+    model units. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
+    `fit` to `FitConfig()`."""
+
     shape: MetrologyShape
     n_calipers: int
     caliper_len: float
@@ -793,14 +988,18 @@ class MetrologyObject:
     def __init__(
         self,
         shape: MetrologyShape,
-        n_calipers: Optional[int] = ...,
-        caliper_len: Optional[float] = ...,
-        caliper_width: Optional[float] = ...,
-        measure: Optional[MeasureConfig] = ...,
-        fit: Optional[FitConfig] = ...,
+        n_calipers: Optional[int] = None,
+        caliper_len: Optional[float] = None,
+        caliper_width: Optional[float] = None,
+        measure: Optional[MeasureConfig] = None,
+        fit: Optional[FitConfig] = None,
     ) -> None: ...
 
 class MetrologyResult:
+    """One measured object, in image coordinates. `line` or `circle` holds the fit,
+    according to `kind`; `hits` the edge of every caliper that found one. `rms` and
+    `max_dev` are in pixels."""
+
     kind: str
     line: Optional[Line]
     circle: Optional[Circle]
@@ -810,6 +1009,9 @@ class MetrologyResult:
     hits: List[MeasureEdge]
 
 class MetrologyError:
+    """Stands in the results for an object that could not be measured; `message` says
+    why."""
+
     message: str
 
 class CaliperPlacement:
@@ -828,35 +1030,47 @@ class CaliperPlacement:
     radius: Optional[float]
 
 class MetrologyModel:
+    """Nominal shapes measured together at the pose where a part was found.
+
+    `add` the shapes in model coordinates, then call `apply` with a match's `x`, `y`,
+    `angle` and `scale`. A model point `p` lands at
+    `(x, y) + scale * R(angle) * (p - origin)`: pass `ShapeModel.origin` as `origin` when
+    the shapes are drawn in the reference image."""
+
     def __init__(self) -> None: ...
-    def add(self, object: MetrologyObject) -> int: ...
+    def add(self, object: MetrologyObject) -> int:
+        """Add an object and return its index in the results."""
     @property
-    def num_objects(self) -> int: ...
+    def num_objects(self) -> int:
+        """How many objects were added."""
     def apply(
         self,
         image: ImageAny,
         x: float,
         y: float,
-        angle: float = ...,
-        scale: float = ...,
-        origin: Tuple[float, float] = ...,
-    ) -> List[Union[MetrologyResult, MetrologyError]]: ...
+        angle: float = 0.0,
+        scale: float = 1.0,
+        origin: Tuple[float, float] = (0.0, 0.0),
+    ) -> List[Union[MetrologyResult, MetrologyError]]:
+        """Measure every object at the given pose. Returns one entry per object, in the order
+        added: a `MetrologyResult`, or a `MetrologyError` for an object that failed."""
     def layout(
         self,
         x: float,
         y: float,
-        angle: float = ...,
-        scale: float = ...,
-        origin: Tuple[float, float] = ...,
-    ) -> List[CaliperPlacement]: ...
+        angle: float = 0.0,
+        scale: float = 1.0,
+        origin: Tuple[float, float] = (0.0, 0.0),
+    ) -> List[CaliperPlacement]:
+        """Where every caliper sits at the given pose, without an image. Use it to draw them."""
     def explain(
         self,
         image: ImageAny,
         x: float,
         y: float,
-        angle: float = ...,
-        scale: float = ...,
-        origin: Tuple[float, float] = ...,
+        angle: float = 0.0,
+        scale: float = 1.0,
+        origin: Tuple[float, float] = (0.0, 0.0),
     ) -> List[ObjectTrace]:
         """`apply` and `Caliper.explain` in one pass: per object, what `apply`
         returns plus every caliper's placement and trace."""
@@ -890,8 +1104,10 @@ class Caliper:
         angle: float,
         half_len: float,
         half_width: float,
-        config: Optional[MeasureConfig] = ...,
-    ) -> Caliper: ...
+        config: Optional[MeasureConfig] = None,
+    ) -> Caliper:
+        """Scans along `angle` (radians) from `-half_len` to `half_len` about `center`, and
+        averages over `half_width` either side. For straight edges."""
     @staticmethod
     def arc(
         center: Tuple[float, float],
@@ -899,8 +1115,10 @@ class Caliper:
         angle_start: float,
         angle_extent: float,
         half_width: float,
-        config: Optional[MeasureConfig] = ...,
-    ) -> Caliper: ...
+        config: Optional[MeasureConfig] = None,
+    ) -> Caliper:
+        """Scans along a circular arc from `angle_start` over `angle_extent` (radians) and
+        averages radially. For features that cross the circle, such as gear teeth."""
     @staticmethod
     def radial(
         center: Tuple[float, float],
@@ -908,16 +1126,18 @@ class Caliper:
         angle: float,
         half_len: float,
         half_width: float,
-        config: Optional[MeasureConfig] = ...,
-    ) -> Caliper: ...
+        config: Optional[MeasureConfig] = None,
+    ) -> Caliper:
+        """Scans along the radius at `angle`, `half_len` either side of `radius`, and averages
+        along the arc. For the circle's own edge."""
     @staticmethod
     def strip(
         start: Tuple[float, float],
         end: Tuple[float, float],
-        half_width: float = ...,
-        samples: Optional[int] = ...,
-        across: Optional[int] = ...,
-        config: Optional[MeasureConfig] = ...,
+        half_width: float = 0.0,
+        samples: Optional[int] = None,
+        across: Optional[int] = None,
+        config: Optional[MeasureConfig] = None,
     ) -> Caliper:
         """A strip from `start` to `end`. `samples` points along it include both
         endpoints; `across` lines are spread evenly over `+-half_width`. `None`
@@ -930,7 +1150,8 @@ class Caliper:
         angle: float,
         half_len: float,
         half_width: float,
-    ) -> None: ...
+    ) -> None:
+        """Move to a rectangle; the arguments are those of `rect`."""
     def move_to_arc(
         self,
         center: Tuple[float, float],
@@ -938,7 +1159,8 @@ class Caliper:
         angle_start: float,
         angle_extent: float,
         half_width: float,
-    ) -> None: ...
+    ) -> None:
+        """Move to an arc; the arguments are those of `arc`."""
     def move_to_radial(
         self,
         center: Tuple[float, float],
@@ -946,18 +1168,24 @@ class Caliper:
         angle: float,
         half_len: float,
         half_width: float,
-    ) -> None: ...
+    ) -> None:
+        """Move to a radial placement; the arguments are those of `radial`."""
     def move_to_strip(
         self,
         start: Tuple[float, float],
         end: Tuple[float, float],
-        half_width: float = ...,
-        samples: Optional[int] = ...,
-        across: Optional[int] = ...,
-    ) -> None: ...
-    def measure(self, img: ImageAny) -> List[MeasureEdge]: ...
-    def measure_pairs(self, img: ImageAny) -> List[MeasurePair]: ...
-    def profile(self) -> List[float]: ...
+        half_width: float = 0.0,
+        samples: Optional[int] = None,
+        across: Optional[int] = None,
+    ) -> None:
+        """Move to a strip; the arguments are those of `strip`."""
+    def measure(self, img: ImageAny) -> List[MeasureEdge]:
+        """The edges at the current placement, in scan order. Raises `MeasureRejected` when
+        there is none."""
+    def measure_pairs(self, img: ImageAny) -> List[MeasurePair]:
+        """Every bar and gap at the current placement; empty when there is none."""
+    def profile(self) -> List[float]:
+        """The averaged profile of the last measurement, before smoothing."""
     def levels(self) -> List[LevelEdge]:
         """The level crossings behind the last `measure` call's edges (none for
         `Locate.gradient_peak`); `x` is in profile samples."""
@@ -1122,7 +1350,8 @@ class TrackedBead:
 class EdgeCaliper:
     """The strip caliper an `EdgeTracker` measures each station with. `derivative`
     is "dog", "smooth_central" or "continuous" (default); `border_mode` is "clamp",
-    "reflect101" or "constant"; `off_image` is "fill" or "reject"."""
+    "reflect101" or "constant"; `off_image` is "fill" or "reject". `half_width` defaults to
+    1 px; the other defaults are those of `MeasureConfig`."""
 
     half_width: float
     threshold: float
@@ -1136,37 +1365,38 @@ class EdgeCaliper:
     off_image: str
     def __init__(
         self,
-        half_width: Optional[float] = ...,
-        threshold: Optional[float] = ...,
-        max_obliquity_deg: Optional[float] = ...,
-        sigma: Optional[float] = ...,
-        step: Optional[float] = ...,
-        border_mode: Optional[str] = ...,
-        border_constant: Optional[float] = ...,
-        derivative: Optional[str] = ...,
-        kernel_radius_px: Optional[float] = ...,
-        off_image: Optional[str] = ...,
+        half_width: Optional[float] = None,
+        threshold: Optional[float] = None,
+        max_obliquity_deg: Optional[float] = None,
+        sigma: Optional[float] = None,
+        step: Optional[float] = None,
+        border_mode: Optional[str] = None,
+        border_constant: Optional[float] = None,
+        derivative: Optional[str] = None,
+        kernel_radius_px: Optional[float] = None,
+        off_image: Optional[str] = None,
     ) -> None: ...
 
 class EdgeExpectation:
     """Where along the normal an `EdgeTracker` expects its edge: `offset` from the
     prior along +n and the scoring `width`, px; `weight` is the largest penalty, in
-    units of a saturated edge's score."""
+    units of a saturated edge's score. Defaults: 0, 7 and 1."""
 
     offset: float
     width: float
     weight: float
     def __init__(
         self,
-        offset: Optional[float] = ...,
-        width: Optional[float] = ...,
-        weight: Optional[float] = ...,
+        offset: Optional[float] = None,
+        width: Optional[float] = None,
+        weight: Optional[float] = None,
     ) -> None: ...
 
 class EdgeCoupling:
     """The costs of an `EdgeTracker`'s coupled selection. `absent_level` is a
     derivative response per px; `max_slope` is px of offset per px of curve;
-    `bin_px` is the offset grid."""
+    `bin_px` is the offset grid. Defaults: `absent_level` 4, `stiffness` 0.2, `max_slope`
+    1, `switch_cost` 2, `bin_px` 0.5."""
 
     absent_level: float
     stiffness: float
@@ -1175,16 +1405,18 @@ class EdgeCoupling:
     bin_px: float
     def __init__(
         self,
-        absent_level: Optional[float] = ...,
-        stiffness: Optional[float] = ...,
-        max_slope: Optional[float] = ...,
-        switch_cost: Optional[float] = ...,
-        bin_px: Optional[float] = ...,
+        absent_level: Optional[float] = None,
+        stiffness: Optional[float] = None,
+        max_slope: Optional[float] = None,
+        switch_cost: Optional[float] = None,
+        bin_px: Optional[float] = None,
     ) -> None: ...
 
 class EdgeTrackTuning:
     """How an `EdgeTracker` smooths and when it rejects a run. `loss` is "none",
-    "huber" or "tukey" with `loss_scale` in px; `max_gap` is px or `None`."""
+    "huber" (default) or "tukey" with `loss_scale` (1) in px; `max_gap` is px or `None`
+    (default, no limit). Other defaults: `tension_px` 0, `bending_px` 4, `irls_iters` 5,
+    `tangent_window_px` 10, `min_support` 0.2, `margin_tol_px` 2."""
 
     tension_px: float
     bending_px: float
@@ -1197,15 +1429,15 @@ class EdgeTrackTuning:
     margin_tol_px: float
     def __init__(
         self,
-        tension_px: Optional[float] = ...,
-        bending_px: Optional[float] = ...,
-        loss: Optional[str] = ...,
-        loss_scale: Optional[float] = ...,
-        irls_iters: Optional[int] = ...,
-        tangent_window_px: Optional[float] = ...,
-        min_support: Optional[float] = ...,
-        max_gap: Optional[float] = ...,
-        margin_tol_px: Optional[float] = ...,
+        tension_px: Optional[float] = None,
+        bending_px: Optional[float] = None,
+        loss: Optional[str] = None,
+        loss_scale: Optional[float] = None,
+        irls_iters: Optional[int] = None,
+        tangent_window_px: Optional[float] = None,
+        min_support: Optional[float] = None,
+        max_gap: Optional[float] = None,
+        margin_tol_px: Optional[float] = None,
     ) -> None: ...
 
 class EdgeTrackConfig:
@@ -1214,7 +1446,8 @@ class EdgeTrackConfig:
     wall followed is arbitrary). `selection` is "coupled" (default, with
     `coupling`'s costs) or "independent". `expected` defaults to an
     `EdgeExpectation` on the prior; `None` removes it, and with it what keeps a
-    parallel edge from taking the curve."""
+    parallel edge from taking the curve. `spacing` defaults to 4 px, `max_offset` to
+    10 px and `saturation` to 10."""
 
     polarity: str
     spacing: float
@@ -1228,14 +1461,14 @@ class EdgeTrackConfig:
     def __init__(
         self,
         polarity: str,
-        spacing: Optional[float] = ...,
-        max_offset: Optional[float] = ...,
-        caliper: Optional[EdgeCaliper] = ...,
-        saturation: Optional[float] = ...,
-        expected: Optional[EdgeExpectation] = ...,
-        selection: Optional[str] = ...,
-        coupling: Optional[EdgeCoupling] = ...,
-        tuning: Optional[EdgeTrackTuning] = ...,
+        spacing: Optional[float] = None,
+        max_offset: Optional[float] = None,
+        caliper: Optional[EdgeCaliper] = None,
+        saturation: Optional[float] = None,
+        expected: Optional[EdgeExpectation] = EdgeExpectation(),
+        selection: Optional[str] = None,
+        coupling: Optional[EdgeCoupling] = None,
+        tuning: Optional[EdgeTrackTuning] = None,
     ) -> None: ...
 
 class TrackedEdge:
@@ -1293,8 +1526,8 @@ class EdgeTracker:
         self,
         image: ImageAny,
         prior: Union[PointsF32, npt.NDArray[np.float64]],
-        mask: Optional[ImageU8] = ...,
-        closed: bool = ...,
+        mask: Optional[ImageU8] = None,
+        closed: bool = False,
     ) -> TrackedEdge:
         """Track along `prior`, an (N, 2) polyline: open, or with `closed=True` a loop
         whose last point joins its first, tracked once round with no seam. Zeros of
@@ -1307,8 +1540,8 @@ class EdgeTracker:
         self,
         image: ImageAny,
         prior: Union[PointsF32, npt.NDArray[np.float64]],
-        mask: Optional[ImageU8] = ...,
-        closed: bool = ...,
+        mask: Optional[ImageU8] = None,
+        closed: bool = False,
     ) -> EdgeTrace:
         """`track` with every station's evidence kept."""
         ...
@@ -1318,10 +1551,10 @@ class BeadTracker:
     refined curve. Raises `ValueError` for an invalid config."""
 
     config: BeadConfig
-    def __init__(self, config: Optional[BeadConfig] = ...) -> None: ...
+    def __init__(self, config: Optional[BeadConfig] = None) -> None: ...
     def track(
         self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
-        *, mask: Optional[ImageU8] = ...,
+        *, mask: Optional[ImageU8] = None,
     ) -> TrackedBead:
         """Track from `prior`, an (N, 2) float32 or float64 polyline in any memory
         layout. A same-sized uint8 mask excludes zeros and requires continuous
@@ -1334,7 +1567,7 @@ class BeadTracker:
         ...
     def explain(
         self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
-        *, mask: Optional[ImageU8] = ...,
+        *, mask: Optional[ImageU8] = None,
     ) -> BeadTrace:
         """`track` with every station's evidence kept: `result` is what `track`
         returns for the same arguments. A rejected station is part of the trace,
@@ -1346,14 +1579,14 @@ class BeadCapper:
     an invalid config."""
 
     config: BeadCapConfig
-    def __init__(self, config: Optional[BeadCapConfig] = ...) -> None: ...
+    def __init__(self, config: Optional[BeadCapConfig] = None) -> None: ...
     def measure(
         self,
         image: ImageAny,
         walls: Tuple[Tuple[float, float], Tuple[float, float]],
         heading: Tuple[float, float],
-        polarity: str = ...,
-        mask: Optional[ImageU8] = ...,
+        polarity: str = "light",
+        mask: Optional[ImageU8] = None,
     ) -> BeadCap:
         """Measure the end whose last wall points are `walls` (-n side, then +n side),
         heading towards the end along `heading`. `polarity` is "light" (default) or
@@ -1449,10 +1682,16 @@ class BeadStationTrace:
 # ---------------------------------------------------------------------------
 
 class EdgeDetector:
-    def __init__(self, config: Optional[EdgeConfig] = ...) -> None: ...
-    def detect(self, img: ImageAny) -> List[Edgel]: ...
-    def config(self) -> EdgeConfig: ...
-    def set_config(self, config: EdgeConfig) -> None: ...
+    """Finds subpixel edge points in an image. Reuse one detector for many images."""
+
+    def __init__(self, config: Optional[EdgeConfig] = None) -> None: ...
+    def detect(self, img: ImageAny) -> List[Edgel]:
+        """The edge points of `img`. Raises `ValueError` for another dtype or an array that
+        is not C-contiguous."""
+    def config(self) -> EdgeConfig:
+        """A copy of the current settings."""
+    def set_config(self, config: EdgeConfig) -> None:
+        """Replace the settings."""
 
 class ProfileSampler:
     """Continuous derivative-of-Gaussian profiles along arbitrary directions.
@@ -1462,14 +1701,14 @@ class ProfileSampler:
     support leaves the image or touches a masked pixel is invalid."""
 
     sigma: float
-    def __init__(self, sigma: float = ...) -> None: ...
+    def __init__(self, sigma: float = 1.0) -> None: ...
     def sample(
         self,
         img: ImageAny,
         points: PointsF32,
         normals: PointsF32,
         offsets: npt.NDArray[np.float32],
-        mask: Optional[ImageU8] = ...,
+        mask: Optional[ImageU8] = None,
     ) -> Tuple[npt.NDArray[np.float32], npt.NDArray[np.float32], npt.NDArray[np.bool_]]:
         """Sample station `i` at `points[i] + offsets[j] * normals[i]` (normalised).
         Returns `(value, derivative, valid)`, each `(N, M)`: the smoothed intensity,
@@ -1479,26 +1718,41 @@ class ProfileSampler:
         ...
 
 class LsdDetector:
-    def __init__(self, config: Optional[LsdConfig] = ...) -> None: ...
-    def detect(self, img: ImageAny) -> List[LineSegment]: ...
-    def config(self) -> LsdConfig: ...
-    def set_config(self, config: LsdConfig) -> None: ...
+    """Finds straight line segments in an image. Reuse one detector for many images."""
+
+    def __init__(self, config: Optional[LsdConfig] = None) -> None: ...
+    def detect(self, img: ImageAny) -> List[LineSegment]:
+        """The line segments of `img`, in full-resolution coordinates."""
+    def config(self) -> LsdConfig:
+        """A copy of the current settings."""
+    def set_config(self, config: LsdConfig) -> None:
+        """Replace the settings."""
 
 class Fitter:
-    def __init__(self, config: Optional[FitConfig] = ...) -> None: ...
-    def fit_ellipse(self, pts: PointsF32) -> Optional[Ellipse]: ...
-    def fit_circle(self, pts: PointsF32) -> Optional[Circle]: ...
-    def fit_line(self, pts: PointsF32) -> Optional[Line]: ...
-    def config(self) -> FitConfig: ...
-    def set_config(self, config: FitConfig) -> None: ...
+    """Fits lines, circles and ellipses with one `FitConfig`."""
+
+    def __init__(self, config: Optional[FitConfig] = None) -> None: ...
+    def fit_ellipse(self, pts: PointsF32) -> Optional[Ellipse]:
+        """Same as the function `fit_ellipse`."""
+    def fit_circle(self, pts: PointsF32) -> Optional[Circle]:
+        """Same as the function `fit_circle`."""
+    def fit_line(self, pts: PointsF32) -> Optional[Line]:
+        """Same as the function `fit_line`."""
+    def config(self) -> FitConfig:
+        """A copy of the current settings."""
+    def set_config(self, config: FitConfig) -> None:
+        """Replace the settings."""
 
 class ShapeModel:
+    """The taught edges of a part, for `ShapeMatcher` to find at any rotation and scale in
+    its range. Raises `ValueError` when the region has too few edges."""
+
     def __init__(
         self,
         image: ImageAny,
         roi: Tuple[float, float, float, float],
-        config: Optional[ShapeModelConfig] = ...,
-        mask: Optional[ImageU8] = ...,
+        config: Optional[ShapeModelConfig] = None,
+        mask: Optional[ImageU8] = None,
     ) -> None:
         """Build a model from a reference image and a rectangular ROI.
 
@@ -1509,16 +1763,20 @@ class ShapeModel:
         score, whose denominator is the model's own point count."""
 
     @property
-    def num_levels(self) -> int: ...
+    def num_levels(self) -> int:
+        """Number of pyramid levels."""
     @property
-    def origin(self) -> Tuple[float, float]: ...
+    def origin(self) -> Tuple[float, float]:
+        """The reference point, in reference-image coordinates."""
     @property
-    def point_counts(self) -> List[int]: ...
+    def point_counts(self) -> List[int]:
+        """Points per pyramid level, finest first."""
     def level_info(self, level: int) -> Optional[LevelInfo]:
         """What pyramid level `level` holds -- point count, radius and search
         steps -- or None when `level >= num_levels`. A diagnostic."""
 
-    def reference_points(self) -> List[Tuple[float, float]]: ...
+    def reference_points(self) -> List[Tuple[float, float]]:
+        """The model points of the finest level, in reference-image coordinates."""
     @property
     def reference_angle(self) -> float:
         """The canonical orientation, radians, the model frame is rotated onto
@@ -1539,9 +1797,11 @@ class ShapeModel:
         into the same canonical crop `ShapeMatch.model_frame_map` produces for
         a found instance -- the untouched half of a side-by-side."""
 
-    def save(self, path: str) -> None: ...
+    def save(self, path: str) -> None:
+        """Write the model to a file that `load` reads."""
     @staticmethod
-    def load(path: str) -> ShapeModel: ...
+    def load(path: str) -> ShapeModel:
+        """Read a model written by `save`. Raises `ValueError` for any other document."""
     @property
     def teach_point_count(self) -> int:
         """Points `resample_at` has to work with; 0 for a model loaded from
@@ -1556,65 +1816,106 @@ class ShapeModel:
         model has no stored teach data."""
 
 class FilterWorkspace:
-    """Reusable scratch workspace for linear, rank, and grayscale morphology filters across frames."""
+    """The image filters as methods that reuse their scratch memory between calls.
+
+    `border` is "clamp" (default), "reflect101" or "constant" with `value`. Every filter
+    but `gaussian` takes `uint8`. Raises `ValueError` for a parameter out of range."""
+
     def __init__(self) -> None: ...
-    def box_mean(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def binomial(self, img: ImageU8, order: int, border: str = ..., value: int = ...) -> ImageU8: ...
+    def box_mean(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Mean over a square of side `2 * radius + 1`, rounded half up."""
+    def binomial(self, img: ImageU8, order: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Binomial smoothing of an even `order` from 2 to 12."""
     def gaussian(
-        self, img: ImageAny, sigma: float, border: str = ..., value: float = ...
-    ) -> npt.NDArray[np.float32]: ...
-    def median(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def erode_gray(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def dilate_gray(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def open_gray(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def close_gray(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def morph_gradient(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def top_hat(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
-    def black_hat(self, img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8: ...
+        self, img: ImageAny, sigma: float, border: str = "clamp", value: float = 0.0
+    ) -> npt.NDArray[np.float32]:
+        """Gaussian smoothing with standard deviation `sigma`, in pixels, as `float32`."""
+    def median(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Median over a square of side `2 * radius + 1`."""
+    def erode_gray(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Minimum over a square of side `2 * radius + 1`."""
+    def dilate_gray(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Maximum over a square of side `2 * radius + 1`."""
+    def open_gray(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Erosion, then dilation: removes bright details narrower than the square."""
+    def close_gray(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Dilation, then erosion: removes dark details narrower than the square."""
+    def morph_gradient(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """Dilation minus erosion."""
+    def top_hat(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """The image minus its opening: bright details narrower than the square."""
+    def black_hat(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+        """The closing minus the image: dark details narrower than the square."""
 
 class ShapeMatcher:
-    def __init__(self, config: Optional[ShapeSearchConfig] = ...) -> None: ...
-    def find(self, image: ImageAny, model: ShapeModel) -> List[ShapeMatch]: ...
+    """Finds instances of a `ShapeModel` in images. Reuse one matcher for many images."""
+
+    def __init__(self, config: Optional[ShapeSearchConfig] = None) -> None: ...
+    def find(self, image: ImageAny, model: ShapeModel) -> List[ShapeMatch]:
+        """The instances of `model` in `image`, best score first; empty when none reaches
+        `min_score`."""
     @property
-    def truncated(self) -> bool: ...
+    def truncated(self) -> bool:
+        """Whether the last search dropped candidates at `max_candidates`, and so may have
+        missed an instance."""
     @property
-    def config(self) -> ShapeSearchConfig: ...
+    def config(self) -> ShapeSearchConfig:
+        """The search settings."""
     @config.setter
     def config(self, value: ShapeSearchConfig) -> None: ...
 
 class Segmenter:
+    """The segmentation functions as methods; each does what the function of its name does."""
+
     def __init__(self) -> None: ...
-    def otsu_threshold(self, img: ImageU8) -> int: ...
-    def threshold_binary(self, img: ImageU8, threshold: int) -> ImageU8: ...
+    def otsu_threshold(self, img: ImageU8) -> int:
+        """Same as the function `otsu_threshold`."""
+    def threshold_binary(self, img: ImageU8, threshold: int) -> ImageU8:
+        """Same as the function `threshold_binary`."""
     def label_components(
-        self, img: ImageU8, connectivity: Optional[int] = ...
-    ) -> Tuple[npt.NDArray[np.int32], int]: ...
+        self, img: ImageU8, connectivity: Optional[int]
+    ) -> Tuple[npt.NDArray[np.int32], int]:
+        """Same as the function `label_components`; `connectivity=None` means 8."""
     def component_stats(
         self,
         label_img: npt.NDArray[np.int32],
         n_labels: int,
-        min_area: Optional[int] = ...,
-    ) -> List[ComponentStats]: ...
+        min_area: Optional[int],
+    ) -> List[ComponentStats]:
+        """Same as the function `component_stats`; `min_area=None` means 1."""
     def blob_features(
         self,
         label_img: npt.NDArray[np.int32],
         n_labels: int,
-        min_area: int = ...,
-    ) -> List[BlobFeatures]: ...
+        min_area: int = 1,
+    ) -> List[BlobFeatures]:
+        """Same as the function `blob_features`."""
     def adaptive_threshold(
-        self, img: ImageU8, radius: int = ..., offset: float = ...
-    ) -> ImageU8: ...
+        self, img: ImageU8, radius: int = 15, offset: float = 5.0
+    ) -> ImageU8:
+        """Same as the function `adaptive_threshold`."""
     def watershed(
         self, gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
-    ) -> npt.NDArray[np.int32]: ...
+    ) -> npt.NDArray[np.int32]:
+        """Same as the function `watershed`."""
     def grow_regions(
         self,
         graph: ContourGraph,
-        max_gap: float = ...,
-        min_area: int = ...,
-    ) -> npt.NDArray[np.int32]: ...
+        max_gap: float = 2.0,
+        min_area: int = 50,
+    ) -> npt.NDArray[np.int32]:
+        """Same as the function `grow_regions`."""
 
 class Edge1DConfig:
+    """Settings of `Edge1DDetector`, in samples of the signal.
+
+    `sigma` smooths the signal. `pos_thresh` and `neg_thresh` are the weakest rising and
+    falling responses reported; at 0 every local extremum counts, so set them for your
+    contrast. `refine` is "parabolic", "gaussian", "centroid" (over `centroid_radius`) or
+    "none". `border` is "clamp", "reflect101" or "constant" with `border_value`.
+    `smooth_radius` selects a truncated Gaussian of that radius followed by central
+    differences; `None` uses the derivative of the Gaussian."""
+
     sigma: float
     pos_thresh: float
     neg_thresh: float
@@ -1625,17 +1926,20 @@ class Edge1DConfig:
     smooth_radius: Optional[int]
     def __init__(
         self,
-        sigma: float = ...,
-        pos_thresh: float = ...,
-        neg_thresh: float = ...,
-        refine: str = ...,
-        centroid_radius: int = ...,
-        border: str = ...,
-        border_value: float = ...,
-        smooth_radius: Optional[int] = ...,
+        sigma: float = 1.2,
+        pos_thresh: float = 0.0,
+        neg_thresh: float = 0.0,
+        refine: str = "parabolic",
+        centroid_radius: int = 3,
+        border: str = "clamp",
+        border_value: float = 0.0,
+        smooth_radius: Optional[int] = None,
     ) -> None: ...
 
 class EdgePeak:
+    """One edge of a 1-D signal: subpixel position `x` and nearest sample `idx`, signed
+    derivative `value`, its magnitude `strength`, and `polarity` "rising" or "falling"."""
+
     x: float
     idx: int
     value: float
@@ -1643,17 +1947,30 @@ class EdgePeak:
     polarity: str
 
 class Edge1DDetector:
-    def __init__(self, sigma: Optional[float] = ...) -> None: ...
-    def set_sigma(self, sigma: float) -> None: ...
+    """Finds subpixel edges in 1-D `float32` signals. `config.sigma` replaces `sigma` on
+    every `detect` and `smooth` call."""
+
+    def __init__(self, sigma: Optional[float] = None) -> None: ...
+    def set_sigma(self, sigma: float) -> None:
+        """Set the smoothing. The next `detect` or `smooth` replaces it with `config.sigma`."""
     def detect(
-        self, signal: SignalF32, config: Optional[Edge1DConfig] = ...
-    ) -> List[EdgePeak]: ...
-    def response(self) -> SignalF32: ...
+        self, signal: SignalF32, config: Optional[Edge1DConfig] = None
+    ) -> List[EdgePeak]:
+        """The rising and falling edges of `signal`, with `Edge1DConfig()` when `config` is
+        `None`."""
+    def response(self) -> SignalF32:
+        """The derivative of the last signal given to `detect`, one value per sample."""
     def smooth(
-        self, signal: SignalF32, config: Optional[Edge1DConfig] = ...
-    ) -> SignalF32: ...
+        self, signal: SignalF32, config: Optional[Edge1DConfig] = None
+    ) -> SignalF32:
+        """`signal` smoothed by the Gaussian of `config`."""
 
 class HalfContrastConfig:
+    """Settings of `LevelCrossing1D.half_contrast`, in samples. The level on each side is the
+    median from `flank_near` to `flank_far` away from the edge. The search repeats until
+    the edge moves by `tol` or less, at most `max_iter` times. Levels closer than
+    `min_contrast` give no edge."""
+
     flank_near: float
     flank_far: float
     tol: float
@@ -1661,27 +1978,44 @@ class HalfContrastConfig:
     min_contrast: float
     def __init__(
         self,
-        flank_near: float = ...,
-        flank_far: float = ...,
-        tol: float = ...,
-        max_iter: int = ...,
-        min_contrast: float = ...,
+        flank_near: float = 3.0,
+        flank_far: float = 8.0,
+        tol: float = 0.01,
+        max_iter: int = 5,
+        min_contrast: float = 0.0,
     ) -> None: ...
 
 class LevelCrossing1D:
+    """Locates where a 1-D `float32` signal crosses a level."""
+
     def __init__(self) -> None: ...
-    def end_levels(self, signal: SignalF32, count: int) -> Tuple[float, float]: ...
+    def end_levels(self, signal: SignalF32, count: int) -> Tuple[float, float]:
+        """The medians of the first and of the last `count` samples."""
     def crossings(
-        self, signal: SignalF32, level: float, polarity: str = ...
-    ) -> List[float]: ...
+        self, signal: SignalF32, level: float, polarity: str = "rising"
+    ) -> List[float]:
+        """Every interpolated crossing of `level` in the direction `polarity`, "rising" or
+        "falling", in samples."""
     def half_contrast(
         self,
         signal: SignalF32,
         seed: float,
-        config: Optional[HalfContrastConfig] = ...,
-    ) -> Optional[LevelEdge]: ...
+        config: Optional[HalfContrastConfig] = None,
+    ) -> Optional[LevelEdge]:
+        """The crossing nearest `seed` of the level halfway between the two sides of the edge,
+        or `None` when there is none or the contrast is too low."""
 
 class LaserExtractConfig:
+    """Settings of `LaserExtractor`, in pixels.
+
+    `axis` "rows" scans each row, for a near-vertical stripe; "cols" scans each column.
+    A stripe is a rising and a falling edge `min_width` to `max_width` apart with a score
+    of at least `min_score`; `sigma` is the smoothing of the edge detector. `coarse`
+    ("center_of_mass" or "max") finds where to look, `roi_half_width` how far around it.
+    `prior_weight` in [0, 1] pulls that place towards the previous line's stripe. A centre
+    more than `max_jump_px` from the previous one is rejected, until `max_gap_scans` lines
+    in a row found nothing. `smoothing_half_window` above 0 applies a running median."""
+
     axis: str
     min_score: float
     min_width: float
@@ -1695,20 +2029,23 @@ class LaserExtractConfig:
     smoothing_half_window: int
     def __init__(
         self,
-        axis: str = ...,
-        min_score: float = ...,
-        min_width: float = ...,
-        max_width: float = ...,
-        sigma: float = ...,
-        coarse: str = ...,
-        roi_half_width: int = ...,
-        max_jump_px: float = ...,
-        max_gap_scans: int = ...,
-        prior_weight: float = ...,
-        smoothing_half_window: int = ...,
+        axis: str = "rows",
+        min_score: float = 0.0,
+        min_width: float = 2.0,
+        max_width: float = 10.0,
+        sigma: float = 1.2,
+        coarse: str = "center_of_mass",
+        roi_half_width: int = 32,
+        max_jump_px: float = 8.0,
+        max_gap_scans: int = 5,
+        prior_weight: float = 0.2,
+        smoothing_half_window: int = 0,
     ) -> None: ...
 
 class LaserSample:
+    """The stripe on scan line `scan_i`: subpixel `center`, `width` and edges `left` and
+    `right` along the scan. Use the values only when `valid` is true."""
+
     scan_i: int
     center: float
     width: float
@@ -1718,21 +2055,32 @@ class LaserSample:
     valid: bool
 
 class LaserLine:
+    """An extracted stripe, one sample per scan line."""
+
     @property
-    def axis(self) -> str: ...
+    def axis(self) -> str:
+        """"rows" or "cols", as scanned."""
     @property
-    def samples(self) -> List[LaserSample]: ...
-    def points(self) -> PointsF32: ...
+    def samples(self) -> List[LaserSample]:
+        """One sample per scan line, those without a stripe included."""
+    def points(self) -> PointsF32:
+        """The valid centres as `(N, 2)` image points `(x, y)`."""
 
 class LaserExtractor:
-    def __init__(self, sigma: Optional[float] = ...) -> None: ...
-    def set_sigma(self, sigma: float) -> None: ...
+    """Extracts the centreline of a laser stripe. `config.sigma` replaces `sigma` on every
+    `extract_line` call."""
+
+    def __init__(self, sigma: Optional[float] = None) -> None: ...
+    def set_sigma(self, sigma: float) -> None:
+        """Set the smoothing. The next `extract_line` replaces it with `config.sigma`."""
     def extract_line(
         self,
         img: ImageAny,
-        config: Optional[LaserExtractConfig] = ...,
-        scan_range: Optional[Tuple[int, int]] = ...,
-    ) -> LaserLine: ...
+        config: Optional[LaserExtractConfig] = None,
+        scan_range: Optional[Tuple[int, int]] = None,
+    ) -> LaserLine:
+        """The stripe on the scan lines `scan_range = (first, end)`, `end` excluded, by default
+        all of them. Raises `ValueError` for a range outside the image."""
 
 class CorrTemplate:
     """Compiled `corr` matching assets for one reference patch (corrmatch's
@@ -1743,16 +2091,27 @@ class CorrTemplate:
         self,
         image: ImageU8,
         rect: Tuple[float, float, float, float],
-        config: Optional[CorrTemplateConfig] = ...,
+        config: Optional[CorrTemplateConfig] = None,
     ) -> None: ...
     @property
-    def width(self) -> int: ...
+    def width(self) -> int:
+        """Template width in pixels."""
     @property
-    def height(self) -> int: ...
+    def height(self) -> int:
+        """Template height in pixels."""
     @property
-    def is_rotated(self) -> bool: ...
+    def is_rotated(self) -> bool:
+        """Whether the template was compiled with rotation."""
 
 class ContourSegmentConfig:
+    """How a polyline is split into lines and arcs.
+
+    `max_line_dev` and `max_arc_dev` are the largest distances of a point from its line or
+    arc, in pixels. A turn above `corner_angle_rad` (default 35 degrees), measured over a
+    stride set by `smooth_sigma` points, is a corner. `min_segment_points` is the least
+    support of a segment. An arc has a radius of at most `max_arc_radius` and sweeps at
+    least `min_arc_sweep_rad` (default 10 degrees)."""
+
     max_line_dev: float
     max_arc_dev: float
     smooth_sigma: float
@@ -1762,16 +2121,22 @@ class ContourSegmentConfig:
     min_arc_sweep_rad: float
     def __init__(
         self,
-        max_line_dev: float = ...,
-        max_arc_dev: float = ...,
-        smooth_sigma: float = ...,
-        corner_angle_rad: Optional[float] = ...,
-        min_segment_points: int = ...,
-        max_arc_radius: float = ...,
-        min_arc_sweep_rad: Optional[float] = ...,
+        max_line_dev: float = 1.0,
+        max_arc_dev: float = 1.0,
+        smooth_sigma: float = 1.0,
+        corner_angle_rad: Optional[float] = None,
+        min_segment_points: int = 5,
+        max_arc_radius: float = 10000.0,
+        min_arc_sweep_rad: Optional[float] = None,
     ) -> None: ...
 
 class ContourPrimitive:
+    """One line or arc of a segmented contour (`kind` is "line" or "arc").
+
+    `start` and `end` are its end points and `range` the first and last point index it
+    covers, both included. `line` or `circle` holds the fit. An arc also has
+    `start_angle` and the signed `sweep_angle`, in radians."""
+
     kind: str
     start: Tuple[float, float]
     end: Tuple[float, float]
@@ -1784,19 +2149,31 @@ class ContourPrimitive:
     sweep_angle: Optional[float]
 
 class ContourGraph:
+    """Edge points linked into chains that meet at junctions. The lists returned by the
+    methods all follow the order of `polylines`."""
+
     @property
-    def num_nodes(self) -> int: ...
+    def num_nodes(self) -> int:
+        """Number of chain ends, junctions and other nodes."""
     @property
-    def num_edges(self) -> int: ...
+    def num_edges(self) -> int:
+        """Number of chains."""
     @property
-    def num_junctions(self) -> int: ...
-    def polylines(self) -> List[PointsF32]: ...
-    def edge_lengths(self) -> List[float]: ...
-    def edge_scores(self) -> List[float]: ...
-    def edge_is_loops(self) -> List[bool]: ...
+    def num_junctions(self) -> int:
+        """Number of nodes where three or more chains meet."""
+    def polylines(self) -> List[PointsF32]:
+        """The points of every chain, `(N, 2)` each."""
+    def edge_lengths(self) -> List[float]:
+        """The length of every chain, in pixels."""
+    def edge_scores(self) -> List[float]:
+        """The mean gradient strength of every chain; 0 unless the graph was built with
+        `record_strengths=True`."""
+    def edge_is_loops(self) -> List[bool]:
+        """Whether each chain is a closed loop."""
     def segment_primitives(
-        self, config: Optional[ContourSegmentConfig] = ...
-    ) -> List[List[ContourPrimitive]]: ...
+        self, config: Optional[ContourSegmentConfig] = None
+    ) -> List[List[ContourPrimitive]]:
+        """Every chain split into lines and arcs, one list per chain."""
 
 # A (3, 3) float32 homogeneous matrix, row-major (numpy's default layout).
 Matrix3x3 = npt.NDArray[np.float32]
@@ -1809,9 +2186,11 @@ class Map:
     dst -> src convention and how to invert a forward transform."""
 
     @staticmethod
-    def affine(w: int, h: int, matrix: Matrix3x3) -> Map: ...
+    def affine(w: int, h: int, matrix: Matrix3x3) -> Map:
+        """From a `dst -> src` affine matrix, `(3, 3)` with a last row of `[0, 0, 1]`."""
     @staticmethod
-    def projective(w: int, h: int, matrix: Matrix3x3) -> Map: ...
+    def projective(w: int, h: int, matrix: Matrix3x3) -> Map:
+        """From a `dst -> src` homography, `(3, 3)`."""
     @staticmethod
     def polar(
         center: Tuple[float, float],
@@ -1819,7 +2198,9 @@ class Map:
         phi: Tuple[float, float],
         w: int,
         h: int,
-    ) -> Map: ...
+    ) -> Map:
+        """Unwraps a ring about `center`: `x` runs over the angles `phi` (radians), `y` over
+        the radii `r` (pixels)."""
     @staticmethod
     def log_polar(
         center: Tuple[float, float],
@@ -1834,23 +2215,30 @@ class Map:
         `r[0]` must be > 0 and < `r[1]`."""
 
     @property
-    def width(self) -> int: ...
+    def width(self) -> int:
+        """Destination width in pixels."""
     @property
-    def height(self) -> int: ...
+    def height(self) -> int:
+        """Destination height in pixels."""
     def apply(
         self,
         img: ImageAny,
-        interp: str = ...,
-        border_mode: str = ...,
-        border_constant: float = ...,
-    ) -> ImageAny: ...
+        interp: str = "bilinear",
+        border_mode: str = "clamp",
+        border_constant: float = 0.0,
+    ) -> ImageAny:
+        """Resample `img` into a `(height, width)` array of the same dtype. `interp` is
+        "bilinear" or "nearest". Outside the image, `border_mode` is "clamp",
+        "reflect101" or "constant" with `border_constant`."""
     def apply_with_mask(
         self,
         img: ImageAny,
-        interp: str = ...,
-        border_mode: str = ...,
-        border_constant: float = ...,
-    ) -> Tuple[ImageAny, ImageU8]: ...
+        interp: str = "bilinear",
+        border_mode: str = "clamp",
+        border_constant: float = 0.0,
+    ) -> Tuple[ImageAny, ImageU8]:
+        """`apply`, plus a `uint8` mask that is 255 where every sampled pixel was inside the
+        image and 0 elsewhere."""
 
 # ---------------------------------------------------------------------------
 # metric: the calibration bridge
@@ -1870,7 +2258,7 @@ class PinholeIntrinsics:
     cx: float
     cy: float
     skew: float
-    def __init__(self, fx: float, fy: float, cx: float, cy: float, skew: float = ...) -> None: ...
+    def __init__(self, fx: float, fy: float, cx: float, cy: float, skew: float = 0.0) -> None: ...
 
 class BrownConrady5:
     """Brown-Conrady 5-parameter radial-tangential distortion."""
@@ -1881,7 +2269,7 @@ class BrownConrady5:
     p1: float
     p2: float
     def __init__(
-        self, k1: float = ..., k2: float = ..., k3: float = ..., p1: float = ..., p2: float = ...
+        self, k1: float = 0.0, k2: float = 0.0, k3: float = 0.0, p1: float = 0.0, p2: float = 0.0
     ) -> None: ...
 
 class CameraModel:
@@ -1890,7 +2278,7 @@ class CameraModel:
     intrinsics: PinholeIntrinsics
     distortion: BrownConrady5
     def __init__(
-        self, intrinsics: PinholeIntrinsics, distortion: Optional[BrownConrady5] = ...
+        self, intrinsics: PinholeIntrinsics, distortion: Optional[BrownConrady5] = None
     ) -> None: ...
 
 class Plane3:
@@ -1900,7 +2288,8 @@ class Plane3:
     d: float
     def __init__(self, n: Tuple[float, float, float], d: float) -> None: ...
     @staticmethod
-    def xy() -> Plane3: ...
+    def xy() -> Plane3:
+        """The plane `z = 0`."""
 
 class PlaneGrid:
     """A metric raster on the reference frame's `z = 0` plane."""
@@ -1959,12 +2348,16 @@ class LaserPlane:
     @staticmethod
     def from_point_normal(
         point: Tuple[float, float, float], normal: Tuple[float, float, float]
-    ) -> LaserPlane: ...
+    ) -> LaserPlane:
+        """The sheet through `point` with the given normal, in the camera frame."""
     @property
-    def normal(self) -> Tuple[float, float, float]: ...
+    def normal(self) -> Tuple[float, float, float]:
+        """Unit normal, towards the camera."""
     @property
-    def offset(self) -> float: ...
-    def as_plane3(self) -> Plane3: ...
+    def offset(self) -> float:
+        """Distance of the camera centre from the sheet, in millimetres."""
+    def as_plane3(self) -> Plane3:
+        """The same plane as a `Plane3` in the camera frame."""
 
 class LaserProfile:
     """A laser stripe in millimetres: one row per `LaserLine` sample, in
@@ -1972,15 +2365,20 @@ class LaserProfile:
 
     def __len__(self) -> int: ...
     @property
-    def scan_i(self) -> npt.NDArray[np.uint64]: ...
+    def scan_i(self) -> npt.NDArray[np.uint64]:
+        """`(N,)` scan line of each sample."""
     @property
-    def xyz(self) -> npt.NDArray[np.float64]: ...
+    def xyz(self) -> npt.NDArray[np.float64]:
+        """`(N, 3)` points in millimetres."""
     @property
-    def score(self) -> npt.NDArray[np.float64]: ...
+    def score(self) -> npt.NDArray[np.float64]:
+        """`(N,)` scores from the extractor."""
     @property
-    def width(self) -> npt.NDArray[np.float64]: ...
+    def width(self) -> npt.NDArray[np.float64]:
+        """`(N,)` stripe widths in pixels."""
     @property
-    def mm_per_px(self) -> npt.NDArray[np.float64]: ...
+    def mm_per_px(self) -> npt.NDArray[np.float64]:
+        """`(N,)` movement of the point, in millimetres, per pixel of centre error."""
     @property
     def reject(self) -> List[Optional[str]]:
         """`None`, `"invalid_sample"`, `"grazing_ray"` or `"behind_camera"`."""
@@ -1991,8 +2389,8 @@ def laser_line_to_profile(
     camera: CameraModel,
     plane: LaserPlane,
     line: LaserLine,
-    pose: Optional[Pose3] = ...,
-    min_incidence_deg: float = ...,
+    pose: Optional[Pose3] = None,
+    min_incidence_deg: float = 5.0,
 ) -> LaserProfile:
     """Lift every sample of `line` onto the sheet `plane`. Points are in the
     camera frame, or in the reference frame of `pose` (camera-from-reference,
@@ -2021,7 +2419,8 @@ class CurveFrames:
     @property
     def normals(self) -> PointsF32: ...
     @property
-    def curvature(self) -> npt.NDArray[np.float32]: ...
+    def curvature(self) -> npt.NDArray[np.float32]:
+        """`(N,)` signed curvature."""
 
 class CurvePoint:
     """A point of a `Curve` at arc length `s`, with the polyline's own tangent and
@@ -2080,7 +2479,8 @@ class OffsetCurve:
     joins, it is not inside another corner's miter)."""
 
     @property
-    def points(self) -> PointsF32: ...
+    def points(self) -> PointsF32:
+        """`(N, 2)` points; a closed offset does not repeat the first."""
     @property
     def source_s(self) -> npt.NDArray[np.float32]:
         """Per point, the arc length of the source point it is the offset of."""
@@ -2088,11 +2488,13 @@ class OffsetCurve:
     def valid(self) -> npt.NDArray[np.bool_]:
         """Per span (point `i` to `i + 1`, the last back to 0 when closed)."""
     @property
-    def defects(self) -> List[OffsetDefect]: ...
+    def defects(self) -> List[OffsetDefect]:
+        """The invalid stretches, in order along the offset."""
     @property
     def closed(self) -> bool: ...
     def __len__(self) -> int: ...
-    def is_valid(self) -> bool: ...
+    def is_valid(self) -> bool:
+        """Whether every span is valid."""
     def valid_pieces(self) -> List[OffsetCurve]:
         """The valid stretches as separate open offsets; a valid closed offset whole."""
 
@@ -2107,11 +2509,13 @@ class Curve:
         self, points: Union[PointsF32, npt.NDArray[np.float64]], closed: bool = False
     ) -> None: ...
     @property
-    def points(self) -> PointsF32: ...
+    def points(self) -> PointsF32:
+        """`(N, 2)` vertices."""
     @property
     def closed(self) -> bool: ...
     @property
-    def length(self) -> float: ...
+    def length(self) -> float:
+        """Total length, the closing segment of a closed curve included."""
     def __len__(self) -> int: ...
     def arc_lengths(self) -> npt.NDArray[np.float32]:
         """Each vertex's arc length from the first vertex."""
@@ -2167,6 +2571,10 @@ class MotionNoise:
     def __init__(self, *, translation_mm: float = 0.1, rotation_rad: float = 1e-3) -> None: ...
 
 class RigPoseTuning:
+    """Numerical effort of `RigPoseEstimator`: the most `iterations` per step, the update in
+    mm below which they stop, and a floor in px added in quadrature to every shift's
+    standard deviation."""
+
     iterations: int
     tolerance_mm: float
     shift_sigma_floor_px: float
@@ -2192,6 +2600,10 @@ class RigPoseConfig:
                  tuning: RigPoseTuning | None = None) -> None: ...
 
 class RigSmootherConfig:
+    """Settings of `RigPoseEstimator.smooth`. `motion_noise` defaults to `MotionNoise()`. A
+    step further than `gate_sigma` standard deviations from the prediction counts as
+    unmeasured; `None` turns that off."""
+
     motion_noise: MotionNoise
     gate_sigma: float | None
     def __init__(self, *, motion_noise: MotionNoise | None = None,
@@ -2241,9 +2653,14 @@ class RigTrajectory:
     @property
     def residual_max_overall_mm(self) -> float | None: ...
     def path_length_ratio(self, point: tuple[float, float],
-                          external: ArrayF64) -> float | None: ...
+                          external: ArrayF64) -> float | None:
+        """The path length of the substrate point `point` divided by that of `external`, `(F, 2)`;
+        `None` when the external path has no length."""
 
 class RigSmoothed:
+    """A smoothed trajectory, one row per frame, the anchor first. `gated` flags the steps
+    whose own measurement was rejected."""
+
     @property
     def poses(self) -> ArrayF64: ...                    # (F, 3)
     @property
@@ -2255,7 +2672,9 @@ class RigSmoothed:
     @property
     def gated_count(self) -> int: ...
     def path_length_ratio(self, point: tuple[float, float],
-                          external: ArrayF64) -> float | None: ...
+                          external: ArrayF64) -> float | None:
+        """The path length of the substrate point `point` divided by that of `external`, `(F, 2)`;
+        `None` when the external path has no length."""
 
 class RigPoseEstimator:
     """One rigid SE(2) substrate pose per frame from per-view translations."""
@@ -2267,12 +2686,17 @@ class RigPoseEstimator:
         (S, V, 3) as [xx, xy, yy] px²; `accepted` (S, V); `closure` (S, V), NaN where
         absent. All float64. A NaN in `d_px` marks a missing shift."""
     def smooth(self, trajectory: RigTrajectory,
-               config: RigSmootherConfig | None = None) -> RigSmoothed: ...
+               config: RigSmootherConfig | None = None) -> RigSmoothed:
+        """Smooth a trajectory's steps over the whole sequence."""
 
 # ---------------------------------------------------------------------------
 # corr: cross-correlation matching + displacement
 
 class TranslationTuning:
+    """Numerical effort of `TranslationEstimator`: pyramid levels, iterations, the update in
+    pixels below which they stop, the Huber cutoff in standard deviations, and the least
+    texture for a shift to be determined."""
+
     max_levels: int
     iterations: int
     tolerance: float
@@ -2290,6 +2714,13 @@ class RegionCheck:
     def __init__(self, *, max_chi2: float = 13.8, bias_floor_px: float = 0.1) -> None: ...
 
 class TranslationConfig:
+    """Search and acceptance limits of `TranslationEstimator`.
+
+    `search_radius` is in pixels around the prediction. `min_support` is the least number
+    of pixels valid in both images, `min_score` the least correlation and `min_margin` its
+    least lead over a competing shift. `region_check=None` turns off the comparison of the
+    image quadrants."""
+
     search_radius: int
     min_support: int
     min_score: float
@@ -2323,27 +2754,33 @@ class TranslationEstimator:
     def estimate(self, previous: ImageAny, current: ImageAny, *,
                  previous_mask: ImageU8 | None = None,
                  current_mask: ImageU8 | None = None,
-                 prediction: tuple[float, float] | None = None) -> Translation: ...
+                 prediction: tuple[float, float] | None = None) -> Translation:
+        """The shift from `previous` to `current`, in pixels. The images must share a dtype.
+        Pixels where a mask is 0 are ignored. `prediction` centres the search. Raises
+        `ValueError` for mismatched sizes or dtypes; a failed estimate is a `status`."""
 # ---------------------------------------------------------------------------
 
 def find(
-    template: CorrTemplate, scene: ImageU8, config: Optional[CorrConfig] = ...
+    template: CorrTemplate, scene: ImageU8, config: Optional[CorrConfig] = None
 ) -> CorrMatch:
-    """Finds `template`'s best match in a `uint8` scene."""
+    """Finds `template`'s best match in a `uint8` scene. Raises `ValueError` when no
+    candidate reaches `min_score`."""
 
 def find_topk(
     template: CorrTemplate,
     scene: ImageU8,
     k: int,
-    config: Optional[CorrConfig] = ...,
+    config: Optional[CorrConfig] = None,
 ) -> List[CorrMatch]:
-    """Finds up to `k` matches, best score first."""
+    """Finds up to `k` matches, best score first. Raises `ValueError` when no candidate
+    reaches `min_score`."""
 
 def displacement(
     prev: ImageU8, curr: ImageU8, config: DisplacementConfig
 ) -> Displacement:
     """Two-stage subpixel inter-frame shift: bounded ZNCC search + (by
-    default) translation-only Lucas-Kanade refinement."""
+    default) translation-only Lucas-Kanade refinement. Raises `ValueError` when the
+    correlation stays below `min_score`."""
 
 # ---------------------------------------------------------------------------
 # scale: estimate-then-verify
@@ -2353,7 +2790,7 @@ def estimate_scale_moments(
     model: ShapeModel,
     scene: ImageU8,
     roi: Tuple[float, float, float, float],
-    config: Optional[MomentScaleConfig] = ...,
+    config: Optional[MomentScaleConfig] = None,
 ) -> ScaleEstimate:
     """Estimate scale from a segmented scene blob's spatial spread vs. the
     taught model's own. Works on any model."""
@@ -2362,7 +2799,7 @@ def estimate_scale_logpolar(
     model: ShapeModel,
     scene: ImageU8,
     approx_center: Tuple[float, float],
-    config: Optional[LogPolarScaleConfig] = ...,
+    config: Optional[LogPolarScaleConfig] = None,
 ) -> ScaleEstimate:
     """Estimate scale (and, with `config.angle_margin` set, rotation) via
     log-polar ZNCC correlation. Requires `model.teach_point_count > 0`
@@ -2372,7 +2809,7 @@ def find_scale_invariant_roi(
     model: ShapeModel,
     scene: ImageU8,
     roi: Tuple[float, float, float, float],
-    config: Optional[ScaleInvariantConfig] = ...,
+    config: Optional[ScaleInvariantConfig] = None,
 ) -> List[ShapeMatch]:
     """Estimate scale via `estimate_scale_moments` over `roi`, resample
     `model` at that estimate, and verify in a narrow band -- one call for
@@ -2383,7 +2820,7 @@ def find_scale_invariant_center(
     model: ShapeModel,
     scene: ImageU8,
     center: Tuple[float, float],
-    config: Optional[ScaleInvariantConfig] = ...,
+    config: Optional[ScaleInvariantConfig] = None,
 ) -> List[ShapeMatch]:
     """Same as `find_scale_invariant_roi`, estimating scale via
     `estimate_scale_logpolar` around `center` instead of segmenting `roi`."""
@@ -2392,18 +2829,26 @@ def find_scale_invariant_center(
 # Free functions
 # ---------------------------------------------------------------------------
 
-def detect_edges(img: ImageAny, config: Optional[EdgeConfig] = ...) -> List[Edgel]: ...
+def detect_edges(img: ImageAny, config: Optional[EdgeConfig] = None) -> List[Edgel]:
+    """Subpixel edge points of an image, with `EdgeConfig()` when `config` is `None`."""
 def detect_line_segments(
-    img: ImageAny, config: Optional[LsdConfig] = ...
-) -> List[LineSegment]: ...
-def fit_ellipse(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Ellipse]: ...
-def fit_circle(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Circle]: ...
-def fit_line(pts: PointsF32, config: Optional[FitConfig] = ...) -> Optional[Line]: ...
+    img: ImageAny, config: Optional[LsdConfig] = None
+) -> List[LineSegment]:
+    """Straight line segments of an image, with `LsdConfig()` when `config` is `None`."""
+def fit_ellipse(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Ellipse]:
+    """Fit an ellipse to `(N, 2)` points; `None` when they do not determine one. Raises
+    `ValueError` for an array of another shape or an invalid config."""
+def fit_circle(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Circle]:
+    """Fit a circle to `(N, 2)` points; `None` when they do not determine one. Raises
+    `ValueError` for an array of another shape or an invalid config."""
+def fit_line(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Line]:
+    """Fit a line to `(N, 2)` points by orthogonal distance; `None` when they do not
+    determine one. Raises `ValueError` for an array of another shape or an invalid config."""
 def fit_rigid(
     src: PointsF32,
     dst: PointsF32,
-    weights: Optional[npt.NDArray[np.float32]] = ...,
-    config: Optional[FitConfig] = ...,
+    weights: Optional[npt.NDArray[np.float32]] = None,
+    config: Optional[FitConfig] = None,
 ) -> PoseFit:
     """Fit the rigid transform `dst ≈ T · src` to matched (N, 2) points.
 
@@ -2414,8 +2859,8 @@ def fit_rigid(
 def fit_similarity(
     src: PointsF32,
     dst: PointsF32,
-    weights: Optional[npt.NDArray[np.float32]] = ...,
-    config: Optional[FitConfig] = ...,
+    weights: Optional[npt.NDArray[np.float32]] = None,
+    config: Optional[FitConfig] = None,
 ) -> PoseFit:
     """As `fit_rigid`, with a uniform scale as well."""
 
@@ -2423,91 +2868,144 @@ def find_shape_model(
     model_image: ImageAny,
     roi: Tuple[float, float, float, float],
     scene_image: ImageAny,
-    model_config: Optional[ShapeModelConfig] = ...,
-    search_config: Optional[ShapeSearchConfig] = ...,
-    model_mask: Optional[ImageU8] = ...,
-) -> List[ShapeMatch]: ...
-def otsu_threshold(img: ImageU8) -> int: ...
-def threshold_binary(img: ImageU8, threshold: int) -> ImageU8: ...
+    model_config: Optional[ShapeModelConfig] = None,
+    search_config: Optional[ShapeSearchConfig] = None,
+    model_mask: Optional[ImageU8] = None,
+) -> List[ShapeMatch]:
+    """Teach a `ShapeModel` from `roi` of one image and find it in another, in one call.
+    Build the model once and use `ShapeMatcher` when there are several scenes."""
+def otsu_threshold(img: ImageU8) -> int:
+    """The threshold that best separates the histogram into two classes. Use it with
+    `threshold_binary`."""
+def threshold_binary(img: ImageU8, threshold: int) -> ImageU8:
+    """255 where a pixel is greater than `threshold`, 0 elsewhere."""
 def label_components(
-    img: ImageU8, connectivity: int = ...
-) -> Tuple[npt.NDArray[np.int32], int]: ...
+    img: ImageU8, connectivity: int = 8
+) -> Tuple[npt.NDArray[np.int32], int]:
+    """Label the connected non-zero regions of `img`, with `connectivity` 4 or 8. Returns
+    `(labels, n)`: 0 is background and the regions are 1 to `n`."""
 def component_stats(
-    label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
-) -> List[ComponentStats]: ...
+    label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
+) -> List[ComponentStats]:
+    """Size and position of each component with at least `min_area` pixels. `label_img` and
+    `n_labels` are what `label_components` returned."""
 def blob_features(
-    label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = ...
-) -> List[BlobFeatures]: ...
+    label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
+) -> List[BlobFeatures]:
+    """Shape measurements of each component with at least `min_area` pixels. `label_img` and
+    `n_labels` are what `label_components` returned."""
 def boundaries(
-    label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = ...
-) -> List[BoundaryLoop]: ...
-def boundaries_of_mask(img: ImageU8, connectivity: int = ...) -> List[BoundaryLoop]: ...
-def iso_contours(img: ImageAny, level: float) -> List[IsoContour]: ...
+    label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = 8
+) -> List[BoundaryLoop]:
+    """The outer loop and the holes of every labelled region, ordered by label. Pass the
+    `connectivity` the labels were made with, 4 or 8."""
+def boundaries_of_mask(img: ImageU8, connectivity: int = 8) -> List[BoundaryLoop]:
+    """Label the non-zero regions of a mask and trace their boundaries, as `boundaries`."""
+def iso_contours(img: ImageAny, level: float) -> List[IsoContour]:
+    """Contours where the image crosses `level`; the side at or above it is on the right of
+    travel on screen. Raises `ValueError` for a non-finite level or pixel."""
 def adaptive_threshold(
-    img: ImageU8, radius: int = ..., offset: float = ...
-) -> ImageU8: ...
+    img: ImageU8, radius: int = 15, offset: float = 5.0
+) -> ImageU8:
+    """255 where a pixel is greater than the mean of the square of side `2 * radius + 1`
+    around it minus `offset`, 0 elsewhere."""
 def watershed(
     gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
-) -> npt.NDArray[np.int32]: ...
+) -> npt.NDArray[np.int32]:
+    """Grow regions from the `(x, y)` pixels `markers` over a gradient image. Each pixel gets
+    the index of its marker, from 0; pixels on a boundary or not reached are -1. Raises
+    `ValueError` for a marker outside the image."""
 def grow_regions(
-    graph: ContourGraph, max_gap: float = ..., min_area: int = ...
-) -> npt.NDArray[np.int32]: ...
+    graph: ContourGraph, max_gap: float = 2.0, min_area: int = 50
+) -> npt.NDArray[np.int32]:
+    """Label the areas between the contours of `graph`, from 0. Pixels within `max_gap` of a
+    contour and areas under `min_area` pixels are -1."""
 def build_contour_graph(
     img: ImageAny,
-    edge_config: Optional[EdgeConfig] = ...,
-    connectivity: Optional[str] = ...,
-    min_component_size: Optional[int] = ...,
-    record_geometry: Optional[bool] = ...,
-    thin: Optional[bool] = ...,
-    record_strengths: Optional[bool] = ...,
-) -> ContourGraph: ...
+    edge_config: Optional[EdgeConfig] = None,
+    connectivity: Optional[str] = None,
+    min_component_size: Optional[int] = None,
+    record_geometry: Optional[bool] = None,
+    thin: Optional[bool] = None,
+    record_strengths: Optional[bool] = None,
+) -> ContourGraph:
+    """Detect edges and link them into a `ContourGraph`. `connectivity` is "c8" (default) or "c4".
+    Components of fewer than `min_component_size` (2) points are dropped. `thin` (`True`)
+    first reduces the points to chains one pixel wide. `record_strengths` (`False`) keeps
+    the gradient for `ContourGraph.edge_scores`."""
 def build_graph_from_edgels(
     width: int,
     height: int,
     edgels: List[Edgel],
-    connectivity: Optional[str] = ...,
-    min_component_size: Optional[int] = ...,
-    record_geometry: Optional[bool] = ...,
-    thin: Optional[bool] = ...,
-    record_strengths: Optional[bool] = ...,
-) -> ContourGraph: ...
+    connectivity: Optional[str] = None,
+    min_component_size: Optional[int] = None,
+    record_geometry: Optional[bool] = None,
+    thin: Optional[bool] = None,
+    record_strengths: Optional[bool] = None,
+) -> ContourGraph:
+    """Link the edge points of a `width` x `height` image into a `ContourGraph`.
+
+    `connectivity` is "c8" (default) or "c4". Components of fewer than
+    `min_component_size` (2) points are dropped. `thin` (`True`) first reduces the points to
+    chains one pixel wide. `record_strengths` (`False`) keeps
+    the gradient for `ContourGraph.edge_scores`."""
 def extract_laser_line(
     img: ImageAny,
-    config: Optional[LaserExtractConfig] = ...,
-    scan_range: Optional[Tuple[int, int]] = ...,
-) -> LaserLine: ...
-def smooth_polyline(points: PointsF32, sigma: float) -> PointsF32: ...
-def simplify_polyline_rdp(points: PointsF32, epsilon: float) -> List[int]: ...
+    config: Optional[LaserExtractConfig] = None,
+    scan_range: Optional[Tuple[int, int]] = None,
+) -> LaserLine:
+    """Extract a laser stripe in one call; the arguments are those of
+    `LaserExtractor.extract_line`."""
+def smooth_polyline(points: PointsF32, sigma: float) -> PointsF32:
+    """Smooth `(N, 2)` points along the polyline with a Gaussian of `sigma` pixels of arc
+    length."""
+def simplify_polyline_rdp(points: PointsF32, epsilon: float) -> List[int]:
+    """Ramer-Douglas-Peucker simplification: the ascending indices of the points to keep, so
+    that every dropped point lies within `epsilon` pixels of the simplified line."""
 def segment_polyline(
     points: PointsF32,
-    is_closed: bool = ...,
-    config: Optional[ContourSegmentConfig] = ...,
-) -> List[ContourPrimitive]: ...
-def box_mean(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
-    """Box mean of width 2*radius+1, rounded half up, exact in integers (ADR-0023)."""
-def binomial(img: ImageU8, order: int, border: str = ..., value: int = ...) -> ImageU8:
-    """Binomial smoothing of even order 2..12, exact in integers (ADR-0023)."""
-def gaussian(img: ImageAny, sigma: float, border: str = ..., value: float = ...) -> npt.NDArray[np.float32]:
-    """Gaussian by sigma on uint8/uint16/float32: exact FIR below sigma 8, three-box cascade from 8 (ADR-0023)."""
-def median(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+    is_closed: bool = False,
+    config: Optional[ContourSegmentConfig] = None,
+) -> List[ContourPrimitive]:
+    """Split an ordered `(N, 2)` polyline into lines and arcs. Stretches that fit neither are
+    left out."""
+def box_mean(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
+    """Box mean of width 2*radius+1, rounded half up, exact in integers."""
+def binomial(img: ImageU8, order: int, border: str = "clamp", value: int = 0) -> ImageU8:
+    """Binomial smoothing of even order 2..12, exact in integers."""
+def gaussian(img: ImageAny, sigma: float, border: str = "clamp", value: float = 0.0) -> npt.NDArray[np.float32]:
+    """Gaussian by sigma on uint8/uint16/float32, as float32: exact FIR below sigma 8,
+    three-box cascade from 8."""
+def median(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """2-D (2*radius+1)^2 median filter on uint8, exact in integers."""
-def erode_gray(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+def erode_gray(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Grayscale (2*radius+1)^2 erosion (box minimum) on uint8."""
-def dilate_gray(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+def dilate_gray(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Grayscale (2*radius+1)^2 dilation (box maximum) on uint8."""
-def open_gray(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+def open_gray(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Grayscale morphological opening on uint8."""
-def close_gray(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+def close_gray(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Grayscale morphological closing on uint8."""
-def morph_gradient(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+def morph_gradient(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Grayscale morphological gradient (dilate - erode) on uint8."""
-def top_hat(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+def top_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """White top-hat (img - open(img)) on uint8."""
-def black_hat(img: ImageU8, radius: int, border: str = ..., value: int = ...) -> ImageU8:
+def black_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Black top-hat (close(img) - img) on uint8."""
-def erode(img: ImageU8, shape: str = ..., radius: int = ...) -> ImageU8: ...
-def dilate(img: ImageU8, shape: str = ..., radius: int = ...) -> ImageU8: ...
-def open(img: ImageU8, shape: str = ..., radius: int = ...) -> ImageU8: ...
-def close(img: ImageU8, shape: str = ..., radius: int = ...) -> ImageU8: ...
-def thin(img: ImageU8) -> ImageU8: ...
-def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]: ...
+def erode(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+    """Shrink the non-zero regions of a mask.
+    `shape` is "square" or "disk" and `radius` its half size in pixels."""
+def dilate(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+    """Grow the non-zero regions of a mask.
+    `shape` is "square" or "disk" and `radius` its half size in pixels."""
+def open(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+    """Erode, then dilate: removes specks and thin bridges.
+    `shape` is "square" or "disk" and `radius` its half size in pixels."""
+def close(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+    """Dilate, then erode: fills pinholes and narrow cracks.
+    `shape` is "square" or "disk" and `radius` its half size in pixels."""
+def thin(img: ImageU8) -> ImageU8:
+    """Reduce the non-zero regions of a mask to lines one pixel wide."""
+def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]:
+    """Approximate Euclidean distance of each pixel to the nearest non-zero pixel, as
+    `float32`; 0 on the non-zero pixels."""

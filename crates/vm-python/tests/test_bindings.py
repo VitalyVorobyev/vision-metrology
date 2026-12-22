@@ -1344,6 +1344,50 @@ def test_package_ships_py_typed_and_a_stub_matching_the_runtime_surface():
         assert hasattr(vm, name), f"{name} is declared in the stub but missing at runtime"
 
 
+@pytest.mark.parametrize("module", ["__init__", "experimental"])
+def test_stub_defaults_match_the_runtime_signatures(module):
+    """Every literal default in the stubs is the one the extension uses."""
+    import ast
+    import importlib.resources as res
+    import inspect
+
+    from vision_metrology import experimental
+
+    namespace = vm if module == "__init__" else experimental
+    tree = ast.parse((res.files("vision_metrology") / f"{module}.pyi").read_text())
+
+    def check(label, fn, obj):
+        runtime = inspect.signature(obj).parameters
+        a = fn.args
+        positional = a.posonlyargs + a.args
+        stubbed = dict(zip(positional[len(positional) - len(a.defaults) :], a.defaults))
+        stubbed.update((k, d) for k, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None)
+        for arg in positional + a.kwonlyargs:
+            if arg.arg == "self":
+                continue
+            where = f"{label}({arg.arg})"
+            default = runtime[arg.arg].default
+            assert (arg in stubbed) == (default is not inspect.Parameter.empty), where
+            # PyO3 prints a default that is not a simple literal as `...`.
+            if arg in stubbed and default is not ...:
+                value = ast.literal_eval(stubbed[arg])
+                assert value == default and type(value) is type(default), where
+
+    for node in tree.body:
+        if isinstance(node, ast.FunctionDef):
+            check(node.name, node, getattr(namespace, node.name))
+        elif isinstance(node, ast.ClassDef):
+            cls = getattr(namespace, node.name)
+            for fn in node.body:
+                if not isinstance(fn, ast.FunctionDef) or fn.decorator_list and not (
+                    isinstance(fn.decorator_list[0], ast.Name)
+                    and fn.decorator_list[0].id == "staticmethod"
+                ):
+                    continue
+                obj = cls if fn.name == "__init__" else getattr(cls, fn.name)
+                check(f"{node.name}.{fn.name}", fn, obj)
+
+
 def test_shape_model_save_load_roundtrip(tmp_path):
     """A persisted model must match at the identical pose and score."""
     model = vm.ShapeModel(make_bracket(), BRACKET_ROI)

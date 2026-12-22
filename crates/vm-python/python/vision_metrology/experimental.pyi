@@ -14,6 +14,10 @@ from . import TranslationConfig
 __all__ = ["Similarity", "SimilarityConfig", "SimilarityEstimator"]
 
 class SimilarityConfig:
+    """Search limits of `SimilarityEstimator`. `translation` holds the settings shared with
+    `TranslationEstimator`. The transform may differ from the prediction by at most
+    `max_angle` radians and `max_log_scale` in the logarithm of the scale."""
+
     # The default translation config carries similarity's own iterations and RegionCheck;
     # a plain TranslationConfig() passed here carries translation's.
     translation: TranslationConfig
@@ -38,5 +42,11 @@ class Similarity:
     status: str
 
 class SimilarityEstimator:
+    """Estimates shift, rotation and scale between two images near a prediction. Pixels where
+    a mask is 0 are ignored."""
+
     def __init__(self, config: Optional[SimilarityConfig] = None) -> None: ...
-    def estimate(self, previous: np.ndarray, current: np.ndarray, *, previous_mask: Optional[np.ndarray] = None, current_mask: Optional[np.ndarray] = None, prediction: Optional[Tuple[float, float, float, float]] = None) -> Similarity: ...
+    def estimate(self, previous: np.ndarray, current: np.ndarray, *, previous_mask: Optional[np.ndarray] = None, current_mask: Optional[np.ndarray] = None, prediction: Optional[Tuple[float, float, float, float]] = None) -> Similarity:
+        """The transform from `previous` to `current`. The images must share a dtype.
+        `prediction` is `(tx, ty, angle, scale)`, by default the identity. Raises
+        `ValueError` for mismatched sizes or dtypes; a failed estimate is a `status`."""
