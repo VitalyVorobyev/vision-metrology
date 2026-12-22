@@ -50,7 +50,10 @@ pointing dark-to-bright, gradient `strength`, and grid `idx`):
 1. **Optional pre-smoothing (`SmoothKind`):** `Binomial3` applies a separable $[1, 2, 1] / 4$ pass
    to damp high-frequency pixel noise before differentiation, or `SmoothKind::None` leaves input untouched.
 2. **Dense $3 \times 3$ Scharr gradient:** computes $(g_x, g_y)$ and gradient magnitude $|\nabla I| = \sqrt{g_x^2 + g_y^2}$
-   with superior rotational isotropy compared to Sobel $3 \times 3$.
+   with superior rotational isotropy compared to Sobel $3 \times 3$. The kernel is not normalized: a sharp
+   step of height $h$ along a row or a column has $|\nabla I| = 16h$, or $12h$ after `Binomial3`; at 45° it
+   has $18.4h$ or $12.8h$. `strength` and the thresholds below
+   are in these units.
 3. **Axis-aligned non-maximum suppression (NMS):** compares $|\nabla I|$ along whichever cardinal axis
    lies closest to $\nabla I$ (`x` when $|g_x| > |g_y|$, `y` when $|g_y| > |g_x|$), keeping one
    candidate per scan crossing.

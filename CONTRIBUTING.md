@@ -29,14 +29,14 @@ CI runs these and more:
 | Rust quality | fmt, clippy, test, doc |
 | Feature matrix | `cargo hack clippy` over each `vision-metrology` feature and the `vm-primitives` feature powerset |
 | MSRV | `cargo check --workspace --all-targets --all-features` on the `rust-version` toolchain of the root `Cargo.toml` |
-| Lowest nalgebra | clippy, test and doc after `cargo update -p nalgebra --precise 0.34.0`, the bottom of the supported range |
+| Lowest nalgebra | clippy after `cargo update -p nalgebra --precise 0.34.0`, the bottom of the supported range; test and doc on pushes to `main` only |
 | Downstream with calibration-rs | `tools/downstream-smoke/check.sh`: a standalone crate on `vision-metrology` and `vision-calibration-core` must resolve to one nalgebra and run |
 | Invariant numbering | `python3 tools/check-invariants.py` |
 | Examples | the self-asserting examples listed in `ci.yml` |
 | Python bindings | `pip install crates/vm-python`, then the tests of the bindings, the Python examples, the evaluation tools, the release gate and the lab backend |
 | Cross-platform | build and test on Windows and macOS, on pushes to `main` only |
 | WASM package | `crates/vm-wasm` tests, the schema check, the `wasm-pack` build, `tools/check-npm-pack.sh` and `node tools/smoke-npm.mjs` |
-| Release-profile tests | `cargo test --release --workspace --all-features` on Linux, Windows and macOS |
+| Release-profile tests | `cargo test --release --workspace --all-features` on Linux; on Windows and macOS on pushes to `main` only |
 | Book | the mdBook build, its figures and formulas, and the site's landing page |
 | Playbook | the browser playground's WASM crate and web bundle |
 | Lab | frontend typecheck, lint, test and build; desktop crate fmt, clippy and test, which includes the contract replay |

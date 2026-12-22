@@ -123,6 +123,21 @@ fn bench_ellipse_direct(c: &mut Criterion) {
     c.bench_function("fit_ellipse_100pts", |b| {
         b.iter(|| black_box(fit_ellipse(black_box(&pts), black_box(&cfg))))
     });
+
+    // Up to 0.1 px off the curve, so the refinement has work to do.
+    let noisy: Vec<Point2f> = pts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            Point2f::new(
+                p.x + 0.1 * (i * 7919 % 13) as f32 / 13.0,
+                p.y - 0.1 * (i * 104_729 % 11) as f32 / 11.0,
+            )
+        })
+        .collect();
+    c.bench_function("fit_ellipse_100pts_noisy", |b| {
+        b.iter(|| black_box(fit_ellipse(black_box(&noisy), black_box(&cfg))))
+    });
 }
 
 /// Circle and line fitting.

@@ -1,30 +1,44 @@
 //! Ellipse fitting: algebraic initialisation followed by geometric refinement.
 
+use std::borrow::Cow;
+
+use nalgebra::{Matrix2, SMatrix, SVector, Vector2};
 use vm_primitives::{Ellipse2f, Error, Point2f};
 
-use super::conic::fit_fitzgibbon;
+use super::conic::{ellipse_of, fit_fitzgibbon, normalise_params};
+use super::ellipse_geom::EllipseF64;
 use super::ransac::ransac_fit_ellipse;
-use super::{Fit, FitConfig, RobustLoss, positively_weighted};
+use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 
-/// Fit an ellipse, minimising approximate orthogonal distance.
+/// Fit an ellipse, minimising orthogonal distance.
 ///
-/// Two stages, mirroring [`fit_circle`](super::fit_circle):
+/// Two stages, as in [`fit_circle`](super::fit_circle):
 ///
-/// 1. **Fitzgibbon** — the `4AC − B² = 1` constraint guarantees the algebraic
-///    solution is an ellipse rather than a hyperbola, which is what makes it
-///    usable as a starting point without a validity check.
-/// 2. **Refinement** — iteratively reweighted re-fitting against the Sampson
-///    distance `|F(p)| / ‖∇F(p)‖`, a first-order approximation to the true
-///    orthogonal distance that is accurate to well under a tenth of a pixel at
-///    metrology noise levels and costs no root-finding.
+/// 1. **Fitzgibbon** — a closed-form algebraic fit whose constraint
+///    `4AC − B² = 1` admits ellipses only, so it is always a usable start. On a
+///    partial arc it is biased towards small, flat ellipses.
+/// 2. **Geometric refinement** — damped Gauss–Newton on the orthogonal distance
+///    to the curve, with IRLS weights from `cfg.loss`. A step that raises the
+///    weighted sum of squares is not taken, so without a robust loss the
+///    refined `rms` is never above the algebraic one. When the refinement cannot
+///    improve on the start, the start is returned.
 ///
-/// `Fit::rms` and `Fit::max_dev` are reported in those same units, so they are
+/// `Fit::rms` and `Fit::max_dev` are orthogonal distances too, so they are
 /// directly comparable to a circle fit's.
+///
+/// An arc much shorter than half the ellipse leaves the axes poorly determined,
+/// whatever the fit: the curve stays within the noise of the points while centre
+/// and axes trade against each other. A small `rms` does not show this. On the
+/// shortest or noisiest arcs an open curve can fit better than any ellipse. The
+/// result is then a very long ellipse whose major axis depends on `max_iters`
+/// and stops at 100 times the RMS spread of the points. The result does not show
+/// that either limit was reached.
 ///
 /// # Errors
 /// - [`Error::InsufficientData`] with fewer than 5 points.
-/// - [`Error::Degenerate`] when the fit is not an ellipse, or RANSAC finds no
-///   consensus.
+/// - [`Error::Degenerate`] when a point is not finite, when the points determine
+///   no ellipse, when RANSAC finds no consensus, or when a robust loss leaves
+///   fewer than 5 points.
 ///
 /// # Example
 /// ```
@@ -51,90 +65,195 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
             got: pts.len(),
         });
     }
+    ensure_finite(pts)?;
 
-    let (subset, consensus) = match cfg.ransac {
+    let consensus = match cfg.ransac {
         Some(rc) => {
-            let mut scratch = Vec::new();
-            let e = ransac_fit_ellipse(
-                pts,
-                rc.iters,
-                rc.inlier_tol,
-                rc.min_inliers,
-                rc.seed,
-                &mut scratch,
-            )?;
+            let e = ransac_fit_ellipse(pts, rc.iters, rc.inlier_tol, rc.min_inliers, rc.seed)?;
             let idx: Vec<u32> = pts
                 .iter()
                 .enumerate()
-                .filter(|&(_, &p)| sampson(&e, p).is_some_and(|d| d.abs() <= rc.inlier_tol))
+                .filter(|&(_, &p)| e.distance(p).abs() <= rc.inlier_tol as f64)
                 .map(|(i, _)| i as u32)
                 .collect();
             if idx.len() < 5 {
                 return Err(Error::Degenerate("ellipse fit: RANSAC consensus too small"));
             }
-            (
-                idx.iter().map(|&i| pts[i as usize]).collect::<Vec<_>>(),
-                Some(idx),
-            )
+            Some(idx)
         }
-        None => (pts.to_vec(), None),
+        None => None,
+    };
+    let subset: Cow<'_, [Point2f]> = match &consensus {
+        Some(idx) => idx.iter().map(|&i| pts[i as usize]).collect(),
+        None => Cow::Borrowed(pts),
     };
 
-    let mut ellipse = fit_fitzgibbon(&subset)?.to_ellipse()?;
-    let mut weights = vec![1.0f64; subset.len()];
+    let (ellipse, rows) = refine(&subset, cfg, fit_fitzgibbon(&subset)?);
+    let used = if cfg.loss == RobustLoss::None {
+        consensus.unwrap_or_default()
+    } else {
+        // At the configured radius, whatever the last annealing step used.
+        let weights: Vec<f64> = rows
+            .iter()
+            .map(|r| cfg.loss.weight(r.dist as f32))
+            .collect();
+        positively_weighted(consensus, &weights, 5)?
+    };
 
-    if cfg.loss != RobustLoss::None {
-        for _ in 0..cfg.max_iters {
-            for (w, &p) in weights.iter_mut().zip(&subset) {
-                *w = match sampson(&ellipse, p) {
-                    Some(d) => cfg.loss.weight(d),
-                    None => 0.0,
-                };
+    // The residuals of the model as returned, after its rounding to `f32`.
+    let model = ellipse.to_f32();
+    let rounded = EllipseF64::from(&model);
+    Fit::summarize(model, pts, used, |_, p| rounded.distance(p) as f32)
+}
+
+/// The longest semi-major axis a refinement step may reach, in RMS spreads of the points.
+///
+/// When an open curve fits the points better than any ellipse, the sum of squares falls all the
+/// way to an infinite one, which an `f32` model cannot hold. At this ratio the points span
+/// about two degrees of a circle, too little to determine an axis.
+const MAX_AXIS_SPREADS: f64 = 100.0;
+
+/// A point's signed distance to the curve, and its gradient over [`Frame::conic`].
+struct Row {
+    dist: f64,
+    grad: SVector<f64, 6>,
+}
+
+/// The refinement's coordinates, centred on the points and scaled by their spread.
+///
+/// The parameters are the six conic coefficients in this frame. On a short arc the centre and
+/// the axes trade against each other along a curved valley, which Gauss-Newton over them
+/// follows in many small steps. Near the points the curve is close to linear in the
+/// coefficients, which makes the same valley straight.
+struct Frame {
+    origin: Vector2<f64>,
+    scale: f64,
+}
+
+impl Frame {
+    /// The coefficients `[A, B, C, D, E, F]` of `e` as a unit vector, positive outside.
+    fn conic(&self, e: &EllipseF64) -> SVector<f64, 6> {
+        let c = (e.center - self.origin) / self.scale;
+        let inv_sq = (e.axes / self.scale).map(|v| (v * v).recip());
+        // R diag(1/a², 1/b²) Rᵀ.
+        let major = e.major * e.major.transpose();
+        let q = major * (inv_sq.x - inv_sq.y) + Matrix2::identity() * inv_sq.y;
+        let g = q * c;
+        SVector::<f64, 6>::new(
+            q[(0, 0)],
+            2.0 * q[(0, 1)],
+            q[(1, 1)],
+            -2.0 * g.x,
+            -2.0 * g.y,
+            c.dot(&g) - 1.0,
+        )
+        .normalize()
+    }
+
+    fn linearize(&self, e: &EllipseF64, pts: &[Point2f], rows: &mut Vec<Row>) {
+        let k = self.conic(e);
+        let center = e.center - self.origin;
+        rows.clear();
+        rows.extend(pts.iter().map(|&p| {
+            let foot = e.foot(p);
+            let q = (center + foot.at) / self.scale;
+            // Raising the conic at the foot moves the curve inwards by the rise over the
+            // slope. Moving the foot along the curve is first-order free.
+            let slope =
+                (2.0 * k[0] * q.x + k[1] * q.y + k[3]).hypot(k[1] * q.x + 2.0 * k[2] * q.y + k[4]);
+            let monomials = SVector::<f64, 6>::new(q.x * q.x, q.x * q.y, q.y * q.y, q.x, q.y, 1.0);
+            Row {
+                dist: foot.dist,
+                grad: monomials * (self.scale / slope),
             }
-            // Re-fit on the points that still carry weight. Fitzgibbon has no
-            // weighted form, so approximate IRLS by dropping zero-weight points
-            // — which is exactly what Tukey means, and is a no-op for Huber
-            // until a residual exceeds its knee.
-            let kept: Vec<Point2f> = subset
+        }));
+    }
+}
+
+/// Levenberg–Marquardt on `Σ wᵢ dᵢ²`, returning the ellipse and its rows.
+///
+/// Each of the `cfg.max_iters` iterations tries one step. With its weights fixed, the sum
+/// majorises the robust loss, so a step that lowers the one lowers the other.
+fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, Vec<Row>) {
+    let (origin, scale) = normalise_params(pts);
+    let frame = Frame { origin, scale };
+    let max_axis = start.axes.x.max(MAX_AXIS_SPREADS * scale);
+    let mut rows = Vec::with_capacity(pts.len());
+    frame.linearize(&start, pts, &mut rows);
+    let max_resid = rows.iter().fold(0.0f64, |m, r| m.max(r.dist.abs())) as f32;
+    let loss_of = |rows: &[Row]| rows.iter().map(|r| cfg.loss.rho(r.dist)).sum::<f64>();
+    let start_loss = loss_of(&rows);
+
+    let mut e = start;
+    let mut trial = Vec::with_capacity(pts.len());
+    let mut damping = 0.0f64;
+    for iter in 0..cfg.max_iters {
+        // Annealed as in the other fitters: a small Tukey radius on a contaminated start
+        // would reject the inliers.
+        let loss = cfg.loss.annealed(iter, max_resid);
+        let mut a = SMatrix::<f64, 6, 6>::zeros();
+        let mut b = SVector::<f64, 6>::zeros();
+        let mut cost = 0.0f64;
+        for r in &rows {
+            let w = loss.weight(r.dist as f32);
+            for j in 0..6 {
+                let wj = w * r.grad[j];
+                for i in j..6 {
+                    a[(i, j)] += wj * r.grad[i];
+                }
+                b[j] -= wj * r.dist;
+            }
+            cost += w * r.dist * r.dist;
+        }
+        // The common factor of the coefficients changes no distance, so the matrix is
+        // singular along `k`. The term in `k kᵀ` holds the factor and affects nothing else.
+        let k = frame.conic(&e);
+        let mean = a.trace() / 6.0;
+        a += k * k.transpose() * mean + SMatrix::identity() * (damping * mean);
+
+        // Cholesky reads the lower triangle only.
+        let next = a
+            .cholesky()
+            .and_then(|c| ellipse_of(&(k + c.solve(&b)).into(), origin, scale))
+            .filter(|next| next.axes.x <= max_axis);
+        if let Some(next) = next {
+            let moved = (next.center - e.center).norm() + (next.shape() - e.shape()).norm();
+            let settled = moved < cfg.tol as f64 && loss == cfg.loss;
+            frame.linearize(&next, pts, &mut trial);
+            let next_cost: f64 = rows
                 .iter()
-                .zip(&weights)
-                .filter(|&(_, &w)| w > 0.0)
-                .map(|(&p, _)| p)
-                .collect();
-            if kept.len() < 5 {
-                break;
+                .zip(&trial)
+                .map(|(r, t)| loss.weight(r.dist as f32) * t.dist * t.dist)
+                .sum();
+            if next_cost <= cost {
+                e = next;
+                std::mem::swap(&mut rows, &mut trial);
+                damping *= 0.1;
+                if settled {
+                    break;
+                }
+                continue;
             }
-            let Ok(next) = fit_fitzgibbon(&kept).and_then(|c| c.to_ellipse()) else {
-                break;
-            };
-            let moved =
-                (next.center - ellipse.center).norm() + (next.semi_axes - ellipse.semi_axes).norm();
-            ellipse = next;
-            if moved < cfg.tol {
+            // Rounding is all that is left.
+            if settled {
                 break;
             }
         }
+        damping = (damping * 10.0).max(1e-4);
     }
 
-    let used = positively_weighted(consensus, &weights);
-    Ok(Fit::summarize(ellipse, pts, used, |e, p| {
-        sampson(e, p).unwrap_or(0.0)
-    }))
-}
-
-/// Sampson distance from `p` to the ellipse: `F(p) / ‖∇F(p)‖`.
-///
-/// `None` when the ellipse cannot be expressed as a conic or the gradient
-/// vanishes (`p` at the centre).
-pub(crate) fn sampson(e: &Ellipse2f, p: Point2f) -> Option<f32> {
-    let c = e.to_conic().ok()?;
-    let g = c.grad_norm(p);
-    (g > 1e-8).then(|| c.eval(p) / g)
+    // Annealing can leave the basin of a good start; the configured loss decides.
+    if loss_of(&rows) <= start_loss {
+        (e, rows)
+    } else {
+        frame.linearize(&start, pts, &mut rows);
+        (start, rows)
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{fit_ellipse, sampson};
+    use super::fit_ellipse;
     use crate::fit::{FitConfig, RansacConfig, RobustLoss};
     use vm_primitives::{Ellipse2f, Point2f, Vec2f};
 
@@ -211,19 +330,6 @@ mod tests {
             "n_used = {}",
             fit.n_used
         );
-    }
-
-    #[test]
-    fn sampson_is_zero_on_the_curve_and_grows_off_it() {
-        let e = Ellipse2f {
-            center: Point2f::new(0.0, 0.0),
-            semi_axes: Vec2f::new(10.0, 5.0),
-            angle: 0.0,
-        };
-        assert!(sampson(&e, Point2f::new(10.0, 0.0)).unwrap().abs() < 1e-3);
-        assert!(sampson(&e, Point2f::new(0.0, 5.0)).unwrap().abs() < 1e-3);
-        let d = sampson(&e, Point2f::new(12.0, 0.0)).unwrap().abs();
-        assert!((d - 2.0).abs() < 0.2, "expected ~2 px, got {d}");
     }
 
     #[test]

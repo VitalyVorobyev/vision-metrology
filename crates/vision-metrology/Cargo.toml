@@ -302,6 +302,10 @@ name = "fit_alloc"
 required-features = ["fit"]
 
 [[test]]
+name = "fit_validity"
+required-features = ["fit"]
+
+[[test]]
 name = "profile_alloc"
 required-features = ["measure"]
 
