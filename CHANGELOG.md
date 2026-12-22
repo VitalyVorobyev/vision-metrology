@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `thin_binary` is faster: it revisits only the remaining foreground. Every skeleton is
   unchanged.
 
+### Added
+
+- `RejectReason::as_str`: a stable snake_case name for each rejection reason, the same one
+  the Python and npm packages report.
+
 ## [0.4.1] – 2026-12-22
 
 ### Added

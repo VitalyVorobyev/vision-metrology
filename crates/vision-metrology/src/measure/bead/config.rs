@@ -8,6 +8,7 @@ use super::cap_config::{BeadCapConfig, validate_cap};
 use super::coupling::{BeadPairing, validate_pairing};
 use crate::fit::RobustLoss;
 pub(super) use crate::measure::stations::{non_negative, positive};
+use crate::measure::strip::StripSpec;
 use crate::measure::{
     Derivative, EdgeSelect, Locate, MeasureConfig, PolaritySelect, ProfileConfig,
 };
@@ -199,38 +200,18 @@ impl Default for BeadConfig {
     }
 }
 
-/// The most samples, along times across, one strip may average.
-const MAX_STRIP_SAMPLES: f64 = (1u64 << 22) as f64;
-
-/// A stage's strip geometry, with the counts in `f64` so an absurd config cannot overflow
-/// them before validation rejects it.
-#[derive(Debug, Clone, Copy)]
-pub(super) struct StripExtent {
-    /// Half the strip's length, in pixels.
-    pub half_len: f64,
-    /// Samples along the strip, both ends included.
-    pub samples: f64,
-    /// Lines across it.
-    pub across: f64,
-}
-
 /// The strips a stage measures with: long enough to hold a pair at the stage's offset
 /// reach, its clearance and the smoothing kernel,
 /// `max_offset + max_width/2 + clearance + 3σ + step` each side, rounded up so that the
 /// length is a whole number of steps; about one line per pixel across.
-pub(super) fn strip_extent(c: &BeadCaliper, cfg: &BeadConfig) -> StripExtent {
+pub(super) fn strip_spec(c: &BeadCaliper, cfg: &BeadConfig) -> StripSpec {
     let step = f64::from(c.profile.step);
     let reach = f64::from(c.max_offset)
         + 0.5 * f64::from(cfg.max_width)
         + f64::from(cfg.clearance.unwrap_or(0.0))
         + 3.0 * f64::from(c.profile.sigma)
         + step;
-    let steps = (2.0 * reach / step).ceil();
-    StripExtent {
-        half_len: 0.5 * steps * step,
-        samples: steps + 1.0,
-        across: (2.0 * f64::from(c.half_width)).floor() + 1.0,
-    }
+    StripSpec::new(reach, step, c.half_width)
 }
 
 /// Check every setting of `cfg`.
@@ -251,8 +232,7 @@ pub(super) fn validate(cfg: &BeadConfig) -> Result<(), Error> {
     }
     for c in [&cfg.track, &cfg.measure] {
         validate_caliper(c, cfg.min_width)?;
-        let e = strip_extent(c, cfg);
-        if e.samples * e.across > MAX_STRIP_SAMPLES {
+        if strip_spec(c, cfg).is_too_dense() {
             return Err(Error::InvalidConfig(
                 "bead strips would average more than 2^22 samples: lower max_offset, \
                  max_width, clearance or half_width, or raise the step",

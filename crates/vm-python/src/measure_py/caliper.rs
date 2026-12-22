@@ -8,7 +8,7 @@ use vision_metrology::measure::diagnostics::{
     CaliperTrace as NativeCaliperTrace, explain as native_explain,
 };
 
-use super::{MeasureRejected, arc_from, radial_from, rect_from, reject_reason_str, strip_from};
+use super::{MeasureRejected, arc_from, radial_from, rect_from, strip_from};
 use crate::config::MeasureConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
 use crate::types::{LevelEdge, MeasureEdge, MeasurePair};
@@ -174,7 +174,7 @@ impl Caliper {
             self.inner
                 .measure(view)
                 .map(|edges| edges.iter().copied().map(MeasureEdge::from).collect())
-                .map_err(|r| MeasureRejected::new_err(reject_reason_str(r)))
+                .map_err(|r| MeasureRejected::new_err(r.as_str()))
         })
     }
 
@@ -270,7 +270,7 @@ impl CaliperTrace {
                 .collect(),
             levels: trace.levels.into_iter().map(LevelEdge::from).collect(),
             edges: trace.edges.into_iter().map(MeasureEdge::from).collect(),
-            reject: trace.reject.map(reject_reason_str),
+            reject: trace.reject.map(|r| r.as_str()),
         }
     }
 }

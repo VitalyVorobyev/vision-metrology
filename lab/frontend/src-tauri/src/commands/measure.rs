@@ -10,7 +10,7 @@ use vision_metrology::fit::{FitConfig, RobustLoss};
 use vision_metrology::measure::diagnostics::{CaliperShape, ObjectTrace, explain_model};
 use vision_metrology::measure::{
     EdgeSelect, MeasureConfig as NativeMeasureConfig, MetrologyFit, MetrologyModel,
-    MetrologyObject, MetrologyShape, PolaritySelect, ProfileConfig, RejectReason,
+    MetrologyObject, MetrologyShape, PolaritySelect, ProfileConfig,
 };
 use vision_metrology::metric::{CameraModel, Plane3, Pose3, pixel_to_plane};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
@@ -178,20 +178,6 @@ fn resolve_fixture(state: &AppState, req: &MeasureRequest) -> AppResult<(Fixture
     ))
 }
 
-fn reject_reason_str(r: RejectReason) -> &'static str {
-    match r {
-        RejectReason::ProfileTooShort => "profile_too_short",
-        RejectReason::NoEdge => "no_edge",
-        RejectReason::WrongPolarity => "wrong_polarity",
-        RejectReason::TooOblique => "too_oblique",
-        RejectReason::OffImage => "off_image",
-        RejectReason::IncompleteSequence => "incomplete_sequence",
-        RejectReason::LowContrast => "low_contrast",
-        RejectReason::NoCrossing => "no_crossing",
-        _ => unreachable!("unhandled RejectReason variant"),
-    }
-}
-
 /// A caliper's box: centre, axis angle, half-length and half-width. A radial placement's
 /// `center` is its circle's, so its box sits `radius` out along the caliper's own axis.
 fn placement_geometry(shape: &CaliperShape) -> (Point2f, f32, f32, f32) {
@@ -266,7 +252,7 @@ fn caliper_results(
                 results.push(CaliperResultOut {
                     index: i,
                     status: "rejected",
-                    reason: Some(reject_reason_str(reason).to_string()),
+                    reason: Some(reason.as_str().to_string()),
                     profile,
                     residual: None,
                 });

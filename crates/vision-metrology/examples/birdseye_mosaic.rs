@@ -141,6 +141,10 @@ use vision_metrology::metric::{
 use vision_metrology::warp::{Interp, Map};
 use vision_metrology::{BorderMode, Image, Point2f, Point3f, Rect2f, Vec3f};
 
+#[path = "common/files.rs"]
+mod files;
+use files::load_gray;
+
 const OUT_DIR: &str = "docs/assets";
 const OUT_FILE: &str = "birdseye-mosaic.png";
 /// Nearest-camera-centre priority requires no real image content — flat
@@ -1143,14 +1147,6 @@ fn composite_nearest_camera(
 }
 
 // ── I/O ────────────────────────────────────────────────────────────────
-
-fn load_gray(path: &std::path::Path) -> Result<Image<u8>> {
-    let img = image::open(path)
-        .with_context(|| format!("opening {}", path.display()))?
-        .to_luma8();
-    let (w, h) = (img.width() as usize, img.height() as usize);
-    Image::from_vec(w, h, img.into_raw()).map_err(|e| anyhow::anyhow!("{e}"))
-}
 
 /// The composited mosaic, tinted per camera (camera0 blue-ish, camera1
 /// orange-ish, uncovered dark gray) — the same "source_id tint" overlay the

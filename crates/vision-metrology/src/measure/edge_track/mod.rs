@@ -36,7 +36,7 @@ mod trace;
 #[cfg(test)]
 mod tests;
 
-use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel};
 
 pub use config::{
     EdgeCaliper, EdgeCoupling, EdgeExpectation, EdgeSelection, EdgeTrackConfig, EdgeTrackTuning,
@@ -45,7 +45,8 @@ pub use result::{EdgeHit, EdgeReject, EdgeStation, EdgeSummary, EdgeTrackReject,
 // Reached only through `measure::diagnostics` (invariant 17).
 pub use trace::{EdgeStationTrace, EdgeTrace, explain_edge};
 
-use super::{Caliper, MeasureStrip};
+use super::Caliper;
+use super::strip::placeholder_strip;
 use crate::curve::Curve;
 
 /// Follows one edge along a prior curve, open or closed: a part outline, a seam, a
@@ -95,17 +96,6 @@ pub struct EdgeTracker {
     cfg: EdgeTrackConfig,
     caliper: Caliper,
     scratch: run::Scratch,
-}
-
-/// A strip to create the caliper on; every station replaces it.
-fn placeholder_strip() -> MeasureStrip {
-    MeasureStrip {
-        start: Point2f::origin(),
-        end: Point2f::new(1.0, 0.0),
-        half_width: 0.0,
-        samples: None,
-        across: None,
-    }
 }
 
 impl EdgeTracker {
