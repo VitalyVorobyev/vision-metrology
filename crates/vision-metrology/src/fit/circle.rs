@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use vm_primitives::{Circle2f, Error, Point2f};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, RobustLoss, positively_weighted};
+use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 
 /// Fit a circle, minimising orthogonal distance.
 ///
@@ -27,8 +27,9 @@ use super::{Fit, FitConfig, RobustLoss, positively_weighted};
 ///
 /// # Errors
 /// - [`Error::InsufficientData`] with fewer than 3 points.
-/// - [`Error::Degenerate`] when the points are collinear or coincident, or when
-///   RANSAC never reaches `min_inliers`.
+/// - [`Error::Degenerate`] when a point is not finite, when the points are
+///   collinear or coincident, when RANSAC never reaches `min_inliers`, or when a
+///   robust loss rejects every point.
 ///
 /// # Example
 /// ```
@@ -51,6 +52,7 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
             got: pts.len(),
         });
     }
+    ensure_finite(pts)?;
 
     let consensus = match cfg.ransac {
         Some(rc) => Some(ransac_consensus(pts, &rc)?),
@@ -74,7 +76,7 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
             }
         }
         let used = consensus.unwrap_or_default();
-        return Ok(Fit::summarize(circle, pts, used, Circle2f::signed_distance));
+        return Fit::summarize(circle, pts, used, Circle2f::signed_distance);
     }
 
     // Largest residual of the algebraic fit — the starting radius for Tukey's
@@ -109,8 +111,8 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
 
     // Points a robust loss zeroed out did not shape the fit and must not shape
     // its reported residuals either.
-    let used = positively_weighted(consensus, &weights);
-    Ok(Fit::summarize(circle, pts, used, Circle2f::signed_distance))
+    let used = positively_weighted(consensus, &weights)?;
+    Fit::summarize(circle, pts, used, Circle2f::signed_distance)
 }
 
 /// How far one refinement step moved the circle: centre shift plus radius change, in px.

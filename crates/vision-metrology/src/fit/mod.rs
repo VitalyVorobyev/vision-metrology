@@ -37,6 +37,12 @@
 //! Summing 10 000 squared coordinates near 2000 px overflows `f32`'s 24-bit
 //! mantissa long before the fit converges.
 //!
+//! # Invalid points
+//!
+//! A NaN or infinite coordinate is an [`Error::Degenerate`] from every fitter, with or
+//! without RANSAC. No fitter skips the point, because a point that could not be measured is
+//! the caller's to handle.
+//!
 //! # Example
 //! ```
 //! use vision_metrology::fit::{FitConfig, fit_circle};
@@ -55,6 +61,7 @@
 mod circle;
 mod conic;
 mod ellipse;
+mod ellipse_geom;
 mod line;
 mod pose;
 mod ransac;
@@ -64,7 +71,7 @@ pub use ellipse::fit_ellipse;
 pub use line::fit_line;
 pub use pose::{RigidFit, SimilarityFit, fit_rigid, fit_similarity};
 
-use vm_primitives::Point2f;
+use vm_primitives::{Error, Point2f};
 
 // ---------------------------------------------------------------------------
 // Config
@@ -141,6 +148,22 @@ impl RobustLoss {
                     let u = 1.0 - (r / c) * (r / c);
                     u * u
                 }
+            }
+        }
+    }
+
+    /// The loss itself: `ρ(r)` with `ρ'(r) = 2·r·weight(r)` and `ρ(0) = 0`.
+    pub(crate) fn rho(self, r: f64) -> f64 {
+        match self {
+            Self::None => r * r,
+            Self::Huber { k } => {
+                let (r, k) = (r.abs(), k.max(1e-6) as f64);
+                if r <= k { r * r } else { k * (2.0 * r - k) }
+            }
+            Self::Tukey { c } => {
+                let c = c.max(1e-6) as f64;
+                let u = (1.0 - (r / c) * (r / c)).max(0.0);
+                c * c / 3.0 * (1.0 - u * u * u)
             }
         }
     }
@@ -225,12 +248,15 @@ impl<M> Fit<M> {
     ///
     /// `inliers` lists the points used; empty here means all of them, which
     /// the result spells out.
+    ///
+    /// Residuals that are not finite (coordinates so large that they overflow) are an error:
+    /// a gate cannot be trusted to reject them.
     pub(crate) fn summarize(
         model: M,
         pts: &[Point2f],
         inliers: Vec<u32>,
         dist: impl Fn(&M, Point2f) -> f32,
-    ) -> Self {
+    ) -> Result<Self, Error> {
         let (rms, max_dev, inliers) = if inliers.is_empty() {
             let (rms, max_dev) = residual_stats(pts.iter().map(|&p| dist(&model, p)));
             (rms, max_dev, (0..pts.len() as u32).collect())
@@ -239,17 +265,21 @@ impl<M> Fit<M> {
             let (rms, max_dev) = residual_stats(used.map(|p| dist(&model, p)));
             (rms, max_dev, inliers)
         };
-        Self {
+        if !(rms.is_finite() && max_dev.is_finite()) {
+            return Err(Error::Degenerate("fit: the residuals are not finite"));
+        }
+        Ok(Self {
             model,
             rms,
             max_dev,
             n_used: inliers.len(),
             inliers,
-        }
+        })
     }
 }
 
-/// `(rms, largest magnitude)` of `residuals`; zeros when there are none.
+/// `(rms, largest magnitude)` of `residuals`; zeros when there are none, and both NaN when
+/// any residual is.
 fn residual_stats(residuals: impl ExactSizeIterator<Item = f32>) -> (f32, f32) {
     let n = residuals.len().max(1);
     let mut sum_sq = 0.0f64;
@@ -259,22 +289,86 @@ fn residual_stats(residuals: impl ExactSizeIterator<Item = f32>) -> (f32, f32) {
         sum_sq += (d as f64) * (d as f64);
         max_dev = max_dev.max(d);
     }
+    // `f32::max` drops a NaN; the sum keeps it.
+    if sum_sq.is_nan() {
+        max_dev = f32::NAN;
+    }
     ((sum_sq / n as f64).sqrt() as f32, max_dev)
 }
 
-/// The original indices of the points a robust fit gave any weight, in ascending order.
+/// Reject NaN and infinite coordinates.
+///
+/// Past this point one of them spreads to every sum, or a consensus test drops it because a
+/// comparison with NaN is false.
+pub(crate) fn ensure_finite(pts: &[Point2f]) -> Result<(), Error> {
+    // No early exit: a fold vectorises, and bad input is the rare case.
+    let finite = pts
+        .iter()
+        .fold(true, |ok, p| ok & p.x.is_finite() & p.y.is_finite());
+    if finite {
+        Ok(())
+    } else {
+        Err(Error::Degenerate("fit: input points must be finite"))
+    }
+}
+
+/// The original indices of the points a robust fit gave any weight, in ascending order; an
+/// error when there are none.
 ///
 /// `weights` runs parallel to `consensus`, or to the whole input when there is none.
-pub(crate) fn positively_weighted(consensus: Option<Vec<u32>>, weights: &[f64]) -> Vec<u32> {
+pub(crate) fn positively_weighted(
+    consensus: Option<Vec<u32>>,
+    weights: &[f64],
+) -> Result<Vec<u32>, Error> {
     let mut used = consensus.unwrap_or_else(|| (0..weights.len() as u32).collect());
     let mut w = weights.iter();
     used.retain(|_| w.next().is_some_and(|&w| w > 0.0));
-    used
+    if used.is_empty() {
+        return Err(Error::Degenerate(
+            "fit: the robust loss rejects every point",
+        ));
+    }
+    Ok(used)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::RobustLoss;
+    use super::{RobustLoss, residual_stats};
+
+    /// `f32::max` returns the other operand for a NaN, wherever the NaN stands.
+    #[test]
+    fn residual_stats_cannot_hide_a_nan() {
+        for at in 0..3 {
+            let mut r = [1.0f32, -3.0, 2.0];
+            r[at] = f32::NAN;
+            let (rms, max_dev) = residual_stats(r.into_iter());
+            assert!(
+                rms.is_nan() && max_dev.is_nan(),
+                "NaN at {at}: {rms}, {max_dev}"
+            );
+        }
+        assert_eq!(residual_stats([1.0f32, -3.0].into_iter()).1, 3.0);
+    }
+
+    /// The weight is the derivative of the loss over `2r`, and the loss is continuous.
+    #[test]
+    fn weights_belong_to_their_loss() {
+        for loss in [
+            RobustLoss::None,
+            RobustLoss::Huber { k: 1.5 },
+            RobustLoss::Tukey { c: 4.0 },
+        ] {
+            for r in [0.2f64, 1.0, 1.4, 1.6, 3.0, 3.9, 4.1, 9.0] {
+                let h = 1e-5;
+                let slope = (loss.rho(r + h) - loss.rho(r - h)) / (2.0 * h);
+                let want = 2.0 * r * loss.weight(r as f32);
+                assert!(
+                    (slope - want).abs() < 1e-4,
+                    "{loss:?} at {r}: {slope} vs {want}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn plain_least_squares_weights_everything_equally() {

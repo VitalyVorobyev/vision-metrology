@@ -26,9 +26,13 @@ seeded deterministic RANSAC consensus.
 - **`fit_ellipse(pts, &cfg) -> Result<Fit<Ellipse2f>, Error>`**: two-stage geometric fitter:
   1. **Fitzgibbon direct least-squares initialization** under the conic quadratic constraint $4AC - B^2 = 1$,
      guaranteeing every solution is strictly an ellipse (never a hyperbola or parabola).
-  2. **Sampson-distance IRLS refinement** minimizing first-order orthogonal distance $\frac{|F(\mathbf{p}_i)|}{\|\nabla F(\mathbf{p}_i)\|}$.
+  2. **Damped Gauss–Newton refinement** with IRLS weights on the orthogonal distance to the curve. It
+     removes the start's bias on partial arcs, and never returns a larger weighted residual than the
+     start's. Below about a quarter of the ellipse, the points do not determine the axes well,
+     whatever `rms` says.
 
 All three accept `&FitConfig` and return `Fit<M>` (`model`, `rms`, `max_dev`, `n_used`, `inliers`).
+A NaN or infinite coordinate is an `Error::Degenerate`, with or without RANSAC (`None` in Python).
 
 ## Robust Loss Functions (`RobustLoss`)
 

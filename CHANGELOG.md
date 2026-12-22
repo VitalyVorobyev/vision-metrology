@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`fit_ellipse` returned its algebraic start.** With the default configuration nothing was
+  refined, and `RobustLoss::Huber` changed nothing. It now minimises the orthogonal distance,
+  with every loss. On a noisy 90° arc of a 100×50 px ellipse the median error of the
+  semi-major axis falls from 11 px to below 0.1 px. `rms` and `max_dev` are true orthogonal
+  distances. A fit of 100 points takes 5–9 µs instead of 2 µs. Results change on noisy
+  points.
+- **`fit_ellipse` failed on large ellipses and lost precision far from the image origin.**
+  Semi-axes from about 1000 px were rejected as degenerate, and a 10×8 px ellipse at
+  (8000, 6000) reported an `rms` of 0.26 px for exact points. It now works alike at any
+  position and size. `Ellipse2f::contains` had the second fault too.
+- **A NaN point could pass a form gate.** `fit_line` returned a NaN line with `max_dev` 0.
+  `fit_line`, `fit_circle` and `fit_ellipse` now return `Error::Degenerate` (`None` in Python)
+  for a non-finite coordinate, also with RANSAC, which used to skip the point. `fit_rigid`
+  and `fit_similarity` already did.
+- `fit_line`, `fit_circle` and `fit_ellipse` report an error when the robust loss rejects
+  every point, where they used to report all points as used. `fit_ellipse` does so below 5
+  points.
+- `Ellipse2f::from_conic` accepts an ellipse of any size and rejects a conic without real
+  points, for which it returned an ellipse.
+
 ## [0.4.2] – 2026-12-22
 
 ### Fixed
