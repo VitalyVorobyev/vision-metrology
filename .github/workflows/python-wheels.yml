@@ -161,6 +161,30 @@ jobs:
           name: sdist
           path: dist/*.tar.gz
 
+  tested:
+    name: CI passed on this commit
+    if: >-
+      github.repository == 'VitalyVorobyev/vision-metrology' &&
+      (github.event_name == 'release' || github.event_name == 'workflow_dispatch') &&
+      startsWith(inputs.tag || github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The default branch, with the tags: an older tag does not hold the script.
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+
+      - name: Check the commit's CI run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name }}
+        run: python3 tools/check-ci-green.py "refs/tags/$TAG"
+
   publish:
     name: Publish to PyPI
     # Inert on forks and on releases whose tag is not a version. The PyPI side is a trusted
@@ -173,7 +197,7 @@ jobs:
     environment: pypi
     permissions:
       id-token: write
-    needs: [build-wheels, smoke, build-sdist]
+    needs: [build-wheels, smoke, build-sdist, tested]
     steps:
       - name: Download artifacts
         uses: actions/download-artifact@v8

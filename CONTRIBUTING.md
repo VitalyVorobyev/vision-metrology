@@ -33,15 +33,16 @@ CI runs these and more:
 | Downstream with calibration-rs | `tools/downstream-smoke/check.sh`: a standalone crate on `vision-metrology` and `vision-calibration-core` must resolve to one nalgebra and run |
 | Invariant numbering | `python3 tools/check-invariants.py` |
 | Examples | the self-asserting examples listed in `ci.yml` |
-| Python bindings | `pip install crates/vm-python`, then `pytest crates/vm-python/tests` and `pytest tools/registration_eval` |
+| Python bindings | `pip install crates/vm-python`, then the tests of the bindings, the Python examples, the evaluation tools, the release gate and the lab backend |
 | Cross-platform | build and test on Windows and macOS, on pushes to `main` only |
 | WASM package | `crates/vm-wasm` tests, the schema check, the `wasm-pack` build, `tools/check-npm-pack.sh` and `node tools/smoke-npm.mjs` |
 | Release-profile tests | `cargo test --release --workspace --all-features` on Linux, Windows and macOS |
+| Book | the mdBook build, its figures and formulas, and the site's landing page |
+| Playbook | the browser playground's WASM crate and web bundle |
 | Lab | frontend typecheck, lint, test and build; desktop crate fmt, clippy and test, which includes the contract replay |
 
-CI does not run the lab backend's pytest; run it locally when touching `lab/backend`
-(`lab/ARCHITECTURE.md` [Tests](lab/ARCHITECTURE.md#tests) gives the commands). The lab's own
-run instructions are in [`lab/README.md`](lab/README.md#run-it).
+The lab's test commands are in
+[`lab/ARCHITECTURE.md`](lab/ARCHITECTURE.md#tests), and its run instructions in [`lab/README.md`](lab/README.md#run-it).
 
 The other workflows:
 - `audit.yml` runs weekly: `cargo audit` and `cargo deny check`, with no ignores. A licence
@@ -84,6 +85,11 @@ The other workflows:
    npm workflow `release-npm.yml`, environment `npm`). A published GitHub release for the
    tag publishes the wheels (`python-wheels.yml`, environment `pypi`). Nothing is stored
    as a token.
+
+Every publish job waits for `tools/check-ci-green.py`: the tagged commit's CI run on `main`
+must have passed, job by job. A run that a later push cancelled blocks the release until it is
+re-run. A macOS job that never got a runner is only a warning, so run the workspace tests on
+a Mac before tagging.
 
 **MSRV.** It is `rust-version` in the root `Cargo.toml`, explained in
 [ADR-0002](docs/dev/adr/0002-dependency-and-toolchain-policy.md). Clippy's

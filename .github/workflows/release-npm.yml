@@ -1,7 +1,8 @@
 name: Release to npm (WASM)
 
 # A version tag publishes `@vitavision/vision-metrology` over npm trusted publishing
-# (OIDC); no token is stored. A version with a `-` (a pre-release) goes to the `next`
+# (OIDC); no token is stored. It waits for the commit's CI run on main to pass
+# (tools/check-ci-green.py). A version with a `-` (a pre-release) goes to the `next`
 # dist-tag, so `latest` stays on the last release.
 #
 # npm can only add a trusted publisher to a package that exists, so the first version is
@@ -15,8 +16,26 @@ permissions:
   contents: read
 
 jobs:
+  tested:
+    name: CI passed on this commit
+    if: >-
+      github.repository == 'VitalyVorobyev/vision-metrology'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check the commit's CI run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check-ci-green.py
+
   publish:
     name: Build and publish the WASM package
+    needs: tested
     if: github.repository == 'VitalyVorobyev/vision-metrology'
     runs-on: ubuntu-latest
     environment: npm

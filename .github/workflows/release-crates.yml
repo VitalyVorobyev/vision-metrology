@@ -2,7 +2,8 @@ name: Release crates
 
 # Every PR packages both library crates the way `cargo publish` would, and verifies that
 # each builds from its packaged sources alone. A version tag on this repository publishes
-# them to crates.io over trusted publishing (OIDC); no token is stored.
+# them to crates.io over trusted publishing (OIDC); no token is stored. It waits for the
+# commit's CI run on main to pass (tools/check-ci-green.py).
 #
 # The publish job is inert until the repository variable CRATES_IO_TRUSTED_PUBLISHING is
 # `true`. crates.io can only add a trusted publisher to a crate that exists, so the first
@@ -58,9 +59,27 @@ jobs:
       - name: Publish dry run (vm-primitives)
         run: cargo publish --dry-run -p vm-primitives
 
+  tested:
+    name: CI passed on this commit
+    if: >-
+      github.repository == 'VitalyVorobyev/vision-metrology' &&
+      startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Check the commit's CI run on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/check-ci-green.py
+
   publish:
     name: Publish to crates.io
-    needs: package
+    needs: [package, tested]
     if: >-
       github.repository == 'VitalyVorobyev/vision-metrology' &&
       startsWith(github.ref, 'refs/tags/v') &&
