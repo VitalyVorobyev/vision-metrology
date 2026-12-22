@@ -26,6 +26,8 @@ lab/  (FastAPI + React + Tauri, outside the Cargo workspace; uses vm-python and 
   [`crates/vm-python/README.md`](../../crates/vm-python/README.md).
 - **`vm-wasm`** is the npm package `@vitavision/vision-metrology`: a few tools, each a JSON
   config document with a schema ([ADR-0025](adr/0025-the-npm-package.md)).
+- **`doc-snippets`** is unpublished and has no API: it runs the Rust snippets of the user
+  documentation as doctests.
 - **`lab/`** is described in [`lab/ARCHITECTURE.md`](../../lab/ARCHITECTURE.md) and
   [ADR-0015](adr/0015-the-lab.md).
 

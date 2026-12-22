@@ -1,0 +1,18 @@
+[package]
+name = "doc-snippets"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Compiles and runs the Rust snippets of the user documentation as doctests"
+publish = false
+
+[lib]
+doc = false
+
+[dependencies]
+vision-metrology = { path = "../vision-metrology", version = "0.4.1", features = ["serde", "corr-experimental"] }
+nalgebra = { workspace = true }
+
+[lints]
+workspace = true
