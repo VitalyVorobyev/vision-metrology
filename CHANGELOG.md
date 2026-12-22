@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `fit_line` and `fit_circle` without a robust loss or RANSAC allocate only the index list
   they return. Contour segmentation is faster; every result is unchanged.
+- `Edge2DDetector` is faster, most of all on textured images, and holds two bytes less
+  scratch per pixel. Every edgel is unchanged.
 
 ## [0.4.1] – 2026-12-22
 
