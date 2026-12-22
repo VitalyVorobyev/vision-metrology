@@ -70,10 +70,10 @@ more than one caller.
   - *Its cost* is one pass for the bounds and one per solved state, two with
     max-marginals; the worst case solves every state of the cut layer. On the edge
     tracker's state space it solves a few states
-    ([performance](../../performance.md#speed)).
+    ([performance](../../evidence/speed.md#speed)).
   - *Its worst case is a ring with nothing to follow.* On random candidates the
     states to solve grow with the bin count and so does each solve, so the worst time
-    grows with its square ([performance](../../performance.md#speed)).
+    grows with its square ([performance](../../evidence/speed.md#speed)).
     The path is not approximated. Max-marginals are the caller's to bound: a rival above
     `bound()` needs a solve for every state whose bound is under it, and the edge
     tracker stops after 8 refinements and reads the bound instead (ADR-0024).
@@ -82,7 +82,7 @@ more than one caller.
     unknowns keep the open pentadiagonal band, a principal submatrix and so positive
     definite; the last two are eliminated through a 2 × 2 Schur complement. One banded
     factorisation and three banded solves per solve, exact for any weights, gaps
-    included; about twice the open solve ([performance](../../performance.md#speed)).
+    included; about twice the open solve ([performance](../../evidence/speed.md#speed)).
   - Neither allocates after the warm-up at a given size.
 - **Invariant 13 is amended.** A structured solve that nalgebra lacks lives beside its
   callers, in the module that owns them, rather than beside its only caller.

@@ -35,7 +35,7 @@ Checks, over every file tracked by git:
      terms (one per line, `#` comments allowed), case-insensitively and not as part of a
      longer word or number. The list names private dataset identifiers; it is itself
      git-ignored, so CI, which never has it, skips this check silently.
-  9. Every public dataset that docs/performance.md names is in the dataset registry,
+  9. Every public dataset that the measured results name is in the dataset registry,
      tools/datasets/registry.json, with the status `verified`. A name is recognised when it
      is a registered name or alias, or one of KNOWN_DATASETS, a short list of well-known
      dataset names, matched as whole words, case-sensitively. Every split file the
@@ -99,8 +99,8 @@ FORBIDDEN_NAME = re.compile(r"rt[v]t", re.IGNORECASE)
 PRIVATE_DIR = "tools/private/"
 PRIVATE_TERMS = REPO / PRIVATE_DIR / "forbidden-terms.txt"
 
-# Check 9: public datasets named in performance.md must be registered and verified.
-PERFORMANCE_REL = "docs/performance.md"
+# Check 9: public datasets named in the measured results must be registered and verified.
+RESULTS_GLOBS = ["docs/performance.md", "docs/evidence/*.md"]
 REGISTRY_REL = "tools/datasets/registry.json"
 KNOWN_DATASETS = [
     "DamSegment", "HPatches", "POT-210", "POT-280", "PlanarTrack", "REVIEW", "DRIVE", "HRF",
@@ -200,11 +200,10 @@ def size_cap_allowed(text: str) -> list[str]:
 
 
 def dataset_problems() -> list[str]:
-    """Check 9: every dataset named in performance.md is registered with the status
+    """Check 9: every dataset named in the measured results is registered with the status
     `verified`, and every split file the registry names exists."""
-    perf, reg = REPO / PERFORMANCE_REL, REPO / REGISTRY_REL
-    if not perf.is_file():
-        return []
+    results = sorted(p for g in RESULTS_GLOBS for p in REPO.glob(g))
+    reg = REPO / REGISTRY_REL
     if not reg.is_file():
         return [f"{REGISTRY_REL}: missing"]
     try:
@@ -221,18 +220,21 @@ def dataset_problems() -> list[str]:
             problems.append(f"{REGISTRY_REL}: {e['id']} names split {split}, which does not exist")
     names = sorted({*KNOWN_DATASETS, *registered_names(entries)})
     patterns = [(n, re.compile(r"(?<![\w-])" + re.escape(n) + r"(?![\w-])")) for n in names]
-    for lineno, line in enumerate(perf.read_text(encoding="utf-8").splitlines(), 1):
-        for name, pattern in patterns:
-            if not pattern.search(line):
-                continue
-            e = registered.get(name.lower())
-            where = f"{PERFORMANCE_REL}:{lineno}"
-            if e is None:
-                problems.append(f"{where}: names dataset '{name}', which {REGISTRY_REL} lacks")
-            elif e["status"] != "verified":
-                problems.append(
-                    f"{where}: names dataset '{name}', registered as '{e['status']}', not 'verified'"
-                )
+    for path in results:
+        rel = path.relative_to(REPO).as_posix()
+        for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            for name, pattern in patterns:
+                if not pattern.search(line):
+                    continue
+                e = registered.get(name.lower())
+                where = f"{rel}:{lineno}"
+                if e is None:
+                    problems.append(f"{where}: names dataset '{name}', which {REGISTRY_REL} lacks")
+                elif e["status"] != "verified":
+                    problems.append(
+                        f"{where}: names dataset '{name}', registered as '{e['status']}', "
+                        "not 'verified'"
+                    )
     return problems
 
 

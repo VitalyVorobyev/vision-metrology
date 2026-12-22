@@ -45,6 +45,7 @@ AGREE_PX = 1.0
 TANGENT_CHORD_PX = 4.0
 FRACTION = 0.9
 FALSE_LOCK_SUPPORT = 0.5
+BOOTSTRAP_DRAWS = 2000
 DISPLACEMENTS = ("translate", "rotate", "sine", "bump")
 POOLED = ("d", "on", "ang", "w_meas", "w_mask", "dxy", "prior_d")
 
@@ -103,6 +104,19 @@ def q(a: np.ndarray, p: float) -> float:
     return float(np.quantile(a, p)) if a.size else float("nan")
 
 
+def image_interval(ms: list[dict], key: str) -> list[float]:
+    """A 90% bootstrap interval for the mean of `key` over calls, resampling images: the
+    calls of one image share its cracks, its light and its texture."""
+    images: dict[str, list[float]] = {}
+    for m in ms:
+        images.setdefault(m["path_id"].rsplit("/", 1)[0], []).append(float(m[key]))
+    n = np.array([np.count_nonzero(~np.isnan(v)) for v in images.values()], dtype=np.float64)
+    total = np.array([np.nansum(v) for v in images.values()])
+    draws = common.rng_for("bootstrap", key).integers(len(n), size=(BOOTSTRAP_DRAWS, len(n)))
+    means = total[draws].sum(axis=1) / np.maximum(n[draws].sum(axis=1), 1.0)
+    return [float(v) for v in np.quantile(means, [0.05, 0.95])]
+
+
 def aggregate(ms: list[dict]) -> dict:
     """Pooled station statistics and per-call rates over a list of call metrics."""
     if not ms:
@@ -134,6 +148,7 @@ def aggregate(ms: list[dict]) -> dict:
         "prior_on": float(np.mean([m["prior_on"] for m in ms])),
         "locked": float(np.mean(locked)),
         "converged": float(np.mean([m["converged"] for m in ms])),
+        "interval": {k: image_interval(ms, k) for k in ("support", "locked", "converged")},
         "false_lock": float(np.mean(false_lock)),
         "time_median_ms": float(np.median(times)),
         "time_p95_ms": float(np.quantile(times, 0.95)),
@@ -237,6 +252,12 @@ def pct(v) -> str:
     return "–" if v is None or np.isnan(v) else f"{100 * v:.0f}%"
 
 
+def rate(a: dict, key: str, mean: str | None = None) -> str:
+    """A rate with its interval over images."""
+    lo, hi = a["interval"][key]
+    return f"{pct(a[mean or key])} ({100 * lo:.0f}–{100 * hi:.0f})"
+
+
 def headline(agg: dict[str, dict], anchor: bool) -> list[str]:
     lines = [
         "| Set | Paths | Calls | Centre median / p95 | On the crack | Tangent median / p95 "
@@ -250,9 +271,9 @@ def headline(agg: dict[str, dict], anchor: bool) -> list[str]:
             f"| {name} | {a['paths']} | {a['calls']} "
             f"| {fmt(a['center_median'])} / {fmt(a['center_p95'])} px | {pct(a['on_crack'])} "
             f"| {fmt(a['tangent_median_deg'], 1)} / {fmt(a['tangent_p95_deg'], 1)}° "
-            f"| {pct(a['support_mean'])} "
+            f"| {rate(a, 'support', 'support_mean')} "
             f"| {fmt(a['width_measured_median'], 1)} / {fmt(a['width_mask_median'], 1)} px "
-            f"| {pct(a['locked'])} | {'–' if anchor else pct(a['converged'])} "
+            f"| {rate(a, 'locked')} | {'–' if anchor else rate(a, 'converged')} "
             f"| {pct(a['false_lock'])} | {fmt(a['time_median_ms'])} ms |"
         )
     return lines
@@ -273,7 +294,8 @@ def write_markdown(path: pathlib.Path, rep: dict) -> None:
         f"Locked: at least {FRACTION:.0%} of the stations on the crack. Converged: at least "
         f"{FRACTION:.0%} within {AGREE_PX:g} px of the curve tracked from the unperturbed "
         f"reference. False lock: not locked, with support of at least {FALSE_LOCK_SUPPORT:g}. "
-        "Station statistics are pooled over calls.",
+        "Station statistics are pooled over calls. In brackets: 90% bootstrap intervals over "
+        "images.",
         "",
         "## From the reference itself",
         "",

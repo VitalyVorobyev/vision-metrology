@@ -33,7 +33,7 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
      files that the Rust tests read).
 3. **Gaussian by σ, with the method chosen by measurement.** An exact folded FIR is the
    baseline. Above a crossover σ, a cascade of three extended boxes is used, with a stated
-   error budget. The crossover is σ = 8 ([performance](../../performance.md#linear-filters)).
+   error budget. The crossover is σ = 8 ([performance](../../evidence/filters.md#linear-filters)).
 4. **Runtime dispatch with `multiversion`, no hand-written SIMD.** The kernels are slice
    loops that the compiler vectorises; `multiversion` compiles them for the CPU levels of the
    target and selects at run time. `pulp` would need explicit generic SIMD code and more
@@ -42,7 +42,7 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
    and on x86_64 it lags (a stated lag). The FIR is kept as the reference, and it is not
    public beyond `gaussian`.
 6. **Speed claims need measurement on both targets, single-threaded, with load recorded.**
-   Numbers are in [performance](../../performance.md#linear-filters), not here.
+   Numbers are in [performance](../../evidence/filters.md#linear-filters), not here.
 
 ## Alternatives
 
@@ -51,7 +51,7 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
   mean by up to 1 LSB (so it cannot be the bit-exact reference), and a dependency in every
   library consumer.
 - **OpenCV via FFI.** Excluded by invariant 5.
-- **Naive loops only.** Exact, but too slow at the pyramid's σ ([performance](../../performance.md#linear-filters)),
+- **Naive loops only.** Exact, but too slow at the pyramid's σ ([performance](../../evidence/filters.md#linear-filters)),
   which fails the hot-path rule (invariant 6).
 - **Hand-written intrinsics.** Fastest, but one `unsafe` block per ISA and a per-ISA test
   matrix (invariant 7). Deferred until a measured need exists.

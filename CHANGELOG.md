@@ -22,6 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   images in 0–1 work. The API and the default configuration are unchanged.
 - The example figures are redrawn at one size with one colour code. The crack walls and the
   bearing's bore were drawn in the wrong place.
+- The performance guide holds the headline numbers and the commands behind them. The full
+  tables are in `docs/evidence/`.
 
 ## [0.4.1] – 2026-12-22
 

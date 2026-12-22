@@ -81,7 +81,7 @@ images from one part are development checks.
 
 Extend the [ordered probes](../../tools/inspection/README.md#ordered-boundary-probes)
 with independent junction, break and endpoint labels. Investigate the
-[fragmented rims](../performance.md#contour-continuity) before joining edges.
+[fragmented rims](../evidence/pcb.md#contour-continuity) before joining edges.
 Score false bridges, endpoint errors and fragmentation on separate captures. **Accept** a change when
 fragmentation falls without bridging labelled gaps or weakening deviation
 bounds. Include touching parts, holes and uneven illumination.
@@ -96,12 +96,12 @@ registration error, and a bead that moves relative to its substrate. No public d
 has many registered observations of one curve, so this is the public stand-in.
 
 The generator is [`tools/sequence_bench/`](../../tools/sequence_bench/README.md): it is
-deterministic and in CI. Use the [bead-end report](../performance.md#end-placement-on-synthetic-sequences)
+deterministic and in CI. Use the [bead-end report](../evidence/bead.md#end-placement-on-synthetic-sequences)
 as a companion to the remaining fusion comparison. Report single-frame and fused
 wall errors at matched coverage on each fusion preset.
 
 **Accept:** deterministic and in CI; truth per station, per frame and per view; the
-consuming operators' numbers in `performance.md`.
+consuming operators' numbers in `docs/evidence/`.
 
 ---
 
@@ -116,7 +116,7 @@ empty fields and scale changes. Split by physical board and capture session
 before tuning. Keep all transformations of an image in its split. Record the
 teaching region and exclude it from independent recall. Use the one-to-one
 assignment in [the inspection recipe](../../crates/vision-metrology/examples/inspection/recipe.rs). Compare strict rejection and
-fallback against the [pose sweep](../performance.md#pose-limits) before
+fallback against the [pose sweep](../evidence/pcb.md#pose-limits) before
 proposing any change to the search contract.
 
 **Accept** when a frozen configuration has per-scene counts of hits, misses,
@@ -148,10 +148,10 @@ What remains is the annotator's work:
 - freeze the settings on dev;
 - run test once;
 - report the wall and width error, for the tracker and the coupled mode, against the
-  annotation mean and beside the annotator's σ, in `performance.md`.
+  annotation mean and beside the annotator's σ, in `docs/evidence/bead.md`.
 
 **Accept:** licence recorded; dev/test split with the settings frozen on dev; numbers with
-bootstrap intervals in `performance.md`.
+bootstrap intervals in `docs/evidence/bead.md`.
 
 ---
 
