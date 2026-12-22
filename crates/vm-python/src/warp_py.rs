@@ -9,7 +9,8 @@
 //! its bottom row to be `[0, 0, 1]` (any other bottom row is a `ValueError`
 //! — that is what distinguishes the two).
 
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2, PyUntypedArrayMethods};
+use crate::convert::In2;
+use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -19,19 +20,14 @@ use vision_metrology::{Affine2f, Pixel, Point2f, Projective2f};
 use crate::config::parse_border;
 use crate::convert::{any_image_from_numpy, with_any_image};
 
-fn matrix3_from_numpy(arr: &PyReadonlyArray2<'_, f32>) -> PyResult<nalgebra::Matrix3<f32>> {
+fn matrix3_from_numpy(arr: &In2<'_, f32>) -> PyResult<nalgebra::Matrix3<f32>> {
     if arr.shape() != [3, 3] {
         return Err(PyValueError::new_err(format!(
             "matrix must be shape (3, 3), got {:?}",
             arr.shape()
         )));
     }
-    let slice = arr
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("matrix not C-contiguous: {e}")))?;
-    // `Matrix3::from_row_slice` reads row-major, matching numpy's default
-    // C-contiguous layout — no transpose needed.
-    Ok(nalgebra::Matrix3::from_row_slice(slice))
+    Ok(nalgebra::Matrix3::from_row_slice(&arr.row_major()?))
 }
 
 fn parse_interp(interp: &str) -> PyResult<NativeInterp> {
@@ -76,7 +72,7 @@ impl Map {
     /// Build from a `dst -> src` affine transform: a `(3, 3)` `float32`
     /// array whose bottom row is `[0, 0, 1]`.
     #[staticmethod]
-    pub fn affine(w: usize, h: usize, matrix: PyReadonlyArray2<'_, f32>) -> PyResult<Self> {
+    pub fn affine(w: usize, h: usize, matrix: In2<'_, f32>) -> PyResult<Self> {
         let m3 = matrix3_from_numpy(&matrix)?;
         let bottom = m3.row(2);
         if (bottom[0], bottom[1], bottom[2]) != (0.0, 0.0, 1.0) {
@@ -93,7 +89,7 @@ impl Map {
 
     /// Build from a `dst -> src` homography: a `(3, 3)` `float32` array.
     #[staticmethod]
-    pub fn projective(w: usize, h: usize, matrix: PyReadonlyArray2<'_, f32>) -> PyResult<Self> {
+    pub fn projective(w: usize, h: usize, matrix: In2<'_, f32>) -> PyResult<Self> {
         let m3 = matrix3_from_numpy(&matrix)?;
         let h_ = Projective2f::from_matrix_unchecked(m3);
         Ok(Self {

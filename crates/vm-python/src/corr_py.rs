@@ -5,7 +5,7 @@
 //! points — corrmatch's published API (0.2.5) is `u8`-only, so a `uint16`/
 //! `float32` array is a `ValueError` here rather than a silent quantization.
 
-use numpy::PyReadonlyArray2;
+use crate::convert::In2;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -16,7 +16,7 @@ use vision_metrology::corr::{
 };
 
 use crate::config::{CorrConfig, CorrTemplateConfig, DisplacementConfig};
-use crate::convert::{image_from_numpy_u8, to_rect};
+use crate::convert::{image_from_numpy, to_rect};
 
 /// One match: the template's centre in scene coordinates, its rotation
 /// (radians, zero unless the search enabled rotation), and a correlation
@@ -71,11 +71,11 @@ impl CorrTemplate {
     #[pyo3(signature = (image, rect, config=None))]
     pub fn new(
         py: Python<'_>,
-        image: PyReadonlyArray2<'_, u8>,
+        image: In2<'_, u8>,
         rect: (f32, f32, f32, f32),
         config: Option<CorrTemplateConfig>,
     ) -> PyResult<Self> {
-        let img = image_from_numpy_u8(py, &image)?;
+        let img = image_from_numpy(py, &image)?;
         let cfg = config.unwrap_or_default().to_native();
         let inner = NativeCorrTemplate::from_image(img.as_view(), to_rect(rect), &cfg)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -116,10 +116,10 @@ impl CorrTemplate {
 pub fn find(
     py: Python<'_>,
     template: &CorrTemplate,
-    scene: PyReadonlyArray2<'_, u8>,
+    scene: In2<'_, u8>,
     config: Option<CorrConfig>,
 ) -> PyResult<CorrMatch> {
-    let img = image_from_numpy_u8(py, &scene)?;
+    let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let m = native_find(&template.inner, img.as_view(), &cfg)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -132,11 +132,11 @@ pub fn find(
 pub fn find_topk<'py>(
     py: Python<'py>,
     template: &CorrTemplate,
-    scene: PyReadonlyArray2<'py, u8>,
+    scene: In2<'py, u8>,
     k: usize,
     config: Option<CorrConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let img = image_from_numpy_u8(py, &scene)?;
+    let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let ms = native_find_topk(&template.inner, img.as_view(), k, &cfg)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -174,12 +174,12 @@ impl Displacement {
 #[pyfunction]
 pub fn displacement(
     py: Python<'_>,
-    prev: PyReadonlyArray2<'_, u8>,
-    curr: PyReadonlyArray2<'_, u8>,
+    prev: In2<'_, u8>,
+    curr: In2<'_, u8>,
     config: &DisplacementConfig,
 ) -> PyResult<Displacement> {
-    let prev_img = image_from_numpy_u8(py, &prev)?;
-    let curr_img = image_from_numpy_u8(py, &curr)?;
+    let prev_img = image_from_numpy(py, &prev)?;
+    let curr_img = image_from_numpy(py, &curr)?;
     let cfg = config.to_native();
     let d = native_displacement(prev_img.as_view(), curr_img.as_view(), &cfg)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;

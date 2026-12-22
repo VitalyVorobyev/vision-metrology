@@ -4,7 +4,8 @@
 //! The border is a string (`"clamp"`, `"reflect101"` or `"constant"`); `"constant"` takes its
 //! fill value from `value`, and the other two ignore it.
 
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
+use crate::convert::In2;
+use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::filter::{
@@ -18,7 +19,7 @@ use vm_primitives::filter::{
 use vm_primitives::{BorderMode, Error, Image, ImageView};
 
 use crate::config::parse_border;
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
+use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 
 fn to_array<'py, T: numpy::Element>(
     py: Python<'py>,
@@ -33,12 +34,12 @@ fn to_array<'py, T: numpy::Element>(
 
 fn run_u8<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     border: &str,
     value: u8,
     f: impl FnOnce(&ImageView<'_, u8>, BorderMode<u8>) -> Result<Image<u8>, Error>,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let image = image_from_numpy_u8(py, &img)?;
+    let image = image_from_numpy(py, &img)?;
     let border = parse_border(border, value)?;
     let out = f(&image.as_view(), border).map_err(|e| PyValueError::new_err(format!("{e}")))?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
@@ -49,7 +50,7 @@ fn run_u8<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn box_mean<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -62,7 +63,7 @@ pub fn box_mean<'py>(
 #[pyo3(signature = (img, order, border="clamp", value=0))]
 pub fn binomial<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     order: usize,
     border: &str,
     value: u8,
@@ -95,7 +96,7 @@ pub fn gaussian<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn median<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -108,7 +109,7 @@ pub fn median<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn erode_gray<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -123,7 +124,7 @@ pub fn erode_gray<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn dilate_gray<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -138,7 +139,7 @@ pub fn dilate_gray<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn open_gray<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -153,7 +154,7 @@ pub fn open_gray<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn close_gray<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -168,7 +169,7 @@ pub fn close_gray<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn morph_gradient<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -183,7 +184,7 @@ pub fn morph_gradient<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn top_hat<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -196,7 +197,7 @@ pub fn top_hat<'py>(
 #[pyo3(signature = (img, radius, border="clamp", value=0))]
 pub fn black_hat<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     border: &str,
     value: u8,
@@ -227,7 +228,7 @@ impl FilterWorkspace {
     pub fn box_mean<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -242,7 +243,7 @@ impl FilterWorkspace {
     pub fn binomial<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         order: usize,
         border: &str,
         value: u8,
@@ -277,7 +278,7 @@ impl FilterWorkspace {
     pub fn median<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -292,7 +293,7 @@ impl FilterWorkspace {
     pub fn erode_gray<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -307,7 +308,7 @@ impl FilterWorkspace {
     pub fn dilate_gray<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -322,7 +323,7 @@ impl FilterWorkspace {
     pub fn open_gray<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -337,7 +338,7 @@ impl FilterWorkspace {
     pub fn close_gray<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -352,7 +353,7 @@ impl FilterWorkspace {
     pub fn morph_gradient<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -367,7 +368,7 @@ impl FilterWorkspace {
     pub fn top_hat<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
@@ -382,7 +383,7 @@ impl FilterWorkspace {
     pub fn black_hat<'py>(
         &mut self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,

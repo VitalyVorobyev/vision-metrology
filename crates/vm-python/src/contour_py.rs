@@ -1,7 +1,8 @@
 //! Python bindings for `contour`: edgel graph construction, smoothing, RDP simplification,
 //! and contour-to-primitive (line/arc) segmentation.
 
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2, PyUntypedArrayMethods, ndarray};
+use crate::convert::{In2, points_from_numpy};
+use numpy::{IntoPyArray, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::contour::{
@@ -28,24 +29,6 @@ fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'p
     let arr = ndarray::Array2::from_shape_vec((pts.len(), 2), flat)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     Ok(arr.into_pyarray(py))
-}
-
-fn parse_points_f32(points: &PyReadonlyArray2<'_, f32>) -> PyResult<Vec<Point2f>> {
-    let shape = points.shape();
-    if shape.len() != 2 || shape[1] != 2 {
-        return Err(PyValueError::new_err(
-            "points must be an (N, 2) float32 array",
-        ));
-    }
-    let slice = points
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
-    Ok(slice
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|&[x, y]| Point2f::new(x, y))
-        .collect())
 }
 
 /// Configuration for contour primitive segmentation (`segment_polyline` / `ContourGraph.segment_primitives`).
@@ -345,21 +328,18 @@ pub fn build_contour_graph(
 #[pyfunction]
 pub fn smooth_polyline<'py>(
     py: Python<'py>,
-    points: PyReadonlyArray2<'py, f32>,
+    points: In2<'py, f32>,
     sigma: f32,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let pts = parse_points_f32(&points)?;
+    let pts = points_from_numpy(&points, "points")?;
     let smoothed = native_smooth_polyline(&pts, sigma);
     points_to_pyarray(py, &smoothed)
 }
 
 /// Iterative Ramer–Douglas–Peucker polyline simplification returning sorted kept vertex indices.
 #[pyfunction]
-pub fn simplify_polyline_rdp(
-    points: PyReadonlyArray2<'_, f32>,
-    epsilon: f32,
-) -> PyResult<Vec<usize>> {
-    let pts = parse_points_f32(&points)?;
+pub fn simplify_polyline_rdp(points: In2<'_, f32>, epsilon: f32) -> PyResult<Vec<usize>> {
+    let pts = points_from_numpy(&points, "points")?;
     Ok(native_simplify_polyline_rdp(&pts, epsilon))
 }
 
@@ -367,11 +347,11 @@ pub fn simplify_polyline_rdp(
 #[pyfunction]
 #[pyo3(signature = (points, is_closed=false, config=None))]
 pub fn segment_polyline(
-    points: PyReadonlyArray2<'_, f32>,
+    points: In2<'_, f32>,
     is_closed: bool,
     config: Option<ContourSegmentConfig>,
 ) -> PyResult<Vec<ContourPrimitive>> {
-    let pts = parse_points_f32(&points)?;
+    let pts = points_from_numpy(&points, "points")?;
     let cfg = config.unwrap_or_default().to_native();
     Ok(convert_primitives(
         native_segment_polyline(&pts, is_closed, &cfg),

@@ -6,7 +6,7 @@ use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 
 use vm_primitives::{Point2f, Rect2f, Vec2f};
 
-use super::ccl::CcLabel;
+use super::ccl::{CcLabel, label_out_of_range};
 
 /// Minimum-area enclosing rectangle of a connected component in pixel-center coordinates.
 ///
@@ -143,6 +143,10 @@ impl Accum {
 /// Components with fewer than `min_area` pixels are excluded. Results are sorted by `label` in
 /// ascending order, and geometry follows the pixel-center convention (`pixel (x, y)` sits at
 /// `(x as f32, y as f32)`).
+///
+/// # Panics
+/// Panics, naming the label and its position, if `label_map` holds a value above
+/// `num_labels`. With `num_labels == 0` the map is not read and the result is empty.
 pub fn blob_features(cl: &CcLabel, min_area: u32) -> Vec<BlobFeatures> {
     let w = cl.label_map.width();
     let h = cl.label_map.height();
@@ -161,7 +165,10 @@ pub fn blob_features(cl: &CcLabel, min_area: u32) -> Vec<BlobFeatures> {
             if lbl == 0 {
                 continue;
             }
-            let acc = &mut accs[lbl as usize];
+            // `accs` holds `0..=num_labels`, so this lookup is the range check.
+            let Some(acc) = accs.get_mut(lbl as usize) else {
+                label_out_of_range(lbl, x, y, cl.num_labels);
+            };
             acc.push_pixel(x as u32, y as u32);
 
             if x + 1 >= w || data[row_off + x + 1] != lbl {
@@ -587,5 +594,15 @@ mod tests {
         let empty =
             label_connected_components(Image::new_fill(8, 8, 0u8).as_view(), Connectivity::C8);
         assert!(blob_features(&empty, 1).is_empty());
+    }
+
+    #[test]
+    #[should_panic(expected = "label 3 at (x=2, y=1) is outside 0..=num_labels (num_labels = 2)")]
+    fn blob_features_names_an_out_of_range_label() {
+        let cl = CcLabel {
+            label_map: Image::from_vec(3, 2, vec![1u32, 2, 0, 0, 0, 3]).unwrap(),
+            num_labels: 2,
+        };
+        blob_features(&cl, 1);
     }
 }

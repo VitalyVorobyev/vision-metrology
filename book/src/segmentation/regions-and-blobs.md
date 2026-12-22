@@ -65,8 +65,10 @@ $[x - \tfrac12, x + \tfrac12] \times [y - \tfrac12, y + \tfrac12]$, so every ver
 | Order | By label; each outer loop followed by its holes in raster order of their first vertex; every loop starts at its top-most, then left-most vertex |
 | Image border | A region cut by the border is closed along it, at $-\tfrac12$ or $\text{size} - \tfrac12$. `on_border[i]` flags segment $i$ and `is_clipped()` the loop: a flagged segment is where the image ended, not an edge of the part |
 
-Any non-zero value in the label map is a region, so a watershed or an external model's label map
-works too. A crack loop is a staircase; thin it with `simplify_polyline_rdp` when a short polygon
+Any non-zero value in the label map is a region, so an external model's label map works too.
+`watershed` and `grow_regions` number regions from 0 and mark boundaries -1: map a label `v` to
+`v + 1` and -1 to 0 first (`np.where(labels >= 0, labels + 1, 0)` in Python, which raises
+`ValueError` for a negative label). A crack loop is a staircase; thin it with `simplify_polyline_rdp` when a short polygon
 is wanted.
 
 **`iso_contours(&img, level)`** (`vm.iso_contours(img, level)`) is marching squares on a `u8`,

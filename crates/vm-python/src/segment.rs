@@ -1,6 +1,6 @@
 //! Python bindings for segmentation operations.
 
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2, PyUntypedArrayMethods};
+use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -13,7 +13,7 @@ use vision_metrology::segment::{
 use vm_primitives::Image;
 
 use crate::contour_py::ContourGraph;
-use crate::convert::{image_from_numpy, image_from_numpy_u8};
+use crate::convert::{In2, image_from_numpy};
 use crate::types::ComponentStats;
 
 /// Minimum-area enclosing rectangle of a connected component in pixel-center coordinates.
@@ -104,17 +104,17 @@ impl BlobFeatures {
     }
 }
 
-pub(crate) fn otsu_threshold_impl(py: Python<'_>, img: PyReadonlyArray2<'_, u8>) -> PyResult<u8> {
-    let image = image_from_numpy_u8(py, &img)?;
+pub(crate) fn otsu_threshold_impl(py: Python<'_>, img: In2<'_, u8>) -> PyResult<u8> {
+    let image = image_from_numpy(py, &img)?;
     Ok(otsu_threshold(image.as_view()))
 }
 
 pub(crate) fn threshold_binary_impl<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     threshold: u8,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let image = image_from_numpy_u8(py, &img)?;
+    let image = image_from_numpy(py, &img)?;
     let out = threshold_binary(&image, threshold);
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
@@ -135,10 +135,10 @@ pub(crate) fn parse_connectivity(connectivity: u8) -> PyResult<Connectivity> {
 
 pub(crate) fn label_components_impl<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     connectivity: Option<u8>,
 ) -> PyResult<(Bound<'py, PyArray2<i32>>, u32)> {
-    let image = image_from_numpy_u8(py, &img)?;
+    let image = image_from_numpy(py, &img)?;
     let conn = parse_connectivity(connectivity.unwrap_or(8))?;
 
     let ccl = label_connected_components(image.as_view(), conn);
@@ -148,19 +148,36 @@ pub(crate) fn label_components_impl<'py>(
     Ok((arr.into_pyarray(py), ccl.num_labels))
 }
 
+/// A label map from an `int32` array: 0 is background, any positive value a region.
+///
+/// `max_label` is the highest label the caller can use; `None` allows any. A negative or
+/// too large label is a `ValueError` naming the first one in row-major order.
 pub(crate) fn ccl_from_numpy(
-    label_img: PyReadonlyArray2<'_, i32>,
+    label_img: &In2<'_, i32>,
     n_labels: u32,
+    max_label: Option<u32>,
 ) -> PyResult<CcLabel> {
-    let shape = label_img.shape();
-    let h = shape[0];
-    let w = shape[1];
-    let slice = label_img.as_slice().map_err(|e| {
-        pyo3::exceptions::PyValueError::new_err(format!("array not C-contiguous: {e}"))
-    })?;
-    let data: Vec<u32> = slice.iter().map(|&v| v as u32).collect();
+    let (h, w) = (label_img.shape()[0], label_img.shape()[1]);
+    let labels = label_img.row_major()?;
+    let limit = max_label.unwrap_or(u32::MAX);
+    // A negative label wraps to a value above `i32::MAX`.
+    let out_of_range = |&v: &i32| v < 0 || v as u32 > limit;
+    if let Some(i) = labels.iter().position(out_of_range) {
+        let (v, x, y) = (labels[i], i % w, i / w);
+        let hint = if v < 0 {
+            "; `watershed` and `grow_regions` number regions from 0 and mark boundaries -1, \
+             so pass `np.where(labels >= 0, labels + 1, 0)`"
+        } else {
+            ""
+        };
+        return Err(PyValueError::new_err(format!(
+            "label_img holds label {v} at (x={x}, y={y}): expected 0 for background and \
+             1..={n_labels} for regions (n_labels = {n_labels}){hint}"
+        )));
+    }
+    let data: Vec<u32> = labels.iter().map(|&v| v as u32).collect();
     let label_map = Image::from_vec(w, h, data)
-        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("image error: {e}")))?;
+        .map_err(|e| PyValueError::new_err(format!("image error: {e}")))?;
     Ok(CcLabel {
         label_map,
         num_labels: n_labels,
@@ -169,11 +186,11 @@ pub(crate) fn ccl_from_numpy(
 
 pub(crate) fn component_stats_impl<'py>(
     py: Python<'py>,
-    label_img: PyReadonlyArray2<'py, i32>,
+    label_img: In2<'py, i32>,
     n_labels: u32,
     min_area: Option<u32>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let ccl = ccl_from_numpy(label_img, n_labels)?;
+    let ccl = ccl_from_numpy(&label_img, n_labels, Some(n_labels))?;
     let stats = component_stats(&ccl, min_area.unwrap_or(1));
 
     let list = PyList::empty(py);
@@ -198,11 +215,11 @@ pub(crate) fn component_stats_impl<'py>(
 
 pub(crate) fn blob_features_impl<'py>(
     py: Python<'py>,
-    label_img: PyReadonlyArray2<'py, i32>,
+    label_img: In2<'py, i32>,
     n_labels: u32,
     min_area: Option<u32>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let ccl = ccl_from_numpy(label_img, n_labels)?;
+    let ccl = ccl_from_numpy(&label_img, n_labels, Some(n_labels))?;
     let blobs = blob_features(&ccl, min_area.unwrap_or(1));
 
     let list = PyList::empty(py);
@@ -249,11 +266,11 @@ pub(crate) fn blob_features_impl<'py>(
 
 pub(crate) fn adaptive_threshold_impl<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     offset: f32,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let image = image_from_numpy_u8(py, &img)?;
+    let image = image_from_numpy(py, &img)?;
     let cfg = AdaptiveThreshConfig { radius, offset };
     let out = adaptive_threshold(image.as_view(), &cfg);
     let arr =
@@ -264,7 +281,7 @@ pub(crate) fn adaptive_threshold_impl<'py>(
 
 pub(crate) fn watershed_impl<'py>(
     py: Python<'py>,
-    gradient: PyReadonlyArray2<'py, f32>,
+    gradient: In2<'py, f32>,
     markers: Vec<(usize, usize)>,
 ) -> PyResult<Bound<'py, PyArray2<i32>>> {
     let image = image_from_numpy(py, &gradient)?;
@@ -309,7 +326,7 @@ impl Segmenter {
     }
 
     /// Compute the Otsu threshold for an 8-bit image.
-    pub fn otsu_threshold(&self, py: Python<'_>, img: PyReadonlyArray2<'_, u8>) -> PyResult<u8> {
+    pub fn otsu_threshold(&self, py: Python<'_>, img: In2<'_, u8>) -> PyResult<u8> {
         otsu_threshold_impl(py, img)
     }
 
@@ -317,7 +334,7 @@ impl Segmenter {
     pub fn threshold_binary<'py>(
         &self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         threshold: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         threshold_binary_impl(py, img, threshold)
@@ -327,7 +344,7 @@ impl Segmenter {
     pub fn label_components<'py>(
         &self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         connectivity: Option<u8>,
     ) -> PyResult<(Bound<'py, PyArray2<i32>>, u32)> {
         label_components_impl(py, img, connectivity)
@@ -337,7 +354,7 @@ impl Segmenter {
     pub fn component_stats<'py>(
         &self,
         py: Python<'py>,
-        label_img: PyReadonlyArray2<'py, i32>,
+        label_img: In2<'py, i32>,
         n_labels: u32,
         min_area: Option<u32>,
     ) -> PyResult<Bound<'py, PyList>> {
@@ -349,7 +366,7 @@ impl Segmenter {
     pub fn blob_features<'py>(
         &self,
         py: Python<'py>,
-        label_img: PyReadonlyArray2<'py, i32>,
+        label_img: In2<'py, i32>,
         n_labels: u32,
         min_area: u32,
     ) -> PyResult<Bound<'py, PyList>> {
@@ -361,7 +378,7 @@ impl Segmenter {
     pub fn adaptive_threshold<'py>(
         &self,
         py: Python<'py>,
-        img: PyReadonlyArray2<'py, u8>,
+        img: In2<'py, u8>,
         radius: usize,
         offset: f32,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
@@ -372,7 +389,7 @@ impl Segmenter {
     pub fn watershed<'py>(
         &self,
         py: Python<'py>,
-        gradient: PyReadonlyArray2<'py, f32>,
+        gradient: In2<'py, f32>,
         markers: Vec<(usize, usize)>,
     ) -> PyResult<Bound<'py, PyArray2<i32>>> {
         watershed_impl(py, gradient, markers)

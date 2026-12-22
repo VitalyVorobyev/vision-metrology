@@ -1,11 +1,10 @@
 //! Python bindings for `LsdDetector` and the `fit` module.
 
-use numpy::{PyReadonlyArray2, PyUntypedArrayMethods};
+use crate::convert::{In2, points_from_numpy};
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::fit::{fit_circle, fit_ellipse, fit_line};
 use vision_metrology::lsd::LsdDetector as NativeLsdDetector;
-use vm_primitives::Point2f;
 
 use crate::config::{FitConfig, LsdConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
@@ -36,23 +35,6 @@ fn segments_to_pylist<'py>(
         list.append(obj)?;
     }
     Ok(list)
-}
-
-pub(crate) fn points_from_numpy(pts: PyReadonlyArray2<'_, f32>) -> PyResult<Vec<Point2f>> {
-    let shape = pts.shape();
-    if shape.len() != 2 || shape[1] != 2 {
-        return Err(pyo3::exceptions::PyValueError::new_err(
-            "pts must be a (N, 2) float32 array",
-        ));
-    }
-    let n = shape[0];
-    let slice = pts.as_slice().map_err(|e| {
-        pyo3::exceptions::PyValueError::new_err(format!("array not C-contiguous: {e}"))
-    })?;
-
-    Ok((0..n)
-        .map(|i| Point2f::new(slice[i * 2], slice[i * 2 + 1]))
-        .collect())
 }
 
 /// Python-facing Line Segment Detector.
@@ -123,9 +105,9 @@ impl Fitter {
     pub fn fit_ellipse<'py>(
         &mut self,
         py: Python<'py>,
-        pts: PyReadonlyArray2<'py, f32>,
+        pts: In2<'py, f32>,
     ) -> PyResult<Option<Py<PyAny>>> {
-        let points = points_from_numpy(pts)?;
+        let points = points_from_numpy(&pts, "pts")?;
         let cfg = self.cfg.to_native()?;
         match fit_ellipse(&points, &cfg) {
             Ok(f) => {
@@ -155,9 +137,9 @@ impl Fitter {
     pub fn fit_circle<'py>(
         &mut self,
         py: Python<'py>,
-        pts: PyReadonlyArray2<'py, f32>,
+        pts: In2<'py, f32>,
     ) -> PyResult<Option<Py<PyAny>>> {
-        let points = points_from_numpy(pts)?;
+        let points = points_from_numpy(&pts, "pts")?;
         let cfg = self.cfg.to_native()?;
         match fit_circle(&points, &cfg) {
             Ok(f) => {
@@ -185,9 +167,9 @@ impl Fitter {
     pub fn fit_line<'py>(
         &mut self,
         py: Python<'py>,
-        pts: PyReadonlyArray2<'py, f32>,
+        pts: In2<'py, f32>,
     ) -> PyResult<Option<Py<PyAny>>> {
-        let points = points_from_numpy(pts)?;
+        let points = points_from_numpy(&pts, "pts")?;
         let cfg = self.cfg.to_native()?;
         match fit_line(&points, &cfg) {
             Ok(f) => {
@@ -231,7 +213,7 @@ pub(crate) fn detect_line_segments_impl<'py>(
 
 pub(crate) fn fit_ellipse_impl<'py>(
     py: Python<'py>,
-    pts: PyReadonlyArray2<'py, f32>,
+    pts: In2<'py, f32>,
     config: FitConfig,
 ) -> PyResult<Option<Py<PyAny>>> {
     Fitter::new(Some(config)).fit_ellipse(py, pts)
@@ -239,7 +221,7 @@ pub(crate) fn fit_ellipse_impl<'py>(
 
 pub(crate) fn fit_circle_impl<'py>(
     py: Python<'py>,
-    pts: PyReadonlyArray2<'py, f32>,
+    pts: In2<'py, f32>,
     config: FitConfig,
 ) -> PyResult<Option<Py<PyAny>>> {
     Fitter::new(Some(config)).fit_circle(py, pts)
@@ -247,7 +229,7 @@ pub(crate) fn fit_circle_impl<'py>(
 
 pub(crate) fn fit_line_impl<'py>(
     py: Python<'py>,
-    pts: PyReadonlyArray2<'py, f32>,
+    pts: In2<'py, f32>,
     config: FitConfig,
 ) -> PyResult<Option<Py<PyAny>>> {
     Fitter::new(Some(config)).fit_line(py, pts)

@@ -3,8 +3,11 @@
 //! A sequence is passed whole: per step and view arrays, step-major. A step-view whose
 //! `d_px` row holds a NaN is a missing shift. Poses are `(tx, ty, theta)` rows.
 
+use crate::convert::InDyn;
+use std::borrow::Cow;
+
 use numpy::ndarray::{Array, IxDyn};
-use numpy::{IntoPyArray, PyArrayDyn, PyReadonlyArrayDyn, PyUntypedArrayMethods};
+use numpy::{IntoPyArray, PyArrayDyn};
 use pyo3::{exceptions::PyValueError, prelude::*};
 use vision_metrology::metric::rig;
 use vm_primitives::{Isometry2f, Point2f, Projective2f, Vec2f};
@@ -32,26 +35,25 @@ fn opt(v: Option<f32>) -> f64 {
     v.map_or(f64::NAN, f64::from)
 }
 
-fn shaped<'a, T: numpy::Element>(
-    a: &'a PyReadonlyArrayDyn<'_, T>,
+fn shaped<'a, T: numpy::Element + Copy>(
+    a: &'a InDyn<'_, T>,
     name: &str,
     shape: &[usize],
-) -> PyResult<&'a [T]> {
+) -> PyResult<Cow<'a, [T]>> {
     if a.shape() != shape {
         return Err(PyValueError::new_err(format!(
             "{name} must be shape {shape:?}, got {:?}",
             a.shape()
         )));
     }
-    a.as_slice()
-        .map_err(|e| PyValueError::new_err(format!("{name} not C-contiguous: {e}")))
+    a.row_major()
 }
 
 fn native_err(e: vm_primitives::Error) -> PyErr {
     PyValueError::new_err(e.to_string())
 }
 
-fn path_points(external: &PyReadonlyArrayDyn<'_, f64>, frames: usize) -> PyResult<Vec<Point2f>> {
+fn path_points(external: &InDyn<'_, f64>, frames: usize) -> PyResult<Vec<Point2f>> {
     let e = shaped(external, "external", &[frames, 2])?;
     Ok(e.as_chunks::<2>()
         .0
@@ -243,7 +245,7 @@ impl RigTrajectory {
     fn path_length_ratio(
         &self,
         point: (f32, f32),
-        external: PyReadonlyArrayDyn<'_, f64>,
+        external: InDyn<'_, f64>,
     ) -> PyResult<Option<f32>> {
         let ext = path_points(&external, self.inner.frames.len())?;
         self.inner
@@ -332,7 +334,7 @@ impl RigSmoothed {
     fn path_length_ratio(
         &self,
         point: (f32, f32),
-        external: PyReadonlyArrayDyn<'_, f64>,
+        external: InDyn<'_, f64>,
     ) -> PyResult<Option<f32>> {
         let ext = path_points(&external, self.inner.frames.len())?;
         self.inner
@@ -365,12 +367,12 @@ impl RigPoseEstimator {
     #[pyo3(signature=(plane_to_image, d_px, covariance, centroid, accepted, closure=None))]
     fn estimate(
         &mut self,
-        plane_to_image: PyReadonlyArrayDyn<'_, f64>,
-        d_px: PyReadonlyArrayDyn<'_, f64>,
-        covariance: PyReadonlyArrayDyn<'_, f64>,
-        centroid: PyReadonlyArrayDyn<'_, f64>,
-        accepted: PyReadonlyArrayDyn<'_, bool>,
-        closure: Option<PyReadonlyArrayDyn<'_, f64>>,
+        plane_to_image: InDyn<'_, f64>,
+        d_px: InDyn<'_, f64>,
+        covariance: InDyn<'_, f64>,
+        centroid: InDyn<'_, f64>,
+        accepted: InDyn<'_, bool>,
+        closure: Option<InDyn<'_, f64>>,
     ) -> PyResult<RigTrajectory> {
         let hs = plane_to_image.shape();
         if hs.len() != 3 || hs[1] != 3 || hs[2] != 3 {
@@ -418,7 +420,9 @@ impl RigPoseEstimator {
                     ],
                     centroid: Point2f::new(cen[2 * i] as f32, cen[2 * i + 1] as f32),
                     accepted: acc[i],
-                    closure_px: clo.and_then(|c| (!c[i].is_nan()).then_some(c[i] as f32)),
+                    closure_px: clo
+                        .as_ref()
+                        .and_then(|c| (!c[i].is_nan()).then_some(c[i] as f32)),
                 })
             })
             .collect();

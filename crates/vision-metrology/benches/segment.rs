@@ -3,7 +3,8 @@ use std::hint::black_box;
 use vision_metrology::Image;
 use vision_metrology::contour::Connectivity;
 use vision_metrology::segment::{
-    AdaptiveThreshConfig, adaptive_threshold, label_connected_components, otsu_threshold, watershed,
+    AdaptiveThreshConfig, adaptive_threshold, blob_features, component_stats,
+    label_connected_components, otsu_threshold, watershed,
 };
 
 const W: usize = 1280;
@@ -50,6 +51,17 @@ fn bench_ccl_1280x1024(c: &mut Criterion) {
     });
 }
 
+fn bench_region_measures(c: &mut Criterion) {
+    let img = checkerboard(W, H);
+    let labels = label_connected_components(img.as_view(), Connectivity::C4);
+    c.bench_function("component_stats_1280x1024", |b| {
+        b.iter(|| component_stats(black_box(&labels), 1))
+    });
+    c.bench_function("blob_features_1280x1024", |b| {
+        b.iter(|| blob_features(black_box(&labels), 1))
+    });
+}
+
 fn bench_watershed(c: &mut Criterion) {
     // Flat gradient image, seeds at four corners.
     let data = vec![0.0f32; W * H];
@@ -65,6 +77,7 @@ criterion_group!(
     bench_otsu,
     bench_adaptive,
     bench_ccl_1280x1024,
+    bench_region_measures,
     bench_watershed
 );
 criterion_main!(benches);

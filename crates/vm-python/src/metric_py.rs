@@ -8,8 +8,9 @@
 //! robotics stacks) already uses.
 //! [`pose_from_numpy`]/[`pose_to_numpy`] are the two conversion points.
 
+use crate::convert::{In2, points_from_numpy};
 use nalgebra::{Quaternion, Translation3, UnitQuaternion};
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -26,18 +27,14 @@ use crate::warp_py::Map;
 // ── Pose3 <-> numpy ─────────────────────────────────────────────────────
 
 /// Parse a `(4, 4)` `float64` row-major homogeneous transform into a `Pose3`.
-pub fn pose_from_numpy(arr: &PyReadonlyArray2<'_, f64>) -> PyResult<Pose3> {
-    use numpy::PyUntypedArrayMethods;
+pub(crate) fn pose_from_numpy(arr: &In2<'_, f64>) -> PyResult<Pose3> {
     if arr.shape() != [4, 4] {
         return Err(PyValueError::new_err(format!(
             "pose must be shape (4, 4), got {:?}",
             arr.shape()
         )));
     }
-    let slice = arr
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("pose array not C-contiguous: {e}")))?;
-    let m = nalgebra::Matrix4::from_row_slice(slice);
+    let m = nalgebra::Matrix4::from_row_slice(&arr.row_major()?);
     let mut rot64 = nalgebra::Matrix3::<f64>::zeros();
     for i in 0..3 {
         for j in 0..3 {
@@ -333,33 +330,23 @@ impl From<PlaneGrid> for NativePlaneGrid {
 pub fn pixel_to_plane<'py>(
     py: Python<'py>,
     camera: CameraModel,
-    pose: PyReadonlyArray2<'py, f64>,
+    pose: In2<'py, f64>,
     plane: Plane3,
-    pixels: PyReadonlyArray2<'py, f32>,
+    pixels: In2<'py, f32>,
 ) -> PyResult<Py<PyArray2<f64>>> {
-    use numpy::PyUntypedArrayMethods;
     let camera: NativeCameraModel = camera.into();
     let pose = pose_from_numpy(&pose)?;
     let plane: NativePlane3 = plane.into();
 
-    if pixels.shape().len() != 2 || pixels.shape()[1] != 2 {
-        return Err(PyValueError::new_err(format!(
-            "pixels must be shape (N, 2), got {:?}",
-            pixels.shape()
-        )));
-    }
-    let slice = pixels
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("pixels array not C-contiguous: {e}")))?;
-    let n = pixels.shape()[0];
+    let points = points_from_numpy(&pixels, "pixels")?;
+    let n = points.len();
 
     // Pure-Rust per-point loop, no Python calls inside — computed with the
     // GIL held, same convention as every other detector in this crate (see
-    // `convert.rs`'s "GIL strategy" note).
+    // `convert.rs`).
     let mut out = vec![0.0f64; n * 2];
     for i in 0..n {
-        let px = Point2f::new(slice[2 * i], slice[2 * i + 1]);
-        match vision_metrology::metric::pixel_to_plane(&camera, &pose, &plane, px) {
+        match vision_metrology::metric::pixel_to_plane(&camera, &pose, &plane, points[i]) {
             Some(p) => {
                 out[2 * i] = p.x as f64;
                 out[2 * i + 1] = p.y as f64;
@@ -382,7 +369,7 @@ pub fn pixel_to_plane<'py>(
 #[pyfunction]
 pub fn plane_grid_map<'py>(
     camera: CameraModel,
-    pose: PyReadonlyArray2<'py, f64>,
+    pose: In2<'py, f64>,
     grid: PlaneGrid,
 ) -> PyResult<Map> {
     let camera: NativeCameraModel = camera.into();
@@ -413,30 +400,20 @@ pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> Map {
 pub fn project_plane_points<'py>(
     py: Python<'py>,
     camera: CameraModel,
-    pose: PyReadonlyArray2<'py, f64>,
-    points_mm: PyReadonlyArray2<'py, f32>,
+    pose: In2<'py, f64>,
+    points_mm: In2<'py, f32>,
 ) -> PyResult<Py<PyArray2<f64>>> {
-    use numpy::PyUntypedArrayMethods;
     let camera: NativeCameraModel = camera.into();
     let pose = pose_from_numpy(&pose)?;
 
-    if points_mm.shape().len() != 2 || points_mm.shape()[1] != 2 {
-        return Err(PyValueError::new_err(format!(
-            "points_mm must be shape (N, 2), got {:?}",
-            points_mm.shape()
-        )));
-    }
-    let slice = points_mm
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("points_mm array not C-contiguous: {e}")))?;
-    let n = points_mm.shape()[0];
+    let points = points_from_numpy(&points_mm, "points_mm")?;
+    let n = points.len();
 
     // Pure-Rust per-point loop, no Python calls inside — same convention as
     // `pixel_to_plane` above.
     let mut out = vec![0.0f64; n * 2];
     for i in 0..n {
-        let pt = Point2f::new(slice[2 * i], slice[2 * i + 1]);
-        match plane_to_pixel(&camera, &pose, pt) {
+        match plane_to_pixel(&camera, &pose, points[i]) {
             Some(px) => {
                 out[2 * i] = px.x as f64;
                 out[2 * i + 1] = px.y as f64;

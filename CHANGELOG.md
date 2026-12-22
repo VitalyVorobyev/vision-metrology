@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Python: some arrays gave wrong numbers without an error.** A Fortran-ordered array, such
+  as `img.T`, `np.vstack([x, y]).T` or a pose from `np.asfortranarray`, was read as if it were
+  C-ordered. A field of a record array was misread by `Curve`, the trackers and
+  `ProfileSampler.sample`. Every array argument now accepts any memory layout, so crops and
+  strided views no longer raise.
+- **Python: an `(H, W, 3)` image was reported as an unsupported dtype**, or as `'ndarray'
+  object is not an instance of 'ndarray'`. The error now gives the shape or dtype received
+  and the one expected.
+- **Python: label maps with `-1`, or with a label above `n_labels`, crashed with a
+  `PanicException`** in `component_stats` and `blob_features`, and `boundaries` reported `-1`
+  as region 4294967295. They raise `ValueError` naming the label. Map `watershed` and
+  `grow_regions` output with `np.where(labels >= 0, labels + 1, 0)` first. In Rust,
+  `component_stats` and `blob_features` now name the label when they panic.
+- The Python stub said `Contrast.fraction_of_range` is relative to the dtype's range. It is
+  relative to the smallest and largest value of the image.
+
 ## [0.4.2] – 2026-12-22
 
 ### Fixed

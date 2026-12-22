@@ -5,7 +5,8 @@
 //! `min_incidence_deg` keyword. The profile comes back as arrays, one row per sample, with
 //! NaN rows and a reason string where a sample was rejected.
 
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2, ndarray};
+use crate::convert::{In2, rows_from_numpy};
+use numpy::{IntoPyArray, PyArray1, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::metric::{
@@ -207,7 +208,7 @@ pub fn laser_line_to_profile(
     camera: CameraModel,
     plane: LaserPlane,
     line: PyRef<'_, LaserLine>,
-    pose: Option<PyReadonlyArray2<'_, f64>>,
+    pose: Option<In2<'_, f64>>,
     min_incidence_deg: f32,
 ) -> PyResult<LaserProfile> {
     let camera: NativeCameraModel = camera.into();
@@ -225,33 +226,19 @@ pub fn laser_line_to_profile(
     .map_err(|e| PyValueError::new_err(format!("laser_line_to_profile: {e}")))
 }
 
-fn points2(arr: &PyReadonlyArray2<'_, f32>, what: &str, cols: usize) -> PyResult<Vec<f32>> {
-    use numpy::PyUntypedArrayMethods;
-    if arr.shape().len() != 2 || arr.shape()[1] != cols {
-        return Err(PyValueError::new_err(format!(
-            "{what} must be shape (N, {cols}), got {:?}",
-            arr.shape()
-        )));
-    }
-    Ok(arr
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("{what} array not C-contiguous: {e}")))?
-        .to_vec())
-}
-
 /// Unit camera-frame rays for `(N, 2)` `float32` distorted pixels. Returns `(N, 3)`
 /// `float64`.
 #[pyfunction]
 pub fn pixel_to_ray<'py>(
     py: Python<'py>,
     camera: CameraModel,
-    pixels: PyReadonlyArray2<'py, f32>,
+    pixels: In2<'py, f32>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let camera: NativeCameraModel = camera.into();
-    let flat = points2(&pixels, "pixels", 2)?;
+    let rows = rows_from_numpy::<2, f32>(&pixels, "pixels")?;
     rows3(
         py,
-        flat.as_chunks::<2>().0.iter().map(|p| {
+        rows.iter().map(|p| {
             let r = vision_metrology::metric::pixel_to_ray(&camera, Point2f::new(p[0], p[1]));
             [r.x as f64, r.y as f64, r.z as f64]
         }),
@@ -265,24 +252,24 @@ pub fn pixel_to_ray<'py>(
 pub fn ray_plane_intersect<'py>(
     py: Python<'py>,
     origin: (f32, f32, f32),
-    dirs: PyReadonlyArray2<'py, f32>,
+    dirs: In2<'py, f32>,
     plane: Plane3,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let plane: NativePlane3 = plane.into();
     let o = Point3f::new(origin.0, origin.1, origin.2);
-    let flat = points2(&dirs, "dirs", 3)?;
+    let rows = rows_from_numpy::<3, f32>(&dirs, "dirs")?;
     rows3(
         py,
-        flat.as_chunks::<3>().0.iter().map(
-            |d| match vision_metrology::metric::ray_plane_intersect(
+        rows.iter().map(|d| {
+            match vision_metrology::metric::ray_plane_intersect(
                 o,
                 Vec3f::new(d[0], d[1], d[2]),
                 &plane,
             ) {
                 Some(p) => [p.x as f64, p.y as f64, p.z as f64],
                 None => [f64::NAN; 3],
-            },
-        ),
+            }
+        }),
     )
 }
 

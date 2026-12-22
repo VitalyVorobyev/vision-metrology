@@ -1,6 +1,10 @@
 """Type stubs for `vision_metrology` — PyO3 bindings for the vision-metrology
 library. See crates/vm-python/README.md for the guide; this file is the
 contract IDEs and mypy see.
+
+Array arguments may have any memory layout: C order, Fortran order, a crop, a
+transpose or a strided view. The layout never changes a result. A C-ordered array
+converts fastest.
 """
 
 # Hand-maintained: keep in step with `src/lib.rs`'s `#[pymodule]` registration
@@ -116,8 +120,10 @@ class Contrast:
         """A gradient response in units of the image's own pixel values."""
     @staticmethod
     def fraction_of_range(value: float) -> Contrast:
-        """A fraction of the response to a step across the dtype's full range. The same value
-        suits `uint8`, `uint16` and `float32` images of equal contrast."""
+        """A fraction of the response to a step from the image's smallest value to its
+        largest. Both are measured from the image, not taken from the dtype; when a
+        `ShapeModel` is taught, the image is its ROI. The same value suits `uint8`,
+        `uint16` and `float32` images of equal contrast."""
     def resolve_for(self, img: ImageAny) -> float:
         """This threshold as a raw response for `img`."""
 
@@ -1687,7 +1693,7 @@ class EdgeDetector:
     def __init__(self, config: Optional[EdgeConfig] = None) -> None: ...
     def detect(self, img: ImageAny) -> List[Edgel]:
         """The edge points of `img`. Raises `ValueError` for another dtype or an array that
-        is not C-contiguous."""
+        is not 2-D."""
     def config(self) -> EdgeConfig:
         """A copy of the current settings."""
     def set_config(self, config: EdgeConfig) -> None:
@@ -2889,17 +2895,21 @@ def component_stats(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[ComponentStats]:
     """Size and position of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components` returned."""
+    `n_labels` are what `label_components` returned: 0 is background and the regions are
+    1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def blob_features(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[BlobFeatures]:
     """Shape measurements of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components` returned."""
+    `n_labels` are what `label_components` returned: 0 is background and the regions are
+    1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def boundaries(
     label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = 8
 ) -> List[BoundaryLoop]:
     """The outer loop and the holes of every labelled region, ordered by label. Pass the
-    `connectivity` the labels were made with, 4 or 8."""
+    `connectivity` the labels were made with, 4 or 8. 0 is background and every positive
+    value a region; `n_labels` does not limit them. Raises `ValueError` for a negative
+    label."""
 def boundaries_of_mask(img: ImageU8, connectivity: int = 8) -> List[BoundaryLoop]:
     """Label the non-zero regions of a mask and trace their boundaries, as `boundaries`."""
 def iso_contours(img: ImageAny, level: float) -> List[IsoContour]:

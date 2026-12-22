@@ -1,7 +1,10 @@
 //! `BeadTracker`, `TrackedBead`, `BeadPass` and `BeadSolve`.
 
-use numpy::ndarray::{Array2, ArrayView2};
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
+use crate::convert::{
+    In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
+};
+use numpy::ndarray::Array2;
+use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -10,43 +13,10 @@ use vision_metrology::measure::{
     BeadPass as NativeBeadPass, BeadPathScore, BeadReject, BeadSide, BeadSolve as NativeBeadSolve,
     BeadTracker as NativeBeadTracker, TrackedBead as NativeTrackedBead,
 };
-use vm_primitives::Point2f;
 
 use super::bead_cap::BeadEnds;
 use super::bead_trace::BeadTrace;
 use crate::config::BeadConfig;
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
-
-/// The rows of an `(N, 2)` array as points, in any memory layout.
-fn rows_to_points<T: Copy>(
-    a: ArrayView2<'_, T>,
-    f32_of: impl Fn(T) -> f32,
-) -> PyResult<Vec<Point2f>> {
-    if a.ncols() != 2 {
-        return Err(PyValueError::new_err(format!(
-            "prior must have shape (N, 2), got {:?}",
-            a.shape()
-        )));
-    }
-    Ok(a.rows()
-        .into_iter()
-        .map(|r| Point2f::new(f32_of(r[0]), f32_of(r[1])))
-        .collect())
-}
-
-/// The prior: an `(N, 2)` `float32` or `float64` array of `(x, y)` rows, in any memory
-/// layout; `float64` is rounded to `float32`.
-pub(super) fn prior_from_numpy(prior: &Bound<'_, PyAny>) -> PyResult<Vec<Point2f>> {
-    if let Ok(a) = prior.extract::<PyReadonlyArray2<'_, f32>>() {
-        rows_to_points(a.as_array(), |v| v)
-    } else if let Ok(a) = prior.extract::<PyReadonlyArray2<'_, f64>>() {
-        rows_to_points(a.as_array(), |v| v as f32)
-    } else {
-        Err(PyValueError::new_err(
-            "prior must be a 2-D (N, 2) float32 or float64 numpy array",
-        ))
-    }
-}
 
 /// A wall side's name: "first" (the −n side) or "second" (the +n side).
 pub(super) fn side_name(s: BeadSide) -> &'static str {
@@ -377,10 +347,10 @@ impl BeadTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<PyReadonlyArray2<'_, u8>>,
+        mask: Option<In2<'_, u8>>,
     ) -> PyResult<TrackedBead> {
-        let prior = prior_from_numpy(prior)?;
-        let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
+        let prior = points_from_float_array(prior, "prior")?;
+        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let bead =
@@ -397,10 +367,10 @@ impl BeadTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<PyReadonlyArray2<'_, u8>>,
+        mask: Option<In2<'_, u8>>,
     ) -> PyResult<BeadTrace> {
-        let prior = prior_from_numpy(prior)?;
-        let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
+        let prior = points_from_float_array(prior, "prior")?;
+        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let trace = with_any_image!(any, view => explain_bead_with_mask(&mut self.inner, view, &prior, mask.as_ref()))

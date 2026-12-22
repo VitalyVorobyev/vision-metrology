@@ -1,7 +1,8 @@
 //! Python bindings for `fit::fit_rigid` and `fit::fit_similarity`.
 
+use crate::convert::{In1, In2, points_from_numpy};
 use numpy::ndarray::Array2;
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
@@ -9,7 +10,6 @@ use vision_metrology::fit::{self, Fit, RigidFit, SimilarityFit};
 use vm_primitives::Point2f;
 
 use crate::config::FitConfig;
-use crate::shape::points_from_numpy;
 
 enum Inner {
     Rigid(RigidFit),
@@ -156,16 +156,15 @@ fn native_err(e: vm_primitives::Error) -> PyErr {
 
 type Pairs = (Vec<Point2f>, Vec<Point2f>, Option<Vec<f32>>);
 
-fn pairs(
-    src: PyReadonlyArray2<'_, f32>,
-    dst: PyReadonlyArray2<'_, f32>,
-    weights: Option<PyReadonlyArray1<'_, f32>>,
-) -> PyResult<Pairs> {
+fn pairs(src: In2<'_, f32>, dst: In2<'_, f32>, weights: Option<In1<'_, f32>>) -> PyResult<Pairs> {
     let weights = weights
-        .map(|w| w.as_slice().map(<[f32]>::to_vec))
-        .transpose()
-        .map_err(|e| PyValueError::new_err(format!("weights not C-contiguous: {e}")))?;
-    Ok((points_from_numpy(src)?, points_from_numpy(dst)?, weights))
+        .map(|w| w.row_major().map(|w| w.into_owned()))
+        .transpose()?;
+    Ok((
+        points_from_numpy(&src, "src")?,
+        points_from_numpy(&dst, "dst")?,
+        weights,
+    ))
 }
 
 /// Fit the rigid transform `dst ≈ T · src` to `(N, 2)` float32 point pairs.
@@ -176,9 +175,9 @@ fn pairs(
 #[pyfunction]
 #[pyo3(signature = (src, dst, weights=None, config=None))]
 pub fn fit_rigid(
-    src: PyReadonlyArray2<'_, f32>,
-    dst: PyReadonlyArray2<'_, f32>,
-    weights: Option<PyReadonlyArray1<'_, f32>>,
+    src: In2<'_, f32>,
+    dst: In2<'_, f32>,
+    weights: Option<In1<'_, f32>>,
     config: Option<FitConfig>,
 ) -> PyResult<PoseFit> {
     let cfg = config.unwrap_or_default().to_native()?;
@@ -194,9 +193,9 @@ pub fn fit_rigid(
 #[pyfunction]
 #[pyo3(signature = (src, dst, weights=None, config=None))]
 pub fn fit_similarity(
-    src: PyReadonlyArray2<'_, f32>,
-    dst: PyReadonlyArray2<'_, f32>,
-    weights: Option<PyReadonlyArray1<'_, f32>>,
+    src: In2<'_, f32>,
+    dst: In2<'_, f32>,
+    weights: Option<In1<'_, f32>>,
     config: Option<FitConfig>,
 ) -> PyResult<PoseFit> {
     let cfg = config.unwrap_or_default().to_native()?;
