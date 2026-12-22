@@ -48,10 +48,12 @@ BAD_POSES = {
     "nan_translation": changed((0, 3), NAN),
     "inf_rotation": changed((1, 2), INF),
     "inf_translation": changed((2, 3), INF),
+    "translation_beyond_float32": changed((0, 3), 1e39),
+    "point_reflection": pose(-np.eye(3)),
     "zero": np.zeros((4, 4)),
     "scaled": pose(2.0 * np.eye(3)),
     "slightly_scaled": pose(1.01 * np.eye(3)),
-    "sheared": pose(np.array([[1, 0.1, 0], [0, 1, 0], [0, 0, 1.0]])),
+    "sheared": pose(np.array([[1, 0.01, 0], [0, 1, 0], [0, 0, 1.0]])),
     "reflected": pose(np.diag([1.0, 1.0, -1.0])),
     "projective_bottom_row": changed((3, 0), 0.1),
     "scaled_bottom_row": changed((3, 3), 2.0),
@@ -152,6 +154,7 @@ STORED = {
     "float64": lambda m: m,
     "float32": lambda m: m.astype(np.float32).astype(np.float64),
     "four_decimals": lambda m: np.round(m, 4),
+    "three_decimals": lambda m: np.round(m, 3),
 }
 
 
@@ -165,6 +168,13 @@ def test_a_valid_pose_projects_as_its_matrix_does(turn, stored):
     expected = FOCAL * seen[:, :2] / seen[:, 2:] + CENTRE
     got = vm.project_plane_points(camera(), STORED[stored](matrix), points)
     np.testing.assert_allclose(got, expected, atol=0.1)
+
+
+def test_every_rotation_written_with_three_decimals_is_accepted():
+    rng = np.random.default_rng(11)
+    for _ in range(3000):
+        r = rotation(rng.normal(size=3), rng.uniform(0.0, math.pi))
+        vm.project_plane_points(camera(), np.round(pose(r), 3), PIXELS)
 
 
 @pytest.mark.parametrize("bad", sorted(BAD_CAMERAS))

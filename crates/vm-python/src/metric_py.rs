@@ -26,10 +26,12 @@ use crate::warp_py::Map;
 
 // ── Pose3 <-> numpy ─────────────────────────────────────────────────────
 
-/// How far an entry of `R^T R` or of the bottom row may be from its exact value: wide
-/// enough for a transform stored as `float32` or printed with four decimals, and narrow
-/// enough to refuse a scale or a shear.
-const RIGID_TOLERANCE: f64 = 1e-3;
+/// How far an entry of `R^T R` or of the bottom row may be from its exact value.
+///
+/// Rounding a rotation to three decimals moves each entry by at most `d = 5e-4`, and so an
+/// entry of `R^T R` by at most `2 sqrt(3) d + 3 d^2 = 1.74e-3`: a column of a rotation has a
+/// 1-norm of at most `sqrt(3)`. A scale or a shear of 1 % moves one by 0.01 or more.
+const RIGID_TOLERANCE: f64 = 2e-3;
 
 /// Parse a `(4, 4)` `float64` row-major homogeneous transform into a `Pose3`. Anything
 /// but a finite rigid transform is a `ValueError`.
@@ -74,6 +76,11 @@ pub(crate) fn pose_from_numpy(arr: &In2<'_, f64>) -> PyResult<Pose3> {
         q64.imag().z as f32,
     ));
     let translation = Translation3::new(m[(0, 3)] as f32, m[(1, 3)] as f32, m[(2, 3)] as f32);
+    if !translation.vector.iter().all(|v| v.is_finite()) {
+        return Err(PyValueError::new_err(
+            "pose's translation overflows float32",
+        ));
+    }
     Ok(Pose3::from_parts(translation, rotation))
 }
 

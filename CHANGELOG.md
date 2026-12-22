@@ -31,10 +31,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   as region 4294967295. They raise `ValueError` naming the label. Map `watershed` and
   `grow_regions` output with `np.where(labels >= 0, labels + 1, 0)` first. In Rust,
   `component_stats` and `blob_features` now name the label when they panic.
-- **Python: a half turn about the y axis in a pose was read as no rotation**, so results
-  were wrong without an error, and a NaN in its rotation never returned. Poses, cameras, planes
-  and `Map` matrices are now checked: a non-finite value, a matrix that is not a rigid
-  transform, a zero focal length or a zero plane normal is a `ValueError`.
+- **Python: some poses passed as matrices were read as no rotation**, so results were wrong
+  without an error: an exact half turn about the y axis, and about some other axes. A NaN in
+  the rotation, and some reflections, never returned. Poses, cameras, planes and `Map`
+  matrices are now checked: a non-finite value, a translation too large for `float32`, a
+  matrix that is not a rigid transform, a zero focal length or a zero plane normal is a
+  `ValueError`.
 - The Python stub said `Contrast.fraction_of_range` is relative to the dtype's range. It is
   relative to the smallest and largest value of the image.
 
