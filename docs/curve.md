@@ -90,8 +90,11 @@ smoothing there is.
   vertices use the chord to their neighbour. On a closed curve the chord runs across the
   seam, so the first vertex is like any other. A symmetric chord is exact on a circle.
 - **Curvature:** the turn between the tangents of the two neighbouring vertices, divided
-  by the arc length between them. It draws on the curve up to `window` plus one vertex
-  spacing to either side.
+  by the arc length between the points that have those tangents. An end vertex uses its
+  own tangent and its neighbour's; its own belongs to the middle of the end segment. On a
+  circular arc the curvature is `1/R` at every vertex, the ends included, with even or
+  uneven spacing. It draws on the curve up to `window` plus one vertex spacing to either
+  side.
 
 Choose the window for the data. A few vertex spacings average sampling noise. Features
 shorter than the window are rounded. Curvature compares neighbouring vertices, so it

@@ -48,7 +48,12 @@ A symmetric chord is exact on a circle. Near the ends of an open curve $w$ shrin
 stays symmetric; on a closed curve the chord runs across the seam. Curvature is the turn between
 the tangents of a vertex's two neighbours over the arc length between them:
 
-$$\kappa_i = \frac{\angle(\mathbf{t}_{i-1},\, \mathbf{t}_{i+1})}{s_{i+1} - s_{i-1}}$$
+$$\kappa_i = \frac{\angle(\mathbf{t}_{i-1},\, \mathbf{t}_{i+1})}{\sigma_{i+1} - \sigma_{i-1}}$$
+
+Here $\sigma_i$ is the arc length at which the curve has the direction $\mathbf{t}_i$: the vertex
+itself where vertices are evenly spaced, and the middle of the end segment for an end vertex of
+an open curve, which uses its own tangent and its one neighbour's. A circular arc therefore has
+$\kappa = 1/R$ at every vertex, ends included, with even or uneven spacing.
 
 The window is the only smoothing. A few vertex spacings average sampling noise; features
 shorter than the window are rounded.

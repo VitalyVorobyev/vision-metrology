@@ -90,9 +90,12 @@ pub(crate) fn chord_tangents_closed(pts: &[V2], h: f64, window: f64, tan: &mut V
     chord_tangents_on(&Uniform { pts, h, closed }, window, tan);
 }
 
-/// [`curvature_by`] for open stations `h` apart.
+/// [`curvature_by`] for open stations `h` apart, whose end tangents belong to the middle
+/// of the end segments.
 pub(crate) fn curvature(tan: &[V2], h: f64, kappa: &mut Vec<f64>) {
-    curvature_by(tan, false, |a, b| (b - a) as f64 * h, kappa);
+    let last = tan.len() - 1;
+    let ends = |a, b| 0.5 * (f64::from(u8::from(a == 0)) + f64::from(u8::from(b == last)));
+    curvature_by(tan, false, |a, b| ((b - a) as f64 - ends(a, b)) * h, kappa);
 }
 
 /// [`curvature_by`] for a closed loop of stations `h` apart: every station's neighbours

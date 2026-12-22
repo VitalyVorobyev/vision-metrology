@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from `angle_start` in both directions, so the width is the same either way and positive.
   Edge points, polarities and the order of edges and pairs are unchanged, and so is every
   result for a positive extent.
+- **`Curve::frames` halved the curvature at the ends of an open curve.** On a circular arc of
+  radius R, κ·R read 0.50 at an end vertex and 0.75 at the next one. It is now 1 at every
+  vertex, down to three. Uneven vertex spacing no longer biases the curvature anywhere on
+  the curve: with a window of one spacing, spacings within ±30 % used to put it up to 7 % off
+  in the interior. On evenly spaced points interior values change by rounding only. Tangents
+  and normals are unchanged. The bead and edge trackers use the same curvature to keep a curve
+  from folding, so a track may change near an end that bends sharply.
 
 ## [0.4.3] – 2026-12-23
 

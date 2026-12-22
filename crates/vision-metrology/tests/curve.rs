@@ -189,6 +189,69 @@ fn a_circle_has_radial_normals_and_constant_curvature() {
 }
 
 #[test]
+fn a_circular_arc_has_one_curvature_up_to_its_ends() {
+    let mut rng = 3;
+    let mut worst = (0.0f64, String::new());
+    // Radius, the largest turn between vertices, and how uneven the spacing is.
+    for r in [0.5f64, 50.0, 2000.0] {
+        for step in [0.02f64, 0.1, 0.5] {
+            for uneven in [0.0, 0.3, 0.7] {
+                for n in [3usize, 4, 5, 9, 41] {
+                    for ends_twice in [false, true] {
+                        let mut angle = 0.4f64;
+                        let mut arc: Vec<Point2f> = (0..n)
+                            .map(|_| {
+                                let p = Point2f::new(
+                                    (r * (2.0 + angle.cos())) as f32,
+                                    (r * (angle.sin() - 3.0)) as f32,
+                                );
+                                angle += step * (1.0 - uneven * uniform(&mut rng));
+                                p
+                            })
+                            .collect();
+                        if ends_twice {
+                            arc.insert(0, arc[0]);
+                            arc.push(arc[arc.len() - 1]);
+                        }
+                        let curve = Curve::open(arc).unwrap();
+                        for window in [0.4, 1.0, 2.0, 7.0f64] {
+                            // A chord past a half-turn no longer follows the tangent.
+                            let window = window.min(1.0 / step);
+                            let window = (window * step * r) as f32;
+                            for (sign, curve) in [(1.0, curve.clone()), (-1.0, curve.reversed())] {
+                                let k = curve.frames(window).unwrap().curvature;
+                                for (i, &k) in k.iter().enumerate() {
+                                    let err = (f64::from(k) * r * sign - 1.0).abs();
+                                    // The chords are shorter than the arc, and the points
+                                    // are rounded to f32 at about 4r from the origin.
+                                    let allowed = 0.25 * step * step + 2e-6 / (step * step);
+                                    if err / allowed > worst.0 {
+                                        worst = (
+                                            err / allowed,
+                                            format!(
+                                                "r {r} step {step} uneven {uneven} n {n} window \
+                                                 {window} twice {ends_twice} vertex {i}: κ·R = {}",
+                                                f64::from(k) * r
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        worst.0 < 1.0,
+        "{:.1} times the tolerance: {}",
+        worst.0,
+        worst.1
+    );
+}
+
+#[test]
 fn reversing_flips_normals_curvature_area_and_side() {
     let c = Curve::closed(circle(100.0, 80.0, 50.0, 360)).unwrap();
     let r = c.reversed();
