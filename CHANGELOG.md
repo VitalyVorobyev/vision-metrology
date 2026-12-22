@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.003 px in a station's width. With both lengths at 0, a gap is now bridged by a
   straight line, where the curve used to jump back to the prior. The smoothing itself is
   about 20 % faster on an open curve and twice as fast on a closed one.
+- **The covariance of `fit_similarity` was wrong far from the origin.** For points about
+  50,000 units from it, the variances of the angle and of a mapped point came out negative.
+  The error starts at about 10⁻⁵ of the value at 4,000 units. The covariances of
+  `fit_similarity` and `fit_rigid` no longer depend on where the origin is. Near it they
+  change in the last digits only. Poses and residuals are unchanged.
 
 ## [0.4.3] – 2026-12-23
 
