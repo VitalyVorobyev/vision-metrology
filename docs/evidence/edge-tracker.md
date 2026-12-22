@@ -68,12 +68,12 @@ Speed, on a 1280×1024 frame along an S-bend 1080 px long, search half-width 10 
 
 | Operation | Time |
 |---|---|
-| `track`, 100 stations, coupled | 1.20 ms |
-| `track`, 300 stations, coupled | 3.44 ms |
-| `track`, 300 stations, independent | 3.31 ms |
-| `track`, 300 stations, coupled, derivative of Gaussian on a bilinear profile | 0.29 ms |
-| `track`, 300 stations, coupled, 30% of the edge in gaps, with a mask | 3.46 ms |
-| `explain_edge`, 300 stations, coupled | 3.52 ms |
+| `track`, 100 stations, coupled | 1.29 ms |
+| `track`, 300 stations, coupled | 3.67 ms |
+| `track`, 300 stations, independent | 3.51 ms |
+| `track`, 300 stations, coupled, derivative of Gaussian on a bilinear profile | 0.31 ms |
+| `track`, 300 stations, coupled, 30% of the edge in gaps, with a mask | 3.65 ms |
+| `explain_edge`, 300 stations, coupled | 3.71 ms |
 
 The continuous profile dominates the default's time; the path costs about 0.13 ms at 300
 stations. A warmed-up tracker allocates only its result (`tests/edge_tracker_alloc.rs`).
@@ -107,14 +107,13 @@ two shapes; position, angle, wrong locks and coverage are as above.
   (`tests/edge_tracker_closed.rs`).
 
 Speed, closed against open at 300 stations on the same frame size (a disc of radius
-172 px, as long round as the S-bend; measured together, on a machine running
-about 8% slower than for the table above):
+172 px, as long round as the S-bend):
 
 | Operation | Open | Closed |
 |---|---:|---:|
-| `track`, 300 stations, coupled | 3.72 ms | 4.04 ms |
-| `track`, 300 stations, independent | 3.62 ms | 3.74 ms |
-| `track`, 300 stations, coupled, derivative of Gaussian on a bilinear profile | 0.32 ms | 0.53 ms |
+| `track`, 300 stations, coupled | 3.67 ms | 3.99 ms |
+| `track`, 300 stations, independent | 3.51 ms | 3.64 ms |
+| `track`, 300 stations, coupled, derivative of Gaussian on a bilinear profile | 0.31 ms | 0.52 ms |
 
 The closed coupled path costs about 0.3 ms more than the open one: the bounds, a second
 conditioned solve and the margins' refinement. A warmed-up tracker still allocates only

@@ -34,10 +34,9 @@ misses at 0.70 were on the bottom row and the right edge. All three settings
 produced zero extras on the board and the two negative photos. Every scene
 hit the candidate cap.
 
-On this 960×720 board, a shared 0.70 threshold took 57.0 ms per search,
-compared with 64.3 ms for the split thresholds and 62.9 ms for a shared
-0.65 threshold (Criterion, 15 samples, 1 s warm-up, 4 s measurement).
-The extra recall at a final cutoff of 0.70 costs about 7 ms on this scene.
+On this 960×720 board, a shared 0.70 threshold takes 41.1 ms per search,
+compared with 46.5 ms for the split thresholds and 46.6 ms for a shared 0.65 threshold.
+The extra recall at a final cutoff of 0.70 costs about 5 ms on this scene.
 
 On the [trace photo](../assets/sources/pcb_traces.png), count the labelled locations
 within 2.5 px of a detected boundary at each stage. The solder rim is an
@@ -105,23 +104,22 @@ tolerance. Check the fitted pose and measurement uncertainty separately.
 
 ### PCB stage timings
 
-Apple M4 Pro, single thread, Rust 1.100 release build, 20 Criterion samples
-per operation. These estimates exclude image decoding, Python conversion
-and overlay rendering. The machine was shared with other workloads.
-Use within-run comparisons. The gallery separately reports short-run medians.
+Apple M4 Pro, single thread, idle machine, Rust 1.100 release build
+(`cargo bench -p vision-metrology --all-features --bench real_pcb`). These estimates exclude
+image decoding, Python conversion and overlay rendering.
 
 | Operation | Estimate | Confidence interval |
 |---|---:|---:|
-| Teach one 25 × 31 pad | 44 µs | 42–47 µs |
-| Search 960 × 720, score 0.70 | 74.7 ms | 71.6–78.5 ms |
-| Search 960 × 720, score 0.65 | 82.0 ms | 80.5–83.4 ms |
-| Detect edges on 960 × 699 traces | 20.4 ms | 20.1–20.6 ms |
-| Build graph from edgels | 18.6 ms | 18.0–19.1 ms |
-| Fit primitives on graph edges | 16.6 ms | 16.1–17.2 ms |
-| Detect, build and fit together | 40.6 ms | 40.4–40.8 ms |
+| Teach one 25 × 31 pad | 15.7 µs | 15.6–15.7 µs |
+| Search 960 × 720, score 0.70 | 41.1 ms | 41.0–41.2 ms |
+| Search 960 × 720, score 0.65 | 46.6 ms | 46.5–46.7 ms |
+| Detect edges on 960 × 699 traces | 4.67 ms | 4.66–4.68 ms |
+| Build graph from edgels | 7.58 ms | 7.56–7.61 ms |
+| Fit primitives on graph edges | 10.8 ms | 10.8–10.8 ms |
+| Detect, build and fit together | 23.4 ms | 23.4–23.5 ms |
 
-A full detect, build and fit makes 122,766 allocation requests (25.4 MB), nearly all in
-the fits. Totals include output containers and count the full request on reallocation.
+A full detect, build and fit makes 33,899 allocation requests, nearly all in the fits.
+The total includes output containers and counts every reallocation.
 
 ### Reusing search and stripe buffers
 

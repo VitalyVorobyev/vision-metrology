@@ -9,7 +9,8 @@ the headline numbers. The full tables, settings and failure analysis are in the
 - **Real images** show behaviour under stated conditions. Their references are read by eye
   or drawn by hand, so they test robustness, not subpixel accuracy.
 - **Timings** use one thread on an Apple M4 Pro in release mode. They depend on the image
-  and the settings, so each row names its scene.
+  and the settings, so each row names its scene. All were measured in one session on an
+  otherwise idle machine, except the comparisons with libblur.
 
 ## Speed
 
@@ -17,23 +18,29 @@ On photographs:
 
 | Operation | Scene | Time |
 |---|---|---:|
-@REAL@
+| Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 46.6 ms |
+| 2-D edges | Traces on a circuit board, 960×699 | 4.7 ms |
+| Contours | The same photo: edges, graph, lines and arcs | 23.4 ms |
+| Line segments | Arduino board, 960×720, 1167 segments | 16.2 ms |
+| Calipers and circle fit | 48 calipers on a bearing's bore | 0.32 ms |
+| Bead tracking | A crack in concrete, 197 stations | 1.1 ms |
+| Masked translation | A tabletop photo and its shifted copy, 480×320 | 17 ms |
 
 On synthetic frames of 1280×1024:
 
 | Operation | Scene | Time |
 |---|---|---:|
-| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 3.4 / 6.5 ms |
-| Shape matching, tracked | ±60 px, ±10° around a prior | 1.5 ms |
-| Shape matching over scale | 0.8–1.25×, full 360° | 16.8 ms |
-| 2-D edges | a few straight edges | 5.6 ms |
-| Gaussian `f32`, σ 2 | any | 1.33 ms |
-| Median `u8`, 3×3 | any | 0.28 ms |
-| Bead tracking | 300 stations, 3 passes and the final stage | 3.1–6.8 ms |
-| Masked translation | with refinement and the regional check | 114 ms |
+| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 1.9 / 3.3 ms |
+| Shape matching, tracked | ±60 px, ±10° around a prior | 0.70 ms |
+| Shape matching over scale | 0.8–1.25×, full 360° | 12.7 ms |
+| 2-D edges | one slanted step | 2.6 ms |
+| Gaussian, σ 2 | an `f32` image | 1.33 ms |
+| Median, 3×3 | a `u8` image | 0.24 ms |
+| Bead tracking | 300 stations, 3 passes and the final stage | 2.7 ms |
+| Masked translation | with refinement and the regional check | 112 ms |
 
-Edge detection costs more on a textured photo than on a clean frame, because it scales with
-the number of edges. All operators are in [speed](evidence/speed.md), and the filters are
+Edge detection costs more on a textured photo than on a clean frame, because its cost grows
+with the number of edges. All operators are in [speed](evidence/speed.md), and the filters are
 compared with libblur in [filters](evidence/filters.md).
 
 ## Accuracy envelopes

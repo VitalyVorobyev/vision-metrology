@@ -6,7 +6,8 @@ The headline numbers are in the [performance guide](../performance.md).
 ## Linear filters
 
 Apple M4 Pro (NEON), 1280×1024, best of 25 after 3 warm-up, single thread; libblur measured
-in the same session. Ratios are libblur's time divided by ours, so above 1 means we are faster.
+in the same session. The rows with no comparator are Criterion estimates on an idle machine.
+Ratios are libblur's time divided by ours, so above 1 means we are faster.
 
 | case | ours | libblur | libblur / ours |
 |---|---|---|---|
@@ -15,10 +16,10 @@ in the same session. Ratios are libblur's time divided by ours, so above 1 means
 | Gaussian `f32`, σ = 2 | 1.33 ms | 1.21 ms | 0.92x |
 | Gaussian `f32`, σ = 4 | 2.13 ms | 2.43 ms | 1.14x |
 | Gaussian `f32`, σ = 6 | 3.52 ms | 3.89 ms | 1.10x |
-| binomial `u8`, order 2, 4, 6 | 0.63, 0.87, 1.11 ms | no comparator | n/a |
-| median `u8`, r = 1 / 3, 7, 15 (exact) | 0.28 ms / 28.0, 29.1, 19.9 ms | no comparator | n/a |
-| grayscale erode `u8`, r = 1, 5, 15 (exact) | 1.32, 1.15, 1.13 ms | no comparator | n/a |
-| grayscale open / top-hat `u8`, r = 5 (exact) | 2.46, 2.47 ms | no comparator | n/a |
+| binomial `u8`, order 2, 4, 6 | 0.63, 0.86, 1.11 ms | no comparator | n/a |
+| median `u8`, r = 1 / 3, 7, 15 (exact) | 0.24 ms / 12.3, 14.3, 13.7 ms | no comparator | n/a |
+| grayscale erode `u8`, r = 1, 5, 15 (exact) | 1.07, 0.95, 1.09 ms | no comparator | n/a |
+| grayscale open / top-hat `u8`, r = 5 (exact) | 1.91, 1.90 ms | no comparator | n/a |
 
 x86_64 (GitHub `ubuntu-latest`, same run, single thread): the box is 1.8x to 2.3x faster
 than libblur on the default target, and 0.91x to 1.13x on `x86-64-v3` (AVX2, FMA). The
@@ -30,9 +31,9 @@ within one run count.
 
 The box is exact on every target; libblur's box differs from the rounded integer mean by
 up to 1 LSB. The Gaussian is exact below σ = 8 and a three-box cascade above it, about
-4.5 to 4.8 ms at every σ from 8 on the M4, so it is flat in σ. Median uses a vectorized 3×3 sorting network at r = 1 (0.28 ms on 1280×1024)
+4.5 to 4.8 ms at every σ from 8 on the M4, so it is flat in σ. Median uses a vectorized 3×3 sorting network at r = 1 (0.24 ms on 1280×1024)
 and an L1-striped `u16` Perreault–Hébert histogram for larger radii, keeping cost constant in
 radius in safe Rust. Grayscale morphology (`erode_gray`, `dilate_gray`, `open_gray`,
 `close_gray`, `morph_gradient`, `top_hat`, `black_hat`) uses separable van Herk–Gil-Werman
-scans, staying at 1.13–1.32 ms per single pass and ~2.46 ms per two-pass composite op across
-radii on 1280×1024.
+scans, staying at 0.95–1.09 ms per single pass across radii, and 1.9 ms per two-pass operation at
+r = 5, on 1280×1024.
