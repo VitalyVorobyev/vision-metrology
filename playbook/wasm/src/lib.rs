@@ -5,6 +5,10 @@ use wasm_bindgen::prelude::*;
 pub mod ops;
 pub mod scenes;
 
+// The `shape_match`, `caliper`, `laser_stripe` and `contour_primitives` exports
+// of this module come from `vm-wasm`, the crate behind the npm package.
+pub use vm_wasm::{caliper, contour_primitives, laser_stripe, shape_match};
+
 fn to_js_err(err: String) -> JsValue {
     JsValue::from_str(&err)
 }
@@ -36,9 +40,8 @@ pub fn run_edges_contours_json(
     h: usize,
     params_json: &str,
 ) -> Result<String, JsValue> {
-    let params: ops::EdgesParams =
-        serde_json::from_str(params_json).map_err(|e| to_js_err(e.to_string()))?;
-    let res = ops::run_edges_contours(pixels, w, h, &params).map_err(to_js_err)?;
+    let config = serde_json::from_str(params_json).map_err(|e| to_js_err(e.to_string()))?;
+    let res = ops::run_edges_contours(pixels, w, h, &config).map_err(to_js_err)?;
     serialize_json(&res)
 }
 
@@ -69,32 +72,6 @@ pub fn run_fit_shape_json(
 }
 
 #[wasm_bindgen]
-pub fn run_caliper_json(
-    pixels: &[u8],
-    w: usize,
-    h: usize,
-    params_json: &str,
-) -> Result<String, JsValue> {
-    let params: ops::CaliperParams =
-        serde_json::from_str(params_json).map_err(|e| to_js_err(e.to_string()))?;
-    let res = ops::run_caliper(pixels, w, h, &params).map_err(to_js_err)?;
-    serialize_json(&res)
-}
-
-#[wasm_bindgen]
-pub fn run_laser_json(
-    pixels: &[u8],
-    w: usize,
-    h: usize,
-    params_json: &str,
-) -> Result<String, JsValue> {
-    let params: ops::LaserParams =
-        serde_json::from_str(params_json).map_err(|e| to_js_err(e.to_string()))?;
-    let res = ops::run_laser(pixels, w, h, &params).map_err(to_js_err)?;
-    serialize_json(&res)
-}
-
-#[wasm_bindgen]
 pub fn run_bead_json(
     pixels: &[u8],
     w: usize,
@@ -107,22 +84,14 @@ pub fn run_bead_json(
     serialize_json(&res)
 }
 
-#[wasm_bindgen]
-pub fn run_shape_match_json(
-    pixels: &[u8],
-    w: usize,
-    h: usize,
-    params_json: &str,
-) -> Result<String, JsValue> {
-    let params: ops::MatchParams =
-        serde_json::from_str(params_json).map_err(|e| to_js_err(e.to_string()))?;
-    let res = ops::run_shape_match(pixels, w, h, &params).map_err(to_js_err)?;
-    serialize_json(&res)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use vm_wasm::contour_primitives::ContourPrimitivesConfig;
+
+    fn view(scene: &scenes::ScenePayload) -> vision_metrology::ImageView<'_, u8> {
+        vm_wasm::image_view(&scene.pixels, scene.width as u32, scene.height as u32).expect("scene")
+    }
 
     #[test]
     fn all_recipes_run_cleanly_on_synthetic_scenes() {
@@ -147,22 +116,17 @@ mod tests {
             &plate.pixels,
             plate.width,
             plate.height,
-            &ops::EdgesParams {
-                smooth_binomial: true,
-                auto_hyst: true,
-                low_thresh: 12.0,
-                high_thresh: 30.0,
-                thin: true,
-                min_component_size: 8,
-                segment_primitives: true,
+            &ContourPrimitivesConfig {
                 max_line_dev: 0.75,
                 max_arc_dev: 0.75,
                 corner_angle_deg: 28.0,
+                min_component_size: 8,
+                ..Default::default()
             },
         )
         .expect("edges+contours");
-        assert!(edges.edgel_count > 100);
-        assert!(!edges.primitives.is_empty());
+        assert!(edges.contours.edgel_count > 100);
+        assert!(!edges.contours.primitives.is_empty());
 
         let blobs_clean = scenes::generate_scene("blobs", 1.0, 0.0);
         let blobs_otsu = ops::run_segment_blobs(
@@ -223,36 +187,29 @@ mod tests {
             other => panic!("unexpected fit model: {other:?}"),
         }
 
-        let cal = ops::run_caliper(
-            &plate.pixels,
-            plate.width,
-            plate.height,
-            &ops::CaliperParams {
-                cx: plate.caliper[0],
-                cy: plate.caliper[1],
-                angle_deg: plate.caliper[2],
-                half_len: plate.caliper[3],
-                half_width: plate.caliper[4],
-                sigma: 1.0,
-                derivative: "dog".to_string(),
-                polarity: "any".to_string(),
+        let [cx, cy, angle, half_len, half_width] = plate.caliper;
+        let (sin, cos) = angle.to_radians().sin_cos();
+        let cal = caliper::run(
+            view(&plate),
+            [cx - half_len * cos, cy - half_len * sin],
+            [cx + half_len * cos, cy + half_len * sin],
+            &caliper::CaliperConfig {
+                half_width,
                 threshold: 10.0,
+                ..Default::default()
             },
         )
         .expect("caliper");
-        assert!(!cal.hits.is_empty());
+        assert!(!cal.edges.is_empty());
 
         let laser_scene = scenes::generate_scene("laser", 1.5, 0.0);
-        let laser = ops::run_laser(
-            &laser_scene.pixels,
-            laser_scene.width,
-            laser_scene.height,
-            &ops::LaserParams {
-                min_width: 2.0,
+        let laser = laser_stripe::run(
+            view(&laser_scene),
+            &laser_stripe::LaserStripeConfig {
                 max_width: 12.0,
                 sigma: 1.1,
-                max_jump_px: 8.0,
-                median_half_win: 1,
+                median_half_window: Some(1),
+                ..Default::default()
             },
         )
         .expect("laser");
@@ -277,18 +234,15 @@ mod tests {
         assert!(bead.support > 0.7 && bead.support < 0.99);
 
         let match_scene = scenes::generate_scene("matching", 2.0, 20.0);
-        let m = ops::run_shape_match(
-            &match_scene.pixels,
-            match_scene.width,
-            match_scene.height,
-            &ops::MatchParams {
-                roi_x: match_scene.roi[0],
-                roi_y: match_scene.roi[1],
-                roi_w: match_scene.roi[2],
-                roi_h: match_scene.roi[3],
+        let m = shape_match::run(
+            view(&match_scene),
+            match_scene.roi,
+            &shape_match::ShapeMatchConfig {
                 min_score: 0.7,
-                polarity: "match".to_string(),
+                max_matches: std::num::NonZeroUsize::new(8),
                 greediness: 0.8,
+                model_min_contrast: shape_match::ContrastDoc::Raw(12.0),
+                ..Default::default()
             },
         )
         .expect("shape match");

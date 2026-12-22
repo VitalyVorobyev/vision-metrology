@@ -28,21 +28,23 @@ export interface EdgelDto {
 }
 
 export type PrimitiveDto =
-  | { kind: "line"; p0: [number, number]; p1: [number, number]; rms: number }
+  | { kind: "line"; polyline: number; p0: [number, number]; p1: [number, number]; rms: number; max_dev: number }
   | {
       kind: "arc";
+      polyline: number;
       cx: number;
       cy: number;
       radius: number;
-      start_angle: number;
-      end_angle: number;
+      start_angle_deg: number;
+      sweep_angle_deg: number;
+      p0: [number, number];
+      p1: [number, number];
       rms: number;
+      max_dev: number;
     };
 
 export interface EdgesContoursResult {
   edgel_count: number;
-  edge_count: number;
-  junction_count: number;
   edgels: EdgelDto[];
   polylines: [number, number][][];
   junctions: [number, number][];
@@ -86,36 +88,39 @@ export interface FitResult {
   inlier_flags: boolean[];
 }
 
-export interface CaliperHitDto {
+export interface CaliperEdgeDto {
   x: number;
   y: number;
-  t: number;
+  distance: number;
   amplitude: number;
   polarity: "rising" | "falling";
 }
 
 export interface CaliperResult {
   corners: [number, number][];
-  axis_start: [number, number];
-  axis_end: [number, number];
+  edges: CaliperEdgeDto[];
+  pairs: { first: CaliperEdgeDto; second: CaliperEdgeDto; center: [number, number]; width: number }[];
+  rejected: string | null;
   profile: number[];
   response: number[];
-  hits: CaliperHitDto[];
+  profile_spacing: number;
 }
 
 export interface LaserSampleDto {
-  scan_i: number;
-  left: number;
-  center: number;
-  right: number;
-  width: number;
+  scan: number;
+  left: number | null;
+  center: number | null;
+  right: number | null;
+  width: number | null;
+  score: number | null;
   valid: boolean;
 }
 
 export interface LaserResult {
+  axis: "rows" | "columns";
+  scan_count: number;
   valid_count: number;
-  total_rows: number;
-  mean_width: number;
+  mean_width: number | null;
   samples: LaserSampleDto[];
 }
 
@@ -143,13 +148,18 @@ export interface MatchDto {
   x: number;
   y: number;
   angle_deg: number;
+  scale?: number;
   score: number;
   support: number;
   contour: [number, number][];
 }
 
-export interface MatchResult {
-  model_points: number;
-  roi: [number, number, number, number];
+export interface ShapeMatchOutput {
+  model: { points: number; origin: [number, number] };
   matches: MatchDto[];
+}
+
+/** The tool's output plus the region it was taught from, for drawing. */
+export interface MatchResult extends ShapeMatchOutput {
+  roi: [number, number, number, number];
 }

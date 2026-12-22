@@ -3,13 +3,13 @@ import { BarChart3, BookOpen, Code2, Home, ImageUp, RotateCcw, SlidersHorizontal
 import initWasm, {
   generate_scene_json,
   run_bead_json,
-  run_caliper_json,
+  caliper,
   run_edges_contours_json,
   run_filter_bytes,
   run_fit_shape_json,
-  run_laser_json,
+  laser_stripe,
   run_segment_blobs_json,
-  run_shape_match_json,
+  shape_match,
 } from "./wasm-pkg/vm_playbook_wasm";
 import { Viewport } from "./components/Viewport";
 import { Inspector } from "./components/Inspector";
@@ -21,6 +21,7 @@ import type {
   FitResult,
   LaserResult,
   MatchResult,
+  ShapeMatchOutput,
   RecipeId,
   SceneId,
   ScenePayload,
@@ -210,19 +211,19 @@ export const App: React.FC = () => {
           imgWidth,
           imgHeight,
           JSON.stringify({
-            smooth_binomial: smoothBinomial,
-            auto_hyst: autoHyst,
-            low_thresh: lowThresh,
-            high_thresh: highThresh,
+            smoothing: smoothBinomial ? "binomial3" : "none",
+            hysteresis: autoHyst
+              ? "auto"
+              : { manual: { low: Math.min(lowThresh, highThresh), high: Math.max(lowThresh, highThresh) } },
             thin: thinContours,
             min_component_size: 8,
-            segment_primitives: segmentPrimitives,
             max_line_dev: maxLineDev,
             max_arc_dev: maxArcDev,
             corner_angle_deg: cornerDeg,
           })
         );
-        setEdgesRes(JSON.parse(json) as EdgesContoursResult);
+        const res = JSON.parse(json) as EdgesContoursResult;
+        setEdgesRes(segmentPrimitives ? res : { ...res, primitives: [] });
       } else if (recipe === "blobs") {
         const json = run_segment_blobs_json(
           pixels,
@@ -256,34 +257,41 @@ export const App: React.FC = () => {
         );
         setFitRes(JSON.parse(json) as FitResult);
       } else if (recipe === "caliper") {
-        const json = run_caliper_json(
+        const rad = (calAngle * Math.PI) / 180;
+        const dx = calHalfLen * Math.cos(rad);
+        const dy = calHalfLen * Math.sin(rad);
+        const json = caliper(
           pixels,
           imgWidth,
           imgHeight,
+          calCx - dx,
+          calCy - dy,
+          calCx + dx,
+          calCy + dy,
           JSON.stringify({
-            cx: calCx,
-            cy: calCy,
-            angle_deg: calAngle,
-            half_len: calHalfLen,
             half_width: calHalfWidth,
             sigma: calSigma,
-            derivative: calDeriv,
-            polarity: calPolarity,
             threshold: calThreshold,
+            polarity: calPolarity,
+            derivative:
+              calDeriv === "dog"
+                ? "derivative_of_gaussian"
+                : calDeriv === "central"
+                  ? { smooth_then_central: { radius_px: Math.max(3 * calSigma, 1) } }
+                  : "continuous",
           })
         );
         setCaliperRes(JSON.parse(json) as CaliperResult);
       } else if (recipe === "laser") {
-        const json = run_laser_json(
+        const json = laser_stripe(
           pixels,
           imgWidth,
           imgHeight,
           JSON.stringify({
             min_width: laserMinW,
-            max_width: laserMaxW,
+            max_width: Math.max(laserMaxW, laserMinW + 0.5),
             sigma: laserSigma,
-            max_jump_px: 8.0,
-            median_half_win: laserMedWin,
+            median_half_window: laserMedWin > 0 ? laserMedWin : null,
           })
         );
         setLaserRes(JSON.parse(json) as LaserResult);
@@ -308,21 +316,27 @@ export const App: React.FC = () => {
           setBeadRes(null);
         }
       } else if (recipe === "matching") {
-        const json = run_shape_match_json(
+        const clamp = (v: number, lo: number, hi: number) => Math.min(Math.max(v, lo), hi);
+        const used: [number, number, number, number] = [
+          clamp(roi[0], 0, imgWidth - 4),
+          clamp(roi[1], 0, imgHeight - 4),
+          clamp(roi[2], 8, imgWidth),
+          clamp(roi[3], 8, imgHeight),
+        ];
+        const json = shape_match(
           pixels,
           imgWidth,
           imgHeight,
+          ...used,
           JSON.stringify({
-            roi_x: roi[0],
-            roi_y: roi[1],
-            roi_w: roi[2],
-            roi_h: roi[3],
             min_score: matchMinScore,
+            max_matches: 8,
             polarity: matchPolarity,
             greediness: matchGreediness,
+            model_min_contrast: { raw: 12 },
           })
         );
-        setMatchRes(JSON.parse(json) as MatchResult);
+        setMatchRes({ ...(JSON.parse(json) as ShapeMatchOutput), roi: used });
       }
       setElapsedMs(performance.now() - t0);
     } catch (err) {

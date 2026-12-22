@@ -1,0 +1,140 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "half_width": {
+      "type": "number",
+      "format": "float",
+      "description": "Half-width averaged across the segment, pixels, `[0, 500]`; 0 reads a\nsingle line. Widen only while the edge stays perpendicular to the segment.",
+      "minimum": 0.0,
+      "maximum": 500.0,
+      "default": 8.0
+    },
+    "sigma": {
+      "type": "number",
+      "format": "float",
+      "description": "Gaussian smoothing of the profile, pixels, `[0.1, 20]`.",
+      "minimum": 0.1,
+      "maximum": 20.0,
+      "default": 1.0
+    },
+    "threshold": {
+      "type": "number",
+      "format": "float",
+      "description": "Smallest derivative response reported as an edge, grey levels per pixel.",
+      "minimum": 0.0,
+      "default": 5.0
+    },
+    "polarity": {
+      "$ref": "#/$defs/CaliperPolarity",
+      "description": "Edge direction to keep. Pairs ignore it.",
+      "default": "any"
+    },
+    "select": {
+      "$ref": "#/$defs/CaliperSelect",
+      "description": "Edges to report. Pairs ignore it.",
+      "default": "all"
+    },
+    "derivative": {
+      "$ref": "#/$defs/CaliperDerivative",
+      "description": "Derivative operator.",
+      "default": "derivative_of_gaussian"
+    },
+    "max_obliquity_deg": {
+      "type": "number",
+      "format": "float",
+      "description": "Largest angle between the segment and the image gradient at an edge,\ndegrees, `[0, 180]`; 180 disables the check.",
+      "minimum": 0.0,
+      "maximum": 180.0,
+      "default": 180.0
+    }
+  },
+  "description": "Configuration of the `caliper` tool.",
+  "title": "CaliperConfig",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "CaliperPolarity": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "any",
+          "description": "Either direction."
+        },
+        {
+          "type": "string",
+          "const": "rising",
+          "description": "Dark to bright."
+        },
+        {
+          "type": "string",
+          "const": "falling",
+          "description": "Bright to dark."
+        }
+      ],
+      "description": "Which intensity transitions, along the scan, count as edges."
+    },
+    "CaliperSelect": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "all",
+          "description": "Every edge, in scan order."
+        },
+        {
+          "type": "string",
+          "const": "first",
+          "description": "The first along the segment."
+        },
+        {
+          "type": "string",
+          "const": "last",
+          "description": "The last along the segment."
+        },
+        {
+          "type": "string",
+          "const": "strongest",
+          "description": "The one with the largest amplitude."
+        }
+      ],
+      "description": "Which of the surviving edges to report."
+    },
+    "CaliperDerivative": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "derivative_of_gaussian",
+          "description": "Derivative of a Gaussian of `sigma`."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "smooth_then_central": {
+              "type": "object",
+              "properties": {
+                "radius_px": {
+                  "type": "number",
+                  "format": "float"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "radius_px"
+              ]
+            }
+          },
+          "required": [
+            "smooth_then_central"
+          ],
+          "additionalProperties": false,
+          "description": "Gaussian smoothing over `radius_px` pixels, then central differences."
+        },
+        {
+          "type": "string",
+          "const": "continuous",
+          "description": "Derivative sampled from the image itself; slower, without sub-pixel\nphase clustering."
+        }
+      ],
+      "description": "How the profile is differentiated."
+    }
+  }
+}

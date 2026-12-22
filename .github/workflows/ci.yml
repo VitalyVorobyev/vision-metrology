@@ -58,6 +58,48 @@ jobs:
       - name: Build and verify portal landing and performance report
         run: ./tools/build-site.sh
 
+  wasm:
+    name: WASM package (@vitavision/vision-metrology)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Test the tools natively
+        run: cargo test --release -p vm-wasm
+
+      - name: Check the committed config schemas are up to date
+        run: cargo run -p xtask -- emit-schemas --check
+
+      - name: Build the package
+        run: |
+          wasm-pack build crates/vm-wasm --target web --release
+          tools/bundle-npm.sh
+
+      - name: Check the tarball and run every tool
+        run: |
+          tools/check-npm-pack.sh
+          node tools/smoke-npm.mjs
+
   playbook:
     name: Playbook (WASM + Web)
     runs-on: ubuntu-latest

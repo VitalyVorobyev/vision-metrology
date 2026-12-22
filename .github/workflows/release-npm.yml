@@ -1,0 +1,79 @@
+name: Release to npm (WASM)
+
+# A version tag publishes `@vitavision/vision-metrology` over npm trusted publishing
+# (OIDC); no token is stored. A version with a `-` (a pre-release) goes to the `next`
+# dist-tag, so `latest` stays on the last release.
+#
+# npm can only add a trusted publisher to a package that exists, so the first version is
+# published by hand. Then register this repository, this workflow and the `npm`
+# environment on npmjs.com.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Build and publish the WASM package
+    if: github.repository == 'VitalyVorobyev/vision-metrology'
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Check the tag matches the crate version
+        run: |
+          set -euo pipefail
+          ver=$(cargo metadata --no-deps --format-version 1 \
+            | python3 -c 'import json,sys; print({p["name"]: p["version"] for p in json.load(sys.stdin)["packages"]}["vm-wasm"])')
+          [ "${GITHUB_REF_NAME#v}" = "$ver" ] || { echo "::error::tag $GITHUB_REF_NAME, vm-wasm version $ver"; exit 1; }
+          echo "VERSION=$ver" >> "$GITHUB_ENV"
+
+      - name: Install wasm-pack
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Set up Node
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+
+      - name: Check the committed config schemas are up to date
+        run: cargo run -p xtask -- emit-schemas --check
+
+      - name: Build the package
+        run: |
+          wasm-pack build crates/vm-wasm --target web --release
+          tools/bundle-npm.sh
+          tools/check-npm-pack.sh
+          node tools/smoke-npm.mjs
+
+      # A version already on npm is skipped, so a tag for a version published by hand
+      # finishes cleanly.
+      - name: Publish
+        working-directory: crates/vm-wasm/pkg
+        run: |
+          set -euo pipefail
+          if [ -n "$(npm view "@vitavision/vision-metrology@$VERSION" version 2>/dev/null)" ]; then
+            echo "@vitavision/vision-metrology $VERSION is already on npm, skipping"
+            exit 0
+          fi
+          tag=latest
+          case "$VERSION" in *-*) tag=next ;; esac
+          npm publish --access public --tag "$tag"

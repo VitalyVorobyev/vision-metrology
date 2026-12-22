@@ -62,8 +62,8 @@ export const Inspector: React.FC<InspectorProps> = ({
       {recipe === "edges" && edgesRes && (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           <Metric label="Subpixel Edgels" value={String(edgesRes.edgel_count)} />
-          <Metric label="Contour Edges" value={String(edgesRes.edge_count)} />
-          <Metric label="Junction Nodes" value={String(edgesRes.junction_count)} />
+          <Metric label="Contour Edges" value={String(edgesRes.polylines.length)} />
+          <Metric label="Junction Nodes" value={String(edgesRes.junctions.length)} />
           <Metric label="Line / Arc Primitives" value={String(edgesRes.primitives.length)} />
         </div>
       )}
@@ -140,14 +140,19 @@ export const Inspector: React.FC<InspectorProps> = ({
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             <Metric label="Profile Samples" value={String(caliperRes.profile.length)} />
-            <Metric label="Edges Found" value={String(caliperRes.hits.length)} />
+            <Metric label="Edges Found" value={String(caliperRes.edges.length)} />
             <Metric
               label="Strongest t"
-              value={caliperRes.hits[0] ? `${caliperRes.hits[0].t.toFixed(3)} px` : "none"}
+              // `t` is measured from the centre of the caliper.
+              value={
+                caliperRes.edges[0]
+                  ? `${(caliperRes.edges[0].distance - ((caliperRes.profile.length - 1) * caliperRes.profile_spacing) / 2).toFixed(3)} px`
+                  : "none"
+              }
             />
             <Metric
               label="Amplitude"
-              value={caliperRes.hits[0] ? caliperRes.hits[0].amplitude.toFixed(1) : "—"}
+              value={caliperRes.edges[0] ? caliperRes.edges[0].amplitude.toFixed(1) : "—"}
             />
           </div>
           {caliperRes.profile.length > 1 && <ProfilePlot profile={caliperRes.profile} response={caliperRes.response} />}
@@ -156,11 +161,11 @@ export const Inspector: React.FC<InspectorProps> = ({
 
       {recipe === "laser" && laserRes && (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          <Metric label="Valid Rows" value={`${laserRes.valid_count} / ${laserRes.total_rows}`} />
-          <Metric label="Mean Width" value={`${laserRes.mean_width.toFixed(2)} px`} />
+          <Metric label="Valid Rows" value={`${laserRes.valid_count} / ${laserRes.scan_count}`} />
+          <Metric label="Mean Width" value={`${(laserRes.mean_width ?? 0).toFixed(2)} px`} />
           <Metric
             label="Coverage"
-            value={`${((laserRes.valid_count / Math.max(laserRes.total_rows, 1)) * 100).toFixed(1)}%`}
+            value={`${((laserRes.valid_count / Math.max(laserRes.scan_count, 1)) * 100).toFixed(1)}%`}
           />
         </div>
       )}
@@ -183,7 +188,7 @@ export const Inspector: React.FC<InspectorProps> = ({
       {recipe === "matching" && matchRes && (
         <div className="space-y-2.5">
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            <Metric label="Model Points (L0)" value={String(matchRes.model_points)} />
+            <Metric label="Model Points (L0)" value={String(matchRes.model.points)} />
             <Metric label="Matches Found" value={String(matchRes.matches.length)} />
             <Metric
               label="Top Score"

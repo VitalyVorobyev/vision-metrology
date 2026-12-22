@@ -145,7 +145,13 @@ export const Viewport: React.FC<ViewportProps> = ({
                 ) : (
                   <path
                     key={`pr-${i}`}
-                    d={arcPath(pr.cx, pr.cy, pr.radius, pr.start_angle, pr.end_angle)}
+                    d={arcPath(
+                      pr.cx,
+                      pr.cy,
+                      pr.radius,
+                      (pr.start_angle_deg * Math.PI) / 180,
+                      ((pr.start_angle_deg + pr.sweep_angle_deg) * Math.PI) / 180
+                    )}
                     fill="none"
                     stroke="#f59e0b"
                     strokeWidth={1.6}
@@ -260,16 +266,17 @@ export const Viewport: React.FC<ViewportProps> = ({
                 stroke="#38bdf8"
                 strokeWidth={1.3}
               />
+              {/* The scan axis joins the midpoints of the two short sides. */}
               <line
-                x1={caliperRes.axis_start[0]}
-                y1={caliperRes.axis_start[1]}
-                x2={caliperRes.axis_end[0]}
-                y2={caliperRes.axis_end[1]}
+                x1={(caliperRes.corners[0][0] + caliperRes.corners[3][0]) / 2}
+                y1={(caliperRes.corners[0][1] + caliperRes.corners[3][1]) / 2}
+                x2={(caliperRes.corners[1][0] + caliperRes.corners[2][0]) / 2}
+                y2={(caliperRes.corners[1][1] + caliperRes.corners[2][1]) / 2}
                 stroke="#38bdf8"
                 strokeWidth={0.9}
                 strokeDasharray="3 2"
               />
-              {caliperRes.hits.map((h, i) => (
+              {caliperRes.edges.map((h, i) => (
                 <g key={`ch-${i}`}>
                   <circle
                     cx={h.x}
@@ -294,7 +301,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                 strokeOpacity={0.85}
                 points={laserRes.samples
                   .filter((s) => s.valid)
-                  .map((s) => `${s.left},${s.scan_i}`)
+                  .map((s) => `${s.left},${s.scan}`)
                   .join(" ")}
               />
               <polyline
@@ -304,7 +311,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                 strokeOpacity={0.85}
                 points={laserRes.samples
                   .filter((s) => s.valid)
-                  .map((s) => `${s.right},${s.scan_i}`)
+                  .map((s) => `${s.right},${s.scan}`)
                   .join(" ")}
               />
               <polyline
@@ -313,7 +320,7 @@ export const Viewport: React.FC<ViewportProps> = ({
                 strokeWidth={1.5}
                 points={laserRes.samples
                   .filter((s) => s.valid)
-                  .map((s) => `${s.center},${s.scan_i}`)
+                  .map((s) => `${s.center},${s.scan}`)
                   .join(" ")}
               />
             </g>

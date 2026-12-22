@@ -9,6 +9,8 @@ design decisions. With [`roadmap.md`](roadmap.md) (what is next) and
 ```
 vm-primitives  ──►  vision-metrology  ──►  vm-python
 (low-level)         (domain algorithms)    (PyO3 bindings, wheel only)
+                                      └─►  vm-wasm  ──►  playbook/wasm
+                                           (npm package)   (browser playground)
 
 lab/  (FastAPI + React + Tauri, outside the Cargo workspace; uses vm-python and vision-metrology)
 ```
@@ -22,6 +24,8 @@ lab/  (FastAPI + React + Tauri, outside the Cargo workspace; uses vm-python and 
   READMEs are the crate-level rustdoc, and they are the only module tables in the repo.
 - **`vm-python`** is numpy in, numpy out. Its coverage table is in
   [`crates/vm-python/README.md`](../../crates/vm-python/README.md).
+- **`vm-wasm`** is the npm package `@vitavision/vision-metrology`: a few tools, each a JSON
+  config document with a schema ([ADR-0025](adr/0025-the-npm-package.md)).
 - **`lab/`** is described in [`lab/ARCHITECTURE.md`](../../lab/ARCHITECTURE.md) and
   [ADR-0015](adr/0015-the-lab.md).
 
@@ -161,3 +165,4 @@ update its status and date. Do not append a contradicting one.
 | [0022](adr/0022-planar-rig-substrate-pose.md) | Planar rig substrate pose lives in `metric::rig`: one-point lifts, Huber then a two-start biweight, bridges |
 | [0023](adr/0023-linear-filter-module.md) | The `filter` module: exact linear filters built in-house, gated on measured headroom against libblur |
 | [0024](adr/0024-single-edge-tracker.md) | The single-edge tracker: the one-wall case of the coupled extraction, on the shared cores |
+| [0025](adr/0025-the-npm-package.md) | The npm package: a few tools behind JSON config documents |

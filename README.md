@@ -107,6 +107,9 @@ and [Python bindings](crates/vm-python).
   synthetic ground truth, and real-data results ([published report](https://vitalyvorobyev.github.io/vision-metrology/performance/)).
 - Book & tutorials: [The vision-metrology Book](https://vitalyvorobyev.github.io/vision-metrology/book/).
 - Interactive browser playground: [vision-metrology Playbook](https://vitalyvorobyev.github.io/vision-metrology/playbook/).
+- JavaScript / WebAssembly: [`@vitavision/vision-metrology`](crates/vm-wasm/README.md)
+  (`npm install @vitavision/vision-metrology`) runs shape matching, calipers, laser stripes
+  and contour primitives in the browser.
 - API reference: `cargo doc --open`, or the
   [published rustdoc](https://vitalyvorobyev.github.io/vision-metrology/api/).
 
