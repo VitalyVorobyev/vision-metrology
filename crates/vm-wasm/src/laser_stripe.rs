@@ -26,7 +26,9 @@ pub enum LaserAxis {
 pub struct LaserStripeConfig {
     /// Scan direction.
     pub axis: LaserAxis,
-    /// Lowest detection score of a valid sample.
+    /// Lowest detection score of a valid sample, in grey levels. The score is the
+    /// sum of the two edge strengths, less 0.2 per pixel between the stripe and the
+    /// brightest spot of the scan, so 0 still rejects a very weak stripe.
     pub min_score: f32,
     /// Smallest stripe width, pixels.
     #[schemars(range(min = 0.0))]

@@ -2012,7 +2012,11 @@ class LaserExtractConfig:
     A stripe is a rising and a falling edge `min_width` to `max_width` apart with a score
     of at least `min_score`; `sigma` is the smoothing of the edge detector. `coarse`
     ("center_of_mass" or "max") finds where to look, `roi_half_width` how far around it.
-    `prior_weight` in [0, 1] pulls that place towards the previous line's stripe. A centre
+    The score is the sum of the two edge strengths less `prior_weight` for each pixel
+    between the pair and that place, which is the bright spot of the current line. Both
+    are in the image's intensity units, so even a `min_score` of 0 rejects a stripe too
+    weak for the penalty. The default `prior_weight` suits 8-bit values: use about 0.0008
+    (0.2 / 255) for `float32` images in 0 to 1, and scale `min_score` the same way. A centre
     more than `max_jump_px` from the previous one is rejected, until `max_gap_scans` lines
     in a row found nothing. `smoothing_half_window` above 0 applies a running median."""
 

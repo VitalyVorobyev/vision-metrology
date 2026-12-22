@@ -57,6 +57,20 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   can-end reference numbers, which are re-baselined once.
 - **Decided for 0.5: `EdgeSelect::Strongest` breaks ties towards the earlier edge,** as
   `StrongestInOrder` does. Only exact ties move.
+- **Decided for 0.5: the laser's distance penalty is a fraction, with an explicit noise
+  gate.** Today `prior_weight` is subtracted in intensity units, so scaling an `f32` image
+  changes which pairs are kept. The score becomes `strength / (1 + k·|Δ|)`, with `Δ` the
+  distance from the predicted centre and `k` 0.02 per px by default, the form that
+  `best_edge_pair` uses for its width. Today's penalty also hides a noise floor, since it
+  rejects weak pairs at `min_score = 0`, so the gate must be stated separately. In a trial
+  without the gate, none of 26,920 samples of the existing fixtures moved. On synthetic 8-bit
+  scenes with noise and a rival reflection about 10% of samples moved at contrast 10–20, under
+  1% from 40 up, and 24% on lines with no stripe.
+- **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
+  sides of the horizon, because a homography's sign is arbitrary, so a destination that
+  crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
+  sign. A caller with an estimated homography, usually normalised to `h33 = 1`, must orient
+  it, which goes into the migration table.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as

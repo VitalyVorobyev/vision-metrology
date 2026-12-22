@@ -22,6 +22,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the horizon as `Unliftable`.
 - `LaserExtractor::extract_line` panicked when `scan_range` ended past the image. It now
   returns `Error::OutOfBounds`.
+- The laser's `prior_weight` was documented as a blend with the previous position. It is a
+  penalty in intensity units, and the documentation now says what to set for images that are
+  not 8-bit. The [laser guide](docs/laser.md#images-that-are-not-8-bit) has the values.
 
 ## [0.4.2] – 2026-12-22
 

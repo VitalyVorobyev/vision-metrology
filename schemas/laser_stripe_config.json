@@ -10,7 +10,7 @@
     "min_score": {
       "type": "number",
       "format": "float",
-      "description": "Lowest detection score of a valid sample.",
+      "description": "Lowest detection score of a valid sample, in grey levels. The score is the\nsum of the two edge strengths, less 0.2 per pixel between the stripe and the\nbrightest spot of the scan, so 0 still rejects a very weak stripe.",
       "default": 0.0
     },
     "min_width": {
