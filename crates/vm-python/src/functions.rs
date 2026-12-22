@@ -1,6 +1,7 @@
 //! Declarative module-level APIs.
 
-use numpy::{PyArray2, PyReadonlyArray2};
+use crate::convert::{Coords, In2};
+use numpy::PyArray2;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use pyo3::wrap_pyfunction;
@@ -40,7 +41,7 @@ pub fn detect_line_segments<'py>(
 #[pyo3(signature = (pts, config=None))]
 pub fn fit_ellipse<'py>(
     py: Python<'py>,
-    pts: PyReadonlyArray2<'py, f32>,
+    pts: Coords<'py>,
     config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
     fit_ellipse_impl(py, pts, config.unwrap_or_default())
@@ -50,7 +51,7 @@ pub fn fit_ellipse<'py>(
 #[pyo3(signature = (pts, config=None))]
 pub fn fit_circle<'py>(
     py: Python<'py>,
-    pts: PyReadonlyArray2<'py, f32>,
+    pts: Coords<'py>,
     config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
     fit_circle_impl(py, pts, config.unwrap_or_default())
@@ -60,21 +61,21 @@ pub fn fit_circle<'py>(
 #[pyo3(signature = (pts, config=None))]
 pub fn fit_line<'py>(
     py: Python<'py>,
-    pts: PyReadonlyArray2<'py, f32>,
+    pts: Coords<'py>,
     config: Option<FitConfig>,
 ) -> PyResult<Option<Py<PyAny>>> {
     fit_line_impl(py, pts, config.unwrap_or_default())
 }
 
 #[pyfunction]
-pub fn otsu_threshold(py: Python<'_>, img: PyReadonlyArray2<'_, u8>) -> PyResult<u8> {
+pub fn otsu_threshold(py: Python<'_>, img: In2<'_, u8>) -> PyResult<u8> {
     otsu_threshold_impl(py, img)
 }
 
 #[pyfunction]
 pub fn threshold_binary<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     threshold: u8,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     threshold_binary_impl(py, img, threshold)
@@ -84,7 +85,7 @@ pub fn threshold_binary<'py>(
 #[pyo3(signature = (img, connectivity=8))]
 pub fn label_components<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     connectivity: u8,
 ) -> PyResult<(Bound<'py, PyArray2<i32>>, u32)> {
     label_components_impl(py, img, Some(connectivity))
@@ -94,7 +95,7 @@ pub fn label_components<'py>(
 #[pyo3(signature = (label_img, n_labels, min_area=1))]
 pub fn component_stats<'py>(
     py: Python<'py>,
-    label_img: PyReadonlyArray2<'py, i32>,
+    label_img: In2<'py, i32>,
     n_labels: u32,
     min_area: u32,
 ) -> PyResult<Bound<'py, PyList>> {
@@ -105,7 +106,7 @@ pub fn component_stats<'py>(
 #[pyo3(signature = (label_img, n_labels, min_area=1))]
 pub fn blob_features<'py>(
     py: Python<'py>,
-    label_img: PyReadonlyArray2<'py, i32>,
+    label_img: In2<'py, i32>,
     n_labels: u32,
     min_area: u32,
 ) -> PyResult<Bound<'py, PyList>> {
@@ -116,7 +117,7 @@ pub fn blob_features<'py>(
 #[pyo3(signature = (img, radius=15, offset=5.0))]
 pub fn adaptive_threshold<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
     radius: usize,
     offset: f32,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
@@ -126,7 +127,7 @@ pub fn adaptive_threshold<'py>(
 #[pyfunction]
 pub fn watershed<'py>(
     py: Python<'py>,
-    gradient: PyReadonlyArray2<'py, f32>,
+    gradient: In2<'py, f32>,
     markers: Vec<(usize, usize)>,
 ) -> PyResult<Bound<'py, PyArray2<i32>>> {
     watershed_impl(py, gradient, markers)

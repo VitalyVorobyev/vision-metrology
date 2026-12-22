@@ -1,24 +1,14 @@
 //! Python binding for `vm_primitives::edge::ProfileSampler`.
 
-use numpy::ndarray::{Array2, ArrayView2};
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray1, PyReadonlyArray2};
+use crate::convert::{Coords, In1, In2};
+use numpy::ndarray::Array2;
+use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::edge::{ProfileSampler as NativeSampler, ProfileSamplerConfig, ProfileStation};
 use vm_primitives::{Point2f, Vec2f};
 
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
-
-/// `(N, 2)` `float32` rows, in any memory layout.
-fn pairs(a: ArrayView2<'_, f32>, name: &str) -> PyResult<Vec<(f32, f32)>> {
-    if a.ncols() != 2 {
-        return Err(PyValueError::new_err(format!(
-            "{name} must have shape (N, 2), got {:?}",
-            a.shape()
-        )));
-    }
-    Ok(a.rows().into_iter().map(|r| (r[0], r[1])).collect())
-}
+use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 
 /// The three `(N, M)` arrays `ProfileSampler.sample` returns.
 type Profiles<'py> = (
@@ -79,13 +69,13 @@ impl ProfileSampler {
         &mut self,
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
-        points: PyReadonlyArray2<'py, f32>,
-        normals: PyReadonlyArray2<'py, f32>,
-        offsets: PyReadonlyArray1<'py, f32>,
-        mask: Option<PyReadonlyArray2<'py, u8>>,
+        points: Coords<'py>,
+        normals: Coords<'py>,
+        offsets: In1<'py, f32>,
+        mask: Option<In2<'py, u8>>,
     ) -> PyResult<Profiles<'py>> {
-        let p = pairs(points.as_array(), "points")?;
-        let n = pairs(normals.as_array(), "normals")?;
+        let p = points.rows::<2>("points")?;
+        let n = normals.rows::<2>("normals")?;
         if p.len() != n.len() {
             return Err(PyValueError::new_err(format!(
                 "points and normals must have the same length, got {} and {}",
@@ -96,13 +86,13 @@ impl ProfileSampler {
         let stations: Vec<ProfileStation> = p
             .iter()
             .zip(&n)
-            .map(|(&(x, y), &(nx, ny))| ProfileStation {
+            .map(|(&[x, y], &[nx, ny])| ProfileStation {
                 p: Point2f::new(x, y),
                 n: Vec2f::new(nx, ny),
             })
             .collect();
-        let offsets: Vec<f32> = offsets.as_array().iter().copied().collect();
-        let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
+        let offsets = offsets.row_major()?;
+        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let any = any_image_from_numpy(py, img)?;
         let cfg = ProfileSamplerConfig { sigma: self.sigma };
         let mut out = vec![None; stations.len() * offsets.len()];

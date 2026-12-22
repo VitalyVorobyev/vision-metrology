@@ -1,7 +1,7 @@
 //! Masked registration, generic over the image dtype; Python image conversion
 //! copies inputs, while the native estimator reuses its numerical scratch.
 
-use numpy::PyReadonlyArray2;
+use crate::convert::In2;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use vision_metrology::corr;
 use vm_primitives::Vec2f;
@@ -75,8 +75,8 @@ impl TranslationEstimator {
         py: Python<'_>,
         previous: &Bound<'_, PyAny>,
         current: &Bound<'_, PyAny>,
-        previous_mask: Option<PyReadonlyArray2<'_, u8>>,
-        current_mask: Option<PyReadonlyArray2<'_, u8>>,
+        previous_mask: Option<In2<'_, u8>>,
+        current_mask: Option<In2<'_, u8>>,
         prediction: Option<(f32, f32)>,
     ) -> PyResult<Translation> {
         let a = any_image_from_numpy(py, previous)?;

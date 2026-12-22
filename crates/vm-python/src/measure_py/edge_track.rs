@@ -1,6 +1,9 @@
 //! `EdgeTracker`, `TrackedEdge` and `EdgeTrace`.
 
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
+use crate::convert::{
+    In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
+};
+use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
@@ -11,10 +14,9 @@ use vision_metrology::measure::{
 };
 use vm_primitives::Image;
 
-use super::bead::{prior_from_numpy, rows};
+use super::bead::rows;
 use super::caliper::CaliperTrace;
 use crate::config::EdgeTrackConfig;
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
 
 fn value_error(e: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(e.to_string())
@@ -225,17 +227,17 @@ pub struct EdgeTracker {
 fn arguments(
     py: Python<'_>,
     prior: &Bound<'_, PyAny>,
-    mask: Option<PyReadonlyArray2<'_, u8>>,
+    mask: Option<In2<'_, u8>>,
     closed: bool,
 ) -> PyResult<(Curve, Option<Image<u8>>)> {
-    let points = prior_from_numpy(prior)?;
+    let points = points_from_float_array(prior, "prior")?;
     let prior = if closed {
         Curve::closed(points)
     } else {
         Curve::open(points)
     }
     .map_err(value_error)?;
-    let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
+    let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
     Ok((prior, mask))
 }
 
@@ -270,7 +272,7 @@ impl EdgeTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<PyReadonlyArray2<'_, u8>>,
+        mask: Option<In2<'_, u8>>,
         closed: bool,
     ) -> PyResult<TrackedEdge> {
         let (prior, mask) = arguments(py, prior, mask, closed)?;
@@ -288,7 +290,7 @@ impl EdgeTracker {
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
-        mask: Option<PyReadonlyArray2<'_, u8>>,
+        mask: Option<In2<'_, u8>>,
         closed: bool,
     ) -> PyResult<EdgeTrace> {
         let (prior, mask) = arguments(py, prior, mask, closed)?;

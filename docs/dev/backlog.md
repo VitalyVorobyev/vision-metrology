@@ -198,6 +198,8 @@ moves results or meaning.
     `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
     call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
     requires arguments that the free functions default.
+  - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
+    mask.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
     `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
     It matters for ellipse arcs under about 60° and for robust losses with a small budget.

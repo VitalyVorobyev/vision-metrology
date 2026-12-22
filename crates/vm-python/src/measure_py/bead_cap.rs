@@ -1,7 +1,8 @@
 //! `BeadCapper`, `BeadCap`, `BeadEnd`, `BeadEnds` and `BeadCapTrace`: a bead's measured ends.
 
+use crate::convert::In2;
 use numpy::ndarray::Array2;
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
+use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::create_exception;
 use pyo3::exceptions::{PyException, PyValueError};
 use pyo3::prelude::*;
@@ -14,7 +15,7 @@ use vm_primitives::{Point2f, Vec2f};
 
 use super::bead::rows;
 use crate::config::BeadCapConfig;
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
+use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 
 create_exception!(
     vision_metrology,
@@ -273,7 +274,7 @@ impl BeadCapper {
         walls: ((f32, f32), (f32, f32)),
         heading: (f32, f32),
         polarity: &str,
-        mask: Option<PyReadonlyArray2<'_, u8>>,
+        mask: Option<In2<'_, u8>>,
     ) -> PyResult<BeadCap> {
         let polarity = match polarity {
             "light" => BeadPolarity::Light,
@@ -289,7 +290,7 @@ impl BeadCapper {
             Point2f::new(walls.1.0, walls.1.1),
         ];
         let heading = Vec2f::new(heading.0, heading.1);
-        let mask = mask.map(|m| image_from_numpy_u8(py, &m)).transpose()?;
+        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let cap = with_any_image!(

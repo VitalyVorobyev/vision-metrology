@@ -5,7 +5,8 @@
 //! (`erode_binary`, `chamfer_distance`, ...), so there is no dtype
 //! dispatch to add.
 
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
+use crate::convert::In2;
+use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::morph::{
@@ -13,7 +14,7 @@ use vm_primitives::morph::{
     erode_binary, open_binary, thin_binary,
 };
 
-use crate::convert::image_from_numpy_u8;
+use crate::convert::image_from_numpy;
 
 fn parse_se(shape: &str, radius: usize) -> PyResult<StructuringElement> {
     match shape {
@@ -31,11 +32,11 @@ macro_rules! morph_fn {
         #[pyo3(name = $py_name, signature = (img, shape="square", radius=1))]
         pub fn $name<'py>(
             py: Python<'py>,
-            img: PyReadonlyArray2<'py, u8>,
+            img: In2<'py, u8>,
             shape: &str,
             radius: usize,
         ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-            let image = image_from_numpy_u8(py, &img)?;
+            let image = image_from_numpy(py, &img)?;
             let se = parse_se(shape, radius)?;
             let out = $native(&image.as_view(), &se);
             Ok(numpy::ndarray::Array2::from_shape_vec(
@@ -55,11 +56,8 @@ morph_fn!(close_, close_binary, "close");
 
 /// Zhang-Suen skeletonisation of a binary image.
 #[pyfunction]
-pub fn thin<'py>(
-    py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
-) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let image = image_from_numpy_u8(py, &img)?;
+pub fn thin<'py>(py: Python<'py>, img: In2<'py, u8>) -> PyResult<Bound<'py, PyArray2<u8>>> {
+    let image = image_from_numpy(py, &img)?;
     let out = thin_binary(image.as_view());
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
@@ -72,9 +70,9 @@ pub fn thin<'py>(
 #[pyfunction]
 pub fn chamfer_distance<'py>(
     py: Python<'py>,
-    img: PyReadonlyArray2<'py, u8>,
+    img: In2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
-    let image = image_from_numpy_u8(py, &img)?;
+    let image = image_from_numpy(py, &img)?;
     let out = native_chamfer_distance(image.as_view());
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
