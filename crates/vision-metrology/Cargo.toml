@@ -302,6 +302,10 @@ name = "translation_alloc"
 required-features = ["corr"]
 
 [[test]]
+name = "fit_alloc"
+required-features = ["fit"]
+
+[[test]]
 name = "profile_alloc"
 required-features = ["measure"]
 

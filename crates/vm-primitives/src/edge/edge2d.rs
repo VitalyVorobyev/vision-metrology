@@ -19,7 +19,7 @@
 //! This module is intentionally single-scale. Pyramid/multi-scale integration
 //! is done in higher-level crates.
 
-use super::gradient::{dense_scharr, smooth_binomial3_f32};
+use super::gradient::{rows_around, scharr_row, smooth_binomial3_f32};
 use crate::geom::{Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
 use crate::raster::{AsImageView, Image, ImageView, Pixel};
 
@@ -129,8 +129,6 @@ pub struct Edge2DDetector {
     gy: Image<f32>,
     mag: Image<f32>,
     nms: Image<f32>,
-    strong: Vec<u8>,
-    weak: Vec<u8>,
     visited: Vec<u8>,
     stack: Vec<usize>,
 }
@@ -172,8 +170,6 @@ impl Edge2DDetector {
             gy: Image::new_fill(0, 0, 0.0),
             mag: Image::new_fill(0, 0, 0.0),
             nms: Image::new_fill(0, 0, 0.0),
-            strong: Vec::new(),
-            weak: Vec::new(),
             visited: Vec::new(),
             stack: Vec::new(),
         }
@@ -253,9 +249,7 @@ impl Edge2DDetector {
         }
 
         let n = w.saturating_mul(h);
-        if self.strong.len() != n {
-            self.strong = vec![0; n];
-            self.weak = vec![0; n];
+        if self.visited.len() != n {
             self.visited = vec![0; n];
         }
     }
@@ -287,17 +281,24 @@ impl Edge2DDetector {
 
     /// Scharr gradient over `self.tmp` (already pre-smoothed by the caller).
     ///
-    /// Calls [`dense_scharr`] — the same kernel `DirectionField` builds
-    /// itself from, kept as a single shared function rather than two
-    /// duplicated expression trees.
+    /// Calls [`scharr_row`], the kernel `DirectionField` builds itself from.
     fn compute_scharr(&mut self) {
         let (w, h) = (self.tmp.width(), self.tmp.height());
-        let (gx, gy, mag) = (self.gx.data_mut(), self.gy.data_mut(), self.mag.data_mut());
-        dense_scharr(self.tmp.data(), w, h, |idx, gxx, gyy, m| {
-            gx[idx] = gxx;
-            gy[idx] = gyy;
-            mag[idx] = m;
-        });
+        let planes = self
+            .gx
+            .data_mut()
+            .chunks_exact_mut(w)
+            .zip(self.gy.data_mut().chunks_exact_mut(w))
+            .zip(self.mag.data_mut().chunks_exact_mut(w));
+        for (y, ((gx, gy), mag)) in planes.enumerate() {
+            let out = gx.iter_mut().zip(gy).zip(mag);
+            let src = rows_around(self.tmp.data(), y, w, h);
+            scharr_row(src, 0, out, |((gx, gy), mag), gxx, gyy, m| {
+                *gx = gxx;
+                *gy = gyy;
+                *mag = m;
+            });
+        }
     }
 
     fn non_max_suppression(&mut self) {
@@ -308,32 +309,33 @@ impl Edge2DDetector {
         let mag = self.mag.data();
         let nms = self.nms.data_mut();
 
-        nms.fill(0.0);
+        // The border has no neighbour on one side, so it holds no peak.
         if w < 3 || h < 3 {
+            nms.fill(0.0);
             return;
         }
-
+        nms[..w].fill(0.0);
+        nms[(h - 1) * w..].fill(0.0);
         for y in 1..(h - 1) {
-            for x in 1..(w - 1) {
-                let idx = y * w + x;
-                let m = mag[idx];
-                if m <= 0.0 {
-                    continue;
-                }
-                if peak_axis(mag, gx[idx], gy[idx], idx, w).is_some() {
-                    nms[idx] = m;
-                }
-            }
+            let row = y * w..(y + 1) * w;
+            suppress_row(
+                [
+                    &mag[row.start - w..row.start],
+                    &mag[row.clone()],
+                    &mag[row.end..row.end + w],
+                ],
+                &gx[row.clone()],
+                &gy[row.clone()],
+                &mut nms[row],
+            );
         }
     }
 
     fn hysteresis(&mut self, cfg: &Edge2DConfig) -> usize {
         let w = self.tmp.width();
         let h = self.tmp.height();
-        let n = w * h;
+        let nms = self.nms.data();
 
-        self.strong.fill(0);
-        self.weak.fill(0);
         self.visited.fill(0);
         self.stack.clear();
 
@@ -341,7 +343,7 @@ impl Edge2DDetector {
             Hysteresis::Manual { low, high } => (low, high),
             Hysteresis::Auto => {
                 let mut max_nms = 0.0f32;
-                for &v in self.nms.data() {
+                for &v in nms {
                     if v > max_nms {
                         max_nms = v;
                     }
@@ -359,17 +361,9 @@ impl Edge2DDetector {
             core::mem::swap(&mut high, &mut low);
         }
 
-        for idx in 0..n {
-            let v = self.nms.data()[idx];
-            if v <= 0.0 {
-                continue;
-            }
-            if v >= low {
-                self.weak[idx] = 1;
-            }
-            if v >= high {
-                self.strong[idx] = 1;
-                self.visited[idx] = 1;
+        for (idx, (&v, visited)) in nms.iter().zip(&mut self.visited).enumerate() {
+            if v > 0.0 && v >= high {
+                *visited = 1;
                 self.stack.push(idx);
             }
         }
@@ -388,7 +382,8 @@ impl Edge2DDetector {
             for ny in y0..=y1 {
                 for nx in x0..=x1 {
                     let nidx = ny * w + nx;
-                    if self.visited[nidx] == 0 && self.weak[nidx] != 0 {
+                    let v = nms[nidx];
+                    if self.visited[nidx] == 0 && v > 0.0 && v >= low {
                         self.visited[nidx] = 1;
                         self.stack.push(nidx);
                         count += 1;
@@ -453,21 +448,58 @@ impl Default for Edge2DDetector {
     }
 }
 
+/// Whether `m` is a peak between its two neighbours on one axis.
+///
+/// The comparison is strict on one side, so a two-pixel plateau keeps exactly one pixel.
+#[inline]
+fn is_peak(before: f32, m: f32, after: f32) -> bool {
+    (m > before) & (m >= after)
+}
+
+/// Whether a gradient `(gx, gy)` is closest to the x axis, and whether to the y axis.
+///
+/// Both hold when `|gx| == |gy|`, so a staircase at exactly 45° is not broken where the
+/// two choices meet.
+#[inline]
+fn suppression_axes(gx: f32, gy: f32) -> (bool, bool) {
+    let (ax, ay) = (gx.abs(), gy.abs());
+    (ax >= ay, ay >= ax)
+}
+
+/// Non-maximum suppression of one interior row: `out` keeps the magnitudes that peak along
+/// an axis of [`suppression_axes`] and is zero elsewhere.
+///
+/// `mag` holds the rows above, at and below. Whether a pixel is a peak is close to random
+/// in textured regions, so the tests combine without branches.
+fn suppress_row(mag: [&[f32]; 3], gx: &[f32], gy: &[f32], out: &mut [f32]) {
+    let w = out.len();
+    out[0] = 0.0;
+    out[w - 1] = 0.0;
+    let n = w - 2;
+    let [above, row, below] = mag;
+    let (left, mid, right) = (&row[..n], &row[1..][..n], &row[2..][..n]);
+    let (above, below) = (&above[1..][..n], &below[1..][..n]);
+    let (gx, gy, out) = (&gx[1..][..n], &gy[1..][..n], &mut out[1..][..n]);
+    for x in 0..n {
+        let m = mid[x];
+        let (along_x, along_y) = suppression_axes(gx[x], gy[x]);
+        let peak =
+            (along_x & is_peak(left[x], m, right[x])) | (along_y & is_peak(above[x], m, below[x]));
+        out[x] = if (m > 0.0) & peak { m } else { 0.0 };
+    }
+}
+
 /// The image axis along which the interior pixel `idx` is a gradient-magnitude peak, as
 /// the index step to its neighbour (`1` for x, `w` for y), or `None` when it is not one.
 ///
-/// The axis is the one closest to the gradient: x when `|gx| > |gy|`, y when
-/// `|gy| > |gx|`, and either when they are equal, so a staircase at exactly 45° is not
-/// broken where the two choices meet. The comparison is strict on one side, so a
-/// two-pixel plateau keeps exactly one pixel.
+/// The same test as [`suppress_row`], with x taking precedence on a tie.
 #[inline]
 fn peak_axis(mag: &[f32], gx: f32, gy: f32, idx: usize, w: usize) -> Option<usize> {
-    let m = mag[idx];
-    let is_peak = |step: usize| m > mag[idx - step] && m >= mag[idx + step];
-    let (ax, ay) = (gx.abs(), gy.abs());
-    if ax >= ay && is_peak(1) {
+    let peaks = |step: usize| is_peak(mag[idx - step], mag[idx], mag[idx + step]);
+    let (along_x, along_y) = suppression_axes(gx, gy);
+    if along_x && peaks(1) {
         Some(1)
-    } else if ay >= ax && is_peak(w) {
+    } else if along_y && peaks(w) {
         Some(w)
     } else {
         None
@@ -517,7 +549,7 @@ fn copy_to_tmp<P: Pixel>(src: &ImageView<'_, P>, dst: &mut [f32], dst_w: usize) 
 mod tests {
     use crate::raster::Image;
 
-    use super::{Edge2DConfig, Edge2DDetector, Edgel, Hysteresis, SmoothKind, Subpix2D};
+    use super::{Edge2DConfig, Edge2DDetector, Edgel, Hysteresis, SmoothKind, Subpix2D, peak_axis};
 
     fn build_slanted_step(
         width: usize,
@@ -570,6 +602,51 @@ mod tests {
             .collect();
         d.sort_by(|a, b| a.partial_cmp(b).expect("finite compare"));
         d[d.len() / 2]
+    }
+
+    /// Suppression by rows must agree with the per-pixel rule, on frames too small to have
+    /// an interior, on plateaus and 45° ties, and with scratch left by another frame.
+    #[test]
+    fn suppression_matches_the_per_pixel_rule() {
+        let mut det = Edge2DDetector::new();
+        let cfg = Edge2DConfig {
+            smooth_kind: SmoothKind::None,
+            ..Edge2DConfig::default()
+        };
+        let mut state = 7u32;
+        let mut kept = 0usize;
+        for (w, h) in [
+            (1, 1),
+            (1, 9),
+            (9, 1),
+            (2, 2),
+            (3, 3),
+            (4, 3),
+            (3, 4),
+            (23, 17),
+        ] {
+            // Few grey levels, so equal neighbours and |gx| == |gy| are common.
+            for levels in [1, 2, 3, 200] {
+                let img = Image::from_fn(w, h, |_, _| {
+                    state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    ((state >> 16) % levels) as u8
+                });
+                det.nms.data_mut().fill(f32::MAX);
+                det.detect(img.as_view(), &cfg);
+                let (gx, gy, mag) = (det.gx.data(), det.gy.data(), det.mag.data());
+                for (idx, &got) in det.nms.data().iter().enumerate() {
+                    let (x, y) = (idx % w, idx / w);
+                    let interior = x > 0 && x + 1 < w && y > 0 && y + 1 < h;
+                    let peak = interior
+                        && mag[idx] > 0.0
+                        && peak_axis(mag, gx[idx], gy[idx], idx, w).is_some();
+                    let want = if peak { mag[idx] } else { 0.0 };
+                    assert_eq!(got, want, "{w}x{h}, {levels} levels, pixel ({x}, {y})");
+                    kept += usize::from(peak);
+                }
+            }
+        }
+        assert!(kept > 50, "the frames must contain peaks, got {kept}");
     }
 
     #[test]

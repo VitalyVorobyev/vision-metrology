@@ -20,6 +20,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refined into straight pieces, so `density_th` is now the share of its rectangle that a
   region fills. The gradient floor scales with the image's intensity range, so `f32`
   images in 0–1 work. The API and the default configuration are unchanged.
+- `fit_line` and `fit_circle` without a robust loss or RANSAC allocate only the index list
+  they return. Contour segmentation is faster; every result is unchanged.
+- `Edge2DDetector` is faster, most of all on textured images, and holds two bytes less
+  scratch per pixel. Every edgel is unchanged.
+- `DirectionField` builds faster, in full and in tiles, with unchanged values. Its
+  documentation states the right Scharr gain, 16, for choosing `min_mag`.
+- `thin_binary` is faster: it revisits only the remaining foreground. Every skeleton is
+  unchanged.
 
 ## [0.4.1] – 2026-12-22
 
