@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   scratch per pixel. Every edgel is unchanged.
 - `DirectionField` builds faster, in full and in tiles, with unchanged values. Its
   documentation states the right Scharr gain, 16, for choosing `min_mag`.
+- `thin_binary` is faster: it revisits only the remaining foreground. Every skeleton is
+  unchanged.
 
 ## [0.4.1] – 2026-12-22
 

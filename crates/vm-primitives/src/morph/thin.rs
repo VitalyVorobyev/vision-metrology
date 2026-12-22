@@ -44,88 +44,71 @@ pub fn thin_binary(src: impl AsImageView<Pixel = u8>) -> Image<u8> {
     }
 
     // Working buffer: 1 = foreground, 0 = background (compact, stride-free).
-    let mut buf: Vec<u8> = (0..h)
-        .flat_map(|y| (0..w).map(move |x| (x, y)))
-        .map(|(x, y)| {
-            if *src.get(x, y).expect("in-bounds") > 0 {
-                1
-            } else {
-                0
-            }
-        })
+    let mut buf: Vec<u8> = Vec::with_capacity(w * h);
+    for y in 0..h {
+        buf.extend(src.row(y).iter().map(|&v| u8::from(v > 0)));
+    }
+
+    // Only foreground can be removed, and a removed pixel never returns, so each pass
+    // visits a shrinking list instead of the frame. Border pixels are never removed.
+    let mut foreground: Vec<usize> = (1..h.max(2) - 1)
+        .flat_map(|y| y * w + 1..(y + 1) * w - 1)
+        .filter(|&i| buf[i] > 0)
         .collect();
+    let mut removed = Vec::new();
 
     loop {
-        let mut changed = false;
-
-        // Two sub-iterations per Zhang-Suen cycle.
-        for sub in 0..2u8 {
-            let mut to_remove = Vec::new();
-
-            for y in 1..(h - 1) {
-                for x in 1..(w - 1) {
-                    let p = buf[y * w + x];
-                    if p == 0 {
-                        continue;
-                    }
-
-                    // 8-neighbors in order: N, NE, E, SE, S, SW, W, NW
-                    // Indices: p2..p9 per the original paper's notation.
-                    let p2 = buf[(y - 1) * w + x];
-                    let p3 = buf[(y - 1) * w + (x + 1)];
-                    let p4 = buf[y * w + (x + 1)];
-                    let p5 = buf[(y + 1) * w + (x + 1)];
-                    let p6 = buf[(y + 1) * w + x];
-                    let p7 = buf[(y + 1) * w + (x - 1)];
-                    let p8 = buf[y * w + (x - 1)];
-                    let p9 = buf[(y - 1) * w + (x - 1)];
-
-                    let neighbors = [p2, p3, p4, p5, p6, p7, p8, p9];
-                    let b = neighbors.iter().map(|&v| v as u32).sum::<u32>(); // count of set neighbors
-
-                    // Condition A: 2 ≤ B(P1) ≤ 6
-                    if !(2..=6).contains(&b) {
-                        continue;
-                    }
-
-                    // Condition B: A(P1) == 1 (exactly one 0→1 transition in CCW order)
-                    let a = count_01_transitions(&neighbors);
-                    if a != 1 {
-                        continue;
-                    }
-
-                    // Sub-iteration 1: P2·P4·P6 == 0  AND  P4·P6·P8 == 0
-                    // Sub-iteration 2: P2·P4·P8 == 0  AND  P2·P6·P8 == 0
-                    let cond = if sub == 0 {
-                        p2 * p4 * p6 == 0 && p4 * p6 * p8 == 0
-                    } else {
-                        p2 * p4 * p8 == 0 && p2 * p6 * p8 == 0
-                    };
-
-                    if cond {
-                        to_remove.push(y * w + x);
-                    }
+        let before = foreground.len();
+        for sub in 0..2 {
+            // Every pixel is judged on the state before this sub-iteration, so removals
+            // are applied together afterwards.
+            foreground.retain(|&i| {
+                let keep = !is_removable(&buf, w, i, sub);
+                if !keep {
+                    removed.push(i);
                 }
-            }
-
-            if to_remove.is_empty() {
-                continue;
-            }
-
-            changed = true;
-            for idx in to_remove {
-                buf[idx] = 0;
+                keep
+            });
+            for i in removed.drain(..) {
+                buf[i] = 0;
             }
         }
-
-        if !changed {
+        if foreground.len() == before {
             break;
         }
     }
 
-    // Convert back to u8 (0 / 255).
-    let data: Vec<u8> = buf.iter().map(|&v| if v > 0 { 255 } else { 0 }).collect();
-    Image::from_vec(w, h, data).expect("dimensions unchanged")
+    for v in &mut buf {
+        *v *= 255;
+    }
+    Image::from_vec(w, h, buf).expect("dimensions unchanged")
+}
+
+/// The Zhang-Suen removal test for the interior foreground pixel `i` in sub-iteration
+/// `sub` (0 or 1).
+#[inline]
+fn is_removable(buf: &[u8], w: usize, i: usize, sub: usize) -> bool {
+    let row = |start: usize| -> [u8; 3] { [buf[start], buf[start + 1], buf[start + 2]] };
+    // Named as in the paper: p2 is north, then clockwise to p9, north-west.
+    let [p9, p2, p3] = row(i - w - 1);
+    let [p8, _, p4] = row(i - 1);
+    let [p7, p6, p5] = row(i + w - 1);
+    let neighbors = [p2, p3, p4, p5, p6, p7, p8, p9];
+
+    // Condition A: 2 ≤ B(P1) ≤ 6 set neighbours.
+    let b: u8 = neighbors.iter().sum();
+    if !(2..=6).contains(&b) {
+        return false;
+    }
+    // Condition B: A(P1) == 1, exactly one 0→1 transition around the pixel.
+    if count_01_transitions(&neighbors) != 1 {
+        return false;
+    }
+    if sub == 0 {
+        p2 * p4 * p6 == 0 && p4 * p6 * p8 == 0
+    } else {
+        p2 * p4 * p8 == 0 && p2 * p6 * p8 == 0
+    }
 }
 
 /// Count 0→1 transitions in the circular sequence of 8 neighbors.
@@ -189,5 +172,90 @@ mod tests {
         let img = Image::from_vec(5, 5, data).unwrap();
         let skel = thin_binary(img.as_view());
         assert_eq!(*skel.as_view().get(2, 2).unwrap(), 255);
+    }
+
+    /// The published algorithm in its plainest form: scan the whole frame, mark, then
+    /// clear the marks, until neither sub-iteration removes a pixel.
+    fn thin_by_rescanning(img: &Image<u8>) -> Vec<u8> {
+        let (w, h) = (img.width(), img.height());
+        let mut on: Vec<bool> = img.data().iter().map(|&v| v > 0).collect();
+        loop {
+            let mut changed = false;
+            for sub in 0..2 {
+                let before = on.clone();
+                for i in 0..w * h {
+                    let (x, y) = (i % w, i / w);
+                    if !before[i] || x == 0 || y == 0 || x + 1 == w || y + 1 == h {
+                        continue;
+                    }
+                    // Clockwise from north, closing the ring on north.
+                    let ring = [
+                        i - w,
+                        i - w + 1,
+                        i + 1,
+                        i + w + 1,
+                        i + w,
+                        i + w - 1,
+                        i - 1,
+                        i - w - 1,
+                        i - w,
+                    ]
+                    .map(|k| before[k]);
+                    let set = ring[..8].iter().filter(|&&v| v).count();
+                    let rises = ring.windows(2).filter(|p| !p[0] && p[1]).count();
+                    let [north, east, south, west] = [ring[0], ring[2], ring[4], ring[6]];
+                    let open = if sub == 0 {
+                        !(north && east && south) && !(east && south && west)
+                    } else {
+                        !(north && east && west) && !(north && south && west)
+                    };
+                    if (2..=6).contains(&set) && rises == 1 && open {
+                        on[i] = false;
+                        changed = true;
+                    }
+                }
+            }
+            if !changed {
+                return on.iter().map(|&v| if v { 255 } else { 0 }).collect();
+            }
+        }
+    }
+
+    #[test]
+    fn matches_the_frame_rescanning_form() {
+        let sizes = [
+            (0, 0),
+            (0, 4),
+            (1, 1),
+            (1, 9),
+            (9, 1),
+            (2, 2),
+            (2, 7),
+            (3, 3),
+            (4, 3),
+            (31, 18),
+        ];
+        let mut state = 11u32;
+        for (w, h) in sizes {
+            // Foreground share in tenths: empty, sparse, mostly filled and solid frames.
+            for tenths in [0, 3, 6, 9, 10] {
+                let img = Image::from_fn(w, h, |_, _| {
+                    state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    // Any non-zero value is foreground.
+                    if (state >> 16) % 10 < tenths { 7u8 } else { 0 }
+                });
+                assert_eq!(
+                    thin_binary(&img).data(),
+                    thin_by_rescanning(&img),
+                    "{w}x{h}, {tenths} tenths foreground"
+                );
+            }
+        }
+        // Thick shapes take many cycles, where the order of removal shows.
+        let disc = Image::from_fn(40, 36, |x, y| {
+            let (dx, dy) = (x as i32 - 19, y as i32 - 17);
+            u8::from(dx * dx + dy * dy <= 200 && dx * dx + dy * dy >= 20)
+        });
+        assert_eq!(thin_binary(&disc).data(), thin_by_rescanning(&disc));
     }
 }
