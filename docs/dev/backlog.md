@@ -75,14 +75,17 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   [coupled pairing](../../tools/bead_eval/README.md#choosing-both-walls-along-the-curve).
 - **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
   evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
-  often and accepts fewer wrong locks. On the fixtures of `tests/bead/basins.rs` it gives up
+  often and accepts fewer wrong locks
+  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). On the fixtures of `tests/bead/basins.rs` it gives up
   capture range: more than 10% in 5 of 16 basins with three passes, and in 14 of 16 with one,
   where a bump of σ 15 px converges from 2.3 px instead of 15.5 px. A default must survive a
-  poor prior, so the choice stays with the caller and the guide states the trade: one coupled
-  pass for a close prior on a textured surface. **Open:** later coupled passes re-centre the
-  window on the chosen line, which is what costs locks on cracks. Keeping the first pass's
-  window centre while the curve moves may give both; it needs a prototype scored on the
-  basins and on the dev split.
+  poor prior, so the choice stays with the caller. **To do:** add a coupled variant of the
+  basin test, record its numbers in the bead evidence, and state the trade in the
+  [guide](../bead.md), which recommends one coupled pass without naming the lost capture
+  range. **Open:** a second and third coupled pass lock slightly less often on dev. The cause
+  is untested; one candidate is that each pass re-centres the window on the chosen line.
+  Keeping the first pass's window centre may help, and needs a prototype scored on the basins
+  and on the dev split.
 - **Decided for 0.5: `Converged` is judged against the stations' noise.** The current test,
   every correction below 0.05 px, almost never holds on real cracks at the default three
   passes. The corrections level off at a fraction of the stations' scatter, far above it. The
