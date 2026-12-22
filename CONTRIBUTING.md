@@ -35,6 +35,7 @@ CI runs these and more:
 | Examples | the self-asserting examples listed in `ci.yml` |
 | Python bindings | `pip install crates/vm-python`, then `pytest crates/vm-python/tests` and `pytest tools/registration_eval` |
 | Cross-platform | build and test on Windows and macOS |
+| WASM package | `crates/vm-wasm` tests, the schema check, the `wasm-pack` build, `tools/check-npm-pack.sh` and `node tools/smoke-npm.mjs` |
 | Release-profile tests | `cargo test --release --workspace --all-features` on Linux, Windows and macOS |
 | Lab | frontend typecheck, lint, test and build; desktop crate fmt, clippy and test, which includes the contract replay |
 
@@ -57,6 +58,9 @@ The other workflows:
   `vm-primitives` and `vision-metrology` together, which builds each from its packaged
   sources, and `cargo publish --dry-run -p vm-primitives`. A version tag publishes both to
   crates.io over trusted publishing.
+- `release-npm.yml` runs on a version tag and publishes `@vitavision/vision-metrology`
+  to npm over a trusted publisher (environment `npm`); a pre-release version goes to the
+  `next` dist-tag. The first version of the package is published by hand.
 - `publish-docs.yml` publishes the rustdoc to GitHub Pages on every push to `main`.
 - `filter-bench.yml` (manual, and on `filter/**` branches that touch the filter) runs the
   libblur comparator and the integer kernels on x86_64, with the same numbers reported in
@@ -68,9 +72,11 @@ The other workflows:
 1. Cut `[Unreleased]` in `CHANGELOG.md` as the new version, and bump the workspace version in
    the root `Cargo.toml`. `pyproject.toml` takes it from there.
 2. Merge that change to `main`.
-3. Push the tag `vX.Y.Z`. The tag publishes both crates and the wheels over OIDC trusted
-   publishing (crates.io workflow `release-crates.yml`, environment `crates-io`; PyPI
-   workflow `python-wheels.yml`, environment `pypi`). Nothing is stored as a token.
+3. Push the tag `vX.Y.Z`. The tag publishes both crates and the npm package over OIDC
+   trusted publishing (crates.io workflow `release-crates.yml`, environment `crates-io`;
+   npm workflow `release-npm.yml`, environment `npm`). A published GitHub release for the
+   tag publishes the wheels (`python-wheels.yml`, environment `pypi`). Nothing is stored
+   as a token.
 
 **MSRV.** It is `rust-version` in the root `Cargo.toml`, explained in
 [ADR-0002](docs/dev/adr/0002-dependency-and-toolchain-policy.md). Clippy's
@@ -111,6 +117,20 @@ pytest tests/
   the top-level and the bindings README that starts with an `import`, and a
   `print(...)  # 1.0 2.0` line must print those numbers. Fragments with placeholder names
   start with something else.
+
+## WASM package
+
+`crates/vm-wasm` is the source of `@vitavision/vision-metrology`. Its config documents
+mirror the library configs field by field, so a new library field fails to compile there
+until it is exposed or passed through. After changing one, regenerate the committed
+schemas with `cargo xtask emit-schemas`.
+
+```bash
+wasm-pack build crates/vm-wasm --target web --release
+tools/bundle-npm.sh        # name, README, licences, schemas
+tools/check-npm-pack.sh
+node tools/smoke-npm.mjs
+```
 
 ## Tests
 

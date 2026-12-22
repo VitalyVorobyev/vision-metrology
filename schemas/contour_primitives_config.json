@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "smoothing": {
+      "$ref": "#/$defs/SmoothingDoc",
+      "description": "Pre-smoothing of the image.",
+      "default": "binomial3"
+    },
+    "hysteresis": {
+      "$ref": "#/$defs/HysteresisDoc",
+      "description": "Edge thresholds.",
+      "default": "auto"
+    },
+    "thin": {
+      "type": "boolean",
+      "description": "Thin the edge mask to one pixel before tracing contours.",
+      "default": true
+    },
+    "min_component_size": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Drop connected edge groups with fewer points than this.",
+      "default": 2
+    },
+    "max_line_dev": {
+      "type": "number",
+      "format": "float",
+      "description": "Largest distance of a point from its fitted line, pixels.",
+      "minimum": 0.01,
+      "default": 1.0
+    },
+    "max_arc_dev": {
+      "type": "number",
+      "format": "float",
+      "description": "Largest distance of a point from its fitted arc, pixels.",
+      "minimum": 0.01,
+      "default": 1.0
+    },
+    "corner_angle_deg": {
+      "type": "number",
+      "format": "float",
+      "description": "Turning angle treated as a corner, degrees, `[1, 180]`.",
+      "minimum": 1.0,
+      "maximum": 180.0,
+      "default": 35.0
+    },
+    "min_segment_points": {
+      "type": "integer",
+      "format": "uint",
+      "minimum": 0,
+      "description": "Fewest points of a primitive.",
+      "default": 5
+    },
+    "polyline_tolerance": {
+      "type": "number",
+      "format": "float",
+      "description": "Simplification tolerance of the drawn polylines, pixels; 0 keeps every\npoint. Fitting always uses every point.",
+      "minimum": 0.0,
+      "default": 0.35
+    }
+  },
+  "description": "Configuration of the `contour_primitives` tool.",
+  "title": "ContourPrimitivesConfig",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "SmoothingDoc": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "none",
+          "description": "No pre-smoothing."
+        },
+        {
+          "type": "string",
+          "const": "binomial3",
+          "description": "Separable 3-tap binomial `[1, 2, 1] / 4`."
+        }
+      ],
+      "description": "Filter applied before the gradient."
+    },
+    "HysteresisDoc": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "auto",
+          "description": "0.1 and 0.2 of the image's strongest response."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "manual": {
+              "type": "object",
+              "properties": {
+                "low": {
+                  "type": "number",
+                  "format": "float"
+                },
+                "high": {
+                  "type": "number",
+                  "format": "float"
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "low",
+                "high"
+              ]
+            }
+          },
+          "required": [
+            "manual"
+          ],
+          "additionalProperties": false,
+          "description": "Fixed thresholds: `high` seeds a chain, `low` continues it."
+        }
+      ],
+      "description": "Edge thresholds on the Scharr gradient magnitude."
+    }
+  }
+}

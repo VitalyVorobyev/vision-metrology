@@ -58,6 +58,7 @@ applications can depend on a minimal subset or on the full library.
 
 - Return to the [Documentation Portal](/vision-metrology/) for links across every hosted resource.
 - Try algorithms live in your browser in the [Interactive WASM Playbook](/vision-metrology/playbook/).
+- In a web app, [`@vitavision/vision-metrology`](https://www.npmjs.com/package/@vitavision/vision-metrology) runs shape matching, calipers, laser stripes and contour primitives as WebAssembly.
 - Start running code immediately in the [Quickstart](quickstart.md).
 - Browse the generated [Rust API Reference](/vision-metrology/api/) for full struct and function
   signatures.

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.1] – 2026-12-22
+
+### Added
+
+- The npm package `@vitavision/vision-metrology`: WebAssembly builds of shape matching,
+  a caliper with edge pairs, laser stripe extraction and contour primitives. Each tool has
+  a JSON config document, its default and a JSON Schema, and returns pixel-centre
+  coordinates.
+
+### Changed
+
+- The browser playground runs those four recipes through the package's code. Its caliper
+  plot now shows the true derivative response of the continuous operator.
+
 ## [0.4.0] – 2026-12-19
 
 ### Breaking

@@ -1,0 +1,171 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "min_score": {
+      "type": "number",
+      "format": "float",
+      "description": "Lowest score a match may have, `[0, 1]`. The score is roughly the visible\nfraction of the model contour.",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.5
+    },
+    "max_matches": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 1,
+      "description": "Most instances to report; `null` for no limit.",
+      "default": 1
+    },
+    "angle_range_deg": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number",
+        "format": "float"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Rotations to search, `[min, max]` in degrees, not wrapped (`[170, 190]`\nstraddles 180), at most 360 apart; `null` for every rotation.",
+      "default": null
+    },
+    "scale_range": {
+      "type": [
+        "array",
+        "null"
+      ],
+      "items": {
+        "type": "number",
+        "format": "float"
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "description": "Uniform scales to search, `[min, max]` within `[0.25, 4]`; `null` searches\nscale 1 only and omits `scale` from the matches.",
+      "default": null
+    },
+    "polarity": {
+      "$ref": "#/$defs/PolarityDoc",
+      "description": "Which contrast reversals are accepted.",
+      "default": "match"
+    },
+    "greediness": {
+      "type": "number",
+      "format": "float",
+      "description": "Greedy early termination, `[0, 1]`: 0 never misses a pose that reaches\n`min_score`, 1 is fastest.",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "default": 0.9
+    },
+    "proposal_min_score": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "format": "float",
+      "description": "Lower score that admits a coarse pose to refinement, `[0, min_score]`;\n`null` uses `min_score`.",
+      "default": null
+    },
+    "refinement": {
+      "$ref": "#/$defs/RefinementDoc",
+      "description": "Pose refinement of the reported matches.",
+      "default": "interpolate"
+    },
+    "model_min_contrast": {
+      "$ref": "#/$defs/ContrastDoc",
+      "description": "Gradient floor for a point of the taught region to enter the model.",
+      "default": {
+        "raw": 0.0
+      }
+    },
+    "min_contrast": {
+      "$ref": "#/$defs/ContrastDoc",
+      "description": "Scene gradients weaker than this add nothing to the score.",
+      "default": {
+        "raw": 10.0
+      }
+    }
+  },
+  "description": "Configuration of the `shape_match` tool.",
+  "title": "ShapeMatchConfig",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "PolarityDoc": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "match",
+          "description": "Every edge must have the dark-to-bright direction it was taught with."
+        },
+        {
+          "type": "string",
+          "const": "ignore_global",
+          "description": "The whole object may be contrast-inverted."
+        },
+        {
+          "type": "string",
+          "const": "ignore_local",
+          "description": "Each edge may be inverted independently; the most permissive."
+        }
+      ],
+      "description": "Which reversals of edge contrast still count as the object."
+    },
+    "RefinementDoc": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "none",
+          "description": "The search grid: ±0.5 px and half an angle step."
+        },
+        {
+          "type": "string",
+          "const": "interpolate",
+          "description": "A quadratic fit to the score surface: 0.1–0.3 px."
+        },
+        {
+          "type": "string",
+          "const": "least_squares",
+          "description": "Least squares on subpixel edge positions: 0.02–0.05 px on focused edges."
+        }
+      ],
+      "description": "How the pose of a match is refined."
+    },
+    "ContrastDoc": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "raw": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "required": [
+            "raw"
+          ],
+          "additionalProperties": false,
+          "description": "Scharr response units on the input pixel scale (a unit step answers 16).\nNot negative."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fraction_of_range": {
+              "type": "number",
+              "format": "float"
+            }
+          },
+          "required": [
+            "fraction_of_range"
+          ],
+          "additionalProperties": false,
+          "description": "Fraction of the response to a step over the image's full dynamic range,\nin `[0, 1]`."
+        }
+      ],
+      "description": "A floor on gradient magnitude, with its unit."
+    }
+  }
+}

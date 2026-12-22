@@ -1,0 +1,76 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "axis": {
+      "$ref": "#/$defs/LaserAxis",
+      "description": "Scan direction.",
+      "default": "rows"
+    },
+    "min_score": {
+      "type": "number",
+      "format": "float",
+      "description": "Lowest detection score of a valid sample.",
+      "default": 0.0
+    },
+    "min_width": {
+      "type": "number",
+      "format": "float",
+      "description": "Smallest stripe width, pixels.",
+      "minimum": 0.0,
+      "default": 2.0
+    },
+    "max_width": {
+      "type": "number",
+      "format": "float",
+      "description": "Largest stripe width, pixels; at least `min_width`.",
+      "minimum": 0.0,
+      "default": 10.0
+    },
+    "sigma": {
+      "type": "number",
+      "format": "float",
+      "description": "Gaussian smoothing of each scan, pixels, `[0.3, 20]`.",
+      "minimum": 0.3,
+      "maximum": 20.0,
+      "default": 1.2
+    },
+    "max_jump_px": {
+      "type": "number",
+      "format": "float",
+      "description": "Largest move of the centre between neighbouring scans, pixels.",
+      "minimum": 0.0,
+      "default": 8.0
+    },
+    "median_half_window": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "format": "uint",
+      "minimum": 0,
+      "description": "Half-window of a running median over the centres, scans, `[0, 100]`;\n`null` reports the centres as detected.",
+      "default": null
+    }
+  },
+  "description": "Configuration of the `laser_stripe` tool.",
+  "title": "LaserStripeConfig",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$defs": {
+    "LaserAxis": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "rows",
+          "description": "One sample per row; positions are x. For a stripe running top to bottom."
+        },
+        {
+          "type": "string",
+          "const": "columns",
+          "description": "One sample per column; positions are y. For a stripe running left to right."
+        }
+      ],
+      "description": "The direction of each one-dimensional scan."
+    }
+  }
+}
