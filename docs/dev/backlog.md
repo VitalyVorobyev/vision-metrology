@@ -34,7 +34,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   covariance, part of it is a rotation that the similarity fit absorbs, and part is
   neither. The calibrated minimum floor (at most 1% false rejects of true translations)
   halved coverage; the default tolerates more, and coverage is still below a fixed
-  limit's on some sequences ([performance](../performance.md#registration-calibration-the-regional-check)). Pairs that
+  limit's on some sequences ([performance](../evidence/registration.md#registration-calibration-the-regional-check)). Pairs that
   converge only under the floor are accepted with wider closure. The remedy for rotation is similarity, once promoted; for
   the rest, a model of the departure, not a looser gate.
 - **The regional covariance ignores a caller's band-pass.** Residuals of DoG-filtered
@@ -72,7 +72,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   from outside the station: the profile's contrast and width against the previous frame's,
   an ambiguity flag from a second line in the window, or an appearance check along the
   curve. It needs a design and a dataset whose truth is the dark line, not a mask. Numbers:
-  [performance](../performance.md#real-data-bead-tracking-on-damsegment-cracks).
+  [performance](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
 - **Coupled pairing wants one pass.** A second tracking pass re-centres the window
   on the chosen line and locked less often on DamSegment's development split.
   The docs recommend `passes = 1`
@@ -83,7 +83,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   Options: an rms test, a test relative to the pass's residual, or keeping `max|d|` and
   documenting `PassLimit` as the normal outcome on rough edges. Changing what `Converged`
   means is an API-semantics decision for the user. Numbers and the candidate tests are in
-  [performance](../performance.md#bead-tracking-convergence).
+  [performance](../evidence/bead.md#bead-tracking-convergence).
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
@@ -93,11 +93,11 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 - **`Curve::frames` has one curvature estimator:** the turn between the neighbouring
   vertices' tangents, which is the bead tracker's. It needs fine sampling, and its noise
   grows as the spacing falls unless the window grows with it
-  ([performance](../performance.md#planar-curve-geometry)). A fit-based estimate over the
+  ([performance](../evidence/curve.md#planar-curve-geometry)). A fit-based estimate over the
   window is the alternative.
 - **`Curve::offset` checks every span against each source segment within `|d|`** of it,
   found on a uniform grid: the cost is the span count times `2|d|/h` at spacing `h`
-  ([performance](../performance.md#speed)).
+  ([performance](../evidence/speed.md#speed)).
   Consecutive segments on a gently curving stretch cannot invalidate each other, so a
   pass that skips them, or a coarser test against chains of segments, would make it
   near linear. Trigger: a consumer offsetting dense curves by many spacings in a frame
@@ -113,7 +113,7 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
   sweep at every blur. `Derivative::Continuous` does not at larger σ (ADR-0021), but costs
   more, and at the default σ = 1 px it has a worse unblurred step bias and locking
-  ([performance](../performance.md#continuous-profiles)). So
+  ([performance](../evidence/edges-and-calipers.md#continuous-profiles)). So
   `Derivative::DerivativeOfGaussian` is the default and `Continuous` is opt-in.
 - **`SubpixRefine::Centroid` locks** when the derivative peak is wider than its window: the
   truncated window pulls the centroid to the peak sample. A radius of at least 3× the

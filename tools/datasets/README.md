@@ -66,7 +66,7 @@ A new dataset is registered before anything is evaluated on it:
    configuration. A change of settings after seeing test numbers is a new dev round.
 6. **Results go to [`docs/performance.md`](../../docs/performance.md)**, with the dataset,
    its citation, the split, and bootstrap intervals where the numbers are statistics.
-   `tools/check-invariants.py` fails when `performance.md` names a dataset that is not
+   `tools/check-invariants.py` fails when a results file names a dataset that is not
    registered as `verified`.
 
 ## The splits

@@ -69,7 +69,7 @@ The other workflows:
 - `publish-docs.yml` publishes the rustdoc to GitHub Pages on every push to `main`.
 - `filter-bench.yml` (manual, and on `filter/**` branches that touch the filter) runs the
   libblur comparator and the integer kernels on x86_64, with the same numbers reported in
-  [`docs/performance.md`](docs/performance.md#linear-filters).
+  [`docs/evidence/filters.md`](docs/evidence/filters.md#linear-filters).
 - `ci.yml` runs the `sequence_bench` and `registration_eval` Python tests on synthetic data.
 
 ## Releasing
@@ -219,7 +219,7 @@ run, never absolute times across runs.
 - **Say it once.** Each fact has one home, and other places link to it:
   - module tables: the crate READMEs;
   - invariants: `docs/dev/system-design.md`;
-  - numbers: `docs/performance.md`.
+  - numbers: headline in `docs/performance.md`, full tables in `docs/evidence/`.
 - **Decisions are ADRs**, written to the rules in system design's
   [Decisions](docs/dev/system-design.md#decisions) section.
 - **Finished roadmap items leave `docs/dev/roadmap.md`** for `CHANGELOG.md` `[Unreleased]`.
@@ -239,17 +239,22 @@ run, never absolute times across runs.
   before anything is evaluated on them: the licence as stated at the source, a fetch with
   checksums into the git-ignored `data/`, and a dev/test split of IDs committed before the
   first run, with settings frozen on dev. Its README holds the intake checklist.
-  `tools/check-invariants.py` fails when `docs/performance.md` names a dataset that the
+  `tools/check-invariants.py` fails when one of them names a dataset that the
   registry lacks or has not marked `verified`.
 
 ### Illustrations
 
-The showcase overlays in `docs/assets/showcase-*.png` are generated
-from the curated open-licensed photographs in `docs/assets/sources/`:
+`docs/assets/showcase-*.png` and `pyramid-levels.png` are generated from the open-licensed
+photographs in `docs/assets/sources/`:
 
 ```bash
 cargo run --release -p vision-metrology --example gen_showcase --all-features
 ```
+
+Re-run it and commit the results when a change alters what a figure shows. Each scene
+asserts what its caption says, so a behaviour change fails the run instead of quietly
+changing a picture. Figures share one size and colour code and carry no text; see
+`gen_showcase/draw.rs`.
 
 Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.json`.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
@@ -263,22 +268,11 @@ cargo test --release -p vision-metrology --all-features --test real_images -- --
 cargo test --release -p vision-metrology --all-features --test accuracy -- refinement_near_grid_limits oblique_bar_width --nocapture
 ```
 
-Smaller schematic illustrations (`docs/assets/*.png` without the `showcase-` prefix) come
-from synthetic fixtures:
-
-```bash
-cargo run --release --example gen_illustrations --all-features
-```
-
 Build the user book locally and check all figures and KaTeX expressions with:
 
 ```bash
 ./tools/build-book.sh
 ```
-
-Re-run it and commit the results when a change alters what an illustration shows. The
-renderer asserts its own fixtures, so a behaviour change fails the run instead of quietly
-changing a picture.
 
 `docs/assets/birdseye-mosaic.png` comes from a real two-camera calibration, which is not
 distributed:

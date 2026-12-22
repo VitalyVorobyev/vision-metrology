@@ -57,8 +57,8 @@ independent of whether $r = 3$, $r = 15$, or $r = 45$.
 | `black_hat(src, r)` | $\text{close}(I) - I$ | Isolate dark defects/scratches narrower than $2r+1$ under uneven lighting |
 
 <figure>
-  <img src="../assets/showcase-morphology.png" alt="Median, white top-hat (r=9), and morphological gradient on an Arduino Uno PCB" width="680" />
-  <figcaption>White top-hat ($r = 9$) removes slowly varying glare across the solder mask, leaving silkscreen labels and bright copper pads uniformly isolated in under 3 ms.</figcaption>
+  <img src="../assets/showcase-morphology.png" alt="Four panels of a circuit board: input, median, top-hat and gradient" width="640" />
+  <figcaption>Input and 3×3 median (top), white top-hat with radius 9 and morphological gradient of the median (bottom). The lower two are brightened for display.</figcaption>
 </figure>
 
 ### Recipe: Flat-Field Background Removal with `top_hat` / `black_hat`

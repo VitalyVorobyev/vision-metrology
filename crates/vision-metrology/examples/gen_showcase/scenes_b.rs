@@ -1,4 +1,4 @@
-//! Remaining four real-image showcase generators (blobs/watershed, bead tracking, registration, laser).
+//! Blobs, bead tracking, registration and laser extraction.
 
 use anyhow::{Context, Result};
 use image::{Rgb, RgbImage};
@@ -9,10 +9,9 @@ use vision_metrology::prelude::*;
 
 use crate::bench::{TaskBenchmark, bench_median_ms};
 use crate::draw::{
-    AMBER, BG_DARK, BLUE, CYAN, GREEN, ROSE, WHITE, aa_cross, aa_dashed_line, aa_disc, aa_line,
-    aa_polyline, blend_px, blit_zoom_inset, dimmed, draw_pill, fill_rect_alpha, load_source,
-    save_asset,
+    AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WIDTH, gray_to_rgb, grid, save_asset,
 };
+use crate::photo::load_source;
 
 /// 6. Segmentation, Binary Morphology, Connected Components & Blob Features (`pico2_pcb.png`).
 pub fn run_blobs() -> Result<TaskBenchmark> {
@@ -36,30 +35,11 @@ pub fn run_blobs() -> Result<TaskBenchmark> {
         .filter(|b| b.pixel_count <= 2500)
         .collect();
 
-    // Crop cleanly around the board (y=195..530, x=120..840 -> 720x335) so oriented boxes read sharply
-    let (cx0, cy0, cw, ch) = (120i32, 195i32, 720usize, 335usize);
-    let mut canvas = RgbImage::new(cw as u32, ch as u32);
-    let base = dimmed(&photo.rgb, 0.55);
-    for y in 0..ch {
-        for x in 0..cw {
-            canvas.put_pixel(
-                x as u32,
-                y as u32,
-                *base.get_pixel((cx0 + x as i32) as u32, (cy0 + y as i32) as u32),
-            );
-        }
-    }
-
-    let shift = |p: Point2f| Point2f::new(p.x - cx0 as f32, p.y - cy0 as f32);
+    let mut fig = Figure::new(&photo.rgb, (120, 112), 4.0 / 3.0, 0.6, (WIDTH, HEIGHT));
     for b in &blobs {
-        let corners: Vec<Point2f> = b.min_area_rect.corners.iter().map(|&c| shift(c)).collect();
-        aa_polyline(&mut canvas, &corners, true, 1.8, CYAN, 0.92);
-        let ctr = shift(b.centroid);
-        let ax = Vec2f::new(b.orientation.cos(), b.orientation.sin()) * (b.semi_major * 0.9);
-        let ay = Vec2f::new(-b.orientation.sin(), b.orientation.cos()) * (b.semi_minor * 0.9);
-        aa_line(&mut canvas, ctr - ax, ctr + ax, 1.6, AMBER, 0.92);
-        aa_line(&mut canvas, ctr - ay, ctr + ay, 1.4, BLUE, 0.85);
-        aa_disc(&mut canvas, ctr, 2.5, GREEN, 0.95);
+        fig.polygon(&b.min_area_rect.corners, 2.2, GREEN);
+        let axis = Vec2f::new(b.orientation.cos(), b.orientation.sin()) * b.semi_major;
+        fig.line(b.centroid - axis, b.centroid + axis, 2.0, AMBER);
     }
 
     let mean_solidity = if blobs.is_empty() {
@@ -68,28 +48,8 @@ pub fn run_blobs() -> Result<TaskBenchmark> {
         blobs.iter().map(|b| b.solidity).sum::<f32>() / blobs.len() as f32
     };
 
-    draw_pill(
-        &mut canvas,
-        14,
-        14,
-        &format!(
-            "THRESH + OPEN + CCL + BLOB FEATURES: {} REGIONS",
-            blobs.len()
-        ),
-        2,
-        CYAN,
-    );
-    draw_pill(
-        &mut canvas,
-        14,
-        50,
-        &format!("MIN-AREA RECT + AXES | MEAN SOLIDITY {:.2}", mean_solidity),
-        2,
-        GREEN,
-    );
-
     anyhow::ensure!(!blobs.is_empty() && mean_solidity.is_finite());
-    save_asset(&canvas, "showcase-blobs.png")?;
+    save_asset(&fig.canvas, "showcase-blobs.png")?;
 
     Ok(TaskBenchmark {
         id: "blobs".into(),
@@ -140,56 +100,29 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
     });
     let tracked = tracker.track(&photo.luma, &prior)?;
 
-    let mut canvas = dimmed(&photo.rgb, 0.78);
-
-    // Prior curve (dashed cyan)
+    let mut fig = Figure::new(&photo.rgb, (110, 270), 3.2, 0.85, (WIDTH, HEIGHT));
     for win in prior.windows(2) {
-        aa_dashed_line(&mut canvas, win[0], win[1], 7.0, 2.0, CYAN, 0.90);
+        fig.dashed(win[0], win[1], 10.0, 2.5, CYAN);
     }
-
-    // Caliper search spans (subtle blue) + wall hits (amber) + rejected stations (rose)
-    for (idx, s) in tracked.samples.iter().enumerate() {
-        if idx % 3 == 0 {
-            let span = 16.0;
-            aa_line(
-                &mut canvas,
-                s.point - s.normal * span,
-                s.point + s.normal * span,
-                1.0,
-                BLUE,
-                0.35,
-            );
-        }
+    fig.polyline(&tracked.centerline, 3.0, GREEN);
+    for s in &tracked.samples {
         match &s.hit {
             Ok(hit) => {
-                let w1 = s.point + s.normal * hit.pair.first.t;
-                let w2 = s.point + s.normal * hit.pair.second.t;
-                aa_disc(&mut canvas, w1, 2.1, AMBER, 0.92);
-                aa_disc(&mut canvas, w2, 2.1, AMBER, 0.92);
+                let (a, b) = (hit.pair.first.p, hit.pair.second.p);
+                // The walls lie on either side of the measured midpoint, a width apart.
+                let mid = s.point + s.normal * hit.offset;
+                let side = |p: Point2f| (p - mid).dot(&s.normal);
+                anyhow::ensure!(
+                    (side(b) - side(a) - hit.pair.width).abs() < 0.01
+                        && (side(a) + side(b)).abs() < 0.01,
+                    "walls {a:?} and {b:?} do not enclose {mid:?}"
+                );
+                fig.dot(a, 3.0, AMBER);
+                fig.dot(b, 3.0, AMBER);
             }
-            Err(_) => {
-                aa_disc(&mut canvas, s.point, 2.5, ROSE, 0.85);
-            }
+            Err(_) => fig.dot(s.point, 3.5, ROSE),
         }
     }
-
-    // Refined subpixel centreline
-    aa_polyline(&mut canvas, &tracked.centerline, false, 2.6, GREEN, 0.95);
-
-    // 2x zoom inset on top-right showing tracked crack walls + centerline
-    let annotated = canvas.clone();
-    blit_zoom_inset(
-        &mut canvas,
-        &annotated,
-        220,
-        335,
-        115,
-        115,
-        w as i32 - 244,
-        14,
-        2,
-        AMBER,
-    );
 
     let mean_w = tracked
         .summary
@@ -197,37 +130,8 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
         .as_ref()
         .map_or(0.0, |st| st.width_mean);
     let support_pct = tracked.summary.support * 100.0;
-    draw_pill(
-        &mut canvas,
-        14,
-        h as i32 - 78,
-        &format!(
-            "DAMSEGMENT CRACK | {} STATIONS ({:.0}% SUPPORT)",
-            tracked.samples.len(),
-            support_pct
-        ),
-        2,
-        CYAN,
-    );
-    draw_pill(
-        &mut canvas,
-        14,
-        h as i32 - 42,
-        &format!("MEAN WIDTH {:.1} PX", mean_w),
-        2,
-        GREEN,
-    );
-    draw_pill(
-        &mut canvas,
-        w as i32 - 240,
-        250,
-        "2X ZOOM: CRACK WALLS",
-        1,
-        AMBER,
-    );
-
     anyhow::ensure!(support_pct >= 90. && (2.0..18.0).contains(&mean_w));
-    save_asset(&canvas, "showcase-bead.png")?;
+    save_asset(&fig.canvas, "showcase-bead.png")?;
 
     Ok(TaskBenchmark {
         id: "bead".into(),
@@ -312,81 +216,69 @@ pub fn run_registration() -> Result<TaskBenchmark> {
     let got = res.shift.unwrap_or(Vec2f::new(0.0, 0.0));
     let err = ((got.x - true_dx).powi(2) + (got.y - true_dy).powi(2)).sqrt();
     let score = res.score.unwrap_or(0.0);
-    let rms = res.residual_rms.unwrap_or(0.0);
 
-    // 2-panel side-by-side layout (each 480x320) + clean bottom status bar
-    let gutter = 10u32;
-    let total_w = cw as u32 * 2 + gutter;
-    let total_h = ch as u32 + 48;
-    let mut canvas = RgbImage::from_pixel(total_w, total_h, BG_DARK);
+    let accepted = matches!(res.status, TranslationStatus::Accepted);
+    let gain = res.gain.context("no gain")?;
+    let offset = res.offset.context("no offset")?;
 
-    let cv = cur_shifted.as_view();
-    for y in 0..ch {
-        for x in 0..cw {
-            let p_ref = *full.rgb.get_pixel((crop_x + x) as u32, (crop_y + y) as u32);
-            canvas.put_pixel(x as u32, y as u32, p_ref);
-
-            let v = cv.row(y)[x];
-            let mut p2 = Rgb([v, (f32::from(v) * 0.96) as u8, (f32::from(v) * 0.88) as u8]);
-            let in_excl = (x as f32) >= excl.x
-                && (x as f32) <= excl.x + excl.width
-                && (y as f32) >= excl.y
-                && (y as f32) <= excl.y + excl.height;
-            if in_excl {
-                if ((x + y) % 8) < 2 {
-                    p2 = Rgb([255, 107, 107]);
-                } else {
-                    p2 = Rgb([140, 48, 52]);
-                }
+    // What frame B leaves of frame A after the photometric fit, before and after the shift.
+    let residual = |dx: f32, dy: f32| {
+        let (mut sum, mut n) = (0.0f64, 0usize);
+        let shifted = Map::affine(
+            cw,
+            ch,
+            &Affine2f::from_matrix_unchecked(nalgebra::Matrix3::new(
+                1.0, 0.0, dx, 0.0, 1.0, dy, 0.0, 0.0, 1.0,
+            )),
+        )
+        .apply_image(&cur_shifted, Interp::Bilinear, BorderMode::Clamp);
+        let img = Image::from_fn(cw, ch, |x, y| {
+            let fitted = gain * f32::from(shifted.as_view().row(y)[x]) + offset;
+            let d = (f32::from(ref_crop.as_view().row(y)[x]) - fitted).abs();
+            // Compare pixels that are unmasked in both frames, away from the border.
+            let (sx, sy) = (x as f32 + dx, y as f32 + dy);
+            let masked = |x: f32, y: f32| {
+                (excl.x - 1.0..=excl.x + excl.width + 1.0).contains(&x)
+                    && (excl.y - 1.0..=excl.y + excl.height + 1.0).contains(&y)
+            };
+            if masked(x as f32, y as f32) || masked(sx, sy) {
+                return 0;
             }
-            canvas.put_pixel(cw as u32 + gutter + x as u32, y as u32, p2);
-        }
-    }
-
-    let ex_box = [
-        Point2f::new(cw as f32 + gutter as f32 + excl.x, excl.y),
-        Point2f::new(cw as f32 + gutter as f32 + excl.x + excl.width, excl.y),
-        Point2f::new(
-            cw as f32 + gutter as f32 + excl.x + excl.width,
-            excl.y + excl.height,
-        ),
-        Point2f::new(cw as f32 + gutter as f32 + excl.x, excl.y + excl.height),
-    ];
-    aa_polyline(&mut canvas, &ex_box, true, 2.0, ROSE, 0.95);
-
-    draw_pill(&mut canvas, 12, 12, "1. FRAME A (REFERENCE)", 2, WHITE);
-    draw_pill(
-        &mut canvas,
-        (cw as u32 + gutter + 12) as i32,
-        12,
-        "2. GAIN + NOISE + MASKED OCCLUDER",
-        2,
-        ROSE,
-    );
-
-    let status_ok = matches!(res.status, TranslationStatus::Accepted);
-    draw_pill(
-        &mut canvas,
-        12,
-        (ch + 12) as i32,
-        &format!(
-            "SHIFT=({:+.2},{:+.2}) PX | ERR {:.3} PX | ZNCC {:.2} | GAIN {:.2} | RMS {:.1} DN",
-            got.x,
-            got.y,
-            err,
-            score,
-            res.gain.unwrap_or(1.0),
-            rms,
-        ),
-        1,
-        if status_ok { GREEN } else { AMBER },
-    );
-
+            if (8..cw - 8).contains(&x) && (8..ch - 8).contains(&y) {
+                sum += f64::from(d * d);
+                n += 1;
+            }
+            d.min(255.0) as u8
+        });
+        (img, (sum / n as f64).sqrt())
+    };
+    let (before, rms_before) = residual(0.0, 0.0);
+    let (after, rms_after) = residual(got.x, got.y);
     anyhow::ensure!(
-        status_ok && err < 0.25,
-        "registration failed: {err} px, {:?}",
+        accepted && err < 0.25 && rms_after < 0.4 * rms_before,
+        "registration: {err} px, {:?}, residual {rms_before} to {rms_after}",
         res.status
     );
+
+    let panel = |img: &Image<u8>, gain: f32, masked: bool| {
+        let mut fig = Figure::new(
+            &gray_to_rgb(img, gain),
+            (0, 0),
+            1.0,
+            1.0,
+            (WIDTH / 2, HEIGHT / 2),
+        );
+        if masked {
+            fig.hatch(excl, ROSE);
+        }
+        fig
+    };
+    let canvas = grid([
+        &panel(&ref_crop, 1.0, false),
+        &panel(&cur_shifted, 1.0, true),
+        &panel(&before, 5.0, true),
+        &panel(&after, 5.0, true),
+    ]);
     save_asset(&canvas, "showcase-registration.png")?;
 
     Ok(TaskBenchmark {
@@ -415,12 +307,12 @@ fn xorshift32(s: &mut u32) -> f32 {
     (x & 0xFFFF) as f32 / 65535.0
 }
 
-/// 9. Stepped Laser-Sheet Extraction over cropped machined metal texture (`bearing.png`).
+/// 9. A simulated laser stripe over real machined metal (`bearing.png`).
 pub fn run_laser() -> Result<TaskBenchmark> {
     let bearing = load_source("bearing.png")?;
     let (w, h) = (760usize, 320usize);
 
-    // Tile/crop machined brushed steel texture from bearing annulus and darken for realistic laser exposure
+    // The bearing itself, darkened to a laser exposure, carries a simulated stripe.
     let bv = bearing.luma.as_view();
     let mut rng = 0x9E37_79B9u32;
     let mut data = vec![0u8; w * h];
@@ -445,17 +337,11 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         }
     };
 
-    let mirror = |idx: usize, period: usize| -> usize {
-        let p2 = period * 2;
-        let m = idx % p2;
-        if m < period { m } else { p2 - 1 - m }
-    };
-
     let mut rgb = RgbImage::new(w as u32, h as u32);
     for y in 0..h {
-        let brow = bv.row(340 + mirror(y, 180));
+        let brow = bv.row(560 + y);
         for x in 0..w {
-            let tex = f32::from(brow[180 + mirror(x, 160)]) * 0.22;
+            let tex = f32::from(brow[100 + x]) * 0.22;
             let speckle = (xorshift32(&mut rng) - 0.5) * 9.0;
             let stripe = if let Some(cy) = true_y(x) {
                 let d = y as f32 - cy;
@@ -468,15 +354,15 @@ pub fn run_laser() -> Result<TaskBenchmark> {
             };
             let v = (tex + speckle + stripe).round().clamp(0.0, 255.0) as u8;
             data[y * w + x] = v;
-            // Tinted camera exposure look: faint green laser scatter over dark brushed steel
-            let g_boost = (tex + speckle + stripe * 1.05).round().clamp(0.0, 255.0) as u8;
-            let r_ch = (tex + speckle * 0.5 + stripe * 0.22)
+            // Tinted camera exposure look: a red laser over dark steel
+            let bright = (tex + speckle + stripe * 1.05).round().clamp(0.0, 255.0) as u8;
+            let faint = (tex + speckle * 0.5 + stripe * 0.22)
                 .round()
                 .clamp(0.0, 255.0) as u8;
-            let b_ch = (tex + speckle * 0.5 + stripe * 0.28)
+            let faint_blue = (tex + speckle * 0.5 + stripe * 0.28)
                 .round()
                 .clamp(0.0, 255.0) as u8;
-            rgb.put_pixel(x as u32, y as u32, Rgb([r_ch, g_boost, b_ch]));
+            rgb.put_pixel(x as u32, y as u32, Rgb([bright, faint, faint_blue]));
         }
     }
 
@@ -510,81 +396,40 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         line.points.len() >= 710 && worst < 1.0,
         "stripe error {worst} px"
     );
-    let mut canvas = rgb;
-    // Draw extracted points continuously within valid segments
-    for win in line.points.windows(2) {
-        if (win[1].x - win[0].x).abs() <= 4.0 && (win[1].y - win[0].y).abs() <= 16.0 {
-            aa_line(&mut canvas, win[0], win[1], 2.0, GREEN, 0.96);
+    // The frame with the extracted centreline, above its error against the simulated one.
+    let scale = WIDTH as f32 / w as f32;
+    let top = (h as f32 * scale).round() as u32;
+    let mut fig = Figure::new(&rgb, (0, 0), scale, 1.0, (WIDTH, top));
+    let plain = RgbImage::from_pixel(w as u32, h as u32, BACKGROUND);
+    let mut plot = Figure::new(&plain, (0, 0), scale, 1.0, (WIDTH, HEIGHT - top));
+    let middle = 0.5 * (HEIGHT - top) as f32 / scale;
+    let at = |x: f32, error: f32| Point2f::new(x, middle - 100.0 * error);
+    for (error, color) in [(-0.5, CYAN), (0.0, GREEN), (0.5, CYAN)] {
+        plot.dashed(at(0.0, error), at(w as f32, error), 6.0, 1.5, color);
+    }
+    for pair in line.points.windows(2) {
+        if pair[1].x - pair[0].x < 1.5 {
+            fig.line(pair[0], pair[1], 2.4, GREEN);
         }
     }
-    // Highlight the occlusion gap
-    let gap_pts = [
-        Point2f::new(323.0, 72.0),
-        Point2f::new(360.0, 72.0),
-        Point2f::new(360.0, 202.0),
-        Point2f::new(323.0, 202.0),
-    ];
-    aa_polyline(&mut canvas, &gap_pts, true, 1.5, ROSE, 0.90);
-
-    // 1-D column profile inset at x=240 on top-right
-    let (ix0, iy0, iw, ih) = (w as i32 - 220, 14, 206, 108);
-    fill_rect_alpha(&mut canvas, ix0, iy0, iw, ih, [8, 14, 28], 0.88);
-    let ibox = [
-        Point2f::new(ix0 as f32, iy0 as f32),
-        Point2f::new((ix0 + iw) as f32, iy0 as f32),
-        Point2f::new((ix0 + iw) as f32, (iy0 + ih) as f32),
-        Point2f::new(ix0 as f32, (iy0 + ih) as f32),
-    ];
-    aa_polyline(&mut canvas, &ibox, true, 1.4, CYAN, 0.85);
-    let sample_col = 420usize;
-    let iv = img.as_view();
-    let slice_y0 = 64usize;
-    let slice_y1 = 124usize;
-    let prof_pts: Vec<Point2f> = (slice_y0..=slice_y1)
-        .map(|yy| {
-            let t = (yy - slice_y0) as f32 / (slice_y1 - slice_y0) as f32;
-            let px = ix0 as f32 + 10.0 + t * (iw as f32 - 20.0);
-            let py = iy0 as f32 + ih as f32
-                - 10.0
-                - (f32::from(iv.row(yy)[sample_col]) / 255.0) * (ih as f32 - 30.0);
-            Point2f::new(px, py)
-        })
-        .collect();
-    aa_polyline(&mut canvas, &prof_pts, false, 1.8, AMBER, 0.95);
-    aa_cross(
-        &mut canvas,
-        Point2f::new(sample_col as f32, 94.0),
-        6.0,
-        1.5,
-        CYAN,
-    );
-
-    draw_pill(
-        &mut canvas,
-        ix0 + 8,
-        iy0 + 6,
-        "COLUMN PROFILE (RISE+FALL)",
-        1,
-        CYAN,
-    );
-    draw_pill(
-        &mut canvas,
-        14,
-        14,
-        &format!("LASER STRIPE: {} SAMPLES | GAP REJECTED", line.points.len()),
-        2,
-        GREEN,
-    );
-    draw_pill(
-        &mut canvas,
-        14,
-        50,
-        &format!("SIMULATED STRIPE   {}X{}", w, h),
-        2,
-        AMBER,
-    );
-
-    let _ = blend_px;
+    let mut sum2 = 0.0;
+    for p in &line.points {
+        let error = p.y - true_y(p.x as usize).context("point in the gap")?;
+        sum2 += error * error;
+        plot.dot(at(p.x, error), 1.8, AMBER);
+    }
+    let rms = (sum2 / line.points.len() as f32).sqrt();
+    let gap = |bottom: f32| Rect2f {
+        x: 325.0,
+        y: 0.0,
+        width: 34.0,
+        height: bottom,
+    };
+    fig.hatch(gap(h as f32), ROSE);
+    plot.hatch(gap(2.0 * middle), ROSE);
+    let mut canvas = RgbImage::from_pixel(WIDTH, HEIGHT, BACKGROUND);
+    image::imageops::replace(&mut canvas, &fig.canvas, 0, 0);
+    image::imageops::replace(&mut canvas, &plot.canvas, 0, i64::from(top));
     save_asset(&canvas, "showcase-laser.png")?;
 
     Ok(TaskBenchmark {
@@ -595,10 +440,10 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         width: w,
         height: h,
         pixel_format: "u8".into(),
-        task: "Extract subpixel opposite-polarity centreline across a simulated stepped laser-sheet height profile on brushed steel texture with speckle and a step occlusion gap.".into(),
-        output_summary: format!("{} subpixel points extracted across {} columns", line.points.len(), w),
+        task: "Extract subpixel opposite-polarity centreline of a simulated laser stripe over a photo of machined steel, with speckle and an occluded gap.".into(),
+        output_summary: format!("{} of {w} columns measured, rms error {rms:.2} px, worst {worst:.2} px", line.points.len()),
         median_ms,
         fps,
-        source_credit: "Brushed steel texture crop from bearing.png (CC-BY-4.0) + simulated Gaussian stripe".into(),
+        source_credit: "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0) with a simulated stripe".into(),
     })
 }

@@ -88,14 +88,14 @@ and inside a gap it takes whatever is there.
   from end to end is cheaper than the one that leaves the true edge and returns: every
   station locks onto the wrong edge, with full support, near-zero residuals and no
   rejection. A gap and a strong enough rival are enough; `tests/edge_tracker_rivals.rs`
-  pins the boundary ([performance](../../performance.md#the-edge-tracker)).
+  pins the boundary ([performance](../../evidence/edge-tracker.md#the-edge-tracker)).
 - **The expectation is the remedy, and it is why it is the default.** It charges the
   parallel edge at every station. With the default (width 7 px, weight 1) the same
   scenes give no wrong lock up to a long gap. It fails when the gap is a large part of
   the curve beside a strong rival: the rival is followed through the gap, and the wall
   outside it. Its cost is reach: absence is not charged, so an edge far from the
   expectation is called absent. The width and weight were chosen on the accuracy rows
-  and on those probes ([performance](../../performance.md#the-edge-tracker)); a width of 3 px and a weight of 0.5 lost all coverage
+  and on those probes ([performance](../../evidence/edge-tracker.md#the-edge-tracker)); a width of 3 px and a weight of 0.5 lost all coverage
   when the prior was 6 px off.
 - **A margin is finite or absent.** With independent selection a station without a
   second candidate has no margin; with the path, absence is always a rival.
@@ -104,10 +104,10 @@ and inside a gap it takes whatever is there.
 - **A closed prior has no seam, and costs one more path solve.** The first station's step
   and bend are those of any other station, and a prior that starts at another vertex
   gives the same curve to the measurement's noise. The coupled selection takes somewhat
-  longer than on an open prior of the same station count ([performance](../../performance.md#closed-priors)).
+  longer than on an open prior of the same station count ([performance](../../evidence/edge-tracker.md#closed-priors)).
 - **A closed prior's margins are refined at most 8 times.** Exact rivals of a cycle can
   need a path solve for half the states of a station when nothing stands out, as on a
-  frame of blocky texture ([performance](../../performance.md#closed-priors)). A rival above the solver's bound then counts as the
+  frame of blocky texture ([performance](../../evidence/edge-tracker.md#closed-priors)). A rival above the solver's bound then counts as the
   bound, so a margin is a lower bound, never an overstatement. The path itself is never
   approximated.
 - **The refined curve keeps the prior's roughness.** It is the prior moved by a smooth

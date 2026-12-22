@@ -30,7 +30,7 @@ comes from the same board. The other photos contain no target pads. These
 scenes test regressions on familiar data. They cannot establish production
 recall or calibrated pose accuracy.
 
-See [PCB results](../../docs/performance.md#pcb-examples) for the threshold comparison.
+See [PCB results](../../docs/evidence/pcb.md#pcb-examples) for the threshold comparison.
 The gate checks counts and pose bounds at 0.65. Compare `strict` and `split` to isolate the effect of
 proposal generation at a fixed final cutoff.
 
@@ -90,6 +90,6 @@ Choose the sample count before looking at detector output. A probe marked
 - `pipeline_ms` covers edge detection, graph construction and segmentation.
   Decoding, scoring and rendering are excluded.
 
-The [results](../../docs/performance.md#pcb-examples) describe local support.
+The [results](../../docs/evidence/pcb.md#pcb-examples) describe local support.
 A nearby shadow can satisfy a probe. Neither proximity nor fragmentation
 by itself determines whether the intended physical boundary was recovered.

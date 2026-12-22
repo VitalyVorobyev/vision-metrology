@@ -9,7 +9,10 @@ ShapeMatcher::find  ->  ShapeMatch::pose  ->  MetrologyModel::apply  ->  Fit + r
        where                 fixture              measure + fit            the measurement
 ```
 
-![Radial calipers and robust Tukey circle fit on a machined steel bearing, with an inset 1-D radial edge profile](assets/showcase-calipers.png)
+![Radial calipers and the circle fitted to the bore of a ball bearing](assets/showcase-calipers.png)
+
+Calipers (cyan) start from a nominal circle a few pixels off. The fit (green) uses the
+amber edge points and rejects the rose ones.
 
 ## What a caliper is
 
@@ -280,7 +283,7 @@ is in profile samples.
 Under noise the level methods are also the steadier ones when the smoothing is
 light. A blurred edge's gradient peak is broad, and noise moves its top. A level
 crossing reads the profile itself, where noise only shifts the crossing by
-its own amplitude over the edge's slope. The [accuracy table](performance.md#strips-and-calipers-on-caliperbenchs-image-model)
+its own amplitude over the edge's slope. The [accuracy table](evidence/edges-and-calipers.md#strips-and-calipers-on-caliperbenchs-image-model)
 has both on the same fixtures.
 
 ## `MeasureConfig`
@@ -600,7 +603,7 @@ frame re-derives the rim from wherever the tab was found, so the spread of
 the measured radius across frames is the fixture *and* the measurement
 combined, not a restatement of where the part happened to sit under a fixed
 camera. The measured repeatability is in
-[performance and accuracy](performance.md#real-data-the-can-end-chain).
+[performance and accuracy](evidence/matching.md#real-data-the-can-end-chain).
 
 ```text
 cargo run --release -p vision-metrology --example inspect_canend -- \

@@ -23,7 +23,7 @@ therefore measures robustness: locking, following, the basin of convergence, the
 tracker's own quality signals and its speed. It does not measure subpixel accuracy,
 which is validated on synthetic fixtures with exact ground truth
 ([performance and accuracy](../../docs/performance.md)). The measured numbers are in
-[`docs/performance.md`](../../docs/performance.md#real-data-bead-tracking-on-damsegment-cracks).
+[`docs/evidence/bead.md`](../../docs/evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
 
 ## Setup
 
@@ -594,7 +594,7 @@ dynamic programme over every centre and width bin of the profile (*dense*). Both
 the walls with the caliper's own sub-pixel edges. It is Python around the bindings'
 caliper, an offline evaluation and not a library feature.
 
-On the DamSegment calls of the [tracker's signals](../../docs/performance.md#real-data-bead-tracking-on-damsegment-cracks):
+On the DamSegment calls of the [tracker's signals](../../docs/evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks):
 5400 calls from the priors within the reach on 300 paths, with the same reach, width range
 and threshold. Intervals are 90% bootstrap intervals over paths. *Wrong at equal coverage*
 lets each method's support accept as many locked calls as the tracker's support of at

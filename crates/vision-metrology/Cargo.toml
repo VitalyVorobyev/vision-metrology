@@ -248,10 +248,6 @@ name = "align_crops"
 required-features = ["matching", "warp"]
 
 [[example]]
-name = "gen_illustrations"
-required-features = ["contour", "fit", "laser", "matching", "measure"]
-
-[[example]]
 name = "gen_showcase"
 required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
 

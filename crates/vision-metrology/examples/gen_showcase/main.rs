@@ -32,7 +32,9 @@ fn main() -> Result<()> {
         scenes_b::run_laser()?,
     ];
 
-    let sample_photo = draw::load_source("arduino_uno.png")?;
+    scenes_a::pyramid_levels()?;
+
+    let sample_photo = photo::load_source("arduino_uno.png")?;
     let scaling = bench::run_scaling_sweep(&sample_photo.luma)?;
 
     let report = bench::BenchmarkReport {

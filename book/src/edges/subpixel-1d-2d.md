@@ -77,6 +77,6 @@ For dense orientation fields without thresholding or thinning (such as gradient-
 For straight geometric segments directly from subpixel gradient regions without thresholding or graph chaining, `lsd::LsdDetector` groups orientation-consistent gradient support and validates each rectangle via Helmholtz a-contrario NFA testing:
 
 <figure>
-  <img src="../assets/showcase-lsd.png" alt="LSD subpixel line segments detected on an Arduino Uno PCB" width="640" />
-  <figcaption>Subpixel line segments detected on a 960×720 PCB frame with `LsdDetector` (`downscale_levels: 0`), highlighting straight header edges, crystal cans, connectors, and QFP pins.</figcaption>
+  <img src="../assets/showcase-lsd.png" alt="Line segments found on an Arduino Uno board" width="640" />
+  <figcaption>Segments of 10 px or more found by <code>LsdDetector</code> at full resolution on a 960×720 photo. The two sides of a trace give two segments.</figcaption>
 </figure>

@@ -252,7 +252,7 @@ anywhere from 4.7 to 5.7 mm from the outline.
 ## Accuracy and cost
 
 The measured numbers are in
-[performance and accuracy](performance.md#planar-curve-geometry). In short, on a smooth
+[performance and accuracy](evidence/curve.md#planar-curve-geometry). In short, on a smooth
 curve sampled at spacing `h` the polyline's errors are those of its chords: a point is
 off the true curve by up to the sagitta `h²κ/8`, and arc length falls short by the
 fraction `h²κ²/24`. Tangent and curvature errors at the window `2h` are small against

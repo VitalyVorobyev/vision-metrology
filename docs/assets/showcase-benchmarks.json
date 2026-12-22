@@ -13,22 +13,22 @@
       "pixel_format": "u8",
       "task": "Teach one castellated edge pad from an ROI and locate every matching instance across full 360° orientation on a Raspberry Pi Pico 2 board.",
       "output_summary": "43/43 labelled pads, 0 extra detections, including the teaching location (min score 0.65)",
-      "median_ms": 80.877,
-      "fps": 12.4,
+      "median_ms": 47.468,
+      "fps": 21.1,
       "source_credit": "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)"
     },
     {
       "id": "calipers",
-      "title": "Fixtured Radial Calipers & Circle Fit",
+      "title": "Radial Calipers & Circle Fit",
       "module": "measure + fit",
       "image": "showcase-calipers.png",
       "width": 960,
       "height": 948,
       "pixel_format": "u8",
-      "task": "Measure inner bore and outer raceway circles on a machined steel bearing using 104 radial calipers with Tukey robust outlier rejection.",
-      "output_summary": "bore R=159.12 px (rms 0.62 px), outer R=398.55 px (23 outliers rejected)",
-      "median_ms": 0.985,
-      "fps": 1015.0,
+      "task": "Measure the bore of a ball bearing with 48 radial calipers and a Tukey-weighted circle fit, starting from a nominal circle a few pixels off.",
+      "output_summary": "radius 117.27 px, rms 0.15 px, 44 of 48 edge points used",
+      "median_ms": 0.321,
+      "fps": 3111.6,
       "source_credit": "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0)"
     },
     {
@@ -41,22 +41,22 @@
       "pixel_format": "u8",
       "task": "Extract 2-D subpixel edgels on macro PCB copper traces, build a junction-aware ContourGraph, and segment edges into fitted straight lines and circular arcs.",
       "output_summary": "919 lines, 826 arcs, 160 junctions (1023 graph edges, 63972 edgels)",
-      "median_ms": 40.138,
-      "fps": 24.9,
+      "median_ms": 23.843,
+      "fps": 41.9,
       "source_credit": "Labyrinthine PCB macro (quapan, Wikimedia Commons, CC-BY-2.0)"
     },
     {
       "id": "lsd",
-      "title": "LSD Subpixel Line Segments",
+      "title": "Line Segments (LSD)",
       "module": "lsd",
       "image": "showcase-lsd.png",
       "width": 960,
       "height": 720,
       "pixel_format": "u8",
-      "task": "Detect NFA-validated subpixel line segments across an entire microcontroller PCB in one pass with a 10 px minimum length.",
-      "output_summary": "71 segments detected (71 >= 10 px)",
-      "median_ms": 25.01,
-      "fps": 40.0,
+      "task": "Detect straight edges of 10 px or more over a whole board photo at full resolution, each validated against a false-alarm rate.",
+      "output_summary": "1167 segments, 165 of them 40 px or longer",
+      "median_ms": 16.184,
+      "fps": 61.8,
       "source_credit": "Arduino Uno top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -69,8 +69,8 @@
       "pixel_format": "u8",
       "task": "Run bit-exact 3×3 median denoising, O(1)-per-radius white top-hat illumination flattening (r=9), and morphological gradient over a full frame.",
       "output_summary": "Median followed by separate top-hat and gradient filters",
-      "median_ms": 3.511,
-      "fps": 284.9,
+      "median_ms": 2.471,
+      "fps": 404.7,
       "source_credit": "Arduino Uno top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -83,8 +83,8 @@
       "pixel_format": "u8",
       "task": "Denoise, binarise bright gold pads and connectors, clean with binary opening, label 8-connected regions, and compute oriented bounding boxes and moments.",
       "output_summary": "102 segmented regions (mean solidity 0.74)",
-      "median_ms": 24.623,
-      "fps": 40.6,
+      "median_ms": 17.613,
+      "fps": 56.8,
       "source_credit": "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)"
     },
     {
@@ -97,8 +97,8 @@
       "pixel_format": "u8",
       "task": "Lock onto a real concrete crack from a coarse perturbed prior using opposite-polarity strip calipers and regularised centreline refinement.",
       "output_summary": "197 stations, 100% support, mean width 6.5 px",
-      "median_ms": 1.633,
-      "fps": 612.4,
+      "median_ms": 1.09,
+      "fps": 917.1,
       "source_credit": "DamSegment Medium M(1) (Mendeley Data, CC-BY-4.0)"
     },
     {
@@ -111,8 +111,8 @@
       "pixel_format": "u8",
       "task": "Register a tabletop photograph and a simulated second frame across subpixel motion, gain/offset shift, read noise, and a masked-out foreground occluder with regional χ² validation.",
       "output_summary": "shift (+3.35, -1.90) px (err 0.114 px, ZNCC 0.99, 129482 px support)",
-      "median_ms": 26.168,
-      "fps": 38.2,
+      "median_ms": 17.11,
+      "fps": 58.4,
       "source_credit": "HPatches i_objects frame 1 crop (MIT)"
     },
     {
@@ -123,48 +123,48 @@
       "width": 760,
       "height": 320,
       "pixel_format": "u8",
-      "task": "Extract subpixel opposite-polarity centreline across a simulated stepped laser-sheet height profile on brushed steel texture with speckle and a step occlusion gap.",
-      "output_summary": "726 subpixel points extracted across 760 columns",
-      "median_ms": 1.17,
-      "fps": 854.9,
-      "source_credit": "Brushed steel texture crop from bearing.png (CC-BY-4.0) + simulated Gaussian stripe"
+      "task": "Extract subpixel opposite-polarity centreline of a simulated laser stripe over a photo of machined steel, with speckle and an occluded gap.",
+      "output_summary": "726 of 760 columns measured, rms error 0.12 px, worst 0.58 px",
+      "median_ms": 0.506,
+      "fps": 1978.0,
+      "source_credit": "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0) with a simulated stripe"
     }
   ],
   "scaling": [
     {
       "op": "`filter::box_mean` (`u8`, r = 4)",
-      "vga_ms": 0.374,
-      "sxga_ms": 1.515,
+      "vga_ms": 0.222,
+      "sxga_ms": 0.971,
       "notes": "O(1)-per-pixel separable running sum, exact rounding"
     },
     {
-      "op": "`filter::gaussian` (`f32` out, σ = 2.0)",
-      "vga_ms": 0.667,
-      "sxga_ms": 3.419,
+      "op": "`filter::gaussian` (`u8` in, `f32` out, σ = 2.0)",
+      "vga_ms": 0.451,
+      "sxga_ms": 1.821,
       "notes": "SIMD separable convolution into reusable workspace"
     },
     {
       "op": "`filter::median` (`u8`, 3×3, r = 1)",
-      "vga_ms": 0.116,
-      "sxga_ms": 0.412,
+      "vga_ms": 0.074,
+      "sxga_ms": 0.24,
       "notes": "Vectorized 3×3 sorting network, bit-exact"
     },
     {
       "op": "`filter::top_hat` (`u8`, r = 7)",
-      "vga_ms": 0.818,
-      "sxga_ms": 3.288,
+      "vga_ms": 0.547,
+      "sxga_ms": 2.165,
       "notes": "Separable van Herk–Gil-Werman open + subtract"
     },
     {
       "op": "`Edge2DDetector::detect` (`u8`, full frame)",
-      "vga_ms": 7.087,
-      "sxga_ms": 28.227,
+      "vga_ms": 1.734,
+      "sxga_ms": 6.185,
       "notes": "Steger/Devernay directional subpixel edgels"
     },
     {
       "op": "`LsdDetector::detect` (`u8`, full frame)",
-      "vga_ms": 4.322,
-      "sxga_ms": 11.233,
+      "vga_ms": 3.189,
+      "sxga_ms": 12.191,
       "notes": "Pyramid level 1, region growing with NFA validation"
     }
   ]

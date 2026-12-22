@@ -5,8 +5,8 @@ geometric core: tracking a thin ribbon across noisy metallic textures, specular 
 partial dropouts without scanning the whole image wastefully.
 
 <figure>
-  <img src="../assets/showcase-laser.png" alt="Subpixel laser-sheet extraction across stepped machined metal with speckle and occlusion gap" width="640" />
-  <figcaption>`LaserExtractor` brackets a simulated Gaussian stripe between opposite-polarity DoG peaks across brushed steel texture, preserving crisp step transitions and rejecting the occluded gap.</figcaption>
+  <img src="../assets/showcase-laser.png" alt="A laser stripe with its extracted centreline and the error per column" width="640" />
+  <figcaption>The centreline (green) of a simulated stripe over a photo of machined steel, and below it the error against the known stripe in each column. The dashed cyan lines are at ±0.5 px. Nothing is reported in the occluded gap (hatched).</figcaption>
 </figure>
 
 ## Opposite-Polarity Laser Extraction (`LaserExtractor`)
@@ -78,8 +78,8 @@ When inspecting an adhesive bead, solder seam, or weld trace along an expected n
 `vision_metrology::measure::BeadTracker` refines a prior polyline through multi-pass normal strips:
 
 <figure>
-  <img src="../assets/showcase-bead.png" alt="BeadTracker result along a real DamSegment concrete crack" width="560" />
-  <figcaption>Multi-pass `BeadTracker` locking onto a DamSegment concrete crack: perturbed prior (dashed cyan), strip search spans (blue), tracked walls (amber), and regularised centreline (green).</figcaption>
+  <img src="../assets/showcase-bead.png" alt="A concrete crack with its tracked walls and centreline" width="640" />
+  <figcaption>A concrete crack tracked from a coarse prior (dashed cyan): the walls found at each station (amber) and the smoothed centreline (green). Where the crack's edge crumbles, the walls scatter.</figcaption>
 </figure>
 
 1. **Arc-length stationing (`spacing`):** resamples the `prior` polyline into stations spaced by

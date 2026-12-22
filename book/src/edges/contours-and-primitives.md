@@ -6,8 +6,8 @@ inspection need connected curves, closed boundaries, corners, straight segments,
 polylines into geometric primitives.
 
 <figure>
-  <img src="../assets/showcase-contours.png" alt="Subpixel contour graph on macro PCB copper traces segmented into straight lines, circular arcs, and junctions" width="640" />
-  <figcaption>Blue lines and amber arcs follow intensity boundaries. Rose markers are graph junctions, which can also arise from solder reflections. The inset compares the same area before and after fitting.</figcaption>
+  <img src="../assets/showcase-contours.png" alt="Circuit board traces outlined by fitted straight lines and circular arcs" width="640" />
+  <figcaption>Copper traces as fitted lines (green) and arcs (amber), at twice the photo's size. Rose dots are graph junctions. Reflections on the solder joints give edges too, and most junctions sit there.</figcaption>
 </figure>
 
 ## Building `ContourGraph`

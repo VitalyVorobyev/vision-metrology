@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The example figures are redrawn at one size with one colour code. The crack walls and the
+  bearing's bore were drawn in the wrong place.
+- The performance guide holds the headline numbers and the commands behind them. The full
+  tables are in `docs/evidence/`.
 - `LsdDetector` follows the published method more closely. A thin line gives one segment
   per side. False alarms are counted over the whole rectangle. Regions that bend are
   refined into straight pieces, so `density_th` is now the share of its rectangle that a

@@ -17,11 +17,10 @@ prior ─► stations ─► strips along the normals ─► edge pairs ─► r
 refined stations ─► stricter strips ─► one hit or reason per station + statistics   (final stage)
 ```
 
-![Bead tracking on a DamSegment concrete crack: a coarse perturbed prior (dashed cyan) snaps across blue strip spans to subpixel crack walls (amber) and regularised centreline (green)](assets/showcase-bead.png)
+![A concrete crack with its tracked walls and centreline](assets/showcase-bead.png)
 
-The dashed cyan line is the coarse prior, blue ticks are the search strips, green is the
-refined centreline, and amber markers are the tracked opposite-polarity walls (with a 2×
-zoom inset on the top right). On synthetic stress cases, [`examples/bead_track.rs`](../crates/vision-metrology/examples/bead_track.rs)
+The dashed cyan line is the coarse prior, the amber dots are the walls found at each
+station, and green is the smoothed centreline. On synthetic stress cases, [`examples/bead_track.rs`](../crates/vision-metrology/examples/bead_track.rs)
 also exercises gap and interference rejections.
 
 ## When to use it
@@ -31,7 +30,7 @@ also exercises gap and interference rejections.
   - A prior that is translated, rotated or smoothly bent by up to the tracking reach
     (15 px by default) converges onto the bead in a few passes. Smoothly means
     wavelengths well above `2π·bending_px`, about 25 px by default. The measured basins
-    are in [performance and accuracy](performance.md#bead-tracking-convergence).
+    are in [performance and accuracy](evidence/bead.md#bead-tracking-convergence).
   - Local error in the prior converges much more slowly, because each pass suppresses
     short corrections ([The regulariser](#the-regulariser)). Examples are a kink, a bump
     shorter than that, or the chords of a coarse polygon on a bend.
@@ -121,12 +120,12 @@ of a crack, they reject stations the tracking found:
 
 There, switch the gate off (`measure.max_obliquity_deg = 180`) and lower
 `measure.threshold`. Neither changes where the curve goes, only how many stations
-report a measurement ([on real cracks](performance.md#real-data-bead-tracking-on-damsegment-cracks)).
+report a measurement ([on real cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks)).
 
 A strip's endpoints are stored in `f32`, so the spacing of its samples, and with it σ in
 samples, differs between stations by a few ulps. Each caliper therefore refills its
 smoothing kernel in place at most stations. That costs no allocation and little time
-([speed](performance.md#speed)), and occasionally the kernel radius changes by one
+([speed](evidence/speed.md#speed)), and occasionally the kernel radius changes by one
 sample. The effect on an edge position stays around 1e-4 px.
 
 Each strip is a [`MeasureStrip`](measure.md#strips) along the station's normal, long
@@ -268,7 +267,7 @@ The tuning defaults:
 - **`tension_px` 2.** It keeps a long gap or a bare end from tilting the curve, at a cost
   of a fraction of a percent on a rotated prior.
 - **`bending_px` 4.** It balances local error in the prior against noise in the curve
-  ([the bending length](performance.md#the-bending-length)).
+  ([the bending length](evidence/bead.md#the-bending-length)).
   - For a coarse or locally wrong prior, use a shorter bending length, 2 or 3 px. A
     shorter length corrects short-scale error in fewer passes but passes more noise into
     the curve. More passes help less.
@@ -413,7 +412,7 @@ Things to know:
 - **Off by default.** Without `ends`, the result has none, and turning them on changes
   nothing else.
 - **Cost.** An end costs more than a tracking pass on a wide bead: its samples grow with
-  the bead's width ([performance](performance.md#measured-bead-ends)).
+  the bead's width ([performance](evidence/speed.md#measured-bead-ends)).
 - **A square end's corners are the least precise part.** The blur rounds them, and the
   rim cuts across.
 - **The end must be visible from its chord's middle.** One radius per ray cannot follow
@@ -643,7 +642,7 @@ raises `ValueError`. A missing bead does not raise: every station is rejected.
   edge location, and `RejectReason`.
 - [Performance and accuracy](performance.md): the tracker's speed, its accuracy on
   synthetic beads, its convergence basins, and the bending length's trade-off.
-- [Bead tracking on real cracks](performance.md#real-data-bead-tracking-on-damsegment-cracks):
+- [Bead tracking on real cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks):
   how often the tracker locks onto a concrete crack from a perturbed prior, and how it
   fails when it does not.
 - [Finding a bead without a prior](../tools/bead_eval/README.md#results): ridge

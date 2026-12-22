@@ -16,9 +16,7 @@
 //! way.
 //!
 //! Noise is expressed in "LSB" (u8 grayscale steps): a seeded xorshift64*
-//! (the workspace's no-external-`rand` convention, e.g.
-//! `examples/gen_illustrations.rs`) adds uniform noise in `[-lsb, lsb]` to
-//! each pixel before quantizing to `u8`.
+//! adds uniform noise in `[-lsb, lsb]` to each pixel before quantizing to `u8`.
 
 use vision_metrology::corr::{DisplacementConfig, Refine, displacement};
 use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_circle};
@@ -123,8 +121,7 @@ mod laser_profile;
 // ── shared fixtures ──────────────────────────────────────────────────────
 
 /// A tiny seeded xorshift64* — deterministic noise without an external RNG
-/// dependency (invariant 12). Same construction as
-/// `examples/gen_illustrations.rs`'s `Lcg`.
+/// dependency (invariant 12).
 struct Lcg(u64);
 
 impl Lcg {
