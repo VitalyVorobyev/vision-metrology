@@ -166,7 +166,7 @@ fn lucas_kanade_translation(
 }
 
 /// Local copy of the crate's dense 3x3 Scharr kernel (clamped border, same
-/// kernel constants as `vm_primitives::edge::gradient::dense_scharr`).
+/// kernel constants as `vm_primitives::edge::gradient::scharr_row`).
 /// That function is `pub(super)`-visible only inside its own module, and
 /// this is a ~15-line, window-sized variant — not worth widening a private
 /// boundary for.

@@ -37,74 +37,117 @@ use crate::raster::{AsImageView, Image, Pixel};
 
 use super::edge2d::SmoothKind;
 
-/// The canonical dense 3×3 Scharr gradient: clamped-border, one pass over
-/// `src` (`w × h`, row-major), calling `sink(idx, gx, gy, mag)` per pixel.
+/// The 3×3 Scharr gradient of pixels `x0..x0 + out.len()` of a row, calling
+/// `put(slot, gx, gy, mag)` with the `out` item of each pixel.
 ///
-/// This is the single copy of the kernel — [`DirectionField::scharr_normalised`]
-/// and [`Edge2DDetector::compute_scharr`](super::edge2d::Edge2DDetector) both
-/// call it instead of each carrying their own expression tree. `sink` decides
-/// what to do with each pixel's raw `(gx, gy, mag)` (normalise-and-gate here,
-/// store as-is in `Edge2DDetector`), so it costs what an inline loop would:
-/// no intermediate buffer, no branch a caller that doesn't need it would pay
-/// for.
-// It replaced two inline copies of the kernel, at the same cost.
+/// `above`, `row` and `below` are source rows of equal length, clamped at their ends.
+/// This is the crate's only copy of the kernel: [`Edge2DDetector`](super::Edge2DDetector) and
+/// both build modes of [`DirectionField`] call it, so they agree bit for bit. `put`
+/// takes a destination and not an index, so the loop has no bounds check and vectorises.
 #[inline]
-pub(super) fn dense_scharr(
-    src: &[f32],
-    w: usize,
-    h: usize,
-    mut sink: impl FnMut(usize, f32, f32, f32),
+pub(super) fn scharr_row<T>(
+    [above, row, below]: [&[f32]; 3],
+    x0: usize,
+    mut out: impl DoubleEndedIterator<Item = T> + ExactSizeIterator,
+    put: impl Fn(T, f32, f32, f32),
 ) {
-    for y in 0..h {
-        let ym1 = y.saturating_sub(1) * w;
-        let y0 = y * w;
-        let yp1 = (y + 1).min(h.saturating_sub(1)) * w;
-        for x in 0..w {
-            let xm1 = x.saturating_sub(1);
-            let xp1 = (x + 1).min(w.saturating_sub(1));
+    let kernel = |slot: T, a: [f32; 3], r: [f32; 3], b: [f32; 3]| {
+        let gx = (3.0 * a[2] + 10.0 * r[2] + 3.0 * b[2]) - (3.0 * a[0] + 10.0 * r[0] + 3.0 * b[0]);
+        let gy = (3.0 * b[0] + 10.0 * b[1] + 3.0 * b[2]) - (3.0 * a[0] + 10.0 * a[1] + 3.0 * a[2]);
+        put(slot, gx, gy, (gx * gx + gy * gy).sqrt());
+    };
+    let last = row.len() - 1;
+    let at_end = |slot: T, x: usize| {
+        let clamped = |r: &[f32]| [r[x.saturating_sub(1)], r[x], r[(x + 1).min(last)]];
+        kernel(slot, clamped(above), clamped(row), clamped(below));
+    };
 
-            let p00 = src[ym1 + xm1];
-            let p01 = src[ym1 + x];
-            let p02 = src[ym1 + xp1];
-            let p10 = src[y0 + xm1];
-            let p12 = src[y0 + xp1];
-            let p20 = src[yp1 + xm1];
-            let p21 = src[yp1 + x];
-            let p22 = src[yp1 + xp1];
+    let x1 = x0 + out.len();
+    if x0 == 0
+        && let Some(slot) = out.next()
+    {
+        at_end(slot, 0);
+    }
+    if x1 == row.len()
+        && let Some(slot) = out.next_back()
+    {
+        at_end(slot, last);
+    }
+    let n = out.len();
+    if n == 0 {
+        return;
+    }
+    let left = x0.max(1) - 1;
+    let [a, r, b] = [above, row, below].map(|r| &r[left..left + n + 2]);
+    (0..n).zip(out).for_each(|(i, slot)| {
+        let window = |r: &[f32]| [r[i], r[i + 1], r[i + 2]];
+        kernel(slot, window(a), window(r), window(b));
+    });
+}
 
-            let gx = (3.0 * p02 + 10.0 * p12 + 3.0 * p22) - (3.0 * p00 + 10.0 * p10 + 3.0 * p20);
-            let gy = (3.0 * p20 + 10.0 * p21 + 3.0 * p22) - (3.0 * p00 + 10.0 * p01 + 3.0 * p02);
+/// The source rows around `y` of a `w`-wide plane of `h` rows, clamped at the border.
+#[inline]
+pub(super) fn rows_around(plane: &[f32], y: usize, w: usize, h: usize) -> [&[f32]; 3] {
+    [y.saturating_sub(1), y, (y + 1).min(h - 1)].map(|y| &plane[y * w..(y + 1) * w])
+}
 
-            let idx = y0 + x;
-            let m = (gx * gx + gy * gy).sqrt();
-            sink(idx, gx, gy, m);
+/// `[1, 2, 1] / 4` along `src`, clamped at its ends, for pixels `x0..x0 + out.len()`.
+#[inline]
+fn binomial3_along(src: &[f32], x0: usize, out: &mut [f32]) {
+    let last = src.len() - 1;
+    let clamped =
+        |x: usize| 0.25 * (src[x.saturating_sub(1)] + 2.0 * src[x] + src[(x + 1).min(last)]);
+    let x1 = x0 + out.len();
+    // Only the two end pixels of the source clamp.
+    let (start, end) = (x0.max(1), x1.min(last));
+    if x0 < start {
+        out[0] = clamped(0);
+    }
+    if end < x1 {
+        out[last - x0] = clamped(last);
+    }
+    if start < end {
+        let n = end - start;
+        let src = &src[start - 1..start + n + 1];
+        for (i, o) in out[start - x0..end - x0].iter_mut().enumerate() {
+            *o = 0.25 * (src[i] + 2.0 * src[i + 1] + src[i + 2]);
         }
+    }
+}
+
+/// `[1, 2, 1] / 4` across three rows.
+#[inline]
+fn binomial3_across([above, row, below]: [&[f32]; 3], out: &mut [f32]) {
+    for (((o, &a), &r), &b) in out.iter_mut().zip(above).zip(row).zip(below) {
+        *o = 0.25 * (a + 2.0 * r + b);
     }
 }
 
 /// Separable `[1, 2, 1] / 4` binomial smoothing in place on `buf`, clamped at the border,
 /// using `scratch` (`>= w * h`) for the horizontal pass.
-#[inline]
 pub(super) fn smooth_binomial3_f32(buf: &mut [f32], scratch: &mut [f32], w: usize, h: usize) {
     if w == 0 || h == 0 {
         return;
     }
-    for y in 0..h {
-        let row = y * w;
-        for x in 0..w {
-            let xm1 = x.saturating_sub(1);
-            let xp1 = (x + 1).min(w - 1);
-            scratch[row + x] = 0.25 * (buf[row + xm1] + 2.0 * buf[row + x] + buf[row + xp1]);
-        }
+    for (src, out) in buf.chunks_exact(w).zip(scratch.chunks_exact_mut(w)) {
+        binomial3_along(src, 0, out);
     }
-    for y in 0..h {
-        let r0 = y.saturating_sub(1) * w;
-        let r1 = y * w;
-        let r2 = (y + 1).min(h - 1) * w;
-        for x in 0..w {
-            buf[r1 + x] = 0.25 * (scratch[r0 + x] + 2.0 * scratch[r1 + x] + scratch[r2 + x]);
-        }
+    for (y, out) in buf.chunks_exact_mut(w).enumerate() {
+        binomial3_across(rows_around(scratch, y, w, h), out);
     }
+}
+
+/// Fill one row of a [`DirectionField`]: `mag` ungated, and `dir` the interleaved unit
+/// directions, zero where the magnitude is below `min_mag`.
+#[inline]
+fn direction_row(src: [&[f32]; 3], x0: usize, dir: &mut [f32], mag: &mut [f32], min_mag: f32) {
+    let out = dir.as_chunks_mut::<2>().0.iter_mut().zip(mag);
+    scharr_row(src, x0, out, |(dir, mag), gx, gy, m| {
+        *mag = m;
+        let keep = (m >= min_mag) & (m > 0.0);
+        let inv = 1.0 / m;
+        *dir = [gx * inv, gy * inv].map(|d| if keep { d } else { 0.0 });
+    });
 }
 
 /// Dense per-pixel unit gradient direction with a magnitude gate.
@@ -265,9 +308,10 @@ impl DirectionField {
     /// Build the field from a grayscale image of any [`Pixel`] type.
     ///
     /// `min_mag` is expressed in **Scharr response units on the input pixel
-    /// scale**: a clean black/white step in `u8` gives `|∇I| ≈ 8·255 ≈ 2000`, so
-    /// a gate of 10 sits well above 8-bit sensor noise while keeping faint but
-    /// real edges. Re-tune it for `u16` and `f32` inputs, whose pixel scales
+    /// scale**. The kernel's gain is 16: a one-pixel black/white step in `u8` gives
+    /// `|∇I| = 16·255 ≈ 4100`, or three quarters of that after
+    /// [`SmoothKind::Binomial3`]. A gate of 10 sits well above 8-bit sensor noise
+    /// while keeping faint but real edges. Re-tune it for `u16` and `f32` inputs, whose pixel scales
     /// differ by orders of magnitude.
     pub fn build<P: Pixel>(
         &mut self,
@@ -323,19 +367,14 @@ impl DirectionField {
 
     /// Scharr 3×3 gradient, magnitude, and gated normalisation in one pass.
     fn scharr_normalised(&mut self, min_mag: f32) {
-        let (dir, mag) = (&mut self.dir, &mut self.mag);
-        dense_scharr(&self.tmp, self.width, self.height, |idx, gx, gy, m| {
-            mag[idx] = m;
-            let k = 2 * idx;
-            if m >= min_mag && m > 0.0 {
-                let inv = 1.0 / m;
-                dir[k] = gx * inv;
-                dir[k + 1] = gy * inv;
-            } else {
-                dir[k] = 0.0;
-                dir[k + 1] = 0.0;
-            }
-        });
+        let (w, h) = (self.width, self.height);
+        let rows = self
+            .dir
+            .chunks_exact_mut(2 * w)
+            .zip(self.mag.chunks_exact_mut(w));
+        for (y, (dir, mag)) in rows.enumerate() {
+            direction_row(rows_around(&self.tmp, y, w, h), 0, dir, mag, min_mag);
+        }
     }
 
     // ── lazy tiled mode ─────────────────────────────────────────────────────
@@ -344,9 +383,8 @@ impl DirectionField {
     // the fine pyramid levels only in small windows around its candidates. In
     // tiled mode the field is built on demand, one TILE×TILE block at a time,
     // and every built pixel is **bit-identical** to what the full build would
-    // have produced: the per-pixel smoothing and Scharr expressions below are
-    // the same expression trees as `smooth_binomial3` / `scharr_normalised`,
-    // evaluated with image-border clamping in absolute coordinates.
+    // have produced: both builds run the same row kernels, and a tile's apron
+    // ends only where the image does.
     //
     // Safety net: entering tiled mode zeroes exactly the tiles the previous
     // generation built (O(built), not O(frame)), so a read of a rectangle the
@@ -449,23 +487,6 @@ impl DirectionField {
         }
     }
 
-    /// Smoothed source value at absolute pixel `(x, y)`, clamped at the image
-    /// border — the same expression tree as `smooth_binomial3`, so the result
-    /// is bit-identical to the full build.
-    #[inline]
-    fn smoothed_at(img: &Image<f32>, x: usize, y: usize, w: usize, h: usize) -> f32 {
-        let data = img.data();
-        let hs = |yy: usize| {
-            let row = yy * w;
-            let xm1 = x.saturating_sub(1);
-            let xp1 = (x + 1).min(w - 1);
-            0.25 * (data[row + xm1] + 2.0 * data[row + x] + data[row + xp1])
-        };
-        let ym1 = y.saturating_sub(1);
-        let yp1 = (y + 1).min(h - 1);
-        0.25 * (hs(ym1) + 2.0 * hs(y) + hs(yp1))
-    }
-
     fn build_tile(&mut self, img: &Image<f32>, tx: usize, ty: usize) {
         let (w, h) = (self.width, self.height);
         let px0 = tx * Self::TILE;
@@ -473,72 +494,47 @@ impl DirectionField {
         let px1 = (px0 + Self::TILE).min(w);
         let py1 = (py0 + Self::TILE).min(h);
 
-        // Smoothed values for the tile plus a 1-pixel apron, in absolute
-        // clamped coordinates. `sw × sh` is at most (TILE+2)².
+        // Smoothed values for the tile plus a 1-pixel apron, cut off at the image border,
+        // so clamping at the ends of the apron is clamping at the border.
         let ax0 = px0.saturating_sub(1);
         let ay0 = py0.saturating_sub(1);
         let ax1 = (px1 + 1).min(w);
         let ay1 = (py1 + 1).min(h);
         let (sw, sh) = (ax1 - ax0, ay1 - ay0);
 
-        self.scratch.resize(self.scratch.len().max(sw * sh), 0.0);
-        let smoothed = &mut self.scratch[..sw * sh];
+        // The horizontal pass covers one more row on each side of the apron.
+        let len = self
+            .scratch
+            .len()
+            .max(2 * (Self::TILE + 2) * (Self::TILE + 4));
+        self.scratch.resize(len, 0.0);
+        let (smoothed, rest) = self.scratch.split_at_mut(sw * sh);
         match self.smooth {
             SmoothKind::Binomial3 => {
-                for y in ay0..ay1 {
-                    for x in ax0..ax1 {
-                        smoothed[(y - ay0) * sw + (x - ax0)] = Self::smoothed_at(img, x, y, w, h);
-                    }
+                let (hy0, hy1) = (ay0.saturating_sub(1), (ay1 + 1).min(h));
+                for (y, out) in (hy0..hy1).zip(rest.chunks_exact_mut(sw)) {
+                    binomial3_along(&img.data()[y * w..(y + 1) * w], ax0, out);
+                }
+                for (y, out) in (ay0..ay1).zip(smoothed.chunks_exact_mut(sw)) {
+                    binomial3_across(rows_around(rest, y - hy0, sw, hy1 - hy0), out);
                 }
             }
             SmoothKind::None => {
-                let data = img.data();
-                for y in ay0..ay1 {
-                    let src = &data[y * w + ax0..y * w + ax1];
-                    smoothed[(y - ay0) * sw..(y - ay0) * sw + sw].copy_from_slice(src);
+                for (y, out) in (ay0..ay1).zip(smoothed.chunks_exact_mut(sw)) {
+                    out.copy_from_slice(&img.data()[y * w + ax0..y * w + ax1]);
                 }
             }
         }
 
-        let min_mag = self.min_mag;
         for y in py0..py1 {
-            // Clamped absolute rows, translated into the apron buffer.
-            let ym1 = y.saturating_sub(1).max(ay0) - ay0;
-            let yc = y - ay0;
-            let yp1 = ((y + 1).min(h - 1)).min(ay1 - 1) - ay0;
-            let (rm, rc, rp) = (ym1 * sw, yc * sw, yp1 * sw);
-            for x in px0..px1 {
-                let xm1 = x.saturating_sub(1).max(ax0) - ax0;
-                let xc = x - ax0;
-                let xp1 = ((x + 1).min(w - 1)).min(ax1 - 1) - ax0;
-
-                let p00 = smoothed[rm + xm1];
-                let p01 = smoothed[rm + xc];
-                let p02 = smoothed[rm + xp1];
-                let p10 = smoothed[rc + xm1];
-                let p12 = smoothed[rc + xp1];
-                let p20 = smoothed[rp + xm1];
-                let p21 = smoothed[rp + xc];
-                let p22 = smoothed[rp + xp1];
-
-                let gx =
-                    (3.0 * p02 + 10.0 * p12 + 3.0 * p22) - (3.0 * p00 + 10.0 * p10 + 3.0 * p20);
-                let gy =
-                    (3.0 * p20 + 10.0 * p21 + 3.0 * p22) - (3.0 * p00 + 10.0 * p01 + 3.0 * p02);
-
-                let idx = y * w + x;
-                let m = (gx * gx + gy * gy).sqrt();
-                self.mag[idx] = m;
-                let k = 2 * idx;
-                if m >= min_mag && m > 0.0 {
-                    let inv = 1.0 / m;
-                    self.dir[k] = gx * inv;
-                    self.dir[k + 1] = gy * inv;
-                } else {
-                    self.dir[k] = 0.0;
-                    self.dir[k + 1] = 0.0;
-                }
-            }
+            let (x0, x1) = (y * w + px0, y * w + px1);
+            direction_row(
+                rows_around(smoothed, y - ay0, sw, sh),
+                px0 - ax0,
+                &mut self.dir[2 * x0..2 * x1],
+                &mut self.mag[x0..x1],
+                self.min_mag,
+            );
         }
     }
 }
@@ -723,6 +719,71 @@ mod tests {
                     assert!((nx - gx / m).abs() < 1e-5, "nx at ({x},{y})");
                     assert!((ny - gy / m).abs() < 1e-5, "ny at ({x},{y})");
                 }
+            }
+        }
+    }
+
+    /// The gain the `min_mag` documentation states.
+    #[test]
+    fn a_unit_step_responds_with_the_documented_gain() {
+        let img = Image::from_fn(16, 8, |x, _| if x < 8 { 0u8 } else { 255 });
+        let mut f = DirectionField::new();
+        for (smooth, gain) in [(SmoothKind::None, 16.0), (SmoothKind::Binomial3, 12.0)] {
+            f.build(img.as_view(), smooth, 0.0);
+            assert_eq!(f.mag_at(7, 4), gain * 255.0, "{smooth:?}");
+        }
+    }
+
+    /// Both builds must clamp like the textbook per-pixel form on frames where every
+    /// pixel is a border pixel, and where a tile is one pixel wide or high.
+    #[test]
+    fn narrow_frames_clamp_like_the_per_pixel_form() {
+        let sizes = [
+            (1, 1),
+            (1, 2),
+            (2, 1),
+            (1, 70),
+            (70, 1),
+            (2, 2),
+            (3, 2),
+            (2, 3),
+            (64, 65),
+            (65, 64),
+            (66, 63),
+        ];
+        for (w, h) in sizes {
+            let img = textured(w, h);
+            let at = |src: &Image<f32>, x: usize, y: usize, dx: i32, dy: i32| {
+                let x = (x as i32 + dx).clamp(0, w as i32 - 1) as usize;
+                let y = (y as i32 + dy).clamp(0, h as i32 - 1) as usize;
+                src.data()[y * w + x]
+            };
+            let along = Image::from_fn(w, h, |x, y| {
+                let v = |dx| at(&img, x, y, dx, 0);
+                0.25 * (v(-1) + 2.0 * v(0) + v(1))
+            });
+            let smoothed = Image::from_fn(w, h, |x, y| {
+                let v = |dy| at(&along, x, y, 0, dy);
+                0.25 * (v(-1) + 2.0 * v(0) + v(1))
+            });
+            for (smooth, src) in [(SmoothKind::None, &img), (SmoothKind::Binomial3, &smoothed)] {
+                let mag = Image::from_fn(w, h, |x, y| {
+                    let v = |dx, dy| at(src, x, y, dx, dy);
+                    let gx = (3.0 * v(1, -1) + 10.0 * v(1, 0) + 3.0 * v(1, 1))
+                        - (3.0 * v(-1, -1) + 10.0 * v(-1, 0) + 3.0 * v(-1, 1));
+                    let gy = (3.0 * v(-1, 1) + 10.0 * v(0, 1) + 3.0 * v(1, 1))
+                        - (3.0 * v(-1, -1) + 10.0 * v(0, -1) + 3.0 * v(1, -1));
+                    (gx * gx + gy * gy).sqrt()
+                });
+                let mut full = DirectionField::new();
+                full.build_image_f32(&img, smooth, 25.0);
+                assert_eq!(full.mag(), mag.data(), "{w}x{h} {smooth:?}");
+
+                let mut tiled = DirectionField::new();
+                let mut session = tiled.begin_tiled_f32(&img, smooth, 25.0);
+                session.ensure_rect(0, 0, w as i32, h as i32);
+                assert_eq!(tiled.mag(), full.mag(), "tiled {w}x{h} {smooth:?}");
+                assert_eq!(tiled.dir(), full.dir(), "tiled {w}x{h} {smooth:?}");
             }
         }
     }
