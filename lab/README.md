@@ -11,9 +11,9 @@ It runs two ways with the same interface and full algorithm parity:
 
 Both transports support PNG, JPEG, BMP, TIFF, WebP, PGM, and PPM images, global drag-and-drop and clipboard paste, built-in synthetic sample frames, resource deletion, curated contour teaching, batch find, and calibrated bird's-eye mosaics. Webcam capture (single frame or burst) is built in via `getUserMedia`.
 
-Every image is converted to 8-bit grayscale when it is loaded. Convert 16-bit captures to
-8 bits yourself first: the desktop app rescales them, but the browser server clips a
-16-bit grayscale file at 255.
+Every image is converted to 8-bit grayscale when it is loaded. A 16-bit grayscale file is
+scaled by its full range, so 65535 becomes 255. A 12-bit capture stored without a shift
+therefore comes out nearly black: scale or convert such files first.
 
 ## Run it
 

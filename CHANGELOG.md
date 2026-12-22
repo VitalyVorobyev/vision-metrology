@@ -13,6 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   converted the pixel fit, but the circle is an ellipse in the image: at 40 degrees of tilt
   a 40 mm radius read 34.5 mm, with the centre 2.7 mm off. Both lab apps now convert the
   measured edges to the plane and fit there, and report the fit's `rms` in millimetres.
+- **The lab's browser server turned 16-bit grayscale images white.** It clipped every value
+  above 255. It now scales them to 8 bits, as the desktop app does.
 - Python's `MetrologyResult` did not say which caliper edges its fit had used. Its new
   `inliers` lists them as indices into `hits`.
 

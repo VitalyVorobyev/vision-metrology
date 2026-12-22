@@ -97,6 +97,16 @@ class ModelRecord:
         return settings.models_dir / f"{self.id}.json"
 
 
+def _to_gray8(img: PILImage.Image) -> PILImage.Image:
+    """`img` as 8-bit grayscale. A 16-bit grayscale file is scaled by its full range,
+    rounding, as the desktop app does (`image`'s `to_luma8`); Pillow's own conversion
+    clips it at 255. Pillow opens such a file in an "I;16" mode, or "I" for a PGM."""
+    if img.mode == "I" or img.mode.startswith("I;16"):
+        values = np.clip(np.asarray(img, dtype=np.int64), 0, 65535)
+        return PILImage.fromarray(((values + 128) // 257).astype(np.uint8))
+    return img.convert("L")
+
+
 class Store:
     """Process-wide registries. One instance (`store`, below); FastAPI depends on it
     directly rather than through a DI container — this is a single-user local workbench,
@@ -117,7 +127,7 @@ class Store:
 
     def add_image(self, filename: str, raw_bytes: bytes) -> ImageRecord:
         img = PILImage.open(io.BytesIO(raw_bytes))
-        img = img.convert("L")  # grayscale-convert on ingest, per the lab's scope
+        img = _to_gray8(img)  # grayscale-convert on ingest, per the lab's scope
         sha256 = hashlib.sha256(img.tobytes()).hexdigest()
         image_id = f"img-{self._next_image}"
         self._next_image += 1
