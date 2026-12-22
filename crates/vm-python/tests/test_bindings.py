@@ -133,6 +133,20 @@ def test_conic_fitter_too_few_points_returns_none():
     assert vm.fit_ellipse(pts, cfg) is None
 
 
+@pytest.mark.parametrize("ransac_iters", [0, 100])
+@pytest.mark.parametrize("bad", [np.nan, np.inf])
+def test_primitive_fits_return_none_for_a_non_finite_point(bad, ransac_iters):
+    t = np.linspace(0, 2 * np.pi, 30, endpoint=False)
+    ring = np.column_stack([8000 + 20 * np.cos(t), 6000 + 20 * np.sin(t)])
+    line = np.column_stack([np.arange(30), np.full(30, 5)])
+    cfg = vm.FitConfig(ransac_iters=ransac_iters)
+    for fit, pts in ((vm.fit_line, line), (vm.fit_circle, ring), (vm.fit_ellipse, ring)):
+        pts = pts.astype(np.float32)
+        assert fit(pts, cfg).max_dev < 0.01
+        pts[7, 1] = bad
+        assert fit(pts, cfg) is None
+
+
 def test_circle_fit_reports_residuals():
     """The circle fit the library had no implementation of until now."""
     n = 60
