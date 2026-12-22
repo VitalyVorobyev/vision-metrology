@@ -144,10 +144,11 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Edges
 
-- **A linear ramp longer than the 1-D kernel gives several equal edges.** A ramp of 16 px
-  gives three, none at its centre.
+- **`Edge1DDetector` gives several equal edges on a linear ramp longer than its kernel.** A
+  ramp of 16 px gives three, none at its centre.
 - **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
-  running sums, so a NaN makes every pixel NaN, and one `f32::MAX` pixel ruins distant ones.
+  running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
+  and one `f32::MAX` pixel ruins distant ones there.
 - **`LabelGrid::at`** in `segment/boundary.rs` indexes in `i32`, which overflows above 2³¹
   pixels.
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
@@ -167,10 +168,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Mosaic
 
-- **Strong distortion folds far points back into the image.** With `k1 = -0.25` the radial
-  polynomial turns over, so a point in front of the camera but far outside its view gets a
-  valid pixel, in both `plane_grid_map` and `plane_to_pixel`. Reject a normalised radius
-  past the polynomial's turning point, once for both.
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset
   from the overlap and apply them before compositing. Needs an accuracy fixture with a known
   exposure ratio.
@@ -195,7 +192,6 @@ moves results or meaning.
 - **Two conversions from a 4x4 matrix to a `Pose3`.** `pose_from_numpy` in the Python
   bindings and `import_table_calibration` each check the matrix and take the nearest
   rotation. For 0.5, make one public conversion and use it in both.
-- **`import_rig_extrinsics` accepts a zero quaternion** and returns a NaN pose.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
   - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed

@@ -92,9 +92,11 @@ that fail under a plain change of input. Each fix starts from a failing test.
   round part is wrong; one infinite pixel loses a part.
 - **Curves and arcs.** The side of a curve is wrong near a corner; `MeasureArc` with a
   negative extent gives negative widths; curvature is halved at open ends; stiff smoothing
-  pulls towards the prior; a short arc alone becomes a line.
+  pulls towards the prior; a short arc alone becomes a line; `smooth_polyline` shifts densely
+  sampled curves; the covariance of `fit_similarity` is wrong far from the origin.
 - **Laser and 1-D edges.** The column scan follows noise after a step; the median shifts the
-  ends of a run; `SubpixRefine::Centroid` counts the opposite edge; `sigma = 0` panics.
+  ends of a run; `SubpixRefine::Centroid` counts the opposite edge; a laser `sigma` of 0
+  panics.
 - **Distortion and rigs.** The inverse distortion does not converge for some wide lenses;
   points past the fold of the distortion land in the image; the rig importer accepts values it
   cannot represent; the rig smoother rejects good steps.

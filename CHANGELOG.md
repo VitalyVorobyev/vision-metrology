@@ -65,7 +65,8 @@ says so; no signature changes.
   about one axis in five, up to 0.00003° short of the half turn; with four decimals, up to
   0.003°. Load calibrations of cameras mounted that way again. A `sensor2camera` that is not
   a rigid transform, which used to load as something else or never return, is now an error
-  naming the camera.
+  naming the camera. The check allows 0.002, enough for a matrix written with three decimals.
+  Export coarser ones with more digits.
 - **`fit_ellipse` returned its algebraic start.** With the default configuration nothing was
   refined, and `RobustLoss::Huber` changed nothing. It now minimises the orthogonal distance,
   with every loss. On a 90° arc of a 100×50 px ellipse with 0.3 px noise, the bias of the
@@ -80,7 +81,9 @@ says so; no signature changes.
 - **A NaN point could pass a form gate.** `fit_line` returned a NaN line with `max_dev` 0.
   `fit_line`, `fit_circle` and `fit_ellipse` now return `Error::Degenerate` (`None` in Python)
   for a non-finite coordinate, also with RANSAC, which used to skip the point. `fit_rigid`
-  and `fit_similarity` already did.
+  and `fit_similarity` already did. Drop such points first, for example the rows that
+  `pixel_to_plane` returns as NaN for a pixel that misses the plane:
+  `pts[np.isfinite(pts).all(axis=1)]`.
 - **`fit_circle` rejected small circles as collinear**, from a radius of about 0.001 down,
   which matters for points in metres.
 - `fit_circle` and `fit_ellipse` return an error for points on a line at any size, slope and
@@ -146,7 +149,8 @@ says so; no signature changes.
   the rotation, and some reflections, never returned. Poses, cameras, planes and `Map`
   matrices are now checked: a non-finite value, a translation too large for `float32`, a
   matrix that is not a rigid transform, a zero focal length or a zero plane normal is a
-  `ValueError`.
+  `ValueError`. The rigid check allows 0.002, enough for a matrix written with three decimals.
+  Export coarser ones with more digits.
 - The Python stub said `Contrast.fraction_of_range` is relative to the dtype's range. It is
   relative to the smallest and largest value of the image.
 
