@@ -13,7 +13,9 @@ Both transports support PNG, JPEG, BMP, TIFF, WebP, PGM, and PPM images, global 
 
 Every image is converted to 8-bit grayscale when it is loaded. A 16-bit grayscale file is
 scaled by its full range, so 65535 becomes 255. A 12-bit capture stored without a shift
-therefore comes out nearly black: scale or convert such files first.
+therefore comes out nearly black: scale or convert such files first. The browser version of
+0.4.2 and earlier clipped 16-bit files instead: images uploaded to it then stay clipped until
+you upload them again.
 
 ## Run it
 

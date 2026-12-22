@@ -45,3 +45,14 @@ def test_a_16_bit_grayscale_upload_is_scaled_to_8_bits(name, payload):
         stored = store_mod.store.load_array(response.json()["id"])
 
     assert stored.tolist() == [SCALED]
+
+
+def test_a_32_bit_integer_tiff_is_refused():
+    buffer = io.BytesIO()
+    PILImage.fromarray(np.array([[0, 100, 256, 65536]], dtype=np.int32)).save(buffer, "TIFF")
+    client, tmp = gen.isolated_client()
+    with tmp:
+        response = client.post("/api/images", files={"file": ("deep.tif", buffer.getvalue(), "image/tiff")})
+
+    assert response.status_code == 415, response.text
+    assert "32-bit" in response.json()["detail"]

@@ -225,6 +225,10 @@ moves results or meaning.
 
 ## Lab
 
+- **Colour becomes grey with different weights.** The browser server (Pillow's `convert("L")`,
+  `store.py`) maps pure red, green and blue to 76, 150 and 29; the desktop (`to_luma8`,
+  `state.rs`) to 54, 182 and 18. A colour file therefore measures on different pixels in the
+  two apps.
 - **The contour inventory renders every row.** Hundreds of rows are fine. Thousands, at a
   low `min_contrast`, need windowing or a visible cap. The canvas does not share the limit:
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.

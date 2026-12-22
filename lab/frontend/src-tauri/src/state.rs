@@ -18,16 +18,19 @@
 //! place this bit before).
 
 use std::collections::HashMap;
+use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use vision_metrology::matching::ShapeModel;
-use vision_metrology::metric::{CameraModel, Pose3};
 use vm_primitives::Image;
 
 use crate::error::{AppError, AppResult};
+
+mod calibration;
+pub use calibration::CalibrationEntry;
 
 pub struct ImageEntry {
     pub id: String,
@@ -76,20 +79,6 @@ struct ModelSidecar {
     num_levels: Option<usize>,
 }
 
-pub struct CalibrationEntry {
-    pub id: String,
-    pub filename: String,
-    pub format: String,
-    pub cameras: Vec<(CameraModel, Pose3)>,
-}
-
-#[derive(Serialize, Deserialize)]
-struct CalibrationSidecar {
-    id: String,
-    filename: String,
-    format: String,
-}
-
 #[derive(Default)]
 struct Counters {
     next_image: u64,
@@ -132,6 +121,31 @@ fn read_sidecar<T: serde::de::DeserializeOwned>(path: &Path) -> AppResult<T> {
     Ok(serde_json::from_slice(&std::fs::read(path)?)?)
 }
 
+/// The highest `N` any file `<prefix>-N.*` in `dir` is named for, whether or not it can be
+/// read: ids continue from there, so that no stored file's name is given out again.
+fn highest_id(dir: &Path, prefix: &str) -> AppResult<u64> {
+    let mut highest = 0;
+    for entry in std::fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        let number = name
+            .to_str()
+            .and_then(|n| n.strip_prefix(prefix)?.strip_prefix('-')?.split_once('.'))
+            .and_then(|(number, _)| number.parse().ok());
+        highest = highest.max(number.unwrap_or(0));
+    }
+    Ok(highest)
+}
+
+/// Write a new file. An existing one is never opened, so nothing stored can be overwritten.
+fn write_new(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .and_then(|mut file| file.write_all(bytes))
+        .map_err(|e| AppError(format!("writing {}: {e}", path.display())))
+}
+
 /// One unreadable file must not cost the whole session.
 ///
 /// Rehydration is per file: a sidecar this build cannot parse, or a model
@@ -163,13 +177,18 @@ impl AppState {
         ] {
             std::fs::create_dir_all(dir)?;
         }
+        let counters = Counters {
+            next_image: highest_id(&images_dir(&data_dir), "img")?,
+            next_model: highest_id(&models_dir(&data_dir), "model")?,
+            next_calibration: highest_id(&calibrations_dir(&data_dir), "cal")?,
+        };
         Ok(Self {
             data_dir,
             cache_dir,
             images: Mutex::new(HashMap::new()),
             models: Mutex::new(HashMap::new()),
             calibrations: Mutex::new(HashMap::new()),
-            counters: Mutex::new(Counters::default()),
+            counters: Mutex::new(counters),
             decoded: Mutex::new(Vec::new()),
         })
     }
@@ -231,7 +250,6 @@ impl AppState {
     fn rehydrate_images(&self) -> AppResult<()> {
         let dir = images_dir(&self.data_dir);
         let mut images = self.images.lock().expect("images mutex poisoned");
-        let mut counters = self.counters.lock().expect("counters mutex poisoned");
         for entry in std::fs::read_dir(&dir)? {
             let path = entry?.path();
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -255,7 +273,6 @@ impl AppState {
                 // entry rather than keep one that cannot produce pixels.
                 _ => continue,
             };
-            counters.next_image = counters.next_image.max(next_counter(&sidecar.id));
             images.insert(
                 sidecar.id.clone(),
                 ImageEntry {
@@ -275,7 +292,6 @@ impl AppState {
     fn rehydrate_models(&self) -> AppResult<()> {
         let dir = models_dir(&self.data_dir);
         let mut models = self.models.lock().expect("models mutex poisoned");
-        let mut counters = self.counters.lock().expect("counters mutex poisoned");
         for entry in std::fs::read_dir(&dir)? {
             let path = entry?.path();
             if path.extension().and_then(|e| e.to_str()) != Some("json") {
@@ -302,7 +318,6 @@ impl AppState {
                     continue;
                 }
             };
-            counters.next_model = counters.next_model.max(next_counter(&sidecar.id));
             models.insert(
                 sidecar.id.clone(),
                 ModelEntry {
@@ -312,53 +327,6 @@ impl AppState {
                     min_contrast: sidecar.min_contrast,
                     num_levels: sidecar.num_levels,
                     model,
-                },
-            );
-        }
-        Ok(())
-    }
-
-    fn rehydrate_calibrations(&self) -> AppResult<()> {
-        let dir = calibrations_dir(&self.data_dir);
-        let mut calibrations = self
-            .calibrations
-            .lock()
-            .expect("calibrations mutex poisoned");
-        let mut counters = self.counters.lock().expect("counters mutex poisoned");
-        for entry in std::fs::read_dir(&dir)? {
-            let path = entry?.path();
-            if path.extension().and_then(|e| e.to_str()) != Some("meta") {
-                continue;
-            }
-            let sidecar: CalibrationSidecar = match read_sidecar(&path) {
-                Ok(s) => s,
-                Err(e) => {
-                    skip(&path, e);
-                    continue;
-                }
-            };
-            let json_path = dir.join(format!("{}.json", sidecar.id));
-            if !json_path.is_file() {
-                continue;
-            }
-            let cameras = match std::fs::read(&json_path)
-                .map_err(AppError::from)
-                .and_then(|raw| load_calibration(&sidecar.format, &raw))
-            {
-                Ok(c) => c,
-                Err(e) => {
-                    skip(&json_path, e);
-                    continue;
-                }
-            };
-            counters.next_calibration = counters.next_calibration.max(next_counter(&sidecar.id));
-            calibrations.insert(
-                sidecar.id.clone(),
-                CalibrationEntry {
-                    id: sidecar.id,
-                    filename: sidecar.filename,
-                    format: sidecar.format,
-                    cameras,
                 },
             );
         }
@@ -383,7 +351,9 @@ impl AppState {
 
         let dir = images_dir(&self.data_dir);
         let own_copy = dir.join(format!("{id}.png"));
-        decoded.save(&own_copy)?;
+        let mut png = Cursor::new(Vec::new());
+        decoded.write_to(&mut png, image::ImageFormat::Png)?;
+        write_new(&own_copy, png.get_ref())?;
         self.register_image(id, filename, sha256, w, h, None, own_copy)
     }
 
@@ -475,18 +445,6 @@ impl AppState {
         Ok(())
     }
 
-    pub fn delete_calibration(&self, id: &str) -> AppResult<()> {
-        self.calibrations
-            .lock()
-            .expect("calibrations mutex poisoned")
-            .remove(id)
-            .ok_or_else(|| crate::error::not_found("calibration", id))?;
-        let dir = calibrations_dir(&self.data_dir);
-        let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
-        let _ = std::fs::remove_file(dir.join(format!("{id}.meta")));
-        Ok(())
-    }
-
     fn next_image_id(&self) -> String {
         let mut counters = self.counters.lock().expect("counters mutex poisoned");
         counters.next_image += 1;
@@ -545,11 +503,10 @@ impl AppState {
             sha256: sha256.to_string(),
             path: path.map(|p| p.display().to_string()),
         };
-        std::fs::write(
-            images_dir(&self.data_dir).join(format!("{id}.json")),
-            serde_json::to_vec(&sidecar)?,
-        )?;
-        Ok(())
+        write_new(
+            &images_dir(&self.data_dir).join(format!("{id}.json")),
+            &serde_json::to_vec(&sidecar)?,
+        )
     }
 
     pub fn add_model(
@@ -567,9 +524,10 @@ impl AppState {
         };
 
         let dir = models_dir(&self.data_dir);
-        model
-            .save(dir.join(format!("{id}.bin")))
+        let bytes = model
+            .to_bytes()
             .map_err(|e| AppError(format!("saving model: {e}")))?;
+        write_new(&dir.join(format!("{id}.bin")), &bytes)?;
         let sidecar = ModelSidecar {
             id: id.clone(),
             image_id: image_id.clone(),
@@ -577,9 +535,9 @@ impl AppState {
             min_contrast,
             num_levels,
         };
-        std::fs::write(
-            dir.join(format!("{id}.json")),
-            serde_json::to_vec(&sidecar)?,
+        write_new(
+            &dir.join(format!("{id}.json")),
+            &serde_json::to_vec(&sidecar)?,
         )?;
 
         let origin = model.origin();
@@ -609,104 +567,6 @@ impl AppState {
         );
         Ok(out)
     }
-
-    pub fn add_calibration(
-        &self,
-        filename: String,
-        raw: Vec<u8>,
-    ) -> AppResult<crate::types::CalibrationOut> {
-        let doc: serde_json::Value =
-            serde_json::from_slice(&raw).map_err(|e| AppError(format!("not valid JSON: {e}")))?;
-        let format = detect_calibration_format(&doc)?;
-        let cameras = load_calibration(format, &raw)?;
-
-        let id = {
-            let mut counters = self.counters.lock().expect("counters mutex poisoned");
-            counters.next_calibration += 1;
-            format!("cal-{}", counters.next_calibration)
-        };
-        let dir = calibrations_dir(&self.data_dir);
-        std::fs::write(dir.join(format!("{id}.json")), &raw)?;
-        let sidecar = CalibrationSidecar {
-            id: id.clone(),
-            filename: filename.clone(),
-            format: format.to_string(),
-        };
-        std::fs::write(
-            dir.join(format!("{id}.meta")),
-            serde_json::to_vec(&sidecar)?,
-        )?;
-
-        let out = crate::types::CalibrationOut {
-            id: id.clone(),
-            filename: filename.clone(),
-            format: format.to_string(),
-            n_cameras: cameras.len(),
-        };
-        self.calibrations
-            .lock()
-            .expect("calibrations mutex poisoned")
-            .insert(
-                id.clone(),
-                CalibrationEntry {
-                    id,
-                    filename,
-                    format: format.to_string(),
-                    cameras,
-                },
-            );
-        Ok(out)
-    }
-}
-
-fn next_counter(id: &str) -> u64 {
-    id.rsplit('-')
-        .next()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(0)
-}
-
-fn detect_calibration_format(doc: &serde_json::Value) -> AppResult<&'static str> {
-    if doc.get("kind").and_then(|v| v.as_str()) == Some("rig_extrinsics") {
-        return Ok("rig_extrinsics");
-    }
-    if doc.get("intrinsic").is_some() && doc.get("extrinsic").is_some() {
-        return Ok("table_calibration");
-    }
-    Err(AppError(
-        "unrecognized calibration format: expected a RigExtrinsicsExport document \
-         (kind=\"rig_extrinsics\") or a table_calibration calibration.json \
-         (top-level \"intrinsic\"/\"extrinsic\")"
-            .to_string(),
-    ))
-}
-
-fn load_calibration(format: &str, raw: &[u8]) -> AppResult<Vec<(CameraModel, Pose3)>> {
-    let result = if format == "rig_extrinsics" {
-        vision_metrology::metric::io::import_rig_extrinsics(raw)
-    } else {
-        vision_metrology::metric::io::import_table_calibration(raw)
-    };
-    let cameras = result.map_err(|e| AppError(format!("loading calibration: {e}")))?;
-    check_cameras(&cameras)?;
-    Ok(cameras)
-}
-
-/// Refuse a calibration that loads but cannot project: a parameter or pose that is not
-/// finite, or a zero focal length. The browser server checks the same (`store.py`).
-fn check_cameras(cameras: &[(CameraModel, Pose3)]) -> AppResult<()> {
-    for (index, (camera, pose)) in cameras.iter().enumerate() {
-        let (k, d) = (camera.intrinsics, camera.distortion);
-        let values = [k.fx, k.fy, k.cx, k.cy, k.skew, d.k1, d.k2, d.k3, d.p1, d.p2];
-        let finite = values.iter().all(|v| v.is_finite())
-            && pose.to_homogeneous().iter().all(|v| v.is_finite());
-        if !finite || k.fx == 0.0 || k.fy == 0.0 {
-            return Err(AppError(format!(
-                "calibration camera {index} needs finite parameters, a finite pose and non-zero focal lengths"
-            )));
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]

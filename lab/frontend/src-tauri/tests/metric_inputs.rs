@@ -93,30 +93,3 @@ fn a_calibration_no_camera_can_be_built_from_is_refused() {
     }
     assert!(commands::calibration::calibration_list(&state).is_empty());
 }
-
-/// A calibration saved before uploads were checked is read again from disk.
-#[test]
-fn a_stored_calibration_no_camera_can_be_built_from_is_not_loaded() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let good: Value = serde_json::from_slice(&fixture("tilted_calibration.json")).expect("JSON");
-    {
-        let state = AppState::new(dir.path().to_path_buf()).expect("state");
-        commands::calibration::calibration_upload(
-            &state,
-            "calibration.json".into(),
-            fixture("tilted_calibration.json"),
-        )
-        .expect("upload");
-    }
-    let reloaded = || {
-        let state = AppState::rehydrated(dir.path().to_path_buf()).expect("state");
-        commands::calibration::calibration_list(&state).len()
-    };
-    assert_eq!(reloaded(), 1);
-
-    let mut bad = good;
-    *bad.pointer_mut("/cameras/0/k/fx").expect("field") = json!(0.0);
-    let bytes = serde_json::to_vec(&bad).expect("serialize");
-    std::fs::write(dir.path().join("calibrations/cal-1.json"), bytes).expect("overwrite");
-    assert_eq!(reloaded(), 0);
-}

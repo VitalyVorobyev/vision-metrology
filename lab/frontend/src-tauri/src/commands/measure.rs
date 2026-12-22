@@ -133,13 +133,7 @@ fn resolve_metric(state: &AppState, req: &MeasureRequest) -> AppResult<Option<Me
     let entry = calibrations
         .get(cal_id)
         .ok_or_else(|| not_found("calibration", cal_id))?;
-    let (camera, pose) = *entry.cameras.get(req.camera_index).ok_or_else(|| {
-        AppError(format!(
-            "camera_index {} out of range (calibration has {} cameras)",
-            req.camera_index,
-            entry.cameras.len()
-        ))
-    })?;
+    let (camera, pose) = entry.camera(req.camera_index)?;
     Ok(Some((camera, pose, plane_from(&req.plane)?)))
 }
 

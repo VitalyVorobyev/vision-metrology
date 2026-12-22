@@ -18,7 +18,7 @@ async def upload_image(file: UploadFile) -> ImageOut:
         raise HTTPException(400, "empty upload")
     try:
         rec = store.add_image(file.filename or "upload", raw)
-    except (UnidentifiedImageError, OSError) as exc:
+    except (UnidentifiedImageError, OSError, ValueError) as exc:
         raise HTTPException(415, f"unsupported or invalid image file: {exc}") from None
     return ImageOut(id=rec.id, filename=rec.filename, width=rec.width, height=rec.height, sha256=rec.sha256)
 
