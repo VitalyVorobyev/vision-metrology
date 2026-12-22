@@ -84,10 +84,15 @@ impl LaserExtractor {
     /// Pass `transposed` when using `ColAccess::Transposed` (the transposed
     /// image must have dimensions swapped relative to `img`).
     ///
+    /// The result has one sample per scan line of `scan_range`, and none when
+    /// the range is empty, which includes a reversed one.
+    ///
     /// # Errors
-    /// Returns [`Error::InvalidConfig`] when `cfg.axis` selects
-    /// `ColAccess::Transposed` but `transposed` is `None`, or when the supplied
-    /// view is not the transpose of `img`. All other axis modes never fail.
+    /// - [`Error::OutOfBounds`] when `scan_range` ends past the image's rows
+    ///   (for [`ScanAxis::Rows`]) or columns (for [`ScanAxis::Cols`]).
+    /// - [`Error::InvalidConfig`] when `cfg.axis` selects
+    ///   `ColAccess::Transposed` but `transposed` is `None`, or when the
+    ///   supplied view is not the transpose of `img`.
     pub fn extract_line<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -96,6 +101,13 @@ impl LaserExtractor {
         transposed: Option<&ImageView<'_, P>>,
     ) -> Result<LaserLine, Error> {
         let img = img.as_view();
+        let scan_lines = match cfg.axis {
+            ScanAxis::Rows => img.height(),
+            ScanAxis::Cols { .. } => img.width(),
+        };
+        if scan_range.end > scan_lines {
+            return Err(Error::OutOfBounds);
+        }
         self.detector.set_sigma(cfg.tuning.edge_cfg.sigma);
         let mut samples = match cfg.axis {
             ScanAxis::Rows => extract_rows_samples(&mut self.detector, &img, scan_range, cfg),

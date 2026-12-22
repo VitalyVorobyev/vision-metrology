@@ -318,6 +318,29 @@ mod tests {
         assert_eq!(a, b);
     }
 
+    /// Destination column 4 is the horizon, `w = 0`: a point at infinity.
+    #[test]
+    fn a_projective_horizon_is_outside_the_source() {
+        let src = Image::from_vec(16, 16, vec![9u8; 256]).expect("valid image");
+        let h = Projective2f::from_matrix_unchecked(nalgebra::Matrix3::new(
+            1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.25, 0.0, 1.0,
+        ));
+        let map = Map::projective(5, 3, &h);
+        let (mut dst, mut mask) = (vec![0u8; 15], vec![0u8; 15]);
+        map.apply_with_mask(
+            &src,
+            &mut dst,
+            &mut mask,
+            Interp::Bilinear,
+            BorderMode::Constant(1),
+        )
+        .expect("apply succeeds");
+        for y in 0..3 {
+            assert_eq!(mask[y * 5], 255);
+            assert_eq!((mask[y * 5 + 4], dst[y * 5 + 4]), (0, 1), "row {y}");
+        }
+    }
+
     #[test]
     fn mask_marks_out_of_source_taps_and_nothing_else() {
         let (w, h) = (6usize, 4usize);

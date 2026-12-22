@@ -22,7 +22,7 @@ let line = extractor.extract_line(
     0..img.height(),
     &LaserExtractConfig::default(),
     None,
-).expect("row scans never fail");
+).expect("the rows are inside the image");
 assert_eq!(line.points.len(), 64);
 assert!((line.points[10].x - 40.3).abs() < 0.05);
 ```
@@ -54,16 +54,34 @@ Reuse one extractor over a sequence: it keeps its buffers.
 |---|---|---|
 | `axis` | rows | The stripe runs closer to horizontal: scan columns |
 | `min_width`, `max_width` | 2–10 px | Always check these against your stripe. The width is the distance between its two edges, not its full extent: about 4.8 px for a Gaussian stripe of σ 2 px |
-| `min_score` | 0 | Reflections or texture are taken for the stripe. The score is the sum of the two edge strengths, less a penalty for distance from the expected place, so it scales with contrast |
+| `min_score` | 0 | Reflections or texture are taken for the stripe. The score is the sum of the two edge strengths, less the `prior_weight` penalty, so it scales with contrast |
+| `prior_weight` | 0.2 | The image is not 8-bit, or the stripe is very faint. See [below](#images-that-are-not-8-bit) |
 | `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines |
 | `max_gap_scans` | 5 | After this many empty lines the search starts afresh |
 | `roi_half_width` | 32 px | The stripe is wider, or moves quickly |
 | `smoothing` | none | Single lines jump. The running median keeps corners |
 
-In Rust the last four are in `LaserExtractConfig::tuning`.
+In Rust `prior_weight` and the last four are in `LaserExtractConfig::tuning`.
 
 Scanning columns copies each column first. If you already hold a transposed image,
 `ColAccess::Transposed` avoids the copy.
+
+### Images that are not 8-bit
+
+On each line the extractor first finds the bright spot, then scores every edge pair: the
+sum of the two edge strengths, less `prior_weight` for each pixel between the pair's centre
+and that spot. Edge strengths are in the image's intensity units, so `prior_weight` and
+`min_score` are too. The default of 0.2 suits 8-bit values. On another range the same number
+is far too strong or has no effect, so scale both settings with the intensity:
+
+| Image | `prior_weight` |
+|---|---|
+| `u8`, or `f32` in 0–255 | 0.2 |
+| `f32` in 0–1 | 0.0008 (0.2 / 255) |
+| `u16` over its full range | 51 (0.2 × 257) |
+
+A pair whose penalty exceeds its strengths has a negative score, so even `min_score = 0`
+rejects it. This loses faint stripes first. Set `prior_weight` to 0 to turn the penalty off.
 
 ## From pixels to millimetres
 
@@ -123,5 +141,6 @@ synthetic scenes is in
 |---|---|
 | Most lines are invalid | The stripe is outside `min_width` to `max_width`, or `axis` is wrong |
 | The centre follows a reflection | `min_score` is too low, or `roi_half_width` includes the reflection |
+| Few or no lines are found on an `f32` image in 0–1 | `prior_weight` is still 0.2. [Scale it](#images-that-are-not-8-bit) |
 | Lines are lost after a step | The step exceeds `max_jump_px` |
 | Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |

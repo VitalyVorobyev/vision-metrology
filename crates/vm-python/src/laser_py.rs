@@ -19,7 +19,8 @@ use crate::convert::{any_image_from_numpy, with_any_image};
 pub struct LaserExtractConfig {
     /// Scan axis: `"rows"` (default) or `"cols"`.
     pub axis: String,
-    /// Minimum detection score to accept a sample as valid.
+    /// Minimum detection score to accept a sample as valid, in the image's
+    /// intensity units.
     pub min_score: f32,
     /// Minimum accepted stripe width in pixels.
     pub min_width: f32,
@@ -33,9 +34,11 @@ pub struct LaserExtractConfig {
     pub roi_half_width: usize,
     /// Maximum allowed position jump between adjacent scan lines (pixels).
     pub max_jump_px: f32,
-    /// Maximum consecutive invalid scan lines before resetting the prior.
+    /// Maximum consecutive invalid scan lines before the search starts afresh.
     pub max_gap_scans: usize,
-    /// Weight in `[0, 1]` blending previous position into the coarse prior.
+    /// Penalty per pixel between an edge pair and the bright spot found on the
+    /// current scan line, in the image's intensity units. The default 0.2 suits
+    /// 8-bit values; use about 0.0008 for `float32` images in 0 to 1.
     pub prior_weight: f32,
     /// Median smoothing half-window (0 disables post-smoothing).
     pub smoothing_half_window: usize,

@@ -24,6 +24,15 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Scale search in clutter with no prior.** `find_scale_invariant` needs a segmentable
   ROI or an approximate centre. With neither, the options are a coarse scan at the top
   pyramid level, or a small bank of models pre-resampled at K scales.
+- **The log-polar estimate computes its column weights for every row.** Once per point is
+  enough from a radius of 8 px, with the same accuracy: a prototype fell from 1.15–1.7 times
+  the 0.4.2 time to 1.03–1.25 in clutter.
+- **`find_scale_invariant` can verify at the wrong scale.** A 10 px disc at scale 0.7, with
+  an estimate of 0.706, comes back at 0.794 with a score of 0.999: the rebuilt model fits a
+  smooth edge at several scales.
+- **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
+  7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
+- **A model with an infinite `angle_range` saves but does not load.**
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 
@@ -57,6 +66,20 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   can-end reference numbers, which are re-baselined once.
 - **Decided for 0.5: `EdgeSelect::Strongest` breaks ties towards the earlier edge,** as
   `StrongestInOrder` does. Only exact ties move.
+- **Decided for 0.5: the laser's distance penalty is a fraction, with an explicit noise
+  gate.** Today `prior_weight` is subtracted in intensity units, so scaling an `f32` image
+  changes which pairs are kept. The score becomes `strength / (1 + k·|Δ|)`, with `Δ` the
+  distance from the predicted centre and `k` 0.02 per px by default, the form that
+  `best_edge_pair` uses for its width. Today's penalty also hides a noise floor, since it
+  rejects weak pairs at `min_score = 0`, so the gate must be stated separately. In a trial
+  without the gate, none of 26,920 samples of the existing fixtures moved. On synthetic 8-bit
+  scenes with noise and a rival reflection about 10% of samples moved at contrast 10–20, under
+  1% from 40 up, and 24% on lines with no stripe.
+- **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
+  sides of the horizon, because a homography's sign is arbitrary, so a destination that
+  crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
+  sign. A caller with an estimated homography, usually normalised to `h33 = 1`, must orient
+  it, which goes into the migration table.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
@@ -121,6 +144,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Edges
 
+- **`Edge1DDetector` gives several equal edges on a linear ramp longer than its kernel.** A
+  ramp of 16 px gives three, none at its centre.
+- **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
+  running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
+  and one `f32::MAX` pixel ruins distant ones there.
+- **`LabelGrid::at`** in `segment/boundary.rs` indexes in `i32`, which overflows above 2³¹
+  pixels.
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
   sweep at every blur. `Derivative::Continuous` does not at larger σ (ADR-0021), but costs
@@ -162,7 +192,6 @@ moves results or meaning.
 - **Two conversions from a 4x4 matrix to a `Pose3`.** `pose_from_numpy` in the Python
   bindings and `import_table_calibration` each check the matrix and take the nearest
   rotation. For 0.5, make one public conversion and use it in both.
-- **`import_rig_extrinsics` accepts a zero quaternion** and returns a NaN pose.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
   - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed
@@ -200,6 +229,9 @@ moves results or meaning.
     requires arguments that the free functions default.
   - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
     mask.
+  - `watershed` names its input `gradient`, but any relief works.
+  - `LaserExtractor` gives different lines for `ColAccess::Gather` and `Transposed` on one
+    image: with a brighter reflection 70 px away, 120 of 120 against 31 stay on the stripe.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
     `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
     It matters for ellipse arcs under about 60° and for robust losses with a small budget.

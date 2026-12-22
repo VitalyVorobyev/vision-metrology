@@ -81,28 +81,27 @@ conditions. *Limited* means that a specific missing check matters to real use.
 
 Each release is proposed to the maintainer, who tags it.
 
-### 0.4.3: correct at any input
+### 0.4.4: correct at any input
 
-The accuracy suites test friendly positions and sizes. A review of the source found
-operators that fail under a plain change of input. Each fix starts from a failing test.
+The accuracy suites test friendly positions and sizes. An audit of the source found operators
+that fail under a plain change of input. Each fix starts from a failing test.
 
-- **Python arrays.** A Fortran-ordered array is read with the wrong layout, without an
-  error. Labels outside `0..=n` panic.
-- **Fitting.** `fit_ellipse` returns its algebraic start; large ellipses are rejected;
-  ellipses far from the origin lose precision; `fit_line` accepts NaN.
-- **Regions.** `watershed` orders negative values backwards; `close_binary` removes
-  foreground at the image border.
-- **Scale, laser and calibration.** The log-polar scale estimate is biased for small
-  models. The laser's `prior_weight` acts in grey levels, not as the blend it documents. A
-  plane grid that crosses the horizon maps points behind the camera to valid pixels.
-- **Release gate.** A version tag publishes without waiting for the tests. The lab backend's
-  tests are not in CI.
-- **Lab.** A circle in millimetres is a projected pixel circle; it must be fitted to
-  points in millimetres ([metric guide](../metric.md)).
+- **Displacement.** A change of brightness moves the default Lucas–Kanade stage; a shift past
+  the search range is returned as a measurement.
+- **Matching.** A partly hidden part is located pixels off with a good score; the scale of a
+  round part is wrong; one infinite pixel loses a part.
+- **Curves and arcs.** The side of a curve is wrong near a corner; `MeasureArc` with a
+  negative extent gives negative widths; curvature is halved at open ends; stiff smoothing
+  pulls towards the prior; a short arc alone becomes a line; `smooth_polyline` shifts densely
+  sampled curves; the covariance of `fit_similarity` is wrong far from the origin.
+- **Laser and 1-D edges.** The column scan follows noise after a step; the median shifts the
+  ends of a run; `SubpixRefine::Centroid` counts the opposite edge; a laser `sigma` of 0
+  panics.
+- **Distortion and rigs.** The inverse distortion does not converge for some wide lenses;
+  points past the fold of the distortion land in the image; the rig importer accepts values it
+  cannot represent; the rig smoother rejects good steps.
 - **An invariance suite.** Every operator under shift, scale, transpose, intensity gain,
   strides, tiny images and non-finite input. It becomes a gate for new operators.
-- **A second audit** of bead internals, `metric::rig` and the importers, curve offsets,
-  registration, LSD regions, matching refinement and filter internals.
 
 **Accept:** every fix has a test that fails without it; accuracy envelopes hold or tighten;
 the invariance suite runs in CI.
@@ -113,7 +112,8 @@ All breaking changes land together, with a migration table and binding parity.
 
 - **Decisions already made**, listed as such in the [backlog](backlog.md#measurement): the
   bead tracker's stopping rule and reported lock quality, σ from the real spacing, the tie
-  rule of `EdgeSelect::Strongest`, and the noise floor of `Edge1DDetector`.
+  rule of `EdgeSelect::Strongest`, the noise floor of `Edge1DDetector`, the laser's distance
+  penalty as a fraction, and the visible side of `Map::projective`.
 - **`Contrast::FractionOfRange` on real data** ([backlog](backlog.md#shape-matching)):
   recommend one value, or document the unit as uncalibrated.
 - **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of

@@ -1,4 +1,5 @@
-//! Bright-on-dark edge-pair selection with a continuity prior.
+//! Bright-on-dark edge-pair selection, with a penalty for distance from the
+//! predicted centre.
 
 use vm_primitives::{Edge1DDetector, EdgePair1D, EdgePeak, EdgePolarity, Pixel};
 

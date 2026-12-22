@@ -1673,6 +1673,31 @@ def test_pixel_to_plane_rejects_a_bad_pose_shape():
         vm.pixel_to_plane(camera, bad_pose, plane, pixels)
 
 
+def test_plane_grid_map_leaves_out_the_plane_behind_the_camera():
+    """An oblique view: the mask agrees with `project_plane_points`, which gives a
+    point behind the camera a NaN row."""
+    camera = vm.CameraModel(vm.PinholeIntrinsics(500.0, 500.0, 320.0, 240.0))
+    sn, cs = np.sin(np.radians(10.0)), np.cos(np.radians(10.0))
+    pose = np.eye(4)
+    pose[:3, :3] = [[0.0, -1.0, 0.0], [-sn, 0.0, -cs], [cs, 0.0, -sn]]
+    pose[:3, 3] = -pose[:3, :3] @ [0.0, 0.0, 300.0]
+    grid = vm.PlaneGrid((-4000.0, -2000.0), 25.0, 321, 161)
+
+    img = np.full((480, 640), 200, dtype=np.uint8)
+    dst, mask = vm.plane_grid_map(camera, pose, grid).apply_with_mask(
+        img, border_mode="constant", border_constant=7.0
+    )
+    xs = -4000.0 + 25.0 * np.arange(321, dtype=np.float32)
+    ys = -2000.0 + 25.0 * np.arange(161, dtype=np.float32)
+    gx, gy = np.meshgrid(xs, ys)
+    pts = np.stack([gx.ravel(), gy.ravel()], axis=1).astype(np.float32)
+    behind = np.isnan(vm.project_plane_points(camera, pose, pts)[:, 0]).reshape(161, 321)
+    assert behind.sum() > 1000
+    assert not mask[behind].any()
+    assert (dst[behind] == 7).all()
+    assert (mask == 255).sum() > 1000
+
+
 def test_plane_grid_map_and_undistort_map_return_map_instances():
     camera = _identity_camera()
     pose = np.eye(4, dtype=np.float64)

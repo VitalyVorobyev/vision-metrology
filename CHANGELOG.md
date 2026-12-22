@@ -7,14 +7,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.3] – 2026-12-23
+
+This release corrects results that were wrong without an error. Results change where an entry
+says so; no signature changes.
+
 ### Added
 
 - Python: coordinate arguments accept `float64` as well as `float32`, so the output of
   `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
   `float32`; a finite value too large for that raises `ValueError`.
+- Python: `MetrologyResult.inliers` lists the caliper edges that the fit used, as indices into
+  `hits`.
 
 ### Fixed
 
+- **`estimate_scale_logpolar` read about 20% low for models under 31 px in radius**, at the
+  default search range, and `find_scale_invariant` with a centre hint then searched the
+  wrong scale. Parts over about 250 px in radius, and some small ones near the top of the
+  search range, failed with "no candidates found". Parts with an edge near the reference
+  point could match at a wrong scale. On synthetic solid parts the estimate is now within
+  1.5% when the part is 15 px or more in radius in the scene, and within 3% from 8 px. Thin
+  rings, crosses, spokes and text are less certain. A part whose strong edges all lie in the
+  inner quarter of its radius, such as a hub with a faint rim, can now be estimated worse
+  than before: give a `ScaleHint::Roi`, or search with `scale_range`. Estimates and scores
+  change slightly everywhere, and cluttered scenes take up to about 1.7 times as long. A
+  `scale_search` or `angle_margin` that is not finite is an error.
+- **`plane_grid_map` drew a mirrored image behind the camera.** In an oblique view, grid
+  pixels past the plane's horizon were filled with real pixels and marked valid. They are
+  now invalid and get the border value. A point at the camera centre is invalid as well,
+  also in `plane_to_pixel`. `Map::projective` treats a pixel exactly on the homography's
+  horizon the same way, and `RigPoseEstimator` rejects a shift that crosses the horizon as
+  `Unliftable`.
+- `LaserExtractor::extract_line` panicked when `scan_range` ended past the image. It now
+  returns `Error::OutOfBounds`.
+- The laser's `prior_weight` was documented as a blend with the previous position. It is a
+  penalty in intensity units, and the documentation now says what to set for images that are
+  not 8-bit. The [laser guide](docs/laser.md#images-that-are-not-8-bit) has the values.
 - **The lab's millimetre circle radius and centre were wrong under a tilted camera.** They
   converted the pixel fit, but the circle is an ellipse in the image: at 40 degrees of tilt
   a 40 mm radius read 34.5 mm, with the centre 2.7 mm off. Both lab apps now convert the
@@ -26,8 +55,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it had not loaded gave up its name to the next upload. Ids now continue from every stored
   file. A calibration that cannot be used stays listed and says why when used, and a damaged
   file no longer stops the browser server from starting.
-- Python's `MetrologyResult` did not say which caliper edges its fit had used. Its new
-  `inliers` lists them as indices into `hits`.
 - The lab measured on a plane without a direction, and with a camera that has a zero focal
   length or a value that is not finite. Both apps now refuse them with a message; a rig
   stays usable through its other cameras.
@@ -38,7 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   about one axis in five, up to 0.00003° short of the half turn; with four decimals, up to
   0.003°. Load calibrations of cameras mounted that way again. A `sensor2camera` that is not
   a rigid transform, which used to load as something else or never return, is now an error
-  naming the camera.
+  naming the camera. The check allows 0.002, enough for a matrix written with three decimals.
+  Export coarser ones with more digits.
 - **`fit_ellipse` returned its algebraic start.** With the default configuration nothing was
   refined, and `RobustLoss::Huber` changed nothing. It now minimises the orthogonal distance,
   with every loss. On a 90° arc of a 100×50 px ellipse with 0.3 px noise, the bias of the
@@ -53,7 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A NaN point could pass a form gate.** `fit_line` returned a NaN line with `max_dev` 0.
   `fit_line`, `fit_circle` and `fit_ellipse` now return `Error::Degenerate` (`None` in Python)
   for a non-finite coordinate, also with RANSAC, which used to skip the point. `fit_rigid`
-  and `fit_similarity` already did.
+  and `fit_similarity` already did. Drop such points first, for example the rows that
+  `pixel_to_plane` returns as NaN for a pixel that misses the plane:
+  `pts[np.isfinite(pts).all(axis=1)]`.
 - **`fit_circle` rejected small circles as collinear**, from a radius of about 0.001 down,
   which matters for points in metres.
 - `fit_circle` and `fit_ellipse` return an error for points on a line at any size, slope and
@@ -119,7 +149,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the rotation, and some reflections, never returned. Poses, cameras, planes and `Map`
   matrices are now checked: a non-finite value, a translation too large for `float32`, a
   matrix that is not a rigid transform, a zero focal length or a zero plane normal is a
-  `ValueError`.
+  `ValueError`. The rigid check allows 0.002, enough for a matrix written with three decimals.
+  Export coarser ones with more digits.
 - The Python stub said `Contrast.fraction_of_range` is relative to the dtype's range. It is
   relative to the smallest and largest value of the image.
 - **`corr::displacement` was moved by a change of brightness between the frames.** Its default

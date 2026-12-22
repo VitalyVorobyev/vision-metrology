@@ -34,7 +34,9 @@ pub struct LaserSample {
     pub center: f32,
     /// Stripe width in pixels (distance between opposite-polarity edge peaks).
     pub width: f32,
-    /// Detection quality score (higher is better).
+    /// Sum of the two edge strengths, less the
+    /// [`prior_weight`](LaserExtractTuning::prior_weight) penalty, in the
+    /// image's intensity units. Higher is better.
     pub score: f32,
     /// Left (or top) edge position in subpixel coordinates.
     pub left: f32,
@@ -103,7 +105,10 @@ pub enum CenterSmoothing {
 pub struct LaserExtractConfig {
     /// Which image axis to scan along (rows or columns).
     pub axis: ScanAxis,
-    /// Minimum detection score to accept a sample as valid.
+    /// Minimum [`LaserSample::score`] to accept a sample as valid, in the
+    /// image's intensity units. At `0.0` the
+    /// [`prior_weight`](LaserExtractTuning::prior_weight) penalty still
+    /// rejects a weak stripe.
     pub min_score: f32,
     /// Minimum accepted stripe width in pixels.
     pub min_width: f32,
@@ -129,8 +134,22 @@ pub struct LaserExtractTuning {
     pub max_jump_px: f32,
     /// Maximum number of consecutive invalid scan lines before the tracker resets.
     pub max_gap_scans: usize,
-    /// Weight in `[0, 1]` blending the previous position into the coarse prior.
-    /// `0.0` = no prior (full re-detection per scan line); `1.0` = frozen prior.
+    /// Penalty on an edge pair for lying away from the predicted centre, in
+    /// units of edge strength per pixel:
+    /// `score = left strength + right strength - prior_weight * distance`.
+    /// `0.0` turns it off.
+    ///
+    /// The predicted centre is the bright spot that `coarse` finds on the
+    /// **current** scan line, within `roi_half_width` of the last valid centre
+    /// while the stripe is being followed. It is not the previous position.
+    ///
+    /// Edge strength is in the image's intensity units, so the effect depends
+    /// on the stripe's contrast and on the pixel type. The default 0.2 suits
+    /// 8-bit values. Where the penalty exceeds the strengths the score is
+    /// negative, so even `min_score = 0` rejects a weak stripe. For other
+    /// ranges scale `prior_weight` and `min_score` with the intensity: about
+    /// `0.2 / 255 = 0.0008` for `f32` images in 0 to 1, and
+    /// `0.2 * 257 = 51` for full-range `u16`.
     pub prior_weight: f32,
     /// Configuration forwarded to the 1-D DoG edge detector.
     pub edge_cfg: Edge1DConfig,

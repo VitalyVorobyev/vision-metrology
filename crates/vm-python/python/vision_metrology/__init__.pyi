@@ -395,8 +395,8 @@ class MomentScaleConfig:
 
 class LogPolarScaleConfig:
     """Settings of `estimate_scale_logpolar`. `scale_search` (0.4, 2.5) is the range of
-    scales tried. `angle_margin` in radians also searches rotation; `None` (default) does
-    not."""
+    scales tried. `angle_margin` in radians also searches rotation, up to half a turn each
+    way; `None` (default) does not."""
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
@@ -2036,7 +2036,11 @@ class LaserExtractConfig:
     A stripe is a rising and a falling edge `min_width` to `max_width` apart with a score
     of at least `min_score`; `sigma` is the smoothing of the edge detector. `coarse`
     ("center_of_mass" or "max") finds where to look, `roi_half_width` how far around it.
-    `prior_weight` in [0, 1] pulls that place towards the previous line's stripe. A centre
+    The score is the sum of the two edge strengths less `prior_weight` for each pixel
+    between the pair and that place, which is the bright spot of the current line. Both
+    are in the image's intensity units, so even a `min_score` of 0 rejects a stripe too
+    weak for the penalty. The default `prior_weight` suits 8-bit values: use about 0.0008
+    (0.2 / 255) for `float32` images in 0 to 1, and scale `min_score` the same way. A centre
     more than `max_jump_px` from the previous one is rejected, until `max_gap_scans` lines
     in a row found nothing. `smoothing_half_window` above 0 applies a running median."""
 
@@ -2214,7 +2218,9 @@ class Map:
         """From a `dst -> src` affine matrix, `(3, 3)` with a last row of `[0, 0, 1]`."""
     @staticmethod
     def projective(w: int, h: int, matrix: Matrix3x3) -> Map:
-        """From a `dst -> src` homography, `(3, 3)`."""
+        """From a `dst -> src` homography, `(3, 3)`. A pixel exactly on its horizon is
+        reported invalid; pixels on both sides of it are mapped, because a homography's
+        sign does not say which side a camera sees. Use `plane_grid_map` for that."""
     @staticmethod
     def polar(
         center: Tuple[float, float],
@@ -2338,7 +2344,8 @@ def pixel_to_plane(
 
 def plane_grid_map(camera: CameraModel, pose: Pose3, grid: PlaneGrid) -> Map:
     """The runtime bird's-eye `dst -> src` map: destination is `grid` pixel
-    coordinates, source is the raw (distorted) camera image."""
+    coordinates, source is the raw (distorted) camera image. A grid pixel on or
+    behind the camera plane has no source: `Map.apply_with_mask` reports it invalid."""
 
 def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     """Build a `dst -> src` undistortion map for a `w x h` image shot by
@@ -2836,7 +2843,9 @@ def estimate_scale_logpolar(
 ) -> ScaleEstimate:
     """Estimate scale (and, with `config.angle_margin` set, rotation) via
     log-polar ZNCC correlation. Requires `model.teach_point_count > 0`
-    (teach data, from format 4 or later)."""
+    (teach data, from format 4 or later). Edges in the inner quarter of the
+    model's radius do not count, so a part whose strong edges all lie there can
+    be estimated far off."""
 
 def find_scale_invariant_roi(
     model: ShapeModel,

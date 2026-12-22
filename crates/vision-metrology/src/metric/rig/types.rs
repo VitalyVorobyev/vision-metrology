@@ -196,8 +196,8 @@ pub enum ViewOutcome {
     NotAccepted,
     /// The shift's closure exceeded [`RigPoseConfig::max_closure_px`].
     ClosureFailed,
-    /// The shift could not be lifted: non-finite input, or a point the homography sends
-    /// to infinity.
+    /// The shift could not be lifted: non-finite input, a point the homography sends to
+    /// infinity, or a shift that crosses the plane's horizon.
     Unliftable,
     /// Given zero weight by [`RigPoseConfig::tukey_c`].
     Rejected,

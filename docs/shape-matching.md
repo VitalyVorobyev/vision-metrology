@@ -255,7 +255,9 @@ fn locate_at_any_scale(
 model). `ScaleHint::Center` estimates via
 `scale::estimate_scale_logpolar` (log-polar ZNCC
 correlation around an approximate centre; needs a model with stored teach points,
-i.e. one built or saved by a release using format 4 or later). Either estimate
+i.e. one built or saved by a release using format 4 or later). It ignores the inner quarter
+of the part's radius, so a part whose strong edges all lie there, such as a hub with a faint
+rim, needs `ScaleHint::Roi` or a `scale_range` instead. Either estimate
 feeds `ShapeModel::resample_at`, which rebuilds
 the model at that scale and pins its own `scale_range` to a narrow `(0.95, 1.05)` band — the
 search that follows costs the same regardless of how far the true scale turned out to be

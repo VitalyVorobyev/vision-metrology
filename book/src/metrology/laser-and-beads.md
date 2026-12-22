@@ -22,8 +22,8 @@ $$c_i = \frac{x_{\text{rise}} + x_{\text{fall}}}{2}, \qquad w_i = x_{\text{fall}
 
 1. **Axis & scan order (`ScanAxis`):** walks `Rows` (row-by-row for near-vertical stripes) or
    `Cols { access: ColAccess::Gather | Transposed }` (column-by-column for horizontal stripes).
-2. **Coarse seed & ROI crop (`CoarseMethod`):** locates an initial center via `CenterOfMass { half_width: 8, threshold_frac: 0.5 }` (default) or `Max`, optionally blended with the previous valid row's position (`prior_weight = 0.2`), and crops a local search window of width `2 * roi_half_width + 1` (`roi_half_width = 32`).
-3. **1-D DoG + pairing:** detects subpixel rising/falling edges (`sigma = 1.2`, `Parabolic3` refinement) and selects the best valid opposite-polarity pair satisfying `[min_width, max_width]` (`2.0..=10.0` px default) and `min_score`.
+2. **Coarse seed & ROI crop (`CoarseMethod`):** locates an initial center via `CenterOfMass { half_width: 8, threshold_frac: 0.5 }` (default) or `Max`. While a stripe is being followed, it looks only within `roi_half_width` (`32` px) of the last valid center.
+3. **1-D DoG + pairing:** detects subpixel rising/falling edges (`sigma = 1.2`, `Parabolic3` refinement) and selects the opposite-polarity pair within `[min_width, max_width]` (`2.0..=10.0` px default) that has the highest score, which must reach `min_score`. The score is the sum of the two edge strengths less `prior_weight` (`0.2`) per pixel of distance from the seed. All three are in the image's intensity units, and the default suits 8-bit values: for `f32` images in 0 to 1 set `prior_weight` to about `0.0008`.
 4. **Continuity tracking & post-filter (`CenterSmoothing`):** rejects sudden position jumps exceeding `max_jump_px` (`8.0` px), resets prediction after `max_gap_scans` (`5`) consecutive dropouts, and optionally applies running median smoothing (`CenterSmoothing::Median { half_window }`) to suppress single-line outliers while preserving corners.
 
 In Python, construct `vm.LaserExtractor()` or call `vm.extract_laser_line(img, config)` directly.

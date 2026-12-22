@@ -88,8 +88,8 @@ pub fn find_scale_invariant(
 #[cfg(test)]
 mod tests {
     use super::{ScaleHint, ScaleInvariantConfig, find_scale_invariant};
-    use crate::matching::{ShapeModelBuilder, ShapeModelConfig};
-    use vm_primitives::{Image, Rect2f};
+    use crate::matching::{Refinement, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig};
+    use vm_primitives::{Image, Point2f, Rect2f};
 
     fn disc(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
         let mut data = vec![25u8; size * size];
@@ -134,5 +134,47 @@ mod tests {
             "expected scale near 1.8, got {}",
             m.scale()
         );
+    }
+
+    /// A small part: the estimate has to land inside the narrow band that the
+    /// verify stage searches.
+    #[test]
+    fn center_hint_finds_a_small_part_at_its_true_scale() {
+        let cfg = ScaleInvariantConfig {
+            search: ShapeSearchConfig {
+                refinement: Refinement::LeastSquares,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        for r in [20.0f32, 25.0, 30.0] {
+            let teach_img = disc(120, 60.0, 60.0, r);
+            let roi = Rect2f {
+                x: 10.0,
+                y: 10.0,
+                width: 100.0,
+                height: 100.0,
+            };
+            let model = ShapeModelBuilder::new()
+                .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
+                .expect("model builds");
+            for scale in [0.7f32, 1.0, 1.6] {
+                let scene = disc(120, 60.0, 60.0, r * scale);
+                let matches = find_scale_invariant(
+                    &model,
+                    scene.as_view(),
+                    ScaleHint::Center(Point2f::new(60.0, 60.0)),
+                    &cfg,
+                )
+                .expect("estimate-then-verify succeeds");
+                let m = matches.first().expect("found the disc");
+                // The fixture's hard edge quantises a 14 px radius by about 0.2 px.
+                assert!(
+                    (m.scale() / scale - 1.0).abs() < 0.02,
+                    "radius {r}: expected scale {scale}, got {}",
+                    m.scale()
+                );
+            }
+        }
     }
 }
