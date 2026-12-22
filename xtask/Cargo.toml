@@ -7,7 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
-vm-wasm = { path = "../crates/vm-wasm", version = "0.4.1" }
+vm-wasm = { path = "../crates/vm-wasm", version = "0.4.2" }
 serde_json = "1"
 # `preserve_order` keeps properties in declaration order, for form layout.
 schemars = { version = "1", features = ["preserve_order"] }

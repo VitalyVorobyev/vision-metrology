@@ -75,10 +75,12 @@ The other workflows:
 ## Releasing
 
 1. Cut `[Unreleased]` in `CHANGELOG.md` as the new version, and bump the workspace version in
-   the root `Cargo.toml`. `pyproject.toml` takes it from there.
+   the root `Cargo.toml`. `pyproject.toml` takes it from there. The path dependencies between
+   the crates, `playbook/wasm`, the lab (`package.json`, `tauri.conf.json`, its `Cargo.toml`)
+   and three `Cargo.lock` files repeat it.
 2. Merge that change to `main`.
-3. Test the macOS wheel of that commit on a Mac (above), then push the tag `vX.Y.Z`. The tag publishes both crates and the npm package over OIDC
-   trusted publishing (crates.io workflow `release-crates.yml`, environment `crates-io`;
+3. Test the macOS wheel of that commit on a Mac (above), then push the tag `vX.Y.Z`. The tag
+   publishes both crates and the npm package over OIDC trusted publishing (crates.io workflow `release-crates.yml`, environment `crates-io`;
    npm workflow `release-npm.yml`, environment `npm`). A published GitHub release for the
    tag publishes the wheels (`python-wheels.yml`, environment `pypi`). Nothing is stored
    as a token.
