@@ -1710,7 +1710,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         // Worst cell: 150 deg arc with 10% gross outliers (40 points); above 240 deg it is
-        // inside ~0.05 px. Measured: |bias| 0.4459, sigma 1.2979. ~1.5x, rounded.
+        // inside ~0.05 px. Measured: |bias| 0.4546, sigma 1.4082. ~1.5x, rounded.
         name: "fit_ellipse",
         measure: shapes_and_laser::fit_ellipse_sweep,
         bias_envelope: 0.67,

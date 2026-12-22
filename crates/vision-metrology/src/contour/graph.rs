@@ -62,8 +62,12 @@ pub struct GraphEdge {
     /// Unit tangent direction at each point, when geometry was recorded.
     /// `tangents[i]` is the symmetric finite-difference tangent at `points[i]`.
     pub tangents: Option<Vec<Vec2f>>,
-    /// Signed curvature κ = (t′ × t) / |t|³ at each interior point (radians / pixel).
-    /// Endpoints use one-sided differences.
+    /// Signed curvature at each point, in radians per pixel: the turn of the unit tangent
+    /// `t` per unit of arc length, κ = t × dt/ds with `a × b = a.x·b.y − a.y·b.x`.
+    ///
+    /// Positive where the arc turns from +x towards +y, which is clockwise on screen because
+    /// y points down. The centre of curvature is then on the side of `(−t.y, t.x)`.
+    /// Reversing the arc flips the sign. The first and last points use one-sided differences.
     pub curvatures: Option<Vec<f32>>,
     /// Cumulative arc-length parameter in `[0, 1]` at each point.
     /// `arc_params[0] == 0.0`, `arc_params[last] == 1.0`.
@@ -390,6 +394,7 @@ mod tests {
         e.compute_geometry();
         let curvatures = e.curvatures.as_ref().expect("curvatures computed");
 
+        // `arc` runs from +x towards +y, clockwise on screen: the documented positive turn.
         // Skip two points at each end. The endpoint tangents are one-sided, so
         // they are wrong at index 0 and n-1, and that feeds the symmetric
         // difference at index 1 and n-2 as well.
@@ -399,10 +404,19 @@ mod tests {
         // with chord = 2*r*sin(pi/n) gives 0.049699 against 1/r = 0.05.
         for (i, k) in curvatures.iter().enumerate().take(62).skip(2) {
             assert!(
-                (k.abs() - 1.0 / r).abs() < 1e-3,
+                (k - 1.0 / r).abs() < 1e-3,
                 "curvature {i} should be ~{:.4}, got {k:.4}",
                 1.0 / r
             );
+        }
+
+        // Traversed the other way the same circle turns counter-clockwise.
+        let mut reversed = arc(2, r, 64);
+        reversed.points.reverse();
+        reversed.compute_geometry();
+        let reversed_k = reversed.curvatures.as_ref().expect("curvatures");
+        for (i, k) in reversed_k.iter().enumerate().take(62).skip(2) {
+            assert!((k + 1.0 / r).abs() < 1e-3, "reversed curvature {i}: {k:.4}");
         }
 
         // Curvature must be a property of the shape, not of how long the

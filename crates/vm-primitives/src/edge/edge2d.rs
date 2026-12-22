@@ -34,7 +34,12 @@ pub struct Edgel {
     pub p: Point2f,
     /// Unit normal pointing dark-to-bright (increasing intensity direction).
     pub n: Vec2f,
-    /// Gradient magnitude at this edgel (NMS value, same units as input).
+    /// Gradient magnitude at this edgel, before sub-pixel refinement: the raw Scharr
+    /// response, not an intensity difference.
+    ///
+    /// It is proportional to the pixel values. A sharp step of height `h` along a row or a
+    /// column gives `16·h`, or `12·h` after [`SmoothKind::Binomial3`], the default. At 45° it
+    /// gives `18.4·h`, or `12.8·h`. A blurred step gives less.
     pub strength: f32,
     /// Integer grid cell `(x, y)` that contains this edgel (for chamfer maps).
     pub idx: (usize, usize),
@@ -83,7 +88,8 @@ pub enum Hysteresis {
     /// scene is known.
     #[default]
     Auto,
-    /// Fixed thresholds in gradient-magnitude units on the input pixel scale.
+    /// Fixed thresholds in the units of [`Edgel::strength`], which is about 12 to 13 times the
+    /// height of a sharp step with the default smoothing.
     Manual {
         /// Weak-edge floor: a pixel below this is never an edgel.
         low: f32,
@@ -147,11 +153,13 @@ pub struct Edge2DDetector {
 /// Pixel `(x, y)` is at index `y * width + x`.
 #[derive(Debug)]
 pub struct GradientBuffers<'a> {
-    /// Horizontal gradient (Scharr Gx), same units as the input pixel values.
+    /// Horizontal gradient: the raw Scharr response, positive where intensity grows with x.
+    /// It is 32 times the slope along x of a ramp, in input units per pixel. See
+    /// [`Edgel::strength`] for its scale on a step.
     pub gx: &'a [f32],
-    /// Vertical gradient (Scharr Gy), same units as the input pixel values.
+    /// Vertical gradient, positive where intensity grows with y, scaled as `gx`.
     pub gy: &'a [f32],
-    /// Gradient magnitude `sqrt(gx^2 + gy^2)`.
+    /// Gradient magnitude `sqrt(gx^2 + gy^2)`, scaled as `gx`.
     pub mag: &'a [f32],
     /// Image width in pixels.
     pub width: usize,
@@ -178,8 +186,8 @@ impl Edge2DDetector {
     /// Detect edgels in a grayscale image of any [`Pixel`] type.
     ///
     /// `u8` and `u16` values are widened to `f32` on the way in, keeping their
-    /// own numeric range (`0..=255`, `0..=65535`) — thresholds in
-    /// [`Edge2DConfig`] are therefore expressed on the input scale.
+    /// own numeric range (`0..=255`, `0..=65535`), so the gradient and the thresholds in
+    /// [`Edge2DConfig`] scale with it (see [`Edgel::strength`]).
     ///
     /// # Example
     /// ```
@@ -845,6 +853,31 @@ mod tests {
             (peak_x as isize - edge_x as isize).abs() <= 3,
             "peak gx should be near edge_x={edge_x}, got peak_x={peak_x}"
         );
+    }
+
+    /// The gains the documentation of `Edgel::strength` and `GradientBuffers` states.
+    #[test]
+    fn strength_and_gradients_have_the_documented_gain() {
+        let step = |x: usize| if x < 16 { 10.0f32 } else { 110.0 };
+        let ramp = |x: usize| 5.0 * x as f32;
+        let mut det = Edge2DDetector::new();
+        for (smooth_kind, gain) in [(SmoothKind::None, 16.0), (SmoothKind::Binomial3, 12.0)] {
+            let cfg = Edge2DConfig {
+                smooth_kind,
+                ..Edge2DConfig::default()
+            };
+            let across = det.detect(Image::from_fn(32, 24, |x, _| step(x)), &cfg);
+            let down = det.detect(Image::from_fn(24, 32, |_, y| step(y)), &cfg);
+            for edgels in [across, down] {
+                assert!(!edgels.is_empty());
+                assert!(edgels.iter().all(|e| e.strength == gain * 100.0));
+            }
+            let (_, grads) =
+                det.detect_with_gradients(Image::from_fn(32, 24, |x, _| ramp(x)), &cfg);
+            let centre = 12 * 32 + 16;
+            assert_eq!((grads.gx[centre], grads.gy[centre]), (32.0 * 5.0, 0.0));
+            assert_eq!(grads.mag[centre], 32.0 * 5.0);
+        }
     }
 
     #[test]

@@ -23,6 +23,7 @@
 
 use std::collections::BTreeMap;
 
+use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, UnitQuaternion, Vector3};
 use vm_primitives::Error;
 
 use crate::metric::types::{BrownConrady5, CameraModel, PinholeIntrinsics, Pose3};
@@ -74,25 +75,59 @@ fn convert_intrinsics(e: &WireIntrinsicEntry) -> CameraModel {
     }
 }
 
-fn convert_pose(e: &WireExtrinsicEntry) -> Pose3 {
-    let m = e.sensor2camera;
-    // Orthonormalize in f64 (`Rotation3::from_matrix` iterates to the
-    // nearest orthonormal matrix rather than trusting the input exactly),
-    // then cast the resulting quaternion's four components down to f32 —
-    // `nalgebra::convert` only widens (`To: SupersetOf<From>`), so an
-    // f64 -> f32 narrow has to be done component-wise.
-    let rot64 = nalgebra::Matrix3::new(
-        m[0][0], m[0][1], m[0][2], m[1][0], m[1][1], m[1][2], m[2][0], m[2][1], m[2][2],
-    );
-    let q64 = nalgebra::UnitQuaternion::from_matrix(&rot64);
-    let rotation = nalgebra::UnitQuaternion::new_normalize(nalgebra::Quaternion::new(
+/// How far an entry of `R^T R` or of the bottom row may be from its exact value.
+///
+/// Rounding a rotation to three decimals moves each entry by at most `d = 5e-4`, and so an
+/// entry of `R^T R` by at most `2 sqrt(3) d + 3 d^2 = 1.74e-3`: a column of a rotation has a
+/// 1-norm of at most `sqrt(3)`. A scale or a shear of 1 % moves one by 0.01 or more.
+const RIGID_TOLERANCE: f64 = 2e-3;
+
+/// [`Error::InvalidConfig`] carries a `&'static str`, so the messages that name a camera
+/// are written out.
+macro_rules! not_rigid {
+    ($index:expr, $($n:literal)*) => {
+        match $index {
+            $($n => concat!(
+                "table_calibration: camera", $n, ": sensor2camera is not a rigid transform"
+            ),)*
+            _ => "table_calibration: a camera above camera15: \
+                  sensor2camera is not a rigid transform",
+        }
+    };
+}
+
+/// Camera `index`'s `sensor2camera` as a pose.
+///
+/// The rotation is the nearest one to the 3x3 block, from its SVD. An iterative extraction
+/// that starts at the identity, such as `UnitQuaternion::from_matrix`, stays there for many
+/// half turns.
+fn convert_pose(index: u32, e: &WireExtrinsicEntry) -> Result<Pose3, Error> {
+    let error = Error::InvalidConfig(not_rigid!(index, 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15));
+    let m = Matrix4::from_fn(|i, j| e.sensor2camera[i][j]);
+    let rot64: Matrix3<f64> = m.fixed_view::<3, 3>(0, 0).into_owned();
+    let translation = Vector3::new(m[(0, 3)] as f32, m[(1, 3)] as f32, m[(2, 3)] as f32);
+    let bottom = [m[(3, 0)], m[(3, 1)], m[(3, 2)], m[(3, 3)] - 1.0];
+    let rigid = m.iter().all(|v| v.is_finite())
+        && translation.iter().all(|v| v.is_finite())
+        && bottom.iter().all(|v| v.abs() <= RIGID_TOLERANCE)
+        && (rot64.transpose() * rot64 - Matrix3::identity()).amax() <= RIGID_TOLERANCE
+        && rot64.determinant() > 0.0;
+    if !rigid {
+        return Err(error);
+    }
+    let svd = rot64.svd(true, true);
+    let (Some(u), Some(v_t)) = (svd.u, svd.v_t) else {
+        return Err(error);
+    };
+    let q64 = UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(u * v_t));
+    // `nalgebra::convert` only widens, so the narrowing is done component-wise.
+    let rotation = UnitQuaternion::new_normalize(Quaternion::new(
         q64.scalar() as f32,
         q64.imag().x as f32,
         q64.imag().y as f32,
         q64.imag().z as f32,
     ));
-    let translation = nalgebra::Translation3::new(m[0][3] as f32, m[1][3] as f32, m[2][3] as f32);
-    Pose3::from_parts(translation, rotation)
+    Ok(Pose3::from_parts(translation.into(), rotation))
 }
 
 /// Parse a `table_calibration` `calibration.json` document into
@@ -105,7 +140,10 @@ fn convert_pose(e: &WireExtrinsicEntry) -> Pose3 {
 /// # Errors
 /// [`Error::InvalidConfig`] if `bytes` is not valid JSON matching the
 /// expected shape, if `intrinsic` and `extrinsic` don't carry the same set
-/// of camera keys, or if there are no cameras at all.
+/// of camera keys, if there are no cameras at all, or if a `sensor2camera` is
+/// not a rigid transform (the message names the camera): a rotation and a
+/// translation, with `[0, 0, 0, 1]` below them, to within 0.002, which
+/// admits a transform printed with three decimals.
 pub fn import_table_calibration(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)>, Error> {
     let doc: WireCalibration = serde_json::from_slice(bytes)
         .map_err(|_| Error::InvalidConfig("not a valid table_calibration document"))?;
@@ -129,18 +167,23 @@ pub fn import_table_calibration(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)
 
     indexed
         .into_iter()
-        .map(|(_, key)| {
+        .map(|(index, key)| {
             let extrinsic = doc.extrinsic.get(key).ok_or(Error::InvalidConfig(
                 "table_calibration: camera present in intrinsic but not extrinsic",
             ))?;
             let intrinsic = &doc.intrinsic[key];
-            Ok((convert_intrinsics(intrinsic), convert_pose(extrinsic)))
+            Ok((
+                convert_intrinsics(intrinsic),
+                convert_pose(index, extrinsic)?,
+            ))
         })
         .collect()
 }
 
 #[cfg(test)]
 mod tests {
+    use nalgebra::Unit;
+
     use super::*;
 
     const FIXTURE: &[u8] = include_bytes!("../../../tests/fixtures/table_calibration.json");
@@ -168,5 +211,172 @@ mod tests {
     #[test]
     fn rejects_garbage() {
         assert!(import_table_calibration(b"{}").is_err());
+    }
+
+    /// `camera0` at the reference and `camera1` at `sensor2camera`, its numbers written with
+    /// `decimals` decimals, or in full.
+    fn document(sensor2camera: &Matrix4<f64>, decimals: Option<usize>) -> Vec<u8> {
+        let rows = |m: &Matrix4<f64>| {
+            let row = |i: usize| {
+                let text = |v: f64| decimals.map_or(format!("{v:e}"), |d| format!("{v:.d$}"));
+                let cells: Vec<String> = m.row(i).iter().map(|&v| text(v)).collect();
+                format!("[{}]", cells.join(","))
+            };
+            format!("[{},{},{},{}]", row(0), row(1), row(2), row(3))
+        };
+        let lens = r#"{"distortion":[0,0,0,0,0],"matrix":[[800,0,320],[0,800,240],[0,0,1]]}"#;
+        format!(
+            r#"{{"intrinsic":{{"camera0":{lens},"camera1":{lens}}},"extrinsic":{{
+                "camera0":{{"sensor2camera":{}}},"camera1":{{"sensor2camera":{}}}}}}}"#,
+            rows(&Matrix4::identity()),
+            rows(sensor2camera),
+        )
+        .into_bytes()
+    }
+
+    fn homogeneous(rotation: &Matrix3<f64>) -> Matrix4<f64> {
+        let mut m = Matrix4::identity();
+        m.fixed_view_mut::<3, 3>(0, 0).copy_from(rotation);
+        m
+    }
+
+    /// Degrees between `rotation` and the rotation `camera1` is imported with.
+    fn import_error_deg(rotation: &Matrix3<f64>, decimals: Option<usize>) -> f64 {
+        let bytes = document(&homogeneous(rotation), decimals);
+        let cameras = import_table_calibration(&bytes).expect("a valid rotation");
+        let got = cameras[1].1.rotation.to_rotation_matrix();
+        let got: Matrix3<f64> = nalgebra::convert(got.into_inner());
+        let d = got.transpose() * rotation;
+        let skew = Vector3::new(
+            d[(2, 1)] - d[(1, 2)],
+            d[(0, 2)] - d[(2, 0)],
+            d[(1, 0)] - d[(0, 1)],
+        );
+        (skew.norm() / 2.0)
+            .atan2((d.trace() - 1.0) / 2.0)
+            .to_degrees()
+    }
+
+    fn about(axis: [f64; 3], degrees: f64) -> Matrix3<f64> {
+        let axis = Unit::new_normalize(Vector3::from(axis));
+        Rotation3::from_axis_angle(&axis, degrees.to_radians()).into_inner()
+    }
+
+    /// The exact half turn about `axis`, `2 n n' - I`, as a file would hold it.
+    fn half_turn(axis: [f64; 3]) -> Matrix3<f64> {
+        let n = Vector3::from(axis);
+        n * n.transpose() * (2.0 / n.norm_squared()) - Matrix3::identity()
+    }
+
+    /// `count` axes spread evenly over a hemisphere.
+    fn axes(count: usize) -> impl Iterator<Item = [f64; 3]> {
+        let golden = std::f64::consts::PI * (3.0 - 5.0_f64.sqrt());
+        (0..count).map(move |i| {
+            let z = (i as f64 + 0.5) / count as f64;
+            let (s, c) = (golden * i as f64).sin_cos();
+            let r = (1.0 - z * z).sqrt();
+            [r * c, r * s, z]
+        })
+    }
+
+    #[test]
+    fn imports_half_turns_and_near_half_turns() {
+        let named = [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, 1.0, 0.0],
+            [0.0, 1.0, 1.0],
+            [1.0, 0.0, 1.0],
+            [0.0, 1.0, 2.0],
+            [1.0, 1.0, 1.0],
+        ];
+        let mut wrong = Vec::new();
+        for axis in named.into_iter().chain(axes(300)) {
+            let near = [1e-9, 1e-5, 1e-3].map(|below| about(axis, 180.0 - below));
+            for (k, rotation) in [half_turn(axis)].iter().chain(&near).enumerate() {
+                for decimals in [None, Some(6)] {
+                    let error = import_error_deg(rotation, decimals);
+                    if error > 0.01 {
+                        wrong.push((axis, k, decimals, error.round()));
+                    }
+                }
+            }
+        }
+        assert!(
+            wrong.is_empty(),
+            "{} misread, first {:?}",
+            wrong.len(),
+            &wrong[..wrong.len().min(4)]
+        );
+    }
+
+    #[test]
+    fn imports_a_rotation_written_with_six_decimals() {
+        for (i, axis) in axes(100).enumerate() {
+            let degrees = (i as f64 * 137.508) % 360.0;
+            let error = import_error_deg(&about(axis, degrees), Some(6));
+            assert!(error < 0.01, "{axis:?} by {degrees}: off by {error} deg");
+        }
+    }
+
+    #[test]
+    fn imports_a_rotation_written_with_three_decimals() {
+        for (i, axis) in axes(2000).enumerate() {
+            let degrees = (i as f64 * 137.508) % 360.0;
+            let error = import_error_deg(&about(axis, degrees), Some(3));
+            assert!(error < 0.1, "{axis:?} by {degrees}: off by {error} deg");
+        }
+    }
+
+    /// JSON cannot hold a NaN, so this one goes to the conversion itself.
+    #[test]
+    fn rejects_a_nan() {
+        for (row, column) in [(0, 0), (0, 3), (3, 3)] {
+            let mut sensor2camera = [[0.0; 4]; 4];
+            (0..4).for_each(|i| sensor2camera[i][i] = 1.0);
+            sensor2camera[row][column] = f64::NAN;
+            let entry = WireExtrinsicEntry { sensor2camera };
+            assert!(convert_pose(1, &entry).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_a_matrix_that_is_not_a_rigid_transform() {
+        let turn = about([1.0, 2.0, 3.0], 40.0);
+        let diagonal = |x, y, z| Matrix3::from_diagonal(&Vector3::new(x, y, z));
+        let mut shear = Matrix3::identity();
+        shear[(0, 1)] = 0.01;
+        let mut bottom_row = homogeneous(&turn);
+        bottom_row[(3, 0)] = 0.1;
+        let mut overflow = homogeneous(&turn);
+        overflow[(0, 3)] = 1e39;
+        let cases = [
+            ("point reflection", homogeneous(&-Matrix3::identity())),
+            ("zero", Matrix4::zeros()),
+            ("reflected", homogeneous(&diagonal(1.0, 1.0, -1.0))),
+            ("scaled", homogeneous(&(turn * 2.0))),
+            ("slightly scaled", homogeneous(&(turn * 1.01))),
+            ("sheared", homogeneous(&shear)),
+            ("bottom row", bottom_row),
+            ("translation", overflow),
+        ];
+        for (name, matrix) in cases {
+            // On a thread of its own, so that an importer that never returns fails here.
+            let (send, receive) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let result = import_table_calibration(&document(&matrix, None));
+                let _ = send.send(result.map(|_| ()));
+            });
+            let result = receive
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap_or_else(|_| panic!("{name}: the import did not return"));
+            match result {
+                Err(Error::InvalidConfig(message)) => {
+                    assert!(message.contains("camera1:"), "{name}: {message}");
+                }
+                other => panic!("{name}: {other:?}"),
+            }
+        }
     }
 }

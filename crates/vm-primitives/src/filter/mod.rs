@@ -170,6 +170,9 @@ pub fn open_gray(src: impl AsImageView<Pixel = u8>, radius: usize) -> Result<Ima
 
 /// Grayscale morphological opening (`dilate(erode(src))`) on `u8` with explicit `border`.
 ///
+/// [`BorderMode::Constant`] puts the image on an endless plane of that value. The result is what
+/// the plane would give inside the image, so opening never raises a pixel.
+///
 /// # Errors
 /// Returns [`Error::InvalidConfig`] when `radius > 32767`.
 pub fn open_gray_with_border(
@@ -190,6 +193,9 @@ pub fn close_gray(src: impl AsImageView<Pixel = u8>, radius: usize) -> Result<Im
 }
 
 /// Grayscale morphological closing (`erode(dilate(src))`) on `u8` with explicit `border`.
+///
+/// [`BorderMode::Constant`] puts the image on an endless plane of that value. The result is what
+/// the plane would give inside the image, so closing never lowers a pixel.
 ///
 /// # Errors
 /// Returns [`Error::InvalidConfig`] when `radius > 32767`.

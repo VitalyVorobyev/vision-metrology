@@ -223,6 +223,8 @@ impl FilterWorkspace {
 
     /// Grayscale morphological opening on `u8` with explicit `border`, writing into `dst`.
     ///
+    /// See [`open_gray_with_border`](crate::filter::open_gray_with_border) for the constant border.
+    ///
     /// # Errors
     /// Returns [`Error::InvalidConfig`] when `radius > 32767`.
     pub fn open_gray_with_border_into(
@@ -264,6 +266,8 @@ impl FilterWorkspace {
 
     /// Grayscale morphological opening on `u8` with explicit `border`.
     ///
+    /// See [`open_gray_with_border`](crate::filter::open_gray_with_border) for the constant border.
+    ///
     /// # Errors
     /// Returns [`Error::InvalidConfig`] when `radius > 32767`.
     pub fn open_gray_with_border(
@@ -290,6 +294,8 @@ impl FilterWorkspace {
     }
 
     /// Grayscale morphological closing on `u8` with explicit `border`, writing into `dst`.
+    ///
+    /// See [`close_gray_with_border`](crate::filter::close_gray_with_border) for the constant border.
     ///
     /// # Errors
     /// Returns [`Error::InvalidConfig`] when `radius > 32767`.
@@ -331,6 +337,8 @@ impl FilterWorkspace {
     }
 
     /// Grayscale morphological closing on `u8` with explicit `border`.
+    ///
+    /// See [`close_gray_with_border`](crate::filter::close_gray_with_border) for the constant border.
     ///
     /// # Errors
     /// Returns [`Error::InvalidConfig`] when `radius > 32767`.

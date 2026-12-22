@@ -159,6 +159,10 @@ Similar-looking code that is deliberately separate: the 1-D kernels and the medi
 in precision and tie order, and the polarity enums name different things. Merging them
 moves results or meaning.
 
+- **Two conversions from a 4x4 matrix to a `Pose3`.** `pose_from_numpy` in the Python
+  bindings and `import_table_calibration` each check the matrix and take the nearest
+  rotation. For 0.5, make one public conversion and use it in both.
+- **`import_rig_extrinsics` accepts a zero quaternion** and returns a NaN pose.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
   - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed
@@ -196,6 +200,10 @@ moves results or meaning.
     requires arguments that the free functions default.
   - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
     mask.
+  - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
+    `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
+    It matters for ellipse arcs under about 60° and for robust losses with a small budget.
+    The field breaks struct literals.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points

@@ -66,7 +66,7 @@ pub fn thin<'py>(py: Python<'py>, img: In2<'py, u8>) -> PyResult<Bound<'py, PyAr
     )
 }
 
-/// 3-4-5 chamfer approximation to the Euclidean distance transform.
+/// 3-4 chamfer approximation to the Euclidean distance transform, within 5.7 %.
 #[pyfunction]
 pub fn chamfer_distance<'py>(
     py: Python<'py>,

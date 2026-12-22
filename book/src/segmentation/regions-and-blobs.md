@@ -11,7 +11,8 @@ $$\sigma_B^2(t) = \omega_0(t)\,\omega_1(t)\,\bigl(\mu_0(t) - \mu_1(t)\bigr)^2$$
 
   Allocation-free (`O(256)` histogram scan on the stack), fast on bimodal bright/dark scenes.
 - **`adaptive_threshold(&img_u8, &cfg)`** compares each pixel $I(x, y)$ against the local square mean
-  over $(2r + 1) \times (2r + 1)$ (`AdaptiveThreshConfig { radius: 15, offset: 0.0 }`, clamped borders):
+  over $(2r + 1) \times (2r + 1)$ (`AdaptiveThreshConfig { radius: 15, offset: 0.0 }`). Near
+  the border the mean is over the part of the window inside the image:
 
 $$\text{fg}(x, y) \iff I(x, y) > \mu_{r}(x, y) - \text{offset}$$
 
@@ -30,10 +31,12 @@ pixel-center centroid per component with `pixel_count >= min_area`.
 
 When touching objects must be separated or smooth interiors segmented cleanly without binarization:
 
-- **`watershed(gradient, markers)`** runs Meyer's priority-flood watershed on a `f32` gradient magnitude
-  map starting from explicit `(x, y)` seed pixels (`markers`), assigning each pixel its nearest catchment
-  basin label: the index of its marker, from `0`, as `i32`. Watershed lines and unreached pixels are `-1`. Pair it with eroded distance-map
-  peaks or known fixture seeds to split touching parts cleanly.
+- **`watershed(gradient, markers)`** runs Meyer's priority-flood watershed on an `f32` relief, such as a
+  gradient magnitude, starting from explicit `(x, y)` seed pixels (`markers`), assigning each pixel its nearest catchment
+  basin label: the index of its marker, from `0`, as `i32`. Watershed lines and unreached pixels are `-1`.
+  To split touching parts, flood the negated `chamfer_distance` to the background from one seed per
+  part: the lines then fall on the necks. Only the order of the values matters, and they may be
+  negative.
 - **`grow_regions(&graph, &cfg)`** turns a `ContourGraph` into filled region labels (`Image<i32>`):
   1. Rasterizes all graph edgels and computes `chamfer_distance` from edge cells.
   2. Marks pixels within `max_gap` (`RegionGrowConfig::max_gap`, default `2.0` px) as boundary barriers (`-1`).
