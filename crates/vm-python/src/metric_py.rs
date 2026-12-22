@@ -9,7 +9,7 @@
 //! [`pose_from_numpy`]/[`pose_to_numpy`] are the two conversion points.
 
 use crate::convert::{In2, points_from_numpy};
-use nalgebra::{Quaternion, Translation3, UnitQuaternion};
+use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, Translation3, UnitQuaternion};
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
@@ -26,7 +26,13 @@ use crate::warp_py::Map;
 
 // ── Pose3 <-> numpy ─────────────────────────────────────────────────────
 
-/// Parse a `(4, 4)` `float64` row-major homogeneous transform into a `Pose3`.
+/// How far an entry of `R^T R` or of the bottom row may be from its exact value: wide
+/// enough for a transform stored as `float32` or printed with four decimals, and narrow
+/// enough to refuse a scale or a shear.
+const RIGID_TOLERANCE: f64 = 1e-3;
+
+/// Parse a `(4, 4)` `float64` row-major homogeneous transform into a `Pose3`. Anything
+/// but a finite rigid transform is a `ValueError`.
 pub(crate) fn pose_from_numpy(arr: &In2<'_, f64>) -> PyResult<Pose3> {
     if arr.shape() != [4, 4] {
         return Err(PyValueError::new_err(format!(
@@ -34,14 +40,33 @@ pub(crate) fn pose_from_numpy(arr: &In2<'_, f64>) -> PyResult<Pose3> {
             arr.shape()
         )));
     }
-    let m = nalgebra::Matrix4::from_row_slice(&arr.row_major()?);
-    let mut rot64 = nalgebra::Matrix3::<f64>::zeros();
-    for i in 0..3 {
-        for j in 0..3 {
-            rot64[(i, j)] = m[(i, j)];
-        }
+    let m = Matrix4::from_row_slice(&arr.row_major()?);
+    if !m.iter().all(|v| v.is_finite()) {
+        return Err(PyValueError::new_err("pose holds a NaN or infinite entry"));
     }
-    let q64 = UnitQuaternion::from_matrix(&rot64);
+    let bottom = [m[(3, 0)], m[(3, 1)], m[(3, 2)], m[(3, 3)] - 1.0];
+    if bottom.iter().any(|v| v.abs() > RIGID_TOLERANCE) {
+        return Err(PyValueError::new_err(
+            "pose's bottom row must be [0, 0, 0, 1]; the translation goes in the last column",
+        ));
+    }
+    let rot: Matrix3<f64> = m.fixed_view::<3, 3>(0, 0).into_owned();
+    let error = (rot.transpose() * rot - Matrix3::identity()).amax();
+    if error > RIGID_TOLERANCE || rot.determinant() < 0.0 {
+        return Err(PyValueError::new_err(format!(
+            "pose's 3x3 block must be a rotation: R^T R differs from the identity by \
+             {error:.2e} and det R is {:.3}",
+            rot.determinant()
+        )));
+    }
+    // The nearest rotation, in closed form. `UnitQuaternion::from_matrix` iterates from
+    // the identity, never returns on a NaN and stays there for a half turn about y.
+    let svd = rot.svd(true, true);
+    let (u, v_t) = svd
+        .u
+        .zip(svd.v_t)
+        .expect("both factors of the SVD were requested");
+    let q64 = UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(u * v_t));
     let rotation = UnitQuaternion::new_normalize(Quaternion::new(
         q64.scalar() as f32,
         q64.imag().x as f32,
@@ -317,6 +342,34 @@ impl From<PlaneGrid> for NativePlaneGrid {
     }
 }
 
+/// A camera every projection can use: finite parameters and non-zero focal lengths.
+pub(crate) fn camera_from_py(camera: CameraModel) -> PyResult<NativeCameraModel> {
+    let (i, d) = (camera.intrinsics, camera.distortion);
+    let finite = [i.fx, i.fy, i.cx, i.cy, i.skew, d.k1, d.k2, d.k3, d.p1, d.p2]
+        .iter()
+        .all(|v| v.is_finite());
+    if !finite || i.fx == 0.0 || i.fy == 0.0 {
+        return Err(PyValueError::new_err(format!(
+            "camera needs finite parameters and non-zero focal lengths, got {}",
+            camera.__repr__()
+        )));
+    }
+    Ok(camera.into())
+}
+
+/// A plane with a direction: a finite, non-zero normal and a finite offset.
+pub(crate) fn plane_from_py(plane: Plane3) -> PyResult<NativePlane3> {
+    let (x, y, z) = plane.n;
+    let finite = [x, y, z, plane.d].iter().all(|v| v.is_finite());
+    if !finite || (x, y, z) == (0.0, 0.0, 0.0) {
+        return Err(PyValueError::new_err(format!(
+            "plane needs a finite, non-zero normal and a finite offset, got {}",
+            plane.__repr__()
+        )));
+    }
+    Ok(plane.into())
+}
+
 // ── Functions ────────────────────────────────────────────────────────────
 
 /// Project pixels onto `plane` under `camera`/`pose`, vectorized.
@@ -334,9 +387,9 @@ pub fn pixel_to_plane<'py>(
     plane: Plane3,
     pixels: In2<'py, f32>,
 ) -> PyResult<Py<PyArray2<f64>>> {
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
-    let plane: NativePlane3 = plane.into();
+    let plane = plane_from_py(plane)?;
 
     let points = points_from_numpy(&pixels, "pixels")?;
     let n = points.len();
@@ -372,7 +425,7 @@ pub fn plane_grid_map<'py>(
     pose: In2<'py, f64>,
     grid: PlaneGrid,
 ) -> PyResult<Map> {
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
     let grid: NativePlaneGrid = grid.into();
     let native = vision_metrology::metric::plane_grid_map(&camera, &pose, &grid);
@@ -382,10 +435,10 @@ pub fn plane_grid_map<'py>(
 /// Build a `dst -> src` undistortion map for a `w x h` image shot by
 /// `camera`.
 #[pyfunction]
-pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> Map {
-    let camera: NativeCameraModel = camera.into();
+pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> PyResult<Map> {
+    let camera = camera_from_py(camera)?;
     let native = vision_metrology::metric::undistort_map(&camera, w, h);
-    Map::from_native(native)
+    Ok(Map::from_native(native))
 }
 
 /// Project points on the reference frame's `z = 0` plane into a camera's
@@ -403,7 +456,7 @@ pub fn project_plane_points<'py>(
     pose: In2<'py, f64>,
     points_mm: In2<'py, f32>,
 ) -> PyResult<Py<PyArray2<f64>>> {
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
 
     let points = points_from_numpy(&points_mm, "points_mm")?;

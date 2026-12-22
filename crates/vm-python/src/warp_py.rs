@@ -28,7 +28,11 @@ fn matrix3_from_numpy(arr: &In2<'_, f32>) -> PyResult<nalgebra::Matrix3<f32>> {
             arr.shape()
         )));
     }
-    Ok(nalgebra::Matrix3::from_row_slice(&arr.row_major()?))
+    let matrix = nalgebra::Matrix3::from_row_slice(&arr.row_major()?);
+    if !matrix.iter().all(|v| v.is_finite()) {
+        return Err(PyValueError::new_err("matrix must be finite"));
+    }
+    Ok(matrix)
 }
 
 fn parse_interp(interp: &str) -> PyResult<NativeInterp> {

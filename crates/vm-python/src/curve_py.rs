@@ -9,10 +9,9 @@ use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::curve::{self, Side};
-use vision_metrology::metric::{CameraModel as NativeCameraModel, Plane3 as NativePlane3};
 use vm_primitives::{Point2f, Vec2f};
 
-use crate::metric_py::{CameraModel, Plane3, pose_from_numpy};
+use crate::metric_py::{CameraModel, Plane3, camera_from_py, plane_from_py, pose_from_numpy};
 
 fn native_err(e: vm_primitives::Error) -> PyErr {
     PyValueError::new_err(e.to_string())
@@ -390,9 +389,9 @@ impl Curve {
     /// the `(4, 4)` camera-from-reference transform. Raises `ValueError` when a vertex
     /// does not map onto the plane.
     fn to_plane(&self, camera: CameraModel, pose: In2<'_, f64>, plane: Plane3) -> PyResult<Self> {
-        let camera: NativeCameraModel = camera.into();
+        let camera = camera_from_py(camera)?;
         let pose = pose_from_numpy(&pose)?;
-        let plane: NativePlane3 = plane.into();
+        let plane = plane_from_py(plane)?;
         let inner = self
             .inner
             .to_plane(&camera, &pose, &plane)

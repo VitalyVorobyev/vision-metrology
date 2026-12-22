@@ -2256,7 +2256,9 @@ class Map:
 # A (4, 4) float64 homogeneous camera-from-reference transform, row-major:
 # top-left 3x3 rotation, last column translation in millimetres. `Pose3` has
 # no dedicated Python class -- this is the numpy-friendly representation
-# every function below takes and returns instead.
+# every function below takes and returns instead. A function that takes one raises
+# `ValueError` for anything but a finite rigid transform. Likewise for a camera or a
+# plane with a non-finite value, a zero focal length or a zero normal.
 Pose3 = npt.NDArray[np.float64]
 
 class PinholeIntrinsics:

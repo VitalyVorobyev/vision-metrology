@@ -10,13 +10,13 @@ use numpy::{IntoPyArray, PyArray1, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::metric::{
-    CameraModel as NativeCameraModel, LaserPlane as NativeLaserPlane,
-    LaserProfile as NativeProfile, LaserProfileConfig, LaserProfileReject, Plane3 as NativePlane3,
+    LaserPlane as NativeLaserPlane, LaserProfile as NativeProfile, LaserProfileConfig,
+    LaserProfileReject,
 };
 use vision_metrology::{Point2f, Point3f, Vec3f};
 
 use crate::laser_py::LaserLine;
-use crate::metric_py::{CameraModel, Plane3, pose_from_numpy};
+use crate::metric_py::{CameraModel, Plane3, camera_from_py, plane_from_py, pose_from_numpy};
 
 /// A laser light sheet `n . X + d = 0` in the camera frame, millimetres. Construction
 /// normalises `n` and turns it to point at the camera (`d > 0`).
@@ -211,7 +211,7 @@ pub fn laser_line_to_profile(
     pose: Option<In2<'_, f64>>,
     min_incidence_deg: f32,
 ) -> PyResult<LaserProfile> {
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let pose = pose.as_ref().map(pose_from_numpy).transpose()?;
     let cfg = LaserProfileConfig { min_incidence_deg };
     let native_line = line.to_native();
@@ -234,7 +234,7 @@ pub fn pixel_to_ray<'py>(
     camera: CameraModel,
     pixels: In2<'py, f32>,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let rows = rows_from_numpy::<2, f32>(&pixels, "pixels")?;
     rows3(
         py,
@@ -255,7 +255,7 @@ pub fn ray_plane_intersect<'py>(
     dirs: In2<'py, f32>,
     plane: Plane3,
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    let plane: NativePlane3 = plane.into();
+    let plane = plane_from_py(plane)?;
     let o = Point3f::new(origin.0, origin.1, origin.2);
     let rows = rows_from_numpy::<3, f32>(&dirs, "dirs")?;
     rows3(

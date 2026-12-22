@@ -67,7 +67,8 @@ direction gives plausible but wrong numbers, so invert it first if your calibrat
 reference from camera.
 
 In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
-in the last column.
+in the last column. Anything but a finite rigid transform is a `ValueError`, as is a camera
+or a plane with a non-finite value, a zero focal length or a zero normal.
 
 For `Plane3::xy()`, the plane `z = 0`, the result is the reference frame's own `(x, y)`. For
 any other plane the axes lie in that plane, with the origin at its point nearest to the
