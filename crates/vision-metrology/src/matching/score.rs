@@ -400,8 +400,8 @@ fn finish_lane<const POL: u8>(
 /// cost (the scale-sweep accuracy row). A real fix would need search-time
 /// consistency between candidate selection and the reported score, not a fix
 /// applied to only one of the two.
-// See the scale-invariance ADR under docs/dev/adr/ and the "offset-collapse
-// dedup" entry in docs/dev/backlog.md.
+// See the scale-invariance ADR under docs/dev/adr/ and the point-collapse entry in
+// docs/dev/backlog.md.
 pub(crate) fn score_pose(
     field: &DirectionField,
     points: &[ModelPoint],

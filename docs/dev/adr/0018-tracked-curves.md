@@ -165,7 +165,7 @@ several pixels.
     profiles. A correct detector also needs a real scale space (ADR-0016), line linking
     and junction handling: a module with its own accuracy obligations and bindings.
 
-  The backlog records what would reopen this.
+  A real case with no prior, and a way to choose the curve among other lines, would reopen this.
 
 ## Alternatives
 

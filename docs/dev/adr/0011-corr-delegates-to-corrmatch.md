@@ -69,7 +69,8 @@ That contract is not represented by corrmatch's current high-level matching inte
 ## Consequences
 
 - A corrmatch release can raise this crate's MSRV (ADR-0002).
-- General matching scale search and non-`u8` data wait on upstream (backlog).
+- General matching scale search and non-`u8` data come with corrmatch 0.3
+  ([roadmap](../roadmap.md#05-one-breaking-release)).
 - Masked translation and local similarity have their own accuracy rows, allocation gate, benchmarks and Python
   parity. Private sequence evaluation is development tooling and never writes source
   annotations. The existing `displacement` implementation and semantics are unchanged.

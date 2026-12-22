@@ -84,7 +84,7 @@ centers, so it remains stable when equally good instances change order.
 ## Replays
 
 - **Browser path:** `lab/backend/tests/test_contract_fixtures.py`, run with
-  `cd lab/backend && uv run pytest`. CI does not run it. It runs
+  `cd lab/backend && uv run pytest`. It runs
   `export_contract_fixtures.Run`, the *same* operation-sequence code the generator uses,
   not a hand-maintained parallel copy, against a fresh FastAPI backend and asserts
   agreement with the committed JSON. It also checks that the committed PNGs are
