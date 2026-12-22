@@ -64,7 +64,7 @@ The suite pins every cell at 1.5 times its value.
   0.022 px.
 
 Speed, on a 1280×1024 frame along an S-bend 1080 px long, search half-width 10 px (the
-`edge_tracker` bench, Apple M4 Pro, measured 2026-12-03):
+`edge_tracker` bench, Apple M4 Pro):
 
 | Operation | Time |
 |---|---|
@@ -105,11 +105,9 @@ two shapes; position, angle, wrong locks and coverage are as above.
   noise, each measured at its own stations. With stations that coincide the curves agree
   to 2·10⁻⁵ px, and across a 40 px gap on the seam to 0.01 px
   (`tests/edge_tracker_closed.rs`).
-- **The open rows above are unchanged** by the periodic variants: the open results are
-  identical to the bit.
 
 Speed, closed against open at 300 stations on the same frame size (a disc of radius
-172 px, as long round as the S-bend; measured together on 2026-12-03, on a machine running
+172 px, as long round as the S-bend; measured together, on a machine running
 about 8% slower than for the table above):
 
 | Operation | Open | Closed |
@@ -126,7 +124,7 @@ Frames with no edge to follow are where a closed path costs most, because pricin
 station's rival exactly takes a solve for many states. The tracker refines its margins at
 most 8 times and reads the solver's bound for a rival it has not priced: a lower bound on
 the margin. 300 stations round a circle of radius 172 px, coupled, on a clean disc, on a
-texture of 6 px blocks and on 25 DN of noise (measured 2026-12-03):
+texture of 6 px blocks and on 25 DN of noise:
 
 | Scene, search half-width | Open | Closed, refined to the end | Closed, at most 8 refinements |
 |---|---:|---:|---:|

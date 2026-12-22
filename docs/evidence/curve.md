@@ -7,8 +7,8 @@ The headline numbers are in the [performance guide](../performance.md).
 
 The speed rows of `curve::Curve` use the `curve` bench: a closed
 three-lobed outline about 2000 px long. A nearest-point query visits every segment, so
-its cost is linear in the vertex count; `at` is a binary search. `offset` (measured
-2026-12-03) checks each output span against the source segments within `|d|` of it, so
+its cost is linear in the vertex count; `at` is a binary search. `offset`
+checks each output span against the source segments within `|d|` of it, so
 its cost grows with the number of segments in `2|d|` of arc: 20 at 1000 vertices and 200
 at 10 000 for a 20 px offset. The 200 px offset folds round all three lobes and crosses
 itself between them.
@@ -77,7 +77,7 @@ branches.
 
 ### Offsets
 
-`Curve::offset`, measured 2026-12-03 (`tests/accuracy/curve_offset.rs`). Every offset is
+`Curve::offset` (`tests/accuracy/curve_offset.rs`). Every offset is
 sampled at its points and three points inside each span. Each spacing is the worst cell over
 the distances and joins listed:
 

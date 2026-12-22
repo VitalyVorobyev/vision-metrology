@@ -229,14 +229,15 @@ centreline, plus 1 px. A call is *locked* when 90% of its stations are on the cr
 test that needs no annotation.
 
 From the 18 perturbations within the reach (displacements up to 8 px, the polygons and the
-truncation):
+truncation). In brackets: 90% bootstrap intervals over images, because the cracks of one
+image share its light and texture:
 
 | Set | Paths | Centre from the mask's centreline, median / p95 | Support | Width, measured / mask | Locked from the path itself | Locked | Converged | Time per call |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| Easy | 995 | 1.59 / 5.69 px | 91% | 6.3 / 10.9 px | 91% | 87% | 62% | 0.45 ms |
-| Medium | 2793 | 1.74 / 5.02 px | 90% | 4.8 / 9.5 px | 92% | 88% | 74% | 0.34 ms |
-| Hard | 4892 | 1.33 / 4.09 px | 86% | 3.9 / 6.6 px | 89% | 83% | 82% | 0.23 ms |
-| all | 8680 | 1.51 / 4.78 px | 88% | 4.4 / 8.2 px | 90% | 85% | 77% | 0.27 ms |
+| Easy | 995 | 1.59 / 5.69 px | 91% (91–92) | 6.3 / 10.9 px | 91% (90–93) | 87% (85–88) | 62% (60–64) | 0.45 ms |
+| Medium | 2793 | 1.74 / 5.02 px | 90% (90–91) | 4.8 / 9.5 px | 92% (91–93) | 88% (87–89) | 74% (73–75) | 0.34 ms |
+| Hard | 4892 | 1.33 / 4.09 px | 86% (85–87) | 3.9 / 6.6 px | 89% (88–90) | 83% (82–84) | 82% (81–83) | 0.23 ms |
+| all | 8680 | 1.51 / 4.78 px | 88% (87–89) | 4.4 / 8.2 px | 90% (89–91) | 85% (84–86) | 77% (76–78) | 0.27 ms |
 
 The basin, over all three sets. The last column counts the calls that did not lock but
 still report a support of at least 0.5:
