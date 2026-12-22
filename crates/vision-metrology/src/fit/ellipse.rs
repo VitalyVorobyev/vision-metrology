@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use nalgebra::{Matrix2, SMatrix, SVector, Vector2};
 use vm_primitives::{Ellipse2f, Error, Point2f};
 
-use super::conic::fit_fitzgibbon;
+use super::conic::{ellipse_of, fit_fitzgibbon, normalise_params};
 use super::ellipse_geom::EllipseF64;
 use super::ransac::ransac_fit_ellipse;
 use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
@@ -28,7 +28,9 @@ use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 ///
 /// An arc much shorter than half the ellipse leaves the axes poorly determined,
 /// whatever the fit: the curve stays within the noise of the points while centre
-/// and axes trade against each other. A small `rms` does not show this.
+/// and axes trade against each other. A small `rms` does not show this. On the
+/// shortest or noisiest arcs an open curve can fit better than any ellipse. The
+/// result is then a very long ellipse, and how long depends on `max_iters`.
 ///
 /// # Errors
 /// - [`Error::InsufficientData`] with fewer than 5 points.
@@ -93,13 +95,7 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
             .iter()
             .map(|r| cfg.loss.weight(r.dist as f32))
             .collect();
-        let used = positively_weighted(consensus, &weights)?;
-        if used.len() < 5 {
-            return Err(Error::Degenerate(
-                "ellipse fit: fewer than 5 points survive the robust loss",
-            ));
-        }
-        used
+        positively_weighted(consensus, &weights, 5)?
     };
 
     // The residuals of the model as returned, after its rounding to `f32`.
@@ -108,39 +104,68 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
     Fit::summarize(model, pts, used, |_, p| rounded.distance(p) as f32)
 }
 
-/// A point's signed distance and its gradient over `(cx, cy, s₁₁, s₁₂, s₂₂)`.
+/// The longest semi-major axis a refinement step may reach, in RMS spreads of the points.
 ///
-/// `S` is the symmetric matrix that maps the unit circle to the ellipse. Unlike the semi-axes
-/// and the angle it stays regular at a circle, and all five parameters are lengths. They are
-/// taken in the frame of the current axes, where `S` is diagonal.
+/// When an open curve fits the points better than any ellipse, the sum of squares falls all the
+/// way to an infinite one, which an `f32` model cannot hold. At this ratio the points span
+/// about two degrees of a circle, too little to determine an axis.
+const MAX_AXIS_SPREADS: f64 = 100.0;
+
+/// A point's signed distance to the curve, and its gradient over [`Frame::conic`].
 struct Row {
     dist: f64,
-    grad: SVector<f64, 5>,
+    grad: SVector<f64, 6>,
 }
 
-fn linearize(e: &EllipseF64, pts: &[Point2f], rows: &mut Vec<Row>) {
-    rows.clear();
-    rows.extend(pts.iter().map(|&p| {
-        let f = e.foot(p);
-        // Moving the foot along the curve is first-order free, so only the normal
-        // displacement of the curve at the foot counts.
-        let (n, w) = (f.normal, f.param);
-        Row {
-            dist: f.dist,
-            grad: -SVector::<f64, 5>::new(n.x, n.y, n.x * w.x, n.x * w.y + n.y * w.x, n.y * w.y),
-        }
-    }));
+/// The refinement's coordinates, centred on the points and scaled by their spread.
+///
+/// The parameters are the six conic coefficients in this frame. On a short arc the centre and
+/// the axes trade against each other along a curved valley, which Gauss-Newton over them
+/// follows in many small steps. Near the points the curve is close to linear in the
+/// coefficients, which makes the same valley straight.
+struct Frame {
+    origin: Vector2<f64>,
+    scale: f64,
 }
 
-/// `e` with its centre and shape matrix displaced by `d`; `None` when that is no ellipse.
-fn displaced(e: &EllipseF64, d: &SVector<f64, 5>) -> Option<EllipseF64> {
-    let minor = Vector2::new(-e.major.y, e.major.x);
-    let frame = Matrix2::from_columns(&[e.major, minor]);
-    let shape = Matrix2::new(e.axes.x + d[2], d[3], d[3], e.axes.y + d[4]);
-    EllipseF64::from_shape(
-        e.center + frame * Vector2::new(d[0], d[1]),
-        frame * shape * frame.transpose(),
-    )
+impl Frame {
+    /// The coefficients `[A, B, C, D, E, F]` of `e` as a unit vector, positive outside.
+    fn conic(&self, e: &EllipseF64) -> SVector<f64, 6> {
+        let c = (e.center - self.origin) / self.scale;
+        let inv_sq = (e.axes / self.scale).map(|v| (v * v).recip());
+        // R diag(1/a², 1/b²) Rᵀ.
+        let major = e.major * e.major.transpose();
+        let q = major * (inv_sq.x - inv_sq.y) + Matrix2::identity() * inv_sq.y;
+        let g = q * c;
+        SVector::<f64, 6>::new(
+            q[(0, 0)],
+            2.0 * q[(0, 1)],
+            q[(1, 1)],
+            -2.0 * g.x,
+            -2.0 * g.y,
+            c.dot(&g) - 1.0,
+        )
+        .normalize()
+    }
+
+    fn linearize(&self, e: &EllipseF64, pts: &[Point2f], rows: &mut Vec<Row>) {
+        let k = self.conic(e);
+        let center = e.center - self.origin;
+        rows.clear();
+        rows.extend(pts.iter().map(|&p| {
+            let foot = e.foot(p);
+            let q = (center + foot.at) / self.scale;
+            // Raising the conic at the foot moves the curve inwards by the rise over the
+            // slope. Moving the foot along the curve is first-order free.
+            let slope =
+                (2.0 * k[0] * q.x + k[1] * q.y + k[3]).hypot(k[1] * q.x + 2.0 * k[2] * q.y + k[4]);
+            let monomials = SVector::<f64, 6>::new(q.x * q.x, q.x * q.y, q.y * q.y, q.x, q.y, 1.0);
+            Row {
+                dist: foot.dist,
+                grad: monomials * (self.scale / slope),
+            }
+        }));
+    }
 }
 
 /// Levenberg–Marquardt on `Σ wᵢ dᵢ²`, returning the ellipse and its rows.
@@ -148,8 +173,11 @@ fn displaced(e: &EllipseF64, d: &SVector<f64, 5>) -> Option<EllipseF64> {
 /// Each of the `cfg.max_iters` iterations tries one step. With its weights fixed, the sum
 /// majorises the robust loss, so a step that lowers the one lowers the other.
 fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, Vec<Row>) {
+    let (origin, scale) = normalise_params(pts);
+    let frame = Frame { origin, scale };
+    let max_axis = start.axes.x.max(MAX_AXIS_SPREADS * scale);
     let mut rows = Vec::with_capacity(pts.len());
-    linearize(&start, pts, &mut rows);
+    frame.linearize(&start, pts, &mut rows);
     let max_resid = rows.iter().fold(0.0f64, |m, r| m.max(r.dist.abs())) as f32;
     let loss_of = |rows: &[Row]| rows.iter().map(|r| cfg.loss.rho(r.dist)).sum::<f64>();
     let start_loss = loss_of(&rows);
@@ -161,33 +189,35 @@ fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, V
         // Annealed as in the other fitters: a small Tukey radius on a contaminated start
         // would reject the inliers.
         let loss = cfg.loss.annealed(iter, max_resid);
-        let mut a = SMatrix::<f64, 5, 5>::zeros();
-        let mut b = SVector::<f64, 5>::zeros();
+        let mut a = SMatrix::<f64, 6, 6>::zeros();
+        let mut b = SVector::<f64, 6>::zeros();
         let mut cost = 0.0f64;
         for r in &rows {
             let w = loss.weight(r.dist as f32);
-            for j in 0..5 {
+            for j in 0..6 {
                 let wj = w * r.grad[j];
-                for i in j..5 {
+                for i in j..6 {
                     a[(i, j)] += wj * r.grad[i];
                 }
                 b[j] -= wj * r.dist;
             }
             cost += w * r.dist * r.dist;
         }
-        let ridge = damping * a.trace() / 5.0;
-        for i in 0..5 {
-            a[(i, i)] += ridge;
-        }
+        // The common factor of the coefficients changes no distance, so the matrix is
+        // singular along `k`. The term in `k kᵀ` holds the factor and affects nothing else.
+        let k = frame.conic(&e);
+        let mean = a.trace() / 6.0;
+        a += k * k.transpose() * mean + SMatrix::identity() * (damping * mean);
 
         // Cholesky reads the lower triangle only.
-        let step = a.cholesky().map(|c| c.solve(&b));
-        let next = step.as_ref().and_then(|d| displaced(&e, d));
-        if let (Some(d), Some(next)) = (step, next) {
-            let moved = d.fixed_rows::<2>(0).norm()
-                + (d[2] * d[2] + 2.0 * d[3] * d[3] + d[4] * d[4]).sqrt();
+        let next = a
+            .cholesky()
+            .and_then(|c| ellipse_of(&(k + c.solve(&b)).into(), origin, scale))
+            .filter(|next| next.axes.x <= max_axis);
+        if let Some(next) = next {
+            let moved = (next.center - e.center).norm() + (next.shape() - e.shape()).norm();
             let settled = moved < cfg.tol as f64 && loss == cfg.loss;
-            linearize(&next, pts, &mut trial);
+            frame.linearize(&next, pts, &mut trial);
             let next_cost: f64 = rows
                 .iter()
                 .zip(&trial)
@@ -214,7 +244,7 @@ fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, V
     if loss_of(&rows) <= start_loss {
         (e, rows)
     } else {
-        linearize(&start, pts, &mut rows);
+        frame.linearize(&start, pts, &mut rows);
         (start, rows)
     }
 }

@@ -254,6 +254,158 @@ fn partial_arcs_are_not_biased() {
     }
 }
 
+/// The default budget reaches the least-squares optimum on short arcs too, where centre and
+/// axes trade against each other along a curved valley.
+#[test]
+fn short_arcs_converge_within_the_default_budget() {
+    let mut open = 0;
+    for b in [80.0, 50.0, 20.0] {
+        for extent in [45.0, 60.0] {
+            for seed in 0..50 {
+                let t = Truth {
+                    cx: 700.0,
+                    cy: 300.0,
+                    a: 100.0,
+                    b,
+                    angle: 0.5,
+                };
+                let pts = t.arc(60, 37.0 * seed as f64, extent, 0.05, seed);
+                let run = |max_iters| {
+                    let cfg = FitConfig {
+                        max_iters,
+                        ..FitConfig::default()
+                    };
+                    fit_ellipse(&pts, &cfg).expect("fits")
+                };
+                let (short, long) = (run(20), run(2000));
+                // A few of the flattest arcs have no best ellipse at all.
+                if long.model.semi_major() > 1000.0 {
+                    open += 1;
+                    continue;
+                }
+                let what = format!("{t:?} arc {extent} seed {seed}");
+                assert!(
+                    short.rms <= long.rms * (1.0 + 1e-5),
+                    "{what}: rms {} above the optimum {}",
+                    short.rms,
+                    long.rms
+                );
+                let moved = (short.model.semi_axes - long.model.semi_axes).norm();
+                assert!(moved < 0.02, "{what}: axes {moved} px short of the optimum");
+            }
+        }
+    }
+    assert!(open <= 6, "{open} of 300 arcs have no optimum");
+}
+
+/// When noise bends the best curve open there is no best ellipse. The result stays one whose
+/// `f32` parameters still hold the curve.
+#[test]
+fn an_open_curve_gives_a_bounded_ellipse() {
+    let parabola: Vec<Point2f> = (-20i32..=20)
+        .map(|i| {
+            // Noise, or the algebraic start would already be the parabola.
+            let noise = 0.1 * (i * 7 % 5) as f32;
+            Point2f::new(400.0 + i as f32, 300.0 + 0.02 * (i * i) as f32 + noise)
+        })
+        .collect();
+    let n = parabola.len() as f64;
+    let mean_y = parabola.iter().map(|p| p.y as f64).sum::<f64>() / n;
+    let spread = (parabola
+        .iter()
+        .map(|p| (p.x as f64 - 400.0).powi(2) + (p.y as f64 - mean_y).powi(2))
+        .sum::<f64>()
+        / n)
+        .sqrt();
+    let run = |max_iters| {
+        let cfg = FitConfig {
+            max_iters,
+            ..FitConfig::default()
+        };
+        fit_ellipse(&parabola, &cfg).expect("fits")
+    };
+    let start = run(0);
+    for fit in [run(20), run(500)] {
+        let a = fit.model.semi_major() as f64;
+        assert!(a > 50.0 * spread, "{a} px is no open curve");
+        assert!(a <= 100.0 * spread * 1.0001, "{a} px, spread {spread}");
+        assert!(fit.rms <= start.rms, "{} above {}", fit.rms, start.rms);
+    }
+}
+
+/// A Tukey radius far above every residual is least squares, not a reason to fall back to
+/// the unrefined start.
+#[test]
+fn a_wide_tukey_radius_still_refines() {
+    for (scale, noise, c) in [
+        (1.0, 0.3, f32::INFINITY),
+        (1.0, 0.3, 1e7),
+        (1e-4, 1e-6, 30.0),
+    ] {
+        for seed in 0..100 {
+            let t = Truth {
+                cx: 0.0,
+                cy: 0.0,
+                a: 100.0 * scale,
+                b: 50.0 * scale,
+                angle: 0.5,
+            };
+            let pts = t.arc(60, 37.0 * seed as f64, 120.0, noise, seed);
+            let run = |loss| {
+                let cfg = FitConfig {
+                    tol: 1e-4 * scale as f32,
+                    ..robust(loss)
+                };
+                fit_ellipse(&pts, &cfg).expect("fits")
+            };
+            let (plain, tukey) = (run(RobustLoss::None), run(RobustLoss::Tukey { c }));
+            let gap = (plain.model.semi_axes - tukey.model.semi_axes).norm() as f64;
+            assert!(gap < 1e-3 * scale, "c {c}, seed {seed}: axes {gap} apart");
+            assert_eq!(tukey.n_used, 60);
+        }
+    }
+}
+
+/// Collinear is a shape, not a size: a circle fits in any units, with and without RANSAC, and
+/// points on a line do not.
+#[test]
+fn circles_of_any_size_fit_and_lines_do_not() {
+    for r in [1e-4, 1e-3, 1.0, 3000.0] {
+        for (cx, cy) in [(0.0, 0.0), (3.0 * r, -2.0 * r)] {
+            let t = Truth {
+                cx,
+                cy,
+                a: r,
+                b: r,
+                angle: 0.0,
+            };
+            let ransac = RansacConfig {
+                inlier_tol: 0.01 * r as f32,
+                min_inliers: 30,
+                ..RansacConfig::default()
+            };
+            for ransac in [None, Some(ransac)] {
+                let cfg = FitConfig {
+                    ransac,
+                    ..FitConfig::default()
+                };
+                let fit = fit_circle(&t.arc(40, 0.0, 200.0, 0.0, 0), &cfg)
+                    .unwrap_or_else(|e| panic!("{t:?}: {e}"));
+                assert!((fit.model.radius as f64 - r).abs() < 1e-5 * r, "{fit:?}");
+
+                let s = r as f32;
+                for (dx, dy) in [(1.0f32, 0.0f32), (0.0, 1.0), (1.0, 1.0), (0.5, -0.25)] {
+                    let line: Vec<Point2f> = (0..40)
+                        .map(|i| Point2f::new(dx * s * i as f32, dy * s * i as f32))
+                        .collect();
+                    let r = fit_circle(&line, &cfg);
+                    assert!(r.is_err(), "{s}*({dx}, {dy}): {r:?}");
+                }
+            }
+        }
+    }
+}
+
 /// The reported residuals are orthogonal distances, also where an algebraic distance is not
 /// one: far outside, at a sharp end, and at the centre.
 #[test]
@@ -604,6 +756,37 @@ fn overflowing_residuals_are_an_error() {
             rms.is_finite() && max_dev.is_finite(),
             "rms {rms}, max_dev {max_dev}"
         );
+    }
+}
+
+/// A loss that leaves fewer points than the model needs has fitted nothing: one point cannot
+/// carry a line, nor two a circle.
+#[test]
+fn too_few_surviving_points_are_an_error() {
+    // Every point but the first ones sits 1 px off the shape that `max_iters: 0` returns.
+    let mut line: Vec<Point2f> = (0..40)
+        .map(|i| Point2f::new(i as f32, if (i / 2) % 2 == 0 { 1.0 } else { -1.0 }))
+        .collect();
+    line.push(Point2f::new(19.5, 0.0));
+    let mut ring: Vec<Point2f> = (0..40)
+        .map(|i| {
+            let r = if i % 2 == 0 { 21.0 } else { 19.0f64 };
+            let t = i as f64 / 40.0 * TAU;
+            Point2f::new((r * t.cos()) as f32, (r * t.sin()) as f32)
+        })
+        .collect();
+    ring.extend([Point2f::new(20.0, 0.0), Point2f::new(-20.0, 0.0)]);
+    let fit = |c| FitConfig {
+        max_iters: 0,
+        ..robust(RobustLoss::Tukey { c })
+    };
+    assert_eq!(fit_line(&line, &fit(3.0)).expect("fits").n_used, 41);
+    assert_eq!(fit_circle(&ring, &fit(3.0)).expect("fits").n_used, 42);
+    for r in [
+        fit_line(&line, &fit(0.5)).map(|f| f.n_used),
+        fit_circle(&ring, &fit(0.5)).map(|f| f.n_used),
+    ] {
+        assert!(matches!(r, Err(Error::Degenerate(_))), "{r:?}");
     }
 }
 

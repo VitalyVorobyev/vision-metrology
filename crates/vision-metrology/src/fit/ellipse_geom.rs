@@ -24,15 +24,13 @@ pub(super) struct EllipseF64 {
     pub(super) major: Vector2<f64>,
 }
 
-/// The nearest point of the ellipse to some point, in the frame of its axes.
+/// The nearest point of the ellipse to some point.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Foot {
     /// Signed orthogonal distance, positive outside.
     pub(super) dist: f64,
-    /// Outward unit normal at the foot.
-    pub(super) normal: Vector2<f64>,
-    /// `(cos t, sin t)` of the foot's parameter.
-    pub(super) param: Vector2<f64>,
+    /// The foot, relative to the ellipse's centre.
+    pub(super) at: Vector2<f64>,
 }
 
 impl EllipseF64 {
@@ -62,6 +60,12 @@ impl EllipseF64 {
             axes,
             major: if flip { -v } else { v },
         })
+    }
+
+    /// The matrix of [`from_shape`](Self::from_shape).
+    pub(super) fn shape(&self) -> Matrix2<f64> {
+        let u = self.major * self.major.transpose();
+        u * (self.axes.x - self.axes.y) + Matrix2::identity() * self.axes.y
     }
 
     pub(super) fn to_f32(self) -> Ellipse2f {
@@ -137,11 +141,11 @@ impl EllipseF64 {
         let n = Vector2::new(b * cos, a * sin);
         let n = n / n.norm();
         let dist = (u - a * cos) * n.x + (v - b * sin) * n.y;
-        let sign = |w: Vector2<f64>| Vector2::new(w.x.copysign(d.x), w.y.copysign(d.y));
+        let (x, y) = ((a * cos).copysign(d.x), (b * sin).copysign(d.y));
+        let e = self.major;
         Foot {
             dist,
-            normal: sign(n),
-            param: sign(Vector2::new(cos, sin)),
+            at: Vector2::new(e.x * x - e.y * y, e.y * x + e.x * y),
         }
     }
 }
@@ -195,12 +199,11 @@ mod tests {
                     foot.dist.abs() < 1e-9 || (foot.dist > 0.0) == outside,
                     "{what}"
                 );
-                // The point is the foot plus the distance along the normal.
-                let back = (
-                    a * foot.param.x + foot.dist * foot.normal.x - u,
-                    b * foot.param.y + foot.dist * foot.normal.y - v,
-                );
-                assert!(back.0.hypot(back.1) < 1e-6, "{what}: {foot:?}");
+                // The foot is on the curve, at that distance from the point.
+                let on = (foot.at.x / a).powi(2) + (foot.at.y / b).powi(2);
+                assert!((on - 1.0).abs() < 1e-9, "{what}: {foot:?}");
+                let gap = (foot.at.x - u).hypot(foot.at.y - v);
+                assert!((gap - foot.dist.abs()).abs() < 1e-6, "{what}: {foot:?}");
             }
         }
     }

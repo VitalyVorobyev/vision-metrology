@@ -49,7 +49,7 @@ const RECIPES: { id: RecipeId; label: string; blurb: string; defaultScene: Scene
   {
     id: "fit",
     label: "4. Robust Shape Fitting",
-    blurb: "Taubin/Fitzgibbon initialization + Gauss-Newton/Sampson refinement with Huber, Tukey GNC, and seeded RANSAC.",
+    blurb: "Taubin/Fitzgibbon initialization + Gauss-Newton refinement of orthogonal distance with Huber, Tukey GNC, and seeded RANSAC.",
     defaultScene: "ellipse",
   },
   {
@@ -672,7 +672,7 @@ export const App: React.FC = () => {
                   value={fitShape}
                   onChange={(v) => setFitShape(v as "circle" | "ellipse" | "line")}
                   options={[
-                    ["ellipse", "fit_ellipse (Fitzgibbon + Sampson)"],
+                    ["ellipse", "fit_ellipse (Fitzgibbon + Gauss-Newton)"],
                     ["circle", "fit_circle (Taubin + Gauss-Newton)"],
                     ["line", "fit_line (Orthogonal TLS)"],
                   ]}

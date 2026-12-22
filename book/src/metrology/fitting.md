@@ -29,7 +29,8 @@ seeded deterministic RANSAC consensus.
   2. **Damped Gauss–Newton refinement** with IRLS weights on the orthogonal distance to the curve. It
      removes the start's bias on partial arcs, and never returns a larger weighted residual than the
      start's. Below about a quarter of the ellipse, the points do not determine the axes well,
-     whatever `rms` says.
+     whatever `rms` says. On the shortest or noisiest arcs an open curve fits better than any
+     ellipse, and the result is a very long ellipse that depends on `max_iters`.
 
 All three accept `&FitConfig` and return `Fit<M>` (`model`, `rms`, `max_dev`, `n_used`, `inliers`).
 A NaN or infinite coordinate is an `Error::Degenerate`, with or without RANSAC (`None` in Python).

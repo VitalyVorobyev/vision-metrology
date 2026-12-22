@@ -29,7 +29,7 @@ use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 /// - [`Error::InsufficientData`] with fewer than 3 points.
 /// - [`Error::Degenerate`] when a point is not finite, when the points are
 ///   collinear or coincident, when RANSAC never reaches `min_inliers`, or when a
-///   robust loss rejects every point.
+///   robust loss leaves fewer than 3 points.
 ///
 /// # Example
 /// ```
@@ -111,7 +111,7 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
 
     // Points a robust loss zeroed out did not shape the fit and must not shape
     // its reported residuals either.
-    let used = positively_weighted(consensus, &weights)?;
+    let used = positively_weighted(consensus, &weights, 3)?;
     Fit::summarize(circle, pts, used, Circle2f::signed_distance)
 }
 
@@ -186,7 +186,9 @@ fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
     }
 
     let det = 2.0 * (mxx * myy - mxy * mxy) - 2.0 * x * (mxx + myy) + 4.0 * x * x;
-    if det.abs() < 1e-12 {
+    // Below the rounding of the moments it is made of, not of a fixed size: that would call
+    // a small circle collinear.
+    if det.abs() <= f64::EPSILON * cov_xy * cov_xy {
         return Err(Error::Degenerate(
             "circle fit: points are collinear or coincident",
         ));
@@ -348,8 +350,10 @@ fn circle_through(a: Point2f, b: Point2f, c: Point2f) -> Option<Circle2f> {
     let (ax, ay) = (a.x as f64, a.y as f64);
     let (bx, by) = (b.x as f64, b.y as f64);
     let (cx, cy) = (c.x as f64, c.y as f64);
-    let d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-    if d.abs() < 1e-10 {
+    let terms = [ax * (by - cy), bx * (cy - ay), cx * (ay - by)];
+    let d = 2.0 * (terms[0] + terms[1] + terms[2]);
+    // Twice the triangle's area, against the rounding of its terms.
+    if d.abs() <= 4.0 * f64::EPSILON * terms.iter().map(|t| t.abs()).sum::<f64>() {
         return None;
     }
     let a2 = ax * ax + ay * ay;

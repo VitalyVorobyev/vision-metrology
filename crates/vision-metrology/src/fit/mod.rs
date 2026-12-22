@@ -162,8 +162,14 @@ impl RobustLoss {
             }
             Self::Tukey { c } => {
                 let c = c.max(1e-6) as f64;
-                let u = (1.0 - (r / c) * (r / c)).max(0.0);
-                c * c / 3.0 * (1.0 - u * u * u)
+                if r.abs() >= c {
+                    c * c / 3.0
+                } else {
+                    // `c²/3 · (1 − (1 − q)³)` expanded: that form cancels when `c` is far
+                    // above the residuals, and is NaN for an infinite `c`.
+                    let q = (r / c) * (r / c);
+                    r * r * (1.0 - q + q * q / 3.0)
+                }
             }
         }
     }
@@ -313,19 +319,20 @@ pub(crate) fn ensure_finite(pts: &[Point2f]) -> Result<(), Error> {
 }
 
 /// The original indices of the points a robust fit gave any weight, in ascending order; an
-/// error when there are none.
+/// error when there are fewer than the `need` that determine the model.
 ///
 /// `weights` runs parallel to `consensus`, or to the whole input when there is none.
 pub(crate) fn positively_weighted(
     consensus: Option<Vec<u32>>,
     weights: &[f64],
+    need: usize,
 ) -> Result<Vec<u32>, Error> {
     let mut used = consensus.unwrap_or_else(|| (0..weights.len() as u32).collect());
     let mut w = weights.iter();
     used.retain(|_| w.next().is_some_and(|&w| w > 0.0));
-    if used.is_empty() {
+    if used.len() < need {
         return Err(Error::Degenerate(
-            "fit: the robust loss rejects every point",
+            "fit: the robust loss leaves fewer points than the model needs",
         ));
     }
     Ok(used)
@@ -367,6 +374,28 @@ mod tests {
                     "{loss:?} at {r}: {slope} vs {want}"
                 );
             }
+        }
+    }
+
+    /// A Tukey radius far above the residuals is least squares, to the last bits: the
+    /// ellipse fit compares two such sums that differ by a small part of either.
+    #[test]
+    fn a_wide_tukey_loss_is_the_square() {
+        for r in [1e-7f64, 1e-3, 0.3, 40.0] {
+            for wide in [1e5f64, 1e8] {
+                let got = RobustLoss::Tukey {
+                    c: (r * wide) as f32,
+                }
+                .rho(r)
+                    / (r * r);
+                let want = 1.0 - wide.powi(-2);
+                assert!(
+                    (got - want).abs() < 1e-14,
+                    "r={r} c={wide}r: {got} vs {want}"
+                );
+            }
+            let inf = RobustLoss::Tukey { c: f32::INFINITY };
+            assert_eq!(inf.rho(r), r * r);
         }
     }
 

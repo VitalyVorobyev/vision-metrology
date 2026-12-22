@@ -110,7 +110,7 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
 
     // A zero-weight point took no part in the fit and must not count towards
     // the reported residuals either. Indices are into the *original* slice.
-    let used = positively_weighted(consensus, &weights)?;
+    let used = positively_weighted(consensus, &weights, 2)?;
     Fit::summarize(line, pts, used, line_distance)
 }
 

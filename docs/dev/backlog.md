@@ -163,6 +163,9 @@ moves results or meaning.
     `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
     call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
     requires arguments that the free functions default.
+  - `Fit` has no `converged` flag, so a fit that used up `max_iters` looks like one that
+    settled. It matters for ellipse arcs under about 60° and for robust losses with a small
+    budget. The field breaks struct literals.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points

@@ -26,7 +26,7 @@ use super::ellipse_geom::{EllipseF64, wide};
 
 /// Centroid and RMS distance from it: `x' = (x - cx) / scale`, `y' = (y - cy) / scale`
 /// have zero mean and unit spread.
-fn normalise_params(pts: &[Point2f]) -> (Vector2<f64>, f64) {
+pub(super) fn normalise_params(pts: &[Point2f]) -> (Vector2<f64>, f64) {
     let n = pts.len() as f64;
     let c = pts.iter().map(|&p| wide(p)).sum::<Vector2<f64>>() / n;
     let var = pts
@@ -72,7 +72,11 @@ fn scatter_matrix_xy(pts: impl Iterator<Item = Vector2<f64>>) -> Matrix6<f64> {
 
 /// The ellipse of a conic fitted in normalised coordinates, in the original ones. `None`
 /// when it has no real points or its axes are not both finite and positive.
-fn ellipse_of(coeffs: &[f64; 6], origin: Vector2<f64>, scale: f64) -> Option<EllipseF64> {
+pub(super) fn ellipse_of(
+    coeffs: &[f64; 6],
+    origin: Vector2<f64>,
+    scale: f64,
+) -> Option<EllipseF64> {
     let [a, b, c, d, e, f] = *coeffs;
     let q = Matrix2::new(a, 0.5 * b, 0.5 * b, c);
     let center = q.try_inverse()? * Vector2::new(d, e) * -0.5;
