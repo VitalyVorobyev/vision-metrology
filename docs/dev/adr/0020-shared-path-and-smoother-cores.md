@@ -5,11 +5,11 @@
 
 ## Context
 
-Three planned `measure` features choose a sequence of states under a continuity penalty:
+Three `measure` operations choose a sequence of states under a continuity penalty:
 - the coupled two-boundary extraction (ADR-0019), over (centre, width) bins per
   station;
 - the bead-end rim, over a radius per ray, with its end rays pinned to the walls;
-- the fusion of boundary evidence.
+- the fusion of boundary evidence, which is not built.
 
 Each needs an exact layered min-path and its max-marginals. ADR-0018's regularised offset
 solve is a robust Whittaker smoother, which also removes the bin quantisation a path

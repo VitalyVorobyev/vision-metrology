@@ -21,7 +21,8 @@ description: Use this when designing or refactoring public APIs across the works
 
 ## Prefer
 
-* `ImageView<T>` / `ImageViewMut<T>` in APIs; keep crates buffer-agnostic.
+* `impl AsImageView<Pixel = P>` for image inputs, so that `Image` and `ImageView` both work;
+  keep crates buffer-agnostic.
 * Separate “core algorithm” from “pipeline convenience wrapper”.
 
 ## Avoid
@@ -32,6 +33,6 @@ description: Use this when designing or refactoring public APIs across the works
 
 ## Patterns that work here
 
-* `detect_*(&mut self, img: &ImageView<_>, cfg: &Config) -> Output`
+* `detect<P: Pixel>(&mut self, img: impl AsImageView<Pixel = P>, cfg: &Config) -> Output`
 * `Output` types that can be iterated cheaply (`Vec<Edgel>`, `Vec<LaserSample>`)
 * Optional features for parallelism/SIMD later, not in baseline.
