@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `fit_line` and `fit_circle` without a robust loss or RANSAC allocate only the index list
+  they return. Contour segmentation is faster; every result is unchanged.
+
 ## [0.4.1] – 2026-12-22
 
 ### Added

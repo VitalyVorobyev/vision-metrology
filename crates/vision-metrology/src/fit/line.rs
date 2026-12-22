@@ -1,9 +1,11 @@
 //! Total-least-squares line fitting with optional robust reweighting.
 
+use std::borrow::Cow;
+
 use vm_primitives::{Error, Line2f, Point2f, Vec2f, Vec2fExt};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, RobustLoss};
+use super::{Fit, FitConfig, RobustLoss, positively_weighted};
 
 /// Orthogonal distance from `p` to the line, signed by which side it falls on.
 #[inline]
@@ -65,30 +67,33 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
         Some(rc) => Some(ransac_consensus(pts, &rc)?),
         None => None,
     };
-    let subset: Vec<Point2f> = match &consensus {
+    let subset: Cow<'_, [Point2f]> = match &consensus {
         Some(idx) => idx.iter().map(|&i| pts[i as usize]).collect(),
-        None => pts.to_vec(),
+        None => Cow::Borrowed(pts),
     };
 
-    let mut weights = vec![1.0f64; subset.len()];
-    let mut line = solve_weighted(&subset, &weights)?;
+    let mut line = solve_weighted(subset.iter().map(|&p| (p, 1.0)))?;
+    // Contour segmentation fits every candidate span this way, so the plain fit
+    // allocates only the index list it returns.
+    if cfg.loss == RobustLoss::None {
+        let used = consensus.unwrap_or_default();
+        return Ok(Fit::summarize(line, pts, used, line_distance));
+    }
 
     let max_resid = subset
         .iter()
         .map(|&p| line_distance(&line, p).abs())
         .fold(0.0f32, f32::max);
+    let mut weights = vec![1.0f64; subset.len()];
 
     for iter in 0..cfg.max_iters {
-        if cfg.loss == RobustLoss::None {
-            break;
-        }
         // Annealed — see `RobustLoss::annealed`: a fixed small Tukey radius
         // applied to a contaminated initial fit rejects the inliers.
         let loss = cfg.loss.annealed(iter, max_resid);
-        for (w, &p) in weights.iter_mut().zip(&subset) {
+        for (w, &p) in weights.iter_mut().zip(subset.iter()) {
             *w = loss.weight(line_distance(&line, p));
         }
-        let next = solve_weighted(&subset, &weights)?;
+        let next = solve_weighted(subset.iter().copied().zip(weights.iter().copied()))?;
         // Converged when the direction and the anchor both stop moving — and
         // only once annealing has reached the configured radius.
         let moved = (next.p - line.p).norm() + (next.dir - line.dir).norm();
@@ -98,29 +103,13 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
         }
     }
 
-    if cfg.loss != RobustLoss::None {
-        for (w, &p) in weights.iter_mut().zip(&subset) {
-            *w = cfg.loss.weight(line_distance(&line, p));
-        }
+    for (w, &p) in weights.iter_mut().zip(subset.iter()) {
+        *w = cfg.loss.weight(line_distance(&line, p));
     }
 
     // A zero-weight point took no part in the fit and must not count towards
     // the reported residuals either. Indices are into the *original* slice.
-    let used: Vec<u32> = match &consensus {
-        Some(idx) => idx
-            .iter()
-            .zip(&weights)
-            .filter(|&(_, &w)| w > 0.0)
-            .map(|(&i, _)| i)
-            .collect(),
-        None => weights
-            .iter()
-            .enumerate()
-            .filter(|&(_, &w)| w > 0.0)
-            .map(|(i, _)| i as u32)
-            .collect(),
-    };
-
+    let used = positively_weighted(consensus, &weights);
     Ok(Fit::summarize(line, pts, used, line_distance))
 }
 
@@ -129,9 +118,9 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
 /// The scatter matrix is accumulated in `f64`: for a 2000 px image the raw
 /// second moments reach 4·10⁶ per point, and `f32` loses the variation that
 /// carries the direction.
-fn solve_weighted(pts: &[Point2f], w: &[f64]) -> Result<Line2f, Error> {
+fn solve_weighted(pts: impl Iterator<Item = (Point2f, f64)> + Clone) -> Result<Line2f, Error> {
     let (mut sw, mut sx, mut sy) = (0.0f64, 0.0f64, 0.0f64);
-    for (&p, &wi) in pts.iter().zip(w) {
+    for (p, wi) in pts.clone() {
         sw += wi;
         sx += wi * p.x as f64;
         sy += wi * p.y as f64;
@@ -142,7 +131,7 @@ fn solve_weighted(pts: &[Point2f], w: &[f64]) -> Result<Line2f, Error> {
     let (cx, cy) = (sx / sw, sy / sw);
 
     let (mut sxx, mut sxy, mut syy) = (0.0f64, 0.0f64, 0.0f64);
-    for (&p, &wi) in pts.iter().zip(w) {
+    for (p, wi) in pts {
         let dx = p.x as f64 - cx;
         let dy = p.y as f64 - cy;
         sxx += wi * dx * dx;
