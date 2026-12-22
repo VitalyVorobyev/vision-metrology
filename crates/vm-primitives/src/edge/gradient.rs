@@ -251,7 +251,9 @@ impl DirectionField {
     }
 
     /// Gradient magnitudes, `width · height` entries, in the Scharr response units of
-    /// `min_mag` (see [`build`](Self::build)): 16 times the height of a sharp step.
+    /// `min_mag` (see [`build`](Self::build)). A sharp step along a row or a column reads 16
+    /// times its height, and one at 45° 18.4 times. After [`SmoothKind::Binomial3`] they read
+    /// 12 and 12.8 times.
     #[inline]
     pub fn mag(&self) -> &[f32] {
         &self.mag
@@ -309,7 +311,7 @@ impl DirectionField {
     /// Build the field from a grayscale image of any [`Pixel`] type.
     ///
     /// `min_mag` is expressed in **Scharr response units on the input pixel
-    /// scale**. The kernel's gain is 16: a one-pixel black/white step in `u8` gives
+    /// scale**. A one-pixel black/white step along a row or a column in `u8` gives
     /// `|∇I| = 16·255 ≈ 4100`, or three quarters of that after
     /// [`SmoothKind::Binomial3`]. A gate of 10 sits well above 8-bit sensor noise
     /// while keeping faint but real edges. Re-tune it for `u16` and `f32` inputs, whose pixel scales
@@ -732,6 +734,16 @@ mod tests {
         for (smooth, gain) in [(SmoothKind::None, 16.0), (SmoothKind::Binomial3, 12.0)] {
             f.build(img.as_view(), smooth, 0.0);
             assert_eq!(f.mag_at(7, 4), gain * 255.0, "{smooth:?}");
+        }
+        let diagonal = Image::from_fn(16, 16, |x, y| if x + y < 16 { 0u8 } else { 255 });
+        for (smooth, gain) in [(SmoothKind::None, 18.4), (SmoothKind::Binomial3, 12.8)] {
+            f.build(diagonal.as_view(), smooth, 0.0);
+            let peak = f.mag_at(7, 8).max(f.mag_at(8, 8));
+            assert!(
+                (peak / 255.0 - gain).abs() < 0.05,
+                "{smooth:?}: {}",
+                peak / 255.0
+            );
         }
     }
 

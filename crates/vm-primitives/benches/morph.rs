@@ -95,6 +95,14 @@ fn bench_close(c: &mut Criterion) {
             });
         });
     }
+    // An element larger than the image, where most of it lies outside.
+    let full = Image::new_fill(64, 64, 255u8);
+    c.bench_function("morph_close_square64_64x64", |b| {
+        b.iter(|| {
+            let out = close_binary(black_box(&full), &StructuringElement::Square(64));
+            black_box(out.data()[0]);
+        });
+    });
 }
 
 criterion_group!(

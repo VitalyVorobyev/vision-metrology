@@ -16,8 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`close_binary` removed foreground at the image border.** A mask that filled the image lost
   a frame as wide as the structuring element's radius. Closing now only adds pixels. Results
   change within one radius of the border, and only from background to foreground. The same
-  holds for `close` in Python.
-- The documentation of four results was wrong; the results are unchanged:
+  holds for `close` in Python. A full mask with an element as large as the image takes up
+  to about 4.5 times as long as before, because the border is now computed.
+- `dilate_binary`, `open_binary` and `close_binary` are faster on typical masks: an opening
+  or a closing of a 1280×1024 mask takes about 25–45 % fewer cycles.
+- The documentation was wrong in these places; the results are unchanged:
   - `chamfer_distance` is within −5.7 % and +5.4 % of the true distance. It claimed 0.07 px at
     any distance.
   - `GraphEdge::curvatures` is positive where the arc turns clockwise on screen. The opposite
@@ -25,8 +28,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `adaptive_threshold` averages the part of the window inside the image, and does not repeat
     border pixels.
   - `Edgel::strength`, the gradients of `Edge2DDetector` and `DirectionField::mag` are raw
-    Scharr responses: 16 times the height of a sharp step, or 12 times with the default
-    smoothing. They were documented in input units.
+    Scharr responses, and were documented in input units. A sharp step along a row or a
+    column reads 16 times its height, or 12 times after `SmoothKind::Binomial3`. A step at
+    45° reads 18.4 or 12.8 times its height.
+  - The lab's `min_contrast` for teaching is relative to the grey-value range of the ROI, not
+    of the dtype.
 
 ## [0.4.2] – 2026-12-22
 

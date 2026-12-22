@@ -1,8 +1,8 @@
 //! Binary thresholding: Otsu global and adaptive local.
 //!
 //! Coordinate convention: pixel centers, `i` maps to coordinate `i as f32`.
-//! Border behavior for adaptive threshold: clamp (values at the image border are
-//! replicated, never wrapped or zeroed).
+//! Border behavior for adaptive threshold: the window is cut off at the image, so no value
+//! outside it is assumed.
 
 use vm_primitives::{AsImageView, Image};
 

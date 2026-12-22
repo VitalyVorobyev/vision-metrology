@@ -113,12 +113,14 @@ class Contrast:
 
     @staticmethod
     def raw(value: float) -> Contrast:
-        """A raw gradient response, which scales with the pixel values: 16 times the height
-        of a sharp step, or 12 times after the default smoothing."""
+        """A raw gradient response in the units of `Edgel.strength`, which scales with the
+        pixel values."""
     @staticmethod
     def fraction_of_range(value: float) -> Contrast:
-        """A fraction of the response to a step across the dtype's full range. The same value
-        suits `uint8`, `uint16` and `float32` images of equal contrast."""
+        """A fraction of the response to a step from the image's smallest value to its
+        largest. Both are measured from the image, not taken from the dtype; when a
+        `ShapeModel` is taught, the image is its ROI. The same value suits `uint8`,
+        `uint16` and `float32` images of equal contrast."""
     def resolve_for(self, img: ImageAny) -> float:
         """This threshold as a raw response for `img`."""
 
@@ -698,8 +700,8 @@ class BeadConfig:
 class Edgel:
     """One subpixel edge point: position in pixel-centre coordinates, unit normal
     `(nx, ny)` from dark to bright, and gradient `strength`. A sharp step of height `h` along
-    a row or a column has strength `12 * h`, or `16 * h` with `smooth_kind="none"`; a blurred
-    one has less."""
+    a row or a column has strength `12 * h`, or `16 * h` with `smooth_kind="none"`; at 45° it
+    has `12.8 * h` or `18.4 * h`. A blurred step has less."""
 
     x: float
     y: float

@@ -142,32 +142,23 @@ fn dilate_padded(src: ImageView<'_, u8>, se: &StructuringElement, pad: usize) ->
     let h = src.height();
     let mut out = Image::new_fill(w + 2 * pad, h + 2 * pad, 0u8);
     let r = se.radius() as isize;
+    // The part of the element around `c` that lands on `0..len`. Without this cut a pixel far
+    // outside a small source would scan the whole element to find a few source pixels.
+    let reach =
+        |c: isize, len: usize| (c - r).max(0) as usize..(c + r + 1).clamp(0, len as isize) as usize;
 
     for y in 0..h + 2 * pad {
         let cy = y as isize - pad as isize;
+        let rows = reach(cy, h);
         for x in 0..w + 2 * pad {
             let cx = x as isize - pad as isize;
-            let mut any_set = false;
-            'se: for dy in -r..=r {
-                for dx in -r..=r {
-                    if !se.contains(dx, dy) {
-                        continue;
-                    }
-                    let nx = cx + dx;
-                    let ny = cy + dy;
-                    if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
-                        continue;
-                    }
-                    if *src
-                        .get(nx as usize, ny as usize)
-                        .expect("in-bounds checked above")
-                        > 0
-                    {
-                        any_set = true;
-                        break 'se;
-                    }
-                }
-            }
+            let cols = reach(cx, w);
+            let any_set = rows.clone().any(|ny| {
+                let dy = ny as isize - cy;
+                let row = src.row(ny);
+                cols.clone()
+                    .any(|nx| row[nx] > 0 && se.contains(nx as isize - cx, dy))
+            });
             *out.as_view_mut().get_mut(x, y).expect("in-bounds") = if any_set { 255 } else { 0 };
         }
     }

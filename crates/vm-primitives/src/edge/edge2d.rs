@@ -38,8 +38,8 @@ pub struct Edgel {
     /// response, not an intensity difference.
     ///
     /// It is proportional to the pixel values. A sharp step of height `h` along a row or a
-    /// column gives `16·h`, or `12·h` after [`SmoothKind::Binomial3`], the default. A blurred
-    /// step gives less.
+    /// column gives `16·h`, or `12·h` after [`SmoothKind::Binomial3`], the default. At 45° it
+    /// gives `18.4·h`, or `12.8·h`. A blurred step gives less.
     pub strength: f32,
     /// Integer grid cell `(x, y)` that contains this edgel (for chamfer maps).
     pub idx: (usize, usize),
@@ -88,8 +88,8 @@ pub enum Hysteresis {
     /// scene is known.
     #[default]
     Auto,
-    /// Fixed thresholds in the units of [`Edgel::strength`]: the response to a sharp step is
-    /// 16 times its height, or 12 times with the default smoothing.
+    /// Fixed thresholds in the units of [`Edgel::strength`], which is about 12 to 13 times the
+    /// height of a sharp step with the default smoothing.
     Manual {
         /// Weak-edge floor: a pixel below this is never an edgel.
         low: f32,
@@ -154,8 +154,8 @@ pub struct Edge2DDetector {
 #[derive(Debug)]
 pub struct GradientBuffers<'a> {
     /// Horizontal gradient: the raw Scharr response, positive where intensity grows with x.
-    /// It is 32 times the slope of a ramp in input units per pixel, and 16 times the height
-    /// of a sharp step.
+    /// It is 32 times the slope along x of a ramp, in input units per pixel. See
+    /// [`Edgel::strength`] for its scale on a step.
     pub gx: &'a [f32],
     /// Vertical gradient, positive where intensity grows with y, scaled as `gx`.
     pub gy: &'a [f32],
