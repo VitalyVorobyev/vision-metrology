@@ -16,7 +16,9 @@ the rules they share. Each role's own instructions are in
 
 ## Working rules
 
-- **At most two agents run at once.** Each starts fresh, from a written brief that gives the
+- **Independent work runs in parallel, up to five agents at once.** The limit is the machine:
+  start no new one with less than 15 GB of free disk, and take published timings only when
+  nothing else runs. Each agent starts fresh, from a written brief that gives the
   goal, the acceptance criteria, the files to read and the scope. The model is set in the
   role file, never inherited.
 - **One change, one worktree, one PR.** A PR is small enough to review in one sitting.
