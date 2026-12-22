@@ -12,7 +12,7 @@ subpixel accuracy:
 | [`edge_detection.py`](edge_detection.py) | 2-D subpixel edgels (`EdgeDetector` object & `detect_edges` free API) |
 | [`contour_primitives_and_blobs.py`](contour_primitives_and_blobs.py) | `build_graph_from_edgels`, `simplify_polyline_rdp`, `segment_primitives` (lines & arcs), `blob_features` (`MinAreaRect`, solidity) |
 | [`segmentation.py`](segmentation.py) | Global `otsu_threshold`, binary threshold, `label_components`, `component_stats` |
-| [`fit_ellipse.py`](fit_ellipse.py) | Fitzgibbon + Sampson robust ellipse fitting on clean and noisy contours |
+| [`fit_ellipse.py`](fit_ellipse.py) | Ellipse fitting (Fitzgibbon start, orthogonal-distance refinement) on clean and noisy contours |
 | [`line_segments.py`](line_segments.py) | Line Segment Detector (`LsdDetector` / `detect_line_segments`) |
 | [`measure_circles.py`](measure_circles.py) | End-to-end edgel extraction -> contour components -> RANSAC `fit_circle` |
 | [`calipers.py`](calipers.py) | 1-D `Caliper.rect` / `Caliper.radial` calipers, `explain` diagnostics, and `MetrologyModel` circle fits |
