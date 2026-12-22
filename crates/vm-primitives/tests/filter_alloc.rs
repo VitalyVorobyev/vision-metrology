@@ -100,8 +100,14 @@ fn warmed_filter_workspace_into_allocates_nothing() {
         &mut strided_dst_u8,
     )
     .unwrap();
-    ws.open_gray_into_view(strided_src_u8, 5, BorderMode::Clamp, &mut strided_dst_u8)
-        .unwrap();
+    // The constant border pads the image, so it needs the largest scratch.
+    ws.open_gray_into_view(
+        strided_src_u8,
+        5,
+        BorderMode::Constant(128),
+        &mut strided_dst_u8,
+    )
+    .unwrap();
 
     let n = allocations(|| {
         for r in [3, 1, 2] {

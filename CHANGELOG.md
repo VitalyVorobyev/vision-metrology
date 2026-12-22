@@ -59,6 +59,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     45° reads 18.4 or 12.8 times its height.
   - The lab's `min_contrast` for teaching is relative to the grey-value range of the ROI, not
     of the dtype.
+- **`open_gray`, `close_gray`, `top_hat` and `black_hat` were wrong near the image border with
+  `BorderMode::Constant`.** Closing lowered pixels brighter than the constant and opening
+  raised darker ones: a white image closed with a constant border of 0 got a black frame as
+  wide as the radius. The top-hats inherited the error. All four now give the result on an
+  endless plane of the constant. Results change within one radius of the border. This
+  covers `border="constant"` in Python and "Constant fill" on the lab's filter page.
+  `Clamp`, the default, and `Reflect101` are unchanged. With a constant border they now work
+  on a padded image, so time and scratch memory grow with the radius until it reaches the
+  image size, where the padded image has nine times the area.
 
 ## [0.4.2] – 2026-12-22
 

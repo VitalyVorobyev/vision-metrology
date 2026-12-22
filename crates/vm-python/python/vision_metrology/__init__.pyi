@@ -1823,7 +1823,8 @@ class ShapeModel:
 class FilterWorkspace:
     """The image filters as methods that reuse their scratch memory between calls.
 
-    `border` is "clamp" (default), "reflect101" or "constant" with `value`. Every filter
+    `border` is "clamp" (default), "reflect101" or "constant" with `value`, which puts the
+    image on an endless plane of that value. Every filter
     but `gaussian` takes `uint8`. Raises `ValueError` for a parameter out of range."""
 
     def __init__(self) -> None: ...

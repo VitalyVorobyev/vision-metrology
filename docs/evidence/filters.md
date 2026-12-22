@@ -36,4 +36,6 @@ and an L1-striped `u16` Perreault–Hébert histogram for larger radii, keeping 
 radius in safe Rust. Grayscale morphology (`erode_gray`, `dilate_gray`, `open_gray`,
 `close_gray`, `morph_gradient`, `top_hat`, `black_hat`) uses separable van Herk–Gil-Werman
 scans, staying at 0.95–1.09 ms per single pass across radii, and 1.9 ms per two-pass operation at
-r = 5, on 1280×1024.
+r = 5, on 1280×1024. The two-pass operations with `BorderMode::Constant` run on an image
+padded by the radius, up to the image size on each side, so their cost grows to that of nine
+times the area.
