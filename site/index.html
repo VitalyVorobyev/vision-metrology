@@ -6,7 +6,7 @@
     <title>vision-metrology</title>
     <meta
       name="description"
-      content="vision-metrology — high-precision industrial machine-vision metrology in pure Rust with Python and WebAssembly bindings. Subpixel edges and contours, robust primitive fitting, calipers, shape matching, and calibrated pixel-to-millimetre measurement."
+      content="vision-metrology — high-precision industrial machine-vision metrology in Rust with Python and WebAssembly bindings. Subpixel edges and contours, robust primitive fitting, calipers, shape matching, and calibrated pixel-to-millimetre measurement."
     />
     <link rel="icon" type="image/svg+xml" href="./img/vv-logo.svg" />
     <style>
@@ -90,7 +90,7 @@
         color: transparent;
       }
       .lede {
-        margin: 0 0 38px;
+        margin: 0 0 28px;
         max-width: 64ch;
         color: var(--ink);
       }
@@ -100,8 +100,45 @@
       }
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
         gap: 16px;
+      }
+      .shots {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 16px;
+        margin: 0 0 32px;
+      }
+      .shots a {
+        color: var(--muted);
+        font-size: 13px;
+        text-decoration: none;
+      }
+      .shots img {
+        display: block;
+        width: 100%;
+        height: auto;
+        margin: 0 0 8px;
+        border: 1px solid var(--edge);
+        border-radius: 10px;
+      }
+      .install {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 6px 18px;
+        margin: 0 0 32px;
+        font-size: 14px;
+      }
+      .install dt {
+        color: var(--muted);
+      }
+      .install dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+      }
+      .install code {
+        color: #c6d4e8;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       }
       a.card {
         display: block;
@@ -175,39 +212,61 @@
       </div>
       <h1>vision-metrology</h1>
       <p class="lede">
-        <b>Deterministic subpixel machine vision in pure safe Rust.</b>
+        <b>Deterministic subpixel machine vision in Rust.</b>
         Locate parts with 360° <b>shape matching</b>, trace junction-aware
         <b>contours</b>, measure features with fixtured <b>calipers</b>, fit
         geometric primitives robustly, and convert pixels to
         <b>millimetres</b> through camera calibration — no OpenCV, no C FFI.
       </p>
+      <dl class="install">
+        <dt>Rust</dt>
+        <dd><code>cargo add vision-metrology</code></dd>
+        <dt>Python</dt>
+        <dd><code>pip install vision-metrology</code></dd>
+        <dt>JavaScript</dt>
+        <dd><code>npm install @vitavision/vision-metrology</code></dd>
+      </dl>
+      <section class="shots" aria-label="Results on photographs">
+        <a href="./performance/">
+          <img src="./performance/img/showcase-shape-matching.png" width="960" height="640" alt="Every edge pad of a circuit board found and outlined" />
+          All 43 edge pads found from one taught pad
+        </a>
+        <a href="./performance/">
+          <img src="./performance/img/showcase-calipers.png" width="960" height="640" alt="Radial calipers around the bore of a bearing with the fitted circle" />
+          A bearing's bore measured with radial calipers
+        </a>
+        <a href="./performance/">
+          <img src="./performance/img/showcase-bead.png" width="960" height="640" alt="A crack in concrete with its centreline and both walls marked" />
+          A crack's centreline and both walls
+        </a>
+      </section>
       <nav class="grid" aria-label="Documentation sections">
         <a class="card guide" href="./book/">
           <p class="h">Book</p>
           <p>
-            The mdBook guide: pixel-centre conventions, filtering, subpixel
-            edges, contour graphs, calipers, bead tracking, and quickstarts.
+            Start here: a quick start, then the concepts behind edges,
+            contours, calipers, tracking and matching.
           </p>
         </a>
         <a class="card api" href="./api/">
           <p class="h">API reference</p>
           <p>
-            Generated <code>cargo doc</code> for <code>vision-metrology</code>
-            and <code>vm-primitives</code> — types, configs, and examples.
+            Types, settings and examples of the Rust crates
+            <code>vision-metrology</code> and <code>vm-primitives</code>.
           </p>
         </a>
         <a class="card demo" href="./playbook/">
           <p class="h">Playbook</p>
           <p>
-            Interactive browser playground compiled from safe Rust to
-            WebAssembly. Tune parameters live on synthetic scenes or uploads.
+            Try the tools in the browser and tune their settings, on the
+            built-in scenes or your own image.
           </p>
         </a>
         <a class="card perf" href="./performance/">
           <p class="h">Performance</p>
           <p>
-            Visual real-image task benchmarks with exact resolutions and
-            timings, VGA/SXGA scaling, and CI-pinned subpixel accuracy.
+            What each tool finds on real images and how long it takes, with
+            accuracy measured on synthetic ground truth.
           </p>
         </a>
       </nav>
@@ -220,6 +279,10 @@
         <span><a href="https://vitavision.dev/">vitavision.dev</a></span>
         <span>·</span>
         <span>Apache-2.0 / MIT</span>
+        <span>·</span>
+        <span>
+          <a href="https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/assets/ATTRIBUTION.md">Image credits</a>
+        </span>
       </footer>
     </main>
   </body>

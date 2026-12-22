@@ -138,7 +138,8 @@ pub struct AdaptiveThreshConfig {
     /// Default: 15 (31-pixel window).
     pub radius: usize,
     /// Constant subtracted from the local mean before thresholding.
-    /// A positive `offset` makes the threshold stricter (fewer foreground pixels).
+    /// A positive `offset` lowers the threshold (more foreground pixels), a negative
+    /// one raises it.
     /// Default: 0.0.
     pub offset: f32,
 }

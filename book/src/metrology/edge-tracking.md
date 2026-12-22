@@ -53,9 +53,14 @@ The result keeps two things apart:
 A bridged station is never reported as observed. `summary` gives the support fraction, the
 longest gap, the residuals, and a typed rejection when the run should not be trusted.
 
-```rust,ignore
+```rust
+# fn main() -> Result<(), vision_metrology::Error> {
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{EdgeTrackConfig, EdgeTracker, PolaritySelect};
+# use vision_metrology::{Image, Point2f};
+#
+# let image = Image::<u8>::from_fn(200, 100, |_, y| if y < 50 { 180 } else { 60 });
+# let prior = Curve::open(vec![Point2f::new(20.0, 48.0), Point2f::new(180.0, 48.0)])?;
 
 let cfg = EdgeTrackConfig::new(PolaritySelect::Falling);
 let mut tracker = EdgeTracker::new(cfg)?;
@@ -63,16 +68,21 @@ let edge = tracker.track(&image, &prior, None)?;
 if edge.summary.reject.is_none() {
     let refined: &Curve = &edge.curve;
     let observed = edge.stations.iter().filter_map(|s| s.hit.ok());
+#     assert!((refined.points()[0].y - 49.5).abs() < 0.2);
+#     assert!(observed.count() > 0);
 }
+# assert!(edge.summary.reject.is_none());
+# Ok(())
+# }
 ```
 
-## Measured Behaviour
+## Choosing a Selection
 
-On a synthetic one-wall ribbon (60 DN contrast, 2 DN noise) the two selections agree on
-clean scenes at 0.04 px position RMS. Beside a parallel stripe that continues through a
-40 px gap, the independent selection locks onto the stripe at 12% of its observations and
-the coupled path at none; beside a stripe stronger than the edge, 29% against none. The
-full table is in the repository's performance report.
+On a clean scene the two selections give the same curve. They differ beside a parallel stripe:
+where the edge fades or the stripe is stronger, the independent selection jumps to the stripe and
+the coupled one stays on the edge. The
+[performance report](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/performance.md)
+has the measurements.
 
 ## Closed Curves
 
@@ -81,7 +91,7 @@ The path is then the cheapest *cycle*: the step from the last station back to th
 costs what every other step costs. The solver cuts the ring at its least ambiguous
 station, bounds every state of that station from below with two half passes, and solves
 an ordinary path for the states in the order of their bounds until the next bound is no
-better than the best cycle found. On real scenes that is two or three of the 82 states.
+better than the best cycle found.
 The smoother's penalty wraps in the same way, and its system, a band with two corner
 blocks, is solved exactly by eliminating the last two unknowns. Neither is an
 approximation: the first station is a station like any other, and the result does not

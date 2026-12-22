@@ -1,7 +1,8 @@
-"""The README quick starts, run as written, plus an import check of the installed package.
+"""The user documentation's Python snippets, run as written, plus an import check of the
+installed package.
 
-The snippets are read from the README files at run time rather than copied here, so this
-test cannot drift from them. A snippet runs when it is self-contained, that is, when it
+The snippets are read from the READMEs, the book and the user guides at run time rather than
+copied here, so this test cannot drift from them. A snippet runs when it is self-contained, that is, when it
 starts with an `import`; the others show fragments with placeholder names. A `print`
 whose line ends in a comment of numbers (`print(a, b)  # 19.5 40.5`) must print those
 numbers.
@@ -26,10 +27,11 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[2]
-READMES = [
+PAGES = [
     REPO / "README.md",
     REPO / "crates" / "vm-python" / "README.md",
-    REPO / "book" / "src" / "quickstart.md",
+    *sorted((REPO / "book" / "src").rglob("*.md")),
+    *sorted((REPO / "docs").glob("*.md")),
 ]
 
 _BLOCK = re.compile(r"^```python\n(.*?)^```", re.S | re.M)
@@ -37,9 +39,9 @@ _EXPECTED = re.compile(r"^\s*print\(.*\)\s*#\s*(-?[\d.]+(?:\s+-?[\d.]+)*)\s*$")
 
 
 def snippets() -> list[tuple[str, str]]:
-    """Every self-contained ```python block in the READMEs, labelled `file:line`."""
+    """Every self-contained ```python block in the documentation, labelled `file:line`."""
     out = []
-    for path in READMES:
+    for path in PAGES:
         text = path.read_text(encoding="utf-8")
         for m in _BLOCK.finditer(text):
             code = m.group(1)
@@ -66,13 +68,17 @@ def run_snippet(label: str, code: str) -> None:
         got = [float(v) for v in printed[i].split()]
         assert len(got) == len(want) and all(
             math.isclose(g, w, abs_tol=1e-4) for g, w in zip(got, want)
-        ), f"{label}: printed {printed[i]!r}, the README says {m.group(1)!r}"
+        ), f"{label}: printed {printed[i]!r}, the page says {m.group(1)!r}"
 
 
-def test_readme_snippets_run() -> None:
+def test_documentation_snippets_run() -> None:
     found = snippets()
-    # One in the root README, two in the bindings README and one in the book.
-    assert len(found) >= 4, [label for label, _ in found]
+    # A page with Python on it has at least one snippet that runs.
+    covered = {label.rsplit(":", 1)[0] for label, _ in found}
+    with_python = {
+        str(p.relative_to(REPO)) for p in PAGES if _BLOCK.search(p.read_text(encoding="utf-8"))
+    }
+    assert covered == with_python
     for label, code in found:
         run_snippet(label, code)
 
@@ -115,6 +121,6 @@ if __name__ == "__main__":
 
     print(f"vision_metrology from {Path(vision_metrology.__file__).parent}")
     test_installed_package()
-    test_readme_snippets_run()
+    test_documentation_snippets_run()
     print("ok: " + ", ".join(label for label, _ in snippets()))
     sys.exit(0)

@@ -4,6 +4,7 @@ members = [
   "crates/vision-metrology",
   "crates/vm-python",
   "crates/vm-wasm",
+  "crates/doc-snippets",
   "xtask",
 ]
 resolver = "3"

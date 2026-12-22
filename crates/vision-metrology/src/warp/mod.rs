@@ -24,11 +24,11 @@
 //! [`Map::affine`] and [`Map::projective`] therefore take the transform that
 //! carries a **destination** coordinate to the matching **source**
 //! coordinate — the inverse of the transform you would use to place the
-//! source *into* the destination. If you have the forward transform (e.g. a
-//! fixture pose from `matching`, which maps model space into the scene), the
-//! map you build for warping the scene *into* model space is its inverse:
-//! `nalgebra`'s `Isometry2`/`Similarity2`/`Affine2`/`Projective2` all provide
-//! `.inverse()` for exactly this. `Map::polar` and `Map::from_fn` state their
+//! source *into* the destination. A fixture pose from `matching` maps model
+//! space into the scene, so to warp the scene *into* model space (the
+//! destination is the model) pass the pose itself. To draw the model into the
+//! scene, pass its inverse: `nalgebra`'s `Isometry2`/`Similarity2`/`Affine2`/
+//! `Projective2` all provide `.inverse()`. `Map::polar` and `Map::from_fn` state their
 //! own `dst → src` rule directly since there is no single matrix to invert.
 //!
 //! ## Pixel centers

@@ -2,7 +2,7 @@
 
 Subpixel operators evaluate images at continuous coordinates $(x, y) \in \mathbb{R}^2$ and across
 scales. Consistent boundary handling, sampling kernels, and pyramid mappings keep those evaluations
-aligned down to thousandths of a pixel.
+aligned.
 
 ## Border Modes & Sampling
 
@@ -74,10 +74,15 @@ pixel is written once with zero holes.
 
 | Constructor | Transform Parameterization | Use Case |
 | --- | --- | --- |
-| `Map::affine(w, h, &dst_to_src)` | `Affine2f` ($2 \times 3$ matrix) | Fixture pose rectification (`pose.inverse()`), ROI rotation |
+| `Map::affine(w, h, &dst_to_src)` | `Affine2f` ($2 \times 3$ matrix) | Cropping a found part into its model frame, ROI rotation |
 | `Map::projective(w, h, &dst_to_src)` | `Projective2f` ($3 \times 3$ homography) | Bird's-eye plane rectification, perspective unwrap |
-| `Map::polar(...)` | Center, radial & angular sampling range | Unwrapping circular rings, washers, cans |
-| `Map::from_fn(w, h, f)` | Arbitrary `(u32, u32) -> Point2f` closure | Camera undistortion maps & custom grids |
+| `Map::polar(center, r, phi, w, h)` | Center, radius range (px) and angle range (rad) | Unwrapping circular rings, washers, cans |
+| `Map::log_polar(center, r, phi, w, h)` | As `polar`, with logarithmic radius steps | Turning a rotation and scale into a shift |
+| `Map::from_fn(w, h, f)` | Any `Fn(f32, f32) -> (f32, f32)` from destination to source | Camera undistortion maps & custom grids |
+
+The pose returned by shape matching carries model coordinates to scene coordinates. In a crop drawn
+in the model frame the destination is the model, so that pose already is the `dst -> src` transform.
+Take the inverse only when your transform carries the source to the destination.
 
 Calling `map.apply(&src, &mut dst, interp, border)` resamples using `Interp::Nearest` or
 `Interp::Bilinear`, while `map.apply_with_mask(...)` outputs a validity mask where a destination pixel
@@ -86,16 +91,19 @@ is `255` **only if every source tap** read by the kernel lies inside `src` (all 
 step edge in downstream calipers or templates.
 
 ```rust
+# fn main() -> Result<(), vision_metrology::Error> {
 use vision_metrology::prelude::*;
 
 let src = Image::<u8>::new_fill(256, 256, 128);
 let part_pose = Similarity2f::new(Vec2f::new(120.0, 95.0), 0.35, 1.0);
-let dst_to_src = nalgebra::convert(part_pose); // identity crop shifted to part pose
+let dst_to_src: Affine2f = nalgebra::convert(part_pose); // the model frame is the destination
 let map = Map::affine(64, 64, &dst_to_src);
 
 let mut dst = vec![0u8; 64 * 64];
 let mut mask = vec![0u8; 64 * 64];
 map.apply_with_mask(&src, &mut dst, &mut mask, Interp::Bilinear, BorderMode::Constant(0))?;
+# Ok(())
+# }
 ```
 
 When minifying by more than $2\times$, build a `Pyramid` first and sample from the matching coarse

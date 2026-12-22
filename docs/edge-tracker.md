@@ -254,13 +254,19 @@ derivative, every edge and the caliper's own rejection). `trace.result` is exact
 `track` returns for the same arguments.
 
 ```rust
+use vision_metrology::curve::Curve;
+use vision_metrology::measure::EdgeTracker;
 use vision_metrology::measure::diagnostics::explain_edge;
+use vision_metrology::{Error, Image};
 
-let trace = explain_edge(&mut tracker, &img.as_view(), &prior, None)?;
-for (station, seen) in trace.result.stations.iter().zip(&trace.stations) {
-    if station.hit.is_err() {
-        println!("{:?}: {} edges on the strip", station.hit, seen.caliper.edges.len());
+fn why(tracker: &mut EdgeTracker, img: &Image<u8>, prior: &Curve) -> Result<(), Error> {
+    let trace = explain_edge(tracker, &img.as_view(), prior, None)?;
+    for (station, seen) in trace.result.stations.iter().zip(&trace.stations) {
+        if station.hit.is_err() {
+            println!("{:?}: {} edges on the strip", station.hit, seen.caliper.edges.len());
+        }
     }
+    Ok(())
 }
 ```
 
@@ -301,11 +307,19 @@ for (station, seen) in trace.result.stations.iter().zip(&trace.stations) {
 import numpy as np
 import vision_metrology as vm
 
+# A step at x = 98, bright on the right, and a dark disc with `outline` just inside its rim.
+yy, xx = np.mgrid[0:160, 0:200]
+image = np.where(xx < 98, 60, 120).astype(np.uint8)
+disc = np.where(np.hypot(xx - 100, yy - 80) < 50, 60, 120).astype(np.uint8)
+t = np.radians(np.arange(0, 360, 5))
+outline = np.stack([100 + 48 * np.cos(t), 80 + 48 * np.sin(t)], axis=1).astype(np.float32)
+mask = np.full(image.shape, 255, dtype=np.uint8)
+
 tracker = vm.EdgeTracker(vm.EdgeTrackConfig("falling", max_offset=10.0))  # polarity is required
 prior = np.array([[96.0, 20.0], [96.0, 140.0]], dtype=np.float32)   # (N, 2), open
 edge = tracker.track(image, prior)             # uint8, uint16 or float32
 edge = tracker.track(image, prior, mask=mask)  # uint8, zeros excluded
-loop = tracker.track(image, outline, closed=True)   # the last point joins the first
+loop = tracker.track(disc, outline, closed=True)   # the last point joins the first
 loop.closed            # True: `loop.curve` is a closed curve
 
 edge.curve             # (N, 2) float32: the refined curve

@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`LsdDetector` missed most line segments.** Each rejected region discarded the
   remaining candidates of similar gradient strength. On the Arduino example photo it now
   finds 1167 segments of 10 px or more, up from 71. Results change on every image.
+- The documentation showed functions that don't exist and wrong defaults. The Rust snippets
+  of the README, the book and the guides now run in the test suite, and the Python type
+  stubs have docstrings and the real default arguments. New guides cover
+  [laser profiles](docs/laser.md) and [metric measurement](docs/metric.md).
+- `PlaneGrid::origin_mm` is documented as the centre of grid pixel `(0, 0)`, which is what
+  the maps have always used, and not its corner.
 
 ### Changed
 

@@ -53,7 +53,7 @@ The other workflows:
   Linux x86_64 and aarch64, macOS (universal2, cross-built on Linux) and Windows, and the
   sdist. It installs each wheel except the macOS one into a clean venv on its own platform,
   under Python 3.10 and 3.13, and runs
-  `crates/vm-python/tests/test_readme_quickstart.py`, which executes the READMEs'
+  `crates/vm-python/tests/test_readme_quickstart.py`, which executes the documentation's
   self-contained Python snippets as written. No job waits for a GitHub macOS machine, so
   test that wheel on a Mac: download the `wheels-macos-universal2` artifact, install it into
   a clean venv and run the same file. Only a published release, or a manual run with an
@@ -118,10 +118,10 @@ pytest tests/
 - **Parity** is [invariant 15](docs/dev/system-design.md#invariants).
 - **Version.** `pyproject.toml` declares `dynamic = ["version"]`, so the wheel takes the
   workspace version from `Cargo.toml`.
-- **README snippets run.** `tests/test_readme_quickstart.py` executes every Python block in
-  the top-level and the bindings README that starts with an `import`, and a
-  `print(...)  # 1.0 2.0` line must print those numbers. Fragments with placeholder names
-  start with something else.
+- **Documentation snippets run.** `tests/test_readme_quickstart.py` executes every Python
+  block that starts with an `import` in the top-level and the bindings README, the book and
+  the guides in `docs/`, and a `print(...)  # 1.0 2.0` line must print those numbers.
+  Fragments with placeholder names start with something else.
 
 ## WASM package
 
@@ -172,7 +172,9 @@ node tools/smoke-npm.mjs
   ulp. A change that is meant to move results updates both constants. The test's module
   doc gives the commands.
 - **Doctests are API smoke tests.** The two crate READMEs are the crate-level rustdoc
-  (`#![doc = include_str!("../README.md")]`), so their examples compile and run.
+  (`#![doc = include_str!("../README.md")]`), so their examples compile and run. The
+  unpublished crate `crates/doc-snippets` does the same for the Rust snippets of the root
+  README, the book and the guides in `docs/`; add a new page to its list.
 - **Public datasets** (DamSegment, HRF, HPatches) are fetched and verified by
   [`tools/datasets`](tools/datasets/README.md) into the git-ignored `data/`. The bead and
   registration evaluations need them; the unit and accuracy tests do not.

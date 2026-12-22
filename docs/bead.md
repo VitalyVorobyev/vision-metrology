@@ -574,6 +574,11 @@ own shape converges more slowly ([When to use it](#when-to-use-it)). Either way,
 import numpy as np
 import vision_metrology as vm
 
+# A bright bead 50 px wide, centred on x = 96, that stops 10 px from the top and bottom.
+image = np.full((160, 200), 60, dtype=np.uint8)
+image[10:150, 71:121] = 180
+visibility = np.full(image.shape, 255, dtype=np.uint8)
+
 tracker = vm.BeadTracker(vm.BeadConfig(min_width=30.0, max_width=80.0, polarity="light"))
 prior = np.array([[94.0, 20.0], [94.0, 140.0]], dtype=np.float32)   # (N, 2)
 bead = tracker.track(image, prior)          # uint8, uint16 or float32
@@ -604,8 +609,9 @@ ends = vm.BeadTracker(vm.BeadConfig(ends=vm.BeadCapConfig())).track(image, prior
 ends.start.cap.rim      # (K, 2) float32, from the -n wall round to the +n wall
 ends.end.reject         # None, or "no_walls", "geometry", "unobserved", "weak", "open"
 
-capper = vm.BeadCapper()  # one end from two wall points and a heading
-cap = capper.measure(image, ((x0, y0), (x1, y1)), (hx, hy))   # raises vm.BeadCapRejected
+# One end from two wall points, the -n wall first, and a heading towards the end.
+capper = vm.BeadCapper()
+cap = capper.measure(image, ((120.5, 130.0), (70.5, 130.0)), (0.0, 1.0))   # raises vm.BeadCapRejected
 ```
 
 An invalid config, or a prior with fewer than two points, a non-finite point or no length,

@@ -6,18 +6,21 @@ scale — robustly against occlusion, clutter and changes in illumination.
 ![One pad taught on a Raspberry Pi Pico 2 board (cyan) locates all 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
 
 ```rust
-use vision_metrology::Rect2f;
 use vision_metrology::matching::{
     ShapeMatcher, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
 };
+use vision_metrology::{Error, Image, Rect2f};
 
-let roi = Rect2f { x: 420.0, y: 350.0, width: 420.0, height: 320.0 };
-let model = ShapeModelBuilder::new()
-    .build(&reference.as_view(), roi, &ShapeModelConfig::default())?;
+fn locate(reference: &Image<u8>, scene: &Image<u8>) -> Result<(), Error> {
+    let roi = Rect2f { x: 420.0, y: 350.0, width: 420.0, height: 320.0 };
+    let model = ShapeModelBuilder::new()
+        .build(&reference.as_view(), roi, &ShapeModelConfig::default())?;
 
-let cfg = ShapeSearchConfig { min_score: 0.6, ..Default::default() };
-for m in ShapeMatcher::new().find(&scene.as_view(), &model, &cfg) {
-    println!("score {:.3} at {:?}, {:.1} deg", m.score, m.position, m.angle().to_degrees());
+    let cfg = ShapeSearchConfig { min_score: 0.6, ..Default::default() };
+    for m in ShapeMatcher::new().find(&scene.as_view(), &model, &cfg) {
+        println!("score {:.3} at {:?}, {:.1} deg", m.score, m.position, m.angle().to_degrees());
+    }
+    Ok(())
 }
 ```
 
@@ -195,11 +198,16 @@ With the `serde` feature, a model built offline ships to the machine as an
 opaque, version-gated document:
 
 ```rust
-model.save("bracket.model")?;
-let model = ShapeModel::load("bracket.model")?; // refuses foreign documents
+use vision_metrology::Error;
+use vision_metrology::matching::ShapeModel;
 
-let bytes = model.to_bytes()?;                  // for your own transport
-let model = ShapeModel::from_bytes(&bytes)?;
+fn round_trip(model: &ShapeModel) -> Result<ShapeModel, Error> {
+    model.save("bracket.model")?;
+    let loaded = ShapeModel::load("bracket.model")?; // refuses foreign documents
+
+    let bytes = loaded.to_bytes()?;                  // for your own transport
+    ShapeModel::from_bytes(&bytes)
+}
 ```
 
 The encoding is deliberately **not** documented: it is a private channel
@@ -223,15 +231,23 @@ other strategy: estimate the scale once, cheaply, then search a narrow band
 around that estimate instead of a wide one.
 
 ```rust
+use vision_metrology::matching::{ShapeMatch, ShapeModel};
 use vision_metrology::scale::{ScaleHint, ScaleInvariantConfig, find_scale_invariant};
+use vision_metrology::{Error, Image, Rect2f};
 
 // `model` was taught at its own natural scale, default `scale_range = (1, 1)`.
-let matches = find_scale_invariant(
-    &model,
-    &scene.as_view(),
-    ScaleHint::Roi(part_roi),           // or ScaleHint::Center(approx_center)
-    &ScaleInvariantConfig::default(),
-)?;
+fn locate_at_any_scale(
+    model: &ShapeModel,
+    scene: &Image<u8>,
+    part_roi: Rect2f,
+) -> Result<Vec<ShapeMatch>, Error> {
+    find_scale_invariant(
+        model,
+        &scene.as_view(),
+        ScaleHint::Roi(part_roi),           // or ScaleHint::Center(approx_center)
+        &ScaleInvariantConfig::default(),
+    )
+}
 ```
 
 `ScaleHint::Roi` estimates via `scale::estimate_scale_moments`

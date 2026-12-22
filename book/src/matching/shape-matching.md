@@ -12,7 +12,7 @@ and dramatic monotonic illumination changes.
 ## Illumination-Invariant Direction Similarity
 
 Instead of matching raw grayscale intensities (which fail under linear gain/offset drift or uneven
-lighting), `ShapeModelBuilder` extracts high-contrast model edgels across pyramid levels and stores
+lighting), a `ShapeModel` holds high-contrast edgels of the taught part at several pyramid levels, and stores
 their **unit gradient direction vectors** $\mathbf{d}_i = (\cos\phi_i, \sin\phi_i)$.
 
 When scoring a candidate scene pose $(x, y, \theta, s)$, model directions rotate by $\theta$ and are
@@ -34,20 +34,23 @@ Key mathematical properties of this normalized dot product (after Steger, DAGM 2
    - `Polarity::IgnoreGlobal`: $|\frac{1}{N}\sum \langle \mathbf{d}', \mathbf{g} \rangle|$ — allows
      uniform contrast inversion (e.g., bright-field vs dark-field lighting).
    - `Polarity::IgnoreLocal`: $\frac{1}{N}\sum |\langle \mathbf{d}', \mathbf{g} \rangle|$ — essential
-     when teaching models directly from CAD polylines (`ShapeModel::from_polylines`) where inside/outside
-     intensity polarity is arbitrary.
+     when the contrast changes sign along the outline. A model taught from CAD polylines
+     (`ShapeModel::from_polylines`) knows no polarity, so search with it under `IgnoreLocal` or
+     `IgnoreGlobal`.
 
 ## Coarse-to-Fine Search, Greediness & Refinement
 
-To search full $360^\circ$ across megapixel frames within a few milliseconds:
+The search runs from coarse to fine:
 
 1. **Top-level coarse sweep:** scans the coarsest pyramid level (`Pyramid` 2×2 box mean) at angular
-   step $\Delta\theta \approx \text{atan2}(1, r_{\max})$. Early termination (**greediness**) aborts partial
-   sums once remaining points cannot possibly clear `min_score`.
+   step $\Delta\theta \approx 1 / r_{\max}$, which moves the outermost model
+   point by about one pixel. Early termination (**greediness**) aborts partial sums once remaining points cannot possibly clear `min_score`.
 2. **Hierarchical descent & greedy NMS:** candidates track down through finer pyramid levels using
    `level_to_base` / `base_to_level`, resolving overlapping detections by `max_overlap`.
-3. **Subpixel pose refinement (`Refinement`):** quadratic or least-squares gradient-aligned polish on
-   level 0 recovers pose repeatability to `< 0.02 px` in translation and `< 0.05°` in rotation.
+3. **Subpixel pose refinement (`Refinement`):** `Interpolate` (default) fits a quadratic to the scores
+   around the best pose. `LeastSquares` aligns the model points with the scene edges; it is slower and more
+   accurate. `None` returns the grid pose. The
+   [Performance & Accuracy Report](/vision-metrology/performance/) compares their accuracy.
 
 > **Wrap caveat on `angle_range`:** search ranges are **not** modulo-wrapped internally. To search
 > `[170°, 190°]`, pass `(2.967, 3.316)` (ascending radians), not `(2.967, -2.967)`. Output match
@@ -55,9 +58,13 @@ To search full $360^\circ$ across megapixel frames within a few milliseconds:
 
 ## Estimate-Then-Verify Scale Invariance (`scale`)
 
-Scanning an extra 15-step scale pyramid at full 360° multiplies search time several fold. Whenever parts
-appear in consistent scale groups, `vision_metrology::scale::find_scale_invariant` uses a 2×+ faster
-two-stage pipeline:
-1. Estimate candidate scale(s) via connected blob area moments (`estimate_scale_moments`) or log-polar
-   ZNCC correlation (`estimate_scale_logpolar`).
-2. Verify with a tight `ShapeMatcher::find` search around the predicted scale hint.
+The time of a search grows with the width of its scale range. When the scale is unknown but the part can
+be located roughly, `vision_metrology::scale::find_scale_invariant` estimates the scale first and then
+searches a narrow range around it:
+
+1. Estimate the scale. `estimate_scale_moments` segments the part inside a region and compares its size
+   with the model's; it needs a part that separates cleanly from the background.
+   `estimate_scale_logpolar` needs only an approximate centre, and correlates log-polar images.
+2. Verify with a `ShapeMatcher::find` search around the estimate.
+
+Both estimators take `u8` images.

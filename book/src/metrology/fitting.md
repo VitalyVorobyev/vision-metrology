@@ -42,6 +42,7 @@ Metrology residuals live in calibrated pixel coordinates, so tuning constants ar
 | `RobustLoss::Tukey { c }` | $\left(1 - (r/c)^2\right)^2$ for $|r| < c$, else $0$ | Hard redescending rejection; initialized with **graduated non-convexity annealing** (`0.6^iter` schedule shrinking down to `c`) so gross early outliers cannot collapse an algebraic start |
 
 ```rust
+# fn main() -> Result<(), vision_metrology::Error> {
 use vision_metrology::prelude::*;
 
 let truth = Circle2f { center: Point2f::new(100.0, 80.0), radius: 50.0 };
@@ -56,6 +57,8 @@ let cfg = FitConfig {
 };
 let fit = fit_circle(&pts, &cfg)?;
 assert!((fit.model.radius - 50.0).abs() < 0.05);
+# Ok(())
+# }
 ```
 
 ## Deterministic RANSAC (`RansacConfig`)
@@ -107,6 +110,7 @@ error times the distance from the points to that origin. `point_covariance(p)` g
 covariance of a mapped point instead, which is the number to read at a pick or a tool position.
 
 ```rust
+# fn main() -> Result<(), vision_metrology::Error> {
 use vision_metrology::prelude::*;
 
 // Reference positions of six features on the part, in millimetres...
@@ -127,6 +131,8 @@ let cfg = FitConfig {
 let pose = fit_rigid(&src, &dst, None, &cfg)?;
 assert!((pose.fit.model.rotation.angle() - 0.35).abs() < 1e-4);
 assert_eq!(pose.fit.inliers, [0, 1, 2, 3, 4]);
+# Ok(())
+# }
 ```
 
 **Errors.** Mismatched lengths (`SizeMismatch`), fewer than two pairs of positive weight

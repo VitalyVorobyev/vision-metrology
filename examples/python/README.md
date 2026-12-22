@@ -1,7 +1,7 @@
 # Python Playbook
 
 Self-contained runnable Python examples demonstrating classical image processing, subpixel
-metrology, shape matching, and masked registration over NumPy arrays (`uint8` / `float32`).
+metrology, shape matching, and masked registration over NumPy arrays (`uint8`, `uint16`, `float32`).
 
 All scripts use synthetic ground-truth images with no external data files and assert their own
 subpixel accuracy:
@@ -15,10 +15,10 @@ subpixel accuracy:
 | [`fit_ellipse.py`](fit_ellipse.py) | Fitzgibbon + Sampson robust ellipse fitting on clean and noisy contours |
 | [`line_segments.py`](line_segments.py) | Line Segment Detector (`LsdDetector` / `detect_line_segments`) |
 | [`measure_circles.py`](measure_circles.py) | End-to-end edgel extraction -> contour components -> RANSAC `fit_circle` |
-| [`calipers.py`](calipers.py) | 1-D `MeasureRect` / `MeasureRadial` calipers, `explain` diagnostics, and `MetrologyModel` circle fits |
+| [`calipers.py`](calipers.py) | 1-D `Caliper.rect` / `Caliper.radial` calipers, `explain` diagnostics, and `MetrologyModel` circle fits |
 | [`laser_and_edge1d.py`](laser_and_edge1d.py) | `Edge1DDetector`, `LevelCrossing1D` half-contrast edge, and saturated `extract_laser_line` |
 | [`bead_track.py`](bead_track.py) | Multi-pass `BeadTracker` along a curved prior with gap & clearance rejection diagnostics |
-| [`shape_matching.py`](shape_matching.py) | Pyramid `ShapeModelBuilder` + 360° `ShapeMatcher` + coordinate mapping verification |
+| [`shape_matching.py`](shape_matching.py) | Pyramid `ShapeModel` + 360° `ShapeMatcher` + coordinate mapping verification |
 | [`masked_registration.py`](masked_registration.py) | `TranslationEstimator` with dual foreground validity masks and gain/offset invariance |
 
 ## Run Every Script

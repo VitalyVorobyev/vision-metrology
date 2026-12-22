@@ -43,8 +43,8 @@ each row (or column) into contiguous blocks of length $k$ and scans each block i
 
 $$\text{out}[j] = \max\!\bigl(h[j - r],\; g[j + r]\bigr)$$
 
-On `1280 × 1024` `u8` frames, a single pass (`erode_gray` or `dilate_gray`) runs in roughly **1.2 ms**
-independent of whether $r = 3$, $r = 15$, or $r = 45$.
+The run time of `erode_gray` and `dilate_gray` therefore does not grow with $r$. The
+[Performance & Accuracy Report](/vision-metrology/performance/) has the timings.
 
 ## Composite Grayscale Operators
 
@@ -74,9 +74,14 @@ brushed metal with a strong illumination gradient across the frame:
 3. Threshold the result cleanly with `otsu_threshold`:
 
 ```python
+import numpy as np
 import vision_metrology as vm
 
-# `img` has dark characters (<= 12 px stroke) on uneven bright metal.
+# Dark 12 px strokes on metal that brightens from left to right.
+img = np.tile(np.linspace(90, 220, 640), (480, 1)).astype(np.uint8)
+for x in range(80, 600, 60):
+    img[180:300, x : x + 12] //= 2
+
 enhanced = vm.black_hat(img, radius=10)
 thresh = vm.otsu_threshold(enhanced)
 mask = vm.threshold_binary(enhanced, thresh)

@@ -1,14 +1,14 @@
 # Introduction
 
 **`vision-metrology`** is a classical computer vision and industrial metrology library written in
-safe Rust with zero-copy Python bindings and deterministic subpixel algorithms.
+Rust, with Python bindings and deterministic subpixel algorithms.
 
 The library focuses on the problems where analytical geometry, continuous signal modeling, and
 predictable latency matter most:
 
-- **Image filtering & morphology:** separable Gaussian, box, Sobel/Scharr gradient, Laplacian and
-  DoG convolutions, exact $O(1)$-per-radius median filtering, and van Herk–Gil-Werman grayscale
-  morphology.
+- **Image filtering & morphology:** separable box, binomial and Gaussian filters, exact
+  $O(1)$-per-radius median filtering, van Herk–Gil-Werman grayscale morphology, and binary
+  morphology with thinning and distance transforms.
 - **Subpixel edge & contour analysis:** 1-D derivative-peak and half-contrast level crossings,
   Steger/Devernay 2-D directional subpixel edgels, junction-aware contour graphs, and line/arc
   primitive segmentation.
@@ -24,16 +24,21 @@ predictable latency matter most:
 
 ## Architecture & Crates
 
-The Rust workspace is organized into three crates:
+The library ships as two Rust crates, a Python package and an npm package:
 
-| Crate | Purpose | Language / Surface |
+| Package | Purpose | Surface |
 | --- | --- | --- |
-| `vm-primitives` | Contiguous strided `Image` buffers, interpolation, pyramids, linear filters, exact median, binary/grayscale morphology, 1-D/2-D subpixel edges | Pure safe Rust |
-| `vision-metrology` | High-level metrology algorithms (`contour`, `corr`, `fit`, `laser`, `lsd`, `matching`, `measure`, `metric`, `scale`, `segment`, `warp`) and `prelude` re-exporting `vm-primitives` | Safe Rust + opt-in Cargo features |
-| `vision-metrology` (`vm-python`) | PyO3 bindings over NumPy arrays (`uint8` / `float32`), matching the Rust configuration and result types | Python `>= 3.10` |
+| `vm-primitives` | Contiguous strided `Image` buffers, interpolation, pyramids, linear filters, exact median, binary/grayscale morphology, 1-D/2-D subpixel edges | Rust |
+| `vision-metrology` | High-level metrology algorithms (`contour`, `corr`, `curve`, `fit`, `laser`, `lsd`, `matching`, `measure`, `metric`, `scale`, `segment`, `warp`) and a `prelude` that also covers `vm-primitives` | Rust, one Cargo feature per module |
+| `vision-metrology` on PyPI | Bindings over NumPy arrays (`uint8`, `uint16`, `float32`), matching the Rust configuration and result types | Python `>= 3.10` |
+| `@vitavision/vision-metrology` on npm | Shape matching, calipers, laser stripes and contour primitives as WebAssembly | JavaScript / TypeScript |
 
-Every domain module in `vision-metrology` is feature-gated (all enabled by default), so downstream
-applications can depend on a minimal subset or on the full library.
+Each domain module of the `vision-metrology` crate has its own Cargo feature. All of them are on by
+default; to build a subset, set `default-features = false` and name the ones you need. Two features
+are off by default: `serde` (serialization of configurations and models) and `corr-experimental`.
+
+The library is written in Rust. Some hot paths (sampling, warping, 1-D convolution and the laser scan)
+contain small `unsafe` blocks, each with a written safety argument. Everything else is safe Rust.
 
 ## Design Principles
 

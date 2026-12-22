@@ -37,7 +37,7 @@ pub struct PinholeIntrinsics {
 /// ```
 ///
 /// There is no stored iteration count: [`undistort_pixel`](super::undistort_pixel)
-/// runs a fixed, documented number of Newton iterations rather than reading
+/// runs a fixed, documented number of fixed-point iterations rather than reading
 /// one from the model — see that function's docs.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -208,9 +208,8 @@ impl LaserPlane {
 
 /// A metric raster laid out on the reference frame's `z = 0` plane.
 ///
-/// `PlaneGrid` describes a `w × h` grid of pixels covering plane
-/// coordinates `[origin_mm.x, origin_mm.x + w*mm_per_px) ×
-/// [origin_mm.y, origin_mm.y + h*mm_per_px)`, where the plane's own `(x, y)`
+/// The centre of grid pixel `(col, row)` lies at
+/// `origin_mm + mm_per_px * (col, row)`, where the plane's own `(x, y)`
 /// coordinates are the reference frame's `x`/`y` directly (the grid always
 /// sits on [`Plane3::xy`] — see [`homography_plane_to_image`](super::homography_plane_to_image)'s
 /// docs for why a general [`Plane3`] is not threaded through the
@@ -218,7 +217,7 @@ impl LaserPlane {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PlaneGrid {
-    /// Plane-frame coordinate of grid pixel `(0, 0)`'s corner, in mm.
+    /// Plane-frame coordinate of the centre of grid pixel `(0, 0)`, in mm.
     pub origin_mm: Point2f,
     /// Millimetres per grid pixel (uniform in x and y).
     pub mm_per_px: f32,

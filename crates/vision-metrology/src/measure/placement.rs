@@ -43,7 +43,8 @@ pub struct MeasureArc {
     pub radius: f32,
     /// Start angle, in radians.
     pub angle_start: f32,
-    /// Signed angular extent, in radians. Negative sweeps clockwise.
+    /// Signed angular extent, in radians. Positive sweeps from +x towards +y, clockwise
+    /// on screen.
     pub angle_extent: f32,
     /// Half-width of the radial averaging band, in pixels.
     pub half_width: f32,

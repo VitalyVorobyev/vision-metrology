@@ -121,6 +121,10 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   `docs/performance.md`). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
 
+- **`Edge1DDetector` reports rounding noise at its default thresholds of 0.** A clean step
+  also yields edges of strength 1e-7. A threshold relative to the strongest response would
+  drop them, and moves results.
+
 ## Mosaic
 
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset
@@ -155,6 +159,10 @@ moves results or meaning.
     `str` in `build_contour_graph`.
   - Derivative names differ: `"dog"` and `"smooth_central"` in Python,
     `"derivative_of_gaussian"` and `"smooth_then_central"` in the npm package.
+  - Some Python arguments do nothing or differ from Rust. `Edge1DDetector(sigma)`,
+    `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
+    call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
+    requires arguments that the free functions default.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points

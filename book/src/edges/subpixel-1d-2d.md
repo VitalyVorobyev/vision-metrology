@@ -1,7 +1,7 @@
 # Subpixel 1-D & 2-D Edges
 
 Subpixel edge detection is the measurement frontend of industrial metrology. A 1-D or 2-D edge
-detector locates intensity transitions to hundredths of a pixel cleanly inside noise and blur.
+detector locates intensity transitions to a fraction of a pixel, also in the presence of noise and blur.
 
 ## 1-D Derivative Peaks (`Edge1DDetector`)
 
@@ -34,12 +34,13 @@ Note that `Edge1DConfig::default()` sets thresholds to `0.0`; production pipelin
 Derivative peaks align with the **maximum slope** of a transition, which agrees with the true
 boundary on symmetric steps. On asymmetric transitions — such as heavily saturated rims, thin backlit
 webs, or one-sided glare — the derivative peak shifts slightly toward the sharper side.
-`LevelCrossing1D` instead measures steady-state end levels $L_{\text{left}}$ and $L_{\text{right}}$
-and locates every linear crossing of their midpoint intensity (or arbitrary custom threshold):
+`LevelCrossing1D` offers two alternatives. `crossings` finds every crossing of a level you give.
+`half_contrast` starts from a seed position, takes the median level on each side of it,
+$L_{\text{left}}$ and $L_{\text{right}}$, and finds the crossing of their midpoint nearest the seed:
 
 $$L_{\text{half}} = \frac{L_{\text{left}} + L_{\text{right}}}{2}, \qquad x_{\text{cross}} = i + \frac{L_{\text{half}} - s[i]}{s[i+1] - s[i]}$$
 
-Calipers expose both modes cleanly depending on part optical properties.
+Calipers offer both: `Locate::GradientPeak` and `Locate::HalfContrast`.
 
 ## 2-D Subpixel Edgels (`Edge2DDetector`)
 
@@ -74,7 +75,7 @@ For dense orientation fields without thresholding or thinning (such as gradient-
 
 ## NFA Line Segment Detection (`LsdDetector`)
 
-For straight geometric segments directly from subpixel gradient regions without thresholding or graph chaining, `lsd::LsdDetector` groups orientation-consistent gradient support and validates each rectangle via Helmholtz a-contrario NFA testing:
+For straight geometric segments directly from the gradient field, without building a contour graph, `lsd::LsdDetector` groups orientation-consistent gradient support and validates each rectangle via Helmholtz a-contrario NFA testing:
 
 <figure>
   <img src="../assets/showcase-lsd.png" alt="Line segments found on an Arduino Uno board" width="640" />

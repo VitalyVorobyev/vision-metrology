@@ -1,0 +1,126 @@
+# Metric measurement
+
+The `metric` module converts between pixels and millimetres on a known plane, for a
+calibrated camera. Use it to report a measured diameter in millimetres, to rectify a view,
+or to put several cameras in one frame.
+
+It uses a calibration and does not produce one. You supply the intrinsics, the lens
+distortion and the camera's pose; [importers](#load-a-calibration) read two JSON formats.
+
+## Measure on a plane
+
+```rust
+use vision_metrology::{Point2f, Vec3f};
+use vision_metrology::metric::{
+    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, pixel_to_plane,
+    plane_to_pixel,
+};
+
+let camera = CameraModel {
+    intrinsics: PinholeIntrinsics { fx: 800.0, fy: 800.0, cx: 319.5, cy: 239.5, skew: 0.0 },
+    distortion: BrownConrady5 { k1: -0.1, ..Default::default() },
+};
+// Camera from reference: the table plane lies 400 mm in front of the camera.
+let pose = Pose3::new(Vec3f::new(0.0, 0.0, 400.0), Vec3f::zeros());
+
+let to_mm = |p| pixel_to_plane(&camera, &pose, &Plane3::xy(), p);
+let a = to_mm(Point2f::new(319.5, 239.5)).expect("the ray meets the plane");
+let b = to_mm(Point2f::new(400.0, 300.0)).expect("the ray meets the plane");
+println!("{:.2} mm apart", (b - a).norm());
+
+// And back.
+let px = plane_to_pixel(&camera, &pose, b).expect("in front of the camera");
+assert!((px - Point2f::new(400.0, 300.0)).norm() < 1e-2);
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+camera = vm.CameraModel(
+    vm.PinholeIntrinsics(800, 800, 319.5, 239.5), vm.BrownConrady5(k1=-0.1)
+)
+pose = np.eye(4)
+pose[:3, 3] = [0, 0, 400]  # camera from reference, mm
+
+pixels = np.array([[319.5, 239.5], [400.0, 300.0]], np.float32)
+a, b = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), pixels)
+print(round(float(np.linalg.norm(b - a)), 2))  # 50.43
+```
+
+`pixel_to_plane` removes the lens distortion and intersects the pixel's ray with the plane.
+It returns `None`, or a NaN row in Python, when the ray misses the plane.
+
+**Convert points, then fit.** A circle seen at an angle is an ellipse in the image, and its
+centre is not the image of the circle's centre. Measure edge points in pixels, convert each
+one, and fit in millimetres.
+
+**The plane must be the surface you measure.** On a part of height `h`, measured with a
+plane at its base, distances come out too long by about `h / Z`, where `Z` is the distance
+from the camera to the base. For a part 5 mm high seen from 400 mm that is about 1.3%.
+
+## Poses
+
+A `Pose3` is always **camera from reference**: `pose * p` takes a point in the reference
+frame to the camera frame. Translations are in millimetres. A pose in the opposite
+direction gives plausible but wrong numbers, so invert it first if your calibration exports
+reference from camera.
+
+In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
+in the last column.
+
+For `Plane3::xy()`, the plane `z = 0`, the result is the reference frame's own `(x, y)`. For
+any other plane the axes lie in that plane, with the origin at its point nearest to the
+reference origin. Distances are right either way.
+
+## Rectify an image
+
+| Function | Result |
+|---|---|
+| `undistort_map` | The same view without lens distortion |
+| `plane_grid_map` | The plane seen from above, at a fixed scale in millimetres per pixel |
+
+Both return a `warp::Map`. Build it once and apply it to every frame.
+
+```rust
+use vision_metrology::warp::Interp;
+use vision_metrology::{BorderMode, Image, Point2f, Vec3f};
+use vision_metrology::metric::{CameraModel, PinholeIntrinsics, PlaneGrid, Pose3, plane_grid_map};
+
+let camera = CameraModel {
+    intrinsics: PinholeIntrinsics { fx: 800.0, fy: 800.0, cx: 319.5, cy: 239.5, skew: 0.0 },
+    ..Default::default()
+};
+let pose = Pose3::new(Vec3f::new(0.0, 0.0, 400.0), Vec3f::zeros());
+// 80 × 60 mm at 0.25 mm per pixel.
+let grid = PlaneGrid { origin_mm: Point2f::new(-40.0, -30.0), mm_per_px: 0.25, w: 320, h: 240 };
+let map = plane_grid_map(&camera, &pose, &grid);
+
+let frame = Image::new_fill(640, 480, 90u8);
+let top_down = map.apply_image(&frame, Interp::Bilinear, BorderMode::Constant(0));
+assert_eq!((top_down.width(), top_down.height()), (320, 240));
+```
+
+`origin_mm` is the position of the centre of grid pixel `(0, 0)`, so grid pixel `(c, r)`
+lies at `origin_mm + mm_per_px * (c, r)`.
+
+Measure in the original image and convert the points. A rectified image has been
+interpolated, which blurs edges unevenly; it is for display, for mosaics, and for matching a
+part whose perspective changes across the view.
+
+## Load a calibration
+
+| Rust (`metric::io`) | Python | Reads |
+|---|---|---|
+| `import_rig_extrinsics` | `load_rig_extrinsics` | The rig export of `calibration-rs`; poses are camera from rig |
+| `import_table_calibration` | `load_table_calibration` | A `calibration.json` with one `sensor2camera` pose per camera; the reference is camera 0 |
+
+Both return one `(CameraModel, Pose3)` per camera, in millimetres.
+
+## Laser profiles and rigs
+
+- [`laser_line_to_profile`](laser.md#from-pixels-to-millimetres) turns a laser stripe into
+  3-D points.
+- `metric::rig` combines the motion that several fixed cameras see on one moving plane into
+  a single pose per frame. Its accuracy is in
+  [performance and accuracy](evidence/pose-and-rig.md#planar-rig-substrate-pose).

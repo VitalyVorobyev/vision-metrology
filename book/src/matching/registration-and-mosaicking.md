@@ -9,23 +9,32 @@ those primitives.
 - **`CorrTemplate` / `corr::find` / `corr::find_topk`:** pyramidal zero-mean normalized cross-correlation
   (ZNCC) and SSD template matching with optional rotation search (`corrmatch` backend). Best suited for
   textured surfaces lacking crisp geometric contours.
-- **`corr::displacement`:** fast window displacement between two frames via parabolic peak interpolation
-  or Lucas–Kanade optical-flow refinement (`~0.02 px` accuracy).
+- **`corr::displacement`:** the shift of one window between two `u8` frames. An integer correlation search
+  finds the peak, a parabola refines it, and Lucas–Kanade iterations polish it by default.
 
 ## Masked Translation Registration (`TranslationEstimator`)
 
-Industrial conveyor, scanner, and robot-step scenes frequently contain masked foreground parts or
-keep-out regions alongside textured background reference targets. `corr::TranslationEstimator` isolates
-the rigid background shift cleanly:
+On a conveyor, a scanner or a stepping robot, only part of the frame shows the surface whose motion you
+want. `corr::TranslationEstimator` measures the shift of that part between two frames:
 
-- **Explicit two-frame validity masks (`prev_mask`, `curr_mask`):** excludes foreground masks, border-out
-  warps, and non-finite pixels symmetrically.
-- **Regional consistency & status lattice (`TranslationStatus`):** instead of returning a blind numeric
-  shift on bad frames, `estimate(...)` validates support count, directional gradient conditioning
-  (`LowTexture`), correlation peak margin (`Ambiguous`), convergence within bounds (`SearchBoundary`,
-  `RefinementFailed`), and agreement across sub-regions (`ModelMismatch` rejects measurable frame
-  rotation rather than misreporting it as a translation!). Valid frames return `TranslationStatus::Accepted`
-  with shift, RMS residual, and local $2 \times 2$ covariance.
+- **Two masks, one per frame.** `estimate(&previous, &current, previous_mask, current_mask, prediction, &cfg)`
+  uses a pixel only where its mask is non-zero; `None` means the whole frame. Mask out moving parts, the
+  fill of a warp and any non-finite `f32` pixel: a non-finite pixel that is not masked is an error.
+- **An optional prediction** of the shift, in pixels, moves the centre of the search.
+- **A status, not only a number.** Read the shift only when `status` is `TranslationStatus::Accepted`:
+
+| Status | Meaning |
+| --- | --- |
+| `Accepted` | The shift passed every check |
+| `InsufficientSupport` | Too few pixels are valid in both frames |
+| `LowTexture` | The image does not fix the shift in both directions |
+| `Ambiguous` | Another shift matches nearly as well |
+| `SearchBoundary` | The best match lies at the edge of the search range |
+| `RefinementFailed` | The subpixel step did not converge |
+| `ModelMismatch` | Parts of the frame moved differently, as they do when the frame rotates |
+
+The `ModelMismatch` check compares the quadrants of the frame. Set `region_check: None` to switch it off.
+The estimate also carries the RMS residual and the $2 \times 2$ covariance of the shift.
 
 If `previous` and `current` are cropped at different origins $(o_x, o_y)$, full-image content motion is:
 
@@ -39,15 +48,16 @@ $$\Delta \mathbf{p}_{\text{full}} = \text{result.shift} + \mathbf{o}_{\text{curr
 ## Camera Calibration, Undistortion & Plane Rectification (`metric`)
 
 `vision_metrology::metric` bridges pixel measurements and millimeter plane coordinates without
-introducing nonlinear solver bloat:
+running a nonlinear solver:
 
 - **`CameraModel` = `PinholeIntrinsics` (`fx, fy, cx, cy, skew`) + `BrownConrady5` (`k1, k2, k3, p1, p2`):**
   exact forward distortion `distort_pixel` and iterative fixed-point undistortion `undistort_pixel`.
 - **Single-call undistortion map (`undistort_map`):** precomputes a `warp::Map` for zero-trigonometry
   per-frame rectification.
 - **Plane projection & homography (`pixel_to_plane`, `plane_to_pixel`, `homography_plane_to_image`, `plane_grid_map`):**
-  connects a `Pose3` plane (e.g. calibrated table plane) directly to a fixed metric millimeter grid,
-  generating a rectified top-down `warp::Map`.
+  connect the image to a plane in millimetres. The `Pose3` maps the plane's frame to the camera, and
+  the plane is $z = 0$ of that frame. `plane_grid_map` builds the top-down `warp::Map` for a
+  `PlaneGrid`.
 
 ## Multi-Camera Bird's-Eye Mosaicking
 
@@ -60,8 +70,8 @@ than hardcoding one compositor inside the library:
   <figcaption>Real two-camera calibrated target rectified onto a shared millimeter plane via `plane_grid_map` and composed without blending.</figcaption>
 </figure>
 
-1. Refine inter-camera tilt/plane pose or stepped stage trajectory with `RigPoseEstimator` (`estimate`
-   & trajectory `smooth` run in `~1–2.4 ms` for 1,000 steps).
+1. Refine a stepped rig's trajectory with `RigPoseEstimator`: `estimate` it from the measured shifts, then
+   `smooth` it.
 2. Rectify each camera through `plane_grid_map` onto one common millimeter grid using `apply_with_mask`.
 3. Select per-pixel source camera from validity masks (e.g., choosing the camera whose reprojection lies
    closest to its own principal point for minimum lens distortion across seams).
