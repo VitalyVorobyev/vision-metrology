@@ -22,6 +22,8 @@ pub(crate) struct GrayMorphScratch {
     h_tmp: Vec<u8>,
     /// Secondary full-frame scratch for composite ops (`width * height`).
     tmp2: Vec<u8>,
+    /// The source padded with a constant border, for the composite ops.
+    padded: Vec<u8>,
     /// Padded 1-D scanline (`padded_blocks * win`).
     pad: Vec<u8>,
     /// 1-D forward prefix extrema (`padded_blocks * win`).
@@ -39,16 +41,18 @@ pub(crate) struct GrayMorphScratch {
 }
 
 impl GrayMorphScratch {
-    fn ensure(&mut self, width: usize, height: usize, radius: usize) {
+    /// Room for passes over a `width × height` frame with radius `rx` along rows and `ry`
+    /// along columns.
+    fn ensure(&mut self, width: usize, height: usize, (rx, ry): (usize, usize)) {
         let wh = width * height;
         grow(&mut self.h_tmp, wh);
         grow(&mut self.tmp2, wh);
-        let win = 2 * radius + 1;
-        let len_h = (width + 2 * radius).div_ceil(win) * win;
+        let win = 2 * rx + 1;
+        let len_h = (width + 2 * rx).div_ceil(win) * win;
         grow(&mut self.pad, len_h);
         grow(&mut self.g, len_h);
         grow(&mut self.h, len_h);
-        grow(&mut self.h_rows, win.min(height) * width);
+        grow(&mut self.h_rows, (2 * ry + 1).min(height) * width);
         grow(&mut self.acc_row, width);
         grow(&mut self.g_row, width);
         grow(&mut self.const_row, width);
@@ -252,7 +256,28 @@ fn vertical_pass<const DILATE: bool>(
     }
 }
 
+/// One extremum over a `(2·rx + 1) × (2·ry + 1)` box, `radii = (rx, ry)`.
 fn extremum_2d_into<const DILATE: bool>(
+    src: &[u8],
+    width: usize,
+    height: usize,
+    (rx, ry): (usize, usize),
+    border: &BorderMode<u8>,
+    scratch: &mut GrayMorphScratch,
+    dst: &mut [u8],
+) {
+    horizontal_pass::<DILATE>(src, width, height, rx, border, scratch);
+    vertical_pass::<DILATE>(width, height, ry, border, scratch, dst);
+}
+
+/// Two extrema in a row: opening is `<false, true>` and closing `<true, false>`.
+///
+/// The second pass sees the first one's result up to one radius past the frame. Under `Clamp`
+/// and `Reflect101` the values there repeat ones inside, so applying the border rule to the
+/// cropped first pass still keeps opening below and closing above the input. Under `Constant`
+/// it does not: the true values near the frame are not the constant. There, both passes run on
+/// the image padded with it.
+fn compound_into<const FIRST: bool, const SECOND: bool>(
     src: &[u8],
     width: usize,
     height: usize,
@@ -261,8 +286,48 @@ fn extremum_2d_into<const DILATE: bool>(
     scratch: &mut GrayMorphScratch,
     dst: &mut [u8],
 ) {
-    horizontal_pass::<DILATE>(src, width, height, radius, border, scratch);
-    vertical_pass::<DILATE>(width, height, radius, border, scratch, dst);
+    let BorderMode::Constant(fill) = *border else {
+        let radii = (radius, radius);
+        let mut tmp2 = core::mem::take(&mut scratch.tmp2);
+        let first = &mut tmp2[..width * height];
+        extremum_2d_into::<FIRST>(src, width, height, radii, border, scratch, first);
+        extremum_2d_into::<SECOND>(first, width, height, radii, border, scratch, dst);
+        scratch.tmp2 = tmp2;
+        return;
+    };
+
+    // A radius past the image size changes nothing, which keeps the padded image within nine
+    // times the source. Along a row, the first pass moves monotonically towards the constant
+    // outside the frame, so the second pass at `x` is decided by the frame and by its far ends
+    // `x - r` and `x + r`. For any `r >= width` the frame positions see the whole row, and the
+    // far ends see the columns up to `x` and from `x` on.
+    let (rx, ry) = (radius.min(width), radius.min(height));
+    let (pw, ph) = (width + 2 * rx, height + 2 * ry);
+    scratch.ensure(pw, ph, (rx, ry));
+    let mut padded = core::mem::take(&mut scratch.padded);
+    let mut tmp2 = core::mem::take(&mut scratch.tmp2);
+    let first = &mut tmp2[..pw * ph];
+
+    padded.clear();
+    padded.resize(pw * ph, fill);
+    for (row, out) in src
+        .chunks_exact(width)
+        .zip(padded.chunks_exact_mut(pw).skip(ry))
+    {
+        out[rx..rx + width].copy_from_slice(row);
+    }
+    extremum_2d_into::<FIRST>(&padded, pw, ph, (rx, ry), border, scratch, first);
+    extremum_2d_into::<SECOND>(first, pw, ph, (rx, ry), border, scratch, &mut padded);
+    for (row, out) in padded
+        .chunks_exact(pw)
+        .skip(ry)
+        .zip(dst.chunks_exact_mut(width))
+    {
+        out.copy_from_slice(&row[rx..rx + width]);
+    }
+
+    scratch.padded = padded;
+    scratch.tmp2 = tmp2;
 }
 
 #[multiversion(targets = "simd")]
@@ -293,7 +358,7 @@ fn prepare_and_check(
     if width == 0 || height == 0 {
         return false;
     }
-    scratch.ensure(width, height, radius);
+    scratch.ensure(width, height, (radius, radius));
     true
 }
 
@@ -314,7 +379,7 @@ pub(crate) fn erode_gray_into(
         dst.copy_from_slice(src);
         return;
     }
-    extremum_2d_into::<false>(src, width, height, radius, border, scratch, dst);
+    extremum_2d_into::<false>(src, width, height, (radius, radius), border, scratch, dst);
 }
 
 /// Grayscale `(2·radius + 1)²` dilation (box maximum) on `u8`.
@@ -334,7 +399,7 @@ pub(crate) fn dilate_gray_into(
         dst.copy_from_slice(src);
         return;
     }
-    extremum_2d_into::<true>(src, width, height, radius, border, scratch, dst);
+    extremum_2d_into::<true>(src, width, height, (radius, radius), border, scratch, dst);
 }
 
 /// Grayscale morphological opening (`dilate(erode(src))`) with a `(2·radius + 1)²` box element.
@@ -354,26 +419,7 @@ pub(crate) fn open_gray_into(
         dst.copy_from_slice(src);
         return;
     }
-    let mut tmp2 = core::mem::take(&mut scratch.tmp2);
-    extremum_2d_into::<false>(
-        src,
-        width,
-        height,
-        radius,
-        border,
-        scratch,
-        &mut tmp2[..width * height],
-    );
-    extremum_2d_into::<true>(
-        &tmp2[..width * height],
-        width,
-        height,
-        radius,
-        border,
-        scratch,
-        dst,
-    );
-    scratch.tmp2 = tmp2;
+    compound_into::<false, true>(src, width, height, radius, border, scratch, dst);
 }
 
 /// Grayscale morphological closing (`erode(dilate(src))`) with a `(2·radius + 1)²` box element.
@@ -393,26 +439,7 @@ pub(crate) fn close_gray_into(
         dst.copy_from_slice(src);
         return;
     }
-    let mut tmp2 = core::mem::take(&mut scratch.tmp2);
-    extremum_2d_into::<true>(
-        src,
-        width,
-        height,
-        radius,
-        border,
-        scratch,
-        &mut tmp2[..width * height],
-    );
-    extremum_2d_into::<false>(
-        &tmp2[..width * height],
-        width,
-        height,
-        radius,
-        border,
-        scratch,
-        dst,
-    );
-    scratch.tmp2 = tmp2;
+    compound_into::<true, false>(src, width, height, radius, border, scratch, dst);
 }
 
 /// Grayscale morphological gradient (`dilate(src) - erode(src)`) with a `(2·radius + 1)²` box element.
@@ -437,12 +464,12 @@ pub(crate) fn morph_gradient_into(
         src,
         width,
         height,
-        radius,
+        (radius, radius),
         border,
         scratch,
         &mut tmp2[..width * height],
     );
-    extremum_2d_into::<true>(src, width, height, radius, border, scratch, dst);
+    extremum_2d_into::<true>(src, width, height, (radius, radius), border, scratch, dst);
     saturating_sub_in_place_lhs(dst, &tmp2[..width * height]);
     scratch.tmp2 = tmp2;
 }
@@ -523,6 +550,33 @@ mod tests {
         out
     }
 
+    /// `SECOND(FIRST(src))` by definition. A constant border is a plane of that value around
+    /// the image, so both passes run on the image padded with it, and the frame is cut out.
+    fn naive_compound<const FIRST: bool, const SECOND: bool>(
+        src: &[u8],
+        w: usize,
+        h: usize,
+        r: usize,
+        border: &BorderMode<u8>,
+    ) -> Vec<u8> {
+        let BorderMode::Constant(c) = *border else {
+            let first = naive_extremum::<FIRST>(src, w, h, r, border);
+            return naive_extremum::<SECOND>(&first, w, h, r, border);
+        };
+        // Farther than either pass can see from the frame.
+        let p = 2 * r + 1;
+        let (pw, ph) = (w + 2 * p, h + 2 * p);
+        let mut plane = vec![c; pw * ph];
+        for y in 0..h {
+            plane[(y + p) * pw + p..][..w].copy_from_slice(&src[y * w..][..w]);
+        }
+        let first = naive_extremum::<FIRST>(&plane, pw, ph, r, border);
+        let second = naive_extremum::<SECOND>(&first, pw, ph, r, border);
+        (0..h)
+            .flat_map(|y| second[(y + p) * pw + p..][..w].to_vec())
+            .collect()
+    }
+
     fn seeded_image(w: usize, h: usize, seed: u64) -> Vec<u8> {
         let mut state = seed | 1;
         (0..w * h)
@@ -551,6 +605,12 @@ mod tests {
             (16, 15, 2),
             (31, 29, 5),
             (43, 37, 11),
+            // Narrower than the element in one direction or both.
+            (1, 9, 2),
+            (9, 1, 4),
+            (3, 20, 5),
+            (6, 4, 6),
+            (4, 5, 13),
         ];
 
         for (idx, &(w, h, r)) in cases.iter().enumerate() {
@@ -559,8 +619,8 @@ mod tests {
             for border in &borders {
                 let want_erode = naive_extremum::<false>(&src, w, h, r, border);
                 let want_dilate = naive_extremum::<true>(&src, w, h, r, border);
-                let want_open = naive_extremum::<true>(&want_erode, w, h, r, border);
-                let want_close = naive_extremum::<false>(&want_dilate, w, h, r, border);
+                let want_open = naive_compound::<false, true>(&src, w, h, r, border);
+                let want_close = naive_compound::<true, false>(&src, w, h, r, border);
                 let want_grad: Vec<u8> = want_dilate
                     .iter()
                     .zip(&want_erode)
@@ -602,6 +662,107 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_constant_border_does_not_eat_into_a_flat_image() {
+        let mut scratch = GrayMorphScratch::default();
+        let mut got = vec![7u8; 25];
+        for r in [1, 2, 5, 40] {
+            let full = [255u8; 25];
+            close_gray_into(
+                &full,
+                5,
+                5,
+                r,
+                &BorderMode::Constant(0),
+                &mut scratch,
+                &mut got,
+            );
+            assert_eq!(got, full, "close r={r}");
+            let zero = [0u8; 25];
+            open_gray_into(
+                &zero,
+                5,
+                5,
+                r,
+                &BorderMode::Constant(255),
+                &mut scratch,
+                &mut got,
+            );
+            assert_eq!(got, zero, "open r={r}");
+        }
+    }
+
+    #[test]
+    fn close_never_lowers_open_never_raises_and_both_are_idempotent() {
+        let mut scratch = GrayMorphScratch::default();
+        let borders = [
+            BorderMode::Clamp,
+            BorderMode::Reflect101,
+            BorderMode::Constant(0),
+            BorderMode::Constant(90),
+            BorderMode::Constant(255),
+        ];
+        let sizes = [(1, 1), (1, 12), (12, 1), (5, 5), (3, 17), (33, 21)];
+        for (seed, (w, h)) in (1u64..).zip(sizes) {
+            let src = seeded_image(w, h, seed);
+            for border in &borders {
+                for r in [1, 2, 4, 9, 40] {
+                    let mut once = vec![0u8; w * h];
+                    let mut twice = vec![0u8; w * h];
+                    let at = format!("{w}x{h} r={r} {border:?}");
+                    close_gray_into(&src, w, h, r, border, &mut scratch, &mut once);
+                    close_gray_into(&once, w, h, r, border, &mut scratch, &mut twice);
+                    assert!(once.iter().zip(&src).all(|(c, s)| c >= s), "close {at}");
+                    assert!(once == twice, "close twice {at}");
+                    open_gray_into(&src, w, h, r, border, &mut scratch, &mut once);
+                    open_gray_into(&once, w, h, r, border, &mut scratch, &mut twice);
+                    assert!(once.iter().zip(&src).all(|(o, s)| o <= s), "open {at}");
+                    assert!(once == twice, "open twice {at}");
+                }
+            }
+        }
+    }
+
+    /// Every small shape, each with a fresh scratch: the two axes then clamp the radius
+    /// differently, and nothing is left over from a larger call.
+    #[test]
+    fn small_images_match_the_definition_under_a_constant_border() {
+        let border = BorderMode::Constant(100);
+        for (w, h) in (1..=7).flat_map(|w| (1..=7).map(move |h| (w, h))) {
+            let src = seeded_image(w, h, (w * 8 + h) as u64);
+            let mut got = vec![0u8; w * h];
+            for r in 1..=8 {
+                let mut scratch = GrayMorphScratch::default();
+                open_gray_into(&src, w, h, r, &border, &mut scratch, &mut got);
+                let want = naive_compound::<false, true>(&src, w, h, r, &border);
+                assert_eq!(got, want, "open {w}x{h} r={r}");
+                let mut scratch = GrayMorphScratch::default();
+                close_gray_into(&src, w, h, r, &border, &mut scratch, &mut got);
+                let want = naive_compound::<true, false>(&src, w, h, r, &border);
+                assert_eq!(got, want, "close {w}x{h} r={r}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_largest_radius_on_a_small_image_needs_little_memory() {
+        let (w, h) = (7, 3);
+        let src = seeded_image(w, h, 5);
+        let mut scratch = GrayMorphScratch::default();
+        let (mut got, mut want) = (vec![0u8; w * h], vec![0u8; w * h]);
+        for c in [0, 128, 255] {
+            let border = BorderMode::Constant(c);
+            // Any element wider than the image sees the same: all of it, and the constant.
+            close_gray_into(&src, w, h, w, &border, &mut scratch, &mut want);
+            close_gray_into(&src, w, h, MAX_RADIUS, &border, &mut scratch, &mut got);
+            assert_eq!(got, want);
+            open_gray_into(&src, w, h, w, &border, &mut scratch, &mut want);
+            open_gray_into(&src, w, h, MAX_RADIUS, &border, &mut scratch, &mut got);
+            assert_eq!(got, want);
+        }
+        assert!(scratch.tmp2.len() <= 9 * w * h, "{}", scratch.tmp2.len());
     }
 
     #[test]

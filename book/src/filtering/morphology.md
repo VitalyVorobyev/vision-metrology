@@ -56,6 +56,9 @@ The run time of `erode_gray` and `dilate_gray` therefore does not grow with $r$.
 | `top_hat(src, r)` | $I - \text{open}(I)$ | Isolate bright objects narrower than $2r+1$ under uneven lighting |
 | `black_hat(src, r)` | $\text{close}(I) - I$ | Isolate dark defects/scratches narrower than $2r+1$ under uneven lighting |
 
+Opening never raises a pixel and closing never lowers one, with every border mode. `BorderMode::Constant(c)`
+puts the image on an endless plane of value $c$, and both steps of a composite run on that plane.
+
 <figure>
   <img src="../assets/showcase-morphology.png" alt="Four panels of a circuit board: input, median, top-hat and gradient" width="640" />
   <figcaption>Input and 3×3 median (top), white top-hat with radius 9 and morphological gradient of the median (bottom). The lower two are brightened for display.</figcaption>
