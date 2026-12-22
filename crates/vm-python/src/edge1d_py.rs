@@ -1,7 +1,8 @@
 //! Python bindings for `vm_primitives::edge`: standalone 1-D edge detector and level-crossing
 //! locator.
 
-use numpy::{IntoPyArray, PyArray1, PyReadonlyArray1};
+use crate::convert::In1;
+use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::edge::{
@@ -193,12 +194,10 @@ impl Edge1DDetector {
     #[pyo3(signature = (signal, config=None))]
     pub fn detect(
         &mut self,
-        signal: PyReadonlyArray1<'_, f32>,
+        signal: In1<'_, f32>,
         config: Option<Edge1DConfig>,
     ) -> PyResult<Vec<EdgePeak>> {
-        let slice = signal
-            .as_slice()
-            .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
+        let slice = &signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
         let peaks = self.inner.detect_in_ref(slice, &native_cfg);
         Ok(peaks
@@ -223,12 +222,10 @@ impl Edge1DDetector {
     pub fn smooth<'py>(
         &mut self,
         py: Python<'py>,
-        signal: PyReadonlyArray1<'py, f32>,
+        signal: In1<'py, f32>,
         config: Option<Edge1DConfig>,
     ) -> PyResult<Bound<'py, PyArray1<f32>>> {
-        let slice = signal
-            .as_slice()
-            .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
+        let slice = &signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
         Ok(self
             .inner
@@ -312,14 +309,8 @@ impl LevelCrossing1D {
     }
 
     /// Medians of the first and last `count` samples of `signal`.
-    pub fn end_levels(
-        &mut self,
-        signal: PyReadonlyArray1<'_, f32>,
-        count: usize,
-    ) -> PyResult<(f32, f32)> {
-        let slice = signal
-            .as_slice()
-            .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
+    pub fn end_levels(&mut self, signal: In1<'_, f32>, count: usize) -> PyResult<(f32, f32)> {
+        let slice = &signal.row_major()?;
         if slice.is_empty() {
             return Err(PyValueError::new_err("signal must not be empty"));
         }
@@ -331,13 +322,11 @@ impl LevelCrossing1D {
     #[pyo3(signature = (signal, level, polarity="rising"))]
     pub fn crossings(
         &mut self,
-        signal: PyReadonlyArray1<'_, f32>,
+        signal: In1<'_, f32>,
         level: f32,
         polarity: &str,
     ) -> PyResult<Vec<f32>> {
-        let slice = signal
-            .as_slice()
-            .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
+        let slice = &signal.row_major()?;
         let pol = parse_polarity(polarity)?;
         Ok(self.inner.crossings(slice, level, pol).to_vec())
     }
@@ -347,13 +336,11 @@ impl LevelCrossing1D {
     #[pyo3(signature = (signal, seed, config=None))]
     pub fn half_contrast(
         &mut self,
-        signal: PyReadonlyArray1<'_, f32>,
+        signal: In1<'_, f32>,
         seed: f32,
         config: Option<HalfContrastConfig>,
     ) -> PyResult<Option<LevelEdge>> {
-        let slice = signal
-            .as_slice()
-            .map_err(|e| PyValueError::new_err(format!("array not C-contiguous: {e}")))?;
+        let slice = &signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
         Ok(match self.inner.half_contrast(slice, seed, &native_cfg) {
             LevelOutcome::Found(edge) => Some(LevelEdge::from(edge)),

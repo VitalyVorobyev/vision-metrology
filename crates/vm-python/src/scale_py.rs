@@ -11,6 +11,7 @@
 //! than modelling a two-variant enum as its own class for a single call
 //! site.
 
+use crate::convert::In2;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -23,10 +24,9 @@ use vision_metrology::scale::{
 use vm_primitives::Point2f;
 
 use crate::config::{LogPolarScaleConfig, MomentScaleConfig, ScaleInvariantConfig};
-use crate::convert::{image_from_numpy_u8, to_rect};
+use crate::convert::{image_from_numpy, to_rect};
 use crate::match_py::ShapeModel;
 use crate::types::ShapeMatch;
-use numpy::PyReadonlyArray2;
 
 /// One estimator's answer: an approximate scale, optionally a rotation, and
 /// a confidence-ish score whose meaning differs between estimators — see
@@ -69,11 +69,11 @@ impl ScaleEstimate {
 pub fn estimate_scale_moments(
     py: Python<'_>,
     model: &ShapeModel,
-    scene: PyReadonlyArray2<'_, u8>,
+    scene: In2<'_, u8>,
     roi: (f32, f32, f32, f32),
     config: Option<MomentScaleConfig>,
 ) -> PyResult<ScaleEstimate> {
-    let img = image_from_numpy_u8(py, &scene)?;
+    let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let est = native_estimate_scale_moments(model.native(), img.as_view(), to_rect(roi), &cfg)
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
@@ -92,11 +92,11 @@ pub fn estimate_scale_moments(
 pub fn estimate_scale_logpolar(
     py: Python<'_>,
     model: &ShapeModel,
-    scene: PyReadonlyArray2<'_, u8>,
+    scene: In2<'_, u8>,
     approx_center: (f32, f32),
     config: Option<LogPolarScaleConfig>,
 ) -> PyResult<ScaleEstimate> {
-    let img = image_from_numpy_u8(py, &scene)?;
+    let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let est = native_estimate_scale_logpolar(
         model.native(),
@@ -118,11 +118,11 @@ pub fn estimate_scale_logpolar(
 pub fn find_scale_invariant_roi<'py>(
     py: Python<'py>,
     model: &ShapeModel,
-    scene: PyReadonlyArray2<'py, u8>,
+    scene: In2<'py, u8>,
     roi: (f32, f32, f32, f32),
     config: Option<ScaleInvariantConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let img = image_from_numpy_u8(py, &scene)?;
+    let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let hint = ScaleHint::Roi(to_rect(roi));
     let out = native_find_scale_invariant(model.native(), img.as_view(), hint, &cfg)
@@ -137,11 +137,11 @@ pub fn find_scale_invariant_roi<'py>(
 pub fn find_scale_invariant_center<'py>(
     py: Python<'py>,
     model: &ShapeModel,
-    scene: PyReadonlyArray2<'py, u8>,
+    scene: In2<'py, u8>,
     center: (f32, f32),
     config: Option<ScaleInvariantConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let img = image_from_numpy_u8(py, &scene)?;
+    let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let hint = ScaleHint::Center(Point2f::new(center.0, center.1));
     let out = native_find_scale_invariant(model.native(), img.as_view(), hint, &cfg)

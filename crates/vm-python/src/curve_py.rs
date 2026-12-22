@@ -3,45 +3,18 @@
 //! Points go in and out as `(N, 2)` arrays of `(x, y)` rows, `float32` out. A native
 //! `Error` is a `ValueError`.
 
-use numpy::ndarray::{Array2, ArrayView2};
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2};
+use crate::convert::{In2, points_from_float_array};
+use numpy::ndarray::Array2;
+use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::curve::{self, Side};
-use vision_metrology::metric::{CameraModel as NativeCameraModel, Plane3 as NativePlane3};
 use vm_primitives::{Point2f, Vec2f};
 
-use crate::metric_py::{CameraModel, Plane3, pose_from_numpy};
+use crate::metric_py::{CameraModel, Plane3, camera_from_py, plane_from_py, pose_from_numpy};
 
 fn native_err(e: vm_primitives::Error) -> PyErr {
     PyValueError::new_err(e.to_string())
-}
-
-fn rows<T: Copy>(a: ArrayView2<'_, T>, f32_of: impl Fn(T) -> f32) -> PyResult<Vec<Point2f>> {
-    if a.ncols() != 2 {
-        return Err(PyValueError::new_err(format!(
-            "points must have shape (N, 2), got {:?}",
-            a.shape()
-        )));
-    }
-    Ok(a.rows()
-        .into_iter()
-        .map(|r| Point2f::new(f32_of(r[0]), f32_of(r[1])))
-        .collect())
-}
-
-/// An `(N, 2)` `float32` or `float64` array of `(x, y)` rows, in any memory layout;
-/// `float64` is rounded to `float32`.
-fn points_from_numpy(points: &Bound<'_, PyAny>) -> PyResult<Vec<Point2f>> {
-    if let Ok(a) = points.extract::<PyReadonlyArray2<'_, f32>>() {
-        rows(a.as_array(), |v| v)
-    } else if let Ok(a) = points.extract::<PyReadonlyArray2<'_, f64>>() {
-        rows(a.as_array(), |v| v as f32)
-    } else {
-        Err(PyValueError::new_err(
-            "points must be a 2-D (N, 2) float32 or float64 numpy array",
-        ))
-    }
 }
 
 fn pairs(py: Python<'_>, n: usize, xy: impl Iterator<Item = (f32, f32)>) -> Py<PyArray2<f32>> {
@@ -307,7 +280,7 @@ impl Curve {
     #[new]
     #[pyo3(signature = (points, closed = false))]
     fn new(points: &Bound<'_, PyAny>, closed: bool) -> PyResult<Self> {
-        let points = points_from_numpy(points)?;
+        let points = points_from_float_array(points, "points")?;
         let inner = if closed {
             curve::Curve::closed(points)
         } else {
@@ -415,15 +388,10 @@ impl Curve {
     /// This pixel curve on a calibrated plane, in the plane's millimetres. `pose` is
     /// the `(4, 4)` camera-from-reference transform. Raises `ValueError` when a vertex
     /// does not map onto the plane.
-    fn to_plane(
-        &self,
-        camera: CameraModel,
-        pose: PyReadonlyArray2<'_, f64>,
-        plane: Plane3,
-    ) -> PyResult<Self> {
-        let camera: NativeCameraModel = camera.into();
+    fn to_plane(&self, camera: CameraModel, pose: In2<'_, f64>, plane: Plane3) -> PyResult<Self> {
+        let camera = camera_from_py(camera)?;
         let pose = pose_from_numpy(&pose)?;
-        let plane: NativePlane3 = plane.into();
+        let plane = plane_from_py(plane)?;
         let inner = self
             .inner
             .to_plane(&camera, &pose, &plane)

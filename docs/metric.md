@@ -46,6 +46,11 @@ pose[:3, 3] = [0, 0, 400]  # camera from reference, mm
 pixels = np.array([[319.5, 239.5], [400.0, 300.0]], np.float32)
 a, b = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), pixels)
 print(round(float(np.linalg.norm(b - a)), 2))  # 50.43
+
+t = np.linspace(0, 2 * np.pi, 16, endpoint=False)  # edge points of a circle
+rim = np.stack([319.5 + 100 * np.cos(t), 239.5 + 100 * np.sin(t)], axis=1)
+circle = vm.fit_circle(vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), rim))
+print(round(circle.r, 2))  # 50.08, in mm
 ```
 
 `pixel_to_plane` removes the lens distortion and intersects the pixel's ray with the plane.
@@ -67,7 +72,8 @@ direction gives plausible but wrong numbers, so invert it first if your calibrat
 reference from camera.
 
 In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
-in the last column.
+in the last column. Anything but a finite rigid transform is a `ValueError`, as is a camera
+or a plane with a non-finite value, a zero focal length or a zero normal.
 
 For `Plane3::xy()`, the plane `z = 0`, the result is the reference frame's own `(x, y)`. For
 any other plane the axes lie in that plane, with the origin at its point nearest to the

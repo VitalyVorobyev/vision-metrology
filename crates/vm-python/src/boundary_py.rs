@@ -1,6 +1,7 @@
 //! Python bindings for region boundaries and iso-contours.
 
-use numpy::{IntoPyArray, PyArray1, PyArray2, PyReadonlyArray2, PyUntypedArrayMethods};
+use crate::convert::In2;
+use numpy::{IntoPyArray, PyArray1, PyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::segment::{
@@ -9,7 +10,7 @@ use vision_metrology::segment::{
 };
 use vm_primitives::Point2f;
 
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, with_any_image};
+use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
 use crate::segment::{ccl_from_numpy, parse_connectivity};
 
 fn points_to_pyarray(py: Python<'_>, pts: &[Point2f]) -> PyResult<Py<PyArray2<f32>>> {
@@ -103,12 +104,13 @@ fn loops_to_py(py: Python<'_>, loops: Vec<NativeLoop>) -> PyResult<Vec<Py<Bounda
 #[pyo3(signature = (label_img, n_labels, connectivity=8))]
 pub fn boundaries(
     py: Python<'_>,
-    label_img: PyReadonlyArray2<'_, i32>,
+    label_img: In2<'_, i32>,
     n_labels: u32,
     connectivity: u8,
 ) -> PyResult<Vec<Py<BoundaryLoop>>> {
     let conn = parse_connectivity(connectivity)?;
-    let ccl = ccl_from_numpy(label_img, n_labels)?;
+    // The tracer allocates nothing per label, so any positive value is a region.
+    let ccl = ccl_from_numpy(&label_img, n_labels, None)?;
     loops_to_py(py, native_boundaries(&ccl, conn))
 }
 
@@ -117,11 +119,11 @@ pub fn boundaries(
 #[pyo3(signature = (img, connectivity=8))]
 pub fn boundaries_of_mask(
     py: Python<'_>,
-    img: PyReadonlyArray2<'_, u8>,
+    img: In2<'_, u8>,
     connectivity: u8,
 ) -> PyResult<Vec<Py<BoundaryLoop>>> {
     let conn = parse_connectivity(connectivity)?;
-    let image = image_from_numpy_u8(py, &img)?;
+    let image = image_from_numpy(py, &img)?;
     loops_to_py(py, native_boundaries_of_mask(&image, conn))
 }
 

@@ -41,9 +41,10 @@ impl Contrast {
         }
     }
 
-    /// A fraction of the response an ideal step across the image's full
-    /// dynamic range would produce; transfers unchanged between `uint8`,
-    /// `uint16` and `float32` images of the same physical contrast.
+    /// A fraction of the response an ideal step from the image's smallest
+    /// value to its largest would produce. Both are measured from the image;
+    /// transfers unchanged between `uint8`, `uint16` and `float32` images of
+    /// the same physical contrast.
     #[staticmethod]
     pub fn fraction_of_range(value: f32) -> Self {
         Self {

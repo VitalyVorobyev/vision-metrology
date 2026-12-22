@@ -11,7 +11,8 @@ $$\sigma_B^2(t) = \omega_0(t)\,\omega_1(t)\,\bigl(\mu_0(t) - \mu_1(t)\bigr)^2$$
 
   Allocation-free (`O(256)` histogram scan on the stack), fast on bimodal bright/dark scenes.
 - **`adaptive_threshold(&img_u8, &cfg)`** compares each pixel $I(x, y)$ against the local square mean
-  over $(2r + 1) \times (2r + 1)$ (`AdaptiveThreshConfig { radius: 15, offset: 0.0 }`, clamped borders):
+  over $(2r + 1) \times (2r + 1)$ (`AdaptiveThreshConfig { radius: 15, offset: 0.0 }`). Near
+  the border the mean is over the part of the window inside the image:
 
 $$\text{fg}(x, y) \iff I(x, y) > \mu_{r}(x, y) - \text{offset}$$
 
@@ -30,10 +31,12 @@ pixel-center centroid per component with `pixel_count >= min_area`.
 
 When touching objects must be separated or smooth interiors segmented cleanly without binarization:
 
-- **`watershed(gradient, markers)`** runs Meyer's priority-flood watershed on a `f32` gradient magnitude
-  map starting from explicit `(x, y)` seed pixels (`markers`), assigning each pixel its nearest catchment
-  basin label: the index of its marker, from `0`, as `i32`. Watershed lines and unreached pixels are `-1`. Pair it with eroded distance-map
-  peaks or known fixture seeds to split touching parts cleanly.
+- **`watershed(gradient, markers)`** runs Meyer's priority-flood watershed on an `f32` relief, such as a
+  gradient magnitude, starting from explicit `(x, y)` seed pixels (`markers`), assigning each pixel its nearest catchment
+  basin label: the index of its marker, from `0`, as `i32`. Watershed lines and unreached pixels are `-1`.
+  To split touching parts, flood the negated `chamfer_distance` to the background from one seed per
+  part: the lines then fall on the necks. Only the order of the values matters, and they may be
+  negative.
 - **`grow_regions(&graph, &cfg)`** turns a `ContourGraph` into filled region labels (`Image<i32>`):
   1. Rasterizes all graph edgels and computes `chamfer_distance` from edge cells.
   2. Marks pixels within `max_gap` (`RegionGrowConfig::max_gap`, default `2.0` px) as boundary barriers (`-1`).
@@ -65,8 +68,10 @@ $[x - \tfrac12, x + \tfrac12] \times [y - \tfrac12, y + \tfrac12]$, so every ver
 | Order | By label; each outer loop followed by its holes in raster order of their first vertex; every loop starts at its top-most, then left-most vertex |
 | Image border | A region cut by the border is closed along it, at $-\tfrac12$ or $\text{size} - \tfrac12$. `on_border[i]` flags segment $i$ and `is_clipped()` the loop: a flagged segment is where the image ended, not an edge of the part |
 
-Any non-zero value in the label map is a region, so a watershed or an external model's label map
-works too. A crack loop is a staircase; thin it with `simplify_polyline_rdp` when a short polygon
+Any non-zero value in the label map is a region, so an external model's label map works too.
+`watershed` and `grow_regions` number regions from 0 and mark boundaries -1: map a label `v` to
+`v + 1` and -1 to 0 first (`np.where(labels >= 0, labels + 1, 0)` in Python, which raises
+`ValueError` for a negative label). A crack loop is a staircase; thin it with `simplify_polyline_rdp` when a short polygon
 is wanted.
 
 **`iso_contours(&img, level)`** (`vm.iso_contours(img, level)`) is marching squares on a `u8`,

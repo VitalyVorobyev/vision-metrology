@@ -86,6 +86,10 @@ impl Default for LogPolarScaleConfig {
 /// [`estimate_scale_moments`](super::estimate_scale_moments)'s fill-fraction
 /// score.
 ///
+/// Edges in the inner quarter of the model's radius do not count: they look much
+/// alike at every scale. A part whose strong edges all lie there, such as a hub
+/// with a faint rim, can be estimated far off.
+///
 /// # Errors
 /// - [`Error::InvalidConfig`] when `scale_search` is not a positive, finite,
 ///   ordered range, when `angle_margin` is not finite, or when `approx_center`

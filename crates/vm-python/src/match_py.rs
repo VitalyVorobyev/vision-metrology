@@ -1,7 +1,7 @@
 //! Python bindings for shape-based object detection.
 
 use crate::config::{ShapeModelConfig, ShapeSearchConfig};
-use crate::convert::{any_image_from_numpy, image_from_numpy_u8, to_rect, with_any_image};
+use crate::convert::{any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
 use crate::types::ShapeMatch;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -122,7 +122,7 @@ impl ShapeModel {
         let cfg = config.unwrap_or_default().to_native()?;
         let any = any_image_from_numpy(py, image)?;
         let mask_img = mask
-            .map(|m| image_from_numpy_u8(py, &m.extract()?))
+            .map(|m| image_from_numpy(py, &m.extract()?))
             .transpose()?;
         let inner = with_any_image!(any, view => {
             ShapeModelBuilder::new().build_with_mask(

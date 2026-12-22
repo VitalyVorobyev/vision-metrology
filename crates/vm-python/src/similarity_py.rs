@@ -1,7 +1,7 @@
 //! Masked local similarity registration, with native reusable scratch.
 use crate::config::SimilarityConfig;
+use crate::convert::In2;
 use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy};
-use numpy::PyReadonlyArray2;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use vision_metrology::corr;
 use vm_primitives::{Similarity2f, Vec2f, similarity_parts};
@@ -73,8 +73,8 @@ impl SimilarityEstimator {
         py: Python<'_>,
         previous: &Bound<'_, PyAny>,
         current: &Bound<'_, PyAny>,
-        previous_mask: Option<PyReadonlyArray2<'_, u8>>,
-        current_mask: Option<PyReadonlyArray2<'_, u8>>,
+        previous_mask: Option<In2<'_, u8>>,
+        current_mask: Option<In2<'_, u8>>,
         prediction: Option<(f32, f32, f32, f32)>,
     ) -> PyResult<Similarity> {
         let a = any_image_from_numpy(py, previous)?;

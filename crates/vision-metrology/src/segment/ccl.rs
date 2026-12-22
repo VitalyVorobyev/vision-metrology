@@ -62,6 +62,10 @@ impl UnionFind {
 /// `label_map` has the same dimensions as the input binary image.
 /// Pixel value `0` means background; values `1..=num_labels` are foreground
 /// component labels, assigned in raster order of first encounter.
+///
+/// When filling the fields yourself, keep every value of `label_map` within
+/// `0..=num_labels`: [`component_stats`] and
+/// [`blob_features`](super::blob_features) panic on a larger one.
 #[derive(Debug)]
 pub struct CcLabel {
     /// Label image: 0 = background, 1..=num_labels = foreground components.
@@ -204,6 +208,13 @@ pub fn label_connected_components(
 // Component statistics
 // ---------------------------------------------------------------------------
 
+/// Panic for a label that `num_labels` does not cover.
+#[cold]
+#[inline(never)]
+pub(super) fn label_out_of_range(label: u32, x: usize, y: usize, num_labels: u32) -> ! {
+    panic!("label {label} at (x={x}, y={y}) is outside 0..=num_labels (num_labels = {num_labels})")
+}
+
 /// Per-component statistics derived from a [`CcLabel`] result.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComponentStats {
@@ -224,6 +235,10 @@ pub struct ComponentStats {
 ///
 /// Bounding box coordinates and centroid use pixel-center convention:
 /// pixel `(x, y)` is at floating-point position `(x as f32, y as f32)`.
+///
+/// # Panics
+/// Panics, naming the label and its position, if `label_map` holds a value above
+/// `num_labels`. With `num_labels == 0` the map is not read and the result is empty.
 pub fn component_stats(cl: &CcLabel, min_area: u32) -> Vec<ComponentStats> {
     let w = cl.label_map.width();
     let h = cl.label_map.height();
@@ -244,10 +259,14 @@ pub fn component_stats(cl: &CcLabel, min_area: u32) -> Vec<ComponentStats> {
     let data = cl.label_map.data();
     for y in 0..h {
         for x in 0..w {
-            let lbl = data[y * w + x] as usize;
+            let lbl = data[y * w + x];
             if lbl == 0 {
                 continue;
             }
+            if lbl > cl.num_labels {
+                label_out_of_range(lbl, x, y, cl.num_labels);
+            }
+            let lbl = lbl as usize;
             counts[lbl] += 1;
             sum_x[lbl] += x as f64;
             sum_y[lbl] += y as f64;
@@ -440,6 +459,26 @@ mod tests {
             "only the 16-px block passes min_area=10"
         );
         assert_eq!(stats_filtered[0].pixel_count, 16);
+    }
+
+    #[test]
+    #[should_panic(expected = "label 3 at (x=2, y=1) is outside 0..=num_labels (num_labels = 2)")]
+    fn component_stats_names_an_out_of_range_label() {
+        let data: Vec<u32> = vec![1, 2, 0, 0, 0, 3];
+        let cl = CcLabel {
+            label_map: Image::from_vec(3, 2, data).unwrap(),
+            num_labels: 2,
+        };
+        component_stats(&cl, 1);
+    }
+
+    #[test]
+    fn component_stats_of_zero_labels_is_empty() {
+        let cl = CcLabel {
+            label_map: Image::from_vec(2, 1, vec![0u32, 7]).unwrap(),
+            num_labels: 0,
+        };
+        assert!(component_stats(&cl, 1).is_empty());
     }
 
     #[test]

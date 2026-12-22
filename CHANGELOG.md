@@ -7,16 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Python: coordinate arguments accept `float64` as well as `float32`, so the output of
+  `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
+  `float32`; a finite value too large for that raises `ValueError`.
+
 ### Fixed
 
 - **`estimate_scale_logpolar` read about 20% low for models under 31 px in radius**, at the
   default search range, and `find_scale_invariant` with a centre hint then searched the
   wrong scale. Parts over about 250 px in radius, and some small ones near the top of the
   search range, failed with "no candidates found". Parts with an edge near the reference
-  point could match at a wrong scale. On synthetic parts the estimate is now within 1.5%
-  when the part is 15 px or more in radius in the scene, and within 3% from 8 px. Smaller
-  parts are less certain. Estimates and scores change slightly everywhere. A `scale_search`
-  or `angle_margin` that is not finite is an error.
+  point could match at a wrong scale. On synthetic solid parts the estimate is now within
+  1.5% when the part is 15 px or more in radius in the scene, and within 3% from 8 px. Thin
+  rings, crosses, spokes and text are less certain. A part whose strong edges all lie in the
+  inner quarter of its radius, such as a hub with a faint rim, can now be estimated worse
+  than before: give a `ScaleHint::Roi`, or search with `scale_range`. Estimates and scores
+  change slightly everywhere, and cluttered scenes take up to about 1.7 times as long. A
+  `scale_search` or `angle_margin` that is not finite is an error.
 - **`plane_grid_map` drew a mirrored image behind the camera.** In an oblique view, grid
   pixels past the plane's horizon were filled with real pixels and marked valid. They are
   now invalid and get the border value. A point at the camera centre is invalid as well,
@@ -28,6 +37,97 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The laser's `prior_weight` was documented as a blend with the previous position. It is a
   penalty in intensity units, and the documentation now says what to set for images that are
   not 8-bit. The [laser guide](docs/laser.md#images-that-are-not-8-bit) has the values.
+- **`import_table_calibration` (`load_table_calibration` in Python) read some half-turned
+  cameras as not rotated**, so every result through such a camera was wrong without an error.
+  This happened to a `sensor2camera` rotation of exactly half a turn about the y axis and
+  about some tilted axes, never about x or z. In a file written with six decimals it affected
+  about one axis in five, up to 0.00003° short of the half turn; with four decimals, up to
+  0.003°. Load calibrations of cameras mounted that way again. A `sensor2camera` that is not
+  a rigid transform, which used to load as something else or never return, is now an error
+  naming the camera.
+- **`fit_ellipse` returned its algebraic start.** With the default configuration nothing was
+  refined, and `RobustLoss::Huber` changed nothing. It now minimises the orthogonal distance,
+  with every loss. On a 90° arc of a 100×50 px ellipse with 0.3 px noise, the bias of the
+  semi-major axis falls from −10.8 px to about 0.1 px or less, and its median absolute error
+  from 10.8 to 4.0 px. `rms` and `max_dev` are true orthogonal distances. Without RANSAC a
+  fit takes about 3 times as long on exact points, 5 to 7 times on noisy ones and 13 times
+  on a 45° arc. Results change on noisy points.
+- **`fit_ellipse` failed on large ellipses and lost precision far from the image origin.**
+  Semi-axes from about 1000 px were rejected as degenerate, and a 10×8 px ellipse at
+  (8000, 6000) reported an `rms` of 0.26 px for exact points. It now works alike at any
+  position and size. `Ellipse2f::contains` had the second fault too.
+- **A NaN point could pass a form gate.** `fit_line` returned a NaN line with `max_dev` 0.
+  `fit_line`, `fit_circle` and `fit_ellipse` now return `Error::Degenerate` (`None` in Python)
+  for a non-finite coordinate, also with RANSAC, which used to skip the point. `fit_rigid`
+  and `fit_similarity` already did.
+- **`fit_circle` rejected small circles as collinear**, from a radius of about 0.001 down,
+  which matters for points in metres.
+- `fit_circle` and `fit_ellipse` return an error for points on a line at any size, slope and
+  position. They used to fit the `f32` rounding of a sloped line and return a circle of
+  millions of pixels. An arc too flat to tell from that rounding is refused as well: a
+  sagitta below about 0.002 px at 8000 px from the origin.
+- `fit_line`, `fit_circle` and `fit_ellipse` return an error when the robust loss leaves
+  fewer points than the model needs (2, 3 and 5). With none left they used to report all
+  points as used.
+- `Ellipse2f::from_conic` accepts an ellipse of any size and rejects a conic without real
+  points, for which it returned an ellipse.
+- **`watershed` flooded negative values backwards.** A negated distance transform, the usual
+  relief for splitting touching parts, gave wrong regions. Every finite value now floods in
+  order and `-0.0` equals `0.0`. NaN floods last. Results for non-negative images are
+  unchanged.
+- **`close_binary` removed foreground at the image border.** A mask that filled the image lost
+  a frame as wide as the structuring element's radius. Closing now only adds pixels. Results
+  change within one radius of the border, and only from background to foreground. The same
+  holds for `close` in Python. A full mask with an element as large as the image can
+  take about ten times as long as before, because the border is now computed.
+- `dilate_binary`, `open_binary` and `close_binary` are faster on typical masks: an opening
+  or a closing of a 1280×1024 mask takes about 25–45 % fewer cycles.
+- The documentation was wrong in these places; the results are unchanged:
+  - `chamfer_distance` is within −5.7 % and +5.4 % of the true distance. It claimed 0.07 px at
+    any distance.
+  - `GraphEdge::curvatures` is positive where the arc turns clockwise on screen. The opposite
+    sign was documented.
+  - `adaptive_threshold` averages the part of the window inside the image, and does not repeat
+    border pixels.
+  - `Edgel::strength`, the gradients of `Edge2DDetector` and `DirectionField::mag` are raw
+    Scharr responses, and were documented in input units. A sharp step along a row or a
+    column reads 16 times its height, or 12 times after `SmoothKind::Binomial3`. A step at
+    45° reads 18.4 or 12.8 times its height.
+  - The lab's `min_contrast` for teaching is relative to the grey-value range of the ROI, not
+    of the dtype.
+- **`open_gray`, `close_gray`, `top_hat` and `black_hat` were wrong near the image border with
+  `BorderMode::Constant`.** Closing lowered pixels brighter than the constant and opening
+  raised darker ones: a white image closed with a constant border of 0 got a black frame as
+  wide as the radius. The top-hats inherited the error. All four now give the result on an
+  endless plane of the constant. Results change within one radius of the border. This
+  covers `border="constant"` in Python and "Constant fill" on the lab's filter page.
+  `Clamp`, the default, and `Reflect101` are unchanged. With a constant border they now work
+  on a padded image, so time and scratch memory grow with the radius until it reaches the
+  image size, where the padded image has nine times the area.
+- **Python: some arrays gave wrong numbers without an error.** A Fortran-ordered array, such
+  as `img.T`, `np.vstack([x, y]).T` or a pose from `np.asfortranarray`, was read as if it were
+  C-ordered. A field of a record array was misread by `Curve`, the trackers and
+  `ProfileSampler.sample`. Every array argument now accepts any memory layout and either
+  byte order, so crops, strided views and big-endian arrays no longer raise.
+- **Python: an `(H, W, 3)` image was reported as an unsupported dtype**, or as `'ndarray'
+  object is not an instance of 'ndarray'`. A refused array is now reported with the dtype and
+  shape received and the ones expected.
+- **Python: `Map.apply` and `apply_with_mask` on an empty image raised a `PanicException`.**
+  They raise `ValueError` naming the shape, unless `border_mode="constant"`, which fills the
+  output as before.
+- **Python: label maps with `-1`, or with a label above `n_labels`, crashed with a
+  `PanicException`** in `component_stats` and `blob_features`, and `boundaries` reported `-1`
+  as region 4294967295. They raise `ValueError` naming the label. Map `watershed` and
+  `grow_regions` output with `np.where(labels >= 0, labels + 1, 0)` first. In Rust,
+  `component_stats` and `blob_features` now name the label when they panic.
+- **Python: some poses passed as matrices were read as no rotation**, so results were wrong
+  without an error: an exact half turn about the y axis, and about some other axes. A NaN in
+  the rotation, and some reflections, never returned. Poses, cameras, planes and `Map`
+  matrices are now checked: a non-finite value, a translation too large for `float32`, a
+  matrix that is not a rigid transform, a zero focal length or a zero plane normal is a
+  `ValueError`.
+- The Python stub said `Contrast.fraction_of_range` is relative to the dtype's range. It is
+  relative to the smallest and largest value of the image.
 
 ## [0.4.2] – 2026-12-22
 

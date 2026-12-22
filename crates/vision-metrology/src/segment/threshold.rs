@@ -1,8 +1,8 @@
 //! Binary thresholding: Otsu global and adaptive local.
 //!
 //! Coordinate convention: pixel centers, `i` maps to coordinate `i as f32`.
-//! Border behavior for adaptive threshold: clamp (values at the image border are
-//! replicated, never wrapped or zeroed).
+//! Border behavior for adaptive threshold: the window is cut off at the image, so no value
+//! outside it is assumed.
 
 use vm_primitives::{AsImageView, Image};
 
@@ -164,8 +164,9 @@ impl Default for AdaptiveThreshConfig {
 /// The pixel is set to `255` (foreground) if its value is greater than
 /// `local_mean - offset`, else `0` (background).
 ///
-/// Border pixels use clamp extension: out-of-bounds coordinates are clamped to
-/// the nearest valid coordinate before summing.
+/// Near the border the window is cut off at the image: the mean is over the pixels
+/// of the window that exist, and nothing is extrapolated. In a corner that is
+/// `(radius+1) × (radius+1)` pixels.
 ///
 /// Allocation: one `Vec<f64>` integral image of size `w*h`. No per-row allocation.
 ///
@@ -210,8 +211,8 @@ pub fn adaptive_threshold(
     }
 
     // Helper: sum of pixels in [x0..=x1] × [y0..=y1] using integral image,
-    // with clamp-at-border semantics on the input coordinates.
-    let clamp_sum = |x0: isize, y0: isize, x1: isize, y1: isize| -> f64 {
+    // cut off at the image border.
+    let window_sum = |x0: isize, y0: isize, x1: isize, y1: isize| -> f64 {
         let x0c = x0.max(0) as usize;
         let y0c = y0.max(0) as usize;
         let x1c = (x1.min(w as isize - 1)) as usize;
@@ -236,7 +237,7 @@ pub fn adaptive_threshold(
         s11 - s01 - s10 + s00
     };
 
-    // Window pixel count with clamp: count actual pixels inside the clamped window.
+    // Number of pixels in the window after the cut.
     let window_count = |cx: isize, cy: isize| -> f64 {
         let x0 = (cx - r).max(0) as usize;
         let y0 = (cy - r).max(0) as usize;
@@ -254,7 +255,7 @@ pub fn adaptive_threshold(
         let row = img.row(y);
         for x in 0..w {
             let cx = x as isize;
-            let sum = clamp_sum(cx - r, cy - r, cx + r, cy + r);
+            let sum = window_sum(cx - r, cy - r, cx + r, cy + r);
             let cnt = window_count(cx, cy);
             let mean = sum / cnt;
             out_data[y * w + x] = if row[x] as f64 > mean - offset {
@@ -387,6 +388,25 @@ mod tests {
         // Pixel (7, 4) is 200 deep in the bright half; local mean is 200 → 200 > 200 is false.
         // This tests the border-clamp behavior is correct without panicking.
         let _ = v.get(7, 4);
+    }
+
+    #[test]
+    fn the_window_is_cut_off_at_the_border() {
+        // At pixel 0 with radius 2 the window holds pixels 0..=2, whose mean is 40. Repeating
+        // the edge pixel past the border would give (3·20 + 40 + 60) / 5 = 32 instead.
+        for (w, h) in [(5, 1), (1, 5)] {
+            let img = Image::from_vec(w, h, vec![20u8, 40, 60, 60, 60]).unwrap();
+            let foreground = |offset| {
+                let cfg = AdaptiveThreshConfig { radius: 2, offset };
+                adaptive_threshold(&img, &cfg).data()[0] == 255
+            };
+            assert!(!foreground(19.9), "20 is not above 40 - 19.9");
+            assert!(foreground(20.1), "20 is above 40 - 20.1");
+            assert!(
+                !foreground(12.1),
+                "20 is above 32 - 12.1, the replicated mean"
+            );
+        }
     }
 
     #[test]

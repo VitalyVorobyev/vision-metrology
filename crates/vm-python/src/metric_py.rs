@@ -8,8 +8,9 @@
 //! robotics stacks) already uses.
 //! [`pose_from_numpy`]/[`pose_to_numpy`] are the two conversion points.
 
-use nalgebra::{Quaternion, Translation3, UnitQuaternion};
-use numpy::{IntoPyArray, PyArray2, PyReadonlyArray2};
+use crate::convert::{Coords, In2};
+use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, Translation3, UnitQuaternion};
+use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyBytes;
@@ -25,26 +26,49 @@ use crate::warp_py::Map;
 
 // ── Pose3 <-> numpy ─────────────────────────────────────────────────────
 
-/// Parse a `(4, 4)` `float64` row-major homogeneous transform into a `Pose3`.
-pub fn pose_from_numpy(arr: &PyReadonlyArray2<'_, f64>) -> PyResult<Pose3> {
-    use numpy::PyUntypedArrayMethods;
+/// How far an entry of `R^T R` or of the bottom row may be from its exact value.
+///
+/// Rounding a rotation to three decimals moves each entry by at most `d = 5e-4`, and so an
+/// entry of `R^T R` by at most `2 sqrt(3) d + 3 d^2 = 1.74e-3`: a column of a rotation has a
+/// 1-norm of at most `sqrt(3)`. A scale or a shear of 1 % moves one by 0.01 or more.
+const RIGID_TOLERANCE: f64 = 2e-3;
+
+/// Parse a `(4, 4)` `float64` row-major homogeneous transform into a `Pose3`. Anything
+/// but a finite rigid transform is a `ValueError`.
+pub(crate) fn pose_from_numpy(arr: &In2<'_, f64>) -> PyResult<Pose3> {
     if arr.shape() != [4, 4] {
         return Err(PyValueError::new_err(format!(
             "pose must be shape (4, 4), got {:?}",
             arr.shape()
         )));
     }
-    let slice = arr
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("pose array not C-contiguous: {e}")))?;
-    let m = nalgebra::Matrix4::from_row_slice(slice);
-    let mut rot64 = nalgebra::Matrix3::<f64>::zeros();
-    for i in 0..3 {
-        for j in 0..3 {
-            rot64[(i, j)] = m[(i, j)];
-        }
+    let m = Matrix4::from_row_slice(&arr.row_major()?);
+    if !m.iter().all(|v| v.is_finite()) {
+        return Err(PyValueError::new_err("pose holds a NaN or infinite entry"));
     }
-    let q64 = UnitQuaternion::from_matrix(&rot64);
+    let bottom = [m[(3, 0)], m[(3, 1)], m[(3, 2)], m[(3, 3)] - 1.0];
+    if bottom.iter().any(|v| v.abs() > RIGID_TOLERANCE) {
+        return Err(PyValueError::new_err(
+            "pose's bottom row must be [0, 0, 0, 1]; the translation goes in the last column",
+        ));
+    }
+    let rot: Matrix3<f64> = m.fixed_view::<3, 3>(0, 0).into_owned();
+    let error = (rot.transpose() * rot - Matrix3::identity()).amax();
+    if error > RIGID_TOLERANCE || rot.determinant() < 0.0 {
+        return Err(PyValueError::new_err(format!(
+            "pose's 3x3 block must be a rotation: R^T R differs from the identity by \
+             {error:.2e} and det R is {:.3}",
+            rot.determinant()
+        )));
+    }
+    // The nearest rotation, in closed form. `UnitQuaternion::from_matrix` iterates from
+    // the identity, never returns on a NaN and stays there for a half turn about y.
+    let svd = rot.svd(true, true);
+    let (u, v_t) = svd
+        .u
+        .zip(svd.v_t)
+        .expect("both factors of the SVD were requested");
+    let q64 = UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(u * v_t));
     let rotation = UnitQuaternion::new_normalize(Quaternion::new(
         q64.scalar() as f32,
         q64.imag().x as f32,
@@ -52,6 +76,11 @@ pub fn pose_from_numpy(arr: &PyReadonlyArray2<'_, f64>) -> PyResult<Pose3> {
         q64.imag().z as f32,
     ));
     let translation = Translation3::new(m[(0, 3)] as f32, m[(1, 3)] as f32, m[(2, 3)] as f32);
+    if !translation.vector.iter().all(|v| v.is_finite()) {
+        return Err(PyValueError::new_err(
+            "pose's translation overflows float32",
+        ));
+    }
     Ok(Pose3::from_parts(translation, rotation))
 }
 
@@ -320,11 +349,39 @@ impl From<PlaneGrid> for NativePlaneGrid {
     }
 }
 
+/// A camera every projection can use: finite parameters and non-zero focal lengths.
+pub(crate) fn camera_from_py(camera: CameraModel) -> PyResult<NativeCameraModel> {
+    let (i, d) = (camera.intrinsics, camera.distortion);
+    let finite = [i.fx, i.fy, i.cx, i.cy, i.skew, d.k1, d.k2, d.k3, d.p1, d.p2]
+        .iter()
+        .all(|v| v.is_finite());
+    if !finite || i.fx == 0.0 || i.fy == 0.0 {
+        return Err(PyValueError::new_err(format!(
+            "camera needs finite parameters and non-zero focal lengths, got {}",
+            camera.__repr__()
+        )));
+    }
+    Ok(camera.into())
+}
+
+/// A plane with a direction: a finite, non-zero normal and a finite offset.
+pub(crate) fn plane_from_py(plane: Plane3) -> PyResult<NativePlane3> {
+    let (x, y, z) = plane.n;
+    let finite = [x, y, z, plane.d].iter().all(|v| v.is_finite());
+    if !finite || (x, y, z) == (0.0, 0.0, 0.0) {
+        return Err(PyValueError::new_err(format!(
+            "plane needs a finite, non-zero normal and a finite offset, got {}",
+            plane.__repr__()
+        )));
+    }
+    Ok(plane.into())
+}
+
 // ── Functions ────────────────────────────────────────────────────────────
 
 /// Project pixels onto `plane` under `camera`/`pose`, vectorized.
 ///
-/// `pixels` is an `(N, 2)` `float32` array of `(x, y)` pixel coordinates.
+/// `pixels` is an `(N, 2)` `float32` or `float64` array of `(x, y)` pixel coordinates.
 /// Returns an `(N, 2)` `float64` array of plane-frame `(x_mm, y_mm)`
 /// coordinates; a pixel whose ray misses the plane (parallel, or behind the
 /// camera) gets a `NaN` row rather than raising, so a batch never fails as a
@@ -333,33 +390,23 @@ impl From<PlaneGrid> for NativePlaneGrid {
 pub fn pixel_to_plane<'py>(
     py: Python<'py>,
     camera: CameraModel,
-    pose: PyReadonlyArray2<'py, f64>,
+    pose: In2<'py, f64>,
     plane: Plane3,
-    pixels: PyReadonlyArray2<'py, f32>,
+    pixels: Coords<'py>,
 ) -> PyResult<Py<PyArray2<f64>>> {
-    use numpy::PyUntypedArrayMethods;
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
-    let plane: NativePlane3 = plane.into();
+    let plane = plane_from_py(plane)?;
 
-    if pixels.shape().len() != 2 || pixels.shape()[1] != 2 {
-        return Err(PyValueError::new_err(format!(
-            "pixels must be shape (N, 2), got {:?}",
-            pixels.shape()
-        )));
-    }
-    let slice = pixels
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("pixels array not C-contiguous: {e}")))?;
-    let n = pixels.shape()[0];
+    let points = pixels.points("pixels")?;
+    let n = points.len();
 
     // Pure-Rust per-point loop, no Python calls inside — computed with the
     // GIL held, same convention as every other detector in this crate (see
-    // `convert.rs`'s "GIL strategy" note).
+    // `convert.rs`).
     let mut out = vec![0.0f64; n * 2];
     for i in 0..n {
-        let px = Point2f::new(slice[2 * i], slice[2 * i + 1]);
-        match vision_metrology::metric::pixel_to_plane(&camera, &pose, &plane, px) {
+        match vision_metrology::metric::pixel_to_plane(&camera, &pose, &plane, points[i]) {
             Some(p) => {
                 out[2 * i] = p.x as f64;
                 out[2 * i + 1] = p.y as f64;
@@ -384,10 +431,10 @@ pub fn pixel_to_plane<'py>(
 #[pyfunction]
 pub fn plane_grid_map<'py>(
     camera: CameraModel,
-    pose: PyReadonlyArray2<'py, f64>,
+    pose: In2<'py, f64>,
     grid: PlaneGrid,
 ) -> PyResult<Map> {
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
     let grid: NativePlaneGrid = grid.into();
     let native = vision_metrology::metric::plane_grid_map(&camera, &pose, &grid);
@@ -397,10 +444,10 @@ pub fn plane_grid_map<'py>(
 /// Build a `dst -> src` undistortion map for a `w x h` image shot by
 /// `camera`.
 #[pyfunction]
-pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> Map {
-    let camera: NativeCameraModel = camera.into();
+pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> PyResult<Map> {
+    let camera = camera_from_py(camera)?;
     let native = vision_metrology::metric::undistort_map(&camera, w, h);
-    Map::from_native(native)
+    Ok(Map::from_native(native))
 }
 
 /// Project points on the reference frame's `z = 0` plane into a camera's
@@ -408,37 +455,27 @@ pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> Map {
 /// divide, then lens distortion, the forward geometry `plane_grid_map`
 /// uses, point by point.
 ///
-/// `points_mm` is an `(N, 2)` `float32` array of `(x_mm, y_mm)` reference-
+/// `points_mm` is an `(N, 2)` `float32` or `float64` array of `(x_mm, y_mm)` reference-
 /// frame plane coordinates. Returns an `(N, 2)` `float64` array of raw
 /// pixel coordinates; a point behind the camera (`z <= 0`) gets a `NaN` row.
 #[pyfunction]
 pub fn project_plane_points<'py>(
     py: Python<'py>,
     camera: CameraModel,
-    pose: PyReadonlyArray2<'py, f64>,
-    points_mm: PyReadonlyArray2<'py, f32>,
+    pose: In2<'py, f64>,
+    points_mm: Coords<'py>,
 ) -> PyResult<Py<PyArray2<f64>>> {
-    use numpy::PyUntypedArrayMethods;
-    let camera: NativeCameraModel = camera.into();
+    let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
 
-    if points_mm.shape().len() != 2 || points_mm.shape()[1] != 2 {
-        return Err(PyValueError::new_err(format!(
-            "points_mm must be shape (N, 2), got {:?}",
-            points_mm.shape()
-        )));
-    }
-    let slice = points_mm
-        .as_slice()
-        .map_err(|e| PyValueError::new_err(format!("points_mm array not C-contiguous: {e}")))?;
-    let n = points_mm.shape()[0];
+    let points = points_mm.points("points_mm")?;
+    let n = points.len();
 
     // Pure-Rust per-point loop, no Python calls inside — same convention as
     // `pixel_to_plane` above.
     let mut out = vec![0.0f64; n * 2];
     for i in 0..n {
-        let pt = Point2f::new(slice[2 * i], slice[2 * i + 1]);
-        match plane_to_pixel(&camera, &pose, pt) {
+        match plane_to_pixel(&camera, &pose, points[i]) {
             Some(px) => {
                 out[2 * i] = px.x as f64;
                 out[2 * i + 1] = px.y as f64;

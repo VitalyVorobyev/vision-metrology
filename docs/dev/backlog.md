@@ -24,6 +24,12 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Scale search in clutter with no prior.** `find_scale_invariant` needs a segmentable
   ROI or an approximate centre. With neither, the options are a coarse scan at the top
   pyramid level, or a small bank of models pre-resampled at K scales.
+- **The log-polar estimate computes its column weights for every row.** Once per point is
+  enough from a radius of 8 px, with the same accuracy: a prototype fell from 1.15–1.7 times
+  the 0.4.2 time to 1.03–1.25 in clutter.
+- **`find_scale_invariant` can verify at the wrong scale.** A 10 px disc at scale 0.7, with
+  an estimate of 0.706, comes back at 0.794 with a score of 0.999: the rebuilt model fits a
+  smooth edge at several scales.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 
@@ -177,6 +183,10 @@ Similar-looking code that is deliberately separate: the 1-D kernels and the medi
 in precision and tie order, and the polarity enums name different things. Merging them
 moves results or meaning.
 
+- **Two conversions from a 4x4 matrix to a `Pose3`.** `pose_from_numpy` in the Python
+  bindings and `import_table_calibration` each check the matrix and take the nearest
+  rotation. For 0.5, make one public conversion and use it in both.
+- **`import_rig_extrinsics` accepts a zero quaternion** and returns a NaN pose.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
   - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed
@@ -212,6 +222,12 @@ moves results or meaning.
     `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
     call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
     requires arguments that the free functions default.
+  - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
+    mask.
+  - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
+    `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
+    It matters for ellipse arcs under about 60° and for robust losses with a small budget.
+    The field breaks struct literals.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points

@@ -1,6 +1,17 @@
 """Type stubs for `vision_metrology` — PyO3 bindings for the vision-metrology
 library. See crates/vm-python/README.md for the guide; this file is the
 contract IDEs and mypy see.
+
+Array arguments may have any memory layout (C order, Fortran order, a crop, a
+transpose or a strided view) and either byte order. Neither changes a result. A
+C-ordered array in native byte order converts fastest.
+
+The mask of a `numpy.ma` masked array is ignored, so the values under it are used.
+Fill them first, or pass a `mask` argument where a function has one.
+
+Coordinate arguments, such as `pts`, `pixels` and `src`, accept float32 or float64,
+and float64 is rounded to float32. A finite value too large for float32 raises
+`ValueError`; NaN is passed on to the operator.
 """
 
 # Hand-maintained: keep in step with `src/lib.rs`'s `#[pymodule]` registration
@@ -22,6 +33,9 @@ from . import experimental as experimental
 ImageU8 = npt.NDArray[np.uint8]
 ImageAny = Union[npt.NDArray[np.uint8], npt.NDArray[np.uint16], npt.NDArray[np.float32]]
 PointsF32 = npt.NDArray[np.float32]  # (N, 2)
+# Coordinate arguments: float64, as `pixel_to_plane` returns, is rounded to float32.
+PointsIn = Union[npt.NDArray[np.float32], npt.NDArray[np.float64]]  # (N, 2)
+RaysIn = Union[npt.NDArray[np.float32], npt.NDArray[np.float64]]  # (N, 3)
 SignalF32 = npt.NDArray[np.float32]  # (N,)
 
 # ---------------------------------------------------------------------------
@@ -33,7 +47,7 @@ class EdgeConfig:
 
     `smooth_kind` is "binomial3" (default) or "none"; `subpix` is
     "parabolic_along_normal" (default) or "none". `low_thresh` and `high_thresh` are
-    hysteresis thresholds on the gradient response, which scales with the pixel values.
+    hysteresis thresholds in the units of `Edgel.strength`, which scales with the pixel values.
     With both `None` (default) they are 0.1 and 0.2 times the strongest response in the
     image; with only one set, the other is 0."""
 
@@ -113,11 +127,14 @@ class Contrast:
 
     @staticmethod
     def raw(value: float) -> Contrast:
-        """A gradient response in units of the image's own pixel values."""
+        """A raw gradient response in the units of `Edgel.strength`, which scales with the
+        pixel values."""
     @staticmethod
     def fraction_of_range(value: float) -> Contrast:
-        """A fraction of the response to a step across the dtype's full range. The same value
-        suits `uint8`, `uint16` and `float32` images of equal contrast."""
+        """A fraction of the response to a step from the image's smallest value to its
+        largest. Both are measured from the image, not taken from the dtype; when a
+        `ShapeModel` is taught, the image is its ROI. The same value suits `uint8`,
+        `uint16` and `float32` images of equal contrast."""
     def resolve_for(self, img: ImageAny) -> float:
         """This threshold as a raw response for `img`."""
 
@@ -696,7 +713,9 @@ class BeadConfig:
 
 class Edgel:
     """One subpixel edge point: position in pixel-centre coordinates, unit normal
-    `(nx, ny)` from dark to bright, and gradient `strength`."""
+    `(nx, ny)` from dark to bright, and gradient `strength`. A sharp step of height `h` along
+    a row or a column has strength `12 * h`, or `16 * h` with `smooth_kind="none"`; at 45° it
+    has `12.8 * h` or `18.4 * h`. A blurred step has less."""
 
     x: float
     y: float
@@ -1525,7 +1544,7 @@ class EdgeTracker:
     def track(
         self,
         image: ImageAny,
-        prior: Union[PointsF32, npt.NDArray[np.float64]],
+        prior: PointsIn,
         mask: Optional[ImageU8] = None,
         closed: bool = False,
     ) -> TrackedEdge:
@@ -1539,7 +1558,7 @@ class EdgeTracker:
     def explain(
         self,
         image: ImageAny,
-        prior: Union[PointsF32, npt.NDArray[np.float64]],
+        prior: PointsIn,
         mask: Optional[ImageU8] = None,
         closed: bool = False,
     ) -> EdgeTrace:
@@ -1553,7 +1572,7 @@ class BeadTracker:
     config: BeadConfig
     def __init__(self, config: Optional[BeadConfig] = None) -> None: ...
     def track(
-        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
+        self, image: ImageAny, prior: PointsIn,
         *, mask: Optional[ImageU8] = None,
     ) -> TrackedBead:
         """Track from `prior`, an (N, 2) float32 or float64 polyline in any memory
@@ -1566,7 +1585,7 @@ class BeadTracker:
         (`"absent"`, `"one_sided"`)."""
         ...
     def explain(
-        self, image: ImageAny, prior: Union[PointsF32, npt.NDArray[np.float64]],
+        self, image: ImageAny, prior: PointsIn,
         *, mask: Optional[ImageU8] = None,
     ) -> BeadTrace:
         """`track` with every station's evidence kept: `result` is what `track`
@@ -1687,7 +1706,7 @@ class EdgeDetector:
     def __init__(self, config: Optional[EdgeConfig] = None) -> None: ...
     def detect(self, img: ImageAny) -> List[Edgel]:
         """The edge points of `img`. Raises `ValueError` for another dtype or an array that
-        is not C-contiguous."""
+        is not 2-D."""
     def config(self) -> EdgeConfig:
         """A copy of the current settings."""
     def set_config(self, config: EdgeConfig) -> None:
@@ -1705,8 +1724,8 @@ class ProfileSampler:
     def sample(
         self,
         img: ImageAny,
-        points: PointsF32,
-        normals: PointsF32,
+        points: PointsIn,
+        normals: PointsIn,
         offsets: npt.NDArray[np.float32],
         mask: Optional[ImageU8] = None,
     ) -> Tuple[npt.NDArray[np.float32], npt.NDArray[np.float32], npt.NDArray[np.bool_]]:
@@ -1732,11 +1751,11 @@ class Fitter:
     """Fits lines, circles and ellipses with one `FitConfig`."""
 
     def __init__(self, config: Optional[FitConfig] = None) -> None: ...
-    def fit_ellipse(self, pts: PointsF32) -> Optional[Ellipse]:
+    def fit_ellipse(self, pts: PointsIn) -> Optional[Ellipse]:
         """Same as the function `fit_ellipse`."""
-    def fit_circle(self, pts: PointsF32) -> Optional[Circle]:
+    def fit_circle(self, pts: PointsIn) -> Optional[Circle]:
         """Same as the function `fit_circle`."""
-    def fit_line(self, pts: PointsF32) -> Optional[Line]:
+    def fit_line(self, pts: PointsIn) -> Optional[Line]:
         """Same as the function `fit_line`."""
     def config(self) -> FitConfig:
         """A copy of the current settings."""
@@ -1818,7 +1837,8 @@ class ShapeModel:
 class FilterWorkspace:
     """The image filters as methods that reuse their scratch memory between calls.
 
-    `border` is "clamp" (default), "reflect101" or "constant" with `value`. Every filter
+    `border` is "clamp" (default), "reflect101" or "constant" with `value`, which puts the
+    image on an endless plane of that value. Every filter
     but `gaussian` takes `uint8`. Raises `ValueError` for a parameter out of range."""
 
     def __init__(self) -> None: ...
@@ -2253,7 +2273,9 @@ class Map:
 # A (4, 4) float64 homogeneous camera-from-reference transform, row-major:
 # top-left 3x3 rotation, last column translation in millimetres. `Pose3` has
 # no dedicated Python class -- this is the numpy-friendly representation
-# every function below takes and returns instead.
+# every function below takes and returns instead. A function that takes one raises
+# `ValueError` for anything but a finite rigid transform. Likewise for a camera or a
+# plane with a non-finite value, a zero focal length or a zero normal.
 Pose3 = npt.NDArray[np.float64]
 
 class PinholeIntrinsics:
@@ -2310,7 +2332,7 @@ class PlaneGrid:
     ) -> None: ...
 
 def pixel_to_plane(
-    camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsF32
+    camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsIn
 ) -> npt.NDArray[np.float64]:
     """Project `(N, 2)` pixel coordinates onto `plane`, vectorized. Returns
     `(N, 2)` plane-frame `(x_mm, y_mm)`; a pixel whose ray misses the plane
@@ -2326,7 +2348,7 @@ def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     `camera`."""
 
 def project_plane_points(
-    camera: CameraModel, pose: Pose3, points_mm: PointsF32
+    camera: CameraModel, pose: Pose3, points_mm: PointsIn
 ) -> npt.NDArray[np.float64]:
     """Project `(N, 2)` reference-frame `z = 0` plane points (`x_mm, y_mm`)
     into `camera`'s raw (distorted) pixel space: `pose * (x_mm, y_mm, 0)`,
@@ -2334,12 +2356,12 @@ def project_plane_points(
     `plane_grid_map` uses, point by point. Returns `(N, 2)` pixel
     coordinates; a point behind the camera (`z <= 0`) gets a NaN row."""
 
-def pixel_to_ray(camera: CameraModel, pixels: PointsF32) -> npt.NDArray[np.float64]:
+def pixel_to_ray(camera: CameraModel, pixels: PointsIn) -> npt.NDArray[np.float64]:
     """Unit camera-frame rays `(N, 3)` for `(N, 2)` distorted pixels."""
 
 def ray_plane_intersect(
     origin: Tuple[float, float, float],
-    dirs: npt.NDArray[np.float32],
+    dirs: RaysIn,
     plane: Plane3,
 ) -> npt.NDArray[np.float64]:
     """Intersect the rays `origin + t * dir` (`t >= 0`, `dirs` `(N, 3)`) with
@@ -2514,7 +2536,7 @@ class Curve:
     closed), a non-finite point or a curve without length."""
 
     def __init__(
-        self, points: Union[PointsF32, npt.NDArray[np.float64]], closed: bool = False
+        self, points: PointsIn, closed: bool = False
     ) -> None: ...
     @property
     def points(self) -> PointsF32:
@@ -2811,7 +2833,9 @@ def estimate_scale_logpolar(
 ) -> ScaleEstimate:
     """Estimate scale (and, with `config.angle_margin` set, rotation) via
     log-polar ZNCC correlation. Requires `model.teach_point_count > 0`
-    (teach data, from format 4 or later)."""
+    (teach data, from format 4 or later). Edges in the inner quarter of the
+    model's radius do not count, so a part whose strong edges all lie there can
+    be estimated far off."""
 
 def find_scale_invariant_roi(
     model: ShapeModel,
@@ -2843,18 +2867,21 @@ def detect_line_segments(
     img: ImageAny, config: Optional[LsdConfig] = None
 ) -> List[LineSegment]:
     """Straight line segments of an image, with `LsdConfig()` when `config` is `None`."""
-def fit_ellipse(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Ellipse]:
-    """Fit an ellipse to `(N, 2)` points; `None` when they do not determine one. Raises
-    `ValueError` for an array of another shape or an invalid config."""
-def fit_circle(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Circle]:
-    """Fit a circle to `(N, 2)` points; `None` when they do not determine one. Raises
-    `ValueError` for an array of another shape or an invalid config."""
-def fit_line(pts: PointsF32, config: Optional[FitConfig] = None) -> Optional[Line]:
+def fit_ellipse(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Ellipse]:
+    """Fit an ellipse to `(N, 2)` points by orthogonal distance; `None` when they do not
+    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
+    shape or an invalid config."""
+def fit_circle(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Circle]:
+    """Fit a circle to `(N, 2)` points by orthogonal distance; `None` when they do not
+    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
+    shape or an invalid config."""
+def fit_line(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Line]:
     """Fit a line to `(N, 2)` points by orthogonal distance; `None` when they do not
-    determine one. Raises `ValueError` for an array of another shape or an invalid config."""
+    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
+    shape or an invalid config."""
 def fit_rigid(
-    src: PointsF32,
-    dst: PointsF32,
+    src: PointsIn,
+    dst: PointsIn,
     weights: Optional[npt.NDArray[np.float32]] = None,
     config: Optional[FitConfig] = None,
 ) -> PoseFit:
@@ -2865,8 +2892,8 @@ def fit_rigid(
     two pairs, coincident points, or no RANSAC consensus."""
 
 def fit_similarity(
-    src: PointsF32,
-    dst: PointsF32,
+    src: PointsIn,
+    dst: PointsIn,
     weights: Optional[npt.NDArray[np.float32]] = None,
     config: Optional[FitConfig] = None,
 ) -> PoseFit:
@@ -2896,17 +2923,21 @@ def component_stats(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[ComponentStats]:
     """Size and position of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components` returned."""
+    `n_labels` are what `label_components` returned: 0 is background and the regions are
+    1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def blob_features(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[BlobFeatures]:
     """Shape measurements of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components` returned."""
+    `n_labels` are what `label_components` returned: 0 is background and the regions are
+    1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def boundaries(
     label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = 8
 ) -> List[BoundaryLoop]:
     """The outer loop and the holes of every labelled region, ordered by label. Pass the
-    `connectivity` the labels were made with, 4 or 8."""
+    `connectivity` the labels were made with, 4 or 8. 0 is background and every positive
+    value a region; `n_labels` does not limit them. Raises `ValueError` for a negative
+    label."""
 def boundaries_of_mask(img: ImageU8, connectivity: int = 8) -> List[BoundaryLoop]:
     """Label the non-zero regions of a mask and trace their boundaries, as `boundaries`."""
 def iso_contours(img: ImageAny, level: float) -> List[IsoContour]:
@@ -2916,11 +2947,15 @@ def adaptive_threshold(
     img: ImageU8, radius: int = 15, offset: float = 5.0
 ) -> ImageU8:
     """255 where a pixel is greater than the mean of the square of side `2 * radius + 1`
-    around it minus `offset`, 0 elsewhere."""
+    around it minus `offset`, 0 elsewhere. At the border the mean is over the part of the
+    square inside the image."""
 def watershed(
     gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
 ) -> npt.NDArray[np.int32]:
-    """Grow regions from the `(x, y)` pixels `markers` over a gradient image. Each pixel gets
+    """Grow regions from the `(x, y)` pixels `markers` over a relief, lowest values first, so
+    they meet along its ridges: a gradient magnitude, or `-chamfer_distance(background)` to
+    split touching parts. Only the order of the values matters and negative ones are fine;
+    -inf floods first, +inf after every finite value and NaN last. Each pixel gets
     the index of its marker, from 0; pixels on a boundary or not reached are -1. Raises
     `ValueError` for a marker outside the image."""
 def grow_regions(
@@ -2964,14 +2999,14 @@ def extract_laser_line(
 ) -> LaserLine:
     """Extract a laser stripe in one call; the arguments are those of
     `LaserExtractor.extract_line`."""
-def smooth_polyline(points: PointsF32, sigma: float) -> PointsF32:
+def smooth_polyline(points: PointsIn, sigma: float) -> PointsF32:
     """Smooth `(N, 2)` points along the polyline with a Gaussian of `sigma` pixels of arc
     length."""
-def simplify_polyline_rdp(points: PointsF32, epsilon: float) -> List[int]:
+def simplify_polyline_rdp(points: PointsIn, epsilon: float) -> List[int]:
     """Ramer-Douglas-Peucker simplification: the ascending indices of the points to keep, so
     that every dropped point lies within `epsilon` pixels of the simplified line."""
 def segment_polyline(
-    points: PointsF32,
+    points: PointsIn,
     is_closed: bool = False,
     config: Optional[ContourSegmentConfig] = None,
 ) -> List[ContourPrimitive]:
@@ -3001,19 +3036,23 @@ def top_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) ->
 def black_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Black top-hat (close(img) - img) on uint8."""
 def erode(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
-    """Shrink the non-zero regions of a mask.
+    """Shrink the non-zero regions of a mask, from the image border too: outside counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def dilate(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Grow the non-zero regions of a mask.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def open(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
-    """Erode, then dilate: removes specks and thin bridges.
+    """Erode, then dilate: removes specks and thin bridges, and never adds to a region.
+    Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def close(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
-    """Dilate, then erode: fills pinholes and narrow cracks.
+    """Dilate, then erode: fills pinholes and narrow cracks, and never removes from a region,
+    at the border too. Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
 def thin(img: ImageU8) -> ImageU8:
     """Reduce the non-zero regions of a mask to lines one pixel wide."""
 def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]:
     """Approximate Euclidean distance of each pixel to the nearest non-zero pixel, as
-    `float32`; 0 on the non-zero pixels."""
+    `float32`; 0 on the non-zero pixels. The others are 5.7 % below to 5.4 % above the true
+    distance, and exact along a row or a column. In a mask without non-zero pixels every
+    value is above 1e37."""
