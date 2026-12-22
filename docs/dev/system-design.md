@@ -2,7 +2,7 @@
 
 The architecture of `vision-metrology` as it is: layering, invariants, and the index of
 design decisions. With [`roadmap.md`](roadmap.md) (what is next) and
-[`backlog.md`](backlog.md) (known debt) it is the starting context for any work session.
+[`backlog.md`](backlog.md) (known debt), and the rules in [`team.md`](team.md), it is the starting context for any work session.
 
 ## Layering
 
@@ -100,7 +100,8 @@ the list is contiguous and that every citation resolves.
     `tuning` struct, and thresholds that depend on the pixel type carry a unit type
     ([ADR-0007](adr/0007-configs-say-what-they-mean.md)).
 11. **The default border mode is `Clamp`** in core and edge, unless configured otherwise.
-12. **Determinism.** No RNG in library code. Tests use synthetic fixtures, seeded if
+12. **Determinism.** No unseeded RNG in library code: a sampler such as RANSAC takes its seed
+    from the config. Tests use synthetic fixtures, seeded if
     randomness is unavoidable. f32 sort ties are broken explicitly, e.g. `(−score, x, y)`.
 13. **Toolchain.** Edition 2024; the MSRV is `rust-version` in the root `Cargo.toml`;
     nalgebra is `>=0.34, <0.36`, so a downstream crate can share one nalgebra with
@@ -158,7 +159,7 @@ update its status and date. Do not append a contradicting one.
 | [0013](adr/0013-scale-invariance.md) | Scale invariance is estimate-then-verify |
 | [0014](adr/0014-masked-teaching-and-reference-angle.md) | Masked teaching and the model's reference angle |
 | [0015](adr/0015-the-lab.md) | The lab: one frontend, two transports, shared UI packages |
-| [0016](adr/0016-scope-what-we-do-not-build.md) | Scope: what this library deliberately does not build |
+| [0016](adr/0016-scope-what-we-do-not-build.md) | Scope: what this library builds, and what it does not |
 | [0017](adr/0017-textbook-edge-location.md) | Textbook edge location and CaliperBench compatibility |
 | [0018](adr/0018-tracked-curves.md) | Tracked curves: a prior, two caliper stages, a regularised normal solve and measured ends |
 | [0019](adr/0019-coupled-two-boundary-extraction.md) | Coupled two-boundary extraction: one exact path over both walls |

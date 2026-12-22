@@ -59,8 +59,8 @@ publishable and its CI reproducible, and its users build it on their own toolcha
 
 ## Consequences
 
-- An upstream gap waits for an upstream release. Examples are corrmatch's `u8`-only API
-  (backlog) and calibration-rs's nalgebra version (roadmap, Later).
+- An upstream gap waits for an upstream release. An example is calibration-rs's nalgebra
+  version ([roadmap](../roadmap.md#waiting-for-something-outside-the-code)).
 - An API that exists only in nalgebra 0.35 cannot be used until the range moves up. The
   `nalgebra-min` job catches it. When calibration-rs moves to 0.35, the range drops 0.34
   and both CI jobs go with it.

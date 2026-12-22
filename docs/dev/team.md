@@ -1,0 +1,52 @@
+# The team
+
+Development is run by one principal architect and six specialised agents. This file holds
+the rules they share. Each role's own instructions are in
+[`.claude/agents/`](../../.claude/agents).
+
+| Role | Owns | Must not |
+|---|---|---|
+| Principal architect (the main session) | Roadmap, ADRs, briefs, the merge decision | Merge unreviewed work |
+| `algorithm-engineer` | Rust operators, tests, accuracy rows, benches | Loosen an envelope to pass |
+| `evidence-engineer` | Datasets, prototypes, benchmarks, frozen splits | Tune on test data; edit library code |
+| `reviewer` | Independent review of every PR | Edit files |
+| `bindings-engineer` | Python, stubs, npm, CI and release gates | Change algorithms |
+| `docs-editor` | Guides, rustdoc prose, stale facts | State a number without its source |
+| `lab-engineer` | Lab backend, frontend, Tauri, contract fixtures | Reimplement an algorithm |
+
+## Working rules
+
+- **Independent work runs in parallel, up to five agents at once.** The limit is the machine:
+  start no new one with less than 15 GB of free disk, and take published timings only when
+  nothing else runs. Each agent starts fresh, from a written brief that gives the
+  goal, the acceptance criteria, the files to read and the scope. The model is set in the
+  role file, never inherited.
+- **One change, one worktree, one PR.** A PR is small enough to review in one sitting.
+- **The author never reviews their own PR.** The reviewer gets the diff and the acceptance
+  criteria, not the author's reasoning. Blocking findings go back to the author, and the
+  reviewer checks the fix.
+- **A defect starts with a failing test.** One that does not reproduce is dropped and
+  reported.
+- **Open questions are answered from evidence**, and the data is recorded in
+  `docs/evidence/`. A tolerance that real data never meets is a wrong tolerance.
+- **A default changes only on evidence:** chosen on a dev split, confirmed by one run of the
+  test split, with the synthetic envelopes intact.
+
+## Merging
+
+The principal architect squash-merges a PR when:
+1. the [gates](../../CONTRIBUTING.md#quality-gates) and every required CI job are green. If
+   the change can move a number, the workspace tests also pass on a local Mac, debug and
+   release: pull requests run on Linux only;
+2. the reviewer's verdict is `merge` and no blocking finding is open;
+3. parity, docs and `CHANGELOG.md` moved with the code.
+
+Windows and macOS run on `main`. The principal architect watches that run after each merge, and
+a failure there is fixed or reverted before the next merge. A macOS job that never got a
+runner is replaced by the same tests on a local Mac.
+
+## What goes to the maintainer
+
+Scope ([ADR-0016](adr/0016-scope-what-we-do-not-build.md)), releases and tags, the use of
+private data, and anything that needs a physical capture or an annotator. Everything else is
+decided here and recorded.
