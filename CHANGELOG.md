@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`import_table_calibration` (`load_table_calibration` in Python) read some half-turned
+  cameras as not rotated**, so every result through such a camera was wrong without an error.
+  This happened to a `sensor2camera` rotation of exactly half a turn about the y axis and
+  about some tilted axes, never about x or z. In a file written with six decimals it affected
+  about one axis in five, up to 0.00003° short of the half turn; with four decimals, up to
+  0.003°. Load calibrations of cameras mounted that way again. A `sensor2camera` that is not
+  a rigid transform, which used to load as something else or never return, is now an error
+  naming the camera.
 - **`fit_ellipse` returned its algebraic start.** With the default configuration nothing was
   refined, and `RobustLoss::Huber` changed nothing. It now minimises the orthogonal distance,
   with every loss. On a 90° arc of a 100×50 px ellipse with 0.3 px noise, the bias of the
