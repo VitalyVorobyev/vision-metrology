@@ -1,4 +1,4 @@
-//! Offline, deliberately small development fixtures. See docs/dev/review.md.
+//! Offline, deliberately small development fixtures. See docs/evidence/pcb.md.
 #[path = "support/alloc.rs"]
 mod alloc;
 #[path = "../examples/gen_showcase/pcb.rs"]

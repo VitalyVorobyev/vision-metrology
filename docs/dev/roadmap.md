@@ -1,12 +1,10 @@
 # Roadmap
 
-[Inspection reliability](#inspection-reliability) is the next milestone. Prioritize
-choosing the right feature and measuring its error on real parts. Use bead inspection,
-PCB inspection, mechanical parts and laser profiles to exercise shared operators.
-Keep the existing `BeadTracker` interface while extracting shared behavior where a
-second application needs it. See the [review](review.md) for known failure modes,
-[backlog](backlog.md) for unscheduled debt and [system design](system-design.md) for
-the measurement chain.
+What is next, by readiness: [Now](#now), [Blocked](#blocked) on something outside the
+code, [Next](#next), and [Conditional](#conditional) on a trigger. The priority is choosing
+the right feature and measuring its error on real parts: a small residual only measures
+agreement with the observations that were selected. Unscheduled debt is in the
+[backlog](backlog.md), and the measurement chain is in [system design](system-design.md).
 
 ## How the work is grounded
 
@@ -38,15 +36,31 @@ The motion models are not expanded further. Registration must not depend on the 
 object: callers mask it out, and a test checks that an object moving relative to its
 substrate is flagged, not absorbed as motion.
 
+**What the evidence supports today.** *Validated* means covered within the named test
+conditions. *Limited* means that a specific missing check matters to real use.
+
+| Family | Assessment and basis | Missing acceptance case |
+|---|---|---|
+| Raster, sampling, pyramids | Validated for tested pixel centres, strides, borders and level mapping | Combine odd-size ROIs, extreme coordinates and mixed dtypes through the full chain |
+| Filters and morphology | Validated against integer and floating references. Large-sigma Gaussian is approximate | Compare cascade error on measured edge positions near the crossover |
+| 1-D and 2-D edges | Validated for synthetic phase, blur and noise sweeps. Precision depends on estimator | Measure repeated translated real edges with a calibrated stage |
+| Calipers and models | Limited by placement-dependent spacing. Strip and phase suites provide analytic truth | Verify repeatability under clipping and obliquity |
+| Shape matching and scale | Limited. Synthetic pose sweeps and the pad checks separate localization from recall | Independent labelled poses, occlusion and score inflation at reduced scale |
+| Contour graph and primitives | Limited. Connectivity fixtures and synthetic fillets cannot certify topology on reflections | Label true junctions, breaks and loops separately from raw intensity edges |
+| LSD | Limited. Synthetic edges across angle, blur and noise, plus hand-placed probes on one board photo | Endpoints and orientation on independent images, split and merge rates, false alarms on texture |
+| Threshold, CCL, watershed, boundaries | Validated for tested synthetic shapes and boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
+| Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination and pose trials. Ellipse residuals use the Sampson approximation | Compare partial arcs and eccentric ellipses with geometric distance and calibrated targets |
+| Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
+| Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
+| Correlation and registration | Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
+| Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. Real stitching is illustrative | Measure independent physical distances across the seam with known plane height |
+| Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. Gallery stripe is simulated | Real saturated and reflective scans with verified heights across pixel types |
+
 ---
 
-## Inspection reliability
+## Now
 
-Work in the order below. When labels or captures block a step, continue with
-the next independent one. Keep [fusion](#9-many-observations-one-model)
-behind a measured single-frame baseline.
-
-### 1. Expand the real-image suite (`in progress`)
+### Expand the real-image suite
 
 Start with the [offline inspection runner](../../tools/inspection/README.md).
 Follow the [intake checklist](../../tools/datasets/README.md#intake-checklist).
@@ -63,23 +77,7 @@ profiles and 30–50 negative or ambiguous scenes. These are collection targets.
 offline and a deliberately bad prediction fails the quality gate. Gallery
 images from one part are development checks.
 
-### 2. Verify instance selection on independent boards (`blocked` on labelled images)
-
-Collect separate captures with glare, adjacent lookalikes, partial occlusions,
-empty fields and scale changes. Split by physical board and capture session
-before tuning. Keep all transformations of an image in its split. Record the
-teaching region and exclude it from independent recall. Use the one-to-one
-assignment in [the inspection recipe](../../crates/vision-metrology/examples/inspection/recipe.rs). Compare strict rejection and
-fallback against the [pose sweep](../performance.md#pose-limits) before
-proposing any change to the search contract.
-
-**Accept** when a frozen configuration has per-scene counts of hits, misses,
-extras, false positives per negative frame, pose errors, truncation and time.
-Run the [strict and split recipes](../../tools/inspection/README.md) at the
-same final cutoff. Report uncertainty across boards. Change defaults only if
-held-out recall improves at the agreed false-alarm and pose-error limits.
-
-### 3. Measure contour topology and primitive accuracy (`in progress`)
+### Measure contour topology and primitive accuracy
 
 Extend the [ordered probes](../../tools/inspection/README.md#ordered-boundary-probes)
 with independent junction, break and endpoint labels. Investigate the
@@ -88,73 +86,7 @@ Score false bridges, endpoint errors and fragmentation on separate captures. **A
 fragmentation falls without bridging labelled gaps or weakening deviation
 bounds. Include touching parts, holes and uneven illumination.
 
-### Validate physical measurements (`blocked` on calibrated captures)
-
-Label junctions and breaks independently on reflective joints. Separate
-ambiguous highlights from part boundaries. Acquire repeated views of an
-oblique gauge bar at known offsets, with unclipped controls. **Accept** when
-the report separates missed features, false bridges and width bias from
-repeatability, with the calibration uncertainty and rejection rate included.
-
----
-
-### 4. Public two-boundary benchmark, `blocked: awaiting annotation` ([#85])
-
-The existing paired-edge datasets are research-only or carry no licence. We therefore
-annotate cross-sections ourselves on CC BY 4.0 images, HRF vessels and DamSegment cracks,
-and publish the annotations under CC BY 4.0. The stations, manifests and evaluation driver
-are in [`tools/bead_eval`](../../tools/bead_eval/README.md#hand-annotated-cross-sections).
-What remains is the annotator's work:
-- annotate both datasets in two blind passes, about 4 hours;
-- freeze the settings on dev;
-- run test once;
-- report the wall and width error, for the tracker and the coupled mode, against the
-  annotation mean and beside the annotator's σ, in `performance.md`.
-
-**Accept:** licence recorded; dev/test split with the settings frozen on dev; numbers with
-bootstrap intervals in `performance.md`.
-
-### 5. Acquire and measure general curves (`planned`)
-
-Prototype ridge and valley selection in the [acquisition evaluation](../../tools/bead_eval/README.md#acquisition-without-a-prior).
-Compare paths against existing baselines on
-unseeded lines with distractors. Score correct path selection, junctions,
-missed length and false length. Share paired-wall measurement across slots,
-seams and beads. **Accept** when independent sections give wall and width
-errors at matched coverage, including one-sided occlusion and real gaps.
-Keep acquisition separate from prior-driven tracking. Follow
-[ADR-0016](adr/0016-scope-what-we-do-not-build.md) before adding a detector
-to the library. Require a real no-prior use case, scale selection and an
-improvement over existing path selection on cluttered images.
-
-### 6. Qualify measurements (`planned`)
-
-Measure wrong locks at fixed coverage for poses, edges and paired walls.
-Separate support, rival hypotheses, fit residual and calibration uncertainty.
-**Accept** a confidence rule only after comparing its held-out false accepts
-and rejections with support alone.
-
-### 7. Geometric relationships and reference inspection (`planned`)
-
-- Compose fitted features into gap, slot width, parallelism, perpendicularity
-  and concentricity measurements. Verify residuals and repeatability against
-  calibrated parts, including partial features.
-- Register multiple good parts to a reference. Estimate per-pixel variation
-  on valid support. Score missing and excess material on separate parts,
-  reporting false alarms on good parts under pose and lighting changes.
-
-### 8. Optimize validated operators (`planned`)
-
-Profile representative accepted and rejected cases. Preserve accuracy,
-coverage and allocation gates. Report paired Criterion timings, including
-the continuous derivative cost, before changing defaults.
-
-## 9. Many observations, one model
-
-Resume fusion after the paired-wall and wrong-lock baselines are frozen.
-Compare native single-frame and fused estimates on the same visible support.
-
-### Synthetic sequence benchmark, `in progress` ([#86])
+### Synthetic sequence benchmark ([#86])
 
 A deterministic generator writing `sequence.json` with truth: a curved ribbon with
 asymmetric, variable-width walls on a moving textured substrate, one to three affine
@@ -171,7 +103,73 @@ wall errors at matched coverage on each fusion preset.
 **Accept:** deterministic and in CI; truth per station, per frame and per view; the
 consuming operators' numbers in `performance.md`.
 
-### Multi-observation fusion, `planned` ([#73])
+---
+
+## Blocked
+
+### Verify instance selection on independent boards
+
+**Needs** labelled images of several boards.
+
+Collect separate captures with glare, adjacent lookalikes, partial occlusions,
+empty fields and scale changes. Split by physical board and capture session
+before tuning. Keep all transformations of an image in its split. Record the
+teaching region and exclude it from independent recall. Use the one-to-one
+assignment in [the inspection recipe](../../crates/vision-metrology/examples/inspection/recipe.rs). Compare strict rejection and
+fallback against the [pose sweep](../performance.md#pose-limits) before
+proposing any change to the search contract.
+
+**Accept** when a frozen configuration has per-scene counts of hits, misses,
+extras, false positives per negative frame, pose errors, truncation and time.
+Run the [strict and split recipes](../../tools/inspection/README.md) at the
+same final cutoff. Report uncertainty across boards. Change defaults only if
+held-out recall improves at the agreed false-alarm and pose-error limits.
+
+### Validate physical measurements
+
+**Needs** calibrated captures.
+
+Label junctions and breaks independently on reflective joints. Separate
+ambiguous highlights from part boundaries. Acquire repeated views of an
+oblique gauge bar at known offsets, with unclipped controls. **Accept** when
+the report separates missed features, false bridges and width bias from
+repeatability, with the calibration uncertainty and rejection rate included.
+
+### Public two-boundary benchmark ([#85])
+
+**Needs** the annotation.
+
+The existing paired-edge datasets are research-only or carry no licence. We therefore
+annotate cross-sections ourselves on CC BY 4.0 images, HRF vessels and DamSegment cracks,
+and publish the annotations under CC BY 4.0. The stations, manifests and evaluation driver
+are in [`tools/bead_eval`](../../tools/bead_eval/README.md#hand-annotated-cross-sections).
+What remains is the annotator's work:
+- annotate both datasets in two blind passes, about 4 hours;
+- freeze the settings on dev;
+- run test once;
+- report the wall and width error, for the tracker and the coupled mode, against the
+  annotation mean and beside the annotator's σ, in `performance.md`.
+
+**Accept:** licence recorded; dev/test split with the settings frozen on dev; numbers with
+bootstrap intervals in `performance.md`.
+
+---
+
+## Next
+
+In this order, unless a consumer needs one sooner.
+
+### Qualify measurements
+
+Measure wrong locks at fixed coverage for poses, edges and paired walls.
+Separate support, rival hypotheses, fit residual and calibration uncertainty.
+**Accept** a confidence rule only after comparing its held-out false accepts
+and rejections with support alone.
+
+### Multi-observation fusion ([#73])
+
+Starts once the paired-wall and wrong-lock baselines are frozen. Compare native
+single-frame and fused estimates on the same visible support.
 
 - Use [masked continuous tracking](../bead.md#excluding-an-occluder) as the
   single-observation baseline at matched coverage.
@@ -196,11 +194,29 @@ mismatch; degradation under injected registration error reported; the parallel l
 flagged; on private sequences, the single-frame tracker, the single-frame extraction and
 the fused extraction compared as aggregates.
 
----
+### Acquire and measure general curves
 
-## Online and metric measurement
+Prototype ridge and valley selection in the [acquisition evaluation](../../tools/bead_eval/README.md#acquisition-without-a-prior).
+Compare paths against existing baselines on
+unseeded lines with distractors. Score correct path selection, junctions,
+missed length and false length. Share paired-wall measurement across slots,
+seams and beads. **Accept** when independent sections give wall and width
+errors at matched coverage, including one-sided occlusion and real gaps.
+Keep acquisition separate from prior-driven tracking. Follow
+[ADR-0016](adr/0016-scope-what-we-do-not-build.md) before adding a detector
+to the library. Require a real no-prior use case, scale selection and an
+improvement over existing path selection on cluttered images.
 
-### Measurement plan, `planned` ([#89])
+### Geometric relationships and reference inspection
+
+- Compose fitted features into gap, slot width, parallelism, perpendicularity
+  and concentricity measurements. Verify residuals and repeatability against
+  calibrated parts, including partial features.
+- Register multiple good parts to a reference. Estimate per-pixel variation
+  on valid support. Score missing and excess material on separate parts,
+  reporting false alarms on good parts under pose and lighting changes.
+
+### Measurement plan ([#89])
 
 Compile a curve model into native caliper poses and search regions, with density set by
 curvature and uncertainty, and execute it per frame given a pose. No panoramas.
@@ -209,7 +225,7 @@ curvature and uncertainty, and execute it per frame given a pose. No panoramas.
 meets the latency budget its ADR states, in a bench; accuracy rows on the sequence
 benchmark.
 
-### Metric composition and scale diagnostics, `planned` ([#90])
+### Metric composition and scale diagnostics ([#90])
 
 Compose tracked-curve and fused results with `metric` while localization stays in native
 coordinates. A common plane-height error cancels in frame-to-frame motion, so cross-view
@@ -219,61 +235,29 @@ agreement does not check scale; the path-length ratio against an external path d
 synthetic plane-height error is caught by the path ratio and not by cross-view agreement.
 One reference supplies nominal geometry, never statistical tolerances.
 
-### Appearance-assisted localization, `conditional` ([#92])
+### Optimize validated operators
 
-Only if fusion leaves a measurable wrong-lock residue. Fit `a·A_s(u − δ) + b` per station
-against the fused profiles, and compare with the gradient calipers.
+Profile representative accepted and rejected cases. Preserve accuracy,
+coverage and allocation gates. Report paired Criterion timings, including
+the continuous derivative cost, before changing defaults.
 
-**Accept:** fewer wrong locks on held-out sequences and adversarial synthetic gradients,
-at a reported coverage and cost; mismatch stays explicit; the reference is fixed.
-
-### Planar pose graph, `conditional` ([#91])
-
-Not scheduled. It starts only if chained poses drift beyond a threshold on synthetic loop
-sequences and a consumer still reports layout drift after adopting rig poses and fusion.
-Then a backlog item and an update to
-[ADR-0016](adr/0016-scope-what-we-do-not-build.md) come first.
-
----
-
-## Conditional guidance operators
-
-What stays outside the library is in
-[ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for these
-operators until a workspace needs one. Each item waits for its trigger:
-
-- **Laser-plane import** ([#157]). Trigger: calibration-rs publishes a laser-plane export.
-- **Sparse point tracking** ([#158]). Trigger: a consumer shows a case the masked
-  translation estimator on local patches cannot serve. It starts as a benchmark in `tools/`
-  with a recorded decision.
-- **Local 3-D curve and surface geometry** ([#159]). Trigger: a consumer needs local
-  frames from laser 3-D profiles.
-
----
-
-## Alongside the milestones
-
-These run between the milestones.
-
-### Lab catch-up, `planned` ([#170])
+### Lab catch-up ([#170])
 
 - Move to `@vitavision/stage2d` 0.10 and `@vitavision/ui` 0.11. stage2d's `PointSet`,
   `ShapeEditor`, `HeatmapLayer` and cross-layer hit-test replace what the lab draws or
   hit-tests itself.
 - Close our side of lab-ui issues [lab-ui#76], [lab-ui#77], [lab-ui#78] and [lab-ui#84].
-- A Tauri `mosaic` command with a contract fixture. The desktop build has none and reports
-  Mosaic as unavailable. Port `lab/backend/src/vm_lab/routers/mosaic.py`: grid auto-fit,
-  nearest-centre priority, the `source_id` map, PNG encoding.
+- A contract fixture for `mosaic`, so that both transports replay the same case.
 
 **Accept:** the lab on the latest packages with no local copy of a component they provide;
-Mosaic works on the desktop.
+the `mosaic` fixture passes on both transports.
 
 [lab-ui#76]: https://github.com/VitalyVorobyev/lab-ui/issues/76
 [lab-ui#77]: https://github.com/VitalyVorobyev/lab-ui/issues/77
 [lab-ui#78]: https://github.com/VitalyVorobyev/lab-ui/issues/78
 [lab-ui#84]: https://github.com/VitalyVorobyev/lab-ui/issues/84
 
-### Bindings and CI, `planned` ([#171])
+### Bindings and CI ([#171])
 
 - Generate the vm-python config conversions instead of mirroring them by hand
   (`src/config/*.rs`, about 3,000 lines).
@@ -285,8 +269,35 @@ green for a week.
 
 ---
 
-## Later
+## Conditional
 
+Each waits for its trigger. What stays outside the library is in
+[ADR-0016](adr/0016-scope-what-we-do-not-build.md). The lab is not extended for the guidance
+operators until a workspace needs one.
+
+### Appearance-assisted localization ([#92])
+
+Only if fusion leaves a measurable wrong-lock residue. Fit `a·A_s(u − δ) + b` per station
+against the fused profiles, and compare with the gradient calipers.
+
+**Accept:** fewer wrong locks on held-out sequences and adversarial synthetic gradients,
+at a reported coverage and cost; mismatch stays explicit; the reference is fixed.
+
+### Planar pose graph ([#91])
+
+Not scheduled. It starts only if chained poses drift beyond a threshold on synthetic loop
+sequences and a consumer still reports layout drift after adopting rig poses and fusion.
+Then a backlog item and an update to
+[ADR-0016](adr/0016-scope-what-we-do-not-build.md) come first.
+
+### Guidance operators and shared substrates
+
+- **Laser-plane import** ([#157]). Trigger: calibration-rs publishes a laser-plane export.
+- **Sparse point tracking** ([#158]). Trigger: a consumer shows a case the masked
+  translation estimator on local patches cannot serve. It starts as a benchmark in `tools/`
+  with a recorded decision.
+- **Local 3-D curve and surface geometry** ([#159]). Trigger: a consumer needs local
+  frames from laser 3-D profiles.
 - **Direct `calibration-rs` dependency.** Trigger: calibration-rs's solver chain reaches
   nalgebra 0.35. It replaces the `metric` mirror types ([ADR-0003](adr/0003-metric-calibration-bridge.md)). The nalgebra range lets
   the two share one nalgebra ([ADR-0002](adr/0002-dependency-and-toolchain-policy.md)).
