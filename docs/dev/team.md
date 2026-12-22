@@ -36,10 +36,14 @@ the rules they share. Each role's own instructions are in
 
 The principal architect squash-merges a PR when:
 1. the [gates](../../CONTRIBUTING.md#quality-gates) and every required CI job are green. If
-   GitHub assigns no macOS runner, the workspace tests on a local Mac, debug and release,
-   replace that job;
+   the change can move a number, the workspace tests also pass on a local Mac, debug and
+   release: pull requests run on Linux only;
 2. the reviewer's verdict is `merge` and no blocking finding is open;
 3. parity, docs and `CHANGELOG.md` moved with the code.
+
+Windows and macOS run on `main`. The principal architect watches that run after each merge, and
+a failure there is fixed or reverted before the next merge. A macOS job that never got a
+runner is replaced by the same tests on a local Mac.
 
 ## What goes to the maintainer
 

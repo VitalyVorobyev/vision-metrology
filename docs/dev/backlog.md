@@ -21,8 +21,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`PreparedScene` for several models on one scene.** The shareable per-scene work is a
   small fraction of one search. Revisit only if a multi-model station measures the
   per-model overhead as material.
-- **A `rayon` feature.** The top-level angle sweep is the natural fan-out. Results must
-  stay deterministic (stable reduction order).
 - **Scale search in clutter with no prior.** `find_scale_invariant` needs a segmentable
   ROI or an approximate centre. With neither, the options are a coarse scan at the top
   pyramid level, or a small bank of models pre-resampled at K scales.
@@ -65,27 +63,34 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   edge symmetry, or a two-edge model. Coupled pairing reads the same biased wall: the merge
   happens in the derivative, before any choice between edges.
 - **Decided for 0.5: report the quality of a lock, never claim one.** On DamSegment cracks,
-  most calls that fail to lock still report a high support. A wrong lock is typically
-  another dark line, measured as well as the crack itself, so no single-call signal can
-  certify it. The best one is the coupled path's mean evidence; the path's margin flags a
-  parallel line but does not separate wrong locks on cracks. Report support and path evidence side by side and document a gate on both,
-  with its false-accept rate. A check against the previous frame's contrast and width waits
-  for a consumer with sequences. Numbers:
-  [bead evidence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
-- **Decided for 0.5: coupled pairing becomes the bead tracker's default, and the pass count
-  becomes automatic.** On DamSegment's test split it locks more often than per-station
-  pairing and accepts fewer wrong locks, at the same synthetic accuracy; a second pass
-  re-centres the window on the chosen line and locks less often on dev. `BeadTuning::passes`
-  becomes an `Option`: automatic is one pass with coupled pairing and three per station.
-  **Gate:** if a basin in `tests/bead.rs` shrinks by more than 10% under coupled pairing,
-  per-station stays the default and only the pass count becomes automatic. Numbers:
-  [`tools/bead_eval`](../../tools/bead_eval/README.md#the-librarys-operator).
+  most calls that fail to lock still report a high support. The structure followed instead is
+  measured as well as the crack itself, so no signal found so far certifies a call. The best
+  one is the coupled path's mean evidence; the path's margin flags a parallel line but does
+  not separate wrong locks on cracks. Report support and path evidence side by side, and
+  document a gate on both with its false-accept rate. Coupled wrong locks are mostly partial,
+  with the departures concentrated at the ends, so evidence per station is worth a study
+  first. A check against the previous frame's contrast and width waits for a consumer with
+  sequences. Numbers:
+  [bead evidence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks),
+  [coupled pairing](../../tools/bead_eval/README.md#choosing-both-walls-along-the-curve).
+- **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
+  evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
+  often and accepts fewer wrong locks. On the fixtures of `tests/bead/basins.rs` it gives up
+  capture range: more than 10% in 5 of 16 basins with three passes, and in 14 of 16 with one,
+  where a bump of σ 15 px converges from 2.3 px instead of 15.5 px. A default must survive a
+  poor prior, so the choice stays with the caller and the guide states the trade: one coupled
+  pass for a close prior on a textured surface. **Open:** later coupled passes re-centre the
+  window on the chosen line, which is what costs locks on cracks. Keeping the first pass's
+  window centre while the curve moves may give both; it needs a prototype scored on the
+  basins and on the dev split.
 - **Decided for 0.5: `Converged` is judged against the stations' noise.** The current test,
-  every correction below 0.05 px, almost never holds on real cracks: the solved curve's
-  corrections level off at a fraction of the stations' scatter, far above it, and more
-  passes lower the lock rate. The tolerance is wrong, not the pass count. The loop stops
-  when the rms correction is below the larger of an absolute tolerance and a fraction of the
-  pass's residual rms. The fraction is chosen on DamSegment's dev split with
+  every correction below 0.05 px, almost never holds on real cracks at the default three
+  passes. The corrections level off at a fraction of the stations' scatter, far above it. The
+  loop should stop when the rms correction is below the larger of an absolute tolerance and a
+  fraction of the pass's residual rms. More passes are not a substitute, nor plainly useless:
+  6 to 10 passes bring more calls within 1 px of the reference curve and lower the lock rate
+  a little. With one pass the only correction is the prior's own offset, so `PassLimit` is
+  the right answer there. The fraction is chosen on DamSegment's dev split with
   `tools/bead_eval/signals.py`, and the synthetic basins must hold. Numbers:
   [convergence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for

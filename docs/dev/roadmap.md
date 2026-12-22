@@ -19,7 +19,7 @@ taken is in the [backlog](backlog.md), and the measurement chain is in
 | Private | Application sequences under opaque labels: development A–D and the early part of H; held out E, F and the late part of H; raw multi-strip G; calibrated scans P1–P4 | Aggregates only, under those labels | Adapters in the git-ignored `tools/private/` write the neutral `sequence.json`; held-out data runs once with frozen settings; `check-invariants.py` guards against leaks |
 
 Public reports never depend on private data. A claim that only private data supports is
-labelled as such.
+labelled as such. A quality gate counts only if a deliberately bad prediction fails it.
 
 **An operator's lifecycle.**
 1. An issue with the use case and a synthetic acceptance case.
@@ -67,10 +67,11 @@ conditions. *Limited* means that a specific missing check matters to real use.
 
 | Area | Have | Missing |
 |---|---|---|
+| Edges and contours | 1-D and 2-D edges, contour graph, line and arc segments, LSD | Topology measured on reflective parts |
 | Location | Shape matching, scale, cross-correlation, registration | Parallel search |
 | Dimensions | Calipers; line and circle objects; ellipse fit; bead and edge trackers | Ellipse, rectangle and slot objects; distance, angle, gap, parallelism and concentricity between features; propagated uncertainty |
-| Regions | Otsu and adaptive thresholds, labelling, shape features, boundaries, watershed | Hole filling, region set operations and selection, grey-value features, hysteresis and local-contrast thresholds, exact distance transform |
-| Surface | Top-hat, black-hat, median | Local mean and deviation, shading correction, comparison with a reference, line and scratch detection |
+| Regions | Otsu and adaptive thresholds, binary morphology, chamfer distance, labelling, shape features, boundaries, watershed | Hole filling, region set operations and selection, grey-value features, hysteresis and local-contrast thresholds, exact distance transform |
+| Surface | Top-hat, black-hat, median, box mean (`u8`) | Local deviation, local mean beyond `u8`, shading correction, comparison with a reference, detection of thin lines such as scratches at a chosen scale |
 | Preparation | Filters, warp, undistortion | Image arithmetic, lookup tables and histograms, colour input to planes, bicubic sampling, exposure and sharpness checks |
 | Laser 3-D | Stripe centres, profile in millimetres | Step, gap, flush and angle on a profile; height map, plane fit, volume |
 
@@ -111,8 +112,10 @@ the invariance suite runs in CI.
 All breaking changes land together, with a migration table and binding parity.
 
 - **Decisions already made**, listed as such in the [backlog](backlog.md#measurement): the
-  bead tracker's stopping rule, its default pairing and passes, σ from the real spacing,
-  the tie rule of `EdgeSelect::Strongest`, and the noise floor of `Edge1DDetector`.
+  bead tracker's stopping rule and reported lock quality, σ from the real spacing, the tie
+  rule of `EdgeSelect::Strongest`, and the noise floor of `Edge1DDetector`.
+- **`Contrast::FractionOfRange` on real data** ([backlog](backlog.md#shape-matching)):
+  recommend one value, or document the unit as uncalibrated.
 - **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of
   failure, one label-map type, names that say what they hold, results that can gain a
   field, configs validated when they are set.
@@ -170,7 +173,8 @@ stay experimental until scans with independently known heights confirm them.
 
 ### 0.9 to 1.0: hardening
 
-- A `rayon` feature with results identical to the sequential ones.
+- A `rayon` feature with results identical to the sequential ones. The matcher's top-level
+  angle sweep is the natural fan-out, with a stable reduction order.
 - A faster score loop, if profiling still points there.
 - The lab as an inspection tool: saved recipes, tolerances, verdicts and CSV export, and a
   contract fixture for `mosaic` ([#170]).
@@ -188,7 +192,10 @@ Each waits for its trigger. What stays outside the library is in
 
 - **Fusion of several observations of one curve** ([#73]). Accumulated evidence chooses the
   edges and each observation's own native edges place them. The contracts and the synthetic
-  acceptance case are in the issue; the scenes come from
+  acceptance case are in the issue. The design adds three points: an edge weighs more when
+  its support lies on the material side; the alignment of each observation is a nuisance
+  parameter, reported for review; and a straightened view, stations by offset, is an output.
+  The scenes come from
   [`tools/sequence_bench`](../../tools/sequence_bench/README.md) ([#86]), and the baseline is
   [masked continuous tracking](../bead.md#excluding-an-occluder) at matched coverage.
 - **Measurement plan** ([#89]): a curve model compiled into native caliper poses.
