@@ -21,6 +21,7 @@ use crate::state::AppState;
 use crate::types::{
     CaliperProfileOut, CaliperResultOut, EdgeMarkOut, FindRequest, FixtureIn, MeasureObjectIn,
     MeasureObjectResultOut, MeasureRequest, MeasureResponse, MeasureShapeKind, OverlayPrimitiveOut,
+    PlaneIn,
 };
 
 /// `Translation(position) ∘ sR ∘ Translation(−origin)`, as a similarity — identical to
@@ -139,11 +140,23 @@ fn resolve_metric(state: &AppState, req: &MeasureRequest) -> AppResult<Option<Me
             entry.cameras.len()
         ))
     })?;
-    let plane = Plane3 {
-        n: vm_primitives::Vec3f::new(req.plane.nx, req.plane.ny, req.plane.nz),
-        d: req.plane.d,
-    };
-    Ok(Some((camera, pose, plane)))
+    Ok(Some((camera, pose, plane_from(&req.plane)?)))
+}
+
+/// The request's plane. One without a direction, or with a value that is not finite,
+/// cannot be measured on and is refused here: the browser server
+/// (`routers/measure.py`, `_plane`) does the same.
+fn plane_from(p: &PlaneIn) -> AppResult<Plane3> {
+    let finite = [p.nx, p.ny, p.nz, p.d].iter().all(|v| v.is_finite());
+    if !finite || [p.nx, p.ny, p.nz] == [0.0; 3] {
+        return Err(AppError(
+            "plane needs a finite, non-zero normal and a finite offset".to_string(),
+        ));
+    }
+    Ok(Plane3 {
+        n: vm_primitives::Vec3f::new(p.nx, p.ny, p.nz),
+        d: p.d,
+    })
 }
 
 fn pixel_to_plane_mm(metric: &Metric, p: Point2f) -> Option<(f32, f32)> {

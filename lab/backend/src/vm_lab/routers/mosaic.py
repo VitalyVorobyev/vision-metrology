@@ -70,7 +70,10 @@ def _etag(payload: bytes) -> str:
 def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarray]]:
     if req.calibration_id not in store.calibrations:
         raise HTTPException(404, f"no such calibration: {req.calibration_id}")
-    cameras = store.get_calibration(req.calibration_id)
+    try:
+        cameras = store.get_calibration(req.calibration_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     resolved: list[tuple[vm.CameraModel, np.ndarray]] = []
     for c in req.cameras:
         if not 0 <= c.camera_index < len(cameras):

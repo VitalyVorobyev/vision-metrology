@@ -687,7 +687,26 @@ fn load_calibration(format: &str, raw: &[u8]) -> AppResult<Vec<(CameraModel, Pos
     } else {
         vision_metrology::metric::io::import_table_calibration(raw)
     };
-    result.map_err(|e| AppError(format!("loading calibration: {e}")))
+    let cameras = result.map_err(|e| AppError(format!("loading calibration: {e}")))?;
+    check_cameras(&cameras)?;
+    Ok(cameras)
+}
+
+/// Refuse a calibration that loads but cannot project: a parameter or pose that is not
+/// finite, or a zero focal length. The browser server checks the same (`store.py`).
+fn check_cameras(cameras: &[(CameraModel, Pose3)]) -> AppResult<()> {
+    for (index, (camera, pose)) in cameras.iter().enumerate() {
+        let (k, d) = (camera.intrinsics, camera.distortion);
+        let values = [k.fx, k.fy, k.cx, k.cy, k.skew, d.k1, d.k2, d.k3, d.p1, d.p2];
+        let finite = values.iter().all(|v| v.is_finite())
+            && pose.to_homogeneous().iter().all(|v| v.is_finite());
+        if !finite || k.fx == 0.0 || k.fy == 0.0 {
+            return Err(AppError(format!(
+                "calibration camera {index} needs finite parameters, a finite pose and non-zero focal lengths"
+            )));
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

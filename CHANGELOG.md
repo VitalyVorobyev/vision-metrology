@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   above 255. It now scales them to 8 bits, as the desktop app does.
 - Python's `MetrologyResult` did not say which caliper edges its fit had used. Its new
   `inliers` lists them as indices into `hits`.
+- The lab measured on a plane without a direction, and accepted a calibration with a zero
+  focal length or a value that is not finite. Both apps now refuse them with a message.
 - **`fit_ellipse` returned its algebraic start.** With the default configuration nothing was
   refined, and `RobustLoss::Huber` changed nothing. It now minimises the orthogonal distance,
   with every loss. On a 90° arc of a 100×50 px ellipse with 0.3 px noise, the bias of the

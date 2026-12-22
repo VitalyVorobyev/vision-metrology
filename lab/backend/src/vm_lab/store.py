@@ -107,6 +107,18 @@ def _to_gray8(img: PILImage.Image) -> PILImage.Image:
     return img.convert("L")
 
 
+def _check_cameras(cameras: list[tuple[vm.CameraModel, np.ndarray]]) -> None:
+    """Refuse a calibration that loads but cannot project: a parameter or pose that is not
+    finite, or a zero focal length. The desktop app checks the same (`state.rs`)."""
+    for index, (camera, pose) in enumerate(cameras):
+        k, d = camera.intrinsics, camera.distortion
+        values = [k.fx, k.fy, k.cx, k.cy, k.skew, d.k1, d.k2, d.k3, d.p1, d.p2]
+        if not (np.isfinite(values).all() and np.isfinite(pose).all()) or k.fx == 0.0 or k.fy == 0.0:
+            raise ValueError(
+                f"calibration camera {index} needs finite parameters, a finite pose and non-zero focal lengths"
+            )
+
+
 class Store:
     """Process-wide registries. One instance (`store`, below); FastAPI depends on it
     directly rather than through a DI container — this is a single-user local workbench,
@@ -200,6 +212,7 @@ class Store:
         fmt = detect_calibration_format(doc)
         loader = vm.load_rig_extrinsics if fmt == "rig_extrinsics" else vm.load_table_calibration
         cameras = loader(raw_bytes)  # raises ValueError on a malformed document
+        _check_cameras(cameras)
 
         calibration_id = f"cal-{self._next_calibration}"
         self._next_calibration += 1
@@ -218,7 +231,9 @@ class Store:
             rec = self.calibrations[calibration_id]
             raw_bytes = rec.path.read_bytes()
             loader = vm.load_rig_extrinsics if rec.format == "rig_extrinsics" else vm.load_table_calibration
-            self._calibration_objs[calibration_id] = loader(raw_bytes)
+            cameras = loader(raw_bytes)
+            _check_cameras(cameras)  # it may have been stored before uploads were checked
+            self._calibration_objs[calibration_id] = cameras
         return self._calibration_objs[calibration_id]
 
     def delete_calibration(self, calibration_id: str) -> None:

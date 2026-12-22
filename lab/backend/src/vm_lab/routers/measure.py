@@ -35,10 +35,22 @@ from vm_lab.schemas import (
     MeasureRequest,
     MeasureResponse,
     OverlayPrimitiveOut,
+    PlaneIn,
 )
 from vm_lab.store import store
 
 router = APIRouter(prefix="/api/measure", tags=["measure"])
+
+
+def _plane(plane: PlaneIn) -> vm.Plane3:
+    """The request's plane. One without a direction, or with a value that is not finite in
+    float32, cannot be measured on and is refused here: the desktop command
+    (`commands/measure.rs`, `plane_from`) does the same."""
+    values = np.array([plane.nx, plane.ny, plane.nz, plane.d])
+    finite = bool((np.abs(values) <= np.finfo(np.float32).max).all())
+    if not finite or not values[:3].astype(np.float32).any():
+        raise HTTPException(400, "plane needs a finite, non-zero normal and a finite offset")
+    return vm.Plane3((plane.nx, plane.ny, plane.nz), plane.d)
 
 
 def _resolve_metric(req: MeasureRequest) -> tuple[vm.CameraModel, np.ndarray, vm.Plane3] | None:
@@ -48,14 +60,16 @@ def _resolve_metric(req: MeasureRequest) -> tuple[vm.CameraModel, np.ndarray, vm
         return None
     if req.calibration_id not in store.calibrations:
         raise HTTPException(404, f"no such calibration: {req.calibration_id}")
-    cameras = store.get_calibration(req.calibration_id)
+    try:
+        cameras = store.get_calibration(req.calibration_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
     if not 0 <= req.camera_index < len(cameras):
         raise HTTPException(
             400, f"camera_index {req.camera_index} out of range (calibration has {len(cameras)} cameras)"
         )
     camera, pose = cameras[req.camera_index]
-    plane = vm.Plane3((req.plane.nx, req.plane.ny, req.plane.nz), req.plane.d)
-    return camera, pose, plane
+    return camera, pose, _plane(req.plane)
 
 
 def _pixel_to_plane_mm(metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], x: float, y: float) -> tuple[float, float] | None:
