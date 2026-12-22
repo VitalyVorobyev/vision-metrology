@@ -340,6 +340,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # The lab's contract fixtures: `.gitattributes` tracks `*.png` in Git LFS.
+      - name: Fetch the contract fixtures
+        run: git lfs pull --include="lab/contract/fixtures/*.png"
+
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
