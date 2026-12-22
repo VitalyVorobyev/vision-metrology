@@ -35,6 +35,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   points as used.
 - `Ellipse2f::from_conic` accepts an ellipse of any size and rejects a conic without real
   points, for which it returned an ellipse.
+- **`watershed` flooded negative values backwards.** A negated distance transform, the usual
+  relief for splitting touching parts, gave wrong regions. Every finite value now floods in
+  order and `-0.0` equals `0.0`. NaN floods last. Results for non-negative images are
+  unchanged.
+- **`close_binary` removed foreground at the image border.** A mask that filled the image lost
+  a frame as wide as the structuring element's radius. Closing now only adds pixels. Results
+  change within one radius of the border, and only from background to foreground. The same
+  holds for `close` in Python. A full mask with an element as large as the image can
+  take about ten times as long as before, because the border is now computed.
+- `dilate_binary`, `open_binary` and `close_binary` are faster on typical masks: an opening
+  or a closing of a 1280×1024 mask takes about 25–45 % fewer cycles.
+- The documentation was wrong in these places; the results are unchanged:
+  - `chamfer_distance` is within −5.7 % and +5.4 % of the true distance. It claimed 0.07 px at
+    any distance.
+  - `GraphEdge::curvatures` is positive where the arc turns clockwise on screen. The opposite
+    sign was documented.
+  - `adaptive_threshold` averages the part of the window inside the image, and does not repeat
+    border pixels.
+  - `Edgel::strength`, the gradients of `Edge2DDetector` and `DirectionField::mag` are raw
+    Scharr responses, and were documented in input units. A sharp step along a row or a
+    column reads 16 times its height, or 12 times after `SmoothKind::Binomial3`. A step at
+    45° reads 18.4 or 12.8 times its height.
+  - The lab's `min_contrast` for teaching is relative to the grey-value range of the ROI, not
+    of the dtype.
 
 ## [0.4.2] – 2026-12-22
 
