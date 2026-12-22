@@ -12,9 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`estimate_scale_logpolar` read about 20% low for models under 31 px in radius**, at the
   default search range, and `find_scale_invariant` with a centre hint then searched the
   wrong scale. Parts over about 250 px in radius, and some small ones near the top of the
-  search range, failed with "no candidates found". The estimate is now within 1% for
-  parts over 10 px in radius. Estimates and scores change slightly everywhere. A
-  `scale_search` or `angle_margin` that is not finite is an error.
+  search range, failed with "no candidates found". Parts with an edge near the reference
+  point could match at a wrong scale. On synthetic parts the estimate is now within 1.5%
+  when the part is 15 px or more in radius in the scene, and within 3% from 8 px. Smaller
+  parts are less certain. Estimates and scores change slightly everywhere. A `scale_search`
+  or `angle_margin` that is not finite is an error.
 - **`plane_grid_map` drew a mirrored image behind the camera.** In an oblique view, grid
   pixels past the plane's horizon were filled with real pixels and marked valid. They are
   now invalid and get the border value. `Map::projective` treats a pixel exactly on the

@@ -28,7 +28,9 @@ use super::ScaleEstimate;
 const LP_ROWS: usize = 96;
 const LP_COLS: usize = 180;
 /// `r_min` as a fraction of the model's own level-0 radius; floored at 2 px.
-const MIN_RADIUS_FRACTION: f32 = 0.08;
+/// An edge through the centre looks the same at every scale, so rows further
+/// in only add votes for a wrong one.
+const MIN_RADIUS_FRACTION: f32 = 0.25;
 /// `r_max` margin over the model's own level-0 radius.
 const RADIUS_MARGIN: f32 = 1.15;
 /// Gaussian sigma of the dab drawn for one edge point, and where it is cut.
@@ -38,6 +40,9 @@ const DAB_REACH: f32 = 2.0;
 /// `l` can lose `2^l - 1` of them; three levels stay inside the
 /// `RADIUS_MARGIN` rows, which hold no template edge.
 const CORR_LEVELS: usize = 3;
+/// Spare scene rows at each end of the search range. A correlation peak is
+/// interpolated from its neighbours, and one on the last row has none.
+const PAD_ROWS: usize = 1;
 
 /// Parameters for [`estimate_scale_logpolar`].
 #[derive(Debug, Clone, PartialEq)]
@@ -56,7 +61,8 @@ pub struct LogPolarScaleConfig {
     /// 2° columns, and reports the
     /// shift as `angle` — a rotation *larger* than `margin` is outside the
     /// search window and is not detected (no error; the correlation peak
-    /// simply lands at the window edge).
+    /// simply lands at the window edge). A margin of π covers every rotation,
+    /// and a larger one is treated as π.
     pub angle_margin: Option<f32>,
     /// Edge detector used to build the scene's own edge-density raster.
     pub edge: Edge2DConfig,
@@ -129,19 +135,21 @@ pub fn estimate_scale_logpolar(
             "estimate_scale_logpolar: model radius too small for a log-polar range",
         ));
     }
-    // Both rasters share one log-radius pitch, and the scene's row 0 is the
-    // template's row 0 at scale `lo`. A row offset is then exactly a scale:
-    // `lo * exp(offset * pitch_r)`. The scene's range grows to whole rows
-    // rather than stretching the pitch, and its inner radius is not floored,
-    // since that would shift every offset.
+    // Both rasters share one log-radius pitch, and the scene's row `PAD_ROWS`
+    // is the template's row 0 at scale `lo`. A row offset is then exactly a
+    // scale: `lo * exp((offset - PAD_ROWS) * pitch_r)`. The scene's range grows
+    // to whole rows rather than stretching the pitch, and its inner radius is
+    // not floored, since that would shift every offset.
     let pitch_r = (r_max_ref / r_min).ln() / LP_ROWS as f32;
-    let rows_scene = LP_ROWS + ((hi.ln() - lo.ln()) / pitch_r).ceil() as usize;
-    let r_min_scene = r_min * lo;
+    let rows_scene = LP_ROWS + 2 * PAD_ROWS + ((hi.ln() - lo.ln()) / pitch_r).ceil() as usize;
+    let r_min_scene = r_min * lo * (-(PAD_ROWS as f32) * pitch_r).exp();
     let r_max_scene = r_min_scene * (rows_scene as f32 * pitch_r).exp();
 
-    // The angular margin is whole columns for the same reason.
+    // The angular margin is whole columns for the same reason. Half a turn
+    // each way is every rotation.
     let pitch_phi = core::f32::consts::TAU / LP_COLS as f32;
-    let margin_cols = (angle_margin.max(0.0) / pitch_phi).ceil() as usize;
+    let margin_cols = (angle_margin.max(0.0) / pitch_phi).ceil();
+    let margin_cols = margin_cols.min(0.5 * LP_COLS as f32) as usize;
 
     // ---- teach-side raster -------------------------------------------
     let teach_lp = LogPolarGrid {
@@ -213,7 +221,7 @@ pub fn estimate_scale_logpolar(
 
     let x0f = m.position.x - 0.5 * (LP_COLS as f32 - 1.0);
     let y0f = m.position.y - 0.5 * (LP_ROWS as f32 - 1.0);
-    let scale = lo * (y0f * pitch_r).exp();
+    let scale = (lo * ((y0f - PAD_ROWS as f32) * pitch_r).exp()).clamp(lo, hi);
     let angle = cfg
         .angle_margin
         .map(|_| (x0f - margin_cols as f32) * pitch_phi);
@@ -245,24 +253,30 @@ impl LogPolarGrid {
     /// wide, or `DAB_SIGMA` cells where a cell is larger than a pixel.
     /// Overlapping dabs take the maximum, so dense edges do not outweigh
     /// sparse ones.
+    ///
+    /// The distance is measured in pixels, not in cells. Cells shrink without
+    /// limit towards the centre, so a dab sized in cells would spread a point
+    /// near the centre over the whole raster.
     fn splat(&self, points: impl Iterator<Item = (Vec2f, f32)>) -> Image<u8> {
         let (cols, rows) = (self.cols as f32, self.rows as f32);
         let mut data = vec![0u8; self.cols * self.rows];
-        let mut col_weight = Vec::with_capacity(LP_COLS + 1);
+        let row_radius: Vec<f32> = (0..self.rows)
+            .map(|y| self.r_start * ((y as f32 + 0.5) * self.pitch_r).exp())
+            .collect();
+        let row_at = |radius: f32| (radius / self.r_start).ln() / self.pitch_r - 0.5;
         for (d, strength) in points {
             let r = d.norm();
             if !(r.is_finite() && r > f32::EPSILON) {
                 continue;
             }
-            let sigma_row = DAB_SIGMA * (1.0 / (r * self.pitch_r)).max(1.0);
-            let sigma_col = DAB_SIGMA * (1.0 / (r * self.pitch_phi)).max(1.0);
-            let half_row = DAB_REACH * sigma_row;
-            // Half a turn is the farthest a cell can be from the point.
-            let half_col = (DAB_REACH * sigma_col).min(0.5 * LP_COLS as f32);
+            // Pixels, along the radius and across it.
+            let sigma_r = DAB_SIGMA * (r * self.pitch_r).max(1.0);
+            let sigma_t = DAB_SIGMA * (r * self.pitch_phi).max(1.0);
 
-            let row = (r / self.r_start).ln() / self.pitch_r - 0.5;
-            let row0 = (row - half_row).ceil().max(0.0);
-            let row1 = (row + half_row).floor().min(rows - 1.0);
+            // `ln` of a radius at or below zero is not finite, and the
+            // comparisons then keep the raster's own first row.
+            let row0 = row_at(r - DAB_REACH * sigma_r).ceil().max(0.0);
+            let row1 = row_at(r + DAB_REACH * sigma_r).floor().min(rows - 1.0);
             if row0 > row1 {
                 continue;
             }
@@ -271,23 +285,30 @@ impl LogPolarGrid {
             // With a margin the grid covers more than one turn, so a point can
             // appear in it more than once.
             let turn = LP_COLS as f32;
-            let first = ((-half_col - col) / turn).ceil() as i32;
-            let last = ((cols - 1.0 + half_col - col) / turn).floor() as i32;
-            for k in first..=last {
-                let col = col + k as f32 * turn;
-                let col0 = (col - half_col).ceil().max(0.0);
-                let col1 = (col + half_col).floor().min(cols - 1.0);
-                if col0 > col1 {
-                    continue;
-                }
-                let (x0, x1) = (col0 as usize, col1 as usize);
-                col_weight.clear();
-                col_weight.extend((x0..=x1).map(|x| gauss((x as f32 - col) / sigma_col)));
-                for y in row0 as usize..=row1 as usize {
-                    // `+ 0.5` rounds in the truncating cast below.
-                    let amp = amp * gauss((y as f32 - row) / sigma_row);
+            for y in row0 as usize..=row1 as usize {
+                // The squared distance between the point and a cell at angle
+                // `a` from it is `(rc - r)^2 + 4 r rc sin^2(a / 2)`.
+                let rc = row_radius[y];
+                let amp = amp * gauss((rc - r) / sigma_r);
+                let chord = 2.0 * (r * rc).sqrt() / sigma_t;
+                // Half a turn is the farthest a cell can be from the point.
+                let half_angle = (DAB_REACH / chord).min(1.0).asin();
+                let half_col = 2.0 * half_angle / self.pitch_phi;
+                let first = ((-half_col - col) / turn).ceil() as i32;
+                let last = ((cols - 1.0 + half_col - col) / turn).floor() as i32;
+                for k in first..=last {
+                    let col = col + k as f32 * turn;
+                    let col0 = (col - half_col).ceil().max(0.0);
+                    let col1 = (col + half_col).floor().min(cols - 1.0);
+                    if col0 > col1 {
+                        continue;
+                    }
+                    let (x0, x1) = (col0 as usize, col1 as usize);
                     let cells = &mut data[y * self.cols..][x0..=x1];
-                    for (cell, w) in cells.iter_mut().zip(&col_weight) {
+                    for (x, cell) in (x0..).zip(cells) {
+                        let half = 0.5 * (x as f32 - col) * self.pitch_phi;
+                        let w = gauss(chord * half.sin());
+                        // `+ 0.5` rounds in the truncating cast.
                         *cell = (*cell).max((amp * w + 0.5) as u8);
                     }
                 }
@@ -442,11 +463,138 @@ mod tests {
             )
             .expect("estimate succeeds");
             assert!(
-                (est.scale / scale - 1.0).abs() < 0.03,
+                (est.scale / scale - 1.0).abs() < 0.01,
                 "range {range:?}: expected {scale}, got {}",
                 est.scale
             );
         }
+    }
+
+    /// A uniform value in `0..1` from a seed.
+    fn uniform(seed: u32) -> f32 {
+        let mut z = seed.wrapping_mul(0x9E37_79B9).wrapping_add(0x7F4A_7C15);
+        z = (z ^ (z >> 16)).wrapping_mul(0x85EB_CA6B);
+        z = (z ^ (z >> 13)).wrapping_mul(0xC2B2_AE35);
+        (z ^ (z >> 16)) as f32 / u32::MAX as f32
+    }
+
+    /// Edge positions of the two-tone parts, in fractions of the radius.
+    const TONE_EDGES: [f32; 6] = [0.0, 0.004, 0.01, 0.03, 0.1, 0.35];
+
+    /// Grey level at `(x, y)` px from the centre of part `(kind, k)` drawn at
+    /// radius `r`, with one-pixel edge ramps.
+    fn corpus_part(kind: u32, k: u32, x: f32, y: f32, r: f32) -> f32 {
+        let q = |j: u32| uniform(kind * 7919 + k * 131 + j);
+        let ramp = |d: f32| (d + 0.5).clamp(0.0, 1.0);
+        let hole = |hx: f32, hy: f32, hr: f32| (x - hx * r).hypot(y - hy * r) - hr * r;
+        let disc = r - x.hypot(y);
+        let cover = match kind {
+            // Two tones, split by an edge through or near the centre.
+            0 => ramp(disc) * (0.45 + 0.55 * ramp(x - TONE_EDGES[k as usize] * r)),
+            // Three tones, split by two edges near the centre.
+            1 => {
+                let (sn, cs) = (core::f32::consts::PI * q(0)).sin_cos();
+                let (u, v) = (x * cs + y * sn, y * cs - x * sn);
+                let near = ramp(u - 0.02 * (q(1) - 0.5) * r);
+                let off = ramp(v - 0.3 * (q(2) - 0.5) * r);
+                ramp(disc) * (0.4 + 0.3 * near + 0.3 * off)
+            }
+            // A disc with an off-centre hole.
+            2 => {
+                let (hx, hy) = (0.9 * (q(0) - 0.5), 0.9 * (q(1) - 0.5));
+                ramp(disc.min(hole(hx, hy, 0.15 + 0.25 * q(2))))
+            }
+            // A convex polygon of three to seven sides, with rounded corners.
+            3 => {
+                let n = 3 + (5.0 * q(0)) as u32;
+                let side = |i: u32| {
+                    let turn = (i as f32 + 0.5 * q(10 + i)) / n as f32 + q(1);
+                    let (sn, cs) = (core::f32::consts::TAU * turn).sin_cos();
+                    (0.45 + 0.45 * q(20 + i)) * r - (x * cs + y * sn)
+                };
+                ramp((0..n).map(side).fold(disc, f32::min))
+            }
+            // A box with an off-centre hole.
+            _ => {
+                let walls = (0.9 * r - x.abs()).min((0.4 + 0.4 * q(0)) * r - y.abs());
+                let (hx, hy) = (0.35 * (q(1) + 0.3), 0.3 * (0.5 - q(2)));
+                ramp(walls.min(hole(hx, hy, 0.12 + 0.2 * q(3))))
+            }
+        };
+        30.0 + 180.0 * cover
+    }
+
+    /// Varied parts at known scales, scored by the part's radius in the scene.
+    ///
+    /// The parts have edges through and near the reference point, where the
+    /// cells of a log-polar raster are far smaller than a pixel, and where an
+    /// edge looks the same at every scale.
+    #[test]
+    fn varied_parts_are_read_at_their_true_scale() {
+        const SCALES: [f32; 7] = [0.4, 0.55, 0.75, 1.0, 1.3, 1.8, 2.5];
+        let draw = |kind, k, size: usize, c: Point2f, r: f32| {
+            let grey = |i: usize| {
+                let (x, y) = ((i % size) as f32 - c.x, (i / size) as f32 - c.y);
+                corpus_part(kind, k, x, y, r).round() as u8
+            };
+            Image::from_vec(size, size, (0..size * size).map(grey).collect()).expect("valid image")
+        };
+        let (mut cases, mut wrong) = (0, Vec::new());
+        for (kind, k) in (0..5).flat_map(|kind| (0..6).map(move |k| (kind, k))) {
+            for (i, r) in [10.0f32, 16.0, 28.0, 60.0, 110.0, 200.0]
+                .into_iter()
+                .enumerate()
+            {
+                let size = 2 * (r as usize + 20);
+                let c = 0.5 * size as f32;
+                let roi = Rect2f {
+                    x: 4.0,
+                    y: 4.0,
+                    width: size as f32 - 8.0,
+                    height: size as f32 - 8.0,
+                };
+                let teach = draw(kind, k, size, Point2f::new(c, c), r);
+                let model = ShapeModelBuilder::new()
+                    .build(teach.as_view(), roi, &ShapeModelConfig::default())
+                    .expect("model builds");
+                // The reference point is the edge centroid, not the centre.
+                let off = (model.origin().x - c, model.origin().y - c);
+
+                // Three of the scales for each part and size.
+                for scale in (0..3).map(|j| SCALES[(kind as usize + k as usize + i + 2 * j) % 7]) {
+                    let rs = r * scale;
+                    if rs > 250.0 {
+                        continue;
+                    }
+                    let size = (2.2 * rs) as usize + 40;
+                    let c = Point2f::new(0.5 * size as f32 + 0.3, 0.5 * size as f32 - 0.4);
+                    let est = estimate_scale_logpolar(
+                        &model,
+                        draw(kind, k, size, c, rs).as_view(),
+                        Point2f::new(c.x + scale * off.0, c.y + scale * off.1),
+                        &LogPolarScaleConfig::default(),
+                    );
+                    // Under 8 px the edges are too close together to hold a
+                    // tolerance, but there must be an estimate.
+                    let tol = match rs {
+                        15.0.. => 0.015,
+                        8.0.. => 0.03,
+                        _ => f32::INFINITY,
+                    };
+                    cases += 1;
+                    match est {
+                        Ok(e) if (e.scale / scale - 1.0).abs() <= tol => {}
+                        _ => wrong.push((kind, k, r, scale, est.map(|e| e.scale))),
+                    }
+                }
+            }
+        }
+        assert!(cases > 450, "{cases}");
+        assert!(
+            wrong.is_empty(),
+            "{} of {cases} wrong, (kind, k, radius, scale, estimate): {wrong:#?}",
+            wrong.len()
+        );
     }
 
     /// An off-centre notch gives the disc a direction.
@@ -507,6 +655,38 @@ mod tests {
                     est.scale
                 );
             }
+        }
+    }
+
+    #[test]
+    fn an_angle_margin_over_half_a_turn_is_half_a_turn() {
+        let size = 120;
+        let scene = notched_disc(size, 36.0, 0.0);
+        let roi = Rect2f {
+            x: 4.0,
+            y: 4.0,
+            width: size as f32 - 8.0,
+            height: size as f32 - 8.0,
+        };
+        let model = ShapeModelBuilder::new()
+            .build(scene.as_view(), roi, &ShapeModelConfig::default())
+            .expect("model builds");
+        let run = |margin| {
+            let cfg = LogPolarScaleConfig {
+                angle_margin: Some(margin),
+                ..Default::default()
+            };
+            estimate_scale_logpolar(&model, scene.as_view(), model.origin(), &cfg)
+                .expect("estimate succeeds")
+        };
+        let half = run(core::f32::consts::PI);
+        let angle = half.angle.expect("angle measured");
+        assert!(
+            angle.abs() < 0.0175 && (half.scale - 1.0).abs() < 0.01,
+            "{half:?}"
+        );
+        for margin in [3.2, 100.0, 1.0e30, f32::MAX] {
+            assert_eq!(run(margin), half, "margin {margin}");
         }
     }
 

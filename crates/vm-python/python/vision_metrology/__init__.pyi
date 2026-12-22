@@ -376,8 +376,8 @@ class MomentScaleConfig:
 
 class LogPolarScaleConfig:
     """Settings of `estimate_scale_logpolar`. `scale_search` (0.4, 2.5) is the range of
-    scales tried. `angle_margin` in radians also searches rotation; `None` (default) does
-    not."""
+    scales tried. `angle_margin` in radians also searches rotation, up to half a turn each
+    way; `None` (default) does not."""
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
