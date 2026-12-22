@@ -159,6 +159,10 @@ Similar-looking code that is deliberately separate: the 1-D kernels and the medi
 in precision and tie order, and the polarity enums name different things. Merging them
 moves results or meaning.
 
+- **Two conversions from a 4x4 matrix to a `Pose3`.** `pose_from_numpy` in the Python
+  bindings and `import_table_calibration` each check the matrix and take the nearest
+  rotation. For 0.5, make one public conversion and use it in both.
+- **`import_rig_extrinsics` accepts a zero quaternion** and returns a NaN pose.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
   - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed
