@@ -34,7 +34,7 @@ CI runs these and more:
 | Invariant numbering | `python3 tools/check-invariants.py` |
 | Examples | the self-asserting examples listed in `ci.yml` |
 | Python bindings | `pip install crates/vm-python`, then `pytest crates/vm-python/tests` and `pytest tools/registration_eval` |
-| Cross-platform | build and test on Windows and macOS |
+| Cross-platform | build and test on Windows and macOS, on pushes to `main` only |
 | WASM package | `crates/vm-wasm` tests, the schema check, the `wasm-pack` build, `tools/check-npm-pack.sh` and `node tools/smoke-npm.mjs` |
 | Release-profile tests | `cargo test --release --workspace --all-features` on Linux, Windows and macOS |
 | Lab | frontend typecheck, lint, test and build; desktop crate fmt, clippy and test, which includes the contract replay |
@@ -48,7 +48,8 @@ The other workflows:
   missing from `deny.toml`'s allow-list is a deliberate review, not a config fix.
 - `bench.yml` runs on demand and writes a criterion table to the job summary. Shared
   runners make its numbers indicative only.
-- `python-wheels.yml` runs on every PR and push to `main`: it builds the abi3 wheels for
+- `python-wheels.yml` runs on every push to `main`, and on PRs that touch the bindings, a
+  manifest or the README: it builds the abi3 wheels for
   Linux x86_64 and aarch64, macOS (universal2, cross-built on Linux) and Windows, and the
   sdist. It installs each wheel except the macOS one into a clean venv on its own platform,
   under Python 3.10 and 3.13, and runs
@@ -254,7 +255,13 @@ Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
 Run `cargo test --release -p vision-metrology --test real_images` for the
 annotated PCB checks and `cargo bench -p vision-metrology --bench real_pcb`
-for isolated stage timings. See the [review](docs/dev/review.md) for limitations.
+for isolated stage timings. Two slow diagnostics print the threshold sweep and the
+pose-limit errors:
+
+```bash
+cargo test --release -p vision-metrology --all-features --test real_images -- --include-ignored --nocapture
+cargo test --release -p vision-metrology --all-features --test accuracy -- refinement_near_grid_limits oblique_bar_width --nocapture
+```
 
 Smaller schematic illustrations (`docs/assets/*.png` without the `showcase-` prefix) come
 from synthetic fixtures:

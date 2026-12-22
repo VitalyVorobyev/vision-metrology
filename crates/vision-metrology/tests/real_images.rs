@@ -1,4 +1,4 @@
-//! Offline, deliberately small development fixtures. See docs/dev/review.md.
+//! Offline, deliberately small development fixtures. See docs/evidence/pcb.md.
 #[path = "support/alloc.rs"]
 mod alloc;
 #[path = "../examples/gen_showcase/pcb.rs"]
@@ -465,4 +465,58 @@ fn gathered_column_storage() {
     let (again, line, size) = alloc::count(|| ext.extract_line(&img, 0..512, &cfg, None).unwrap());
     assert_eq!(line, first);
     assert_eq!((again, size), (other, total));
+}
+
+/// Long straight edges a person can trace on the Arduino photo must be covered by
+/// segments within 1.5 px that run along them. The probes were read by eye from an
+/// enlarged copy of the photo, without looking at the detections. Each floor sits a few
+/// points under the measured coverage. The power bar loses a third of its length where
+/// diagonal traces run into it: at full resolution the refinement cuts the edge into
+/// pieces shorter than 10 px there.
+#[test]
+fn line_segments_follow_the_board() {
+    let photo = photo::load_source("arduino_uno.png").unwrap();
+    let cfg = LsdConfig {
+        downscale_levels: 0,
+        min_length: 10.0,
+        ..LsdConfig::default()
+    };
+    let mut det = LsdDetector::new();
+    let first = det.detect(&photo.luma, &cfg);
+    let (requests, segs, _) = alloc::count(|| det.detect(&photo.luma, &cfg));
+    assert_eq!(segs, first);
+    // Only the output vector grows; the scratch is reused.
+    assert!(requests <= 1 + segs.len().ilog2() as usize, "{requests}");
+
+    let probes = [
+        ("board, top", (305.0, 70.8), (600.0, 71.3), 80),
+        ("board, bottom", (120.0, 648.0), (400.0, 648.0), 85),
+        ("board, left", (115.2, 305.0), (115.4, 440.0), 92),
+        ("digital bar, top", (420.0, 176.6), (752.0, 178.5), 76),
+        ("digital bar, bottom", (420.0, 180.5), (752.0, 181.9), 70),
+        ("power bar, top", (412.0, 521.4), (625.0, 520.8), 58),
+        ("power bar, bottom", (412.0, 525.4), (625.0, 525.4), 58),
+    ];
+    let mut lost = Vec::new();
+    for (name, a, b, floor) in probes {
+        let (a, b) = (Point2f::new(a.0, a.1), Point2f::new(b.0, b.1));
+        let dir = (b - a).normalize();
+        let covered = (0..=100)
+            .filter(|&i| {
+                let p = a + (b - a) * (i as f32 / 100.0);
+                segs.iter().any(|s| {
+                    let axis = (s.p2 - s.p1) / s.length;
+                    let t = (p - s.p1).dot(&axis);
+                    axis.dot(&dir).abs() > 0.99
+                        && (0.0..=s.length).contains(&t)
+                        && (p - s.p1).dot(&s.normal).abs() < 1.5
+                })
+            })
+            .count();
+        eprintln!("{name}: {covered}/101 covered");
+        if covered < floor {
+            lost.push(name);
+        }
+    }
+    assert!(lost.is_empty(), "below their floors: {lost:?}");
 }
