@@ -26,6 +26,7 @@ APPEAR_S = 10 * 60
 POLL_S = 60
 #: Jobs that must be in the run, by the start of their name. A job that is renamed, removed or
 #: skipped blocks the release until this list says otherwise.
+#: `Book` and `Playbook` build the site, not a package: if present they must pass.
 REQUIRED = (
     "Invariant numbering",
     "WASM package",

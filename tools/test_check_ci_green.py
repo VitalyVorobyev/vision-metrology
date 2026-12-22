@@ -1,6 +1,7 @@
 """The release gate's decision, on the ways a CI run on `main` really ends."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 _spec = importlib.util.spec_from_file_location(
@@ -61,3 +62,14 @@ def test_a_superseded_run_blocks():
 
 def test_a_run_without_jobs_blocks():
     assert gate.verdict([])[0]
+
+
+def test_the_required_jobs_are_those_of_the_workflow():
+    workflow = Path(__file__).parents[1] / ".github" / "workflows" / gate.WORKFLOW
+    names = re.findall(r"^    name: (.+)$", workflow.read_text(), re.MULTILINE)
+    not_required = {"Changed paths", "Book (mdBook + KaTeX)", "Playbook (WASM + Web)"}
+    assert not_required <= set(names)
+    for name in set(names) - not_required:
+        assert any(p.startswith(name) or name.startswith(p) for p in gate.REQUIRED), name
+    for prefix in gate.REQUIRED:
+        assert any(prefix.startswith(name) or name.startswith(prefix) for name in names), prefix
