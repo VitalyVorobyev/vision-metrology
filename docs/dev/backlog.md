@@ -2,14 +2,16 @@
 
 Known debt and unscheduled features. Each item has enough context to be picked up cold.
 When an item is scheduled it moves to [`roadmap.md`](roadmap.md); when it lands it is
-deleted here. Measured numbers live in [`performance.md`](../performance.md), not here.
+deleted here. An item marked **Decided** keeps its reasoning here until it lands. Measured
+numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evidence), not here.
 
 ## Shape matching
 
 - **Calibrate `Contrast::FractionOfRange` on real data.** Its conversion assumes Scharr's
   gain of 16 on an ideal, unblurred step. Under `PreSmooth::Binomial121` or camera blur,
-  real edges reach only part of that gain. Sweep it against `Contrast::Raw` on more than
-  one dataset before the docs recommend it.
+  real edges reach only part of that gain. Sweep it against `Contrast::Raw` on the can-end
+  folders and HPatches. If one value transfers, recommend it; if none does, document the
+  unit as uncalibrated. Scheduled for 0.5.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
 - **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the
@@ -19,8 +21,6 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 - **`PreparedScene` for several models on one scene.** The shareable per-scene work is a
   small fraction of one search. Revisit only if a multi-model station measures the
   per-model overhead as material.
-- **A `rayon` feature.** The top-level angle sweep is the natural fan-out. Results must
-  stay deterministic (stable reduction order).
 - **Scale search in clutter with no prior.** `find_scale_invariant` needs a segmentable
   ROI or an approximate centre. With neither, the options are a coarse scan at the top
   pyramid level, or a small bank of models pre-resampled at K scales.
@@ -40,50 +40,62 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
 - **The regional covariance ignores a caller's band-pass.** Residuals of DoG-filtered
   images are spatially correlated, so the local covariance is optimistic by a roughly
   constant factor; the bias floor covers it at the stated noise, but false rejects grow
-  with heavier noise (`docs/performance.md`). An effective-sample-size correction of
+  with heavier noise ([registration](../evidence/registration.md#registration-calibration-the-regional-check)). An effective-sample-size correction of
   the covariance would make the test noise-independent.
 - **Similarity is not yet promoted.** Its recalibrated check raises coverage on the
   development sequences, but its reciprocal-closure p95 there is worse than translation's (more,
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
   `corr-experimental`; promotion needs closure no worse than translation's on accepted
   pairs and a held-out run.
-- **Pixel-unit settings convert with the nominal `step`** for rect, arc and radial
-  calipers: σ, the `SmoothThenCentral` radius and the half-contrast flank distances and
-  tolerance go to samples through `Placement::sigma_spacing`, not the real spacing that
-  `Caliper::spacing` reports. Switching them moves the can-end reference numbers, so it
-  needs a deliberate re-baseline.
-- **`EdgeSelect::Strongest` breaks ties towards the later edge.** Choosing the earlier one
-  would match `StrongestInOrder`'s tie rule (earlier wins); changing it alters existing
-  results on exact ties.
-- **σ in samples is not constant along a bead stage.** A strip's endpoints are stored in
-  `f32`, so its sample spacing, and σ in samples with it, differs between a bead tracker's
-  stations by a few ulps. The radius can flip between neighbours (3↔4), and edge positions
-  move by about 1e-4 px. A nominal-spacing option on strips, which converts σ with `step`
-  as rect calipers do, would remove both.
+- **Decided for 0.5: σ converts with the real sample spacing, computed in `f64`.** Today
+  rect, arc and radial calipers convert σ, the `SmoothThenCentral` radius and the
+  half-contrast distances with the nominal `step`, not the spacing that
+  `Caliper::spacing` reports. Strips use the real spacing, but from endpoints stored in
+  `f32`, so it differs between a bead tracker's stations by a few ulps, the kernel radius
+  flips between neighbours (3↔4) and edges move by about 1e-4 px. One rule for all
+  placements, computed before anything is stored in `f32`, removes both. It moves the
+  can-end reference numbers, which are re-baselined once.
+- **Decided for 0.5: `EdgeSelect::Strongest` breaks ties towards the earlier edge,** as
+  `StrongestInOrder` does. Only exact ties move.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
   edge symmetry, or a two-edge model. Coupled pairing reads the same biased wall: the merge
   happens in the derivative, before any choice between edges.
-- **Silent wrong locks on a textured surface.** On DamSegment cracks, most calls that fail
-  to lock still report a high support, and no per-call signal separates them. A wrong lock
-  is typically another dark line, a pit, a shadow or a parallel crack, measured as well as
-  the crack itself, so no signal of the pair or of the fit can see it. A fix needs evidence
-  from outside the station: the profile's contrast and width against the previous frame's,
-  an ambiguity flag from a second line in the window, or an appearance check along the
-  curve. It needs a design and a dataset whose truth is the dark line, not a mask. Numbers:
-  [performance](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
-- **Coupled pairing wants one pass.** A second tracking pass re-centres the window
-  on the chosen line and locked less often on DamSegment's development split.
-  The docs recommend `passes = 1`
-  while `BeadTuning`'s default stays 3 for per-station pairing. Whether the default depends
-  on the pairing is an open decision, and a breaking change.
-- **`Converged` almost never fires on real data.** On rough cracks nearly every call stops on
-  `PassLimit`, because `max|d| < tol` is far below a rough crack's station noise.
-  Options: an rms test, a test relative to the pass's residual, or keeping `max|d|` and
-  documenting `PassLimit` as the normal outcome on rough edges. Changing what `Converged`
-  means is an API-semantics decision for the user. Numbers and the candidate tests are in
-  [performance](../evidence/bead.md#bead-tracking-convergence).
+- **Decided for 0.5: report the quality of a lock, never claim one.** On DamSegment cracks,
+  most calls that fail to lock still report a high support. The structure followed instead is
+  measured as well as the crack itself, so no signal found so far certifies a call. The best
+  one is the coupled path's mean evidence; the path's margin flags a parallel line but does
+  not separate wrong locks on cracks. Report support and path evidence side by side, and
+  document a gate on both with its false-accept rate. Coupled wrong locks are mostly partial,
+  with the departures concentrated at the ends, so evidence per station is worth a study
+  first. A check against the previous frame's contrast and width waits for a consumer with
+  sequences. Numbers:
+  [bead evidence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks),
+  [coupled pairing](../../tools/bead_eval/README.md#choosing-both-walls-along-the-curve).
+- **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
+  evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
+  often and accepts fewer wrong locks
+  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). On the fixtures of
+  `tests/bead/basins.rs` it gives up capture range: more than 10% in 5 of 16 basins with
+  three passes, and in 14 of 16 with one, where a bump of σ 15 px converges from 2.3 px instead of 15.5 px. A default must survive a
+  poor prior, so the choice stays with the caller. **To do:** add a coupled variant of the
+  basin test, record its numbers in the bead evidence, and state the trade in the
+  [guide](../bead.md), which recommends one coupled pass without naming the lost capture
+  range. **Open:** a second and third coupled pass lock slightly less often on dev. The cause
+  is untested; one candidate is that each pass re-centres the window on the chosen line.
+  Keeping the first pass's window centre may help, and needs a prototype scored on the basins
+  and on the dev split.
+- **Decided for 0.5: `Converged` is judged against the stations' noise.** The current test,
+  every correction below 0.05 px, almost never holds on real cracks at the default three
+  passes. The corrections level off at a fraction of the stations' scatter, far above it. The
+  loop should stop when the rms correction is below the larger of an absolute tolerance and a
+  fraction of the pass's residual rms. More passes are not a substitute, nor plainly useless:
+  6 to 10 passes bring more calls within 1 px of the reference curve and lower the lock rate
+  a little. With one pass the only correction is the prior's own offset, so `PassLimit` is
+  the right answer there. The fraction is chosen on DamSegment's dev split with
+  `tools/bead_eval/signals.py`, and the synthetic basins must hold. Numbers:
+  [convergence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
@@ -117,13 +129,12 @@ deleted here. Measured numbers live in [`performance.md`](../performance.md), no
   `Derivative::DerivativeOfGaussian` is the default and `Continuous` is opt-in.
 - **`SubpixRefine::Centroid` locks** when the derivative peak is wider than its window: the
   truncated window pulls the centroid to the peak sample. A radius of at least 3× the
-  response's σ keeps the locking index near that of the parabola (bounds in
-  `docs/performance.md`). A window that follows the response width, or a baseline subtracted
+  response's σ keeps the locking index near that of the parabola
+  ([edges and calipers](../evidence/edges-and-calipers.md)). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
-
-- **`Edge1DDetector` reports rounding noise at its default thresholds of 0.** A clean step
-  also yields edges of strength 1e-7. A threshold relative to the strongest response would
-  drop them, and moves results.
+- **Decided for 0.5: `Edge1DDetector` drops responses below the signal's rounding floor.**
+  At its default thresholds of 0, a clean step also yields edges of strength 1e-7. The floor
+  follows from the signal's magnitude and `f32` precision, so no real edge is lost.
 
 ## Mosaic
 
@@ -150,6 +161,26 @@ moves results or meaning.
 
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
+  - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed
+    rejection, but `measure_pairs` drops it. `ShapeMatcher::find` returns an empty list for
+    an invalid config. `corr::find` returns `Err(Degenerate)` when nothing matches.
+    `LaserSample` uses `valid: bool` with a sentinel centre. `watershed` panics on a seed
+    outside the image. ADR-0006 gives the rule: absence is a result, a bad config an error.
+  - Configs are validated when set by the trackers, per call by the detectors, and not at all
+    by `Caliper`.
+  - `CcLabel` is `u32` with background 0; `watershed` and `grow_regions` return `i32` with −1
+    and count from 0, so their output does not feed `blob_features` or `boundaries`.
+  - `ShapeMatch`, `Fit`, `MetrologyResult`, `MeasureEdge`, `BlobFeatures`, `CorrMatch`,
+    `LaserLine` and `Edgel` are not `#[non_exhaustive]`.
+  - `ComponentStats::bbox` and `BlobFeatures::bbox` span pixel centres, so the box is one
+    pixel short when used as an ROI, and `MinAreaRect` disagrees with it.
+  - `MetrologyObject::caliper_len` and `caliper_width` are half-lengths.
+    `Ellipse2f::contains(p, tol)` tests nearness to the boundary.
+  - `EdgeTracker::track` takes a `Curve` and an optional mask; `BeadTracker` takes points and
+    has a second method for the mask.
+  - `best_edge_pair`, `DoGKernel1D` and the tiled `DirectionField` look internal.
+  - `Connectivity` lives in `contour`, so `segment` depends on it. It belongs in
+    `vm-primitives`.
   - `corr` names one concept two ways. `min_score` is `f32` in `TranslationConfig` and
     `DisplacementConfig` but `Option<f32>` in `CorrConfig`, and levels are `max_levels` and
     `max_image_levels`. Invariant 10 says `Option` for no floor.
@@ -172,6 +203,11 @@ moves results or meaning.
   to get arc length, frames or offsets.
 - **`solve3` in `fit/circle.rs`** is a 3×3 solve that nalgebra provides (ADR-0002). nalgebra
   may change the last bits, so replacing it needs an equivalence test.
+- **Allocation per call.** `segment`, binary `morph`, `chamfer_distance` and
+  `build_graph_from_edgels` allocate their scratch on each call and offer no workspace, which
+  invariant 6 asks for.
+- **Long functions.** `build_graph_from_edgels`, the edge tracker's `run`, the similarity
+  `estimate` and the matcher's `run` are 200 lines or more. Split each when it is next changed.
 - **Invariant 19 is partially open.** Integer-specific operations in `morph`, `segment` and
   `filter` take `u8` only, until multi-depth callers arrive.
 - **`sample_bilinear` panics** on an empty image with a non-constant border, and
@@ -180,14 +216,11 @@ moves results or meaning.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 
-## Waiting on upstream
+## Cross-correlation
 
-- **corrmatch 0.3.** Its new API replaces the rotation modes and the unmasked template plan
-  that `corr` uses. Migrate when it is on crates.io.
-- **corrmatch scale search.** corrmatch has rotation but no scale, so the ZNCC cross-check
-  in `pose_audit` is valid at scale ≈ 1 only.
-- **corrmatch `u16`/`f32`.** `corr` is `u8`-only because corrmatch is
-  ([ADR-0011](adr/0011-corr-delegates-to-corrmatch.md)).
+- **The pose audit at scale.** corrmatch 0.3 has scale search,
+  `u16` and `f32`; the migration is scheduled for 0.5. Afterwards `pose_audit`'s ZNCC
+  cross-check can cover scaled poses.
 
 ## Lab
 

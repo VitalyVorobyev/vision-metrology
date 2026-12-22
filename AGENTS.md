@@ -7,10 +7,12 @@ a lab app) for high-precision industrial metrology.
 
 1. [`docs/dev/system-design.md`](docs/dev/system-design.md): layering, the numbered
    invariants, and the ADR index ([`docs/dev/adr/`](docs/dev/adr)).
-2. [`docs/dev/roadmap.md`](docs/dev/roadmap.md): the open tracks and their acceptance
-   criteria.
+2. [`docs/dev/roadmap.md`](docs/dev/roadmap.md): the planned releases and their
+   acceptance criteria.
 3. [`docs/dev/backlog.md`](docs/dev/backlog.md): known debt.
-4. [`CONTRIBUTING.md`](CONTRIBUTING.md): the gates, tests, benchmarks, Python workflow and
+4. [`docs/dev/team.md`](docs/dev/team.md): the roles, how work is delegated, reviewed and
+   merged, and what goes to the maintainer.
+5. [`CONTRIBUTING.md`](CONTRIBUTING.md): the gates, tests, benchmarks, Python workflow and
    documentation rules.
 
 Trust these over reconstructing state from git history.
@@ -28,6 +30,11 @@ Trust these over reconstructing state from git history.
   items move to `CHANGELOG.md` `[Unreleased]`.
 - **Scoped commits; never revert unrelated changes.**
 - **Shared UI goes upstream:** [ADR-0015](docs/dev/adr/0015-the-lab.md).
+
+## Roles
+
+`.claude/agents/` holds one file per role. The main session is the principal architect: it
+writes the briefs, decides merges and owns the roadmap and the ADRs.
 
 ## Skills
 
