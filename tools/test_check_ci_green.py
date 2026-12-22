@@ -16,29 +16,47 @@ def job(name, conclusion, steps=STEP):
     return {"name": name, "conclusion": conclusion, "steps": steps}
 
 
+def run(**changed):
+    """Every required job, green except for the ones given as name=(conclusion, steps)."""
+    jobs = {prefix: job(prefix, "success") for prefix in gate.REQUIRED}
+    for prefix, (conclusion, steps) in changed.items():
+        name = next(p for p in gate.REQUIRED if prefix in p.lower())
+        jobs[name] = job(name, conclusion, steps)
+    return list(jobs.values())
+
+
 def test_a_green_run_passes():
-    assert gate.verdict([job("Rust Quality (ubuntu)", "success")]) == ([], [])
+    assert gate.verdict(run()) == ([], [])
 
 
 def test_a_macos_job_without_a_runner_only_warns():
-    blocking, warnings = gate.verdict(
-        [job("Rust Quality (ubuntu)", "success"), job("Tests (macos-latest)", "cancelled", [])]
-    )
+    blocking, warnings = gate.verdict(run(macos=("cancelled", [])))
     assert blocking == []
     assert len(warnings) == 1
 
 
 def test_a_macos_job_that_ran_and_did_not_pass_blocks():
     for conclusion in ("failure", "cancelled", "timed_out"):
-        blocking, _ = gate.verdict(
-            [job("Rust Quality (ubuntu)", "success"), job("Tests (macos-latest)", conclusion)]
-        )
-        assert blocking, conclusion
+        assert gate.verdict(run(macos=(conclusion, STEP)))[0], conclusion
+
+
+def test_a_windows_job_without_a_runner_blocks():
+    assert gate.verdict(run(windows=("cancelled", [])))[0]
+
+
+def test_a_skipped_job_blocks():
+    assert gate.verdict(run(python=("skipped", [])))[0]
+
+
+def test_a_missing_job_blocks():
+    for i in range(len(gate.REQUIRED)):
+        jobs = run()
+        del jobs[i]
+        assert gate.verdict(jobs)[0], gate.REQUIRED[i]
 
 
 def test_a_superseded_run_blocks():
-    jobs = [job("Rust Quality (ubuntu)", "cancelled", []), job("Tests (macos-latest)", "cancelled", [])]
-    assert gate.verdict(jobs)[0]
+    assert gate.verdict([job(p, "cancelled", []) for p in gate.REQUIRED])[0]
 
 
 def test_a_run_without_jobs_blocks():
