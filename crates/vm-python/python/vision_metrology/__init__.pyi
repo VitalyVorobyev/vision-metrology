@@ -1139,7 +1139,9 @@ class Caliper:
         config: Optional[MeasureConfig] = None,
     ) -> Caliper:
         """Scans along a circular arc from `angle_start` over `angle_extent` (radians) and
-        averages radially. For features that cross the circle, such as gear teeth."""
+        averages radially. For features that cross the circle, such as gear teeth. An
+        edge's `t` is the arc length travelled from `angle_start`, for either sign of
+        `angle_extent`."""
     @staticmethod
     def radial(
         center: Tuple[float, float],

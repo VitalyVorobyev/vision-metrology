@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   closed curve that does not cross itself. `Side::On` now means a distance of 0 only: a point
   exactly in line with an open end counts as `Positive` past the last vertex and `Negative`
   before the first. `distance`, `s` and `point` are unchanged.
+- **`MeasureArc` with a negative extent gave negative positions and widths.** A 20° wedge on a
+  60 px arc measured −20.9 px when scanned backwards. `t` is now the arc length travelled
+  from `angle_start` in both directions, so the width is the same either way and positive.
+  Edge points, polarities and the order of edges and pairs are unchanged, and so is every
+  result for a positive extent.
 
 ## [0.4.3] – 2026-12-23
 
