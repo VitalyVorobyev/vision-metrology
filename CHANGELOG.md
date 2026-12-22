@@ -122,6 +122,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `ValueError`.
 - The Python stub said `Contrast.fraction_of_range` is relative to the dtype's range. It is
   relative to the smallest and largest value of the image.
+- **`corr::displacement` was moved by a change of brightness between the frames.** Its default
+  refinement compared raw grey values. A shift of (2.3, −1.6) px in a 24 px window came out
+  0.44 px off after 10 grey levels were added and 0.89 px off after a gain of 1.2, more
+  iterations made it worse, and `score` stayed at 0.996. The refinement now fits a gain and an
+  offset, and the same cases are within 0.03 px. Each iteration also moved only 1/32 of the
+  way: at unchanged brightness the worst bias of the default setting falls from 0.020 to
+  0.006 px. Results change with `Refine::LucasKanade`, the default, and the time per call does
+  not. If the refinement would move more than 1 px, the correlation peak is returned.
+- **`corr::displacement` returned a shift for content that moved past the search radius.** With
+  `search` 12, a true shift of 13 px returned 12.09 px with a score of 0.947. It is now
+  `Error::Degenerate` (`ValueError` in Python), as for a low score. Shifts within half a pixel
+  of the radius are now measured to subpixel accuracy: 11.6 px used to return 11.96 px.
+- `corr::displacement` accepts any search radius: one larger than the image searches the whole
+  image. A huge one used to overflow. An axis with radius 0 keeps a shift of exactly 0.
+- The documentation of `corr::displacement` now states that content which leaves the image can
+  still return a wrong shift with a high score. Keep the window `search` pixels from the edges.
 
 ## [0.4.2] – 2026-12-22
 

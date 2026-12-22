@@ -8,7 +8,7 @@ use vision_metrology::corr::{
     CorrConfig, CorrTemplate, CorrTemplateConfig, DisplacementConfig, Refine, displacement, find,
     find_topk,
 };
-use vision_metrology::{Error, Image, Rect2f};
+use vision_metrology::{Error, Image, ImageView, Rect2f};
 
 const W: usize = 320;
 const H: usize = 240;
@@ -229,4 +229,250 @@ fn displacement_below_min_score_is_degenerate() {
     };
     let err = displacement(prev.as_view(), curr.as_view(), &cfg).unwrap_err();
     assert!(matches!(err, Error::Degenerate(_)));
+}
+
+// ── displacement: brightness, search limits ───────────────────────────────
+
+/// How `moving` renders the texture.
+#[derive(Clone, Copy)]
+struct Look {
+    /// Peak-to-peak grey-level range of the texture.
+    contrast: f32,
+    gain: f32,
+    offset: f32,
+}
+
+const PLAIN: Look = Look {
+    contrast: 100.0,
+    gain: 1.0,
+    offset: 0.0,
+};
+
+/// A 160x120 frame whose texture moved by `(dx, dy)`. The texture is evaluated
+/// at the moved position, so a fractional shift is exact. Plain grey values
+/// are within `60 +- contrast / 2`, so no tested gain or offset saturates.
+fn moving(dx: f32, dy: f32, look: Look) -> Image<u8> {
+    let (w, h) = (160usize, 120usize);
+    let data = (0..w * h)
+        .map(|i| {
+            let (x, y) = ((i % w) as f32 - dx, (i / w) as f32 - dy);
+            let texture = 0.7 * value_noise(x, y, 9.0) + 0.3 * value_noise(x, y, 4.0) - 0.5;
+            let v = look.gain * (60.0 + look.contrast * texture) + look.offset;
+            assert!((0.0..=255.0).contains(&v), "the fixture saturates at {v}");
+            v.round() as u8
+        })
+        .collect();
+    Image::from_vec(w, h, data).expect("valid image")
+}
+
+fn track(x: f32, y: f32, size: f32, refine: Refine) -> DisplacementConfig {
+    DisplacementConfig {
+        window: Rect2f {
+            x,
+            y,
+            width: size,
+            height: size,
+        },
+        refine,
+        ..Default::default()
+    }
+}
+
+/// Largest error of either component over five 24 px windows.
+fn worst_error(look: Look, refine: Refine) -> f32 {
+    let truth = nalgebra::Vector2::new(2.3f32, -1.6);
+    let prev = moving(
+        0.0,
+        0.0,
+        Look {
+            gain: 1.0,
+            offset: 0.0,
+            ..look
+        },
+    );
+    let curr = moving(truth.x, truth.y, look);
+    [
+        (20.0, 20.0),
+        (60.0, 40.0),
+        (100.0, 60.0),
+        (40.0, 80.0),
+        (110.0, 20.0),
+    ]
+    .into_iter()
+    .map(|(x, y)| {
+        let d =
+            displacement(&prev, &curr, &track(x, y, 24.0, refine)).expect("displacement succeeds");
+        (d.shift - truth).amax()
+    })
+    .fold(0.0, f32::max)
+}
+
+#[test]
+fn displacement_ignores_gain_and_offset() {
+    // Measured worst: 0.024 px after one iteration, 0.016 px after more. At a
+    // contrast of 10 grey levels rounding dominates: 0.15 px at gain 0.5, where
+    // five levels are left.
+    for (contrast, limit_1, limit) in [(100.0, 0.035, 0.025), (10.0, 0.2, 0.2)] {
+        for (gain, offset) in [
+            (1.0, 0.0),
+            (1.0, 10.0),
+            (1.0, -10.0),
+            (1.0, 100.0),
+            (0.5, 0.0),
+            (0.5, 60.0),
+            (0.8, 0.0),
+            (1.2, 0.0),
+            (2.0, 0.0),
+            (2.0, -20.0),
+        ] {
+            let look = Look {
+                contrast,
+                gain,
+                offset,
+            };
+            for iters in [1, 2, 3, 5, 20] {
+                let err = worst_error(look, Refine::LucasKanade { iters });
+                let limit = if iters == 1 { limit_1 } else { limit };
+                assert!(
+                    err < limit,
+                    "contrast {contrast}, gain {gain}, offset {offset}, {iters} iterations: \
+                     {err} px"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn displacement_is_the_same_after_an_offset() {
+    // An offset adds the same integer to every pixel, so nothing may change
+    // beyond rounding.
+    let (prev, plain) = (moving(0.0, 0.0, PLAIN), moving(2.3, -1.6, PLAIN));
+    let cfg = track(60.0, 40.0, 24.0, Refine::LucasKanade { iters: 20 });
+    let a = displacement(&prev, &plain, &cfg).expect("displacement succeeds");
+    for offset in [-10.0, 10.0, 100.0] {
+        let curr = moving(2.3, -1.6, Look { offset, ..PLAIN });
+        let b = displacement(&prev, &curr, &cfg).expect("displacement succeeds");
+        let moved = (a.shift - b.shift).amax();
+        assert!(moved < 1e-4, "offset {offset} moved the shift by {moved}");
+    }
+}
+
+#[test]
+fn displacement_refinement_beats_the_quadratic_peak() {
+    let quadratic = worst_error(PLAIN, Refine::None);
+    for iters in [1, 3, 20] {
+        let refined = worst_error(PLAIN, Refine::LucasKanade { iters });
+        assert!(
+            refined < 0.3 * quadratic,
+            "{iters} iterations: {refined} px, quadratic {quadratic} px"
+        );
+    }
+}
+
+#[test]
+fn displacement_reaches_the_search_radius_and_no_further() {
+    let prev = moving(0.0, 0.0, PLAIN);
+    for refine in [Refine::None, Refine::default()] {
+        for size in [11.0f32, 11.6, 12.0, 12.4, 12.6, 13.0, 14.4] {
+            for (dx, dy) in [(size, 0.3), (-size, 0.3), (0.3, size), (0.3, -size)] {
+                let curr = moving(dx, dy, PLAIN);
+                let got = displacement(&prev, &curr, &track(60.0, 40.0, 32.0, refine));
+                if size < 12.5 {
+                    // The nearest placement is within the radius.
+                    let d = got.expect("within the radius");
+                    let err = (d.shift - nalgebra::Vector2::new(dx, dy)).amax();
+                    assert!(err < 0.1, "true ({dx}, {dy}): off by {err} px");
+                } else {
+                    assert!(
+                        matches!(got, Err(Error::Degenerate(_))),
+                        "true ({dx}, {dy}) is past the radius, got {got:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn displacement_accepts_any_search_radius() {
+    let (prev, curr) = (moving(0.0, 0.0, PLAIN), moving(2.3, -1.6, PLAIN));
+    let base = track(60.0, 40.0, 32.0, Refine::default());
+    let expected = displacement(&prev, &curr, &base).expect("displacement succeeds");
+    for search in [(i32::MAX, i32::MAX), (i32::MAX, 12), (12, 1_000_000)] {
+        let cfg = DisplacementConfig {
+            search,
+            ..base.clone()
+        };
+        let d = displacement(&prev, &curr, &cfg).expect("clamped to the image");
+        let moved = (d.shift - expected.shift).amax();
+        assert!(moved < 1e-4, "search {search:?} moved the shift by {moved}");
+    }
+    for search in [(-1, 12), (12, -1), (i32::MIN, i32::MIN)] {
+        let cfg = DisplacementConfig {
+            search,
+            ..base.clone()
+        };
+        let err = displacement(&prev, &curr, &cfg).unwrap_err();
+        assert!(matches!(err, Error::InvalidConfig(_)), "search {search:?}");
+    }
+}
+
+#[test]
+fn displacement_holds_an_axis_that_is_not_searched() {
+    // Vertical stripes with independent noise in each frame: nothing but noise
+    // says anything about y.
+    let stripes = |dx: f32, seed: i32| {
+        let data = (0..160 * 120)
+            .map(|i| {
+                let (x, y) = (i % 160, i / 160);
+                let noise = 10.0 * (hash01(x + 1000 * seed, y) - 0.5);
+                (60.0 + 100.0 * value_noise(x as f32 - dx, 0.0, 6.0) + noise).round() as u8
+            })
+            .collect();
+        Image::from_vec(160, 120, data).expect("valid image")
+    };
+    let (prev, curr) = (stripes(0.0, 1), stripes(2.3, 2));
+    for iters in [1, 3, 20] {
+        let cfg = DisplacementConfig {
+            search: (12, 0),
+            ..track(60.0, 40.0, 32.0, Refine::LucasKanade { iters })
+        };
+        let d = displacement(&prev, &curr, &cfg).expect("displacement succeeds");
+        assert_eq!(d.shift.y, 0.0, "{iters} iterations moved the held axis");
+        assert!((d.shift.x - 2.3).abs() < 0.1, "shift.x {}", d.shift.x);
+    }
+}
+
+#[test]
+fn displacement_ignores_stride_and_transposition() {
+    let (prev, curr) = (moving(0.0, 0.0, PLAIN), moving(2.3, -1.6, PLAIN));
+    let cfg = track(50.0, 30.0, 24.0, Refine::default());
+    let whole = displacement(&prev, &curr, &cfg).expect("displacement succeeds");
+
+    let crop = |img| ImageView::subview(img, 10, 10, 100, 80).expect("inside");
+    let strided = displacement(
+        crop(&prev.as_view()),
+        crop(&curr.as_view()),
+        &track(40.0, 20.0, 24.0, Refine::default()),
+    )
+    .expect("displacement succeeds");
+    let moved = (strided.shift - whole.shift).amax();
+    assert!(moved < 1e-4, "a strided view moved the shift by {moved}");
+
+    let transposed = |img: &Image<u8>| {
+        let (w, h) = (img.width(), img.height());
+        let data = (0..w * h)
+            .map(|i| *img.as_view().get(i / h, i % h).expect("inside"))
+            .collect();
+        Image::from_vec(h, w, data).expect("valid image")
+    };
+    let t = displacement(
+        transposed(&prev),
+        transposed(&curr),
+        &track(30.0, 50.0, 24.0, Refine::default()),
+    )
+    .expect("displacement succeeds");
+    let moved = (nalgebra::Vector2::new(t.shift.y, t.shift.x) - whole.shift).amax();
+    assert!(moved < 1e-4, "transposing moved the shift by {moved}");
 }

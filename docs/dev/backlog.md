@@ -225,6 +225,13 @@ moves results or meaning.
 
 ## Cross-correlation
 
+- **`displacement` needs a status for a window cut off by the image edge, for 0.5.** A
+  placement at the configured search radius is checked one pixel further out, but one at the
+  image edge cannot be. When the content has left `curr`, the best remaining placement comes
+  back as `Ok`, often with a high score. Rejecting every placement at the edge would also
+  reject true ones, so the result needs a status, as `Translation` has. It breaks
+  struct literals of `Displacement`. Until then the rustdoc, the stub and the
+  [guide](../bead.md#from-frame-to-frame) state the limit.
 - **The pose audit at scale.** corrmatch 0.3 has scale search,
   `u16` and `f32`; the migration is scheduled for 0.5. Afterwards `pose_audit`'s ZNCC
   cross-check can cover scaled poses.

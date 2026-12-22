@@ -150,12 +150,14 @@ pub enum Refine {
     /// against `displacement_lk`.
     None,
     /// Follow stage 1 with translation-only inverse-compositional
-    /// Lucas-Kanade, seeded at the stage-1 shift.
+    /// Lucas-Kanade, seeded at the stage-1 shift. It fits a gain and an
+    /// offset along with the shift, so a change of brightness or contrast
+    /// between the images does not move the result.
     LucasKanade {
-        /// Iteration count. The normal-equations Hessian is built once from
-        /// the template's own gradient (inverse-compositional), so each
-        /// extra iteration costs one bilinear resample of the window, no
-        /// more.
+        /// Iteration count; three normally converge. The normal matrix is
+        /// built once from the template's own gradient
+        /// (inverse-compositional), so each extra iteration costs one
+        /// resample of the window, no more.
         iters: u32,
     },
 }
@@ -175,7 +177,11 @@ pub struct DisplacementConfig {
     /// Window in `prev` to track, level-0 pixel coordinates.
     pub window: Rect2f,
     /// Search radius `(x, y)` in `curr`, in pixels, around the window's
-    /// position in `prev`.
+    /// position in `prev`: the largest shift accepted, rounded to whole
+    /// pixels. A content shift beyond it is an
+    /// [`Error::Degenerate`](vm_primitives::Error::Degenerate). A radius
+    /// larger than the image searches the whole image; 0 holds that axis at a
+    /// shift of 0; a negative radius is an error.
     pub search: (i32, i32),
     /// Subpixel refinement stage.
     pub refine: Refine,
