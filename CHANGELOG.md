@@ -15,7 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wide as the radius. The top-hats inherited the error. All four now give the result on an
   endless plane of the constant. Results change within one radius of the border. This
   covers `border="constant"` in Python and "Constant fill" on the lab's filter page.
-  `Clamp`, the default, and `Reflect101` are unchanged.
+  `Clamp`, the default, and `Reflect101` are unchanged. With a constant border they now work
+  on a padded image, so time and scratch memory grow with the radius until it reaches the
+  image size, where the padded image has nine times the area.
 
 ## [0.4.2] – 2026-12-22
 
