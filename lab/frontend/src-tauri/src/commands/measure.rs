@@ -10,7 +10,7 @@ use vision_metrology::fit::{FitConfig, RobustLoss};
 use vision_metrology::measure::diagnostics::{CaliperShape, ObjectTrace, explain_model};
 use vision_metrology::measure::{
     EdgeSelect, MeasureConfig as NativeMeasureConfig, MetrologyFit, MetrologyModel,
-    MetrologyObject, MetrologyShape, PolaritySelect, ProfileConfig, RejectReason,
+    MetrologyObject, MetrologyShape, PolaritySelect, ProfileConfig,
 };
 use vision_metrology::metric::{CameraModel, Plane3, Pose3, pixel_to_plane};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
