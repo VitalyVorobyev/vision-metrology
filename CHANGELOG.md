@@ -80,6 +80,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   covered a part of the border, the fitted grid could leave out most of the view. A full grid
   is now used as given, and without one the grid holds all that the model covers. The
   message for a plane that no camera sees names the grid fields to set.
+- **The documentation called `Contrast::FractionOfRange(0.1)` a safe setting.** For teaching a
+  shape model it worked on 23% of 314 images. No value suits every part and light; the
+  [shape matching guide](docs/shape-matching.md#getting-a-clean-model) now says how to choose
+  one, and that the search needs only a low one.
 - **`RigPoseEstimator::smooth` rejected good steps after the motion changed.** When a
   substrate stopped, started or turned suddenly, the gate kept rejecting correct steps and the
   smoothed path ran on at the old speed: 3 mm per frame for 40 frames and then 40 at rest gave
