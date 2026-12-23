@@ -608,7 +608,9 @@ def stubbed():
             if isinstance(node, ast.FunctionDef):
                 out.append((module, node.name, node, aliases))
             elif isinstance(node, ast.ClassDef):
-                out += [(module, f"{node.name}.{f.name}", f, aliases)
+                # A constructor is `__new__` in the stubs; the cases call it `__init__`.
+                out += [(module, f"{node.name}.{f.name.replace('__new__', '__init__')}", f,
+                         aliases)
                         for f in node.body if isinstance(f, ast.FunctionDef)]
     return out
 
@@ -623,7 +625,7 @@ def mentions(annotation, aliases):
 
 def parameters(fn):
     a = fn.args
-    return [p for p in a.posonlyargs + a.args + a.kwonlyargs if p.arg != "self"]
+    return [p for p in a.posonlyargs + a.args + a.kwonlyargs if p.arg not in ("self", "cls")]
 
 
 def array_parameters():
@@ -806,10 +808,41 @@ def test_a_map_needs_a_source_pixel_unless_the_border_is_constant(method, shape)
     assert out.shape == (3, 4) and (out == 7).all()
 
 
-def test_the_mask_of_a_masked_array_is_ignored():
+@pytest.mark.parametrize("name", sorted(CASES))
+def test_a_masked_array_is_refused(name):
+    """numpy would hand over the data and drop the mask: the masked values would count."""
+    call, arrays, _ = CASES[name]
+    for parameter, value in arrays.items():
+        hidden = np.zeros(value.shape, bool)
+        hidden.flat[0] = True
+        # With masked elements, without any, and with a mask that is not there at all.
+        for masked in [np.ma.array(value, mask=hidden), np.ma.array(value)]:
+            with pytest.raises(TypeError, match=r"numpy\.ma masked array.*filled\(") as error:
+                call(**{**arrays, parameter: masked})
+            assert "mask would be ignored" in str(error.value), parameter
+
+
+def test_a_masked_array_of_a_wrong_dtype_is_refused_as_masked():
+    masked = np.ma.array(np.zeros((8, 8), np.int64))
+    for call in [vm.detect_edges, lambda a: vm.box_mean(a, 1), vm.fit_line, vm.Curve]:
+        with pytest.raises(TypeError, match="masked array"):
+            call(masked)
+
+
+def test_a_plain_array_subclass_is_still_accepted():
+    class Frame(np.ndarray):
+        pass
+
     img = bracket()
-    masked = np.ma.array(img, mask=img > 100)
-    assert canon(vm.box_mean(masked, 2)) == canon(vm.box_mean(img, 2))
+    assert canon(vm.box_mean(img.view(Frame), 2)) == canon(vm.box_mean(img, 2))
+
+
+def test_a_bool_array_of_other_bytes_reads_as_true():
+    """A `bool` view of other data holds bytes besides 0 and 1; numpy reads them as true."""
+    arrays = rig_inputs()
+    expected = canon(estimate(**arrays))
+    bytes_ = arrays["accepted"].astype(np.uint8) * 2
+    assert canon(estimate(**{**arrays, "accepted": bytes_.view(bool)})) == expected
 
 
 def test_boundaries_states_no_upper_limit_on_labels():

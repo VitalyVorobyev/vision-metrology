@@ -58,9 +58,7 @@ impl Contrast {
     pub fn resolve_for(&self, py: Python<'_>, img: &Bound<'_, PyAny>) -> PyResult<f32> {
         let any = crate::convert::any_image_from_numpy(py, img)?;
         let native = self.to_native();
-        Ok(crate::convert::with_any_image!(any, view => {
-            native.resolve_for(view)
-        }))
+        Ok(py.detach(|| crate::convert::with_any_image!(any, view => native.resolve_for(view))))
     }
 
     fn __repr__(&self) -> String {

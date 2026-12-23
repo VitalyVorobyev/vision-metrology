@@ -2,10 +2,15 @@
 //!
 //! ## Array arguments
 //! Every array argument is read through [`InArray`], which accepts any memory layout and
-//! either byte order. The data is borrowed when it is native, C-ordered and aligned;
-//! otherwise numpy first makes a copy that is. The slice of the wrapped array is private to `InArray`, so no binding can
-//! read a Fortran-ordered or strided buffer as row-major. Images are then copied into an
-//! owned `Image`. The GIL is held for the whole call, conversion and algorithm alike.
+//! either byte order, and refuses a `numpy.ma` masked array. The slice of the wrapped array
+//! is private to `InArray`, so no binding can read a Fortran-ordered or strided buffer as
+//! row-major.
+//!
+//! ## The GIL
+//! A call reads its arrays with the GIL held, into memory that only Rust owns, and then
+//! releases the GIL to work. Every way out of this module returns owned data (an `Image`, a
+//! `Vec`), so no reference into NumPy's memory can be captured by the released part: another
+//! thread that writes to an array during a call changes nothing that the call reads.
 //!
 //! ## Dtype dispatch
 //! Every algorithm in this library that is generic over `vm_primitives::Pixel`
@@ -16,8 +21,6 @@
 //! be written directly in stable Rust. An unsupported dtype is a `ValueError`
 //! naming the three that are.
 
-use std::borrow::Cow;
-
 use numpy::ndarray::{Dimension, Ix1, Ix2, IxDyn};
 use numpy::{
     Element, PyArrayDescrMethods, PyArrayMethods, PyReadonlyArray, PyUntypedArray,
@@ -25,6 +28,8 @@ use numpy::{
 };
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
+use pyo3::sync::PyOnceLock;
+use pyo3::types::PyType;
 use vm_primitives::{Image, Point2f, Rect2f};
 
 /// Build a native [`Rect2f`] from an `(x, y, width, height)` Python tuple.
@@ -50,6 +55,7 @@ impl<'a, 'py, T: Element, D: Dimension> FromPyObject<'a, 'py> for InArray<'py, T
     type Error = PyErr;
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        refuse_masked(&obj)?;
         let error = match obj.extract::<PyReadonlyArray<'py, T, D>>() {
             Ok(array) => return Ok(Self(array)),
             Err(e) => e,
@@ -61,6 +67,22 @@ impl<'a, 'py, T: Element, D: Dimension> FromPyObject<'a, 'py> for InArray<'py, T
         }
         Err(mismatch::<T, D>(&obj).unwrap_or_else(|| error.into()))
     }
+}
+
+/// A `TypeError` for a `numpy.ma` masked array. It is an `ndarray` whose data would be read
+/// without its mask, so the masked elements would count like any other.
+pub(crate) fn refuse_masked(obj: &Bound<'_, PyAny>) -> PyResult<()> {
+    static MASKED: PyOnceLock<Py<PyType>> = PyOnceLock::new();
+    if obj.cast::<PyUntypedArray>().is_ok()
+        && obj.is_instance(MASKED.import(obj.py(), "numpy.ma", "MaskedArray")?)?
+    {
+        return Err(PyTypeError::new_err(
+            "a numpy.ma masked array is not accepted, because the mask would be ignored: \
+             pass `a.filled(value)` to replace the masked elements, or `a.data` to use them \
+             all",
+        ));
+    }
+    Ok(())
 }
 
 /// A C-ordered copy in native byte order of an array of `T` stored in the other one; `None`
@@ -79,8 +101,8 @@ fn native_order<'py, T: Element>(obj: &Bound<'py, PyAny>) -> PyResult<Option<Bou
 }
 
 impl<T: Element + Copy, D: Dimension> InArray<'_, T, D> {
-    pub fn shape(&self) -> &[usize] {
-        self.0.shape()
+    pub fn shape(&self) -> Vec<usize> {
+        self.0.shape().to_vec()
     }
 
     /// What was received, for an error about the shape: `dtype float64 and shape (8, 8)`.
@@ -88,20 +110,33 @@ impl<T: Element + Copy, D: Dimension> InArray<'_, T, D> {
         dtype_and_shape(self.0.as_untyped())
     }
 
-    /// The elements in row-major (C) order, whatever the array's memory layout.
-    pub fn row_major(&self) -> PyResult<Cow<'_, [T]>> {
+    /// A copy of the elements in row-major (C) order, whatever the array's memory layout.
+    pub fn row_major(&self) -> PyResult<Vec<T>> {
         // `as_slice` also accepts Fortran order, so the order is checked first. It fails
         // for unaligned data, which the copy repairs.
         if self.0.is_c_contiguous()
             && let Ok(slice) = self.0.as_slice()
         {
-            return Ok(Cow::Borrowed(slice));
+            return Ok(slice.to_vec());
         }
         // numpy copies any layout into an aligned, C-ordered array. rust-numpy's own views
         // are not used: they divide byte strides by the item size, which misreads a field
         // of a record array.
         let copy = PyArrayMethods::cast_array::<T>(&*self.0, false)?;
-        Ok(Cow::Owned(copy.readonly().as_slice()?.to_vec()))
+        Ok(copy.readonly().as_slice()?.to_vec())
+    }
+}
+
+impl<D: Dimension> InArray<'_, bool, D> {
+    /// The elements in row-major order. They are read as bytes, any but 0 meaning true, as
+    /// in numpy: a `bool` view of other data holds values that no Rust `bool` may hold.
+    pub fn truths(&self) -> PyResult<Vec<bool>> {
+        let py = self.0.py();
+        let bytes = self
+            .0
+            .call_method1("view", (u8::get_dtype(py),))?
+            .extract::<InArray<'_, u8, D>>()?;
+        Ok(bytes.row_major()?.into_iter().map(|b| b != 0).collect())
     }
 }
 
@@ -156,7 +191,7 @@ pub(crate) fn image_from_numpy<T: Element + Copy>(
     array: &In2<'_, T>,
 ) -> PyResult<Image<T>> {
     let (h, w) = (array.shape()[0], array.shape()[1]);
-    Image::from_vec(w, h, array.row_major()?.into_owned())
+    Image::from_vec(w, h, array.row_major()?)
         .map_err(|e| PyValueError::new_err(format!("image error: {e}")))
 }
 
@@ -168,7 +203,7 @@ pub(crate) fn rows_from_numpy<const K: usize, T: Element + Copy>(
     if array.shape()[1] != K {
         return Err(PyValueError::new_err(format!(
             "{name} must be shape (N, {K}), got {}",
-            shape_text(array.shape())
+            shape_text(&array.shape())
         )));
     }
     Ok(array.row_major()?.as_chunks::<K>().0.to_vec())
@@ -185,6 +220,7 @@ impl<'a, 'py> FromPyObject<'a, 'py> for Coords<'py> {
     type Error = PyErr;
 
     fn extract(obj: Borrowed<'a, 'py, PyAny>) -> PyResult<Self> {
+        refuse_masked(&obj)?;
         if let Ok(array) = obj.extract::<In2<'py, f32>>() {
             return Ok(Self::F32(array));
         }
@@ -236,6 +272,7 @@ pub(crate) fn points_from_float_array(
     obj: &Bound<'_, PyAny>,
     name: &str,
 ) -> PyResult<Vec<Point2f>> {
+    refuse_masked(obj)?;
     match obj.extract::<Coords<'_>>() {
         Ok(array) => array.points(name),
         Err(_) => Err(PyValueError::new_err(format!(
@@ -262,6 +299,7 @@ pub(crate) fn any_image_from_numpy<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
 ) -> PyResult<AnyImage> {
+    refuse_masked(img)?;
     if let Ok(a) = img.extract::<In2<'py, u8>>() {
         return Ok(AnyImage::U8(image_from_numpy(py, &a)?));
     }

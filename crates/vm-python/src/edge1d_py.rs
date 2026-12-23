@@ -12,6 +12,7 @@ use vm_primitives::edge::{
 };
 
 use crate::config::{not_one_of, parse_border, positive};
+use crate::shared::Shared;
 use crate::types::LevelEdge;
 
 fn polarity_str(p: EdgePolarity) -> String {
@@ -186,7 +187,7 @@ impl Edge1DConfig {
 /// Reusable 1-D subpixel edge detector over 1-D float32 profiles.
 #[pyclass]
 pub struct Edge1DDetector {
-    inner: NativeEdge1DDetector,
+    inner: Shared<NativeEdge1DDetector>,
 }
 
 #[pymethods]
@@ -194,63 +195,70 @@ impl Edge1DDetector {
     #[new]
     #[pyo3(signature = (sigma=None))]
     pub fn new(sigma: Option<f32>) -> PyResult<Self> {
-        let mut detector = Self {
-            inner: NativeEdge1DDetector::new(),
-        };
+        let mut detector = NativeEdge1DDetector::new();
         if let Some(s) = sigma {
-            detector.set_sigma(s)?;
+            check_sigma(s)?;
+            detector.set_sigma(s);
         }
-        Ok(detector)
+        Ok(Self {
+            inner: Shared::new(detector),
+        })
     }
 
     /// Update the Gaussian sigma, rebuilding the kernel only when changed.
-    pub fn set_sigma(&mut self, sigma: f32) -> PyResult<()> {
+    pub fn set_sigma(&self, py: Python<'_>, sigma: f32) -> PyResult<()> {
         check_sigma(sigma)?;
-        self.inner.set_sigma(sigma);
+        self.inner.with(py, |detector| detector.set_sigma(sigma));
         Ok(())
     }
 
     /// Detect rising and falling edge peaks in a 1-D `float32` array.
     #[pyo3(signature = (signal, config=None))]
     pub fn detect(
-        &mut self,
+        &self,
+        py: Python<'_>,
         signal: In1<'_, f32>,
         config: Option<Edge1DConfig>,
     ) -> PyResult<Vec<EdgePeak>> {
-        let slice = &signal.row_major()?;
+        let samples = signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
-        let peaks = self.inner.detect_in_ref(slice, &native_cfg);
-        Ok(peaks
-            .iter()
-            .map(|p| EdgePeak {
-                x: p.x,
-                idx: p.idx,
-                value: p.value,
-                strength: p.strength,
-                polarity: polarity_str(p.polarity),
-            })
-            .collect())
+        Ok(self.inner.with(py, |detector| {
+            detector
+                .detect_in_ref(&samples, &native_cfg)
+                .iter()
+                .map(|p| EdgePeak {
+                    x: p.x,
+                    idx: p.idx,
+                    value: p.value,
+                    strength: p.strength,
+                    polarity: polarity_str(p.polarity),
+                })
+                .collect()
+        }))
     }
 
     /// Return the 1-D derivative response computed by the last `detect` call.
     pub fn response<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f32>> {
-        self.inner.response().to_vec().into_pyarray(py)
+        self.inner
+            .with(py, |detector| detector.response().to_vec())
+            .into_pyarray(py)
     }
 
     /// Smooth a 1-D `float32` signal with the Gaussian specified by `config`.
     #[pyo3(signature = (signal, config=None))]
     pub fn smooth<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         signal: In1<'py, f32>,
         config: Option<Edge1DConfig>,
     ) -> PyResult<Bound<'py, PyArray1<f32>>> {
-        let slice = &signal.row_major()?;
+        let samples = signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
         Ok(self
             .inner
-            .smooth_in_ref(slice, &native_cfg)
-            .to_vec()
+            .with(py, |detector| {
+                detector.smooth_in_ref(&samples, &native_cfg).to_vec()
+            })
             .into_pyarray(py))
     }
 }
@@ -318,7 +326,7 @@ impl HalfContrastConfig {
 #[pyclass]
 #[derive(Default)]
 pub struct LevelCrossing1D {
-    inner: NativeLevelCrossing1D,
+    inner: Shared<NativeLevelCrossing1D>,
 }
 
 #[pymethods]
@@ -329,40 +337,54 @@ impl LevelCrossing1D {
     }
 
     /// Medians of the first and last `count` samples of `signal`.
-    pub fn end_levels(&mut self, signal: In1<'_, f32>, count: usize) -> PyResult<(f32, f32)> {
-        let slice = &signal.row_major()?;
-        if slice.is_empty() {
+    pub fn end_levels(
+        &self,
+        py: Python<'_>,
+        signal: In1<'_, f32>,
+        count: usize,
+    ) -> PyResult<(f32, f32)> {
+        let samples = signal.row_major()?;
+        if samples.is_empty() {
             return Err(PyValueError::new_err("signal must not be empty"));
         }
         let n = positive("count", count)?;
-        Ok(self.inner.end_levels(slice, n))
+        Ok(self
+            .inner
+            .with(py, |locator| locator.end_levels(&samples, n)))
     }
 
     /// Interpolated crossings of `level` with `polarity` (`"rising"` or `"falling"`).
     #[pyo3(signature = (signal, level, polarity="rising"))]
     pub fn crossings(
-        &mut self,
+        &self,
+        py: Python<'_>,
         signal: In1<'_, f32>,
         level: f32,
         polarity: &str,
     ) -> PyResult<Vec<f32>> {
-        let slice = &signal.row_major()?;
+        let samples = signal.row_major()?;
         let pol = parse_polarity(polarity)?;
-        Ok(self.inner.crossings(slice, level, pol).to_vec())
+        Ok(self.inner.with(py, |locator| {
+            locator.crossings(&samples, level, pol).to_vec()
+        }))
     }
 
     /// Refine `seed` to the crossing of the local half-contrast level; returns `None` when not
     /// found or below `min_contrast`.
     #[pyo3(signature = (signal, seed, config=None))]
     pub fn half_contrast(
-        &mut self,
+        &self,
+        py: Python<'_>,
         signal: In1<'_, f32>,
         seed: f32,
         config: Option<HalfContrastConfig>,
     ) -> PyResult<Option<LevelEdge>> {
-        let slice = &signal.row_major()?;
+        let samples = signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
-        Ok(match self.inner.half_contrast(slice, seed, &native_cfg) {
+        let outcome = self.inner.with(py, |locator| {
+            locator.half_contrast(&samples, seed, &native_cfg)
+        });
+        Ok(match outcome {
             LevelOutcome::Found(edge) => Some(LevelEdge::from(edge)),
             LevelOutcome::LowContrast { .. } | LevelOutcome::NoCrossing => None,
             _ => None,

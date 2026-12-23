@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   number of template pixels.
 - `CorrSearchTuning::roi_radius` is 4 by default, and was 8. The recall below was measured with it.
 - `corr::displacement` uses the same engine. Its published errors stay the same to 0.0001 px.
+- **Python releases the GIL while it works**: detection, matching, filters, warps,
+  registration, fits, rig estimation and the other calls that take arrays. Other threads
+  used to wait for the whole call. Calls on one shared object run one at a time.
+- **Python: a `numpy.ma` masked array raises `TypeError`.** Its mask was ignored, so the
+  masked values were measured like any other.
 
 ### Fixed
 
@@ -41,21 +46,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     often at 24 px (68%, was 91%), 31 px (82%, was 91%), 48 px (65%, was 81%) and 96 px (51%, was
     70%)**, and more often at the other sizes. `CorrSearchTuning { beam_width: 64, .. }` finds 88%
     or more from 48 to 128 px, at up to 2 times the time.
+- Python: `RigPoseEstimator.estimate` gave another trajectory, without an error, when
+  `accepted` was a `bool` array holding bytes other than 0 and 1, as a view of `uint8`
+  data does.
+- Python: the type stubs now agree with the module, which `mypy` checks: classes are
+  `@final` and constructors are declared as `__new__`.
+
+### Security
+
+- The lab's desktop app builds with `cookie` 0.18.4 and `url` 2.5.9, for RUSTSEC-2026-0594
+  and RUSTSEC-2026-0592.
 
 ### Migration
 
-| Before | After | Found by the compiler |
+| Before | After | Found by |
 |---|---|---|
-| `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | yes |
-| `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | yes |
-| `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | yes |
-| `CorrTemplateTuning { coarse_angle_step_deg: 10.0, .. }` | `coarse_angle_step_deg: Some(10.0)`; the default `None` chooses it from the template's size | yes |
-| `DisplacementConfig { min_score: 0.5, .. }`, `TranslationConfig { min_score: 0.5, .. }` | `min_score: Some(0.5)`, or `None` for no floor | yes |
-| `min_score: f32::NEG_INFINITY` for no floor in `CorrConfig` and `DisplacementConfig` | `None`; an infinite floor is `Error::InvalidConfig` | only in `DisplacementConfig` |
-| **`min_score` with `CorrMetric::Ssd`** | **divide it by the number of template pixels** | **no** |
-| **A `min_score` close to the scores of your matches** | **check it: scores shift slightly** | **no** |
-| Python: `max_levels=0`, which meant the default | `None`; 0 raises `ValueError` | no |
-| Python: `CorrSearchTuning(max_image_levels=…)` and the other removed names | as above | `TypeError` when called |
+| Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
+| `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
+| `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |
+| `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | the compiler |
+| `CorrTemplateTuning { coarse_angle_step_deg: 10.0, .. }` | `coarse_angle_step_deg: Some(10.0)`; the default `None` chooses it from the template's size | the compiler |
+| `DisplacementConfig { min_score: 0.5, .. }`, `TranslationConfig { min_score: 0.5, .. }` | `min_score: Some(0.5)`, or `None` for no floor | the compiler |
+| `min_score: f32::NEG_INFINITY` for no floor in `CorrConfig` and `DisplacementConfig` | `None`; an infinite floor is `Error::InvalidConfig` | the compiler, for `DisplacementConfig`; else the error |
+| **`min_score` with `CorrMetric::Ssd`** | **divide it by the number of template pixels** | **nothing** |
+| **A `min_score` close to the scores of your matches** | **check it: scores shift slightly** | **nothing** |
+| Python: `max_levels=0`, which meant the default | `None`; 0 raises `ValueError` | the exception, at run time |
+| Python: `CorrSearchTuning(max_image_levels=…)` and the other removed names | as above | the exception, at run time |
 
 ## [0.4.4] – 2026-12-23
 

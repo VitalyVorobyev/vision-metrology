@@ -20,6 +20,7 @@ use vm_primitives::{BorderMode, Error, Image, ImageView};
 
 use crate::config::parse_border;
 use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
+use crate::shared::Shared;
 
 fn to_array<'py, T: numpy::Element>(
     py: Python<'py>,
@@ -37,11 +38,24 @@ fn run_u8<'py>(
     img: In2<'py, u8>,
     border: &str,
     value: u8,
-    f: impl FnOnce(&ImageView<'_, u8>, BorderMode<u8>) -> Result<Image<u8>, Error>,
+    f: impl FnOnce(&ImageView<'_, u8>, BorderMode<u8>) -> Result<Image<u8>, Error> + Send,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let image = image_from_numpy(py, &img)?;
-    let border = parse_border(border, value)?;
-    let out = f(&image.as_view(), border).map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    let (image, border) = u8_input(py, img, border, value)?;
+    let out = py.detach(|| f(&image.as_view(), border));
+    u8_output(py, out)
+}
+
+fn u8_input(
+    py: Python<'_>,
+    img: In2<'_, u8>,
+    border: &str,
+    value: u8,
+) -> PyResult<(Image<u8>, BorderMode<u8>)> {
+    Ok((image_from_numpy(py, &img)?, parse_border(border, value)?))
+}
+
+fn u8_output(py: Python<'_>, out: Result<Image<u8>, Error>) -> PyResult<Bound<'_, PyArray2<u8>>> {
+    let out = out.map_err(|e| PyValueError::new_err(format!("{e}")))?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
 
@@ -84,10 +98,9 @@ pub fn gaussian<'py>(
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let any = any_image_from_numpy(py, img)?;
     let border = parse_border(border, value)?;
-    let out = with_any_image!(any, view => {
-        native_gaussian(view, sigma, border)
-            .map_err(|e| PyValueError::new_err(format!("{e}")))?
-    });
+    let out = py
+        .detach(|| with_any_image!(any, view => native_gaussian(view, sigma, border)))
+        .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
 
@@ -211,7 +224,7 @@ pub fn black_hat<'py>(
 #[pyclass]
 #[derive(Default)]
 pub struct FilterWorkspace {
-    inner: NativeFilterWorkspace,
+    inner: Shared<NativeFilterWorkspace>,
 }
 
 #[pymethods]
@@ -219,44 +232,44 @@ impl FilterWorkspace {
     #[new]
     pub fn new() -> Self {
         Self {
-            inner: NativeFilterWorkspace::new(),
+            inner: Shared::new(NativeFilterWorkspace::new()),
         }
     }
 
     /// Box mean of width `2·radius + 1` on a `uint8` image, rounded half up.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn box_mean<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.box_mean_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.box_mean_with_border(*v, radius, b)
         })
     }
 
     /// Binomial smoothing of even `order` (2 to 12) on a `uint8` image.
     #[pyo3(signature = (img, order, border="clamp", value=0))]
     pub fn binomial<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         order: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.binomial_with_border(*v, order, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.binomial_with_border(*v, order, b)
         })
     }
 
     /// Gaussian of standard deviation `sigma` (pixels) on a `uint8`, `uint16`, or `float32` image.
     #[pyo3(signature = (img, sigma, border="clamp", value=0.0))]
     pub fn gaussian<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
         sigma: f32,
@@ -265,132 +278,154 @@ impl FilterWorkspace {
     ) -> PyResult<Bound<'py, PyArray2<f32>>> {
         let any = any_image_from_numpy(py, img)?;
         let border = parse_border(border, value)?;
-        let out = with_any_image!(any, view => {
-            self.inner
-                .gaussian_with_border(view, sigma, border)
-                .map_err(|e| PyValueError::new_err(format!("{e}")))?
-        });
+        let out = self
+            .inner
+            .with(
+                py,
+                |ws| with_any_image!(any, view => ws.gaussian_with_border(view, sigma, border)),
+            )
+            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
         to_array(py, out.width(), out.height(), out.data().to_vec())
     }
 
     /// 2-D `(2·radius + 1)²` median filter on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn median<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.median_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.median_with_border(*v, radius, b)
         })
     }
 
     /// Grayscale `(2·radius + 1)²` erosion (box minimum) on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn erode_gray<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.erode_gray_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.erode_gray_with_border(*v, radius, b)
         })
     }
 
     /// Grayscale `(2·radius + 1)²` dilation (box maximum) on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn dilate_gray<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.dilate_gray_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.dilate_gray_with_border(*v, radius, b)
         })
     }
 
     /// Grayscale morphological opening (`dilate(erode(img))`) on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn open_gray<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.open_gray_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.open_gray_with_border(*v, radius, b)
         })
     }
 
     /// Grayscale morphological closing (`erode(dilate(img))`) on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn close_gray<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.close_gray_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.close_gray_with_border(*v, radius, b)
         })
     }
 
     /// Grayscale morphological gradient (`dilate - erode`) on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn morph_gradient<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.morph_gradient_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.morph_gradient_with_border(*v, radius, b)
         })
     }
 
     /// White top-hat (`img - open(img)`) on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn top_hat<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.top_hat_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.top_hat_with_border(*v, radius, b)
         })
     }
 
     /// Black top-hat (`close(img) - img`) on a `uint8` image.
     #[pyo3(signature = (img, radius, border="clamp", value=0))]
     pub fn black_hat<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: In2<'py, u8>,
         radius: usize,
         border: &str,
         value: u8,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-        run_u8(py, img, border, value, |v, b| {
-            self.inner.black_hat_with_border(*v, radius, b)
+        self.run(py, img, border, value, move |ws, v, b| {
+            ws.black_hat_with_border(*v, radius, b)
         })
+    }
+}
+
+impl FilterWorkspace {
+    fn run<'py>(
+        &self,
+        py: Python<'py>,
+        img: In2<'py, u8>,
+        border: &str,
+        value: u8,
+        f: impl FnOnce(
+            &mut NativeFilterWorkspace,
+            &ImageView<'_, u8>,
+            BorderMode<u8>,
+        ) -> Result<Image<u8>, Error>
+        + Send,
+    ) -> PyResult<Bound<'py, PyArray2<u8>>> {
+        let (image, border) = u8_input(py, img, border, value)?;
+        let out = self.inner.with(py, |ws| f(ws, &image.as_view(), border));
+        u8_output(py, out)
     }
 }
 

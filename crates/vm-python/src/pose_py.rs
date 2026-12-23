@@ -157,9 +157,7 @@ fn native_err(e: vm_primitives::Error) -> PyErr {
 type Pairs = (Vec<Point2f>, Vec<Point2f>, Option<Vec<f32>>);
 
 fn pairs(src: Coords<'_>, dst: Coords<'_>, weights: Option<In1<'_, f32>>) -> PyResult<Pairs> {
-    let weights = weights
-        .map(|w| w.row_major().map(|w| w.into_owned()))
-        .transpose()?;
+    let weights = weights.map(|w| w.row_major()).transpose()?;
     Ok((src.points("src")?, dst.points("dst")?, weights))
 }
 
@@ -171,6 +169,7 @@ fn pairs(src: Coords<'_>, dst: Coords<'_>, weights: Option<In1<'_, f32>>) -> PyR
 #[pyfunction]
 #[pyo3(signature = (src, dst, weights=None, config=None))]
 pub fn fit_rigid(
+    py: Python<'_>,
     src: Coords<'_>,
     dst: Coords<'_>,
     weights: Option<In1<'_, f32>>,
@@ -178,7 +177,9 @@ pub fn fit_rigid(
 ) -> PyResult<PoseFit> {
     let cfg = config.unwrap_or_default().to_native()?;
     let (src, dst, w) = pairs(src, dst, weights)?;
-    let fit = fit::fit_rigid(&src, &dst, w.as_deref(), &cfg).map_err(native_err)?;
+    let fit = py
+        .detach(|| fit::fit_rigid(&src, &dst, w.as_deref(), &cfg))
+        .map_err(native_err)?;
     Ok(PoseFit {
         inner: Inner::Rigid(fit),
     })
@@ -189,6 +190,7 @@ pub fn fit_rigid(
 #[pyfunction]
 #[pyo3(signature = (src, dst, weights=None, config=None))]
 pub fn fit_similarity(
+    py: Python<'_>,
     src: Coords<'_>,
     dst: Coords<'_>,
     weights: Option<In1<'_, f32>>,
@@ -196,7 +198,9 @@ pub fn fit_similarity(
 ) -> PyResult<PoseFit> {
     let cfg = config.unwrap_or_default().to_native()?;
     let (src, dst, w) = pairs(src, dst, weights)?;
-    let fit = fit::fit_similarity(&src, &dst, w.as_deref(), &cfg).map_err(native_err)?;
+    let fit = py
+        .detach(|| fit::fit_similarity(&src, &dst, w.as_deref(), &cfg))
+        .map_err(native_err)?;
     Ok(PoseFit {
         inner: Inner::Similarity(fit),
     })

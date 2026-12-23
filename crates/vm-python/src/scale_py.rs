@@ -75,7 +75,9 @@ pub fn estimate_scale_moments(
 ) -> PyResult<ScaleEstimate> {
     let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
-    let est = native_estimate_scale_moments(model.native(), img.as_view(), to_rect(roi), &cfg)
+    let model = model.native();
+    let est = py
+        .detach(|| native_estimate_scale_moments(model, img.as_view(), to_rect(roi), &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(est.into())
 }
@@ -98,13 +100,11 @@ pub fn estimate_scale_logpolar(
 ) -> PyResult<ScaleEstimate> {
     let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
-    let est = native_estimate_scale_logpolar(
-        model.native(),
-        img.as_view(),
-        Point2f::new(approx_center.0, approx_center.1),
-        &cfg,
-    )
-    .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let model = model.native();
+    let center = Point2f::new(approx_center.0, approx_center.1);
+    let est = py
+        .detach(|| native_estimate_scale_logpolar(model, img.as_view(), center, &cfg))
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(est.into())
 }
 
@@ -125,7 +125,9 @@ pub fn find_scale_invariant_roi<'py>(
     let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let hint = ScaleHint::Roi(to_rect(roi));
-    let out = native_find_scale_invariant(model.native(), img.as_view(), hint, &cfg)
+    let model = model.native();
+    let out = py
+        .detach(|| native_find_scale_invariant(model, img.as_view(), hint, &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }
@@ -144,7 +146,9 @@ pub fn find_scale_invariant_center<'py>(
     let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let hint = ScaleHint::Center(Point2f::new(center.0, center.1));
-    let out = native_find_scale_invariant(model.native(), img.as_view(), hint, &cfg)
+    let model = model.native();
+    let out = py
+        .detach(|| native_find_scale_invariant(model, img.as_view(), hint, &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }

@@ -401,22 +401,16 @@ pub fn pixel_to_plane<'py>(
     let points = pixels.points("pixels")?;
     let n = points.len();
 
-    // Pure-Rust per-point loop, no Python calls inside — computed with the
-    // GIL held, same convention as every other detector in this crate (see
-    // `convert.rs`).
-    let mut out = vec![0.0f64; n * 2];
-    for i in 0..n {
-        match vision_metrology::metric::pixel_to_plane(&camera, &pose, &plane, points[i]) {
-            Some(p) => {
-                out[2 * i] = p.x as f64;
-                out[2 * i + 1] = p.y as f64;
-            }
-            None => {
-                out[2 * i] = f64::NAN;
-                out[2 * i + 1] = f64::NAN;
+    let out = py.detach(|| {
+        let mut out = Vec::with_capacity(n * 2);
+        for &point in &points {
+            match vision_metrology::metric::pixel_to_plane(&camera, &pose, &plane, point) {
+                Some(p) => out.extend([p.x as f64, p.y as f64]),
+                None => out.extend([f64::NAN; 2]),
             }
         }
-    }
+        out
+    });
 
     let arr = numpy::ndarray::Array2::from_shape_vec((n, 2), out)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -430,6 +424,7 @@ pub fn pixel_to_plane<'py>(
 /// `Map.apply_with_mask` reports it invalid.
 #[pyfunction]
 pub fn plane_grid_map<'py>(
+    py: Python<'py>,
     camera: CameraModel,
     pose: In2<'py, f64>,
     grid: PlaneGrid,
@@ -437,16 +432,16 @@ pub fn plane_grid_map<'py>(
     let camera = camera_from_py(camera)?;
     let pose = pose_from_numpy(&pose)?;
     let grid: NativePlaneGrid = grid.into();
-    let native = vision_metrology::metric::plane_grid_map(&camera, &pose, &grid);
+    let native = py.detach(|| vision_metrology::metric::plane_grid_map(&camera, &pose, &grid));
     Ok(Map::from_native(native))
 }
 
 /// Build a `dst -> src` undistortion map for a `w x h` image shot by
 /// `camera`.
 #[pyfunction]
-pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> PyResult<Map> {
+pub fn undistort_map(py: Python<'_>, camera: CameraModel, w: usize, h: usize) -> PyResult<Map> {
     let camera = camera_from_py(camera)?;
-    let native = vision_metrology::metric::undistort_map(&camera, w, h);
+    let native = py.detach(|| vision_metrology::metric::undistort_map(&camera, w, h));
     Ok(Map::from_native(native))
 }
 
@@ -472,21 +467,16 @@ pub fn project_plane_points<'py>(
     let points = points_mm.points("points_mm")?;
     let n = points.len();
 
-    // Pure-Rust per-point loop, no Python calls inside — same convention as
-    // `pixel_to_plane` above.
-    let mut out = vec![0.0f64; n * 2];
-    for i in 0..n {
-        match plane_to_pixel(&camera, &pose, points[i]) {
-            Some(px) => {
-                out[2 * i] = px.x as f64;
-                out[2 * i + 1] = px.y as f64;
-            }
-            None => {
-                out[2 * i] = f64::NAN;
-                out[2 * i + 1] = f64::NAN;
+    let out = py.detach(|| {
+        let mut out = Vec::with_capacity(n * 2);
+        for &point in &points {
+            match plane_to_pixel(&camera, &pose, point) {
+                Some(px) => out.extend([px.x as f64, px.y as f64]),
+                None => out.extend([f64::NAN; 2]),
             }
         }
-    }
+        out
+    });
 
     let arr = numpy::ndarray::Array2::from_shape_vec((n, 2), out)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -498,10 +488,10 @@ fn bytes_arg(py: Python<'_>, source: &Bound<'_, PyAny>) -> PyResult<Vec<u8>> {
         return Ok(b.as_bytes().to_vec());
     }
     if let Ok(path) = source.extract::<String>() {
-        return std::fs::read(&path)
+        return py
+            .detach(|| std::fs::read(&path))
             .map_err(|e| PyIOError::new_err(format!("could not read {path}: {e}")));
     }
-    let _ = py;
     Err(PyValueError::new_err(
         "expected a file path (str) or raw JSON bytes",
     ))
@@ -527,7 +517,8 @@ pub fn load_rig_extrinsics(
     source: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<(CameraModel, Py<PyArray2<f64>>)>> {
     let bytes = bytes_arg(py, source)?;
-    let pairs = io::import_rig_extrinsics(&bytes)
+    let pairs = py
+        .detach(|| io::import_rig_extrinsics(&bytes))
         .map_err(|e| PyValueError::new_err(format!("load_rig_extrinsics: {e}")))?;
     Ok(cameras_to_py(py, pairs))
 }
@@ -542,7 +533,8 @@ pub fn load_table_calibration(
     source: &Bound<'_, PyAny>,
 ) -> PyResult<Vec<(CameraModel, Py<PyArray2<f64>>)>> {
     let bytes = bytes_arg(py, source)?;
-    let pairs = io::import_table_calibration(&bytes)
+    let pairs = py
+        .detach(|| io::import_table_calibration(&bytes))
         .map_err(|e| PyValueError::new_err(format!("load_table_calibration: {e}")))?;
     Ok(cameras_to_py(py, pairs))
 }

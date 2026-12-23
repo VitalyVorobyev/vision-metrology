@@ -92,7 +92,7 @@ impl Map {
     /// Build from a `dst -> src` affine transform: a `(3, 3)` `float32`
     /// array whose bottom row is `[0, 0, 1]`.
     #[staticmethod]
-    pub fn affine(w: usize, h: usize, matrix: In2<'_, f32>) -> PyResult<Self> {
+    pub fn affine(py: Python<'_>, w: usize, h: usize, matrix: In2<'_, f32>) -> PyResult<Self> {
         let m3 = matrix3_from_numpy(&matrix)?;
         let bottom = m3.row(2);
         if (bottom[0], bottom[1], bottom[2]) != (0.0, 0.0, 1.0) {
@@ -103,7 +103,7 @@ impl Map {
         }
         let m = Affine2f::from_matrix_unchecked(m3);
         Ok(Self {
-            inner: NativeMap::affine(w, h, &m),
+            inner: py.detach(|| NativeMap::affine(w, h, &m)),
         })
     }
 
@@ -111,11 +111,11 @@ impl Map {
     /// A pixel exactly on its horizon is reported invalid; pixels on both
     /// sides of it are mapped.
     #[staticmethod]
-    pub fn projective(w: usize, h: usize, matrix: In2<'_, f32>) -> PyResult<Self> {
+    pub fn projective(py: Python<'_>, w: usize, h: usize, matrix: In2<'_, f32>) -> PyResult<Self> {
         let m3 = matrix3_from_numpy(&matrix)?;
         let h_ = Projective2f::from_matrix_unchecked(m3);
         Ok(Self {
-            inner: NativeMap::projective(w, h, &h_),
+            inner: py.detach(|| NativeMap::projective(w, h, &h_)),
         })
     }
 
@@ -124,15 +124,17 @@ impl Map {
     /// see the Rust `Map::polar` docs for the exact formula.
     #[staticmethod]
     #[pyo3(signature = (center, r, phi, w, h))]
-    pub fn polar(center: (f32, f32), r: (f32, f32), phi: (f32, f32), w: usize, h: usize) -> Self {
+    pub fn polar(
+        py: Python<'_>,
+        center: (f32, f32),
+        r: (f32, f32),
+        phi: (f32, f32),
+        w: usize,
+        h: usize,
+    ) -> Self {
+        let center = Point2f::new(center.0, center.1);
         Self {
-            inner: NativeMap::polar(
-                Point2f::new(center.0, center.1),
-                r.0..r.1,
-                phi.0..phi.1,
-                w,
-                h,
-            ),
+            inner: py.detach(|| NativeMap::polar(center, r.0..r.1, phi.0..phi.1, w, h)),
         }
     }
 
@@ -146,20 +148,16 @@ impl Map {
     #[staticmethod]
     #[pyo3(signature = (center, r, phi, w, h))]
     pub fn log_polar(
+        py: Python<'_>,
         center: (f32, f32),
         r: (f32, f32),
         phi: (f32, f32),
         w: usize,
         h: usize,
     ) -> Self {
+        let center = Point2f::new(center.0, center.1);
         Self {
-            inner: NativeMap::log_polar(
-                Point2f::new(center.0, center.1),
-                r.0..r.1,
-                phi.0..phi.1,
-                w,
-                h,
-            ),
+            inner: py.detach(|| NativeMap::log_polar(center, r.0..r.1, phi.0..phi.1, w, h)),
         }
     }
 
@@ -195,10 +193,11 @@ impl Map {
         with_any_image!(any, view => {
             let border = parse_border(border_mode, view_constant(&view, border_constant))?;
             check_source(&view, &border)?;
-            let mut dst = vec![Default::default(); w * h];
-            self.inner
-                .apply(view, &mut dst, interp, border)
-                .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
+            let dst = py.detach(|| {
+                let mut dst = vec![Default::default(); w * h];
+                self.inner.apply(view, &mut dst, interp, border).map(|()| dst)
+            })
+            .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
             let arr = numpy::ndarray::Array2::from_shape_vec((h, w), dst)
                 .map_err(|e| PyValueError::new_err(format!("{e}")))?;
             Ok(arr.into_pyarray(py).into_any().unbind())
@@ -225,11 +224,14 @@ impl Map {
         with_any_image!(any, view => {
             let border = parse_border(border_mode, view_constant(&view, border_constant))?;
             check_source(&view, &border)?;
-            let mut dst = vec![Default::default(); w * h];
-            let mut mask = vec![0u8; w * h];
-            self.inner
-                .apply_with_mask(view, &mut dst, &mut mask, interp, border)
-                .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
+            let (dst, mask) = py.detach(|| {
+                let mut dst = vec![Default::default(); w * h];
+                let mut mask = vec![0u8; w * h];
+                self.inner
+                    .apply_with_mask(view, &mut dst, &mut mask, interp, border)
+                    .map(|()| (dst, mask))
+            })
+            .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
             let arr = numpy::ndarray::Array2::from_shape_vec((h, w), dst)
                 .map_err(|e| PyValueError::new_err(format!("{e}")))?;
             let mask_arr = numpy::ndarray::Array2::from_shape_vec((h, w), mask)

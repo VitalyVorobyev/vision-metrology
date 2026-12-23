@@ -1,5 +1,7 @@
 name: Security Audit
 
+# Weekly, and on demand (`gh workflow run audit.yml --ref <branch>`); never on a pull
+# request. The dependencies, the unsafe code, and the readers of files from outside.
 on:
   schedule:
     - cron: "0 5 * * 1"
@@ -10,27 +12,97 @@ permissions:
 
 jobs:
   audit:
+    name: Dependencies
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Cache cargo artifacts
-        uses: Swatinem/rust-cache@v2
-
-      - name: Install cargo-audit
-        run: cargo install cargo-audit --locked
+      - name: Install cargo-audit and cargo-deny
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-deny
 
       - name: Run cargo audit
         run: cargo audit
 
-      - name: Install cargo-deny
-        run: cargo install cargo-deny --locked
+      # The crates outside the workspace have lock files of their own.
+      - name: Audit the other lock files
+        if: success() || failure()
+        run: |
+          status=0
+          for lock in lab/frontend/src-tauri playbook/wasm tools/contrast_eval \
+              tools/filter_bench fuzz; do
+            echo "::group::$lock"
+            cargo audit --file "$lock/Cargo.lock" || status=1
+            echo "::endgroup::"
+          done
+          exit $status
 
       # Licences, duplicate versions, and source registries -- the checks
       # `cargo audit` does not cover. Configured in deny.toml.
       - name: Run cargo deny
+        if: success() || failure()
         run: cargo deny check
+
+  miri:
+    name: Miri over the unsafe code
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install nightly with Miri
+        uses: dtolnay/rust-toolchain@nightly
+        with:
+          components: miri
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      # Every `unsafe` block outside the tests' counting allocators is in one of these
+      # modules. `+nightly` takes precedence over rust-toolchain.toml. The skipped test is a
+      # large image through the same two interpolation paths as the others, and runs for
+      # many minutes under Miri.
+      - name: Pixel access and convolution (vm-primitives)
+        run: |
+          cargo +nightly miri test -p vm-primitives --lib -- raster:: edge::conv1d::
+
+      - name: Warp and column gathering (vision-metrology)
+        if: success() || failure()
+        run: >-
+          cargo +nightly miri test -p vision-metrology --lib
+          --no-default-features --features laser,warp --
+          laser::gather:: warp::apply:: --skip polar_followed_by_its_inverse
+
+  fuzz:
+    name: Fuzz the file readers
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install nightly
+        uses: dtolnay/rust-toolchain@nightly
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: fuzz
+
+      - name: Install cargo-fuzz
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-fuzz
+
+      - name: Fuzz each target for two minutes
+        run: tools/fuzz.sh 120
+
+      - name: Keep the failing input
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/

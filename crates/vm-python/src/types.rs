@@ -356,8 +356,13 @@ impl ShapeMatch {
     ///
     /// Apply the returned map with `Map.apply_with_mask` and
     /// `border_mode="constant"` (not `"clamp"`) — see the Rust docs for why.
-    pub fn model_frame_map(&self, spec: &crate::match_py::CropSpec) -> crate::warp_py::Map {
-        let map = self.to_native().model_frame_map(&spec.to_native());
+    pub fn model_frame_map(
+        &self,
+        py: Python<'_>,
+        spec: &crate::match_py::CropSpec,
+    ) -> crate::warp_py::Map {
+        let (found, spec) = (self.to_native(), spec.to_native());
+        let map = py.detach(|| found.model_frame_map(&spec));
         crate::warp_py::Map::from_native(map)
     }
 

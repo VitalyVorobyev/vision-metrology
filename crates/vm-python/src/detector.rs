@@ -6,6 +6,7 @@ use vm_primitives::edge::Edge2DDetector;
 
 use crate::config::EdgeConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::shared::Shared;
 use crate::types::Edgel;
 
 fn edgels_to_pylist<'py>(
@@ -32,8 +33,7 @@ fn edgels_to_pylist<'py>(
 /// Python-facing 2-D edge detector.
 #[pyclass]
 pub struct EdgeDetector {
-    det: Edge2DDetector,
-    cfg: EdgeConfig,
+    state: Shared<(Edge2DDetector, EdgeConfig)>,
 }
 
 #[pymethods]
@@ -43,31 +43,32 @@ impl EdgeDetector {
     #[pyo3(signature = (config=None))]
     pub fn new(config: Option<EdgeConfig>) -> Self {
         Self {
-            det: Edge2DDetector::new(),
-            cfg: config.unwrap_or_default(),
+            state: Shared::new((Edge2DDetector::new(), config.unwrap_or_default())),
         }
     }
 
     /// Detect edges in a 2-D `uint8`, `uint16` or `float32` numpy array.
     pub fn detect<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyList>> {
         let any = any_image_from_numpy(py, img)?;
-        let cfg = self.cfg.to_native()?;
-        let edgels = with_any_image!(any, view => self.det.detect(view, &cfg));
+        let edgels = self.state.with(py, |(det, cfg)| {
+            let cfg = cfg.to_native()?;
+            Ok::<_, PyErr>(with_any_image!(any, view => det.detect(view, &cfg)))
+        })?;
         edgels_to_pylist(py, &edgels)
     }
 
     /// Return a copy of the current detector config.
-    pub fn config(&self) -> EdgeConfig {
-        self.cfg.clone()
+    pub fn config(&self, py: Python<'_>) -> EdgeConfig {
+        self.state.with(py, |(_, cfg)| cfg.clone())
     }
 
     /// Replace detector configuration.
-    pub fn set_config(&mut self, config: EdgeConfig) {
-        self.cfg = config;
+    pub fn set_config(&self, py: Python<'_>, config: EdgeConfig) {
+        self.state.with(py, |(_, cfg)| *cfg = config);
     }
 }
 
@@ -76,6 +77,6 @@ pub(crate) fn detect_edges_impl<'py>(
     img: &Bound<'py, PyAny>,
     config: EdgeConfig,
 ) -> PyResult<Bound<'py, PyList>> {
-    let mut det = EdgeDetector::new(Some(config));
+    let det = EdgeDetector::new(Some(config));
     det.detect(py, img)
 }

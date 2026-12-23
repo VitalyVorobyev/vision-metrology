@@ -31,9 +31,10 @@ CI runs these and more:
 | MSRV | `cargo check --workspace --all-targets --all-features` on the `rust-version` toolchain of the root `Cargo.toml` |
 | Lowest nalgebra | clippy after `cargo update -p nalgebra --precise 0.34.0`, the bottom of the supported range; test (at opt-level 0) and doc on pushes to `main` only |
 | Downstream with calibration-rs | `tools/downstream-smoke/check.sh`: a standalone crate on `vision-metrology` and `vision-calibration-core` must resolve to one nalgebra and run |
+| Public API | `tools/check-semver.sh`: `cargo semver-checks` of `vm-primitives` and `vision-metrology` against their last release on crates.io. A breaking change fails, unless `CHANGELOG.md` has a "### Migration" section under `[Unreleased]` |
 | Invariant numbering | `python3 tools/check-invariants.py` |
 | Examples | the self-asserting examples listed in `ci.yml` |
-| Python bindings | `pip install crates/vm-python`, then the tests of the bindings, the Python examples, the evaluation tools, the release gate and the lab backend |
+| Python bindings | `pip install crates/vm-python`, then the tests of the bindings, the type stubs against the extension (`mypy.stubtest`), `mypy` over the examples, the Python examples, the evaluation tools, the release gate and the lab backend |
 | Cross-platform | build and test on Windows, on pushes to `main` only |
 | WASM package | `crates/vm-wasm` tests, the schema check, the `wasm-pack` build, `tools/check-npm-pack.sh` and `node tools/smoke-npm.mjs` |
 | Release-profile tests | `cargo test --release --workspace --all-features` on Linux, without link-time optimisation on a PR; on Windows on pushes to `main` only |
@@ -49,8 +50,14 @@ The lab's test commands are in
 [`lab/ARCHITECTURE.md`](lab/ARCHITECTURE.md#tests), and its run instructions in [`lab/README.md`](lab/README.md#run-it).
 
 The other workflows:
-- `audit.yml` runs weekly: `cargo audit` and `cargo deny check`, with no ignores. A licence
-  missing from `deny.toml`'s allow-list is a deliberate review, not a config fix.
+- `audit.yml` runs weekly and on demand (`gh workflow run audit.yml --ref <branch>`):
+  - `cargo audit` over every committed lock file, and `cargo deny check` over the
+    workspace, with no ignores. A licence missing from `deny.toml`'s allow-list is a
+    deliberate review, not a config fix.
+  - Miri over the modules with `unsafe` code. New `unsafe` code needs a test in one of the
+    modules the job runs, or the job needs the new module.
+  - `tools/fuzz.sh`: the targets in `fuzz/` load shape models and calibration documents,
+    for two minutes each.
 - `bench.yml` runs on demand and writes a criterion table to the job summary. Shared
   runners make its numbers indicative only.
 - `python-wheels.yml` runs on every push to `main`, and on PRs that touch the bindings, a
@@ -124,8 +131,10 @@ pytest tests/
   `vision_metrology` comes from the `#[pymodule]` function and from `module-name` in
   `pyproject.toml`. The crate sets `doctest = false`, because its examples are Python.
 - **Stubs.** `python/vision_metrology/__init__.pyi` is maintained by hand. Update it in the
-  same change as the `#[pymodule]` registration list. A test checks that every stubbed name
-  exists at runtime.
+  same change as the binding. CI compares it with the extension:
+  `python -m mypy.stubtest vision_metrology --ignore-disjoint-bases --allowlist
+  crates/vm-python/stubtest-allowlist.txt`. A constructor is `__new__`, and a class is
+  `@final`.
 - **Parity** is [invariant 15](docs/dev/system-design.md#invariants).
 - **Version.** `pyproject.toml` declares `dynamic = ["version"]`, so the wheel takes the
   workspace version from `Cargo.toml`.

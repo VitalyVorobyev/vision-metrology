@@ -1,0 +1,38 @@
+# Fuzz targets for the readers of files a user did not write. The weekly workflow runs
+# them; locally: `cargo +nightly fuzz run <target>` (needs `cargo install cargo-fuzz`).
+[workspace]
+
+[package]
+name = "vm-fuzz"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+vision-metrology = { path = "../crates/vision-metrology", default-features = false, features = ["matching", "metric", "serde"] }
+
+[[bin]]
+name = "shape_model"
+path = "fuzz_targets/shape_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "rig_extrinsics"
+path = "fuzz_targets/rig_extrinsics.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "table_calibration"
+path = "fuzz_targets/table_calibration.rs"
+test = false
+doc = false
+bench = false

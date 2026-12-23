@@ -8,7 +8,7 @@ import vision_metrology as vm
 def main() -> None:
     # 1. Asymmetric blurred step profile in 1-D.
     x = np.arange(128, dtype=np.float32)
-    step = 180.0 / (1.0 + np.exp(-(x - 63.4) / 1.4)) + 30.0
+    step = (180.0 / (1.0 + np.exp(-(x - 63.4) / 1.4)) + 30.0).astype(np.float32)
 
     det1d = vm.Edge1DDetector(sigma=1.2)
     peaks = det1d.detect(step, vm.Edge1DConfig(sigma=1.2, pos_thresh=8.0, neg_thresh=8.0))

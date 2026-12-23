@@ -106,15 +106,22 @@ impl CorrTemplate {
     /// Up to `k` matches in `scene`, which must have the template's dtype.
     fn search(
         &self,
+        py: Python<'_>,
         scene: &AnyImage,
         k: usize,
         config: Option<CorrConfig>,
     ) -> PyResult<Vec<CorrMatch>> {
         let cfg = config.unwrap_or_default().to_native()?;
         let found = match (&self.inner, scene) {
-            (AnyTemplate::U8(t), AnyImage::U8(s)) => native_find_topk(t, s.as_view(), k, &cfg),
-            (AnyTemplate::U16(t), AnyImage::U16(s)) => native_find_topk(t, s.as_view(), k, &cfg),
-            (AnyTemplate::F32(t), AnyImage::F32(s)) => native_find_topk(t, s.as_view(), k, &cfg),
+            (AnyTemplate::U8(t), AnyImage::U8(s)) => {
+                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+            }
+            (AnyTemplate::U16(t), AnyImage::U16(s)) => {
+                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+            }
+            (AnyTemplate::F32(t), AnyImage::F32(s)) => {
+                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+            }
             _ => {
                 return Err(PyValueError::new_err(format!(
                     "scene must have the dtype of the template, which is {}",
@@ -142,8 +149,10 @@ impl CorrTemplate {
     ) -> PyResult<Self> {
         let image = any_image_from_numpy(py, image)?;
         let cfg = config.unwrap_or_default().to_native()?;
-        let inner = with_any_image!(&image, view => {
-            NativeCorrTemplate::from_image(view, to_rect(rect), &cfg).map(AnyTemplate::from)
+        let inner = py.detach(|| {
+            with_any_image!(&image, view => {
+                NativeCorrTemplate::from_image(view, to_rect(rect), &cfg).map(AnyTemplate::from)
+            })
         });
         let inner = inner.map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Self { inner })
@@ -189,7 +198,7 @@ pub fn find(
 ) -> PyResult<CorrMatch> {
     let scene = any_image_from_numpy(py, scene)?;
     // One match or an error, never an empty list.
-    Ok(template.search(&scene, 1, config)?[0])
+    Ok(template.search(py, &scene, 1, config)?[0])
 }
 
 /// Finds up to `k` matches in a `(H, W)` scene of the template's dtype, best score first.
@@ -203,7 +212,7 @@ pub fn find_topk<'py>(
     config: Option<CorrConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
     let scene = any_image_from_numpy(py, scene)?;
-    PyList::new(py, template.search(&scene, k, config)?)
+    PyList::new(py, template.search(py, &scene, k, config)?)
 }
 
 /// Subpixel shift from `prev` to `curr`: `(dx, dy)` in pixels, plus the
@@ -250,7 +259,8 @@ pub fn displacement(
     let prev_img = image_from_numpy(py, &prev)?;
     let curr_img = image_from_numpy(py, &curr)?;
     let cfg = config.to_native();
-    let d = native_displacement(prev_img.as_view(), curr_img.as_view(), &cfg)
+    let d = py
+        .detach(|| native_displacement(prev_img.as_view(), curr_img.as_view(), &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(Displacement {
         dx: d.shift.x,

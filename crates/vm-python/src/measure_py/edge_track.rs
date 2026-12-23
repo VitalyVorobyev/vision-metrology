@@ -17,6 +17,7 @@ use vm_primitives::Image;
 use super::bead::rows;
 use super::caliper::CaliperTrace;
 use crate::config::EdgeTrackConfig;
+use crate::shared::Shared;
 
 fn value_error(e: impl std::fmt::Display) -> PyErr {
     PyValueError::new_err(e.to_string())
@@ -219,8 +220,7 @@ impl EdgeTrace {
 /// takes the same arguments and raises the same way.
 #[pyclass]
 pub struct EdgeTracker {
-    inner: NativeEdgeTracker,
-    config: EdgeTrackConfig,
+    state: Shared<(NativeEdgeTracker, EdgeTrackConfig)>,
 }
 
 /// The prior as a curve, open or closed, and the mask as an image.
@@ -246,29 +246,31 @@ impl EdgeTracker {
     #[new]
     pub fn new(config: EdgeTrackConfig) -> PyResult<Self> {
         let inner = NativeEdgeTracker::new(config.to_native()?).map_err(value_error)?;
-        Ok(Self { inner, config })
+        Ok(Self {
+            state: Shared::new((inner, config)),
+        })
     }
 
     /// The config the tracker runs with; assigning one validates it as the constructor
     /// does.
     #[getter]
-    pub fn config(&self) -> EdgeTrackConfig {
-        self.config.clone()
+    pub fn config(&self, py: Python<'_>) -> EdgeTrackConfig {
+        self.state.with(py, |(_, config)| config.clone())
     }
 
     #[setter]
-    pub fn set_config(&mut self, config: EdgeTrackConfig) -> PyResult<()> {
-        self.inner
-            .set_config(config.to_native()?)
-            .map_err(value_error)?;
-        self.config = config;
-        Ok(())
+    pub fn set_config(&self, py: Python<'_>, config: EdgeTrackConfig) -> PyResult<()> {
+        self.state.with(py, |(inner, current)| {
+            inner.set_config(config.to_native()?).map_err(value_error)?;
+            *current = config;
+            Ok(())
+        })
     }
 
     /// Track the edge on `image` along `prior`, a closed loop when `closed`.
     #[pyo3(signature = (image, prior, mask=None, closed=false))]
     pub fn track(
-        &mut self,
+        &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
@@ -278,7 +280,11 @@ impl EdgeTracker {
         let (prior, mask) = arguments(py, prior, mask, closed)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let edge = with_any_image!(any, view => self.inner.track(view, &prior, mask.as_ref()))
+        let edge = self
+            .state
+            .with(py, |(tracker, _)| {
+                with_any_image!(any, view => tracker.track(view, &prior, mask.as_ref()))
+            })
             .map_err(value_error)?;
         TrackedEdge::from_native(py, edge)
     }
@@ -286,7 +292,7 @@ impl EdgeTracker {
     /// Track as `track` does and keep every station's evidence — see `EdgeTrace`.
     #[pyo3(signature = (image, prior, mask=None, closed=false))]
     pub fn explain(
-        &mut self,
+        &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
@@ -296,10 +302,12 @@ impl EdgeTracker {
         let (prior, mask) = arguments(py, prior, mask, closed)?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let trace = with_any_image!(
-            any, view => explain_edge(&mut self.inner, view, &prior, mask.as_ref())
-        )
-        .map_err(value_error)?;
+        let trace = self
+            .state
+            .with(py, |(tracker, _)| {
+                with_any_image!(any, view => explain_edge(tracker, view, &prior, mask.as_ref()))
+            })
+            .map_err(value_error)?;
         EdgeTrace::from_native(py, trace)
     }
 }
