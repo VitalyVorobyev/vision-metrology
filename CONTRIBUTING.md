@@ -29,17 +29,21 @@ CI runs these and more:
 | Rust quality | fmt, clippy, test, doc |
 | Feature matrix | `cargo hack clippy` over each `vision-metrology` feature and the `vm-primitives` feature powerset |
 | MSRV | `cargo check --workspace --all-targets --all-features` on the `rust-version` toolchain of the root `Cargo.toml` |
-| Lowest nalgebra | clippy after `cargo update -p nalgebra --precise 0.34.0`, the bottom of the supported range; test and doc on pushes to `main` only |
+| Lowest nalgebra | clippy after `cargo update -p nalgebra --precise 0.34.0`, the bottom of the supported range; test (at opt-level 0) and doc on pushes to `main` only |
 | Downstream with calibration-rs | `tools/downstream-smoke/check.sh`: a standalone crate on `vision-metrology` and `vision-calibration-core` must resolve to one nalgebra and run |
 | Invariant numbering | `python3 tools/check-invariants.py` |
 | Examples | the self-asserting examples listed in `ci.yml` |
 | Python bindings | `pip install crates/vm-python`, then the tests of the bindings, the Python examples, the evaluation tools, the release gate and the lab backend |
-| Cross-platform | build and test on Windows and macOS, on pushes to `main` only |
+| Cross-platform | build and test on Windows, on pushes to `main` only |
 | WASM package | `crates/vm-wasm` tests, the schema check, the `wasm-pack` build, `tools/check-npm-pack.sh` and `node tools/smoke-npm.mjs` |
-| Release-profile tests | `cargo test --release --workspace --all-features` on Linux; on Windows and macOS on pushes to `main` only |
+| Release-profile tests | `cargo test --release --workspace --all-features` on Linux, without link-time optimisation on a PR; on Windows on pushes to `main` only |
 | Book | the mdBook build, its figures and formulas, and the site's landing page |
 | Playbook | the browser playground's WASM crate and web bundle |
 | Lab | frontend typecheck, lint, test and build; desktop crate fmt, clippy and test, which includes the contract replay |
+
+**macOS** is tested on a developer's Mac, because GitHub's macOS machines are often unavailable.
+`tools/test-mac.sh` runs the workspace tests in the test and release profiles. Run it before a
+release, and before merging a change that can move a number.
 
 The lab's test commands are in
 [`lab/ARCHITECTURE.md`](lab/ARCHITECTURE.md#tests), and its run instructions in [`lab/README.md`](lab/README.md#run-it).
@@ -80,7 +84,7 @@ The other workflows:
    the crates, `playbook/wasm`, the lab (`package.json`, `tauri.conf.json`, its `Cargo.toml`)
    and four `Cargo.lock` files repeat it.
 2. Merge that change to `main`.
-3. Test the macOS wheel of that commit on a Mac (above), then push the tag `vX.Y.Z`. The tag
+3. On a Mac, run `tools/test-mac.sh` on that commit and test its macOS wheel (above), then push the tag `vX.Y.Z`. The tag
    publishes both crates and the npm package over OIDC trusted publishing (crates.io workflow `release-crates.yml`, environment `crates-io`;
    npm workflow `release-npm.yml`, environment `npm`). A published GitHub release for the
    tag publishes the wheels (`python-wheels.yml`, environment `pypi`). Nothing is stored
@@ -88,8 +92,7 @@ The other workflows:
 
 Every publish job waits for `tools/check-ci-green.py`: the tagged commit's CI run on `main`
 must have passed, job by job. A run that a later push cancelled blocks the release until it is
-re-run. A macOS job that never got a runner is only a warning, so run the workspace tests on
-a Mac before tagging.
+re-run. It does not cover macOS.
 
 **MSRV.** It is `rust-version` in the root `Cargo.toml`, explained in
 [ADR-0002](docs/dev/adr/0002-dependency-and-toolchain-policy.md). Clippy's
@@ -177,10 +180,9 @@ node tools/smoke-npm.mjs
   `float64` could decide it differently.
 - **The caliper bit pin** (`tests/caliper_bits.rs`) hashes the exact output bits of
   about 2,000 caliper cases, so a refactor meant to change nothing proves it. The hash is
-  checked only on aarch64 macOS, and it holds one value per build profile: an optimised
-  build turns a `sin`/`cos` pair into one `sincos` call, which moves a few results by an
-  ulp. A change that is meant to move results updates both constants. The test's module
-  doc gives the commands.
+  checked only on aarch64 macOS and in an optimised build, which both the test and the
+  release profile are. A change that is meant to move results updates it. The test's module
+  doc gives the command.
 - **Doctests are API smoke tests.** The two crate READMEs are the crate-level rustdoc
   (`#![doc = include_str!("../README.md")]`), so their examples compile and run. The
   unpublished crate `crates/doc-snippets` does the same for the Rust snippets of the root

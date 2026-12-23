@@ -296,10 +296,10 @@ moves results or meaning.
   panic is at least to be documented.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
-- **Six rows are missing from the [speed page](../evidence/speed.md#speed),** because their
+- **Rows are missing from the [speed page](../evidence/speed.md#speed),** because their
   operators changed and an idle machine is needed to time them: `fit_ellipse`, `corr::find`,
   `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
-  `Curve::frames`. The benches exist.
+  `Curve::frames`, and the smoother of the bead and edge trackers. The benches exist.
 - **The weekly audit reads only the root lock file.** The lab shell, the playbook and the two
   tools with their own `Cargo.lock` are not checked for advisories or licences.
 

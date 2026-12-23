@@ -1,6 +1,6 @@
 # Speed
 
-Timings of every benchmarked operator: Criterion estimates, one thread, Apple M4 Pro, idle
+Timings of the benchmarked operators: Criterion estimates, one thread, Apple M4 Pro, idle
 machine, Rust 1.100 release build.
 The headline numbers are in the [performance guide](../performance.md).
 

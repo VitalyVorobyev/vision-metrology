@@ -30,6 +30,11 @@ todo = "deny"
 # Detection runs inside a ~30 ms budget for a whole multi-stage frame analysis,
 # so release builds are tuned for run time rather than compile time. Measured on
 # the match_shape benches before adopting; see docs/dev/adr/.
+# Tests do heavy image maths: unoptimised they take ten times as long. The overflow checks and
+# debug assertions of `dev` stay on.
+[profile.test]
+opt-level = 2
+
 [profile.release]
 lto = "thin"
 codegen-units = 1

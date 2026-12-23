@@ -179,7 +179,7 @@ fn to_corr_match(m: corrmatch::Match, tw: usize, th: usize) -> CorrMatch {
 /// resolution and found all 120, at 0.1 to 2 s per call.
 ///
 /// With rotation, copies are lost in other scenes too, where the template is only about 8 px on
-/// the coarsest level. With four turned copies in a scene of fine texture, 18 to 29 of 32 were
+/// the coarsest level. With four turned copies in a scene of fine texture, 18 to 25 of 32 were
 /// found for templates of 64 and 128 px, and all for 96 px, which is 12 px there. One level less
 /// than the default found all: `max_image_levels` 3 for 64 px, at 10 to 20 times the time, and 4
 /// for 128 px, at 2 to 3 times.

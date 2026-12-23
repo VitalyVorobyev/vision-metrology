@@ -80,7 +80,8 @@ conditions. *Limited* means that a specific missing check matters to real use.
 
 ## Releases
 
-Each release is proposed to the maintainer, who tags it.
+The versions below are work packages and their order, not one release each: a release is
+proposed when the planned work is done, and the maintainer tags it.
 
 ### 0.5: one breaking release
 
