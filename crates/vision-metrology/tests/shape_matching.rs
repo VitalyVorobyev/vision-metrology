@@ -395,6 +395,55 @@ fn t15_a_symmetric_model_does_not_blow_up() {
     );
 }
 
+/// A circle has no orientation, and its measured normals are never exactly radial, so the
+/// noise in them must not pass for a rotation that throws the scale away.
+#[test]
+fn a_disc_keeps_the_scale_it_was_taught_at() {
+    let disc = |r: f32, (cx, cy): (f32, f32), seed: u64| {
+        let mut state = seed;
+        Image::from_fn(160, 150, |x, y| {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            let noise = ((state >> 33) & 0x7) as f32 - 3.5;
+            let d = (x as f32 - cx).hypot(y as f32 - cy) - r;
+            (40.0 + 160.0 * smoothstep(-2.0, 2.0, -d) + noise).round() as u8
+        })
+    };
+    for r in [8.0f32, 20.0, 30.0] {
+        let roi = Rect2f {
+            x: 80.0 - r - 10.0,
+            y: 75.0 - r - 10.0,
+            width: 2.0 * r + 20.0,
+            height: 2.0 * r + 20.0,
+        };
+        let cfg = ShapeModelConfig {
+            min_contrast: Contrast::Raw(200.0),
+            ..Default::default()
+        };
+        let model = ShapeModelBuilder::new()
+            .build(disc(r, (80.0, 75.0), 1), roi, &cfg)
+            .expect("disc model builds");
+        let mut matcher = ShapeMatcher::new();
+        for k in 0..60u8 {
+            let c = (77.0 + 0.137 * f32::from(k), 78.0 - 0.073 * f32::from(k));
+            let scene = disc(r, c, 2 + u64::from(k));
+            for refinement in [Refinement::Interpolate, Refinement::LeastSquares] {
+                let cfg = ShapeSearchConfig {
+                    refinement,
+                    ..Default::default()
+                };
+                let found = matcher.find(&scene, &model, &cfg);
+                let scale = found.first().expect("disc found").scale();
+                assert!(
+                    r * (scale - 1.0).abs() < 0.05,
+                    "{refinement:?} r={r} frame {k}: scale {scale}"
+                );
+            }
+        }
+    }
+}
+
 /// One saturated `f32` pixel costs the points around it, as a NaN pixel does.
 #[test]
 fn an_infinite_pixel_does_no_more_harm_than_a_nan() {

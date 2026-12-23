@@ -313,7 +313,12 @@ impl ShapeMatcher {
             polarity,
         };
         let angle_step = step_at(cfg.tuning.angle_step, lvl.angle_step, last);
-        let scale_step = step_at(cfg.tuning.scale_step, lvl.scale_step, last);
+        // A fixed scale has no neighbouring step to interpolate over.
+        let scale_step = if scales.1 > scales.0 {
+            step_at(cfg.tuning.scale_step, lvl.scale_step, last)
+        } else {
+            0.0
+        };
 
         refined.clear();
         for cand in cands.iter() {

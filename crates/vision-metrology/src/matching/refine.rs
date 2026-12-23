@@ -1,6 +1,6 @@
 //! Subpixel pose refinement.
 
-use nalgebra::{Matrix2, Matrix3, Matrix4, Vector2, Vector3, Vector4};
+use nalgebra::{Matrix2, Matrix4, Vector2, Vector4};
 use vm_primitives::{DirectionField, TiledField, Vec2f, parabolic_peak_offset};
 
 use super::config::Polarity;
@@ -164,6 +164,10 @@ const CAPTURE_STEPS: usize = 6;
 /// Model points [`capture`] reads. A model orders its points so that any prefix is
 /// spread over the whole contour.
 const CAPTURE_POINTS: usize = 256;
+/// Smallest eigenvalue of the normal matrix, per unit weight, that counts as
+/// observed: a unit of motion must displace the edges by 0.01 rms along their
+/// normals.
+const MIN_OBSERVED: f64 = 1e-4;
 
 /// A correction `(Δtₓ, Δt_y, ω·r₀, λ·r₀)`: all four in pixels, the last two at
 /// the model's rim.
@@ -298,6 +302,7 @@ impl SceneEdges<'_> {
         let (sn, cs) = pose.angle.sin_cos();
         let mut ata = Matrix4::<f64>::zeros();
         let mut atb = Vector4::<f64>::zeros();
+        let mut weight = 0.0f64;
         let mut used = 0usize;
 
         for p in points {
@@ -330,12 +335,13 @@ impl SceneEdges<'_> {
                     ata[(i, j)] += w * ai * aj;
                 }
             }
+            weight += w;
             used += 1;
         }
         if used < 6 {
             return None;
         }
-        solve_graceful(&ata, &atb).map(Step)
+        solve_observed(&ata, &atb, weight).map(Step)
     }
 }
 
@@ -410,41 +416,30 @@ pub(crate) fn least_squares(
     pose
 }
 
-/// Solve the normal equations, dropping degrees of freedom that the data does
-/// not constrain.
+/// Solve the normal equations for the motions the points can see.
 ///
 /// Rank deficiency here is normal, not exceptional: a circular part has
 /// `cross(vᵢ, nᵢ) = 0` at every point because its normals are radial, so its
-/// rotation is genuinely unobservable — a circle has no orientation. The
-/// fallback chain solves for `(Δt, ω, λ)`, then `(Δt, ω)`, then `Δt` alone, and
-/// finally gives up rather than inventing a pose.
-fn solve_graceful(ata: &Matrix4<f64>, atb: &Vector4<f64>) -> Option<Vector4<f64>> {
-    if let Some(ch) = ata.cholesky() {
-        let x = ch.solve(atb);
-        if x.iter().all(|v| v.is_finite()) {
-            return Some(x);
+/// rotation is genuinely unobservable — a circle has no orientation. Its measured
+/// normals are not exactly radial, so the matrix is never exactly singular, and an
+/// unobserved motion shows as an eigenvalue that is tiny against the total `weight`.
+/// Such a motion stays zero and the others are solved as usual.
+fn solve_observed(ata: &Matrix4<f64>, atb: &Vector4<f64>, weight: f64) -> Option<Vector4<f64>> {
+    let eig = ata.try_symmetric_eigen(f64::EPSILON, 100)?;
+    let mut x = Vector4::zeros();
+    for (v, &l) in eig.eigenvectors.column_iter().zip(eig.eigenvalues.iter()) {
+        if l > MIN_OBSERVED * weight {
+            x += v * (v.dot(atb) / l);
         }
     }
-    let m3 = Matrix3::from_fn(|i, j| ata[(i, j)]);
-    if let Some(ch) = m3.cholesky() {
-        let x = ch.solve(&Vector3::new(atb[0], atb[1], atb[2]));
-        if x.iter().all(|v| v.is_finite()) {
-            return Some(Vector4::new(x[0], x[1], x[2], 0.0));
-        }
-    }
-    let m2 = Matrix2::from_fn(|i, j| ata[(i, j)]);
-    let ch = m2.cholesky()?;
-    let x = ch.solve(&Vector2::new(atb[0], atb[1]));
-    x.iter()
-        .all(|v| v.is_finite())
-        .then(|| Vector4::new(x[0], x[1], 0.0, 0.0))
+    x.iter().all(|v| v.is_finite()).then_some(x)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
         LevelField, Matrix4, Polarity, Pose, SceneEdges, Vector4, capture, quadratic_vertex,
-        solve_graceful,
+        solve_observed,
     };
     use crate::matching::model::ModelPoint;
     use vm_primitives::{DirectionField, Image, SmoothKind, Vec2f};
@@ -480,7 +475,7 @@ mod tests {
     }
 
     #[test]
-    fn solve_graceful_drops_unobservable_degrees_of_freedom() {
+    fn solve_observed_drops_unobservable_degrees_of_freedom() {
         // Only the first two parameters are constrained, as for a shape whose
         // rotation and scale leave the score unchanged.
         let mut ata = Matrix4::<f64>::zeros();
@@ -488,7 +483,7 @@ mod tests {
         ata[(1, 1)] = 9.0;
         let atb = Vector4::new(8.0, 27.0, 5.0, -3.0);
 
-        let x = solve_graceful(&ata, &atb).expect("two observed motions");
+        let x = solve_observed(&ata, &atb, ata.trace()).expect("two observed motions");
         assert!((x[0] - 2.0).abs() < 1e-9);
         assert!((x[1] - 3.0).abs() < 1e-9);
         assert_eq!(x[2], 0.0, "rotation must be reported as unmoved, not NaN");
@@ -496,13 +491,26 @@ mod tests {
     }
 
     #[test]
-    fn solve_graceful_uses_the_full_system_when_it_is_well_posed() {
+    fn solve_observed_uses_the_full_system_when_it_is_well_posed() {
         let ata = Matrix4::<f64>::from_diagonal(&Vector4::new(1.0, 2.0, 4.0, 8.0));
         let atb = Vector4::new(1.0, 2.0, 4.0, 8.0);
-        let x = solve_graceful(&ata, &atb).expect("full rank");
+        let x = solve_observed(&ata, &atb, ata.trace()).expect("full rank");
         for v in x.iter() {
             assert!((v - 1.0).abs() < 1e-9);
         }
+    }
+
+    /// A disc's points: nothing observes the rotation but the noise of the normals.
+    #[test]
+    fn solve_observed_keeps_the_scale_of_a_disc() {
+        let ata = Matrix4::<f64>::from_diagonal(&Vector4::new(50.0, 50.0, 8e-5, 100.0));
+        let atb = Vector4::new(5.0, -10.0, 8e-4, -80.0);
+        let x = solve_observed(&ata, &atb, 100.0).expect("three observed motions");
+        assert_eq!(x[2], 0.0);
+        assert!(
+            (x - Vector4::new(0.1, -0.2, 0.0, -0.8)).norm() < 1e-12,
+            "{x}"
+        );
     }
 
     /// Four sides of a square whose edges are ramps `2 * half` px wide, seen from `start`.

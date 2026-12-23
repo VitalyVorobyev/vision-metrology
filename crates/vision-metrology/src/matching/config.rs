@@ -44,14 +44,15 @@ pub enum Refinement {
     ///
     /// The peak of the score is checked against the scene's edges. Where it lies more than
     /// 0.5 px off them, as on a partly covered part, the pose is fitted to the edges
-    /// instead.
+    /// instead. A fixed scale range keeps its scale unless that happens.
     #[default]
     Interpolate,
     /// Locate each model edge to subpixel along its normal and solve a weighted
     /// similarity least-squares problem. Accuracy 0.02–0.05 px on a focused
     /// edge, also with a part of the model covered or outside the frame; degrades
     /// gracefully to fewer degrees of freedom on symmetric shapes, where rotation
-    /// or scale is genuinely unobservable.
+    /// or scale is genuinely unobservable. The scale is measured even when the
+    /// search range fixes it.
     LeastSquares,
 }
 

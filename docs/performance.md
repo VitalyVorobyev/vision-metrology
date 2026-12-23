@@ -80,7 +80,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `ShapeMatcher` rotation | deg | 0.000 | 0.001 | 0.05 / 0.05 |
 | `ShapeMatcher` distance to the true position, part covered or cut by the frame | px | 0.022 | 0.009 | 0.034 / 0.014 |
 | the same with `Refinement::Interpolate` | px | 0.123 | 0.042 | 0.185 / 0.063 |
-| `ShapeMatcher` scale, 0.5–2.0× | fraction | 0.0017 | 0.0012 | 0.003 / 0.0018 |
+| `ShapeMatcher` scale, 0.5–2.0× | fraction | 0.0013 | 0.0002 | 0.003 / 0.001 |
 | `ShapeMatcher` position under scale, 0.5–2.0× | px | 0.0191 | 0.0048 | 0.04 / 0.01 |
 | estimate-then-verify scale, 0.5–2.0× | fraction | 0.0013 | 0.0002 | 0.003 / 0.001 |
 | estimate-then-verify position | px | 0.0191 | 0.0048 | 0.04 / 0.01 |
@@ -111,8 +111,8 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
   arm painted over, or its left side 0, 1 or 5 px outside the frame, at edge blur σ 0.8 and
   1.5 px. The worst `Interpolate` cell is the fully visible part, where the score alone
   decides.
-- **`ShapeMatcher` scale.** The worst cell is 1.37×, where the 120° and 240° scenes read
-  0.0025 high and the 0° scene reads true. Every other scale's σ is at most 0.0002.
+- **`ShapeMatcher` scale.** The worst cell is 0.57×, which reads 0.0013 low. The σ is at
+  most 0.0002 at every scale.
 - **`LsdDetector` ends.** The worst cell is blur σ 2 px with 5 LSB noise at 90°, where noise
   splits an edge. Position and angle also cover full resolution; the ends do not, because
   splitting is more frequent there.

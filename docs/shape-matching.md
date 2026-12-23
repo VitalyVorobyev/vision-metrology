@@ -324,9 +324,13 @@ search may settle on either one, and refinement keeps the one it is closer to.
 
 Rank deficiency is expected, not exceptional. A circular part has radial
 normals, so `cross(vᵢ, nᵢ) = 0` everywhere and its rotation is genuinely
-unobservable — a circle has no orientation. The solver falls back from 4 to 3 to
-2 degrees of freedom rather than inverting a singular matrix, and returns the
-unrefined pose if even that fails.
+unobservable — a circle has no orientation. The solver leaves out every motion
+that would move the edges by less than 1% of its own size, and solves for the
+rest: a disc keeps the grid's angle and still gets its position and scale.
+
+With a fixed scale range such as `(1, 1)`, `Interpolate` keeps that scale unless the
+edges disagree by more than 0.5 px. `LeastSquares` always measures the scale, so a part that is
+1% larger than the model reads 1.01.
 
 ## Checking poses on your own data
 

@@ -18,6 +18,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Fully visible parts keep their position, and a search takes up to about 4% longer.
 - **`LeastSquares` was off by up to 0.7 px on a part whose edge touches the frame.** Edges
   within about 3 px of the frame no longer take part in the fit.
+- **Discs and other round parts came back with a wrong scale**, up to 5% off at a radius of
+  20 px and 12% at 8 px, with either refinement and also with the scale fixed at 1. The radius
+  is now right to 0.05 px, or to 0.5 px with `Interpolate` over a range of scales.
 - **One infinite pixel in an `f32` image could hide a part from `ShapeMatcher`**, and any
   part at all with `Contrast::FractionOfRange`. It now costs no more than a NaN pixel: the
   model points next to it. `DirectionField` no longer holds NaN directions.

@@ -17,7 +17,8 @@ polarity modes.
 
 - Coarse-to-fine search over a box-mean pyramid with 3-D (x, y, angle) local maxima, greedy
   early termination checked once per 8-point chunk, and correspondence-free least-squares
-  pose refinement (4 → 3 → 2 DOF Cholesky fallback for symmetric parts).
+  pose refinement. A motion the edges do not observe, such as the rotation of a disc, is an
+  eigenvalue of the normal matrix that is tiny against the total weight, and stays zero.
 - The score is flat over the whole flank of an edge, so its maximum does not locate a partly
   hidden part. Refinement starts by capturing the edges: each model point climbs the gradient
   magnitude along its normal to the nearest crest, over a reach that shrinks as the pose
