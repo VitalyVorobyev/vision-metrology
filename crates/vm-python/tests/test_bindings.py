@@ -613,6 +613,16 @@ def test_config_validation_errors():
         vm.ShapeModel(
             make_bracket(), BRACKET_ROI, vm.ShapeModelConfig(polarity="sideways")
         )
+    nan, inf = float("nan"), float("inf")
+    for bad in (
+        dict(origin=(nan, 40.0)),
+        dict(reference_angle=inf),
+        dict(angle_max=nan),
+        dict(scale_max=nan),
+        dict(min_contrast=vm.Contrast.raw(nan)),
+    ):
+        with pytest.raises(ValueError):
+            vm.ShapeModel(make_bracket(), BRACKET_ROI, vm.ShapeModelConfig(**bad))
 
 
 if __name__ == "__main__":
@@ -1015,6 +1025,51 @@ def test_caliper_midpoint_crossing_reads_one_edge_and_names_each_gate():
     assert reason(np.full((9, 64), 0.5, np.float32), min_contrast=0.0) == "no_crossing"
     with pytest.raises(ValueError):
         vm.Locate.midpoint_crossing(endpoint_samples=0)
+
+
+def test_caliper_that_can_measure_no_image_says_so():
+    bar = make_bar_f32()
+    for bad in (dict(threshold=float("nan")), dict(sigma=float("inf"))):
+        caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=vm.MeasureConfig(**bad))
+        with pytest.raises(vm.MeasureRejected) as exc_info:
+            caliper.measure(bar)
+        assert exc_info.value.args[0] == "invalid_config"
+        assert caliper.measure_pairs(bar) == []
+    for bad in (-1.0, float("nan")):
+        with pytest.raises(vm.MeasureRejected, match="invalid_config"):
+            vm.Caliper.rect((32, 4), 0.0, 20, bad).measure(bar)
+
+
+def test_simplification_keeps_a_point_that_is_not_finite():
+    points = np.array([[x, 0.0] for x in range(10)], dtype=np.float32)
+    assert vm.simplify_polyline_rdp(points, 0.5) == [0, 9]
+    points[4, 1] = np.nan
+    assert vm.simplify_polyline_rdp(points, 0.5) == [0, 3, 4, 5, 9]
+
+
+def test_a_fit_tolerance_must_mean_something():
+    points = np.array([[x, 0.1 * x] for x in range(10)], dtype=np.float32)
+    with pytest.raises(ValueError):
+        vm.fit_line(points, vm.FitConfig(tol=float("nan")))
+    # Every iteration, as at 0.
+    assert vm.fit_line(points, vm.FitConfig(tol=-1.0)).rms < 1e-5
+
+
+def test_an_open_end_is_no_limit():
+    image = make_bracket()
+    config = vm.ShapeModelConfig(angle_min=-np.inf, angle_max=np.inf, scale_max=np.inf)
+    model = vm.ShapeModel(image, BRACKET_ROI, config)
+    assert vm.ShapeMatcher(vm.ShapeSearchConfig()).find(image, model) == []
+    near = vm.ShapeSearchConfig(angle_range=(-0.1, 0.1), scale_range=(1.0, 1.0))
+    assert len(vm.ShapeMatcher(near).find(image, model)) == 1
+    with pytest.raises(ValueError):
+        vm.ShapeModel(image, BRACKET_ROI, vm.ShapeModelConfig(angle_max=np.nan))
+
+    template = vm.CorrTemplate(image, BRACKET_ROI, vm.CorrTemplateConfig(rotation=False))
+    assert vm.find(template, image, vm.CorrConfig(min_score=-np.inf)).score > 0.99
+    for bad in (np.nan, np.inf):
+        with pytest.raises(ValueError):
+            vm.find(template, image, vm.CorrConfig(min_score=bad))
 
 
 def test_caliper_half_contrast_refines_gradient_seeds():
@@ -1940,6 +1995,19 @@ def test_corr_find_topk_returns_scores_descending():
     assert len(matches) >= 1
     scores = [m.score for m in matches]
     assert scores == sorted(scores, reverse=True)
+
+
+def test_corr_score_floor_applies_to_the_reported_score():
+    shape = (120, 120)
+    reference = _render_corr_frame(_value_noise_sampler(seed=3), shape)
+    template = vm.CorrTemplate(reference, (40.0, 40.0, 40.0, 40.0))
+    best = vm.find(template, reference, vm.CorrConfig(min_score=0.95))
+    assert best.score > 0.99
+    matches = vm.find_topk(template, reference, 5, vm.CorrConfig(min_score=0.95))
+    assert matches and all(m.score >= 0.95 for m in matches)
+    for floor in (1.5, float("nan")):
+        with pytest.raises(ValueError):
+            vm.find(template, reference, vm.CorrConfig(min_score=floor))
 
 
 def test_corr_rotation_search_without_a_rotated_template_is_an_error():

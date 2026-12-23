@@ -50,6 +50,7 @@ pub(crate) fn line_distance(l: &Line2f, p: Point2f) -> f32 {
 /// assert!((fit.rms - 0.01).abs() < 1e-3);
 /// ```
 pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> {
+    cfg.validate()?;
     if pts.len() < 2 {
         return Err(Error::InsufficientData {
             need: 2,

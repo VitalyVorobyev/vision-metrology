@@ -71,11 +71,11 @@ pub const TABLE: &[OnPoints] = &[
 ];
 const SCALED: Claim = No("its lengths must grow with the points: `unit`");
 const PIXELS: Claim =
-    Defect("corners are sought at 0.15 to 0.75 px whatever the config, which no document says");
+    No("its first split is at 0.15 to 0.75 px whatever the config, as documented");
 const SMOOTHED: Claim =
     No("it cuts the polyline there, as documented: see `smoothing_with_a_bad_point`");
 const KEPT: Claim =
-    Defect("a point that is not finite is dropped, or at an end takes most others with it");
+    No("it is kept, as documented, and parts two runs: see `thinning_out_with_a_bad_point`");
 const OMITTED: Claim =
     No("a span with such a point is omitted, as documented, and the others stay: see below");
 
@@ -210,26 +210,21 @@ fn an_arc_alone_is_the_arc_after_a_line() {
 const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                             NaN    +inf   −1
     Setting("smooth_polyline sigma",                    |v| points(smooth_polyline(&outline(), v)),                      [COPY, CHORD, COPY]),
-    Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [UNSAID, UNSAID, UNSAID]),
+    Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [EVERY, EVERY, EVERY]),
     Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, NONE]),
-    Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [UNSAID, WIDE, NONE]),
-    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [UNSAID, OVERFLOW, UNSAID]),
-    Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [UNSAID, CORNERS, CORNERS]),
+    Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [NONE, WIDE, NONE]),
+    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [LEAST, WIDEST, LEAST]),
+    Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [CORNERS, CORNERS, CORNERS]),
 ];
 const COPY: Claim =
     No("no smoothing: a copy of the input, as documented for a sigma that is not positive");
 const CHORD: Claim = No("only the chord between the ends is left, as documented");
-const UNSAID: Claim = Defect("an answer that the documentation does not mention");
+const LEAST: Claim = No("the narrowest stride, as documented");
+const EVERY: Claim = No("every vertex is kept, as documented");
 const WIDE: Claim = No("an endless tolerance takes every point");
 const NONE: Claim = No("no fit of that kind meets it, so only the other kind is left");
 const CORNERS: Claim = No("no corner is that sharp, or every one is");
-const OVERFLOW: Claim = Defect("the stride overflows: a panic in a debug build");
-
-#[test]
-#[ignore = "defect: settings that mean nothing give an answer, and an infinite smooth_sigma a panic"]
-fn settings_that_mean_nothing() {
-    setting_defects(SETTINGS);
-}
+const WIDEST: Claim = No("the widest stride that the contour allows, as documented");
 
 #[test]
 fn smoothing_with_a_bad_point() {
@@ -254,15 +249,24 @@ fn smoothing_with_a_bad_point() {
 }
 
 #[test]
-#[ignore = "defect: in units of 1024 px no primitive is found, and the documentation names no unit"]
-fn primitives_in_another_unit() {
-    point_defect(TABLE, "contour::segment_polyline", P::Unit, Ulps(4));
-}
-
-#[test]
-#[ignore = "defect: a NaN first point leaves 2 of 100 points"]
 fn thinning_out_with_a_bad_point() {
-    point_defect(TABLE, "contour::simplify_polyline_rdp", P::Poison, Exact);
+    let points = outline();
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        for at in [0, 1, 50, 98, 99] {
+            let mut dirty = points.clone();
+            dirty[at].y = bad;
+            let thin = |from: usize, run: &[Point2f]| -> Vec<usize> {
+                let kept = simplify_polyline_rdp(run, 0.7);
+                kept.into_iter().map(|i| i + from).collect()
+            };
+            let (before, after) = (thin(0, &points[..at]), thin(at + 1, &points[at + 1..]));
+            assert_eq!(
+                simplify_polyline_rdp(&dirty, 0.7),
+                [before, vec![at], after].concat(),
+                "{bad} in point {at}"
+            );
+        }
+    }
 }
 
 #[test]

@@ -61,7 +61,8 @@ for m in matches:
 
 A single `Caliper` that finds nothing raises `vm.MeasureRejected`, and `e.args[0]` names
 the reason: `"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
-`"off_image"`, `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`.
+`"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"` or
+`"invalid_config"`.
 `MetrologyModel.apply` reports a failed object as a `MetrologyError` in its slot instead of
 raising, so one bad object does not hide the others.
 

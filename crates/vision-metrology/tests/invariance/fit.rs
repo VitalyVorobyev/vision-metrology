@@ -284,25 +284,19 @@ fn weighted(w: f32) -> Reading {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                        run                                                                   NaN    +inf   −1
-    Setting("fit_line, Huber k",            |v| bad_loss(&line(), RobustLoss::Huber { k: v })[0].clone(),          [TINY, WIDE,  TINY]),
-    Setting("fit_line, Tukey c",            |v| bad_loss(&line(), RobustLoss::Tukey { c: v })[0].clone(),          [TINY, WIDE,  TINY]),
-    Setting("fit_circle, Huber k",          |v| bad_loss(&arc(60.0, 60.0), RobustLoss::Huber { k: v })[1].clone(), [TINY, WIDE,  TINY]),
+    Setting("fit_line, Huber k",            |v| bad_loss(&line(), RobustLoss::Huber { k: v })[0].clone(),          [Exact, WIDE, Exact]),
+    Setting("fit_line, Tukey c",            |v| bad_loss(&line(), RobustLoss::Tukey { c: v })[0].clone(),          [Exact, WIDE, Exact]),
+    Setting("fit_circle, Huber k",          |v| bad_loss(&arc(60.0, 60.0), RobustLoss::Huber { k: v })[1].clone(), [Exact, WIDE, Exact]),
     Setting("fit_circle, Tukey c",          |v| bad_loss(&arc(60.0, 60.0), RobustLoss::Tukey { c: v })[1].clone(), [Exact, WIDE,  Exact]),
     Setting("RansacConfig::inlier_tol",     |v| ransac(RansacConfig { inlier_tol: v, ..Default::default() }),      [Exact, WIDE,  Exact]),
-    Setting("FitConfig::tol",               |v| circle_reading(&arc(60.0, 60.0), &FitConfig { tol: v, ..Default::default() }), [UNSAID, UNSAID, UNSAID]),
+    Setting("FitConfig::tol",               |v| circle_reading(&arc(60.0, 60.0), &FitConfig { tol: v, ..Default::default() }), [Exact, FIRST, LAST]),
     Setting("fit_rigid, a weight",          weighted,                                                              [Exact, Exact, Exact]),
 ];
 const WIDE: Claim = No("an endless reach takes every point in full");
-const TINY: Claim = Defect("taken as 1e-6 px: a Tukey line then stands on 2 of 40 points");
-const UNSAID: Claim = Defect("an answer that the documentation does not mention");
+const LAST: Claim = No("no update is below it: every iteration, as documented");
+const FIRST: Claim = No("every update is below it: one iteration, as documented");
 
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
-}
-
-#[test]
-#[ignore = "defect: a loss with a NaN or negative constant fits as if it were 1e-6 px"]
-fn a_loss_with_a_bad_constant() {
-    setting_defects(SETTINGS);
 }

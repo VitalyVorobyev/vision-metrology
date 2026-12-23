@@ -122,6 +122,14 @@ fn build_match_config(
             "corr: rotation search requires a CorrTemplate compiled with CorrTemplateConfig { rotation: true, .. }",
         ));
     }
+    if cfg
+        .min_score
+        .is_some_and(|s| s.is_nan() || s == f32::INFINITY)
+    {
+        return Err(Error::InvalidConfig(
+            "corr: min_score must not be NaN or +infinity",
+        ));
+    }
     let mut mc = corrmatch::MatchConfig::default();
     mc.metric = match cfg.metric {
         CorrMetric::Zncc => corrmatch::Metric::Zncc,
@@ -139,9 +147,18 @@ fn build_match_config(
     mc.roi_radius = cfg.tuning.roi_radius;
     mc.angle_half_range_steps = cfg.tuning.angle_half_range_steps;
     mc.min_var_i = cfg.tuning.min_var_i;
-    mc.min_score = cfg.min_score.unwrap_or(f32::NEG_INFINITY);
+    // corrmatch would apply a floor at every pyramid level, and a true match scores lower on
+    // a coarse one, where its position is off by up to a pixel. `beam_width` bounds the work.
+    mc.min_score = f32::NEG_INFINITY;
     Ok(mc)
 }
+
+/// Whether a final score reaches the configured floor.
+fn accepted(cfg: &CorrConfig, score: f32) -> bool {
+    cfg.min_score.is_none_or(|floor| score >= floor)
+}
+
+const BELOW_FLOOR: Error = Error::Degenerate("corr: no match reaches min_score");
 
 fn to_corr_match(m: corrmatch::Match, tw: usize, th: usize) -> CorrMatch {
     CorrMatch {
@@ -153,10 +170,32 @@ fn to_corr_match(m: corrmatch::Match, tw: usize, th: usize) -> CorrMatch {
 
 /// Finds `template`'s best match in `scene`.
 ///
+/// # A match can be lost
+/// The search starts on a coarse level of the pyramid and follows only the best places down.
+/// Where the scene resembles the template, the true place may not be among them, and the
+/// result is another place with a lower score. In scenes that repeat the template's own
+/// pattern, 36 of 120 exact copies were found, for templates of 32 to 128 px. Setting
+/// [`max_image_levels`](super::CorrSearchTuning::max_image_levels) to 1 searches at full
+/// resolution and found all 120, at 0.1 to 2 s per call.
+///
+/// With rotation, copies are lost in other scenes too, where the template is only about 8 px on
+/// the coarsest level. With four turned copies in a scene of fine texture, 18 to 29 of 32 were
+/// found for templates of 64 and 128 px, and all for 96 px, which is 12 px there. One level less
+/// than the default found all: `max_image_levels` 3 for 64 px, at 10 to 20 times the time, and 4
+/// for 128 px, at 2 to 3 times.
+///
+/// # Small templates are slow in large images
+/// The coarsest level keeps the template's shorter side at 8 px or more. A 31 px template is
+/// therefore searched at half resolution and a 32 px one at a quarter; below 16 px it is full
+/// resolution. With rotation, a 31 px template in a 3 megapixel image takes seconds. Pass a
+/// crop of the scene, or teach a larger template: 64 px took 1/30 of that time, and a crop of
+/// 256×256 px 1/70.
+///
 /// # Errors
 /// [`Error::InvalidConfig`] if `cfg.rotation` is set on a template compiled
-/// without rotation support, or `scene`'s dimensions are invalid.
-/// [`Error::Degenerate`] if corrmatch finds no candidate at all (e.g.
+/// without rotation support, `cfg.min_score` is NaN or +∞, or `scene`'s
+/// dimensions are invalid. [`Error::Degenerate`] if the best match scores
+/// below `cfg.min_score`, or if corrmatch finds no candidate at all (e.g.
 /// `scene` smaller than the template).
 pub fn find(
     template: &CorrTemplate,
@@ -169,13 +208,19 @@ pub fn find(
     let view = corr_view(buf.as_slice(), scene.width(), scene.height())?;
     let matcher = corrmatch::Matcher::from_arc(template.compiled.clone()).with_config(match_cfg);
     let m = matcher.match_image(view).map_err(map_corr_err)?;
+    if !accepted(cfg, m.score) {
+        return Err(BELOW_FLOOR);
+    }
     Ok(to_corr_match(m, template.width, template.height))
 }
 
 /// Finds up to `k` matches in `scene`, best score first.
 ///
+/// Matches can be lost, and small templates are slow in large images, as for [`find`].
+///
 /// # Errors
-/// Same as [`find`].
+/// Same as [`find`]: no match at or above `cfg.min_score` is an
+/// [`Error::Degenerate`], not an empty list. `k = 0` gives an empty list.
 pub fn find_topk(
     template: &CorrTemplate,
     scene: impl AsImageView<Pixel = u8>,
@@ -187,7 +232,12 @@ pub fn find_topk(
     let buf = scene_buf(&scene);
     let view = corr_view(buf.as_slice(), scene.width(), scene.height())?;
     let matcher = corrmatch::Matcher::from_arc(template.compiled.clone()).with_config(match_cfg);
-    let ms = matcher.match_image_topk(view, k).map_err(map_corr_err)?;
+    let mut ms = matcher.match_image_topk(view, k).map_err(map_corr_err)?;
+    let found = !ms.is_empty();
+    ms.retain(|m| accepted(cfg, m.score));
+    if found && ms.is_empty() {
+        return Err(BELOW_FLOOR);
+    }
     Ok(ms
         .into_iter()
         .map(|m| to_corr_match(m, template.width, template.height))

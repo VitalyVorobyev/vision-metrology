@@ -146,7 +146,7 @@ pub enum BeadReject {
 
 impl BeadReject {
     /// Every reason in the order tallies list them: the caliper's, then the pair gates'.
-    pub(super) const ALL: [Self; 15] = [
+    pub(super) const ALL: [Self; 16] = [
         Self::Caliper(RejectReason::ProfileTooShort),
         Self::Caliper(RejectReason::NoEdge),
         Self::Caliper(RejectReason::WrongPolarity),
@@ -155,6 +155,7 @@ impl BeadReject {
         Self::Caliper(RejectReason::IncompleteSequence),
         Self::Caliper(RejectReason::LowContrast),
         Self::Caliper(RejectReason::NoCrossing),
+        Self::Caliper(RejectReason::InvalidConfig),
         Self::NoPair,
         Self::Width,
         Self::Offset,
@@ -176,14 +177,15 @@ impl BeadReject {
                 RejectReason::IncompleteSequence => 5,
                 RejectReason::LowContrast => 6,
                 RejectReason::NoCrossing => 7,
+                RejectReason::InvalidConfig => 8,
             },
-            Self::NoPair => 8,
-            Self::Width => 9,
-            Self::Offset => 10,
-            Self::Clearance => 11,
-            Self::Ambiguous => 12,
-            Self::Absent => 13,
-            Self::OneSided => 14,
+            Self::NoPair => 9,
+            Self::Width => 10,
+            Self::Offset => 11,
+            Self::Clearance => 12,
+            Self::Ambiguous => 13,
+            Self::Absent => 14,
+            Self::OneSided => 15,
         }
     }
 

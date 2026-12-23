@@ -40,7 +40,8 @@ pub enum Refinement {
     /// Report the level-0 grid maximum: ±0.5 px, ±half an angle step.
     None,
     /// Fit a quadratic to the score surface. ~14 extra score evaluations,
-    /// accuracy 0.1–0.3 px depending on edge blur.
+    /// accuracy 0.1–0.3 px depending on edge blur, and up to 0.5 px at the outline for the
+    /// scale of a round part.
     ///
     /// The peak of the score is checked against the scene's edges. Where it lies more than
     /// 0.5 px off them, as on a partly covered part, the pose is fitted to the edges
@@ -126,6 +127,12 @@ impl Contrast {
         }
     }
 
+    pub(crate) fn is_nan(self) -> bool {
+        match self {
+            Contrast::Raw(v) | Contrast::FractionOfRange(v) => v.is_nan(),
+        }
+    }
+
     /// Resolve without an image. `None` when the variant needs one.
     pub(crate) fn resolve_raw(self) -> Option<f32> {
         match self {
@@ -201,8 +208,15 @@ pub struct ShapeModelConfig {
     ///
     /// Given as `(min, max)` with `max > min`; values are **not** wrapped, so a
     /// range straddling ±π is expressed as e.g. `(3.0, 3.4)`.
+    ///
+    /// An infinite end sets no limit. A search over a range without a smallest angle finds
+    /// nothing, so such a model needs [`ShapeSearchConfig::angle_range`]. A range of more
+    /// than a turn is searched for one turn from its smallest angle.
     pub angle_range: (f32, f32),
     /// Uniform scale range the model is intended to be found over.
+    ///
+    /// An infinite end sets no limit. A search over a range without a largest scale finds
+    /// nothing, so such a model needs [`ShapeSearchConfig::scale_range`].
     pub scale_range: (f32, f32),
     /// Polarity semantics baked into the model.
     pub polarity: Polarity,
@@ -288,7 +302,8 @@ pub struct ShapeSearchConfig {
     /// Maximum number of instances to report. `None` = unlimited.
     pub max_matches: Option<NonZeroUsize>,
     /// Maximum fraction of a candidate's model points that may fall on an
-    /// already-accepted instance before the candidate is suppressed.
+    /// already-accepted instance before the candidate is suppressed. From 1 on nothing is
+    /// suppressed; below 0 there are no matches.
     pub max_overlap: f32,
     /// Region, in level-0 image coordinates, the model's reference point may
     /// lie in. `None` searches the whole image.
@@ -321,11 +336,13 @@ pub struct ShapeSearchTuning {
     /// have scored at least `min_score` — and is the exhaustive reference used
     /// in tests. `1.0` requires the running mean to stay above `min_score` at
     /// every step: fastest, but it will miss a match whose first-evaluated
-    /// points happen to be the occluded ones.
+    /// points happen to be the occluded ones. Other values are clamped to `0.0..=1.0`.
     pub greediness: f32,
-    /// Level-0 angle step in radians; `None` derives it from the model radius.
+    /// Level-0 angle step in radians; `None`, or a step that is not positive, derives it
+    /// from the model radius.
     pub angle_step: Option<f32>,
-    /// Level-0 relative scale step; `None` derives it from the model radius.
+    /// Level-0 relative scale step; `None`, or a step that is not positive, derives it
+    /// from the model radius.
     pub scale_step: Option<f32>,
     /// Finest pyramid level to descend to. `0` is full resolution.
     pub last_level: usize,

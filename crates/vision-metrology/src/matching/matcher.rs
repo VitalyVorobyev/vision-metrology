@@ -137,6 +137,9 @@ impl ShapeMatcher {
     /// the input pixel scale, so it needs raising for 16-bit data and re-tuning
     /// for `f32`; [`Contrast::FractionOfRange`](super::Contrast::FractionOfRange)
     /// avoids that by measuring the scene.
+    ///
+    /// The result is empty when nothing matches, when a number in `cfg` is NaN, and when the
+    /// model's ranges cut by those of `cfg` still have no smallest angle or no largest scale.
     pub fn find<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -144,6 +147,20 @@ impl ShapeMatcher {
         cfg: &ShapeSearchConfig,
     ) -> Vec<ShapeMatch> {
         self.truncated = false;
+        let t = &cfg.tuning;
+        let numbers = [
+            cfg.min_score,
+            cfg.max_overlap,
+            t.greediness,
+            t.coarse_score_factor,
+        ];
+        let steps = [t.angle_step, t.scale_step];
+        if numbers.iter().any(|v| v.is_nan())
+            || cfg.min_contrast.is_nan()
+            || steps.into_iter().flatten().any(f32::is_nan)
+        {
+            return Vec::new();
+        }
         if let Some(score) = cfg.tuning.proposal_min_score
             && !(0.0..=cfg.min_score).contains(&score)
         {
@@ -156,6 +173,11 @@ impl ShapeMatcher {
         let Some(scales) = intersect(cfg.scale_range, model.scale_range()) else {
             return Vec::new();
         };
+        // An angle sweep covers at most one turn, so it needs only a start. A scale sweep
+        // needs both ends.
+        if !(angles.0.is_finite() && scales.1.is_finite()) {
+            return Vec::new();
+        }
         let img = img.as_view();
         let min_contrast = cfg.min_contrast.resolve(img);
         // Invariant 3: the scene must be decimated with the same kernel the
@@ -431,6 +453,10 @@ pub(crate) fn pose_from(
     similarity_from_parts(t, wrap_angle(angle), scale)
 }
 
+/// Steps this wide leave every pose range after one step, and scaled model points still fit
+/// an `i32`.
+const WIDEST_STEP: f32 = 1e3;
+
 /// A level-0 step scaled to level `l`, or the model's own derived step.
 ///
 /// The model radius halves per level, so one pixel of tip motion corresponds to
@@ -438,7 +464,7 @@ pub(crate) fn pose_from(
 #[inline]
 fn step_at(configured: Option<f32>, derived: f32, level: usize) -> f32 {
     match configured {
-        Some(step) if step > 0.0 => step * (1usize << level) as f32,
+        Some(step) if step > 0.0 => (step * (1usize << level) as f32).min(WIDEST_STEP),
         _ => derived,
     }
 }

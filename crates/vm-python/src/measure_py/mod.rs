@@ -5,9 +5,10 @@
 //!
 //! `Caliper::measure` returns `Result<&[MeasureEdge], RejectReason>` on the
 //! Rust side; its docs explain why an empty result is unrepresentable. The Python mirror raises [`MeasureRejected`],
-//! a plain exception whose single argument is one of the eight reason strings
+//! a plain exception whose single argument is one of the nine reason strings
 //! (`"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
-//! `"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"`):
+//! `"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"`,
+//! `"invalid_config"`):
 //! `except vm.MeasureRejected as e: reason = e.args[0]`. This is the ordinary
 //! Python idiom for "this call has a well-defined failure mode", and it composes
 //! with `try`/`except` instead of asking every caller to unwrap a tagged result

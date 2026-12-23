@@ -62,7 +62,8 @@ pub struct Displacement {
 /// # Errors
 /// [`Error::InvalidConfig`] if `cfg.window` does not overlap `prev`, is
 /// smaller than 2x2, or its bounded search region does not fit inside
-/// `curr`, which includes a negative search radius. [`Error::Degenerate`] if
+/// `curr`, which includes a negative search radius, or if `cfg.min_score` is
+/// NaN. [`Error::Degenerate`] if
 /// the stage-1 score is below `cfg.min_score`, or if the window matches
 /// better just outside the search radius than inside it; raise `cfg.search`
 /// to the largest motion you expect. An equal match outside is no error.
@@ -73,6 +74,11 @@ pub fn displacement(
 ) -> Result<Displacement, Error> {
     let prev = prev.as_view();
     let curr = curr.as_view();
+    if cfg.min_score.is_nan() {
+        return Err(Error::InvalidConfig(
+            "corr::displacement: min_score must be a number",
+        ));
+    }
     let (wx0, wy0, tw, th) = rect_bounds(prev.width(), prev.height(), cfg.window)?;
     if tw < 2 || th < 2 {
         return Err(Error::InvalidConfig(

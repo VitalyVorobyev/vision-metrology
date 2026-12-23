@@ -44,8 +44,9 @@ whether the result is unbiased:
   scan. A glancing crossing reports a position along the scan rather than along the edge
   normal, and the two differ by `1/cos θ`.
 - **A rejection is typed** (`RejectReason`, ADR-0006): `ProfileTooShort`, `NoEdge`,
-  `WrongPolarity`, `TooOblique`, `OffImage`, `IncompleteSequence`, and, for the level
-  methods of ADR-0017, `LowContrast` and `NoCrossing`.
+  `WrongPolarity`, `TooOblique`, `OffImage`, `IncompleteSequence`, for the level methods of
+  ADR-0017 `LowContrast` and `NoCrossing`, and `InvalidConfig` for a caliper that can run on
+  no image.
 - **The config separates what is looked for from how the profile is built.**
   `MeasureConfig` holds `threshold`, `polarity`, `select`, `locate` (ADR-0017) and the
   obliquity gate. `MeasureConfig::profile` (`ProfileConfig`) holds the smoothing `sigma`,

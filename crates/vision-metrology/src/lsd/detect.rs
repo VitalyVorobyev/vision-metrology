@@ -177,13 +177,18 @@ impl LsdDetector {
     ///
     /// Regions grow from the strongest gradients, in raster order among similar ones, so a
     /// turned or mirrored image may be cut into other segments.
+    ///
+    /// Pixels next to a NaN or infinite one belong to no segment.
+    ///
+    /// The result is empty when a field of `cfg` is NaN.
     pub fn detect<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
         cfg: &LsdConfig,
     ) -> Vec<LineSegment2f> {
         let img = img.as_view();
-        if img.width() == 0 || img.height() == 0 {
+        let gates = [cfg.ang_th, cfg.log_eps, cfg.density_th, cfg.min_length];
+        if img.width() == 0 || img.height() == 0 || gates.iter().any(|v| v.is_nan()) {
             return Vec::new();
         }
 

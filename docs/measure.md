@@ -367,6 +367,7 @@ short":
 | `IncompleteSequence` | `StrongestInOrder` found its first edge but no edge of the next polarity after it, or `HalfContrast` moved edges out of order |
 | `LowContrast` | the levels a `MidpointCrossing` or `HalfContrast` edge sits between differ by less than `min_contrast` |
 | `NoCrossing` | a level method found no crossing: none of the midpoint level with the expected polarity, or none near a half-contrast edge |
+| `InvalidConfig` | the caliper can measure no image: a setting is NaN, a length is infinite, or the scan needs millions of samples |
 
 There is deliberately no variant of `measure` that discards this and returns
 an empty slice instead — `Ok(&[])` is unrepresentable, because an extraction

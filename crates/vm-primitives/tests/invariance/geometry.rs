@@ -217,7 +217,6 @@ fn one_pixel_is_sampled_everywhere() {
 }
 
 #[test]
-#[ignore = "defect: the index of the right-hand neighbour overflows, a panic in a debug build"]
 fn a_sample_from_very_far_away_is_the_border() {
     let img = vm_primitives::Image::new_fill(3, 3, 42u8);
     for x in [1e19, -1e19, f32::MAX] {

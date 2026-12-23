@@ -113,7 +113,7 @@ pub enum EdgeReject {
 
 impl EdgeReject {
     /// Every variant, in the order rejection counts are reported.
-    pub(super) const ALL: [Self; 11] = [
+    pub(super) const ALL: [Self; 12] = [
         Self::Caliper(RejectReason::ProfileTooShort),
         Self::Caliper(RejectReason::NoEdge),
         Self::Caliper(RejectReason::WrongPolarity),
@@ -122,6 +122,7 @@ impl EdgeReject {
         Self::Caliper(RejectReason::IncompleteSequence),
         Self::Caliper(RejectReason::LowContrast),
         Self::Caliper(RejectReason::NoCrossing),
+        Self::Caliper(RejectReason::InvalidConfig),
         Self::Masked,
         Self::Offset,
         Self::Absent,
@@ -138,10 +139,11 @@ impl EdgeReject {
                 RejectReason::IncompleteSequence => 5,
                 RejectReason::LowContrast => 6,
                 RejectReason::NoCrossing => 7,
+                RejectReason::InvalidConfig => 8,
             },
-            Self::Masked => 8,
-            Self::Offset => 9,
-            Self::Absent => 10,
+            Self::Masked => 9,
+            Self::Offset => 10,
+            Self::Absent => 11,
         }
     }
 

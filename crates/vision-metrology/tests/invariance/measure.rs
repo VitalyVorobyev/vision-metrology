@@ -589,17 +589,17 @@ fn cap_with(change: impl Fn(&mut BeadCapConfig)) -> Reading {
 const SETTINGS: &[Setting] = &[
     //       setting                            run                                                                         NaN    +inf   −1
     Setting("MeasureConfig::threshold",         |v| measured(MeasureConfig { threshold: v, ..Default::default() }),            [Exact, Exact, FLOOR]),
-    Setting("MeasureConfig::max_obliquity_deg", |v| measured(MeasureConfig { max_obliquity_deg: v, ..Default::default() }),    [GATE, FLOOR, Exact]),
-    Setting("ProfileConfig::sigma",             |v| profiled(ProfileConfig { sigma: v, ..Default::default() }),                [Exact, PANIC, Exact]),
+    Setting("MeasureConfig::max_obliquity_deg", |v| measured(MeasureConfig { max_obliquity_deg: v, ..Default::default() }),    [Exact, FLOOR, Exact]),
+    Setting("ProfileConfig::sigma",             |v| profiled(ProfileConfig { sigma: v, ..Default::default() }),                [Exact, Exact, Exact]),
     Setting("ProfileConfig::step",              |v| profiled(ProfileConfig { step: v, ..Default::default() }),                 [Exact, Exact, Exact]),
-    Setting("MeasureRect::center",              |v| at_rect(MeasureRect { center: Point2f::new(v, 40.0), ..rect(&STILL) }),    [Exact, PANIC, Exact]),
+    Setting("MeasureRect::center",              |v| at_rect(MeasureRect { center: Point2f::new(v, 40.0), ..rect(&STILL) }),    [Exact, Exact, Exact]),
     Setting("MeasureRect::angle",               |v| at_rect(MeasureRect { angle: v, ..rect(&STILL) }),                         [Exact, Exact, No("an angle has a sign")]),
-    Setting("MeasureRect::half_len",            |v| at_rect(MeasureRect { half_len: v, ..rect(&STILL) }),                      [Exact, PANIC, Exact]),
-    Setting("MeasureRect::half_width",          |v| at_rect(MeasureRect { half_width: v, ..rect(&STILL) }),                    [LINE, PANIC, LINE]),
+    Setting("MeasureRect::half_len",            |v| at_rect(MeasureRect { half_len: v, ..rect(&STILL) }),                      [Exact, Exact, Exact]),
+    Setting("MeasureRect::half_width",          |v| at_rect(MeasureRect { half_width: v, ..rect(&STILL) }),                    [Exact, Exact, Exact]),
     Setting("Locate::HalfContrast flank_near",  |v| half(v, 4.5, 1e-3, 5.0),                                                   [Exact, Exact, Exact]),
     Setting("Locate::HalfContrast flank_far",   |v| half(2.0, v, 1e-3, 5.0),                                                   [Exact, FLOOR, Exact]),
-    Setting("Locate::HalfContrast tol",         |v| half(2.0, 4.5, v, 5.0),                                                    [UNSAID, UNSAID, UNSAID]),
-    Setting("Locate::HalfContrast contrast",    |v| half(2.0, 4.5, 1e-3, v),                                                   [GATE, Exact, FLOOR]),
+    Setting("Locate::HalfContrast tol",         |v| half(2.0, 4.5, v, 5.0),                                                    [Exact, FIRST, ALL]),
+    Setting("Locate::HalfContrast contrast",    |v| half(2.0, 4.5, 1e-3, v),                                                   [Exact, Exact, FLOOR]),
     Setting("EdgeTrackConfig::spacing",         |v| edge_with(|c| c.spacing = v),                                              [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::max_offset",      |v| edge_with(|c| c.max_offset = v),                                           [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::saturation",      |v| edge_with(|c| c.saturation = v),                                           [Exact, Exact, Exact]),
@@ -617,20 +617,12 @@ const SETTINGS: &[Setting] = &[
     Setting("BeadCapConfig::reach",             |v| cap_with(|c| c.reach = v),                                                 [Exact, Exact, Exact]),
 ];
 const FLOOR: Claim = No("a gate that every edge passes, or a window cut to the profile");
-const LINE: Claim = Defect("taken as 0, a single line, without a word");
-const GATE: Claim = Defect("a NaN gate lets everything pass");
-const PANIC: Claim = Defect("a caliper checks nothing: a panic, for lengths in a debug build");
-const UNSAID: Claim = Defect("an answer that the documentation does not mention");
+const FIRST: Claim = No("every move is within it: one iteration, as documented");
+const ALL: Claim = No("no move is within it: `max_iter` iterations, as documented");
 
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
-}
-
-#[test]
-#[ignore = "defect: a caliper with an infinite length or sigma panics, and a NaN gate lets everything pass"]
-fn a_caliper_with_settings_that_are_not_finite() {
-    setting_defects(SETTINGS);
 }
 
 /// The polarity of an edge is the direction's: a caliper turned round reads the same places.

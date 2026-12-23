@@ -11,6 +11,10 @@ use crate::fit::{FitConfig, fit_circle, fit_line};
 use super::graph::GraphEdge;
 
 /// Configuration for [`segment_polyline`] and [`segment_contour_edge`].
+///
+/// The segmentation has no error to report, so a value that means nothing is taken as it
+/// reads: a deviation that is NaN or negative is met by no line or no arc, and a NaN angle
+/// marks no corner.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ContourSegmentConfig {
@@ -19,7 +23,9 @@ pub struct ContourSegmentConfig {
     /// Maximum allowed radial point deviation for a circular arc segment (pixels).
     pub max_arc_dev: f32,
     /// Corner scale in points, rounded to select the stride of the turning-angle estimate.
-    /// Primitive fitting itself always uses the raw unsmoothed points.
+    /// The stride grows with it up to a sixth of a closed contour's points; an infinite value
+    /// gives that widest stride, and NaN or a value below 0 the narrowest. Primitive fitting
+    /// itself always uses the raw unsmoothed points.
     pub smooth_sigma: f32,
     /// Minimum local turning angle (radians) treated as a hard breakpoint corner.
     pub corner_angle_rad: f32,
@@ -100,6 +106,13 @@ pub enum ContourPrimitive {
 
 /// Iterative Ramer–Douglas–Peucker polyline simplification returning the sorted indices of kept
 /// vertices in `points`.
+///
+/// `epsilon` is the largest distance, in the unit of the points, from a dropped vertex to the
+/// segment between its kept neighbours. Every vertex is kept when it is not positive and
+/// finite.
+///
+/// A vertex that is not finite is kept, and the runs before and after it are simplified each
+/// on its own. So the ends of every run are kept too.
 pub fn simplify_polyline_rdp(points: &[Point2f], epsilon: f32) -> Vec<usize> {
     let n = points.len();
     if n == 0 {
@@ -115,7 +128,23 @@ pub fn simplify_polyline_rdp(points: &[Point2f], epsilon: f32) -> Vec<usize> {
     let mut keep = vec![false; n];
     keep[0] = true;
     keep[n - 1] = true;
-    let mut stack = vec![(0usize, n - 1)];
+    let mut stack = Vec::new();
+    // The runs of finite vertices.
+    let mut start = 0;
+    for (i, p) in points.iter().enumerate() {
+        if !(p.x.is_finite() && p.y.is_finite()) {
+            keep[i.saturating_sub(1)] = true;
+            keep[i] = true;
+            keep[(i + 1).min(n - 1)] = true;
+            if i > start {
+                stack.push((start, i - 1));
+            }
+            start = i + 1;
+        }
+    }
+    if start < n {
+        stack.push((start, n - 1));
+    }
 
     while let Some((i0, i1)) = stack.pop() {
         if i1 <= i0 + 1 {
@@ -165,6 +194,10 @@ pub fn segment_contour_edge(edge: &GraphEdge, cfg: &ContourSegmentConfig) -> Vec
 ///   both within `max_arc_dev`. With the default of 1 px, a 60 px line and an arc of radius
 ///   367 px over 10.5° give one arc of radius 666 px. With 0.5 px for both deviations and 5° for
 ///   `min_arc_sweep_rad` they come back as a line and an arc of 367 px.
+///
+/// The points must be in pixels, not only in the unit of `cfg`. The contour is first split at
+/// 0.35 of `max_line_dev`, but never finer than 0.15 px or coarser than 0.75 px, so points in
+/// another unit, such as millimetres, can come back with other primitives or none.
 ///
 /// Unsupported spans are omitted, and so is a span with a point that is not finite. Inspect
 /// the inclusive index ranges to locate gaps.
@@ -273,7 +306,7 @@ fn point_to_segment_dist(p: Point2f, a: Point2f, b: Point2f) -> f32 {
 fn pick_closed_anchor(pts: &[Point2f], cfg: &ContourSegmentConfig) -> usize {
     let n = pts.len();
     let stride = if cfg.smooth_sigma > 0.0 {
-        (cfg.smooth_sigma.round() as usize + 1).clamp(2, (n / 6).max(2))
+        ((cfg.smooth_sigma.round() as usize).saturating_add(1)).clamp(2, (n / 6).max(2))
     } else {
         2
     }
@@ -356,7 +389,7 @@ fn split_at_hard_corners(
     }
 
     let stride = if cfg.smooth_sigma > 0.0 {
-        (cfg.smooth_sigma.round() as usize + 1).clamp(1, 3)
+        ((cfg.smooth_sigma.round() as usize).saturating_add(1)).clamp(1, 3)
     } else {
         1
     };

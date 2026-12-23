@@ -39,6 +39,15 @@ pub fn sample_nearest<T: Copy>(img: &ImageView<'_, T>, x: f32, y: f32, border: B
     }
 }
 
+/// Keep a coordinate where an index and its right-hand neighbour fit an `isize`, with room
+/// for the border arithmetic. A NaN stays one. An `f32` this large is a whole number, so the
+/// interpolation weight is 0 either way.
+#[inline]
+fn indexable(v: f32) -> f32 {
+    const LIMIT: f32 = (isize::MAX / 2) as f32;
+    v.clamp(-LIMIT, LIMIT)
+}
+
 /// Sample image `img` at continuous position `(x, y)` using bilinear interpolation.
 ///
 /// Uses floor-based 2×2 neighborhood. Pixel type `T` is converted to `f32`
@@ -59,6 +68,7 @@ pub fn sample_bilinear<T: Pixel>(
         panic!("cannot sample an empty image with non-constant border");
     }
 
+    let (x, y) = (indexable(x), indexable(y));
     let x0 = x.floor() as isize;
     let y0 = y.floor() as isize;
     let x1 = x0 + 1;
