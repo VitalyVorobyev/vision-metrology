@@ -1,6 +1,7 @@
 //! Python binding for `vm_primitives::edge::ProfileSampler`.
 
 use crate::convert::{Coords, In1, In2};
+use crate::error::{ConfigError, value_error};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
@@ -30,7 +31,7 @@ fn checked_sigma(sigma: f32) -> PyResult<f32> {
     if sigma.is_finite() && sigma > 0.0 {
         Ok(sigma)
     } else {
-        Err(PyValueError::new_err(format!(
+        Err(ConfigError::new_err(format!(
             "sigma must be finite and positive, got {sigma}"
         )))
     }
@@ -110,7 +111,7 @@ impl ProfileSampler {
                 ))
                 .map(|()| out)
             })
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(value_error)?;
         let shape = (stations.len(), offsets.len());
         let value = out
             .iter()

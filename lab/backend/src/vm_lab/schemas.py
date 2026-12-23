@@ -4,13 +4,32 @@ OpenAPI schema (consumed by the frontend for types) something concrete to descri
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Roi = tuple[float, float, float, float]  # (x, y, w, h), source-image pixels
 AngleRange = tuple[float, float]
 MatchLimit = Annotated[int, Field(strict=True, ge=1)]
+Refinement = Literal["none", "single_fit", "least_squares"]
+
+
+class StrictIn(BaseModel):
+    """A request a user keeps in a file and sends again. A field it does not know is refused,
+    not ignored: ignoring one would measure with the default instead of the stored value. A
+    field that was renamed is refused with its new name."""
+
+    model_config = ConfigDict(extra="forbid")
+    renamed: ClassVar[dict[str, str]] = {}
+
+    @model_validator(mode="before")
+    @classmethod
+    def _name_the_renamed(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            for old, new in cls.renamed.items():
+                if old in data:
+                    raise ValueError(f"`{old}` is now called `{new}`; its value means the same")
+        return data
 
 
 # -- images --------------------------------------------------------------------------
@@ -27,13 +46,17 @@ class ImageOut(BaseModel):
 # -- models (teach) --------------------------------------------------------------------
 
 
-class ModelCreateRequest(BaseModel):
+class ModelCreateRequest(StrictIn):
+    renamed: ClassVar[dict[str, str]] = {"num_levels": "max_levels"}
+
     image_id: str
     roi: Roi
     min_contrast: float = Field(
         default=0.1, gt=0, le=1, description="fraction of the ROI's grey-value range"
     )
-    num_levels: int | None = None
+    max_levels: int | None = Field(
+        default=None, ge=1, description="most pyramid levels; null for the library's own choice"
+    )
     keep_contours: list[int] | None = None
     origin: tuple[float, float] | None = None
     reference_angle: float = 0.0
@@ -44,7 +67,7 @@ class ModelOut(BaseModel):
     image_id: str
     roi: Roi
     min_contrast: float
-    num_levels: int | None
+    max_levels: int | None
     origin: tuple[float, float]
     num_levels_built: int
     point_counts: list[int]
@@ -127,7 +150,7 @@ class FindRequest(BaseModel):
     roi: Roi | None = None
     angle_range: AngleRange | None = Field(default=None, description="radians")
     scale_range: tuple[float, float] | None = None
-    refinement: Literal["none", "interpolate", "least_squares"] | None = None
+    refinement: Refinement | None = None
     min_contrast: float | None = Field(default=None, gt=0, le=1)
     tuning: SearchTuningIn | None = None
 
@@ -139,7 +162,7 @@ class BatchFindRequest(BaseModel):
     max_matches: MatchLimit | None = Field(default=None, description="Null searches without a match limit.")
     angle_range: AngleRange | None = None
     scale_range: tuple[float, float] | None = None
-    refinement: Literal["none", "interpolate", "least_squares"] | None = None
+    refinement: Refinement | None = None
     min_contrast: float | None = Field(default=None, gt=0, le=1)
     tuning: SearchTuningIn | None = None
 
@@ -190,9 +213,14 @@ class FitConfigIn(BaseModel):
     inlier_tol: float | None = None
 
 
-class MeasureObjectIn(BaseModel):
+class MeasureObjectIn(StrictIn):
     """One metrology object, nominal geometry given in **model frame** (the taught
     `ShapeModel`'s own coordinates, i.e. relative to its `origin`)."""
+
+    renamed: ClassVar[dict[str, str]] = {
+        "caliper_len": "caliper_half_len",
+        "caliper_width": "caliper_half_width",
+    }
 
     kind: MeasureShapeKind
     label: str | None = None
@@ -210,8 +238,8 @@ class MeasureObjectIn(BaseModel):
     by: float | None = None
 
     n_calipers: int = 12
-    caliper_len: float = 20.0
-    caliper_width: float = 8.0
+    caliper_half_len: float = Field(default=20.0, description="reach either side of the shape, px")
+    caliper_half_width: float = Field(default=8.0, description="averaging either side of the axis, px")
     measure: MeasureConfigIn = Field(default_factory=MeasureConfigIn)
     fit: FitConfigIn = Field(default_factory=FitConfigIn)
 
@@ -373,7 +401,7 @@ class RectifyRequest(BaseModel):
     max_matches: MatchLimit | None = Field(default=None, description="Null searches without a match limit.")
     angle_range: AngleRange | None = None
     scale_range: tuple[float, float] | None = None
-    refinement: Literal["none", "interpolate", "least_squares"] | None = None
+    refinement: Refinement | None = None
     min_contrast: float | None = Field(default=None, gt=0, le=1)
     tuning: SearchTuningIn | None = None
 
@@ -421,16 +449,19 @@ class DisplacementRequest(BaseModel):
 class DisplacementPairOut(BaseModel):
     from_image_id: str
     to_image_id: str
-    dx: float
-    dy: float
-    score: float
-    status: str
+    dx: float | None = Field(default=None, description="null when `status` is `low_texture`")
+    dy: float | None = None
+    score: float | None = None
+    status: str = Field(
+        description="`accepted`, `image_edge`, `low_score`, `search_boundary` or `low_texture`"
+    )
 
 
 class DisplacementResponse(BaseModel):
     pairs: list[DisplacementPairOut]
     # One entry per `image_ids` element (`cumulative_x[0] == cumulative_y[0] == 0.0`),
-    # the running sum of `pairs[...].dx`/`dy` — the trajectory the Motion tab plots.
+    # the running sum of `pairs[...].dx`/`dy` — the trajectory the Motion tab plots. It
+    # holds its last value over a pair that is neither `accepted` nor `image_edge`.
     cumulative_x: list[float]
     cumulative_y: list[float]
 

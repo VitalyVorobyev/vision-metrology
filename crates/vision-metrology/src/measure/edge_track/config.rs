@@ -5,6 +5,7 @@ use std::num::NonZeroUsize;
 use vm_primitives::Error;
 
 use crate::fit::RobustLoss;
+use crate::measure::caliper::check_strip;
 use crate::measure::stations::{non_negative, positive};
 use crate::measure::strip::StripSpec;
 use crate::measure::{
@@ -300,6 +301,10 @@ pub(super) fn validate(cfg: &EdgeTrackConfig) -> Result<(), Error> {
              half_width, or raise the step",
         ));
     }
+    check_strip(
+        strip_spec(cfg).sample(),
+        &cfg.caliper.to_measure_config(cfg.polarity),
+    )?;
     if let Some(x) = &cfg.expected {
         if !x.offset.is_finite() {
             return Err(Error::InvalidConfig("edge expected offset must be finite"));

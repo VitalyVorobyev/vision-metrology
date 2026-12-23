@@ -1,5 +1,6 @@
 //! Python bindings for segmentation operations.
 
+use crate::error::{ConfigError, value_error, value_error_in};
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -124,12 +125,12 @@ pub(crate) fn threshold_binary_impl<'py>(
     Ok(arr.into_pyarray(py))
 }
 
-/// `4` or `8` as a [`Connectivity`]; anything else is a `ValueError`.
+/// `4` or `8` as a [`Connectivity`]; anything else is a `ConfigError`.
 pub(crate) fn parse_connectivity(connectivity: u8) -> PyResult<Connectivity> {
     match connectivity {
         4 => Ok(Connectivity::C4),
         8 => Ok(Connectivity::C8),
-        other => Err(PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "connectivity must be 4 or 8, got {other}"
         ))),
     }
@@ -146,7 +147,7 @@ fn labels_to_py(
             let flat: Vec<i32> = map.labels().data().iter().map(|&v| v as i32).collect();
             Ok::<_, Error>((map, flat))
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     let arr = numpy::ndarray::Array2::from_shape_vec((map.height(), map.width()), flat)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?;
     Ok((arr.into_pyarray(py), map.count()))
@@ -195,7 +196,7 @@ pub(crate) fn labels_from_numpy(
     let data: Vec<u32> = labels.iter().map(|&v| v as u32).collect();
     Image::from_vec(w, h, data)
         .map(LabelMap::new)
-        .map_err(|e| PyValueError::new_err(format!("image error: {e}")))
+        .map_err(|e| value_error_in("image error", e))
 }
 
 pub(crate) fn component_stats_impl<'py>(
@@ -288,7 +289,7 @@ pub(crate) fn adaptive_threshold_impl<'py>(
     let cfg = AdaptiveThreshConfig { radius, offset };
     let out = py
         .detach(|| adaptive_threshold(&image, &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -304,7 +305,7 @@ pub(crate) fn watershed_impl<'py>(
     let (w, h) = (image.width(), image.height());
     for &(mx, my) in &markers {
         if mx >= w || my >= h {
-            return Err(PyValueError::new_err(format!(
+            return Err(ConfigError::new_err(format!(
                 "watershed marker ({mx}, {my}) is outside the {w}x{h} relief"
             )));
         }

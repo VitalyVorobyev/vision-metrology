@@ -287,6 +287,10 @@ name = "curve_offset"
 required-features = ["curve"]
 
 [[test]]
+name = "fit_status"
+required-features = ["fit"]
+
+[[test]]
 name = "shape_matching"
 required-features = ["matching"]
 

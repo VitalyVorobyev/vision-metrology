@@ -46,7 +46,6 @@ pub use result::{EdgeHit, EdgeReject, EdgeStation, EdgeSummary, EdgeTrackReject,
 pub use trace::{EdgeStationTrace, EdgeTrace, explain_edge};
 
 use super::Caliper;
-use super::strip::placeholder_strip;
 use crate::curve::Curve;
 
 /// Follows one edge along a prior curve, open or closed: a part outline, a seam, a
@@ -107,8 +106,8 @@ impl EdgeTracker {
     pub fn new(cfg: EdgeTrackConfig) -> Result<Self, Error> {
         config::validate(&cfg)?;
         Ok(Self {
-            caliper: Caliper::strip(
-                placeholder_strip(),
+            caliper: Caliper::on_checked_strip(
+                config::strip_spec(&cfg).sample(),
                 cfg.caliper.to_measure_config(cfg.polarity),
             ),
             cfg,
@@ -126,7 +125,7 @@ impl EdgeTracker {
     pub fn set_config(&mut self, cfg: EdgeTrackConfig) -> Result<(), Error> {
         config::validate(&cfg)?;
         self.caliper
-            .set_config(cfg.caliper.to_measure_config(cfg.polarity));
+            .set_checked_config(cfg.caliper.to_measure_config(cfg.polarity));
         self.cfg = cfg;
         Ok(())
     }

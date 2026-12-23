@@ -92,9 +92,10 @@ impl ContrastDoc {
 pub enum RefinementDoc {
     /// The search grid: ±0.5 px and half an angle step.
     None,
-    /// A quadratic fit to the score surface: 0.1–0.3 px.
-    Interpolate,
-    /// Least squares on subpixel edge positions: 0.02–0.05 px on focused edges.
+    /// The pose fitted to the scene's edges in one or two passes over part of the model:
+    /// 0.01–0.05 px on focused edges, up to 0.3 px in clutter that touches the outline.
+    SingleFit,
+    /// Several passes over every model point: 0.02–0.05 px on focused edges, also in clutter.
     LeastSquares,
 }
 
@@ -104,7 +105,7 @@ impl From<Refinement> for RefinementDoc {
             Refinement::None => Self::None,
             Refinement::LeastSquares => Self::LeastSquares,
             // `Refinement` is non-exhaustive; only the default reaches here.
-            _ => Self::Interpolate,
+            _ => Self::SingleFit,
         }
     }
 }
@@ -113,7 +114,7 @@ impl From<RefinementDoc> for Refinement {
     fn from(r: RefinementDoc) -> Self {
         match r {
             RefinementDoc::None => Self::None,
-            RefinementDoc::Interpolate => Self::Interpolate,
+            RefinementDoc::SingleFit => Self::SingleFit,
             RefinementDoc::LeastSquares => Self::LeastSquares,
         }
     }
@@ -123,10 +124,10 @@ impl From<RefinementDoc> for Refinement {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct ShapeMatchConfig {
-    /// Lowest score a match may have, `[0, 1]`. The score is roughly the visible
-    /// fraction of the model contour.
+    /// Lowest score a match may have, `[0, 1]`; `null` for no floor. The score is roughly
+    /// the visible fraction of the model contour.
     #[schemars(range(min = 0.0, max = 1.0))]
-    pub min_score: f32,
+    pub min_score: Option<f32>,
     /// Most instances to report; `null` for no limit.
     pub max_matches: Option<NonZeroUsize>,
     /// Rotations to search, `[min, max]` in degrees, not wrapped (`[170, 190]`
@@ -173,10 +174,11 @@ impl Default for ShapeMatchConfig {
 
 impl ShapeMatchConfig {
     fn validate(&self) -> Result<(), String> {
-        in_range("min_score", self.min_score, 0.0, 1.0)?;
+        let floor = self.min_score.unwrap_or(0.0);
+        in_range("min_score", floor, 0.0, 1.0)?;
         in_range("greediness", self.greediness, 0.0, 1.0)?;
         if let Some(p) = self.proposal_min_score {
-            in_range("proposal_min_score", p, 0.0, self.min_score)?;
+            in_range("proposal_min_score", p, 0.0, floor)?;
         }
         if let Some([lo, hi]) = self.angle_range_deg {
             in_range("angle_range_deg[0]", lo, -360.0, 360.0)?;
@@ -195,7 +197,7 @@ impl ShapeMatchConfig {
     fn model_config(&self) -> ShapeModelConfig {
         let d = ShapeModelConfig::default();
         let ShapeModelTuning {
-            num_levels,
+            max_levels,
             edge,
             pre_smooth,
             max_points,
@@ -211,7 +213,7 @@ impl ShapeMatchConfig {
             scale_range: self.scale_range.map_or(d.scale_range, |[lo, hi]| (lo, hi)),
             polarity: self.polarity.into(),
             tuning: ShapeModelTuning {
-                num_levels,
+                max_levels,
                 edge,
                 pre_smooth,
                 max_points,
@@ -315,6 +317,7 @@ pub fn run(
     let reference = model.reference_points();
     let matches = ShapeMatcher::new()
         .find(img, &model, &cfg.search_config())
+        .map_err(|e| e.to_string())?
         .into_iter()
         .map(|m| MatchDto {
             x: m.position.x,

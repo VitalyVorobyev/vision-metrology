@@ -67,7 +67,7 @@ fn bead_scale_and_masked_translation_work_end_to_end() {
             image_id: ref_id,
             roi: [40.0, 40.0, 176.0, 176.0],
             min_contrast: 0.12,
-            num_levels: None,
+            max_levels: None,
             keep_contours: Some(keep_ids),
             origin: None,
             reference_angle: 0.0,

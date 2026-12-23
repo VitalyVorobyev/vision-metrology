@@ -1,6 +1,9 @@
 //! Native Python return types for the `vision_metrology` module.
 
 use pyo3::prelude::*;
+
+use crate::error::value_error;
+use crate::repr::opt;
 use vm_primitives::edge::EdgePolarity;
 
 /// A single 2-D subpixel edge detection result.
@@ -83,6 +86,10 @@ pub struct Ellipse {
     pub max_dev: f32,
     /// How many input points the fit used.
     pub n_used: usize,
+    /// Whether the fit ended at the best one: "converged"; "not_converged" when it ran out of
+    /// iterations; or, for an ellipse, "axis_limit" when the points are too short an arc to
+    /// say how long it is.
+    pub status: &'static str,
 }
 
 /// A fitted circle with the residual statistics that qualify it.
@@ -101,14 +108,23 @@ pub struct Circle {
     pub max_dev: f32,
     /// How many input points the fit used.
     pub n_used: usize,
+    /// "converged", or "not_converged" when the fit ran out of iterations. `None` on a part of
+    /// a contour (`ContourPrimitive`), which does not say.
+    pub status: Option<&'static str>,
 }
 
 #[pymethods]
 impl Circle {
     fn __repr__(&self) -> String {
         format!(
-            "Circle(cx={:.3}, cy={:.3}, r={:.3}, rms={:.4}, max_dev={:.4}, n_used={})",
-            self.cx, self.cy, self.r, self.rms, self.max_dev, self.n_used
+            "Circle(cx={:.3}, cy={:.3}, r={:.3}, rms={:.4}, max_dev={:.4}, n_used={}, status={})",
+            self.cx,
+            self.cy,
+            self.r,
+            self.rms,
+            self.max_dev,
+            self.n_used,
+            opt(&self.status)
         )
     }
 }
@@ -131,14 +147,24 @@ pub struct Line {
     pub max_dev: f32,
     /// How many input points the fit used.
     pub n_used: usize,
+    /// "converged", or "not_converged" when the fit ran out of iterations. `None` on a part of
+    /// a contour (`ContourPrimitive`), which does not say.
+    pub status: Option<&'static str>,
 }
 
 #[pymethods]
 impl Line {
     fn __repr__(&self) -> String {
         format!(
-            "Line(p=({:.3},{:.3}), dir=({:.4},{:.4}), rms={:.4}, max_dev={:.4}, n_used={})",
-            self.px, self.py, self.dx, self.dy, self.rms, self.max_dev, self.n_used
+            "Line(p=({:.3},{:.3}), dir=({:.4},{:.4}), rms={:.4}, max_dev={:.4}, n_used={}, status={})",
+            self.px,
+            self.py,
+            self.dx,
+            self.dy,
+            self.rms,
+            self.max_dev,
+            self.n_used,
+            opt(&self.status)
         )
     }
 }
@@ -266,8 +292,16 @@ impl MeasurePair {
 impl Ellipse {
     fn __repr__(&self) -> String {
         format!(
-            "Ellipse(cx={:.3}, cy={:.3}, a={:.3}, b={:.3}, angle={:.4}, rms={:.4}, max_dev={:.4}, n_used={})",
-            self.cx, self.cy, self.a, self.b, self.angle, self.rms, self.max_dev, self.n_used
+            "Ellipse(cx={:.3}, cy={:.3}, a={:.3}, b={:.3}, angle={:.4}, rms={:.4}, max_dev={:.4}, n_used={}, status='{}')",
+            self.cx,
+            self.cy,
+            self.a,
+            self.b,
+            self.angle,
+            self.rms,
+            self.max_dev,
+            self.n_used,
+            self.status
         )
     }
 }
@@ -323,13 +357,13 @@ impl From<vision_metrology::matching::ShapeMatch> for ShapeMatch {
 impl ShapeMatch {
     /// Reconstruct the native match this Python object was built from.
     fn to_native(&self) -> vision_metrology::matching::ShapeMatch {
-        vision_metrology::matching::ShapeMatch {
-            pose: self.pose,
-            position: vm_primitives::Point2f::new(self.x, self.y),
-            score: self.score,
-            support: self.support,
-            level: self.level,
-        }
+        vision_metrology::matching::ShapeMatch::new(
+            self.pose,
+            vm_primitives::Point2f::new(self.x, self.y),
+            self.score,
+            self.support,
+            self.level,
+        )
     }
 }
 
@@ -360,10 +394,11 @@ impl ShapeMatch {
         &self,
         py: Python<'_>,
         spec: &crate::match_py::CropSpec,
-    ) -> crate::warp_py::Map {
+    ) -> PyResult<crate::warp_py::Map> {
         let (found, spec) = (self.to_native(), spec.to_native());
-        let map = py.detach(|| found.model_frame_map(&spec));
-        crate::warp_py::Map::from_native(map)
+        py.detach(|| found.model_frame_map(&spec))
+            .map(crate::warp_py::Map::from_native)
+            .map_err(value_error)
     }
 
     /// The `dst -> scene` similarity `model_frame_map` uses for `spec`, as

@@ -1,6 +1,7 @@
 //! Python-visible [`MeasureConfig`](vision_metrology::measure::MeasureConfig) mirror.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::ConfigError;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::measure::{
     Derivative as NativeDerivative, EdgeSelect as NativeEdgeSelect,
@@ -78,7 +79,7 @@ impl Locate {
     ) -> PyResult<Self> {
         positive("max_iter", max_iter)?;
         if !(flank_px.0 >= 0.0 && flank_px.0 <= flank_px.1) {
-            return Err(PyValueError::new_err(format!(
+            return Err(ConfigError::new_err(format!(
                 "flank_px must be (near, far) with 0 <= near <= far, got {flank_px:?}"
             )));
         }
@@ -93,16 +94,30 @@ impl Locate {
     }
 
     fn __repr__(&self) -> String {
+        self.py_repr()
+    }
+}
+
+impl PyRepr for Locate {
+    fn py_repr(&self) -> String {
         match self.kind.as_str() {
             "midpoint_crossing" => format!(
                 "Locate.midpoint_crossing(endpoint_samples={}, min_contrast={})",
-                self.endpoint_samples, self.min_contrast
+                self.endpoint_samples,
+                self.min_contrast.py_repr()
             ),
             "half_contrast" => format!(
-                "Locate.half_contrast(flank_px={:?}, tol_px={}, max_iter={}, min_contrast={})",
-                self.flank_px, self.tol_px, self.max_iter, self.min_contrast
+                "Locate.half_contrast(flank_px={}, tol_px={}, max_iter={}, min_contrast={})",
+                self.flank_px.py_repr(),
+                self.tol_px.py_repr(),
+                self.max_iter,
+                self.min_contrast.py_repr()
             ),
-            _ => format!("Locate.gradient_peak(refine='{}')", self.refine),
+            _ => format!(
+                "Locate.gradient_peak(refine={}, centroid_radius={})",
+                self.refine.py_repr(),
+                self.centroid_radius
+            ),
         }
     }
 }
@@ -111,7 +126,11 @@ impl Locate {
 const REFINES: &[&str] = &["none", "parabolic", "gaussian", "centroid"];
 const EDGE_POLARITIES: &[&str] = &["any", "rising", "falling"];
 const SELECTS: &[&str] = &["all", "first", "last", "strongest", "in_order"];
-pub(super) const DERIVATIVES: &[&str] = &["dog", "smooth_central", "continuous"];
+pub(super) const DERIVATIVES: &[&str] = &[
+    "derivative_of_gaussian",
+    "smooth_then_central",
+    "continuous",
+];
 pub(super) const OFF_IMAGES: &[&str] = &["fill", "reject"];
 /// Polarity names a `sequence` entry accepts; "either" and "any" both mean either.
 const SEQUENCE_POLARITIES: &[&str] = &["rising", "falling", "either", "any"];
@@ -240,7 +259,7 @@ fn sequence_to_native(sequence: &[String]) -> PyResult<NativeEdgeSequence> {
             first: polarity_from(first)?,
             second: rest.first().map(|p| polarity_from(p)).transpose()?,
         }),
-        _ => Err(PyValueError::new_err(format!(
+        _ => Err(ConfigError::new_err(format!(
             "select='in_order' needs a sequence of one or two of {SEQUENCE_POLARITIES:?}, \
              got {sequence:?}"
         ))),
@@ -265,8 +284,8 @@ impl Profile<'_> {
         Ok(NativeProfileConfig {
             sigma: self.sigma,
             derivative: match self.derivative {
-                "dog" => NativeDerivative::DerivativeOfGaussian,
-                "smooth_central" => NativeDerivative::SmoothThenCentral {
+                "derivative_of_gaussian" => NativeDerivative::DerivativeOfGaussian,
+                "smooth_then_central" => NativeDerivative::SmoothThenCentral {
                     radius_px: self.kernel_radius_px,
                 },
                 "continuous" => NativeDerivative::Continuous,
@@ -295,8 +314,8 @@ pub(super) fn profile_names(
         _ => unreachable!("unhandled BorderMode variant"),
     };
     let (derivative, kernel_radius_px) = match p.derivative {
-        NativeDerivative::DerivativeOfGaussian => ("dog", 3.0),
-        NativeDerivative::SmoothThenCentral { radius_px } => ("smooth_central", radius_px),
+        NativeDerivative::DerivativeOfGaussian => ("derivative_of_gaussian", 3.0),
+        NativeDerivative::SmoothThenCentral { radius_px } => ("smooth_then_central", radius_px),
         NativeDerivative::Continuous => ("continuous", 3.0),
         _ => unreachable!("unhandled Derivative variant"),
     };
@@ -317,7 +336,7 @@ pub(super) fn profile_names(
 /// Mirrors `vision_metrology::measure::MeasureConfig`.
 ///
 /// The string fields accept only their listed names: assigning anything else raises
-/// `ValueError`, as the constructor does.
+/// `ConfigError`, as the constructor does.
 #[pyclass(get_all, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct MeasureConfig {
@@ -346,11 +365,11 @@ pub struct MeasureConfig {
     pub border_mode: String,
     #[pyo3(set)]
     pub border_constant: f32,
-    /// "dog" (derivative of Gaussian), "smooth_central" (Gaussian, then central
+    /// "derivative_of_gaussian" (derivative of Gaussian), "smooth_then_central" (Gaussian, then central
     /// differences) or "continuous" (the 2-D derivative of Gaussian sampled at each profile
     /// point, as `ProfileSampler` does, and peaks refined on it).
     pub derivative: String,
-    /// Half-width of the smoothing kernel for `derivative="smooth_central"`, in pixels.
+    /// Half-width of the smoothing kernel for `derivative="smooth_then_central"`, in pixels.
     #[pyo3(set)]
     pub kernel_radius_px: f32,
     /// How each edge is located on the profile.
@@ -414,7 +433,7 @@ impl MeasureConfig {
         if select == "in_order" {
             sequence_to_native(&sequence)?;
         } else if !sequence.is_empty() {
-            return Err(PyValueError::new_err(
+            return Err(ConfigError::new_err(
                 "sequence is only used with select='in_order'",
             ));
         }
@@ -436,15 +455,7 @@ impl MeasureConfig {
     }
 
     fn __repr__(&self) -> String {
-        let sequence = if self.select == "in_order" {
-            format!(", sequence={:?}", self.sequence)
-        } else {
-            String::new()
-        };
-        format!(
-            "MeasureConfig(sigma={:.3}, threshold={:.3}, polarity='{}', select='{}'{sequence})",
-            self.sigma, self.threshold, self.polarity, self.select
-        )
+        self.py_repr()
     }
 
     #[setter]
@@ -467,7 +478,7 @@ impl MeasureConfig {
     #[setter]
     fn set_sequence(&mut self, value: Vec<String>) -> PyResult<()> {
         if !sequence_names_known(&value) {
-            return Err(PyValueError::new_err(format!(
+            return Err(ConfigError::new_err(format!(
                 "sequence must hold at most two of {SEQUENCE_POLARITIES:?}, got {value:?}"
             )));
         }
@@ -497,6 +508,22 @@ impl MeasureConfig {
     }
 }
 
+class_repr!(MeasureConfig(
+    sigma,
+    threshold,
+    polarity,
+    select,
+    sequence,
+    step,
+    max_obliquity_deg,
+    border_mode,
+    border_constant,
+    derivative,
+    kernel_radius_px,
+    locate,
+    off_image
+));
+
 impl Default for MeasureConfig {
     fn default() -> Self {
         let n = NativeMeasureConfig::default();
@@ -510,7 +537,7 @@ impl Default for MeasureConfig {
             max_obliquity_deg: n.max_obliquity_deg,
             border_mode: "clamp".to_string(),
             border_constant: 0.0,
-            derivative: "dog".to_string(),
+            derivative: "derivative_of_gaussian".to_string(),
             kernel_radius_px: 3.0,
             locate: Locate::default(),
             off_image: "fill".to_string(),

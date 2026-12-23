@@ -55,7 +55,7 @@ const FRAME_PAD = 0.15;
 type Kind = "circle" | "line";
 
 function emptyObject(kind: Kind): MeasureObjectIn {
-  const base = { n_calipers: 16, caliper_len: 15, caliper_width: 6, label: kind };
+  const base = { n_calipers: 16, caliper_half_len: 15, caliper_half_width: 6, label: kind };
   return kind === "circle" ? { kind, ...base, cx: 0, cy: 0, r: 30 } : { kind, ...base, ax: 0, ay: 0, bx: 50, by: 0 };
 }
 
@@ -300,14 +300,14 @@ export function MeasureTab({
                       onChange={(v) => patchObject(i, { n_calipers: v })}
                     />
                     <NumberField
-                      label="caliper_len"
-                      value={obj.caliper_len}
-                      onChange={(v) => patchObject(i, { caliper_len: v })}
+                      label="caliper_half_len"
+                      value={obj.caliper_half_len}
+                      onChange={(v) => patchObject(i, { caliper_half_len: v })}
                     />
                     <NumberField
-                      label="caliper_width"
-                      value={obj.caliper_width}
-                      onChange={(v) => patchObject(i, { caliper_width: v })}
+                      label="caliper_half_width"
+                      value={obj.caliper_half_width}
+                      onChange={(v) => patchObject(i, { caliper_half_width: v })}
                     />
                   </div>
                 </li>

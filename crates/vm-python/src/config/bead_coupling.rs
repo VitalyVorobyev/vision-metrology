@@ -2,6 +2,7 @@
 //! costs of a bead tracker's coupled pairing. `BeadConfig.pairing` holds one, or `None`
 //! for per-station pairing.
 
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::measure::BeadCoupling as NativeBeadCoupling;
 
@@ -68,18 +69,23 @@ impl BeadCoupling {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "BeadCoupling(saturation={}, absent_level={}, wall_stiffness={}, \
-             width_stiffness={}, switch_cost={}, bin_px={})",
-            self.saturation,
-            self.absent_level,
-            self.wall_stiffness,
-            self.width_stiffness,
-            self.switch_cost,
-            self.bin_px
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(BeadCoupling(
+    saturation,
+    absent_level,
+    wall_stiffness,
+    width_stiffness,
+    max_wall_slope,
+    max_width_slope,
+    switch_cost,
+    offset_prior,
+    bin_px,
+    margin_tol_px,
+    margin_quantile
+));
 
 impl BeadCoupling {
     pub(super) fn from_native(n: &NativeBeadCoupling) -> Self {

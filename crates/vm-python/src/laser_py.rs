@@ -1,5 +1,7 @@
 //! Python bindings for `vision_metrology::laser`: subpixel laser stripe extraction.
 
+use crate::error::value_error;
+use crate::repr::{PyRepr, class_repr};
 use numpy::{IntoPyArray, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -118,7 +120,26 @@ impl LaserExtractConfig {
         cfg.to_native()?;
         Ok(cfg)
     }
+
+    fn __repr__(&self) -> String {
+        self.py_repr()
+    }
 }
+
+class_repr!(LaserExtractConfig(
+    axis,
+    min_score,
+    min_width,
+    max_width,
+    sigma,
+    coarse,
+    roi_half_width,
+    max_jump_px,
+    max_gap_scans,
+    prior_weight,
+    min_lead,
+    smoothing_half_window
+));
 
 impl LaserExtractConfig {
     fn to_native(&self) -> PyResult<NativeConfig> {
@@ -330,7 +351,7 @@ impl LaserExtractor {
                 .with(py, |extractor| {
                     extractor.extract_line(view, start..end, &native_cfg, None)
                 })
-                .map_err(|e| PyValueError::new_err(format!("{e}")))?
+                .map_err(value_error)?
         });
         Ok(LaserLine::from(line))
     }

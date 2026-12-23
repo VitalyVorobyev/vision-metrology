@@ -47,14 +47,18 @@ pub struct DirEntryOut {
 
 // -- models (teach) --------------------------------------------------------------------
 
+/// A field it does not know is refused, not ignored, as the web backend does: the error lists
+/// the fields there are.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct ModelCreateRequest {
     pub image_id: String,
     pub roi: [f32; 4],
     #[serde(default = "default_min_contrast")]
     pub min_contrast: f32,
+    /// Most pyramid levels, at least 1. `None` leaves the choice to the library.
     #[serde(default)]
-    pub num_levels: Option<usize>,
+    pub max_levels: Option<usize>,
     /// Contour ids from `teach_preview` to keep. `None` keeps everything the
     /// ROI holds — the old, rectangle-only behaviour. An empty list is a
     /// caller who deselected everything, and is an error rather than a model
@@ -122,7 +126,7 @@ pub struct ModelOut {
     pub image_id: String,
     pub roi: [f32; 4],
     pub min_contrast: f32,
-    pub num_levels: Option<usize>,
+    pub max_levels: Option<usize>,
     pub origin: [f32; 2],
     pub num_levels_built: usize,
     pub point_counts: Vec<usize>,
@@ -164,7 +168,7 @@ pub struct FindRequest {
     pub angle_range: Option<(f32, f32)>,
     #[serde(default)]
     pub scale_range: Option<(f32, f32)>,
-    /// `"none"`, `"interpolate"` (default) or `"least_squares"`.
+    /// `"none"`, `"single_fit"` (default) or `"least_squares"`.
     #[serde(default)]
     pub refinement: Option<String>,
     /// Scene gradient floor as a fraction of the image's dynamic range.
@@ -275,7 +279,10 @@ pub struct FitConfigIn {
     pub inlier_tol: Option<f32>,
 }
 
+/// A field it does not know is refused, as in [`ModelCreateRequest`]: a stored request with a
+/// field that was renamed must not be measured with the default instead.
 #[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct MeasureObjectIn {
     pub kind: MeasureShapeKind,
     #[serde(default)]
@@ -298,10 +305,11 @@ pub struct MeasureObjectIn {
     pub by: Option<f32>,
     #[serde(default = "default_n_calipers")]
     pub n_calipers: usize,
-    #[serde(default = "default_caliper_len")]
-    pub caliper_len: f32,
-    #[serde(default = "default_caliper_width")]
-    pub caliper_width: f32,
+    /// Reach either side of the shape, and averaging either side of the axis, in pixels.
+    #[serde(default = "default_caliper_half_len")]
+    pub caliper_half_len: f32,
+    #[serde(default = "default_caliper_half_width")]
+    pub caliper_half_width: f32,
     #[serde(default)]
     pub measure: Option<MeasureConfigIn>,
     #[serde(default)]
@@ -311,11 +319,11 @@ pub struct MeasureObjectIn {
 fn default_n_calipers() -> usize {
     12
 }
-fn default_caliper_len() -> f32 {
+fn default_caliper_half_len() -> f32 {
     20.0
 }
-fn default_caliper_width() -> f32 {
-    5.0
+fn default_caliper_half_width() -> f32 {
+    8.0
 }
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
@@ -594,9 +602,9 @@ fn default_disp_min_score() -> f32 {
 pub struct DisplacementPairOut {
     pub from_image_id: String,
     pub to_image_id: String,
-    pub dx: f32,
-    pub dy: f32,
-    pub score: f32,
+    pub dx: Option<f32>,
+    pub dy: Option<f32>,
+    pub score: Option<f32>,
     pub status: String,
 }
 

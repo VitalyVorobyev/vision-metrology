@@ -1,6 +1,8 @@
 //! `BeadCapper`, `BeadCap`, `BeadEnd`, `BeadEnds` and `BeadCapTrace`: a bead's measured ends.
 
 use crate::convert::In2;
+use crate::error::{ConfigError, value_error};
+use crate::repr::{boolean, opt};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::create_exception;
@@ -25,10 +27,6 @@ create_exception!(
     "A bead's end was not measured; `args[0]` names why: \"no_walls\", \"geometry\", \
      \"unobserved\", \"weak\" or \"open\"."
 );
-
-fn value_error(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 fn xy(p: impl Into<[f32; 2]>) -> (f32, f32) {
     let [x, y] = p.into();
@@ -131,10 +129,10 @@ impl BeadEnd {
 impl BeadEnd {
     fn __repr__(&self) -> String {
         format!(
-            "BeadEnd(station={:?}, measured={}, reject={:?})",
-            self.station,
-            self.cap.is_some(),
-            self.reject
+            "BeadEnd(station={}, measured={}, reject={})",
+            opt(&self.station),
+            boolean(self.cap.is_some()),
+            opt(&self.reject)
         )
     }
 }
@@ -194,8 +192,9 @@ impl BeadCapTrace {
     pub(super) fn from_native(py: Python<'_>, t: NativeBeadCapTrace) -> PyResult<Self> {
         let (cap, reject) = cap_parts(py, &t.cap)?;
         let shape = (t.rays, t.radii.len());
-        let response = Array2::from_shape_vec(shape, t.response).map_err(value_error)?;
-        let evidence = Array2::from_shape_vec(shape, t.evidence).map_err(value_error)?;
+        let shape_error = |e: numpy::ndarray::ShapeError| PyValueError::new_err(e.to_string());
+        let response = Array2::from_shape_vec(shape, t.response).map_err(shape_error)?;
+        let evidence = Array2::from_shape_vec(shape, t.evidence).map_err(shape_error)?;
         Ok(Self {
             station: t.station,
             center: xy(t.center.coords),
@@ -215,8 +214,10 @@ impl BeadCapTrace {
 impl BeadCapTrace {
     fn __repr__(&self) -> String {
         format!(
-            "BeadCapTrace(station={}, rays={}, reject={:?})",
-            self.station, self.rays, self.reject
+            "BeadCapTrace(station={}, rays={}, reject={})",
+            self.station,
+            self.rays,
+            opt(&self.reject)
         )
     }
 }
@@ -224,7 +225,7 @@ impl BeadCapTrace {
 /// Measures one end of a bead from its walls' last points — mirrors
 /// `vision_metrology::measure::BeadCapper`.
 ///
-/// `BeadCapper(config=None)` raises `ValueError` for an invalid config.
+/// `BeadCapper(config=None)` raises `ConfigError` for an invalid config.
 /// `measure(image, walls, heading, polarity="light", mask=None)` takes a `uint8`,
 /// `uint16` or `float32` image, `walls` as `((x, y), (x, y))` (the last wall points on the
 /// `−n` and `+n` sides), `heading` as `(x, y)` (along the bead towards the end), the bead's
@@ -282,7 +283,7 @@ impl BeadCapper {
             "light" => BeadPolarity::Light,
             "dark" => BeadPolarity::Dark,
             other => {
-                return Err(PyValueError::new_err(format!(
+                return Err(ConfigError::new_err(format!(
                     "polarity must be one of 'light', 'dark', got '{other}'"
                 )));
             }

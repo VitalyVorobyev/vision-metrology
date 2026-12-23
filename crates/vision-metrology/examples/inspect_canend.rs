@@ -78,12 +78,12 @@ fn main() -> Result<()> {
 
     let mut matcher = ShapeMatcher::new();
     let search = ShapeSearchConfig {
-        min_score: 0.5,
+        min_score: Some(0.5),
         max_matches: NonZeroUsize::new(1),
         ..ShapeSearchConfig::default()
     };
     let taught_pose = matcher
-        .find(&first, &model, &search)
+        .find(&first, &model, &search)?
         .first()
         .map(|m| m.pose)
         .context("no tab found in the teach frame")?;
@@ -111,8 +111,8 @@ fn main() -> Result<()> {
         arc: None,
     });
     object.n_calipers = args.calipers;
-    object.caliper_len = 12.0;
-    object.caliper_width = 6.0;
+    object.caliper_half_len = 12.0;
+    object.caliper_half_width = 6.0;
     // The rim is bright-on-dark all the way round, but print, dents and the tab
     // itself put other edges nearby: reject the calipers that find them rather
     // than let them bend the circle.
@@ -140,7 +140,7 @@ fn main() -> Result<()> {
         let img = load_gray(path)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
-        let Some(m) = matcher.find(&img, &model, &search).first().cloned() else {
+        let Some(m) = matcher.find(&img, &model, &search)?.first().cloned() else {
             println!("{name:>5}  {:>7}  no tab found", "-");
             missed += 1;
             continue;

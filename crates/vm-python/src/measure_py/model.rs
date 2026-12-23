@@ -3,8 +3,8 @@
 use pyo3::prelude::*;
 
 use vision_metrology::measure::diagnostics::{
-    CaliperPlacement as NativeCaliperPlacement, CaliperShape as NativeCaliperShape,
-    explain_model as native_explain_model, layout as native_layout,
+    CaliperShape as NativeCaliperShape, explain_model as native_explain_model,
+    layout as native_layout,
 };
 use vision_metrology::measure::{
     MetrologyModel as NativeMetrologyModel, MetrologyObject as NativeMetrologyObject,
@@ -16,6 +16,7 @@ use super::caliper::CaliperTrace;
 use super::pose_from;
 use crate::config::{FitConfig, MeasureConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::repr::{PyRepr, boolean, class_repr};
 use crate::shared::Shared;
 use crate::types::{Circle, Line, MeasureEdge};
 
@@ -65,11 +66,23 @@ impl MetrologyShape {
     }
 
     fn __repr__(&self) -> String {
+        self.py_repr()
+    }
+}
+
+impl PyRepr for MetrologyShape {
+    fn py_repr(&self) -> String {
         match self.kind {
-            "line" => format!("MetrologyShape.line({:?}, {:?})", self.a, self.b),
+            "line" => format!(
+                "MetrologyShape.line({}, {})",
+                self.a.py_repr(),
+                self.b.py_repr()
+            ),
             _ => format!(
-                "MetrologyShape.circle({:?}, {:.3}, arc={:?})",
-                self.center, self.radius, self.arc
+                "MetrologyShape.circle({}, {}, arc={})",
+                self.center.py_repr(),
+                self.radius.py_repr(),
+                self.arc.py_repr()
             ),
         }
     }
@@ -98,8 +111,11 @@ impl MetrologyShape {
 pub struct MetrologyObject {
     pub shape: MetrologyShape,
     pub n_calipers: usize,
-    pub caliper_len: f32,
-    pub caliper_width: f32,
+    /// Half the length of each caliper's scan, in pixels of model space: how far to either
+    /// side of nominal it searches.
+    pub caliper_half_len: f32,
+    /// Half the width each caliper averages over, in pixels of model space.
+    pub caliper_half_width: f32,
     pub measure: MeasureConfig,
     pub fit: FitConfig,
 }
@@ -109,20 +125,20 @@ impl MetrologyObject {
     /// A sensible default for `shape`: 32 calipers, +/-10 px search, +/-5 px
     /// averaging, strongest edge per caliper.
     #[new]
-    #[pyo3(signature = (shape, n_calipers=None, caliper_len=None, caliper_width=None, measure=None, fit=None))]
+    #[pyo3(signature = (shape, n_calipers=None, caliper_half_len=None, caliper_half_width=None, measure=None, fit=None))]
     pub fn new(
         shape: MetrologyShape,
         n_calipers: Option<usize>,
-        caliper_len: Option<f32>,
-        caliper_width: Option<f32>,
+        caliper_half_len: Option<f32>,
+        caliper_half_width: Option<f32>,
         measure: Option<MeasureConfig>,
         fit: Option<FitConfig>,
     ) -> Self {
         Self {
             shape,
             n_calipers: n_calipers.unwrap_or(32),
-            caliper_len: caliper_len.unwrap_or(10.0),
-            caliper_width: caliper_width.unwrap_or(5.0),
+            caliper_half_len: caliper_half_len.unwrap_or(10.0),
+            caliper_half_width: caliper_half_width.unwrap_or(5.0),
             measure: measure.unwrap_or_else(|| MeasureConfig {
                 select: "strongest".to_string(),
                 ..MeasureConfig::default()
@@ -130,15 +146,28 @@ impl MetrologyObject {
             fit: fit.unwrap_or_default(),
         }
     }
+
+    fn __repr__(&self) -> String {
+        self.py_repr()
+    }
 }
+
+class_repr!(MetrologyObject(
+    shape,
+    n_calipers,
+    caliper_half_len,
+    caliper_half_width,
+    measure,
+    fit
+));
 
 impl MetrologyObject {
     fn to_native(&self) -> PyResult<NativeMetrologyObject> {
         Ok(NativeMetrologyObject {
             shape: self.shape.to_native(),
             n_calipers: self.n_calipers,
-            caliper_len: self.caliper_len,
-            caliper_width: self.caliper_width,
+            caliper_half_len: self.caliper_half_len,
+            caliper_half_width: self.caliper_half_width,
             measure: self.measure.to_native()?,
             fit: self.fit.to_native()?,
         })
@@ -157,6 +186,9 @@ pub struct MetrologyResult {
     pub rms: f32,
     pub max_dev: f32,
     pub n_used: usize,
+    /// Whether the fit ended at the best one — "converged", "not_converged" or "axis_limit",
+    /// as `Line.status` and `Circle.status`.
+    pub status: &'static str,
     pub hits: Vec<MeasureEdge>,
     /// Indices into `hits` of the edges the fit used.
     pub inliers: Vec<u32>,
@@ -166,8 +198,8 @@ pub struct MetrologyResult {
 impl MetrologyResult {
     fn __repr__(&self) -> String {
         format!(
-            "MetrologyResult(kind='{}', rms={:.4}, max_dev={:.4}, n_used={})",
-            self.kind, self.rms, self.max_dev, self.n_used
+            "MetrologyResult(kind='{}', rms={:.4}, max_dev={:.4}, n_used={}, status='{}')",
+            self.kind, self.rms, self.max_dev, self.n_used, self.status
         )
     }
 }
@@ -177,6 +209,7 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
         let rms = r.rms();
         let max_dev = r.max_dev();
         let n_used = r.n_used();
+        let status = r.status().as_str();
         let hits = r.hits.into_iter().map(MeasureEdge::from).collect();
         match r.fit {
             vision_metrology::measure::MetrologyFit::Line(f) => Self {
@@ -189,11 +222,13 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
                     rms: f.rms,
                     max_dev: f.max_dev,
                     n_used: f.n_used,
+                    status: Some(f.status.as_str()),
                 }),
                 circle: None,
                 rms,
                 max_dev,
                 n_used,
+                status,
                 hits,
                 inliers: f.inliers,
             },
@@ -207,10 +242,12 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
                     rms: f.rms,
                     max_dev: f.max_dev,
                     n_used: f.n_used,
+                    status: Some(f.status.as_str()),
                 }),
                 rms,
                 max_dev,
                 n_used,
+                status,
                 hits,
                 inliers: f.inliers,
             },
@@ -284,7 +321,7 @@ impl CaliperDiagnostics {
             "CaliperDiagnostics(caliper_index={}, kind='{}', hit={})",
             self.placement.caliper_index,
             self.placement.kind,
-            self.trace.borrow(py).reject.is_none()
+            boolean(self.trace.borrow(py).reject.is_none())
         )
     }
 }
@@ -334,12 +371,12 @@ impl CaliperPlacement {
     }
 }
 
-impl From<NativeCaliperPlacement> for CaliperPlacement {
-    fn from(p: NativeCaliperPlacement) -> Self {
-        match p.shape {
+impl CaliperPlacement {
+    fn new(object_index: usize, caliper_index: usize, shape: NativeCaliperShape) -> Self {
+        match shape {
             NativeCaliperShape::Rect(r) => Self {
-                object_index: p.object_index,
-                caliper_index: p.caliper_index,
+                object_index,
+                caliper_index,
                 kind: "rect",
                 center: (r.center.x, r.center.y),
                 angle: r.angle,
@@ -348,8 +385,8 @@ impl From<NativeCaliperPlacement> for CaliperPlacement {
                 radius: None,
             },
             NativeCaliperShape::Radial(r) => Self {
-                object_index: p.object_index,
-                caliper_index: p.caliper_index,
+                object_index,
+                caliper_index,
                 kind: "radial",
                 center: (r.center.x, r.center.y),
                 angle: r.angle,
@@ -405,7 +442,8 @@ impl MetrologyModel {
     ///
     /// Returns one entry per object, in `add` order: either a `MetrologyResult`
     /// or a `MetrologyError` naming why that object could not be measured, so
-    /// one failed object does not hide the others.
+    /// one failed object does not hide the others. Raises `ConfigError` for a `scale` that is
+    /// not finite and positive.
     #[pyo3(signature = (image, x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
     #[allow(clippy::too_many_arguments)]
     pub fn apply(
@@ -424,7 +462,7 @@ impl MetrologyModel {
             angle,
             scale,
             Point2f::new(origin.0, origin.1),
-        );
+        )?;
         let outcomes = self.inner.with(
             py,
             |model| with_any_image!(any, view => model.apply(view, &fixture)),
@@ -453,7 +491,7 @@ impl MetrologyModel {
             angle,
             scale,
             Point2f::new(origin.0, origin.1),
-        );
+        )?;
         let traces = self.inner.with(
             py,
             |model| with_any_image!(any, view => native_explain_model(model, view, &fixture)),
@@ -467,11 +505,8 @@ impl MetrologyModel {
                     .into_iter()
                     .enumerate()
                     .map(|(caliper_index, c)| {
-                        let placement = CaliperPlacement::from(NativeCaliperPlacement {
-                            object_index,
-                            caliper_index,
-                            shape: c.placement,
-                        });
+                        let placement =
+                            CaliperPlacement::new(object_index, caliper_index, c.placement);
                         let trace = Py::new(py, CaliperTrace::from_native(py, c.trace))?;
                         Py::new(py, CaliperDiagnostics { placement, trace })
                     })
@@ -502,17 +537,17 @@ impl MetrologyModel {
         angle: f32,
         scale: f32,
         origin: (f32, f32),
-    ) -> Vec<CaliperPlacement> {
+    ) -> PyResult<Vec<CaliperPlacement>> {
         let fixture = pose_from(
             Point2f::new(x, y),
             angle,
             scale,
             Point2f::new(origin.0, origin.1),
-        );
-        self.inner
-            .with(py, |model| native_layout(model, &fixture))
+        )?;
+        let placed = self.inner.with(py, |model| native_layout(model, &fixture));
+        Ok(placed
             .into_iter()
-            .map(CaliperPlacement::from)
-            .collect()
+            .map(|p| CaliperPlacement::new(p.object_index, p.caliper_index, p.shape))
+            .collect())
     }
 }

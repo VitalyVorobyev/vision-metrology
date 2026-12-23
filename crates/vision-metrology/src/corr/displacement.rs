@@ -16,14 +16,26 @@ use nalgebra::{Matrix3, Vector3};
 use vm_primitives::{AsImageView, Error, ImageView, Vec2f};
 
 use super::adapter::{copy_bounds, corr_view, map_corr_err, rect_bounds};
-use super::config::{DisplacementConfig, Refine};
+use super::config::{CorrMetric, DisplacementConfig, Refine};
 
-/// Whether the image could contradict a [`Displacement`].
+/// Whether a [`Displacement`] holds a shift to use, or why not.
+///
+/// A name shared with [`TranslationStatus`](super::TranslationStatus) means the same.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum DisplacementStatus {
     /// The window matches better than one pixel further on every side that was searched.
     Accepted,
+    /// All pixels of the window, or of every place it was compared with, are equal. There is
+    /// no shift.
+    LowTexture,
+    /// The best score is below [`DisplacementConfig::min_score`]: the content changed, or it
+    /// moved further than was searched.
+    LowScore,
+    /// The window matches better just outside the search radius than inside it, and at a score
+    /// that reaches the floor. Raise [`DisplacementConfig::search`] to the largest motion you
+    /// expect.
+    SearchBoundary,
     /// The window was found against an edge of `curr`. A placement further out could match
     /// better and cannot be checked, so the shift is either right or too short: the content
     /// may have left the image in part.
@@ -35,6 +47,9 @@ impl DisplacementStatus {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Accepted => "accepted",
+            Self::LowTexture => "low_texture",
+            Self::LowScore => "low_score",
+            Self::SearchBoundary => "search_boundary",
             Self::ImageEdge => "image_edge",
         }
     }
@@ -42,15 +57,29 @@ impl DisplacementStatus {
 
 /// Result of [`displacement`]: subpixel shift from `prev` to `curr`.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct Displacement {
-    /// `curr` position minus `prev` position, in pixels.
-    pub shift: Vec2f,
-    /// Stage-1 (corrmatch ZNCC) score at the accepted match. Stage 2
+    /// `curr` position minus `prev` position, in pixels. `None` only with
+    /// [`DisplacementStatus::LowTexture`]. With `LowScore` and `SearchBoundary` it is the best
+    /// place inside the search radius, without the refinement: evidence, not a measurement.
+    pub shift: Option<Vec2f>,
+    /// Stage-1 (corrmatch ZNCC) score of the match, `None` where `shift` is. Stage 2
     /// (Lucas-Kanade) only refines `shift` — it has no score of its own, so
     /// this is unchanged by which [`Refine`] mode ran.
-    pub score: f32,
-    /// Whether the window was found against an edge of `curr`. Check it before using `shift`.
+    pub score: Option<f32>,
+    /// Check it before using `shift`: only [`Accepted`](DisplacementStatus::Accepted) is a
+    /// measurement.
     pub status: DisplacementStatus,
+}
+
+impl Displacement {
+    fn low_texture() -> Self {
+        Self {
+            shift: None,
+            score: None,
+            status: DisplacementStatus::LowTexture,
+        }
+    }
 }
 
 /// Tracks `cfg.window` (in `prev`) into `curr`.
@@ -59,6 +88,10 @@ pub struct Displacement {
 /// result, as long as neither saturates. If [`Refine::LucasKanade`] would
 /// move more than 1 px from the correlation peak on either axis, the peak
 /// itself is returned.
+///
+/// A window that cannot be found is a result and not an error:
+/// [`Displacement::status`] says why. An equal match outside the search radius does not
+/// count as a better one.
 ///
 /// # Limits
 /// Light that changes unevenly over the window does move the shift: a ramp
@@ -89,10 +122,7 @@ pub struct Displacement {
 /// [`Error::InvalidConfig`] if `cfg.window` does not overlap `prev`, is
 /// smaller than 2x2, or its bounded search region does not fit inside
 /// `curr`, which includes a negative search radius, or if `cfg.min_score` is
-/// not finite. [`Error::Degenerate`] if
-/// the stage-1 score is below `cfg.min_score`, or if the window matches
-/// better just outside the search radius than inside it; raise `cfg.search`
-/// to the largest motion you expect. An equal match outside is no error.
+/// outside -1 to 1.
 pub fn displacement(
     prev: impl AsImageView<Pixel = u8>,
     curr: impl AsImageView<Pixel = u8>,
@@ -100,9 +130,12 @@ pub fn displacement(
 ) -> Result<Displacement, Error> {
     let prev = prev.as_view();
     let curr = curr.as_view();
-    if cfg.min_score.is_some_and(|floor| !floor.is_finite()) {
+    if cfg
+        .min_score
+        .is_some_and(|floor| !CorrMetric::Zncc.can_reach(floor))
+    {
         return Err(Error::InvalidConfig(
-            "corr::displacement: min_score must be finite",
+            "corr::displacement: min_score must be in [-1, 1]",
         ));
     }
     let (wx0, wy0, tw, th) = rect_bounds(prev.width(), prev.height(), cfg.window)?;
@@ -123,7 +156,16 @@ pub fn displacement(
     // window's `prev` position — never the whole scene, so this stays cheap
     // and cannot lock onto a distant, unrelated peak.
     let radius = (i64::from(cfg.search.0), i64::from(cfg.search.1));
-    let mut m = window.search(&curr, (0, 0), radius, None)?;
+    let Some(mut m) = window.search(&curr, (0, 0), radius, None)? else {
+        return Ok(Displacement::low_texture());
+    };
+    let unrefined = |m: &Placement, status| Displacement {
+        shift: Some(m.shift),
+        score: Some(m.score),
+        status,
+    };
+
+    let reaches_floor = |score: f32| cfg.min_score.is_none_or(|floor| score >= floor);
 
     // A best placement on the search radius is a peak only if the next pixel
     // out is no better. Look there, which also gives the subpixel fit its
@@ -138,22 +180,20 @@ pub fn displacement(
     );
     if on_limit.0 || on_limit.1 {
         let around = (i64::from(searched.0), i64::from(searched.1));
-        let wider = window.search(&curr, (px, py), around, Some(1))?;
-        let (px, py) = nearest(wider.shift);
-        let outside = (searched.0 && px.abs() > radius.0) || (searched.1 && py.abs() > radius.1);
-        if !outside {
-            m = wider;
-        } else if wider.score > m.score {
-            return Err(Error::Degenerate(
-                "corr::displacement: the best match lies outside the search radius",
-            ));
+        if let Some(wider) = window.search(&curr, (px, py), around, Some(1))? {
+            let (px, py) = nearest(wider.shift);
+            let outside =
+                (searched.0 && px.abs() > radius.0) || (searched.1 && py.abs() > radius.1);
+            if !outside {
+                m = wider;
+            } else if wider.score > m.score && reaches_floor(wider.score) {
+                return Ok(unrefined(&m, DisplacementStatus::SearchBoundary));
+            }
         }
     }
 
-    if cfg.min_score.is_some_and(|floor| m.score < floor) {
-        return Err(Error::Degenerate(
-            "corr::displacement: stage-1 score below min_score",
-        ));
+    if !reaches_floor(m.score) {
+        return Ok(unrefined(&m, DisplacementStatus::LowScore));
     }
 
     let shift = match cfg.refine {
@@ -180,8 +220,8 @@ pub fn displacement(
     let on_edge = at_edge(searched.0, ox, tw, curr.width(), m.shift.x, shift.x)
         || at_edge(searched.1, oy, th, curr.height(), m.shift.y, shift.y);
     Ok(Displacement {
-        shift,
-        score: m.score,
+        shift: Some(shift),
+        score: Some(m.score),
         status: if on_edge {
             DisplacementStatus::ImageEdge
         } else {
@@ -205,7 +245,8 @@ struct Window {
 
 impl Window {
     /// Best ZNCC placement in `curr` within `radius` pixels of the shift
-    /// `centre`, over the placements that lie inside the image.
+    /// `centre`, over the placements that lie inside the image. `None` when the window or all
+    /// of these places are flat.
     /// `max_levels` caps the search pyramid.
     fn search(
         &self,
@@ -213,7 +254,7 @@ impl Window {
         centre: (i64, i64),
         radius: (i64, i64),
         max_levels: Option<usize>,
-    ) -> Result<Placement, Error> {
+    ) -> Result<Option<Placement>, Error> {
         // `i64`, so that no `i32` radius overflows.
         let (x, y) = (self.origin.0 + centre.0, self.origin.1 + centre.1);
         let (tw, th) = (self.size.0 as i64, self.size.1 as i64);
@@ -234,22 +275,21 @@ impl Window {
         if let Some(levels) = max_levels {
             cfg.max_levels = levels;
         }
-        let m = self
-            .template
-            .compile(&cfg)
-            .and_then(|t| corrmatch::Matcher::new(t, corrmatch::MatchConfig::default()))
+        let compiled = match self.template.compile(&cfg) {
+            Ok(compiled) => compiled,
+            Err(corrmatch::CorrMatchError::DegenerateTemplate { .. }) => return Ok(None),
+            Err(e) => return Err(map_corr_err(e)),
+        };
+        let m = corrmatch::Matcher::new(compiled, corrmatch::MatchConfig::default())
             .and_then(|matcher| matcher.best_match(view))
-            .map_err(map_corr_err)?
-            .ok_or(Error::Degenerate(
-                "corr::displacement: the search region has no contrast",
-            ))?;
-        Ok(Placement {
+            .map_err(map_corr_err)?;
+        Ok(m.map(|m| Placement {
             shift: Vec2f::new(
                 (x0 - self.origin.0) as f32 + m.x,
                 (y0 - self.origin.1) as f32 + m.y,
             ),
             score: m.score,
-        })
+        }))
     }
 }
 

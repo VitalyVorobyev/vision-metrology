@@ -9,11 +9,14 @@
 //! part was found at, which is why the output size is a property of the spec
 //! alone and never of the match.
 
-use vm_primitives::{Point2f, Rect2f, Similarity2f, Vec2f};
+use vm_primitives::{Error, Point2f, Rect2f, Similarity2f, Vec2f};
 
 use super::matcher::ShapeMatch;
 use super::model::ShapeModel;
 use crate::warp::Map;
+
+/// The most pixels a crop may have. Its map takes 8 bytes for each.
+const MAX_PIXELS: f64 = (1u64 << 28) as f64;
 
 /// Fixed crop geometry for [`ShapeMatch::model_frame_map`].
 ///
@@ -31,10 +34,10 @@ pub struct CropSpec {
     /// [`reference_angle`](super::ShapeModel::reference_angle), in which case
     /// it is the reference image rotated onto the caller's canonical
     /// orientation — which is the point: the crop then comes out canonically
-    /// oriented too.
+    /// oriented too. Finite, and its width and height not negative.
     pub rect: Rect2f,
     /// Destination pixels per one model-frame unit (pixel). `1.0` keeps the
-    /// crop at native reference-image density; `2.0` doubles it.
+    /// crop at native reference-image density; `2.0` doubles it. Finite and positive.
     pub px_per_unit: f32,
     /// `true` (default): render the crop at **model scale** — the found
     /// pose's scale factor is dropped, so a part found 20% larger than
@@ -63,11 +66,34 @@ impl CropSpec {
     /// `(rect.width, rect.height) * px_per_unit`, rounded and floored at one
     /// pixel per side. Identical for every match rectified with this spec,
     /// which is the whole point (see [`CropSpec`]'s own docs).
-    #[inline]
-    pub fn output_size(&self) -> (usize, usize) {
-        let w = (self.rect.width * self.px_per_unit).round().max(1.0) as usize;
-        let h = (self.rect.height * self.px_per_unit).round().max(1.0) as usize;
-        (w, h)
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when a number in the spec is not finite, `px_per_unit` is not
+    /// positive, `rect` has a negative width or height, or the crop would have more than 2²⁸
+    /// pixels (16384 × 16384), whose map alone takes 2 GiB.
+    pub fn output_size(&self) -> Result<(usize, usize), Error> {
+        let r = self.rect;
+        if !(self.px_per_unit.is_finite() && self.px_per_unit > 0.0) {
+            return Err(Error::InvalidConfig(
+                "a crop's px_per_unit must be finite and positive",
+            ));
+        }
+        if ![r.x, r.y, r.width, r.height].iter().all(|v| v.is_finite())
+            || r.width < 0.0
+            || r.height < 0.0
+        {
+            return Err(Error::InvalidConfig(
+                "a crop's rect must be finite, and its width and height not negative",
+            ));
+        }
+        let side = |len: f32| (len * self.px_per_unit).round().max(1.0);
+        let (w, h) = (side(r.width), side(r.height));
+        if f64::from(w) * f64::from(h) > MAX_PIXELS {
+            return Err(Error::InvalidConfig(
+                "a crop has at most 2^28 pixels: lower px_per_unit or crop a smaller rect",
+            ));
+        }
+        Ok((w as usize, h as usize))
     }
 }
 
@@ -129,16 +155,19 @@ impl ShapeMatch {
     /// normal. Read the mask: `0` marks a pixel the scene never covered, not
     /// image content, and must not feed a downstream measurement or model
     /// without being told apart from real data.
-    pub fn model_frame_map(&self, spec: &CropSpec) -> Map {
-        let (w, h) = spec.output_size();
+    ///
+    /// # Errors
+    /// Those of [`CropSpec::output_size`].
+    pub fn model_frame_map(&self, spec: &CropSpec) -> Result<Map, Error> {
+        let (w, h) = spec.output_size()?;
         let sim = self.model_frame_pose(spec);
         let origin = Point2f::new(spec.rect.x, spec.rect.y);
         let inv_scale = 1.0 / spec.px_per_unit;
-        Map::from_fn(w, h, move |x, y| {
+        Ok(Map::from_fn(w, h, move |x, y| {
             let model_pt = origin + Vec2f::new(x * inv_scale, y * inv_scale);
             let scene_pt = sim * model_pt;
             (scene_pt.x, scene_pt.y)
-        })
+        }))
     }
 }
 
@@ -162,20 +191,23 @@ impl ShapeModel {
     ///
     /// Apply it with [`Map::apply_with_mask`] and `BorderMode::Constant`, for
     /// the reason [`ShapeMatch::model_frame_map`] gives.
-    pub fn reference_frame_map(&self, spec: &CropSpec) -> Map {
-        let (w, h) = spec.output_size();
+    ///
+    /// # Errors
+    /// Those of [`CropSpec::output_size`].
+    pub fn reference_frame_map(&self, spec: &CropSpec) -> Result<Map, Error> {
+        let (w, h) = spec.output_size()?;
         let origin = Point2f::new(spec.rect.x, spec.rect.y);
         let inv_scale = 1.0 / spec.px_per_unit;
         let model_origin = self.origin();
         let (sin, cos) = self.reference_angle().sin_cos();
-        Map::from_fn(w, h, move |x, y| {
+        Ok(Map::from_fn(w, h, move |x, y| {
             let model_pt = origin + Vec2f::new(x * inv_scale, y * inv_scale);
             // Model frame -> reference image: rotate back about the origin.
             let d = model_pt - model_origin;
             let r = Vec2f::new(cos * d.x - sin * d.y, sin * d.x + cos * d.y);
             let src = model_origin + r;
             (src.x, src.y)
-        })
+        }))
     }
 }
 
@@ -206,26 +238,52 @@ mod tests {
             height: 15.0,
         };
         let spec = CropSpec::new(rect, 2.0);
-        assert_eq!(spec.output_size(), (60, 30));
+        assert_eq!(spec.output_size(), Ok((60, 30)));
 
         // Independent of any match: two matches at wildly different poses
         // still produce the same map dimensions.
         let m1 = match_at(Point2f::new(0.0, 0.0), 0.0, 1.0);
         let m2 = match_at(Point2f::new(500.0, -300.0), 1.2, 1.8);
-        assert_eq!(
-            (
-                m1.model_frame_map(&spec).width(),
-                m1.model_frame_map(&spec).height()
-            ),
-            spec.output_size()
-        );
-        assert_eq!(
-            (
-                m2.model_frame_map(&spec).width(),
-                m2.model_frame_map(&spec).height()
-            ),
-            spec.output_size()
-        );
+        for m in [m1, m2] {
+            let map = m.model_frame_map(&spec).expect("a valid spec");
+            assert_eq!(Ok((map.width(), map.height())), spec.output_size());
+        }
+    }
+
+    /// A crop that no memory holds is an error, and not a panic or an endless allocation.
+    #[test]
+    fn a_crop_that_cannot_be_rendered_is_an_error() {
+        let sized = |x, width, height| Rect2f {
+            x,
+            y: 0.0,
+            width,
+            height,
+        };
+        let part = sized(0.0, 400.0, 400.0);
+        let m = match_at(Point2f::new(0.0, 0.0), 0.0, 1.0);
+        for (rect, px_per_unit) in [
+            (part, f32::INFINITY),
+            (part, f32::NAN),
+            (part, 0.0),
+            (part, -1.0),
+            (part, 2000.0),
+            (part, f32::MAX),
+            (sized(0.0, 16384.0, 16385.0), 1.0),
+            (sized(0.0, 1e30, 0.0), 1e30),
+            (sized(0.0, -1.0, 400.0), 1.0),
+            (sized(0.0, 400.0, f32::INFINITY), 1.0),
+            (sized(f32::NAN, 400.0, 400.0), 1.0),
+        ] {
+            let spec = CropSpec::new(rect, px_per_unit);
+            assert!(
+                matches!(spec.output_size(), Err(Error::InvalidConfig(_))),
+                "{spec:?}"
+            );
+            assert!(m.model_frame_map(&spec).is_err(), "{spec:?}");
+        }
+        let size = |rect, scale| CropSpec::new(rect, scale).output_size();
+        assert_eq!(size(sized(0.0, 16384.0, 16384.0), 1.0), Ok((16384, 16384)));
+        assert_eq!(size(sized(0.0, 0.0, 9.0), 2.0), Ok((1, 18)));
     }
 
     #[test]
@@ -239,7 +297,7 @@ mod tests {
         let spec = CropSpec::new(rect, 1.0);
         let m = match_at(Point2f::new(0.0, 0.0), 0.0, 1.0);
 
-        let map = m.model_frame_map(&spec);
+        let map = m.model_frame_map(&spec).expect("a valid spec");
         // dst (0,0) -> model (5,5) -> scene (5,5) under identity pose.
         let mut dst = vec![0.0f32; 16];
         let src =

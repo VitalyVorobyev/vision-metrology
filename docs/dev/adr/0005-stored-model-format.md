@@ -14,6 +14,9 @@ quantities.
 - **Opaque.** The API is `save`/`load` and `to_bytes`/`from_bytes`. The encoding (JSON) is
   not a promise, and the format version is `pub(crate)`. `load` refuses a foreign or
   too-old document with an error instead of mis-reading it.
+- **Every number is finite.** The loader refuses a document with a number beyond `f32`, and
+  `to_bytes` refuses a model with an infinite pose range. So what is saved loads, and is the
+  same model. The fuzz target `shape_model` asserts it.
 - **The document is its own set of types.** Private document structs in
   `crates/vision-metrology/src/matching/model/persist.rs` are the only serde types; the
   in-memory model and its levels derive nothing. A caller cannot build a `ShapeModel` from

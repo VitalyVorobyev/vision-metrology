@@ -96,7 +96,7 @@ fn check_both_parts(refinement: RefinementDoc, position_tol: f32) {
     let img = image_view(&pixels, 320, 240).unwrap();
     let cfg = ShapeMatchConfig {
         max_matches: None,
-        min_score: 0.7,
+        min_score: Some(0.7),
         refinement,
         ..Default::default()
     };
@@ -135,7 +135,7 @@ fn check_both_parts(refinement: RefinementDoc, position_tol: f32) {
 fn shape_match_finds_both_parts_at_pixel_centre_coordinates() {
     // The tolerances are the documented accuracy of each refinement; a
     // half-pixel convention error would be 0.7 px.
-    check_both_parts(RefinementDoc::Interpolate, 0.3);
+    check_both_parts(RefinementDoc::SingleFit, 0.3);
     check_both_parts(RefinementDoc::LeastSquares, 0.05);
 }
 
@@ -148,7 +148,7 @@ fn shape_match_searches_scale_when_asked() {
     });
     let cfg = ShapeMatchConfig {
         max_matches: None,
-        min_score: 0.7,
+        min_score: Some(0.7),
         scale_range: Some([0.9, 1.3]),
         angle_range_deg: Some([20.0, 45.0]),
         ..Default::default()
@@ -369,6 +369,10 @@ fn bad_input_is_an_error_with_a_reason() {
     let bad = r#"{"proposal_min_score":0.9,"min_score":0.5}"#;
     let roi = [0.0, 0.0, 32.0, 32.0];
     assert!(err(shape_match::run_json(&pixels, 64, 64, roi, bad)).contains("proposal_min_score"));
+    let bad = r#"{"min_score":1.5}"#;
+    assert!(err(shape_match::run_json(&pixels, 64, 64, roi, bad)).contains("min_score"));
+    let bad = r#"{"refinement":"interpolate"}"#;
+    assert!(err(shape_match::run_json(&pixels, 64, 64, roi, bad)).contains("single_fit"));
     for (start, end) in [
         ([f32::NAN, 0.0], [10.0, 0.0]),
         ([0.0, 0.0], [1.0e9, 0.0]),

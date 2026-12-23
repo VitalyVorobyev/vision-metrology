@@ -5,6 +5,7 @@
 //! fill value from `value`, and the other two ignore it.
 
 use crate::convert::In2;
+use crate::error::value_error;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -55,7 +56,7 @@ fn u8_input(
 }
 
 fn u8_output(py: Python<'_>, out: Result<Image<u8>, Error>) -> PyResult<Bound<'_, PyArray2<u8>>> {
-    let out = out.map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    let out = out.map_err(value_error)?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
 
@@ -100,7 +101,7 @@ pub fn gaussian<'py>(
     let border = parse_border(border, value)?;
     let out = py
         .detach(|| with_any_image!(any, view => native_gaussian(view, sigma, border)))
-        .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+        .map_err(value_error)?;
     to_array(py, out.width(), out.height(), out.data().to_vec())
 }
 
@@ -284,7 +285,7 @@ impl FilterWorkspace {
                 py,
                 |ws| with_any_image!(any, view => ws.gaussian_with_border(view, sigma, border)),
             )
-            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+            .map_err(value_error)?;
         to_array(py, out.width(), out.height(), out.data().to_vec())
     }
 

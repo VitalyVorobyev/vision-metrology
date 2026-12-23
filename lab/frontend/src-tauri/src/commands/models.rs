@@ -2,12 +2,11 @@
 //! mirrors `lab/backend/src/vm_lab/routers/models.py`, plus the geometry and
 //! crop commands a UI needs to *show* what was taught.
 
-use vision_metrology::matching::{
-    Contrast, CropSpec, ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning,
-};
+use vision_metrology::matching::{Contrast, ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning};
 use vision_metrology::warp::Interp;
-use vm_primitives::{BorderMode, Image, Point2f, Rect2f};
+use vm_primitives::{BorderMode, Image, Point2f};
 
+use super::rectify::crop_spec;
 use super::teach::{contours_in_roi, mask_for_contours, to_rect};
 use crate::error::{AppResult, not_found};
 use crate::state::AppState;
@@ -18,12 +17,17 @@ pub fn models_create(state: &AppState, req: ModelCreateRequest) -> AppResult<Mod
     let view = image.as_view();
 
     let roi = to_rect(req.roi);
+    if req.max_levels == Some(0) {
+        return Err(crate::error::AppError(
+            "max_levels must be at least 1".into(),
+        ));
+    }
     let config = ShapeModelConfig {
         min_contrast: Contrast::FractionOfRange(req.min_contrast),
         origin: req.origin.map(|o| Point2f::new(o[0], o[1])),
         reference_angle: req.reference_angle,
         tuning: ShapeModelTuning {
-            num_levels: req.num_levels.and_then(std::num::NonZeroUsize::new),
+            max_levels: req.max_levels.and_then(std::num::NonZeroUsize::new),
             ..Default::default()
         },
         ..ShapeModelConfig::default()
@@ -58,7 +62,7 @@ pub fn models_create(state: &AppState, req: ModelCreateRequest) -> AppResult<Mod
         req.image_id,
         req.roi,
         req.min_contrast,
-        req.num_levels,
+        req.max_levels,
         model,
     )
 }
@@ -80,7 +84,7 @@ pub fn to_out(id: &str, e: &crate::state::ModelEntry) -> ModelOut {
         image_id: e.image_id.clone(),
         roi: e.roi,
         min_contrast: e.min_contrast,
-        num_levels: e.num_levels,
+        max_levels: e.max_levels,
         origin: {
             let o = e.model.origin();
             [o.x, o.y]
@@ -146,21 +150,12 @@ pub fn model_crop(state: &AppState, req: &ModelCropRequest) -> AppResult<Vec<u8>
     };
     let image = state.decoded(&image_id)?;
 
-    let spec = CropSpec {
-        rect: Rect2f {
-            x: req.rect[0],
-            y: req.rect[1],
-            width: req.rect[2],
-            height: req.rect[3],
-        },
-        px_per_unit: req.px_per_unit,
-        normalize_scale: true,
-    };
-    let (w, h) = spec.output_size();
+    let spec = crop_spec(req.rect, req.px_per_unit, true)?;
+    let (w, h) = spec.output_size()?;
     let mut dst = vec![0u8; w * h];
     let mut mask = vec![0u8; w * h];
     model
-        .reference_frame_map(&spec)
+        .reference_frame_map(&spec)?
         .apply_with_mask(
             image.as_view(),
             &mut dst,

@@ -9,7 +9,7 @@ use vision_metrology::matching::{
     ContourOrientation, Contrast, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel,
     ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning,
 };
-use vision_metrology::{Image, Point2f, Polyline2f, Rect2f, Vec2f};
+use vision_metrology::{Error, Image, Point2f, Polyline2f, Rect2f, Vec2f};
 use vm_primitives::wrap_angle;
 
 #[path = "support/shapes.rs"]
@@ -125,6 +125,7 @@ fn expected_position(model: &ShapeModel, cx: f32, cy: f32, angle: f32, s: f32) -
 fn find_one(scene: &Image<u8>, model: &ShapeModel, cfg: &ShapeSearchConfig) -> Option<ShapeMatch> {
     ShapeMatcher::new()
         .find(scene.as_view(), model, cfg)
+        .expect("a valid config")
         .into_iter()
         .next()
 }
@@ -212,7 +213,9 @@ fn t21_an_angle_range_may_straddle_pi() {
 fn t19_a_uniform_scene_yields_nothing() {
     let model = build_bracket_model(&ShapeModelConfig::default());
     let flat = Image::from_vec(W, H, vec![128u8; W * H]).unwrap();
-    let out = ShapeMatcher::new().find(flat.as_view(), &model, &ShapeSearchConfig::default());
+    let out = ShapeMatcher::new()
+        .find(flat.as_view(), &model, &ShapeSearchConfig::default())
+        .expect("a valid config");
     assert!(out.is_empty(), "{out:?}");
 }
 
@@ -224,8 +227,12 @@ fn t22_output_is_reproducible() {
         max_matches: None,
         ..Default::default()
     };
-    let a = ShapeMatcher::new().find(scene.as_view(), &model, &cfg);
-    let b = ShapeMatcher::new().find(scene.as_view(), &model, &cfg);
+    let a = ShapeMatcher::new()
+        .find(scene.as_view(), &model, &cfg)
+        .expect("a valid config");
+    let b = ShapeMatcher::new()
+        .find(scene.as_view(), &model, &cfg)
+        .expect("a valid config");
     assert_eq!(a.len(), b.len());
     for (x, y) in a.iter().zip(&b) {
         assert_eq!(x, y);
@@ -234,7 +241,6 @@ fn t22_output_is_reproducible() {
 
 #[test]
 fn t18_degenerate_inputs_report_the_right_error() {
-    use vision_metrology::Error;
     let img = bracket_at(256.0, 256.0, 0.0, 1.0);
     let mut b = ShapeModelBuilder::new();
     let cfg = ShapeModelConfig::default();
@@ -428,12 +434,12 @@ fn a_disc_keeps_the_scale_it_was_taught_at() {
         for k in 0..60u8 {
             let c = (77.0 + 0.137 * f32::from(k), 78.0 - 0.073 * f32::from(k));
             let scene = disc(r, c, 2 + u64::from(k));
-            for refinement in [Refinement::Interpolate, Refinement::LeastSquares] {
+            for refinement in [Refinement::SingleFit, Refinement::LeastSquares] {
                 let cfg = ShapeSearchConfig {
                     refinement,
                     ..Default::default()
                 };
-                let found = matcher.find(&scene, &model, &cfg);
+                let found = matcher.find(&scene, &model, &cfg).expect("a valid config");
                 let scale = found.first().expect("disc found").scale();
                 assert!(
                     r * (scale - 1.0).abs() < 0.05,
@@ -441,6 +447,28 @@ fn a_disc_keeps_the_scale_it_was_taught_at() {
                 );
             }
         }
+    }
+}
+
+/// A pixel that is not finite is no edge, here as in the edge detectors: an image with nothing
+/// else in it holds no part.
+#[test]
+fn an_image_of_nothing_finite_holds_no_part() {
+    let model = build_bracket_model(&ShapeModelConfig::default());
+    for bad in [f32::NAN, f32::INFINITY] {
+        let blind = Image::from_vec(200, 200, vec![bad; 200 * 200]).expect("valid image");
+        for min_contrast in [Contrast::Raw(10.0), Contrast::FractionOfRange(0.01)] {
+            let cfg = ShapeSearchConfig {
+                min_contrast,
+                min_score: None,
+                ..Default::default()
+            };
+            let found = ShapeMatcher::new().find(&blind, &model, &cfg);
+            let found = found.expect("a valid config");
+            assert!(found.iter().all(|m| m.score == 0.0), "{bad}: {found:?}");
+        }
+        let floor = ShapeSearchConfig::default();
+        assert_eq!(ShapeMatcher::new().find(&blind, &model, &floor), Ok(vec![]));
     }
 }
 
@@ -483,7 +511,7 @@ fn an_infinite_pixel_does_no_more_harm_than_a_nan() {
                 let mut found = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY].map(|bad| {
                     let mut scene = clear.clone();
                     scene.data_mut()[y * 220 + x] = bad;
-                    matcher.find(&scene, &model, &cfg)
+                    matcher.find(&scene, &model, &cfg).expect("a valid config")
                 });
                 assert_eq!(found[0].len(), 1, "NaN at ({x}, {y}), {contrast:?}");
                 let nan = found[0].remove(0);
@@ -536,7 +564,7 @@ fn t16_a_contour_model_agrees_with_an_image_model() {
     let scene = bracket_at(260.0, 240.0, 0.3, 1.0);
     let cfg = ShapeSearchConfig {
         refinement: Refinement::LeastSquares,
-        min_score: 0.4,
+        min_score: Some(0.4),
         ..Default::default()
     };
     let a = find_one(&scene, &image_model, &cfg).expect("image model finds it");
@@ -564,7 +592,7 @@ fn t3_uniform_scale_is_recovered() {
     let model = build_bracket_model(&cfg);
     let search = ShapeSearchConfig {
         refinement: Refinement::LeastSquares,
-        min_score: 0.4,
+        min_score: Some(0.4),
         ..Default::default()
     };
 
@@ -595,7 +623,7 @@ fn occlude(img: &mut Image<u8>, r: Rect2f) {
 fn t5_the_score_tracks_the_visible_fraction() {
     let model = build_bracket_model(&ShapeModelConfig::default());
     let search = ShapeSearchConfig {
-        min_score: 0.25,
+        min_score: Some(0.25),
         tuning: ShapeSearchTuning {
             greediness: 0.0,
             ..Default::default()
@@ -682,10 +710,12 @@ fn t6_clutter_does_not_produce_a_false_positive() {
 
     let cfg = ShapeSearchConfig {
         max_matches: None,
-        min_score: 0.6,
+        min_score: Some(0.6),
         ..Default::default()
     };
-    let out = ShapeMatcher::new().find(scene.as_view(), &model, &cfg);
+    let out = ShapeMatcher::new()
+        .find(scene.as_view(), &model, &cfg)
+        .expect("a valid config");
     assert_eq!(
         out.len(),
         1,
@@ -729,7 +759,7 @@ fn t9_ignore_local_accepts_a_half_inverted_object() {
         ..Default::default()
     });
     let cfg = ShapeSearchConfig {
-        min_score: 0.2,
+        min_score: Some(0.2),
         tuning: ShapeSearchTuning {
             greediness: 0.0,
             ..Default::default()
@@ -759,10 +789,12 @@ fn t10_t11_two_instances_are_reported_and_duplicates_are_not() {
 
     let cfg = ShapeSearchConfig {
         max_matches: None,
-        min_score: 0.7,
+        min_score: Some(0.7),
         ..Default::default()
     };
-    let out = ShapeMatcher::new().find(scene.as_view(), &model, &cfg);
+    let out = ShapeMatcher::new()
+        .find(scene.as_view(), &model, &cfg)
+        .expect("a valid config");
     assert_eq!(out.len(), 2, "{out:?}");
 
     for &(cx, cy, angle) in &[(150.0f32, 150.0f32, 0.0f32), (360.0, 350.0, 1.2)] {
@@ -784,6 +816,7 @@ fn t10_t11_two_instances_are_reported_and_duplicates_are_not() {
     assert_eq!(
         ShapeMatcher::new()
             .find(scene.as_view(), &model, &tight)
+            .expect("a valid config")
             .len(),
         2
     );
@@ -1033,7 +1066,13 @@ fn search_requires_a_shared_pose_grid_even_when_the_scene_matches() {
         ..Default::default()
     };
     // Each interval touches the model at just one endpoint.
-    assert_eq!(matcher.find(&scene, &model, &cfg).len(), 1);
+    assert_eq!(
+        matcher
+            .find(&scene, &model, &cfg)
+            .expect("a valid config")
+            .len(),
+        1
+    );
     for (angle, scale) in [
         ((-0.2, -0.1), (1.0, 1.0)),
         ((0.2, 0.3), (1.0, 1.0)),
@@ -1043,7 +1082,10 @@ fn search_requires_a_shared_pose_grid_even_when_the_scene_matches() {
         cfg.angle_range = Some(angle);
         cfg.scale_range = Some(scale);
         assert!(
-            matcher.find(&scene, &model, &cfg).is_empty(),
+            matcher
+                .find(&scene, &model, &cfg)
+                .expect("a valid config")
+                .is_empty(),
             "{angle:?} {scale:?}"
         );
         assert!(!matcher.truncated());
@@ -1051,6 +1093,7 @@ fn search_requires_a_shared_pose_grid_even_when_the_scene_matches() {
     assert_eq!(
         matcher
             .find(&scene, &model, &ShapeSearchConfig::default())
+            .expect("a valid config")
             .len(),
         1
     );
@@ -1062,25 +1105,138 @@ fn separate_proposal_and_acceptance_scores() {
     let scene = bracket_at(247.4, 266.6, 0.37, 1.0);
     let mut matcher = ShapeMatcher::new();
     let mut cfg = ShapeSearchConfig {
-        min_score: 0.55,
+        min_score: Some(0.55),
         refinement: Refinement::LeastSquares,
         ..Default::default()
     };
-    let expected = matcher.find(&scene, &model, &cfg);
+    let expected = matcher.find(&scene, &model, &cfg).expect("a valid config");
     assert_eq!(expected.len(), 1);
     let score = expected[0].score;
     assert!((0.55..1.).contains(&score));
-    cfg.tuning.proposal_min_score = Some(cfg.min_score);
-    cfg.min_score = score;
-    assert_eq!(matcher.find(&scene, &model, &cfg), expected);
-    cfg.min_score = score.next_up();
-    assert!(matcher.find(&scene, &model, &cfg).is_empty());
-    cfg.min_score = 0.55;
+    cfg.tuning.proposal_min_score = cfg.min_score;
+    cfg.min_score = Some(score);
+    assert_eq!(
+        matcher.find(&scene, &model, &cfg).expect("a valid config"),
+        expected
+    );
+    cfg.min_score = Some(score.next_up());
+    assert!(
+        matcher
+            .find(&scene, &model, &cfg)
+            .expect("a valid config")
+            .is_empty()
+    );
+    cfg.min_score = Some(0.55);
     for invalid in [-0.1, 0.6, f32::NAN, f32::INFINITY] {
         cfg.tuning.proposal_min_score = Some(invalid);
-        assert!(matcher.find(&scene, &model, &cfg).is_empty());
+        let got = matcher.find(&scene, &model, &cfg);
+        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{invalid}");
         assert!(!matcher.truncated());
     }
     cfg.tuning.proposal_min_score = None;
-    assert_eq!(matcher.find(&scene, &model, &cfg), expected);
+    assert_eq!(
+        matcher.find(&scene, &model, &cfg).expect("a valid config"),
+        expected
+    );
+}
+
+/// A setting that means nothing is an error on every scene, and one that nothing in the scene
+/// meets is an empty list.
+#[test]
+fn a_bad_search_config_is_an_error_and_an_unmet_one_is_not() {
+    let model = build_bracket_model(&ShapeModelConfig::default());
+    let scene = bracket_at(256.0, 256.0, 0.0, 1.0);
+    let flat = Image::from_vec(64, 64, vec![90u8; 64 * 64]).expect("valid image");
+    let with = |change: &dyn Fn(&mut ShapeSearchConfig)| {
+        let mut cfg = ShapeSearchConfig::default();
+        change(&mut cfg);
+        cfg
+    };
+    let nan = f32::NAN;
+    let roi = |x| Rect2f {
+        x,
+        y: 0.0,
+        width: 64.0,
+        height: 64.0,
+    };
+    let sized = |width, height| Rect2f {
+        width,
+        height,
+        ..roi(0.0)
+    };
+    let bad: [(&str, ShapeSearchConfig); 17] = [
+        ("min_score NaN", with(&|c| c.min_score = Some(nan))),
+        ("min_score 1.1", with(&|c| c.min_score = Some(1.1))),
+        ("min_score -0.1", with(&|c| c.min_score = Some(-0.1))),
+        ("max_overlap NaN", with(&|c| c.max_overlap = nan)),
+        ("max_overlap -1", with(&|c| c.max_overlap = -1.0)),
+        (
+            "min_contrast NaN",
+            with(&|c| c.min_contrast = Contrast::Raw(nan)),
+        ),
+        ("angles NaN", with(&|c| c.angle_range = Some((0.0, nan)))),
+        (
+            "angles reversed",
+            with(&|c| c.angle_range = Some((0.1, 0.0))),
+        ),
+        (
+            "scales reversed",
+            with(&|c| c.scale_range = Some((1.1, 1.0))),
+        ),
+        (
+            "scales below 0",
+            with(&|c| c.scale_range = Some((-2.0, -1.0))),
+        ),
+        ("scale 0", with(&|c| c.scale_range = Some((0.0, 0.0)))),
+        ("roi NaN", with(&|c| c.roi = Some(roi(nan)))),
+        ("roi width -1", with(&|c| c.roi = Some(sized(-1.0, 64.0)))),
+        ("roi height -1", with(&|c| c.roi = Some(sized(64.0, -1.0)))),
+        ("greediness NaN", with(&|c| c.tuning.greediness = nan)),
+        ("angle_step NaN", with(&|c| c.tuning.angle_step = Some(nan))),
+        (
+            "coarse_score_factor NaN",
+            with(&|c| c.tuning.coarse_score_factor = nan),
+        ),
+    ];
+    let mut matcher = ShapeMatcher::new();
+    for (name, cfg) in &bad {
+        for image in [&scene, &flat] {
+            let got = matcher.find(image, &model, cfg);
+            assert!(matches!(got, Err(Error::InvalidConfig(_))), "{name}");
+        }
+    }
+    let unmet = [
+        ShapeSearchConfig::default(),
+        with(&|c| c.min_score = None),
+        with(&|c| c.min_score = Some(1.0)),
+        with(&|c| c.roi = Some(roi(1e6))),
+        with(&|c| c.scale_range = Some((3.0, 4.0))),
+    ];
+    for cfg in &unmet {
+        assert_eq!(matcher.find(&flat, &model, cfg), Ok(vec![]), "{cfg:?}");
+    }
+
+    // One position is a region, and a range from 0 is cut to the model's.
+    let there = matcher
+        .find(&scene, &model, &ShapeSearchConfig::default())
+        .expect("a valid config");
+    let near = with(&|c| {
+        c.scale_range = Some((0.0, 2.0));
+        c.roi = Some(Rect2f {
+            x: there[0].position.x,
+            y: there[0].position.y,
+            width: 0.0,
+            height: 0.0,
+        });
+    });
+    assert_eq!(matcher.find(&scene, &model, &near).map(|m| m.len()), Ok(1));
+
+    // No floor is the floor every score passes.
+    let mut free = with(&|c| c.min_score = None);
+    free.max_matches = None;
+    let mut zero = free.clone();
+    zero.min_score = Some(0.0);
+    let all = matcher.find(&scene, &model, &free).expect("a valid config");
+    assert!(!all.is_empty());
+    assert_eq!(matcher.find(&scene, &model, &zero), Ok(all));
 }

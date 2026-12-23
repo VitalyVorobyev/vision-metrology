@@ -95,7 +95,7 @@ pub fn find_scale(state: &AppState, req: ScaleFindRequest) -> AppResult<ScaleFin
         ..LogPolarScaleConfig::default()
     };
     let search = ShapeSearchConfig {
-        min_score: req.min_score,
+        min_score: Some(req.min_score),
         max_matches: req.max_matches,
         ..ShapeSearchConfig::default()
     };

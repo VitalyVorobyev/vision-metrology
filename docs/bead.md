@@ -45,6 +45,7 @@ also exercises gap and interference rejections.
   width itself ([finding a bead without a prior](../tools/bead_eval/README.md#results)).
 
 ```rust
+use vision_metrology::curve::Curve;
 use vision_metrology::measure::{BeadConfig, BeadTracker};
 use vision_metrology::{Image, Point2f};
 
@@ -60,9 +61,10 @@ let data: Vec<u8> = (0..w * h)
 let img = Image::from_vec(w, h, data).unwrap();
 
 // The prior: 6 px off the bead's centreline.
-let prior = [Point2f::new(94.0, 20.0), Point2f::new(94.0, 140.0)];
+let prior = Curve::open(vec![Point2f::new(94.0, 20.0), Point2f::new(94.0, 140.0)])
+    .expect("two different points");
 let mut tracker = BeadTracker::new(BeadConfig::default()).expect("a valid config");
-let bead = tracker.track(&img.as_view(), &prior).expect("a usable prior");
+let bead = tracker.track(&img.as_view(), &prior, None).expect("a usable prior");
 
 for s in &bead.samples {
     match s.hit {
@@ -194,9 +196,8 @@ and the [results](../tools/bead_eval/README.md#results).
 
 Set both `cfg.track.profile.derivative` and `cfg.measure.profile.derivative` to
 `Derivative::Continuous` before building the tracker. Pass a same-sized `u8` image to
-`tracker.track_with_mask(&image, &prior, Some(&mask.as_view()))`. Zero hides a pixel.
-Any nonzero value keeps it. Use `diagnostics::explain_bead_with_mask` for the same
-measurement with traces.
+`tracker.track(&image, &prior, Some(&mask.as_view()))`. Zero hides a pixel.
+Any nonzero value keeps it. `diagnostics::explain_bead` takes the same mask.
 
 The mask applies to every pass, subpixel refinement, final measurement and optional
 end caps. A sample whose support touches a hidden pixel is unavailable. With the
@@ -358,14 +359,15 @@ round, square or cut at an angle. Set `BeadConfig::ends` to measure each end as 
 
 ```rust
 use vision_metrology::measure::{BeadCapConfig, BeadConfig, BeadTracker};
-use vision_metrology::{Error, ImageView, Point2f};
+use vision_metrology::curve::Curve;
+use vision_metrology::{Error, ImageView};
 
-fn ends(img: ImageView<'_, u8>, prior: &[Point2f]) -> Result<(), Error> {
+fn ends(img: ImageView<'_, u8>, prior: &Curve) -> Result<(), Error> {
     let mut tracker = BeadTracker::new(BeadConfig {
         ends: Some(BeadCapConfig::default()),
         ..BeadConfig::default()
     })?;
-    let bead = tracker.track(img, prior)?;
+    let bead = tracker.track(img, prior, None)?;
     let ends = bead.ends.expect("ends were asked for");
     for end in [&ends.start, &ends.end] {
         match &end.cap {
@@ -452,15 +454,16 @@ every station's evidence:
 
 ```rust
 use vision_metrology::measure::BeadTracker;
+use vision_metrology::curve::Curve;
 use vision_metrology::measure::diagnostics::explain_bead;
-use vision_metrology::{Error, ImageView, Point2f};
+use vision_metrology::{Error, ImageView};
 
 fn why(
     tracker: &mut BeadTracker,
     img: &ImageView<'_, u8>,
-    prior: &[Point2f],
+    prior: &Curve,
 ) -> Result<(), Error> {
-    let trace = explain_bead(tracker, img, prior)?;
+    let trace = explain_bead(tracker, img, prior, None)?;
     for (i, st) in trace.measure.iter().enumerate() {
         let Err(reason) = st.hit else { continue };
         println!(
@@ -533,6 +536,7 @@ The refined centreline is a polyline in image coordinates, so the previous resul
 next frame's prior as it stands:
 
 ```rust
+use vision_metrology::curve::Curve;
 use vision_metrology::measure::{BeadTracker, TrackedBead};
 use vision_metrology::{Error, ImageView};
 
@@ -541,7 +545,8 @@ fn next(
     frame: &ImageView<'_, u8>,
     last: &TrackedBead,
 ) -> Result<TrackedBead, Error> {
-    tracker.track(frame, &last.centerline)
+    let prior = Curve::open(last.centerline.clone())?;
+    tracker.track(frame, &prior, None)
 }
 ```
 
@@ -578,16 +583,19 @@ fn shifted(
         ..DisplacementConfig::default()
     };
     let d = displacement(prev, curr, &cfg)?;
-    if d.status != DisplacementStatus::Accepted {
-        return Err(Error::Degenerate("the window ran into the image edge"));
+    match (d.status, d.shift) {
+        (DisplacementStatus::Accepted, Some(shift)) => {
+            Ok(prior.iter().map(|&p| p + shift).collect())
+        }
+        _ => Err(Error::Degenerate("the window was not found")),
     }
-    Ok(prior.iter().map(|&p| p + d.shift).collect())
 }
 ```
 
 A uniform change of brightness or contrast between the frames does not move the shift. The
-call fails when the content moved further than `search` (12 px by default): raise `search`
-to the largest motion you expect. Two choices are the caller's:
+`status` is `SearchBoundary` when the content moved further than `search` (12 px by default):
+raise `search` to the largest motion you expect. It is `LowScore` when nothing within `search`
+looks like the window, and `LowTexture` when the window is flat. Two choices are the caller's:
 
 - **Keep the window at least `search` pixels from every image edge.** If its content leaves
   the image, the call can return a wrong shift with a high score. The `status` is mostly
@@ -595,7 +603,7 @@ to the largest motion you expect. Two choices are the caller's:
   the window against an edge, or leaves it there.
 - **Use a window with texture in both directions.** A window that shows only a straight bead
   says nothing about motion along the bead. The match then slides along it, and the call
-  often fails because the best match lies outside `search`; a larger radius does not help. If
+  often ends as `SearchBoundary`; a larger radius does not help. If
   the bead runs within a few degrees of an image axis, set that axis's search radius to 0: the
   shift along it is then 0.
 

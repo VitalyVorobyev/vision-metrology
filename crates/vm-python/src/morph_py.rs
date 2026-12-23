@@ -6,6 +6,7 @@
 //! dispatch to add.
 
 use crate::convert::In2;
+use crate::error::ConfigError;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -20,7 +21,7 @@ fn parse_se(shape: &str, radius: usize) -> PyResult<StructuringElement> {
     match shape {
         "square" => Ok(StructuringElement::Square(radius)),
         "disk" => Ok(StructuringElement::Disk(radius)),
-        other => Err(PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "shape must be 'square' or 'disk', got '{other}'"
         ))),
     }

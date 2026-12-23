@@ -9,6 +9,8 @@
 //! [`pose_from_numpy`]/[`pose_to_numpy`] are the two conversion points.
 
 use crate::convert::{Coords, In2};
+use crate::error::{ConfigError, value_error_in};
+use crate::repr::{PyRepr, class_repr};
 use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, Translation3, UnitQuaternion};
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::{PyIOError, PyValueError};
@@ -331,12 +333,11 @@ impl PlaneGrid {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "PlaneGrid(origin_mm={:?}, mm_per_px={:.4}, w={}, h={})",
-            self.origin_mm, self.mm_per_px, self.w, self.h
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(PlaneGrid(origin_mm, mm_per_px, w, h));
 
 impl From<PlaneGrid> for NativePlaneGrid {
     fn from(v: PlaneGrid) -> Self {
@@ -356,7 +357,7 @@ pub(crate) fn camera_from_py(camera: CameraModel) -> PyResult<NativeCameraModel>
         .iter()
         .all(|v| v.is_finite());
     if !finite || i.fx == 0.0 || i.fy == 0.0 {
-        return Err(PyValueError::new_err(format!(
+        return Err(ConfigError::new_err(format!(
             "camera needs finite parameters and non-zero focal lengths, got {}",
             camera.__repr__()
         )));
@@ -369,7 +370,7 @@ pub(crate) fn plane_from_py(plane: Plane3) -> PyResult<NativePlane3> {
     let (x, y, z) = plane.n;
     let finite = [x, y, z, plane.d].iter().all(|v| v.is_finite());
     if !finite || (x, y, z) == (0.0, 0.0, 0.0) {
-        return Err(PyValueError::new_err(format!(
+        return Err(ConfigError::new_err(format!(
             "plane needs a finite, non-zero normal and a finite offset, got {}",
             plane.__repr__()
         )));
@@ -519,7 +520,7 @@ pub fn load_rig_extrinsics(
     let bytes = bytes_arg(py, source)?;
     let pairs = py
         .detach(|| io::import_rig_extrinsics(&bytes))
-        .map_err(|e| PyValueError::new_err(format!("load_rig_extrinsics: {e}")))?;
+        .map_err(|e| value_error_in("load_rig_extrinsics", e))?;
     Ok(cameras_to_py(py, pairs))
 }
 
@@ -535,6 +536,6 @@ pub fn load_table_calibration(
     let bytes = bytes_arg(py, source)?;
     let pairs = py
         .detach(|| io::import_table_calibration(&bytes))
-        .map_err(|e| PyValueError::new_err(format!("load_table_calibration: {e}")))?;
+        .map_err(|e| value_error_in("load_table_calibration", e))?;
     Ok(cameras_to_py(py, pairs))
 }

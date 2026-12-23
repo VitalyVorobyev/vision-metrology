@@ -21,6 +21,7 @@
 //! be written directly in stable Rust. An unsupported dtype is a `ValueError`
 //! naming the three that are.
 
+use crate::error::value_error_in;
 use numpy::ndarray::{Dimension, Ix1, Ix2, IxDyn};
 use numpy::{
     Element, PyArrayDescrMethods, PyArrayMethods, PyReadonlyArray, PyUntypedArray,
@@ -191,8 +192,7 @@ pub(crate) fn image_from_numpy<T: Element + Copy>(
     array: &In2<'_, T>,
 ) -> PyResult<Image<T>> {
     let (h, w) = (array.shape()[0], array.shape()[1]);
-    Image::from_vec(w, h, array.row_major()?)
-        .map_err(|e| PyValueError::new_err(format!("image error: {e}")))
+    Image::from_vec(w, h, array.row_major()?).map_err(|e| value_error_in("image error", e))
 }
 
 /// The rows of an `(N, K)` array. `name` is the argument's name for the error message.

@@ -24,6 +24,7 @@ from fastapi import APIRouter, HTTPException
 import vision_metrology as vm
 
 from vm_lab.routers.find import run_find
+from vm_lab.errors import refusals
 from vm_lab.schemas import (
     CaliperProfileOut,
     CaliperResultOut,
@@ -113,7 +114,10 @@ def _fit_on_plane(
         return None
     config = vm.FitConfig(loss=fit.loss, loss_scale=fit.loss_scale * mm_per_px, tol=fit.tol * mm_per_px)
     fit_shape = vm.fit_circle if raw.kind == "circle" else vm.fit_line
-    return fit_shape(points[reached].astype(np.float32), config=config)
+    try:
+        return fit_shape(points[reached].astype(np.float32), config=config)
+    except ValueError:
+        return None
 
 
 # The lab's polarity names, read along the scan, as `vm.MeasureConfig` spells them. The
@@ -265,20 +269,22 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
     for obj in req.objects:
         if obj.n_calipers < 2:
             raise HTTPException(400, "n_calipers must be >= 2")
-        metrology_model.add(
-            vm.MetrologyObject(
-                shape=_vm_shape(obj),
-                n_calipers=obj.n_calipers,
-                caliper_len=obj.caliper_len,
-                caliper_width=obj.caliper_width,
-                measure=_measure_config(obj),
-                fit=_fit_config(obj),
+        with refusals():
+            metrology_model.add(
+                vm.MetrologyObject(
+                    shape=_vm_shape(obj),
+                    n_calipers=obj.n_calipers,
+                    caliper_half_len=obj.caliper_half_len,
+                    caliper_half_width=obj.caliper_half_width,
+                    measure=_measure_config(obj),
+                    fit=_fit_config(obj),
+                )
             )
-        )
 
-    traces = metrology_model.explain(
-        img, x=fixture.x, y=fixture.y, angle=fixture.angle, scale=fixture.scale, origin=origin
-    )
+    with refusals():
+        traces = metrology_model.explain(
+            img, x=fixture.x, y=fixture.y, angle=fixture.angle, scale=fixture.scale, origin=origin
+        )
 
     out_objects: list[MeasureObjectResultOut] = []
     for object_index, (obj, trace) in enumerate(zip(req.objects, traces, strict=True)):
@@ -297,7 +303,7 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
         elif raw.kind == "line" and raw.line is not None:
             line = raw.line
             ts = [(e.x - line.px) * line.dx + (e.y - line.py) * line.dy for e in raw.hits]
-            tmin, tmax = (min(ts), max(ts)) if ts else (-obj.caliper_len, obj.caliper_len)
+            tmin, tmax = (min(ts), max(ts)) if ts else (-obj.caliper_half_len, obj.caliper_half_len)
             overlay.append(
                 OverlayPrimitiveOut(
                     kind="segment", tone="normal",

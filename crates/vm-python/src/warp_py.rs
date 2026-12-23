@@ -10,6 +10,7 @@
 //! — that is what distinguishes the two).
 
 use crate::convert::In2;
+use crate::error::{ConfigError, value_error_in};
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -39,7 +40,7 @@ fn parse_interp(interp: &str) -> PyResult<NativeInterp> {
     match interp {
         "nearest" => Ok(NativeInterp::Nearest),
         "bilinear" => Ok(NativeInterp::Bilinear),
-        other => Err(PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "interp must be 'nearest' or 'bilinear', got '{other}'"
         ))),
     }
@@ -197,7 +198,7 @@ impl Map {
                 let mut dst = vec![Default::default(); w * h];
                 self.inner.apply(view, &mut dst, interp, border).map(|()| dst)
             })
-            .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
+            .map_err(|e| value_error_in("warp apply error", e))?;
             let arr = numpy::ndarray::Array2::from_shape_vec((h, w), dst)
                 .map_err(|e| PyValueError::new_err(format!("{e}")))?;
             Ok(arr.into_pyarray(py).into_any().unbind())
@@ -231,7 +232,7 @@ impl Map {
                     .apply_with_mask(view, &mut dst, &mut mask, interp, border)
                     .map(|()| (dst, mask))
             })
-            .map_err(|e| PyValueError::new_err(format!("warp apply error: {e}")))?;
+            .map_err(|e| value_error_in("warp apply error", e))?;
             let arr = numpy::ndarray::Array2::from_shape_vec((h, w), dst)
                 .map_err(|e| PyValueError::new_err(format!("{e}")))?;
             let mask_arr = numpy::ndarray::Array2::from_shape_vec((h, w), mask)

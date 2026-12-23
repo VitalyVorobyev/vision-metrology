@@ -67,8 +67,8 @@ use vision_metrology::prelude::*;
 let mut model = MetrologyModel::new();
 model.add(MetrologyObject {
     n_calipers: 24,
-    caliper_len: 15.0,
-    caliper_width: 4.0,
+    caliper_half_len: 15.0,
+    caliper_half_width: 4.0,
     ..MetrologyObject::new(MetrologyShape::Circle {
         center: Point2f::new(0.0, 0.0),
         radius: 40.0,

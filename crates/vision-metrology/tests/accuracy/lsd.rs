@@ -37,7 +37,7 @@ fn sweep(
                             let origin = center + n * offset;
                             // The longest segment on the line, so a split shows up as an
                             // error at the ends.
-                            let segs = det.detect(&img, &cfg);
+                            let segs = det.detect(&img, &cfg).expect("a valid config");
                             let hit = segs
                                 .iter()
                                 .filter(|s| (middle(s) - origin).dot(&n).abs() < 3.0)

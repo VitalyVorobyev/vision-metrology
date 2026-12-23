@@ -23,6 +23,12 @@ Three problems recur under it:
   - `SmoothKind::{None, Binomial3}`: whether to pre-smooth and with what, in one value;
   - `CenterSmoothing::{None, Median { half_window }}`: the filter and its window are
     named, not hidden behind a boolean.
+- **A bad config is an error where it is given.** A function or a detector that takes a config
+  checks it at every call. An object that keeps one (`Caliper`, the trackers) checks it in its
+  constructor and in every setter, which return a `Result`, and never again. A setter that
+  fails changes nothing. Nothing is clamped unless the field's documentation says so.
+- **A name says what the value is.** `caliper_half_len` reaches that far to each side;
+  `max_levels` is a limit, and `num_levels` what a model has.
 - **Thresholds carry a unit type.** `Contrast::Raw(f32)` is Scharr response on the input
   pixel scale (the default). `Contrast::FractionOfRange(f)` resolves to `f · 16 · (max − min)`
   of the image being processed, where 16 is Scharr's response to an ideal unit step, so it

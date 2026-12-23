@@ -6,6 +6,7 @@
 //! NaN rows and a reason string where a sample was rejected.
 
 use crate::convert::{Coords, In2};
+use crate::error::value_error_in;
 use numpy::{IntoPyArray, PyArray1, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -40,7 +41,7 @@ impl LaserPlane {
     fn new(n: (f32, f32, f32), d: f32) -> PyResult<Self> {
         NativeLaserPlane::new(vec3(n), d)
             .map(|inner| Self { inner })
-            .map_err(|e| PyValueError::new_err(format!("LaserPlane: {e}")))
+            .map_err(|e| value_error_in("LaserPlane", e))
     }
 
     /// The sheet through `point` with normal `normal`, camera frame, mm.
@@ -48,7 +49,7 @@ impl LaserPlane {
     fn from_point_normal(point: (f32, f32, f32), normal: (f32, f32, f32)) -> PyResult<Self> {
         NativeLaserPlane::from_point_normal(Point3f::new(point.0, point.1, point.2), vec3(normal))
             .map(|inner| Self { inner })
-            .map_err(|e| PyValueError::new_err(format!("LaserPlane: {e}")))
+            .map_err(|e| value_error_in("LaserPlane", e))
     }
 
     /// Unit normal, pointing from the sheet towards the camera.
@@ -227,7 +228,7 @@ pub fn laser_line_to_profile(
         )
     })
     .map(|inner| LaserProfile { inner })
-    .map_err(|e| PyValueError::new_err(format!("laser_line_to_profile: {e}")))
+    .map_err(|e| value_error_in("laser_line_to_profile", e))
 }
 
 /// Unit camera-frame rays for `(N, 2)` `float32` distorted pixels. Returns `(N, 3)`

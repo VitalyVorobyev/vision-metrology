@@ -23,6 +23,8 @@
 //!   the Rust split one-to-one: the top-level fields say *what* is being
 //!   searched for, `tuning`'s six fields say *how hard* the search works.
 
+use crate::error::ConfigError;
+
 mod bead;
 mod bead_cap;
 mod bead_coupling;
@@ -63,19 +65,12 @@ pub use rig::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig};
 
 pub(crate) const BORDER_MODES: &[&str] = &["clamp", "reflect101", "constant"];
 
-/// An optional number for a `repr`, as Python prints it.
-pub(crate) fn optional(value: Option<impl std::fmt::Debug>) -> String {
-    value.map_or_else(|| "None".to_string(), |v| format!("{v:?}"))
-}
-
-/// The `ValueError` for a `name` whose `value` is not one of `allowed`.
+/// The `ConfigError` for a `name` whose `value` is not one of `allowed`.
 pub(crate) fn not_one_of(name: &str, value: &str, allowed: &[&str]) -> pyo3::PyErr {
-    pyo3::exceptions::PyValueError::new_err(format!(
-        "{name} must be one of {allowed:?}, got '{value}'"
-    ))
+    ConfigError::new_err(format!("{name} must be one of {allowed:?}, got '{value}'"))
 }
 
-/// `Ok` when `value` is one of `allowed`; otherwise the `ValueError` naming them.
+/// `Ok` when `value` is one of `allowed`; otherwise the `ConfigError` naming them.
 pub(crate) fn check_name(name: &str, value: &str, allowed: &[&str]) -> pyo3::PyResult<()> {
     if allowed.contains(&value) {
         Ok(())
@@ -84,11 +79,10 @@ pub(crate) fn check_name(name: &str, value: &str, allowed: &[&str]) -> pyo3::PyR
     }
 }
 
-/// `value` as a `NonZeroUsize`, or a `ValueError` naming `name`.
+/// `value` as a `NonZeroUsize`, or a `ConfigError` naming `name`.
 pub(crate) fn positive(name: &str, value: usize) -> pyo3::PyResult<std::num::NonZeroUsize> {
-    std::num::NonZeroUsize::new(value).ok_or_else(|| {
-        pyo3::exceptions::PyValueError::new_err(format!("{name} must be at least 1"))
-    })
+    std::num::NonZeroUsize::new(value)
+        .ok_or_else(|| ConfigError::new_err(format!("{name} must be at least 1")))
 }
 
 /// Parse `"clamp"`, `"reflect101"`, or `"constant"` into [`vm_primitives::BorderMode`].
@@ -128,18 +122,16 @@ pub(crate) fn parse_pre_smooth(s: &str) -> pyo3::PyResult<vm_primitives::PreSmoo
         _ if s.starts_with("binomial_order:") => {
             let suffix = &s["binomial_order:".len()..];
             let order: u8 = suffix.parse().map_err(|_| {
-                pyo3::exceptions::PyValueError::new_err(format!(
-                    "invalid binomial order in pre_smooth: {s:?}"
-                ))
+                ConfigError::new_err(format!("invalid binomial order in pre_smooth: {s:?}"))
             })?;
             if !(2..=12).contains(&order) || !order.is_multiple_of(2) {
-                return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                return Err(ConfigError::new_err(format!(
                     "binomial_order must be an even integer in 2..=12, got {order}"
                 )));
             }
             Ok(vm_primitives::PreSmooth::BinomialOrder(order))
         }
-        other => Err(pyo3::exceptions::PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "pre_smooth must be 'none', 'binomial121', 'binomial5', 'binomial7', or 'binomial_order:<2..=12>', got {other:?}"
         ))),
     }

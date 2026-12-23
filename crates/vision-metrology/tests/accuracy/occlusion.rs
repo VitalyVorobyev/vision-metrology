@@ -63,14 +63,16 @@ fn errors(
     (cx, cy, angle): Place,
     refinement: Refinement,
 ) -> (f32, f32) {
-    let found = ShapeMatcher::new().find(
-        scene,
-        model,
-        &ShapeSearchConfig {
-            refinement,
-            ..Default::default()
-        },
-    );
+    let found = ShapeMatcher::new()
+        .find(
+            scene,
+            model,
+            &ShapeSearchConfig {
+                refinement,
+                ..Default::default()
+            },
+        )
+        .expect("a valid config");
     let m = found.first().expect("the visible part is over half");
     (
         (m.position - expected_position(model, cx, cy, angle)).norm(),
@@ -142,7 +144,7 @@ pub(crate) fn hidden_part_least_squares() -> Measured {
 }
 
 pub(crate) fn hidden_part_interpolate() -> Measured {
-    hidden_part_sweep(Refinement::Interpolate)
+    hidden_part_sweep(Refinement::SingleFit)
 }
 
 /// The search for the edge must stop at the nearest one, however strong the next is.
@@ -179,7 +181,7 @@ fn neighbouring_edges_do_not_capture_the_pose() {
     ];
     for (name, cover) in &covers {
         for (refinement, limit) in [
-            (Refinement::Interpolate, 0.5),
+            (Refinement::SingleFit, 0.5),
             (Refinement::LeastSquares, 0.1),
         ] {
             let worst = places()
@@ -218,7 +220,9 @@ fn the_default_pose_comes_from_the_edges() {
                 let inside = gaussian_cdf(-sdf_l_shape((u, v)) * size / 0.8);
                 (DARK + (BRIGHT - DARK) * inside).round() as u8
             });
-            let found = ShapeMatcher::new().find(&scene, &model, &ShapeSearchConfig::default());
+            let found = ShapeMatcher::new()
+                .find(&scene, &model, &ShapeSearchConfig::default())
+                .expect("a valid config");
             let m = found.first().expect("the part is found");
             let truth = Similarity2f::new(Vec2f::new(cx, cy), angle, size)
                 * Point2f::new(model.origin().x - 160.0, model.origin().y - 160.0);
@@ -244,7 +248,7 @@ fn a_bar_with_a_covered_end_keeps_its_scale_near_the_range() {
         let cover = |u: f32, _: f32, grey: f32| {
             grey + (ground - grey) * gaussian_cdf((u - 40.0 + covered) / blur)
         };
-        for refinement in [Refinement::Interpolate, Refinement::LeastSquares] {
+        for refinement in [Refinement::SingleFit, Refinement::LeastSquares] {
             let cfg = ShapeSearchConfig {
                 refinement,
                 ..Default::default()
@@ -253,8 +257,9 @@ fn a_bar_with_a_covered_end_keeps_its_scale_near_the_range() {
                 .map(|k| {
                     let k = k as f32;
                     let place = (155.0 + 0.17 * k, 164.0 - 0.13 * k, 0.105 * k);
-                    let found =
-                        ShapeMatcher::new().find(draw(sdf, place, blur, cover), &model, &cfg);
+                    let found = ShapeMatcher::new()
+                        .find(draw(sdf, place, blur, cover), &model, &cfg)
+                        .expect("a valid config");
                     found.first().expect("the bar is found").scale()
                 })
                 .collect();

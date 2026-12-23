@@ -20,15 +20,27 @@ fn castellations() {
         scale_range: Some((0.8, 0.9)),
         ..cfg.clone()
     };
-    let (requests, empty, _) = alloc::count(|| matcher.find(&board.luma, &model, &disjoint));
+    let (requests, empty, _) = alloc::count(|| {
+        matcher
+            .find(&board.luma, &model, &disjoint)
+            .expect("a valid config")
+    });
     assert!(empty.is_empty() && !matcher.truncated());
     assert_eq!(
         requests, 0,
         "disjoint search should skip pyramid construction"
     );
-    let (n, matches, bytes) = alloc::count(|| matcher.find(&board.luma, &model, &cfg));
+    let (n, matches, bytes) = alloc::count(|| {
+        matcher
+            .find(&board.luma, &model, &cfg)
+            .expect("a valid config")
+    });
     eprintln!("cold search {n} allocations, {bytes} bytes");
-    let (n, warm, bytes) = alloc::count(|| matcher.find(&board.luma, &model, &cfg));
+    let (n, warm, bytes) = alloc::count(|| {
+        matcher
+            .find(&board.luma, &model, &cfg)
+            .expect("a valid config")
+    });
     eprintln!("warm search {n} allocations, {bytes} bytes");
     assert_eq!(matches, warm);
     assert_eq!(
@@ -43,15 +55,19 @@ fn castellations() {
         "{r:?}"
     );
     let mut stricter = cfg.clone();
-    stricter.min_score = 0.70;
-    let strict = matcher.find(&board.luma, &model, &stricter);
+    stricter.min_score = Some(0.70);
+    let strict = matcher
+        .find(&board.luma, &model, &stricter)
+        .expect("a valid config");
     eprintln!("truncated at 0.70: {}", matcher.truncated());
     let r = pcb::evaluate(&strict, &truth);
     eprintln!("0.70: {r:?}");
     assert!(r.hits >= 39 && r.extra == 0, "{r:?}");
     for name in ["pcb_traces.png", "bearing.png"] {
         let other = photo::load_source(name).unwrap();
-        let false_positives = matcher.find(&other.luma, &model, &cfg);
+        let false_positives = matcher
+            .find(&other.luma, &model, &cfg)
+            .expect("a valid config");
         assert!(false_positives.is_empty(), "{name}: {false_positives:?}");
     }
 }
@@ -82,7 +98,7 @@ fn a_covered_photo_part_stays_in_place() {
             .unwrap();
         let mut matcher = ShapeMatcher::new();
         for (refinement, limit) in [
-            (Refinement::Interpolate, 0.5),
+            (Refinement::SingleFit, 0.5),
             (Refinement::LeastSquares, 0.1),
         ] {
             let mut worst = 0f32;
@@ -105,7 +121,7 @@ fn a_covered_photo_part_stays_in_place() {
                         angle_range: Some((-0.3, 0.3)),
                         ..Default::default()
                     };
-                    let found = matcher.find(&scene, &model, &cfg);
+                    let found = matcher.find(&scene, &model, &cfg).expect("a valid config");
                     let m = found.first().expect("most of the part is visible");
                     worst = worst.max((m.position - model.origin()).norm());
                 }
@@ -126,14 +142,14 @@ fn search_sweep() {
     let truth = pcb::pads();
     let mut cfg = pcb::pad_search();
     for threshold in [0.65, 0.70] {
-        cfg.min_score = threshold;
+        cfg.min_score = Some(threshold);
         for refinement in [
             Refinement::None,
-            Refinement::Interpolate,
+            Refinement::SingleFit,
             Refinement::LeastSquares,
         ] {
             cfg.refinement = refinement;
-            let mut found = matcher.find(&board, &model, &cfg);
+            let mut found = matcher.find(&board, &model, &cfg).expect("a valid config");
             let scores = [20, 22, 37, 41].map(|i| {
                 found
                     .iter()
@@ -151,9 +167,11 @@ fn search_sweep() {
                 // at every level while fixing final acceptance at 0.70.
                 found.retain(|m| m.score >= 0.70);
                 let mut split = cfg.clone();
-                split.min_score = 0.70;
+                split.min_score = Some(0.70);
                 split.tuning.proposal_min_score = Some(threshold);
-                let actual = matcher.find(&board, &model, &split);
+                let actual = matcher
+                    .find(&board, &model, &split)
+                    .expect("a valid config");
                 assert_eq!(actual, found);
                 let r = pcb::evaluate(&actual, &truth);
                 eprintln!("proposal {threshold}, final 0.70 {refinement:?}: {r:?}");
@@ -164,7 +182,7 @@ fn search_sweep() {
     }
     cfg.tuning.greediness = 0.;
     cfg.tuning.max_candidates = 4096;
-    let found = matcher.find(&board, &model, &cfg);
+    let found = matcher.find(&board, &model, &cfg).expect("a valid config");
     eprintln!(
         "expanded search cap={} {:?}",
         matcher.truncated(),
@@ -183,7 +201,9 @@ fn search_sweep() {
     let mut visible = truth.clone();
     visible.drain(21..24);
     let r = pcb::evaluate(
-        &matcher.find(&occluded, &model, &pcb::pad_search()),
+        &matcher
+            .find(&occluded, &model, &pcb::pad_search())
+            .expect("a valid config"),
         &visible,
     );
     eprintln!("occluded: {r:?}");
@@ -197,7 +217,9 @@ fn search_sweep() {
         .map(|(p, a)| (Point2f::new(p.y, 959. - p.x), a - 90.))
         .collect();
     let r = pcb::evaluate(
-        &matcher.find(&rotated, &model, &pcb::pad_search()),
+        &matcher
+            .find(&rotated, &model, &pcb::pad_search())
+            .expect("a valid config"),
         &rotated_truth,
     );
     eprintln!("rotated with brightness change: {r:?}");
@@ -416,13 +438,7 @@ fn topology_distinguishes_cuts_and_bridges_at_equal_probe_coverage() {
 #[test]
 fn nearby_targets_compete_for_unique_detections() {
     let point = |x| Point2f::new(x, 30.);
-    let detection = |x| ShapeMatch {
-        position: point(x),
-        pose: Similarity2f::identity(),
-        score: 1.,
-        support: 20,
-        level: 0,
-    };
+    let detection = |x| ShapeMatch::new(Similarity2f::identity(), point(x), 1., 20, 0);
     let labels = [(point(10.), 0.), (point(16.), 0.)];
     // x=12 reaches both labels. The nearer label can instead take x=6.
     let shared = pcb::evaluate(&[detection(12.)], &labels);
@@ -444,16 +460,20 @@ fn matcher_storage_across_depth_changes() {
     let board = photo::load_source("pico2_pcb.png").unwrap().luma;
     let (roi, deep) = pcb::pad_model(&board).unwrap();
     let mut teach = ShapeModelConfig::default();
-    teach.tuning.num_levels = std::num::NonZeroUsize::new(1);
+    teach.tuning.max_levels = std::num::NonZeroUsize::new(1);
     let shallow = ShapeModelBuilder::new().build(&board, roi, &teach).unwrap();
     assert!(shallow.num_levels() < deep.num_levels());
     let mut matcher = ShapeMatcher::new();
     let mut cfg = pcb::pad_search();
     for model in [&deep, &shallow, &deep] {
-        let expected = ShapeMatcher::new().find(&board, model, &cfg);
-        let (first, actual, bytes) = alloc::count(|| matcher.find(&board, model, &cfg));
+        let expected = ShapeMatcher::new()
+            .find(&board, model, &cfg)
+            .expect("a valid config");
+        let (first, actual, bytes) =
+            alloc::count(|| matcher.find(&board, model, &cfg).expect("a valid config"));
         assert_eq!(expected, actual);
-        let (warm, again, warm_bytes) = alloc::count(|| matcher.find(&board, model, &cfg));
+        let (warm, again, warm_bytes) =
+            alloc::count(|| matcher.find(&board, model, &cfg).expect("a valid config"));
         assert_eq!(actual, again);
         assert_eq!(
             (warm, warm_bytes),
@@ -469,13 +489,19 @@ fn matcher_storage_across_depth_changes() {
     // A coarse stopping level skips the lower tiled field. Its base-space
     // suppression mask must still have the full dimensions on a fresh matcher.
     cfg.tuning.last_level = 1;
-    let coarse = ShapeMatcher::new().find(&board, &deep, &cfg);
+    let coarse = ShapeMatcher::new()
+        .find(&board, &deep, &cfg)
+        .expect("a valid config");
     assert!(!coarse.is_empty());
-    assert_eq!(matcher.find(&board, &deep, &cfg), coarse);
+    assert_eq!(
+        matcher.find(&board, &deep, &cfg).expect("a valid config"),
+        coarse
+    );
     cfg.tuning.last_level = 0;
     for cap in [1, 3] {
         cfg.max_matches = std::num::NonZeroUsize::new(cap);
-        let (n, matches, bytes) = alloc::count(|| matcher.find(&board, &deep, &cfg));
+        let (n, matches, bytes) =
+            alloc::count(|| matcher.find(&board, &deep, &cfg).expect("a valid config"));
         assert_eq!(matches.len(), cap);
         assert_eq!((n, bytes), (1, std::mem::size_of_val(matches.as_slice())));
         eprintln!(
@@ -546,8 +572,9 @@ fn line_segments_follow_the_board() {
         ..LsdConfig::default()
     };
     let mut det = LsdDetector::new();
-    let first = det.detect(&photo.luma, &cfg);
-    let (requests, segs, _) = alloc::count(|| det.detect(&photo.luma, &cfg));
+    let first = det.detect(&photo.luma, &cfg).expect("a valid config");
+    let (requests, segs, _) =
+        alloc::count(|| det.detect(&photo.luma, &cfg).expect("a valid config"));
     assert_eq!(segs, first);
     // Only the output vector grows; the scratch is reused.
     assert!(requests <= 1 + segs.len().ilog2() as usize, "{requests}");

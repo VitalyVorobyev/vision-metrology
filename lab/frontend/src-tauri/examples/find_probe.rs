@@ -92,7 +92,7 @@ fn main() {
                 image_id: id.clone(),
                 roi,
                 min_contrast: 0.1,
-                num_levels: None,
+                max_levels: None,
                 keep_contours: None,
                 origin: None,
                 reference_angle: 0.0,

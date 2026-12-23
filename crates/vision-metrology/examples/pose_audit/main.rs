@@ -172,7 +172,7 @@ fn setup(common: &CommonArgs) -> Result<Setup> {
         .build(reference.as_view(), common.roi, &model_cfg)
         .map_err(|e| anyhow::anyhow!("model build: {e}"))?;
     let search = ShapeSearchConfig {
-        min_score: common.min_score,
+        min_score: Some(common.min_score),
         ..Default::default()
     };
     Ok(Setup {
@@ -218,7 +218,7 @@ fn audit(args: AuditArgs) -> Result<()> {
     for (i, path) in frames.iter().enumerate() {
         let scene = load_gray(path)?;
         let t = Instant::now();
-        let found = matcher.find(scene.as_view(), &s.model, &s.search);
+        let found = matcher.find(scene.as_view(), &s.model, &s.search)?;
         let dt = t.elapsed().as_secs_f64() * 1e3;
         times.push(dt);
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -379,7 +379,7 @@ fn xcheck(args: XcheckArgs) -> Result<()> {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
         let Some(m) = matcher
-            .find(scene.as_view(), &s.model, &s.search)
+            .find(scene.as_view(), &s.model, &s.search)?
             .into_iter()
             .next()
         else {

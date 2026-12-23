@@ -2,6 +2,7 @@
 //! copies inputs, while the native estimator reuses its numerical scratch.
 
 use crate::convert::In2;
+use crate::error::value_error;
 use crate::shared::Shared;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use vision_metrology::corr;
@@ -113,8 +114,6 @@ impl TranslationEstimator {
                 }
             })
         })?;
-        result
-            .map(Into::into)
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+        result.map(Into::into).map_err(value_error)
     }
 }

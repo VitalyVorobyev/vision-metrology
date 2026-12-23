@@ -213,7 +213,9 @@ fn rectify_first_finds_the_model_at_every_tilt() {
         let raw = render_raw(&cam, &pose);
         let (rectified, _mask) = rectify(&cam, &pose, &raw);
 
-        let matches = ShapeMatcher::new().find(rectified.as_view(), &model, &search_cfg);
+        let matches = ShapeMatcher::new()
+            .find(rectified.as_view(), &model, &search_cfg)
+            .expect("a valid config");
         match matches.into_iter().next() {
             Some(m) => {
                 assert!(m.score > 0.95, "tilt {tilt}deg: score {} too low", m.score);

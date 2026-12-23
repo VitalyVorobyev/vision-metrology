@@ -1,6 +1,6 @@
 //! Python binding for `Edge2DDetector`.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::value_error;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vm_primitives::edge::Edge2DDetector;
@@ -59,8 +59,7 @@ impl EdgeDetector {
         let any = any_image_from_numpy(py, img)?;
         let edgels = self.state.with(py, |(det, cfg)| {
             let cfg = cfg.to_native()?;
-            with_any_image!(any, view => det.detect(view, &cfg))
-                .map_err(|e| PyValueError::new_err(e.to_string()))
+            with_any_image!(any, view => det.detect(view, &cfg)).map_err(value_error)
         })?;
         edgels_to_pylist(py, &edgels)
     }

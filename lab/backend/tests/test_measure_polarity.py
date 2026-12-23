@@ -69,8 +69,8 @@ def _measure(taught: tuple[TestClient, str, str], polarity: str | None) -> dict:
                     "cy": CENTER[1],
                     "r": RADIUS,
                     "n_calipers": 8,
-                    "caliper_len": 8.0,
-                    "caliper_width": 4.0,
+                    "caliper_half_len": 8.0,
+                    "caliper_half_width": 4.0,
                     "measure": measure,
                 }
             ],

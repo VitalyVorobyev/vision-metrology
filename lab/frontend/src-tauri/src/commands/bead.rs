@@ -4,6 +4,7 @@ use std::num::NonZeroUsize;
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     BeadCaliper, BeadConfig, BeadCoupling, BeadPairing, BeadPolarity, BeadTracker, BeadTuning,
 };
@@ -155,10 +156,12 @@ pub fn features_bead(state: &AppState, req: BeadRequest) -> AppResult<BeadRespon
         .map(|[x, y]| Point2f::new(*x, *y))
         .collect();
 
+    let prior = Curve::open(prior).map_err(|e| AppError(e.to_string()))?;
+
     let t0 = Instant::now();
     let mut tracker = BeadTracker::new(cfg).map_err(|e| AppError(e.to_string()))?;
     let tracked = tracker
-        .track(&*image, &prior)
+        .track(&*image, &prior, None)
         .map_err(|e| AppError(e.to_string()))?;
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
 

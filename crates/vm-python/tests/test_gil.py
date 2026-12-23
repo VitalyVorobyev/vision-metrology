@@ -346,7 +346,7 @@ def metrology(name):
     img = big(step_image())
     model = vm.MetrologyModel()
     obj = vm.MetrologyObject(vm.MetrologyShape.line((99.5, 20.0), (99.5, 600.0)),
-                             n_calipers=200, caliper_width=20.0)
+                             n_calipers=200, caliper_half_width=20.0)
     model.add(obj)
     method = getattr(model, name.split(".")[1])
 

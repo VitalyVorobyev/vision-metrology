@@ -105,8 +105,12 @@ pub fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
 
     let mut lsd = LsdDetector::new();
     let lsd_cfg = LsdConfig::default();
-    let (lsd_vga, _) = bench_median_ms(2, 10, || lsd.detect(&vga, &lsd_cfg).len());
-    let (lsd_sxga, _) = bench_median_ms(2, 10, || lsd.detect(&sxga, &lsd_cfg).len());
+    let (lsd_vga, _) = bench_median_ms(2, 10, || {
+        lsd.detect(&vga, &lsd_cfg).expect("a valid config").len()
+    });
+    let (lsd_sxga, _) = bench_median_ms(2, 10, || {
+        lsd.detect(&sxga, &lsd_cfg).expect("a valid config").len()
+    });
 
     Ok(vec![
         ScalingRow {

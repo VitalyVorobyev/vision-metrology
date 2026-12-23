@@ -42,7 +42,7 @@ fn main() {
         density_th: 0.5,
         ..LsdConfig::default()
     };
-    let segs = det.detect(&img, &cfg);
+    let segs = det.detect(&img, &cfg).expect("a valid config");
 
     // --- Step 3: print results ---
     println!("Detected {} line segment(s):", segs.len());

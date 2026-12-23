@@ -41,7 +41,7 @@ mod coupled_tests;
 #[cfg(test)]
 mod tests;
 
-use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel};
 
 pub use cap::{BeadCap, BeadCapReject, BeadCapper};
 pub use cap_config::{BeadCapConfig, BeadCapTuning};
@@ -53,12 +53,10 @@ pub use result::{
     BeadStop, BeadSummary, BeadTrack, BeadWall, TrackedBead,
 };
 // Reached only through `measure::diagnostics` (invariant 17).
-pub use trace::{
-    BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead, explain_bead_with_mask,
-};
+pub use trace::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 
 use super::Caliper;
-use super::strip::placeholder_strip;
+use crate::curve::Curve;
 
 /// Tracks an elongated bead or stripe along a prior curve, and measures its position and
 /// width at every station of the refined curve.
@@ -79,6 +77,7 @@ use super::strip::placeholder_strip;
 ///
 /// # Example
 /// ```
+/// use vision_metrology::curve::Curve;
 /// use vision_metrology::measure::{BeadConfig, BeadTracker};
 /// use vision_metrology::{Image, Point2f};
 ///
@@ -94,9 +93,9 @@ use super::strip::placeholder_strip;
 /// let img = Image::from_vec(w, h, data).unwrap();
 ///
 /// // A prior 6 px off the bead's centreline.
-/// let prior = [Point2f::new(94.0, 20.0), Point2f::new(94.0, 140.0)];
+/// let prior = Curve::open(vec![Point2f::new(94.0, 20.0), Point2f::new(94.0, 140.0)]).unwrap();
 /// let mut tracker = BeadTracker::new(BeadConfig::default()).unwrap();
-/// let bead = tracker.track(&img.as_view(), &prior).unwrap();
+/// let bead = tracker.track(&img.as_view(), &prior, None).unwrap();
 ///
 /// assert!(bead.centerline.iter().all(|p| (p.x - 100.0).abs() < 0.05));
 /// let stats = bead.summary.stats.expect("found");
@@ -123,8 +122,8 @@ impl BeadTracker {
     pub fn new(cfg: BeadConfig) -> Result<Self, Error> {
         config::validate(&cfg)?;
         Ok(Self {
-            track: Caliper::strip(placeholder_strip(), cfg.track.to_measure_config()),
-            measure: Caliper::strip(placeholder_strip(), cfg.measure.to_measure_config()),
+            track: stage(&cfg.track, &cfg),
+            measure: stage(&cfg.measure, &cfg),
             cfg,
             scratch: run::Scratch::default(),
         })
@@ -139,39 +138,28 @@ impl BeadTracker {
     /// an error the tracker keeps its old config.
     pub fn set_config(&mut self, cfg: BeadConfig) -> Result<(), Error> {
         config::validate(&cfg)?;
-        self.track.set_config(cfg.track.to_measure_config());
-        self.measure.set_config(cfg.measure.to_measure_config());
+        self.track.set_checked_config(cfg.track.to_measure_config());
+        self.measure
+            .set_checked_config(cfg.measure.to_measure_config());
         self.cfg = cfg;
         Ok(())
     }
 
-    /// Track the bead on `img` from `prior`, an open polyline in image coordinates, and
-    /// measure it along the refined curve.
+    /// Track the bead on `img` from `prior`, an open curve in image coordinates, and
+    /// measure it along the refined curve. With a `mask`, the pixels it holds 0 at carry no
+    /// evidence in the tracking, the final measurement and the end caps; a profile that
+    /// needs one follows its off-image policy.
     ///
     /// A bead that is missing, partly or wholly, is an `Ok` result with those stations
-    /// rejected. An error means a prior that cannot be tracked: fewer than two points
-    /// ([`Error::InsufficientData`]), a non-finite point or zero length
-    /// ([`Error::Degenerate`]), or one so long it needs more than 2²² stations at the
-    /// configured spacing ([`Error::InvalidConfig`]).
+    /// rejected. An error means arguments that cannot be tracked:
+    /// - [`Error::InvalidConfig`] for a closed prior, for one so long it needs more than 2²²
+    ///   stations at the configured spacing, and for a mask without
+    ///   [`Derivative::Continuous`](super::Derivative::Continuous) in both stages;
+    /// - [`Error::SizeMismatch`] for a mask that is not the image's size.
     pub fn track<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
-        prior: &[Point2f],
-    ) -> Result<TrackedBead, Error> {
-        self.track_with_mask(img, prior, None)
-    }
-
-    /// Track as in [`Self::track`], excluding zero pixels of a same-sized visibility
-    /// mask from tracking, final measurement and optional end caps. Nonzero pixels
-    /// are visible. A mask requires [`super::Derivative::Continuous`] in both stages.
-    /// Invalid support follows each profile's off-image policy.
-    ///
-    /// Returns [`Error::SizeMismatch`] for a different mask shape and
-    /// [`Error::InvalidConfig`] for unsupported derivatives.
-    pub fn track_with_mask<P: Pixel>(
-        &mut self,
-        img: impl AsImageView<Pixel = P>,
-        prior: &[Point2f],
+        prior: &Curve,
         mask: Option<&ImageView<'_, u8>>,
     ) -> Result<TrackedBead, Error> {
         self.run(&img.as_view(), prior, mask, &mut run::Quiet)
@@ -182,10 +170,13 @@ impl BeadTracker {
     fn run<P: Pixel, R: run::Probe>(
         &mut self,
         img: &ImageView<'_, P>,
-        prior: &[Point2f],
+        prior: &Curve,
         mask: Option<&ImageView<'_, u8>>,
         probe: &mut R,
     ) -> Result<TrackedBead, Error> {
+        if prior.is_closed() {
+            return Err(Error::InvalidConfig("a bead's prior must be an open curve"));
+        }
         if let Some(m) = mask {
             if (m.width(), m.height()) != (img.width(), img.height()) {
                 return Err(Error::SizeMismatch {
@@ -211,8 +202,14 @@ impl BeadTracker {
             &mut self.measure,
             &mut self.scratch,
             super::caliper::Input { image: img, mask },
-            prior,
+            prior.points(),
             probe,
         )
     }
+}
+
+/// The caliper of one stage of a checked config.
+fn stage(caliper: &BeadCaliper, cfg: &BeadConfig) -> Caliper {
+    let strip = config::strip_spec(caliper, cfg).sample();
+    Caliper::on_checked_strip(strip, caliper.to_measure_config())
 }

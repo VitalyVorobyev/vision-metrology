@@ -3,9 +3,12 @@
   "additionalProperties": false,
   "properties": {
     "min_score": {
-      "type": "number",
+      "type": [
+        "number",
+        "null"
+      ],
       "format": "float",
-      "description": "Lowest score a match may have, `[0, 1]`. The score is roughly the visible\nfraction of the model contour.",
+      "description": "Lowest score a match may have, `[0, 1]`; `null` for no floor. The score is roughly\nthe visible fraction of the model contour.",
       "minimum": 0.0,
       "maximum": 1.0,
       "default": 0.5
@@ -73,7 +76,7 @@
     "refinement": {
       "$ref": "#/$defs/RefinementDoc",
       "description": "Pose refinement of the reported matches.",
-      "default": "interpolate"
+      "default": "single_fit"
     },
     "model_min_contrast": {
       "$ref": "#/$defs/ContrastDoc",
@@ -123,13 +126,13 @@
         },
         {
           "type": "string",
-          "const": "interpolate",
-          "description": "A quadratic fit to the score surface: 0.1–0.3 px."
+          "const": "single_fit",
+          "description": "The pose fitted to the scene's edges in one or two passes over part of the model:\n0.01–0.05 px on focused edges, up to 0.3 px in clutter that touches the outline."
         },
         {
           "type": "string",
           "const": "least_squares",
-          "description": "Least squares on subpixel edge positions: 0.02–0.05 px on focused edges."
+          "description": "Several passes over every model point: 0.02–0.05 px on focused edges, also in clutter."
         }
       ],
       "description": "How the pose of a match is refined."

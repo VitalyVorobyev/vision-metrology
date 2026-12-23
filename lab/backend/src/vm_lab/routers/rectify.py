@@ -24,6 +24,7 @@ from PIL import Image as PILImage
 import vision_metrology as vm
 
 from vm_lab.routers.find import run_find
+from vm_lab.errors import crop_spec
 from vm_lab.schemas import FindRequest, RectifyMatchOut, RectifyRequest, RectifyResponse
 from vm_lab.store import store
 
@@ -65,7 +66,7 @@ async def rectify(req: RectifyRequest) -> RectifyResponse:
     matches = run_find(find_req)
 
     img = store.load_array(req.image_id)
-    spec = vm.CropSpec(req.crop.rect, req.crop.px_per_unit, req.crop.normalize_scale)
+    spec = crop_spec(req.crop.rect, req.crop.px_per_unit, req.crop.normalize_scale)
     width, height = spec.output_size
 
     # Drop this pair's stale crops before caching the new set, so a shrinking

@@ -40,6 +40,11 @@ impl StripSpec {
         self.samples.get() as f64 * self.across.get() as f64 > MAX_SAMPLES
     }
 
+    /// A strip of this spec somewhere, for a tracker's caliper before its first station.
+    pub fn sample(&self) -> PlacedStrip {
+        self.place([0.0, 0.0], [1.0, 0.0])
+    }
+
     /// The strip through `point`, scanning along the unit `normal` from `−n` to `+n`. Every
     /// strip of one spec has the same length to the bit, so its calipers use one kernel.
     pub fn place(&self, [x, y]: V2, [nx, ny]: V2) -> PlacedStrip {
@@ -60,17 +65,6 @@ impl StripSpec {
                 length: 2.0 * h,
             },
         }
-    }
-}
-
-/// A strip to create a tracker's caliper on; every station replaces it.
-pub(super) fn placeholder_strip() -> MeasureStrip {
-    MeasureStrip {
-        start: Point2f::origin(),
-        end: Point2f::new(1.0, 0.0),
-        half_width: 0.0,
-        samples: None,
-        across: None,
     }
 }
 

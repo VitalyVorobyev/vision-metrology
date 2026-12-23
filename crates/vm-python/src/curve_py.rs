@@ -1,21 +1,17 @@
 //! Python bindings for `curve`: `Curve`, its frames and its point queries.
 //!
 //! Points go in and out as `(N, 2)` arrays of `(x, y)` rows, `float32` out. A native
-//! `Error` is a `ValueError`.
+//! `Error` is a `ValueError`, and a setting without a meaning a `ConfigError`.
 
 use crate::convert::{In2, points_from_float_array};
+use crate::error::{ConfigError, value_error};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::curve::{self, Side};
 use vm_primitives::{Point2f, Vec2f};
 
 use crate::metric_py::{CameraModel, Plane3, camera_from_py, plane_from_py, pose_from_numpy};
-
-fn native_err(e: vm_primitives::Error) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 fn pairs(py: Python<'_>, n: usize, xy: impl Iterator<Item = (f32, f32)>) -> Py<PyArray2<f32>> {
     let data: Vec<f32> = xy.flat_map(|(x, y)| [x, y]).collect();
@@ -147,7 +143,7 @@ fn parse_join(join: &str, max_angle: f32, miter_limit: f32) -> PyResult<curve::J
     match join {
         "round" => Ok(curve::Join::Round { max_angle }),
         "miter" => Ok(curve::Join::Miter { limit: miter_limit }),
-        other => Err(PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "join must be 'round' or 'miter', got '{other}'"
         ))),
     }
@@ -287,7 +283,7 @@ impl Curve {
             curve::Curve::open(points)
         };
         Ok(Self {
-            inner: inner.map_err(native_err)?,
+            inner: inner.map_err(value_error)?,
         })
     }
 
@@ -318,7 +314,7 @@ impl Curve {
     fn resample(&self, py: Python<'_>, spacing: f32) -> PyResult<Self> {
         let inner = py
             .detach(|| self.inner.resample(spacing))
-            .map_err(native_err)?;
+            .map_err(value_error)?;
         Ok(Self { inner })
     }
 
@@ -326,7 +322,7 @@ impl Curve {
     fn resample_count(&self, py: Python<'_>, count: usize) -> PyResult<Self> {
         let inner = py
             .detach(|| self.inner.resample_count(count))
-            .map_err(native_err)?;
+            .map_err(value_error)?;
         Ok(Self { inner })
     }
 
@@ -335,7 +331,7 @@ impl Curve {
     fn frames(&self, py: Python<'_>, window: f32) -> PyResult<CurveFrames> {
         let inner = py
             .detach(|| self.inner.frames(window))
-            .map_err(native_err)?;
+            .map_err(value_error)?;
         Ok(CurveFrames { inner })
     }
 
@@ -356,7 +352,7 @@ impl Curve {
         let point = Point2f::new(point.0, point.1);
         let inner = py
             .detach(|| self.inner.nearest(point, tolerance))
-            .map_err(native_err)?;
+            .map_err(value_error)?;
         Ok(NearestPoint { inner })
     }
 
@@ -390,7 +386,7 @@ impl Curve {
         };
         let inner = py
             .detach(|| self.inner.offset(distance, &cfg))
-            .map_err(native_err)?;
+            .map_err(value_error)?;
         Ok(OffsetCurve { inner })
     }
 
@@ -409,7 +405,7 @@ impl Curve {
         let plane = plane_from_py(plane)?;
         let inner = py
             .detach(|| self.inner.to_plane(&camera, &pose, &plane))
-            .map_err(native_err)?;
+            .map_err(value_error)?;
         Ok(Self { inner })
     }
 
