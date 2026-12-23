@@ -2820,19 +2820,21 @@ class TranslationEstimator:
 def find(
     template: CorrTemplate, scene: ImageAny, config: Optional[CorrConfig] = None
 ) -> CorrMatch:
-    """Finds `template`'s best match in a `uint8` scene. Raises `ValueError` when no
-    candidate reaches `min_score`.
+    """Finds `template`'s best match in a scene of the template's dtype. Raises `ValueError`
+    for another dtype, for a NaN or infinite pixel, and when no match reaches `min_score`.
 
     A match can be lost: the search starts on a coarse pyramid level and follows only the
-    best places down. In scenes that repeat the template's own pattern, 36 of 120 exact
-    copies were found, for templates of 32 to 128 px. `CorrSearchTuning(max_image_levels=1)`
-    found all 120, at 0.1 to 2 s per call. With rotation, copies are lost in other scenes too,
-    where the template is only about 8 px on the coarsest level: 18 to 25 of 32 were found for
-    templates of 64 and 128 px, all for 96 px. `max_image_levels=3` for 64 px and `4` for
-    128 px found all, at 10 to 20 and 2 to 3 times the time.
+    best places down. On synthetic texture that does not resemble the template, every exact
+    copy of a template of 31 to 256 px was found, turned or not, and 98 of 100 turned ones at
+    24 px. In scenes that repeat the template's own pattern, 85 to 100 of 100 upright copies
+    were found, depending on the size, and 51 to 98 of 100 turned ones.
+    `CorrSearchTuning(beam_width=64)` found 88 or more of 100 at 48 to 128 px, at up to 2 times
+    the time with rotation and 4 times without. `CorrTemplateConfig(max_levels=1)` found every
+    upright copy, at 90 to 500 times the time.
 
-    A small template is slow in a large image, above all with rotation: 31 px in 3 megapixels
-    takes seconds. Pass a crop of the scene, or teach a template of 64 px or more."""
+    A small template is slow in a large image, above all with rotation. A template under 24 px
+    is searched at full resolution, one under 48 px at half and one under 96 px at a quarter,
+    so 48 px took 1/20 of the time of 47 px. Pass a crop of the scene if you can."""
 
 def find_topk(
     template: CorrTemplate,
