@@ -50,9 +50,10 @@ pose is exactly what a correct pose under inverted illumination must look
 like.
 
 `pose_audit xcheck` runs corrmatch's own rotation-enabled search next to `ShapeMatcher` and
-compares the two poses. Over 20 frames per folder, the disagreement is |Δpos| p95
-0.87–1.31 px and |Δangle| p95 0.35–0.66°. These figures add up both matchers' errors,
-including corrmatch's rotation-grid quantization.
+compares the two poses. Over 20 frames per folder, the disagreement is |Δpos| p95 0.72 px and
+|Δangle| p95 0.87° under dome illumination (floor 400), and 0.74 px and 0.76° in the dark field
+(floor 600). These figures add up both matchers' errors, including corrmatch's rotation-grid
+quantization.
 
 ## Real data: the can-end chain
 
@@ -63,7 +64,7 @@ Tolerance is 2 px on `max_dev`.
 | Folder | Frames measured | Mean radius | σ | Per-frame rms |
 |---|---|---|---|---|
 | dome illumination | 50 / 50 | 365.238 px | 0.283 px | 0.20–0.58 px |
-| dark field | 50 / 50 | 365.695 px | 0.307 px | 0.20–0.67 px |
+| dark field | 50 / 50 | 365.695 px | 0.306 px | 0.20–0.67 px |
 
 The robust fit keeps all 96 calipers in every dome frame, and at least 93 in the dark field. σ is an upper bound on
 repeatability, because it is measured over different physical cans, so part-to-part
