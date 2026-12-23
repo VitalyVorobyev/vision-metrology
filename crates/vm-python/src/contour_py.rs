@@ -6,19 +6,24 @@ use numpy::{IntoPyArray, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::contour::{
-    Connectivity, ContourBuildConfig, ContourGraph as NativeContourGraph,
-    ContourPrimitive as NativePrimitive, ContourSegmentConfig as NativeSegmentConfig,
-    build_graph_from_detector_output, build_graph_from_edgels as native_build_graph_from_edgels,
-    segment_contour_edge, segment_polyline as native_segment_polyline,
+    ContourBuildConfig, ContourGraph as NativeContourGraph, ContourPrimitive as NativePrimitive,
+    ContourSegmentConfig as NativeSegmentConfig, build_graph_from_detector_output,
+    build_graph_from_edgels as native_build_graph_from_edgels, segment_contour_edge,
+    segment_polyline as native_segment_polyline,
     simplify_polyline_rdp as native_simplify_polyline_rdp,
     smooth_polyline as native_smooth_polyline,
 };
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel as NativeEdgel};
-use vm_primitives::{Point2f, Vec2f};
+use vm_primitives::{Error, Point2f, Vec2f};
 
 use crate::config::EdgeConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::segment::parse_connectivity;
 use crate::types::{Circle, Edgel, Line};
+
+fn value_error(e: Error) -> PyErr {
+    PyValueError::new_err(e.to_string())
+}
 
 fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let mut flat = Vec::with_capacity(pts.len() * 2);
@@ -101,8 +106,8 @@ impl ContourSegmentConfig {
 }
 
 impl ContourSegmentConfig {
-    fn to_native(&self) -> NativeSegmentConfig {
-        NativeSegmentConfig {
+    fn to_native(&self) -> PyResult<NativeSegmentConfig> {
+        let cfg = NativeSegmentConfig {
             max_line_dev: self.max_line_dev,
             max_arc_dev: self.max_arc_dev,
             smooth_sigma: self.smooth_sigma,
@@ -110,7 +115,9 @@ impl ContourSegmentConfig {
             min_segment_points: self.min_segment_points,
             max_arc_radius: self.max_arc_radius,
             min_arc_sweep_rad: self.min_arc_sweep_rad,
-        }
+        };
+        cfg.validate().map_err(value_error)?;
+        Ok(cfg)
     }
 }
 
@@ -277,15 +284,19 @@ impl ContourGraph {
         &self,
         py: Python<'_>,
         config: Option<ContourSegmentConfig>,
-    ) -> Vec<Vec<ContourPrimitive>> {
-        let cfg = config.unwrap_or_default().to_native();
+    ) -> PyResult<Vec<Vec<ContourPrimitive>>> {
+        let cfg = config.unwrap_or_default().to_native()?;
         py.detach(|| {
             self.inner
                 .edges
                 .iter()
-                .map(|e| convert_primitives(segment_contour_edge(e, &cfg), &e.points, e.is_loop))
-                .collect()
+                .map(|e| {
+                    let prims = segment_contour_edge(e, &cfg)?;
+                    Ok(convert_primitives(prims, &e.points, e.is_loop))
+                })
+                .collect::<Result<_, Error>>()
         })
+        .map_err(value_error)
     }
 }
 
@@ -294,7 +305,7 @@ impl ContourGraph {
 #[pyo3(signature = (
     img,
     edge_config=None,
-    connectivity=None,
+    connectivity=8,
     min_component_size=None,
     record_geometry=None,
     thin=None,
@@ -305,7 +316,7 @@ pub fn build_contour_graph(
     py: Python<'_>,
     img: &Bound<'_, PyAny>,
     edge_config: Option<EdgeConfig>,
-    connectivity: Option<String>,
+    connectivity: u8,
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
     thin: Option<bool>,
@@ -320,12 +331,14 @@ pub fn build_contour_graph(
         thin,
         record_strengths,
     )?;
-    let inner = py.detach(|| {
-        let mut detector = Edge2DDetector::new();
-        with_any_image!(any, view => {
-            build_graph_from_detector_output(view, &mut detector, &edge_cfg, &contour_cfg)
+    let inner = py
+        .detach(|| {
+            let mut detector = Edge2DDetector::new();
+            with_any_image!(any, view => {
+                build_graph_from_detector_output(view, &mut detector, &edge_cfg, &contour_cfg)
+            })
         })
-    });
+        .map_err(value_error)?;
     Ok(ContourGraph { inner })
 }
 
@@ -362,34 +375,23 @@ pub fn segment_polyline(
     config: Option<ContourSegmentConfig>,
 ) -> PyResult<Vec<ContourPrimitive>> {
     let pts = points.points("points")?;
-    let cfg = config.unwrap_or_default().to_native();
-    Ok(py.detach(|| {
-        convert_primitives(
-            native_segment_polyline(&pts, is_closed, &cfg),
-            &pts,
-            is_closed,
-        )
-    }))
+    let cfg = config.unwrap_or_default().to_native()?;
+    py.detach(|| {
+        let prims = native_segment_polyline(&pts, is_closed, &cfg)?;
+        Ok(convert_primitives(prims, &pts, is_closed))
+    })
+    .map_err(value_error)
 }
 
 fn parse_contour_config(
-    connectivity: Option<String>,
+    connectivity: u8,
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
     thin: Option<bool>,
     record_strengths: Option<bool>,
 ) -> PyResult<ContourBuildConfig> {
-    let conn = match connectivity.as_deref() {
-        None | Some("c8") => Connectivity::C8,
-        Some("c4") => Connectivity::C4,
-        Some(other) => {
-            return Err(PyValueError::new_err(format!(
-                "connectivity must be 'c4' or 'c8', got '{other}'"
-            )));
-        }
-    };
     Ok(ContourBuildConfig {
-        connectivity: conn,
+        connectivity: parse_connectivity(connectivity)?,
         min_component_size: min_component_size.unwrap_or(2),
         record_strengths: record_strengths.unwrap_or(false),
         record_geometry: record_geometry.unwrap_or(false),
@@ -403,7 +405,7 @@ fn parse_contour_config(
     width,
     height,
     edgels,
-    connectivity=None,
+    connectivity=8,
     min_component_size=None,
     record_geometry=None,
     thin=None,
@@ -415,7 +417,7 @@ pub fn build_graph_from_edgels(
     width: usize,
     height: usize,
     edgels: Vec<PyRef<'_, Edgel>>,
-    connectivity: Option<String>,
+    connectivity: u8,
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
     thin: Option<bool>,
@@ -440,12 +442,12 @@ pub fn build_graph_from_edgels(
         .map(|e| {
             let ix = (e.x.round() as isize).clamp(0, max_x) as usize;
             let iy = (e.y.round() as isize).clamp(0, max_y) as usize;
-            NativeEdgel {
-                p: Point2f::new(e.x, e.y),
-                n: Vec2f::new(e.nx, e.ny),
-                strength: e.strength,
-                idx: (ix, iy),
-            }
+            NativeEdgel::new(
+                Point2f::new(e.x, e.y),
+                Vec2f::new(e.nx, e.ny),
+                e.strength,
+                (ix, iy),
+            )
         })
         .collect();
     Ok(ContourGraph {

@@ -63,6 +63,11 @@ pub use rig::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig};
 
 pub(crate) const BORDER_MODES: &[&str] = &["clamp", "reflect101", "constant"];
 
+/// An optional number for a `repr`, as Python prints it.
+pub(crate) fn optional(value: Option<impl std::fmt::Debug>) -> String {
+    value.map_or_else(|| "None".to_string(), |v| format!("{v:?}"))
+}
+
 /// The `ValueError` for a `name` whose `value` is not one of `allowed`.
 pub(crate) fn not_one_of(name: &str, value: &str, allowed: &[&str]) -> pyo3::PyErr {
     pyo3::exceptions::PyValueError::new_err(format!(

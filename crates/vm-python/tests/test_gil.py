@@ -264,9 +264,9 @@ def segmenter_on_labels(name):
 
 @gil("watershed", "Segmenter.watershed")
 def watershed(name):
-    gradient = np.abs(np.gradient(big(bracket()).astype(np.float32), axis=1)).astype(np.float32)
+    relief = np.abs(np.gradient(big(bracket()).astype(np.float32), axis=1)).astype(np.float32)
     function = vm.watershed if name == "watershed" else vm.Segmenter().watershed
-    return dict(call=lambda: function(gradient, [(10, 10), (100, 60)]), arrays=[gradient])
+    return dict(call=lambda: function(relief, [(10, 10), (100, 60)]), arrays=[relief])
 
 
 @gil("grow_regions", "Segmenter.grow_regions")
@@ -289,7 +289,7 @@ def edge_1d(name):
     method = getattr(det, name.split(".")[1])
 
     def intrude():
-        det.set_sigma(1.2)
+        det.smooth(signal, vm.Edge1DConfig(sigma=3.0))
         det.response()
 
     return dict(call=lambda: method(signal), arrays=[signal], intrude=intrude)

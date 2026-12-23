@@ -12,10 +12,11 @@ def test_negated_distance_splits_touching_discs():
     left = (x - 20) ** 2 + (y - 20) ** 2 <= 144
     right = (x - 40) ** 2 + (y - 20) ** 2 <= 144
     background = np.where(left | right, 0, 255).astype(np.uint8)
-    labels = vm.watershed(-vm.chamfer_distance(background), [(20, 20), (40, 20)])
-    assert (labels[left & (x < 29)] == 0).all()
-    assert (labels[right & (x > 31)] == 1).all()
-    assert labels[20, 30] == -1
+    labels, n = vm.watershed(-vm.chamfer_distance(background), [(20, 20), (40, 20)])
+    assert n == 2
+    assert (labels[left & (x < 29)] == 1).all()
+    assert (labels[right & (x > 31)] == 2).all()
+    assert labels[20, 30] == 0
 
 
 @pytest.mark.parametrize("shape", ["square", "disk"])
