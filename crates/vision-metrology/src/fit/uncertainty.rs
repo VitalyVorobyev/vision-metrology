@@ -1,7 +1,7 @@
 //! The covariance of a fitted primitive: what a fit keeps for it, and how it is read.
 
 use nalgebra::{Matrix2, Matrix3, SMatrix};
-use vm_primitives::{Circle2f, Ellipse2f, Error, Line2f, Point2f};
+use vm_primitives::{Circle2f, Ellipse2f, Error, Line2f, OrientedRect2f, Point2f, Slot2f};
 
 use super::{Fit, FitStatus, RobustLoss};
 
@@ -290,6 +290,15 @@ with_covariance! {
     /// covariances are 0; the rest of the matrix holds. When the axes differ by less than
     /// about three of their standard deviations, the angle is not measured, and `a` comes out too
     /// large and `b` too small because the longer one is called `a`: fit a circle.
+}
+with_covariance! {
+    OrientedRect2f, SMatrix<f64, 5, 5>, super::joint::inverse,
+    /// Covariance of `(cx, cy, hx, hy, angle)`: the centre, the two half sizes, and the
+    /// direction in radians.
+}
+with_covariance! {
+    Slot2f, SMatrix<f64, 5, 5>, super::joint::inverse,
+    /// Covariance of `(cx, cy, half_length, radius, angle)`, the angle in radians.
 }
 
 impl Fit<Line2f> {

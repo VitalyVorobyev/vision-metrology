@@ -40,6 +40,7 @@ mod config;
 mod continuous;
 pub mod diagnostics;
 mod edge_track;
+mod layout;
 mod model;
 mod numeric;
 mod placement;

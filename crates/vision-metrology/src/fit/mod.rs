@@ -23,6 +23,11 @@
 //! enable [`RansacConfig`] as well: RANSAC finds the consensus set, then the
 //! robust refinement polishes it.
 //!
+//! # Shapes of several parts
+//!
+//! [`fit_rect`] and [`fit_slot`] fit one shape to points whose side is known, and report
+//! each side alone beside it.
+//!
 //! # Transforms from point pairs
 //!
 //! [`fit_rigid`] and [`fit_similarity`] fit the transform `dst ≈ T · src` to
@@ -62,15 +67,20 @@ mod circle;
 mod conic;
 mod ellipse;
 mod ellipse_geom;
+mod joint;
 mod line;
 mod pose;
 mod ransac;
+mod rect;
+mod slot;
 mod uncertainty;
 
 pub use circle::fit_circle;
 pub use ellipse::fit_ellipse;
 pub use line::fit_line;
 pub use pose::{RigidFit, SimilarityFit, fit_rigid, fit_similarity};
+pub use rect::{RectFit, fit_rect};
+pub use slot::{SlotFit, fit_slot};
 
 use uncertainty::{Evidence, PACKED, Used};
 use vm_primitives::{Error, Point2f};
@@ -297,6 +307,10 @@ pub enum FitStatus {
     /// are measured. Do not use them, whatever the residuals: measure a longer arc, or fit a
     /// circle if the part is round.
     AxisLimit,
+    /// A rectangle or slot of which a side or an end was not found, so that no shape was
+    /// fitted: [`RectFit`] and [`SlotFit`] hold the parts that were, and the error of the
+    /// others.
+    Incomplete,
 }
 
 impl FitStatus {
@@ -306,6 +320,7 @@ impl FitStatus {
             Self::Converged => "converged",
             Self::NotConverged => "not_converged",
             Self::AxisLimit => "axis_limit",
+            Self::Incomplete => "incomplete",
         }
     }
 

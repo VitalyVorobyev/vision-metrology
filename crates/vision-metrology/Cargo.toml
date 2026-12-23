@@ -318,6 +318,10 @@ name = "fit_covariance"
 required-features = ["fit"]
 
 [[test]]
+name = "fit_parts"
+required-features = ["fit", "measure"]
+
+[[test]]
 name = "relate"
 required-features = ["relate"]
 
