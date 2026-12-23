@@ -56,8 +56,8 @@ The other workflows:
     deliberate review, not a config fix.
   - Miri over the modules with `unsafe` code. New `unsafe` code needs a test in one of the
     modules the job runs, or the job needs the new module.
-  - `tools/fuzz.sh`: the targets in `fuzz/` load shape models and calibration documents,
-    for two minutes each.
+  - `tools/fuzz.sh`: the targets in `fuzz/` load shape models, surface references and calibration
+    documents, for two minutes each.
 - `bench.yml` runs on demand and writes a criterion table to the job summary. Shared
   runners make its numbers indicative only.
 - `python-wheels.yml` runs on every push to `main`, and on PRs that touch the bindings, a
