@@ -4,10 +4,11 @@
 use core::num::NonZeroUsize;
 use std::sync::Arc;
 
-use vm_primitives::{AsImageView, Error, Pixel, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Rect2f, wrap_angle};
 
 use super::adapter::{CorrPixel, contiguous, copy_bounds, corr_view, map_corr_err, rect_bounds};
 use super::config::{CorrConfig, CorrMetric, CorrTemplateConfig};
+use super::subpixel::{Free, Placement, Refiner};
 
 /// Upper bound on pyramid levels. The matcher stops earlier for all but very large templates.
 const MAX_LEVELS: usize = 6;
@@ -25,6 +26,11 @@ const MIN_LEAD: f32 = 0.05;
 /// 1/10000 of its contrast are skipped.
 const MIN_VARIANCE_RATIO: f64 = 1e-8;
 
+/// Steps of Lucas-Kanade for every match, as in `displacement`'s default. On reduced photographs
+/// 9 of 10 matches were then within 0.001 px of the converged pose, and more steps gave no smaller
+/// error.
+const REFINE_ITERS: u32 = 3;
+
 /// One reference patch, prepared for matching: its pyramid and, with
 /// [`CorrTemplateConfig::rotation`], its renderings at every angle.
 ///
@@ -32,6 +38,7 @@ const MIN_VARIANCE_RATIO: f64 = 1e-8;
 /// [`find`]/[`find_topk`] calls. Its pixel type is that of the scenes it can be searched in.
 pub struct CorrTemplate<P: CorrPixel = u8> {
     compiled: Arc<corrmatch::CompiledTemplate<P>>,
+    refiner: Refiner,
     rotation: bool,
     /// Of the patch's pixels, in squared grey levels.
     variance: f64,
@@ -64,6 +71,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
         let (x0, y0, width, height) = rect_bounds(img.width(), img.height(), rect)?;
         let pixels = copy_bounds(&img, x0, y0, width, height);
         let variance = variance(&pixels);
+        let refiner = Refiner::new(&pixels, (width, height), variance);
         let template = corrmatch::Template::new(pixels, width, height).map_err(map_corr_err)?;
         let max_levels = cfg.max_levels.map_or(MAX_LEVELS, NonZeroUsize::get);
         let mut compile = corrmatch::CompileConfig::default().with_max_levels(max_levels);
@@ -83,6 +91,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
         }
         Ok(Self {
             compiled: Arc::new(compiled),
+            refiner,
             rotation: cfg.rotation,
             variance,
         })
@@ -156,10 +165,28 @@ impl<P: CorrPixel> CorrTemplate<P> {
         reaches_floor(last.score, cfg) && lead >= MIN_LEAD
     }
 
-    fn to_match(m: &corrmatch::Match) -> CorrMatch {
+    /// The match at its subpixel pose. The engine's own is a parabola along each axis. That
+    /// places a peak wrongly that is elongated obliquely, so only its pixel is used.
+    fn refined(&self, scene: &ImageView<'_, P>, m: &corrmatch::Match, turn: bool) -> CorrMatch {
+        let at = Placement {
+            origin: (m.x.round() as i64, m.y.round() as i64),
+            angle: f64::from(m.angle_deg).to_radians(),
+        };
+        let free = Free {
+            x: true,
+            y: true,
+            angle: turn,
+        };
+        let offset = self.refiner.refine(scene, at, free, REFINE_ITERS);
+        let centre = |first: i64, size: usize, offset: f64| {
+            (first as f64 + 0.5 * (size as f64 - 1.0) + offset) as f32
+        };
         CorrMatch {
-            position: Point2f::new(m.center_x, m.center_y),
-            angle: m.angle_deg.to_radians(),
+            position: Point2f::new(
+                centre(at.origin.0, self.width(), offset.x),
+                centre(at.origin.1, self.height(), offset.y),
+            ),
+            angle: wrap_angle((at.angle + offset.angle) as f32),
             score: m.score,
         }
     }
@@ -250,7 +277,7 @@ fn match_config<P: CorrPixel>(
 }
 
 /// Population variance, in two passes: small contrast on a large offset keeps its digits.
-fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
+pub(super) fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
     let values = || pixels.iter().map(|v| f64::from(Pixel::to_f32(*v)));
     let n = pixels.len() as f64;
     let mean = values().sum::<f64>() / n;
@@ -351,5 +378,8 @@ pub fn find_topk<P: CorrPixel>(
             "corr: a pixel of the scene is too large next to the template's contrast",
         ));
     }
-    Ok(matches.iter().map(CorrTemplate::<P>::to_match).collect())
+    Ok(matches
+        .iter()
+        .map(|m| template.refined(&scene, m, cfg.rotation))
+        .collect())
 }
