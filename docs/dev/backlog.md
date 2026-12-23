@@ -76,8 +76,16 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   pairs and a held-out run.
 - **The laser takes the edge of a stronger parallel step for the stripe's**, 5 to 7 px from its
   centre, and reports a wrong centre instead of a gap ([laser guide](../laser.md#what-it-gets-wrong)).
-  Each edge stands out from the noise there, so no noise gate can tell. The width of the pair jumps, which
-  a check against the last lines' width could see.
+  The edge is as strong as the stripe's, so no comparison of strengths can tell. The width of the
+  pair jumps, which a check against the last lines' width could see.
+- **Should the laser's `min_lead` be 3 by default?** Of the 726 scenes of `tests/laser_scenes.rs`,
+  6 are worse than with 0.4.4 whatever it is (`LOST` there). With the default 0, as `u8`, 72 have
+  more wrong lines than 0.4.4, most of them without a stripe. It also loses a strong stripe on 19
+  that have gaps or dots (`LOST_BY_DEFAULT`), where 3 loses none. What
+  speaks against 3 is a stripe among 12 or more comparable ones, and the gaps of faint stripes.
+- **With a sparse or uneven noise the laser's `min_lead` lets up to half of the empty lines report a
+  stripe**, because a few noisy pairs have no rivals. Any estimate of the noise tried so far lost
+  strong stripes where something else than noise spoiled it.
 - **A caliper strip without `samples` can lose its last sample.** The end points of a strip 24 px
   long are rounded to `f32`, and where that makes it a hair shorter it gets 24 samples, 1.04 px
   apart, instead of 25. Edges are then up to 0.036 px from those of the rect that covers the same
