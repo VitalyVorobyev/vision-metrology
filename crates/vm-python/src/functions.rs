@@ -9,13 +9,13 @@ use pyo3::wrap_pyfunction;
 use crate::config::{EdgeConfig, FitConfig, LsdConfig};
 use crate::contour_py::ContourGraph;
 use crate::detector::detect_edges_impl;
+use crate::fit_py::{Circle, Ellipse, Line};
 use crate::segment::{
     LabelsAndCount, adaptive_threshold_impl, blob_features_impl, component_stats_impl,
     grow_regions_impl, label_components_impl, otsu_threshold_impl, threshold_binary_impl,
     watershed_impl,
 };
 use crate::shape::{Fitter, detect_line_segments_impl};
-use crate::types::{Circle, Ellipse, Line};
 
 /// Detect edges in a `uint8`, `uint16` or `float32` image.
 #[pyfunction]
@@ -160,5 +160,7 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::edge1d_py::register(m)?;
     crate::laser_py::register(m)?;
     crate::pose_py::register(m)?;
+    crate::fit_py::register(m)?;
+    crate::relate_py::register(m)?;
     Ok(())
 }

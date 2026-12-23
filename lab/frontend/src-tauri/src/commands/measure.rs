@@ -411,12 +411,12 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
     for obj in &req.objects {
         let shape = shape_from(obj)?;
         metrology_model.add(MetrologyObject {
-            shape,
             n_calipers: obj.n_calipers,
             caliper_half_len: obj.caliper_half_len,
             caliper_half_width: obj.caliper_half_width,
             measure: measure_config_from(obj.measure.as_ref()),
             fit: fit_from(obj.fit.as_ref()),
+            ..MetrologyObject::new(shape)
         });
     }
 

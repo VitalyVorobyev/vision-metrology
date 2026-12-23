@@ -20,6 +20,7 @@ mod detector;
 mod edge1d_py;
 mod error;
 mod filter_py;
+mod fit_py;
 mod functions;
 mod laser_profile_py;
 mod laser_py;
@@ -29,6 +30,7 @@ mod metric_py;
 mod morph_py;
 mod pose_py;
 mod profile_py;
+mod relate_py;
 mod repr;
 mod rig_py;
 mod scale_py;
@@ -77,10 +79,7 @@ use segment::{BlobFeatures, MinAreaRect, Segmenter};
 use shape::{Fitter, LsdDetector};
 use similarity_py::{Similarity, SimilarityEstimator};
 use translation_py::{Translation, TranslationEstimator};
-use types::{
-    Circle, ComponentStats, Edgel, Ellipse, LevelEdge, Line, LineSegment, MeasureEdge, MeasurePair,
-    ShapeMatch,
-};
+use types::{ComponentStats, Edgel, LevelEdge, LineSegment, MeasureEdge, MeasurePair, ShapeMatch};
 use warp_py::Map;
 
 /// `vision_metrology` — Python bindings for the vision-metrology library.
@@ -162,9 +161,6 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Result types
     m.add_class::<Edgel>()?;
     m.add_class::<LineSegment>()?;
-    m.add_class::<Circle>()?;
-    m.add_class::<Ellipse>()?;
-    m.add_class::<Line>()?;
     m.add_class::<ShapeMatch>()?;
     m.add_class::<ComponentStats>()?;
     m.add_class::<MinAreaRect>()?;

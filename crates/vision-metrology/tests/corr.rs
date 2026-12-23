@@ -9,7 +9,8 @@ use vision_metrology::corr::{
     CorrTemplateConfig, CorrTemplateTuning, Displacement, DisplacementConfig, DisplacementStatus,
     Refine, displacement, find, find_topk,
 };
-use vision_metrology::{Error, Image, ImageView, Rect2f};
+use vision_metrology::{Error, Image, ImageView, Point2f, Rect2f};
+use vm_primitives::wrap_angle;
 
 const W: usize = 320;
 const H: usize = 240;
@@ -105,12 +106,11 @@ fn find_recovers_a_pure_translation() {
         .expect("a valid config")
         .expect("a match");
 
-    // `find` reports corrmatch's own quadratic-peak subpixel refinement, not
-    // this crate's Lucas-Kanade stage (that only exists for `displacement`)
-    // — 1 px is a loose but appropriate bound for that.
-    let expected = r.center() + nalgebra::Vector2::new(dx, dy);
+    // The content moved by whole pixels, and the centre of the pixels `x` to `x + w - 1` is half
+    // a pixel before that of the rectangle.
+    let expected = r.center() + nalgebra::Vector2::new(dx - 0.5, dy - 0.5);
     assert!(
-        (m.position - expected).norm() < 1.0,
+        (m.position - expected).norm() < 0.001,
         "position {:?} vs expected {:?}",
         m.position,
         expected
@@ -1084,4 +1084,185 @@ fn small_and_narrow_inputs() {
             }
         }
     }
+}
+
+// ── Subpixel poses of `find` ──────────────────────────────────────────────
+
+/// A texture turned by `angle` about `at` and stored as `P`: `across` is seen along its own x,
+/// and `both` adds detail along y.
+fn posed<P: CorrPixel>(
+    (w, h): (usize, usize),
+    at: (f32, f32),
+    angle: f32,
+    both: f32,
+    store: fn(f32) -> P,
+) -> Image<P> {
+    let (sin, cos) = angle.sin_cos();
+    Image::from_fn(w, h, |x, y| {
+        let (dx, dy) = (x as f32 - at.0, y as f32 - at.1);
+        let (u, v) = (cos * dx + sin * dy, -sin * dx + cos * dy);
+        store(120.0 + 90.0 * (value_noise(u, both * v, 7.0) - 0.5))
+    })
+}
+
+/// Teaches `size` pixels about the middle of an upright image, and returns the errors in pixels
+/// and in the rms movement of a turn, for a copy of it at `at` in a scene of `scene` pixels.
+fn pose_error<P: CorrPixel>(
+    size: (usize, usize),
+    scene: (usize, usize),
+    at: (f32, f32),
+    angle: f32,
+    store: fn(f32) -> P,
+) -> (f32, f32) {
+    let (w, h) = (size.0 as f32, size.1 as f32);
+    let taught = posed((180, 160), (90.0, 80.0), 0.0, 1.0, store);
+    let window = Rect2f {
+        x: 90.0 - 0.5 * w,
+        y: 80.0 - 0.5 * h,
+        width: w,
+        height: h,
+    };
+    let template = CorrTemplate::from_image(&taught, window, &tpl_cfg(true)).expect("textured");
+    // The centre of an even number of pixels lies half a pixel before the texture's.
+    let (sin, cos) = angle.sin_cos();
+    let truth = Point2f::new(at.0 - 0.5 * cos + 0.5 * sin, at.1 - 0.5 * sin - 0.5 * cos);
+    let cfg = CorrConfig {
+        rotation: true,
+        ..Default::default()
+    };
+    let image = posed(scene, at, angle, 1.0, store);
+    let m = find(&template, &image, &cfg)
+        .expect("a valid config")
+        .expect("a copy");
+    let radius = ((w * w + h * h) / 12.0).sqrt();
+    let turn = wrap_angle(m.angle - angle).abs() * radius;
+    ((m.position - truth).norm(), turn)
+}
+
+/// Any shape, angle and pixel type, near the origin and far from it.
+#[test]
+fn find_reports_a_subpixel_pose() {
+    let check = |(position, turn): (f32, f32), what: &str| {
+        assert!(
+            position < 0.03 && turn < 0.03,
+            "{what}: off by {position} px, turned by {turn} px"
+        );
+    };
+    let (scene, at) = ((136, 128), (66.4, 64.7));
+    for size in [(64, 64), (96, 24), (24, 96), (30, 30)] {
+        for degrees in [0.0f32, 3.3, 45.0, 90.0, -121.7, 179.9] {
+            let angle = degrees.to_radians();
+            let what = format!("{size:?}, {degrees} deg");
+            check(
+                pose_error(size, scene, at, angle, |v| v.round() as u8),
+                &what,
+            );
+            check(
+                pose_error(size, scene, at, angle, |v| (200.0 * v).round() as u16),
+                &what,
+            );
+            check(
+                pose_error(size, scene, at, angle, |v| 1.0e-3 * v - 0.2),
+                &what,
+            );
+        }
+    }
+    let far = pose_error((64, 64), (3000, 120), (2931.2, 60.55), 0.3, |v| {
+        v.round() as u8
+    });
+    check(far, "far from the origin");
+}
+
+/// A copy that the image cuts by less than a pixel: the search cannot place the template there,
+/// and the pose is where the copy is all the same.
+#[test]
+fn find_measures_past_the_image_edge() {
+    let store = |v: f32| v.round() as u8;
+    let taught = posed((180, 160), (90.0, 80.0), 0.0, 1.0, store);
+    let window = Rect2f {
+        x: 66.0,
+        y: 56.0,
+        width: 49.0,
+        height: 49.0,
+    };
+    let template = CorrTemplate::from_image(&taught, window, &tpl_cfg(false)).expect("textured");
+    for (x, y) in [(23.6, 60.2), (60.2, 23.6), (95.4, 60.0), (23.7, 95.3)] {
+        let scene = posed((120, 120), (x, y), 0.0, 1.0, store);
+        let m = find(&template, &scene, &CorrConfig::default())
+            .expect("a valid config")
+            .expect("a copy");
+        let off = (m.position - Point2f::new(x, y)).norm();
+        assert!(off < 0.05, "({x}, {y}): {m:?}, off by {off}");
+    }
+}
+
+/// Texture in one direction fixes the pose across it only. There the match is exact, and along
+/// it the match stays near the pixel that the search chose.
+#[test]
+fn find_on_texture_in_one_direction() {
+    let store = |v: f32| v.round() as u8;
+    for degrees in [0.0f32, 30.0, 45.0, 77.0] {
+        let angle = degrees.to_radians();
+        let taught = posed((140, 140), (70.0, 70.0), angle, 0.0, store);
+        let window = Rect2f {
+            x: 46.0,
+            y: 46.0,
+            width: 49.0,
+            height: 49.0,
+        };
+        let template =
+            CorrTemplate::from_image(&taught, window, &tpl_cfg(false)).expect("textured");
+        for shift in [0.12f32, 0.37, 0.5, -0.41] {
+            let (sin, cos) = angle.sin_cos();
+            let at = (70.0 + shift * cos, 70.0 + shift * sin);
+            let scene = posed((140, 140), at, angle, 0.0, store);
+            let m = find(&template, &scene, &CorrConfig::default())
+                .expect("a valid config")
+                .expect("a match");
+            let across = (m.position.x - at.0) * cos + (m.position.y - at.1) * sin;
+            assert!(
+                across.abs() < 0.02,
+                "{degrees} deg, {shift}: {m:?}, {across} px across"
+            );
+            assert!((0.0..140.0).contains(&m.position.x) && (0.0..140.0).contains(&m.position.y));
+        }
+    }
+}
+
+/// The score is that of the best whole pixel, so it does not depend on the refinement, and the
+/// matches keep their order.
+#[test]
+fn scores_stay_those_of_the_search() {
+    let store = |v: f32| v.round() as u8;
+    let taught = posed((180, 160), (90.0, 80.0), 0.0, 1.0, store);
+    let scene = posed((180, 160), (90.5, 80.5), 0.0, 1.0, store);
+    let window = Rect2f {
+        x: 66.0,
+        y: 56.0,
+        width: 48.0,
+        height: 48.0,
+    };
+    let template = CorrTemplate::from_image(&taught, window, &tpl_cfg(false)).expect("textured");
+    let best = find(&template, &scene, &CorrConfig::default())
+        .expect("a valid config")
+        .expect("a copy");
+    // Half a pixel off on both axes, which costs a part of the score.
+    let score = |x: usize, y: usize| {
+        let part = |img: &Image<u8>, x: usize, y: usize| -> Vec<f64> {
+            let rows = (y..y + 48).flat_map(|y| img.data()[y * 180 + x..][..48].to_vec());
+            let v: Vec<f64> = rows.map(f64::from).collect();
+            let mean = v.iter().sum::<f64>() / v.len() as f64;
+            v.iter().map(|v| v - mean).collect()
+        };
+        let (a, b) = (part(&taught, 66, 56), part(&scene, x, y));
+        let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f64>();
+        dot(&a, &b) / (dot(&a, &a) * dot(&b, &b)).sqrt()
+    };
+    let whole = (score(66, 56).max(score(67, 56))).max(score(66, 57).max(score(67, 57)));
+    assert!(
+        (f64::from(best.score) - whole).abs() < 1e-6 && whole < 0.99,
+        "{best:?}, {whole}"
+    );
+    let all = find_topk(&template, &scene, 5, &CorrConfig::default()).expect("a valid config");
+    assert!(all.len() > 1 && all.is_sorted_by(|a, b| a.score >= b.score));
 }

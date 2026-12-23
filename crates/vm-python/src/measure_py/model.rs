@@ -7,25 +7,26 @@ use vision_metrology::measure::diagnostics::{
     layout as native_layout,
 };
 use vision_metrology::measure::{
-    MetrologyModel as NativeMetrologyModel, MetrologyObject as NativeMetrologyObject,
+    MetrologyFit, MetrologyModel as NativeMetrologyModel, MetrologyObject as NativeMetrologyObject,
     MetrologyShape as NativeMetrologyShape,
 };
-use vm_primitives::Point2f;
+use vm_primitives::{Point2f, Vec2f};
 
 use super::caliper::CaliperTrace;
 use super::pose_from;
 use crate::config::{FitConfig, MeasureConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::fit_py::{Circle, Ellipse, Line, RectFit, SlotFit};
 use crate::repr::{PyRepr, boolean, class_repr};
 use crate::shared::Shared;
-use crate::types::{Circle, Line, MeasureEdge};
+use crate::types::MeasureEdge;
 
-/// A nominal primitive to measure, in model space.
+/// A nominal shape to measure, in model space.
 ///
-/// Constructed with the static `line` / `circle`
-/// methods, matching `vision_metrology::measure::MetrologyShape`.
+/// Constructed with one static method per kind, matching
+/// `vision_metrology::measure::MetrologyShape`. Fields that a kind does not have are 0.
 #[pyclass(get_all, from_py_object)]
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, Default)]
 pub struct MetrologyShape {
     kind: &'static str,
     a: (f32, f32),
@@ -33,6 +34,10 @@ pub struct MetrologyShape {
     center: (f32, f32),
     radius: f32,
     arc: Option<(f32, f32)>,
+    semi_axes: (f32, f32),
+    half_size: (f32, f32),
+    half_length: f32,
+    angle: f32,
 }
 
 #[pymethods]
@@ -44,9 +49,7 @@ impl MetrologyShape {
             kind: "line",
             a,
             b,
-            center: (0.0, 0.0),
-            radius: 0.0,
-            arc: None,
+            ..Self::default()
         }
     }
 
@@ -57,11 +60,50 @@ impl MetrologyShape {
     pub fn circle(center: (f32, f32), radius: f32, arc: Option<(f32, f32)>) -> Self {
         Self {
             kind: "circle",
-            a: (0.0, 0.0),
-            b: (0.0, 0.0),
             center,
             radius,
             arc,
+            ..Self::default()
+        }
+    }
+
+    /// An ellipse; calipers scan across its outline.
+    #[staticmethod]
+    #[pyo3(signature = (center, semi_axes, angle=0.0))]
+    pub fn ellipse(center: (f32, f32), semi_axes: (f32, f32), angle: f32) -> Self {
+        Self {
+            kind: "ellipse",
+            center,
+            semi_axes,
+            angle,
+            ..Self::default()
+        }
+    }
+
+    /// A rectangle; calipers keep clear of its corners.
+    #[staticmethod]
+    #[pyo3(signature = (center, half_size, angle=0.0))]
+    pub fn rectangle(center: (f32, f32), half_size: (f32, f32), angle: f32) -> Self {
+        Self {
+            kind: "rectangle",
+            center,
+            half_size,
+            angle,
+            ..Self::default()
+        }
+    }
+
+    /// A slot: two parallel sides closed by two half circles.
+    #[staticmethod]
+    #[pyo3(signature = (center, half_length, radius, angle=0.0))]
+    pub fn slot(center: (f32, f32), half_length: f32, radius: f32, angle: f32) -> Self {
+        Self {
+            kind: "slot",
+            center,
+            half_length,
+            radius,
+            angle,
+            ..Self::default()
         }
     }
 
@@ -72,31 +114,54 @@ impl MetrologyShape {
 
 impl PyRepr for MetrologyShape {
     fn py_repr(&self) -> String {
-        match self.kind {
-            "line" => format!(
-                "MetrologyShape.line({}, {})",
-                self.a.py_repr(),
-                self.b.py_repr()
+        let center = self.center.py_repr();
+        let angle = self.angle.py_repr();
+        let arguments = match self.kind {
+            "line" => format!("{}, {}", self.a.py_repr(), self.b.py_repr()),
+            "ellipse" => format!("{center}, {}, angle={angle}", self.semi_axes.py_repr()),
+            "rectangle" => format!("{center}, {}, angle={angle}", self.half_size.py_repr()),
+            "slot" => format!(
+                "{center}, {}, {}, angle={angle}",
+                self.half_length.py_repr(),
+                self.radius.py_repr()
             ),
             _ => format!(
-                "MetrologyShape.circle({}, {}, arc={})",
-                self.center.py_repr(),
+                "{center}, {}, arc={}",
                 self.radius.py_repr(),
                 self.arc.py_repr()
             ),
-        }
+        };
+        format!("MetrologyShape.{}({arguments})", self.kind)
     }
 }
 
 impl MetrologyShape {
     fn to_native(self) -> NativeMetrologyShape {
+        let center = Point2f::new(self.center.0, self.center.1);
+        let angle = self.angle;
         match self.kind {
             "line" => NativeMetrologyShape::Line {
                 a: Point2f::new(self.a.0, self.a.1),
                 b: Point2f::new(self.b.0, self.b.1),
             },
+            "ellipse" => NativeMetrologyShape::Ellipse {
+                center,
+                semi_axes: Vec2f::new(self.semi_axes.0, self.semi_axes.1),
+                angle,
+            },
+            "rectangle" => NativeMetrologyShape::Rectangle {
+                center,
+                half_size: Vec2f::new(self.half_size.0, self.half_size.1),
+                angle,
+            },
+            "slot" => NativeMetrologyShape::Slot {
+                center,
+                half_length: self.half_length,
+                radius: self.radius,
+                angle,
+            },
             _ => NativeMetrologyShape::Circle {
-                center: Point2f::new(self.center.0, self.center.1),
+                center,
                 radius: self.radius,
                 arc: self.arc,
             },
@@ -116,6 +181,8 @@ pub struct MetrologyObject {
     pub caliper_half_len: f32,
     /// Half the width each caliper averages over, in pixels of model space.
     pub caliper_half_width: f32,
+    /// Clearance between a caliper and a corner, in pixels of model space.
+    pub corner_margin: f32,
     pub measure: MeasureConfig,
     pub fit: FitConfig,
 }
@@ -123,9 +190,10 @@ pub struct MetrologyObject {
 #[pymethods]
 impl MetrologyObject {
     /// A sensible default for `shape`: 32 calipers, +/-10 px search, +/-5 px
-    /// averaging, strongest edge per caliper.
+    /// averaging, 3 px clear of corners, strongest edge per caliper.
     #[new]
-    #[pyo3(signature = (shape, n_calipers=None, caliper_half_len=None, caliper_half_width=None, measure=None, fit=None))]
+    #[allow(clippy::too_many_arguments)]
+    #[pyo3(signature = (shape, n_calipers=None, caliper_half_len=None, caliper_half_width=None, measure=None, fit=None, corner_margin=None))]
     pub fn new(
         shape: MetrologyShape,
         n_calipers: Option<usize>,
@@ -133,12 +201,14 @@ impl MetrologyObject {
         caliper_half_width: Option<f32>,
         measure: Option<MeasureConfig>,
         fit: Option<FitConfig>,
+        corner_margin: Option<f32>,
     ) -> Self {
         Self {
             shape,
             n_calipers: n_calipers.unwrap_or(32),
             caliper_half_len: caliper_half_len.unwrap_or(10.0),
             caliper_half_width: caliper_half_width.unwrap_or(5.0),
+            corner_margin: corner_margin.unwrap_or(3.0),
             measure: measure.unwrap_or_else(|| MeasureConfig {
                 select: "strongest".to_string(),
                 ..MeasureConfig::default()
@@ -158,7 +228,8 @@ class_repr!(MetrologyObject(
     caliper_half_len,
     caliper_half_width,
     measure,
-    fit
+    fit,
+    corner_margin
 ));
 
 impl MetrologyObject {
@@ -168,6 +239,7 @@ impl MetrologyObject {
             n_calipers: self.n_calipers,
             caliper_half_len: self.caliper_half_len,
             caliper_half_width: self.caliper_half_width,
+            corner_margin: self.corner_margin,
             measure: self.measure.to_native()?,
             fit: self.fit.to_native()?,
         })
@@ -179,18 +251,21 @@ impl MetrologyObject {
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Clone)]
 pub struct MetrologyResult {
-    /// `"line"` or `"circle"`.
+    /// `"line"`, `"circle"`, `"ellipse"`, `"rectangle"` or `"slot"`.
     pub kind: &'static str,
     pub line: Option<Line>,
     pub circle: Option<Circle>,
+    pub ellipse: Option<Ellipse>,
+    pub rectangle: Option<RectFit>,
+    pub slot: Option<SlotFit>,
     pub rms: f32,
     pub max_dev: f32,
     pub n_used: usize,
-    /// Whether the fit ended at the best one — "converged", "not_converged" or "axis_limit",
-    /// as `Line.status` and `Circle.status`.
+    /// Whether the fit ended at the best one — "converged", "not_converged",
+    /// "axis_limit" or "incomplete".
     pub status: &'static str,
     pub hits: Vec<MeasureEdge>,
-    /// Indices into `hits` of the edges the fit used.
+    /// Indices into `hits` of the edges the fit used. Empty for an incomplete shape.
     pub inliers: Vec<u32>,
 }
 
@@ -210,49 +285,52 @@ impl From<vision_metrology::measure::MetrologyResult> for MetrologyResult {
         let max_dev = r.max_dev();
         let n_used = r.n_used();
         let status = r.status().as_str();
-        let hits = r.hits.into_iter().map(MeasureEdge::from).collect();
+        let mut out = Self {
+            kind: "line",
+            line: None,
+            circle: None,
+            ellipse: None,
+            rectangle: None,
+            slot: None,
+            rms,
+            max_dev,
+            n_used,
+            status,
+            hits: r.hits.into_iter().map(MeasureEdge::from).collect(),
+            inliers: Vec::new(),
+        };
         match r.fit {
-            vision_metrology::measure::MetrologyFit::Line(f) => Self {
-                kind: "line",
-                line: Some(Line {
-                    px: f.model.p.x,
-                    py: f.model.p.y,
-                    dx: f.model.dir.x,
-                    dy: f.model.dir.y,
-                    rms: f.rms,
-                    max_dev: f.max_dev,
-                    n_used: f.n_used,
-                    status: Some(f.status.as_str()),
-                }),
-                circle: None,
-                rms,
-                max_dev,
-                n_used,
-                status,
-                hits,
-                inliers: f.inliers,
-            },
-            vision_metrology::measure::MetrologyFit::Circle(f) => Self {
-                kind: "circle",
-                line: None,
-                circle: Some(Circle {
-                    cx: f.model.center.x,
-                    cy: f.model.center.y,
-                    r: f.model.radius,
-                    rms: f.rms,
-                    max_dev: f.max_dev,
-                    n_used: f.n_used,
-                    status: Some(f.status.as_str()),
-                }),
-                rms,
-                max_dev,
-                n_used,
-                status,
-                hits,
-                inliers: f.inliers,
-            },
+            MetrologyFit::Line(f) => {
+                out.inliers.clone_from(&f.inliers);
+                out.line = Some(f.into());
+            }
+            MetrologyFit::Circle(f) => {
+                out.kind = "circle";
+                out.inliers.clone_from(&f.inliers);
+                out.circle = Some(f.into());
+            }
+            MetrologyFit::Ellipse(f) => {
+                out.kind = "ellipse";
+                out.inliers.clone_from(&f.inliers);
+                out.ellipse = Some(f.into());
+            }
+            MetrologyFit::Rectangle(f) => {
+                out.kind = "rectangle";
+                if let Ok(rect) = &f.rect {
+                    out.inliers.clone_from(&rect.inliers);
+                }
+                out.rectangle = Some(f.into());
+            }
+            MetrologyFit::Slot(f) => {
+                out.kind = "slot";
+                if let Ok(slot) = &f.slot {
+                    out.inliers.clone_from(&slot.inliers);
+                }
+                out.slot = Some(f.into());
+            }
             _ => unreachable!("unhandled MetrologyFit variant"),
         }
+        out
     }
 }
 
@@ -340,7 +418,7 @@ impl ObjectTrace {
 /// Where one caliper of a `MetrologyModel` sits at a fixture pose, without
 /// measuring — mirrors `vision_metrology::measure::diagnostics::CaliperPlacement`.
 ///
-/// `kind` is `"rect"` (line objects) or `"radial"` (circle objects); `radius`
+/// `kind` is `"rect"` for a straight edge or `"radial"` for a round one; `radius`
 /// is only set for `"radial"` placements, where `center` is the *circle's*
 /// own centre (not the caliper's own position on the circle — see the Rust
 /// `CaliperShape::Radial` docs). Built to be handed straight to

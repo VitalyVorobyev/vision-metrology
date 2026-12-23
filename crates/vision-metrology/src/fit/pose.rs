@@ -37,6 +37,7 @@ use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, Vector2};
 use vm_primitives::{Error, Isometry2f, Point2f, Similarity2f, Vec2f};
 
 use super::ransac::Lcg;
+use super::uncertainty::Evidence;
 use super::{Fit, FitConfig, FitStatus, RansacConfig, RobustLoss};
 
 /// A support whose spread is below this fraction of its coordinate magnitude is
@@ -330,6 +331,8 @@ impl Solved {
             max_dev: self.max_dev,
             n_used: self.used.len(),
             inliers: self.used,
+            // `RigidFit` and `SimilarityFit` hold the covariance.
+            evidence: Evidence::NONE,
         }
     }
 }

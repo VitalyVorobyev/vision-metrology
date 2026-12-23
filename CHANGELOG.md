@@ -19,6 +19,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`filter::local_stats`**: mean, standard deviation and number of valid pixels in a square around
   each pixel, for `u8`, `u16` and `f32`, with an optional mask and at a cost that does not grow
   with the radius. In Rust and Python.
+- **From an image to a pass or fail in millimetres**, in Rust and Python, with a
+  [guide](docs/dimensions.md) and an example, `part_dimensions`, that checks its own numbers:
+  - `Fit::covariance` of a line, circle or ellipse. It agrees with the spread of the
+    central 68 % of repeated fits to within 11 % for independent noise, with and without a robust
+    loss. It leaves out bias, and it is too small when calipers overlap or when a fit through few
+    points keeps an outlier: [evidence](docs/evidence/dimensions.md). `with_point_sigma` sets the scatter of a
+    point that you know, `Fit::extent` says where the points of a line begin and end, and
+    `Fit::known` makes a datum.
+  - The module `relate` (feature `relate`, on by default): distances, gaps and slot widths, angles,
+    corners, concentricity, parallelism and perpendicularity, each with its standard deviation. It is
+    used by its path: the prelude has only its functions with a specific name.
+  - `Tolerance::check` returns `Pass`, `Fail` or, within `k` standard deviations of a limit,
+    `Uncertain`.
+- **Ellipses, rectangles and slots** as `MetrologyShape`, and `fit_rect` and `fit_slot` for points
+  from elsewhere. A rectangle or a slot is fitted as one shape and each side alone, so a missing side
+  or a corner that is not square shows. With a part missing the status is `FitStatus::Incomplete`.
 - `LaserExtractTuning::min_lead` (Python `LaserExtractConfig.min_lead`, npm `min_lead`): how
   many times as strong as the other pairs of edges on its line a stripe must be. It is 0, off,
   by default, and **lines without a stripe then report one**: about two in three on even noise,
@@ -115,7 +131,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The variance floor `CorrSearchTuning::min_var_i` follows the template's contrast by default.
   It was a fixed 1e-8, which hides everything in an `f32` image with a contrast under 1e-4,
   such as a height map in metres.
-- `corr::displacement` uses the same engine. Its published errors stay the same to 0.0001 px.
+- `corr::displacement` uses the same engine. Its published errors with Lucas–Kanade stay the same to 0.0001 px.
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
   in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every
@@ -157,6 +173,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`corr::find`, `find_topk` and `displacement` with `Refine::None` misplaced matches on texture
+  that runs obliquely.** On [reduced photographs](docs/evidence/reduced-photographs.md) the error
+  changed with the subpixel position by 0.05 to 0.10 px, and 1 to 5% of the matches were more than
+  0.5 px off, at a high score. `find` now fits the template's grey values. On 16 new photographs
+  the error falls from 0.062 to 0.005 px, and that of turned copies from 0.101 to 0.004 px and
+  from 0.14° to 0.005°. Matches more than 0.5 px off fall from 1.9% to 0.8%, and the rest are other
+  places that the search took.
+  - Positions move by 0.08 px in the median on photographs of parts and 0.13 px on the fundus of the
+    eye, a tenth of them by more than 0.21 and 0.37 px, and at most by 0.85. On strongly slanted texture
+    they can move by over 2 px. Turned copies move by up to 1.3 px and their angles by 0.13° and
+    0.11° in the median, at most by 1.3°.
+  - Scores, the order of the matches and what `min_score` accepts stay the same.
+  - It takes longer. For 64×64 px in a crop of 104×104 px `find` takes 1.4 times as long, and 1.05
+    times with rotation. For 200×200 px upright it is about twice as long, and `find_topk` with 50
+    matches takes up to 1.9 times the instructions. `displacement` of a window of 200×65 px takes 1.3 times as long, and with
+    `Refine::None` 1.7 times.
 - **`corr::find` and `find_topk` lost exact copies of the template, and returned another place in
   their stead with a good score.** This happened in two cases:
   - With rotation, for templates of 32, 64, 128 and 256 px: of 576 turned copies per size on
@@ -236,7 +268,10 @@ Rows in bold run without an error and give other results.
 
 | Before | After | Found by |
 |---|---|---|
+| `MetrologyObject { shape, .. }` with every field written out | add `corner_margin: 3.0`, or end with `..MetrologyObject::new(shape)` | the compiler |
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
+| **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
+| **`displacement` with `Refine::None` returned the peak of one parabola along each axis** | the peak of a quadratic surface; shifts move by about 0.1 px, and at most by 0.76 | **nothing** |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |
 | `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | the compiler |
@@ -286,7 +321,7 @@ Rows in bold run without an error and give other results.
 | Python: `ShapeModelConfig(num_levels=0)`, which meant automatic | `max_levels=None`; 0 raises `ValueError` | the exception, at run time |
 | `Refinement::Interpolate`, Python and npm `"interpolate"` | `Refinement::SingleFit`, `"single_fit"`; still the default | the compiler; an exception in Python and npm |
 | `ShapeMatch { .. }`, `CorrMatch { .. }`, `MeasureEdge { .. }` as a literal | `ShapeMatch::new(pose, position, score, support, level)`, `CorrMatch::new(position, angle, score)`, `MeasureEdge::new(p, t, amplitude, polarity)` | the compiler |
-| `Fit { .. }`, `RigidFit { .. }`, `SimilarityFit { .. }`, `LineSegment2f { .. }` as a literal | only the library builds them | the compiler |
+| `Fit { .. }`, `RigidFit { .. }`, `SimilarityFit { .. }`, `LineSegment2f { .. }` as a literal | only the library builds them; `Fit::known` makes a line or a circle | the compiler |
 | `ShapeMatch`, `CorrMatch`, `Fit`, `RigidFit`, `SimilarityFit`, `LineSegment2f`, `MetrologyResult`, `MeasureEdge`, `MeasurePair`, `CaliperTrace`, `ObjectTrace`, `CaliperDiagnostics`, `CaliperPlacement`, `LaserProfilePoint` and `LaserProfileSample` in an exhaustive pattern | Add `..`: they can gain a field without a break from now on | the compiler |
 | `ShapeModel::from_bytes` or `load` of a file with a number beyond `f32`; `to_bytes` or `save` of a model taught with an infinite `angle_range` or `scale_range` | `Err(InvalidConfig)`: teach with finite ranges | the error, at run time |
 | `Caliper::rect(..)`, `arc`, `radial`, `strip` | Add `?` | the compiler |

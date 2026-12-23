@@ -69,6 +69,10 @@ mod bead;
 #[path = "accuracy/rig.rs"]
 mod rig;
 
+// Template search and the correlation peak on oblique texture.
+#[path = "accuracy/corr_find.rs"]
+mod corr_find;
+
 // `curve::Curve` against an analytic spiral, in pixels and on a calibrated plane.
 #[path = "accuracy/curve.rs"]
 mod curve;
@@ -81,6 +85,19 @@ mod curve_offset;
 // Rigid and similarity pose from point pairs.
 #[path = "accuracy/pose.rs"]
 mod pose;
+
+// The covariance of line, circle and ellipse fits against their spread.
+#[path = "accuracy/uncertainty.rs"]
+mod uncertainty;
+// The dimensions between fitted features against their spread.
+#[path = "accuracy/relate.rs"]
+mod relate;
+// Ellipse, rectangle and slot objects of a metrology model.
+#[path = "accuracy/objects.rs"]
+mod objects;
+// Wrong verdicts of a tolerance check, and wrong deviations that show no sign of it.
+#[path = "accuracy/verdicts.rs"]
+mod verdicts;
 
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
@@ -1170,15 +1187,13 @@ fn rectify_repeatability_sweep() -> Measured {
     }
 }
 
-// ── corr::displacement (quadratic-only vs +Lucas-Kanade) ──────────────────
+// ── corr::displacement (correlation peak vs +Lucas-Kanade) ────────────────
 //
-// `corr::displacement` is two-stage: corrmatch's own ZNCC search with its
-// quadratic-peak subpixel refinement (`Refine::None`), optionally followed
-// by a translation-only inverse-compositional Lucas-Kanade stage
-// implemented in this crate (`Refine::LucasKanade`). A quadratic fit to a
-// discrete correlation surface is known to bias toward integer pixel
-// positions ("pixel-locking"); this sweep quantifies that bias directly by
-// comparing the two rows below, and is the headline number for `corr`.
+// `corr::displacement` is a ZNCC search and then either the peak of a quadratic
+// surface through the scores (`Refine::None`), or inverse-compositional
+// Lucas-Kanade from that peak (`Refine::LucasKanade`). On this texture, which has
+// no direction, the two are equally good; `accuracy/corr_find.rs` has the
+// texture on which they are not.
 // The fixture is a value-noise texture evaluated *continuously*, not
 // rendered once and shifted (which would itself alias), so
 // `curr(x, y) = texture(x - dx, y - dy)` makes every fractional-pixel
@@ -1326,7 +1341,11 @@ struct Row {
 /// | estimate_verify_scale_bias (frac.)   | 0.0013              | 0.0002           | 0.003           | 0.001             |
 /// | estimate_verify_position (px)        | 0.0191              | 0.0048           | 0.04            | 0.01              |
 /// | rectify_repeatability (8-bit units)  | 0.8775              | 1.6883           | 1.30            | 2.50              |
-/// | displacement_quadratic (px)          | 0.0239              | 0.0164           | 0.04            | 0.025             |
+/// | displacement_quadratic (px)          | 0.0059              | 0.0077           | 0.01            | 0.012             |
+/// | corr_find (px)                       | 0.0107              | 0.0046           | 0.016           | 0.007             |
+/// | corr_find_turned (px)                | 0.0115              | 0.0059           | 0.017           | 0.009             |
+/// | corr_find_turned_angle (deg)         | 0.0060              | 0.0041           | 0.009           | 0.006             |
+/// | displacement_quadratic_oblique (px)  | 0.2376              | 0.1013           | 0.36            | 0.15              |
 /// | displacement_lk (px, 2026-12-23)     | 0.0059              | 0.0088           | 0.01            | 0.014             |
 /// | rig_pose_translation (mm, 2026-10-16) | 0.0002              | 0.0016           | 0.0004          | 0.0025            |
 /// | rig_pose_rotation (deg, 2026-10-16)  | 0.0003              | 0.0029           | 0.0005          | 0.0045            |
@@ -1417,17 +1436,11 @@ struct Row {
 /// downstream anomaly model's own noise floor should dominate over
 /// rectification noise.
 ///
-/// The last two rows are `corr`'s headline: `corr::displacement` on
-/// the same `(dx, dy)` grid, `Refine::None` vs `Refine::LucasKanade`. Both
-/// rows report the *worst* of 200 cells (10x10 sub-pixel offsets x 2 noise
-/// levels), so the gap between them understates the pixel-locking effect at
-/// any single, noise-free offset — but even worst-case, the measured
-/// bias/sigma drop by about 15% with Lucas-Kanade on, for the cost of a few
-/// extra bilinear samples (see `benches/corr.rs`). Both numbers are already
-/// small (well under a tenth of a pixel) because corrmatch's own quadratic
-/// estimator is a real 2-D fit to the correlation surface, not a
-/// nearest-integer report — Lucas-Kanade's contribution here is a real, if
-/// modest, correction on top of an already-reasonable baseline.
+/// The `displacement` rows report the *worst* of 200 cells (10x10 sub-pixel offsets x 2
+/// noise levels), with and without Lucas-Kanade. The `corr_find` rows and
+/// `displacement_quadratic_oblique` are on texture that is fine across a slanted direction and
+/// coarse along it. There the correlation peak is a long slanted ridge, and the surface through
+/// the scores finds the place along it much less well than Lucas-Kanade does.
 ///
 /// `edge2d_position` and `fit_circle_radius_and_centre` are the two rows
 /// whose worst cell is a genuinely hard corner of the sweep, not a loose
@@ -1443,6 +1456,25 @@ struct Row {
 /// chord) with 10% gross outliers, where RANSAC's own consensus metric
 /// becomes ambiguous among near-collinear points.
 const ROWS: &[Row] = &[
+    // px: the worst of the centre, both lengths and the angle at the end of the part.
+    Row {
+        name: "metrology_ellipse",
+        measure: objects::ellipse,
+        bias_envelope: 0.04,
+        sigma_envelope: 0.075,
+    },
+    Row {
+        name: "metrology_rectangle",
+        measure: objects::rect,
+        bias_envelope: 0.03,
+        sigma_envelope: 0.048,
+    },
+    Row {
+        name: "metrology_slot",
+        measure: objects::slot,
+        bias_envelope: 0.018,
+        sigma_envelope: 0.073,
+    },
     Row {
         name: "translation_masked",
         measure: translation::sweep,
@@ -1689,23 +1721,48 @@ const ROWS: &[Row] = &[
         sigma_envelope: 2.5,
     },
     Row {
-        // `corr` headline number (see the doc comment above
-        // `displacement_sweep`): measured worst cell bias 0.0239, sigma
-        // 0.0164. ~1.5x that measurement, rounded.
+        // Measured: |bias| 0.0059, sigma 0.0077. ~1.5x, rounded.
         name: "displacement_quadratic",
         measure: displacement_quadratic_sweep,
-        bias_envelope: 0.04,
-        sigma_envelope: 0.025,
+        bias_envelope: 0.01,
+        sigma_envelope: 0.012,
     },
     Row {
-        // Same sweep, `Refine::LucasKanade` on: measured worst cell bias
-        // 0.0061, sigma 0.0089, against 0.0239 and 0.0164 for the
-        // quadratic-only row above: the measured pixel-locking correction.
-        // ~1.5x that measurement, rounded.
+        // Same sweep, `Refine::LucasKanade` on. Measured: |bias| 0.0059, sigma 0.0088. ~1.5x,
+        // rounded.
         name: "displacement_lk",
         measure: displacement_lk_sweep,
         bias_envelope: 0.01,
         sigma_envelope: 0.014,
+    },
+    Row {
+        // Oblique texture at 8 phases (`accuracy/corr_find.rs`). Measured: |bias| 0.0107, sigma
+        // 0.0046. ~1.5x, rounded.
+        name: "corr_find",
+        measure: corr_find::upright,
+        bias_envelope: 0.016,
+        sigma_envelope: 0.007,
+    },
+    Row {
+        // The same, turned by three angles. Measured: |bias| 0.0115, sigma 0.0059. ~1.5x, rounded.
+        name: "corr_find_turned",
+        measure: corr_find::turned,
+        bias_envelope: 0.017,
+        sigma_envelope: 0.009,
+    },
+    Row {
+        // Degrees. Measured: |bias| 0.0060, sigma 0.0041. ~1.5x, rounded.
+        name: "corr_find_turned_angle",
+        measure: corr_find::turned_angle,
+        bias_envelope: 0.009,
+        sigma_envelope: 0.006,
+    },
+    Row {
+        // Measured: |bias| 0.2376, sigma 0.1013. ~1.5x, rounded.
+        name: "displacement_quadratic_oblique",
+        measure: corr_find::displacement_peak,
+        bias_envelope: 0.36,
+        sigma_envelope: 0.15,
     },
     Row {
         // Measured: |bias| 0.176, sigma 0.805. ~1.5x, rounded.

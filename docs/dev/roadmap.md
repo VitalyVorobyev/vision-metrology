@@ -30,11 +30,11 @@ labelled as such. A quality gate counts only if a deliberately bad prediction fa
 5. Evidence on real images, or adoption by a consumer whose own gate gets no worse. Until
    then, a new operator is marked experimental.
 
-**What stays downstream:** acquisition, recipes, tolerances and defect decisions, tool and
-dispenser models, view selection for a laid curve ([#75]), pairing with blank runs by
-external stamps, reviewer interfaces and label stores. The lab may hold recipes and tolerances; the library
-reports measured values and their residuals. Calibration solvers and target
-detection belong in the calibration crates ([ADR-0003](adr/0003-metric-calibration-bridge.md)).
+**What stays downstream:** acquisition, recipes, the limits of a part and what a verdict means
+for it, tool and dispenser models, view selection for a laid curve ([#75]), pairing with blank
+runs by external stamps, reviewer interfaces and label stores. The lab may hold recipes and
+tolerances; the library reports measured values, their residuals and their σ, and compares one
+value with given limits. Calibration solvers and target detection belong in the calibration crates ([ADR-0003](adr/0003-metric-calibration-bridge.md)).
 
 The motion models are not expanded further. Registration must not depend on the tracked
 object: callers mask it out, and a test checks that an object moving relative to its
@@ -55,9 +55,10 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Threshold, CCL, watershed, boundaries | Validated for tested synthetic shapes and boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
 | Comparison with a learned reference | Limited. Known defects on drawn parts, and held-out good and defective parts of two private products | Defects marked by place, and good and defective parts recorded in one session |
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
+| Dimensions and their σ | Validated on synthetic points and images: propagation against 3000 repeated fits. Limited to independent random errors | A part of certified size, to compare the stated σ with the real error |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
-| Correlation and registration | Template search validated on synthetic texture, loses copies where the scene repeats the template, and has a phase bias on real texture. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
+| Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
 | Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. Real stitching is illustrative | Measure independent physical distances across the seam with known plane height |
 | Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. Gallery stripe is simulated | Real saturated and reflective scans with verified heights across pixel types |
 
@@ -71,7 +72,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 |---|---|---|
 | Edges and contours | 1-D and 2-D edges, contour graph, line and arc segments, LSD | Topology measured on reflective parts |
 | Location | Shape matching, scale, cross-correlation, registration | Parallel search |
-| Dimensions | Calipers; line and circle objects; ellipse fit; bead and edge trackers | Ellipse, rectangle and slot objects; distance, angle, gap, parallelism and concentricity between features; propagated uncertainty |
+| Dimensions | Calipers; line, circle, ellipse, rectangle and slot objects; fits with a covariance; distance, angle, gap, orientation and concentricity between them, and a tolerance check; bead and edge trackers | Errors that dimensions from one edge have in common; bias in the stated uncertainty |
 | Regions | Otsu and adaptive thresholds, binary morphology, chamfer distance, labelling, shape features, boundaries, watershed | Hole filling, region set operations and selection, grey-value features, hysteresis and local-contrast thresholds, exact distance transform |
 | Surface | Comparison with a reference learned from good parts; local mean and deviation; top-hat, black-hat, median, box mean (`u8`) | Shading correction, detection of thin lines such as scratches at a chosen scale |
 | Preparation | Filters, warp, undistortion | Image arithmetic, lookup tables and histograms, colour input to planes, bicubic sampling, exposure and sharpness checks |
@@ -97,12 +98,6 @@ are green; can-end reference numbers are re-baselined once, with the shift expla
 
 ### 0.6: dimensional measurement, complete
 
-- **Relations between features:** intersection, distance, angle, gap, slot width,
-  parallelism, perpendicularity and concentricity, with the covariance of the fits
-  propagated into each result.
-- **Metrology objects** for ellipses, rectangles and slots, and a rectangle fit.
-- **One guide and one example per language** that go from an image to a pass or fail in
-  millimetres.
 - **Repeatability on can ends.** The same parts under three lights separate measurement
   error from the variation between parts. Private, aggregates only.
 - **Scale diagnostics** ([#90]). A synthetic plane-height error is caught by the ratio of a
@@ -111,8 +106,7 @@ are green; can-end reference numbers are re-baselined once, with the shift expla
   [ordered probes](../../tools/inspection/README.md#ordered-boundary-probes) without
   bridging a labelled gap ([fragmented rims](../evidence/pcb.md#contour-continuity)).
 
-**Accept:** accuracy rows for every relation and object, with the stated covariance checked
-against the observed spread; the repeatability reported in `docs/evidence/`.
+**Accept:** the repeatability reported in `docs/evidence/`.
 
 ### 0.7: regions and surface inspection
 

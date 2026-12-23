@@ -18,6 +18,8 @@ pub mod matching;
 pub mod measure;
 #[cfg(feature = "metric")]
 pub mod metric;
+#[cfg(feature = "relate")]
+pub mod relate;
 #[cfg(feature = "scale")]
 pub mod scale;
 #[cfg(feature = "segment")]
@@ -46,12 +48,12 @@ pub mod prelude {
     pub use vm_primitives::{
         Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Connectivity, Edge1DConfig,
         Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error,
-        FilterWorkspace, Hysteresis, Image, ImageView, ImageViewMut, Isometry2f, Line2f, Pixel,
-        Point2f, Polyline2f, PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, Similarity2f,
-        SmoothKind, StructuringElement, SubpixRefine, Vec2f, Vec2fExt, binomial, black_hat,
-        box_mean, chamfer_distance, close_binary, close_gray, dilate_binary, dilate_gray,
-        erode_binary, erode_gray, gaussian, median, morph_gradient, open_binary, open_gray,
-        thin_binary, top_hat,
+        FilterWorkspace, Hysteresis, Image, ImageView, ImageViewMut, Isometry2f, Line2f,
+        OrientedRect2f, Pixel, Point2f, Polyline2f, PreSmooth, Projective2f, Pyramid,
+        PyramidConfig, Rect2f, Similarity2f, Slot2f, SmoothKind, StructuringElement, SubpixRefine,
+        Vec2f, Vec2fExt, binomial, black_hat, box_mean, chamfer_distance, close_binary, close_gray,
+        dilate_binary, dilate_gray, erode_binary, erode_gray, gaussian, median, morph_gradient,
+        open_binary, open_gray, thin_binary, top_hat,
     };
 
     #[cfg(all(feature = "contour", feature = "fit"))]
@@ -74,8 +76,8 @@ pub mod prelude {
     };
     #[cfg(feature = "fit")]
     pub use crate::fit::{
-        Fit, FitConfig, RansacConfig, RigidFit, RobustLoss, SimilarityFit, fit_circle, fit_ellipse,
-        fit_line, fit_rigid, fit_similarity,
+        Fit, FitConfig, RansacConfig, RectFit, RigidFit, RobustLoss, SimilarityFit, SlotFit,
+        fit_circle, fit_ellipse, fit_line, fit_rect, fit_rigid, fit_similarity, fit_slot,
     };
     #[cfg(feature = "laser")]
     pub use crate::laser::{LaserExtractConfig, LaserExtractor, LaserLine};
@@ -103,6 +105,11 @@ pub mod prelude {
     };
     #[cfg(all(feature = "metric", feature = "laser"))]
     pub use crate::metric::{LaserProfile, LaserProfileConfig, laser_line_to_profile};
+    #[cfg(feature = "relate")]
+    pub use crate::relate::{
+        circle_circle_distance, line_circle_distance, line_line_angle, line_line_intersection,
+        point_line_distance, point_point_distance,
+    };
     #[cfg(feature = "scale")]
     pub use crate::scale::{
         ScaleEstimate, ScaleHint, ScaleInvariantConfig, estimate_scale_logpolar,
@@ -129,7 +136,7 @@ pub mod prelude {
 pub use vm_primitives::{
     Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Connectivity, Edge1DConfig,
     Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error,
-    FilterWorkspace, Image, ImageView, ImageViewMut, Isometry2f, Isometry3f, Line2f, Pixel,
-    Point2f, Point3f, Polyline2f, PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f,
-    Similarity2f, SmoothKind, SubpixRefine, Vec2f, Vec2fExt, Vec3f,
+    FilterWorkspace, Image, ImageView, ImageViewMut, Isometry2f, Isometry3f, Line2f,
+    OrientedRect2f, Pixel, Point2f, Point3f, Polyline2f, PreSmooth, Projective2f, Pyramid,
+    PyramidConfig, Rect2f, Similarity2f, Slot2f, SmoothKind, SubpixRefine, Vec2f, Vec2fExt, Vec3f,
 };

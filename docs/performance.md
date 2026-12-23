@@ -86,9 +86,16 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | estimate-then-verify scale, 0.5–2.0× | fraction | 0.0013 | 0.0002 | 0.003 / 0.001 |
 | estimate-then-verify position | px | 0.0191 | 0.0048 | 0.04 / 0.01 |
 | rectified crop repeatability | 8-bit grey levels | 0.88 | 1.69 | 1.3 / 2.5 |
-| `corr::displacement`, quadratic | px | 0.0239 | 0.0164 | 0.04 / 0.025 |
+| `corr::find` position, oblique texture | px | 0.0107 | 0.0046 | 0.016 / 0.007 |
+| the same, turned copies | px | 0.0115 | 0.0059 | 0.017 / 0.009 |
+| `corr::find` angle, oblique texture | deg | 0.0060 | 0.0041 | 0.009 / 0.006 |
+| `corr::displacement`, `Refine::None` | px | 0.0059 | 0.0077 | 0.01 / 0.012 |
+| the same on oblique texture | px | 0.2376 | 0.1013 | 0.36 / 0.15 |
 | `corr::displacement`, Lucas–Kanade | px | 0.0059 | 0.0088 | 0.01 / 0.014 |
 | `fit_ellipse` axes and centre | px | 0.4546 | 1.4082 | 0.67 / 1.95 |
+| Ellipse object of a `MetrologyModel`, part of it covered | px | 0.0261 | 0.0498 | 0.04 / 0.075 |
+| Rectangle object, half a side covered | px | 0.0198 | 0.0316 | 0.03 / 0.048 |
+| Slot object, half a side covered | px | 0.0119 | 0.0487 | 0.018 / 0.073 |
 | `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
 | `LsdDetector` angle | deg | 0.0515 | 0.0327 | 0.08 / 0.05 |
 | `LsdDetector` ends, half resolution | px | 2.7319 | 4.1180 | 4.1 / 6.2 |
@@ -118,6 +125,10 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
   splitting is more frequent there.
 - **`fit_circle`.** The worst cell is a 30° arc (nearly a chord) with 10% gross outliers.
   At arcs of 90° or more it is well inside 0.05 px.
+- **The stated standard deviation** of a fit and of a dimension agrees with the spread of the
+  central 68 % of repeated fits to within 11 %, for independent noise. It leaves out bias, and it is
+  too small when calipers overlap or when a fit through few points keeps an outlier:
+  [evidence](evidence/dimensions.md).
 - **Scale rows.** Every scale in the sweep found every rotation.
 - **`boundaries`.** The masks are binary, rasterised by the pixel-centre rule with no
   anti-aliasing or noise, over 49 phases of the shape against the grid; the polygon is an
@@ -139,7 +150,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 |---|---|---|
 | [Shape matching on a circuit board](evidence/pcb.md#pcb-examples) | 43 of 43 pads, no extras | One board. The score cutoff of 0.65 was chosen on it; at 0.70, 39 are found |
 | [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 49 of 72 on a reflective solder rim | One photo, probes within 2.5 px |
-| [Template search on reduced photographs](evidence/reduced-photographs.md) | `corr::find` errs by 0.05 px (parts) and 0.10 px (fundus) with the subpixel phase; 1% and 5% of shifts are over 0.5 px off | 17 and 33 held-out public photographs, reduced 4 times, noise of 1 grey level |
+| [Template search on reduced photographs](evidence/reduced-photographs.md) | `corr::find` errs by 0.005 px with the subpixel phase, and turned copies by 0.004 px and 0.005°; 0.8% and 1.8% are over 0.5 px off, at another place | 16 held-out public photographs of parts, 96 patches, reduced 4 times, noise of 1 grey level |
 | [Calipers on reduced photographs](evidence/reduced-photographs.md) | 0.005 px with the phase on clean edges, as on synthetic ones | The same photographs of parts, 199 edges |
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.913–0.971 | Six private folders, each with its own model and contrast setting |
 | [Rim measurement on can ends](evidence/matching.md#real-data-the-can-end-chain) | Radius σ 0.28–0.31 px over different cans | Two private folders, 50 frames each |
@@ -175,6 +186,7 @@ not distributed.
 |---|---|
 | [pcb](evidence/pcb.md) | Matching and contours on board photos: scores, pose limits, stage timings, allocations |
 | [edges-and-calipers](evidence/edges-and-calipers.md) | 1-D and 2-D edges, calipers, subpixel bias, laser profiles |
+| [dimensions](evidence/dimensions.md) | The stated standard deviation of fits and dimensions, overlapping calipers, ellipse, rectangle and slot objects |
 | [bead](evidence/bead.md) | Bead tracking: accuracy, ends, convergence, concrete cracks |
 | [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |

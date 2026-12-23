@@ -1,22 +1,22 @@
 //! Two-stage subpixel inter-frame shift.
 //!
 //! Stage 1 is a rotation-off ZNCC search (corrmatch, bounded to a small
-//! margin around the window's previous position) with corrmatch's own
-//! quadratic-peak subpixel refinement. Stage 2 (default) is
-//! translation-only inverse-compositional Lucas-Kanade, implemented here:
-//! a least-squares fit of the shift together with a gain and an offset, on
+//! margin around the window's previous position), and the peak of a quadratic
+//! surface through the scores around its best pixel. Stage 2 (default) is
+//! translation-only inverse-compositional Lucas-Kanade: a least-squares fit
+//! of the shift together with a gain and an offset, on
 //! the window's own Scharr gradient, resampling `curr` each iteration.
-//! Stage 1 alone is what a plain correlation tracker reports; stage 2
-//! removes its bias toward integer pixel positions ("pixel-locking") — see
-//! `tests/accuracy.rs`'s `displacement_quadratic` vs `displacement_lk` rows
-//! for the measured difference. Both stages ignore a change of gain and
-//! offset between the images.
+//! Without stage 2 the surface is fitted once more around its own peak, which
+//! takes off most of the pull to the pixel grid. Both stages ignore a change of gain and
+//! offset between the images, and both subpixel steps are those of `find`
+//! (`subpixel.rs`).
 
-use nalgebra::{Matrix3, Vector3};
 use vm_primitives::{AsImageView, Error, ImageView, Vec2f};
 
 use super::adapter::{copy_bounds, corr_view, map_corr_err, rect_bounds};
 use super::config::{CorrMetric, DisplacementConfig, Refine};
+use super::subpixel::{Free, Placement, Refiner};
+use super::template::variance;
 
 /// Whether a [`Displacement`] holds a shift to use, or why not.
 ///
@@ -63,9 +63,8 @@ pub struct Displacement {
     /// [`DisplacementStatus::LowTexture`]. With `LowScore` and `SearchBoundary` it is the best
     /// place inside the search radius, without the refinement: evidence, not a measurement.
     pub shift: Option<Vec2f>,
-    /// Stage-1 (corrmatch ZNCC) score of the match, `None` where `shift` is. Stage 2
-    /// (Lucas-Kanade) only refines `shift` — it has no score of its own, so
-    /// this is unchanged by which [`Refine`] mode ran.
+    /// ZNCC of the window on the best whole pixel, `None` where `shift` is. The refinement has
+    /// no score of its own, so this does not depend on the [`Refine`] mode.
     pub score: Option<f32>,
     /// Check it before using `shift`: only [`Accepted`](DisplacementStatus::Accepted) is a
     /// measurement.
@@ -113,9 +112,8 @@ impl Displacement {
 /// parallel to that axis: they say nothing about the shift along themselves,
 /// and a search there returns noise.
 ///
-/// Allocates per call (a copy of the window, a copy of the bounded search
-/// region, and — under [`Refine::LucasKanade`] — three buffers sized to
-/// the window); no persistent scratch is kept, since this is a plain function
+/// Allocates per call (copies of the window and of the bounded search
+/// region, and a few buffers sized to the window); no persistent scratch is kept, since this is a plain function
 /// rather than a reusable extractor.
 ///
 /// # Errors
@@ -159,7 +157,7 @@ pub fn displacement(
     let Some(mut m) = window.search(&curr, (0, 0), radius, None)? else {
         return Ok(Displacement::low_texture());
     };
-    let unrefined = |m: &Placement, status| Displacement {
+    let unrefined = |m: &Found, status| Displacement {
         shift: Some(m.shift),
         score: Some(m.score),
         status,
@@ -196,18 +194,23 @@ pub fn displacement(
         return Ok(unrefined(&m, DisplacementStatus::LowScore));
     }
 
-    let shift = match cfg.refine {
-        Refine::None => m.shift,
-        Refine::LucasKanade { iters } => lucas_kanade_translation(
-            &tpl_data,
-            window.size,
-            &curr,
-            window.origin,
-            m.shift,
-            searched,
-            iters,
-        ),
+    let iters = match cfg.refine {
+        Refine::None => 0,
+        Refine::LucasKanade { iters } => iters,
     };
+    let (px, py) = nearest(m.shift);
+    let found = Placement {
+        origin: (window.origin.0 + px, window.origin.1 + py),
+        angle: 0.0,
+    };
+    let free = Free {
+        x: searched.0,
+        y: searched.1,
+        angle: false,
+    };
+    let variance = variance(&tpl_data);
+    let offset = Refiner::new(&tpl_data, window.size, variance).refine(&curr, found, free, iters);
+    let shift = Vec2f::new((px as f64 + offset.x) as f32, (py as f64 + offset.y) as f32);
 
     // The peak decides, and the refined shift where it went past the edge.
     let at_edge = |searched: bool, origin: i64, size: usize, len: usize, peak: f32, shift: f32| {
@@ -231,7 +234,7 @@ pub fn displacement(
 }
 
 /// A placement of the window found by correlation.
-struct Placement {
+struct Found {
     shift: Vec2f,
     score: f32,
 }
@@ -254,7 +257,7 @@ impl Window {
         centre: (i64, i64),
         radius: (i64, i64),
         max_levels: Option<usize>,
-    ) -> Result<Option<Placement>, Error> {
+    ) -> Result<Option<Found>, Error> {
         // `i64`, so that no `i32` radius overflows.
         let (x, y) = (self.origin.0 + centre.0, self.origin.1 + centre.1);
         let (tw, th) = (self.size.0 as i64, self.size.1 as i64);
@@ -283,7 +286,7 @@ impl Window {
         let m = corrmatch::Matcher::new(compiled, corrmatch::MatchConfig::default())
             .and_then(|matcher| matcher.best_match(view))
             .map_err(map_corr_err)?;
-        Ok(m.map(|m| Placement {
+        Ok(m.map(|m| Found {
             shift: Vec2f::new(
                 (x0 - self.origin.0) as f32 + m.x,
                 (y0 - self.origin.1) as f32 + m.y,
@@ -291,221 +294,4 @@ impl Window {
             score: m.score,
         }))
     }
-}
-
-/// Furthest the refinement may move from the correlation peak, per axis, in
-/// pixels. The peak is within half a pixel of the best integer placement, so
-/// a longer move means that the window does not determine the shift.
-const MAX_REFINEMENT_PX: f32 = 1.0;
-
-/// Smallest determinant of the normal matrix of [`lucas_kanade_translation`]
-/// relative to its diagonal. It is 1 when the regressors are independent and
-/// 0 when one follows from the others, as on a single slanted edge.
-const MIN_INDEPENDENCE: f64 = 1e-6;
-
-/// Translation-only inverse-compositional Lucas-Kanade, seeded at `p0`.
-///
-/// With `p` off by `e`, `curr(x + p) = gain * tpl(x) + gain * e . grad tpl(x)
-/// + offset` to first order. That is linear in `gain`, `gain * e` and
-/// `offset`, and every regressor belongs to the **template** (`tpl` is
-/// `size`, row-major `u8`, the same window `displacement` extracted from
-/// `prev`). So the normal matrix is built and inverted once — the
-/// inverse-compositional trick that keeps each iteration to one resample of
-/// `curr` under the window plus a 3x3 product, with no re-differentiation of
-/// `curr`. Centring the regressors removes `offset`.
-///
-/// Two gradients serve two purposes. The equations are weighted with the
-/// smooth Scharr gradient, which is robust to noise. How they respond to `e`
-/// is the real slope of the texture, for which Scharr is too small on fine
-/// detail: with it on both sides, the steps overshoot and oscillate on sharp
-/// texture. So the normal matrix pairs the Scharr gradient with [`slope`].
-/// That changes the speed of convergence and not the solution, where the
-/// residual vanishes.
-///
-/// An axis that is not `free`, or along which the window has no gradient,
-/// stays at `p0`.
-fn lucas_kanade_translation(
-    tpl: &[u8],
-    size: (usize, usize),
-    curr: &ImageView<'_, u8>,
-    window_origin: (i64, i64),
-    p0: Vec2f,
-    free: (bool, bool),
-    iters: u32,
-) -> Vec2f {
-    let mut basis = centred_regressors(tpl, size.0, size.1);
-    if free != (true, true) {
-        for b in &mut basis {
-            b[1] *= f32::from(free.0);
-            b[2] *= f32::from(free.1);
-        }
-    }
-    let mut normal = Matrix3::<f64>::zeros();
-    for (i, b) in basis.iter().enumerate() {
-        let (dx, dy) = slope(tpl, size, i % size.0, i / size.0);
-        let response = Vector3::new(b[0], dx, dy).cast::<f64>();
-        normal += Vector3::from(*b).cast::<f64>() * response.transpose();
-    }
-    for k in 1..3 {
-        if normal[(k, k)] == 0.0 {
-            // An all-zero regressor: its row is 0 too, so its step is 0.
-            normal[(k, k)] = 1.0;
-        }
-    }
-    let independence = normal.determinant() / normal.diagonal().product();
-    let inverse = match normal.try_inverse() {
-        Some(inverse) if independence > MIN_INDEPENDENCE => inverse,
-        _ => return p0,
-    };
-
-    let (mut rows, mut resampled) = (Vec::new(), Vec::new());
-    let mut p = p0;
-    for _ in 0..iters {
-        resample(curr, window_origin, p, size, &mut rows, &mut resampled);
-        let mut rhs = [0.0f64; 3];
-        for (b, &i) in basis.iter().zip(&resampled) {
-            let i = f64::from(i);
-            rhs[0] += f64::from(b[0]) * i;
-            rhs[1] += f64::from(b[1]) * i;
-            rhs[2] += f64::from(b[2]) * i;
-        }
-        // `(gain, gain * e_x, gain * e_y)`.
-        let fit = inverse * Vector3::from(rhs);
-        // Inverse-compositional update for a translation (Abelian) warp:
-        // p <- p - e.
-        p.x -= (fit[1] / fit[0]) as f32;
-        p.y -= (fit[2] / fit[0]) as f32;
-        let moved = p - p0;
-        let bounded = moved.x.abs() <= MAX_REFINEMENT_PX && moved.y.abs() <= MAX_REFINEMENT_PX;
-        if !bounded {
-            // Too far, or NaN: keep stage 1.
-            return p0;
-        }
-    }
-    p
-}
-
-/// Samples `curr` under the window at `origin + shift` with four-point
-/// Lagrange interpolation, clamped at the image border.
-///
-/// The error of bilinear interpolation, and of Catmull-Rom, has a third-order
-/// term that is odd in the fraction of the shift. It pulls the refined shift
-/// by up to 0.015 px on fine texture; these weights have no such term. A pure
-/// shift has the same fraction at every pixel, so they are computed once and
-/// applied to rows, then to columns.
-fn resample(
-    curr: &ImageView<'_, u8>,
-    origin: (i64, i64),
-    shift: Vec2f,
-    (tw, th): (usize, usize),
-    rows: &mut Vec<f32>,
-    out: &mut Vec<f32>,
-) {
-    let weights = |f: f32| {
-        [
-            -f * (1.0 - f) * (2.0 - f) / 6.0,
-            (1.0 + f) * (1.0 - f) * (2.0 - f) / 2.0,
-            (1.0 + f) * f * (2.0 - f) / 2.0,
-            -(1.0 + f) * f * (1.0 - f) / 6.0,
-        ]
-    };
-    // The first of the four taps lies one pixel before the base pixel.
-    let taps = |origin: i64, shift: f32, count: usize, len: usize| -> Vec<usize> {
-        let first = origin + shift.floor() as i64 - 1;
-        (first..first + count as i64 + 3)
-            .map(|i| i.clamp(0, len as i64 - 1) as usize)
-            .collect()
-    };
-    let wx = weights(shift.x - shift.x.floor());
-    let wy = weights(shift.y - shift.y.floor());
-    let xs = taps(origin.0, shift.x, tw, curr.width());
-    let ys = taps(origin.1, shift.y, th, curr.height());
-
-    rows.clear();
-    for &y in &ys {
-        let row = curr.row(y);
-        rows.extend(xs.windows(4).map(|t| {
-            f32::from(row[t[0]]) * wx[0]
-                + f32::from(row[t[1]]) * wx[1]
-                + f32::from(row[t[2]]) * wx[2]
-                + f32::from(row[t[3]]) * wx[3]
-        }));
-    }
-    out.clear();
-    for y in 0..th {
-        let row = |k: usize| &rows[(y + k) * tw..][..tw];
-        let (a, b, c, d) = (row(0), row(1), row(2), row(3));
-        out.extend((0..tw).map(|x| a[x] * wy[0] + b[x] * wy[1] + c[x] * wy[2] + d[x] * wy[3]));
-    }
-}
-
-/// Derivative of the template at pixel `(x, y)` in grey levels per pixel, by
-/// the 7-point central difference, clamped at the window border. For periods
-/// of 4 px and longer it is at most 7% low, where Scharr's is up to 36% low.
-fn slope(tpl: &[u8], (tw, th): (usize, usize), x: usize, y: usize) -> (f32, f32) {
-    const WEIGHTS: [f32; 3] = [3.0 / 4.0, -3.0 / 20.0, 1.0 / 60.0];
-
-    let at = |x: usize, y: usize| f32::from(tpl[y * tw + x]);
-    let (mut dx, mut dy) = (0.0, 0.0);
-    for (k, w) in (1..).zip(WEIGHTS) {
-        dx += w * (at((x + k).min(tw - 1), y) - at(x.saturating_sub(k), y));
-        dy += w * (at(x, (y + k).min(th - 1)) - at(x, y.saturating_sub(k)));
-    }
-    (dx, dy)
-}
-
-/// Per template pixel: grey value, x gradient and y gradient (grey levels per
-/// pixel), each with its mean over the window removed.
-fn centred_regressors(tpl: &[u8], tw: usize, th: usize) -> Vec<[f32; 3]> {
-    /// Response of the 3x3 Scharr kernel to a ramp of one grey level per pixel.
-    const SCHARR_RAMP_GAIN: f32 = 32.0;
-
-    let mut basis: Vec<[f32; 3]> = scharr_u8(tpl, tw, th)
-        .into_iter()
-        .zip(tpl)
-        .map(|((gx, gy), &t)| [f32::from(t), gx / SCHARR_RAMP_GAIN, gy / SCHARR_RAMP_GAIN])
-        .collect();
-    let mut mean = [0.0f64; 3];
-    for b in &basis {
-        for (m, &v) in mean.iter_mut().zip(b) {
-            *m += f64::from(v);
-        }
-    }
-    let mean = mean.map(|m| (m / basis.len() as f64) as f32);
-    for b in &mut basis {
-        for (v, m) in b.iter_mut().zip(mean) {
-            *v -= m;
-        }
-    }
-    basis
-}
-
-/// Local copy of the crate's dense 3x3 Scharr kernel (clamped border, same
-/// kernel constants as `vm_primitives::edge::gradient::scharr_row`).
-/// That function is `pub(super)`-visible only inside its own module, and
-/// this is a ~15-line, window-sized variant — not worth widening a private
-/// boundary for.
-fn scharr_u8(data: &[u8], w: usize, h: usize) -> Vec<(f32, f32)> {
-    let at = |x: usize, y: usize| data[y * w + x] as f32;
-    let mut out = Vec::with_capacity(w * h);
-    for y in 0..h {
-        let ym1 = y.saturating_sub(1);
-        let yp1 = (y + 1).min(h - 1);
-        for x in 0..w {
-            let xm1 = x.saturating_sub(1);
-            let xp1 = (x + 1).min(w - 1);
-            let p00 = at(xm1, ym1);
-            let p01 = at(x, ym1);
-            let p02 = at(xp1, ym1);
-            let p10 = at(xm1, y);
-            let p12 = at(xp1, y);
-            let p20 = at(xm1, yp1);
-            let p21 = at(x, yp1);
-            let p22 = at(xp1, yp1);
-            let gx = (3.0 * p02 + 10.0 * p12 + 3.0 * p22) - (3.0 * p00 + 10.0 * p10 + 3.0 * p20);
-            let gy = (3.0 * p20 + 10.0 * p21 + 3.0 * p22) - (3.0 * p00 + 10.0 * p01 + 3.0 * p02);
-            out.push((gx, gy));
-        }
-    }
-    out
 }

@@ -80,11 +80,6 @@ pub fn run_calipers_and_fit() -> Result<TaskBenchmark> {
     let (n_calipers, caliper_half_len) = (48, 36.0);
     let mut model = MetrologyModel::new();
     model.add(MetrologyObject {
-        shape: MetrologyShape::Circle {
-            center: nominal.center,
-            radius: nominal.radius,
-            arc: None,
-        },
         n_calipers,
         caliper_half_len,
         caliper_half_width: 4.0,
@@ -98,6 +93,11 @@ pub fn run_calipers_and_fit() -> Result<TaskBenchmark> {
             loss: RobustLoss::Tukey { c: 2.5 },
             ..Default::default()
         },
+        ..MetrologyObject::new(MetrologyShape::Circle {
+            center: nominal.center,
+            radius: nominal.radius,
+            arc: None,
+        })
     });
     let id = Similarity2f::identity();
     let (median_ms, fps) = bench_median_ms(2, 15, || model.apply(&photo.luma, &id).len());
