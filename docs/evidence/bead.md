@@ -18,11 +18,11 @@ station of 5 noisy trials.
 | Quantity | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) |
 |---|---|---:|---:|---|
 | final centre, distance from the true centreline | px | 0.0113 | 0.0869 | 0.017 / 0.13 |
-| final width, minus the true width | px | 0.0213 | 0.1696 | 0.032 / 0.25 |
-| refined centreline, distance from the true one | px | 0.0119 | 0.0487 | 0.018 / 0.073 |
+| final width, minus the true width | px | 0.0214 | 0.1697 | 0.032 / 0.25 |
+| refined centreline, distance from the true one | px | 0.0120 | 0.0487 | 0.018 / 0.073 |
 
 With coupled pairing the same sweep gives the same rows to the third decimal (0.0113 /
-0.0868, 0.0213 / 0.1696, 0.0120 / 0.0487): the walls snap to the same caliper edges.
+0.0868, 0.0214 / 0.1697, 0.0120 / 0.0487): the walls snap to the same caliper edges.
 `tests/accuracy/bead_coupled.rs` adds the hard cases on a light bead 8 px wide at 60 DN
 contrast under 2 DN, along a line, an arc and a sine, from a prior 2 px off. Each row is
 both walls' signed error over every final hit, worst over the curves:
@@ -31,10 +31,10 @@ both walls' signed error over every final hit, worst over the curves:
 |---|---:|---:|---|
 | clean | 0.0025 | 0.0578 | 0.004 / 0.087 |
 | clean, both stages on `Derivative::Continuous` (σ 1 px) | 0.0041 | 0.0674 | 0.0062 / 0.10 |
-| width from 6 to 12 px along the curve | 0.0055 | 0.0608 | 0.0083 / 0.091 |
-| a 3 px stripe 2 px outside the `+n` wall (that wall only) | 0.4561 | 0.0513 | 0.68 / 0.077 |
+| width from 6 to 12 px along the curve | 0.0055 | 0.0609 | 0.0083 / 0.091 |
+| a 3 px stripe 2 px outside the `+n` wall (that wall only) | 0.4557 | 0.0513 | 0.68 / 0.077 |
 | no bead over 30 px (no hit inside the gap) | 0.0028 | 0.0579 | 0.0042 / 0.087 |
-| a 1.5 px highlight inside the bead, off centre | 0.1722 | 0.2142 | 0.26 / 0.32 |
+| a 1.5 px highlight inside the bead, off centre | 0.1730 | 0.2142 | 0.26 / 0.32 |
 
 - **The snap uses the default derivative.** At this blur the continuous profile's walls
   are noisier, so coupled pairing refines on the stage's own caliper edges and leaves

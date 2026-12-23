@@ -1348,8 +1348,8 @@ struct Row {
 /// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
 /// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
 /// | bead_center_normal (px)              | 0.0113              | 0.0869           | 0.017           | 0.13              |
-/// | bead_width (px)                      | 0.0213              | 0.1696           | 0.032           | 0.25              |
-/// | bead_track_curve (px)                | 0.0119              | 0.0487           | 0.018           | 0.073             |
+/// | bead_width (px)                      | 0.0214              | 0.1697           | 0.032           | 0.25              |
+/// | bead_track_curve (px)                | 0.0120              | 0.0487           | 0.018           | 0.073             |
 ///
 /// The coupled rows (`accuracy/bead.rs` with `BeadPairing::Coupled`, and
 /// `accuracy/bead_coupled.rs`, measured 2026-10-16) run the same sweep with coupled
@@ -1362,14 +1362,14 @@ struct Row {
 /// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
 /// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
 /// | bead_coupled_center_normal (px)      | 0.0113              | 0.0868           | 0.017           | 0.13              |
-/// | bead_coupled_width (px)              | 0.0213              | 0.1696           | 0.032           | 0.25              |
+/// | bead_coupled_width (px)              | 0.0214              | 0.1697           | 0.032           | 0.25              |
 /// | bead_coupled_track_curve (px)        | 0.0120              | 0.0487           | 0.018           | 0.073             |
 /// | bead_coupled_walls (px)              | 0.0025              | 0.0578           | 0.004           | 0.087             |
 /// | bead_coupled_walls_continuous (px)   | 0.0041              | 0.0674           | 0.0062          | 0.10              |
-/// | bead_coupled_varying_width (px)      | 0.0055              | 0.0608           | 0.0083          | 0.091             |
-/// | bead_coupled_distractor_2px (px)     | 0.4561              | 0.0513           | 0.68            | 0.077             |
+/// | bead_coupled_varying_width (px)      | 0.0055              | 0.0609           | 0.0083          | 0.091             |
+/// | bead_coupled_distractor_2px (px)     | 0.4557              | 0.0513           | 0.68            | 0.077             |
 /// | bead_coupled_gap (px)                | 0.0028              | 0.0579           | 0.0042          | 0.087             |
-/// | bead_coupled_highlight (px)          | 0.1722              | 0.2142           | 0.26            | 0.32              |
+/// | bead_coupled_highlight (px)          | 0.1730              | 0.2142           | 0.26            | 0.32              |
 ///
 /// The bead-end rows (`accuracy/bead_cap.rs`, measured 2026-12-03) score every rim point
 /// by its exact signed distance from the end fixture's outline: a bead 20 px wide, axis at
@@ -1866,14 +1866,14 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.13,
     },
     Row {
-        // Measured: |bias| 0.0213, sigma 0.1696. ~1.5x, rounded.
+        // Measured: |bias| 0.0214, sigma 0.1697. ~1.5x, rounded.
         name: "bead_width",
         measure: bead::bead_width_sweep,
         bias_envelope: 0.032,
         sigma_envelope: 0.25,
     },
     Row {
-        // Measured: |bias| 0.0119, sigma 0.0487. ~1.5x, rounded.
+        // Measured: |bias| 0.0120, sigma 0.0487. ~1.5x, rounded.
         name: "bead_track_curve",
         measure: bead::bead_track_curve_sweep,
         bias_envelope: 0.018,
@@ -1887,7 +1887,7 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.13,
     },
     Row {
-        // Measured: |bias| 0.0213, sigma 0.1696. ~1.5x, rounded.
+        // Measured: |bias| 0.0214, sigma 0.1697. ~1.5x, rounded.
         name: "bead_coupled_width",
         measure: bead::bead_coupled_width_sweep,
         bias_envelope: 0.032,
@@ -1915,14 +1915,14 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.10,
     },
     Row {
-        // Measured: |bias| 0.0055, sigma 0.0608. ~1.5x, rounded.
+        // Measured: |bias| 0.0055, sigma 0.0609. ~1.5x, rounded.
         name: "bead_coupled_varying_width",
         measure: bead_coupled::varying_width,
         bias_envelope: 0.0083,
         sigma_envelope: 0.091,
     },
     Row {
-        // Measured: |bias| 0.4561, sigma 0.0513. ~1.5x, rounded.
+        // Measured: |bias| 0.4557, sigma 0.0513. ~1.5x, rounded.
         name: "bead_coupled_distractor_2px",
         measure: bead_coupled::distractor_2px,
         bias_envelope: 0.68,
@@ -1936,7 +1936,7 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.087,
     },
     Row {
-        // Measured: |bias| 0.1722, sigma 0.2142. ~1.5x, rounded.
+        // Measured: |bias| 0.1730, sigma 0.2142. ~1.5x, rounded.
         name: "bead_coupled_highlight",
         measure: bead_coupled::highlight,
         bias_envelope: 0.26,

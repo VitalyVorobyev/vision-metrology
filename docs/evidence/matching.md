@@ -45,10 +45,10 @@ Tolerance is 2 px on `max_dev`.
 
 | Folder | Frames measured | Mean radius | σ | Per-frame rms |
 |---|---|---|---|---|
-| dome illumination | 50 / 50 | 365.237 px | 0.282 px | 0.20–0.54 px |
-| dark field | 50 / 50 | 365.696 px | 0.307 px | 0.28–0.60 px |
+| dome illumination | 50 / 50 | 365.238 px | 0.283 px | 0.20–0.58 px |
+| dark field | 50 / 50 | 365.695 px | 0.307 px | 0.20–0.67 px |
 
-All 96 calipers survive the robust fit in every frame. σ is an upper bound on
+The robust fit keeps all 96 calipers in every dome frame, and at least 93 in the dark field. σ is an upper bound on
 repeatability, because it is measured over different physical cans, so part-to-part
 variation of the rim is inside it.
 
