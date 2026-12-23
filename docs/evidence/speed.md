@@ -43,7 +43,6 @@ Other operators:
 | `fit_circle`, 500 points | 2.0 µs |
 | `fit_circle`, 500 points, Tukey loss | 4.1 µs |
 | `fit_line`, 500 points | 0.92 µs |
-| `fit_ellipse` with RANSAC, 1000 points | 473 µs |
 | `fit_rigid` / `fit_similarity`, 100 pairs | 1.08 / 1.10 µs |
 | `fit_rigid`, 100 pairs, Tukey loss | 2.2 µs |
 | `fit_rigid`, 1000 pairs | 8.5 µs |
@@ -51,8 +50,6 @@ Other operators:
 | `fit_rigid` / `fit_similarity`, 1000 pairs, RANSAC (200 draws) and Tukey | 163 / 276 µs |
 | `warp::Map::apply`, affine, 640×480, bilinear | 624 µs |
 | `warp::Map::apply`, polar, 640×480, bilinear | 607 µs |
-| `corr::find`, VGA scene, 64×64 template, rotation off / on | 4.68 / 22.4 ms |
-| `corr::displacement`, 320×97 window, quadratic / + Lucas–Kanade | 1.58 / 1.72 ms |
 | `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions | 2.58 ms |
 | `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions | 112 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.53 ms |
@@ -61,12 +58,9 @@ Other operators:
 | `segment::boundaries_of_mask`, the same mask, labelling included | 4.30 ms |
 | `segment::iso_contours`, the same washers as an `f32` coverage image | 4.42 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 1000 steps × 2 / 3 / 8 views | 1.04 / 1.52 / 2.43 ms |
-| `metric::laser_line_to_profile`, 1024 samples, camera / reference frame | 134 / 140 µs |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 15.0 ms |
-| `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps | 94 µs / 0.92 ms |
 | `curve::Curve::closed`, 1000 / 10 000 vertices | 2.0 / 20.4 µs |
 | `curve::Curve::resample_count`, 1000 / 10 000 vertices | 4.0 / 41 µs |
-| `curve::Curve::frames`, 1000 / 10 000 vertices, 5 px window | under 32 / 394 µs |
 | `curve::Curve::nearest`, one query, 1000 / 10 000 vertices | 4.8 / 48 µs |
 | `curve::Curve::at`, one query, 1000 / 10 000 vertices | 19 / 25 ns |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 20 px inwards, round joins | 245 µs / 9.6 ms |
