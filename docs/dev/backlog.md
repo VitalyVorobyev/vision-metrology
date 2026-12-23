@@ -7,11 +7,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Shape matching
 
-- **A model of few points matches at a wrong place with a high score.** On
-  [reduced photographs](../evidence/reduced-photographs.md) of the fundus 9 to 10% of the matches
-  are gross errors. On the development split 44% are wrong below 40 model points and none of 585
-  from 160. Edges in one direction leave the pose free along them: such models under 160 points
-  are wrong in 31% of the matches, those with edges in many directions in none of 75. Report how
+- **A model of few points matches at a wrong place with a high score.** Seen on the fundus in the
+  [reduced photographs](../evidence/reduced-photographs.md), below 160 model points. Edges in one
+  direction leave the pose free along them, which is the likely cause and not yet shown. Report how
   well the points fix the pose, or refuse such a model.
 
 - **One huge pixel hides every part with `Contrast::FractionOfRange`.** The threshold is a share
@@ -63,9 +61,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   96 px window, the worst bias over the subpixel phase is 0.019 px on texture blurred by
   sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement`, in a 64 px window on the same
   images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. Find
-  the cause before choosing a remedy. On [reduced photographs](../evidence/reduced-photographs.md)
-  the amplitude is 0.054 px on the fundus with 1 grey level of noise and 0.122 with 3, and there
-  is one without noise too: 0.018 px on parts, 0.057 when the image is undersampled.
+  the cause before choosing a remedy. The
+  [reduced photographs](../evidence/reduced-photographs.md) show it too, a smaller one without
+  noise, and wrong answers on the fundus at 3 grey levels.
 - **`displacement` can be wrong when all contrast lies in the outer 2 px of the window.** On a
   photo of a circuit board, reduced 4 times, a 32 px window read (−1.14, −0.46) for a true shift
   of (−0.50, −0.25), with a score of 0.94. Taking the border gradients from the image, or
@@ -172,9 +170,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Edges
 
-- **The strongest edge is the wrong one in up to 3.4% of readings** where a rival is near and
-  the contrast low: [crowded edges of the fundus](../evidence/reduced-photographs.md), 1.5 to 3.4%
-  by method, 5 to 6% for pairs. The likely cause, not tested, is that the choice between two
+- **The strongest edge is sometimes the wrong one** where a rival is near and
+  the contrast low: [crowded edges of the fundus](../evidence/reduced-photographs.md). The likely cause, not tested, is that the choice between two
   near-equal edges changes with the phase and the noise. A flag for a rival of similar strength
   would show it.
 

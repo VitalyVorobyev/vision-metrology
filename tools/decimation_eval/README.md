@@ -59,7 +59,8 @@ their own place, those that compare two images against the known shift.
 - **Scatter**: the standard deviation of what the harmonic leaves. **RMS**: of the whole error.
 
 A photograph gives the median of its places, a table the median of the photographs with a 95%
-bootstrap interval. `p90` is over all places, and the shares count all measurements together.
+bootstrap interval. `p90` is over all places. The shares count all measurements together, the lost
+ones too: where many are lost, the share of gross errors among the answers is higher.
 
 ## Decision rule
 

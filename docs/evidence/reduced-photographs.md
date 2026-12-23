@@ -22,20 +22,22 @@ definition of every number are in the [tool's README](../../tools/decimation_eva
   of 0.005. On the crowded edges of the fundus 1.5–3.4% of the readings are gross errors, except
   for `MidpointCrossing`, which has 0.1% and gives no reading at 40% of them.
 - **`ShapeMatcher` is accurate where the patch has enough edges,** with 0.007–0.013 px, and has 9–10%
-  gross errors on the fundus. On its 12 development photographs these come from small models:
+  gross errors on the fundus. On its 12 development photographs these come from models of few
+  points:
 
   | Model points | under 40 | 40–79 | 80–159 | 160 and more |
   |---|---:|---:|---:|---:|
-  | Matches | 45 | 165 | 210 | 585 |
-  | Gross errors | 44% | 21% | 10% | 0% |
+  | Patches | 3 | 11 | 14 | 39 |
+  | Gross errors | 44% (0–87) | 21% (5–45) | 10% (0–25) | 0% |
 
-  A model whose edges all run one way can slide along them. Of the models under 160 points, those
-  with one main direction have 31% gross errors, those with edges in many directions none of 75.
-  The score does not show it: its median is 0.98 for the wrong matches and 0.96 for the others.
-- **`TranslationEstimator` refuses rather than errs.** It gives no result on 34% of the patches of
-  parts and 50% of the fundus, on the development photographs mostly as `Ambiguous`. At a noise of
-  1 grey level it has at most 0.1% gross errors, and a bias of 0.009 px on parts and 0.054 px on
-  the fundus. At a noise of 3 the fundus gives 0.122 px and 19% gross errors.
+  The 34 patches of parts with 160 points and more have none either. So the direction is clear,
+  while the shares of the small models rest on few patches. The score does not show the error: its
+  median is 0.98 for the wrong matches and 0.96 for the others.
+- **`TranslationEstimator` refuses often, and is right at low noise.** It gives no result on 34% of
+  the patches of parts and 50% of the fundus, on the development photographs mostly as
+  `Ambiguous`. At a noise of 1 grey level at most 0.1% of all tries are gross errors, and the bias
+  is 0.009 px on parts and 0.054 px on the fundus. **At a noise of 3 its answers on the fundus are
+  not to be trusted:** 43% of those it gives are gross errors.
 - **Undersampling at least doubles the bias of many operators.** Without a lens blur, on parts and
   without noise, the default caliper goes from 0.006 to 0.013 px, the straight `EdgeTracker` from 0.012 to 0.076 px and
   `TranslationEstimator` from 0.018 to 0.057 px.
@@ -59,11 +61,10 @@ Some drawn patches hold little but smooth texture, on which `ShapeMatcher` has 1
 
 ## Tables
 
-- **Amplitude**: size of the error's first harmonic over the subpixel phase, in px or degrees.
-- **Gross**: more than 0.5 px or 0.5° off (1° for turned scenes). Left out of the other numbers.
-- **p90** is over all places. The shares count all measurements together. Every other number is
-  the median over photographs of the median place. Brackets hold the 95% interval of a bootstrap
-  over photographs.
+- The README defines [the numbers](../../tools/decimation_eval/README.md#numbers). Brackets hold the
+  95% interval over photographs. 0.000 means that no amplitude was detectable.
+- The amplitude needs 12 good readings of a place. On the fundus 27 of 198 patches have too few for
+  `corr.find`, and 116 for `TranslationEstimator`.
 - **Finding**: `bias` is an amplitude above 0.02 px, `gross` a share above 1%, at `lens` and a noise
   of 1 grey level, reduced 4 or 8 times. With a question mark the interval reaches below the limit.
 
@@ -184,14 +185,3 @@ Reduced 4 times, `lens`, noise of 1 grey level. Distance in px, angle in degrees
 - **The settings are not tuned per photograph.** The threshold of the calipers and the contrast
   of the models were set on the development split. The test split ran once and is spent for
   these settings.
-
-## To repeat it
-
-```bash
-python tools/decimation_eval/run.py --split test --out /tmp/test.json
-python tools/decimation_eval/run.py --dataset synthetic --out /tmp/synthetic.json
-python tools/decimation_eval/tables.py /tmp/test.json /tmp/synthetic.json
-python tools/decimation_eval/failures.py      # the model points and the refusals, development split
-```
-
-The [README](../../tools/decimation_eval/README.md) says what to install and download first.
