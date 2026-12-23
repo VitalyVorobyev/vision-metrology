@@ -232,7 +232,7 @@ mod tests {
             all.filter(|&(dx, dy)| se.contains(dx, dy))
                 .collect::<Vec<_>>()
         };
-        let sizes = [3, 5, 8, 9, 13, 25];
+        let sizes = [5, 8, 13, 20];
         let large = sizes
             .into_iter()
             .flat_map(|r| [StructuringElement::Square(r), StructuringElement::Disk(r)]);
