@@ -12,18 +12,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`RigPoseEstimator::smooth` rejected good steps after the motion changed.** When a
   substrate stopped, started or turned suddenly, the gate kept rejecting correct steps and the
   smoothed path ran on at the old speed: 3 mm per frame for 40 frames and then 40 at rest gave
-  172.5 mm instead of 120. A wrong first step made it reject the 29 good ones after it. A
-  rejected step is now used after all when the next one confirms it, and a wrong first step is
-  itself rejected. Single wrong steps are rejected as before. Two wrong steps in a row that
-  agree with each other now pass, as they look like a change of motion.
+  172.5 mm instead of 120. A wrong first step made it reject the 29 good ones after it. The
+  gate still rejects a single wrong step, and two in a row that disagree with each other. Two
+  that agree, or three or more in a row, now count as motion: they are used, and their
+  `gated` marks are cleared. Wrong steps that come in such runs therefore pass, as without a
+  gate. A steady acceleration above the gate can still lose a step or two: a simulated ramp
+  of 0.6 mm per step ended 1.1 mm off, against 0.8 mm unsmoothed. Set `motion_noise` to
+  match the motion.
 - **`import_rig_extrinsics` accepted cameras that cannot be used.** A zero quaternion gave a
   pose of NaN, and a quaternion that is not of unit length, a translation too large for `f32`
   and a zero focal length passed. The tilt of a Scheimpflug sensor was dropped, which moves a
   point by about 1.2 mm at 5 degrees and 100 mm from the axis. Each is now an error that names
-  the camera. The message for another layout says which `calibration-rs` versions can be read:
-  0.7 to 0.9.
+  the camera; a tilt up to 1e-6 rad passes as flat. The message for another layout says which
+  `calibration-rs` versions can be read: 0.7 to 0.9.
 - `import_table_calibration` accepted a zero or a transposed camera matrix. It now names the
   camera and refuses.
+- The lab's browser server failed with an internal error on some damaged calibration files, such
+  as one that lists different cameras under `intrinsic` and `extrinsic`. It now refuses them
+  with a message, as the desktop app does.
 - The lab measured with a tilted sensor as if it were flat, and with a camera whose rotation or
   camera matrix is not one. Both apps now refuse such a camera with the reason; the rig stays
   usable through its other cameras.

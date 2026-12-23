@@ -64,7 +64,10 @@ but does not register images.
   increments at the sequence's lever centre, a random walk with the configured motion
   noise. It has a Mahalanobis gate, and bridged steps are unobserved. When the measured step
   after a gated one agrees with it, and better than with the prediction, the filter restarts
-  at the gated step: the gate alone cannot tell a wrong step from a change of motion. Smoothed
+  at the gated step: the gate alone cannot tell a wrong step from a change of motion. At the
+  third rejection in a row it restarts at the first of them, because a steady acceleration
+  or a turn has no two steps that agree. Both rules let through a run of wrong steps that
+  looks like motion, which leaves the raw path and no worse. Smoothed
   increments carry covariances. Smoothed poses do not, because the smoothed increments
   are correlated.
 - **Python** gets the batch API, numpy in and out: `estimate`, `smooth` and the

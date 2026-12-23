@@ -72,6 +72,58 @@ fn a_plane_without_a_direction_or_an_offset_is_refused() {
 }
 
 #[test]
+fn a_calibration_with_a_missing_and_an_unusable_camera_is_refused() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let table = |edit: &dyn Fn(&mut Value)| {
+        let mut doc: Value = serde_json::from_slice(&fixture("calibration.json")).expect("JSON");
+        doc["intrinsic"]["camera0"]["matrix"][0][0] = json!(0.0);
+        edit(&mut doc);
+        serde_json::to_vec(&doc).expect("serialize")
+    };
+    let rename = |part: &'static str, from: &'static str, to: &'static str| {
+        move |doc: &mut Value| {
+            let cameras = doc[part].as_object_mut().expect("cameras");
+            let camera = cameras.remove(from).expect("camera");
+            cameras.insert(to.into(), camera);
+        }
+    };
+    let gone = |doc: &mut Value| {
+        doc["extrinsic"].as_object_mut().unwrap().remove("camera1");
+    };
+    for (name, bytes) in [
+        (
+            "extrinsic 1 is 2",
+            table(&rename("extrinsic", "camera1", "camera2")),
+        ),
+        (
+            "intrinsic 1 is 2",
+            table(&rename("intrinsic", "camera1", "camera2")),
+        ),
+        (
+            "extrinsic 0 is 2",
+            table(&rename("extrinsic", "camera0", "camera2")),
+        ),
+        ("extrinsic 1 gone", table(&gone)),
+        ("no extrinsic", table(&|doc| doc["extrinsic"] = json!({}))),
+        (
+            "null extrinsic",
+            table(&|doc| doc["extrinsic"]["camera1"] = json!(null)),
+        ),
+        ("unnumbered", table(&rename("intrinsic", "camera1", "left"))),
+        ("list", table(&|doc| doc["extrinsic"] = json!([]))),
+        ("array document", b"[]".to_vec()),
+        ("string document", b"\"kind\"".to_vec()),
+        ("not text", b"\xff\xfe\xfa".to_vec()),
+    ] {
+        let result = commands::calibration::calibration_upload(&state, "bad.json".into(), bytes);
+        let error = result.expect_err(name).to_string();
+        assert!(!error.contains("calibration camera"), "{name}: {error}");
+    }
+    assert!(commands::calibration::calibration_list(&state).is_empty());
+}
+
+#[test]
 fn a_calibration_no_camera_can_be_built_from_is_refused() {
     let dir = tempfile::tempdir().expect("tempdir");
     let state = AppState::new(dir.path().to_path_buf()).expect("state");

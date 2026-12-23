@@ -8,7 +8,9 @@
 //! A step whose innovation exceeds the gate is rejected: treated as unobserved and flagged.
 //! The prediction can be the wrong one, though, after a sudden change of motion or a wrong
 //! first step. The next measured step decides: when it agrees with the rejected one, and
-//! better than with the prediction, the filter starts again at the rejected step.
+//! better than with the prediction, the filter starts again at the rejected step. In a
+//! steady acceleration or a turn no two steps agree, so the gate also gives way at the
+//! [`MAX_REJECTED`]th rejection in a row.
 
 use nalgebra::{Matrix3, Vector2, Vector3};
 use vm_primitives::Error;
@@ -34,6 +36,10 @@ pub(super) struct FilterStep {
     p_pred: Matrix3<f64>,
     gated: bool,
 }
+
+/// The rejection in a row at which the whole run is taken back: wrong steps come alone or in
+/// pairs, so three in a row mean that the substrate moves unlike the random walk.
+const MAX_REJECTED: usize = 3;
 
 /// A diffuse start: far wider than any plausible increment.
 fn diffuse() -> Matrix3<f64> {
@@ -97,10 +103,16 @@ fn disagreement(filt: &[FilterStep], j: usize, k: usize, q: &Matrix3<f64>) -> Op
     mahalanobis2(&(b - a), &(ra + rb + q * (k - j) as f64)).map(|(d2, _)| d2)
 }
 
+/// Measured steps rejected in a row, with none accepted between them.
+struct Rejected {
+    first: usize,
+    last: usize,
+    count: usize,
+}
+
 /// The forward pass over `filt`, whose `seen` is set. `gate2` is infinite without a gate.
 fn filter(filt: &mut [FilterStep], q: &Matrix3<f64>, gate2: f64) {
-    // The last measured step, when it was gated.
-    let mut suspect: Option<usize> = None;
+    let mut rejected: Option<Rejected> = None;
     // The first accepted step, while no other has confirmed it.
     let mut lone: Option<usize> = None;
     let mut started = false;
@@ -109,30 +121,44 @@ fn filter(filt: &mut [FilterStep], q: &Matrix3<f64>, gate2: f64) {
         if filt[k].seen.is_none() {
             continue;
         }
-        let changed_at = suspect.take().filter(|&j| {
+        let before = rejected.take();
+        let confirmed = before.as_ref().map(|run| run.last).filter(|&j| {
             disagreement(filt, j, k, q)
                 .zip(from_prediction)
                 .is_some_and(|(apart, predicted)| apart <= gate2 && apart < predicted)
         });
-        if let Some(j) = changed_at {
-            // Filter again from `j`, which cuts the smoother there. A prediction that rests
-            // on one step alone was that step's error: reject it, and nothing is cut.
+        let restart = if let Some(j) = confirmed {
+            // The filter starts again at `j`, which cuts the smoother there. A prediction
+            // that rests on one step alone was that step's error: reject it, and nothing
+            // is cut.
             (filt[j].gated, filt[k].gated) = (false, false);
-            let start = match lone.take() {
+            match lone.take() {
                 Some(first) => {
                     filt[first].gated = true;
                     0
                 }
                 None => j,
-            };
-            for i in start..=k {
-                filter_step(filt, i, i == start, q, f64::INFINITY);
             }
         } else if filt[k].gated {
-            suspect = Some(k);
+            let run = Rejected {
+                first: before.as_ref().map_or(k, |run| run.first),
+                last: k,
+                count: before.map_or(1, |run| run.count + 1),
+            };
+            if run.count < MAX_REJECTED {
+                rejected = Some(run);
+                continue;
+            }
+            lone = None;
+            filt[run.first..=k].iter_mut().for_each(|s| s.gated = false);
+            run.first
         } else {
             lone = (!started).then_some(k);
             started = true;
+            continue;
+        };
+        for i in restart..=k {
+            filter_step(filt, i, i == restart, q, f64::INFINITY);
         }
     }
 }
@@ -147,15 +173,26 @@ impl RigPoseEstimator {
     /// composed as if they were not would be optimistic.
     ///
     /// **The gate.** A measured step further from the prediction than
-    /// [`RigSmootherConfig::gate_sigma`] counts as unmeasured. The next measured step can
-    /// overrule that: when it agrees with the rejected one within the same gate, and better
-    /// than with the prediction, the motion itself has changed. Both steps are then used,
-    /// and nothing is smoothed across the change. A first step that the next two contradict
-    /// in this way is rejected in their place.
+    /// [`RigSmootherConfig::gate_sigma`] counts as unmeasured and is marked
+    /// [`gated`](SmoothedFrame::gated). The steps after it can overrule that, because the
+    /// motion itself may have changed:
+    /// - the next measured step agrees with the rejected one within the same gate, and
+    ///   better than with the prediction. A first step that the next two contradict in this
+    ///   way is rejected in their place;
+    /// - three measured steps in a row are rejected, as in a steady acceleration or a turn.
     ///
-    /// So one wrong step is rejected wherever it falls. Two wrong steps in a row that agree
-    /// with each other are taken for a real motion, and a change at the very last step for a
-    /// wrong one.
+    /// The run is then used after all, its `gated` marks are cleared, and nothing is smoothed
+    /// across its start. So a single wrong step is rejected wherever it falls, and so are two
+    /// in a row that disagree with each other. Two that agree, or three or more in a row,
+    /// count as motion and pass, as they would without a gate. A change at the last step, or
+    /// one over the last two that does not settle, counts as an error.
+    ///
+    /// Under a steady acceleration above the gate, a run that ends before its third step
+    /// still loses one or two good steps. With the default settings and 80 simulated steps,
+    /// the final position was off by 1.1 mm for a ramp of 0.6 mm per step (0.8 mm
+    /// unsmoothed), 2.5 mm for one of 1.5 mm per step (1.9 mm), and 2.3 mm for an
+    /// oscillation of ±3 mm over 16 steps (0.3 mm). A
+    /// [`motion_noise`](RigSmootherConfig::motion_noise) that matches the motion avoids it.
     pub fn smooth(
         &mut self,
         trajectory: &RigTrajectory,

@@ -20,7 +20,7 @@
 #[path = "rig/fixture.rs"]
 mod fixture;
 
-use fixture::{Inc, increments, poses, shifts, views, views_scaled};
+use fixture::{Inc, Rng, increments, poses, shifts, views, views_scaled};
 use vision_metrology::metric::rig::{
     RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigStep, RigTrajectory, RotationHold,
     ViewOutcome, ViewShift,
@@ -424,6 +424,71 @@ fn a_single_wrong_step_is_gated_wherever_it_falls() {
     let s = smoothed(&shown, &steady, 0.0, &[2, 3]);
     assert_eq!(s.gated, [1]);
     assert!(s.worst < 0.01, "{} mm", s.worst);
+}
+
+/// A steady acceleration above the gate, and a turn at constant speed: no two steps agree
+/// within the gate, yet every one is measured well. The third rejection in a row gives way.
+#[test]
+fn the_gate_gives_way_to_a_steady_acceleration_and_to_a_turn() {
+    let ramp = |by: f64| along_x((0..80).map(|k| by * (k as f64 - 19.0).clamp(0.0, 20.0)));
+    let turn = |degrees: f64| -> Vec<Inc> {
+        (0..80)
+            .map(|k| {
+                let heading = (degrees * (k as f64 - 30.0).clamp(0.0, 12.0)).to_radians();
+                Inc {
+                    tx: 3.0 * heading.cos(),
+                    ty: 3.0 * heading.sin(),
+                    theta: 0.0,
+                }
+            })
+            .collect()
+    };
+    let cases = [
+        ("ramp 0.6", ramp(0.6), 2.5),
+        ("ramp 1.5", ramp(1.5), 5.5),
+        ("turn 15 deg", turn(15.0), 1.0),
+        ("turn 30 deg", turn(30.0), 2.5),
+    ];
+    for (name, truth, limit) in cases {
+        for noise in [0.0, 0.2] {
+            let s = smoothed(&truth, &truth, noise, &[]);
+            // At most the steps of a run that ended before the limit.
+            assert!(s.gated.len() <= 2, "{name}: gated {:?}", s.gated);
+            assert!(s.moved < limit, "{name}, noise {noise}: {} mm", s.moved);
+        }
+    }
+}
+
+/// Two wrong steps in a row, in random directions, are both rejected unless they happen to
+/// agree with each other. Then they pass, and the result is the unsmoothed one. The pairs
+/// start at step 3: right after the first step, a pair that agrees rejects that one instead.
+#[test]
+fn a_random_pair_of_wrong_steps_is_gated_unless_it_agrees() {
+    let steady = along_x([0.5; 40]);
+    let mut rng = Rng::new(3);
+    for _ in 0..200 {
+        let at = 2 + (rng.normal().abs() * 1e6) as usize % 37;
+        let mut wrong = || {
+            let (x, y) = (rng.normal(), rng.normal());
+            let size = 1.5 + rng.normal().abs();
+            (size * x / x.hypot(y), size * y / x.hypot(y))
+        };
+        let (a, b) = (wrong(), wrong());
+        let mut shown = steady.clone();
+        for (inc, by) in shown[at..].iter_mut().zip([a, b]) {
+            inc.tx += by.0;
+            inc.ty += by.1;
+        }
+        let apart = (a.0 - b.0).hypot(a.1 - b.1);
+        let s = smoothed(&shown, &steady, 0.1, &[]);
+        if apart > 0.8 {
+            assert_eq!(s.gated, [at + 1, at + 2], "{a:?} {b:?}");
+            assert!(s.worst < 0.1, "{a:?} {b:?}: {} mm", s.worst);
+        } else if apart < 0.4 {
+            assert!(s.gated.is_empty(), "{a:?} {b:?}: gated {:?}", s.gated);
+            assert!(s.moved < 0.4, "{a:?} {b:?}: {} mm", s.moved);
+        }
+    }
 }
 
 #[test]

@@ -2640,8 +2640,9 @@ class RigPoseConfig:
 class RigSmootherConfig:
     """Settings of `RigPoseEstimator.smooth`. `motion_noise` defaults to `MotionNoise()`: the
     change of the step from one frame to the next. A step further than `gate_sigma` standard
-    deviations from the prediction counts as unmeasured, unless the next measured step
-    confirms it; `None` turns that off."""
+    deviations from the prediction counts as unmeasured; `None` turns that off. Single wrong
+    steps, and two in a row that disagree, are rejected. Two that agree, or three or more in
+    a row, count as motion: they are used, and their `gated` flags are cleared."""
 
     motion_noise: MotionNoise
     gate_sigma: float | None
@@ -2698,7 +2699,7 @@ class RigTrajectory:
 
 class RigSmoothed:
     """A smoothed trajectory, one row per frame, the anchor first. `gated` flags the steps
-    whose own measurement was rejected."""
+    whose own measurement was rejected and not taken back."""
 
     @property
     def poses(self) -> ArrayF64: ...                    # (F, 3)

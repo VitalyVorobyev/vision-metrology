@@ -87,6 +87,46 @@ def test_a_calibration_no_camera_can_be_built_from_is_refused(payload):
     assert listed == []
 
 
+def _table(edit) -> bytes:
+    doc = json.loads((Path(gen._FIXTURES_DIR) / "calibration.json").read_text())
+    doc["intrinsic"]["camera0"]["matrix"][0][0] = 0.0
+    edit(doc)
+    return json.dumps(doc).encode()
+
+
+def _rename(part: str, camera: str):
+    return lambda doc: doc[part].update({"camera2": doc[part].pop(camera)})
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _table(_rename("extrinsic", "camera1")),
+        _table(_rename("intrinsic", "camera1")),
+        _table(_rename("extrinsic", "camera0")),
+        _table(lambda doc: doc["extrinsic"].pop("camera1")),
+        _table(lambda doc: doc["extrinsic"].clear()),
+        _table(lambda doc: doc["extrinsic"].update(camera1=None)),
+        _table(lambda doc: doc["intrinsic"].update(left=doc["intrinsic"].pop("camera1"))),
+        _table(lambda doc: doc.update(extrinsic=[])),
+        b"[]",
+        b"\"kind\"",
+        b"\xff\xfe\xfa",
+    ],
+    ids=["extrinsic-1-is-2", "intrinsic-1-is-2", "extrinsic-0-is-2", "extrinsic-1-gone", "no-extrinsic",
+         "null-extrinsic", "unnumbered", "list", "array-document", "string-document", "not-text"],
+)
+def test_a_calibration_with_a_missing_and_an_unusable_camera_is_refused(payload):
+    client, tmp = gen.isolated_client()
+    with tmp:
+        response = client.post("/api/calibration", files={"file": ("bad.json", payload, "application/json")})
+        listed = client.get("/api/calibration").json()
+
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]
+    assert listed == []
+
+
 def test_a_stored_calibration_no_camera_can_be_built_from_is_refused_when_used():
     """A calibration saved before uploads were checked is read again from disk."""
     from vm_lab.store import store

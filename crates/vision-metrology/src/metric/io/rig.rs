@@ -40,6 +40,10 @@ struct WireCamera {
     // `proj` and `_phantom` are schema plumbing, always `null`, and are not read.
 }
 
+/// The largest tilt that counts as a flat sensor, radians: a flat one that was fitted with a
+/// tilt does not come out at exactly zero.
+const FLAT_SENSOR_RAD: f64 = 1e-6;
+
 /// The Scheimpflug tilt of one camera's sensor, radians.
 #[derive(serde::Deserialize)]
 struct WireTilt {
@@ -141,7 +145,8 @@ fn convert_pose(index: usize, iso: &WireIso3) -> Result<Pose3, Error> {
 /// - a rotation that is not a unit quaternion to within 0.002, which admits one
 ///   printed with three decimals, or a translation too large for an `f32`;
 /// - a tilted (Scheimpflug) sensor, which [`CameraModel`] cannot represent. A
-///   tilt of zero is fine.
+///   tilt of up to 1e-6 rad passes as flat: it moves a point 100 mm from the
+///   axis by about 1e-5 mm.
 pub fn import_rig_extrinsics(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)>, Error> {
     let doc: WireRigExtrinsicsExport = serde_json::from_slice(bytes).map_err(|_| {
         Error::InvalidConfig(
@@ -167,7 +172,8 @@ pub fn import_rig_extrinsics(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)>, 
         .enumerate()
         .map(|(i, (camera, pose))| {
             let tilt = doc.sensors.as_ref().map(|s| &s[i]);
-            if camera.sensor.is_some() || tilt.is_some_and(|t| t.tilt_x != 0.0 || t.tilt_y != 0.0) {
+            let tilted = tilt.is_some_and(|t| t.tilt_x.abs().max(t.tilt_y.abs()) > FLAT_SENSOR_RAD);
+            if camera.sensor.is_some() || tilted {
                 return Err(Error::InvalidConfig(camera_message!(
                     i,
                     "rig_extrinsics",
@@ -278,9 +284,13 @@ mod tests {
         assert_eq!(sensors(json!(null)), None);
         assert_eq!(sensors(json!([flat, flat])), None);
         assert_eq!(sensors(json!([flat, {"tilt_x": -0.0, "tau_y": 0}])), None);
+        // A flat sensor that was fitted with a tilt.
+        let fitted = json!({"tilt_x": 1e-12, "tilt_y": -1e-6});
+        assert_eq!(sensors(json!([flat, fitted])), None);
         for tilt in [
             json!({"tilt_x": 0.0873, "tilt_y": 0.0}),
             json!({"tilt_x": 0.0, "tilt_y": -0.01}),
+            json!({"tilt_x": 1.1e-6, "tilt_y": 0.0}),
             json!({"tau_x": 0.01, "tau_y": 0.0}),
         ] {
             let got = sensors(json!([flat, tilt])).expect("a tilt is refused");

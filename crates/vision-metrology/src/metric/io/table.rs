@@ -132,7 +132,8 @@ pub fn import_table_calibration(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)
     let doc: WireCalibration = serde_json::from_slice(bytes)
         .map_err(|_| Error::InvalidConfig("not a valid table_calibration document"))?;
 
-    if doc.intrinsic.is_empty() || doc.intrinsic.len() != doc.extrinsic.len() {
+    // Before any camera is read, so that a message that names one means a complete file.
+    if doc.intrinsic.is_empty() || !doc.intrinsic.keys().eq(doc.extrinsic.keys()) {
         return Err(Error::InvalidConfig(
             "table_calibration: intrinsic/extrinsic camera sets are empty or mismatched",
         ));
@@ -152,13 +153,9 @@ pub fn import_table_calibration(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)
     indexed
         .into_iter()
         .map(|(index, key)| {
-            let extrinsic = doc.extrinsic.get(key).ok_or(Error::InvalidConfig(
-                "table_calibration: camera present in intrinsic but not extrinsic",
-            ))?;
-            let intrinsic = &doc.intrinsic[key];
             Ok((
-                convert_intrinsics(index, intrinsic)?,
-                convert_pose(index, extrinsic)?,
+                convert_intrinsics(index, &doc.intrinsic[key])?,
+                convert_pose(index, &doc.extrinsic[key])?,
             ))
         })
         .collect()
@@ -395,6 +392,27 @@ mod tests {
                     assert!(message.contains("camera1:"), "{name}: {message}");
                 }
                 other => panic!("{name}: {other:?}"),
+            }
+        }
+    }
+
+    /// A camera missing from one of the two sets is reported before what is wrong with
+    /// another camera.
+    #[test]
+    fn refuses_mismatched_camera_sets_before_it_reads_a_camera() {
+        for (from, to) in [("intrinsic", "extrinsic"), ("extrinsic", "intrinsic")] {
+            let mut doc: serde_json::Value = serde_json::from_slice(FIXTURE).unwrap();
+            doc["intrinsic"]["camera0"]["matrix"][0][0] = 0.0.into();
+            let moved = doc[from]
+                .as_object_mut()
+                .unwrap()
+                .remove("camera1")
+                .unwrap();
+            doc[from]["camera2"] = moved;
+            assert!(doc[to].get("camera2").is_none());
+            match import_table_calibration(&serde_json::to_vec(&doc).unwrap()) {
+                Err(Error::InvalidConfig(m)) => assert!(m.contains("camera sets"), "{m}"),
+                other => panic!("{other:?}"),
             }
         }
     }

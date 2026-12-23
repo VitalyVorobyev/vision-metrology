@@ -54,9 +54,9 @@ def detect_calibration_format(doc: dict) -> str:
     `table_calibration`'s `calibration.json` has no such tag, but always
     carries top-level `intrinsic`/`extrinsic` maps.
     """
-    if doc.get("kind") == "rig_extrinsics":
+    if isinstance(doc, dict) and doc.get("kind") == "rig_extrinsics":
         return "rig_extrinsics"
-    if "intrinsic" in doc and "extrinsic" in doc:
+    if isinstance(doc, dict) and "intrinsic" in doc and "extrinsic" in doc:
         return "table_calibration"
     raise ValueError(
         'unrecognized calibration format: expected a RigExtrinsicsExport document '

@@ -133,3 +133,8 @@ not represent. `calibration-rs` 0.10 writes a different layout, which is not rea
 - `metric::rig` combines the motion that several fixed cameras see on one moving plane into
   a single pose per frame. Its accuracy is in
   [performance and accuracy](evidence/pose-and-rig.md#planar-rig-substrate-pose).
+  `RigPoseEstimator::smooth` smooths the path. Its gate rejects a single wrong step, and two
+  in a row that disagree with each other, and marks them `gated`. Two that agree, or three or
+  more in a row, count as motion: they are used and their marks are cleared. Set
+  `motion_noise` to the acceleration that the substrate really has, because a strong steady
+  one can still lose a step or two.
