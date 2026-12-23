@@ -24,8 +24,8 @@ describe("trajectorySeries", () => {
   it("maps cumulative_x/y into two indexed series", () => {
     const resp: DisplacementResponse = {
       pairs: [
-        { from_image_id: "img-1", to_image_id: "img-2", dx: 2.0, dy: -1.0, score: 0.9 },
-        { from_image_id: "img-2", to_image_id: "img-3", dx: 3.0, dy: -0.5, score: 0.8 },
+        { from_image_id: "img-1", to_image_id: "img-2", dx: 2.0, dy: -1.0, score: 0.9, status: "accepted" },
+        { from_image_id: "img-2", to_image_id: "img-3", dx: 3.0, dy: -0.5, score: 0.8, status: "accepted" },
       ],
       cumulative_x: [0.0, 2.0, 5.0],
       cumulative_y: [0.0, -1.0, -1.5],

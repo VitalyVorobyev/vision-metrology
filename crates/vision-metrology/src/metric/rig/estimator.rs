@@ -1,6 +1,6 @@
 //! The reusable estimator: per-step lift, solve, bridge and composition.
 
-use nalgebra::{Matrix3, Vector2};
+use nalgebra::{Matrix3, Vector2, Vector3};
 use vm_primitives::{Error, Isometry2f, Point2f, Vec2f};
 
 use super::lift::{Lift, image_to_plane, lift};
@@ -21,6 +21,9 @@ struct State {
     cov: Matrix3<f64>,
     /// The last increment, carried forward by a bridge.
     last: Option<Increment>,
+    /// Covariance of the errors of `(p, φ)` and of the last increment's θ. A prior on the
+    /// rotation hands the latter on from step to step.
+    follows: Vector3<f64>,
     /// The last measured lever centre, where the motion noise is stated.
     pivot: Vector2<f64>,
 }
@@ -116,20 +119,24 @@ pub(super) fn to_f32_pose(p: Vector2<f64>, phi: f64) -> Isometry2f {
 }
 
 /// Compose `inc` onto the pose `(p, φ, cov)`: `p' = R p + t`, `φ' = φ + θ`, with
-/// first-order covariance propagation.
+/// first-order covariance propagation. `shared` is the covariance of the pose's error with
+/// the increment's. The last value is the new pose's with the increment's θ.
 pub(super) fn compose(
     p: Vector2<f64>,
     phi: f64,
     cov: &Matrix3<f64>,
     inc: &Increment,
-) -> (Vector2<f64>, f64, Matrix3<f64>) {
+    shared: &Matrix3<f64>,
+) -> (Vector2<f64>, f64, Matrix3<f64>, Vector3<f64>) {
     let (s, c) = inc.theta.sin_cos();
     let p2 = Vector2::new(c * p.x - s * p.y, s * p.x + c * p.y) + inc.t;
     let a = Matrix3::new(c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0);
     let dp = d_rot(inc.theta, p);
     let b = Matrix3::new(1.0, 0.0, dp.x, 0.0, 1.0, dp.y, 0.0, 0.0, 1.0);
-    let cov2 = a * cov * a.transpose() + b * inc.cov * b.transpose();
-    (p2, phi + inc.theta, cov2)
+    let cross = a * shared * b.transpose();
+    let cov2 = a * cov * a.transpose() + b * inc.cov * b.transpose() + cross + cross.transpose();
+    let follows = a * shared.column(2) + b * inc.cov.column(2);
+    (p2, phi + inc.theta, cov2, follows)
 }
 
 impl RigPoseEstimator {
@@ -170,6 +177,7 @@ impl RigPoseEstimator {
             phi: anchor.rotation.angle() as f64,
             cov: Matrix3::zeros(),
             last: None,
+            follows: Vector3::zeros(),
             pivot: Vector2::zeros(),
         };
         self.state = Some(state);
@@ -245,10 +253,12 @@ impl RigPoseEstimator {
             };
         }
 
-        let prior_theta = match (cfg.rotation_hold, state.last) {
-            (RotationHold::Previous, Some(last)) => last.theta,
-            _ => 0.0,
+        // The expected rotation, and the variance that its own error adds.
+        let (prior_theta, inherited) = match (cfg.rotation_hold, state.last) {
+            (RotationHold::Previous, Some(last)) => (last.theta, last.cov[(2, 2)]),
+            _ => (0.0, 0.0),
         };
+        let prior_var = (cfg.rotation_prior_sigma_rad as f64).powi(2);
         // Constant velocity: the last increment, its covariance grown by the motion noise
         // at the last lever centre.
         let predicted = state.last.map(|last| {
@@ -264,19 +274,20 @@ impl RigPoseEstimator {
             iterations: cfg.tuning.iterations.get(),
             tolerance_mm: cfg.tuning.tolerance_mm as f64,
             prior_theta,
-            prior_var: (cfg.rotation_prior_sigma_rad as f64).powi(2),
+            prior_var,
+            prior_error_var: prior_var + inherited,
             predicted,
         };
         let solved = solve(&mut self.obs, &params, &mut self.scratch);
 
-        let (inc, step, pivot, scale) = match solved {
+        let (inc, step, pivot, scale, prior_gain) = match solved {
             Some(s) => {
                 let step = if s.held {
                     RigStep::SingleView
                 } else {
                     RigStep::Measured
                 };
-                (s.inc, step, s.pivot, s.scale)
+                (s.inc, step, s.pivot, s.scale, s.prior_gain)
             }
             None => {
                 // Constant velocity, with the motion noise added for every bridged step.
@@ -285,7 +296,7 @@ impl RigPoseEstimator {
                     theta: 0.0,
                     cov: noise_cov(&cfg.motion_noise),
                 });
-                (inc, RigStep::Bridged, state.pivot, 1.0)
+                (inc, RigStep::Bridged, state.pivot, 1.0, Vector3::zeros())
             }
         };
 
@@ -313,7 +324,12 @@ impl RigPoseEstimator {
         }
         let redundant = used >= 2;
 
-        let (p, phi, cov) = compose(state.p, state.phi, &state.cov, &inc);
+        // The increment's error shares the last one's through the prior rotation.
+        let shared = match cfg.rotation_hold {
+            RotationHold::Previous => state.follows * prior_gain.transpose(),
+            RotationHold::Zero => Matrix3::zeros(),
+        };
+        let (p, phi, cov, follows) = compose(state.p, state.phi, &state.cov, &inc, &shared);
         let frame = state.frame + 1;
         self.state = Some(State {
             frame,
@@ -321,6 +337,7 @@ impl RigPoseEstimator {
             phi,
             cov,
             last: Some(inc),
+            follows,
             pivot,
         });
         Ok(RigFrame {

@@ -108,8 +108,8 @@ taken from a drawing, needs:
 - **`t` from the start.** An edge's `t` is its distance from `start`, in pixels,
   not a signed offset from a centre. Reversing the strip moves an edge from `t`
   to `length − t`.
-- **`sigma` stays in pixels.** It is converted to samples with the strip's true
-  spacing, so the same `sigma` smooths the same distance at any `samples`.
+- **`sigma` stays in pixels.** The same `sigma` smooths the same distance at any
+  `samples`.
 
 ```rust
 use std::num::NonZeroUsize;
@@ -332,11 +332,10 @@ The fields, with their defaults, are in rustdoc.
   in [`performance.md`](performance.md) gives the bias and locking per σ.
 - **`profile.step`** — profile sampling step along the scan axis, in pixels.
   `1.0` is one entry per pixel; oversampling (`0.5`) buys resolution on a
-  sharp edge at proportional cost. `sigma` stays in pixels and is converted to
-  samples with `step`. A rect, arc or radial caliper spreads its samples evenly over
-  its full span, so they sit slightly more than `step` apart when the span is not a
-  whole number of steps (`Caliper::spacing` gives the exact distance); the smoothing
-  is then wider than `sigma` by the same small factor.
+  sharp edge at proportional cost. A caliper spreads its samples evenly over its full
+  span, so they sit slightly more than `step` apart when the span is not a whole
+  number of steps; `Caliper::spacing` gives the exact distance. `sigma` and the other
+  settings in pixels are converted to samples with that distance.
 - **`profile.border`** — sampling behaviour when the caliper overhangs the image.
 - **`profile.off_image`** — `OffImage::Fill` (the default) measures a caliper
   that overhangs the image, sampling the outside with `profile.border`;

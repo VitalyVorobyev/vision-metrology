@@ -89,7 +89,7 @@ origin. No run truncated or returned extra instances.
 | Policy | Hits | Estimates outside grid | Hits with actual pose outside | Worst position (px) | Worst angle (°) | Worst relative scale (%) |
 |---|---:|---:|---:|---:|---:|---:|
 | Grid only | 28 | 8 | 12 | 0.647 | 1.000 | 3.163 |
-| Interpolation | 28 | 18 | 12 | 0.234 | 0.254 | 0.262 |
+| Interpolation | 28 | 20 | 12 | 0.046 | 0.014 | 0.050 |
 | Least squares | 28 | 20 | 12 | 0.026 | 0.0064 | 0.046 |
 | Reject fits outside | 8 | 0 | 0 | 0.025 | 0.0008 | 0.035 |
 | Fall back to an earlier result | 20 | 0 | 4 | 0.647 | 1.000 | 2.100 |

@@ -44,6 +44,7 @@ fn bead_scale_and_masked_translation_work_end_to_end() {
     assert!(bead.station_count >= 50);
     assert!(bead.n_used >= 35);
     assert!(bead.support > 0.7);
+    assert!(bead.path_evidence.expect("coupled") > 0.4);
     let wm = bead.width_mean.expect("width_mean");
     assert!((wm - 18.0).abs() < 2.0, "unexpected width_mean={wm}");
     assert!(bead.overlay.len() > 50);

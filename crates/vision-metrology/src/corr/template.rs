@@ -129,7 +129,10 @@ impl<P: CorrPixel> CorrTemplate<P> {
         // One more than asked for: the best place that is not in the result.
         let more = k.saturating_add(1);
         let mut found = self.search(scene, more, NARROW_BEAM, cfg)?;
-        if !self.stands_out(&found, k, cfg) {
+        // A beam is never narrower than the matches asked for. An upright search on one level
+        // has already seen every place.
+        let wider_sees_more = more < WIDE_BEAM && (cfg.rotation || self.compiled.num_levels() > 1);
+        if wider_sees_more && !self.stands_out(&found, k, cfg) {
             found = self.search(scene, more, WIDE_BEAM, cfg)?;
         }
         found.truncate(k);
@@ -243,6 +246,10 @@ fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
 /// [`CorrConfig::min_score`], and compare the score with the next best place, by asking
 /// [`find_topk`] for one match more than you expect. If the two scores are close, the scene
 /// holds several places like the template, or the target is missing.
+///
+/// This does not check the angle. A template that differs from its turned self only in a small
+/// detail can come back at the right place with the wrong angle, such as half a turn, at a
+/// high score. Check the detail itself, for example with a caliper.
 ///
 /// # A match can be lost
 /// The search starts on a coarse level of the pyramid and follows only the best places down.

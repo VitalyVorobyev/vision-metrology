@@ -205,6 +205,34 @@ fn neighbouring_edges_do_not_capture_the_pose() {
     }
 }
 
+/// The default search has a fixed scale. Its pose comes from the edges, with their scale.
+#[test]
+fn the_default_pose_comes_from_the_edges() {
+    let model = teach(sdf_l_shape, 0.8);
+    for size in [1.0f32, 1.005, 1.01] {
+        for (cx, cy, angle) in places() {
+            let (sn, cs) = angle.sin_cos();
+            let scene: Image<u8> = Image::from_fn(SM_SIZE, SM_SIZE, |x, y| {
+                let (dx, dy) = (x as f32 - cx, y as f32 - cy);
+                let (u, v) = ((cs * dx + sn * dy) / size, (-sn * dx + cs * dy) / size);
+                let inside = gaussian_cdf(-sdf_l_shape((u, v)) * size / 0.8);
+                (DARK + (BRIGHT - DARK) * inside).round() as u8
+            });
+            let found = ShapeMatcher::new().find(&scene, &model, &ShapeSearchConfig::default());
+            let m = found.first().expect("the part is found");
+            let truth = Similarity2f::new(Vec2f::new(cx, cy), angle, size)
+                * Point2f::new(model.origin().x - 160.0, model.origin().y - 160.0);
+            let off = (m.position - truth).norm();
+            let scale = (m.scale() - size).abs();
+            assert!(off < 0.04, "size {size} at ({cx}, {cy}): {off} px");
+            assert!(
+                scale < 0.001,
+                "size {size} at ({cx}, {cy}): scale off by {scale}"
+            );
+        }
+    }
+}
+
 /// The sides of a bar do not show where it is along its length, so a covered end can pass for a
 /// smaller bar. The scale must stay near the range that was searched.
 #[test]

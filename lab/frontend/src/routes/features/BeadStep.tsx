@@ -287,6 +287,10 @@ export function BeadPage() {
                   { label: "Used / Stations", value: `${data.n_used} / ${data.station_count}` },
                   { label: "Support", value: `${(data.support * 100).toFixed(1)}%` },
                   {
+                    label: "Path evidence",
+                    value: data.path_evidence != null ? data.path_evidence.toFixed(2) : "—",
+                  },
+                  {
                     label: "Width mean",
                     value: data.width_mean != null ? `${data.width_mean.toFixed(2)} px` : "—",
                   },

@@ -424,6 +424,7 @@ class DisplacementPairOut(BaseModel):
     dx: float
     dy: float
     score: float
+    status: str
 
 
 class DisplacementResponse(BaseModel):
@@ -713,6 +714,7 @@ class BeadResponse(BaseModel):
     station_count: int
     n_used: int
     support: float
+    path_evidence: float | None = None
     longest_gap: float
     width_mean: float | None = None
     width_std: float | None = None

@@ -73,8 +73,12 @@ pub struct Edge1DConfig {
     /// Border extension mode applied during convolution. Default: `Clamp`.
     pub border: BorderMode<f32>,
     /// Minimum positive derivative response to report a rising edge peak.
+    ///
+    /// At 0 every peak counts except those that rounding makes: a response below what a
+    /// step of 4 `f32` steps of the values under the kernel gives is never an edge.
     pub pos_thresh: f32,
-    /// Minimum absolute negative derivative response to report a falling edge peak.
+    /// Minimum absolute negative derivative response to report a falling edge peak, as
+    /// [`pos_thresh`](Self::pos_thresh).
     pub neg_thresh: f32,
     /// Subpixel refinement method.
     pub refine: SubpixRefine,
@@ -92,6 +96,14 @@ impl Default for Edge1DConfig {
         }
     }
 }
+
+/// The largest response that rounding can give, as a step in the signal's values relative to
+/// their magnitude: 4 `f32` steps.
+///
+/// A constant `v` should respond with 0, but the products of an odd kernel are rounded one
+/// by one. Over σ from 0.4 to 200 samples that reached 1.6 steps of `v`, and 2.1 where the
+/// signal itself was rounded; the kernel's length hardly matters.
+const ROUNDING_STEP: f32 = 4.0 * f32::EPSILON;
 
 /// Longest kernel half-width a config may ask for, in samples.
 const MAX_RADIUS: usize = 1 << 16;
@@ -241,14 +253,16 @@ impl Edge1DDetector {
         // `f32` needs no widening, and a laser scan calls this once per row.
         if let Some(direct) = P::as_f32_slice(signal) {
             self.respond(direct, cfg);
+            self.find_local_extrema(direct, cfg);
         } else {
             let mut tmp = std::mem::take(&mut self.tmp);
             tmp.clear();
             tmp.extend(signal.iter().map(|v| v.to_f32()));
             self.respond(&tmp, cfg);
+            self.find_local_extrema(&tmp, cfg);
             self.tmp = tmp;
         }
-        self.find_local_extrema(cfg)
+        &self.peaks
     }
 
     /// Smooth a 1-D signal with the Gaussian `cfg` describes, borrowing the internal
@@ -349,13 +363,27 @@ impl Edge1DDetector {
         }
     }
 
-    fn find_local_extrema(&mut self, cfg: &Edge1DConfig) -> &[EdgePeak] {
+    /// The kernel's reach in samples, and its largest response to a unit step.
+    fn reach_and_swing(&self, cfg: &Edge1DConfig) -> (usize, f32) {
+        match cfg.derivative {
+            Derivative1D::DerivativeOfGaussian => {
+                let r = self.kernel.radius();
+                (r, self.kernel.dg()[..r].iter().map(|c| c.abs()).sum())
+            }
+            Derivative1D::SmoothThenCentral { radius } => {
+                let r = radius.get();
+                (r + 1, (0.5 * (self.g64[r - 1] + self.g64[r])) as f32)
+            }
+        }
+    }
+
+    /// Fill `peaks` with the local extrema of `resp`, the response to `signal`.
+    fn find_local_extrema(&mut self, signal: &[f32], cfg: &Edge1DConfig) {
         self.peaks.clear();
 
         if self.resp.len() < 3 {
-            return &self.peaks;
+            return;
         }
-
         for i in 1..(self.resp.len() - 1) {
             let a = self.resp[i - 1];
             let b = self.resp[i];
@@ -383,9 +411,44 @@ impl Edge1DDetector {
                 });
             }
         }
-
-        &self.peaks
+        self.drop_rounding(signal, cfg);
     }
+
+    /// Drop the peaks that rounding explains: those no stronger than the response to a step
+    /// of [`ROUNDING_STEP`] of the values under the kernel.
+    fn drop_rounding(&mut self, signal: &[f32], cfg: &Edge1DConfig) {
+        let (reach, swing) = self.reach_and_swing(cfg);
+        let outside = match cfg.border {
+            BorderMode::Constant(c) => c.abs(),
+            _ => 0.0,
+        };
+        let floor = |values: &[f32]| ROUNDING_STEP * swing * largest(values).max(outside);
+        // The largest value of all settles nearly every peak. Where one huge sample raises
+        // it, the values under the kernel decide.
+        let clear = floor(signal);
+        self.peaks.retain(|p| {
+            let under = || {
+                let end = signal.len().min(p.idx.saturating_add(reach + 1));
+                &signal[p.idx.saturating_sub(reach)..end]
+            };
+            p.strength > clear || p.strength > floor(under())
+        });
+    }
+}
+
+/// The largest magnitude in `values`, not counting a NaN; 0 when there is none.
+fn largest(values: &[f32]) -> f32 {
+    const LANES: usize = 8;
+    let max = |m: f32, v: f32| if v.abs() > m { v.abs() } else { m };
+    let (chunks, rest) = values.as_chunks::<LANES>();
+    // In lanes, so that it vectorises: this runs over every signal.
+    let mut lanes = [0.0f32; LANES];
+    for c in chunks {
+        for (m, &v) in lanes.iter_mut().zip(c) {
+            *m = max(*m, v);
+        }
+    }
+    lanes.iter().chain(rest).fold(0.0, |m, &v| max(m, v))
 }
 
 /// `out[i] = ½(s[i+1] − s[i−1])` inside, `s[1] − s[0]` and `s[n−1] − s[n−2]` at the

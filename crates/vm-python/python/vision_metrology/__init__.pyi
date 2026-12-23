@@ -1000,11 +1000,16 @@ class CorrMatch:
 class Displacement:
     """`corr.displacement` result: `(dx, dy)` in pixels plus the stage-1
     (ZNCC) score — Lucas-Kanade refines the shift only, it has no score of
-    its own."""
+    its own.
+
+    `status` is `"accepted"`, or `"image_edge"` where the window was found against an edge
+    of `curr`. A placement further out cannot be checked there: the shift is right, or too
+    short because the content left the image in part."""
 
     dx: float
     dy: float
     score: float
+    status: str
 
 @final
 class ScaleEstimate:
@@ -1410,7 +1415,11 @@ class TrackedBead:
     With coupled pairing, `margin` is each station's max-marginal margin (NaN where the
     path found no wall), `wall` the one wall of a "one_sided" station (NaN elsewhere)
     and `wall_side` its side, "first" or "second"; `path_margin` and `path_evidence`
-    score the final stage's path. With per-station pairing they are NaN and `None`."""
+    score the final stage's path. With per-station pairing they are NaN and `None`.
+
+    No value says that the line found is the bead. `support` and `passes[0].path_evidence`
+    together say how good a line it is: on cracks in concrete, at least 0.55 and 0.4 still
+    accept 32% of the calls that followed another line."""
 
     centerline: npt.NDArray[np.float32]
     spacing: float
@@ -2332,9 +2341,10 @@ class Map:
         """From a `dst -> src` affine matrix, `(3, 3)` with a last row of `[0, 0, 1]`."""
     @staticmethod
     def projective(w: int, h: int, matrix: Matrix3x3) -> Map:
-        """From a `dst -> src` homography, `(3, 3)`. A pixel exactly on its horizon is
-        reported invalid; pixels on both sides of it are mapped, because a homography's
-        sign does not say which side a camera sees. Use `plane_grid_map` for that."""
+        """From a `dst -> src` homography, `(3, 3)`. Its visible side is where
+        `h20 * x + h21 * y + h22` is positive; other pixels are reported invalid. A matrix
+        estimated from points may have either sign: negate it when that sum is negative at a
+        pixel that you know is visible. With a calibrated camera use `plane_grid_map`."""
     @staticmethod
     def polar(
         center: Tuple[float, float],
@@ -2757,8 +2767,14 @@ class RigPoseTuning:
 
 @final
 class RigPoseConfig:
-    """`anchor` is the frame-0 substrate→plane `(tx, ty, theta)`; `rotation_hold` is
-    `'previous'` or `'zero'`."""
+    """`anchor` is the frame-0 substrate→plane `(tx, ty, theta)`. A step's rotation
+    is expected to be the previous step's, or none, as `rotation_hold` says (`'previous'` or
+    `'zero'`), to within `rotation_prior_sigma_rad`. This is averaged with what the views
+    measure, by the certainty of each, and has no weight where they measure the rotation to
+    a third of that σ. A step whose rotation is mostly the expected one, because there is one
+    view or they see nearly the same point, is a `'single_view'` one. With `'zero'` a real
+    rotation is drawn towards none at every such step, and the reported σ does not cover
+    what is lost."""
     anchor: tuple[float, float, float]
     huber_k: float
     tukey_c: float | None
@@ -2993,8 +3009,10 @@ def displacement(
     matches better just outside `search` than inside it: raise `search` to the largest
     motion you expect. Only placements with the whole
     window inside `curr` are searched: if the content moved partly out of the image, a wrong
-    shift can come back with a high score. Keep the window `search` pixels from every
-    edge."""
+    shift can come back with a high score. It mostly has the `status` `"image_edge"`, as
+    has a right shift, also of 0, that leaves the window against an edge. Content that left by
+    1.5 px or more can also match elsewhere, at a score of about 0.7. Keep the
+    window `search` pixels from every edge to avoid both."""
 
 # ---------------------------------------------------------------------------
 # scale: estimate-then-verify

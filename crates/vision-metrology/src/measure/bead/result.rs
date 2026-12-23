@@ -89,6 +89,10 @@ pub struct BeadPathScore {
     pub margin: Option<f32>,
     /// The path's mean gain per pixel of curve over calling every station absent, in the
     /// path's cost units: how much evidence the chosen walls have, smoothness included.
+    /// It describes the line that was found, which need not be the bead. Read the first
+    /// pass's together with the support: on cracks in concrete, a support of at least 0.55
+    /// and an evidence of at least 0.4 still accept 32% of the calls that followed another
+    /// line, and 4% of the accepted calls are wrong.
     pub evidence: f32,
 }
 
@@ -211,7 +215,8 @@ impl BeadReject {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[non_exhaustive]
 pub struct BeadSummary {
-    /// The fraction of stations with a hit, in `[0, 1]`.
+    /// The fraction of stations with a hit, in `[0, 1]`. High on any line with two walls:
+    /// it does not say that the line is the bead. See [`BeadPathScore::evidence`].
     pub support: f32,
     /// The longest run of consecutive stations without a hit, in pixels of arc length:
     /// the run's station count times the spacing.

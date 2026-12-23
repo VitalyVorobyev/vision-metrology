@@ -25,8 +25,9 @@ After locating strict local extrema $g_0 = g[i_0]$ above `pos_thresh` (rising) o
 | `SubpixRefine::Gaussian3` | Fit a parabola to $\ln |g_{-1}|, \ln |g_0|, \ln |g_{+1}|$ (falls back to `Parabolic3` if signs differ) | Exact zero-bias fit to Gaussian DoG lobes |
 | `SubpixRefine::Centroid` | Centroid of the edge's own response over $\pm \text{radius}$ samples, up to the first change of sign | Wide steps, and bars wider than about 5 response σ. Narrow bars read too wide |
 
-Note that `Edge1DConfig::default()` sets thresholds to `0.0`; production pipelines configure
-`pos_thresh` / `neg_thresh` for their contrast range. `DoGKernel1D` and `best_edge_pair` extend this
+Note that `Edge1DConfig::default()` sets thresholds to `0.0`, which keeps every extremum above the
+rounding of `f32`: the response to a step of 4 `f32` steps of the values under the kernel.
+Production pipelines configure `pos_thresh` / `neg_thresh` for their contrast range. `DoGKernel1D` and `best_edge_pair` extend this
 1-D derivative response to opposite-polarity stripe pairs.
 
 ## Half-Contrast Level Crossings (`LevelCrossing1D`)

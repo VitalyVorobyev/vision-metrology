@@ -11,9 +11,11 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
   part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves
   every threshold. As it does not make a value transfer either, robustness is its only gain.
-- **For 0.5: `Interpolate` could always return the edge-fitted pose.** It does so only when its
-  peak is more than 0.5 px off the edges. Always doing it lowers the median error on visible
-  parts from 0.045 to 0.007 px at blur σ 0.8 px, but every result of the default mode moves.
+- **`Refinement::Interpolate` no longer interpolates.** It fits the edges, and the peak of the
+  score is only its fallback. The API alignment for 0.5 could rename it.
+- **`Refinement::Interpolate` beside a step 2 to 6 px outside the outline** has a median error of
+  0.035 px, and 0.033 at a blur of σ 3 px. Its last passes reach 2 px along the normal, where
+  `LeastSquares` reaches 1: try a last pass at 1 px.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
 - **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the
@@ -72,16 +74,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
   `corr-experimental`; promotion needs closure no worse than translation's on accepted
   pairs and a held-out run.
-- **Decided for 0.5: σ converts with the real sample spacing, computed in `f64`.** Today
-  rect, arc and radial calipers convert σ, the `SmoothThenCentral` radius and the
-  half-contrast distances with the nominal `step`, not the spacing that
-  `Caliper::spacing` reports. Strips use the real spacing, but from endpoints stored in
-  `f32`, so it differs between a bead tracker's stations by a few ulps, the kernel radius
-  flips between neighbours (3↔4) and edges move by about 1e-4 px. One rule for all
-  placements, computed before anything is stored in `f32`, removes both. It moves the
-  can-end reference numbers, which are re-baselined once.
-- **Decided for 0.5: `EdgeSelect::Strongest` breaks ties towards the earlier edge,** as
-  `StrongestInOrder` does. Only exact ties move.
 - **A NaN `min_score`, `min_width`, `max_width` or `max_jump_px` lets every laser pair pass, and
   a negative `prior_weight` rewards distance.** `extract_line` returns a `Result`, so each
   should be `Error::InvalidConfig`. `lines::a_nan_gate` in the invariance suite shows them.
@@ -105,27 +97,26 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   the window takes the stripe (55 wrong lines of 200 with one 15 to 28 px away). Measuring
   from the last centre cures that, but at the default of 8 px it loses steep slopes: at 12 px
   per line the right lines fall from 160 to 29 of 200. It needs a prediction of the slope.
-- **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
-  sides of the horizon, because a homography's sign is arbitrary, so a destination that
-  crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
-  sign. A caller with an estimated homography, usually normalised to `h33 = 1`, must orient
-  it, which goes into the migration table.
+- **A caliper strip without `samples` can lose its last sample.** The end points of a strip 24 px
+  long are rounded to `f32`, and where that makes it a hair shorter it gets 24 samples, 1.04 px
+  apart, instead of 25. Edges are then up to 0.036 px from those of the rect that covers the same
+  pixels, and a strip that turns can change between the two. Allowing for the rounding in
+  `Placement::profile_len` corrects it, but samples exactly 1 px apart lock more to the pixel
+  grid: the worst bias of `strip_default_sigma2.5` rises from 0.039 to 0.060 px, over its envelope
+  of 0.059. Decide it together with the locking.
+- **The end points of a strip change its amplitude by up to 0.6%.** The smoothing kernel is
+  `ceil(3σ)` samples long, and rounded end points can put the spacing a hair under 1 px, which
+  adds a sample. Positions move by 4·10⁻⁶ px. Taking a spacing within 10⁻⁴ of `step` for `step`
+  corrects it and changes the pinned caliper output (`tests/caliper_bits.rs`).
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
   edge symmetry, or a two-edge model. Coupled pairing reads the same biased wall: the merge
   happens in the derivative, before any choice between edges.
-- **Decided for 0.5: report the quality of a lock, never claim one.** On DamSegment cracks,
-  most calls that fail to lock still report a high support. The structure followed instead is
-  measured as well as the crack itself, so no signal found so far certifies a call. The best
-  one is the coupled path's mean evidence; the path's margin flags a parallel line but does
-  not separate wrong locks on cracks. Report support and path evidence side by side, and
-  document a gate on both with its false-accept rate. Coupled wrong locks are mostly partial,
-  with the departures concentrated at the ends, so evidence per station is worth a study
-  first. A check against the previous frame's contrast and width waits for a consumer with
-  sequences. Numbers:
-  [bead evidence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks),
-  [coupled pairing](../../tools/bead_eval/README.md#choosing-both-walls-along-the-curve).
+- **A tracked bead cannot be told from another line.** The best gate, on support and path
+  evidence, accepts 32% of the calls that left the crack on DamSegment
+  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). A check against the
+  previous frame's contrast and width waits for a consumer with sequences.
 - **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
   evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
   often and accepts fewer wrong locks
@@ -175,10 +166,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
   a model that shrinks every point to one place fits them all. A bound on the scale, or a
   consensus counted by distinct scene points, would exclude it.
-- **For 0.5: near-coincident views invent a rotation** (`metric/rig/solve.rs`). The rotation is
-  held only when the lift points lie within 1e-6 mm of their mean. Two views with 0.05 px of
-  noise give a rotation rms of 49° at 0.1 px between the points and 3.5° at 1 px. Hold it when
-  its σ from the solve exceeds the prior's, or solve with the prior as an observation.
 - **For 0.5: read the rig export of calibration-rs 0.10.** Its cameras are typed parameter
   blocks: projection, distortion, sensor and intrinsics. A tilted (Scheimpflug) sensor, which
   both layouts can carry and the importer refuses, needs a sensor model in `CameraModel`.
@@ -208,9 +195,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   response's σ keeps the locking index near that of the parabola
   ([edges and calipers](../evidence/edges-and-calipers.md)). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
-- **Decided for 0.5: `Edge1DDetector` drops responses below the signal's rounding floor.**
-  At its default thresholds of 0, a clean step also yields edges of strength 1e-7. The floor
-  follows from the signal's magnitude and `f32` precision, so no real edge is lost.
 
 ## Mosaic
 
@@ -263,6 +247,7 @@ moves results or meaning.
     `vm-primitives`.
   - Python reports failure three ways: `fit_circle`, `fit_line` and `fit_ellipse` return
     `None`, `fit_rigid` raises `ValueError`, and calipers raise `MeasureRejected`.
+  - Python prints Rust's `Some(8)` in the `repr` of the config classes. Print `8`, or `None`.
   - Python takes connectivity as an `int` in `label_components` and `boundaries`, and as a
     `str` in `build_contour_graph`.
   - Derivative names differ: `"dog"` and `"smooth_central"` in Python,
@@ -303,13 +288,6 @@ moves results or meaning.
 
 ## Cross-correlation
 
-- **`displacement` needs a status for a window cut off by the image edge, for 0.5.** A
-  placement at the configured search radius is checked one pixel further out, but one at the
-  image edge cannot be. When the content has left `curr`, the best remaining placement comes
-  back as `Ok`, often with a high score. Rejecting every placement at the edge would also
-  reject true ones, so the result needs a status, as `Translation` has. It breaks
-  struct literals of `Displacement`. Until then the rustdoc, the stub and the
-  [guide](../bead.md#from-frame-to-frame) state the limit.
 - **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
   of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
   the wide beam too. Try one level less for the second search.

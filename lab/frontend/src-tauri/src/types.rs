@@ -597,6 +597,7 @@ pub struct DisplacementPairOut {
     pub dx: f32,
     pub dy: f32,
     pub score: f32,
+    pub status: String,
 }
 
 #[derive(Debug, Clone, Serialize)]

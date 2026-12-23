@@ -13,7 +13,7 @@ use super::config::{
 };
 use super::continuous::{ContinuousProfile, Scan};
 use super::placement::{
-    MeasureArc, MeasureRadial, MeasureRect, MeasureStrip, Placement, StripGeometry,
+    MeasureArc, MeasureRadial, MeasureRect, MeasureStrip, PlacedStrip, Placement, StripGeometry,
 };
 use super::select::{Candidate, MeasureEdge, MeasurePair, pair_edges, select_edges};
 
@@ -107,7 +107,7 @@ impl Caliper {
     /// The strip can fix its sample counts and reports `t` as the distance from
     /// `start` — see [`MeasureStrip`].
     pub fn strip(strip: MeasureStrip, cfg: MeasureConfig) -> Self {
-        Self::new(Placement::Strip(strip), cfg)
+        Self::new(Placement::Strip(strip.into()), cfg)
     }
 
     fn new(placement: Placement, cfg: MeasureConfig) -> Self {
@@ -144,6 +144,11 @@ impl Caliper {
 
     /// Move the caliper to a new strip, keeping its buffers.
     pub fn set_strip(&mut self, strip: MeasureStrip) {
+        self.placement = Placement::Strip(strip.into());
+    }
+
+    /// Move the caliper to a strip whose geometry is known in `f64`.
+    pub(super) fn set_placed_strip(&mut self, strip: PlacedStrip) {
         self.placement = Placement::Strip(strip);
     }
 
@@ -176,6 +181,11 @@ impl Caliper {
     /// It converts a profile index, such as [`LevelEdge::x`], to pixels along the scan:
     /// index `x` sits `x · spacing` from the first sample.
     pub fn spacing(&self) -> f32 {
+        self.spacing_f64() as f32
+    }
+
+    /// [`spacing`](Self::spacing) before rounding.
+    pub(crate) fn spacing_f64(&self) -> f64 {
         let step = self.cfg.profile.step;
         self.placement
             .spacing(step, self.placement.profile_len(step))
@@ -215,11 +225,7 @@ impl Caliper {
         if self.continuous() {
             return (self.profile.clone(), self.cont.resp.clone());
         }
-        let step = self.cfg.profile.step;
-        let spacing = self
-            .placement
-            .sigma_spacing(step, self.placement.profile_len(step));
-        let det_cfg = self.detector_config(spacing, SubpixRefine::Parabolic3);
+        let det_cfg = self.detector_config(self.spacing_f64(), SubpixRefine::Parabolic3);
         let smoothed = self.det.smooth_in_ref(&self.profile, &det_cfg).to_vec();
         let _ = self.det.detect_in_ref(&self.profile, &det_cfg);
         (smoothed, self.det.response().to_vec())
@@ -321,7 +327,7 @@ impl Caliper {
     /// [`RejectReason::InvalidConfig`].
     fn can_run(&self) -> bool {
         const MAX_SAMPLES: usize = 1 << 22;
-        const MAX_RADIUS: f32 = 65_536.0;
+        const MAX_RADIUS: f64 = 65_536.0;
         let (cfg, p) = (&self.cfg, &self.cfg.profile);
         let level = match cfg.locate {
             Locate::GradientPeak { .. } => [0.0; 4],
@@ -339,13 +345,13 @@ impl Caliper {
             return false;
         }
         let n = self.placement.profile_len(p.step);
-        let spacing = self.placement.sigma_spacing(p.step, n);
+        let spacing = self.placement.spacing(p.step, n);
         let radius_px = match p.derivative {
             Derivative::SmoothThenCentral { radius_px } => radius_px,
             _ => 3.0 * p.sigma,
         };
         // Too short a scan has no spacing to speak of, and its own reason.
-        let kernel_fits = |r: f32| r.is_finite() && (n < 3 || r / spacing <= MAX_RADIUS);
+        let kernel_fits = |r: f32| r.is_finite() && (n < 3 || f64::from(r) / spacing <= MAX_RADIUS);
         p.sigma.is_finite()
             && kernel_fits(radius_px)
             && n.max(self.placement.across_count()) <= MAX_SAMPLES
@@ -387,7 +393,7 @@ impl Caliper {
                 })
             }
             Placement::Strip(st) => {
-                fill_strip_profile(profile, img, st.geometry(), half_width, across, border)
+                fill_strip_profile(profile, img, st.geometry, half_width, across, border)
             }
         }
     }
@@ -415,7 +421,7 @@ impl Caliper {
             return Some(RejectReason::OffImage);
         }
         // `sigma` and the level methods' distances are in pixels, the profile in samples.
-        let spacing = self.placement.sigma_spacing(self.cfg.profile.step, n);
+        let spacing = self.placement.spacing(self.cfg.profile.step, n);
         let found = match self.cfg.locate {
             Locate::GradientPeak { refine } => self
                 .gradient_candidates(input, spacing, refine)
@@ -434,9 +440,9 @@ impl Caliper {
                 min_contrast,
             } => {
                 let hc = HalfContrastConfig {
-                    flank_near: flank_near_px / spacing,
-                    flank_far: flank_far_px / spacing,
-                    tol: tol_px / spacing,
+                    flank_near: in_samples(flank_near_px, spacing),
+                    flank_far: in_samples(flank_far_px, spacing),
+                    tol: in_samples(tol_px, spacing),
                     max_iter,
                     min_contrast,
                 };
@@ -461,9 +467,9 @@ impl Caliper {
     }
 
     /// The 1-D detector configuration for a profile sampled every `spacing` pixels.
-    fn detector_config(&self, spacing: f32, refine: SubpixRefine) -> Edge1DConfig {
+    fn detector_config(&self, spacing: f64, refine: SubpixRefine) -> Edge1DConfig {
         Edge1DConfig {
-            sigma: (self.cfg.profile.sigma / spacing).max(1e-3),
+            sigma: in_samples(self.cfg.profile.sigma, spacing).max(1e-3),
             derivative: derivative_in_samples(self.cfg.profile.derivative, spacing),
             border: self.cfg.profile.border,
             pos_thresh: self.cfg.threshold,
@@ -477,7 +483,7 @@ impl Caliper {
     fn gradient_candidates<P: Pixel>(
         &mut self,
         input: Input<'_, P>,
-        spacing: f32,
+        spacing: f64,
         refine: SubpixRefine,
     ) -> Result<(), RejectReason> {
         // Detect *both* polarities and filter afterwards. Pushing the polarity
@@ -524,7 +530,7 @@ impl Caliper {
     /// that a crossing exists.
     fn midpoint_candidate(
         &mut self,
-        spacing: f32,
+        spacing: f64,
         endpoint_samples: NonZeroUsize,
         min_contrast: f32,
     ) -> Result<(), RejectReason> {
@@ -609,7 +615,7 @@ impl Caliper {
     /// Move each chosen edge to its local half-contrast crossing.
     fn refine_half_contrast(
         &mut self,
-        spacing: f32,
+        spacing: f64,
         hc: &HalfContrastConfig,
     ) -> Result<(), RejectReason> {
         let det_cfg = self.detector_config(spacing, SubpixRefine::Parabolic3);
@@ -644,6 +650,12 @@ fn profile_denom(n: usize) -> f32 {
     (n.saturating_sub(1)).max(1) as f32
 }
 
+/// A distance in pixels as profile samples, divided in `f64` so that equal extents give
+/// equal kernels.
+fn in_samples(px: f32, spacing: f64) -> f32 {
+    (f64::from(px) / spacing) as f32
+}
+
 /// The profile the level methods read: the detector's smoothing of it, or the profile
 /// itself when [`Derivative::Continuous`] sampled it smoothed.
 fn smoothed<'a>(
@@ -661,13 +673,13 @@ fn smoothed<'a>(
 
 /// The detector's derivative operator for a profile sampled every `spacing` pixels.
 /// [`Derivative::Continuous`] does not use the detector.
-fn derivative_in_samples(d: Derivative, spacing: f32) -> Derivative1D {
+fn derivative_in_samples(d: Derivative, spacing: f64) -> Derivative1D {
     match d {
         Derivative::DerivativeOfGaussian | Derivative::Continuous => {
             Derivative1D::DerivativeOfGaussian
         }
         Derivative::SmoothThenCentral { radius_px } => Derivative1D::SmoothThenCentral {
-            radius: NonZeroUsize::new((radius_px / spacing).round().max(1.0) as usize)
+            radius: NonZeroUsize::new((f64::from(radius_px) / spacing).round().max(1.0) as usize)
                 .unwrap_or(NonZeroUsize::MIN),
         },
     }

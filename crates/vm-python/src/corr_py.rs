@@ -218,21 +218,23 @@ pub fn find_topk<'py>(
 /// Subpixel shift from `prev` to `curr`: `(dx, dy)` in pixels, plus the
 /// stage-1 (corrmatch ZNCC) score at the accepted match. Stage 2
 /// (Lucas-Kanade, when `config.refine` requests it) only refines
-/// `(dx, dy)` — it has no score of its own.
+/// `(dx, dy)` — it has no score of its own. `status` is "accepted", or
+/// "image_edge" where the window was found against an edge of `curr`.
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct Displacement {
     pub dx: f32,
     pub dy: f32,
     pub score: f32,
+    pub status: &'static str,
 }
 
 #[pymethods]
 impl Displacement {
     fn __repr__(&self) -> String {
         format!(
-            "Displacement(dx={:.4}, dy={:.4}, score={:.4})",
-            self.dx, self.dy, self.score
+            "Displacement(dx={:.4}, dy={:.4}, score={:.4}, status={:?})",
+            self.dx, self.dy, self.score, self.status
         )
     }
 }
@@ -247,8 +249,8 @@ impl Displacement {
 ///
 /// Raises `ValueError` when the correlation stays below `min_score`, or when
 /// the window matches better just outside `search` than inside it. Only
-/// placements with the whole window inside `curr` are searched, so keep the
-/// window `search` pixels from every edge.
+/// placements with the whole window inside `curr` are searched: check `status`,
+/// or keep the window `search` pixels from every edge.
 #[pyfunction]
 pub fn displacement(
     py: Python<'_>,
@@ -266,5 +268,6 @@ pub fn displacement(
         dx: d.shift.x,
         dy: d.shift.y,
         score: d.score,
+        status: d.status.as_str(),
     })
 }

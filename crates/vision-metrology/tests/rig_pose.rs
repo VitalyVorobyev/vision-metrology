@@ -10,7 +10,8 @@
 //!   `Bridged`, grows the covariance, and the chain continues.
 //! - **A gross view** is down-weighted by the median start and Huber, and given zero
 //!   weight by the graduated biweight.
-//! - **A single-view step** holds the rotation at the prior, `Previous` or `Zero`.
+//! - **A single-view step** holds the rotation at the prior, `Previous` or `Zero`, and so
+//!   does one whose views lie too close together to measure it.
 //! - **Provenance** per step and view: outcomes, weights, lift points, residuals.
 //! - **Smoothing** lowers the increment error, interpolates a bridged gap, gates a spike
 //!   anywhere in the sequence, and follows a change of speed.
@@ -24,10 +25,10 @@ use std::f64::consts::TAU;
 
 use fixture::{Inc, Rng, increments, poses, shifts, views, views_scaled};
 use vision_metrology::metric::rig::{
-    RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigStep, RigTrajectory, RotationHold,
-    ViewOutcome, ViewShift,
+    RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigStep, RigTrajectory, RigView,
+    RotationHold, ViewOutcome, ViewShift,
 };
-use vision_metrology::{Error, Point2f, Vec2f};
+use vision_metrology::{Error, Point2f, Projective2f, Vec2f};
 
 const N: usize = 3;
 
@@ -209,7 +210,9 @@ fn a_single_view_step_holds_rotation_at_the_prior() {
             (theta - want).abs() < 1e-7,
             "{hold:?}: θ {theta}, prior {want}"
         );
-        assert!((single.increment_covariance[(2, 2)] - 1e-6).abs() < 1e-9);
+        // The prior's σ, and that of the rotation it repeats.
+        let repeated = expect.map_or(prev.increment_covariance[(2, 2)], |_| 0.0);
+        assert!((single.increment_covariance[(2, 2)] - repeated - 1e-6).abs() < 1e-12);
         assert_eq!(t.views(16)[1].outcome, ViewOutcome::Used);
         assert_eq!(t.views(16)[1].weight, 1.0);
         // The translation error is the rotation error times the lever to the origin.
@@ -219,6 +222,170 @@ fn a_single_view_step_holds_rotation_at_the_prior() {
             "({ex}, {ey}), θ {et}"
         );
     }
+}
+
+/// `views` shifts of a still substrate, measured `apart_px` from each other in one camera at
+/// 1 mm per pixel, with 0.05 px of noise per axis.
+fn close_together(views: usize, apart_px: f32, rng: &mut Rng) -> Vec<Option<ViewShift>> {
+    (0..views)
+        .map(|v| {
+            Some(ViewShift {
+                d_px: Vec2f::new(0.05 * rng.normal() as f32, 0.05 * rng.normal() as f32),
+                covariance: [0.0025, 0.0, 0.0025],
+                centroid: Point2f::new(500.0 + v as f32 * apart_px, 400.0),
+                accepted: true,
+                closure_px: None,
+            })
+        })
+        .collect()
+}
+
+fn one_camera(views: usize) -> Vec<RigView> {
+    vec![
+        RigView {
+            plane_to_image: Projective2f::identity(),
+        };
+        views
+    ]
+}
+
+/// Views that see nearly the same point do not measure a rotation: noise over a short lever
+/// is not one. Views further apart do.
+#[test]
+fn views_close_together_invent_no_rotation() {
+    let mut rng = Rng::new(5);
+    for views in [2, 3] {
+        for (apart_px, held) in [
+            (0.0, true),
+            (0.1, true),
+            (1.0, true),
+            (30.0, true),
+            (400.0, false),
+        ] {
+            let (mut sum, steps) = (0.0f64, 300);
+            for _ in 0..steps {
+                let t = RigPoseEstimator::new()
+                    .estimate(
+                        &one_camera(views),
+                        &close_together(views, apart_px, &mut rng),
+                        &RigPoseConfig::default(),
+                    )
+                    .expect("valid");
+                let f = &t.frames[1];
+                let want = if held {
+                    RigStep::SingleView
+                } else {
+                    RigStep::Measured
+                };
+                assert_eq!(f.step, want, "{views} views {apart_px} px apart");
+                assert_eq!(f.views_used, views);
+                sum += f64::from(f.increment.rotation.angle()).powi(2);
+            }
+            let rms = (sum / f64::from(steps)).sqrt();
+            assert!(rms < 5e-4, "{views} views {apart_px} px apart: {rms} rad");
+        }
+    }
+}
+
+/// Two views `apart_px` from each other see `steps` steps of 5 mrad about their middle, with
+/// 0.05 px of noise per axis.
+fn steadily_turning(apart_px: f64, steps: usize, rng: &mut Rng) -> RigTrajectory {
+    let (s, c) = TURN.sin_cos();
+    let mut sh = Vec::new();
+    for _ in 0..steps {
+        for x in [-0.5 * apart_px, 0.5 * apart_px] {
+            sh.push(Some(ViewShift {
+                d_px: Vec2f::new(
+                    (3.0 + (c - 1.0) * x + 0.05 * rng.normal()) as f32,
+                    (1.0 + s * x + 0.05 * rng.normal()) as f32,
+                ),
+                covariance: [0.0025, 0.0, 0.0025],
+                centroid: Point2f::new((500.0 + x) as f32, 400.0),
+                accepted: true,
+                closure_px: None,
+            }));
+        }
+    }
+    RigPoseEstimator::new()
+        .estimate(&one_camera(2), &sh, &RigPoseConfig::default())
+        .expect("valid")
+}
+
+/// Rotation per step of `steadily_turning`, rad.
+const TURN: f64 = 5e-3;
+
+/// A rotation that the views measure reaches the pose whatever their distance, nearly whole
+/// and within the uncertainty that the pose reports.
+#[test]
+fn a_real_rotation_is_followed_at_every_view_distance() {
+    let (steps, seeds) = (400, 20);
+    for apart_px in [30.0, 50.0, 99.0, 101.0, 200.0, 500.0] {
+        let (mut mean, mut square, mut reported) = (0.0, 0.0, 0.0);
+        for seed in 0..seeds {
+            let t = steadily_turning(apart_px, steps, &mut Rng::new(50 + seed));
+            let last = t.frames[steps];
+            let turned: f64 = t.frames[1..]
+                .iter()
+                .map(|f| f64::from(f.increment.rotation.angle()))
+                .sum();
+            let error = turned - TURN * steps as f64;
+            mean += error / seeds as f64;
+            square += error * error / seeds as f64;
+            reported += f64::from(last.covariance[(2, 2)]) / seeds as f64;
+        }
+        let (rms, reported) = (square.sqrt(), reported.sqrt());
+        assert!(
+            rms < reported,
+            "{apart_px} px: {rms} rad, reported {reported}"
+        );
+        assert!(
+            reported < 7.0 / apart_px,
+            "{apart_px} px: reported {reported}"
+        );
+        // 2 rad in all.
+        let limit = if apart_px < 50.0 { 0.1 } else { 0.04 };
+        assert!(mean.abs() < limit, "{apart_px} px: {mean} rad off");
+    }
+}
+
+/// Nothing changes suddenly with the distance of the views, least of all at 100 px, where
+/// they measure the rotation as well as it is known beforehand.
+#[test]
+fn the_rotation_does_not_jump_with_the_view_distance() {
+    let of = |apart_px: f64| {
+        steadily_turning(apart_px, 100, &mut Rng::new(9)).frames[1..]
+            .iter()
+            .map(|f| f64::from(f.increment.rotation.angle()))
+            .collect::<Vec<_>>()
+    };
+    for (from, to) in [(98.0, 122.0), (300.0, 330.0)] {
+        let mut before = of(from);
+        let mut apart_px = from;
+        while apart_px < to {
+            apart_px += 0.2;
+            let now = of(apart_px);
+            for (step, (a, b)) in before.iter().zip(&now).enumerate() {
+                let jump = (a - b).abs();
+                assert!(jump < 5e-5, "step {step} at {apart_px} px: {jump} rad");
+            }
+            before = now;
+        }
+    }
+}
+
+/// A held rotation leaves the translation as robust as a measured one.
+#[test]
+fn a_gross_view_is_rejected_where_the_rotation_is_held() {
+    let mut rng = Rng::new(6);
+    let mut sh = close_together(3, 1.0, &mut rng);
+    sh[1].as_mut().expect("a shift").d_px.x += 40.0;
+    let t = RigPoseEstimator::new()
+        .estimate(&one_camera(3), &sh, &RigPoseConfig::default())
+        .expect("valid");
+    let f = &t.frames[1];
+    assert_eq!(f.step, RigStep::SingleView);
+    assert_eq!(t.views(1)[1].outcome, ViewOutcome::Rejected);
+    assert!(f.increment.translation.vector.norm() < 0.2, "{f:?}");
 }
 
 #[test]

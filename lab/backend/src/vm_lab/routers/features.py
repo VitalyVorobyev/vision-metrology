@@ -626,6 +626,8 @@ async def features_bead(req: BeadRequest) -> BeadResponse:
         station_count=n_stations,
         n_used=int(tracked.n_used),
         support=float(tracked.support),
+        # The first pass's window is the prior's.
+        path_evidence=tracked.passes[0].path_evidence if tracked.passes else None,
         longest_gap=float(tracked.longest_gap),
         width_mean=float(tracked.width_mean) if tracked.width_mean is not None else None,
         width_std=float(tracked.width_std) if tracked.width_std is not None else None,
