@@ -80,12 +80,11 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Decided for 0.5: the laser's distance penalty is a fraction, with an explicit noise
   gate.** Today `prior_weight` is subtracted in intensity units, so scaling an `f32` image
   changes which pairs are kept. The score becomes `strength / (1 + k·|Δ|)`, with `Δ` the
-  distance from the predicted centre and `k` 0.02 per px by default, the form that
-  `best_edge_pair` uses for its width. Today's penalty also hides a noise floor, since it
-  rejects weak pairs at `min_score = 0`, so the gate must be stated separately. In a trial
-  without the gate, none of 26,920 samples of the existing fixtures moved. On synthetic 8-bit
-  scenes with noise and a rival reflection about 10% of samples moved at contrast 10–20, under
-  1% from 40 up, and 24% on lines with no stripe.
+  distance from the predicted centre and `k` 0.02 per px by default. Today's penalty also
+  hides a noise floor, since it rejects weak pairs at `min_score = 0`, so the gate must be
+  stated separately. In a trial without the gate, none of 26,920 samples of the existing
+  fixtures moved. On synthetic 8-bit scenes with noise and a rival reflection about 10% of
+  samples moved at contrast 10–20, under 1% from 40 up, and 24% on lines with no stripe.
 - **Use the laser's noise estimate for that gate.** `laser/rival.rs` estimates the noise of a
   scan line, but only to judge a followed pair against a stronger one elsewhere. A step is
   found again from a contrast of about 6 times the noise. What remains wrong is a very dim
@@ -228,35 +227,25 @@ moves results or meaning.
     rejection, but `measure_pairs` drops it, also for a caliper that can measure nothing
     (`RejectReason::InvalidConfig`). `ShapeMatcher::find` and `LsdDetector::detect` return an
     empty list for an invalid config. `corr::find` returns `Err(Degenerate)` when nothing matches.
-    `LaserSample` uses `valid: bool` with a sentinel centre. `watershed` panics on a seed
-    outside the image. ADR-0006 gives the rule: absence is a result, a bad config an error.
+    `LaserSample` uses `valid: bool` with a sentinel centre. ADR-0006 gives the rule:
+    absence is a result, a bad config an error.
   - Configs are validated when set by the trackers, and per call by the detectors and by
     `Caliper`, whose constructor returns no `Result`.
-  - `CcLabel` is `u32` with background 0; `watershed` and `grow_regions` return `i32` with −1
-    and count from 0, so their output does not feed `blob_features` or `boundaries`.
-  - `ShapeMatch`, `Fit`, `MetrologyResult`, `MeasureEdge`, `BlobFeatures`, `CorrMatch`,
-    `LaserLine` and `Edgel` are not `#[non_exhaustive]`.
-  - `ComponentStats::bbox` and `BlobFeatures::bbox` span pixel centres, so the box is one
-    pixel short when used as an ROI, and `MinAreaRect` disagrees with it.
+  - `ShapeMatch`, `Fit`, `MetrologyResult`, `MeasureEdge`, `CorrMatch` and `LaserLine` are not
+    `#[non_exhaustive]`.
   - `MetrologyObject::caliper_len` and `caliper_width` are half-lengths.
-    `Ellipse2f::contains(p, tol)` tests nearness to the boundary.
   - `EdgeTracker::track` takes a `Curve` and an optional mask; `BeadTracker` takes points and
     has a second method for the mask.
-  - `best_edge_pair`, `DoGKernel1D` and the tiled `DirectionField` look internal.
-  - `Connectivity` lives in `contour`, so `segment` depends on it. It belongs in
-    `vm-primitives`.
+  - `Edge1DDetector` panics on a config that `Edge1DConfig::validate` refuses, and its
+    `set_sigma` is overridden by every call. Return a `Result` and drop `set_sigma`; the callers
+    in `laser` change with it.
   - Python reports failure three ways: `fit_circle`, `fit_line` and `fit_ellipse` return
     `None`, `fit_rigid` raises `ValueError`, and calipers raise `MeasureRejected`.
   - Python prints Rust's `Some(8)` in the `repr` of the config classes. Print `8`, or `None`.
-  - Python takes connectivity as an `int` in `label_components` and `boundaries`, and as a
-    `str` in `build_contour_graph`.
   - Derivative names differ: `"dog"` and `"smooth_central"` in Python,
     `"derivative_of_gaussian"` and `"smooth_then_central"` in the npm package.
-  - Some Python arguments do nothing or differ from Rust. `Edge1DDetector(sigma)`,
-    `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
-    call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
-    requires arguments that the free functions default.
-  - `watershed` names its input `gradient`, but any relief works.
+  - Python's `LaserExtractor(sigma)` and its `set_sigma` do nothing: `config.sigma` replaces
+    them on every call.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
     `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
     It matters for ellipse arcs under about 60° and for robust losses with a small budget.

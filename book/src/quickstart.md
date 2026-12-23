@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         hysteresis: Hysteresis::Manual { low: 8.0, high: 20.0 },
         ..Default::default()
     };
-    let edgels = det.detect(&smooth, &cfg);
+    let edgels = det.detect(&smooth, &cfg)?;
 
     // Collect edgel positions and fit a geometric circle.
     let pts: Vec<Point2f> = edgels.iter().map(|e| e.p).collect();

@@ -43,17 +43,20 @@ Inside construction:
   stays within perpendicular tolerance $\varepsilon$ pixels of every intermediate point.
 
 ```rust
+# fn main() -> Result<(), vision_metrology::Error> {
 use vision_metrology::prelude::*;
 
 let img = Image::<u8>::zeros(128, 128);
 let mut det = Edge2DDetector::new();
-let edgels = det.detect(&img, &Edge2DConfig::default());
+let edgels = det.detect(&img, &Edge2DConfig::default())?;
 let graph = build_graph_from_edgels(128, 128, &edgels, &ContourBuildConfig::default());
 
 for edge in &graph.edges {
     let key_idx = simplify_polyline_rdp(&edge.points, 0.5);
     println!("edge with {} pts simplified to {} vertices", edge.points.len(), key_idx.len());
 }
+# Ok(())
+# }
 ```
 
 ## Line & Arc Primitive Segmentation

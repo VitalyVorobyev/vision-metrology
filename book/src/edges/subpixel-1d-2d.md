@@ -27,8 +27,8 @@ After locating strict local extrema $g_0 = g[i_0]$ above `pos_thresh` (rising) o
 
 Note that `Edge1DConfig::default()` sets thresholds to `0.0`, which keeps every extremum above the
 rounding of `f32`: the response to a step of 4 `f32` steps of the values under the kernel.
-Production pipelines configure `pos_thresh` / `neg_thresh` for their contrast range. `DoGKernel1D` and `best_edge_pair` extend this
-1-D derivative response to opposite-polarity stripe pairs.
+Production pipelines configure `pos_thresh` / `neg_thresh` for their contrast range. For the two
+sides of a bar or a stripe, use `Caliper::measure_pairs` or `LaserExtractor`.
 
 ## Half-Contrast Level Crossings (`LevelCrossing1D`)
 

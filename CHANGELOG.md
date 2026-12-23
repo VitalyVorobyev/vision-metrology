@@ -58,6 +58,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Python releases the GIL while it works**: detection, matching, filters, warps,
   registration, fits, rig estimation and the other calls that take arrays. Other threads
   used to wait for the whole call. Calls on one shared object run one at a time.
+- **`label_connected_components`, `watershed` and `grow_regions` return one type, `LabelMap`**,
+  which `component_stats`, `blob_features` and `boundaries` take: `u32` labels, 0 for the
+  background and the ridges, regions from 1. The watershed and region growing counted from 0 and
+  marked ridges with −1, so their first region was lost or their result refused when it was
+  measured. In Python all three return `(labels, n)`.
+- **Settings that mean nothing are errors in more places**: the thresholds of `Edge2DConfig`,
+  the tolerances of `ContourSegmentConfig`, `HalfContrastConfig` and `RegionGrowConfig`, and the
+  offset of `AdaptiveThreshConfig`. A NaN threshold used to give no edges, and a NaN offset an
+  empty mask. `Edge2DConfig`, `ContourSegmentConfig` and `HalfContrastConfig` have a `validate`.
+- **`estimate_scale_moments` and `estimate_scale_logpolar` return `None` when the scene holds
+  nothing to measure.** That was an error, as if the call had been wrong.
+  `find_scale_invariant` then returns no matches.
+- Python: `connectivity` is 4 or 8 everywhere, `adaptive_threshold` has Rust's default offset
+  of 0, and `Segmenter` has the defaults of the free functions.
+- Python: a `repr` shows `None` and numbers, where it printed Rust's `Some(8.0)`.
 - **Python: a `numpy.ma` masked array raises `TypeError`.** Its mask was ignored, so the
   masked values were measured like any other.
 
@@ -99,6 +114,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   233 mrad here. Views that measure the rotation to better than 0.3 mrad give the results they
   gave. A step that keeps the expected rotation no longer lets a grossly wrong view into the
   translation either.
+- **`ComponentStats::bbox` and `BlobFeatures::bbox` were one pixel too narrow and too short.**
+  Used as a region of interest, the box lost the last column and row of its region, and a single
+  pixel had a box of size 0. It now counts whole pixels.
+- `estimate_scale_moments` reported a `score`, the filled part of the blob's box, that was too
+  high, because the box was too small: 1.0 for a disc 8 px wide, for example, where 0.8 is
+  right.
+- `watershed` panicked on a marker outside the image. It is an error now, and so are two markers
+  on one pixel, of which the first had no region.
+- `parabolic_peak_offset` and all that use it, such as `Edge1DDetector`, gave whole-pixel
+  positions for signals of about 1e-12 and less. The refinement no longer depends on the
+  signal's scale.
 - Python: `RigPoseEstimator.estimate` gave another trajectory, without an error, when
   `accepted` was a `bool` array holding bytes other than 0 and 1, as a view of `uint8`
   data does.
@@ -137,6 +163,28 @@ Rows in bold run without an error and give other results.
 | **`RigPoseEstimator` measured the rotation from any two views** | Views that measure it worse than about 0.3 of `rotation_prior_sigma_rad`, 1e-3 rad by default, are averaged with the previous step's rotation. The pose follows a steady rotation, and the reported σ of rotation and pose is larger over such steps. With `RotationHold::Zero` a real rotation is drawn towards none: use `Previous`, the default, where the substrate turns | nothing |
 | **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
 | `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Add `status`, or `..` in a pattern. Check that it is `Accepted` before using `shift` | the compiler |
+| `segment::CcLabel { label_map, num_labels }` | `LabelMap`: `labels()` or `into_labels()`, and `count()`. `LabelMap::new(image)` wraps your own labels and counts up to the largest | the compiler |
+| `watershed` and `grow_regions` returned `Image<i32>`, regions from 0 and −1 between them | `Result<LabelMap, Error>`, regions from 1 and 0 between them. Marker `i` has label `i + 1` | the compiler |
+| **Comparing those labels with numbers, such as `label >= 0` or `label == i`** | **`label > 0`, `label == i + 1`** | **nothing, once the types fit** |
+| **`grow_regions` left gaps in the numbers of the regions where it dropped small ones** | **1 to `count()` without gaps** | **nothing** |
+| Python: `labels = watershed(…)`, `labels = grow_regions(…)` | `labels, n = …`. Drop a shift of the labels by 1 before `component_stats` | the exception at the first use as an array |
+| Python: `watershed(gradient=…)` | `watershed(relief=…)` | the exception, at run time |
+| `contour::Connectivity` | `vision_metrology::Connectivity` or `vm_primitives::raster::Connectivity` | the compiler |
+| **`ComponentStats::bbox`, `BlobFeatures::bbox`: `width` and `height` were the last column or row minus the first** | **One more: they count pixels. Remove a `+ 1` of your own** | **nothing** |
+| `Ellipse2f::contains(p, tol)` | `is_near_boundary(p, tol)`; `contains(p)` is true inside | the compiler |
+| `edge::{best_edge_pair, EdgePairConfig, EdgePair1D}` | removed: use `Caliper::measure_pairs`, or `laser::LaserExtractor` for a stripe | the compiler |
+| `DoGKernel1D`, `TiledField`, `DirectionField::begin_tiled_f32` | internal: they still compile, but are not documented and can change in any release. Use `Edge1DDetector` and `DirectionField::compute` | nothing |
+| `Edge2DDetector::{detect, detect_with_gradients}`, `LevelCrossing1D::half_contrast`, `adaptive_threshold`, `build_graph_from_detector_output`, `segment_polyline`, `segment_contour_edge` returned the value | a `Result`: `Error::InvalidConfig` for a NaN or negative setting, add `?` | the compiler |
+| `Caliper` with `Locate::HalfContrast` and a negative distance or contrast, or a far flank nearer than the near one | `RejectReason::InvalidConfig` | the rejection, at run time |
+| `estimate_scale_moments`, `estimate_scale_logpolar` returned `Result<ScaleEstimate, Error>` | `Result<Option<ScaleEstimate>, Error>`; in Python `None` in place of a `ValueError` | the compiler; in Python the exception on `None` |
+| **`ScaleEstimate::score` of `estimate_scale_moments`** | **Lower, by a fifth for a disc 9 px wide and by 2% for one of 100 px: check a floor of your own** | **nothing** |
+| `LogPolarScaleConfig { angle_margin: Some(-0.1), .. }`, which meant 0 | `Error::InvalidConfig` | the error, at run time |
+| Struct literals of `EdgePeak`, `Edgel`, `LevelEdge` | `EdgePeak::new`, `Edgel::new`, `LevelEdge::new` | the compiler |
+| Struct literals of `ProfileSample`, `GradientBuffers`, `Node`, `GraphEdge`, `ContourGraph`, `LineSegmentPrimitive`, `ArcPrimitive`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetDefect`, `ScaleEstimate`, `ComponentStats`, `BlobFeatures`, `MinAreaRect`, `BoundaryLoop`, `IsoContour` | only the library builds them. An exhaustive pattern of these or of the row above needs `..` | the compiler |
+| **Python: `adaptive_threshold(image)` subtracted an offset of 5** | **It subtracts 0, as in Rust: pass `offset=5.0`** | **nothing** |
+| Python: `Edge1DDetector(sigma)`, `Edge1DDetector.set_sigma` | removed, they had no effect: `Edge1DConfig(sigma=…)` | the exception, at run time |
+| Python: `connectivity="c4"` or `"c8"` in `build_contour_graph` and `build_graph_from_edgels` | `4` or `8` | the exception, at run time |
+| Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false` | your parser |
 
 ## [0.4.4] – 2026-12-23
 

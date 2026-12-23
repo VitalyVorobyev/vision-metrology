@@ -68,7 +68,10 @@ append-only: never renumber, never reuse. A retired invariant keeps its number w
 the list is contiguous and that every citation resolves.
 
 1. **Pixel centres.** Integer coordinate `i` means position `i as f32`. Edgels, ROIs,
-   poses and the pyramid mapping all assume it.
+   poses and the pyramid mapping all assume it. A box of pixels, which is an ROI or the
+   `bbox` of a region, names whole pixels: `x` is the first column and `width` the number of
+   columns, so its pixels cover `x − 0.5` to `x + width − 0.5`. `MinAreaRect` is geometry and
+   stays in pixel-centre coordinates.
 2. **Pyramid coordinate mapping.** The level-`l` coordinate of a level-0 point is
    `L_l(p) = (p − (2^l − 1)/2) / 2^l`; candidate propagation is `q_l = 2·q_{l+1} + 0.5`.
    `pyr::level_to_base` / `base_to_level` are the only implementation; nothing re-derives
@@ -89,9 +92,9 @@ the list is contiguous and that every citation resolves.
    documenting the caller bounds contract and backed by a `// SAFETY:` block.
 8. **Error type.** `vm_primitives::Error` everywhere, with `&'static str` payloads only.
 9. **`'static` public outputs.** No lifetimes in public result types (PyO3 compatibility).
-   Sanctioned exceptions are the borrowed inspection views `GradientBuffers<'a>` (returned by
-   `Edge2DDetector::detect_with_gradients`) and `TiledField<'a>` (returned by
-   `DirectionField::begin_tiled_f32`), neither of which is bound in `vm-python`.
+   The sanctioned exception is the borrowed inspection view `GradientBuffers<'a>` (returned by
+   `Edge2DDetector::detect_with_gradients`), which is not bound in `vm-python`. `TiledField<'a>`
+   is public for the matcher only, and hidden from the docs like `DoGKernel1D`.
 10. **Config struct plus reusable detector, and no sentinel values.** A config is a plain
     `pub` struct with `Default`, built with `..Default::default()`. A detector owns its
     scratch and is reused across calls. "Absent", "automatic" and "unlimited" are written in

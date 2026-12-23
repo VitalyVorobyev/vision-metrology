@@ -20,27 +20,45 @@ $$\text{fg}(x, y) \iff I(x, y) > \mu_{r}(x, y) - \text{offset}$$
   A positive `offset` admits more foreground; a negative one demands pixels brighter than their
   surroundings.
 
+## Label Maps
+
+Labelling, the watershed and region growing all return a `LabelMap`: a `u32` label per pixel
+(`labels()`), `0` for the background and `1` to `count()` for the regions. `component_stats`,
+`blob_features` and `boundaries` take one, so any of the three results goes straight into them.
+Labels from elsewhere, such as the instance masks of a network, come in through
+`LabelMap::new(image)`.
+
+In Python the three return `(labels, n)`, an `int32` array and the number of regions, and the
+measuring functions take both: `vm.blob_features(labels, n)`.
+
 ## Connected Components (`ccl`)
 
 `label_connected_components(&binary_u8, connectivity)` labels regions in two passes with union-find, under
-`Connectivity::C4` or `C8`. The returned `CcLabel` holds a `label_map: Image<u32>` (`0` background, `1..=K` foreground components) and `num_labels`.
-Calling `component_stats(&cc, min_area)` aggregates area (`pixel_count`), bounding box `bbox`, and
-pixel-center centroid per component with `pixel_count >= min_area`.
+`Connectivity::C4` or `C8`. Calling `component_stats(&labels, min_area)` aggregates area
+(`pixel_count`), bounding box `bbox`, and pixel-center centroid per component with
+`pixel_count >= min_area`.
+
+`bbox` is made of whole pixels, ready to use as a region of interest: `x` and `y` are the first
+column and row, `width` and `height` count columns and rows. The `min_area_rect` of
+`blob_features` is geometry in pixel-centre coordinates instead. Around columns 4 to 9 the box has
+`x = 4` and `width = 6`; the upright rectangle has the same width and runs from 3.5 to 9.5.
 
 ## Marker-Seeded Watershed & Edgel Region Growing
 
 When touching objects must be separated or smooth interiors segmented cleanly without binarization:
 
-- **`watershed(gradient, markers)`** runs Meyer's priority-flood watershed on an `f32` relief, such as a
+- **`watershed(relief, markers)`** runs Meyer's priority-flood watershed on an `f32` relief, such as a
   gradient magnitude, starting from explicit `(x, y)` seed pixels (`markers`), assigning each pixel its nearest catchment
-  basin label: the index of its marker, from `0`, as `i32`. Watershed lines and unreached pixels are `-1`.
+  basin: `markers[i]` gets label `i + 1`, and the ridge between two basins is `0`. A marker outside
+  the relief is an error.
   To split touching parts, flood the negated `chamfer_distance` to the background from one seed per
   part: the lines then fall on the necks. Only the order of the values matters, and they may be
   negative.
-- **`grow_regions(&graph, &cfg)`** turns a `ContourGraph` into filled region labels (`Image<i32>`):
+- **`grow_regions(&graph, &cfg)`** turns a `ContourGraph` into filled region labels:
   1. Rasterizes all graph edgels and computes `chamfer_distance` from edge cells.
-  2. Marks pixels within `max_gap` (`RegionGrowConfig::max_gap`, default `2.0` px) as boundary barriers (`-1`).
-  3. Labels remaining connected interiors and drops regions smaller than `min_area` (default `50` px).
+  2. Marks pixels within `max_gap` (`RegionGrowConfig::max_gap`, default `2.0` px) as boundary barriers (`0`).
+  3. Labels remaining connected interiors and drops regions smaller than `min_area` (default `50` px),
+     numbering the rest without gaps.
 
 Because `grow_regions` anchors boundaries directly to subpixel `Edge2DDetector` contours rather than
 intensity thresholds, it segments parts even across large lighting jumps inside the frame.
@@ -51,7 +69,7 @@ A labelled region becomes ordered geometry in two ways. Both give a **prior**: a
 where to look. Neither is a measurement of the image the mask was made from, so place calipers or
 a tracker on that image along the prior before reporting a dimension.
 
-**`boundaries(&cl, connectivity)`** (or `boundaries_of_mask(&binary, connectivity)`, which labels
+**`boundaries(&labels, connectivity)`** (or `boundaries_of_mask(&binary, connectivity)`, which labels
 first; `vm.boundaries(labels, n, connectivity)` and `vm.boundaries_of_mask(mask, connectivity)` in
 Python) follows the cracks between pixels. Pixel $(x, y)$ covers the cell
 $[x - \tfrac12, x + \tfrac12] \times [y - \tfrac12, y + \tfrac12]$, so every vertex of a
@@ -69,9 +87,7 @@ $[x - \tfrac12, x + \tfrac12] \times [y - \tfrac12, y + \tfrac12]$, so every ver
 | Image border | A region cut by the border is closed along it, at $-\tfrac12$ or $\text{size} - \tfrac12$. `on_border[i]` flags segment $i$ and `is_clipped()` the loop: a flagged segment is where the image ended, not an edge of the part |
 
 Any non-zero value in the label map is a region, so an external model's label map works too.
-`watershed` and `grow_regions` number regions from 0 and mark boundaries -1: map a label `v` to
-`v + 1` and -1 to 0 first (`np.where(labels >= 0, labels + 1, 0)` in Python, which raises
-`ValueError` for a negative label). A crack loop is a staircase; thin it with `simplify_polyline_rdp` when a short polygon
+Python raises `ValueError` for a negative label. A crack loop is a staircase; thin it with `simplify_polyline_rdp` when a short polygon
 is wanted.
 
 **`iso_contours(&img, level)`** (`vm.iso_contours(img, level)`) is marching squares on a `u8`,
@@ -116,7 +132,7 @@ let soft_edges = iso_contours(&probability, 0.5)?;
 
 ## Geometric Blob Descriptors (`blob_features`)
 
-`blob_features(&cl, min_area)` measures the shape of every component of a `CcLabel` with at least
+`blob_features(&labels, min_area)` measures the shape of every region of a `LabelMap` with at least
 `min_area` pixels. In Python, pass what `label_components` returned:
 `labels, n = vm.label_components(mask)`, then `vm.blob_features(labels, n, min_area=20)`.
 
