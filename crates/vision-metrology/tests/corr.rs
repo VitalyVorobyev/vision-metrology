@@ -5,8 +5,8 @@
 use core::num::NonZeroUsize;
 
 use vision_metrology::corr::{
-    CorrConfig, CorrMatch, CorrTemplate, CorrTemplateConfig, DisplacementConfig, Refine,
-    displacement, find, find_topk,
+    CorrConfig, CorrMatch, CorrTemplate, CorrTemplateConfig, DisplacementConfig,
+    DisplacementStatus, Refine, displacement, find, find_topk,
 };
 use vision_metrology::{Error, Image, ImageView, Rect2f};
 
@@ -492,6 +492,47 @@ fn displacement_reaches_the_search_radius_and_no_further() {
             }
         }
     }
+}
+
+/// A window 4 px from the left or right edge, whose content moves towards that edge. Once it
+/// leaves the image the shift can only be too short, and the status has to say so.
+#[test]
+fn displacement_says_when_the_image_edge_cut_the_window_off() {
+    let prev = moving(0.0, 0.0, PLAIN);
+    for refine in [Refine::None, Refine::default()] {
+        for size in [0.0f32, 1.5, 3.0, 3.75, 4.5, 5.25, 6.0] {
+            for y in (10..86).step_by(8) {
+                for (x, dx) in [(4.0, -size), (112.0 + 20.0, size)] {
+                    let curr = moving(dx, 0.4, PLAIN);
+                    let d = displacement(&prev, &curr, &track(x, y as f32, 24.0, refine))
+                        .expect("most of the content is visible");
+                    let expected = if size > 3.5 {
+                        DisplacementStatus::ImageEdge
+                    } else {
+                        DisplacementStatus::Accepted
+                    };
+                    assert_eq!(d.status, expected, "{dx} px from ({x}, {y}): {d:?}");
+                    // The same content, tracked along the other axis.
+                    let turned =
+                        |i: &Image<u8>| Image::from_fn(120, 160, |x, y| i.data()[y + 160 * x]);
+                    let d = displacement(
+                        turned(&prev),
+                        turned(&curr),
+                        &track(y as f32, x, 24.0, refine),
+                    )
+                    .expect("most of the content is visible");
+                    assert_eq!(d.status, expected, "{dx} px, transposed: {d:?}");
+                }
+            }
+        }
+    }
+    // An axis that is not searched cannot run into an edge.
+    let held = DisplacementConfig {
+        search: (12, 0),
+        ..track(60.0, 0.0, 24.0, Refine::default())
+    };
+    let d = displacement(&prev, moving(2.3, 0.0, PLAIN), &held).expect("the shift is found");
+    assert_eq!(d.status, DisplacementStatus::Accepted);
 }
 
 #[test]

@@ -424,6 +424,7 @@ class DisplacementPairOut(BaseModel):
     dx: float
     dy: float
     score: float
+    status: str
 
 
 class DisplacementResponse(BaseModel):

@@ -94,6 +94,7 @@ def test_displacement_over_a_frame_sequence(tmp_path, monkeypatch) -> None:
         assert abs(pair["dx"] - edx) < 0.1
         assert abs(pair["dy"] - edy) < 0.1
         assert pair["score"] > 0.3
+        assert pair["status"] == "accepted"
 
     assert len(body["cumulative_x"]) == 4
     assert body["cumulative_x"][0] == 0.0

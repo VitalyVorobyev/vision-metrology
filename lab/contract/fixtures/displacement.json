@@ -31,6 +31,7 @@
         "dy": 2.999040126800537,
         "from_image_id": "$FRAME_A_ID",
         "score": 1.0000028610229492,
+        "status": "accepted",
         "to_image_id": "$FRAME_B_ID"
       }
     ]

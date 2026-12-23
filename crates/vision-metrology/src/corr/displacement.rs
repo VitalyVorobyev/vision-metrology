@@ -20,6 +20,28 @@ use vm_primitives::{AsImageView, Error, ImageView, Vec2f};
 use super::adapter::{copy_bounds_u8, corr_view, map_corr_err, rect_bounds};
 use super::config::{DisplacementConfig, Refine};
 
+/// Whether the image could contradict a [`Displacement`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum DisplacementStatus {
+    /// The window matches better than one pixel further on every side that was searched.
+    Accepted,
+    /// The window was found against an edge of `curr`. A placement further out could match
+    /// better and cannot be checked, so the shift is either right or too short: the content
+    /// may have left the image in part.
+    ImageEdge,
+}
+
+impl DisplacementStatus {
+    /// Stable diagnostic name, also used by Python.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Accepted => "accepted",
+            Self::ImageEdge => "image_edge",
+        }
+    }
+}
+
 /// Result of [`displacement`]: subpixel shift from `prev` to `curr`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Displacement {
@@ -29,6 +51,8 @@ pub struct Displacement {
     /// (Lucas-Kanade) only refines `shift` — it has no score of its own, so
     /// this is unchanged by which [`Refine`] mode ran.
     pub score: f32,
+    /// Whether the window was found against an edge of `curr`. Check it before using `shift`.
+    pub status: DisplacementStatus,
 }
 
 /// Tracks `cfg.window` (in `prev`) into `curr`.
@@ -45,9 +69,12 @@ pub struct Displacement {
 ///
 /// The search covers only placements where the whole window lies inside
 /// `curr`. If the content moved partly out of the image, the best remaining
-/// placement can be returned with a high score. Keep the window at least
-/// `cfg.search` pixels from every edge of `curr`, or treat a shift that puts
-/// the window against an edge as unreliable.
+/// placement can be returned with a high score. It mostly lies against the edge,
+/// and [`Displacement::status`] is then [`DisplacementStatus::ImageEdge`]. So is a
+/// right shift that ends there. Content that left the image by more than about 3 px
+/// can also match somewhere inside, at scores up to 0.8 in a test on smooth texture,
+/// and is then accepted. A window at least `cfg.search` pixels from every edge of
+/// `curr` has neither problem.
 ///
 /// An axis with a search radius of 0 is held at a shift of 0, and motion
 /// along it is not detected. That suits a window that holds only edges
@@ -148,10 +175,31 @@ pub fn displacement(
         ),
     };
 
+    // The peak decides, and the refined shift where it went past the edge.
+    let at_edge = |searched: bool, origin: i64, size: usize, len: usize, peak: f32, shift: f32| {
+        let last = len as i64 - size as i64 - origin;
+        let peak = peak.round() as i64;
+        searched
+            && (peak <= -origin || peak >= last || shift < -origin as f32 || shift > last as f32)
+    };
+    let (ox, oy) = window.origin;
+    let on_edge = at_edge(searched.0, ox, tw, curr.width(), m.shift.x, shift.x)
+        || at_edge(searched.1, oy, th, curr.height(), m.shift.y, shift.y);
     Ok(Displacement {
         shift,
         score: m.score,
+        status: if on_edge {
+            DisplacementStatus::ImageEdge
+        } else {
+            DisplacementStatus::Accepted
+        },
     })
+}
+
+/// A placement of the window found by correlation.
+struct Placement {
+    shift: Vec2f,
+    score: f32,
 }
 
 /// The compiled window and where it sat in `prev`.
@@ -171,7 +219,7 @@ impl Window {
         centre: (i64, i64),
         radius: (i64, i64),
         max_levels: Option<usize>,
-    ) -> Result<Displacement, Error> {
+    ) -> Result<Placement, Error> {
         // `i64`, so that no `i32` radius overflows.
         let (x, y) = (self.origin.0 + centre.0, self.origin.1 + centre.1);
         let (tw, th) = (self.size.0 as i64, self.size.1 as i64);
@@ -198,7 +246,7 @@ impl Window {
             .with_config(cfg)
             .match_image(view)
             .map_err(map_corr_err)?;
-        Ok(Displacement {
+        Ok(Placement {
             shift: Vec2f::new(
                 (x0 - self.origin.0) as f32 + m.x,
                 (y0 - self.origin.1) as f32 + m.y,

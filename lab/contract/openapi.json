@@ -807,6 +807,10 @@
             "title": "Score",
             "type": "number"
           },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
           "to_image_id": {
             "title": "To Image Id",
             "type": "string"
@@ -817,7 +821,8 @@
           "to_image_id",
           "dx",
           "dy",
-          "score"
+          "score",
+          "status"
         ],
         "title": "DisplacementPairOut",
         "type": "object"

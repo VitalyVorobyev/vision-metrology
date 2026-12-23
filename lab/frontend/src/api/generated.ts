@@ -857,6 +857,8 @@ export interface components {
             from_image_id: string;
             /** Score */
             score: number;
+            /** Status */
+            status: string;
             /** To Image Id */
             to_image_id: string;
         };

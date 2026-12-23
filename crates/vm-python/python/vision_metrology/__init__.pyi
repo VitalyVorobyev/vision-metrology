@@ -1003,11 +1003,16 @@ class CorrMatch:
 class Displacement:
     """`corr.displacement` result: `(dx, dy)` in pixels plus the stage-1
     (ZNCC) score — Lucas-Kanade refines the shift only, it has no score of
-    its own."""
+    its own.
+
+    `status` is `"accepted"`, or `"image_edge"` where the window was found against an edge
+    of `curr`. A placement further out cannot be checked there: the shift is right, or too
+    short because the content left the image in part."""
 
     dx: float
     dy: float
     score: float
+    status: str
 
 @final
 class ScaleEstimate:
@@ -3006,8 +3011,9 @@ def displacement(
     matches better just outside `search` than inside it: raise `search` to the largest
     motion you expect. Only placements with the whole
     window inside `curr` are searched: if the content moved partly out of the image, a wrong
-    shift can come back with a high score. Keep the window `search` pixels from every
-    edge."""
+    shift can come back with a high score. It mostly has the `status` `"image_edge"`; content
+    that left by more than about 3 px can also match elsewhere, at a lower score. Keep the
+    window `search` pixels from every edge to avoid both."""
 
 # ---------------------------------------------------------------------------
 # scale: estimate-then-verify

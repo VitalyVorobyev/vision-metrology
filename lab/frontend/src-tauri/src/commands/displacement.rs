@@ -65,6 +65,7 @@ pub fn displacement(state: &AppState, req: DisplacementRequest) -> AppResult<Dis
             dx: d.shift.x,
             dy: d.shift.y,
             score: d.score,
+            status: d.status.as_str().to_string(),
         });
         cumulative_x.push(cumulative_x.last().unwrap() + d.shift.x);
         cumulative_y.push(cumulative_y.last().unwrap() + d.shift.y);

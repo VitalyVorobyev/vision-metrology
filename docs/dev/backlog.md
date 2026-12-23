@@ -260,13 +260,6 @@ moves results or meaning.
 - **`corr::find` with rotation can return an angle 3.8° off** at a score of 0.96: 3 of 192
   poses on a smooth synthetic texture, with 64 px and 65 px square templates. The position is
   then 0.4 px off; the other poses are within 1.2°.
-- **`displacement` needs a status for a window cut off by the image edge, for 0.5.** A
-  placement at the configured search radius is checked one pixel further out, but one at the
-  image edge cannot be. When the content has left `curr`, the best remaining placement comes
-  back as `Ok`, often with a high score. Rejecting every placement at the edge would also
-  reject true ones, so the result needs a status, as `Translation` has. It breaks
-  struct literals of `Displacement`. Until then the rustdoc, the stub and the
-  [guide](../bead.md#from-frame-to-frame) state the limit.
 - **`corr::find` loses copies where the scene resembles the template.** In scenes that repeat
   the template's own pattern, with another texture on it, it finds 36 of 120 exact copies, at
   all of 32, 64, 96 and 128 px. `max_image_levels: 1` finds all 120, at 0.1 to 2 s per call. On

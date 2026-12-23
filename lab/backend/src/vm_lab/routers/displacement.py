@@ -64,7 +64,9 @@ async def compute_displacement(req: DisplacementRequest) -> DisplacementResponse
                 422, f"displacement failed between {prev_id} and {curr_id}: {exc}"
             ) from exc
         pairs.append(
-            DisplacementPairOut(from_image_id=prev_id, to_image_id=curr_id, dx=d.dx, dy=d.dy, score=d.score)
+            DisplacementPairOut(
+                from_image_id=prev_id, to_image_id=curr_id, dx=d.dx, dy=d.dy, score=d.score, status=d.status
+            )
         )
         cumulative_x.append(cumulative_x[-1] + d.dx)
         cumulative_y.append(cumulative_y[-1] + d.dy)

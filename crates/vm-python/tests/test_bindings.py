@@ -2137,6 +2137,17 @@ def test_corr_displacement_ignores_brightness_and_reports_the_search_limit():
         vm.displacement(prev, beyond, vm.DisplacementConfig(window=window, search=(6, 6)))
 
 
+def test_corr_displacement_says_when_the_image_edge_cut_the_window_off():
+    sample = _value_noise_sampler(seed=2)
+    prev = _render_corr_frame(sample, (120, 120))
+    cfg = vm.DisplacementConfig(window=(4.0, 40.0, 40.0, 40.0))
+    inside = vm.displacement(prev, _render_corr_frame(sample, (120, 120), dx=-2.0), cfg)
+    assert inside.status == "accepted"
+    cut = vm.displacement(prev, _render_corr_frame(sample, (120, 120), dx=-5.5), cfg)
+    assert cut.status == "image_edge"
+    assert "image_edge" in repr(cut)
+
+
 def test_corr_config_defaults_and_refine_tag():
     cfg = vm.CorrConfig()
     assert cfg.rotation is False

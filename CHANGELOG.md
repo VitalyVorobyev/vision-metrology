@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   how far a stripe must stand out from the noise of its scan line, which is estimated on every
   line. At the default of 7 standard deviations, lines without a stripe give a false one on
   about 1% of lines, where 60 to 80% of 8-bit lines did.
+- `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
+  `corr::displacement` found the window against an edge of the image. Content that had left the
+  image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
+  told it from a right one.
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
@@ -93,6 +97,7 @@ Rows in bold run without an error and give other results.
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |
 | **`RigPoseEstimator` measured the rotation from any two views** | It holds a rotation that they measure worse than `rotation_prior_sigma_rad`, 1e-3 rad by default. Raise that where the rotation changes by more from step to step | nothing |
 | **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
+| `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Add `status`, or `..` in a pattern. Check that it is `Accepted` before using `shift` | the compiler |
 
 ## [0.4.4] – 2026-12-23
 
