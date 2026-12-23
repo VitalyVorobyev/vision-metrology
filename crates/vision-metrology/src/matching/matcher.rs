@@ -329,7 +329,7 @@ impl ShapeMatcher {
                 scale: cand.scale,
             };
             if cfg.refinement != Refinement::None {
-                let on_edges = capture(&mut edges, &lvl.points, pose, lvl.radius);
+                let on_edges = capture(&mut edges, &lvl.points, pose, lvl.radius, scales);
                 pose = match on_edges {
                     Some(on_edges) if cfg.refinement == Refinement::LeastSquares => on_edges,
                     _ => {

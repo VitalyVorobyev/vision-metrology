@@ -161,6 +161,11 @@ pub(crate) const CAPTURE_PX: f32 = 8.0;
 const MAX_CAPTURE_PX: f32 = 12.0;
 /// Most steps [`capture`] takes. A start on the edges needs one or two.
 const CAPTURE_STEPS: usize = 6;
+/// Farthest, as a fraction, that [`capture`] takes the scale outside the search range. The two
+/// sides of a thin bar with a covered end show its position along the bar and its scale almost
+/// alike, and without a limit the scale took up 25% there. A limit of 5% loses real parts whose
+/// scale differs a little from the range.
+const MAX_SCALE_EXCESS: f32 = 0.1;
 /// Model points [`capture`] reads. A model orders its points so that any prefix is
 /// spread over the whole contour.
 const CAPTURE_POINTS: usize = 256;
@@ -287,7 +292,8 @@ impl SceneEdges<'_> {
     /// Only the normal component of the displacement is observable (moving along an
     /// edge changes nothing), so each point gives one equation:
     /// `aᵢᵀ x = δᵢ` with `aᵢ = (nₓ, n_y, cross(vᵢ, nᵢ), dot(vᵢ, nᵢ))` and
-    /// `x = (Δtₓ, Δt_y, ω, λ)`. `None` when fewer than six points see an edge.
+    /// `x = (Δtₓ, Δt_y, ω, λ)`. `hold_scale` keeps `λ` at zero. `None` when fewer than six
+    /// points see an edge.
     fn step(
         &mut self,
         points: &[ModelPoint],
@@ -295,6 +301,7 @@ impl SceneEdges<'_> {
         radius: f32,
         reach: f32,
         huber_k: f32,
+        hold_scale: bool,
     ) -> Option<Step> {
         let (min_contrast, polarity) = (self.min_contrast, self.polarity);
         let field = self.field.around(radius, pose);
@@ -321,7 +328,11 @@ impl SceneEdges<'_> {
                 f64::from(n.x),
                 f64::from(n.y),
                 f64::from(vx * n.y - vy * n.x),
-                f64::from(vx * n.x + vy * n.y),
+                if hold_scale {
+                    0.0
+                } else {
+                    f64::from(vx * n.x + vy * n.y)
+                },
             ];
             let huber = if delta.abs() <= huber_k {
                 1.0
@@ -351,12 +362,32 @@ impl SceneEdges<'_> {
 /// edge, so its maximum is flat over several pixels. A covered part of the model tilts that
 /// plateau, and the grid maximum then lies pixels away from the edges. Here every point
 /// climbs its flank, up to [`CAPTURE_PX`]. Returns the pose that puts the points on their
-/// edges to a fraction of a pixel, or `None` when they do not lead to one.
+/// edges to a fraction of a pixel, or `None` when they do not lead to one. A scale more than
+/// [`MAX_SCALE_EXCESS`] outside the search range `scales` is not believed: the pose is then
+/// captured with the scale of `start`.
 pub(crate) fn capture(
     edges: &mut SceneEdges<'_>,
     points: &[ModelPoint],
     start: Pose,
     radius: f32,
+    scales: (f32, f32),
+) -> Option<Pose> {
+    let pose = climb(edges, points, start, radius, false)?;
+    let believed = scales.0 * (1.0 - MAX_SCALE_EXCESS)..=scales.1 * (1.0 + MAX_SCALE_EXCESS);
+    if believed.contains(&pose.scale) {
+        Some(pose)
+    } else {
+        climb(edges, points, start, radius, true)
+    }
+}
+
+/// The steps of [`capture`].
+fn climb(
+    edges: &mut SceneEdges<'_>,
+    points: &[ModelPoint],
+    start: Pose,
+    radius: f32,
+    hold_scale: bool,
 ) -> Option<Pose> {
     let r0 = radius.max(1.0);
     let points = &points[..points.len().min(CAPTURE_POINTS)];
@@ -364,7 +395,7 @@ pub(crate) fn capture(
     let mut moved = Vector4::zeros();
     let mut reach = CAPTURE_PX;
     for _ in 0..CAPTURE_STEPS {
-        let step = edges.step(points, pose, radius, reach, HUBER_K)?;
+        let step = edges.step(points, pose, radius, reach, HUBER_K, hold_scale)?;
         moved += step.0;
         if Step(moved).diverges(f64::from(MAX_CAPTURE_PX), r0) {
             return None;
@@ -403,7 +434,7 @@ pub(crate) fn least_squares(
     for _ in 0..2 {
         let mut scale_w = 1.0f32;
         for _ in 0..3 {
-            let Some(step) = edges.step(points, pose, radius, 1.0, HUBER_K * scale_w) else {
+            let Some(step) = edges.step(points, pose, radius, 1.0, HUBER_K * scale_w, false) else {
                 return pose;
             };
             if step.diverges(MAX_STEP_PX, r0) {
@@ -550,7 +581,7 @@ mod tests {
             angle: 0.0,
             scale: 1.0,
         };
-        capture(&mut edges, &points, start, 25.0)
+        capture(&mut edges, &points, start, 25.0, (1.0, 1.0))
     }
 
     #[test]

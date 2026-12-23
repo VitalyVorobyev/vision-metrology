@@ -13,9 +13,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   at scores above 0.8. It hit the default `Refinement::Interpolate` almost always and
   `LeastSquares` in up to 9 scenes of 10. On a synthetic L-shape with 10 px of an arm covered,
   the median error falls from 2.2 to 0.02 px (`Interpolate`) and from 1.7 to 0.007 px
-  (`LeastSquares`). A few poses that used to be lost are found. The corrected pose can score up
-  to about 0.1 lower than the misplaced one, so check a `min_score` set close to your scores.
-  Fully visible parts keep their position, and a search takes up to about 4% longer.
+  (`LeastSquares`). A few poses that used to be lost are found. Fully visible parts keep their
+  position and score, and a search takes up to about 4% longer.
+  **Check your `min_score` if parts can be hidden.** The misplaced poses scored too high: the
+  correct one scores up to 0.23 lower with 15% of the outline hidden, and up to 0.29 lower with
+  30%. It scores close to the visible share of the outline, so a high `min_score` now rejects
+  parts that it used to report in the wrong place. Set it a little below the smallest visible
+  share you want to find.
+  A long thin bar with a covered end can still be placed wrongly along its length, now with a
+  scale up to 10% outside the search range, where it was about 2.5%.
 - **`LeastSquares` was off by up to 0.7 px on a part whose edge touches the frame.** Edges
   within about 3 px of the frame no longer take part in the fit.
 - **Discs and other round parts came back with a wrong scale**, up to 5% off at a radius of

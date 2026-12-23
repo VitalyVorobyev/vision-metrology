@@ -24,6 +24,9 @@ polarity modes.
   magnitude along its normal to the nearest crest, over a reach that shrinks as the pose
   settles. Climbing, and not the strongest crest in a window, keeps a neighbouring edge from
   taking the pose. `Interpolate` uses the captured pose as a check on its peak.
+  A captured scale more than 10% outside the search range is not believed, and the capture is
+  repeated with the scale held: along a thin bar with a covered end, position and scale look
+  alike.
 - The score divides by the **full** model point count (invariant 4), so
   `score ≈ 1 − occluded_fraction` and `min_score` has a physical meaning.
 - Model and scene are built from the same pyramid kernel (invariant 3).

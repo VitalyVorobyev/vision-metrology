@@ -204,3 +204,35 @@ fn neighbouring_edges_do_not_capture_the_pose() {
         }
     }
 }
+
+/// The sides of a bar do not show where it is along its length, so a covered end can pass for a
+/// smaller bar. The scale must stay near the range that was searched.
+#[test]
+fn a_bar_with_a_covered_end_keeps_its_scale_near_the_range() {
+    let sdf = |p| sdf_box(p, (40.0, 3.0));
+    // Edge blur, length covered, and grey of the cover.
+    for (blur, covered, ground) in [(1.5f32, 32.0f32, 120.0f32), (2.5, 14.0, DARK)] {
+        let model = teach(sdf, blur);
+        let cover = |u: f32, _: f32, grey: f32| {
+            grey + (ground - grey) * gaussian_cdf((u - 40.0 + covered) / blur)
+        };
+        for refinement in [Refinement::Interpolate, Refinement::LeastSquares] {
+            let cfg = ShapeSearchConfig {
+                refinement,
+                ..Default::default()
+            };
+            let scales: Vec<f32> = (0..60)
+                .map(|k| {
+                    let k = k as f32;
+                    let place = (155.0 + 0.17 * k, 164.0 - 0.13 * k, 0.105 * k);
+                    let found =
+                        ShapeMatcher::new().find(draw(sdf, place, blur, cover), &model, &cfg);
+                    found.first().expect("the bar is found").scale()
+                })
+                .collect();
+            let worst = scales.iter().map(|s| (s - 1.0).abs()).fold(0.0, f32::max);
+            eprintln!("bar blur {blur} {refinement:?}: scale off by {worst:.3}");
+            assert!(worst < 0.11, "blur {blur} {refinement:?}: {worst}");
+        }
+    }
+}

@@ -141,6 +141,12 @@ The default reports one match. To request all instances, set `max_matches: None`
 Rust or use `ShapeSearchConfig(max_matches=None)` in Python.
 Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
 
+**Hidden parts and `min_score`.** A correct pose scores close to the visible share of the
+outline: a part with 30% of it covered scores about 0.7. On synthetic shapes with 15% and 30%
+covered, no correct pose scored more than 0.04 below that share. Set `min_score` a little below
+the smallest visible share you want to find. The default, 0.5, admits a part that is almost
+half hidden.
+
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
 `Refinement::None` with the refined output and check distractors before lowering
@@ -316,7 +322,14 @@ from the edges. Both modes therefore first let each model point climb the gradie
 normal, up to 8 px, to the nearest edge, and fit the pose to those edges. `LeastSquares`
 continues from that pose with a reach of 1 px, so points on hidden edges drop out.
 `Interpolate` returns that pose only when the interpolated peak is more than 0.5 px away from
-it. The pose on the edges can score slightly lower than the one the search found.
+it. The pose on the edges can score lower than the one the search found, by up to 0.3 with 30%
+of the outline hidden: see [`min_score`](#when-instances-are-missing).
+
+A long thin bar with one end covered stays ambiguous. Its sides do not show where it is along
+its length, and the end of the cover can pass for the end of a shorter bar. The position can
+then be off by several pixels along the bar and the scale by up to 10%, at a score above 0.95.
+Refinement does not start from a scale further than 10% outside the search range. Teach such a
+part with a feature near its middle, or check its length after the match.
 
 Edges closer than about 3 px to the frame are not used to fit the pose, because the gradient there
 is computed partly from pixels outside the image. If two similar edges run a few pixels apart, the

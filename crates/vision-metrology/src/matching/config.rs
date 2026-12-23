@@ -278,6 +278,9 @@ impl Default for ShapeModelTuning {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeSearchConfig {
     /// Minimum score in `[0, 1]` for a match to be reported.
+    ///
+    /// A correct pose of a partly hidden part scores close to the visible share of its outline,
+    /// so set this a little below the smallest share that should still be found.
     pub min_score: f32,
     /// Maximum number of instances to report. `None` = unlimited.
     pub max_matches: Option<NonZeroUsize>,
