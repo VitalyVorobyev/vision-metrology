@@ -137,22 +137,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   is untested; one candidate is that each pass re-centres the window on the chosen line.
   Keeping the first pass's window centre may help, and needs a prototype scored on the basins
   and on the dev split.
-- **Needs a decision for 0.5: when `Converged` holds.** The current test, every correction
-  below 0.05 px, almost never holds on real cracks at the default three passes. The planned
-  replacement, an rms correction below `max(tol_px, tol_rel · residual rms)`, was measured on
-  DamSegment's dev split and **no `tol_rel` qualifies**. Numbers:
-  [when the loop stops](../evidence/bead.md#when-the-tracking-loop-stops).
-  - At `tol_rel` 0.1, 64% of the per-station calls and 27% of the coupled ones that stop end
-    within a quarter of their scatter of their own curve after 10 passes; 95% was asked. At
-    0.25 it is 12% and 9%.
-  - If the rms is used at all, `tol_px` cannot stay 0.05: that shrinks two synthetic basins by
-    32% and 68%. They hold at 0.01.
-  - Open: whether a quarter of the scatter is the right bar, when coupled pairing does not
-    settle to it in 10 passes. A new bar is chosen on the dev split; the test split is
-    unspent.
-  - Whatever the rule, `Converged` is not evidence of a correct lock, and its documentation
-    should say so. With one pass the only correction is the prior's own offset, so
-    `PassLimit` is the right answer there.
+- **The bead tracker's stopping rule stays: every correction below 0.05 px.** On real cracks it
+  almost never holds at the default three passes, and `PassLimit` is the honest answer there:
+  the curve keeps moving by a fraction of the stations' scatter and reaches no fixed point in
+  10 passes. A looser rule, an rms correction below `max(tol_px, tol_rel · residual rms)`,
+  would report `Converged` for curves that still move, and hides a local error. Numbers:
+  [when the loop stops](../evidence/bead.md#when-the-tracking-loop-stops). **Open:** in 40% of
+  the coupled calls the curve moves back and forth between passes. The cause is untested.
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.

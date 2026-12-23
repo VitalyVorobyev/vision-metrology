@@ -312,7 +312,9 @@ pub enum BeadStop {
     /// bead: the final stage's [`BeadStats::center_rms`] and
     /// [`BeadStats::center_max_dev`] are the evidence of fit.
     Converged,
-    /// Every pass ran.
+    /// Every pass ran, and none met the test of [`Converged`](Self::Converged). This is the
+    /// usual end on a rough bead, where each pass still moves the curve by a fraction of the
+    /// stations' scatter. It is no sign of a wrong result.
     PassLimit,
     /// A pass found the bead at fewer stations than
     /// [`BeadTuning::min_support`](super::BeadTuning::min_support), or at none, and left
