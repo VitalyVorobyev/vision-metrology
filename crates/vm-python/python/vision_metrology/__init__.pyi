@@ -3017,7 +3017,7 @@ def extract_laser_line(
     `LaserExtractor.extract_line`."""
 def smooth_polyline(points: PointsIn, sigma: float) -> PointsF32:
     """Smooth `(N, 2)` points along the polyline with a Gaussian of `sigma` pixels of arc
-    length."""
+    length. The first and last points do not move."""
 def simplify_polyline_rdp(points: PointsIn, epsilon: float) -> List[int]:
     """Ramer-Douglas-Peucker simplification: the ascending indices of the points to keep, so
     that every dropped point lies within `epsilon` pixels of the simplified line."""

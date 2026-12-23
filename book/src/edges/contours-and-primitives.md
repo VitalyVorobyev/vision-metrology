@@ -36,7 +36,8 @@ Inside construction:
 ## Polyline Smoothing & Simplification
 
 - **`smooth_polyline(&points, sigma)`** attenuates high-frequency staircasing and discretization jitter
-  along a polyline using a 1-D Gaussian over arc-neighboring vertices.
+  along a polyline using a 1-D Gaussian over arc-neighboring vertices. The end vertices keep their
+  place, and a straight line stays as long as it was.
 - **`simplify_polyline_rdp(points, epsilon)`** implements **Ramer–Douglas–Peucker** recursive
   chord-distance decimation, returning the sorted vertex indices whose piecewise-linear approximation
   stays within perpendicular tolerance $\varepsilon$ pixels of every intermediate point.
@@ -64,10 +65,25 @@ and `ContourPrimitive::Arc` spans.
 Corner detection uses a stride derived from `smooth_sigma` to compare
 turning angles. Use `smooth_polyline` separately for Gaussian smoothing.
 The segmentation step fits raw points, considers line and arc candidates,
-and greedily merges adjacent spans. Each result meets the configured
-minimum support and its line or arc deviation limit. Unsupported spans leave
-gaps. Inspect inclusive point ranges to locate them. A repeated closing point
-counts once.
+and greedily merges adjacent spans. Where both a line and an arc fit within
+tolerance, the arc is taken when the line's RMS is more than 1.35 times the
+arc's. This depends only on the points of the span. Each result meets the
+configured minimum support and its line or arc deviation limit. Unsupported
+spans leave gaps. Inspect inclusive point ranges to locate them. A repeated
+closing point counts once.
+
+Two results can surprise:
+
+- **A short stretch of a straight edge can come back as a shallow arc,** because
+  noise alone bends it. Of five-point stretches, 15 % do when the points are
+  0.08 px off the edge (RMS) and 37 % at 0.16 px; from about 12 points on it is
+  rare. Where only lines make sense, raise `min_segment_points` or refit the
+  stretch with `fit_line`.
+- **A gentle arc and its tangent line can come back as one arc,** when one circle
+  fits both within `max_arc_dev`. With the default of 1 px, a 60 px line and an
+  arc of radius 367 px over 10.5° give one arc of radius 666 px. With
+  0.5 px for `max_line_dev` and `max_arc_dev` and 5° for `min_arc_sweep_rad` they
+  come back as a line and an arc of 367 px.
 
 In Python, call `vm.segment_polyline` for one ordered polyline or
 `graph.segment_primitives()` for a `vm.ContourGraph`.

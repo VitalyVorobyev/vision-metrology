@@ -94,6 +94,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The error starts at about 10⁻⁵ of the value at 4,000 units. The covariances of
   `fit_similarity` and `fit_rigid` no longer depend on where the origin is. Near it they
   change in the last digits only. Poses and residuals are unchanged.
+- **`segment_polyline` returned a short arc as a line when it stood alone.** An arc of radius
+  92 px over 20° gave a line with an RMS of 0.44 px, and the arc only when a straight stretch
+  came before it. The same happened to a gentle arc between two corners. The choice between a
+  line and an arc now depends on the points of the stretch only. On the contours of six
+  photos at the default settings, 36 % of the lines are now arcs, nearly all of them shorter
+  than 22 points. No arc became a line, and no stretch starts or ends elsewhere. A noisy
+  straight stretch of fewer than about 12 points can now come back as a shallow arc when it
+  stands alone, as it already did between others: raise `min_segment_points` where only
+  lines make sense. This also covers `segment_contour_edge`,
+  `ContourGraph.segment_primitives` in Python, `contour_primitives` in the npm package and
+  the lab. Segmentation takes 2 to 32 % longer.
+- **`smooth_polyline` shortened a polyline at both ends**, although the documentation said
+  the ends are not biased. A straight line lost 3.7 px at each end with `sigma` 5, and 1.3 px with
+  `sigma` 2. The end points now stay where they are and a straight line keeps its length. More
+  than three `sigma` away from an end nothing changes beyond rounding, apart from a few points
+  that move by up to 0.02 px because a neighbour is exactly three `sigma` away.
+- **`smooth_polyline` moved densely sampled polylines along themselves.** With more than 2048
+  points within three `sigma` on both sides together, it left out the ones at the far end:
+  at 20,000 points on 60 px and `sigma` 5, the middle point moved by 10.7 px. All points in
+  the window now count. The time stays bounded for any `sigma`.
+- **`GraphEdge::curvatures` was half the true value at both ends of a contour**, and 0.75 of
+  it one point further in. On an arc it is now the same up to the ends. Uneven spacing of the
+  points no longer biases it either: a spacing between 0.5 and 1.3 steps used to put it up to
+  about 20 % off. On the contours of real images it therefore changes in the interior too: by
+  2.5 % at half of the points and by up to 16 % at 95 % of them.
 
 ## [0.4.3] – 2026-12-23
 

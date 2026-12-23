@@ -52,9 +52,10 @@ impl Curve {
     ///   the end segment for an end vertex. On a circular arc it is `1/R` at every vertex,
     ///   the ends included, for even and uneven spacing. It therefore draws on the curve
     ///   up to `window` plus one vertex spacing to either side, and averages the turn at a
-    ///   vertex with its neighbours'. On a finely sampled curve a corner shows as a peak of that width whose integral is
-    ///   the corner's turn. On a polygon given by its corners alone it is not the
-    ///   corner's own turn: [`resample`](Curve::resample) such a curve first.
+    ///   vertex with its neighbours'. On a finely sampled curve a corner shows as a peak
+    ///   of that width whose integral is the corner's turn. On a polygon given by its
+    ///   corners alone it is not the corner's own turn: [`resample`](Curve::resample)
+    ///   such a curve first.
     ///
     /// Near an open end the chords shrink to one or two spacings whatever the window, so the
     /// curvature is noisier there, most at the end vertex. Leave out the vertices within
