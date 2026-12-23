@@ -126,14 +126,17 @@ impl Contrast {
     }
 }
 
-/// `max − min` over the whole view, in the pixel type's own `f32` units.
+/// `max − min` over the finite pixels of the view, in the pixel type's own `f32` units.
 fn dynamic_range<P: Pixel>(img: &ImageView<'_, P>) -> f32 {
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
     for y in 0..img.height() {
         for &v in img.row(y) {
             let v = v.to_f32();
-            lo = lo.min(v);
-            hi = hi.max(v);
+            // `min` and `max` drop a NaN by themselves.
+            if v.abs() != f32::INFINITY {
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
         }
     }
     if hi > lo { hi - lo } else { 0.0 }

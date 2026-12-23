@@ -6,7 +6,7 @@
 //! to arbitrary subpixel precision.
 
 use vision_metrology::matching::{
-    ContourOrientation, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel,
+    ContourOrientation, Contrast, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel,
     ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning,
 };
 use vision_metrology::{Image, Point2f, Polyline2f, Rect2f, Vec2f};
@@ -393,6 +393,61 @@ fn t15_a_symmetric_model_does_not_blow_up() {
         "got {:?} want {want:?}",
         m.position
     );
+}
+
+/// One saturated `f32` pixel costs the points around it, as a NaN pixel does.
+#[test]
+fn an_infinite_pixel_does_no_more_harm_than_a_nan() {
+    let render = |cx: f32, cy: f32| {
+        Image::from_fn(220, 210, |x, y| {
+            let p = (x as f32 - cx, y as f32 - cy);
+            0.2 + 0.6 * smoothstep(-1.0, 1.0, -sdf_bracket(p))
+        })
+    };
+    let roi = Rect2f {
+        x: 25.0,
+        y: 20.0,
+        width: 170.0,
+        height: 170.0,
+    };
+    for contrast in [Contrast::Raw(0.05), Contrast::FractionOfRange(0.005)] {
+        let model = ShapeModelBuilder::new()
+            .build(
+                render(110.0, 105.0),
+                roi,
+                &ShapeModelConfig {
+                    min_contrast: Contrast::Raw(1.0),
+                    angle_range: (-0.2, 0.2),
+                    ..Default::default()
+                },
+            )
+            .expect("model builds");
+        let cfg = ShapeSearchConfig {
+            min_contrast: contrast,
+            refinement: Refinement::LeastSquares,
+            ..Default::default()
+        };
+        let clear = render(112.3, 103.6);
+        let mut matcher = ShapeMatcher::new();
+        for y in (30..180).step_by(15) {
+            for x in (40..190).step_by(15) {
+                let mut found = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY].map(|bad| {
+                    let mut scene = clear.clone();
+                    scene.data_mut()[y * 220 + x] = bad;
+                    matcher.find(&scene, &model, &cfg)
+                });
+                assert_eq!(found[0].len(), 1, "NaN at ({x}, {y}), {contrast:?}");
+                let nan = found[0].remove(0);
+                for m in &found[1..] {
+                    assert_eq!(
+                        m.as_slice(),
+                        std::slice::from_ref(&nan),
+                        "at ({x}, {y}), {contrast:?}"
+                    );
+                }
+            }
+        }
+    }
 }
 
 #[test]

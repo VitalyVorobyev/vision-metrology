@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **One infinite pixel in an `f32` image could hide a part from `ShapeMatcher`**, and any
+  part at all with `Contrast::FractionOfRange`. It now costs no more than a NaN pixel: the
+  model points next to it. `DirectionField` no longer holds NaN directions.
+
 ## [0.4.3] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry
