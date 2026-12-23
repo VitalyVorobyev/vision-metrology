@@ -32,6 +32,7 @@ mod rig_py;
 mod scale_py;
 mod segment;
 mod shape;
+mod shared;
 mod similarity_py;
 mod translation_py;
 mod types;

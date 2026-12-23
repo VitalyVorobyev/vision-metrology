@@ -38,7 +38,7 @@ macro_rules! morph_fn {
         ) -> PyResult<Bound<'py, PyArray2<u8>>> {
             let image = image_from_numpy(py, &img)?;
             let se = parse_se(shape, radius)?;
-            let out = $native(&image.as_view(), &se);
+            let out = py.detach(|| $native(&image.as_view(), &se));
             Ok(numpy::ndarray::Array2::from_shape_vec(
                 (out.height(), out.width()),
                 out.data().to_vec(),
@@ -58,7 +58,7 @@ morph_fn!(close_, close_binary, "close");
 #[pyfunction]
 pub fn thin<'py>(py: Python<'py>, img: In2<'py, u8>) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy(py, &img)?;
-    let out = thin_binary(image.as_view());
+    let out = py.detach(|| thin_binary(image.as_view()));
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?
@@ -73,7 +73,7 @@ pub fn chamfer_distance<'py>(
     img: In2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let image = image_from_numpy(py, &img)?;
-    let out = native_chamfer_distance(image.as_view());
+    let out = py.detach(|| native_chamfer_distance(image.as_view()));
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?

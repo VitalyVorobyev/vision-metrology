@@ -9,6 +9,7 @@ use vm_primitives::edge::{ProfileSampler as NativeSampler, ProfileSamplerConfig,
 use vm_primitives::{Point2f, Vec2f};
 
 use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
+use crate::shared::Shared;
 
 /// The three `(N, M)` arrays `ProfileSampler.sample` returns.
 type Profiles<'py> = (
@@ -21,8 +22,8 @@ type Profiles<'py> = (
 /// `vm_primitives::edge::ProfileSampler` with its config's `sigma`.
 #[pyclass]
 pub struct ProfileSampler {
-    inner: NativeSampler,
-    sigma: f32,
+    /// The sampler and its config's `sigma`.
+    state: Shared<(NativeSampler, f32)>,
 }
 
 fn checked_sigma(sigma: f32) -> PyResult<f32> {
@@ -41,20 +42,20 @@ impl ProfileSampler {
     #[pyo3(signature = (sigma = ProfileSamplerConfig::default().sigma))]
     fn new(sigma: f32) -> PyResult<Self> {
         Ok(Self {
-            inner: NativeSampler::new(),
-            sigma: checked_sigma(sigma)?,
+            state: Shared::new((NativeSampler::new(), checked_sigma(sigma)?)),
         })
     }
 
     /// Gaussian σ in pixels; the support reaches 4σ from each sample.
     #[getter]
-    fn sigma(&self) -> f32 {
-        self.sigma
+    fn sigma(&self, py: Python<'_>) -> f32 {
+        self.state.with(py, |(_, sigma)| *sigma)
     }
 
     #[setter]
-    fn set_sigma(&mut self, sigma: f32) -> PyResult<()> {
-        self.sigma = checked_sigma(sigma)?;
+    fn set_sigma(&self, py: Python<'_>, sigma: f32) -> PyResult<()> {
+        let sigma = checked_sigma(sigma)?;
+        self.state.with(py, |(_, current)| *current = sigma);
         Ok(())
     }
 
@@ -66,7 +67,7 @@ impl ProfileSampler {
     /// read NaN.
     #[pyo3(signature = (img, points, normals, offsets, mask = None))]
     fn sample<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
         points: Coords<'py>,
@@ -94,18 +95,22 @@ impl ProfileSampler {
         let offsets = offsets.row_major()?;
         let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let any = any_image_from_numpy(py, img)?;
-        let cfg = ProfileSamplerConfig { sigma: self.sigma };
-        let mut out = vec![None; stations.len() * offsets.len()];
-        let sampler = &mut self.inner;
-        with_any_image!(any, view => sampler.sample(
-            view,
-            mask.as_ref().map(|m| m.as_view()).as_ref(),
-            &stations,
-            &offsets,
-            &cfg,
-            &mut out,
-        ))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let out = self
+            .state
+            .with(py, |(sampler, sigma)| {
+                let cfg = ProfileSamplerConfig { sigma: *sigma };
+                let mut out = vec![None; stations.len() * offsets.len()];
+                with_any_image!(any, view => sampler.sample(
+                    view,
+                    mask.as_ref().map(|m| m.as_view()).as_ref(),
+                    &stations,
+                    &offsets,
+                    &cfg,
+                    &mut out,
+                ))
+                .map(|()| out)
+            })
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
         let shape = (stations.len(), offsets.len());
         let value = out
             .iter()
@@ -127,7 +132,7 @@ impl ProfileSampler {
         ))
     }
 
-    fn __repr__(&self) -> String {
-        format!("ProfileSampler(sigma={})", self.sigma)
+    fn __repr__(&self, py: Python<'_>) -> String {
+        format!("ProfileSampler(sigma={})", self.sigma(py))
     }
 }

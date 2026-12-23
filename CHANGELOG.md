@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **Python releases the GIL while it works**: detection, matching, filters, warps,
+  registration, fits, rig estimation and the other calls that take arrays. Other threads
+  used to wait for the whole call. Calls on one shared object run one at a time.
+- **Python: a `numpy.ma` masked array raises `TypeError`.** Its mask was ignored, so the
+  masked values were measured like any other.
+
+### Fixed
+
+- Python: `RigPoseEstimator.estimate` gave another trajectory, without an error, when
+  `accepted` was a `bool` array holding bytes other than 0 and 1, as a view of `uint8`
+  data does.
+- Python: the type stubs now agree with the module, which `mypy` checks: classes are
+  `@final` and constructors are declared as `__new__`.
+
+### Security
+
+- The lab's desktop app builds with `cookie` 0.18.4 and `url` 2.5.9, for RUSTSEC-2026-0594
+  and RUSTSEC-2026-0592.
+
+### Migration
+
+| Before | After | Found by |
+|---|---|---|
+| Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
+
 ## [0.4.4] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry

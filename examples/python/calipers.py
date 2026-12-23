@@ -77,6 +77,7 @@ def measure_circle() -> None:
     (result,) = model.apply(img, x=0.0, y=0.0)
     assert isinstance(result, vm.MetrologyResult), result
     c = result.circle
+    assert c is not None
     print(f"  measured centre ({c.cx:.3f}, {c.cy:.3f}), radius {c.r:.3f}")
     print(f"  rms {result.rms:.4f} px, max_dev {result.max_dev:.4f} px, {result.n_used} calipers used")
     assert abs(c.cx - cx) < 0.05 and abs(c.cy - cy) < 0.05, (c.cx, c.cy)

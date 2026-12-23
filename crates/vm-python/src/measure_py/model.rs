@@ -16,6 +16,7 @@ use super::caliper::CaliperTrace;
 use super::pose_from;
 use crate::config::{FitConfig, MeasureConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::shared::Shared;
 use crate::types::{Circle, Line, MeasureEdge};
 
 /// A nominal primitive to measure, in model space.
@@ -370,7 +371,7 @@ impl From<NativeCaliperPlacement> for CaliperPlacement {
 #[pyclass]
 #[derive(Default)]
 pub struct MetrologyModel {
-    inner: NativeMetrologyModel,
+    inner: Shared<NativeMetrologyModel>,
 }
 
 #[pymethods]
@@ -382,15 +383,15 @@ impl MetrologyModel {
 
     /// Add an object. Returns its index, which indexes into
     /// `apply`'s result.
-    pub fn add(&mut self, object: MetrologyObject) -> PyResult<usize> {
+    pub fn add(&self, py: Python<'_>, object: MetrologyObject) -> PyResult<usize> {
         let native = object.to_native()?;
-        Ok(self.inner.add(native))
+        Ok(self.inner.with(py, |model| model.add(native)))
     }
 
     /// How many objects have been added.
     #[getter]
-    pub fn num_objects(&self) -> usize {
-        self.inner.objects().len()
+    pub fn num_objects(&self, py: Python<'_>) -> usize {
+        self.inner.with(py, |model| model.objects().len())
     }
 
     /// Measure every object with the model's nominal geometry mapped through
@@ -408,7 +409,7 @@ impl MetrologyModel {
     #[pyo3(signature = (image, x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
     #[allow(clippy::too_many_arguments)]
     pub fn apply(
-        &mut self,
+        &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         x: f32,
@@ -424,7 +425,10 @@ impl MetrologyModel {
             scale,
             Point2f::new(origin.0, origin.1),
         );
-        let outcomes = with_any_image!(any, view => self.inner.apply(view, &fixture));
+        let outcomes = self.inner.with(
+            py,
+            |model| with_any_image!(any, view => model.apply(view, &fixture)),
+        );
         outcomes.into_iter().map(|r| outcome_to_py(py, r)).collect()
     }
 
@@ -450,8 +454,10 @@ impl MetrologyModel {
             scale,
             Point2f::new(origin.0, origin.1),
         );
-        let traces =
-            with_any_image!(any, view => native_explain_model(&self.inner, view, &fixture));
+        let traces = self.inner.with(
+            py,
+            |model| with_any_image!(any, view => native_explain_model(model, view, &fixture)),
+        );
         traces
             .into_iter()
             .enumerate()
@@ -490,6 +496,7 @@ impl MetrologyModel {
     #[pyo3(signature = (x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
     pub fn layout(
         &self,
+        py: Python<'_>,
         x: f32,
         y: f32,
         angle: f32,
@@ -502,7 +509,8 @@ impl MetrologyModel {
             scale,
             Point2f::new(origin.0, origin.1),
         );
-        native_layout(&self.inner, &fixture)
+        self.inner
+            .with(py, |model| native_layout(model, &fixture))
             .into_iter()
             .map(CaliperPlacement::from)
             .collect()

@@ -29,6 +29,7 @@ REQUIRED = (
     "WASM package",
     "Rust Quality",
     "Feature matrix",
+    "Public API",
     "MSRV",
     "Lowest nalgebra",
     "Downstream with calibration-rs",

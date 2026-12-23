@@ -206,6 +206,7 @@ impl LaserProfile {
 #[pyfunction]
 #[pyo3(signature = (camera, plane, line, pose=None, min_incidence_deg=5.0))]
 pub fn laser_line_to_profile(
+    py: Python<'_>,
     camera: CameraModel,
     plane: LaserPlane,
     line: PyRef<'_, LaserLine>,
@@ -216,13 +217,15 @@ pub fn laser_line_to_profile(
     let pose = pose.as_ref().map(pose_from_numpy).transpose()?;
     let cfg = LaserProfileConfig { min_incidence_deg };
     let native_line = line.to_native();
-    vision_metrology::metric::laser_line_to_profile(
-        &camera,
-        &plane.inner,
-        &native_line,
-        pose.as_ref(),
-        &cfg,
-    )
+    py.detach(|| {
+        vision_metrology::metric::laser_line_to_profile(
+            &camera,
+            &plane.inner,
+            &native_line,
+            pose.as_ref(),
+            &cfg,
+        )
+    })
     .map(|inner| LaserProfile { inner })
     .map_err(|e| PyValueError::new_err(format!("laser_line_to_profile: {e}")))
 }
@@ -237,13 +240,15 @@ pub fn pixel_to_ray<'py>(
 ) -> PyResult<Bound<'py, PyArray2<f64>>> {
     let camera = camera_from_py(camera)?;
     let rows = pixels.rows::<2>("pixels")?;
-    rows3(
-        py,
-        rows.iter().map(|p| {
-            let r = vision_metrology::metric::pixel_to_ray(&camera, Point2f::new(p[0], p[1]));
-            [r.x as f64, r.y as f64, r.z as f64]
-        }),
-    )
+    let rays: Vec<_> = py.detach(|| {
+        rows.iter()
+            .map(|p| {
+                let r = vision_metrology::metric::pixel_to_ray(&camera, Point2f::new(p[0], p[1]));
+                [r.x as f64, r.y as f64, r.z as f64]
+            })
+            .collect()
+    });
+    rows3(py, rays.into_iter())
 }
 
 /// Intersect the rays `origin + t * dir` (`t >= 0`, `dirs` an `(N, 3)` `float32` array)
@@ -259,19 +264,18 @@ pub fn ray_plane_intersect<'py>(
     let plane = plane_from_py(plane)?;
     let o = Point3f::new(origin.0, origin.1, origin.2);
     let rows = dirs.rows::<3>("dirs")?;
-    rows3(
-        py,
-        rows.iter().map(|d| {
-            match vision_metrology::metric::ray_plane_intersect(
-                o,
-                Vec3f::new(d[0], d[1], d[2]),
-                &plane,
-            ) {
-                Some(p) => [p.x as f64, p.y as f64, p.z as f64],
-                None => [f64::NAN; 3],
-            }
-        }),
-    )
+    let points: Vec<_> = py.detach(|| {
+        rows.iter()
+            .map(|d| {
+                let dir = Vec3f::new(d[0], d[1], d[2]);
+                match vision_metrology::metric::ray_plane_intersect(o, dir, &plane) {
+                    Some(p) => [p.x as f64, p.y as f64, p.z as f64],
+                    None => [f64::NAN; 3],
+                }
+            })
+            .collect()
+    });
+    rows3(py, points.into_iter())
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -5,7 +5,7 @@ Hand-maintained: keep in step with the `_experimental` submodule in `src/lib.rs`
 
 from __future__ import annotations
 
-from typing import List, Optional, Tuple
+from typing import List, Optional, Tuple, final
 
 import numpy as np
 
@@ -13,6 +13,7 @@ from . import TranslationConfig
 
 __all__ = ["Similarity", "SimilarityConfig", "SimilarityEstimator"]
 
+@final
 class SimilarityConfig:
     """Search limits of `SimilarityEstimator`. `translation` holds the settings shared with
     `TranslationEstimator`. The transform may differ from the prediction by at most
@@ -23,8 +24,9 @@ class SimilarityConfig:
     translation: TranslationConfig
     max_angle: float
     max_log_scale: float
-    def __init__(self, *, translation: Optional[TranslationConfig] = None, max_angle: float = 0.05, max_log_scale: float = 0.05) -> None: ...
+    def __new__(cls, *, translation: Optional[TranslationConfig] = None, max_angle: float = 0.05, max_log_scale: float = 0.05) -> SimilarityConfig: ...
 
+@final
 class Similarity:
     """Only status='accepted' permits using the previous-to-current transform."""
     transform: Optional[Tuple[float, float, float, float]]  # tx, ty, angle radians, scale
@@ -41,11 +43,12 @@ class Similarity:
     region_chi2: Optional[float]
     status: str
 
+@final
 class SimilarityEstimator:
     """Estimates shift, rotation and scale between two images near a prediction. Pixels where
     a mask is 0 are ignored."""
 
-    def __init__(self, config: Optional[SimilarityConfig] = None) -> None: ...
+    def __new__(cls, config: Optional[SimilarityConfig] = None) -> SimilarityEstimator: ...
     def estimate(self, previous: np.ndarray, current: np.ndarray, *, previous_mask: Optional[np.ndarray] = None, current_mask: Optional[np.ndarray] = None, prediction: Optional[Tuple[float, float, float, float]] = None) -> Similarity:
         """The transform from `previous` to `current`. The images must share a dtype.
         `prediction` is `(tx, ty, angle, scale)`, by default the identity. Raises
