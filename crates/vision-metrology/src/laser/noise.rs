@@ -20,6 +20,9 @@ const ENOUGH_SAMPLES: f32 = 100.0;
 /// How much too low an estimate from `n` samples may be: it is raised by this over `n`.
 const SHORTAGE: f32 = 20.0;
 
+/// The largest share of lit pixels on a line that is mostly flat.
+const MOST_LIT: f32 = 0.6;
+
 /// How many lines the count of lit pixels remembers.
 const LIT_MEMORY: f32 = 32.0;
 
@@ -63,13 +66,19 @@ impl Lit {
             .iter()
             .map(|v| v.to_f32())
             .fold(f32::INFINITY, f32::min);
-        // An integer is lit from half a level up.
-        let half = if is_integer::<P>() { 0.5 } else { 0.0 };
-        let lit = |i: usize| line.get(i).is_some_and(|v| v.to_f32() > clip);
+        let all = line.iter().filter(|v| v.to_f32() > clip).count() as f32;
         let mut sums = Self {
             pixels: line.len() as f32,
             ..Self::default()
         };
+        if all > MOST_LIT * sums.pixels {
+            // Not clipped: this line adds that, and its response gives the noise.
+            sums.lit = all;
+            return (sums, None);
+        }
+        // An integer is lit from half a level up.
+        let half = if is_integer::<P>() { 0.5 } else { 0.0 };
+        let lit = |i: usize| line.get(i).is_some_and(|v| v.to_f32() > clip);
         let (mut inside, mut height) = (0, 0.0);
         for (i, v) in line.iter().enumerate().filter(|(i, _)| lit(*i)) {
             let excess = v.to_f32() - clip - half;
@@ -111,7 +120,7 @@ impl Lit {
         let p = self.lit / self.pixels;
         // Independent pixels are lit alone in `(1 − p)²` of the cases.
         let expected = self.lit * (1.0 - p) * (1.0 - p);
-        if !(p > 0.0 && p < 0.6) || self.alone < 0.5 * expected {
+        if !(p > 0.0 && p < MOST_LIT) || self.alone < 0.5 * expected {
             return 0.0;
         }
         let z = upper_quantile(p);
