@@ -152,21 +152,9 @@ fn profile(p: &[Point2f], _: f32) -> Reading {
         LaserPlane::new(Vec3f::new(0.0, 0.0, -1.0), FAR).expect("a plane before the camera");
     per_pixel(p, |c, q| {
         // The scan index is a whole row, so only `center` can carry a fraction.
-        let sample = LaserSample {
-            scan_i: q.y.max(0.0) as usize,
-            stripe: Some(LaserStripe {
-                center: q.x,
-                width: 4.0,
-                score: 1.0,
-                left: q.x - 2.0,
-                right: q.x + 2.0,
-            }),
-        };
-        let line = LaserLine {
-            axis: ScanAxis::Rows,
-            samples: vec![sample],
-            points: vec![],
-        };
+        let stripe = LaserStripe::new(q.x, q.x - 2.0, q.x + 2.0, 1.0);
+        let sample = LaserSample::new(q.y.max(0.0) as usize, Some(stripe));
+        let line = LaserLine::new(ScanAxis::Rows, vec![sample]);
         let lifted =
             laser_line_to_profile(c, &sheet, &line, None, &LaserProfileConfig::default()).ok()?;
         let at = lifted.points().first()?.cast::<f64>();
@@ -287,6 +275,10 @@ pub const NOT_IN_A_TABLE: &[(&str, &str)] = &[
     (
         "metric::ray_plane_intersect",
         "a formula in millimetres: `a_ray_meets_the_plane_at_any_unit`",
+    ),
+    (
+        "metric::pose_from_matrix",
+        "reads a matrix: `a_table_camera_may_look_any_way`",
     ),
     (
         "metric::io::import_rig_extrinsics",
@@ -449,7 +441,7 @@ fn nothing_is_seen_at_the_camera_centre() {
 }
 
 /// A document gives a camera's pose as a matrix: every rotation must come back, half turns
-/// included. Python takes poses as matrices too; there `test_geometry_inputs.py` holds it.
+/// included. `pose_from_matrix` does the reading, here and for Python.
 #[test]
 fn a_table_camera_may_look_any_way() {
     let table = include_str!("../fixtures/table_calibration.json");
@@ -566,21 +558,9 @@ fn a_stripe_lifts_to_its_own_pixels() {
             true,
         ),
     ] {
-        let sample = |scan_i: usize| LaserSample {
-            scan_i,
-            stripe: Some(LaserStripe {
-                center: 300.25,
-                width: 4.0,
-                score: 1.0,
-                left: 298.0,
-                right: 302.0,
-            }),
-        };
-        let line = LaserLine {
-            axis,
-            samples: (0..480).step_by(40).map(sample).collect(),
-            points: vec![],
-        };
+        let stripe = LaserStripe::new(300.25, 298.0, 302.0, 1.0);
+        let sample = |scan_i: usize| LaserSample::new(scan_i, Some(stripe));
+        let line = LaserLine::new(axis, (0..480).step_by(40).map(sample).collect());
         let lifted = laser_line_to_profile(&c, &sheet, &line, None, &LaserProfileConfig::default())
             .expect("valid");
         for (s, p) in line.samples.iter().zip(lifted.points()) {
@@ -677,11 +657,7 @@ const SETTINGS: &[Setting] = &[
 ];
 fn grazing(v: f32) -> Reading {
     let sheet = LaserPlane::new(Vec3f::new(0.0, 0.0, -1.0), FAR).expect("valid");
-    let line = LaserLine {
-        axis: ScanAxis::Rows,
-        samples: vec![],
-        points: vec![],
-    };
+    let line = LaserLine::new(ScanAxis::Rows, vec![]);
     laser_line_to_profile(
         &camera(&view()),
         &sheet,
@@ -695,21 +671,8 @@ fn grazing(v: f32) -> Reading {
 }
 fn lifted(center: f32) -> Reading {
     let sheet = LaserPlane::new(Vec3f::new(0.0, 0.0, -1.0), FAR).expect("valid");
-    let sample = LaserSample {
-        scan_i: 100,
-        stripe: Some(LaserStripe {
-            center,
-            width: 4.0,
-            score: 1.0,
-            left: 0.0,
-            right: 0.0,
-        }),
-    };
-    let line = LaserLine {
-        axis: ScanAxis::Rows,
-        samples: vec![sample],
-        points: vec![],
-    };
+    let sample = LaserSample::new(100, Some(LaserStripe::new(center, 0.0, 0.0, 1.0)));
+    let line = LaserLine::new(ScanAxis::Rows, vec![sample]);
     laser_line_to_profile(
         &camera(&view()),
         &sheet,

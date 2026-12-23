@@ -432,7 +432,7 @@ fn build_rect(cx: f64, cy: f64, width: f64, height: f64, angle: f64) -> MinAreaR
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::segment::label_connected_components;
+    use crate::segment::label_components;
     use vm_primitives::{Connectivity, Image};
 
     fn angle_diff_half_turn(a: f32, b: f32) -> f32 {
@@ -459,7 +459,7 @@ mod tests {
             }
         }
         let img = Image::from_vec(w, h, data).unwrap();
-        let cl = label_connected_components(img.as_view(), Connectivity::C8);
+        let cl = label_components(img.as_view(), Connectivity::C8);
         let blobs = blob_features(&cl, 1);
         assert_eq!(blobs.len(), 1);
         let b = &blobs[0];
@@ -493,7 +493,7 @@ mod tests {
             }
         }
         let img = Image::from_vec(w, h, data).unwrap();
-        let cl = label_connected_components(img.as_view(), Connectivity::C8);
+        let cl = label_components(img.as_view(), Connectivity::C8);
         let blobs = blob_features(&cl, 1);
         assert_eq!(blobs.len(), 1);
         let blob = &blobs[0];
@@ -512,7 +512,7 @@ mod tests {
                 aligned[y * w + x] = 255;
             }
         }
-        let cl = label_connected_components(
+        let cl = label_components(
             Image::from_vec(w, h, aligned).unwrap().as_view(),
             Connectivity::C8,
         );
@@ -541,7 +541,7 @@ mod tests {
                 }
             }
         }
-        let cl_rot = label_connected_components(
+        let cl_rot = label_components(
             Image::from_vec(w, h, rotated).unwrap().as_view(),
             Connectivity::C8,
         );
@@ -573,7 +573,7 @@ mod tests {
                 data[y * w + x] = 255;
             }
         }
-        let cl = label_connected_components(
+        let cl = label_components(
             Image::from_vec(w, h, data).unwrap().as_view(),
             Connectivity::C4,
         );
@@ -589,8 +589,7 @@ mod tests {
         assert_eq!(filtered.len(), 2);
         assert_eq!(filtered[0].pixel_count, 10);
 
-        let empty =
-            label_connected_components(Image::new_fill(8, 8, 0u8).as_view(), Connectivity::C8);
+        let empty = label_components(Image::new_fill(8, 8, 0u8).as_view(), Connectivity::C8);
         assert!(blob_features(&empty, 1).is_empty());
     }
 }

@@ -40,7 +40,7 @@ pub struct BoundaryLoop {
     /// `(N,)` bool: segment `i` (from point `i` to the next) lies on the image border.
     pub on_border: Py<PyArray1<bool>>,
     /// True when any segment lies on the image border.
-    pub clipped: bool,
+    pub is_clipped: bool,
     /// Shoelace area in image axes: the enclosed pixel count, negative for a hole.
     pub signed_area: f64,
 }
@@ -49,12 +49,12 @@ pub struct BoundaryLoop {
 impl BoundaryLoop {
     fn __repr__(&self) -> String {
         format!(
-            "BoundaryLoop(label={}, kind='{}', parent={}, signed_area={}, clipped={})",
+            "BoundaryLoop(label={}, kind='{}', parent={}, signed_area={}, is_clipped={})",
             self.label,
             self.kind,
             opt(&self.parent),
             self.signed_area,
-            if self.clipped { "True" } else { "False" }
+            if self.is_clipped { "True" } else { "False" }
         )
     }
 }
@@ -95,7 +95,7 @@ fn loops_to_py(py: Python<'_>, loops: Vec<NativeLoop>) -> PyResult<Vec<Py<Bounda
                     kind,
                     parent: l.parent,
                     points: points_to_pyarray(py, &l.points)?,
-                    clipped: l.is_clipped(),
+                    is_clipped: l.is_clipped(),
                     signed_area: l.signed_area(),
                     on_border: PyArray1::from_vec(py, l.on_border).unbind(),
                 },

@@ -15,24 +15,13 @@ use vision_metrology::metric::{
 use vision_metrology::{Error, Point2f, Point3f, Vec3f};
 
 fn sample(scan_i: usize, center: f32, valid: bool) -> LaserSample {
-    LaserSample {
-        scan_i,
-        stripe: valid.then_some(LaserStripe {
-            center,
-            width: 3.5,
-            score: 0.75 + scan_i as f32 * 1e-3,
-            left: center - 1.75,
-            right: center + 1.75,
-        }),
-    }
+    let score = 0.75 + scan_i as f32 * 1e-3;
+    let stripe = LaserStripe::new(center, center - 1.75, center + 1.75, score);
+    LaserSample::new(scan_i, valid.then_some(stripe))
 }
 
 fn line(axis: ScanAxis, samples: Vec<LaserSample>) -> LaserLine {
-    LaserLine {
-        axis,
-        samples,
-        points: Vec::new(),
-    }
+    LaserLine::new(axis, samples)
 }
 
 fn sheet(layout: Layout) -> LaserPlane {
@@ -110,8 +99,8 @@ fn hand_placed_samples_lift_exactly_on_both_axes() {
             assert!(on.abs() < 1e-3, "{layout:?}: {on} mm off the sheet");
             let back = laser_scene::project(&cam, truth);
             assert!((back[0] - px[0]).abs() < 1e-6 && (back[1] - px[1]).abs() < 1e-6);
-            assert_eq!(hit.score, sample(i, c, true).stripe.expect("valid").score);
-            assert_eq!(hit.width, 3.5);
+            let stripe = sample(i, c, true).stripe.expect("valid");
+            assert_eq!((hit.score, hit.width), (stripe.score, stripe.width));
             assert!(
                 hit.mm_per_px > 0.3 && hit.mm_per_px < 1.5,
                 "{}",

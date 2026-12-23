@@ -47,6 +47,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [fitting guide](book/src/metrology/fitting.md) says what to do for each.
 - `ShapeMatch::new`, `CorrMatch::new` and `MeasureEdge::new`, for tests and for results that come
   from elsewhere.
+- `LaserLine::new`, `LaserSample::new` and `LaserStripe::new`, for the same.
+- `metric::pose_from_matrix` makes a `Pose3` from a 4×4 matrix and refuses one that is not a
+  rigid transform. Python and `import_table_calibration` read their matrices with it.
 - **Python: `ConfigError`**, a `ValueError`, for a setting or an argument that no image can be
   processed with. Only the text told it from a bad image.
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
@@ -90,6 +93,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still lists the models that 0.4 stored. A stored measurement request with an old name is
   refused with a message that names the new one.
 - `BeadTracker::track` takes a `Curve` and an optional mask, as `EdgeTracker::track` does.
+- **One name in Rust and Python** for connected components (`label_components`), the 2-D edge
+  detector (`Edge2DDetector`, `Edge2DConfig`), binary morphology (`erode_binary` and the others)
+  and the projection of plane points (`plane_to_pixel`). `Edge1DDetector` has `detect`, as
+  `Edge2DDetector` has.
+- **`Edge1DDetector` returns an error for a config that makes no sense**, where it panicked. A NaN
+  threshold is such a config, also in the laser's `edge_cfg`: it gave no edges, as if the
+  signal had none.
+- `LaserLine::points()` is computed from the samples. As a field it kept the old centres when a
+  sample was changed.
 - **The default `Refinement::SingleFit`, called `Interpolate` in 0.4, fits the pose to the scene's
   edges**, where it returned the peak of the score unless that lay more than 0.5 px off them. On a
   visible part the median error falls from 0.11 to 0.009 px in position and from 0.06° to 0.004°, and with noise of 10
@@ -140,7 +152,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Python releases the GIL while it works**: detection, matching, filters, warps,
   registration, fits, rig estimation and the other calls that take arrays. Other threads
   used to wait for the whole call. Calls on one shared object run one at a time.
-- **`label_connected_components`, `watershed` and `grow_regions` return one type, `LabelMap`**,
+- **`label_components`, `watershed` and `grow_regions` return one type, `LabelMap`**,
   which `component_stats`, `blob_features` and `boundaries` take: `u32` labels, 0 for the
   background and the ridges, regions from 1. The watershed and region growing counted from 0 and
   marked ridges with −1, so their first region was lost or their result refused when it was
@@ -356,6 +368,17 @@ Rows in bold run without an error and give other results.
 | `watershed` with two markers on one pixel, of which one was lost | `Error::InvalidConfig`: remove duplicates | the error, at run time |
 | `ContourSegmentConfig { max_arc_dev: -1.0, .. }` for no arcs | `max_arc_radius: 0.0`; a negative tolerance is `Error::InvalidConfig` | the error, at run time |
 | **Edges and peaks of signals of about 1e-12 and less lay on whole samples** | **They have subpixel positions, up to half a sample away** | **nothing** |
+| `Edge1DDetector::detect_in`, `detect_in_ref`, `smooth_in_ref`, which panicked for a bad config | `detect`, `detect_ref`, `smooth_ref`, each a `Result`: add `?` | the compiler |
+| `Edge1DDetector::set_sigma`, `LaserExtractor::set_sigma` | removed, every call replaced it by the `sigma` of its config | the compiler |
+| `Edge1DConfig` with a NaN `pos_thresh` or `neg_thresh`, also as the laser's `edge_cfg`, which found no edge of that polarity | `Error::InvalidConfig`; `f32::INFINITY` for no such edge | the error, at run time |
+| `LevelCrossing1D::end_levels` returned the levels and panicked for an empty signal | a `Result`: add `?` | the compiler |
+| `line.points` of a `LaserLine` | `line.points()`, a new `Vec` for each call | the compiler |
+| `LaserLine { .. }`, `LaserSample { .. }` as a literal | `LaserLine::new(axis, samples)`, `LaserSample::new(scan_i, stripe)` with `LaserStripe::new(center, left, right, score)`. An exhaustive pattern needs `..` | the compiler |
+| `segment::label_connected_components` | `segment::label_components`, as in Python | the compiler |
+| Python: `EdgeDetector`, `EdgeConfig` | `Edge2DDetector`, `Edge2DConfig` | the exception, at run time |
+| Python: `erode`, `dilate`, `open`, `close`, `thin` | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary` | the exception, at run time |
+| Python: `project_plane_points` | `plane_to_pixel` | the exception, at run time |
+| Python: `BoundaryLoop.clipped` | `is_clipped` | the exception, at run time |
 | Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false`; a config shows every field, unrounded | your parser |
 
 ## [0.4.4] – 2026-12-23

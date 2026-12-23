@@ -18,7 +18,7 @@ const KERNEL: Claim = No("its kernel is a number of pixels, whatever the scene's
 #[rustfmt::skip]
 pub const TABLE: &[OnImage] = &[
     //       operator                                  scene  reach run          shift    scale   turn     gain     offset   depth  stride tiny   poison
-    OnImage("edge::Edge1DDetector::detect_in",         &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("edge::Edge1DDetector::detect",         &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::Edge1DDetector (central)",          &PART, 6, central_1d,     [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::LevelCrossing1D::half_contrast",    &PART, 9, half_contrast,  [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::DoGKernel1D",                       &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
@@ -75,7 +75,9 @@ fn peak(p: Point2f, e: &EdgePeak) -> Feature {
 fn edges_1d(i: &Raster, f: &Frame) -> Reading {
     on_any_depth!(i, |v| {
         let (signal, at) = line(&v, f);
-        let peaks = Edge1DDetector::new().detect_in(&signal, &cfg_1d(f, Derivative1D::default()));
+        let peaks = Edge1DDetector::new()
+            .detect(&signal, &cfg_1d(f, Derivative1D::default()))
+            .expect("a valid config");
         Reading::of(peaks.iter().map(|e| Feature::at(at(e.x))))
     })
 }
@@ -84,10 +86,12 @@ fn central_1d(i: &Raster, f: &Frame) -> Reading {
     let radius = NonZeroUsize::new(4).expect("not zero");
     on_any_depth!(i, |v| {
         let (signal, at) = line(&v, f);
-        let peaks = Edge1DDetector::new().detect_in(
-            &signal,
-            &cfg_1d(f, Derivative1D::SmoothThenCentral { radius }),
-        );
+        let peaks = Edge1DDetector::new()
+            .detect(
+                &signal,
+                &cfg_1d(f, Derivative1D::SmoothThenCentral { radius }),
+            )
+            .expect("a valid config");
         Reading::of(peaks.iter().map(|e| Feature::at(at(e.x))))
     })
 }
@@ -96,7 +100,9 @@ fn central_1d(i: &Raster, f: &Frame) -> Reading {
 fn half_contrast(i: &Raster, f: &Frame) -> Reading {
     on_any_depth!(i, |v| {
         let (signal, at) = line(&v, f);
-        let peaks = Edge1DDetector::new().detect_in(&signal, &cfg_1d(f, Derivative1D::default()));
+        let peaks = Edge1DDetector::new()
+            .detect(&signal, &cfg_1d(f, Derivative1D::default()))
+            .expect("a valid config");
         let signal: Vec<f32> = signal.iter().map(|&s| s.to_f32()).collect();
         let mut levels = LevelCrossing1D::new();
         let cfg = HalfContrastConfig {
@@ -248,18 +254,13 @@ fn an_edge_reaches_the_border() {
     }
 }
 
-/// The detector panics on a config that `validate` refuses, as documented.
 fn detect_with(cfg: Edge1DConfig) -> Reading {
-    if let Err(e) = cfg.validate() {
-        return Reading::refused(e);
-    }
     let signal: Vec<f32> = (0..40).map(|i| if i < 20 { 20.0 } else { 120.0 }).collect();
-    Reading::of(
-        Edge1DDetector::new()
-            .detect_in(&signal, &cfg)
-            .iter()
-            .map(|e| peak(Point2f::new(e.x, 0.0), e)),
-    )
+    Edge1DDetector::new()
+        .detect(&signal, &cfg)
+        .map_or_else(Reading::refused, |peaks| {
+            Reading::of(peaks.iter().map(|e| peak(Point2f::new(e.x, 0.0), e)))
+        })
 }
 
 fn sample_with(sigma: f32, offset: f32, n: f32) -> Reading {

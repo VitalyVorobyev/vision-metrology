@@ -16,15 +16,6 @@
 
 use super::types::{BrownConrady5, CameraModel, PinholeIntrinsics};
 
-/// How far a number that a rotation fixes may be from its exact value: an entry of `R^T R`,
-/// an entry of a homogeneous transform's bottom row, or the length of a quaternion.
-///
-/// Rounding a rotation matrix to three decimals moves each entry by at most `d = 5e-4`, and
-/// so an entry of `R^T R` by at most `2 sqrt(3) d + 3 d^2 = 1.74e-3`: a column of a rotation
-/// has a 1-norm of at most `sqrt(3)`. A quaternion's length moves by at most `2 d`. A scale
-/// or a shear of 1 % moves any of them by 0.01 or more.
-const RIGID_TOLERANCE: f64 = 2e-3;
-
 /// `"<format>: camera<index>: <what>"`. An `Error` carries a `&'static str`, so the names
 /// are written out.
 macro_rules! camera_message {

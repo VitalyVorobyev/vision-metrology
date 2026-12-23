@@ -11,7 +11,7 @@
 use crate::convert::{Coords, In2};
 use crate::error::{ConfigError, value_error_in};
 use crate::repr::{PyRepr, class_repr};
-use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, Translation3, UnitQuaternion};
+use nalgebra::Matrix4;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::{PyIOError, PyValueError};
 use pyo3::prelude::*;
@@ -20,20 +20,14 @@ use pyo3::types::PyBytes;
 use vision_metrology::metric::{
     BrownConrady5 as NativeBrownConrady5, CameraModel as NativeCameraModel,
     PinholeIntrinsics as NativePinholeIntrinsics, Plane3 as NativePlane3,
-    PlaneGrid as NativePlaneGrid, Pose3, io, plane_to_pixel,
+    PlaneGrid as NativePlaneGrid, Pose3, io, plane_to_pixel as native_plane_to_pixel,
+    pose_from_matrix,
 };
 use vision_metrology::{Point2f, Vec3f};
 
 use crate::warp_py::Map;
 
 // ── Pose3 <-> numpy ─────────────────────────────────────────────────────
-
-/// How far an entry of `R^T R` or of the bottom row may be from its exact value.
-///
-/// Rounding a rotation to three decimals moves each entry by at most `d = 5e-4`, and so an
-/// entry of `R^T R` by at most `2 sqrt(3) d + 3 d^2 = 1.74e-3`: a column of a rotation has a
-/// 1-norm of at most `sqrt(3)`. A scale or a shear of 1 % moves one by 0.01 or more.
-const RIGID_TOLERANCE: f64 = 2e-3;
 
 /// Parse a `(4, 4)` `float64` row-major homogeneous transform into a `Pose3`. Anything
 /// but a finite rigid transform is a `ValueError`.
@@ -44,46 +38,8 @@ pub(crate) fn pose_from_numpy(arr: &In2<'_, f64>) -> PyResult<Pose3> {
             arr.shape()
         )));
     }
-    let m = Matrix4::from_row_slice(&arr.row_major()?);
-    if !m.iter().all(|v| v.is_finite()) {
-        return Err(PyValueError::new_err("pose holds a NaN or infinite entry"));
-    }
-    let bottom = [m[(3, 0)], m[(3, 1)], m[(3, 2)], m[(3, 3)] - 1.0];
-    if bottom.iter().any(|v| v.abs() > RIGID_TOLERANCE) {
-        return Err(PyValueError::new_err(
-            "pose's bottom row must be [0, 0, 0, 1]; the translation goes in the last column",
-        ));
-    }
-    let rot: Matrix3<f64> = m.fixed_view::<3, 3>(0, 0).into_owned();
-    let error = (rot.transpose() * rot - Matrix3::identity()).amax();
-    if error > RIGID_TOLERANCE || rot.determinant() < 0.0 {
-        return Err(PyValueError::new_err(format!(
-            "pose's 3x3 block must be a rotation: R^T R differs from the identity by \
-             {error:.2e} and det R is {:.3}",
-            rot.determinant()
-        )));
-    }
-    // The nearest rotation, in closed form. `UnitQuaternion::from_matrix` iterates from
-    // the identity, never returns on a NaN and stays there for a half turn about y.
-    let svd = rot.svd(true, true);
-    let (u, v_t) = svd
-        .u
-        .zip(svd.v_t)
-        .expect("both factors of the SVD were requested");
-    let q64 = UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(u * v_t));
-    let rotation = UnitQuaternion::new_normalize(Quaternion::new(
-        q64.scalar() as f32,
-        q64.imag().x as f32,
-        q64.imag().y as f32,
-        q64.imag().z as f32,
-    ));
-    let translation = Translation3::new(m[(0, 3)] as f32, m[(1, 3)] as f32, m[(2, 3)] as f32);
-    if !translation.vector.iter().all(|v| v.is_finite()) {
-        return Err(PyValueError::new_err(
-            "pose's translation overflows float32",
-        ));
-    }
-    Ok(Pose3::from_parts(translation, rotation))
+    pose_from_matrix(&Matrix4::from_row_slice(&arr.row_major()?))
+        .map_err(|e| value_error_in("pose", e))
 }
 
 /// Serialize a `Pose3` to a `(4, 4)` `float64` row-major homogeneous
@@ -456,7 +412,7 @@ pub fn undistort_map(py: Python<'_>, camera: CameraModel, w: usize, h: usize) ->
 /// pixel coordinates; a point behind the camera (`z <= 0`), or past the first
 /// fold of the lens model, gets a `NaN` row.
 #[pyfunction]
-pub fn project_plane_points<'py>(
+pub fn plane_to_pixel<'py>(
     py: Python<'py>,
     camera: CameraModel,
     pose: In2<'py, f64>,
@@ -471,7 +427,7 @@ pub fn project_plane_points<'py>(
     let out = py.detach(|| {
         let mut out = Vec::with_capacity(n * 2);
         for &point in &points {
-            match plane_to_pixel(&camera, &pose, point) {
+            match native_plane_to_pixel(&camera, &pose, point) {
                 Some(px) => out.extend([px.x as f64, px.y as f64]),
                 None => out.extend([f64::NAN; 2]),
             }

@@ -45,7 +45,7 @@ def to_mm(pixels):
 
 
 def to_pixel(x, y):
-    px = vm.project_plane_points(CAMERA, POSE, np.array([[x, y]], np.float64))[0]
+    px = vm.plane_to_pixel(CAMERA, POSE, np.array([[x, y]], np.float64))[0]
     return float(px[0]), float(px[1])
 
 

@@ -39,7 +39,7 @@ mod watershed;
 
 pub use blob::{BlobFeatures, MinAreaRect, blob_features};
 pub use boundary::{BoundaryLoop, LoopKind, boundaries, boundaries_of_mask};
-pub use ccl::{ComponentStats, component_stats, label_connected_components};
+pub use ccl::{ComponentStats, component_stats, label_components};
 pub use iso::{IsoContour, iso_contours};
 pub use label_map::LabelMap;
 pub use region::{RegionGrowConfig, grow_regions};

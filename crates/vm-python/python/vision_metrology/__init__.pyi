@@ -50,8 +50,8 @@ SignalF32 = npt.NDArray[np.float32]  # (N,)
 # ---------------------------------------------------------------------------
 
 @final
-class EdgeConfig:
-    """Settings of `EdgeDetector` and `detect_edges`.
+class Edge2DConfig:
+    """Settings of `Edge2DDetector` and `detect_edges`.
 
     `smooth_kind` is "binomial3" (default) or "none"; `subpix` is
     "parabolic_along_normal" (default) or "none". `low_thresh` and `high_thresh` are
@@ -70,7 +70,7 @@ class EdgeConfig:
         low_thresh: Optional[float] = None,
         high_thresh: Optional[float] = None,
         subpix: Optional[str] = None,
-    ) -> EdgeConfig: ...
+    ) -> Edge2DConfig: ...
 
 @final
 class LsdConfig:
@@ -201,7 +201,7 @@ class ShapeModelConfig:
     scene alike. `edge` configures the edge detector."""
 
     max_levels: Optional[int]
-    edge: EdgeConfig
+    edge: Edge2DConfig
     pre_smooth: str
     min_contrast: Contrast
     max_points: Optional[int]
@@ -216,7 +216,7 @@ class ShapeModelConfig:
     def __new__(
         cls,
         max_levels: Optional[int] = None,
-        edge: Optional[EdgeConfig] = None,
+        edge: Optional[Edge2DConfig] = None,
         pre_smooth: Optional[str] = None,
         min_contrast: Optional[Contrast] = None,
         max_points: Optional[int] = 512,
@@ -436,12 +436,12 @@ class LogPolarScaleConfig:
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
-    edge: EdgeConfig
+    edge: Edge2DConfig
     def __new__(
         cls,
         scale_search: Optional[Tuple[float, float]] = None,
         angle_margin: Optional[float] = None,
-        edge: Optional[EdgeConfig] = None,
+        edge: Optional[Edge2DConfig] = None,
     ) -> LogPolarScaleConfig: ...
 
 @final
@@ -1256,14 +1256,14 @@ class BoundaryLoop:
     region is on the right of travel on screen. `parent` is the index of a hole's outer
     loop in the returned list. `signed_area` is the enclosed pixel count, negative for a
     hole. `on_border[i]` flags the segment from point `i` as lying on the image border,
-    and `clipped` says whether any does."""
+    and `is_clipped` says whether any does."""
 
     label: int
     kind: str  # "outer" or "hole"
     parent: Optional[int]
     points: PointsF32
     on_border: npt.NDArray[np.bool_]
-    clipped: bool
+    is_clipped: bool
     signed_area: float
 
 @final
@@ -2219,16 +2219,16 @@ class BeadStationTrace:
 # ---------------------------------------------------------------------------
 
 @final
-class EdgeDetector:
+class Edge2DDetector:
     """Finds subpixel edge points in an image. Reuse one detector for many images."""
 
-    def __new__(cls, config: Optional[EdgeConfig] = None) -> EdgeDetector: ...
+    def __new__(cls, config: Optional[Edge2DConfig] = None) -> Edge2DDetector: ...
     def detect(self, img: ImageAny) -> List[Edgel]:
         """The edge points of `img`. Raises `ValueError` for another dtype or an array that
         is not 2-D."""
-    def config(self) -> EdgeConfig:
+    def config(self) -> Edge2DConfig:
         """A copy of the current settings."""
-    def set_config(self, config: EdgeConfig) -> None:
+    def set_config(self, config: Edge2DConfig) -> None:
         """Replace the settings."""
 
 @final
@@ -2466,8 +2466,8 @@ class Edge1DConfig:
     the first change of sign; use "parabolic" for narrow bars) or "none". `border` is
     "clamp", "reflect101" or "constant" with `border_value`. `smooth_radius` selects a
     truncated Gaussian of that radius followed by central differences; `None` uses the
-    derivative of the Gaussian. A `sigma` that is not finite and positive, or a kernel that
-    reaches more than 65536 samples, raises `ConfigError`."""
+    derivative of the Gaussian. A `sigma` that is not finite and positive, a kernel that
+    reaches more than 65536 samples, or a NaN threshold raises `ConfigError`."""
 
     sigma: float
     pos_thresh: float
@@ -2917,7 +2917,7 @@ def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     `camera`. Pixels past the angle at which the lens model folds have no
     source."""
 
-def project_plane_points(
+def plane_to_pixel(
     camera: CameraModel, pose: Pose3, points_mm: PointsIn
 ) -> npt.NDArray[np.float64]:
     """Project `(N, 2)` reference-frame `z = 0` plane points (`x_mm, y_mm`)
@@ -3508,8 +3508,8 @@ def find_scale_invariant_center(
 # Free functions
 # ---------------------------------------------------------------------------
 
-def detect_edges(img: ImageAny, config: Optional[EdgeConfig] = None) -> List[Edgel]:
-    """Subpixel edge points of an image, with `EdgeConfig()` when `config` is `None`."""
+def detect_edges(img: ImageAny, config: Optional[Edge2DConfig] = None) -> List[Edgel]:
+    """Subpixel edge points of an image, with `Edge2DConfig()` when `config` is `None`."""
 def detect_line_segments(
     img: ImageAny, config: Optional[LsdConfig] = None
 ) -> List[LineSegment]:
@@ -3679,7 +3679,7 @@ def grow_regions(
     pixels are 0. Raises `ConfigError` for a `max_gap` that is NaN or negative."""
 def build_contour_graph(
     img: ImageAny,
-    edge_config: Optional[EdgeConfig] = None,
+    edge_config: Optional[Edge2DConfig] = None,
     connectivity: int = 8,
     min_component_size: Optional[int] = None,
     record_geometry: Optional[bool] = None,
@@ -3752,21 +3752,21 @@ def top_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) ->
     """White top-hat (img - open(img)) on uint8."""
 def black_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Black top-hat (close(img) - img) on uint8."""
-def erode(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def erode_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Shrink the non-zero regions of a mask, from the image border too: outside counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def dilate(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def dilate_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Grow the non-zero regions of a mask.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def open(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def open_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Erode, then dilate: removes specks and thin bridges, and never adds to a region.
     Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def close(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def close_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Dilate, then erode: fills pinholes and narrow cracks, and never removes from a region,
     at the border too. Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def thin(img: ImageU8) -> ImageU8:
+def thin_binary(img: ImageU8) -> ImageU8:
     """Reduce the non-zero regions of a mask to lines one pixel wide."""
 def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]:
     """Approximate Euclidean distance of each pixel to the nearest non-zero pixel, as

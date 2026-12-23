@@ -25,9 +25,9 @@ def test_close_keeps_and_open_does_not_add_at_the_border(shape, size):
     full = np.full(size, 255, np.uint8)
     mask = (np.random.default_rng(3).random(size) < 0.5).astype(np.uint8)
     for radius in (1, 2, 3):
-        np.testing.assert_array_equal(vm.close(full, shape, radius), full)
-        assert (vm.close(mask, shape, radius)[mask > 0] == 255).all()
-        assert (vm.open(mask, shape, radius)[mask == 0] == 0).all()
+        np.testing.assert_array_equal(vm.close_binary(full, shape, radius), full)
+        assert (vm.close_binary(mask, shape, radius)[mask > 0] == 255).all()
+        assert (vm.open_binary(mask, shape, radius)[mask == 0] == 0).all()
 
 
 def test_documented_scales():
@@ -40,5 +40,5 @@ def test_documented_scales():
     step = np.zeros((24, 32), np.uint8)
     step[:, 16:] = 100
     for smooth_kind, gain in [("binomial3", 12), ("none", 16)]:
-        edgels = vm.detect_edges(step, vm.EdgeConfig(smooth_kind=smooth_kind))
+        edgels = vm.detect_edges(step, vm.Edge2DConfig(smooth_kind=smooth_kind))
         assert edgels and all(e.strength == gain * 100 for e in edgels)

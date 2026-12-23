@@ -43,7 +43,7 @@ fn main() {
     let mask = threshold_binary(&grey, 120);
 
     // --- Step 2: ordered boundaries on cell boundaries ---
-    let labels = label_connected_components(&mask, Connectivity::C8);
+    let labels = label_components(&mask, Connectivity::C8);
     let loops = boundaries(&labels, Connectivity::C8);
     println!("{} loops:", loops.len());
     for l in &loops {

@@ -3,7 +3,8 @@
 
 use vm_primitives::Error;
 
-use super::{RIGID_TOLERANCE, camera_model};
+use super::camera_model;
+use crate::metric::pose::RIGID_TOLERANCE;
 use crate::metric::types::{CameraModel, Pose3};
 
 /// The one export kind this importer accepts (`ExportKind::RigExtrinsics`).

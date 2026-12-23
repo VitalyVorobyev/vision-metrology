@@ -299,21 +299,14 @@ fn curves_and_laser_profiles_refuse_a_pixel_beyond_the_rim() {
     assert!(curve(&[seen[0], seen[1], beyond]).is_err());
 
     let sheet = LaserPlane::new(Vec3f::new(1.0, 0.0, 1.0), -500.0).unwrap();
-    let sample = |scan_i, center| LaserSample {
-        scan_i,
-        stripe: Some(LaserStripe {
-            center,
-            width: 3.0,
-            score: 1.0,
-            left: center - 1.5,
-            right: center + 1.5,
-        }),
+    let sample = |scan_i, center| {
+        let stripe = LaserStripe::new(center, center - 1.5, center + 1.5, 1.0);
+        LaserSample::new(scan_i, Some(stripe))
     };
-    let line = LaserLine {
-        axis: ScanAxis::Rows,
-        samples: vec![sample(500, 600.0), sample(1000, 1279.0)],
-        points: Vec::new(),
-    };
+    let line = LaserLine::new(
+        ScanAxis::Rows,
+        vec![sample(500, 600.0), sample(1000, 1279.0)],
+    );
     let cfg = LaserProfileConfig::default();
     let profile = laser_line_to_profile(&cam, &sheet, &line, None, &cfg).unwrap();
     assert!(profile.samples()[0].outcome.is_ok());

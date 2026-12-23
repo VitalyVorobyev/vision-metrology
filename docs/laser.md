@@ -23,8 +23,9 @@ let line = extractor.extract_line(
     &LaserExtractConfig::default(),
     None,
 ).expect("the rows are inside the image");
-assert_eq!(line.points.len(), 64);
-assert!((line.points[10].x - 40.3).abs() < 0.05);
+let points = line.points();
+assert_eq!(points.len(), 64);
+assert!((points[10].x - 40.3).abs() < 0.05);
 ```
 
 ```python
@@ -44,7 +45,7 @@ when the stripe saturates, where the position of the brightest pixel means nothi
 
 - `line.samples` has one entry per scan line. Where no stripe was found, `stripe` is `None` in
   Rust. In Python `valid` is false, and `center` and the other values are `None`.
-- `line.points` has the valid centres only, as image points.
+- `line.points()` gives the valid centres only, as image points.
 
 Reuse one extractor over a sequence: it keeps its buffers.
 

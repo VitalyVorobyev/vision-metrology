@@ -122,12 +122,13 @@ pub enum LevelOutcome {
 ///
 /// let s = [0.1f32, 0.1, 0.1, 0.4, 0.9, 0.9, 0.9];
 /// let mut lc = LevelCrossing1D::new();
-/// let (before, after) = lc.end_levels(&s, NonZeroUsize::new(3).unwrap());
+/// let (before, after) = lc.end_levels(&s, NonZeroUsize::new(3).unwrap())?;
 /// assert_eq!((before, after), (0.1, 0.9));
 /// // The mid level 0.5 is crossed a fifth of the way from sample 3 to sample 4.
 /// let xs = lc.crossings(&s, 0.5, EdgePolarity::Rising);
 /// assert_eq!(xs.len(), 1);
 /// assert!((xs[0] - 3.2).abs() < 1e-6);
+/// # Ok::<(), vm_primitives::Error>(())
 /// ```
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct LevelCrossing1D {
@@ -146,15 +147,17 @@ impl LevelCrossing1D {
     /// The medians of the first and of the last `count` samples (all of `s` when it is
     /// shorter). An even count takes the mean of the two middle values, like `np.median`.
     ///
-    /// # Panics
-    /// Panics when `s` is empty.
-    pub fn end_levels(&mut self, s: &[f32], count: NonZeroUsize) -> (f32, f32) {
-        assert!(!s.is_empty(), "end levels of an empty profile");
+    /// # Errors
+    /// [`Error::Degenerate`] when `s` is empty.
+    pub fn end_levels(&mut self, s: &[f32], count: NonZeroUsize) -> Result<(f32, f32), Error> {
+        if s.is_empty() {
+            return Err(Error::Degenerate("an empty signal has no end levels"));
+        }
         let k = count.get().min(s.len());
         let before = median_of(&mut self.scratch, s[..k].iter().copied());
         let after = median_of(&mut self.scratch, s[s.len() - k..].iter().copied());
         // Neither range is empty, so both medians exist.
-        (before.unwrap_or(f32::NAN), after.unwrap_or(f32::NAN))
+        Ok((before.unwrap_or(f32::NAN), after.unwrap_or(f32::NAN)))
     }
 
     /// Every crossing of `level` with the given polarity, linearly interpolated, in
@@ -334,11 +337,15 @@ mod tests {
     fn end_levels_take_the_first_and_last_samples() {
         let mut lc = LevelCrossing1D::new();
         let s = [3.0f32, 1.0, 2.0, 50.0, 50.0, 9.0, 7.0, 8.0, 10.0];
-        assert_eq!(lc.end_levels(&s, nz(3)), (2.0, 8.0));
+        assert_eq!(lc.end_levels(&s, nz(3)), Ok((2.0, 8.0)));
         // An even count: sorted (1, 2, 3, 50) and (7, 8, 9, 10).
-        assert_eq!(lc.end_levels(&s, nz(4)), (2.5, 8.5));
+        assert_eq!(lc.end_levels(&s, nz(4)), Ok((2.5, 8.5)));
         // A count past the length takes the whole profile at both ends.
-        assert_eq!(lc.end_levels(&[1.0, 3.0], nz(5)), (2.0, 2.0));
+        assert_eq!(lc.end_levels(&[1.0, 3.0], nz(5)), Ok((2.0, 2.0)));
+        assert!(matches!(
+            lc.end_levels(&[], nz(3)),
+            Err(crate::Error::Degenerate(_))
+        ));
     }
 
     /// The equality rules: a sample on the level starts a crossing (`a ≤ L < b`,
@@ -503,7 +510,9 @@ mod tests {
         // 0.3 phase; the flank centres sit 0.2 off the step, adding 0.004 more.
         assert!((f64::from(e.x) - edge).abs() < 0.03, "found {}", e.x);
 
-        let (before, after) = lc.end_levels(&s, NonZeroUsize::new(3).expect("nonzero"));
+        let (before, after) = lc
+            .end_levels(&s, NonZeroUsize::new(3).expect("nonzero"))
+            .expect("not empty");
         let global = lc.crossings(&s, 0.5 * (before + after), EdgePolarity::Rising)[0];
         assert!(
             (f64::from(global) - edge).abs() > 0.1,

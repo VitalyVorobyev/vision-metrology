@@ -223,15 +223,6 @@ Similar-looking code that is deliberately separate: the 1-D kernels and the medi
 in precision and tie order, and the polarity enums name different things. Merging them
 moves results or meaning.
 
-- **Two conversions from a 4x4 matrix to a `Pose3`.** `pose_from_numpy` in the Python
-  bindings and `import_table_calibration` each check the matrix and take the nearest
-  rotation. For 0.5, make one public conversion and use it in both.
-- **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
-  parity:
-  - `LaserLine` is not `#[non_exhaustive]`, and its `points` can disagree with its `samples`.
-  - `Edge1DDetector` panics on a config that `Edge1DConfig::validate` refuses, and its
-    `set_sigma` is overridden by every call. Return a `Result` and drop `set_sigma`; the callers
-    in `laser` change with it.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points
@@ -245,9 +236,6 @@ moves results or meaning.
   `estimate` and the matcher's `run` are 200 lines or more. Split each when it is next changed.
 - **Invariant 19 is partially open.** Integer-specific operations in `morph`, `segment` and
   `filter` take `u8` only, until multi-depth callers arrive.
-- **`sample_bilinear` panics** on an empty image with a non-constant border, and
-  `edge::conv1d` asserts. Invariant 8 asks for `Result`; both are inner-loop functions, so the
-  panic is at least to be documented.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 - **Rows are missing from the [speed page](../evidence/speed.md#speed),** because their

@@ -15,9 +15,7 @@ use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use vision_metrology::Connectivity;
 use vision_metrology::Image;
-use vision_metrology::segment::{
-    boundaries, boundaries_of_mask, iso_contours, label_connected_components,
-};
+use vision_metrology::segment::{boundaries, boundaries_of_mask, iso_contours, label_components};
 
 const W: usize = 1280;
 const H: usize = 1024;
@@ -36,7 +34,7 @@ fn washers() -> Image<f32> {
 fn bench_boundaries(c: &mut Criterion) {
     let soft = washers();
     let mask = Image::from_fn(W, H, |x, y| u8::from(soft.data()[y * W + x] >= 0.5));
-    let labels = label_connected_components(&mask, Connectivity::C8);
+    let labels = label_components(&mask, Connectivity::C8);
     let loops = boundaries(&labels, Connectivity::C8);
     let corners: usize = loops.iter().map(|l| l.points.len()).sum();
     eprintln!(

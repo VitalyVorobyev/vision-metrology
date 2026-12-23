@@ -294,7 +294,7 @@ case("detect_edges[u16]", lambda img: vm.detect_edges(img),
      img=bracket().astype(np.uint16) * 200)
 case("detect_edges[f32]", lambda img: vm.detect_edges(img),
      img=bracket().astype(np.float32) / 3)
-case("EdgeDetector.detect", lambda img: vm.EdgeDetector().detect(img), img=bracket())
+case("Edge2DDetector.detect", lambda img: vm.Edge2DDetector().detect(img), img=bracket())
 case("detect_line_segments", lambda img: vm.detect_line_segments(img), img=bracket())
 case("LsdDetector.detect", lambda img: vm.LsdDetector().detect(img), img=bracket())
 case("build_contour_graph", lambda img: graph_data(vm.build_contour_graph(img)),
@@ -322,7 +322,8 @@ case("FilterWorkspace.gaussian", lambda img: vm.FilterWorkspace().gaussian(img, 
      img=noise())
 case("FilterWorkspace.median", lambda img: vm.FilterWorkspace().median(img, 1),
      img=noise())
-for _name in ["erode", "dilate", "open", "close", "thin", "chamfer_distance"]:
+for _name in ["erode_binary", "dilate_binary", "open_binary", "close_binary", "thin_binary",
+              "chamfer_distance"]:
     case(_name, lambda img, f=getattr(vm, _name): f(img), img=(noise() > 90).astype(np.uint8))
 
 # Segmentation ----------------------------------------------------------------
@@ -578,8 +579,8 @@ case("Map.apply_with_mask",
 case("pixel_to_plane",
      lambda pose, pixels: vm.pixel_to_plane(camera(), pose, vm.Plane3.xy(), pixels),
      pose=pose(), pixels=pixels())
-case("project_plane_points",
-     lambda pose, points_mm: vm.project_plane_points(camera(), pose, points_mm),
+case("plane_to_pixel",
+     lambda pose, points_mm: vm.plane_to_pixel(camera(), pose, points_mm),
      pose=pose(), points_mm=pixels())
 case("plane_grid_map",
      lambda pose: vm.plane_grid_map(camera(), pose, vm.PlaneGrid(

@@ -79,8 +79,10 @@ frame to the camera frame. Translations are in millimetres. A pose in the opposi
 direction gives plausible but wrong numbers, so invert it first if your calibration exports
 reference from camera.
 
-In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
-in the last column. Anything but a finite rigid transform is a `ValueError`, as is a camera
+In Rust, `pose_from_matrix` makes one from a 4×4 matrix of `f64`, as calibration files and
+robots give it. In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
+in the last column. Both take a matrix rounded to three decimals or more, and refuse anything
+else but a finite rigid transform. In Python that is a `ValueError`, as is a camera
 or a plane with a non-finite value, a zero focal length or a zero normal.
 
 For `Plane3::xy()`, the plane `z = 0`, the result is the reference frame's own `(x, y)`. For

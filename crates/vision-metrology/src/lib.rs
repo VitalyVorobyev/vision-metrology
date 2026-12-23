@@ -117,8 +117,8 @@ pub mod prelude {
     pub use crate::segment::{
         AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, IsoContour, LabelMap,
         LoopKind, MinAreaRect, RegionGrowConfig, adaptive_threshold, blob_features, boundaries,
-        boundaries_of_mask, component_stats, grow_regions, iso_contours,
-        label_connected_components, otsu_threshold, threshold_binary, watershed,
+        boundaries_of_mask, component_stats, grow_regions, iso_contours, label_components,
+        otsu_threshold, threshold_binary, watershed,
     };
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};

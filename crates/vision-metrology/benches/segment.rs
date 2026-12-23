@@ -3,8 +3,8 @@ use std::hint::black_box;
 use vision_metrology::Connectivity;
 use vision_metrology::Image;
 use vision_metrology::segment::{
-    AdaptiveThreshConfig, adaptive_threshold, blob_features, component_stats,
-    label_connected_components, otsu_threshold, watershed,
+    AdaptiveThreshConfig, adaptive_threshold, blob_features, component_stats, label_components,
+    otsu_threshold, watershed,
 };
 
 const W: usize = 1280;
@@ -47,13 +47,13 @@ fn bench_adaptive(c: &mut Criterion) {
 fn bench_ccl_1280x1024(c: &mut Criterion) {
     let img = checkerboard(W, H);
     c.bench_function("ccl_1280x1024", |b| {
-        b.iter(|| label_connected_components(black_box(img.as_view()), Connectivity::C8))
+        b.iter(|| label_components(black_box(img.as_view()), Connectivity::C8))
     });
 }
 
 fn bench_region_measures(c: &mut Criterion) {
     let img = checkerboard(W, H);
-    let labels = label_connected_components(img.as_view(), Connectivity::C4);
+    let labels = label_components(img.as_view(), Connectivity::C4);
     c.bench_function("component_stats_1280x1024", |b| {
         b.iter(|| component_stats(black_box(&labels), 1))
     });
