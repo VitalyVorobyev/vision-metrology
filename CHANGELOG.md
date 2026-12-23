@@ -9,9 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.4] – 2026-12-23
 
+This release corrects results that were wrong without an error. Results change where an entry
+says so; no signature changes.
+
 ### Added
 
 - `Edge1DConfig::validate` reports a smoothing that no kernel can be built for.
+- Python: coordinate arguments accept `float64` as well as `float32`, so the output of
+  `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
+  `float32`; a finite value too large for that raises `ValueError`.
+- Python: `MetrologyResult.inliers` lists the caliper edges that the fit used, as indices into
+  `hits`.
 
 ### Changed
 
@@ -275,22 +283,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   points no longer biases it either: a spacing between 0.5 and 1.3 steps used to put it up to
   about 20 % off. On the contours of real images it therefore changes in the interior too: by
   2.5 % at half of the points and by up to 16 % at 95 % of them.
-
-## [0.4.3] – 2026-12-23
-
-This release corrects results that were wrong without an error. Results change where an entry
-says so; no signature changes.
-
-### Added
-
-- Python: coordinate arguments accept `float64` as well as `float32`, so the output of
-  `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
-  `float32`; a finite value too large for that raises `ValueError`.
-- Python: `MetrologyResult.inliers` lists the caliper edges that the fit used, as indices into
-  `hits`.
-
-### Fixed
-
 - **`estimate_scale_logpolar` read about 20% low for models under 31 px in radius**, at the
   default search range, and `find_scale_invariant` with a centre hint then searched the
   wrong scale. Parts over about 250 px in radius, and some small ones near the top of the
