@@ -120,11 +120,10 @@ fn mask_cache() -> &'static Mutex<MaskCache> {
     MASK_CACHE.get_or_init(|| Mutex::new(MaskCache::default()))
 }
 
-fn put_mask(ccl: &CcLabel) -> AppResult<String> {
-    let w = ccl.label_map.width();
-    let h = ccl.label_map.height();
+fn put_mask(labels: &LabelMap) -> AppResult<String> {
+    let (w, h) = (labels.width(), labels.height());
     let mut rgb = Vec::with_capacity(w * h * 3);
-    for &lbl in ccl.label_map.data() {
+    for &lbl in labels.labels().data() {
         if lbl == 0 {
             rgb.extend_from_slice(&[12, 18, 32]);
         } else {
@@ -162,7 +161,7 @@ pub fn features_segment(state: &AppState, req: SegmentRequest) -> AppResult<Segm
     let t0 = Instant::now();
     let mut threshold_used = None;
 
-    let ccl = if req.mode == "region_grow" {
+    let labels = if req.mode == "region_grow" {
         let mut det = Edge2DDetector::new();
         let ccfg = ContourBuildConfig {
             connectivity: conn,
@@ -173,23 +172,12 @@ pub fn features_segment(state: &AppState, req: SegmentRequest) -> AppResult<Segm
             &mut det,
             &Edge2DConfig::default(),
             &ccfg,
-        );
+        )?;
         let rcfg = RegionGrowConfig {
             max_gap: req.max_gap,
             min_area: req.min_area,
         };
-        let raw_labels = grow_regions(&graph, &rcfg);
-        let mapped: Vec<u32> = raw_labels
-            .data()
-            .iter()
-            .map(|&v| if v >= 0 { (v + 1) as u32 } else { 0 })
-            .collect();
-        let num_labels = mapped.iter().copied().max().unwrap_or(0);
-        let label_map = Image::from_vec(raw_labels.width(), raw_labels.height(), mapped)?;
-        CcLabel {
-            label_map,
-            num_labels,
-        }
+        grow_regions(&graph, &rcfg)?
     } else {
         let mut mask = match req.mode.as_str() {
             "otsu" => {
@@ -207,7 +195,7 @@ pub fn features_segment(state: &AppState, req: SegmentRequest) -> AppResult<Segm
                     radius: req.radius,
                     offset: req.offset,
                 },
-            ),
+            )?,
             other => return Err(AppError(format!("invalid segment mode: {other}"))),
         };
 
@@ -230,11 +218,11 @@ pub fn features_segment(state: &AppState, req: SegmentRequest) -> AppResult<Segm
         label_connected_components(&mask, conn)
     };
 
-    let mut blobs = blob_features(&ccl, req.min_area);
+    let mut blobs = blob_features(&labels, req.min_area);
     blobs.sort_by_key(|a| std::cmp::Reverse(a.pixel_count));
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
-    let result_id = put_mask(&ccl)?;
+    let result_id = put_mask(&labels)?;
     let blob_count = blobs.len();
     let mut blobs_out = Vec::with_capacity(blob_count.min(150));
     let mut overlay = Vec::new();

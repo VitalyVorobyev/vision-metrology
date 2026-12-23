@@ -72,7 +72,7 @@ pub fn contours_in_roi(
     let edge_cfg = Edge2DConfig::default();
     let mut detector = Edge2DDetector::new();
     let edgels: Vec<_> = detector
-        .detect(view, &edge_cfg)
+        .detect(view, &edge_cfg)?
         .into_iter()
         .filter(|e| e.strength >= floor)
         .collect();
