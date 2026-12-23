@@ -104,7 +104,8 @@ const NOT_AROUND: Error =
 fn start(sides: [&Fit<Line2f>; 4], parts: &Parts) -> Result<Params, Error> {
     let p = sides.map(|s| parts.local(s.model.p));
     let (across, up) = (p[0] - p[2], p[1] - p[3]);
-    if !(across.perp(&up) > 0.0) {
+    let area = across.perp(&up);
+    if area.is_nan() || area <= 0.0 {
         return Err(NOT_AROUND);
     }
     // Where each side runs, as far as the middles of the others tell.

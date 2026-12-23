@@ -173,7 +173,7 @@ fn distances_and_angles_state_their_spread() {
             let p = corner(r);
             Measured {
                 value: p.x,
-                sigma: p.cov.map(|c| c[(0, 0)].sqrt()),
+                sigma: p.covariance.map(|c| c[(0, 0)].sqrt()),
             }
         });
         holds(&format!("corner of {deg}°, x + 3y"), 2100.0, |r| {
@@ -181,7 +181,7 @@ fn distances_and_angles_state_their_spread() {
             Measured {
                 value: p.x + 3.0 * p.y,
                 sigma: p
-                    .cov
+                    .covariance
                     .map(|c| (c[(0, 0)] + 6.0 * c[(0, 1)] + 9.0 * c[(1, 1)]).sqrt()),
             }
         });

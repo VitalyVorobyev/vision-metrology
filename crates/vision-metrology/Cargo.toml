@@ -228,6 +228,10 @@ name = "measure_circles"
 required-features = ["contour", "fit"]
 
 [[example]]
+name = "part_dimensions"
+required-features = ["matching", "measure", "metric", "relate"]
+
+[[example]]
 name = "segmentation"
 required-features = ["segment"]
 

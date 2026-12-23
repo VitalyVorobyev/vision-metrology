@@ -56,7 +56,7 @@ fn orientation(
 ) -> Result<Orientation, Error> {
     let (edge, datum) = (Edge::from(measured), Edge::from(reference));
     let length = edge.hi - edge.lo;
-    if !(length > 0.0) {
+    if length.is_nan() || length <= 0.0 {
         return Err(Error::Degenerate(
             "an orientation needs a measured edge with a length",
         ));

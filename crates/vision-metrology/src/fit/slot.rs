@@ -111,7 +111,7 @@ fn start(sides: [&Fit<Line2f>; 2], ends: [&[Point2f]; 2], parts: &Parts) -> Resu
     let (u, v) = axes(angle);
     let (left, right) = (v.dot(&p[0]), v.dot(&p[1]));
     let (radius, middle) = (0.5 * (left - right), 0.5 * (left + right));
-    if !(radius > 0.0) {
+    if radius.is_nan() || radius <= 0.0 {
         return Err(NOT_AROUND);
     }
     // Each point of an end tells where its half circle begins: well at the tip, and hardly near

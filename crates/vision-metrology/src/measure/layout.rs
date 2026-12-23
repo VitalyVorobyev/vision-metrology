@@ -173,7 +173,7 @@ pub(super) fn caliper_placements(
         } => {
             let frame = Frame::new(fixture, center, angle);
             let (half, r) = (f64::from(half_length * scale), f64::from(radius * scale));
-            if !(r > 0.0) {
+            if r.is_nan() || r <= 0.0 {
                 return Err(NO_LENGTH);
             }
             let clear = clearance(obj, scale)?;
@@ -190,7 +190,7 @@ pub(super) fn caliper_placements(
                 )?;
             }
             let reach = FRAC_PI_2 - clear / r;
-            if !(reach > 0.0) {
+            if reach.is_nan() || reach <= 0.0 {
                 return Err(NO_ROOM);
             }
             for (k, sign) in [(2, 1.0), (3, -1.0)] {
@@ -241,8 +241,7 @@ impl Frame {
 
 /// Distance along the outline from a corner to the middle of the nearest caliper.
 fn clearance(obj: &MetrologyObject, scale: f32) -> Result<f64, Error> {
-    // Also false for NaN.
-    if !(obj.corner_margin >= 0.0) {
+    if obj.corner_margin.is_nan() || obj.corner_margin < 0.0 {
         return Err(Error::InvalidConfig(
             "a metrology object's corner_margin must not be negative or NaN",
         ));
@@ -270,10 +269,10 @@ fn straight(
     n: usize,
     out: &mut Vec<CaliperShape>,
 ) -> Result<(), Error> {
-    if !(out_by > 0.0) {
+    if out_by.is_nan() || out_by <= 0.0 {
         return Err(NO_LENGTH);
     }
-    if !(reach > 0.0) {
+    if reach.is_nan() || reach <= 0.0 {
         return Err(NO_ROOM);
     }
     let (s, c) = turn.sin_cos();

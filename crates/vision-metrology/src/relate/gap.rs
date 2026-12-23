@@ -153,8 +153,8 @@ fn width(a: Edge, b: Edge, reference: GapReference) -> Option<GapWidth> {
     let (ends_a, ends_b) = (a.ends(), b.ends());
     let lo = ends_a.0.max(ends_b.0);
     let hi = ends_a.1.min(ends_b.1);
-    // Also when an end is not a number.
-    if !(lo < hi) {
+    let length = hi - lo;
+    if length.is_nan() || length <= 0.0 {
         return None;
     }
     let middle = 0.5 * (lo + hi);
@@ -186,6 +186,6 @@ fn width(a: Edge, b: Edge, reference: GapReference) -> Option<GapWidth> {
         middle: at(middle),
         smallest,
         largest,
-        length: hi - lo,
+        length,
     })
 }

@@ -69,7 +69,7 @@ pub use orientation::{Orientation, parallelism, perpendicularity};
 pub use tolerance::{Tolerance, Verdict};
 
 use nalgebra::Matrix2;
-use vm_primitives::{Circle2f, Ellipse2f, Point2f};
+use vm_primitives::{Circle2f, Ellipse2f, OrientedRect2f, Point2f, Slot2f};
 
 use crate::fit::Fit;
 
@@ -94,7 +94,7 @@ impl Measured {
 
 /// A point, and the covariance of its two coordinates.
 ///
-/// The centre of a fitted circle or ellipse converts into one, and so does a plain
+/// The centre of a fitted circle, ellipse, rectangle or slot converts into one, and so does a plain
 /// [`Point2f`], which has no covariance.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasuredPoint {
@@ -103,7 +103,7 @@ pub struct MeasuredPoint {
     /// Second coordinate.
     pub y: f64,
     /// Covariance of `(x, y)`, in squared units. `None` when it is not known.
-    pub cov: Option<Matrix2<f64>>,
+    pub covariance: Option<Matrix2<f64>>,
 }
 
 impl From<Point2f> for MeasuredPoint {
@@ -111,27 +111,22 @@ impl From<Point2f> for MeasuredPoint {
         Self {
             x: f64::from(p.x),
             y: f64::from(p.y),
-            cov: None,
+            covariance: None,
         }
     }
 }
 
-/// The centre.
-impl From<&Fit<Circle2f>> for MeasuredPoint {
-    fn from(fit: &Fit<Circle2f>) -> Self {
-        Self {
-            cov: fit.covariance().map(|c| c.fixed_view::<2, 2>(0, 0).into()),
-            ..fit.model.center.into()
+macro_rules! centre_of {
+    ($($model:ty),+) => {$(
+        /// The centre.
+        impl From<&Fit<$model>> for MeasuredPoint {
+            fn from(fit: &Fit<$model>) -> Self {
+                Self {
+                    covariance: fit.covariance().map(|c| c.fixed_view::<2, 2>(0, 0).into()),
+                    ..fit.model.center.into()
+                }
+            }
         }
-    }
+    )+};
 }
-
-/// The centre.
-impl From<&Fit<Ellipse2f>> for MeasuredPoint {
-    fn from(fit: &Fit<Ellipse2f>) -> Self {
-        Self {
-            cov: fit.covariance().map(|c| c.fixed_view::<2, 2>(0, 0).into()),
-            ..fit.model.center.into()
-        }
-    }
-}
+centre_of!(Circle2f, Ellipse2f, OrientedRect2f, Slot2f);

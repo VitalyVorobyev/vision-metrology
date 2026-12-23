@@ -26,7 +26,7 @@ fn between(a: MeasuredPoint, b: MeasuredPoint) -> (f64, Vector2<f64>) {
     if length > 0.0 {
         return (length, d / length);
     }
-    let Some((a, b)) = a.cov.zip(b.cov) else {
+    let Some((a, b)) = a.covariance.zip(b.covariance) else {
         return (length, Vector2::x());
     };
     let c = a + b;
@@ -35,7 +35,7 @@ fn between(a: MeasuredPoint, b: MeasuredPoint) -> (f64, Vector2<f64>) {
 }
 
 fn variance_along(p: MeasuredPoint, u: Vector2<f64>) -> Option<f64> {
-    p.cov.map(|c: Matrix2<f64>| u.dot(&(c * u)))
+    p.covariance.map(|c: Matrix2<f64>| u.dot(&(c * u)))
 }
 
 /// Distance between two points: circle centres, ellipse centres, corners or plain points.
@@ -69,8 +69,7 @@ pub fn point_line_distance(point: impl Into<MeasuredPoint>, line: &Fit<Line2f>) 
 pub fn line_line_intersection(a: &Fit<Line2f>, b: &Fit<Line2f>) -> Option<MeasuredPoint> {
     let (a, b) = (Edge::from(a), Edge::from(b));
     let sin = a.dir.perp(&b.dir);
-    // Also for a direction that is not a number.
-    if !(sin.abs() > PARALLEL) {
+    if sin.is_nan() || sin.abs() <= PARALLEL {
         return None;
     }
     // From the point of `a`, so that a distant origin costs no digits.
@@ -86,7 +85,7 @@ pub fn line_line_intersection(a: &Fit<Line2f>, b: &Fit<Line2f>) -> Option<Measur
     Some(MeasuredPoint {
         x: x.x,
         y: x.y,
-        cov,
+        covariance: cov,
     })
 }
 
