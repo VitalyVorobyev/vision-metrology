@@ -213,6 +213,31 @@ fn a_rig_with_one_bad_camera_is_usable_through_the_others() {
 }
 
 #[test]
+fn a_rig_export_with_a_tilted_second_camera_is_usable_through_the_first() {
+    let mut doc: serde_json::Value = serde_json::from_slice(include_bytes!(
+        "../../../../crates/vision-metrology/tests/fixtures/rig_extrinsics.json"
+    ))
+    .expect("fixture");
+    doc["sensors"] = json!([{"tilt_x": 0.0, "tilt_y": 0.0}, {"tilt_x": 0.1, "tilt_y": 0.0}]);
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(tmp.path().to_path_buf()).expect("state");
+    let image = upload_image(&state, "disc.png");
+    let model = teach(&state, &image, 0.15);
+    let calibration = upload_calibration(&state, serde_json::to_vec(&doc).expect("json"));
+
+    let request = measure_request(&image, &model, &calibration, 0);
+    commands::measure::measure(&state, request).expect("the good camera");
+    let request = measure_request(&image, &model, &calibration, 1);
+    let error = commands::measure::measure(&state, request).expect_err("the tilted camera");
+    assert!(
+        error
+            .to_string()
+            .contains("calibration camera 1: has a tilted"),
+        "{error}"
+    );
+}
+
+#[test]
 fn a_calibration_that_cannot_be_read_stays_listed_and_says_why_when_used() {
     for damage in [Damage::Truncated, Damage::Unreadable] {
         let tmp = tempfile::tempdir().expect("tempdir");

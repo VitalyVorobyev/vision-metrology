@@ -83,8 +83,40 @@ The accuracy suite pins the worst seed: translation |bias| 0.0002 mm and σ 0.00
   translation is off by the rotation error times the lever to the origin.
 - **The smoother** brings the increment RMS below 0.6 of the raw one at 0.2 px of noise,
   fills a three-step gap to 0.02 mm and gates a consistent 0.5 mm spike.
+- **The smoother's gate** rejects one step that is 3 mm wrong at any place in a sequence of
+  30, first and last included, and two that disagree. When the speed changes at once
+  by up to 4 mm per step, it rejects no good step, and the smoothed positions stay within
+  0.05 mm of the unsmoothed ones.
 - **A 1% plane-height error** leaves the views agreeing to 10⁻³ mm while the path-length
   ratio reads 0.990.
+
+### The smoother's gate under motion
+
+Three views at 1 px per mm, 0.04 px of noise, default settings, 80 steps and 40 seeds. The
+error of the final position, median and the largest error anywhere on the path, in mm:
+
+| Motion | Unsmoothed, median | Smoothed, median / largest |
+|---|---:|---:|
+| Start and stop at 2.5 mm per step | 0.3 | 0.3 / 0.8 |
+| Speeding up by 0.6 mm per step | 0.8 | 1.1 / 2.4 |
+| Speeding up by 1.5 mm per step | 1.8 | 2.5 / 5.5 |
+| 3 mm per step, turning by 15° per step | 0.3 | 0.3 / 0.9 |
+| Oscillation of ±3 mm per step over 16 steps | 0.3 | 0.3 / 1.1 |
+| Stop and go: 0, 0, 3 mm per step | 0.5 | 0.3 / 0.7 |
+| Stop and go: 0, 3 mm per step | 0.6 | 0.3 / 0.8 |
+| Oscillation of ±3 mm per step over 5 steps | 0.6 | 0.3 / 1.0 |
+| Stop and go: 3 mm at every 20th step | 0.3 | 11.9 / 12.3 |
+| The same, `motion_noise` 1 mm | 0.3 | 0.3 / 0.6 |
+
+With three single wrong steps of 1 to 5 mm in the sequence, the final position of a substrate
+at rest is off by 0.3 mm (4.8 mm unsmoothed). Pairs that disagree give 0.3 mm (6.3 mm). Pairs
+that agree, and three wrong steps in a row, pass as motion: the result is about the
+unsmoothed one, 10 mm for the pairs.
+
+Over nine stop-and-go motions the gate rejects nearly all the single wrong steps, but the
+move at such a step is lost with it, about 3 mm. While the substrate speeds up beyond the
+gate, about one single wrong step in four passes. With `motion_noise` 1 mm nearly all of them
+pass, at rest too.
 
 ### Synthetic sequence benchmark
 

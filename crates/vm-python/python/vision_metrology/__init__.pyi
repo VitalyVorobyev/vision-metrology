@@ -2446,12 +2446,18 @@ def laser_line_to_profile(
     stripe-centre error along the scan direction."""
 
 def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
-    """Load a calibration-rs `RigExtrinsicsExport` JSON document (file path
-    or raw bytes). One `(CameraModel, pose)` pair per camera."""
+    """Load a rig export of calibration-rs 0.7 to 0.9 (file path or raw bytes). One
+    `(CameraModel, pose)` pair per camera; `pose` is camera from rig, in millimetres.
+    Raises `ValueError` for another layout, and, naming the camera, for a zero focal length,
+    a rotation that is not a unit quaternion, a value too large for `float32` or a tilted
+    (Scheimpflug) sensor."""
 
 def load_table_calibration(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a `table_calibration` `calibration.json` document (file path or
-    raw bytes). One `(CameraModel, pose)` pair per camera, sorted by index."""
+    raw bytes). One `(CameraModel, pose)` pair per camera, sorted by index. Raises
+    `ValueError`, naming the camera, for a matrix that is not
+    `[[fx, skew, cx], [0, fy, cy], [0, 0, 1]]` with non-zero focal lengths, and for a pose
+    that is not a rigid transform."""
 
 # ---------------------------------------------------------------------------
 # curve: planar curve geometry
@@ -2649,9 +2655,13 @@ class RigPoseConfig:
                  tuning: RigPoseTuning | None = None) -> None: ...
 
 class RigSmootherConfig:
-    """Settings of `RigPoseEstimator.smooth`. `motion_noise` defaults to `MotionNoise()`. A
-    step further than `gate_sigma` standard deviations from the prediction counts as
-    unmeasured; `None` turns that off."""
+    """Settings of `RigPoseEstimator.smooth`. `motion_noise` defaults to `MotionNoise()`: the
+    change of the step from one frame to the next. A step further than `gate_sigma` standard
+    deviations from the prediction counts as unmeasured; `None` turns that off. Single wrong
+    steps, and two that disagree, are rejected. Two that agree within ten steps, or three or
+    more in a row, count as motion: they are used, and their `gated` flags are cleared. A
+    move that comes back less often than every ten steps is lost as an error: raise
+    `motion_noise` for such a stop-and-go motion."""
 
     motion_noise: MotionNoise
     gate_sigma: float | None
@@ -2708,7 +2718,7 @@ class RigTrajectory:
 
 class RigSmoothed:
     """A smoothed trajectory, one row per frame, the anchor first. `gated` flags the steps
-    whose own measurement was rejected."""
+    whose own measurement was rejected and not taken back."""
 
     @property
     def poses(self) -> ArrayF64: ...                    # (F, 3)

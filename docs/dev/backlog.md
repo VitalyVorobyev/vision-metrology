@@ -175,6 +175,18 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   only post-processing. Trigger: a consumer that needs a closed stroke outline or a
   trimmed tool path.
 
+- **`fit_similarity` with RANSAC can collapse onto one scene point.** When 18 of 30 matches
+  end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
+  a model that shrinks every point to one place fits them all. A bound on the scale, or a
+  consensus counted by distinct scene points, would exclude it.
+- **For 0.5: near-coincident views invent a rotation** (`metric/rig/solve.rs`). The rotation is
+  held only when the lift points lie within 1e-6 mm of their mean. Two views with 0.05 px of
+  noise give a rotation rms of 49° at 0.1 px between the points and 3.5° at 1 px. Hold it when
+  its σ from the solve exceeds the prior's, or solve with the prior as an observation.
+- **For 0.5: read the rig export of calibration-rs 0.10.** Its cameras are typed parameter
+  blocks: projection, distortion, sensor and intrinsics. A tilted (Scheimpflug) sensor, which
+  both layouts can carry and the importer refuses, needs a sensor model in `CameraModel`.
+
 ## Edges
 
 - **`Edge1DDetector` gives several equal edges on a linear ramp longer than its kernel.** A
@@ -185,6 +197,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
   running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
   and one `f32::MAX` pixel ruins distant ones there.
+- **`ProfileSampler` panics on a station from about 1e17 px** away from the image. It documents
+  that only a non-finite station is an error, so the samples should be `None`.
 - **`LabelGrid::at`** in `segment/boundary.rs` indexes in `i32`, which overflows above 2³¹
   pixels.
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
@@ -292,6 +306,9 @@ moves results or meaning.
 
 ## Cross-correlation
 
+- **`corr::find` with rotation can return an angle 3.8° off** at a score of 0.96: 3 of 192
+  poses on a smooth synthetic texture, with 64 px and 65 px square templates. The position is
+  then 0.4 px off; the other poses are within 1.2°.
 - **`displacement` needs a status for a window cut off by the image edge, for 0.5.** A
   placement at the configured search radius is checked one pixel further out, but one at the
   image edge cannot be. When the content has left `curr`, the best remaining placement comes
