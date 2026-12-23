@@ -7,6 +7,9 @@ use vision_metrology::metric::{CameraModel, Pose3};
 use super::{AppState, calibrations_dir, read_sidecar, skip, write_new};
 use crate::error::{AppError, AppResult};
 
+/// A camera and its pose, or why it cannot be used.
+type Camera = Result<(CameraModel, Pose3), String>;
+
 pub struct CalibrationEntry {
     pub id: String,
     pub filename: String,
@@ -14,22 +17,21 @@ pub struct CalibrationEntry {
     pub n_cameras: usize,
     /// The rig, or why its stored file could not be loaded. Such a calibration is still
     /// listed; [`camera`](Self::camera) refuses it with this reason.
-    pub cameras: Result<Vec<(CameraModel, Pose3)>, String>,
+    pub cameras: Result<Vec<Camera>, String>,
 }
 
 impl CalibrationEntry {
     /// Camera `index` and its pose, refused with the reason if the rig did not load or this
-    /// camera cannot project.
+    /// camera cannot be used.
     pub fn camera(&self, index: usize) -> AppResult<(CameraModel, Pose3)> {
         let cameras = self.cameras.as_ref().map_err(|why| AppError(why.clone()))?;
-        let &(camera, pose) = cameras.get(index).ok_or_else(|| {
+        let camera = cameras.get(index).ok_or_else(|| {
             AppError(format!(
                 "camera_index {index} out of range (calibration has {} cameras)",
                 cameras.len()
             ))
         })?;
-        check_camera(index, &camera, &pose)?;
-        Ok((camera, pose))
+        camera.clone().map_err(AppError)
     }
 }
 
@@ -97,7 +99,12 @@ impl AppState {
             serde_json::from_slice(&raw).map_err(|e| AppError(format!("not valid JSON: {e}")))?;
         let format = detect_calibration_format(&doc)?;
         let cameras = load_calibration(format, &raw)?;
-        check_usable(&cameras)?;
+        // A rig with some bad cameras is kept: each is refused when a request names it.
+        if let Some(Err(why)) = cameras.first()
+            && cameras.iter().all(Result::is_err)
+        {
+            return Err(AppError(why.clone()));
+        }
 
         let id = {
             let mut counters = self.counters.lock().expect("counters mutex poisoned");
@@ -167,40 +174,76 @@ fn detect_calibration_format(doc: &serde_json::Value) -> AppResult<&'static str>
     ))
 }
 
-fn load_calibration(format: &str, raw: &[u8]) -> AppResult<Vec<(CameraModel, Pose3)>> {
-    let result = if format == "rig_extrinsics" {
-        vision_metrology::metric::io::import_rig_extrinsics(raw)
+/// Every camera of a rig, or why that camera cannot be used. The importers refuse a rig with
+/// one bad camera; the lab keeps it usable through the others, as the browser server does
+/// (`store.py`). An error when the fault is not in single cameras.
+fn load_calibration(format: &str, raw: &[u8]) -> AppResult<Vec<Camera>> {
+    let load = if format == "rig_extrinsics" {
+        vision_metrology::metric::io::import_rig_extrinsics
     } else {
-        vision_metrology::metric::io::import_table_calibration(raw)
+        vision_metrology::metric::io::import_table_calibration
     };
-    result.map_err(|e| AppError(format!("loading calibration: {e}")))
+    let whole = match load(raw) {
+        Ok(cameras) => return Ok(cameras.into_iter().map(Ok).collect()),
+        Err(e) => e.to_string(),
+    };
+    if camera_fault(&whole).is_none() {
+        return Err(AppError(format!("loading calibration: {whole}")));
+    }
+    let doc: serde_json::Value = serde_json::from_slice(raw)?;
+    let mut cameras = Vec::new();
+    for (index, one) in one_camera_documents(format, &doc).iter().enumerate() {
+        match load(&serde_json::to_vec(one)?) {
+            Ok(loaded) => cameras.extend(loaded.into_iter().map(Ok)),
+            Err(e) => {
+                let text = e.to_string();
+                let why = camera_fault(&text).unwrap_or(&text);
+                cameras.push(Err(format!("calibration camera {index}: {why}")));
+            }
+        }
+    }
+    Ok(cameras)
 }
 
-/// Refuse a camera that loads but cannot project: a parameter or pose that is not finite,
-/// or a zero focal length. The browser server checks the same (`store.py`).
-fn check_camera(index: usize, camera: &CameraModel, pose: &Pose3) -> AppResult<()> {
-    let (k, d) = (camera.intrinsics, camera.distortion);
-    let values = [k.fx, k.fy, k.cx, k.cy, k.skew, d.k1, d.k2, d.k3, d.p1, d.p2];
-    let finite =
-        values.iter().all(|v| v.is_finite()) && pose.to_homogeneous().iter().all(|v| v.is_finite());
-    if !finite || k.fx == 0.0 || k.fy == 0.0 {
-        return Err(AppError(format!(
-            "calibration camera {index} needs finite parameters, a finite pose and non-zero focal lengths"
-        )));
-    }
-    Ok(())
+/// What follows `camera<N>: ` in an importer's message, if it names a camera.
+fn camera_fault(message: &str) -> Option<&str> {
+    message.match_indices("camera").find_map(|(at, name)| {
+        let (number, why) = message[at + name.len()..].split_once(": ")?;
+        number.parse::<u32>().ok().map(|_| why)
+    })
 }
 
-/// Refuse a rig none of whose cameras can be used. One with some bad cameras is kept: each
-/// is refused when a request names it.
-fn check_usable(cameras: &[(CameraModel, Pose3)]) -> AppResult<()> {
-    let mut faults: Vec<AppError> = cameras
-        .iter()
-        .enumerate()
-        .filter_map(|(index, (camera, pose))| check_camera(index, camera, pose).err())
-        .collect();
-    if !cameras.is_empty() && faults.len() == cameras.len() {
-        return Err(faults.swap_remove(0));
+/// `doc` split into one document per camera, in the importer's order.
+fn one_camera_documents(format: &str, doc: &serde_json::Value) -> Vec<serde_json::Value> {
+    if format == "rig_extrinsics" {
+        let count = doc["cameras"].as_array().map_or(0, Vec::len);
+        return (0..count)
+            .map(|i| {
+                let mut one = doc.clone();
+                for key in ["cameras", "cam_se3_rig", "sensors"] {
+                    if let Some(entry) = doc[key].get(i) {
+                        one[key] = serde_json::json!([entry]);
+                    }
+                }
+                one
+            })
+            .collect();
     }
-    Ok(())
+    let mut names: Vec<&String> = doc["intrinsic"]
+        .as_object()
+        .map_or_else(Vec::new, |cameras| cameras.keys().collect());
+    names.sort_by_key(|name| {
+        name.strip_prefix("camera")
+            .and_then(|n| n.parse::<u32>().ok())
+    });
+    names
+        .into_iter()
+        .map(|name| {
+            let mut one = doc.clone();
+            for part in ["intrinsic", "extrinsic"] {
+                one[part] = serde_json::json!({ name: doc[part][name] });
+            }
+            one
+        })
+        .collect()
 }

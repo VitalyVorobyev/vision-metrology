@@ -37,7 +37,7 @@ from vm_lab.schemas import (
     OverlayPrimitiveOut,
     PlaneIn,
 )
-from vm_lab.store import check_camera, store
+from vm_lab.store import store, usable_camera
 
 router = APIRouter(prefix="/api/measure", tags=["measure"])
 
@@ -68,9 +68,8 @@ def _resolve_metric(req: MeasureRequest) -> tuple[vm.CameraModel, np.ndarray, vm
         raise HTTPException(
             400, f"camera_index {req.camera_index} out of range (calibration has {len(cameras)} cameras)"
         )
-    camera, pose = cameras[req.camera_index]
     try:
-        check_camera(req.camera_index, camera, pose)
+        camera, pose = usable_camera(cameras, req.camera_index)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
     return camera, pose, _plane(req.plane)

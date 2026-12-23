@@ -125,6 +125,23 @@ def test_a_rig_with_one_bad_camera_is_usable_through_the_others():
         assert "calibration camera 0" in response.json()["detail"]
 
 
+def test_a_rig_export_with_a_tilted_second_camera_is_usable_through_the_first():
+    fixture = _FIXTURES.parents[2] / "crates/vision-metrology/tests/fixtures/rig_extrinsics.json"
+    doc = json.loads(fixture.read_text())
+    doc["sensors"] = [{"tilt_x": 0.0, "tilt_y": 0.0}, {"tilt_x": 0.1, "tilt_y": 0.0}]
+    client, tmp = gen.isolated_client()
+    with tmp:
+        image = _upload_image(client)
+        model = _teach(client, image)
+        calibration = _upload_calibration(client, json.dumps(doc).encode())
+        good = _measure(client, image, model, calibration, 0)
+        bad = _measure(client, image, model, calibration, 1)
+
+    assert good.status_code == 200, good.text
+    assert bad.status_code == 400, bad.text
+    assert "calibration camera 1: has a tilted" in bad.json()["detail"]
+
+
 @pytest.mark.parametrize("damage", ["truncated", "unreadable"])
 def test_a_calibration_that_cannot_be_read_stays_listed_and_says_why_when_used(damage):
     client, tmp = gen.isolated_client()

@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   0.7 to 0.9.
 - `import_table_calibration` accepted a zero or a transposed camera matrix. It now names the
   camera and refuses.
+- The lab measured with a tilted sensor as if it were flat, and with a camera whose rotation or
+  camera matrix is not one. Both apps now refuse such a camera with the reason; the rig stays
+  usable through its other cameras.
 
 ## [0.4.3] – 2026-12-23
 
