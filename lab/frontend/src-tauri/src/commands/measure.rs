@@ -403,8 +403,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
         metrology_model.add(MetrologyObject {
             shape,
             n_calipers: obj.n_calipers,
-            caliper_len: obj.caliper_len,
-            caliper_width: obj.caliper_width,
+            caliper_half_len: obj.caliper_half_len,
+            caliper_half_width: obj.caliper_half_width,
             measure: measure_config_from(obj.measure.as_ref()),
             fit: fit_from(obj.fit.as_ref()),
         });
@@ -478,7 +478,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                         })
                         .collect();
                     let (tmin, tmax) = if ts.is_empty() {
-                        (-obj.caliper_len, obj.caliper_len)
+                        (-obj.caliper_half_len, obj.caliper_half_len)
                     } else {
                         (
                             ts.iter().cloned().fold(f32::INFINITY, f32::min),
@@ -590,7 +590,7 @@ mod tests {
             b: Point2f::new(8.0, 40.0),
         });
         flat.n_calipers = 3;
-        flat.caliper_len = 4.0;
+        flat.caliper_half_len = 4.0;
         model.add(flat);
         let img = disc();
         let traces = explain_model(&model, img.as_view(), &Similarity2f::identity());

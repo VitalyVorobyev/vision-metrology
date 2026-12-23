@@ -158,7 +158,7 @@ TILTED_STANDOFF_MM = 400.0
 TILTED_CIRCLE_CENTER_MM = (20.0, 10.0)
 TILTED_CIRCLE_RADIUS_MM = 40.0
 # The nominal circle the calipers are placed on, in pixels: near the middle of the ellipse.
-TILTED_NOMINAL = {"cx": 239.0, "cy": 175.0, "r": 70.0, "caliper_len": 16.0}
+TILTED_NOMINAL = {"cx": 239.0, "cy": 175.0, "r": 70.0, "caliper_half_len": 16.0}
 
 
 def _tilted_circle_array() -> np.ndarray:
@@ -299,8 +299,8 @@ class Run:
             "cy": DISC_CENTER[1],
             "r": DISC_RADIUS,
             "n_calipers": 12,
-            "caliper_len": 8.0,
-            "caliper_width": 4.0,
+            "caliper_half_len": 8.0,
+            "caliper_half_width": 4.0,
         }
         measure_req = {"image_id": image_id, "model_id": model_id, "min_score": 0.5, "objects": [measure_obj]}
         measure_resp = client.post("/api/measure", json=measure_req).json()
@@ -355,7 +355,7 @@ class Run:
                     "kind": "circle",
                     "label": "tilted circle",
                     "n_calipers": 24,
-                    "caliper_width": 2.0,
+                    "caliper_half_width": 2.0,
                     **TILTED_NOMINAL,
                 }
             ],

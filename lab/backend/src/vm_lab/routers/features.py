@@ -274,7 +274,10 @@ async def features_lsd(req: LsdRequest) -> LsdResponse:
         min_length=req.min_length,
     )
     t0 = time.perf_counter()
-    segs = vm.detect_line_segments(gray, cfg)
+    try:
+        segs = vm.detect_line_segments(gray, cfg)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     segs_sorted = sorted(segs, key=lambda s: s.length, reverse=True)

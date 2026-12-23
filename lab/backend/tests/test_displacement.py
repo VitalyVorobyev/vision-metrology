@@ -119,3 +119,30 @@ def test_displacement_requires_at_least_two_images() -> None:
         json={"image_ids": ["img-1"], "window": [0.0, 0.0, 10.0, 10.0]},
     )
     assert resp.status_code == 422
+
+
+def test_a_window_that_is_not_found_is_a_pair_with_a_status(tmp_path, monkeypatch) -> None:
+    from vm_lab.config import Settings
+
+    isolated = Settings(data_dir=tmp_path)
+    monkeypatch.setattr("vm_lab.store.settings", isolated)
+    monkeypatch.setattr("vm_lab.media.settings", isolated)
+    store.images.clear()
+    client = TestClient(create_app())
+    sample, other = _value_noise_sampler(seed=7), _value_noise_sampler(seed=8)
+    flat = io.BytesIO()
+    PILImage.new("L", (IMG_SIZE, IMG_SIZE), 90).save(flat, "PNG")
+    frames = [_frame_png(sample, 0.0, 0.0), _frame_png(sample, 2.0, -1.0), _frame_png(other, 0.0, 0.0), flat.getvalue()]
+    ids = [
+        client.post("/api/images", files={"file": ("frame.png", png, "image/png")}).json()["id"] for png in frames
+    ]
+    request = {"image_ids": ids, "window": [30.0, 30.0, 100.0, 100.0], "search_x": 8, "search_y": 8, "min_score": 0.8}
+
+    body = client.post("/api/displacement", json=request).json()
+
+    assert [p["status"] for p in body["pairs"]] == ["accepted", "low_score", "low_texture"]
+    assert body["pairs"][1]["dx"] is not None and body["pairs"][1]["score"] < 0.8
+    assert (body["pairs"][2]["dx"], body["pairs"][2]["dy"], body["pairs"][2]["score"]) == (None, None, None)
+    # The trajectory holds over the pairs that measured nothing.
+    assert body["cumulative_x"][1:] == [body["pairs"][0]["dx"]] * 3
+    assert body["cumulative_y"][1:] == [body["pairs"][0]["dy"]] * 3

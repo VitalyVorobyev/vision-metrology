@@ -70,8 +70,10 @@ def run_find(req: FindRequest) -> list[vm.ShapeMatch]:
         min_contrast=min_contrast,
         tuning=tuning,
     )
-    matcher = vm.ShapeMatcher(config)
-    return matcher.find(img, model)
+    try:
+        return vm.ShapeMatcher(config).find(img, model)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.post("", response_model=FindResponse)

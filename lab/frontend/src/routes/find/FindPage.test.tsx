@@ -34,7 +34,7 @@ const MODEL = {
   roi: [80, 90, 40, 20],
   origin: [100, 100],
   min_contrast: 0.1,
-  num_levels: null,
+  max_levels: null,
   num_levels_built: 3,
   point_counts: [40, 20, 10],
 } as ModelOut;

@@ -382,7 +382,9 @@ pub fn features_lsd(state: &AppState, req: LsdRequest) -> AppResult<LsdResponse>
 
     let t0 = Instant::now();
     let mut det = LsdDetector::new();
-    let mut segs = det.detect(img.as_ref(), &cfg);
+    let mut segs = det
+        .detect(img.as_ref(), &cfg)
+        .map_err(|e| AppError(e.to_string()))?;
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
     segs.sort_by(|a, b| b.length.total_cmp(&a.length));
 

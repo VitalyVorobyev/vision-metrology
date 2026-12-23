@@ -66,7 +66,7 @@ pub struct ModelEntry {
     pub image_id: String,
     pub roi: [f32; 4],
     pub min_contrast: f32,
-    pub num_levels: Option<usize>,
+    pub max_levels: Option<usize>,
     pub model: ShapeModel,
 }
 
@@ -76,7 +76,9 @@ struct ModelSidecar {
     image_id: String,
     roi: [f32; 4],
     min_contrast: f32,
-    num_levels: Option<usize>,
+    /// `num_levels` is the name version 0.4 wrote.
+    #[serde(alias = "num_levels")]
+    max_levels: Option<usize>,
 }
 
 #[derive(Default)]
@@ -325,7 +327,7 @@ impl AppState {
                     image_id: sidecar.image_id,
                     roi: sidecar.roi,
                     min_contrast: sidecar.min_contrast,
-                    num_levels: sidecar.num_levels,
+                    max_levels: sidecar.max_levels,
                     model,
                 },
             );
@@ -514,7 +516,7 @@ impl AppState {
         image_id: String,
         roi: [f32; 4],
         min_contrast: f32,
-        num_levels: Option<usize>,
+        max_levels: Option<usize>,
         model: ShapeModel,
     ) -> AppResult<crate::types::ModelOut> {
         let id = {
@@ -533,7 +535,7 @@ impl AppState {
             image_id: image_id.clone(),
             roi,
             min_contrast,
-            num_levels,
+            max_levels,
         };
         write_new(
             &dir.join(format!("{id}.json")),
@@ -546,7 +548,7 @@ impl AppState {
             image_id: image_id.clone(),
             roi,
             min_contrast,
-            num_levels,
+            max_levels,
             origin: [origin.x, origin.y],
             num_levels_built: model.num_levels(),
             point_counts: (0..model.num_levels())
@@ -561,7 +563,7 @@ impl AppState {
                 image_id,
                 roi,
                 min_contrast,
-                num_levels,
+                max_levels,
                 model,
             },
         );

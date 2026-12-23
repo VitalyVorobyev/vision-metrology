@@ -113,7 +113,10 @@ def _fit_on_plane(
         return None
     config = vm.FitConfig(loss=fit.loss, loss_scale=fit.loss_scale * mm_per_px, tol=fit.tol * mm_per_px)
     fit_shape = vm.fit_circle if raw.kind == "circle" else vm.fit_line
-    return fit_shape(points[reached].astype(np.float32), config=config)
+    try:
+        return fit_shape(points[reached].astype(np.float32), config=config)
+    except ValueError:
+        return None
 
 
 # The lab's polarity names, read along the scan, as `vm.MeasureConfig` spells them. The
@@ -269,8 +272,8 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
             vm.MetrologyObject(
                 shape=_vm_shape(obj),
                 n_calipers=obj.n_calipers,
-                caliper_len=obj.caliper_len,
-                caliper_width=obj.caliper_width,
+                caliper_half_len=obj.caliper_half_len,
+                caliper_half_width=obj.caliper_half_width,
                 measure=_measure_config(obj),
                 fit=_fit_config(obj),
             )
@@ -297,7 +300,7 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
         elif raw.kind == "line" and raw.line is not None:
             line = raw.line
             ts = [(e.x - line.px) * line.dx + (e.y - line.py) * line.dy for e in raw.hits]
-            tmin, tmax = (min(ts), max(ts)) if ts else (-obj.caliper_len, obj.caliper_len)
+            tmin, tmax = (min(ts), max(ts)) if ts else (-obj.caliper_half_len, obj.caliper_half_len)
             overlay.append(
                 OverlayPrimitiveOut(
                     kind="segment", tone="normal",

@@ -87,7 +87,7 @@ class ModelRecord:
     image_id: str
     roi: tuple[float, float, float, float]
     min_contrast: float
-    num_levels: int | None
+    max_levels: int | None
     origin: tuple[float, float]
     num_levels_built: int
     point_counts: list[int]
@@ -237,7 +237,7 @@ class Store:
         image_id: str,
         roi: tuple[float, float, float, float],
         min_contrast: float,
-        num_levels: int | None,
+        max_levels: int | None,
         model: vm.ShapeModel,
     ) -> ModelRecord:
         model_id, self._next_model = _claim(settings.models_dir, "model", self._next_model, (".bin", ".json"))
@@ -246,7 +246,7 @@ class Store:
             image_id=image_id,
             roi=roi,
             min_contrast=min_contrast,
-            num_levels=num_levels,
+            max_levels=max_levels,
             origin=model.origin,
             num_levels_built=model.num_levels,
             point_counts=model.point_counts,
@@ -328,6 +328,8 @@ class Store:
             try:
                 data["roi"] = tuple(data["roi"])
                 data["origin"] = tuple(data["origin"])
+                if "num_levels" in data:  # as version 0.4 wrote it
+                    data["max_levels"] = data.pop("num_levels")
                 rec = ModelRecord(**data)
             except (KeyError, TypeError) as exc:
                 log.warning("ignoring %s: %s", path, exc)

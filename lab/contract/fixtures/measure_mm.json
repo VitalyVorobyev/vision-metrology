@@ -9,8 +9,8 @@
     "model_id": "$MODEL_ID",
     "objects": [
       {
-        "caliper_len": 8.0,
-        "caliper_width": 4.0,
+        "caliper_half_len": 8.0,
+        "caliper_half_width": 4.0,
         "cx": 64.0,
         "cy": 64.0,
         "kind": "circle",

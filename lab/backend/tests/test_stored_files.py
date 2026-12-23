@@ -17,7 +17,7 @@ from vm_lab.app import create_app  # noqa: E402
 from vm_lab.store import store  # noqa: E402
 
 _FIXTURES = Path(gen._FIXTURES_DIR)
-_CIRCLE = {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0, "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0}
+_CIRCLE = {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0, "n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0}
 # kind -> (id prefix, data suffix, sidecar suffix)
 _KINDS = {
     "images": ("img", ".png", ".json"),
@@ -167,3 +167,55 @@ def test_a_calibration_that_cannot_be_read_stays_listed_and_says_why_when_used(d
     assert response.status_code == 400, response.text
     assert response.json()["detail"]
     assert deleted.status_code == 200, deleted.text
+
+
+def test_a_model_stored_by_version_0_4_is_still_listed():
+    client, tmp = gen.isolated_client()
+    with tmp:
+        model = _teach(client, _upload_image(client))
+        sidecar = Path(tmp.name) / "models" / f"{model}.json"
+        old = json.loads(sidecar.read_text())
+        del old["max_levels"]
+        sidecar.write_text(json.dumps({**old, "num_levels": 3}))
+        with _restart() as client:
+            listed = client.get("/api/models").json()
+
+    assert [(m["id"], m["max_levels"]) for m in listed] == [(model, 3)]
+
+
+def test_a_stored_request_with_an_old_or_unknown_name_is_refused_by_name():
+    client, tmp = gen.isolated_client()
+    with tmp:
+        image = _upload_image(client)
+        model = _teach(client, image)
+        circle = {k: v for k, v in _CIRCLE.items() if not k.startswith("caliper_")}
+
+        def measure(**extra):
+            body = {"image_id": image, "model_id": model, "min_score": 0.5, "objects": [{**circle, **extra}]}
+            return client.post("/api/measure", json=body)
+
+        now = measure(caliper_half_len=8.0, caliper_half_width=4.0)
+        assert now.status_code == 200, now.text
+        for old, new in (("caliper_len", "caliper_half_len"), ("caliper_width", "caliper_half_width")):
+            response = measure(**{old: 8.0})
+            assert response.status_code == 422, response.text
+            assert f"`{old}` is now called `{new}`" in response.text
+        assert measure(caliper_hlaf_len=8.0).status_code == 422
+
+        teach = {"image_id": image, "roi": list(gen.ROI), "min_contrast": 0.15}
+        response = client.post("/api/models", json={**teach, "num_levels": 3})
+        assert response.status_code == 422 and "`num_levels` is now called `max_levels`" in response.text
+        response = client.post("/api/find", json={"image_id": image, "model_id": model, "refinement": "interpolate"})
+        assert response.status_code == 422 and "single_fit" in response.text
+
+
+def test_a_search_no_image_can_answer_is_refused():
+    client, tmp = gen.isolated_client()
+    with tmp:
+        image = _upload_image(client)
+        body = {"image_id": image, "model_id": _teach(client, image), "angle_range": [1.0, -1.0]}
+        one = client.post("/api/find", json=body)
+        batch = client.post("/api/find/batch", json={**body, "image_ids": [image]})
+
+    assert one.status_code == 422, one.text
+    assert batch.json()["items"][0]["error"] == one.json()["detail"]

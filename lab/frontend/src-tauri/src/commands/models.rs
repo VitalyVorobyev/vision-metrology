@@ -18,12 +18,17 @@ pub fn models_create(state: &AppState, req: ModelCreateRequest) -> AppResult<Mod
     let view = image.as_view();
 
     let roi = to_rect(req.roi);
+    if req.max_levels == Some(0) {
+        return Err(crate::error::AppError(
+            "max_levels must be at least 1".into(),
+        ));
+    }
     let config = ShapeModelConfig {
         min_contrast: Contrast::FractionOfRange(req.min_contrast),
         origin: req.origin.map(|o| Point2f::new(o[0], o[1])),
         reference_angle: req.reference_angle,
         tuning: ShapeModelTuning {
-            num_levels: req.num_levels.and_then(std::num::NonZeroUsize::new),
+            max_levels: req.max_levels.and_then(std::num::NonZeroUsize::new),
             ..Default::default()
         },
         ..ShapeModelConfig::default()
@@ -58,7 +63,7 @@ pub fn models_create(state: &AppState, req: ModelCreateRequest) -> AppResult<Mod
         req.image_id,
         req.roi,
         req.min_contrast,
-        req.num_levels,
+        req.max_levels,
         model,
     )
 }
@@ -80,7 +85,7 @@ pub fn to_out(id: &str, e: &crate::state::ModelEntry) -> ModelOut {
         image_id: e.image_id.clone(),
         roi: e.roi,
         min_contrast: e.min_contrast,
-        num_levels: e.num_levels,
+        max_levels: e.max_levels,
         origin: {
             let o = e.model.origin();
             [o.x, o.y]

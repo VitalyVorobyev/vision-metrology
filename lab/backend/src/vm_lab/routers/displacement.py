@@ -4,9 +4,9 @@ sequence (`vm.displacement`, `crates/vision-metrology/src/corr/displacement.rs`)
 Each consecutive pair in `image_ids` is tracked independently (the same `window` rect,
 taken from the *first* image of each pair — i.e. always in the previous frame's own
 coordinates, not re-anchored to `image_ids[0]`); the response also reports the running
-cumulative trajectory the Motion tab plots. A pair that comes back below `min_score`, or
-whose content moved past the search radius, is a 422, naming which pair failed, rather than
-silently dropping it from the trajectory.
+cumulative trajectory the Motion tab plots. A pair whose window was not found says why in its
+`status`, and the trajectory holds its last value there. A window that does not fit the
+images is a 422 that names the pair.
 """
 
 from __future__ import annotations
@@ -68,8 +68,9 @@ async def compute_displacement(req: DisplacementRequest) -> DisplacementResponse
                 from_image_id=prev_id, to_image_id=curr_id, dx=d.dx, dy=d.dy, score=d.score, status=d.status
             )
         )
-        cumulative_x.append(cumulative_x[-1] + d.dx)
-        cumulative_y.append(cumulative_y[-1] + d.dy)
+        found = d.status in ("accepted", "image_edge")
+        cumulative_x.append(cumulative_x[-1] + (d.dx if found else 0.0))
+        cumulative_y.append(cumulative_y[-1] + (d.dy if found else 0.0))
 
     return DisplacementResponse(pairs=pairs, cumulative_x=cumulative_x, cumulative_y=cumulative_y)
 

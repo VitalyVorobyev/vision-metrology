@@ -32,7 +32,7 @@ def _to_out(rec) -> ModelOut:  # noqa: ANN001 - ModelRecord, avoids a circular i
         image_id=rec.image_id,
         roi=rec.roi,
         min_contrast=rec.min_contrast,
-        num_levels=rec.num_levels,
+        max_levels=rec.max_levels,
         origin=rec.origin,
         num_levels_built=rec.num_levels_built,
         point_counts=rec.point_counts,
@@ -129,7 +129,7 @@ async def create_model(req: ModelCreateRequest) -> ModelOut:
         mask = _mask_for_contours(img.shape[0], img.shape[1], contours, req.keep_contours)
 
     config = vm.ShapeModelConfig(
-        num_levels=req.num_levels,
+        max_levels=req.max_levels,
         min_contrast=vm.Contrast.fraction_of_range(req.min_contrast),
         origin=req.origin,
         reference_angle=req.reference_angle,
@@ -138,7 +138,7 @@ async def create_model(req: ModelCreateRequest) -> ModelOut:
         model = vm.ShapeModel(img, req.roi, config, mask=mask)
     except Exception as exc:  # noqa: BLE001 - surfaced verbatim to the caller
         raise HTTPException(400, f"teach failed: {exc}") from None
-    rec = store.add_model(req.image_id, req.roi, req.min_contrast, req.num_levels, model)
+    rec = store.add_model(req.image_id, req.roi, req.min_contrast, req.max_levels, model)
     return _to_out(rec)
 
 
