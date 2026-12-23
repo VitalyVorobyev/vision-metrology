@@ -4,8 +4,9 @@ sequence (`vm.displacement`, `crates/vision-metrology/src/corr/displacement.rs`)
 Each consecutive pair in `image_ids` is tracked independently (the same `window` rect,
 taken from the *first* image of each pair — i.e. always in the previous frame's own
 coordinates, not re-anchored to `image_ids[0]`); the response also reports the running
-cumulative trajectory the Motion tab plots. A pair that comes back below `min_score` is
-a 422, naming which pair failed, rather than silently dropping it from the trajectory.
+cumulative trajectory the Motion tab plots. A pair that comes back below `min_score`, or
+whose content moved past the search radius, is a 422, naming which pair failed, rather than
+silently dropping it from the trajectory.
 """
 
 from __future__ import annotations

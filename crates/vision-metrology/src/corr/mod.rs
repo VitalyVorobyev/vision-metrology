@@ -15,9 +15,12 @@
 //! measure: illumination-invariant, occlusion-robust
 //! (`score ≈ 1 - occluded_fraction`), and searches translation + rotation +
 //! **uniform scale**. `corr`'s [`CorrMatch`] is a raw intensity correlation:
-//! cheaper, but sensitive to illumination change (`Zncc` tolerates
-//! offset/gain, not more) and has **no scale search at all** — corrmatch's
-//! published API does not offer one. Use `corr` for a known, roughly
+//! cheaper, but sensitive to illumination change ([`CorrMetric::Zncc`]
+//! tolerates one gain and one offset over the whole window, not a gradient or
+//! a shadow across it; [`CorrMetric::Ssd`] tolerates neither) and has **no
+//! scale search at all** — corrmatch's published API does not offer one.
+//! [`displacement`] correlates with ZNCC and tolerates the same gain and
+//! offset in its subpixel refinement. Use `corr` for a known, roughly
 //! constant-scale target (tracking, small inter-frame motion, template
 //! confirmation at a pose another stage already found) and `matching` for
 //! teach-and-find under unknown pose.
