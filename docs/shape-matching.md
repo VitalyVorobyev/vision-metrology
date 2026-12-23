@@ -87,7 +87,10 @@ floor a reference-image edge must clear to enter the model. It is a
 on the input pixel scale (the default), while `Contrast::FractionOfRange(f)` resolves to `f · 16 · (max − min)` of the
 image being processed, so the same `f` transfers between `u8`, `u16` and `f32`
 input unchanged. `ShapeSearchConfig::min_contrast`, which gates the *scene*
-instead of the model, is the same type and needs the same tuning.
+instead of the model, is the same type but needs no such tuning: keep it low. Its
+default, `Raw(10.0)`, found 98% of the parts in a
+[study on 342 images](evidence/contrast.md); use a fraction of 0.0025 to 0.04 for `u16`
+and `f32`.
 
 On a low-relief part — a stamped metal surface, say — the edge detector's
 automatic threshold also admits faint shading gradients. Those do not repeat
@@ -101,10 +104,11 @@ them. Measured on 1280×1024 can-end frames, with everything else at its default
 | `Contrast::Raw(200.0)` | 50 / 50 | 0.863 |
 | `Contrast::Raw(400.0)` | 50 / 50 | **0.998** |
 
-`Contrast::Raw(400.0)` is roughly `Contrast::FractionOfRange(0.098)` on this
-dataset, but that equivalence is dataset-specific: it assumes an unsmoothed,
-near-ideal step, and it has not been calibrated on other contrast profiles.
-Prefer `Raw`, re-tuned per pixel type.
+No value suits every part and light. In the same study the best single value for teaching
+worked on 57% of the images as a fraction of the range, and on 36% as `Raw`. So choose it for
+each setup: teach a model, look at the points it keeps, and raise the floor until the faint
+shading edges are gone and the outline is still whole. Use `FractionOfRange` when the pixel
+type may change, and `Raw` otherwise.
 
 Three further model knobs:
 
