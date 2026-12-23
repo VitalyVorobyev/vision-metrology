@@ -320,7 +320,7 @@ fn invalid_config_and_refinement_budget() {
         .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
         .unwrap();
     assert_eq!(f.status, TranslationStatus::RefinementFailed);
-    cfg.min_score = f32::NAN;
+    cfg.min_score = Some(f32::NAN);
     assert!(
         TranslationEstimator::new()
             .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)

@@ -44,7 +44,7 @@ pub struct Refine {
 
 #[pymethods]
 impl Refine {
-    /// Report corrmatch's own quadratic-peak subpixel estimate directly.
+    /// Report the quadratic-peak subpixel estimate of the correlation search directly.
     #[staticmethod]
     pub fn none() -> Self {
         Self {
@@ -100,10 +100,9 @@ impl Default for Refine {
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct CorrTemplateTuning {
-    pub coarse_angle_step_deg: f32,
+    /// `None` chooses it from the template's size.
+    pub coarse_angle_step_deg: Option<f32>,
     pub min_angle_step_deg: f32,
-    pub fill_value: u8,
-    pub precompute_coarsest: bool,
 }
 
 impl Default for CorrTemplateTuning {
@@ -112,8 +111,6 @@ impl Default for CorrTemplateTuning {
         Self {
             coarse_angle_step_deg: t.coarse_angle_step_deg,
             min_angle_step_deg: t.min_angle_step_deg,
-            fill_value: t.fill_value,
-            precompute_coarsest: t.precompute_coarsest,
         }
     }
 }
@@ -121,30 +118,18 @@ impl Default for CorrTemplateTuning {
 #[pymethods]
 impl CorrTemplateTuning {
     #[new]
-    #[pyo3(signature = (
-        coarse_angle_step_deg=None,
-        min_angle_step_deg=None,
-        fill_value=None,
-        precompute_coarsest=None,
-    ))]
-    pub fn new(
-        coarse_angle_step_deg: Option<f32>,
-        min_angle_step_deg: Option<f32>,
-        fill_value: Option<u8>,
-        precompute_coarsest: Option<bool>,
-    ) -> Self {
+    #[pyo3(signature = (coarse_angle_step_deg=None, min_angle_step_deg=None))]
+    pub fn new(coarse_angle_step_deg: Option<f32>, min_angle_step_deg: Option<f32>) -> Self {
         let d = Self::default();
         Self {
-            coarse_angle_step_deg: coarse_angle_step_deg.unwrap_or(d.coarse_angle_step_deg),
+            coarse_angle_step_deg: coarse_angle_step_deg.or(d.coarse_angle_step_deg),
             min_angle_step_deg: min_angle_step_deg.unwrap_or(d.min_angle_step_deg),
-            fill_value: fill_value.unwrap_or(d.fill_value),
-            precompute_coarsest: precompute_coarsest.unwrap_or(d.precompute_coarsest),
         }
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrTemplateTuning(coarse_angle_step_deg={:.3}, min_angle_step_deg={:.3})",
+            "CorrTemplateTuning(coarse_angle_step_deg={:?}, min_angle_step_deg={:.3})",
             self.coarse_angle_step_deg, self.min_angle_step_deg
         )
     }
@@ -155,8 +140,6 @@ impl CorrTemplateTuning {
         NativeCorrTemplateTuning {
             coarse_angle_step_deg: self.coarse_angle_step_deg,
             min_angle_step_deg: self.min_angle_step_deg,
-            fill_value: self.fill_value,
-            precompute_coarsest: self.precompute_coarsest,
         }
     }
 }
@@ -166,7 +149,7 @@ impl CorrTemplateTuning {
 #[derive(Debug, Clone)]
 pub struct CorrTemplateConfig {
     pub rotation: bool,
-    /// `None` uses corrmatch's own default (6).
+    /// `None` for as many as the template's size allows, up to 6.
     pub max_levels: Option<usize>,
     pub tuning: CorrTemplateTuning,
 }
@@ -208,12 +191,17 @@ impl CorrTemplateConfig {
 }
 
 impl CorrTemplateConfig {
-    pub fn to_native(&self) -> NativeCorrTemplateConfig {
-        NativeCorrTemplateConfig {
+    pub fn to_native(&self) -> PyResult<NativeCorrTemplateConfig> {
+        let max_levels = self.max_levels.map(|n| {
+            NonZeroUsize::new(n).ok_or_else(|| {
+                PyValueError::new_err("max_levels must be at least 1, or None for the default")
+            })
+        });
+        Ok(NativeCorrTemplateConfig {
             rotation: self.rotation,
-            max_levels: self.max_levels.and_then(NonZeroUsize::new),
+            max_levels: max_levels.transpose()?,
             tuning: self.tuning.to_native(),
-        }
+        })
     }
 }
 
@@ -221,25 +209,22 @@ impl CorrTemplateConfig {
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct CorrSearchTuning {
-    pub max_image_levels: Option<usize>,
-    pub beam_width: usize,
-    pub per_angle_topk: usize,
-    pub nms_radius: usize,
+    /// `None` for automatic: a second, wider search where the first is in doubt.
+    pub beam_width: Option<usize>,
     pub roi_radius: usize,
-    pub angle_half_range_steps: usize,
-    pub min_var_i: f32,
+    /// `None` for a quarter of the template's shorter side.
+    pub min_distance: Option<usize>,
+    /// `None` for a small share of the template's variance.
+    pub min_var_i: Option<f32>,
 }
 
 impl Default for CorrSearchTuning {
     fn default() -> Self {
         let t = NativeCorrSearchTuning::default();
         Self {
-            max_image_levels: t.max_image_levels.map(NonZeroUsize::get),
             beam_width: t.beam_width,
-            per_angle_topk: t.per_angle_topk,
-            nms_radius: t.nms_radius,
             roi_radius: t.roi_radius,
-            angle_half_range_steps: t.angle_half_range_steps,
+            min_distance: t.min_distance,
             min_var_i: t.min_var_i,
         }
     }
@@ -248,41 +233,26 @@ impl Default for CorrSearchTuning {
 #[pymethods]
 impl CorrSearchTuning {
     #[new]
-    #[allow(clippy::too_many_arguments)]
-    #[pyo3(signature = (
-        max_image_levels=None,
-        beam_width=None,
-        per_angle_topk=None,
-        nms_radius=None,
-        roi_radius=None,
-        angle_half_range_steps=None,
-        min_var_i=None,
-    ))]
+    #[pyo3(signature = (*, beam_width=None, roi_radius=None, min_distance=None, min_var_i=None))]
     pub fn new(
-        max_image_levels: Option<usize>,
         beam_width: Option<usize>,
-        per_angle_topk: Option<usize>,
-        nms_radius: Option<usize>,
         roi_radius: Option<usize>,
-        angle_half_range_steps: Option<usize>,
+        min_distance: Option<usize>,
         min_var_i: Option<f32>,
     ) -> Self {
         let d = Self::default();
         Self {
-            max_image_levels: max_image_levels.or(d.max_image_levels),
-            beam_width: beam_width.unwrap_or(d.beam_width),
-            per_angle_topk: per_angle_topk.unwrap_or(d.per_angle_topk),
-            nms_radius: nms_radius.unwrap_or(d.nms_radius),
+            beam_width: beam_width.or(d.beam_width),
             roi_radius: roi_radius.unwrap_or(d.roi_radius),
-            angle_half_range_steps: angle_half_range_steps.unwrap_or(d.angle_half_range_steps),
-            min_var_i: min_var_i.unwrap_or(d.min_var_i),
+            min_distance: min_distance.or(d.min_distance),
+            min_var_i: min_var_i.or(d.min_var_i),
         }
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrSearchTuning(beam_width={}, nms_radius={})",
-            self.beam_width, self.nms_radius
+            "CorrSearchTuning(beam_width={:?}, roi_radius={}, min_distance={:?})",
+            self.beam_width, self.roi_radius, self.min_distance
         )
     }
 }
@@ -290,12 +260,9 @@ impl CorrSearchTuning {
 impl CorrSearchTuning {
     pub fn to_native(self) -> NativeCorrSearchTuning {
         NativeCorrSearchTuning {
-            max_image_levels: self.max_image_levels.and_then(NonZeroUsize::new),
             beam_width: self.beam_width,
-            per_angle_topk: self.per_angle_topk,
-            nms_radius: self.nms_radius,
             roi_radius: self.roi_radius,
-            angle_half_range_steps: self.angle_half_range_steps,
+            min_distance: self.min_distance,
             min_var_i: self.min_var_i,
         }
     }
@@ -371,18 +338,19 @@ pub struct DisplacementConfig {
     /// Search radius `(x, y)` in `curr` around the window's `prev` position.
     pub search: (i32, i32),
     pub refine: Refine,
-    pub min_score: f32,
+    /// `None` for no floor.
+    pub min_score: Option<f32>,
 }
 
 #[pymethods]
 impl DisplacementConfig {
     #[new]
-    #[pyo3(signature = (window, search=(12, 12), refine=None, min_score=0.5))]
+    #[pyo3(signature = (window, search=(12, 12), refine=None, min_score=Some(0.5)))]
     pub fn new(
         window: (f32, f32, f32, f32),
         search: (i32, i32),
         refine: Option<Refine>,
-        min_score: f32,
+        min_score: Option<f32>,
     ) -> Self {
         Self {
             window,
@@ -394,7 +362,7 @@ impl DisplacementConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "DisplacementConfig(window={:?}, search={:?}, min_score={:.3})",
+            "DisplacementConfig(window={:?}, search={:?}, min_score={:?})",
             self.window, self.search, self.min_score
         )
     }

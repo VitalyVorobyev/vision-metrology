@@ -176,6 +176,7 @@ not distributed.
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |
 | [pose-and-rig](evidence/pose-and-rig.md) | Pose from point pairs, planar rigs |
 | [registration](evidence/registration.md) | Masked translation and similarity |
+| [correlation](evidence/correlation.md) | Template search by correlation: recall over size, blur and rotation |
 | [matching](evidence/matching.md) | Matching and measuring can ends |
 | [contrast](evidence/contrast.md) | Whether one gradient threshold transfers between images |
 | [speed](evidence/speed.md) | Timings of every benchmarked operator |

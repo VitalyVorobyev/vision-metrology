@@ -117,7 +117,8 @@ impl From<RegionCheck> for NativeRegionCheck {
 pub struct TranslationConfig {
     pub search_radius: usize,
     pub min_support: usize,
-    pub min_score: f32,
+    /// `None` for no floor.
+    pub min_score: Option<f32>,
     pub min_margin: f32,
     pub region_check: Option<RegionCheck>,
     pub tuning: TranslationTuning,
@@ -126,11 +127,11 @@ pub struct TranslationConfig {
 #[pymethods]
 impl TranslationConfig {
     #[new]
-    #[pyo3(signature=(*,search_radius=12,min_support=400,min_score=0.5,min_margin=0.02,region_check=Some(RegionCheck::from(NativeRegionCheck::default())),tuning=None))]
+    #[pyo3(signature=(*,search_radius=12,min_support=400,min_score=Some(0.5),min_margin=0.02,region_check=Some(RegionCheck::from(NativeRegionCheck::default())),tuning=None))]
     fn new(
         search_radius: usize,
         min_support: usize,
-        min_score: f32,
+        min_score: Option<f32>,
         min_margin: f32,
         region_check: Option<RegionCheck>,
         tuning: Option<TranslationTuning>,

@@ -1,50 +1,48 @@
 //! Adapts this crate's [`ImageView`] to corrmatch's own `ImageView`, and
 //! maps corrmatch's error type onto [`Error`].
 //!
-//! corrmatch's `ImageView` borrows a `&[u8]` slice with an explicit stride;
+//! corrmatch's `ImageView` borrows a `&[P]` slice with an explicit stride;
 //! our own [`ImageView`] never exposes that slice when it is strided
 //! (`stride > width` — most commonly a ROI `subview`), so the zero-copy path
 //! only applies when [`ImageView::as_contiguous_slice`] succeeds. A strided
 //! caller falls back to one row-by-row copy — the same cost
 //! `examples/common/corr.rs::roi_patch` already pays for the same reason.
 
-use vm_primitives::{Error, ImageView, Rect2f};
+use std::borrow::Cow;
 
-/// Either a borrow of `img`'s own contiguous buffer, or an owned copy made
-/// row by row when `img` is strided.
-pub(super) enum SceneBuf<'a> {
-    Borrowed(&'a [u8]),
-    Owned(Vec<u8>),
+use vm_primitives::{Error, ImageView, Pixel, Rect2f};
+
+mod engine {
+    /// The pixel types of the engine, kept out of this crate's public API.
+    pub trait Engine: corrmatch::Pixel {}
+    impl<P: corrmatch::Pixel> Engine for P {}
 }
 
-impl SceneBuf<'_> {
-    pub(super) fn as_slice(&self) -> &[u8] {
-        match self {
-            SceneBuf::Borrowed(s) => s,
-            SceneBuf::Owned(v) => v,
-        }
-    }
-}
+/// A pixel type that [`find`](super::find) can search: `u8`, `u16` or `f32`.
+///
+/// The template and the scene have the same type, and the search runs on it directly:
+/// `u16` and `f32` images are not reduced to 8 bits. Sealed: it cannot be implemented
+/// outside this crate.
+pub trait CorrPixel: Pixel + engine::Engine {}
 
-/// Zero-copy when `img` is contiguous, else one row-by-row copy.
-pub(super) fn scene_buf<'a>(img: &ImageView<'a, u8>) -> SceneBuf<'a> {
-    if let Some(s) = img.as_contiguous_slice() {
-        SceneBuf::Borrowed(s)
-    } else {
-        let mut v = Vec::with_capacity(img.width() * img.height());
-        for y in 0..img.height() {
-            v.extend_from_slice(img.row(y));
-        }
-        SceneBuf::Owned(v)
+impl CorrPixel for u8 {}
+impl CorrPixel for u16 {}
+impl CorrPixel for f32 {}
+
+/// The pixels of `img` row by row: borrowed when it is contiguous, else copied.
+pub(super) fn contiguous<'a, P: CorrPixel>(img: &ImageView<'a, P>) -> Cow<'a, [P]> {
+    match img.as_contiguous_slice() {
+        Some(pixels) => Cow::Borrowed(pixels),
+        None => Cow::Owned(copy_bounds(img, 0, 0, img.width(), img.height())),
     }
 }
 
 /// Wraps a contiguous `width x height` buffer as a corrmatch view.
-pub(super) fn corr_view(
-    buf: &[u8],
+pub(super) fn corr_view<P: CorrPixel>(
+    buf: &[P],
     width: usize,
     height: usize,
-) -> Result<corrmatch::ImageView<'_, u8>, Error> {
+) -> Result<corrmatch::ImageView<'_, P>, Error> {
     corrmatch::ImageView::from_slice(buf, width, height)
         .map_err(|_| Error::InvalidConfig("corr: invalid image dimensions"))
 }
@@ -75,13 +73,13 @@ pub(super) fn rect_bounds(
 /// Copies the `width x height` window at `(x0, y0)` out of `img` into a
 /// contiguous, owned buffer. Caller guarantees the window is in bounds
 /// (e.g. via [`rect_bounds`]).
-pub(super) fn copy_bounds_u8(
-    img: &ImageView<'_, u8>,
+pub(super) fn copy_bounds<P: Pixel>(
+    img: &ImageView<'_, P>,
     x0: usize,
     y0: usize,
     width: usize,
     height: usize,
-) -> Vec<u8> {
+) -> Vec<P> {
     let mut buf = Vec::with_capacity(width * height);
     for y in y0..y0 + height {
         buf.extend_from_slice(&img.row(y)[x0..x0 + width]);
@@ -89,38 +87,18 @@ pub(super) fn copy_bounds_u8(
     buf
 }
 
-/// Rounds `rect` to an integer window and copies it out of `img`.
-pub(super) fn extract_rect_u8(
-    img: &ImageView<'_, u8>,
-    rect: Rect2f,
-) -> Result<(Vec<u8>, usize, usize), Error> {
-    let (x0, y0, w, h) = rect_bounds(img.width(), img.height(), rect)?;
-    Ok((copy_bounds_u8(img, x0, y0, w, h), w, h))
-}
-
-/// Maps a corrmatch error onto this crate's [`Error`], keeping a fixed,
-/// `'static` reason and dropping any dynamic detail — the same tradeoff
-/// `metric::io` makes for `serde_json::Error` (see its module docs).
+/// Maps a corrmatch error onto this crate's [`Error`], dropping any dynamic
+/// detail: the payloads here are `'static`.
 pub(super) fn map_corr_err(e: corrmatch::CorrMatchError) -> Error {
     use corrmatch::CorrMatchError as C;
     match e {
-        C::InvalidDimensions { .. } => Error::InvalidConfig("corrmatch: invalid dimensions"),
-        C::InvalidStride { .. } => Error::InvalidStride,
-        C::BufferTooSmall { .. } => Error::InvalidConfig("corrmatch: buffer too small"),
-        C::RoiOutOfBounds { .. } => Error::OutOfBounds,
-        C::DegenerateTemplate { .. } => Error::Degenerate("corrmatch: degenerate template"),
-        C::InvalidAngleGrid { .. } => Error::InvalidConfig("corrmatch: invalid angle grid"),
-        C::IndexOutOfBounds { .. } => Error::OutOfBounds,
-        C::NoCandidates { .. } => Error::Degenerate("corrmatch: no candidates found"),
-        C::UnsupportedMetric { .. } => Error::InvalidConfig("corrmatch: unsupported metric"),
-        C::RotationUnavailable { .. } => Error::InvalidConfig(
-            "corrmatch: rotation search requires a template compiled with rotation support",
-        ),
-        C::ImageIo { .. } => Error::InvalidConfig("corrmatch: image io error"),
-        C::ParallelUnavailable => {
-            Error::InvalidConfig("corrmatch: parallel search requested without the rayon feature")
+        C::InvalidDimensions { .. } => Error::InvalidConfig("corr: invalid image dimensions"),
+        C::NonFinitePixel => Error::Degenerate("corr: the image holds a NaN or infinite pixel"),
+        C::DegenerateTemplate { .. } => {
+            Error::Degenerate("corr: all pixels of the template are equal")
         }
-        C::InvalidConfig { .. } => Error::InvalidConfig("corrmatch: invalid configuration"),
-        _ => Error::InvalidConfig("corrmatch: error"),
+        C::InvalidConfig { reason } => Error::InvalidConfig(reason),
+        // The buffers and the features are this crate's own, so nothing else can occur.
+        _ => Error::InvalidConfig("corr: the matcher refused the input"),
     }
 }

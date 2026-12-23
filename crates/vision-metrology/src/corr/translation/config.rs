@@ -9,8 +9,8 @@ pub struct TranslationConfig {
     pub search_radius: NonZeroUsize,
     /// Minimum number of jointly valid pixels at full resolution.
     pub min_support: NonZeroUsize,
-    /// Minimum integer-search ZNCC, in `[-1, 1]`.
-    pub min_score: f32,
+    /// Minimum integer-search ZNCC, in `[-1, 1]`. `None` = no floor.
+    pub min_score: Option<f32>,
     /// Required peak-minus-competitor ZNCC; competitors are at least two pixels away.
     pub min_margin: f32,
     /// Covariance-normalized consistency of independently refined image quadrants.
@@ -25,7 +25,7 @@ impl Default for TranslationConfig {
         Self {
             search_radius: NonZeroUsize::new(12).unwrap(),
             min_support: NonZeroUsize::new(400).unwrap(),
-            min_score: 0.5,
+            min_score: Some(0.5),
             min_margin: 0.02,
             region_check: Some(RegionCheck::default()),
             tuning: TranslationTuning::default(),
@@ -110,8 +110,9 @@ impl TranslationConfig {
     pub(crate) fn validate(&self) -> Result<(), Error> {
         if self.search_radius.get() > 4096
             || self.tuning.max_levels.get() > 12
-            || !self.min_score.is_finite()
-            || !(-1.0..=1.0).contains(&self.min_score)
+            || self
+                .min_score
+                .is_some_and(|floor| !(-1.0..=1.0).contains(&floor))
             || !self.min_margin.is_finite()
             || !(0.0..=2.0).contains(&self.min_margin)
             || self.region_check.is_some_and(|c| !c.is_valid())

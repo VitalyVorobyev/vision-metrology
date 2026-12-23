@@ -1,9 +1,8 @@
 //! Python bindings for `corr`: cross-correlation matching (`CorrTemplate` /
 //! `find` / `find_topk`) and inter-frame subpixel `displacement`.
 //!
-//! `u8`-only, unlike most of this library's `ImageAny`-dispatched entry
-//! points — corrmatch's published API (0.2.6) is `u8`-only, so a `uint16`/
-//! `float32` array is a `ValueError` here rather than a silent quantization.
+//! A template takes `uint8`, `uint16` or `float32` and searches scenes of its own dtype.
+//! `displacement` takes `uint8` only.
 
 use crate::convert::In2;
 use pyo3::exceptions::PyValueError;
@@ -11,17 +10,17 @@ use pyo3::prelude::*;
 use pyo3::types::PyList;
 
 use vision_metrology::corr::{
-    CorrTemplate as NativeCorrTemplate, displacement as native_displacement, find as native_find,
+    CorrTemplate as NativeCorrTemplate, displacement as native_displacement,
     find_topk as native_find_topk,
 };
 
 use crate::config::{CorrConfig, CorrTemplateConfig, DisplacementConfig};
-use crate::convert::{image_from_numpy, to_rect};
+use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
 
 /// One match: the template's centre in scene coordinates, its rotation
 /// (radians, zero unless the search enabled rotation), and a correlation
 /// score. Not `ShapeMatch`: `score` is a raw correlation coefficient (ZNCC
-/// in `[-1, 1]`, or a negative SSE for `metric='ssd'`), not an
+/// in `[-1, 1]`, or a negative mean squared difference for `metric='ssd'`), not an
 /// occlusion-robust `1 - occluded_fraction`, and there is no scale.
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Debug, Clone, Copy)]
@@ -53,97 +52,167 @@ impl CorrMatch {
     }
 }
 
-/// Compiled matching assets for one reference patch: corrmatch's own
-/// pyramid, and — when `config.rotation` is set — a per-level angle bank of
-/// masked ZNCC/SSD plans. Build once, reuse across many `find`/`find_topk`
-/// calls.
+enum AnyTemplate {
+    U8(NativeCorrTemplate<u8>),
+    U16(NativeCorrTemplate<u16>),
+    F32(NativeCorrTemplate<f32>),
+}
+
+impl From<NativeCorrTemplate<u8>> for AnyTemplate {
+    fn from(t: NativeCorrTemplate<u8>) -> Self {
+        Self::U8(t)
+    }
+}
+
+impl From<NativeCorrTemplate<u16>> for AnyTemplate {
+    fn from(t: NativeCorrTemplate<u16>) -> Self {
+        Self::U16(t)
+    }
+}
+
+impl From<NativeCorrTemplate<f32>> for AnyTemplate {
+    fn from(t: NativeCorrTemplate<f32>) -> Self {
+        Self::F32(t)
+    }
+}
+
+macro_rules! with_template {
+    ($template:expr, $t:ident => $body:expr) => {
+        match &$template.inner {
+            AnyTemplate::U8($t) => $body,
+            AnyTemplate::U16($t) => $body,
+            AnyTemplate::F32($t) => $body,
+        }
+    };
+}
+
+/// One reference patch, prepared for matching: its pyramid and, when
+/// `config.rotation` is set, its renderings at every angle. Build once, reuse
+/// across many `find`/`find_topk` calls.
 #[pyclass]
 pub struct CorrTemplate {
-    inner: NativeCorrTemplate,
+    inner: AnyTemplate,
+}
+
+impl CorrTemplate {
+    fn dtype(&self) -> &'static str {
+        match self.inner {
+            AnyTemplate::U8(_) => "uint8",
+            AnyTemplate::U16(_) => "uint16",
+            AnyTemplate::F32(_) => "float32",
+        }
+    }
+
+    /// Up to `k` matches in `scene`, which must have the template's dtype.
+    fn search(
+        &self,
+        py: Python<'_>,
+        scene: &AnyImage,
+        k: usize,
+        config: Option<CorrConfig>,
+    ) -> PyResult<Vec<CorrMatch>> {
+        let cfg = config.unwrap_or_default().to_native()?;
+        let found = match (&self.inner, scene) {
+            (AnyTemplate::U8(t), AnyImage::U8(s)) => {
+                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+            }
+            (AnyTemplate::U16(t), AnyImage::U16(s)) => {
+                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+            }
+            (AnyTemplate::F32(t), AnyImage::F32(s)) => {
+                py.detach(|| native_find_topk(t, s.as_view(), k, &cfg))
+            }
+            _ => {
+                return Err(PyValueError::new_err(format!(
+                    "scene must have the dtype of the template, which is {}",
+                    self.dtype()
+                )));
+            }
+        };
+        let found = found.map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(found.into_iter().map(CorrMatch::from).collect())
+    }
 }
 
 #[pymethods]
 impl CorrTemplate {
-    /// Compiles a reference patch out of a `(H, W)` `uint8` array. `rect` is
-    /// `(x, y, width, height)`, rounded to whole pixels and clamped to the
-    /// image.
+    /// Compiles a reference patch out of a `(H, W)` `uint8`, `uint16` or `float32`
+    /// array. `rect` is `(x, y, width, height)`, rounded to whole pixels and clamped
+    /// to the image.
     #[new]
     #[pyo3(signature = (image, rect, config=None))]
     pub fn new(
         py: Python<'_>,
-        image: In2<'_, u8>,
+        image: &Bound<'_, PyAny>,
         rect: (f32, f32, f32, f32),
         config: Option<CorrTemplateConfig>,
     ) -> PyResult<Self> {
-        let img = image_from_numpy(py, &image)?;
-        let cfg = config.unwrap_or_default().to_native();
-        let inner = py
-            .detach(|| NativeCorrTemplate::from_image(img.as_view(), to_rect(rect), &cfg))
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let image = any_image_from_numpy(py, image)?;
+        let cfg = config.unwrap_or_default().to_native()?;
+        let inner = py.detach(|| {
+            with_any_image!(&image, view => {
+                NativeCorrTemplate::from_image(view, to_rect(rect), &cfg).map(AnyTemplate::from)
+            })
+        });
+        let inner = inner.map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(Self { inner })
     }
 
     /// Template width in pixels, as compiled (the rounded `rect`).
     #[getter]
     pub fn width(&self) -> usize {
-        self.inner.width()
+        with_template!(self, t => t.width())
     }
 
     /// Template height in pixels, as compiled (the rounded `rect`).
     #[getter]
     pub fn height(&self) -> usize {
-        self.inner.height()
+        with_template!(self, t => t.height())
     }
 
     /// Whether this template was compiled with rotation support.
     #[getter]
     pub fn is_rotated(&self) -> bool {
-        self.inner.is_rotated()
+        with_template!(self, t => t.is_rotated())
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrTemplate(width={}, height={}, rotated={})",
-            self.inner.width(),
-            self.inner.height(),
-            self.inner.is_rotated()
+            "CorrTemplate(width={}, height={}, rotated={}, dtype={})",
+            self.width(),
+            self.height(),
+            self.is_rotated(),
+            self.dtype()
         )
     }
 }
 
-/// Finds `template`'s best match in a `(H, W)` `uint8` scene.
+/// Finds `template`'s best match in a `(H, W)` scene of the template's dtype.
 #[pyfunction]
 #[pyo3(signature = (template, scene, config=None))]
 pub fn find(
     py: Python<'_>,
     template: &CorrTemplate,
-    scene: In2<'_, u8>,
+    scene: &Bound<'_, PyAny>,
     config: Option<CorrConfig>,
 ) -> PyResult<CorrMatch> {
-    let img = image_from_numpy(py, &scene)?;
-    let cfg = config.unwrap_or_default().to_native()?;
-    let m = py
-        .detach(|| native_find(&template.inner, img.as_view(), &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    Ok(m.into())
+    let scene = any_image_from_numpy(py, scene)?;
+    // One match or an error, never an empty list.
+    Ok(template.search(py, &scene, 1, config)?[0])
 }
 
-/// Finds up to `k` matches in a `(H, W)` `uint8` scene, best score first.
+/// Finds up to `k` matches in a `(H, W)` scene of the template's dtype, best score first.
 #[pyfunction]
 #[pyo3(signature = (template, scene, k, config=None))]
 pub fn find_topk<'py>(
     py: Python<'py>,
     template: &CorrTemplate,
-    scene: In2<'py, u8>,
+    scene: &Bound<'py, PyAny>,
     k: usize,
     config: Option<CorrConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let img = image_from_numpy(py, &scene)?;
-    let cfg = config.unwrap_or_default().to_native()?;
-    let ms = py
-        .detach(|| native_find_topk(&template.inner, img.as_view(), k, &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    PyList::new(py, ms.into_iter().map(CorrMatch::from))
+    let scene = any_image_from_numpy(py, scene)?;
+    PyList::new(py, template.search(py, &scene, k, config)?)
 }
 
 /// Subpixel shift from `prev` to `curr`: `(dx, dy)` in pixels, plus the

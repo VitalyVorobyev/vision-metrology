@@ -1,13 +1,14 @@
 # ADR-0011: Cross-correlation delegates to corrmatch
 
 - Status: Accepted
-- Date: 2026-12-22
+- Date: 2026-12-23
 
 ## Context
 
 Some tasks are photometric rather than geometric: tracking a textured window between frames,
 or locating a patch with no reliable edges. `corrmatch` (same maintainer, on crates.io)
-already implements SIMD ZNCC/SSD with pyramids, rotation and top-k search.
+already implements SIMD ZNCC/SSD with pyramids, rotation and top-k search, for `u8`, `u16`
+and `f32`.
 Registering substrate motion with foreground and stationary structures excluded needs
 independent validity masks in both frames, including during refinement and reduction.
 That contract is not represented by corrmatch's current high-level matching interface.
@@ -20,9 +21,23 @@ That contract is not represented by corrmatch's current high-level matching inte
   only when the view is strided), and defines its own `CorrConfig`/`CorrTemplateConfig`
   (invariant 10) instead of re-exporting corrmatch's `#[non_exhaustive]` types. `CorrMatch`
   is its own type: its score is a correlation coefficient, not `1 − occluded_fraction`, and
-  there is no scale search.
-- **Ordinary matching and `displacement` are `u8` only**, as corrmatch is. `u16`/`f32` support belongs upstream, not in a quantizing
-  cast here.
+  it has no scale.
+- **`CorrTemplate<P>` carries the pixel type**, so a template and a scene of different types do
+  not compile, and nothing is converted to 8 bits. `CorrPixel` names the three types and hides
+  corrmatch's own trait. `displacement` stays `u8`.
+- **The defaults are ours where ours measured better.** corrmatch chooses the coarsest level
+  (12 px or more on the shorter side). This crate sets the angle step there from the
+  template's radius, because a fixed step in degrees is too fine for a small template and
+  too coarse for a large one, and the beam. They come from sweeps with rules fixed before
+  them ([evidence](../../evidence/correlation.md)).
+- **The search is repeated with a wide beam when its result does not stand out.** Among
+  look-alikes a narrow beam returns a wrong place with a high score, which a caller cannot tell
+  from a match. A wide beam for every search would cost up to 30 times as much where
+  the coarsest level is quick. The trigger compares the last match with the next place, so the
+  engine is asked for one match more. An explicit `beam_width` is exactly that beam. corrmatch
+  has no way to widen a search that it has done, so the coarse scan runs twice.
+- **The number of levels is a property of the template** (`CorrTemplateConfig::max_levels`),
+  as in corrmatch. A search has no limit of its own.
 - **`displacement` refines in this crate.**
   - Stage 1 is a bounded corrmatch search around the previous position.
   - Stage 2 is translation-only inverse-compositional Lucas–Kanade on the template's own
@@ -74,8 +89,8 @@ That contract is not represented by corrmatch's current high-level matching inte
 ## Consequences
 
 - A corrmatch release can raise this crate's MSRV (ADR-0002).
-- General matching scale search and non-`u8` data come with corrmatch 0.3
-  ([roadmap](../roadmap.md#05-one-breaking-release)).
+- corrmatch's scale search is not exposed. What that needs is in the
+  [backlog](../backlog.md#cross-correlation).
 - Masked translation and local similarity have their own accuracy rows, allocation gate, benchmarks and Python
   parity. Private sequence evaluation is development tooling and never writes source
   annotations.

@@ -284,8 +284,7 @@ with identical found-rate and accuracy
 
 Call `estimate_scale_moments`/`estimate_scale_logpolar` and
 `ShapeModel::resample_at`/`ShapeMatcher::find` directly instead of `find_scale_invariant`
-for a `u16`/`f32` scene — the convenience wrapper is `u8`-only, matching `corr`'s own
-convention, even though the underlying `find` call it makes is fully generic.
+for a `u16`/`f32` scene: the convenience wrapper is `u8`-only.
 
 ## Pose and coordinates
 

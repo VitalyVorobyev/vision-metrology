@@ -7,8 +7,8 @@ those primitives.
 ## Cross-Correlation & Frame Displacement (`corr`)
 
 - **`CorrTemplate` / `corr::find` / `corr::find_topk`:** pyramidal zero-mean normalized cross-correlation
-  (ZNCC) and SSD template matching with optional rotation search (`corrmatch` backend). Best suited for
-  textured surfaces lacking crisp geometric contours.
+  (ZNCC) and SSD template matching with optional rotation search (`corrmatch` backend), for `u8`, `u16` and
+  `f32` images. Best suited for textured surfaces lacking crisp geometric contours. It has no scale search.
 - **`corr::displacement`:** the shift of one window between two `u8` frames. An integer correlation search
   finds the peak, a parabola refines it, and Lucas–Kanade iterations polish it by default.
 

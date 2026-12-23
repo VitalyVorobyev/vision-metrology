@@ -4,27 +4,26 @@ use core::num::NonZeroUsize;
 
 use vm_primitives::Rect2f;
 
-/// Compile-time assets for one reference patch.
+/// How a [`CorrTemplate`](super::CorrTemplate) is prepared.
 ///
-/// Mirrors corrmatch's `CompileConfig` / `CompileConfigNoRot` split: whether
-/// to build a per-level angle bank of masked ZNCC/SSD plans is decided once,
-/// here, because it changes what the compiled assets *contain* — a search
-/// later cannot ask for rotation a template was not compiled with (see
-/// [`CorrConfig::rotation`]).
+/// Whether the template can be turned, and how many pyramid levels the search has, is
+/// decided here once, because it changes what is prepared.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CorrTemplateConfig {
-    /// Compile a per-level angle bank so a later search can enable rotation.
+    /// Prepare the template at every angle, so that a search can enable rotation.
     ///
-    /// Costs more at compile time (masked plans for every angle at the
-    /// coarsest level, by default — see
-    /// [`CorrTemplateTuning::precompute_coarsest`]). Without it,
+    /// Takes longer and more memory. Without it,
     /// [`CorrConfig::rotation = true`](CorrConfig::rotation) fails with
     /// [`Error::InvalidConfig`](vm_primitives::Error::InvalidConfig).
     pub rotation: bool,
-    /// Pyramid levels to build. `None` uses corrmatch's own default (6),
-    /// trimmed automatically once a level gets too small to be useful.
+    /// Largest number of pyramid levels, full resolution included. `None` = as many as
+    /// keep the template's shorter side at 12 px or more and its contrast visible, up to 6.
+    /// A number never adds levels to that.
+    ///
+    /// Fewer levels lose fewer matches and take much longer: each level less makes the
+    /// first scan about 16 times as long, and 32 times with rotation.
     pub max_levels: Option<NonZeroUsize>,
-    /// Advanced compile-time knobs, only used when `rotation` is `true`.
+    /// Advanced knobs, only used when `rotation` is `true`.
     pub tuning: CorrTemplateTuning,
 }
 
@@ -38,29 +37,23 @@ impl Default for CorrTemplateConfig {
     }
 }
 
-/// Advanced [`CorrTemplateConfig`] knobs — corrmatch's rotated-compile
-/// parameters, 1:1. A working setup rarely touches these.
+/// Advanced [`CorrTemplateConfig`] knobs: the angles that are tried. A working setup rarely
+/// touches these.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct CorrTemplateTuning {
-    /// Coarse rotation step in degrees at the coarsest pyramid level.
-    pub coarse_angle_step_deg: f32,
-    /// Minimum rotation step in degrees, a floor across every level.
+    /// Step between the angles tried at the coarsest pyramid level, in degrees. It is halved
+    /// at each finer level. `None` = chosen from the template's size there, so that one step
+    /// moves its pixels by about the same distance whatever the size.
+    pub coarse_angle_step_deg: Option<f32>,
+    /// Smallest angle step, in degrees. The result is interpolated between steps.
     pub min_angle_step_deg: f32,
-    /// Fill value for pixels a template rotation exposes outside the
-    /// original patch.
-    pub fill_value: u8,
-    /// Precompute every angle at the coarsest level up front, rather than
-    /// lazily on first use.
-    pub precompute_coarsest: bool,
 }
 
 impl Default for CorrTemplateTuning {
     fn default() -> Self {
         Self {
-            coarse_angle_step_deg: 10.0,
+            coarse_angle_step_deg: None,
             min_angle_step_deg: 0.5,
-            fill_value: 0,
-            precompute_coarsest: true,
         }
     }
 }
@@ -69,24 +62,23 @@ impl Default for CorrTemplateTuning {
 ///
 /// `Zncc` (zero-mean normalized cross-correlation, roughly `[-1, 1]`) is
 /// robust to illumination offset/gain and is the default. `Ssd` (reported
-/// as a negative sum-of-squared-differences, so higher is still better) is
-/// cheaper but assumes matched brightness/contrast between template and
-/// scene.
+/// as the negative mean squared difference per pixel, so 0 is a perfect match and
+/// higher is still better) assumes matched brightness and contrast between template
+/// and scene. It is in squared grey levels, so its values depend on the pixel type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum CorrMetric {
     /// Zero-mean normalized cross-correlation.
     #[default]
     Zncc,
-    /// Sum of squared differences, reported as its negative.
+    /// Mean squared difference per pixel, reported as its negative.
     Ssd,
 }
 
 /// Parameters for one [`find`](super::find) / [`find_topk`](super::find_topk) search.
 ///
-/// The default is translation-only (`rotation: false`, matching corrmatch's
-/// own `MatchConfig::default()`) — enable rotation deliberately once the
-/// template is compiled to support it.
+/// The default is translation-only (`rotation: false`): enable rotation deliberately once
+/// the template is compiled to support it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CorrConfig {
     /// Search rotation. Requires a [`CorrTemplate`](super::CorrTemplate)
@@ -94,48 +86,50 @@ pub struct CorrConfig {
     pub rotation: bool,
     /// Matching metric.
     pub metric: CorrMetric,
-    /// Minimum score to accept, in the units of `metric`. `None` or `-∞` = no
-    /// floor (report whatever scores highest). It applies to the score that a match
-    /// reports, not to the coarse levels of the search.
+    /// Minimum score to accept, in the units of `metric`; finite. `None` = no floor:
+    /// report whatever scores highest. It applies to the score that a match reports, not
+    /// to the coarse levels of the search.
     pub min_score: Option<f32>,
     /// Search effort: the knobs a working setup rarely touches.
     pub tuning: CorrSearchTuning,
 }
 
-/// Advanced [`CorrConfig`] knobs — corrmatch's `MatchConfig` search-effort
-/// fields, 1:1. Defaults are corrmatch's own.
+/// Advanced [`CorrConfig`] knobs: how hard the search works.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CorrSearchTuning {
-    /// Maximum pyramid levels to build for the scene. `None` uses
-    /// corrmatch's own default (6).
-    pub max_image_levels: Option<NonZeroUsize>,
-    /// Beam width kept per level after merge and non-max suppression.
-    pub beam_width: usize,
-    /// Peaks kept per angle in each region searched, which is the whole image
-    /// at the coarsest level. Without rotation there is one angle. A larger
-    /// number loses fewer matches and takes longer.
-    pub per_angle_topk: usize,
-    /// Spatial NMS radius in pixels for the current level.
-    pub nms_radius: usize,
-    /// Refinement ROI radius in pixels for the current level.
+    /// Candidates followed from one pyramid level to the next; at least 1. The coarsest level,
+    /// where scores say least, passes on four times as many. A larger number loses fewer
+    /// matches and takes longer.
+    ///
+    /// `None` = automatic: 8, and a second search with 256 if the first is in doubt. It is
+    /// when it finds fewer matches than asked for, when the last of them is below
+    /// [`CorrConfig::min_score`], or when that one scores less than 0.05 above the next best
+    /// place. For `Ssd` the 0.05 is converted with the template's contrast. So a scene without
+    /// the target is mostly searched twice.
+    ///
+    /// `Some(n)` is one search with exactly `n`, or with the number of matches asked for if
+    /// that is larger.
+    pub beam_width: Option<usize>,
+    /// How far around a candidate each finer level searches, in pixels of that level; at
+    /// least 1.
     pub roi_radius: usize,
-    /// Angle neighborhood half-range, in multiples of the compiled grid
-    /// step. Ignored when `rotation` is `false`.
-    pub angle_half_range_steps: usize,
-    /// Minimum variance for image patches; ignored for the `Ssd` metric.
-    pub min_var_i: f32,
+    /// Two matches no farther apart than this along both axes, in pixels, are one object,
+    /// and the better one is kept. `None` = a quarter of the template's shorter side.
+    pub min_distance: Option<usize>,
+    /// Windows of the scene whose grey-level variance is not above this are skipped;
+    /// ignored for the `Ssd` metric. In squared grey levels of the pixel type. `None` =
+    /// those with less than 1/10000 of the template's contrast, whatever the unit of the
+    /// pixels.
+    pub min_var_i: Option<f32>,
 }
 
 impl Default for CorrSearchTuning {
     fn default() -> Self {
         Self {
-            max_image_levels: None,
-            beam_width: 8,
-            per_angle_topk: 3,
-            nms_radius: 6,
-            roi_radius: 8,
-            angle_half_range_steps: 1,
-            min_var_i: 1e-8,
+            beam_width: None,
+            roi_radius: 4,
+            min_distance: None,
+            min_var_i: None,
         }
     }
 }
@@ -144,7 +138,7 @@ impl Default for CorrSearchTuning {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Refine {
-    /// Report corrmatch's own quadratic-peak subpixel estimate directly.
+    /// Report the quadratic-peak subpixel estimate of the correlation search directly.
     ///
     /// Fast, but a quadratic fit to a discrete correlation surface is
     /// biased toward integer pixel positions ("pixel-locking") —
@@ -193,10 +187,10 @@ pub struct DisplacementConfig {
     pub search: (i32, i32),
     /// Subpixel refinement stage.
     pub refine: Refine,
-    /// Minimum stage-1 (corrmatch ZNCC) score to accept. Below this,
+    /// Minimum stage-1 ZNCC to accept; finite. Below it,
     /// [`displacement`](super::displacement) returns
-    /// [`Error::Degenerate`](vm_primitives::Error::Degenerate).
-    pub min_score: f32,
+    /// [`Error::Degenerate`](vm_primitives::Error::Degenerate). `None` = no floor.
+    pub min_score: Option<f32>,
 }
 
 impl Default for DisplacementConfig {
@@ -208,7 +202,7 @@ impl Default for DisplacementConfig {
             window: Rect2f::default(),
             search: (12, 12),
             refine: Refine::default(),
-            min_score: 0.5,
+            min_score: Some(0.5),
         }
     }
 }
@@ -222,18 +216,19 @@ mod tests {
         let t = CorrTemplateConfig::default();
         assert!(t.rotation);
         assert_eq!(t.max_levels, None);
-        assert_eq!(t.tuning.coarse_angle_step_deg, 10.0);
+        assert_eq!(t.tuning.coarse_angle_step_deg, None);
         assert_eq!(t.tuning.min_angle_step_deg, 0.5);
 
         let c = CorrConfig::default();
         assert!(!c.rotation);
         assert_eq!(c.metric, CorrMetric::Zncc);
         assert_eq!(c.min_score, None);
-        assert_eq!(c.tuning.beam_width, 8);
+        assert_eq!(c.tuning.beam_width, None);
+        assert_eq!(c.tuning.min_var_i, None);
 
         let d = DisplacementConfig::default();
         assert_eq!(d.search, (12, 12));
         assert_eq!(d.refine, Refine::LucasKanade { iters: 3 });
-        assert_eq!(d.min_score, 0.5);
+        assert_eq!(d.min_score, Some(0.5));
     }
 }

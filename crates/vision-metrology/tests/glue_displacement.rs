@@ -82,7 +82,7 @@ fn glue_rig_trajectory_is_smooth() {
         window,
         search: (10, 10),
         refine: Refine::LucasKanade { iters: 3 },
-        min_score: 0.2,
+        min_score: Some(0.2),
     };
 
     let n = frames.len().min(40);

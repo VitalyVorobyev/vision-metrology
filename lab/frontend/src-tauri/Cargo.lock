@@ -398,12 +398,12 @@ dependencies = [
 
 [[package]]
 name = "corrmatch"
-version = "0.2.6"
+version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bbce34e6c0755231f22031ba2362ea06867368118dc50e58fd3bb623d1835ba5"
+checksum = "4891ffd4a700f8dfe771078a8938bcf1fdb201cd62b8c6bd2f6edea415218e66"
 dependencies = [
- "thiserror 1.0.69",
- "wide",
+ "multiversion",
+ "thiserror 2.0.20",
 ]
 
 [[package]]

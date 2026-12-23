@@ -3,22 +3,6 @@
 //! the glue-rig strip shape.
 //!
 //! Run with `cargo bench -p vision-metrology --bench corr`.
-//!
-//! ## Measured numbers (2026-08-20, release, `lto = "thin"`, `codegen-units = 1`)
-//!
-//! | Benchmark                            | Time      |
-//! |---------------------------------------|-----------|
-//! | `corr_find_640x480_64x64_rotoff`      | ~4.60 ms  |
-//! | `corr_find_640x480_64x64_roton`       | ~22.1 ms  |
-//! | `corr_displacement_320x97_quadratic`  | ~1.60 ms  |
-//! | `corr_displacement_320x97_lk`         | ~1.71 ms  |
-//!
-//! Rotation search costs ~4.8x translation-only here (an angle bank swept
-//! at the coarse level, corrmatch's own cost — this wrapper adds nothing
-//! per candidate). `displacement`'s Lucas-Kanade stage adds ~7% over the
-//! quadratic-only baseline: 3 iterations over a 200x65 window, each one
-//! resample of `curr` under the window plus a 3x3 product — cheap
-//! next to stage 1's own bounded ZNCC search.
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
@@ -115,7 +99,7 @@ fn bench_displacement(c: &mut Criterion) {
         window,
         search: (12, 12),
         refine: Refine::None,
-        min_score: 0.0,
+        min_score: None,
     };
     c.bench_function("corr_displacement_320x97_quadratic", |b| {
         b.iter(|| {
@@ -133,7 +117,7 @@ fn bench_displacement(c: &mut Criterion) {
         window,
         search: (12, 12),
         refine: Refine::LucasKanade { iters: 3 },
-        min_score: 0.0,
+        min_score: None,
     };
     c.bench_function("corr_displacement_320x97_lk", |b| {
         b.iter(|| {

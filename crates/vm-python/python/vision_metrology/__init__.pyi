@@ -293,30 +293,27 @@ class CropSpec:
 
 @final
 class CorrTemplateTuning:
-    """The angle bank of a rotated `CorrTemplate`; `None` means the default.
+    """The angles tried by a rotated `CorrTemplate`.
 
-    `coarse_angle_step_deg` (10) is the step at the coarsest level, `min_angle_step_deg`
-    (0.5) the finest step at any level. `fill_value` (0) fills the corners a rotation
-    exposes. `precompute_coarsest` (`True`) builds the coarsest level at once instead of
-    on first use."""
+    `coarse_angle_step_deg` is the step at the coarsest pyramid level, halved at each finer
+    one; `None`, the default, chooses it from the template's size there.
+    `min_angle_step_deg` (0.5) is the smallest step; the result is interpolated between
+    steps."""
 
-    coarse_angle_step_deg: float
+    coarse_angle_step_deg: Optional[float]
     min_angle_step_deg: float
-    fill_value: int
-    precompute_coarsest: bool
     def __new__(
         cls,
         coarse_angle_step_deg: Optional[float] = None,
         min_angle_step_deg: Optional[float] = None,
-        fill_value: Optional[int] = None,
-        precompute_coarsest: Optional[bool] = None,
     ) -> CorrTemplateTuning: ...
 
 @final
 class CorrTemplateConfig:
-    """How a `CorrTemplate` is compiled. `rotation` (default `True`) builds the angle
-    bank that `CorrConfig(rotation=True)` needs. `max_levels` is the number of pyramid
-    levels, by default at most 6."""
+    """How a `CorrTemplate` is compiled. `rotation` (default `True`) prepares it at every
+    angle, which `CorrConfig(rotation=True)` needs. `max_levels` is the largest number of
+    pyramid levels: by default as many as keep the shorter side at 12 px or more and the
+    contrast visible, up to 6. Fewer lose fewer matches and take much longer."""
 
     rotation: bool
     max_levels: Optional[int]
@@ -332,37 +329,37 @@ class CorrTemplateConfig:
 class CorrSearchTuning:
     """How hard a correlation search works; `None` means the default.
 
-    `max_image_levels` is at most 6 by default. `beam_width` (8) candidates are kept per
-    level, and `per_angle_topk` (3) peaks per angle in each region searched, also without
-    rotation: more lose fewer matches and take longer. `nms_radius` (6) and
-    `roi_radius` (8) are in pixels of the current level. `angle_half_range_steps` (1) is
-    in steps of the angle bank. Patches with a variance below `min_var_i` (1e-8) are
-    skipped by "zncc"."""
+    `beam_width` candidates are followed from one pyramid level to the next, and four times as
+    many from the coarsest: more lose fewer matches and take longer. By default it is 8, with a
+    second search at 256 if the first is in doubt: when it finds fewer matches than asked for,
+    when the last of them is below `min_score`, or when that one scores less than 0.05 above
+    the next best place. A number is one search with exactly that beam.
 
-    max_image_levels: Optional[int]
-    beam_width: int
-    per_angle_topk: int
-    nms_radius: int
+    `roi_radius` (4) is how far around a candidate each finer level searches, in pixels of that
+    level. Two matches no farther apart than `min_distance` pixels along both axes are one
+    object; by default a quarter of the template's shorter side. Windows with a variance not
+    above `min_var_i`, in squared grey levels, are skipped by "zncc"; by default those with
+    less than 1/10000 of the template's contrast."""
+
+    beam_width: Optional[int]
     roi_radius: int
-    angle_half_range_steps: int
-    min_var_i: float
+    min_distance: Optional[int]
+    min_var_i: Optional[float]
     def __new__(
         cls,
-        max_image_levels: Optional[int] = None,
+        *,
         beam_width: Optional[int] = None,
-        per_angle_topk: Optional[int] = None,
-        nms_radius: Optional[int] = None,
         roi_radius: Optional[int] = None,
-        angle_half_range_steps: Optional[int] = None,
+        min_distance: Optional[int] = None,
         min_var_i: Optional[float] = None,
     ) -> CorrSearchTuning: ...
 
 @final
 class CorrConfig:
     """Settings of `find` and `find_topk`. `rotation` (default `False`) needs a template
-    compiled with rotation. `metric` is "zncc" (default) or "ssd". `min_score` is the
-    lowest score to accept, by default none, as with `-inf`. It applies to the score that is reported,
-    not to the coarse levels of the search."""
+    compiled with rotation. `metric` is "zncc" (default) or "ssd", the negative mean squared
+    difference per pixel. `min_score` is the lowest score to accept, finite, by default none.
+    It applies to the score that is reported, not to the coarse levels of the search."""
 
     rotation: bool
     metric: str
@@ -394,18 +391,18 @@ class DisplacementConfig:
     """Settings of `displacement`. `window` is `(x, y, width, height)` in the previous
     image; `search` the largest shift `(x, y)` accepted, in pixels, where 0 holds that axis
     at a shift of 0; `refine` defaults to `Refine.lucas_kanade(3)`; `min_score` is the
-    lowest correlation accepted."""
+    lowest correlation accepted, `None` for no floor."""
 
     window: Tuple[float, float, float, float]
     search: Tuple[int, int]
     refine: Refine
-    min_score: float
+    min_score: Optional[float]
     def __new__(
         cls,
         window: Tuple[float, float, float, float],
         search: Tuple[int, int] = (12, 12),
         refine: Optional[Refine] = None,
-        min_score: float = 0.5,
+        min_score: Optional[float] = 0.5,
     ) -> DisplacementConfig: ...
 
 @final
@@ -2233,13 +2230,13 @@ class LaserExtractor:
 
 @final
 class CorrTemplate:
-    """Compiled `corr` matching assets for one reference patch (corrmatch's
-    pyramid, plus an angle bank when `rotation=True`). `image` must be
-    `uint8` — see the `corr` module docs for why."""
+    """One reference patch of a `uint8`, `uint16` or `float32` image, prepared for `find` and
+    `find_topk`. It searches scenes of the same dtype, without reducing them to 8 bits. A NaN
+    or infinite pixel in the patch or the scene raises `ValueError`."""
 
     def __new__(
         cls,
-        image: ImageU8,
+        image: ImageAny,
         rect: Tuple[float, float, float, float],
         config: Optional[CorrTemplateConfig] = None,
     ) -> CorrTemplate: ...
@@ -2922,18 +2919,18 @@ class TranslationConfig:
     """Search and acceptance limits of `TranslationEstimator`.
 
     `search_radius` is in pixels around the prediction. `min_support` is the least number
-    of pixels valid in both images, `min_score` the least correlation and `min_margin` its
-    least lead over a competing shift. `region_check=None` turns off the comparison of the
-    image quadrants."""
+    of pixels valid in both images, `min_score` the least correlation (`None` for no floor)
+    and `min_margin` its least lead over a competing shift. `region_check=None` turns off the
+    comparison of the image quadrants."""
 
     search_radius: int
     min_support: int
-    min_score: float
+    min_score: float | None
     min_margin: float
     region_check: RegionCheck | None
     tuning: TranslationTuning
     def __new__(cls, *, search_radius: int = 12, min_support: int = 400,
-                 min_score: float = 0.5, min_margin: float = 0.02,
+                 min_score: float | None = 0.5, min_margin: float = 0.02,
                  region_check: RegionCheck | None = RegionCheck(),
                  tuning: TranslationTuning | None = None) -> TranslationConfig: ...
 
@@ -2968,25 +2965,32 @@ class TranslationEstimator:
 # ---------------------------------------------------------------------------
 
 def find(
-    template: CorrTemplate, scene: ImageU8, config: Optional[CorrConfig] = None
+    template: CorrTemplate, scene: ImageAny, config: Optional[CorrConfig] = None
 ) -> CorrMatch:
-    """Finds `template`'s best match in a `uint8` scene. Raises `ValueError` when no
-    candidate reaches `min_score`.
+    """Finds `template`'s best match in a scene of the template's dtype. Raises `ValueError`
+    for another dtype, for a NaN or infinite pixel, and when no match reaches `min_score`.
+
+    The result is the best place found, not proof that the target is there: a scene without it
+    gives some other place. Set `min_score`, and compare the score with the next best place, by
+    asking `find_topk` for one match more than you expect. If the two are close, the scene holds
+    several places like the template, or the target is missing.
 
     A match can be lost: the search starts on a coarse pyramid level and follows only the
-    best places down. In scenes that repeat the template's own pattern, 36 of 120 exact
-    copies were found, for templates of 32 to 128 px. `CorrSearchTuning(max_image_levels=1)`
-    found all 120, at 0.1 to 2 s per call. With rotation, copies are lost in other scenes too,
-    where the template is only about 8 px on the coarsest level: 18 to 25 of 32 were found for
-    templates of 64 and 128 px, all for 96 px. `max_image_levels=3` for 64 px and `4` for
-    128 px found all, at 10 to 20 and 2 to 3 times the time.
+    best places down. By default it is repeated with more places when the result is in doubt
+    (`CorrSearchTuning.beam_width`). On synthetic texture that does not resemble the template,
+    every upright copy of a template of 24 to 256 px was found, and at least 99 of 100 turned
+    ones. In scenes that repeat the template's own pattern it was 98 of 100 upright copies and
+    91 of 100 turned ones, or more, depending on the size.
 
-    A small template is slow in a large image, above all with rotation: 31 px in 3 megapixels
-    takes seconds. Pass a crop of the scene, or teach a template of 64 px or more."""
+    A small template is slow in a large image, above all with rotation. A template under 24 px
+    is searched at full resolution, one under 48 px at half and one under 96 px at a quarter,
+    so 48 px took 1/15 of the time of 47 px. A result in doubt, as in a scene without the target,
+    takes 2 to 5 times as long for a template under 96 px and 12 to 28 times for a larger one,
+    whose first search is quick. Pass a crop of the scene if you can."""
 
 def find_topk(
     template: CorrTemplate,
-    scene: ImageU8,
+    scene: ImageAny,
     k: int,
     config: Optional[CorrConfig] = None,
 ) -> List[CorrMatch]:

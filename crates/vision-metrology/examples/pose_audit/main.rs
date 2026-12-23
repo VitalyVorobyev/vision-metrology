@@ -33,7 +33,7 @@ use std::time::Instant;
 use anyhow::{Context, Result, bail};
 use clap::{Args, Parser, Subcommand};
 use corrmatch::{
-    CompileConfig, MatchConfig as CorrMatchConfig, Matcher as CorrMatcher, RotationMode,
+    CompileConfig, MatchConfig as CorrMatchConfig, Matcher as CorrMatcher, RotationSearch,
     Template as CorrTemplate,
 };
 use vision_metrology::fit::{FitConfig, RansacConfig, fit_ellipse};
@@ -357,12 +357,11 @@ fn xcheck(args: XcheckArgs) -> Result<()> {
     // corrmatch: template = the reference ROI patch, full rotation search.
     let (tpl, tw, th) = corr::roi_patch(&s.reference, s.roi);
     let template = CorrTemplate::new(tpl, tw, th).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let compiled = template
-        .compile(CompileConfig::default())
+    let poses = CompileConfig::default().with_rotation(RotationSearch::default());
+    let corr = template
+        .compile(&poses)
+        .and_then(|compiled| CorrMatcher::new(compiled, CorrMatchConfig::default()))
         .map_err(|e| anyhow::anyhow!("{e}"))?;
-    let mut corr_cfg = CorrMatchConfig::default();
-    corr_cfg.rotation = RotationMode::Enabled;
-    let corr = CorrMatcher::new(compiled).with_config(corr_cfg);
 
     let mut matcher = ShapeMatcher::new();
     let mut dpos = Vec::new();
@@ -390,12 +389,12 @@ fn xcheck(args: XcheckArgs) -> Result<()> {
         let scene_view =
             corrmatch::ImageView::from_slice(scene.data(), scene.width(), scene.height())
                 .map_err(|e| anyhow::anyhow!("{e}"))?;
-        let cm = match corr.match_image(scene_view) {
-            Ok(c) => c,
-            Err(e) => {
-                println!("{i:>4}  corrmatch error: {e}  {name}");
-                continue;
-            }
+        let Some(cm) = corr
+            .best_match(scene_view)
+            .map_err(|e| anyhow::anyhow!("{e}"))?
+        else {
+            println!("{i:>4}  corr MISS  {name}");
+            continue;
         };
         let cc = corr::corr_to_center(cm.x, cm.y, tw, th);
 

@@ -245,11 +245,9 @@ moves results or meaning.
   - `best_edge_pair`, `DoGKernel1D` and the tiled `DirectionField` look internal.
   - `Connectivity` lives in `contour`, so `segment` depends on it. It belongs in
     `vm-primitives`.
-  - `corr` names one concept two ways. `min_score` is `f32` in `TranslationConfig` and
-    `DisplacementConfig` but `Option<f32>` in `CorrConfig`, and levels are `max_levels` and
-    `max_image_levels`. Invariant 10 says `Option` for no floor.
   - Python reports failure three ways: `fit_circle`, `fit_line` and `fit_ellipse` return
     `None`, `fit_rigid` raises `ValueError`, and calipers raise `MeasureRejected`.
+  - Python prints Rust's `Some(8)` in the `repr` of the config classes. Print `8`, or `None`.
   - Python takes connectivity as an `int` in `label_components` and `boundaries`, and as a
     `str` in `build_contour_graph`.
   - Derivative names differ: `"dog"` and `"smooth_central"` in Python,
@@ -290,30 +288,26 @@ moves results or meaning.
 
 ## Cross-correlation
 
-- **`corr::find` with rotation can return an angle 3.8° off** at a score of 0.96: 3 of 192
-  poses on a smooth synthetic texture, with 64 px and 65 px square templates. The position is
-  then 0.4 px off; the other poses are within 1.2°.
-- **`corr::find` loses copies where the scene resembles the template.** In scenes that repeat
-  the template's own pattern, with another texture on it, it finds 36 of 120 exact copies, at
-  all of 32, 64, 96 and 128 px. `max_image_levels: 1` finds all 120, at 0.1 to 2 s per call. On
-  unrelated texture it finds 95% of the copies above the floor; the rest are mostly windows of
-  16 to 32 px on texture blurred by 4 px or more. The coarse level decides: many places
-  correlate there almost as well, and only `beam_width` of them go on.
-- **With `rotation`, `corr::find` loses copies on unrelated texture.** With four turned copies in a
-  900×700 scene at a texture blur σ of 0.7 or 1 px, it finds 21 to 25 of 32 for 64 px templates,
-  18 to 22 for 128 px and all for 96 px. The coarsest level is 8 px for the first two and 12 px
-  for the third. One level less finds all, at 10 to 20 times the time for 64 px and 2 to 3 times
-  for 128 px. So a coarsest level of 12 px or more with rotation is the candidate for the
-  default. Decide it with the speed of small templates below.
-- **Small templates with rotation are slow, for corrmatch 0.3 in 0.5.** The coarsest level keeps
-  8 px, so a 31 px template is swept over all angles at half resolution: about 7 s in a
-  2048×1536 image. Measure also an engine floor of 0 for ZNCC: it kept the recall at 10 to 20%
-  less time.
+- **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
+  of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
+  the wide beam too. Try one level less for the second search.
+- **A search in doubt scans the coarsest level twice**, because corrmatch cannot widen a search
+  that it has done. With rotation that scan is most of the time for small templates. It needs a way in corrmatch to
+  go on with more candidates.
+- **corrmatch's scale search is not exposed.** `corr` would need a range in
+  `CorrTemplateConfig`, a switch in `CorrConfig` as for rotation, a `scale` in `CorrMatch`, and
+  default steps with a measured recall, error and time. Decide first when it is better than
+  `matching`, whose scale search tolerates occlusion, and than resampling the template at an
+  estimated scale ([ADR-0013](adr/0013-scale-invariance.md)).
+- **Templates whose shorter side is just under 24, 48, 96 px stay the slow ones.** corrmatch
+  keeps 12 px on the coarsest level, so 47 px is searched at half resolution and 48 px at a
+  quarter. Most of the time goes to its correlation loop, so more speed has to come from there.
+- **`displacement` takes `u8` only.** `corr::find` now takes `u16` and `f32`; the Lucas–Kanade
+  stage and the window copy are what is left to make generic.
 - **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
   levels.** A coarse level can reject a match that is unique at full resolution. Measure how
   often before changing it: the check also catches repeated texture.
-- **The pose audit at scale.** corrmatch 0.3 has scale search,
-  `u16` and `f32`; the migration is scheduled for 0.5. Afterwards `pose_audit`'s ZNCC
+- **The pose audit at scale.** corrmatch now has scale search, so `pose_audit`'s ZNCC
   cross-check can cover scaled poses.
 
 ## Lab
