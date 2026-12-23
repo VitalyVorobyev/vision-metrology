@@ -1,7 +1,7 @@
 # ADR-0001: Locate parts by gradient-orientation shape matching
 
 - Status: Accepted
-- Date: 2026-08-18
+- Date: 2026-12-23
 
 ## Context
 
@@ -18,6 +18,11 @@ polarity modes.
 - Coarse-to-fine search over a box-mean pyramid with 3-D (x, y, angle) local maxima, greedy
   early termination checked once per 8-point chunk, and correspondence-free least-squares
   pose refinement (4 → 3 → 2 DOF Cholesky fallback for symmetric parts).
+- The score is flat over the whole flank of an edge, so its maximum does not locate a partly
+  hidden part. Refinement starts by capturing the edges: each model point climbs the gradient
+  magnitude along its normal to the nearest crest, over a reach that shrinks as the pose
+  settles. Climbing, and not the strongest crest in a window, keeps a neighbouring edge from
+  taking the pose. `Interpolate` uses the captured pose as a check on its peak.
 - The score divides by the **full** model point count (invariant 4), so
   `score ≈ 1 − occluded_fraction` and `min_score` has a physical meaning.
 - Model and scene are built from the same pyramid kernel (invariant 3).

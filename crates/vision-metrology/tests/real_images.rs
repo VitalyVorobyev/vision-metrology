@@ -56,6 +56,66 @@ fn castellations() {
     }
 }
 
+/// A part of a photograph is found where it was taught, also with a band of it painted over.
+#[test]
+fn a_covered_photo_part_stays_in_place() {
+    for (name, roi) in [
+        ("pcb_traces.png", (300, 250, 160, 140)),
+        ("hpatches_objects_1.png", (250, 200, 180, 160)),
+    ] {
+        let photo = photo::load_source(name).unwrap().luma;
+        let (x0, y0, w, h) = roi;
+        let model = ShapeModelBuilder::new()
+            .build(
+                &photo,
+                Rect2f {
+                    x: x0 as f32,
+                    y: y0 as f32,
+                    width: w as f32,
+                    height: h as f32,
+                },
+                &ShapeModelConfig {
+                    min_contrast: Contrast::Raw(200.0),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        let mut matcher = ShapeMatcher::new();
+        for (refinement, limit) in [
+            (Refinement::Interpolate, 0.5),
+            (Refinement::LeastSquares, 0.1),
+        ] {
+            let mut worst = 0f32;
+            for percent in [0usize, 10, 20] {
+                for side in 0..4 {
+                    let (bw, bh) = (w * percent / 100, h * percent / 100);
+                    let (xs, ys) = match side {
+                        0 => (x0..x0 + bw, y0..y0 + h),
+                        1 => (x0 + w - bw..x0 + w, y0..y0 + h),
+                        2 => (x0..x0 + w, y0..y0 + bh),
+                        _ => (x0..x0 + w, y0 + h - bh..y0 + h),
+                    };
+                    let mut scene = photo.clone();
+                    let stride = photo.width();
+                    for y in ys {
+                        scene.data_mut()[y * stride + xs.start..y * stride + xs.end].fill(128);
+                    }
+                    let cfg = ShapeSearchConfig {
+                        refinement,
+                        angle_range: Some((-0.3, 0.3)),
+                        ..Default::default()
+                    };
+                    let found = matcher.find(&scene, &model, &cfg);
+                    let m = found.first().expect("most of the part is visible");
+                    worst = worst.max((m.position - model.origin()).norm());
+                }
+            }
+            eprintln!("{name} {refinement:?}: worst {worst:.3} px");
+            assert!(worst < limit, "{name} {refinement:?}: {worst} px");
+        }
+    }
+}
+
 // Diagnostic sweep shares the development photo. Keep it out of slow debug CI.
 #[test]
 #[ignore = "run in release mode to diagnose threshold and refinement sensitivity"]

@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`ShapeMatcher` misplaced a part that was partly covered or cut by the frame**, by 1 to 5 px
+  at scores above 0.8. It hit the default `Refinement::Interpolate` almost always and
+  `LeastSquares` in up to 9 scenes of 10. On a synthetic L-shape with 10 px of an arm covered,
+  the median error falls from 2.2 to 0.02 px (`Interpolate`) and from 1.7 to 0.007 px
+  (`LeastSquares`). A few poses that used to be lost are found. The corrected pose can score up
+  to about 0.1 lower than the misplaced one, so check a `min_score` set close to your scores.
+  Fully visible parts keep their position, and a search takes up to about 4% longer.
+- **`LeastSquares` was off by up to 0.7 px on a part whose edge touches the frame.** Edges
+  within about 3 px of the frame no longer take part in the fit.
 - **One infinite pixel in an `f32` image could hide a part from `ShapeMatcher`**, and any
   part at all with `Contrast::FractionOfRange`. It now costs no more than a NaN pixel: the
   model points next to it. `DirectionField` no longer holds NaN directions.

@@ -39,14 +39,19 @@ pub enum Polarity {
 pub enum Refinement {
     /// Report the level-0 grid maximum: ±0.5 px, ±half an angle step.
     None,
-    /// Fit a quadratic to the score surface. ~8 extra score evaluations,
+    /// Fit a quadratic to the score surface. ~14 extra score evaluations,
     /// accuracy 0.1–0.3 px depending on edge blur.
+    ///
+    /// The peak of the score is checked against the scene's edges. Where it lies more than
+    /// 0.5 px off them, as on a partly covered part, the pose is fitted to the edges
+    /// instead.
     #[default]
     Interpolate,
     /// Locate each model edge to subpixel along its normal and solve a weighted
     /// similarity least-squares problem. Accuracy 0.02–0.05 px on a focused
-    /// edge; degrades gracefully to fewer degrees of freedom on symmetric
-    /// shapes, where rotation or scale is genuinely unobservable.
+    /// edge, also with a part of the model covered or outside the frame; degrades
+    /// gracefully to fewer degrees of freedom on symmetric shapes, where rotation
+    /// or scale is genuinely unobservable.
     LeastSquares,
 }
 

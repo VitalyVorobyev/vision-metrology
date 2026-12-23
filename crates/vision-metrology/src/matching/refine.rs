@@ -1,9 +1,10 @@
 //! Subpixel pose refinement.
 
 use nalgebra::{Matrix2, Matrix3, Matrix4, Vector2, Vector3, Vector4};
-use vm_primitives::{DirectionField, parabolic_peak_offset};
+use vm_primitives::{DirectionField, TiledField, Vec2f, parabolic_peak_offset};
 
 use super::config::Polarity;
+use super::matcher::ensure_tiles_at;
 use super::model::ModelPoint;
 use super::score::{Bound, RotPoint, rotate_into, score_at};
 
@@ -14,6 +15,15 @@ pub(crate) struct Pose {
     pub y: f32,
     pub angle: f32,
     pub scale: f32,
+}
+
+impl Pose {
+    /// Upper bound on how far apart the two poses put any point of a model of this radius.
+    pub(crate) fn rim_distance(&self, other: &Self, radius: f32) -> f32 {
+        let r = radius.max(1.0);
+        (self.x - other.x).hypot(self.y - other.y)
+            + r * (self.angle - other.angle).hypot(self.scale - other.scale)
+    }
 }
 
 /// Fit a quadratic to the score surface around the grid maximum.
@@ -145,6 +155,224 @@ const HUBER_K: f32 = 0.5;
 /// divergence and discarded.
 const MAX_STEP_PX: f64 = 3.0;
 const MAX_STEP_ANG: f64 = 0.3;
+/// Farthest a model point climbs along its normal to reach its edge, in pixels.
+pub(crate) const CAPTURE_PX: f32 = 8.0;
+/// Farthest [`capture`] moves a model point in all, in pixels.
+const MAX_CAPTURE_PX: f32 = 12.0;
+/// Most steps [`capture`] takes. A start on the edges needs one or two.
+const CAPTURE_STEPS: usize = 6;
+/// Model points [`capture`] reads. A model orders its points so that any prefix is
+/// spread over the whole contour.
+const CAPTURE_POINTS: usize = 256;
+
+/// A correction `(Δtₓ, Δt_y, ω·r₀, λ·r₀)`: all four in pixels, the last two at
+/// the model's rim.
+#[derive(Debug, Clone, Copy)]
+struct Step(Vector4<f64>);
+
+impl Step {
+    /// Upper bound on how far the step moves any model point.
+    fn rim_motion(&self) -> f32 {
+        let x = &self.0;
+        (x[0].hypot(x[1]) + x[2].hypot(x[3])) as f32
+    }
+
+    /// Whether the correction is too large to be one.
+    fn diverges(&self, max_px: f64, r0: f32) -> bool {
+        let x = &self.0;
+        let max_turn = MAX_STEP_ANG * f64::from(r0);
+        x[0].abs().max(x[1].abs()) > max_px || x[2].abs().max(x[3].abs()) > max_turn
+    }
+
+    fn apply(&self, pose: &mut Pose, r0: f32) {
+        let x = &self.0;
+        pose.x += x[0] as f32;
+        pose.y += x[1] as f32;
+        pose.angle += (x[2] / f64::from(r0)) as f32;
+        pose.scale *= 1.0 + (x[3] / f64::from(r0)) as f32;
+    }
+}
+
+/// The direction field of the pyramid level a refinement runs on.
+pub(crate) enum LevelField<'a> {
+    Full(&'a DirectionField),
+    Tiled(TiledField<'a>),
+}
+
+impl LevelField<'_> {
+    /// The field, built wherever a model of radius `radius` at `pose` can read it.
+    pub(crate) fn around(&mut self, radius: f32, pose: Pose) -> &DirectionField {
+        match self {
+            Self::Full(field) => field,
+            Self::Tiled(tiled) => {
+                let (x, y) = (pose.x.round() as i32, pose.y.round() as i32);
+                ensure_tiles_at(tiled, radius, x, y, pose.scale);
+                tiled
+            }
+        }
+    }
+}
+
+/// The scene edges a refinement measures against.
+pub(crate) struct SceneEdges<'a> {
+    pub field: LevelField<'a>,
+    pub min_contrast: f32,
+    pub polarity: Polarity,
+}
+
+impl SceneEdges<'_> {
+    /// Signed distance along the unit normal `n` from `p` to its scene edge, and how well
+    /// the gradient there agrees with `n`.
+    ///
+    /// The edge is the crest of the gradient magnitude that `p` lies on the flank of. It is
+    /// reached by climbing in 1 px steps, so a stronger edge beyond the next valley is not
+    /// taken for it. `None` when `p` has too little contrast, the crest is `reach` pixels
+    /// away or more, or its direction is over 30° off.
+    #[inline]
+    fn offset_to(
+        field: &DirectionField,
+        min_contrast: f32,
+        polarity: Polarity,
+        (p, n): (Vec2f, Vec2f),
+        reach: f32,
+    ) -> Option<(f32, f32)> {
+        let mag = |t: f32| field.sample_mag(p.x + t * n.x, p.y + t * n.y);
+        let mut mid = mag(0.0);
+        if !(mid >= min_contrast && mid > 0.0) {
+            return None;
+        }
+        let (mut before, mut after) = (mag(-1.0), mag(1.0));
+        let mut at = 0.0f32;
+        while at.abs() + 1.0 < reach && before.max(after) > mid {
+            if after >= before {
+                at += 1.0;
+                (before, mid, after) = (mid, after, mag(at + 1.0));
+            } else {
+                at -= 1.0;
+                (before, mid, after) = (mag(at - 1.0), before, mid);
+            }
+        }
+        if before - 2.0 * mid + after >= 0.0 {
+            return None; // not a ridge along the normal
+        }
+        let delta = parabolic_peak_offset(before, mid, after).filter(|d| d.abs() < 1.0)?;
+        // Within two pixels of the frame the gradient reads the border extension, not the scene.
+        let (w, h) = (field.width() as f32, field.height() as f32);
+        let inside = |t: f32| {
+            let (x, y) = (p.x + t * n.x, p.y + t * n.y);
+            x >= 2.0 && y >= 2.0 && x <= w - 3.0 && y <= h - 3.0
+        };
+        if !(inside(at - 1.0) && inside(at + 1.0)) {
+            return None;
+        }
+        let delta = at + delta;
+
+        let e = p + n * delta;
+        let (gx, gy) = field.dir_at(e.x.round().max(0.0) as usize, e.y.round().max(0.0) as usize);
+        let dot = gx * n.x + gy * n.y;
+        let agree = if polarity == Polarity::Match {
+            dot
+        } else {
+            dot.abs()
+        };
+        (agree >= MIN_DIR_COS).then_some((delta, agree))
+    }
+
+    /// One re-weighted least-squares step from `pose`.
+    ///
+    /// Only the normal component of the displacement is observable (moving along an
+    /// edge changes nothing), so each point gives one equation:
+    /// `aᵢᵀ x = δᵢ` with `aᵢ = (nₓ, n_y, cross(vᵢ, nᵢ), dot(vᵢ, nᵢ))` and
+    /// `x = (Δtₓ, Δt_y, ω, λ)`. `None` when fewer than six points see an edge.
+    fn step(
+        &mut self,
+        points: &[ModelPoint],
+        pose: Pose,
+        radius: f32,
+        reach: f32,
+        huber_k: f32,
+    ) -> Option<Step> {
+        let (min_contrast, polarity) = (self.min_contrast, self.polarity);
+        let field = self.field.around(radius, pose);
+        let r0 = radius.max(1.0);
+        let (sn, cs) = pose.angle.sin_cos();
+        let mut ata = Matrix4::<f64>::zeros();
+        let mut atb = Vector4::<f64>::zeros();
+        let mut used = 0usize;
+
+        for p in points {
+            let wx = pose.scale * (cs * p.d.x - sn * p.d.y);
+            let wy = pose.scale * (sn * p.d.x + cs * p.d.y);
+            let n = Vec2f::new(cs * p.t.x - sn * p.t.y, sn * p.t.x + cs * p.t.y);
+            let at = Vec2f::new(pose.x + wx, pose.y + wy);
+            let Some((delta, agree)) =
+                Self::offset_to(field, min_contrast, polarity, (at, n), reach)
+            else {
+                continue;
+            };
+
+            let (vx, vy) = (wx / r0, wy / r0);
+            let a = [
+                f64::from(n.x),
+                f64::from(n.y),
+                f64::from(vx * n.y - vy * n.x),
+                f64::from(vx * n.x + vy * n.y),
+            ];
+            let huber = if delta.abs() <= huber_k {
+                1.0
+            } else {
+                huber_k / delta.abs()
+            };
+            let w = f64::from(agree * huber);
+            for (i, &ai) in a.iter().enumerate() {
+                atb[i] += w * ai * f64::from(delta);
+                for (j, &aj) in a.iter().enumerate() {
+                    ata[(i, j)] += w * ai * aj;
+                }
+            }
+            used += 1;
+        }
+        if used < 6 {
+            return None;
+        }
+        solve_graceful(&ata, &atb).map(Step)
+    }
+}
+
+/// Bring a pose that slid off its edges back onto them.
+///
+/// The score only reads gradient directions, which stay the same over the whole flank of an
+/// edge, so its maximum is flat over several pixels. A covered part of the model tilts that
+/// plateau, and the grid maximum then lies pixels away from the edges. Here every point
+/// climbs its flank, up to [`CAPTURE_PX`]. Returns the pose that puts the points on their
+/// edges to a fraction of a pixel, or `None` when they do not lead to one.
+pub(crate) fn capture(
+    edges: &mut SceneEdges<'_>,
+    points: &[ModelPoint],
+    start: Pose,
+    radius: f32,
+) -> Option<Pose> {
+    let r0 = radius.max(1.0);
+    let points = &points[..points.len().min(CAPTURE_POINTS)];
+    let mut pose = start;
+    let mut moved = Vector4::zeros();
+    let mut reach = CAPTURE_PX;
+    for _ in 0..CAPTURE_STEPS {
+        let step = edges.step(points, pose, radius, reach, HUBER_K)?;
+        moved += step.0;
+        if Step(moved).diverges(f64::from(MAX_CAPTURE_PX), r0) {
+            return None;
+        }
+        step.apply(&mut pose, r0);
+        let motion = step.rim_motion();
+        if motion < 0.5 {
+            break;
+        }
+        // Points still far away once the pose settles are on covered edges.
+        reach = (2.0 * motion).clamp(2.0, reach);
+    }
+    Some(pose)
+}
 
 /// Correspondence-free similarity refinement.
 ///
@@ -153,19 +381,13 @@ const MAX_STEP_ANG: f64 = 0.3;
 /// normal. That validity gate — contrast, a well-formed peak, an offset inside
 /// the bracket, and a direction within 30° — replaces nearest-neighbour search
 /// entirely, so the cost is `O(|model|)` with no scene edgel list and no
-/// per-iteration allocation.
-///
-/// Only the normal component of the displacement is observable (moving along an
-/// edge changes nothing), so each point gives one equation:
-/// `aᵢᵀ x = δᵢ` with `aᵢ = (nₓ, n_y, cross(vᵢ, nᵢ), dot(vᵢ, nᵢ))` and
-/// `x = (Δtₓ, Δt_y, ω, λ)`.
+/// per-iteration allocation. Points on a covered edge fail the gate, so they do
+/// not pull.
 pub(crate) fn least_squares(
-    field: &DirectionField,
+    edges: &mut SceneEdges<'_>,
     points: &[ModelPoint],
     start: Pose,
     radius: f32,
-    min_contrast: f32,
-    polarity: Polarity,
 ) -> Pose {
     let mut pose = start;
     let r0 = radius.max(1.0);
@@ -175,90 +397,13 @@ pub(crate) fn least_squares(
     for _ in 0..2 {
         let mut scale_w = 1.0f32;
         for _ in 0..3 {
-            let (sn, cs) = pose.angle.sin_cos();
-            let mut ata = Matrix4::<f64>::zeros();
-            let mut atb = Vector4::<f64>::zeros();
-            let mut used = 0usize;
-
-            for p in points {
-                let wx = pose.scale * (cs * p.d.x - sn * p.d.y);
-                let wy = pose.scale * (sn * p.d.x + cs * p.d.y);
-                let (px, py) = (pose.x + wx, pose.y + wy);
-                let nx = cs * p.t.x - sn * p.t.y;
-                let ny = sn * p.t.x + cs * p.t.y;
-
-                let m0 = field.sample_mag(px, py);
-                if m0 < min_contrast || m0 <= 0.0 {
-                    continue;
-                }
-                let mp = field.sample_mag(px + nx, py + ny);
-                let mm = field.sample_mag(px - nx, py - ny);
-                if mm - 2.0 * m0 + mp >= 0.0 {
-                    continue; // not a ridge along the normal
-                }
-                let Some(delta) = parabolic_peak_offset(mm, m0, mp) else {
-                    continue;
-                };
-                // `parabolic_peak_offset` only returns finite values, so a plain
-                // comparison is enough here.
-                if delta.abs() >= 1.0 {
-                    continue;
-                }
-
-                let ex = px + delta * nx;
-                let ey = py + delta * ny;
-                let (gx, gy) =
-                    field.dir_at(ex.round().max(0.0) as usize, ey.round().max(0.0) as usize);
-                let dot = gx * nx + gy * ny;
-                let agree = if polarity == Polarity::Match {
-                    dot
-                } else {
-                    dot.abs()
-                };
-                if agree < MIN_DIR_COS {
-                    continue;
-                }
-
-                let (vx, vy) = (wx / r0, wy / r0);
-                let a = [
-                    f64::from(nx),
-                    f64::from(ny),
-                    f64::from(vx * ny - vy * nx),
-                    f64::from(vx * nx + vy * ny),
-                ];
-                let huber = if delta.abs() <= HUBER_K * scale_w {
-                    1.0
-                } else {
-                    HUBER_K * scale_w / delta.abs()
-                };
-                let w = f64::from(agree * huber);
-                for (i, &ai) in a.iter().enumerate() {
-                    atb[i] += w * ai * f64::from(delta);
-                    for (j, &aj) in a.iter().enumerate() {
-                        ata[(i, j)] += w * ai * aj;
-                    }
-                }
-                used += 1;
-            }
-
-            if used < 6 {
-                return pose;
-            }
-            let Some(x) = solve_graceful(&ata, &atb) else {
+            let Some(step) = edges.step(points, pose, radius, 1.0, HUBER_K * scale_w) else {
                 return pose;
             };
-            if x[0].abs() > MAX_STEP_PX
-                || x[1].abs() > MAX_STEP_PX
-                || x[2].abs() > MAX_STEP_ANG * f64::from(r0)
-                || x[3].abs() > MAX_STEP_ANG * f64::from(r0)
-            {
+            if step.diverges(MAX_STEP_PX, r0) {
                 return pose;
             }
-
-            pose.x += x[0] as f32;
-            pose.y += x[1] as f32;
-            pose.angle += (x[2] / f64::from(r0)) as f32;
-            pose.scale *= 1.0 + (x[3] / f64::from(r0)) as f32;
+            step.apply(&mut pose, r0);
             scale_w *= 0.7;
         }
     }
@@ -297,7 +442,12 @@ fn solve_graceful(ata: &Matrix4<f64>, atb: &Vector4<f64>) -> Option<Vector4<f64>
 
 #[cfg(test)]
 mod tests {
-    use super::{Matrix4, Vector4, quadratic_vertex, solve_graceful};
+    use super::{
+        LevelField, Matrix4, Polarity, Pose, SceneEdges, Vector4, capture, quadratic_vertex,
+        solve_graceful,
+    };
+    use crate::matching::model::ModelPoint;
+    use vm_primitives::{DirectionField, Image, SmoothKind, Vec2f};
 
     #[test]
     fn quadratic_vertex_recovers_a_known_offset() {
@@ -338,7 +488,7 @@ mod tests {
         ata[(1, 1)] = 9.0;
         let atb = Vector4::new(8.0, 27.0, 5.0, -3.0);
 
-        let x = solve_graceful(&ata, &atb).expect("2-DOF fallback");
+        let x = solve_graceful(&ata, &atb).expect("two observed motions");
         assert!((x[0] - 2.0).abs() < 1e-9);
         assert!((x[1] - 3.0).abs() < 1e-9);
         assert_eq!(x[2], 0.0, "rotation must be reported as unmoved, not NaN");
@@ -353,5 +503,74 @@ mod tests {
         for v in x.iter() {
             assert!((v - 1.0).abs() < 1e-9);
         }
+    }
+
+    /// Four sides of a square whose edges are ramps `2 * half` px wide, seen from `start`.
+    fn captured(half: f32, start: (f32, f32), line: Option<f32>) -> Option<Pose> {
+        let points: Vec<ModelPoint> = (-15..=15)
+            .flat_map(|i| {
+                let i = i as f32;
+                [(20.0, i, -1.0, 0.0), (-20.0, i, 1.0, 0.0)]
+                    .into_iter()
+                    .chain([(i, 20.0, 0.0, -1.0), (i, -20.0, 0.0, 1.0)])
+            })
+            .map(|(x, y, tx, ty)| ModelPoint {
+                d: Vec2f::new(x, y),
+                t: Vec2f::new(tx, ty),
+            })
+            .collect();
+        let img = Image::from_fn(120, 120, |x, y| {
+            let (u, v) = (x as f32 - 60.0, y as f32 - 60.0);
+            let d = u.abs().max(v.abs()) - 20.0;
+            let t = ((half - d) / (2.0 * half)).clamp(0.0, 1.0);
+            let square = 100.0 * t * t * (3.0 - 2.0 * t);
+            match line {
+                Some(at) if (u - at).abs() < 2.0 => 255.0,
+                _ => square,
+            }
+        });
+        let mut field = DirectionField::new();
+        field.build(&img, SmoothKind::Binomial3, 1.0);
+        let mut edges = SceneEdges {
+            field: LevelField::Full(&field),
+            min_contrast: 1.0,
+            polarity: Polarity::Match,
+        };
+        let start = Pose {
+            x: start.0,
+            y: start.1,
+            angle: 0.0,
+            scale: 1.0,
+        };
+        capture(&mut edges, &points, start, 25.0)
+    }
+
+    #[test]
+    fn capture_climbs_the_flank_back_to_the_edges() {
+        for (half, start) in [
+            (3.0, (62.0, 59.0)),
+            (6.0, (55.5, 63.0)),
+            (6.0, (60.0, 60.0)),
+        ] {
+            let p = captured(half, start, None).expect("edges in reach");
+            let off = (p.x - 60.0).hypot(p.y - 60.0);
+            assert!(off < 0.1, "from {start:?}, ramp ±{half}: {p:?}");
+            assert!(
+                p.angle.abs() < 0.005 && (p.scale - 1.0).abs() < 0.005,
+                "{p:?}"
+            );
+        }
+    }
+
+    /// The line is stronger than the square's own edge and within the reach.
+    #[test]
+    fn capture_stops_at_the_nearest_edge() {
+        let p = captured(2.0, (61.0, 60.0), Some(29.0)).expect("edges in reach");
+        assert!((p.x - 60.0).hypot(p.y - 60.0) < 0.2, "{p:?}");
+    }
+
+    #[test]
+    fn capture_reports_a_scene_without_edges() {
+        assert!(captured(2.0, (20.0, 100.0), None).is_none());
     }
 }

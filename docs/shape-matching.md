@@ -301,13 +301,26 @@ in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
 | Mode | Cost | Accuracy |
 |------|------|----------|
 | `None` | free | ±0.5 px, ±½ angle step |
-| `Interpolate` (default) | ~8 score evaluations | 0.1–0.3 px |
-| `LeastSquares` | one pass per iteration over the model | 0.02–0.05 px |
+| `Interpolate` (default) | ~14 score evaluations and one or two passes over at most 256 model points | 0.1–0.3 px |
+| `LeastSquares` | seven or eight passes over the model | 0.02–0.05 px |
 
 `LeastSquares` is correspondence-free: it samples the gradient magnitude at
 `p − n`, `p` and `p + n` for each model point and fits a parabola to get the
 signed distance to the true edge. There is no nearest-neighbour search and no
 per-iteration allocation.
+
+**A covered part, or one that leaves the frame.** The score reads only gradient directions,
+so it hardly changes while the pose moves over the slope of an edge, 3 px or more to each
+side. When a part of the model is hidden, the best-scoring grid pose can lie several pixels
+from the edges. Both modes therefore first let each model point climb the gradient along its
+normal, up to 8 px, to the nearest edge, and fit the pose to those edges. `LeastSquares`
+continues from that pose with a reach of 1 px, so points on hidden edges drop out.
+`Interpolate` returns that pose only when the interpolated peak is more than 0.5 px away from
+it. The pose on the edges can score slightly lower than the one the search found.
+
+Edges closer than about 3 px to the frame are not used to fit the pose, because the gradient there
+is computed partly from pixels outside the image. If two similar edges run a few pixels apart, the
+search may settle on either one, and refinement keeps the one it is closer to.
 
 Rank deficiency is expected, not exceptional. A circular part has radial
 normals, so `cross(vᵢ, nᵢ) = 0` everywhere and its rotation is genuinely

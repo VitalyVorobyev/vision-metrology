@@ -1605,6 +1605,21 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.05,
     },
     Row {
+        // Distance to the true position (px) with up to 20 px of an arm covered, or a side
+        // up to 5 px outside the frame. Measured: 0.0222/0.0092.
+        name: "shape_matcher_hidden_part",
+        measure: occlusion::hidden_part_least_squares,
+        bias_envelope: 0.034,
+        sigma_envelope: 0.014,
+    },
+    Row {
+        // The same scenes with the default refinement. Measured: 0.1231/0.0419.
+        name: "shape_matcher_hidden_part_interpolate",
+        measure: occlusion::hidden_part_interpolate,
+        bias_envelope: 0.185,
+        sigma_envelope: 0.063,
+    },
+    Row {
         // Worst measured |bias|/sigma over the full 0.5-2.0x sweep (all 12
         // scales found every trial — see `BASELINE_FOUND_RATE`'s table):
         // |bias| 0.0017, sigma 0.0012, both at 1.37x, where the 120° and
@@ -2064,5 +2079,7 @@ fn accuracy_envelopes_hold() {
     }
 }
 
+#[path = "accuracy/occlusion.rs"]
+mod occlusion;
 #[path = "accuracy/pose_limits.rs"]
 mod pose_limits;
