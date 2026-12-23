@@ -598,7 +598,7 @@ fn displacement_measures_a_straight_bead_across_its_axis() {
                 search: (0, 12),
                 ..DisplacementConfig::default()
             };
-            let d = displacement(&prev.as_view(), &curr.as_view(), &cfg).unwrap();
+            let d = displacement(&prev, &curr, &cfg).unwrap();
             assert_eq!(d.shift.x, 0.0);
             assert!(
                 (d.shift.y - shift).abs() < 0.05,
