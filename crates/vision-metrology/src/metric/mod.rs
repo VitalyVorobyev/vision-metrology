@@ -44,9 +44,9 @@
 //! typed rejection.
 //!
 //! ## `f32` storage, `f64` accumulation
-//! Every type here stores `f32`. The iterative undistortion solve, the
-//! ray/plane intersection, and the homography construction all accumulate
-//! in `f64` internally — plane-adjacent quantities (millimetres, near-zero
+//! Every type here stores `f32`. The undistortion solve, the ray/plane
+//! intersection and the homography construction run in `f64`
+//! internally — plane-adjacent quantities (millimetres, near-zero
 //! ray/plane denominators) lose precision in `f32` first.
 
 // Invariant 20: f32 storage, f64 accumulation.

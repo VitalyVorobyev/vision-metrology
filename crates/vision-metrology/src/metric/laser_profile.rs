@@ -5,7 +5,7 @@ use vm_primitives::{Error, Point2f, Point3f, Vec3f};
 
 use crate::laser::{LaserLine, LaserSample, ScanAxis};
 
-use super::distortion::undistort_pixel;
+use super::distortion::{distort_with_jacobian, undistort_pixel};
 use super::project::ray_plane_intersect;
 use super::types::{CameraModel, LaserPlane, Pose3};
 
@@ -42,8 +42,8 @@ pub struct LaserProfilePoint {
     /// Conditioning: millimetres of 3-D displacement per pixel of stripe-centre error
     /// along the scan direction (the image axis along which the sample's `center` is
     /// measured). Analytic, through the lens distortion and the ray/sheet geometry at
-    /// this pixel; independent of the output frame. Not finite when the distortion model
-    /// folds at the pixel.
+    /// this pixel; independent of the output frame. It grows without limit towards the
+    /// edge of what the lens model can place.
     pub mm_per_px: f32,
 }
 
@@ -59,6 +59,9 @@ pub enum LaserProfileReject {
     GrazingRay,
     /// The ray's line meets the sheet behind the camera.
     BehindCamera,
+    /// The lens model images no direction at this pixel, so there is no ray: see
+    /// [`undistort_pixel`](super::undistort_pixel).
+    OutsideLensView,
 }
 
 /// One entry of a [`LaserProfile`]: a sample's scan index and its point or rejection.
@@ -162,6 +165,9 @@ fn lift_sample(
     };
     // `pixel_to_ray`'s cast, with the undistorted point kept for the derivative.
     let und = undistort_pixel(camera, pixel);
+    if !(und.x.is_finite() && und.y.is_finite()) {
+        return Err(LaserProfileReject::OutsideLensView);
+    }
     let ray = Vec3f::new(und.x, und.y, 1.0).normalize();
     // The sine of the ray/sheet angle: `ray` and the normal are both unit.
     let sin_incidence = plane.normal().cast::<f64>().dot(&ray.cast::<f64>()).abs();
@@ -193,22 +199,9 @@ fn lift_sample(
 // Invariant 20: the derivative runs in f64.
 fn mm_per_px(camera: &CameraModel, plane: &LaserPlane, und: Point2f, along_x: bool) -> f32 {
     let (x, y) = (und.x as f64, und.y as f64);
-    let k = &camera.distortion;
-    let (k1, k2, k3, p1, p2) = (
-        k.k1 as f64,
-        k.k2 as f64,
-        k.k3 as f64,
-        k.p1 as f64,
-        k.p2 as f64,
-    );
-    let r2 = x * x + y * y;
-    let radial = 1.0 + r2 * (k1 + r2 * (k2 + r2 * k3));
-    let dradial = k1 + r2 * (2.0 * k2 + 3.0 * r2 * k3);
     // Jacobian of the distorted normalised point with respect to the undistorted one.
-    let cross = 2.0 * x * y * dradial + 2.0 * p1 * x + 2.0 * p2 * y;
-    let j11 = radial + 2.0 * x * x * dradial + 2.0 * p1 * y + 6.0 * p2 * x;
-    let j22 = radial + 2.0 * y * y * dradial + 6.0 * p1 * y + 2.0 * p2 * x;
-    let (j12, j21) = (cross, cross);
+    let (_, [j11, j12, j22]) = distort_with_jacobian(&camera.distortion, x, y);
+    let j21 = j12;
     // Pixel from distorted normalised: [[fx, skew], [0, fy]].
     let intr = &camera.intrinsics;
     let (fx, fy, skew) = (intr.fx as f64, intr.fy as f64, intr.skew as f64);

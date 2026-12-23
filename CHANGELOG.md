@@ -13,6 +13,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Millimetres near the corners of a wide-angle image were wrong.** With strong barrel
+  distortion, `undistort_pixel`, `pixel_to_plane`, `Curve::to_plane` and
+  `laser_line_to_profile` stopped before they had an answer. For `k1 = −0.35`, `k2 = 0.12` and
+  a focal length of 600 px on a 1280×1024 image, 7% of the pixels were more than 0.1 mm off on
+  a plane at 500 mm, and the corner read (−454, −364) mm instead of (−614, −491). They now
+  solve the lens model fully. A pixel that the model cannot place has no result: `None` or
+  NaN, an error from `Curve::to_plane`, and the new reason `OutsideLensView`
+  (`"outside_lens_view"`) in a laser profile. For other lenses results change by rounding only.
+- **Points far outside the view appeared inside the image.** Past some angle a calibrated
+  distortion folds back, so `plane_to_pixel`, `distort_pixel`, `plane_grid_map` and
+  `undistort_map` returned real pixels for points no camera sees, and a mosaic could prefer
+  them to the camera that does see the point. Such points are now not visible: `None`, NaN or
+  an empty map pixel. Projections before the fold are unchanged, to the bit.
+- **The lab could not make a mosaic from a camera whose lens model covers none of the image
+  border**, such as a strong barrel lens, not even with an explicit grid. Where the model
+  covered a part of the border, the fitted grid could leave out most of the view. A full grid
+  is now used as given, and without one the grid holds all that the model covers. The
+  message for a plane that no camera sees names the grid fields to set.
 - **`RigPoseEstimator::smooth` rejected good steps after the motion changed.** When a
   substrate stopped, started or turned suddenly, the gate kept rejecting correct steps and the
   smoothed path ran on at the old speed: 3 mm per frame for 40 frames and then 40 at rest gave

@@ -1667,6 +1667,12 @@ def test_laser_line_to_profile_lifts_a_stripe_onto_the_sheet():
     # The sheet x = 10 mm is nearly edge-on to these rays (about 1.5 degrees).
     grazing = vm.laser_line_to_profile(camera, vm.LaserPlane((1.0, 0.0, 0.0), -10.0), line)
     assert set(grazing.reject[10:]) == {"grazing_ray"}
+
+    # A lens whose distortion folds before it reaches the stripe.
+    folding = vm.CameraModel(camera.intrinsics, vm.BrownConrady5(k1=-2000.0))
+    outside = vm.laser_line_to_profile(folding, sheet, line)
+    assert set(outside.reject[10:]) == {"outside_lens_view"}
+    assert np.isnan(outside.xyz).all()
     with pytest.raises(ValueError):
         vm.LaserPlane((0.0, 0.0, 0.0), 1.0)
     with pytest.raises(ValueError):
@@ -1813,6 +1819,33 @@ def test_project_plane_points_is_the_forward_of_pixel_to_plane():
     # Round-trip: projecting mm -> pixel -> pixel_to_plane recovers mm.
     back = vm.pixel_to_plane(camera, pose, plane, pixels.astype(np.float32))
     np.testing.assert_allclose(back, points_mm, atol=1e-2)
+
+
+def test_a_folding_lens_has_no_answer_past_the_fold():
+    # 1 - 1.05 r^2 is zero at r = 0.976, imaged 390 px from the centre.
+    camera = vm.CameraModel(
+        vm.PinholeIntrinsics(600.0, 600.0, 639.5, 511.5), vm.BrownConrady5(k1=-0.35)
+    )
+    pose = np.eye(4)
+    pose[2, 3] = 500.0
+    pixels = np.array([[700.0, 511.5], [639.5 + 389.0, 511.5], [1200.0, 511.5]])
+    for out in (
+        vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), pixels),
+        vm.pixel_to_ray(camera, pixels),
+    ):
+        assert np.isfinite(out[:2]).all()
+        assert np.isnan(out[2]).all()
+
+    points = np.array([[400.0, 0.0], [480.0, 0.0], [500.0, 0.0], [800.0, 0.0]])
+    out = vm.project_plane_points(camera, pose, points)
+    assert np.isfinite(out[:2]).all()
+    assert np.isnan(out[2:]).all()
+
+    grid = vm.PlaneGrid((-800.0, 0.0), 100.0, 17, 1)
+    image = np.full((1024, 1280), 200, np.uint8)
+    _, mask = vm.plane_grid_map(camera, pose, grid).apply_with_mask(image)
+    x = np.abs(-800.0 + 100.0 * np.arange(17))
+    np.testing.assert_array_equal(mask[0] == 255, x < 488.0)
 
 
 def test_project_plane_points_marks_behind_camera_as_nan():

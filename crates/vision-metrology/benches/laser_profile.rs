@@ -4,7 +4,7 @@
 //!
 //! A 1280×1024 camera with Brown–Conrady distortion and a light sheet at about 27° to the
 //! optical axis; a row-scan `LaserLine` of 1024 valid samples along a gently curved
-//! stripe. Each sample is undistorted (20 fixed-point steps), cast, intersected, and given
+//! stripe. Each sample is undistorted, cast, intersected, and given
 //! its analytic conditioning figure; the `_pose` variant also maps the points into a
 //! reference frame. Numbers are in `docs/performance.md`.
 

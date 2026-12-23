@@ -31,6 +31,13 @@ numbers with the right shape and wrong values, not a crash.
   - A homography cannot carry Brown–Conrady distortion, and its linearity needs `z = 0`. The
     whole-image path is therefore restricted to a `PlaneGrid` on the reference frame's own
     `xy` plane, and both entry points say so.
+- **The lens model ends at its first fold.** Outside it a Brown–Conrady polynomial maps far
+  directions back into the image, which gives plausible pixels for points no camera sees.
+  The limit is computed from the coefficients, once per camera for a map, and one type
+  (`metric::distortion::Lens`) decides it for the forward model, the inverse and the maps. It
+  is a disc on which the distortion is provably one-to-one, so the inverse has one answer or
+  none. A miss is a NaN from the two raw conversions and `None`, an empty map cell or a typed
+  rejection from their callers.
 - **The in-plane basis of `pixel_to_plane` is deterministic.** The origin is the plane's
   closest point to the reference origin. The axes come from projecting the reference `x`
   axis onto the plane (or `y` when `x` is nearly parallel to the normal), completed
