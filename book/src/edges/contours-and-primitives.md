@@ -64,7 +64,9 @@ and `ContourPrimitive::Arc` spans.
 Corner detection uses a stride derived from `smooth_sigma` to compare
 turning angles. Use `smooth_polyline` separately for Gaussian smoothing.
 The segmentation step fits raw points, considers line and arc candidates,
-and greedily merges adjacent spans. Each result meets the configured
+and greedily merges adjacent spans. Where both a line and an arc fit within
+tolerance, the arc is taken when its RMS is clearly smaller, on few points by
+a wider margin. This depends only on the points of the span. Each result meets the configured
 minimum support and its line or arc deviation limit. Unsupported spans leave
 gaps. Inspect inclusive point ranges to locate them. A repeated closing point
 counts once.

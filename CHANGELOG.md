@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`segment_polyline` returned a short arc as a line when it stood alone.** An arc of radius
+  92 px over 20° gave a line with an RMS of 0.44 px, and the arc only when a straight stretch
+  came before it. The same happened to a gentle arc between two corners. The choice between a
+  line and an arc now depends on the points of the stretch only. On fewer than 23 points an
+  arc also needs clearer evidence than before, so that noise does not bend a short line. On
+  the contours of six photos at the default settings, 20 % of the lines are now arcs and
+  13 % of the arcs lines. Nearly all of these are shorter than 23 points, and no longer arc
+  became a line. `segment_contour_edge`, `ContourGraph.segment_primitives` in Python and the
+  lab change alike.
+
 ## [0.4.3] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry
