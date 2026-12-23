@@ -22,6 +22,8 @@ pub mod metric;
 pub mod scale;
 #[cfg(feature = "segment")]
 pub mod segment;
+#[cfg(feature = "surface")]
+pub mod surface;
 #[cfg(feature = "warp")]
 pub mod warp;
 
@@ -113,6 +115,8 @@ pub mod prelude {
         boundaries_of_mask, component_stats, grow_regions, iso_contours,
         label_connected_components, otsu_threshold, threshold_binary, watershed,
     };
+    #[cfg(feature = "surface")]
+    pub use crate::surface::{InspectConfig, Inspection, Limit, ReferenceModel, SurfaceInspector};
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};
 }

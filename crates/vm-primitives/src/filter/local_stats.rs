@@ -224,45 +224,61 @@ fn int_run<P: Pixel>(job: &Job<'_, P>, s: &mut IntRows, out: &mut LocalStats) {
     }
 }
 
-/// `(n, mean, m2)` of two runs together.
+/// How the second of two runs of `na` and `nb` pixels enters their union: its weight in the mean, and
+/// the factor of the squared difference of the means in the summed squared deviation.
 #[inline(always)]
-fn merge(a: (f64, f64, f64), b: (f64, f64, f64)) -> (f64, f64, f64) {
-    let n = a.0 + b.0;
-    // The weight of `b`: 0 for two empty runs.
-    let t = b.0 / if n > 0.0 { n } else { 1.0 };
-    let d = b.1 - a.1;
-    (n, a.1 + d * t, a.2 + b.2 + d * d * (a.0 * t))
+fn weights(na: f64, nb: f64) -> (f64, f64) {
+    let n = na + nb;
+    // 0 for two empty runs.
+    let t = nb / if n > 0.0 { n } else { 1.0 };
+    (t, na * t)
 }
 
-/// Merges, element by element, `a` and `b` into `out`.
+/// Mean and summed squared deviation of the union of runs `a` and `b`.
 #[inline(always)]
-fn merge_rows(
-    a: (&[f64], &[f64], &[f64]),
-    b: (&[f64], &[f64], &[f64]),
-    out: (&mut [f64], &mut [f64], &mut [f64]),
-) {
-    let len = out.0.len();
-    let (a0, a1, a2) = (&a.0[..len], &a.1[..len], &a.2[..len]);
-    let (b0, b1, b2) = (&b.0[..len], &b.1[..len], &b.2[..len]);
-    let (o0, o1, o2) = (out.0, &mut out.1[..len], &mut out.2[..len]);
-    for i in 0..len {
-        (o0[i], o1[i], o2[i]) = merge((a0[i], a1[i], a2[i]), (b0[i], b1[i], b2[i]));
+fn merge(a: (f64, f64), b: (f64, f64), (t, w): (f64, f64)) -> (f64, f64) {
+    let d = b.0 - a.0;
+    (a.0 + d * t, a.1 + b.1 + d * d * w)
+}
+
+/// Merges, column by column, `b` into `a`. Without `MASKED`, the runs have `na` and `nb` pixels in
+/// every column, and the counts per column stay unused.
+#[inline(always)]
+fn merge_into<const MASKED: bool>(a: &mut Moments, b: &Moments, na: usize, nb: usize) {
+    let len = b.mean.len();
+    let (a1, a2) = (&mut a.mean[..len], &mut a.m2[..len]);
+    let (b1, b2) = (&b.mean[..len], &b.m2[..len]);
+    if MASKED {
+        let (a0, b0) = (&mut a.n[..len], &b.n[..len]);
+        for i in 0..len {
+            let w = weights(a0[i], b0[i]);
+            (a1[i], a2[i]) = merge((a1[i], a2[i]), (b1[i], b2[i]), w);
+            a0[i] += b0[i];
+        }
+    } else {
+        let w = weights(na as f64, nb as f64);
+        for i in 0..len {
+            (a1[i], a2[i]) = merge((a1[i], a2[i]), (b1[i], b2[i]), w);
+        }
     }
 }
 
-/// Merges `b` into `a`.
-#[inline(always)]
-fn merge_into(a: &mut Moments, b: &Moments) {
-    let len = b.n.len();
-    let (a0, a1, a2) = (&mut a.n[..len], &mut a.mean[..len], &mut a.m2[..len]);
-    let (b0, b1, b2) = (&b.n[..len], &b.mean[..len], &b.m2[..len]);
-    for i in 0..len {
-        (a0[i], a1[i], a2[i]) = merge((a0[i], a1[i], a2[i]), (b0[i], b1[i], b2[i]));
+fn float_run<P: Pixel>(job: &Job<'_, P>, s: &mut FloatRows, out: &mut LocalStats) {
+    let finite = |y: usize| job.src.row(y).iter().all(|v| v.to_f32().is_finite());
+    let fill_finite = !matches!(job.border, BorderMode::Constant(c) if !c.to_f32().is_finite());
+    if job.mask.is_none() && fill_finite && (0..job.src.height()).all(finite) {
+        float_rows::<P, false>(job, s, out);
+    } else {
+        float_rows::<P, true>(job, s, out);
     }
 }
 
 #[multiversion(targets("x86_64+avx2+fma", "x86_64+avx", "x86_64+sse4.1"))]
-fn float_run<P: Pixel>(job: &Job<'_, P>, s: &mut FloatRows, out: &mut LocalStats) {
+fn float_rows<P: Pixel, const MASKED: bool>(
+    job: &Job<'_, P>,
+    s: &mut FloatRows,
+    out: &mut LocalStats,
+) {
     let (w, h, r) = (job.src.width(), job.src.height(), job.r);
     let (len, win) = (w + 2 * r, 2 * r + 1);
     let FloatRows {
@@ -274,8 +290,7 @@ fn float_run<P: Pixel>(job: &Job<'_, P>, s: &mut FloatRows, out: &mut LocalStats
     } = s;
     row.resize(len);
     cols.resize(len);
-    above.resize(len);
-    // A block may be cut short by the last output row.
+    // The last block may need fewer rows.
     let depth = win.min(h);
     below.resize(len * depth);
     right.resize(win);
@@ -283,9 +298,13 @@ fn float_run<P: Pixel>(job: &Job<'_, P>, s: &mut FloatRows, out: &mut LocalStats
         let (n, mean) = (&mut row.n[..], &mut row.mean[..]);
         job.padded_row(y, |k, v, ok| {
             let v = f64::from(v.to_f32());
-            let ok = ok && v.is_finite();
-            n[k] = if ok { 1.0 } else { 0.0 };
-            mean[k] = if ok { v } else { 0.0 };
+            if MASKED {
+                let ok = ok && v.is_finite();
+                n[k] = if ok { 1.0 } else { 0.0 };
+                mean[k] = if ok { v } else { 0.0 };
+            } else {
+                mean[k] = v;
+            }
         });
     };
 
@@ -295,7 +314,7 @@ fn float_run<P: Pixel>(job: &Job<'_, P>, s: &mut FloatRows, out: &mut LocalStats
         above.resize(len);
         for i in (0..win).rev() {
             load((block + i) as isize - r as isize, row);
-            merge_into(above, row);
+            merge_into::<MASKED>(above, row, win - 1 - i, 1);
             if i < depth {
                 let at = i * len..(i + 1) * len;
                 below.n[at.clone()].copy_from_slice(&above.n);
@@ -305,18 +324,17 @@ fn float_run<P: Pixel>(job: &Job<'_, P>, s: &mut FloatRows, out: &mut LocalStats
         }
         above.resize(len);
         for i in 0..win.min(h - block) {
-            let at = i * len..(i + 1) * len;
             if i > 0 {
                 load((block + win + i - 1) as isize - r as isize, row);
-                merge_into(above, row);
+                merge_into::<MASKED>(above, row, i - 1, 1);
             }
-            merge_rows(
-                (&below.n[at.clone()], &below.mean[at.clone()], &below.m2[at]),
-                (&above.n, &above.mean, &above.m2),
-                (&mut cols.n, &mut cols.mean, &mut cols.m2),
-            );
+            let at = i * len..(i + 1) * len;
+            cols.n.copy_from_slice(&below.n[at.clone()]);
+            cols.mean.copy_from_slice(&below.mean[at.clone()]);
+            cols.m2.copy_from_slice(&below.m2[at]);
+            merge_into::<MASKED>(cols, above, win - i, i);
             let range = (block + i) * w..(block + i + 1) * w;
-            row_windows(
+            row_windows::<MASKED>(
                 cols,
                 right,
                 win,
@@ -331,7 +349,7 @@ fn float_run<P: Pixel>(job: &Job<'_, P>, s: &mut FloatRows, out: &mut LocalStats
 /// The same split along one row: `cols` holds a window's columns, and each output merges the run to
 /// the end of its block with the run into the next one.
 #[inline(always)]
-fn row_windows(
+fn row_windows<const MASKED: bool>(
     cols: &Moments,
     right: &mut Moments,
     win: usize,
@@ -339,20 +357,28 @@ fn row_windows(
     std: &mut [f32],
     count: &mut [u32],
 ) {
-    let at = |k: usize| (cols.n[k], cols.mean[k], cols.m2[k]);
+    let col = |k: usize| (cols.mean[k], cols.m2[k]);
+    let full = win as f64;
+    let n_of = |k: usize| if MASKED { cols.n[k] } else { full };
     let w = mean.len();
     for block in (0..w).step_by(win) {
-        let mut run = (0.0, 0.0, 0.0);
+        let (mut n, mut run) = (0.0, (0.0, 0.0));
         for i in (0..win).rev() {
-            run = merge(at(block + i), run);
-            (right.n[i], right.mean[i], right.m2[i]) = run;
+            let nk = n_of(block + i);
+            run = merge(run, col(block + i), weights(n, nk));
+            n += nk;
+            (right.n[i], right.mean[i], right.m2[i]) = (n, run.0, run.1);
         }
-        run = (0.0, 0.0, 0.0);
+        (n, run) = (0.0, (0.0, 0.0));
         for i in 0..win.min(w - block) {
             if i > 0 {
-                run = merge(run, at(block + win + i - 1));
+                let k = block + win + i - 1;
+                let nk = n_of(k);
+                run = merge(run, col(k), weights(n, nk));
+                n += nk;
             }
-            let (n, m, m2) = merge((right.n[i], right.mean[i], right.m2[i]), run);
+            let (m, m2) = merge((right.mean[i], right.m2[i]), run, weights(right.n[i], n));
+            let n = right.n[i] + n;
             let x = block + i;
             count[x] = n as u32;
             (mean[x], std[x]) = if n > 0.0 {

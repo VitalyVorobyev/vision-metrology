@@ -46,7 +46,7 @@ serde_json = { version = "1", optional = true }
 corrmatch = { version = "0.3.1", features = ["simd"], optional = true }
 
 [features]
-default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
+default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "surface", "warp"]
 
 ## Junction-aware contour graph from 2-D edgels.
 contour = []
@@ -90,6 +90,8 @@ scale = ["corr", "matching", "segment", "warp"]
 ## Thresholding, CCL, watershed, edgel region growing.
 ## `segment::grow_regions` consumes a `ContourGraph`, so this implies `contour`.
 segment = ["contour"]
+## Surface inspection: comparison with a reference learned from good parts.
+surface = []
 ## Image warping: `Map::{affine, projective, polar, from_fn}` + `apply`, dst→src
 ## gather with a first-class validity mask.
 warp = []
