@@ -34,14 +34,16 @@ pub(super) fn build_points(samples: &[LaserSample], axis: ScanAxis) -> Vec<Point
 
 /// Running-median smoothing over each contiguous run of valid samples.
 ///
-/// The window is `2 · half_window + 1`, clipped at the ends of the run. Reads
-/// the original centres out of `orig` so the filter is not fed its own output.
+/// The window is `2 · half_window + 1` samples, symmetric about each sample, so near the
+/// ends of the run it shrinks: a window clipped on one side only would shift a sloping
+/// stripe towards its other side. Reads the original centres out of `orig` so the filter
+/// is not fed its own output.
 pub(super) fn smooth_valid_centers(samples: &mut [LaserSample], half_window: usize) {
     if half_window == 0 {
         return;
     }
 
-    let mut window: Vec<f32> = Vec::with_capacity(2 * half_window + 1);
+    let mut window: Vec<f32> = Vec::new();
     let mut i = 0usize;
     while i < samples.len() {
         if !samples[i].valid {
@@ -62,12 +64,11 @@ pub(super) fn smooth_valid_centers(samples: &mut [LaserSample], half_window: usi
         }
 
         for j in 0..run_len {
-            let j0 = j.saturating_sub(half_window);
-            let j1 = (j + half_window).min(run_len - 1);
+            let half = half_window.min(j).min(run_len - 1 - j);
             window.clear();
-            window.extend_from_slice(&orig[j0..=j1]);
+            window.extend_from_slice(&orig[j - half..=j + half]);
             window.sort_by(|a, b| a.partial_cmp(b).expect("finite compare"));
-            samples[start + j].center = window[window.len() / 2];
+            samples[start + j].center = window[half];
         }
     }
 }

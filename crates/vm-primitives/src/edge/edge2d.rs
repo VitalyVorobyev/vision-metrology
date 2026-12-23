@@ -339,6 +339,10 @@ impl Edge2DDetector {
         }
     }
 
+    /// Mark the edgel pixels in `visited` and return their number.
+    ///
+    /// An infinite magnitude, next to an infinite pixel, has no peak position and would set
+    /// the automatic thresholds, so it is passed over.
     fn hysteresis(&mut self, cfg: &Edge2DConfig) -> usize {
         let w = self.tmp.width();
         let h = self.tmp.height();
@@ -350,11 +354,11 @@ impl Edge2DDetector {
         let (mut low, mut high) = match cfg.hysteresis {
             Hysteresis::Manual { low, high } => (low, high),
             Hysteresis::Auto => {
-                let mut max_nms = 0.0f32;
-                for &v in nms {
-                    if v > max_nms {
-                        max_nms = v;
-                    }
+                let max = |m: f32, &v: &f32| if v > m { v } else { m };
+                let mut max_nms = nms.iter().fold(0.0f32, max);
+                // Rare, and a test per pixel would slow the loop above.
+                if max_nms == f32::INFINITY {
+                    max_nms = nms.iter().filter(|v| v.is_finite()).fold(0.0, max);
                 }
 
                 if max_nms <= 0.0 {
@@ -370,7 +374,7 @@ impl Edge2DDetector {
         }
 
         for (idx, (&v, visited)) in nms.iter().zip(&mut self.visited).enumerate() {
-            if v > 0.0 && v >= high {
+            if v > 0.0 && v >= high && v.is_finite() {
                 *visited = 1;
                 self.stack.push(idx);
             }
@@ -391,7 +395,7 @@ impl Edge2DDetector {
                 for nx in x0..=x1 {
                     let nidx = ny * w + nx;
                     let v = nms[nidx];
-                    if self.visited[nidx] == 0 && v > 0.0 && v >= low {
+                    if self.visited[nidx] == 0 && v > 0.0 && v >= low && v.is_finite() {
                         self.visited[nidx] = 1;
                         self.stack.push(nidx);
                         count += 1;
@@ -610,6 +614,38 @@ mod tests {
             .collect();
         d.sort_by(|a, b| a.partial_cmp(b).expect("finite compare"));
         d[d.len() / 2]
+    }
+
+    /// A pixel that is not finite is no edge, and it does not hide the edges elsewhere by
+    /// raising the automatic thresholds above them.
+    #[test]
+    fn a_non_finite_pixel_leaves_the_other_edges() {
+        let step = |x: usize| if x < 50 { 10.0f32 } else { 200.0 };
+        let mut det = Edge2DDetector::new();
+        for hysteresis in [
+            Hysteresis::Auto,
+            Hysteresis::Manual {
+                low: 100.0,
+                high: 200.0,
+            },
+        ] {
+            let cfg = Edge2DConfig {
+                hysteresis,
+                ..Edge2DConfig::default()
+            };
+            let clean = det.detect(Image::from_fn(100, 60, |x, _| step(x)), &cfg);
+            assert_eq!(clean.len(), 58);
+            for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX] {
+                let img = Image::from_fn(
+                    100,
+                    60,
+                    |x, y| {
+                        if (x, y) == (20, 20) { bad } else { step(x) }
+                    },
+                );
+                assert_eq!(det.detect(&img, &cfg), clean, "{bad} with {hysteresis:?}");
+            }
+        }
     }
 
     /// Suppression by rows must agree with the per-pixel rule, on frames too small to have

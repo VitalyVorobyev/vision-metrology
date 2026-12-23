@@ -33,9 +33,10 @@
 //! **A cyclic sequence** ([`Penalty::cyclic`]) is a closed loop: the differences wrap, so
 //! the last sample is the first one's neighbour and the two sums have `n` terms each. It is
 //! cut at its heaviest sample and solved as the open sequence of the `n` samples from there
-//! and the first two again, with those four pinned: once for the data with the pins at 0, and once each for a unit first value and a
-//! unit first step without data. The first value and step then minimise a quadratic in two
-//! variables. One elimination with three right-hand sides, exact, and still `O(n)`.
+//! and the first two again, with those four pinned: once for the data with the pins at 0,
+//! and once each for a unit first value and a unit first step without data. The first value
+//! and step then minimise a quadratic in two variables. One elimination with three
+//! right-hand sides, exact, and still `O(n)`.
 //!
 //! The module depends on nothing else in the crate, so the bench and the allocation gate
 //! compile it on its own (`benches/measure_numeric.rs`, `tests/measure_numeric_alloc.rs`).

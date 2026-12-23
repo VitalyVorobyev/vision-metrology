@@ -452,7 +452,8 @@ fn a_stiff_smoother_fits_the_weighted_line() {
     }
 }
 
-/// The least-squares problem itself, its rows from the largest down, by nalgebra's QR. It loses half the digits the normal equations do, and so reaches stiffer problems.
+/// The least-squares problem itself, its rows from the largest down, by nalgebra's QR. It
+/// loses half the digits the normal equations do, and so reaches stiffer problems.
 fn dense_rows(obs: &[f64], w: &[f64], p: Penalty) -> Vec<f64> {
     let n = obs.len();
     let at = |i: usize| if p.wrap { i % n } else { i };

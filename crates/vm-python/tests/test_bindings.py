@@ -2806,6 +2806,50 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
     assert regions.shape == box.shape and np.any(regions >= 0)
 
 
+@pytest.mark.parametrize("sigma", [0.0, -1.0, float("nan"), float("inf"), 1e30])
+def test_an_unusable_sigma_raises(sigma):
+    img = np.zeros((8, 8), dtype=np.uint8)
+    sig = np.zeros(8, dtype=np.float32)
+    laser_cfg, edge_cfg = vm.LaserExtractConfig(), vm.Edge1DConfig()
+    laser_cfg.sigma = edge_cfg.sigma = sigma
+    for call in (
+        lambda: vm.LaserExtractConfig(sigma=sigma),
+        lambda: vm.LaserExtractor(sigma),
+        lambda: vm.LaserExtractor().set_sigma(sigma),
+        lambda: vm.extract_laser_line(img, laser_cfg),
+        lambda: vm.Edge1DConfig(sigma=sigma),
+        lambda: vm.Edge1DDetector(sigma),
+        lambda: vm.Edge1DDetector().set_sigma(sigma),
+        lambda: vm.Edge1DDetector().detect(sig, edge_cfg),
+        lambda: vm.Edge1DDetector().smooth(sig, edge_cfg),
+    ):
+        with pytest.raises(ValueError, match="edge s"):
+            call()
+
+
+@pytest.mark.parametrize("weight", [float("nan"), float("inf"), float("-inf")])
+def test_a_laser_prior_weight_that_is_not_finite_raises(weight):
+    img = np.zeros((8, 8), dtype=np.uint8)
+    with pytest.raises(ValueError, match="prior_weight"):
+        vm.extract_laser_line(img, vm.LaserExtractConfig(prior_weight=weight))
+
+
+def test_extreme_laser_and_edge_windows_do_not_panic():
+    big = 2**64 - 1
+    x = np.arange(64, dtype=np.float32)
+    row = 200.0 * np.exp(-0.5 * ((x - 30.25) / 1.5) ** 2)
+    img = np.tile(row.astype(np.float32), (20, 1))
+    cfg = vm.LaserExtractConfig(axis="cols", roi_half_width=big, smoothing_half_window=big)
+    pts = vm.extract_laser_line(img.T.copy(), cfg).points()
+    assert np.abs(pts[:, 1] - 30.25).max() < 0.05
+
+    centroid = vm.Edge1DConfig(refine="centroid", centroid_radius=big, pos_thresh=5.0)
+    rising = [p for p in vm.Edge1DDetector().detect(row, centroid) if p.polarity == "rising"]
+    assert len(rising) == 1 and 27.0 < rising[0].x < 30.0
+    with pytest.raises(ValueError):
+        vm.Edge1DConfig(smooth_radius=big)
+
+
 def test_presmooth_modes_in_lsd_and_shape_model():
     yy, xx = np.mgrid[:64, :64]
     img = np.where((xx - 32) ** 2 + (yy - 32) ** 2 <= 18**2, 200, 30).astype(np.uint8)
