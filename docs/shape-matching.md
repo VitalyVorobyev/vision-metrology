@@ -16,8 +16,8 @@ fn locate(reference: &Image<u8>, scene: &Image<u8>) -> Result<(), Error> {
     let model = ShapeModelBuilder::new()
         .build(&reference.as_view(), roi, &ShapeModelConfig::default())?;
 
-    let cfg = ShapeSearchConfig { min_score: 0.6, ..Default::default() };
-    for m in ShapeMatcher::new().find(&scene.as_view(), &model, &cfg) {
+    let cfg = ShapeSearchConfig { min_score: Some(0.6), ..Default::default() };
+    for m in ShapeMatcher::new().find(&scene.as_view(), &model, &cfg)? {
         println!("score {:.3} at {:?}, {:.1} deg", m.score, m.position, m.angle().to_degrees());
     }
     Ok(())
@@ -121,7 +121,7 @@ Three further model knobs:
 
 - **`tuning.max_points`** (default 512 per level) caps the model size. It sits in
   `ShapeModelTuning` with the other extraction-effort fields (`edge`, `pre_smooth`,
-  `num_levels`, `min_points_per_level`). Decimation is always spatially uniform; keeping the strongest `n` points instead would
+  `max_levels`, `min_points_per_level`). Decimation is always spatially uniform; keeping the strongest `n` points instead would
   concentrate the model on the highest-contrast part of the contour and break
   the `score ≈ 1 − occluded_fraction` reading.
 - **`origin`** sets the reference point. The default — the level-0 centroid —
@@ -156,7 +156,9 @@ Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was h
 outline: a part with 30% of it covered scores about 0.7. On synthetic shapes with 15% and 30%
 covered, no correct pose scored more than 0.04 below that share. Set `min_score` a little below
 the smallest visible share you want to find. The default, 0.5, admits a part that is almost
-half hidden.
+half hidden, and `None` sets no floor. An empty list means that nothing reached the floor: a
+config that no search can use, such as a NaN or a range that ends before it starts, is an
+error.
 
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
@@ -164,12 +166,12 @@ may never reach refinement, and a refined pose can score lower. Compare
 the threshold.
 
 To admit more grid poses while keeping the final cutoff, set
-`cfg.tuning.proposal_min_score = Some(0.65)` and `cfg.min_score = 0.70` in Rust.
+`cfg.tuning.proposal_min_score = Some(0.65)` and `cfg.min_score = Some(0.70)` in Rust.
 In Python, pass `ShapeSearchConfig(min_score=0.70,
 tuning=ShapeSearchTuning(proposal_min_score=0.65))`. The proposal value also
 sets the base for `coarse_score_factor`. The final score is checked before
 overlap suppression. Omitting the proposal value uses the final cutoff at
-both stages. A proposal outside [0, min_score] returns no matches.
+both stages. A proposal outside [0, min_score] is an error.
 
 A lower threshold can increase work or crowd the candidate list. Check
 truncation, missed targets and false positives on separate scenes. See the
@@ -327,7 +329,7 @@ in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
 | Mode | Cost | Accuracy |
 |------|------|----------|
 | `None` | free | ±0.5 px, ±½ angle step |
-| `Interpolate` (default) | two to six passes over at most 256 model points | 0.01–0.05 px; up to 0.3 px in clutter |
+| `SingleFit` (default) | two to six passes over at most 256 model points | 0.01–0.05 px; up to 0.3 px in clutter |
 | `LeastSquares` | seven or eight passes over the model | 0.02–0.05 px |
 
 Both fit the pose to the scene's edges. The fit is correspondence-free: it samples the gradient magnitude at
@@ -341,7 +343,7 @@ side. When a part of the model is hidden, the best-scoring grid pose can lie sev
 from the edges. Both modes therefore first let each model point climb the gradient along its
 normal, up to 8 px, to the nearest edge, and fit the pose to those edges. `LeastSquares`
 continues from that pose with a reach of 1 px, so points on hidden edges drop out.
-`Interpolate` returns the pose it reached there, so clutter that touches the outline can pull it
+`SingleFit` returns the pose it reached there, so clutter that touches the outline can pull it
 by up to 0.3 px. Where a brightness step runs 2 to 6 px outside the outline, or the image is
 blurred by σ 3 px, its median error is about 0.035 px. Use `LeastSquares` where that matters. When too few edges are visible to fit a pose, it interpolates the peak of the
 score instead, to 0.1–0.3 px. The pose on the edges can score lower than the one the search found, by up to 0.3 with 30%

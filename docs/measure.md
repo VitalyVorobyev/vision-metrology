@@ -48,7 +48,8 @@ let mut cal = Caliper::rect(
         half_width: 10.0,
     },
     MeasureConfig::default(),
-);
+)
+.expect("a caliper that can run");
 
 let edges = cal.measure(&img.as_view()).expect("an edge");
 println!("edge at {:.3}", edges[0].p.x); // 29.5 — the pixel-centre convention
@@ -134,7 +135,7 @@ let cfg = MeasureConfig {
     profile: ProfileConfig { off_image: OffImage::Reject, ..ProfileConfig::default() },
     ..MeasureConfig::default()
 };
-let mut cal = Caliper::strip(strip, cfg);
+let mut cal = Caliper::strip(strip, cfg).expect("a caliper that can run");
 let edges = cal.measure(&img.as_view()).expect("two edges");
 println!("{:.2} {:.2}", edges[0].t, edges[1].t); // 15.50 47.50
 ```
@@ -177,18 +178,17 @@ let strip = MeasureStrip {
     across: NonZeroUsize::new(1),
 };
 let cfg = MeasureConfig { threshold: 0.01, ..MeasureConfig::default() };
-let mut cal = Caliper::strip(strip, cfg);
-for pair in cal.measure_pairs(&img.as_view()) {
+let mut cal = Caliper::strip(strip, cfg).expect("a caliper that can run");
+for pair in cal.measure_pairs(&img.as_view()).expect("edges") {
     println!("centre {:.2}, width {:.2}", pair.center.x, pair.width);
 }
 // centre 14.50, width 10.00
 // centre 41.50, width 16.00
 ```
 
-With `OffImage::Reject`, `measure_pairs` returns an empty slice when any
-profile sample (or continuous-derivative support) leaves the image, just as
-`measure` returns `RejectReason::OffImage`. For a rejection reason, call
-`measure` or `diagnostics::explain`. With `OffImage::Fill`, paired measurements use the configured border
+Without any edge, `measure_pairs` returns the [`RejectReason`](#rejectreason) that `measure`
+returns, such as `OffImage`. Where there are edges and no two of them form a pair, it returns
+an empty slice. With `OffImage::Fill`, paired measurements use the configured border
 sampling and can return pairs from the partly filled profile.
 
 Pairing needs every edge, so `measure_pairs` ignores `select` and `polarity`.
@@ -270,7 +270,7 @@ let cfg = MeasureConfig {
     },
     ..MeasureConfig::default()
 };
-let mut cal = Caliper::strip(strip, cfg);
+let mut cal = Caliper::strip(strip, cfg).expect("a caliper that can run");
 let t = cal.measure(&img.as_view()).expect("one edge")[0].t;
 let level = cal.levels()[0];
 println!("{t:.2} between {:.2} and {:.2}", level.before, level.after); // 15.50 between 0.00 and 1.00
@@ -366,7 +366,12 @@ short":
 | `IncompleteSequence` | `StrongestInOrder` found its first edge but no edge of the next polarity after it, or `HalfContrast` moved edges out of order |
 | `LowContrast` | the levels a `MidpointCrossing` or `HalfContrast` edge sits between differ by less than `min_contrast` |
 | `NoCrossing` | a level method found no crossing: none of the midpoint level with the expected polarity, or none near a half-contrast edge |
-| `InvalidConfig` | the caliper can measure no image: a setting is NaN, a length is infinite, or the scan needs millions of samples |
+
+A caliper that can measure no image is an error instead, and you get it when you make the
+caliper, move it or change its config: a setting is NaN, a length is infinite, or the scan
+needs millions of samples. After such an error the caliper is as it was. For an object of a
+`MetrologyModel`, which is placed only when it is measured, `apply` returns it in the object's
+slot.
 
 There is deliberately no variant of `measure` that discards this and returns
 an empty slice instead — `Ok(&[])` is unrepresentable, because an extraction
@@ -393,7 +398,7 @@ let rect = MeasureRect {
     half_len: 20.0,
     half_width: 4.0,
 };
-let mut cal = Caliper::rect(rect, MeasureConfig::default());
+let mut cal = Caliper::rect(rect, MeasureConfig::default()).expect("a caliper that can run");
 let trace = explain(&mut cal, &flat.as_view());
 assert_eq!(trace.reject, Some(RejectReason::NoEdge));
 let peak = trace.response.iter().fold(0.0f32, |m, r| m.max(r.abs()));
@@ -507,8 +512,8 @@ shortening the output. `MetrologyResult::hits` carries the caliper edges the
 fit actually used, which is the fastest way to see *why* a fit came out the
 way it did (usually one caliper that latched onto the wrong nearby edge).
 
-A rotating, scaling fixture moves the calipers with the part: `caliper_len`
-and `caliper_width` scale with `fixture.scaling()`, and a `MetrologyShape::Circle`'s
+A rotating, scaling fixture moves the calipers with the part: `caliper_half_len`
+and `caliper_half_width` scale with `fixture.scaling()`, and a `MetrologyShape::Circle`'s
 arc start angle rotates with `fixture`'s rotation. `MetrologyObject::fit`
 carries a `FitConfig`, and a robust loss there is what keeps a single
 bad caliper — a scratch, a print defect, a highlight — from moving the fitted

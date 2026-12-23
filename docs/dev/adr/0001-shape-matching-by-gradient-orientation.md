@@ -23,7 +23,7 @@ polarity modes.
   hidden part. Refinement starts by capturing the edges: each model point climbs the gradient
   magnitude along its normal to the nearest crest, over a reach that shrinks as the pose
   settles. Climbing, and not the strongest crest in a window, keeps a neighbouring edge from
-  taking the pose. `Interpolate` returns the captured pose, and the peak of the score only
+  taking the pose. `SingleFit` returns the captured pose, and the peak of the score only
   where too few edges are visible to capture one.
   A captured scale more than 10% outside the search range is not believed, and the capture is
   repeated with the scale held: along a thin bar with a covered end, position and scale look

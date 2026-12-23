@@ -32,8 +32,17 @@ seeded deterministic RANSAC consensus.
      whatever `rms` says. On the shortest or noisiest arcs an open curve fits better than any
      ellipse, and the result is a very long ellipse that depends on `max_iters`.
 
-All three accept `&FitConfig` and return `Fit<M>` (`model`, `rms`, `max_dev`, `n_used`, `inliers`).
-A NaN or infinite coordinate is an `Error::Degenerate`, with or without RANSAC (`None` in Python).
+All three accept `&FitConfig` and return `Fit<M>` (`model`, `rms`, `max_dev`, `n_used`, `inliers`, `status`).
+A NaN or infinite coordinate is an `Error::Degenerate`, with or without RANSAC. In Python every fit
+that fails raises `ValueError`.
+
+A returned fit can still have stopped early. `Fit::status` says how it ended:
+
+| `FitStatus` | Meaning | What to do |
+| --- | --- | --- |
+| `Converged` | The last step was smaller than `FitConfig::tol` | Use it |
+| `NotConverged` | `max_iters` ran out first | Raise `max_iters`, or check `rms` and `max_dev` against your tolerance |
+| `AxisLimit` | The major axis of an ellipse grew to its limit | Do not use the axes: the arc is too short or too flat. Fit a circle or a line, or measure more of the outline |
 
 ## Robust Loss Functions (`RobustLoss`)
 
