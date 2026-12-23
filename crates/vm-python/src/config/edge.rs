@@ -4,6 +4,8 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::edge::{Edge2DConfig, Hysteresis, SmoothKind, Subpix2D};
 
+use crate::repr::opt;
+
 /// Mirrors `vm_primitives::edge::Edge2DConfig`.
 ///
 /// `Hysteresis::{Auto, Manual}` is mapped onto the two-field sentinel pattern
@@ -46,8 +48,11 @@ impl EdgeConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "EdgeConfig(smooth_kind='{}', low_thresh={:?}, high_thresh={:?}, subpix='{}')",
-            self.smooth_kind, self.low_thresh, self.high_thresh, self.subpix
+            "EdgeConfig(smooth_kind='{}', low_thresh={}, high_thresh={}, subpix='{}')",
+            self.smooth_kind,
+            opt(&self.low_thresh),
+            opt(&self.high_thresh),
+            self.subpix
         )
     }
 }
@@ -98,10 +103,13 @@ impl EdgeConfig {
             },
         };
 
-        Ok(Edge2DConfig {
+        let cfg = Edge2DConfig {
             smooth_kind,
             hysteresis,
             subpix,
-        })
+        };
+        cfg.validate()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(cfg)
     }
 }

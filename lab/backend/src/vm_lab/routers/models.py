@@ -10,6 +10,7 @@ from PIL import Image as PILImage
 
 import vision_metrology as vm
 
+from vm_lab.errors import crop_spec, refusals
 from vm_lab.schemas import (
     ContourOut,
     ModelCreateRequest,
@@ -128,12 +129,13 @@ async def create_model(req: ModelCreateRequest) -> ModelOut:
         contours = _contours_in_roi(img, req.roi, req.min_contrast)
         mask = _mask_for_contours(img.shape[0], img.shape[1], contours, req.keep_contours)
 
-    config = vm.ShapeModelConfig(
-        max_levels=req.max_levels,
-        min_contrast=vm.Contrast.fraction_of_range(req.min_contrast),
-        origin=req.origin,
-        reference_angle=req.reference_angle,
-    )
+    with refusals():
+        config = vm.ShapeModelConfig(
+            max_levels=req.max_levels,
+            min_contrast=vm.Contrast.fraction_of_range(req.min_contrast),
+            origin=req.origin,
+            reference_angle=req.reference_angle,
+        )
     try:
         model = vm.ShapeModel(img, req.roi, config, mask=mask)
     except Exception as exc:  # noqa: BLE001 - surfaced verbatim to the caller
@@ -173,7 +175,7 @@ async def model_crop(model_id: str, req: ModelCropRequest) -> Response:
     rec = store.models[model_id]
     model = store.get_model(model_id)
     img = store.load_array(rec.image_id)
-    spec = vm.CropSpec(req.rect, req.px_per_unit, normalize_scale=True)
+    spec = crop_spec(req.rect, req.px_per_unit, normalize_scale=True)
     dst, _mask = model.reference_frame_map(spec).apply_with_mask(img, border_mode="constant")
     buf = io.BytesIO()
     PILImage.fromarray(dst).save(buf, "PNG")

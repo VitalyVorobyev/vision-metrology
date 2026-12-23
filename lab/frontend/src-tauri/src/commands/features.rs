@@ -120,7 +120,7 @@ pub fn features_edges(state: &AppState, req: EdgesRequest) -> AppResult<EdgesRes
 
     let t0 = Instant::now();
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(img.as_ref(), &edge_cfg);
+    let edgels = det.detect(img.as_ref(), &edge_cfg)?;
 
     let mut contours_out = Vec::new();
     let mut primitives_out = Vec::new();
@@ -207,7 +207,7 @@ pub fn features_edges(state: &AppState, req: EdgesRequest) -> AppResult<EdgesRes
 
             if req.segment_primitives && edge.points.len() >= req.min_segment_points {
                 let total_pts = edge.points.len();
-                for prim in segment_polyline(&edge.points, edge.is_loop, &seg_cfg) {
+                for prim in segment_polyline(&edge.points, edge.is_loop, &seg_cfg)? {
                     match prim {
                         ContourPrimitive::Line(l) => {
                             line_count += 1;

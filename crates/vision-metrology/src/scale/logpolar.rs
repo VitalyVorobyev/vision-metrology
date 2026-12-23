@@ -53,7 +53,7 @@ pub struct LogPolarScaleConfig {
     /// (and therefore more correlation work) — still one correlation, not
     /// a scan.
     pub scale_search: (f32, f32),
-    /// Rotation search margin either side of zero, radians. `None` (the
+    /// Rotation search margin either side of zero, radians, at least 0. `None` (the
     /// default) assumes negligible rotation between teach and scene and
     /// searches scale only — cheaper, and the common case for a fixture
     /// that only drifts along its optical axis. `Some(margin)` widens the
@@ -90,23 +90,24 @@ impl Default for LogPolarScaleConfig {
 /// alike at every scale. A part whose strong edges all lie there, such as a hub
 /// with a faint rim, can be estimated far off.
 ///
+/// `None` when the scene has no edge in the range of radii around `approx_center`.
+///
 /// # Errors
 /// - [`Error::InvalidConfig`] when `scale_search` is not a positive, finite,
-///   ordered range, when `angle_margin` is not finite, or when `approx_center`
-///   is far enough off-image that the scene crop does not overlap it.
+///   ordered range, when `angle_margin` is not finite or negative, when `edge` fails
+///   [`Edge2DConfig::validate`], when `approx_center` is not finite, or when it is far
+///   enough off-image that the scene crop does not overlap it.
 /// - [`Error::InvalidConfig`] when `model` has no stored teach data
 ///   (format-3 document, or too few surviving points) — see
 ///   [`ShapeModel::resample_at`] for the same requirement and why.
 /// - [`Error::Degenerate`] when the model's own radius is too small for a
-///   meaningful log-radius range, or corrmatch finds the synthesized
-///   template or scene raster degenerate (near-zero variance — an
-///   under-textured crop).
+///   meaningful log-radius range, or its points give a raster without contrast.
 pub fn estimate_scale_logpolar(
     model: &ShapeModel,
     scene: impl AsImageView<Pixel = u8>,
     approx_center: Point2f,
     cfg: &LogPolarScaleConfig,
-) -> Result<ScaleEstimate, Error> {
+) -> Result<Option<ScaleEstimate>, Error> {
     let scene = scene.as_view();
     let (lo, hi) = cfg.scale_search;
     if !(lo > 0.0 && hi >= lo && hi.is_finite()) {
@@ -115,9 +116,14 @@ pub fn estimate_scale_logpolar(
         ));
     }
     let angle_margin = cfg.angle_margin.unwrap_or(0.0);
-    if !angle_margin.is_finite() {
+    if !(angle_margin.is_finite() && angle_margin >= 0.0) {
         return Err(Error::InvalidConfig(
-            "estimate_scale_logpolar: angle_margin must be finite",
+            "estimate_scale_logpolar: angle_margin must be finite and not negative",
+        ));
+    }
+    if !(approx_center.x.is_finite() && approx_center.y.is_finite()) {
+        return Err(Error::InvalidConfig(
+            "estimate_scale_logpolar: approx_center must be finite",
         ));
     }
     let teach = model.teach_points().ok_or(Error::InvalidConfig(
@@ -152,7 +158,7 @@ pub fn estimate_scale_logpolar(
     // The angular margin is whole columns for the same reason. Half a turn
     // each way is every rotation.
     let pitch_phi = core::f32::consts::TAU / LP_COLS as f32;
-    let margin_cols = (angle_margin.max(0.0) / pitch_phi).ceil();
+    let margin_cols = (angle_margin / pitch_phi).ceil();
     let margin_cols = margin_cols.min(0.5 * LP_COLS as f32) as usize;
 
     // ---- teach-side raster -------------------------------------------
@@ -187,7 +193,7 @@ pub fn estimate_scale_logpolar(
     let crop_center = Point2f::new(approx_center.x - x0 as f32, approx_center.y - y0 as f32);
 
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(crop, &cfg.edge);
+    let edgels = det.detect(crop, &cfg.edge)?;
     let scene_lp = LogPolarGrid {
         cols: LP_COLS + 2 * margin_cols,
         rows: rows_scene,
@@ -213,6 +219,9 @@ pub fn estimate_scale_logpolar(
             ..CorrTemplateConfig::default()
         },
     )?;
+    if scene_lp.data().iter().all(|&v| v == 0) {
+        return Ok(None);
+    }
     let m = find(
         &template,
         scene_lp.as_view(),
@@ -233,11 +242,11 @@ pub fn estimate_scale_logpolar(
         .angle_margin
         .map(|_| (x0f - margin_cols as f32) * pitch_phi);
 
-    Ok(ScaleEstimate {
+    Ok(Some(ScaleEstimate {
         scale,
         angle,
         score: m.score,
-    })
+    }))
 }
 
 /// Sampling of a log-polar raster. Cell `(col, row)` is centred at angle
@@ -370,7 +379,8 @@ mod tests {
             Point2f::new(110.0, 110.0),
             &LogPolarScaleConfig::default(),
         )
-        .expect("estimate succeeds");
+        .expect("a valid config")
+        .expect("edges");
         assert!(
             (est.scale - 1.5).abs() < 0.02,
             "expected scale near 1.5, got {}",
@@ -439,8 +449,8 @@ mod tests {
                 );
                 let tol = 0.25 * pitch + 0.25 / rs;
                 match est {
-                    Ok(e) if (e.scale / scale - 1.0).abs() <= tol => {}
-                    _ => failed.push((r, scale, est.map(|e| e.scale), tol)),
+                    Ok(Some(e)) if (e.scale / scale - 1.0).abs() <= tol => {}
+                    _ => failed.push((r, scale, est.map(|e| e.map(|e| e.scale)), tol)),
                 }
             }
         }
@@ -468,7 +478,8 @@ mod tests {
                     ..Default::default()
                 },
             )
-            .expect("estimate succeeds");
+            .expect("a valid config")
+            .expect("edges");
             assert!(
                 (est.scale / scale - 1.0).abs() < 0.01,
                 "range {range:?}: expected {scale}, got {}",
@@ -590,8 +601,8 @@ mod tests {
                     };
                     cases += 1;
                     match est {
-                        Ok(e) if (e.scale / scale - 1.0).abs() <= tol => {}
-                        _ => wrong.push((kind, k, r, scale, est.map(|e| e.scale))),
+                        Ok(Some(e)) if (e.scale / scale - 1.0).abs() <= tol => {}
+                        _ => wrong.push((kind, k, r, scale, est.map(|e| e.map(|e| e.scale)))),
                     }
                 }
             }
@@ -654,7 +665,8 @@ mod tests {
                         ..Default::default()
                     },
                 )
-                .expect("estimate succeeds");
+                .expect("a valid config")
+                .expect("edges");
                 let got = est.angle.expect("angle measured");
                 assert!(
                     (got - angle).abs() < 0.0175 && (est.scale / scale - 1.0).abs() < 0.02,
@@ -684,7 +696,8 @@ mod tests {
                 ..Default::default()
             };
             estimate_scale_logpolar(&model, scene.as_view(), model.origin(), &cfg)
-                .expect("estimate succeeds")
+                .expect("a valid config")
+                .expect("edges")
         };
         let half = run(core::f32::consts::PI);
         let angle = half.angle.expect("angle measured");
@@ -710,7 +723,7 @@ mod tests {
         };
         let c = Point2f::new(60.0, 60.0);
         for range in [(1.0e-30, 1.0e30), (0.5, f32::MAX)] {
-            let est = run(c, range).expect("the disc is there");
+            let est = run(c, range).unwrap().expect("the disc is there");
             assert!((est.scale - 1.0).abs() < 0.03, "{range:?}: {est:?}");
         }
         for bad in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN, 1.0e30] {
@@ -728,6 +741,7 @@ mod tests {
             ((f32::NAN, 2.0), None),
             ((0.4, 2.5), Some(f32::INFINITY)),
             ((0.4, 2.5), Some(f32::NAN)),
+            ((0.4, 2.5), Some(-0.1)),
         ] {
             let cfg = LogPolarScaleConfig {
                 scale_search,
@@ -739,6 +753,26 @@ mod tests {
                     .is_err()
             );
         }
+    }
+
+    #[test]
+    fn a_scene_without_edges_has_no_estimate() {
+        let model = disc_model(30.0);
+        let flat = Image::new_fill(120, 120, 90u8);
+        let at = Point2f::new(60.0, 60.0);
+        let cfg = LogPolarScaleConfig::default();
+        assert_eq!(estimate_scale_logpolar(&model, &flat, at, &cfg), Ok(None));
+        let bad_edges = LogPolarScaleConfig {
+            edge: vm_primitives::Edge2DConfig {
+                hysteresis: vm_primitives::Hysteresis::Manual {
+                    low: f32::NAN,
+                    high: 1.0,
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        assert!(estimate_scale_logpolar(&model, &flat, at, &bad_edges).is_err());
     }
 
     #[test]

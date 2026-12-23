@@ -119,7 +119,7 @@ pub fn sequence(
         ..Default::default()
     };
     let taught: Vec<Edgel> = det
-        .detect(crop, &cfg)
+        .detect(crop, &cfg)?
         .into_iter()
         .filter(|e| {
             e.p.x > 2.0
@@ -141,7 +141,7 @@ pub fn sequence(
     for k in 2..=6 {
         let img: Image<u8> = variant.apply(&load(&dir.join(format!("{k}.ppm")))?);
         let hom = homography(&dir.join(format!("H_1_{k}")))?;
-        let edgels = det.detect(&img, &all);
+        let edgels = det.detect(&img, &all).unwrap();
         let index = Index::new(img.width(), img.height(), &edgels);
         let inside = |p: Point2f| {
             p.x > 20.0

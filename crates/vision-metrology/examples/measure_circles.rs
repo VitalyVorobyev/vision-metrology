@@ -157,7 +157,9 @@ fn main() {
     // --- Step 2: subpixel edge detection ---
     println!("Running Edge2DDetector...");
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(&img, &Edge2DConfig::default());
+    let edgels = det
+        .detect(&img, &Edge2DConfig::default())
+        .expect("a valid config");
     println!("  Detected {} edgels.", edgels.len());
 
     // --- Step 3: build contour graph ---

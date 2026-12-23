@@ -6,14 +6,20 @@ use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, PI};
 
 use vm_primitives::{Point2f, Rect2f, Vec2f};
 
-use super::ccl::{CcLabel, label_out_of_range};
+use super::LabelMap;
+use super::ccl::pixel_box;
 
 /// Minimum-area enclosing rectangle of a connected component in pixel-center coordinates.
 ///
 /// The extents `width` and `height` include pixel footprint (`span + 1.0`) with `width >= height`,
 /// `angle` in `(-π/2, π/2]` from the `+x` axis toward `+y`, and `corners` ordered
 /// counter-clockwise in `(x, y)`.
+///
+/// It is geometry to measure and draw with, so an upright one around columns 4 to 9 runs from
+/// x = 3.5 to 9.5. [`BlobFeatures::bbox`] has the same size, but names pixels: `x = 4`,
+/// `width = 6`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct MinAreaRect {
     /// Center of the enclosing rectangle in pixel-center coordinates.
@@ -28,15 +34,18 @@ pub struct MinAreaRect {
     pub corners: [Point2f; 4],
 }
 
-/// Shape and moment descriptors derived from a [`CcLabel`] result.
+/// Shape and moment descriptors of one region of a [`LabelMap`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BlobFeatures {
-    /// Component label (1-based index into `CcLabel.label_map`).
+    /// The region's label in the [`LabelMap`], from 1.
     pub label: u32,
     /// Number of foreground pixels in this component.
     pub pixel_count: u32,
-    /// Axis-aligned bounding box `[min_x..=max_x] × [min_y..=max_y]` in pixel-center coordinates.
+    /// The smallest box of whole pixels that holds the component, ready to use as a region of
+    /// interest: `x` and `y` are its first column and row, `width` and `height` count its
+    /// columns and rows. See [`MinAreaRect`] for how the two relate.
     pub bbox: Rect2f,
     /// Centroid `(cx, cy)` in pixel-center coordinates.
     pub centroid: Point2f,
@@ -138,25 +147,21 @@ impl Accum {
     }
 }
 
-/// Compute per-component shape and moment descriptors from a [`CcLabel`] result.
+/// The shape and moments of every region of a label map.
 ///
-/// Components with fewer than `min_area` pixels are excluded. Results are sorted by `label` in
-/// ascending order, and geometry follows the pixel-center convention (`pixel (x, y)` sits at
-/// `(x as f32, y as f32)`).
-///
-/// # Panics
-/// Panics, naming the label and its position, if `label_map` holds a value above
-/// `num_labels`. With `num_labels == 0` the map is not read and the result is empty.
-pub fn blob_features(cl: &CcLabel, min_area: u32) -> Vec<BlobFeatures> {
-    let w = cl.label_map.width();
-    let h = cl.label_map.height();
-    let n = cl.num_labels as usize;
+/// Regions with fewer than `min_area` pixels are left out, and so are labels that no pixel has.
+/// Results are sorted by label. Geometry follows the pixel-center convention (`pixel (x, y)`
+/// sits at `(x as f32, y as f32)`), except [`BlobFeatures::bbox`], which is a box of whole pixels.
+pub fn blob_features(labels: &LabelMap, min_area: u32) -> Vec<BlobFeatures> {
+    let w = labels.width();
+    let h = labels.height();
+    let n = labels.count() as usize;
     if n == 0 || w == 0 || h == 0 {
         return Vec::new();
     }
 
     let mut accs = vec![Accum::new(); n + 1];
-    let data = cl.label_map.data();
+    let data = labels.labels().data();
 
     for y in 0..h {
         let row_off = y * w;
@@ -165,10 +170,7 @@ pub fn blob_features(cl: &CcLabel, min_area: u32) -> Vec<BlobFeatures> {
             if lbl == 0 {
                 continue;
             }
-            // `accs` holds `0..=num_labels`, so this lookup is the range check.
-            let Some(acc) = accs.get_mut(lbl as usize) else {
-                label_out_of_range(lbl, x, y, cl.num_labels);
-            };
+            let acc = &mut accs[lbl as usize];
             acc.push_pixel(x as u32, y as u32);
 
             if x + 1 >= w || data[row_off + x + 1] != lbl {
@@ -203,14 +205,7 @@ fn finalize_blob(label: u32, acc: &mut Accum) -> BlobFeatures {
     let cy = acc.sum_y / n;
     let centroid = Point2f::new(cx as f32, cy as f32);
 
-    let x0 = acc.min_x as f32;
-    let y0 = acc.min_y as f32;
-    let bbox = Rect2f {
-        x: x0,
-        y: y0,
-        width: acc.max_x as f32 - x0,
-        height: acc.max_y as f32 - y0,
-    };
+    let bbox = pixel_box([acc.min_x, acc.max_x], [acc.min_y, acc.max_y]);
 
     let mu20 = acc.sum_xx / n - cx * cx + 1.0 / 12.0;
     let mu02 = acc.sum_yy / n - cy * cy + 1.0 / 12.0;
@@ -437,9 +432,8 @@ fn build_rect(cx: f64, cy: f64, width: f64, height: f64, angle: f64) -> MinAreaR
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::contour::Connectivity;
     use crate::segment::label_connected_components;
-    use vm_primitives::Image;
+    use vm_primitives::{Connectivity, Image};
 
     fn angle_diff_half_turn(a: f32, b: f32) -> f32 {
         let mut d = (a - b) as f64;
@@ -525,6 +519,10 @@ mod tests {
         let b = &blob_features(&cl, 1)[0];
         assert!((b.min_area_rect.width - 40.0).abs() < 1e-4);
         assert!((b.min_area_rect.height - 20.0).abs() < 1e-4);
+        // The same pixels, named: columns 20 to 59 and rows 30 to 49.
+        let (r, m) = (b.bbox, &b.min_area_rect);
+        assert_eq!((r.x, r.y, r.width, r.height), (20.0, 30.0, 40.0, 20.0));
+        assert_eq!(m.center, r.center() - Vec2f::new(0.5, 0.5));
         assert!((b.rectangularity - 1.0).abs() < 1e-4);
         assert!((b.solidity - 1.0).abs() < 1e-4);
 
@@ -594,15 +592,5 @@ mod tests {
         let empty =
             label_connected_components(Image::new_fill(8, 8, 0u8).as_view(), Connectivity::C8);
         assert!(blob_features(&empty, 1).is_empty());
-    }
-
-    #[test]
-    #[should_panic(expected = "label 3 at (x=2, y=1) is outside 0..=num_labels (num_labels = 2)")]
-    fn blob_features_names_an_out_of_range_label() {
-        let cl = CcLabel {
-            label_map: Image::from_vec(3, 2, vec![1u32, 2, 0, 0, 0, 3]).unwrap(),
-            num_labels: 2,
-        };
-        blob_features(&cl, 1);
     }
 }

@@ -118,7 +118,7 @@ impl BeadCapConfig {
         }
     }
 
-    fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self) -> String {
         format!(
             "BeadCapConfig(sigma={}, saturation={}, reach={}, min_evidence={}, \
              min_coverage={}, rays={})",

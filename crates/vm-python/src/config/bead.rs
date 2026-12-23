@@ -7,7 +7,7 @@
 
 use std::num::NonZeroUsize;
 
-use crate::repr::opt;
+use crate::repr::{nested, opt};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::fit::RobustLoss as NativeRobustLoss;
@@ -401,16 +401,8 @@ impl BeadConfig {
             self.spacing,
             opt(&self.clearance),
             opt(&self.min_margin),
-            if self.pairing.is_some() {
-                "coupled"
-            } else {
-                "per_station"
-            },
-            if self.ends.is_some() {
-                "measured"
-            } else {
-                "none"
-            }
+            nested(self.pairing.as_ref().map(BeadCoupling::__repr__)),
+            nested(self.ends.as_ref().map(BeadCapConfig::__repr__)),
         )
     }
 }

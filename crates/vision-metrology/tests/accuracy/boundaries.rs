@@ -8,7 +8,7 @@
 //! along its length; each sweep cell gives a mean and a standard deviation, and a row is
 //! the worst of each. The two exact rows count failures, and their envelope is zero.
 use super::{Measured, gaussian_cdf, mean_std};
-use vision_metrology::contour::Connectivity;
+use vision_metrology::Connectivity;
 use vision_metrology::segment::{
     BoundaryLoop, LoopKind, boundaries, component_stats, iso_contours, label_connected_components,
 };

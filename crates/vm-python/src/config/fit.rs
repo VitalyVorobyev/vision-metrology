@@ -59,7 +59,7 @@ impl FitConfig {
         }
     }
 
-    fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self) -> String {
         format!(
             "FitConfig(loss={:?}, loss_scale={:.3}, ransac_iters={}, inlier_tol={:.3}, \
              min_inliers={}, seed={}, max_iters={}, tol={:.5})",

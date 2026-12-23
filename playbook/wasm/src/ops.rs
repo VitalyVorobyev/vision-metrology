@@ -8,15 +8,15 @@ use vision_metrology::fit::{
 };
 use vision_metrology::measure::{BeadConfig, BeadCoupling, BeadPairing, BeadPolarity, BeadTracker};
 use vision_metrology::segment::{
-    AdaptiveThreshConfig, CcLabel, RegionGrowConfig, adaptive_threshold, blob_features,
-    grow_regions, label_connected_components, otsu_threshold,
+    AdaptiveThreshConfig, RegionGrowConfig, adaptive_threshold, blob_features, grow_regions,
+    label_connected_components, otsu_threshold,
 };
 use vision_metrology::vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Hysteresis};
 use vision_metrology::vm_primitives::filter::FilterWorkspace;
 use vision_metrology::vm_primitives::morph::{
     StructuringElement, close_binary, dilate_binary, erode_binary, open_binary, thin_binary,
 };
-use vision_metrology::{BorderMode, Image, Point2f};
+use vision_metrology::{BorderMode, Connectivity, Image, Point2f};
 use vm_wasm::contour_primitives::{self, ContourPrimitivesConfig, ContourPrimitivesOutput};
 
 #[derive(Debug, Serialize)]
@@ -268,12 +268,15 @@ pub fn run_segment_blobs(
                     radius: params.adaptive_radius.clamp(1, 60),
                     offset: params.adaptive_offset,
                 },
-            );
+            )
+            .map_err(|e| e.to_string())?;
             (m, 0u8)
         }
         "edge_regions" => {
             let mut det = Edge2DDetector::new();
-            let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
+            let edgels = det
+                .detect(img.as_view(), &Edge2DConfig::default())
+                .map_err(|e| e.to_string())?;
             let graph = build_graph_from_edgels(w, h, &edgels, &ContourBuildConfig::default());
             let reg = grow_regions(
                 &graph,
@@ -281,8 +284,10 @@ pub fn run_segment_blobs(
                     min_area: params.min_area.max(10),
                     ..Default::default()
                 },
-            );
+            )
+            .map_err(|e| e.to_string())?;
             let m_vec: Vec<u8> = reg
+                .labels()
                 .data()
                 .iter()
                 .map(|&v| if v > 0 { 255 } else { 0 })
@@ -312,8 +317,7 @@ pub fn run_segment_blobs(
         _ => mask,
     };
 
-    let cc: CcLabel =
-        label_connected_components(mask.as_view(), vision_metrology::contour::Connectivity::C8);
+    let cc = label_connected_components(mask.as_view(), Connectivity::C8);
     let feats = blob_features(&cc, params.min_area.max(4));
     let blobs = feats
         .into_iter()
@@ -350,16 +354,16 @@ pub fn run_fit_shape(
 ) -> Result<FitResult, String> {
     let img = image_u8(pixels, w, h)?;
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(
-        img.as_view(),
-        &Edge2DConfig {
-            hysteresis: Hysteresis::Manual {
-                low: params.low_thresh.min(params.high_thresh),
-                high: params.low_thresh.max(params.high_thresh),
-            },
-            ..Default::default()
+    let edge_cfg = Edge2DConfig {
+        hysteresis: Hysteresis::Manual {
+            low: params.low_thresh.min(params.high_thresh),
+            high: params.low_thresh.max(params.high_thresh),
         },
-    );
+        ..Default::default()
+    };
+    let edgels = det
+        .detect(img.as_view(), &edge_cfg)
+        .map_err(|e| e.to_string())?;
     let pts: Vec<Point2f> = edgels.iter().map(|e| e.p).collect();
 
     let loss = match params.loss.as_str() {

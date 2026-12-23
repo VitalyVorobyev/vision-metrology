@@ -1,22 +1,11 @@
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel};
-use vm_primitives::{AsImageView, Image, Pixel, thin_binary};
+use vm_primitives::{AsImageView, Connectivity, Error, Image, Pixel, thin_binary};
 
 use super::graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeKind};
 use super::grid::{
     GridCtx, arc_length, build_active_mask, connected_neighbor, dirs_for, end_pixel_from_points,
     ensure_terminal_node, is_link_used, kind_from_degree, linear_idx, topology_degree, trace_chain,
 };
-
-/// Grid connectivity mode for contour tracing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Connectivity {
-    /// 4-connectivity: only axis-aligned neighbours (horizontal + vertical).
-    C4,
-    /// 8-connectivity: axis-aligned + diagonal neighbours.
-    ///
-    /// Recommended for diagonal edges to avoid spurious chain breaks.
-    C8,
-}
 
 /// Configuration for contour graph construction.
 ///
@@ -72,16 +61,24 @@ impl Default for ContourBuildConfig {
 /// Run edge detection on `img` and build a contour graph in one step.
 ///
 /// Equivalent to calling [`Edge2DDetector::detect`] followed by
-/// [`build_graph_from_edgels`].
+/// [`build_graph_from_edgels`]. An image without edges gives an empty graph.
+///
+/// # Errors
+/// [`Error::InvalidConfig`] when `edge_cfg` fails [`Edge2DConfig::validate`].
 pub fn build_graph_from_detector_output<P: Pixel>(
     img: impl AsImageView<Pixel = P>,
     detector: &mut Edge2DDetector,
     edge_cfg: &Edge2DConfig,
     contour_cfg: &ContourBuildConfig,
-) -> ContourGraph {
+) -> Result<ContourGraph, Error> {
     let img = img.as_view();
-    let edgels = detector.detect(img, edge_cfg);
-    build_graph_from_edgels(img.width(), img.height(), &edgels, contour_cfg)
+    let edgels = detector.detect(img, edge_cfg)?;
+    Ok(build_graph_from_edgels(
+        img.width(),
+        img.height(),
+        &edgels,
+        contour_cfg,
+    ))
 }
 
 /// Build a contour graph from a pre-detected edgel slice.
@@ -365,20 +362,19 @@ pub fn build_graph_from_edgels(
 #[cfg(test)]
 mod tests {
     use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel};
-    use vm_primitives::{Image, Point2f, Vec2f};
+    use vm_primitives::{Connectivity, Image, Point2f, Vec2f};
 
     use crate::contour::{
-        Connectivity, ContourBuildConfig, NodeKind, build_graph_from_detector_output,
-        build_graph_from_edgels,
+        ContourBuildConfig, NodeKind, build_graph_from_detector_output, build_graph_from_edgels,
     };
 
     fn e(x: usize, y: usize) -> Edgel {
-        Edgel {
-            p: Point2f::new(x as f32, y as f32),
-            n: Vec2f::new(1.0, 0.0),
-            strength: 1.0,
-            idx: (x, y),
-        }
+        Edgel::new(
+            Point2f::new(x as f32, y as f32),
+            Vec2f::new(1.0, 0.0),
+            1.0,
+            (x, y),
+        )
     }
 
     #[test]
@@ -492,7 +488,8 @@ mod tests {
         let contour_cfg = ContourBuildConfig::default();
 
         let g =
-            build_graph_from_detector_output(img.as_view(), &mut detector, &edge_cfg, &contour_cfg);
+            build_graph_from_detector_output(img.as_view(), &mut detector, &edge_cfg, &contour_cfg)
+                .unwrap();
 
         assert!(!g.edges.is_empty());
     }
@@ -541,7 +538,7 @@ mod tests {
         // An 8-connected outline of the two boundaries is about 450 px.
         let img = ring_image(128, 40.0, 2.0);
         let mut det = Edge2DDetector::new();
-        let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
+        let edgels = det.detect(img.as_view(), &Edge2DConfig::default()).unwrap();
         assert!(
             edgels.len() > 400,
             "fixture should produce a rich edgel set"
@@ -631,7 +628,7 @@ mod tests {
         // an unmodified edgel position, not a snapped or averaged one.
         let img = ring_image(128, 40.0, 2.0);
         let mut det = Edge2DDetector::new();
-        let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
+        let edgels = det.detect(img.as_view(), &Edge2DConfig::default()).unwrap();
         let g = build_graph_from_edgels(
             128,
             128,

@@ -1,7 +1,6 @@
-use vm_primitives::Point2f;
 use vm_primitives::edge::Edgel;
+use vm_primitives::{Connectivity, Point2f};
 
-use super::build::Connectivity;
 use super::graph::{Node, NodeId, NodeKind};
 
 const DX: [isize; 8] = [1, 1, 0, -1, -1, -1, 0, 1];

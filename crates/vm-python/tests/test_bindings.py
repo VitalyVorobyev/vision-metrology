@@ -8,6 +8,8 @@ Run with:
     python -m pytest crates/vm-python/tests/test_bindings.py -v
 """
 
+import ast
+import inspect
 import json
 import re
 from pathlib import Path
@@ -1101,16 +1103,64 @@ def test_a_config_no_search_can_use_is_an_error():
     assert vm.LsdDetector().detect(np.zeros_like(image)) == []
 
 
-def test_reprs_print_python_values():
-    objects = [
-        vm.ShapeSearchConfig(min_score=None, angle_range=(-0.1, 0.1)), vm.ShapeSearchTuning(),
-        vm.ShapeModelConfig(max_levels=3, origin=(1.0, 2.0)), vm.CorrConfig(min_score=0.5),
-        vm.TranslationConfig(), vm.DisplacementConfig(window=(0, 0, 9, 9)), vm.MeasureConfig(select="in_order", sequence=["rising"]),
-        vm.BeadConfig(), vm.EdgeTrackConfig("rising"), vm.LogPolarScaleConfig(angle_margin=0.2),
-        vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 5.0, (0.0, 1.0))),
-    ]
-    for value in objects:
-        assert not re.search(r"Some\(|\btrue\b|\bfalse\b", repr(value)), repr(value)
+def config_objects():
+    """One of every class that a caller sets values on, found by its writable fields."""
+    arguments = {
+        "DisplacementConfig": [(0, 0, 9, 9)],
+        "EdgeTrackConfig": ["rising"],
+        "EdgeExpectation": [2.0],
+        "MetrologyObject": [vm.MetrologyShape.circle((0.0, 0.0), 5.0, (0.0, 1.0))],
+        "CropSpec": [(0.0, 0.0, 9.0, 9.0), 1.0],
+        "PlaneGrid": [(0.0, 0.0), 0.1, 9, 9],
+    }
+    made_by = {"Locate": vm.Locate.half_contrast, "Refine": vm.Refine.lucas_kanade}
+    for name, cls in inspect.getmembers(vm, inspect.isclass):
+        if name == "LaserExtractConfig":
+            continue  # it has no `repr` of its own
+        if name in made_by:
+            yield name, made_by[name]()
+        elif name in arguments or re.search("Config$|Tuning$|Coupling$|^(Bead|Edge)Caliper$|Check$", name):
+            yield name, cls(*arguments.get(name, []))
+
+
+def test_a_fixture_needs_a_scale():
+    model = vm.MetrologyModel()
+    model.add(vm.MetrologyObject(vm.MetrologyShape.circle((20.0, 20.0), 8.0)))
+    image = np.zeros((40, 40), dtype=np.uint8)
+    for scale in (0.0, -1.0, np.nan, np.inf):
+        for call in (model.apply, model.explain):
+            with pytest.raises(ValueError, match="scale"):
+                call(image, 0.0, 0.0, scale=scale)
+        with pytest.raises(ValueError, match="scale"):
+            model.layout(0.0, 0.0, scale=scale)
+
+
+def test_the_repr_of_every_config_is_python():
+    seen = {}
+    for name, config in config_objects():
+        seen[name] = [repr(config)]
+        for field in (f for f in dir(config) if not f.startswith("_")):
+            value = getattr(config, field)
+            if value is not None and not isinstance(value, bool):
+                continue
+            # What a default leaves out: set it, by the first value that fits.
+            for candidate in [not value] if isinstance(value, bool) else [3, 0.5, (0.5, 1.5), (0, 0, 9, 9)]:
+                try:
+                    setattr(config, field, candidate)
+                except (TypeError, ValueError, AttributeError):
+                    continue
+                seen[name].append(repr(config))
+                break
+    assert {"ShapeModelConfig", "CorrConfig", "BeadCapConfig", "RigPoseTuning"} <= set(seen)
+    wrong = []
+    for text in (text for texts in seen.values() for text in texts):
+        try:
+            names = {n.id for n in ast.walk(ast.parse(text, mode="eval")) if isinstance(n, ast.Name)}
+        except SyntaxError:
+            names = {"no Python"}
+        # `Some`, `true` and `false` are names to Python; `None`, `True` and `False` are not.
+        wrong += [text] if names - set(dir(vm)) else []
+    assert not wrong
 
 
 def test_simplification_keeps_a_point_that_is_not_finite():
@@ -2378,6 +2428,15 @@ def test_find_scale_invariant_center_uses_logpolar():
     assert abs(matches[0].scale - 1.5) / 1.5 < 0.05
 
 
+def test_a_scene_without_a_part_has_no_scale():
+    model = vm.ShapeModel(make_scale_disc(30.0), DISC_ROI)
+    flat = np.full_like(make_scale_disc(30.0), 128)
+    assert vm.estimate_scale_moments(model, flat, DISC_ROI) is None
+    assert vm.estimate_scale_logpolar(model, flat, DISC_CENTER) is None
+    assert vm.find_scale_invariant_roi(model, flat, DISC_ROI) == []
+    assert vm.find_scale_invariant_center(model, flat, DISC_CENTER) == []
+
+
 def test_estimate_scale_moments_errors_when_the_roi_does_not_overlap_the_scene():
     model = vm.ShapeModel(make_scale_disc(30.0), DISC_ROI)
     scene = make_scale_disc(30.0)
@@ -3108,7 +3167,7 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
 
     # 2. Edge1DDetector & LevelCrossing1D
     sig = np.where(np.arange(32) >= 15, 200.0, 20.0).astype(np.float32)
-    det1d = vm.Edge1DDetector(1.2)
+    det1d = vm.Edge1DDetector()
     peaks = det1d.detect(sig, vm.Edge1DConfig(pos_thresh=10.0, neg_thresh=10.0, refine="gaussian"))
     assert len(peaks) == 1 and peaks[0].polarity == "rising"
     assert abs(peaks[0].x - 14.5) < 0.1
@@ -3128,19 +3187,20 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
 
     grad = np.zeros((32, 32), dtype=np.float32)
     grad[:, 16] = 100.0
-    ws = vm.watershed(grad, [(4, 16), (28, 16)])
-    assert ws[16, 4] == 0 and ws[16, 28] == 1
-    assert np.any(ws[:, 16] == -1)
-    with pytest.raises(ValueError):
-        vm.watershed(grad, [(99, 0)])
+    ws, n = vm.watershed(grad, [(4, 16), (28, 16)])
+    assert n == 2 and ws[16, 4] == 1 and ws[16, 28] == 2
+    assert np.any(ws[:, 16] == 0)
+    for markers in ([(99, 0)], [(3, 3), (3, 3)]):
+        with pytest.raises(ValueError, match="marker"):
+            vm.watershed(grad, markers)
 
     yy, xx = np.mgrid[:64, :64]
     box = ((xx >= 16) & (xx <= 48) & (yy >= 16) & (yy <= 48)).astype(np.uint8) * 200
     edgels = vm.detect_edges(box)
     graph = vm.build_graph_from_edgels(64, 64, edgels, min_component_size=10)
     assert graph.num_edges >= 1
-    regions = vm.grow_regions(graph, max_gap=2.0, min_area=20)
-    assert regions.shape == box.shape and np.any(regions >= 0)
+    regions, n = vm.grow_regions(graph, max_gap=2.0, min_area=20)
+    assert regions.shape == box.shape and n == regions.max() >= 1
 
 
 @pytest.mark.parametrize("sigma", [0.0, -1.0, float("nan"), float("inf"), 1e30])
@@ -3155,13 +3215,73 @@ def test_an_unusable_sigma_raises(sigma):
         lambda: vm.LaserExtractor().set_sigma(sigma),
         lambda: vm.extract_laser_line(img, laser_cfg),
         lambda: vm.Edge1DConfig(sigma=sigma),
-        lambda: vm.Edge1DDetector(sigma),
-        lambda: vm.Edge1DDetector().set_sigma(sigma),
         lambda: vm.Edge1DDetector().detect(sig, edge_cfg),
         lambda: vm.Edge1DDetector().smooth(sig, edge_cfg),
     ):
         with pytest.raises(ValueError, match="edge s"):
             call()
+
+
+@pytest.mark.parametrize("bad", [float("nan"), -1.0])
+def test_settings_of_edges_and_regions_without_a_meaning_raise(bad):
+    img = np.zeros((16, 16), np.uint8)
+    graph = vm.build_contour_graph(img)
+    points = np.zeros((9, 2), np.float32)
+    signal = np.zeros(40, np.float32)
+    edge_cfg = vm.EdgeConfig(low_thresh=bad)
+    for call in (
+        lambda: vm.EdgeDetector(edge_cfg),
+        lambda: vm.EdgeDetector().set_config(edge_cfg),
+        lambda: vm.detect_edges(img, edge_cfg),
+        lambda: vm.build_contour_graph(img, edge_cfg),
+        lambda: vm.grow_regions(graph, max_gap=bad),
+        lambda: vm.segment_polyline(points, config=vm.ContourSegmentConfig(max_line_dev=bad)),
+        lambda: graph.segment_primitives(vm.ContourSegmentConfig(smooth_sigma=bad)),
+        lambda: vm.LevelCrossing1D().half_contrast(
+            signal, 20.0, vm.HalfContrastConfig(tol=bad)),
+    ):
+        with pytest.raises(ValueError):
+            call()
+    with pytest.raises(ValueError, match="offset"):
+        vm.adaptive_threshold(img, offset=float("nan"))
+
+
+def test_the_segmenter_has_the_defaults_of_the_functions():
+    img = np.random.default_rng(3).integers(0, 255, (40, 50), dtype=np.uint8)
+    seg = vm.Segmenter()
+    mask = vm.adaptive_threshold(img)
+    assert np.array_equal(mask, vm.adaptive_threshold(img, radius=15, offset=0.0))
+    assert np.array_equal(mask, seg.adaptive_threshold(img))
+    labels, n = vm.label_components(mask)
+    own, m = seg.label_components(mask)
+    assert n == m and np.array_equal(labels, own)
+    assert repr(vm.component_stats(labels, n)) == repr(seg.component_stats(labels, n))
+
+
+def test_connectivity_is_4_or_8_everywhere():
+    img = np.zeros((16, 16), np.uint8)
+    for connectivity in (4, 8):
+        assert vm.build_contour_graph(img, connectivity=connectivity).num_edges == 0
+        assert vm.build_graph_from_edgels(16, 16, [], connectivity=connectivity).num_edges == 0
+    for call in (
+        lambda: vm.build_contour_graph(img, connectivity=6),
+        lambda: vm.build_graph_from_edgels(16, 16, [], connectivity=6),
+        lambda: vm.label_components(img, 6),
+    ):
+        with pytest.raises(ValueError, match="4 or 8"):
+            call()
+    with pytest.raises(TypeError):
+        vm.build_contour_graph(img, connectivity="c8")
+
+
+def test_a_repr_prints_python_values():
+    assert "low_thresh=None, high_thresh=8.0" in repr(vm.EdgeConfig(high_thresh=8.0))
+    assert "angle_margin=0.5" in repr(vm.LogPolarScaleConfig(angle_margin=0.5))
+    ring = np.zeros((9, 9), np.uint8)
+    ring[2:7, 2:7] = 1
+    ring[4, 4] = 0
+    outer, hole = (repr(loop) for loop in vm.boundaries_of_mask(ring))
+    assert "parent=None" in outer and "clipped=False" in outer and "parent=0" in hole
 
 
 @pytest.mark.parametrize("weight", [float("nan"), float("inf"), float("-inf")])

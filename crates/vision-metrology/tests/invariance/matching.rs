@@ -165,9 +165,9 @@ fn point_scores(i: &Raster, f: &Frame) -> Reading {
 }
 
 /// The scale is a length: a scene drawn at twice the size reads twice as much.
-fn scale_only(e: Result<ScaleEstimate, vision_metrology::Error>) -> Reading {
+fn scale_only(e: Result<Option<ScaleEstimate>, vision_metrology::Error>) -> Reading {
     e.map_or_else(Reading::refused, |e| {
-        Reading::of([Feature::default().with(Unit::Length, e.scale)])
+        Reading::of(e.map(|e| Feature::default().with(Unit::Length, e.scale)))
     })
 }
 fn moments(i: &Raster, f: &Frame) -> Reading {
@@ -287,12 +287,7 @@ fn from_points(p: &[Point2f], _unit: f32) -> Reading {
 fn from_edgels(p: &[Point2f], _unit: f32) -> Reading {
     let edgels: Vec<Edgel> = p
         .iter()
-        .map(|&p| Edgel {
-            p,
-            n: Vec2f::new(1.0, 0.0),
-            strength: 100.0,
-            idx: (0, 0),
-        })
+        .map(|&p| Edgel::new(p, Vec2f::new(1.0, 0.0), 100.0, (0, 0)))
         .collect();
     geometry(ShapeModel::from_edgels(
         &edgels,
@@ -634,6 +629,7 @@ fn a_scale_is_read_at_any_size_of_the_model() {
             let (scene, centre) = at(size * scale);
             let cfg = LogPolarScaleConfig::default();
             let got = estimate_scale_logpolar(&model, scene.u8(), centre, &cfg)
+                .expect("a valid config")
                 .expect("edges")
                 .scale;
             // Assumed, not derived: a tenth of a row, and an edge found to 0.1 px in each image.

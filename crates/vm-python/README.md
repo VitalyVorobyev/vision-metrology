@@ -150,6 +150,8 @@ Each Rust config is a Python class with keyword arguments, for example
   (`observed`), and its `calipers` every edge the pair was chosen from;
 - `Edge1DConfig::validate`: the detectors check their config on every call and raise
   `ValueError`;
+- the other `validate` methods of edge and contour configs, for the same reason;
+- `LabelMap`: labels are an `int32` array and a count, returned and taken as two values;
 - pyramids and direction fields;
 - `RigPoseEstimator`'s streaming `begin`/`step`: Python passes the whole sequence.
 

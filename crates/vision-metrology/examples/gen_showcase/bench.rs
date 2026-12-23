@@ -96,8 +96,12 @@ pub fn run_scaling_sweep(real_sample: &Image<u8>) -> Result<Vec<ScalingRow>> {
 
     let mut ed2 = Edge2DDetector::new();
     let e2_cfg = Edge2DConfig::default();
-    let (e2_vga, _) = bench_median_ms(2, 10, || ed2.detect(&vga, &e2_cfg).len());
-    let (e2_sxga, _) = bench_median_ms(2, 10, || ed2.detect(&sxga, &e2_cfg).len());
+    let (e2_vga, _) = bench_median_ms(2, 10, || {
+        ed2.detect(&vga, &e2_cfg).expect("a valid config").len()
+    });
+    let (e2_sxga, _) = bench_median_ms(2, 10, || {
+        ed2.detect(&sxga, &e2_cfg).expect("a valid config").len()
+    });
 
     let mut lsd = LsdDetector::new();
     let lsd_cfg = LsdConfig::default();

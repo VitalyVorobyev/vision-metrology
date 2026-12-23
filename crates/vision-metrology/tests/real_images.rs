@@ -244,7 +244,9 @@ fn probes(name: &str, image: &Image<u8>) -> support::Scene {
 fn mounting_hole_boundaries() {
     let img = photo::load_source("arduino_uno.png").unwrap().luma;
     let scene = probes("arduino_uno.png", &img);
-    let edgels = Edge2DDetector::new().detect(&img, &Edge2DConfig::default());
+    let edgels = Edge2DDetector::new()
+        .detect(&img, &Edge2DConfig::default())
+        .unwrap();
     let graph = pcb::trace_graph(&img, &edgels);
     let index = support::Stages::new(img.height(), &edgels, &graph, &pcb::trace_segments(&graph));
     assert_eq!(scene.probes.len(), 4);
@@ -268,7 +270,9 @@ fn mounting_hole_boundaries() {
 fn trace_boundaries() {
     let img = photo::load_source("pcb_traces.png").unwrap().luma;
     assert_eq!((img.width(), img.height()), (960, 699));
-    let edgels = Edge2DDetector::new().detect(&img, &Edge2DConfig::default());
+    let edgels = Edge2DDetector::new()
+        .detect(&img, &Edge2DConfig::default())
+        .unwrap();
     let graph = pcb::trace_graph(&img, &edgels);
     check_trace_topology(&graph);
     let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph));
@@ -336,7 +340,7 @@ fn short_v_must_not_be_a_single_line() {
         Point2f::new(5., 5.),
         Point2f::new(10., 0.),
     ];
-    let out = segment_polyline(&pts, false, &cfg);
+    let out = segment_polyline(&pts, false, &cfg).unwrap();
     assert!(out.is_empty(), "{out:?}");
 }
 // Probe uninterrupted graph chains. No detector-specific edge or node IDs.
@@ -384,7 +388,7 @@ fn check_trace_topology(graph: &ContourGraph) {
 
 #[test]
 fn topology_distinguishes_cuts_and_bridges_at_equal_probe_coverage() {
-    use vision_metrology::contour::Connectivity;
+    use vision_metrology::Connectivity;
     let build = |cut: bool, bridge: bool| {
         let mut points = Vec::new();
         for y in 4..=20 {
@@ -395,12 +399,12 @@ fn topology_distinguishes_cuts_and_bridges_at_equal_probe_coverage() {
                     || pair
                     || (bridge && y == 12 && (33..36).contains(&x))
                 {
-                    points.push(Edgel {
-                        p: Point2f::new(x as f32, y as f32),
-                        idx: (x, y),
-                        n: Vec2f::new(1., 0.),
-                        strength: 1.,
-                    });
+                    points.push(Edgel::new(
+                        Point2f::new(x as f32, y as f32),
+                        Vec2f::new(1., 0.),
+                        1.,
+                        (x, y),
+                    ));
                 }
             }
         }

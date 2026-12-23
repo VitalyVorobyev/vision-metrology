@@ -22,14 +22,15 @@
 //!   Re-propagating on stale pops compounds heap entries along the front and
 //!   makes the runtime exponential in the image size.
 //!
-//! Output:
-//! - `≥ 0` — region label (0-based index into the `markers` slice).
-//! - `-1`  — watershed boundary.
+//! The output is a [`LabelMap`]: a region has the number of its marker, counted from 1, and
+//! the ridge between two regions is 0.
 
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 
-use vm_primitives::{AsImageView, Image};
+use vm_primitives::{AsImageView, Error, Image};
+
+use super::LabelMap;
 
 /// An integer that orders relief values the way they flood: `-inf`, the finite values with
 /// `-0.0 == 0.0`, `+inf`, then every NaN alike.
@@ -54,7 +55,7 @@ struct Entry {
     /// Monotonic insertion counter, used to break priority ties in FIFO order.
     seq: u64,
     idx: usize,
-    label: i32,
+    label: u32,
 }
 
 impl Ord for Entry {
@@ -89,8 +90,8 @@ impl PartialOrd for Entry {
 
 /// Run marker-based watershed on a relief, flooding from the lowest values up.
 ///
-/// `gradient` is the relief: regions meet along its ridges. A gradient magnitude puts the
-/// boundaries on edges. A negated distance to the background splits touching parts at their
+/// Regions meet along the ridges of `relief`. A gradient magnitude puts the boundaries on
+/// edges. A negated distance to the background splits touching parts at their
 /// necks (second example).
 ///
 /// Only the order of the values matters, so any finite values work, negative ones included,
@@ -100,29 +101,22 @@ impl PartialOrd for Entry {
 /// plateau the boundary may lie elsewhere in a turned or mirrored image.
 ///
 /// `markers` is a list of seed pixel coordinates `(x, y)` in pixel-center convention.
-/// Each seed defines a distinct region; its label equals its index in the slice.
+/// Each seed defines a distinct region: `markers[i]` gets label `i + 1`. The ridge between two
+/// regions, one pixel wide, is 0. Without markers the whole map is 0.
 ///
-/// Returns an `Image<i32>` of the same dimensions as `gradient`:
-/// - `≥ 0` — region label (seed index).
-/// - `-1`  — watershed boundary between two regions.
-///
-/// If `markers` is empty the function returns an all-`-1` image.
-///
-/// # Panics
-/// Panics if any seed coordinate is out of bounds.
+/// # Errors
+/// [`Error::InvalidConfig`] when a marker is outside the relief, or two are on the same pixel.
 ///
 /// # Example
 /// ```
-/// use vm_primitives::{AsImageView, Image};
+/// use vision_metrology::Image;
 /// use vision_metrology::segment::watershed;
 ///
-/// // 10×5 gradient image, uniform zero gradient.
-/// let data = vec![0.0f32; 10 * 5];
-/// let grad = Image::from_vec(10, 5, data).unwrap();
-/// // Seeds at opposite ends.
-/// let labels = watershed(&grad.as_view(), &[(0, 2), (9, 2)]);
-/// // At least one region should exist.
-/// assert!(labels.data().iter().any(|&v| v >= 0));
+/// // One row with a ridge in column 3, and a seed at each end.
+/// let relief = Image::from_vec(7, 1, vec![0.0f32, 1.0, 2.0, 9.0, 2.0, 1.0, 0.0]).unwrap();
+/// let map = watershed(&relief, &[(0, 0), (6, 0)])?;
+/// assert_eq!(map.labels().data(), [1, 1, 1, 0, 2, 2, 2]);
+/// # Ok::<(), vision_metrology::Error>(())
 /// ```
 ///
 /// Two touching discs, split by the negated distance to the background:
@@ -138,25 +132,25 @@ impl PartialOrd for Entry {
 /// let distance = chamfer_distance(&background);
 /// let relief = Image::from_fn(54, 33, |x, y| -distance.data()[y * 54 + x]);
 ///
-/// let labels = watershed(&relief, &[(16, 16), (36, 16)]);
-/// let row: Vec<i32> = (24..29).map(|x| labels.data()[16 * 54 + x]).collect();
-/// assert_eq!(row, [0, 0, -1, 1, 1]);
+/// let map = watershed(&relief, &[(16, 16), (36, 16)])?;
+/// let row = &map.labels().as_view().row(16)[24..29];
+/// assert_eq!(row, [1, 1, 0, 2, 2]);
+/// # Ok::<(), vision_metrology::Error>(())
 /// ```
 pub fn watershed(
-    gradient: impl AsImageView<Pixel = f32>,
+    relief: impl AsImageView<Pixel = f32>,
     markers: &[(usize, usize)],
-) -> Image<i32> {
-    let gradient = gradient.as_view();
-    let w = gradient.width();
-    let h = gradient.height();
+) -> Result<LabelMap, Error> {
+    let relief = relief.as_view();
+    let w = relief.width();
+    let h = relief.height();
     let n = w * h;
 
-    const UNLABELLED: i32 = -2;
-    const BOUNDARY: i32 = -1;
+    const UNLABELLED: u32 = u32::MAX;
+    const BOUNDARY: u32 = 0;
 
-    if markers.is_empty() || n == 0 {
-        let data = vec![BOUNDARY; n];
-        return Image::from_vec(w, h, data).expect("dimensions ok");
+    if markers.is_empty() {
+        return Ok(LabelMap::new(Image::new_fill(w, h, BOUNDARY)));
     }
 
     let mut labels = vec![UNLABELLED; n];
@@ -170,10 +164,19 @@ pub fn watershed(
     let offsets: [(isize, isize); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
 
     // Seed initialisation: label seeds immediately, then push their neighbours.
-    for (seed_label, &(sx, sy)) in markers.iter().enumerate() {
-        assert!(sx < w && sy < h, "seed ({sx},{sy}) out of bounds");
+    for (seed_label, &(sx, sy)) in (1u32..).zip(markers) {
+        if sx >= w || sy >= h {
+            return Err(Error::InvalidConfig(
+                "every watershed marker must be inside the relief",
+            ));
+        }
         let idx = sy * w + sx;
-        labels[idx] = seed_label as i32;
+        if is_seed[idx] {
+            return Err(Error::InvalidConfig(
+                "two watershed markers are on the same pixel",
+            ));
+        }
+        labels[idx] = seed_label;
         is_seed[idx] = true;
 
         // Push 4-connected neighbours of each seed.
@@ -187,12 +190,12 @@ pub fn watershed(
             }
             let nidx = ny as usize * w + nx as usize;
             if labels[nidx] == UNLABELLED {
-                let g = gradient.get(nx as usize, ny as usize).expect("in-bounds");
+                let g = relief.get(nx as usize, ny as usize).expect("in-bounds");
                 heap.push(Entry {
                     priority: Reverse(flood_level(*g)),
                     seq,
                     idx: nidx,
-                    label: seed_label as i32,
+                    label: seed_label,
                 });
                 seq += 1;
             }
@@ -245,7 +248,7 @@ pub fn watershed(
             let nidx = ny as usize * w + nx as usize;
             let nlbl = labels[nidx];
             if nlbl == UNLABELLED {
-                let g = gradient.get(nx as usize, ny as usize).expect("in-bounds");
+                let g = relief.get(nx as usize, ny as usize).expect("in-bounds");
                 heap.push(Entry {
                     priority: Reverse(flood_level(*g)),
                     seq,
@@ -264,54 +267,51 @@ pub fn watershed(
         }
     }
 
-    Image::from_vec(w, h, labels).expect("dimensions unchanged")
+    Ok(LabelMap::new(
+        Image::from_vec(w, h, labels).expect("dimensions unchanged"),
+    ))
 }
 
 #[cfg(test)]
 mod tests {
     use vm_primitives::{Image, chamfer_distance};
 
-    use super::watershed;
+    use super::watershed as try_watershed;
+    use vm_primitives::{AsImageView, Error};
+
+    fn watershed(relief: impl AsImageView<Pixel = f32>, seeds: &[(usize, usize)]) -> Image<u32> {
+        try_watershed(relief, seeds)
+            .expect("markers inside the relief")
+            .into_labels()
+    }
 
     #[test]
     fn two_seeds_split_image() {
         // 11×1 gradient image (single row), all zeros.
-        // Seed 0 at (0, 0), seed 1 at (10, 0).
-        // After flood: pixels 0..5 should be label 0, pixels 6..10 label 1,
+        // Seeds at (0, 0) and (10, 0).
+        // After flood: pixels 0..5 should be label 1, pixels 6..10 label 2,
         // with a boundary somewhere in the middle.
         let data = vec![0.0f32; 11];
         let grad = Image::from_vec(11, 1, data).unwrap();
         let labels = watershed(grad.as_view(), &[(0, 0), (10, 0)]);
 
-        // The leftmost pixel is always label 0 (seed).
-        assert_eq!(
-            *labels.as_view().get(0, 0).unwrap(),
-            0,
-            "seed pixel must keep label 0"
-        );
-        // The rightmost pixel is always label 1 (seed).
-        assert_eq!(
-            *labels.as_view().get(10, 0).unwrap(),
-            1,
-            "seed pixel must keep label 1"
-        );
         // On a flat gradient the fronts advance at equal speed, so the split
         // must land exactly on the geodesic midline: 0..=4 | boundary | 6..=10.
         assert_eq!(
             labels.data(),
-            &[0, 0, 0, 0, 0, -1, 1, 1, 1, 1, 1],
+            &[1, 1, 1, 1, 1, 0, 2, 2, 2, 2, 2],
             "flat 11x1 with seeds at both ends must split at the midline"
         );
     }
 
     /// Renders a label image as one char per pixel: `#` for boundary, else the
     /// label digit. Keeps the plateau expectations below readable.
-    fn render(labels: &Image<i32>, w: usize, h: usize) -> Vec<String> {
+    fn render(labels: &Image<u32>, w: usize, h: usize) -> Vec<String> {
         (0..h)
             .map(|y| {
                 (0..w)
                     .map(|x| match labels.data()[y * w + x] {
-                        -1 => '#',
+                        0 => '#',
                         v => char::from(b'0' + v as u8),
                     })
                     .collect()
@@ -329,7 +329,7 @@ mod tests {
         let left_right = watershed(grad.as_view(), &[(0, 3), (6, 3)]);
         assert_eq!(
             render(&left_right, 7, 7),
-            vec!["000#111"; 7],
+            vec!["111#222"; 7],
             "seeds left and right of a plateau must give a vertical midline"
         );
 
@@ -337,7 +337,7 @@ mod tests {
         assert_eq!(
             render(&top_bottom, 7, 7),
             vec![
-                "0000000", "0000000", "0000000", "#######", "1111111", "1111111", "1111111"
+                "1111111", "1111111", "1111111", "#######", "2222222", "2222222", "2222222"
             ],
             "seeds above and below a plateau must give a horizontal midline"
         );
@@ -352,15 +352,15 @@ mod tests {
         assert_eq!(
             render(&labels, 9, 9),
             vec![
-                "0000#1111",
-                "0000#1111",
-                "0000#1111",
-                "0000#1111",
+                "1111#2222",
+                "1111#2222",
+                "1111#2222",
+                "1111#2222",
                 "#########",
-                "2222#3333",
-                "2222#3333",
-                "2222#3333",
-                "2222#3333",
+                "3333#4444",
+                "3333#4444",
+                "3333#4444",
+                "3333#4444",
             ],
             "four corner seeds must produce four equal quadrants and a 1-px cross"
         );
@@ -387,9 +387,9 @@ mod tests {
             for x in 0..w {
                 let got = labels.data()[y * w + x];
                 let want = match x {
-                    0..=63 => 0,
-                    64 => -1,
-                    _ => 1,
+                    0..=63 => 1,
+                    64 => 0,
+                    _ => 2,
                 };
                 assert_eq!(got, want, "pixel ({x},{y}) on a 128x128 plateau");
             }
@@ -410,24 +410,24 @@ mod tests {
 
     #[test]
     fn single_seed_labels_all_foreground() {
-        // 5×5 image, single seed: all reachable pixels get label 0.
+        // 5×5 image, single seed: all pixels get label 1.
         let data = vec![0.0f32; 5 * 5];
         let grad = Image::from_vec(5, 5, data).unwrap();
         let labels = watershed(grad.as_view(), &[(2, 2)]);
         assert!(
-            labels.data().iter().all(|&v| v == 0),
-            "single seed: all pixels get label 0"
+            labels.data().iter().all(|&v| v == 1),
+            "single seed: all pixels get label 1"
         );
     }
 
     #[test]
     fn no_seeds_all_boundary() {
-        // No markers: all pixels are returned as boundary (-1).
+        // No markers: no region.
         let data = vec![0.0f32; 4 * 4];
         let grad = Image::from_vec(4, 4, data).unwrap();
         let labels = watershed(grad.as_view(), &[]);
         assert!(
-            labels.data().iter().all(|&v| v == -1),
+            labels.data().iter().all(|&v| v == 0),
             "no seeds → all boundary"
         );
     }
@@ -442,9 +442,9 @@ mod tests {
 
         let seed0_label = *labels.as_view().get(0, 2).unwrap();
         let seed1_label = *labels.as_view().get(10, 2).unwrap();
-        assert_eq!(seed0_label, 0, "seed 0 must be label 0");
-        assert_eq!(seed1_label, 1, "seed 1 must be label 1");
-        assert!(labels.data().contains(&-1), "boundary must exist");
+        assert_eq!(seed0_label, 1, "the first seed is label 1");
+        assert_eq!(seed1_label, 2, "the second seed is label 2");
+        assert!(labels.data().contains(&0), "boundary must exist");
     }
 
     #[test]
@@ -457,8 +457,8 @@ mod tests {
         let grad = Image::from_vec(9, 1, data).unwrap();
         let labels = watershed(grad.as_view(), &[(0, 0), (8, 0)]);
         // Seed pixels keep their labels.
-        assert_eq!(*labels.as_view().get(0, 0).unwrap(), 0);
-        assert_eq!(*labels.as_view().get(8, 0).unwrap(), 1);
+        assert_eq!(*labels.as_view().get(0, 0).unwrap(), 1);
+        assert_eq!(*labels.as_view().get(8, 0).unwrap(), 2);
     }
 
     /// A relief of integers in `0..levels`, so that equal values are common.
@@ -509,7 +509,7 @@ mod tests {
                 for x in 0..w {
                     let from_neck = x as f32 - neck;
                     if part(x, y) && from_neck.abs() > 1.5 {
-                        let want = i32::from(from_neck > 0.0);
+                        let want = 1 + u32::from(from_neck > 0.0);
                         let got = labels.data()[y * w + x];
                         assert_eq!(got, want, "disc pixel ({x},{y}), neck at x = {neck}");
                     }
@@ -523,7 +523,7 @@ mod tests {
         let row = |v: [f32; 7]| Image::from_vec(7, 1, v.to_vec()).unwrap();
         let mixed = row([0.0, -0.0, -0.0, -0.0, 0.0, 0.0, 0.0]);
         let labels = watershed(&mixed, &[(0, 0), (6, 0)]);
-        assert_eq!(labels.data(), &[0, 0, 0, -1, 1, 1, 1]);
+        assert_eq!(labels.data(), &[1, 1, 1, 0, 2, 2, 2]);
     }
 
     #[test]
@@ -547,15 +547,15 @@ mod tests {
                     let relief = Image::from_vec(5, 1, v).unwrap();
                     watershed(&relief, &[(0, 0), (4, 0)]).data()[2]
                 };
-                assert_eq!(run(low, high), 0, "{low} floods before {high}");
-                assert_eq!(run(high, low), 1, "{low} floods before {high}");
+                assert_eq!(run(low, high), 1, "{low} floods before {high}");
+                assert_eq!(run(high, low), 2, "{low} floods before {high}");
             }
         }
         // The sign and payload of a NaN do not matter.
         let v = vec![0.0, -f32::NAN, f32::NAN, f32::NAN, 0.0];
         let relief = Image::from_vec(5, 1, v).unwrap();
         let labels = watershed(&relief, &[(0, 0), (4, 0)]);
-        assert_eq!(labels.data(), &[0, 0, -1, 1, 1]);
+        assert_eq!(labels.data(), &[1, 1, 0, 2, 2]);
     }
 
     #[test]
@@ -564,14 +564,14 @@ mod tests {
         assert_eq!(
             render(&labels, 16, 8),
             [
-                "000000000000#111",
-                "0000000000##1111",
-                "00000000#0#11111",
-                "0000000#1#111111",
-                "0000000#11111111",
-                "000000#111111111",
-                "000000###1111111",
-                "00000#22#1111111",
+                "111111111111#222",
+                "1111111111##2222",
+                "11111111#1#22222",
+                "1111111#2#222222",
+                "1111111#22222222",
+                "111111#222222222",
+                "111111###2222222",
+                "11111#33#2222222",
             ]
         );
     }
@@ -583,5 +583,31 @@ mod tests {
             let labels = watershed(&relief, &[]);
             assert_eq!((labels.width(), labels.height()), (w, h));
         }
+    }
+    #[test]
+    fn markers_that_cannot_seed_a_region_are_an_error() {
+        let relief = Image::new_fill(4, 3, 0.0f32);
+        for seeds in [
+            &[(4, 0)][..],
+            &[(0, 3)],
+            &[(0, 0), (usize::MAX, usize::MAX)],
+            &[(1, 1), (0, 0), (1, 1)],
+        ] {
+            let got = try_watershed(&relief, seeds);
+            assert!(
+                matches!(got, Err(Error::InvalidConfig(_))),
+                "{seeds:?}: {got:?}"
+            );
+        }
+        let empty = Image::new_fill(0, 0, 0.0f32);
+        assert!(try_watershed(&empty, &[(0, 0)]).is_err());
+    }
+
+    #[test]
+    fn every_marker_keeps_a_region() {
+        // Seeds next to each other: all of them count, whatever their size.
+        let relief = Image::new_fill(5, 1, 0.0f32);
+        let map = try_watershed(&relief, &[(0, 0), (1, 0), (2, 0)]).unwrap();
+        assert_eq!(map.count(), 3);
     }
 }

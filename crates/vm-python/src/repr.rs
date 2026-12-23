@@ -9,6 +9,11 @@ pub(crate) fn opt<T: std::fmt::Debug>(value: &Option<T>) -> String {
     }
 }
 
+/// `None`, or the `repr` of the object inside the option.
+pub(crate) fn nested(repr: Option<String>) -> String {
+    repr.unwrap_or_else(|| "None".into())
+}
+
 /// `True` or `False`.
 pub(crate) fn boolean(value: bool) -> &'static str {
     if value { "True" } else { "False" }

@@ -42,13 +42,14 @@ pub use vm_primitives;
 // `vm-primitives` lands here unseen.
 pub mod prelude {
     pub use vm_primitives::{
-        Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector,
-        Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error, FilterWorkspace,
-        Hysteresis, Image, ImageView, ImageViewMut, Isometry2f, Line2f, Pixel, Point2f, Polyline2f,
-        PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, Similarity2f, SmoothKind,
-        StructuringElement, SubpixRefine, Vec2f, Vec2fExt, binomial, black_hat, box_mean,
-        chamfer_distance, close_binary, close_gray, dilate_binary, dilate_gray, erode_binary,
-        erode_gray, gaussian, median, morph_gradient, open_binary, open_gray, thin_binary, top_hat,
+        Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Connectivity, Edge1DConfig,
+        Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error,
+        FilterWorkspace, Hysteresis, Image, ImageView, ImageViewMut, Isometry2f, Line2f, Pixel,
+        Point2f, Polyline2f, PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, Similarity2f,
+        SmoothKind, StructuringElement, SubpixRefine, Vec2f, Vec2fExt, binomial, black_hat,
+        box_mean, chamfer_distance, close_binary, close_gray, dilate_binary, dilate_gray,
+        erode_binary, erode_gray, gaussian, median, morph_gradient, open_binary, open_gray,
+        thin_binary, top_hat,
     };
 
     #[cfg(all(feature = "contour", feature = "fit"))]
@@ -58,7 +59,7 @@ pub mod prelude {
     };
     #[cfg(feature = "contour")]
     pub use crate::contour::{
-        Connectivity, ContourBuildConfig, ContourGraph, build_graph_from_edgels, smooth_polyline,
+        ContourBuildConfig, ContourGraph, build_graph_from_edgels, smooth_polyline,
     };
     #[cfg(feature = "corr")]
     pub use crate::corr::{
@@ -107,7 +108,7 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, CcLabel, ComponentStats, IsoContour,
+        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, IsoContour, LabelMap,
         LoopKind, MinAreaRect, RegionGrowConfig, adaptive_threshold, blob_features, boundaries,
         boundaries_of_mask, component_stats, grow_regions, iso_contours,
         label_connected_components, otsu_threshold, threshold_binary, watershed,
@@ -122,9 +123,9 @@ pub mod prelude {
 // this crate's surface actually is. Free functions (sampling, angle and
 // similarity helpers) stay at their `vm_primitives` path.
 pub use vm_primitives::{
-    Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Edge1DConfig, Edge1DDetector,
-    Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error, FilterWorkspace, Image,
-    ImageView, ImageViewMut, Isometry2f, Isometry3f, Line2f, Pixel, Point2f, Point3f, Polyline2f,
-    PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, Similarity2f, SmoothKind,
-    SubpixRefine, Vec2f, Vec2fExt, Vec3f,
+    Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Connectivity, Edge1DConfig,
+    Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error,
+    FilterWorkspace, Image, ImageView, ImageViewMut, Isometry2f, Isometry3f, Line2f, Pixel,
+    Point2f, Point3f, Polyline2f, PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f,
+    Similarity2f, SmoothKind, SubpixRefine, Vec2f, Vec2fExt, Vec3f,
 };

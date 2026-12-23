@@ -204,6 +204,8 @@ impl Caliper {
     /// - a number in the placement is NaN or infinite, or its half-width is negative;
     /// - a threshold or a distance in the config is NaN, the sampling step is not positive and
     ///   finite, or σ or the smoothing radius is negative or not finite;
+    /// - a value of [`Locate::HalfContrast`] is negative, or its far flank is nearer than its
+    ///   near one;
     /// - the scan needs more than 4 million samples along or across it, or a smoothing kernel
     ///   of more than 65 536 samples to a side.
     pub fn set_config(&mut self, cfg: MeasureConfig) -> Result<(), Error> {
@@ -621,13 +623,7 @@ impl Caliper {
                 polarity,
             },
         });
-        self.levels.push(LevelEdge {
-            x,
-            before,
-            after,
-            level,
-            iterations: 1,
-        });
+        self.levels.push(LevelEdge::new(x, before, after, level, 1));
         Ok(())
     }
 
@@ -665,10 +661,11 @@ impl Caliper {
         let smooth = smoothed(&mut self.det, &self.profile, &det_cfg, continuous);
         for c in &mut self.chosen {
             let level = match self.levels_finder.half_contrast(smooth, c.x, hc) {
-                LevelOutcome::Found(level) => level,
-                LevelOutcome::LowContrast { .. } => return Err(RejectReason::LowContrast),
-                LevelOutcome::NoCrossing => return Err(RejectReason::NoCrossing),
-                _ => unreachable!("unhandled LevelOutcome variant"),
+                Ok(LevelOutcome::Found(level)) => level,
+                Ok(LevelOutcome::LowContrast { .. }) => return Err(RejectReason::LowContrast),
+                Ok(LevelOutcome::NoCrossing) => return Err(RejectReason::NoCrossing),
+                Ok(_) => unreachable!("unhandled LevelOutcome variant"),
+                Err(_) => unreachable!("checked when the config was set"),
             };
             let (p, t) = placement.point_at(level.x, denom);
             c.x = level.x;
@@ -696,19 +693,29 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
         "a caliper's placement must be finite, and its half-width not negative",
     )?;
     let level = match cfg.locate {
-        Locate::GradientPeak { .. } => [0.0; 4],
-        Locate::MidpointCrossing { min_contrast, .. } => [min_contrast, 0.0, 0.0, 0.0],
+        Locate::GradientPeak { .. } => 0.0,
+        Locate::MidpointCrossing { min_contrast, .. } => min_contrast,
         Locate::HalfContrast {
             flank_near_px,
             flank_far_px,
             tol_px,
+            max_iter,
             min_contrast,
-            ..
-        } => [flank_near_px, flank_far_px, tol_px, min_contrast],
+        } => {
+            HalfContrastConfig {
+                flank_near: flank_near_px,
+                flank_far: flank_far_px,
+                tol: tol_px,
+                max_iter,
+                min_contrast,
+            }
+            .validate()?;
+            0.0
+        }
     };
-    let gates = [cfg.threshold, cfg.max_obliquity_deg];
+    let gates = [cfg.threshold, cfg.max_obliquity_deg, level];
     ensure(
-        !gates.iter().chain(&level).any(|v| v.is_nan()),
+        !gates.iter().any(|v| v.is_nan()),
         "a caliper's threshold, max_obliquity_deg and locate settings must not be NaN",
     )?;
     ensure(
@@ -1282,6 +1289,16 @@ mod tests {
         );
     }
 
+    fn half_contrast(near: f32, far: f32, tol_px: f32, min_contrast: f32) -> Locate {
+        Locate::HalfContrast {
+            flank_near_px: near,
+            flank_far_px: far,
+            tol_px,
+            max_iter: core::num::NonZeroUsize::new(5).expect("nonzero"),
+            min_contrast,
+        }
+    }
+
     /// A caliper that cannot run on any image is never made, and a setter that refuses leaves
     /// the caliper as it was.
     #[test]
@@ -1315,6 +1332,10 @@ mod tests {
                     endpoint_samples: core::num::NonZeroUsize::MIN,
                 };
             }),
+            with(|c| c.locate = half_contrast(-1.0, 8.0, 0.01, 0.0)),
+            with(|c| c.locate = half_contrast(8.0, 3.0, 0.01, 0.0)),
+            with(|c| c.locate = half_contrast(3.0, 8.0, -0.01, 0.0)),
+            with(|c| c.locate = half_contrast(3.0, 8.0, 0.01, f32::NAN)),
         ];
         for bad in configs {
             assert!(matches!(

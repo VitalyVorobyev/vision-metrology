@@ -8,6 +8,7 @@
 use std::num::NonZeroUsize;
 
 use super::edge1d::EdgePolarity;
+use crate::raster::Error;
 
 /// How [`LevelCrossing1D::half_contrast`] refines an edge. Distances are in samples.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -39,8 +40,31 @@ impl Default for HalfContrastConfig {
     }
 }
 
+impl HalfContrastConfig {
+    /// Check that the windows and limits mean something.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when a value is NaN or negative, or `flank_far` is below
+    /// `flank_near`, which leaves the flank windows empty.
+    pub fn validate(&self) -> Result<(), Error> {
+        // Written so that a NaN fails.
+        if !(self.flank_near >= 0.0 && self.flank_far >= self.flank_near) {
+            return Err(Error::InvalidConfig(
+                "half-contrast flanks need 0 <= flank_near <= flank_far",
+            ));
+        }
+        if !(self.tol >= 0.0 && self.min_contrast >= 0.0) {
+            return Err(Error::InvalidConfig(
+                "half-contrast tol and min_contrast must not be negative",
+            ));
+        }
+        Ok(())
+    }
+}
+
 /// An edge located as a level crossing.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct LevelEdge {
     /// Subpixel position of the crossing, in samples.
@@ -53,6 +77,20 @@ pub struct LevelEdge {
     pub level: f32,
     /// How many level-and-crossing evaluations produced the position.
     pub iterations: usize,
+}
+
+impl LevelEdge {
+    /// An edge at `x` samples between the levels `before` and `after`, where the profile
+    /// crosses `level`, found in `iterations` evaluations.
+    pub fn new(x: f32, before: f32, after: f32, level: f32, iterations: usize) -> Self {
+        Self {
+            x,
+            before,
+            after,
+            level,
+            iterations,
+        }
+    }
 }
 
 /// What [`LevelCrossing1D::half_contrast`] found.
@@ -151,12 +189,17 @@ impl LevelCrossing1D {
     /// the crossing they define, the result does not depend on where in `±flank_near` the
     /// search started. It stops when the estimate moves by `tol` or less, or after
     /// `max_iter` iterations.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when `cfg` fails [`HalfContrastConfig::validate`]. An edge
+    /// that is not there is not an error: see [`LevelOutcome`].
     pub fn half_contrast(
         &mut self,
         s: &[f32],
         seed: f32,
         cfg: &HalfContrastConfig,
-    ) -> LevelOutcome {
+    ) -> Result<LevelOutcome, Error> {
+        cfg.validate()?;
         let near = f64::from(cfg.flank_near);
         let far = f64::from(cfg.flank_far);
         let seed = f64::from(seed);
@@ -167,28 +210,28 @@ impl LevelCrossing1D {
             let before = self.flank_median(s, x, -far, -near);
             let after = self.flank_median(s, x, near, far);
             let (Some(before), Some(after)) = (before, after) else {
-                return LevelOutcome::NoCrossing;
+                return Ok(LevelOutcome::NoCrossing);
             };
             if (f64::from(after) - f64::from(before)).abs() < f64::from(cfg.min_contrast) {
-                return LevelOutcome::LowContrast { before, after };
+                return Ok(LevelOutcome::LowContrast { before, after });
             }
             let level = 0.5 * (f64::from(before) + f64::from(after));
             let Some(found) = nearest_crossing(s, level, x, near) else {
-                return LevelOutcome::NoCrossing;
+                return Ok(LevelOutcome::NoCrossing);
             };
             if (found - seed).abs() > near {
-                return LevelOutcome::NoCrossing;
+                return Ok(LevelOutcome::NoCrossing);
             }
             let moved = (found - x).abs();
             x = found;
             if moved <= f64::from(cfg.tol) || iterations >= cfg.max_iter.get() {
-                return LevelOutcome::Found(LevelEdge {
+                return Ok(LevelOutcome::Found(LevelEdge {
                     x: x as f32,
                     before,
                     after,
                     level: level as f32,
                     iterations,
-                });
+                }));
             }
         }
     }
@@ -426,7 +469,8 @@ mod tests {
         for edge in [40.0, 40.3, 40.5, 40.75] {
             let s = blurred_step(100, edge, 1.2, 0.15, 0.75, 0.0);
             for seed in [-2.9, -1.0, 0.0, 1.3, 2.9] {
-                let LevelOutcome::Found(e) = lc.half_contrast(&s, (edge + seed) as f32, &cfg)
+                let LevelOutcome::Found(e) =
+                    lc.half_contrast(&s, (edge + seed) as f32, &cfg).unwrap()
                 else {
                     panic!("edge {edge}, seed {seed}: no crossing")
                 };
@@ -449,7 +493,9 @@ mod tests {
         let mut lc = LevelCrossing1D::new();
         let edge = 37.3;
         let s = blurred_step(100, edge, 1.2, 0.1, 0.8, 0.004);
-        let LevelOutcome::Found(e) = lc.half_contrast(&s, 36.0, &HalfContrastConfig::default())
+        let LevelOutcome::Found(e) = lc
+            .half_contrast(&s, 36.0, &HalfContrastConfig::default())
+            .unwrap()
         else {
             panic!("no crossing")
         };
@@ -496,7 +542,7 @@ mod tests {
         let cfg = HalfContrastConfig::default();
         let found: Vec<f32> = [-2.5f32, -1.0, 0.0, 1.0, 2.5]
             .iter()
-            .map(|d| match lc.half_contrast(&s, 60.0 + d, &cfg) {
+            .map(|d| match lc.half_contrast(&s, 60.0 + d, &cfg).unwrap() {
                 LevelOutcome::Found(e) => e.x,
                 other => panic!("start {d}: {other:?}"),
             })
@@ -518,7 +564,7 @@ mod tests {
             min_contrast: 0.5,
             ..cfg
         };
-        match lc.half_contrast(&step, 30.0, &strict) {
+        match lc.half_contrast(&step, 30.0, &strict).unwrap() {
             LevelOutcome::LowContrast { before, after } => {
                 assert!((before - 0.2).abs() < 1e-3 && (after - 0.6).abs() < 1e-3);
             }
@@ -526,18 +572,21 @@ mod tests {
         }
 
         // A seed so close to the end that the flank before it is empty.
-        assert_eq!(lc.half_contrast(&step, 1.0, &cfg), LevelOutcome::NoCrossing);
+        assert_eq!(
+            lc.half_contrast(&step, 1.0, &cfg).unwrap(),
+            LevelOutcome::NoCrossing
+        );
 
         // A flat profile has levels but no crossing.
         let flat = vec![0.5f32; 60];
         assert_eq!(
-            lc.half_contrast(&flat, 30.0, &cfg),
+            lc.half_contrast(&flat, 30.0, &cfg).unwrap(),
             LevelOutcome::NoCrossing
         );
 
         // The step is 5 samples from the seed: the level is crossed beyond `flank_near`.
         assert_eq!(
-            lc.half_contrast(&step, 25.0, &cfg),
+            lc.half_contrast(&step, 25.0, &cfg).unwrap(),
             LevelOutcome::NoCrossing
         );
     }
@@ -548,7 +597,9 @@ mod tests {
     fn half_contrast_counts_its_iterations() {
         let mut lc = LevelCrossing1D::new();
         let s = blurred_step(80, 40.0, 1.2, 0.0, 1.0, 0.0);
-        let LevelOutcome::Found(e) = lc.half_contrast(&s, 40.0, &HalfContrastConfig::default())
+        let LevelOutcome::Found(e) = lc
+            .half_contrast(&s, 40.0, &HalfContrastConfig::default())
+            .unwrap()
         else {
             panic!("no crossing")
         };
@@ -565,9 +616,52 @@ mod tests {
             tol: 0.0,
             ..HalfContrastConfig::default()
         };
-        let LevelOutcome::Found(e) = lc.half_contrast(&s, 38.5, &once) else {
+        let LevelOutcome::Found(e) = lc.half_contrast(&s, 38.5, &once).unwrap() else {
             panic!("no crossing")
         };
         assert_eq!(e.iterations, 1);
+    }
+    #[test]
+    fn a_config_without_a_meaning_is_an_error() {
+        let ok = HalfContrastConfig::default();
+        let mut lc = LevelCrossing1D::new();
+        let s = blurred_step(80, 40.0, 1.2, 0.0, 1.0, 0.0);
+        for bad in [f32::NAN, -1.0] {
+            for cfg in [
+                HalfContrastConfig {
+                    flank_near: bad,
+                    ..ok
+                },
+                HalfContrastConfig {
+                    flank_far: bad,
+                    ..ok
+                },
+                HalfContrastConfig { tol: bad, ..ok },
+                HalfContrastConfig {
+                    min_contrast: bad,
+                    ..ok
+                },
+            ] {
+                let got = lc.half_contrast(&s, 40.0, &cfg);
+                assert!(
+                    matches!(got, Err(crate::raster::Error::InvalidConfig(_))),
+                    "{cfg:?}: {got:?}"
+                );
+            }
+        }
+        let empty_flanks = HalfContrastConfig {
+            flank_far: 2.0,
+            ..ok
+        };
+        assert!(empty_flanks.validate().is_err());
+        // Flanks that reach past the profile use what there is of it.
+        let wide = HalfContrastConfig {
+            flank_far: f32::INFINITY,
+            ..ok
+        };
+        assert!(matches!(
+            lc.half_contrast(&s, 40.0, &wide),
+            Ok(LevelOutcome::Found(_))
+        ));
     }
 }

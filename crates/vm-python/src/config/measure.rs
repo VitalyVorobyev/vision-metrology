@@ -439,7 +439,7 @@ impl MeasureConfig {
         })
     }
 
-    fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self) -> String {
         let sequence = if self.select == "in_order" {
             format!(", sequence={:?}", self.sequence)
         } else {

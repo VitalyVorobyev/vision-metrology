@@ -18,6 +18,6 @@ pub fn trace_segments(graph: &ContourGraph) -> Vec<ContourPrimitive> {
     graph
         .edges
         .iter()
-        .flat_map(|edge| segment_contour_edge(edge, &cfg))
+        .flat_map(|edge| segment_contour_edge(edge, &cfg).expect("a valid config"))
         .collect()
 }

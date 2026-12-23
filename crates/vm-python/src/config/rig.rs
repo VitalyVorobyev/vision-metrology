@@ -1,5 +1,6 @@
 //! Python configuration for the planar rig pose estimator (`metric::rig`).
 
+use crate::repr::opt;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use std::num::NonZeroUsize;
 use vision_metrology::metric::rig::{
@@ -67,6 +68,13 @@ impl RigPoseTuning {
             shift_sigma_floor_px,
         }
     }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "RigPoseTuning(iterations={}, tolerance_mm={}, shift_sigma_floor_px={})",
+            self.iterations, self.tolerance_mm, self.shift_sigma_floor_px,
+        )
+    }
 }
 
 impl Default for RigPoseTuning {
@@ -121,6 +129,19 @@ impl RigPoseConfig {
             motion_noise: motion_noise.unwrap_or_default(),
             tuning: tuning.unwrap_or_default(),
         }
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "RigPoseConfig(anchor={:?}, huber_k={}, tukey_c={}, max_closure_px={}, rotation_hold={:?}, rotation_prior_sigma_rad={}, tuning={})",
+            self.anchor,
+            self.huber_k,
+            opt(&self.tukey_c),
+            opt(&self.max_closure_px),
+            self.rotation_hold,
+            self.rotation_prior_sigma_rad,
+            self.tuning.__repr__(),
+        )
     }
 }
 
@@ -191,6 +212,10 @@ impl RigSmootherConfig {
             motion_noise: motion_noise.unwrap_or_default(),
             gate_sigma,
         }
+    }
+
+    fn __repr__(&self) -> String {
+        format!("RigSmootherConfig(gate_sigma={})", opt(&self.gate_sigma),)
     }
 }
 

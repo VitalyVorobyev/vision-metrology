@@ -3,10 +3,11 @@
 //! Implements Rosenfeld-Pfaltz two-pass algorithm with union-find (path compression
 //! + union-by-rank) for O(N α(N)) total complexity.
 //!
-//! Label 0 is always background. Labels 1..=num_labels are foreground components.
+//! Label 0 is always background. Labels 1..=count are foreground components.
 
-use crate::contour::Connectivity;
-use vm_primitives::{AsImageView, Image, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Connectivity, Image, Point2f, Rect2f};
+
+use super::LabelMap;
 
 // ---------------------------------------------------------------------------
 // Union-Find
@@ -54,34 +55,13 @@ impl UnionFind {
 }
 
 // ---------------------------------------------------------------------------
-// CcLabel output type
-// ---------------------------------------------------------------------------
-
-/// Result of connected-component labeling.
-///
-/// `label_map` has the same dimensions as the input binary image.
-/// Pixel value `0` means background; values `1..=num_labels` are foreground
-/// component labels, assigned in raster order of first encounter.
-///
-/// When filling the fields yourself, keep every value of `label_map` within
-/// `0..=num_labels`: [`component_stats`] and
-/// [`blob_features`](super::blob_features) panic on a larger one.
-#[derive(Debug)]
-pub struct CcLabel {
-    /// Label image: 0 = background, 1..=num_labels = foreground components.
-    pub label_map: Image<u32>,
-    /// Number of distinct foreground components found.
-    pub num_labels: u32,
-}
-
-// ---------------------------------------------------------------------------
 // Two-pass CCL
 // ---------------------------------------------------------------------------
 
 /// Label connected foreground components in a binary `u8` image.
 ///
-/// Foreground pixels satisfy `pixel > 0`. The output `label_map` assigns each
-/// foreground pixel a label in `1..=num_labels`; background pixels get `0`.
+/// Foreground pixels satisfy `pixel > 0`. Each gets the label of its component, from 1 to
+/// [`LabelMap::count`] in raster order of the first pixel; background pixels get 0.
 ///
 /// `connectivity` controls which neighbors are considered connected:
 /// - [`Connectivity::C4`]: only axis-aligned (N, S, E, W).
@@ -92,8 +72,7 @@ pub struct CcLabel {
 ///
 /// # Example
 /// ```
-/// use vision_metrology::{Image, ImageView};
-/// use vision_metrology::contour::Connectivity;
+/// use vision_metrology::{Connectivity, Image};
 /// use vision_metrology::segment::label_connected_components;
 ///
 /// // 5×5 image: single 3×3 white rectangle in the center.
@@ -101,22 +80,19 @@ pub struct CcLabel {
 /// for dy in 0..3 { for dx in 0..3 { data[(1 + dy) * 5 + (1 + dx)] = 255; } }
 /// let img = Image::from_vec(5, 5, data).unwrap();
 /// let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
-/// assert_eq!(ccl.num_labels, 1, "single rectangle → one component");
+/// assert_eq!(ccl.count(), 1, "single rectangle → one component");
 /// ```
 pub fn label_connected_components(
     binary: impl AsImageView<Pixel = u8>,
     connectivity: Connectivity,
-) -> CcLabel {
+) -> LabelMap {
     let binary = binary.as_view();
     let w = binary.width();
     let h = binary.height();
     let n = w * h;
 
     if n == 0 {
-        return CcLabel {
-            label_map: Image::from_vec(w, h, Vec::new()).expect("0×0 image"),
-            num_labels: 0,
-        };
+        return LabelMap::new(Image::new_fill(w, h, 0));
     }
 
     // Provisional label map (0 = background, label = provisional root).
@@ -181,9 +157,9 @@ pub fn label_connected_components(
         }
     }
 
-    // --- Relabeling: compress roots to 1..=num_labels ---
+    // --- Relabeling: compress roots to 1..=count ---
     let mut relabel = vec![0u32; max_labels];
-    let mut num_labels = 0u32;
+    let mut count = 0u32;
 
     for label in prov.iter_mut().take(n) {
         if *label == 0 {
@@ -191,58 +167,51 @@ pub fn label_connected_components(
         }
         let root = uf.find(*label);
         if relabel[root as usize] == 0 {
-            num_labels += 1;
-            relabel[root as usize] = num_labels;
+            count += 1;
+            relabel[root as usize] = count;
         }
         *label = relabel[root as usize];
     }
 
-    let label_map = Image::from_vec(w, h, prov).expect("dimensions unchanged");
-    CcLabel {
-        label_map,
-        num_labels,
-    }
+    LabelMap::new(Image::from_vec(w, h, prov).expect("dimensions unchanged"))
 }
 
 // ---------------------------------------------------------------------------
 // Component statistics
 // ---------------------------------------------------------------------------
 
-/// Panic for a label that `num_labels` does not cover.
-#[cold]
-#[inline(never)]
-pub(super) fn label_out_of_range(label: u32, x: usize, y: usize, num_labels: u32) -> ! {
-    panic!("label {label} at (x={x}, y={y}) is outside 0..=num_labels (num_labels = {num_labels})")
-}
-
-/// Per-component statistics derived from a [`CcLabel`] result.
+/// The size and place of one region of a [`LabelMap`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ComponentStats {
-    /// Component label (1-based index into `CcLabel.label_map`).
+    /// The region's label in the [`LabelMap`], from 1.
     pub label: u32,
     /// Number of foreground pixels in this component.
     pub pixel_count: u32,
-    /// Axis-aligned bounding box of the component (in pixel-center coordinates).
+    /// The smallest box of whole pixels that holds the component, ready to use as a region of
+    /// interest: `x` and `y` are its first column and row, `width` and `height` count its
+    /// columns and rows.
+    ///
+    /// In pixel-centre coordinates those pixels cover `x − 0.5` to `x + width − 0.5`, so the
+    /// middle of the box is half a pixel up and left of [`Rect2f::center`].
+    /// [`MinAreaRect`](super::MinAreaRect) has the same extent for an upright rectangle, but
+    /// is placed in pixel-centre coordinates.
     pub bbox: Rect2f,
     /// Centroid of the component (average pixel-center position).
     pub centroid: Point2f,
 }
 
-/// Compute per-component statistics from a [`CcLabel`] result.
+/// The size, bounding box and centroid of every region of a label map.
 ///
-/// Components with fewer than `min_area` pixels are excluded from the output.
-/// The returned `Vec` is sorted by `label` in ascending order.
+/// Regions with fewer than `min_area` pixels are left out, and so are labels that no pixel
+/// has. The result is sorted by label.
 ///
-/// Bounding box coordinates and centroid use pixel-center convention:
-/// pixel `(x, y)` is at floating-point position `(x as f32, y as f32)`.
-///
-/// # Panics
-/// Panics, naming the label and its position, if `label_map` holds a value above
-/// `num_labels`. With `num_labels == 0` the map is not read and the result is empty.
-pub fn component_stats(cl: &CcLabel, min_area: u32) -> Vec<ComponentStats> {
-    let w = cl.label_map.width();
-    let h = cl.label_map.height();
-    let n = cl.num_labels as usize;
+/// The centroid is in pixel-centre coordinates: pixel `(x, y)` is at
+/// `(x as f32, y as f32)`. [`ComponentStats::bbox`] is a box of whole pixels.
+pub fn component_stats(labels: &LabelMap, min_area: u32) -> Vec<ComponentStats> {
+    let w = labels.width();
+    let h = labels.height();
+    let n = labels.count() as usize;
     if n == 0 {
         return Vec::new();
     }
@@ -256,15 +225,12 @@ pub fn component_stats(cl: &CcLabel, min_area: u32) -> Vec<ComponentStats> {
     let mut max_x = vec![0u32; n + 1];
     let mut max_y = vec![0u32; n + 1];
 
-    let data = cl.label_map.data();
+    let data = labels.labels().data();
     for y in 0..h {
         for x in 0..w {
             let lbl = data[y * w + x];
             if lbl == 0 {
                 continue;
-            }
-            if lbl > cl.num_labels {
-                label_out_of_range(lbl, x, y, cl.num_labels);
             }
             let lbl = lbl as usize;
             counts[lbl] += 1;
@@ -288,24 +254,14 @@ pub fn component_stats(cl: &CcLabel, min_area: u32) -> Vec<ComponentStats> {
     let mut result = Vec::new();
     for lbl in 1..=n {
         let cnt = counts[lbl];
-        if cnt < min_area {
+        if cnt == 0 || cnt < min_area {
             continue;
         }
         let centroid = Point2f::new(
             (sum_x[lbl] / cnt as f64) as f32,
             (sum_y[lbl] / cnt as f64) as f32,
         );
-        // bbox: [min_x..=max_x] × [min_y..=max_y] in pixel-center coords.
-        let x0 = min_x[lbl] as f32;
-        let y0 = min_y[lbl] as f32;
-        let x1 = max_x[lbl] as f32;
-        let y1 = max_y[lbl] as f32;
-        let bbox = Rect2f {
-            x: x0,
-            y: y0,
-            width: x1 - x0,
-            height: y1 - y0,
-        };
+        let bbox = pixel_box([min_x[lbl], max_x[lbl]], [min_y[lbl], max_y[lbl]]);
         result.push(ComponentStats {
             label: lbl as u32,
             pixel_count: cnt,
@@ -317,12 +273,22 @@ pub fn component_stats(cl: &CcLabel, min_area: u32) -> Vec<ComponentStats> {
     result
 }
 
+/// The box of whole pixels from the first to the last column and row, both included.
+pub(super) fn pixel_box(columns: [u32; 2], rows: [u32; 2]) -> Rect2f {
+    Rect2f {
+        x: columns[0] as f32,
+        y: rows[0] as f32,
+        width: (columns[1] - columns[0] + 1) as f32,
+        height: (rows[1] - rows[0] + 1) as f32,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::contour::Connectivity;
-    use vm_primitives::Image;
+    use vm_primitives::{Connectivity, Image};
 
-    use super::{CcLabel, component_stats, label_connected_components};
+    use super::{component_stats, label_connected_components};
+    use crate::segment::LabelMap;
 
     fn rect_image(w: usize, h: usize, rx: usize, ry: usize, rw: usize, rh: usize) -> Image<u8> {
         let mut data = vec![0u8; w * h];
@@ -340,8 +306,8 @@ mod tests {
         // Expected: exactly 1 foreground component.
         let img = rect_image(10, 10, 3, 3, 4, 4);
         let ccl = label_connected_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.num_labels, 1, "single rectangle → 1 component");
-        let positives = ccl.label_map.data().iter().filter(|&&v| v == 1).count();
+        assert_eq!(ccl.count(), 1, "single rectangle → 1 component");
+        let positives = ccl.labels().data().iter().filter(|&&v| v == 1).count();
         assert_eq!(positives, 16, "4×4 rectangle has 16 foreground pixels");
     }
 
@@ -358,7 +324,7 @@ mod tests {
         }
         let img = Image::from_vec(12, 6, data).unwrap();
         let ccl = label_connected_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.num_labels, 2, "two separated squares → 2 components");
+        assert_eq!(ccl.count(), 2, "two separated squares → 2 components");
     }
 
     #[test]
@@ -375,28 +341,30 @@ mod tests {
         let ccl_c8 = label_connected_components(img.as_view(), Connectivity::C8);
 
         assert_eq!(
-            ccl_c4.num_labels, 2,
+            ccl_c4.count(),
+            2,
             "C4: diagonal touch → 2 separate components"
         );
         assert_eq!(
-            ccl_c8.num_labels, 1,
+            ccl_c8.count(),
+            1,
             "C8: diagonal touch → 1 connected component"
         );
     }
 
     #[test]
     fn all_background_zero_components() {
-        // All-zero image: no foreground → num_labels = 0.
+        // All-zero image: no foreground → no components.
         let img = Image::from_vec(5, 5, vec![0u8; 25]).unwrap();
         let ccl = label_connected_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.num_labels, 0);
+        assert_eq!(ccl.count(), 0);
     }
 
     #[test]
     fn empty_image_no_panic() {
         let img = Image::from_vec(0, 0, vec![]).unwrap();
         let ccl = label_connected_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.num_labels, 0);
+        assert_eq!(ccl.count(), 0);
     }
 
     // ---------------------------------------------------------------------------
@@ -406,10 +374,10 @@ mod tests {
     #[test]
     fn component_stats_rectangle_correct() {
         // 10×8 image: 4×4 rectangle at (2, 2).
-        // Expected: pixel_count = 16, centroid ≈ (3.5, 3.5), bbox width = height = 3.
+        // Expected: pixel_count = 16, centroid ≈ (3.5, 3.5), bbox width = height = 4.
         let img = rect_image(10, 8, 2, 2, 4, 4);
         let ccl = label_connected_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.num_labels, 1);
+        assert_eq!(ccl.count(), 1);
 
         let stats = component_stats(&ccl, 1);
         assert_eq!(stats.len(), 1);
@@ -426,11 +394,11 @@ mod tests {
             "centroid.y expected 3.5, got {}",
             s.centroid.y
         );
-        // bbox: x=2, y=2, width=3 (from x=2 to x=5), height=3.
+        // bbox: columns and rows 2 to 5, so 4 of each.
         assert!((s.bbox.x - 2.0).abs() < 1e-4);
         assert!((s.bbox.y - 2.0).abs() < 1e-4);
-        assert!((s.bbox.width - 3.0).abs() < 1e-4);
-        assert!((s.bbox.height - 3.0).abs() < 1e-4);
+        assert!((s.bbox.width - 4.0).abs() < 1e-4);
+        assert!((s.bbox.height - 4.0).abs() < 1e-4);
     }
 
     #[test]
@@ -448,7 +416,7 @@ mod tests {
         data[12 + 10] = 255;
         let img = Image::from_vec(12, 6, data).unwrap();
         let ccl = label_connected_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.num_labels, 2);
+        assert_eq!(ccl.count(), 2);
 
         let stats_all = component_stats(&ccl, 1);
         let stats_filtered = component_stats(&ccl, 10);
@@ -462,35 +430,25 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "label 3 at (x=2, y=1) is outside 0..=num_labels (num_labels = 2)")]
-    fn component_stats_names_an_out_of_range_label() {
-        let data: Vec<u32> = vec![1, 2, 0, 0, 0, 3];
-        let cl = CcLabel {
-            label_map: Image::from_vec(3, 2, data).unwrap(),
-            num_labels: 2,
-        };
-        component_stats(&cl, 1);
+    fn a_box_selects_the_pixels_of_its_component() {
+        // One pixel wide, one pixel, at the border, and far from the origin.
+        for (rx, ry, rw, rh) in [(3, 2, 1, 7), (0, 0, 1, 1), (57, 38, 3, 2), (40, 5, 12, 4)] {
+            let img = rect_image(60, 40, rx, ry, rw, rh);
+            let map = label_connected_components(&img, Connectivity::C8);
+            let b = component_stats(&map, 1)[0].bbox;
+            let [x, y, w, h] = [b.x, b.y, b.width, b.height].map(|v| v as usize);
+            let view = img.as_view();
+            let part = view.subview(x, y, w, h).unwrap();
+            assert!((0..h).all(|y| part.row(y).iter().all(|&v| v > 0)));
+            assert_eq!(w * h, rw * rh, "the box holds nothing else");
+        }
     }
 
     #[test]
-    fn component_stats_of_zero_labels_is_empty() {
-        let cl = CcLabel {
-            label_map: Image::from_vec(2, 1, vec![0u32, 7]).unwrap(),
-            num_labels: 0,
-        };
-        assert!(component_stats(&cl, 1).is_empty());
-    }
-
-    #[test]
-    fn fake_ccl_test() {
-        // Exercise CcLabel constructor directly with known data.
+    fn component_stats_of_own_labels() {
         let data: Vec<u32> = vec![0, 1, 1, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        let label_map = Image::from_vec(4, 4, data).unwrap();
-        let cl = CcLabel {
-            label_map,
-            num_labels: 2,
-        };
-        let stats = component_stats(&cl, 1);
+        let map = LabelMap::new(Image::from_vec(4, 4, data).unwrap());
+        let stats = component_stats(&map, 1);
         assert_eq!(stats.len(), 2);
         // Label 1 occupies (1,0) and (2,0).
         let s1 = stats.iter().find(|s| s.label == 1).unwrap();

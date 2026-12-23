@@ -33,7 +33,7 @@ fn noise_gain(smooth: SmoothKind) -> f32 {
     // Impulse response of (binomial, then) Scharr; the gain is its L2 norm.
     let img = Image::from_fn(15, 15, |x, y| if (x, y) == (7, 7) { 1.0f32 } else { 0.0 });
     let mut det = Edge2DDetector::new();
-    let (_, g) = det.detect_with_gradients(&img, &config(smooth));
+    let (_, g) = det.detect_with_gradients(&img, &config(smooth)).unwrap();
     g.gx.iter().map(|v| v * v).sum::<f32>().sqrt()
 }
 
@@ -61,7 +61,7 @@ pub fn measure<P: Pixel>(img: impl AsImageView<Pixel = P>, smooth: SmoothKind) -
     let (range, p999, p99) = (span(0.0, 1.0), span(0.001, 0.999), span(0.01, 0.99));
 
     let mut det = Edge2DDetector::new();
-    let (_, g) = det.detect_with_gradients(img, &config(smooth));
+    let (_, g) = det.detect_with_gradients(img, &config(smooth)).unwrap();
     let mut mag = g.mag.to_vec();
     let g = [0.90, 0.95, 0.99].map(|q| quantile(&mut mag, q));
 

@@ -136,6 +136,18 @@ impl MetrologyObject {
             fit: fit.unwrap_or_default(),
         }
     }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "MetrologyObject(shape={}, n_calipers={}, caliper_half_len={}, caliper_half_width={}, measure={}, fit={})",
+            self.shape.__repr__(),
+            self.n_calipers,
+            self.caliper_half_len,
+            self.caliper_half_width,
+            self.measure.__repr__(),
+            self.fit.__repr__(),
+        )
+    }
 }
 
 impl MetrologyObject {
@@ -419,7 +431,8 @@ impl MetrologyModel {
     ///
     /// Returns one entry per object, in `add` order: either a `MetrologyResult`
     /// or a `MetrologyError` naming why that object could not be measured, so
-    /// one failed object does not hide the others.
+    /// one failed object does not hide the others. Raises `ValueError` for a `scale` that is
+    /// not finite and positive.
     #[pyo3(signature = (image, x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
     #[allow(clippy::too_many_arguments)]
     pub fn apply(
@@ -438,7 +451,7 @@ impl MetrologyModel {
             angle,
             scale,
             Point2f::new(origin.0, origin.1),
-        );
+        )?;
         let outcomes = self.inner.with(
             py,
             |model| with_any_image!(any, view => model.apply(view, &fixture)),
@@ -467,7 +480,7 @@ impl MetrologyModel {
             angle,
             scale,
             Point2f::new(origin.0, origin.1),
-        );
+        )?;
         let traces = self.inner.with(
             py,
             |model| with_any_image!(any, view => native_explain_model(model, view, &fixture)),
@@ -513,17 +526,17 @@ impl MetrologyModel {
         angle: f32,
         scale: f32,
         origin: (f32, f32),
-    ) -> Vec<CaliperPlacement> {
+    ) -> PyResult<Vec<CaliperPlacement>> {
         let fixture = pose_from(
             Point2f::new(x, y),
             angle,
             scale,
             Point2f::new(origin.0, origin.1),
-        );
-        self.inner
-            .with(py, |model| native_layout(model, &fixture))
+        )?;
+        let placed = self.inner.with(py, |model| native_layout(model, &fixture));
+        Ok(placed
             .into_iter()
             .map(|p| CaliperPlacement::new(p.object_index, p.caliper_index, p.shape))
-            .collect()
+            .collect())
     }
 }

@@ -24,6 +24,7 @@ from fastapi import APIRouter, HTTPException
 import vision_metrology as vm
 
 from vm_lab.routers.find import run_find
+from vm_lab.errors import refusals
 from vm_lab.schemas import (
     CaliperProfileOut,
     CaliperResultOut,
@@ -268,20 +269,22 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
     for obj in req.objects:
         if obj.n_calipers < 2:
             raise HTTPException(400, "n_calipers must be >= 2")
-        metrology_model.add(
-            vm.MetrologyObject(
-                shape=_vm_shape(obj),
-                n_calipers=obj.n_calipers,
-                caliper_half_len=obj.caliper_half_len,
-                caliper_half_width=obj.caliper_half_width,
-                measure=_measure_config(obj),
-                fit=_fit_config(obj),
+        with refusals():
+            metrology_model.add(
+                vm.MetrologyObject(
+                    shape=_vm_shape(obj),
+                    n_calipers=obj.n_calipers,
+                    caliper_half_len=obj.caliper_half_len,
+                    caliper_half_width=obj.caliper_half_width,
+                    measure=_measure_config(obj),
+                    fit=_fit_config(obj),
+                )
             )
-        )
 
-    traces = metrology_model.explain(
-        img, x=fixture.x, y=fixture.y, angle=fixture.angle, scale=fixture.scale, origin=origin
-    )
+    with refusals():
+        traces = metrology_model.explain(
+            img, x=fixture.x, y=fixture.y, angle=fixture.angle, scale=fixture.scale, origin=origin
+        )
 
     out_objects: list[MeasureObjectResultOut] = []
     for object_index, (obj, trace) in enumerate(zip(req.objects, traces, strict=True)):

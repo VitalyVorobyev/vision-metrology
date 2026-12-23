@@ -10,8 +10,9 @@ use crate::config::{EdgeConfig, FitConfig, LsdConfig};
 use crate::contour_py::ContourGraph;
 use crate::detector::detect_edges_impl;
 use crate::segment::{
-    adaptive_threshold_impl, blob_features_impl, component_stats_impl, grow_regions_impl,
-    label_components_impl, otsu_threshold_impl, threshold_binary_impl, watershed_impl,
+    LabelsAndCount, adaptive_threshold_impl, blob_features_impl, component_stats_impl,
+    grow_regions_impl, label_components_impl, otsu_threshold_impl, threshold_binary_impl,
+    watershed_impl,
 };
 use crate::shape::{Fitter, detect_line_segments_impl};
 use crate::types::{Circle, Ellipse, Line};
@@ -80,8 +81,8 @@ pub fn label_components<'py>(
     py: Python<'py>,
     img: In2<'py, u8>,
     connectivity: u8,
-) -> PyResult<(Bound<'py, PyArray2<i32>>, u32)> {
-    label_components_impl(py, img, Some(connectivity))
+) -> PyResult<LabelsAndCount<'py>> {
+    label_components_impl(py, img, connectivity)
 }
 
 #[pyfunction]
@@ -92,7 +93,7 @@ pub fn component_stats<'py>(
     n_labels: u32,
     min_area: u32,
 ) -> PyResult<Bound<'py, PyList>> {
-    component_stats_impl(py, label_img, n_labels, Some(min_area))
+    component_stats_impl(py, label_img, n_labels, min_area)
 }
 
 #[pyfunction]
@@ -103,11 +104,11 @@ pub fn blob_features<'py>(
     n_labels: u32,
     min_area: u32,
 ) -> PyResult<Bound<'py, PyList>> {
-    blob_features_impl(py, label_img, n_labels, Some(min_area))
+    blob_features_impl(py, label_img, n_labels, min_area)
 }
 
 #[pyfunction]
-#[pyo3(signature = (img, radius=15, offset=5.0))]
+#[pyo3(signature = (img, radius=15, offset=0.0))]
 pub fn adaptive_threshold<'py>(
     py: Python<'py>,
     img: In2<'py, u8>,
@@ -120,10 +121,10 @@ pub fn adaptive_threshold<'py>(
 #[pyfunction]
 pub fn watershed<'py>(
     py: Python<'py>,
-    gradient: In2<'py, f32>,
+    relief: In2<'py, f32>,
     markers: Vec<(usize, usize)>,
-) -> PyResult<Bound<'py, PyArray2<i32>>> {
-    watershed_impl(py, gradient, markers)
+) -> PyResult<LabelsAndCount<'py>> {
+    watershed_impl(py, relief, markers)
 }
 
 #[pyfunction]
@@ -133,7 +134,7 @@ pub fn grow_regions<'py>(
     graph: &ContourGraph,
     max_gap: f32,
     min_area: u32,
-) -> PyResult<Bound<'py, PyArray2<i32>>> {
+) -> PyResult<LabelsAndCount<'py>> {
     grow_regions_impl(py, graph, max_gap, min_area)
 }
 

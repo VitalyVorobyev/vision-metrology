@@ -205,7 +205,7 @@ impl ShapeModelBuilder {
         for level in 0..built {
             let img = self.pyr.level(level).expect("level < num_levels");
             let (lw, lh) = (img.width(), img.height());
-            let edgels = self.det.detect(img.as_view(), &cfg.tuning.edge);
+            let edgels = self.det.detect(img.as_view(), &cfg.tuning.edge)?;
 
             // Sub-image level-l coordinates translate to full-image level-l
             // coordinates by a pure shift, because the crop origin was aligned

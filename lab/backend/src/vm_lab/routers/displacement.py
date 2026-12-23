@@ -18,6 +18,7 @@ from fastapi import APIRouter, HTTPException
 
 import vision_metrology as vm
 
+from vm_lab.errors import refusals
 from vm_lab.schemas import (
     DisplacementPairOut,
     DisplacementRequest,
@@ -43,12 +44,13 @@ async def compute_displacement(req: DisplacementRequest) -> DisplacementResponse
         if image_id not in store.images:
             raise HTTPException(404, f"no such image: {image_id}")
 
-    cfg = vm.DisplacementConfig(
-        window=req.window,
-        search=(req.search_x, req.search_y),
-        refine=_refine(req),
-        min_score=req.min_score,
-    )
+    with refusals():
+        cfg = vm.DisplacementConfig(
+            window=req.window,
+            search=(req.search_x, req.search_y),
+            refine=_refine(req),
+            min_score=req.min_score,
+        )
 
     arrays = [store.load_array(image_id) for image_id in req.image_ids]
 
@@ -57,12 +59,8 @@ async def compute_displacement(req: DisplacementRequest) -> DisplacementResponse
     cumulative_y = [0.0]
     for i in range(len(arrays) - 1):
         prev_id, curr_id = req.image_ids[i], req.image_ids[i + 1]
-        try:
+        with refusals(f"displacement failed between {prev_id} and {curr_id}"):
             d = vm.displacement(arrays[i], arrays[i + 1], cfg)
-        except ValueError as exc:
-            raise HTTPException(
-                422, f"displacement failed between {prev_id} and {curr_id}: {exc}"
-            ) from exc
         pairs.append(
             DisplacementPairOut(
                 from_image_id=prev_id, to_image_id=curr_id, dx=d.dx, dy=d.dy, score=d.score, status=d.status
@@ -97,7 +95,7 @@ async def compute_masked_displacement(
         if image_id not in store.images:
             raise HTTPException(404, f"no such image: {image_id}")
 
-    try:
+    with refusals():
         cfg = vm.TranslationConfig(
             search_radius=req.search_radius,
             min_support=req.min_support,
@@ -106,8 +104,6 @@ async def compute_masked_displacement(
             region_check=vm.RegionCheck() if req.region_check else None,
         )
         est = vm.TranslationEstimator(cfg)
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
 
     arrays = [store.load_array(image_id) for image_id in req.image_ids]
     pairs: list[MaskedTranslationPairOut] = []
@@ -120,12 +116,8 @@ async def compute_masked_displacement(
         prev_arr, curr_arr = arrays[i], arrays[i + 1]
         prev_mask = _exclusion_mask(prev_arr.shape, req.exclude_roi)
         curr_mask = _exclusion_mask(curr_arr.shape, req.exclude_roi)
-        try:
+        with refusals(f"masked displacement failed between {prev_id} and {curr_id}"):
             res = est.estimate(prev_arr, curr_arr, previous_mask=prev_mask, current_mask=curr_mask)
-        except ValueError as exc:
-            raise HTTPException(
-                422, f"masked displacement failed between {prev_id} and {curr_id}: {exc}"
-            ) from exc
         dx = float(res.shift[0]) if res.shift is not None else None
         dy = float(res.shift[1]) if res.shift is not None else None
         pairs.append(

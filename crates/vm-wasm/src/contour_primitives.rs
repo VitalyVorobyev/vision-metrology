@@ -189,7 +189,9 @@ pub fn run_with_edgels(
     cfg: &ContourPrimitivesConfig,
 ) -> Result<(ContourPrimitivesOutput, Vec<Edgel>), String> {
     cfg.validate()?;
-    let edgels = Edge2DDetector::new().detect(img, &cfg.edge_config());
+    let edgels = Edge2DDetector::new()
+        .detect(img, &cfg.edge_config())
+        .map_err(|e| e.to_string())?;
     let graph = build_graph_from_edgels(img.width(), img.height(), &edgels, &cfg.build_config());
     let segment = cfg.segment_config();
 
@@ -202,7 +204,7 @@ pub fn run_with_edgels(
                 .map(|i| xy(edge.points[i]))
                 .collect(),
         );
-        for primitive in segment_contour_edge(edge, &segment) {
+        for primitive in segment_contour_edge(edge, &segment).map_err(|e| e.to_string())? {
             match primitive {
                 ContourPrimitive::Line(l) => primitives.push(PrimitiveDto::Line {
                     polyline,

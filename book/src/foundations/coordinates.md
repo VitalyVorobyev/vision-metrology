@@ -21,10 +21,11 @@ $$[x - 0.5,\; x + 0.5] \times [y - 0.5,\; y + 0.5]$$
   <figcaption>Pixel `(0, 0)` spans `[-0.5, +0.5]²`; neighboring integer coordinates lie 1.0 px apart.</figcaption>
 </figure>
 
-Two consequences matter in practice:
+Three consequences matter in practice:
 
 1. **Synthetic ground truth:** when rendering an anti-aliased test circle at `(cx, cy)`, evaluate distance to `(x as f32, y as f32)`, never `(x + 0.5, y + 0.5)`.
 2. **Pyramid alignment:** downsampling by a $2 \times 2$ box average shifts integer coordinates cleanly via the level mapping covered in [Interpolation, Pyramids & Warps](interpolation-pyramids.md).
+3. **Boxes of pixels:** a region of interest and the bounding box of a region name whole pixels. `Rect2f { x: 4, width: 6, .. }` is columns 4 to 9, whose outline runs from 3.5 to 9.5. Points, fits and `MinAreaRect` are in pixel-centre coordinates.
 
 ## Image Storage & Zero-Copy Views
 
@@ -44,7 +45,7 @@ let sub = view.subview(100, 50, 200, 120)?; // x, y, width, height; the stride s
 # }
 ```
 
-- Algorithms that are generic over the pixel type accept `vm_primitives::Pixel`: `u8`, `u16` and `f32`. Label maps are plain `Image<u32>` or `Image<i32>` buffers.
+- Algorithms that are generic over the pixel type accept `vm_primitives::Pixel`: `u8`, `u16` and `f32`. A label map is a [`LabelMap`](../segmentation/regions-and-blobs.md#label-maps), one `u32` per pixel.
 - Prefer passing `&ImageView` over cloning sub-images.
 - In Python, images are 2-D NumPy arrays. Each call copies the array into an `Image`. Any memory layout works, including a crop, a transpose or a Fortran-ordered array, in either byte order; a C-ordered array in native byte order converts fastest. The mask of a `numpy.ma` masked array is ignored, so fill the masked values first or pass a `mask` argument where a function has one.
 

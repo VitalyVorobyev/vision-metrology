@@ -67,7 +67,7 @@ impl BeadCoupling {
         }
     }
 
-    fn __repr__(&self) -> String {
+    pub(crate) fn __repr__(&self) -> String {
         format!(
             "BeadCoupling(saturation={}, absent_level={}, wall_stiffness={}, \
              width_stiffness={}, switch_cost={}, bin_px={})",

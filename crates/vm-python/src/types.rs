@@ -435,13 +435,13 @@ pub struct ComponentStats {
     pub cx: f32,
     /// Centroid Y coordinate.
     pub cy: f32,
-    /// Bounding box top-left X.
+    /// First column of the bounding box.
     pub bbox_x: f32,
-    /// Bounding box top-left Y.
+    /// First row of the bounding box.
     pub bbox_y: f32,
-    /// Bounding box width in pixels.
+    /// Number of columns of the bounding box.
     pub bbox_w: f32,
-    /// Bounding box height in pixels.
+    /// Number of rows of the bounding box.
     pub bbox_h: f32,
 }
 

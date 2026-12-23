@@ -64,13 +64,20 @@ create_exception!(
 /// crate) — this is `ShapeMatch::pose`'s own construction, so a caller who
 /// hands this binding a `ShapeMatch`'s `(x, y, angle, scale)` plus the taught
 /// model's `origin` gets exactly the fixture `ShapeMatch::pose` would build.
-fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> Similarity2f {
+///
+/// `ValueError` for a scale that is not finite and positive: no similarity has one.
+fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> PyResult<Similarity2f> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(PyValueError::new_err(format!(
+            "scale must be finite and positive, got {scale}"
+        )));
+    }
     let (sn, cs) = wrap_angle(angle).sin_cos();
     let t = Vec2f::new(
         position.x - scale * (cs * origin.x - sn * origin.y),
         position.y - scale * (sn * origin.x + cs * origin.y),
     );
-    similarity_from_parts(t, wrap_angle(angle), scale)
+    Ok(similarity_from_parts(t, wrap_angle(angle), scale))
 }
 
 fn rect_from(center: (f32, f32), angle: f32, half_len: f32, half_width: f32) -> MeasureRect {

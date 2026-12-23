@@ -53,15 +53,17 @@ fn benchmark(c: &mut Criterion) {
     let traces = photo::load_source("pcb_traces.png").unwrap().luma;
     let mut detector = Edge2DDetector::new();
     let cfg = Edge2DConfig::default();
-    let edges = detector.detect(&traces, &cfg);
+    let edges = detector.detect(&traces, &cfg).unwrap();
     let graph = pcb::trace_graph(&traces, &edges);
     let mut group = c.benchmark_group("traces_960x699");
-    group.bench_function("detect", |b| b.iter(|| detector.detect(&traces, &cfg)));
+    group.bench_function("detect", |b| {
+        b.iter(|| detector.detect(&traces, &cfg).unwrap())
+    });
     group.bench_function("graph", |b| b.iter(|| pcb::trace_graph(&traces, &edges)));
     group.bench_function("segment", |b| b.iter(|| pcb::trace_segments(&graph)));
     group.bench_function("pipeline", |b| {
         b.iter(|| {
-            let edges = detector.detect(&traces, &cfg);
+            let edges = detector.detect(&traces, &cfg).unwrap();
             pcb::trace_segments(&pcb::trace_graph(&traces, &edges))
         })
     });

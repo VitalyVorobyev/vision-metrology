@@ -173,7 +173,7 @@ pub fn run_contours_and_primitives() -> Result<TaskBenchmark> {
         Vec<ContourPrimitive>,
         Vec<Point2f>,
     ) {
-        let edgels = det.detect(&photo.luma, &e_cfg);
+        let edgels = det.detect(&photo.luma, &e_cfg).expect("a valid config");
         let graph = pcb::trace_graph(&photo.luma, &edgels);
         let prims = pcb::trace_segments(&graph);
         let n_lines = prims

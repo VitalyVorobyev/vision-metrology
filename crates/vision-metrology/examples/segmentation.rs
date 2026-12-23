@@ -48,30 +48,31 @@ fn main() {
     let ccl = label_connected_components(&binary, Connectivity::C8);
 
     // --- Step 4: print component count ---
-    println!("Number of connected components: {}", ccl.num_labels);
+    println!("Number of connected components: {}", ccl.count());
 
     // --- Step 5: component_stats ---
     let stats = component_stats(&ccl, 1);
     println!("\nComponent statistics:");
     for s in &stats {
         println!(
-            "  Label {}: pixel_count={}, centroid=({:.1}, {:.1}), bbox=({:.0},{:.0})–({:.0},{:.0})",
+            "  Label {}: pixel_count={}, centroid=({:.1}, {:.1}), bbox={:.0}×{:.0} at ({:.0},{:.0})",
             s.label,
             s.pixel_count,
             s.centroid.x,
             s.centroid.y,
+            s.bbox.width,
+            s.bbox.height,
             s.bbox.x,
             s.bbox.y,
-            s.bbox.x + s.bbox.width,
-            s.bbox.y + s.bbox.height,
         );
     }
 
     // --- Step 6: assertions ---
     assert_eq!(
-        ccl.num_labels, 2,
+        ccl.count(),
+        2,
         "Expected exactly 2 connected components, found {}",
-        ccl.num_labels
+        ccl.count()
     );
     assert_eq!(
         stats.len(),

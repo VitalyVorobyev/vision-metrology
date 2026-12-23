@@ -28,6 +28,8 @@ The shape matcher can scan a discrete scale range, but:
     log-polar edge-density rasters with `corr::find`: a uniform scale becomes a row shift,
     Fourier–Mellin without an FFT. It compares edge density because a model stores edge
     points, not a reference image.
+  - Both return `None` when the scene holds nothing to measure
+    ([ADR-0006](0006-absence-is-a-result.md)).
 - **Point-collapse inflation at `scale < 1` is documented, not fixed.** It is small: the
   scale rows of [`docs/performance.md`](../../performance.md) include it. A test pins it as
   known behaviour.
