@@ -17,6 +17,7 @@ python3 tools/datasets/fetch.py --list
 python3 tools/datasets/fetch.py damsegment                  # 110 MB
 python3 tools/datasets/fetch.py hpatches                    # 1.2 GB
 python3 tools/datasets/fetch.py commons-parts               # 62 MB, 24 files with a pause after each
+python3 tools/datasets/fetch.py dagm-2007                   # 690 MB
 python3 tools/datasets/fetch.py hpatches --check            # verify only
 python3 tools/datasets/make_split.py hpatches --check       # the split reproduces
 ```
@@ -80,6 +81,8 @@ A new dataset is registered before anything is evaluated on it:
 - **HRF**, by image, within each subject group (healthy, diabetic retinopathy,
   glaucoma): 4 dev and 11 test images in each. One image yields many cross-sections.
 - **Commons parts**, by photograph, within parts and structures: 4 and 3 dev, 11 and 6 test.
+- **DAGM 2007**, by image, within each class and label: 300 good and 45 defective dev images in
+  each of classes 2, 4 and 6, and 700 and 105 test.
 - **HPatches**, by sequence, within illumination (`i_`) and viewpoint (`v_`): 17 and 18
   dev sequences, 40 and 41 test. Every frame pair is drawn within one sequence.
 

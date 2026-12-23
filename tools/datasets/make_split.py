@@ -7,7 +7,8 @@
 A split holds IDs only, never data. The rule is fixed and stated in the file, so anyone
 with the data reproduces it:
 - the IDs are grouped into strata (DamSegment: its difficulty; HPatches: illumination
-  or viewpoint; HRF: the subject group; Commons parts: parts or structures);
+  or viewpoint; HRF: the subject group; Commons parts: parts or structures; DAGM 2007: the
+  class, and good or defective);
 - within a stratum, IDs are ranked by `sha256("<seed>|<id>")`, and the first
   `round(dev_fraction * n)` are dev, the rest test.
 
@@ -81,8 +82,24 @@ def commons_ids(folder: pathlib.Path) -> dict[str, list[str]]:
     }
 
 
+def dagm_ids(folder: pathlib.Path) -> dict[str, list[str]]:
+    """Images, as `Class2/Test/0001`, per class and label. A defective image is one with a file
+    in its `Label` folder."""
+    out = {}
+    for c in (2, 4, 6):
+        good, bad = [], []
+        for part in ("Train", "Test"):
+            root = folder / f"class{c}" / f"Class{c}" / part
+            for p in sorted(root.glob("*.PNG")):
+                labelled = (root / "Label" / f"{p.stem}_label.PNG").is_file()
+                (bad if labelled else good).append(f"Class{c}/{part}/{p.stem}")
+        out[f"class{c}_good"], out[f"class{c}_defective"] = good, bad
+    return out
+
+
 LISTERS = {
     "commons-parts": (commons_ids, "image"),
+    "dagm-2007": (dagm_ids, "image"),
     "damsegment": (damsegment_ids, "image"),
     "hrf": (hrf_ids, "image"),
     "hpatches": (hpatches_ids, "sequence"),

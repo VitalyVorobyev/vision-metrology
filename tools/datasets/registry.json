@@ -514,6 +514,45 @@
       "annotations": {"path": "annotations/commons-parts/annotations.json", "licence": "CC-BY-4.0", "what": "our own list of circles seen nearly face on, read by eye in the photographs"},
       "used_by": ["tools/decimation_eval"],
       "notes": "15 photographs of machines, tools and electronics and 9 of buildings, street furniture and clocks, chosen by content from searches of Commons before anything was measured on them: focus, straight and round edges, one photograph per scene. A rendition is made by Wikimedia and can be made again with other bytes; then the checksum fails and the entry needs a new revision."
+    },
+    {
+      "id": "dagm-2007",
+      "name": "DAGM 2007",
+      "aliases": ["DAGM"],
+      "status": "verified",
+      "source": "https://doi.org/10.5281/zenodo.12750201",
+      "licence": {"spdx": "CC-BY-4.0", "url": "https://creativecommons.org/licenses/by/4.0/"},
+      "aggregates": "yes, with attribution (CC BY 4.0, as set by the authors on Zenodo)",
+      "citation": "M. Wieler, T. Hahn and F. A. Hamprecht, Weakly Supervised Learning for Industrial Optical Inspection, Zenodo, 2007, doi:10.5281/zenodo.12750201",
+      "route": "direct download from Zenodo, no sign-up",
+      "size_bytes": 685758785,
+      "local_path": "data/dagm-2007",
+      "files": [
+        {
+          "name": "Class2.zip",
+          "url": "https://zenodo.org/api/records/12750201/files/Class2.zip/content",
+          "size": 228042837,
+          "sha256": "47e626aab831085c19e94093bb3cd3815a356f0df3dd3245ec2c679fba776169",
+          "extract_to": "class2"
+        },
+        {
+          "name": "Class4.zip",
+          "url": "https://zenodo.org/api/records/12750201/files/Class4.zip/content",
+          "size": 196885903,
+          "sha256": "880fb4af29444cf0130142de4db91dbe53ea83f02125ba985a33a7fb2433aabc",
+          "extract_to": "class4"
+        },
+        {
+          "name": "Class6.zip",
+          "url": "https://zenodo.org/api/records/12750201/files/Class6.zip/content",
+          "size": 260830045,
+          "sha256": "6be68990cb4f14b3f2d163fb3e490c32485346e2c72c09839704c663691aaf73",
+          "extract_to": "class6"
+        }
+      ],
+      "split": "splits/dagm-2007.json",
+      "used_by": ["tools/surface_eval"],
+      "notes": "Artificial 512x512 textures, one texture and defect model per class; a defective image holds one defect, marked roughly by an ellipse. Only classes 2, 4 and 6 are registered: of the authors' six development classes, those whose published example shows a line-like defect. The authors ask not to look at classes 7 to 10 before a development is complete."
     }
   ]
 }
