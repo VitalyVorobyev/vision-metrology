@@ -22,11 +22,14 @@ fn scan(f: &Frame, access: ColAccess) -> (std::ops::Range<usize>, ScanAxis) {
     (ends[0].min(ends[1])..ends[0].max(ends[1]) + 1, axis)
 }
 
-fn config(axis: ScanAxis) -> LaserExtractConfig {
-    LaserExtractConfig {
-        axis,
-        ..Default::default()
-    }
+fn config(f: &Frame, axis: ScanAxis) -> LaserExtractConfig {
+    let d = LaserExtractConfig::default();
+    // The penalty is in intensity units, as documented.
+    let tuning = LaserExtractTuning {
+        prior_weight: f.contrast(d.tuning.prior_weight),
+        ..d.tuning
+    };
+    LaserExtractConfig { axis, tuning, ..d }
 }
 
 fn line(out: Result<LaserLine, vision_metrology::Error>) -> Reading {
@@ -46,7 +49,7 @@ fn stripe(i: &Raster, f: &Frame) -> Reading {
     line(on_any_depth!(i, |v| LaserExtractor::new().extract_line(
         v,
         range,
-        &config(axis),
+        &config(f, axis),
         None
     )))
 }
@@ -61,7 +64,7 @@ fn stripe_transposed(i: &Raster, f: &Frame) -> Reading {
         LaserExtractor::new().extract_line(
             v,
             range,
-            &config(axis),
+            &config(f, axis),
             Some(&vision_metrology::AsImageView::as_view(&other)),
         )
     }))
@@ -253,21 +256,29 @@ fn segments_with(cfg: LsdConfig) -> Reading {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                              run                                                                        NaN    +inf   −1
-    Setting("LaserExtractConfig::min_score",      |v| stripe_with(LaserExtractConfig { min_score: v, ..Default::default() }), [Exact, Exact, FLOOR]),
-    Setting("LaserExtractConfig::min_width",      |v| stripe_with(LaserExtractConfig { min_width: v, ..Default::default() }), [Exact, Exact, Exact]),
-    Setting("LaserExtractConfig::max_width",      |v| stripe_with(LaserExtractConfig { max_width: v, ..Default::default() }), [Exact, FLOOR, Exact]),
-    Setting("LaserExtractTuning::max_jump_px",    |v| tuned(LaserExtractTuning { max_jump_px: v, ..Default::default() }),     [Exact, FLOOR, Exact]),
-    Setting("LaserExtractTuning::prior_weight",   |v| tuned(LaserExtractTuning { prior_weight: v, ..Default::default() }),    [Exact, Exact, Exact]),
-    Setting("LaserExtractTuning::noise_gate",     |v| tuned(LaserExtractTuning { noise_gate: v, ..Default::default() }),      [Exact, Exact, Exact]),
+    Setting("LaserExtractConfig::min_score",      |v| stripe_with(LaserExtractConfig { min_score: v, ..Default::default() }), [GATE, Exact, FLOOR]),
+    Setting("LaserExtractConfig::min_width",      |v| stripe_with(LaserExtractConfig { min_width: v, ..Default::default() }), [GATE, Exact, FLOOR]),
+    Setting("LaserExtractConfig::max_width",      |v| stripe_with(LaserExtractConfig { max_width: v, ..Default::default() }), [GATE, FLOOR, Exact]),
+    Setting("LaserExtractTuning::max_jump_px",    |v| tuned(LaserExtractTuning { max_jump_px: v, ..Default::default() }),     [GATE, FLOOR, ALONE]),
+    Setting("LaserExtractTuning::prior_weight",   |v| tuned(LaserExtractTuning { prior_weight: v, ..Default::default() }),    [Exact, Exact, UNSAID]),
     Setting("LsdConfig::ang_th",                  |v| segments_with(LsdConfig { ang_th: v, ..Default::default() }),           [Exact, CLAMPED, CLAMPED]),
     Setting("LsdConfig::log_eps",                 |v| segments_with(LsdConfig { log_eps: v, ..Default::default() }),          [Exact, FLOOR, FLOOR]),
     Setting("LsdConfig::density_th",              |v| segments_with(LsdConfig { density_th: v, ..Default::default() }),       [Exact, Exact, FLOOR]),
     Setting("LsdConfig::min_length",              |v| segments_with(LsdConfig { min_length: v, ..Default::default() }),       [Exact, Exact, FLOOR]),
 ];
 const FLOOR: Claim = No("a gate that everything passes");
+const GATE: Claim = Defect("a NaN gate lets everything pass");
+const ALONE: Claim = No("every step is a jump, so each scan line stands alone");
+const UNSAID: Claim = Defect("an answer that the documentation does not mention");
 const CLAMPED: Claim = No("clamped to 0.1 to 89 degrees, as documented");
 
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
+}
+
+#[test]
+#[ignore = "defect: a NaN gate lets everything pass, without an error"]
+fn a_nan_gate() {
+    setting_defects(SETTINGS);
 }

@@ -52,6 +52,7 @@ pub enum RotationHold {
     Previous,
     /// No rotation. For a substrate that does not turn: a real rotation is drawn towards none
     /// at every step whose views do not measure it well, so that a part of it is lost each time.
+    /// The reported σ takes the substrate at its word and does not cover that loss.
     Zero,
 }
 

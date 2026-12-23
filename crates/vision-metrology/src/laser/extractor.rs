@@ -6,7 +6,7 @@ use std::ops::Range;
 use vm_primitives::{AsImageView, Edge1DDetector, Error, ImageView, Pixel};
 
 use super::postprocess::{build_points, smooth_valid_centers};
-use super::rival::LineCheck;
+use super::rival::RivalCheck;
 use super::scan::{ColumnScratch, Columns, Rows, extract_samples};
 use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, ScanAxis};
 
@@ -17,7 +17,7 @@ use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, Sc
 #[derive(Debug, Clone)]
 pub struct LaserExtractor {
     detector: Edge1DDetector,
-    check: LineCheck,
+    rivals: RivalCheck,
     columns: ColumnBuffers,
 }
 
@@ -71,7 +71,7 @@ impl LaserExtractor {
     pub fn new() -> Self {
         Self {
             detector: Edge1DDetector::new(),
-            check: LineCheck::default(),
+            rivals: RivalCheck::default(),
             columns: ColumnBuffers::default(),
         }
     }
@@ -104,10 +104,7 @@ impl LaserExtractor {
     ///   supplied view is not the transpose of `img`.
     /// - [`Error::InvalidConfig`] when `cfg.tuning.edge_cfg` fails
     ///   [`Edge1DConfig::validate`](vm_primitives::Edge1DConfig::validate): a
-    ///   `sigma` of 0, for example.
-    /// - [`Error::InvalidConfig`] when a width, `max_jump_px`, `prior_weight` or
-    ///   `noise_gate` is negative or NaN, when `min_score` is NaN, and when
-    ///   `prior_weight` or `noise_gate` is infinite.
+    ///   `sigma` of 0, for example. Also when `cfg.tuning.prior_weight` is not finite.
     pub fn extract_line<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -123,21 +120,24 @@ impl LaserExtractor {
         if scan_range.end > scan_lines {
             return Err(Error::OutOfBounds);
         }
-        cfg.validate()?;
-        let (det, check) = (&mut self.detector, &mut self.check);
+        cfg.tuning.edge_cfg.validate()?;
+        if !cfg.tuning.prior_weight.is_finite() {
+            return Err(Error::InvalidConfig("laser prior_weight must be finite"));
+        }
+        let (det, rivals) = (&mut self.detector, &mut self.rivals);
         let mut samples = match cfg.axis {
-            ScanAxis::Rows => extract_samples(det, check, &mut Rows(&img), scan_range, cfg),
+            ScanAxis::Rows => extract_samples(det, rivals, &mut Rows(&img), scan_range, cfg),
             ScanAxis::Cols {
                 access: ColAccess::Gather,
             } => {
                 let mut columns = Columns::new(&img, &scan_range, self.columns.of());
-                extract_samples(det, check, &mut columns, scan_range, cfg)
+                extract_samples(det, rivals, &mut columns, scan_range, cfg)
             }
             ScanAxis::Cols {
                 access: ColAccess::Transposed,
             } => {
                 let img_t = transposed_view(&img, transposed)?;
-                extract_samples(det, check, &mut Rows(img_t), scan_range, cfg)
+                extract_samples(det, rivals, &mut Rows(img_t), scan_range, cfg)
             }
         };
 

@@ -9,15 +9,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `LaserExtractTuning::noise_gate` (Python `LaserExtractConfig.noise_gate`, npm `noise_gate`):
-  how far a stripe must stand out from the noise of its scan line, which is estimated on every
-  line. At the default of 7.5 standard deviations, fewer than 1% of the lines without a stripe
-  give a false one, where 60 to 80% of 8-bit lines did, and 20 to 30% beside a brightness step.
-  **Faint stripes that were found are gaps now**: at a contrast of 6 times the noise 8% of the
-  lines, at 5 times 30%, and at 4 times two thirds. So are lines where the stripe touches a
-  brightness step, stripes with one flank over twice as wide as the other, and stripes on strong
-  texture with a period of 7 to 15 px. [The laser guide](docs/laser.md#noise-and-reflections)
-  says what to set for them.
 - `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
   `corr::displacement` found the window against an edge of the image. Content that had left the
   image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
@@ -37,19 +28,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside the outline it rises from 0.024 to 0.035 px, and at a blur of σ 3 px from 0.013 to 0.033.
   Use `LeastSquares` there. `ShapeMatch::pose` includes the measured scale: see
   [how to build a rigid transform](docs/shape-matching.md#pose-and-coordinates) without it.
-- **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
-  fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
-  in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every
-  line. Centres that were right stay where they were, or become gaps at the new `noise_gate`.
-- **The laser's score is twice the strength of the weaker edge**, where it was the sum of both.
-  It is the same for a symmetric stripe. One edge of a bright area with a peak of noise beside it
-  outscored a stripe: beside a step of 80 grey levels, a stripe with a contrast of 40 was found
-  on no line and is now found on all.
-- **`max_jump_px` counts from where the stripe is expected**, the last centre moved on by the
-  slope of the last lines, as documented. It counted from the brightest spot of the current
-  line, so a brighter reflection up to 32 px away took the place of the stripe. Stripes that move
-  by up to 28 px per line are still followed. A step beyond `max_jump_px` now gives a gap of
-  `max_gap_scans` + 1 lines.
 - **Python releases the GIL while it works**: detection, matching, filters, warps,
   registration, fits, rig estimation and the other calls that take arrays. Other threads
   used to wait for the whole call. Calls on one shared object run one at a time.
@@ -105,12 +83,6 @@ Rows in bold run without an error and give other results.
 | **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. When the scan's length is not a whole number of steps, edges move by up to 0.02 px and **amplitudes rise**, by up to 5% at 20 px and 15% at 6 px. Check a `threshold` that is close to the amplitudes you get: weak edges can pass it now | nothing |
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | nothing |
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
-| **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`. Remove a value that you scaled to the pixel type | nothing |
-| **The laser's `min_score` of 0 rejected faint stripes through the penalty** | `noise_gate` does it, and rejects more: stripes with a contrast under about 6 times the noise get gaps, and stripes on strong fine texture are lost. Count the valid samples. Set it to 0 to keep every pair; a `min_score` chosen to reject noise can go | nothing |
-| **The laser's score was the sum of the two edge strengths** | It is twice the weaker one, so it falls where the edges differ. Lower a `min_score` that barely passes such a stripe | nothing |
-| `LaserExtractTuning { … }` with every field named | Add `noise_gate`, or end with `..Default::default()` | the compiler |
-| **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | nothing |
-| `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | the error, at run time |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |
 | **`RigPoseEstimator` measured the rotation from any two views** | Views that measure it worse than about 0.3 of `rotation_prior_sigma_rad`, 1e-3 rad by default, are averaged with the previous step's rotation. The pose follows a steady rotation, and the reported σ of rotation and pose is larger over such steps. With `RotationHold::Zero` a real rotation is drawn towards none: use `Previous`, the default, where the substrate turns | nothing |
 | **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |

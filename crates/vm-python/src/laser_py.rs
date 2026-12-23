@@ -32,21 +32,18 @@ pub struct LaserExtractConfig {
     pub sigma: f32,
     /// Coarse estimator: `"center_of_mass"` (default) or `"max"`.
     pub coarse: String,
-    /// Half-width in pixels of the window searched about the expected centre.
+    /// Half-width of the coarse ROI window in pixels.
     pub roi_half_width: usize,
-    /// Largest distance in pixels of the stripe from its expected centre, which the
-    /// last centre and the slope of the last lines give.
+    /// Maximum allowed position jump between adjacent scan lines (pixels).
     pub max_jump_px: f32,
     /// Maximum consecutive invalid scan lines before the search starts afresh.
     pub max_gap_scans: usize,
-    /// What an edge pair loses per pixel between it and the expected centre:
-    /// its score is divided by `1 + prior_weight * distance`.
+    /// Penalty per pixel between an edge pair and the bright spot found on the
+    /// current scan line, in the image's intensity units. The default 0.2 suits
+    /// 8-bit values; use about 0.0008 for `float32` images in 0 to 1.
     pub prior_weight: f32,
     /// Median smoothing half-window (0 disables post-smoothing).
     pub smoothing_half_window: usize,
-    /// Least sum of the two edge strengths, in standard deviations of the edge
-    /// detector's response to the scan line's noise (0 disables it).
-    pub noise_gate: f32,
 }
 
 impl Default for LaserExtractConfig {
@@ -64,7 +61,6 @@ impl Default for LaserExtractConfig {
             max_gap_scans: d.tuning.max_gap_scans,
             prior_weight: d.tuning.prior_weight,
             smoothing_half_window: 0,
-            noise_gate: d.tuning.noise_gate,
         }
     }
 }
@@ -82,9 +78,8 @@ impl LaserExtractConfig {
         roi_half_width=32,
         max_jump_px=8.0,
         max_gap_scans=5,
-        prior_weight=0.02,
-        smoothing_half_window=0,
-        noise_gate=7.5
+        prior_weight=0.2,
+        smoothing_half_window=0
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -99,7 +94,6 @@ impl LaserExtractConfig {
         max_gap_scans: usize,
         prior_weight: f32,
         smoothing_half_window: usize,
-        noise_gate: f32,
     ) -> PyResult<Self> {
         let cfg = Self {
             axis: axis.to_string(),
@@ -113,7 +107,6 @@ impl LaserExtractConfig {
             max_gap_scans,
             prior_weight,
             smoothing_half_window,
-            noise_gate,
         };
         cfg.to_native()?;
         Ok(cfg)
@@ -143,7 +136,6 @@ impl LaserExtractConfig {
             max_jump_px: self.max_jump_px,
             max_gap_scans: self.max_gap_scans,
             prior_weight: self.prior_weight,
-            noise_gate: self.noise_gate,
             smoothing: if self.smoothing_half_window > 0 {
                 CenterSmoothing::Median {
                     half_window: self.smoothing_half_window,

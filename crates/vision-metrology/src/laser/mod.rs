@@ -20,15 +20,12 @@
 
 mod coarse;
 mod extractor;
-mod noise;
 mod pairing;
 mod postprocess;
 mod rival;
 mod scan;
 mod types;
 
-#[cfg(test)]
-mod gate_tests;
 mod gather;
 #[cfg(test)]
 mod input_tests;

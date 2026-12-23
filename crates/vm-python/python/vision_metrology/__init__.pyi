@@ -2148,27 +2148,18 @@ class LaserExtractConfig:
 
     `axis` "rows" scans each row, for a near-vertical stripe; "cols" scans each column.
     A stripe is a rising and a falling edge `min_width` to `max_width` apart with a score
-    of at least `min_score`; `sigma` is the smoothing of the edge detector.
-
-    A followed stripe is expected between its last centre and where the slope of the last
-    lines leads from there. A pair more than `max_jump_px` from it does not count, however
-    strong, and `roi_half_width` bounds the window that is searched. After more than
-    `max_gap_scans` lines in a row without a stripe the whole line is searched, around the
-    place that `coarse` ("center_of_mass" or "max") finds.
-
-    The score is twice the strength of the weaker edge, in the image's intensity units, divided
-    by `1 + prior_weight * distance`, with the distance in pixels from the expected centre.
-    `noise_gate` is the least sum of the two edge strengths in standard deviations of the
-    edge detector's response to the line's noise, which is estimated on every line. The
-    weaker edge must reach 85% of half of it, and the stronger one at most 1.7 times the
-    weaker. The gate needs no change for the pixel type; 0 turns it off.
-
-    `smoothing_half_window` above 0 applies a running median, whose window shrinks towards
-    the ends of a run, so an outlier in the first or last sample of a run stays.
-
-    `extract_line` raises `ValueError` when `sigma` is not finite and positive, when
-    `prior_weight` or `noise_gate` is negative or not finite, when a width or `max_jump_px`
-    is negative or NaN, and when `min_score` is NaN."""
+    of at least `min_score`; `sigma` is the smoothing of the edge detector. `coarse`
+    ("center_of_mass" or "max") finds where to look, `roi_half_width` how far around it.
+    The score is the sum of the two edge strengths less `prior_weight` for each pixel
+    between the pair and that place, which is the bright spot of the current line. Both
+    are in the image's intensity units, so even a `min_score` of 0 rejects a stripe too
+    weak for the penalty. The default `prior_weight` suits 8-bit values: use about 0.0008
+    (0.2 / 255) for `float32` images in 0 to 1, and scale `min_score` the same way. A centre
+    more than `max_jump_px` from the previous one is rejected, until `max_gap_scans` lines
+    in a row found nothing. `smoothing_half_window` above 0 applies a running median, whose
+    window shrinks towards the ends of a run, so an outlier in the first or last sample of a
+    run stays. A `sigma` that is not finite and positive, or a `prior_weight` that is not
+    finite, raises `ValueError`."""
 
     axis: str
     min_score: float
@@ -2181,7 +2172,6 @@ class LaserExtractConfig:
     max_gap_scans: int
     prior_weight: float
     smoothing_half_window: int
-    noise_gate: float
     def __new__(
         cls,
         axis: str = "rows",
@@ -2193,9 +2183,8 @@ class LaserExtractConfig:
         roi_half_width: int = 32,
         max_jump_px: float = 8.0,
         max_gap_scans: int = 5,
-        prior_weight: float = 0.02,
+        prior_weight: float = 0.2,
         smoothing_half_window: int = 0,
-        noise_gate: float = 7.5,
     ) -> LaserExtractConfig: ...
 
 @final
@@ -2787,7 +2776,8 @@ class RigPoseConfig:
     measure, by the certainty of each, and has no weight where they measure the rotation to
     a third of that σ. A step whose rotation is mostly the expected one, because there is one
     view or they see nearly the same point, is a `'single_view'` one. With `'zero'` a real
-    rotation is drawn towards none at every such step."""
+    rotation is drawn towards none at every such step, and the reported σ does not cover
+    what is lost."""
     anchor: tuple[float, float, float]
     huber_k: float
     tukey_c: float | None
