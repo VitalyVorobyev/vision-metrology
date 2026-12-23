@@ -37,14 +37,6 @@ pub(crate) fn check_edge_config(cfg: &NativeEdge1DConfig) -> PyResult<()> {
     cfg.validate().map_err(value_error)
 }
 
-/// [`check_edge_config`] for a bare `sigma`.
-pub(crate) fn check_sigma(sigma: f32) -> PyResult<()> {
-    check_edge_config(&NativeEdge1DConfig {
-        sigma,
-        ..NativeEdge1DConfig::default()
-    })
-}
-
 /// A detected 1-D edge peak with subpixel sample position and derivative strength.
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Debug, Clone)]

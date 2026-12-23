@@ -181,10 +181,8 @@ class Shifts:
         # The reference's own corner is the pixel (pad, pad); a match gives the centre.
         middle = self.pad + (TEMPLATE - 1)/2
         out['corr.find'] = NAN2 if found is None else np.array([found.x, found.y]) - middle + move
-        out['prototype: corr.find, joint parabola'] = (
-            NAN2 if found is None else self.joint(scene, found) - middle + move)
         for name, refine in (('corr.displacement, Lucas-Kanade (default)', vm.Refine.lucas_kanade()),
-                             ('corr.displacement, quadratic', vm.Refine.none())):
+                             ('corr.displacement, Refine.none', vm.Refine.none())):
             d = vm.displacement(self.region, scene, vm.DisplacementConfig(
                 self.window, (SEARCH, SEARCH), refine))
             out[name] = np.array([d.dx, d.dy]) + move if d.status == 'accepted' else NAN2
@@ -196,37 +194,6 @@ class Shifts:
             out[name] = NAN2 if m is None else np.array([m.x, m.y]) - self.model.origin + move
             angles[name] = np.nan if m is None else np.degrees(m.angle)
         return out, angles
-
-    def joint(self, scene, found):
-        """The same peak as `corr.find`, interpolated by one quadratic in x and y with its
-        cross term, where the library puts a parabola along each axis."""
-        half = (TEMPLATE - 1)/2
-        t = self.region[self.pad:self.pad + TEMPLATE, self.pad:self.pad + TEMPLATE].astype(float)
-        t -= t.mean()
-        scores = {}
-
-        def score(x, y):
-            if (x, y) not in scores:
-                w = scene[y:y + TEMPLATE, x:x + TEMPLATE].astype(float)
-                if min(x, y) < 0 or w.shape != t.shape:
-                    return -1.
-                w = w - w.mean()
-                scores[x, y] = (t*w).sum()/np.sqrt((t*t).sum()*(w*w).sum() + 1e-9)
-            return scores[x, y]
-
-        x, y = np.rint([found.x - half, found.y - half]).astype(int)
-        while True:
-            r = np.array([[score(x + a, y + b) for a in (-1, 0, 1)] for b in (-1, 0, 1)])
-            b, a = np.unravel_index(r.argmax(), r.shape)
-            if (a, b) == (1, 1) or r[b, a] <= r[1, 1]:
-                break
-            x, y = x + a - 1, y + b - 1
-        g = .5*np.array([r[1, 2] - r[1, 0], r[2, 1] - r[0, 1]])
-        xy = .25*(r[2, 2] - r[2, 0] - r[0, 2] + r[0, 0])
-        h = np.array([[r[1, 0] - 2*r[1, 1] + r[1, 2], xy], [xy, r[0, 1] - 2*r[1, 1] + r[2, 1]]])
-        if np.linalg.eigvalsh(h)[1] >= 0:
-            return NAN2
-        return np.array([x, y]) + half - np.linalg.solve(h, g)
 
     def match(self, matcher, scene):
         found = matcher.find(scene, self.model) if self.model else []

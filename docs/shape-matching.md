@@ -100,16 +100,16 @@ them. Measured on 1280×1024 can-end frames, with everything else at its default
 
 | `min_contrast` | frames found | median score |
 |---|---|---|
-| `Contrast::Raw(0.0)` (default) | 50 / 50 | 0.785 |
-| `Contrast::Raw(200.0)` | 50 / 50 | 0.863 |
-| `Contrast::Raw(400.0)` | 50 / 50 | **0.998** |
+| `Contrast::Raw(0.0)` (default) | 50 / 50 | 0.769 |
+| `Contrast::Raw(200.0)` | 50 / 50 | 0.829 |
+| `Contrast::Raw(400.0)` | 50 / 50 | **0.997** |
 
 No value suits every part and light: in the same study no single value, in any of five units,
 worked for teaching on 90% of the images. So choose it for each setup:
 
 1. Teach a model and look at the points it keeps.
 2. Raise the floor until the faint shading edges are gone and the outline is still whole.
-   Keep the features that fix the rotation, such as a tab or a rivet.
+   Keep the features that fix the rotation, but only those of [one rigid body](#parts-that-are-not-rigid).
 3. Search other images of the same part and check the poses, the angle above all.
 
 **A high score does not prove the pose.** On one nearly round part a floor of 300 left too
@@ -377,6 +377,18 @@ rest: a disc keeps the grid's angle and still gets its position and scale.
 
 Both modes measure the scale, also with a fixed scale range such as `(1, 1)`: a part that is
 1% larger than the model reads 1.01.
+
+## Parts that are not rigid
+
+A pose describes one rigid body. If the model holds two that turn against each other, such as a
+tab on a panel, the pose follows one of them or lies between them, and does not say which. **Teach
+one body alone**, with a mask that leaves the other out, and give each body its own model. On
+[can ends](evidence/matching.md#real-data-how-accurate-the-poses-are) in the dark field, models that
+held both gave a pose over 1° off the panel in 157 of 855 searches. With the tab masked out none
+did, and the angle was right to about 0.1°. Without a mask it depends on the part you teach:
+- The body you want must hold the rotation: long edges, far from the point the other turns about.
+- Few signs show a wrong pose. `SingleFit` and `LeastSquares` differed by over 0.5° on 44 of the
+  157, and the score was over 0.05 below the usual on 22.
 
 ## Checking poses on your own data
 

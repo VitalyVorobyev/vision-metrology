@@ -249,6 +249,10 @@ name = "pose_audit"
 required-features = ["corr", "fit", "matching"]
 
 [[example]]
+name = "pose_truth"
+required-features = ["corr", "fit", "matching"]
+
+[[example]]
 name = "align_crops"
 required-features = ["matching", "warp"]
 
@@ -313,6 +317,10 @@ required-features = ["fit"]
 [[test]]
 name = "fit_validity"
 required-features = ["fit"]
+
+[[test]]
+name = "laser_scenes"
+required-features = ["laser"]
 
 [[test]]
 name = "profile_alloc"

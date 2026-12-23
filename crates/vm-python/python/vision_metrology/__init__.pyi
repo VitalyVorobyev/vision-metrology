@@ -389,7 +389,8 @@ class Refine:
 
     @staticmethod
     def none() -> Refine:
-        """Keep the subpixel peak of the correlation search."""
+        """The peak of a quadratic surface through the correlation scores. It is for
+        texture with a period under about 3 px, and less accurate on coarse texture."""
     @staticmethod
     def lucas_kanade(iters: int = 3) -> Refine:
         """Polish the shift with `iters` Lucas-Kanade iterations, which fit a gain and an
@@ -1024,7 +1025,8 @@ class MeasurePair:
 class CorrMatch:
     """One `corr.find`/`find_topk` match. Not `ShapeMatch`: `score` is a raw
     correlation coefficient, not `1 - occluded_fraction`, and there is no
-    scale."""
+    scale. `(x, y)` is the template's centre, and `angle` is in radians. Both are refined to a
+    fraction of a pixel, and `score` is that of the best whole pixel before it."""
 
     x: float
     y: float
@@ -2209,18 +2211,31 @@ class LaserExtractConfig:
 
     `axis` "rows" scans each row, for a near-vertical stripe; "cols" scans each column.
     A stripe is a rising and a falling edge `min_width` to `max_width` apart with a score
-    of at least `min_score`; `sigma` is the smoothing of the edge detector. `coarse`
-    ("center_of_mass" or "max") finds where to look, `roi_half_width` how far around it.
-    The score is the sum of the two edge strengths less `prior_weight` for each pixel
-    between the pair and that place, which is the bright spot of the current line. Both
-    are in the image's intensity units, so even a `min_score` of 0 rejects a stripe too
-    weak for the penalty. The default `prior_weight` suits 8-bit values: use about 0.0008
-    (0.2 / 255) for `float32` images in 0 to 1, and scale `min_score` the same way. A centre
-    more than `max_jump_px` from the previous one is rejected, until `max_gap_scans` lines
-    in a row found nothing. `smoothing_half_window` above 0 applies a running median, whose
-    window shrinks towards the ends of a run, so an outlier in the first or last sample of a
-    run stays. A `sigma` that is not finite and positive, or a `prior_weight` that is not
-    finite, raises `ConfigError`."""
+    of at least `min_score`; `sigma` is the smoothing of the edge detector.
+
+    A followed stripe is expected between its last centre and where the slope of the last
+    lines leads from there. A pair more than `max_jump_px` from it does not count, however
+    strong, and `roi_half_width` bounds the window that is searched. After more than
+    `max_gap_scans` lines in a row without a stripe the whole line is searched, and the
+    strongest pair counts.
+
+    The score is twice the strength of the weaker edge, in the image's intensity units, divided
+    by `1 + prior_weight * distance`, with the distance in pixels from the expected centre.
+    While a stripe is followed but no pair has a `min_lead` of 3, the distance is that from
+    the bright spot near the expected centre that `coarse` ("center_of_mass" or "max")
+    finds, and counts 8 times.
+    `min_lead` is how many times as strong as the other pairs of edges on its line a stripe
+    must be. At 0, the default, a line without a stripe usually reports one; 3 keeps such
+    lines empty and gives faint stripes gaps. A few stronger pairs do no harm; 3 within 32 px,
+    2 near the end of the line, or 12 on a line of 640 px hide the stripe. Where a stripe is expected, 0.6 of it is enough. One value
+    suits every pixel type.
+
+    `smoothing_half_window` above 0 applies a running median, whose window shrinks towards
+    the ends of a run, so an outlier in the first or last sample of a run stays.
+
+    `extract_line` raises `ConfigError` when `sigma` is not finite and positive, when
+    `prior_weight` or `min_lead` is negative or not finite, when a width or `max_jump_px`
+    is negative or NaN, and when `min_score` is NaN."""
 
     axis: str
     min_score: float
@@ -2233,6 +2248,7 @@ class LaserExtractConfig:
     max_gap_scans: int
     prior_weight: float
     smoothing_half_window: int
+    min_lead: float
     def __new__(
         cls,
         axis: str = "rows",
@@ -2244,21 +2260,23 @@ class LaserExtractConfig:
         roi_half_width: int = 32,
         max_jump_px: float = 8.0,
         max_gap_scans: int = 5,
-        prior_weight: float = 0.2,
+        prior_weight: float = 0.02,
         smoothing_half_window: int = 0,
+        min_lead: float = 0.0,
     ) -> LaserExtractConfig: ...
 
 @final
 class LaserSample:
     """The stripe on scan line `scan_i`: subpixel `center`, `width` and edges `left` and
-    `right` along the scan. Use the values only when `valid` is true."""
+    `right` along the scan, in pixels. They are `None` when there is no stripe on the line,
+    and `valid` is then false."""
 
     scan_i: int
-    center: float
-    width: float
-    score: float
-    left: float
-    right: float
+    center: Optional[float]
+    width: Optional[float]
+    score: Optional[float]
+    left: Optional[float]
+    right: Optional[float]
     valid: bool
 
 @final
@@ -2276,13 +2294,10 @@ class LaserLine:
 
 @final
 class LaserExtractor:
-    """Extracts the centreline of a laser stripe. `config.sigma` replaces `sigma` on every
-    `extract_line` call."""
+    """Extracts the centreline of a laser stripe. It keeps its buffers, so use one for a
+    sequence of images. The smoothing is `config.sigma`."""
 
-    def __new__(cls, sigma: Optional[float] = None) -> LaserExtractor: ...
-    def set_sigma(self, sigma: float) -> None:
-        """Set the smoothing. The next `extract_line` replaces it with `config.sigma`.
-        Raises `ConfigError` when `sigma` is not finite and positive."""
+    def __new__(cls) -> LaserExtractor: ...
     def extract_line(
         self,
         img: ImageAny,
@@ -3041,6 +3056,12 @@ def find(
     gives some other place. Set `min_score`, and compare the score with the next best place, by
     asking `find_topk` for one match more than you expect. If the two are close, the scene holds
     several places like the template, or the target is missing.
+
+    The position and, with `rotation`, the angle are refined from the best whole pixel by a
+    fit of the grey values with one gain and one offset. For a 64 px template on synthetic
+    texture with 1 grey level of noise the bias is at most 0.012 px and 0.006 degrees. Texture
+    in one direction only, such as a straight edge, fixes the position across it and not along
+    it, at a score that is as high.
 
     A match can be lost: the search starts on a coarse pyramid level and follows only the
     best places down. By default it is repeated with more places when the result is in doubt

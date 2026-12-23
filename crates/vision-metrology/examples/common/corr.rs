@@ -43,6 +43,13 @@ pub fn corr_to_center(x: f32, y: f32, tw: usize, th: usize) -> Point2f {
     Point2f::new(x + 0.5 * (tw as f32 - 1.0), y + 0.5 * (th as f32 - 1.0))
 }
 
+/// The centre of the pixels that [`roi_patch`] copies, in pixel-centre coordinates: half a pixel
+/// less on each axis than `roi.x + roi.width / 2`, which counts from pixel edges.
+pub fn roi_center(reference: &Image<u8>, roi: Rect2f) -> Point2f {
+    let (_, tw, th) = roi_patch(reference, roi);
+    corr_to_center(roi.x.round().max(0.0), roi.y.round().max(0.0), tw, th)
+}
+
 /// Extract the reference ROI as an owned patch (u8, row-major).
 pub fn roi_patch(reference: &Image<u8>, roi: Rect2f) -> (Vec<u8>, usize, usize) {
     let x0 = roi.x.round().max(0.0) as usize;
@@ -62,7 +69,7 @@ pub fn roi_patch(reference: &Image<u8>, roi: Rect2f) -> (Vec<u8>, usize, usize) 
 ///
 /// Builds a masked plan of the reference ROI rotated to `angle_deg` and
 /// scores it at the integer placement nearest to where the shape matcher put
-/// the ROI centre. Returns `None` when the placement does not fit inside the
+/// [`roi_center`]. Returns `None` when the placement does not fit inside the
 /// scene or the template is degenerate.
 pub fn zncc_at_pose(
     scene: &Image<u8>,

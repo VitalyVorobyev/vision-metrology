@@ -514,6 +514,201 @@
       "annotations": {"path": "annotations/commons-parts/annotations.json", "licence": "CC-BY-4.0", "what": "our own list of circles seen nearly face on, read by eye in the photographs"},
       "used_by": ["tools/decimation_eval"],
       "notes": "15 photographs of machines, tools and electronics and 9 of buildings, street furniture and clocks, chosen by content from searches of Commons before anything was measured on them: focus, straight and round edges, one photograph per scene. A rendition is made by Wikimedia and can be made again with other bytes; then the checksum fails and the entry needs a new revision."
+    },
+    {
+      "id": "commons-parts-2",
+      "name": "Commons photographs of parts, second set",
+      "aliases": ["Commons parts 2"],
+      "status": "verified",
+      "source": "https://commons.wikimedia.org/",
+      "licence": {"text": "per photograph, as stated on its page and named in `files`: CC-BY-2.0, CC-BY-4.0, CC0-1.0", "url": "https://commons.wikimedia.org/wiki/Commons:Licensing"},
+      "aggregates": "yes, with attribution: every photograph is its uploader's own work under a licence that allows any use",
+      "citation": "16 photographs from Wikimedia Commons; the title, author, licence and page of each are in `files`",
+      "route": "direct download from Wikimedia Commons, no sign-up; the 3840 px renditions, because Wikimedia asks automated clients to take its standard sizes and not the originals",
+      "size_bytes": 30868321,
+      "local_path": "data/commons-parts-2",
+      "pause_s": 10,
+      "files": [
+        {
+          "name": "lathe.jpg",
+          "group": "parts",
+          "title": "Токарный станок ТВ-320п.jpg",
+          "author": "Александр Сигачёв",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:%D0%A2%D0%BE%D0%BA%D0%B0%D1%80%D0%BD%D1%8B%D0%B9_%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%BA_%D0%A2%D0%92-320%D0%BF.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6a/%D0%A2%D0%BE%D0%BA%D0%B0%D1%80%D0%BD%D1%8B%D0%B9_%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%BA_%D0%A2%D0%92-320%D0%BF.jpg/3840px-%D0%A2%D0%BE%D0%BA%D0%B0%D1%80%D0%BD%D1%8B%D0%B9_%D1%81%D1%82%D0%B0%D0%BD%D0%BE%D0%BA_%D0%A2%D0%92-320%D0%BF.jpg",
+          "size": 2713394,
+          "sha256": "43f2537b548d0b216d89a48aeed63c80620b2b3b3c7949062077e167f2546d6f"
+        },
+        {
+          "name": "padlocks.jpg",
+          "group": "parts",
+          "title": "Liebesschloss.jpg",
+          "author": "Schlurcher",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Liebesschloss.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a9/Liebesschloss.jpg/3840px-Liebesschloss.jpg",
+          "size": 1023739,
+          "sha256": "18dda6822a539bcbacf3b079e736bd592c488a8cd4605a434a8ff07fc540d007"
+        },
+        {
+          "name": "locomotive-wheels.jpg",
+          "group": "parts",
+          "title": "Wheels and axis of a locomotive photo 2.JPG",
+          "author": "Alf van Beem",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Wheels_and_axis_of_a_locomotive_photo_2.JPG",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/75/Wheels_and_axis_of_a_locomotive_photo_2.JPG/3840px-Wheels_and_axis_of_a_locomotive_photo_2.JPG",
+          "size": 2015348,
+          "sha256": "e40ce566760e793a6cc4e08fe6f2455c1ec14f9390dd938ac5f46c315baa2966"
+        },
+        {
+          "name": "crankshaft.jpg",
+          "group": "parts",
+          "title": "Rust accumulates on a crankshaft.jpg",
+          "author": "Shixart1985",
+          "licence": "CC-BY-2.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Rust_accumulates_on_a_crankshaft.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/62/Rust_accumulates_on_a_crankshaft.jpg/3840px-Rust_accumulates_on_a_crankshaft.jpg",
+          "size": 2659996,
+          "sha256": "d207d1d933c74ca876971fb6e7470a2069ebcc2cd941b6dbcebb067049c3f015"
+        },
+        {
+          "name": "keypad.jpg",
+          "group": "parts",
+          "title": "NIND parking-keyboard ISO200.jpg",
+          "author": "Trougnouf",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:NIND_parking-keyboard_ISO200.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b8/NIND_parking-keyboard_ISO200.jpg/3840px-NIND_parking-keyboard_ISO200.jpg",
+          "size": 2597323,
+          "sha256": "491fc5ff8363fa0d4d0c26df049f4aa579a6af484d4ee5d1ef61b00127777acd"
+        },
+        {
+          "name": "typewriter.jpg",
+          "group": "parts",
+          "title": "Olympia Simplex.jpg",
+          "author": "Sammlung der Medien und Wissenschaft",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Olympia_Simplex.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Olympia_Simplex.jpg/3840px-Olympia_Simplex.jpg",
+          "size": 772486,
+          "sha256": "efe757e0eba0caf4163fece082b9d144a0226d66a7fa7f44e8f88e53b7c79ee9"
+        },
+        {
+          "name": "radar.jpg",
+          "group": "parts",
+          "title": "DSC05548 Feuerleitgerät 75 95 Skyguard, Bundesheer, 2023-10.jpg",
+          "author": "Aciarium",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:DSC05548_Feuerleitger%C3%A4t_75_95_Skyguard,_Bundesheer,_2023-10.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d7/DSC05548_Feuerleitger%C3%A4t_75_95_Skyguard%2C_Bundesheer%2C_2023-10.jpg/3840px-DSC05548_Feuerleitger%C3%A4t_75_95_Skyguard%2C_Bundesheer%2C_2023-10.jpg",
+          "size": 1324296,
+          "sha256": "3edf5820725e846303ff66652478264645f957d82ac4ee7a70873d84e2a7bc59"
+        },
+        {
+          "name": "sewing-machine.jpg",
+          "group": "parts",
+          "title": "Skryje (RA), muzeum, šicí stroj Singer.jpg",
+          "author": "ŠJů",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Skryje_(RA),_muzeum,_%C5%A1ic%C3%AD_stroj_Singer.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/21/Skryje_%28RA%29%2C_muzeum%2C_%C5%A1ic%C3%AD_stroj_Singer.jpg/3840px-Skryje_%28RA%29%2C_muzeum%2C_%C5%A1ic%C3%AD_stroj_Singer.jpg",
+          "size": 1735335,
+          "sha256": "11ae636f5cdd946dd91a4ee3d9570889355a957dc6e295b6f40f4b5b7237e6e8"
+        },
+        {
+          "name": "sewing-machines.jpg",
+          "group": "parts",
+          "title": "Museo de la Campana, Ezeiza. 20.jpg",
+          "author": "Sergio Moises Panei Pitrau",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Museo_de_la_Campana,_Ezeiza._20.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/18/Museo_de_la_Campana%2C_Ezeiza._20.jpg/3840px-Museo_de_la_Campana%2C_Ezeiza._20.jpg",
+          "size": 2592755,
+          "sha256": "b2d5a2d4315d73e88435a3a83944850e703d608de4e956a49ca245068ec24548"
+        },
+        {
+          "name": "steam-engine-plate.jpg",
+          "group": "parts",
+          "title": "Propeller steam engine, detail - Marinmuseum, Karlskrona, Sweden - DSC08912.JPG",
+          "author": "Daderot",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Propeller_steam_engine,_detail_-_Marinmuseum,_Karlskrona,_Sweden_-_DSC08912.JPG",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/Propeller_steam_engine%2C_detail_-_Marinmuseum%2C_Karlskrona%2C_Sweden_-_DSC08912.JPG/3840px-Propeller_steam_engine%2C_detail_-_Marinmuseum%2C_Karlskrona%2C_Sweden_-_DSC08912.JPG",
+          "size": 1751387,
+          "sha256": "673b733f98a7568a41d90264155d2b18c51c72f169cd329ff527320a8435b379"
+        },
+        {
+          "name": "chrome-engine.jpg",
+          "group": "parts",
+          "title": "Honda VTX 1800 C 2007 - engine side view.jpg",
+          "author": "W.carter",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Honda_VTX_1800_C_2007_-_engine_side_view.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/Honda_VTX_1800_C_2007_-_engine_side_view.jpg/3840px-Honda_VTX_1800_C_2007_-_engine_side_view.jpg",
+          "size": 2030131,
+          "sha256": "82f84bbf46aaead0e1f8ee58e5327c30252c1a2f9c8e3faa9048e6897d0fb356"
+        },
+        {
+          "name": "motorcycle-engine.jpg",
+          "group": "parts",
+          "title": "Detailed view of a motorcycle engine showing craftsmanship and design.jpg",
+          "author": "Shixart1985",
+          "licence": "CC-BY-2.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Detailed_view_of_a_motorcycle_engine_showing_craftsmanship_and_design.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/Detailed_view_of_a_motorcycle_engine_showing_craftsmanship_and_design.jpg/3840px-Detailed_view_of_a_motorcycle_engine_showing_craftsmanship_and_design.jpg",
+          "size": 1739839,
+          "sha256": "11eef93f045c3e9034cc9e429a551287b2c03d9565be5931b26401280029f5a8"
+        },
+        {
+          "name": "turbine.jpg",
+          "group": "parts",
+          "title": "Weserkraftwerk Turbine 5.JPG",
+          "author": "Florean Fortescue",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Weserkraftwerk_Turbine_5.JPG",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/Weserkraftwerk_Turbine_5.JPG/3840px-Weserkraftwerk_Turbine_5.JPG",
+          "size": 1816217,
+          "sha256": "65f55e7500938921e5a738c660ec4b35f51877d7df5f8c22e0cf0a65a88aa0dc"
+        },
+        {
+          "name": "bellows-camera.jpg",
+          "group": "parts",
+          "title": "Praktica bellows macro lens.jpg",
+          "author": "Lysippos",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Praktica_bellows_macro_lens.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5b/Praktica_bellows_macro_lens.jpg/3840px-Praktica_bellows_macro_lens.jpg",
+          "size": 1388795,
+          "sha256": "0bd81be8073f55a566932b5c28eb980defb49c7b916d7dbc5ce45b108bfcd1b3"
+        },
+        {
+          "name": "phone-lens.jpg",
+          "group": "parts",
+          "title": "Macro and wide lens für smartphone 1.jpg",
+          "author": "Burkhard Mücke",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Macro_and_wide_lens_f%C3%BCr_smartphone_1.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/45/Macro_and_wide_lens_f%C3%BCr_smartphone_1.jpg/3840px-Macro_and_wide_lens_f%C3%BCr_smartphone_1.jpg",
+          "size": 1333749,
+          "sha256": "a6a3844363dd0d8a46e97ae2ed050edc8886892ede1454ab7c2ad41c6505b192"
+        },
+        {
+          "name": "macro-lens.jpg",
+          "group": "parts",
+          "title": "SONY FE 100mm F2.8 macro lens - 2025-11-17 (focus stack).jpg",
+          "author": "Franz van Duns",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:SONY_FE_100mm_F2.8_macro_lens_-_2025-11-17_(focus_stack).jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/SONY_FE_100mm_F2.8_macro_lens_-_2025-11-17_%28focus_stack%29.jpg/3840px-SONY_FE_100mm_F2.8_macro_lens_-_2025-11-17_%28focus_stack%29.jpg",
+          "size": 3373531,
+          "sha256": "cbd789ae326f1b7b54c4e9f930e136318f98c0fdf270fd9b68410f388587bac4"
+        }
+      ],
+      "split": "splits/commons-parts-2.json",
+      "used_by": ["tools/decimation_eval"],
+      "notes": "Photographs of machines, tools and electronics that are not in `commons-parts`, to confirm a change that was chosen on its dev split: all are test. Chosen by content from searches of Commons before anything was measured on them, one photograph per scene. A rendition is made by Wikimedia and can be made again with other bytes; then the checksum fails and the entry needs a new revision."
     }
   ]
 }

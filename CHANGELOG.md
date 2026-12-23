@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `LaserExtractTuning::min_lead` (Python `LaserExtractConfig.min_lead`, npm `min_lead`): how
+  many times as strong as the other pairs of edges on its line a stripe must be. It is 0, off,
+  by default, and **lines without a stripe then report one**: about two in three on even noise,
+  as in 0.4.4, and beside a brightness step twice as many as in 0.4.4. At 3, lines of even noise
+  stay empty, unless it is under half a grey level of an 8-bit image: at most 0.3% report a
+  stripe. A stripe 4 px wide is then found on 78, 96 and 99.5% of the lines at a contrast of 4,
+  5 and 6 times the noise. One value suits every pixel type. [The laser
+  guide](docs/laser.md#what-it-gets-wrong) lists what it does not keep out.
 - **`corr::find` and `find_topk` search `u16` and `f32` images at full precision**, in Rust and
   in Python. They took `u8` only, so a 12-bit image had to be reduced first and lost its low
   contrast. The scene must have the pixel type of the template. A NaN or infinite pixel anywhere
@@ -28,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
+- The shape-matching guide says [what to do with parts that are not rigid](docs/shape-matching.md#parts-that-are-not-rigid),
+  such as a tab on a panel: teach each body alone, with a mask. On can ends in the dark field that
+  removed every angle error over 1° of the panel's pose, which 18% of searches had without a mask.
 - **Accuracy on photographs.** [The operators on reduced photographs](docs/evidence/reduced-photographs.md)
   are measured against shifts that are known exactly: calipers, fits, trackers, shape matching,
   correlation and translation, with their bias over the subpixel phase and their gross errors.
@@ -94,7 +105,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The variance floor `CorrSearchTuning::min_var_i` follows the template's contrast by default.
   It was a fixed 1e-8, which hides everything in an `f32` image with a contrast under 1e-4,
   such as a height map in metres.
-- `corr::displacement` uses the same engine. Its published errors stay the same to 0.0001 px.
+- `corr::displacement` uses the same engine. Its published errors with Lucas–Kanade stay the same to 0.0001 px.
+- **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
+  fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
+  in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every
+  line.
+- **The laser's score is twice the strength of the weaker edge**, where it was the sum of both.
+  It is the same for a symmetric stripe. One edge of a bright area with a peak of noise beside it
+  outscored a stripe: beside a parallel step of 60 grey levels, 4 to 20 px away, a stripe of 40 was found
+  on under 9% of the lines and is now found on all.
+- **`max_jump_px` counts from where the stripe is expected**, the last centre moved on by the
+  slope of the last lines. It counted from the brightest spot of the current line, so a
+  reflection twice as bright, 15 to 28 px away, took the place of the stripe on 95% of the
+  lines. Now it takes none. Stripes that move by up to 25 px per line are still followed. **A step
+  beyond `max_jump_px` (8 px) now gives a gap of `max_gap_scans` + 1 lines**, or leads to a reflection
+  beside the stripe, where 0.4.4 followed steps of up to 25 px. Set `max_jump_px` to the largest step
+  of the part.
 - **Python releases the GIL while it works**: detection, matching, filters, warps,
   registration, fits, rig estimation and the other calls that take arrays. Other threads
   used to wait for the whole call. Calls on one shared object run one at a time.
@@ -125,8 +151,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   range begins**, with a range of a full turn. For the default range that is 172° to 178°. It
   returned nothing, or a wrong pose with a low score. On real frames 8% of the parts one coarse
   angle step before the beginning were lost, and with the fix 0.7%, as at any other angle. Every
-  release so far has the fault. See
+  release since 0.2.0 has the fault. See
   [how often a search loses a part](docs/evidence/matching.md#real-data-how-often-a-search-loses-the-part).
+- **`corr::find`, `find_topk` and `displacement` with `Refine::None` misplaced matches on texture
+  that runs obliquely.** On [reduced photographs](docs/evidence/reduced-photographs.md) the error
+  changed with the subpixel position by 0.05 to 0.10 px, and 1 to 5% of the matches were more than
+  0.5 px off, at a high score. `find` now fits the template's grey values. On 16 new photographs
+  the error falls from 0.062 to 0.005 px, and that of turned copies from 0.101 to 0.004 px and
+  from 0.14° to 0.005°. Matches more than 0.5 px off fall from 1.9% to 0.8%, and the rest are other
+  places that the search took.
+  - Positions move by 0.08 px in the median on photographs of parts and 0.13 px on the fundus of the
+    eye, a tenth of them by more than 0.21 and 0.37 px, and at most by 0.85. On strongly slanted texture
+    they can move by over 2 px. Turned copies move by up to 1.3 px and their angles by 0.13° and
+    0.11° in the median, at most by 1.3°.
+  - Scores, the order of the matches and what `min_score` accepts stay the same.
+  - It takes longer. For 64×64 px in a crop of 104×104 px `find` takes 1.4 times as long, and 1.05
+    times with rotation. For 200×200 px upright it is about twice as long, and `find_topk` with 50
+    matches takes up to 1.9 times the instructions. `displacement` of a window of 200×65 px takes 1.3 times as long, and with
+    `Refine::None` 1.7 times.
 - **`corr::find` and `find_topk` lost exact copies of the template, and returned another place in
   their stead with a good score.** This happened in two cases:
   - With rotation, for templates of 32, 64, 128 and 256 px: of 576 turned copies per size on
@@ -207,6 +249,8 @@ Rows in bold run without an error and give other results.
 | Before | After | Found by |
 |---|---|---|
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
+| **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
+| **`displacement` with `Refine::None` returned the peak of one parabola along each axis** | the peak of a quadratic surface; shifts move by about 0.1 px, and at most by 0.76 | **nothing** |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |
 | `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | the compiler |
@@ -223,6 +267,15 @@ Rows in bold run without an error and give other results.
 | **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. When the scan's length is not a whole number of steps, edges move by up to 0.02 px and **amplitudes rise**, by up to 5% at 20 px and 15% at 6 px. Check a `threshold` that is close to the amplitudes you get: weak edges can pass it now | nothing |
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | nothing |
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
+| **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`, and 8 times that for a faint stripe that is being followed. It no longer counts when the whole line is searched: the strongest pair wins. Remove a value that you scaled to the pixel type | nothing |
+| **The laser's `min_score` of 0 rejected faint pairs far from the bright spot through the penalty** | It rejects none. Set `min_lead` to 3 where lines without a stripe must stay empty | nothing |
+| **The laser's score was the sum of the two edge strengths** | It is twice the weaker one, so it falls where the edges differ. Lower a `min_score` that barely passes such a stripe | nothing |
+| `LaserSample::{center, width, score, left, right, valid}`, with a guessed centre where `valid` was false | `LaserSample::stripe`, an `Option<LaserStripe>` with the first five | the compiler |
+| Python: `LaserSample.center` and the other values of a line without a stripe were a guess, 0 or NaN | They are `None`. Check `valid` first | nothing until they are used |
+| **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | nothing |
+| Python: `LaserExtractor(sigma)` and `LaserExtractor.set_sigma(sigma)`, which every call replaced by `config.sigma` | `LaserExtractor()` and `LaserExtractConfig(sigma=…)` | the exception, at run time |
+| `LaserExtractTuning { … }` with every field named | Add `min_lead`, or end with `..Default::default()` | the compiler |
+| `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | the error, at run time |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |
 | **`RigPoseEstimator` measured the rotation from any two views** | Views that measure it worse than about 0.3 of `rotation_prior_sigma_rad`, 1e-3 rad by default, are averaged with the previous step's rotation. The pose follows a steady rotation, and the reported σ of rotation and pose is larger over such steps. With `RotationHold::Zero` a real rotation is drawn towards none: use `Previous`, the default, where the substrate turns | nothing |
 | **`Refinement::Interpolate`, the default, returned the peak of the score** | It is called `SingleFit` and returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |

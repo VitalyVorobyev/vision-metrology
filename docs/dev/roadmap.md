@@ -56,7 +56,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
-| Correlation and registration | Template search validated on synthetic texture, loses copies where the scene repeats the template, and has a phase bias on real texture. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
+| Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
 | Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. Real stitching is illustrative | Measure independent physical distances across the seam with known plane height |
 | Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. Gallery stripe is simulated | Real saturated and reflective scans with verified heights across pixel types |
 
@@ -87,7 +87,6 @@ proposed when the planned work is done, and the maintainer tags it.
 
 All breaking changes land together, with a migration table and binding parity.
 
-- **The laser's distance penalty** as a fraction, with an explicit noise gate ([backlog](backlog.md#measurement)).
 - **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of
   failure, one label-map type, names that say what they hold, results that can gain a
   field, configs validated when they are set.

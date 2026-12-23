@@ -91,28 +91,20 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
   `corr-experimental`; promotion needs closure no worse than translation's on accepted
   pairs and a held-out run.
-- **A NaN `min_score`, `min_width`, `max_width` or `max_jump_px` lets every laser pair pass, and
-  a negative `prior_weight` rewards distance.** `extract_line` returns a `Result`, so each
-  should be `Error::InvalidConfig`. `lines::a_nan_gate` in the invariance suite shows them.
-- **Decided for 0.5: the laser's distance penalty is a fraction, with an explicit noise
-  gate.** Today `prior_weight` is subtracted in intensity units, so scaling an `f32` image
-  changes which pairs are kept. The score becomes `strength / (1 + k·|Δ|)`, with `Δ` the
-  distance from the predicted centre and `k` 0.02 per px by default. Today's penalty also
-  hides a noise floor, since it rejects weak pairs at `min_score = 0`, so the gate must be
-  stated separately. In a trial without the gate, none of 26,920 samples of the existing
-  fixtures moved. On synthetic 8-bit scenes with noise and a rival reflection about 10% of
-  samples moved at contrast 10–20, under 1% from 40 up, and 24% on lines with no stripe.
-- **Use the laser's noise estimate for that gate.** `laser/rival.rs` estimates the noise of a
-  scan line, but only to judge a followed pair against a stronger one elsewhere. A step is
-  found again from a contrast of about 6 times the noise. What remains wrong is a very dim
-  stretch beside a reflection more than 32 times as strong, and lines without any stripe,
-  where noise still passes at `min_score = 0`. A wide bright area beside a faint stripe makes
-  every line be searched whole: 512 columns of 1280 px take 3.8 ms instead of 0.4.
-- **For 0.5: measure the laser's `max_jump_px` from the last centre.** It is measured from the
-  bright spot of the current line, unlike its documentation, so a brighter reflection inside
-  the window takes the stripe (55 wrong lines of 200 with one 15 to 28 px away). Measuring
-  from the last centre cures that, but at the default of 8 px it loses steep slopes: at 12 px
-  per line the right lines fall from 160 to 29 of 200. It needs a prediction of the slope.
+- **The laser takes the edge of a stronger parallel step for the stripe's**, 5 to 7 px from its
+  centre, and reports a wrong centre instead of a gap ([laser guide](../laser.md#what-it-gets-wrong)).
+  The edge is as strong as the stripe's, so no comparison of strengths can tell. The width of the
+  pair jumps, which a check against the last lines' width could see.
+- **With its default settings the laser reports a stripe on most lines without one**, and on more of
+  them than 0.4.4 beside brightness steps. `min_lead` 3 prevents most of that. **Decided:** it stays off
+  by default, because it loses a strong stripe among a few reflections or on grooves, on every line. A
+  default needs a check that neither a reflection nor a groove can trip.
+- **The laser gives up a stripe at a step beyond `max_jump_px`** and searches again after 6 lines, where it
+  can find a reflection. A search on the same line, held to the strength and the width of the
+  stripe before the step, could avoid both.
+- **With a sparse or uneven noise the laser's `min_lead` lets up to half of the empty lines report a
+  stripe**, because a few noisy pairs have no rivals. Any estimate of the noise tried so far lost
+  strong stripes where something else than noise spoiled it.
 - **A caliper strip without `samples` can lose its last sample.** The end points of a strip 24 px
   long are rounded to `f32`, and where that makes it a hair shorter it gets 24 samples, 1.04 px
   apart, instead of 25. Edges are then up to 0.036 px from those of the rect that covers the same
@@ -245,13 +237,10 @@ moves results or meaning.
   rotation. For 0.5, make one public conversion and use it in both.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
-  - `LaserSample` uses `valid: bool` with a sentinel centre. ADR-0006 gives the rule: absence
-    is a result, a bad config an error. `LaserLine` is not `#[non_exhaustive]`.
+  - `LaserLine` is not `#[non_exhaustive]`, and its `points` can disagree with its `samples`.
   - `Edge1DDetector` panics on a config that `Edge1DConfig::validate` refuses, and its
     `set_sigma` is overridden by every call. Return a `Result` and drop `set_sigma`; the callers
     in `laser` change with it.
-  - Python's `LaserExtractor(sigma)` and its `set_sigma` do nothing: `config.sigma` replaces
-    them on every call.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points
@@ -279,14 +268,6 @@ moves results or meaning.
 
 ## Cross-correlation
 
-- **`corr::find` and the quadratic mode of `displacement` are biased on real texture.** On
-  [reduced photographs](../evidence/reduced-photographs.md) the error over the subpixel phase has
-  an amplitude of 0.050 px (parts) and 0.101 px (fundus), with 1.2% and 5.3% of the shifts more
-  than 0.5 px off; the quadratic mode has 0.063 and 0.102 px. corrmatch's `search/refine.rs` fits
-  one parabola per axis, which ignores the cross term of an obliquely elongated peak. A prototype
-  that fits one quadratic surface to the 3×3 scores has 0.025 and 0.028 px and no gross error.
-  Turned copies, where 3 to 4% are gross errors, probably need the same for the pose.
-
 - **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
   of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
   the wide beam too. Try one level less for the second search.
@@ -301,8 +282,14 @@ moves results or meaning.
 - **Templates whose shorter side is just under 24, 48, 96 px stay the slow ones.** corrmatch
   keeps 12 px on the coarsest level, so 47 px is searched at half resolution and 48 px at a
   quarter. Most of the time goes to its correlation loop, so more speed has to come from there.
-- **`displacement` takes `u8` only.** `corr::find` now takes `u16` and `f32`; the Lucas–Kanade
-  stage and the window copy are what is left to make generic.
+- **Three Lucas-Kanade steps are too few on texture of little contrast in one direction.** On one
+  [photographed patch](../evidence/reduced-photographs.md) half of the `displacement` results are
+  more than 0.5 px off, and a quarter with 30 steps. Stop on the size of the step, with a limit.
+- **`corr` does not say when a template fixes its position in one direction only**, as on a straight
+  edge. The match along it is arbitrary, at a high score. The refiner's normal matrix knows; it
+  needs a status or a covariance in `CorrMatch`.
+- **`displacement` takes `u8` only.** `corr::find` takes `u16` and `f32`, and both share a refiner
+  that is generic. The signature, the bindings and the lab are what is left.
 - **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
   levels.** A coarse level can reject a match that is unique at full resolution. Measure how
   often before changing it: the check also catches repeated texture. On

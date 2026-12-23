@@ -17,7 +17,7 @@ That contract is not represented by corrmatch's current high-level matching inte
 
 - `corrmatch` is a regular, optional dependency behind the default-on `corr` feature, and
   the standard cross-correlation engine of this crate.
-- **Ordinary matching is a thin wrapper.** It translates coordinates and errors, adapts `ImageView` (copying
+- **The search is corrmatch's.** This crate translates coordinates and errors, adapts `ImageView` (copying
   only when the view is strided), and defines its own `CorrConfig`/`CorrTemplateConfig`
   (invariant 10) instead of re-exporting corrmatch's `#[non_exhaustive]` types. `CorrMatch`
   is its own type: its score is a correlation coefficient, not `1 − occluded_fraction`, and
@@ -38,16 +38,25 @@ That contract is not represented by corrmatch's current high-level matching inte
   has no way to widen a search that it has done, so the coarse scan runs twice.
 - **The number of levels is a property of the template** (`CorrTemplateConfig::max_levels`),
   as in corrmatch. A search has no limit of its own.
-- **`displacement` refines in this crate.**
-  - Stage 1 is a bounded corrmatch search around the previous position.
-  - Stage 2 is translation-only inverse-compositional Lucas–Kanade on the template's own
-    gradient. A parabola fitted to a discrete correlation surface is biased towards integer
-    positions, and only a second, differently biased estimator removes that bias. It fits a
-    gain and an offset along with the shift, so both stages ignore the same photometric
+- **The subpixel pose is measured in this crate**, by one refiner for `find`, `find_topk` and
+  `displacement`, from the best whole pixel. corrmatch fits one parabola per axis, which
+  misplaces a peak that is elongated obliquely: on photographs by 0.05 to 0.10 px, and by more
+  than 0.5 px in 1 to 5% of the matches ([evidence](../../evidence/reduced-photographs.md)).
+  - First the peak of a quadratic surface through the 3×3 scores, with its cross term. A step
+    is at most 1 px along each axis of that surface, because texture in one direction leaves the
+    peak along it undetermined.
+  - Then three steps of inverse-compositional Lucas–Kanade on the template's own gradient, with
+    the angle if it was searched. They remove the pull of the surface to the pixel grid. The
+    result is the first peak if they lead more than 1 px away. The fit has
+    a gain and an offset, so the search and the refinement ignore the same photometric
     change. It resamples with four-point Lagrange weights, because the odd third-order error
     of bilinear interpolation would lock the result to the pixel grid again. The Scharr
     gradient weights the equations, and a 7-point derivative predicts their response to a
     shift. With Scharr for both, the steps overshoot on sharp texture and never settle.
+  - `Refine::None` fits the surface a second time around its peak instead. It stays because
+    Lucas–Kanade does not settle on texture with a period under 3 px.
+  - The reported score is corrmatch's, of the whole pixel. A score at the refined pose would
+    need an interpolated scene, change every `min_score`, and could reorder the matches.
 - **Masked local registration is a narrow native exception.** `TranslationEstimator` accepts
   two image views, independently framed validity masks and an optional displacement
   prediction. Its bounded box-mean pyramid search uses jointly valid ZNCC, followed by
