@@ -6,53 +6,92 @@
 
 use vm_primitives::Point2f;
 
-/// A polyline and its continuation past both ends.
-struct Extended<'a> {
-    points: &'a [Point2f],
-    /// Arc length at each vertex; the last is `length`.
-    s: &'a [f64],
-    length: f64,
+/// A window of more vertices than this is summed over runs of them.
+const DENSE: usize = 1024;
+
+/// The arc length of a run, as a fraction of sigma. A run counts as its vertices at their
+/// mean position. That widens the kernel's variance by a 200 000th at most.
+const RUN: f64 = 1.0 / 128.0;
+
+/// A vertex, or the sum of several: arc length, x and y.
+type Sxy = [f64; 3];
+
+/// The polyline with as much of its continuation as reaches `radius` past both ends, and
+/// the index of its first own vertex. `s` is the arc length at each own vertex.
+///
+/// Half a turn about each end in turn moves the polyline by twice its chord, so the
+/// continuation repeats, moved, every `2(n − 1)` vertices.
+fn extended(points: &[Point2f], s: &[f64], radius: f64) -> (Vec<Sxy>, usize) {
+    let last = points.len() - 1;
+    let own = |k: usize| [s[k], f64::from(points[k].x), f64::from(points[k].y)];
+    let (a, b) = (own(0), own(last));
+    // Vertex `j` past an end, mirrored through it: `2·end − vertex`.
+    let turned = |end: Sxy, v: Sxy| std::array::from_fn(|c| 2.0 * end[c] - v[c]);
+    let shifted = |v: Sxy, turns: f64| std::array::from_fn(|c| v[c] + 2.0 * turns * (b[c] - a[c]));
+    // The `k`-th vertex before the first (`near = a`) or after the last (`near = b`).
+    let past = |k: usize, before: bool| -> Sxy {
+        let (turns, r) = ((k / (2 * last)) as f64, k % (2 * last));
+        let k = if r <= last { r } else { 2 * last - r };
+        match (before, r <= last) {
+            (true, true) => shifted(turned(a, own(k)), -turns),
+            (true, false) => shifted(own(k), -turns - 1.0),
+            (false, true) => shifted(turned(b, own(last - k)), turns),
+            (false, false) => shifted(own(last - k), turns + 1.0),
+        }
+    };
+    let mut all: Vec<Sxy> = (1..)
+        .map(|k| past(k, true))
+        .take_while(|v| v[0] >= -radius)
+        .collect();
+    all.reverse();
+    let first = all.len();
+    all.extend((0..=last).map(own));
+    all.extend(
+        (1..)
+            .map(|k| past(k, false))
+            .take_while(|v| v[0] <= b[0] + radius),
+    );
+    (all, first)
 }
 
-impl Extended<'_> {
-    fn point(&self, k: usize) -> (f64, f64) {
-        (f64::from(self.points[k].x), f64::from(self.points[k].y))
-    }
+/// Sums over runs of vertices no longer than a given arc.
+struct Runs {
+    /// The first vertex of each run, then the vertex count.
+    starts: Vec<usize>,
+    /// The sum of the vertices before each one, then of all.
+    sums: Vec<Sxy>,
+}
 
-    /// Arc length and position of vertex `j`, where `0..n` are the polyline's own.
-    ///
-    /// Half a turn about each end in turn moves the polyline by twice its chord, so the
-    /// continuation repeats, moved, every `2(n − 1)` vertices.
-    #[inline]
-    fn vertex(&self, j: isize) -> (f64, f64, f64) {
-        let last = self.points.len() - 1;
-        if let Some(k) = usize::try_from(j).ok().filter(|&k| k <= last) {
-            let (x, y) = self.point(k);
-            return (self.s[k], x, y);
+impl Runs {
+    fn new(all: &[Sxy], arc: f64) -> Self {
+        let mut starts = vec![0];
+        let mut sums = Vec::with_capacity(all.len() + 1);
+        let mut sum = [0.0; 3];
+        for (j, v) in all.iter().enumerate() {
+            sums.push(sum);
+            sum = std::array::from_fn(|c| sum[c] + v[c]);
+            if v[0] - all[starts[starts.len() - 1]][0] > arc {
+                starts.push(j);
+            }
         }
-        let period = 2 * last as isize;
-        let (turns, r) = (j.div_euclid(period) as f64, j.rem_euclid(period) as usize);
-        let ((ax, ay), (bx, by)) = (self.point(0), self.point(last));
-        let (s, x, y) = if r <= last {
-            let (x, y) = self.point(r);
-            (self.s[r], x, y)
-        } else {
-            let (x, y) = self.point(2 * last - r);
-            let s = 2.0 * self.length - self.s[2 * last - r];
-            (s, 2.0 * bx - x, 2.0 * by - y)
-        };
-        (
-            s + 2.0 * turns * self.length,
-            x + 2.0 * turns * (bx - ax),
-            y + 2.0 * turns * (by - ay),
-        )
+        sums.push(sum);
+        starts.push(all.len());
+        Self { starts, sums }
     }
 
-    /// The point at arc length `s` of the straight line between the ends.
-    fn chord(&self, s: f64) -> Point2f {
-        let t = s / self.length;
-        let ((ax, ay), (bx, by)) = (self.point(0), self.point(self.points.len() - 1));
-        Point2f::new((ax + t * (bx - ax)) as f32, (ay + t * (by - ay)) as f32)
+    /// The vertices `lo..hi` as runs: how many vertices each has, and their mean.
+    fn within(&self, lo: usize, hi: usize) -> impl Iterator<Item = (f64, Sxy)> + '_ {
+        let first = self.starts.partition_point(|&at| at <= lo);
+        let (mut from, mut run) = (lo, first);
+        std::iter::from_fn(move || {
+            (from < hi).then(|| {
+                let to = self.starts[run].min(hi);
+                let count = (to - from) as f64;
+                let mean = std::array::from_fn(|c| (self.sums[to][c] - self.sums[from][c]) / count);
+                (from, run) = (to, run + 1);
+                (count, mean)
+            })
+        })
     }
 }
 
@@ -69,7 +108,9 @@ impl Extended<'_> {
 /// a `sigma` above twice the length nothing but the chord between the ends is left. For a
 /// closed contour, the vertex where it starts stays where it is.
 ///
-/// The time grows with the number of vertices times the number in a window.
+/// The time grows with the number of vertices times the number in a window, up to about a
+/// thousand. A wider window is summed over short runs of vertices, in bounded time per
+/// vertex; that moves a point by about 0.001 px at most.
 ///
 /// # Arguments
 /// - `points`: input polyline vertices in order, in pixels.
@@ -93,42 +134,55 @@ pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
     if n < 3 || !(sigma > 0.0 && length > 0.0 && length.is_finite()) {
         return points.to_vec();
     }
-
-    let line = Extended {
-        points,
-        s: &s,
-        length,
-    };
     let sigma = f64::from(sigma);
     if sigma > 2.0 * length {
-        return s.iter().map(|&s| line.chord(s)).collect();
+        let (a, b) = (points[0], points[n - 1]);
+        let between = |a: f32, b: f32, t: f64| (f64::from(a) + t * f64::from(b - a)) as f32;
+        let chord = |s: &f64| {
+            let t = s / length;
+            Point2f::new(between(a.x, b.x, t), between(a.y, b.y, t))
+        };
+        return s.iter().map(chord).collect();
     }
-    let (radius, inv_2sigma2) = (3.0 * sigma, 0.5 / (sigma * sigma));
+
+    let radius = 3.0 * sigma;
+    let decay = -0.5 / (sigma * sigma);
+    let weight = |ds: f64| f64::from(((decay * ds * ds) as f32).exp());
+    let (all, first) = extended(points, &s, radius);
+    let mut runs = None;
+    let (mut lo, mut hi) = (0, 0);
     let mut out = Vec::with_capacity(n);
     out.push(points[0]);
-    for i in 1..n - 1 {
+    for at in &all[first + 1..first + n - 1] {
+        // The window moves on with the vertex.
+        while all[lo][0] < at[0] - radius {
+            lo += 1;
+        }
+        while hi < all.len() && all[hi][0] <= at[0] + radius {
+            hi += 1;
+        }
         // The sums are of offsets from the vertex, which keeps their digits far from the
-        // origin. The vertex itself has weight 1 and offset 0.
-        let (at, p) = (s[i], points[i]);
-        let (mut sw, mut sx, mut sy) = (1.0f64, 0.0f64, 0.0f64);
-        let mut add = |j: isize| {
-            let (sj, x, y) = line.vertex(j);
-            let ds = sj - at;
-            let inside = ds.abs() <= radius;
-            if inside {
-                let w = f64::from(((-inv_2sigma2 * ds * ds) as f32).exp());
+        // origin.
+        let (mut sw, mut sx, mut sy) = (0.0f64, 0.0f64, 0.0f64);
+        if hi - lo <= DENSE {
+            for v in &all[lo..hi] {
+                let w = weight(v[0] - at[0]);
                 sw += w;
-                sx += w * (x - f64::from(p.x));
-                sy += w * (y - f64::from(p.y));
+                sx += w * (v[1] - at[1]);
+                sy += w * (v[2] - at[2]);
             }
-            inside
-        };
-        let i = i as isize;
-        (1..).take_while(|k| add(i - k)).for_each(drop);
-        (1..).take_while(|k| add(i + k)).for_each(drop);
+        } else {
+            let runs = runs.get_or_insert_with(|| Runs::new(&all, RUN * sigma));
+            for (count, v) in runs.within(lo, hi) {
+                let w = count * weight(v[0] - at[0]);
+                sw += w;
+                sx += w * (v[1] - at[1]);
+                sy += w * (v[2] - at[2]);
+            }
+        }
         out.push(Point2f::new(
-            (f64::from(p.x) + sx / sw) as f32,
-            (f64::from(p.y) + sy / sw) as f32,
+            (at[1] + sx / sw) as f32,
+            (at[2] + sy / sw) as f32,
         ));
     }
     out.push(points[n - 1]);
@@ -143,7 +197,7 @@ pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
 mod tests {
     use vm_primitives::Point2f;
 
-    use super::smooth_polyline;
+    use super::{extended, smooth_polyline};
 
     /// Build a horizontal straight line of `n` points at y = 0.
     fn hline(n: usize) -> Vec<Point2f> {
@@ -231,6 +285,50 @@ mod tests {
             assert_eq!((got[0], got[39]), (pts[0], pts[39]));
             let off = got.iter().map(chord).fold(0.0, f32::max);
             assert!(off < 5e-3, "sigma {sigma}: {off}");
+        }
+    }
+
+    /// A window of many vertices, summed over runs, against the plain sum.
+    #[test]
+    fn a_wide_window_gives_the_plain_sum() {
+        // Uneven spacing, with a dense stretch and repeated vertices.
+        let mut x = 0.0f32;
+        let pts: Vec<_> = (0..3000)
+            .map(|i| {
+                x += match i % 1000 {
+                    0..300 => 0.05,
+                    k if k % 7 == 0 => 0.0,
+                    _ => 1.2,
+                };
+                Point2f::new(
+                    1000.0 + x,
+                    700.0 + 40.0 * (x * 0.01).sin() + (x * 1.3).sin(),
+                )
+            })
+            .collect();
+        let mut s = vec![0.0f64];
+        for w in pts.windows(2) {
+            let d = w[1] - w[0];
+            s.push(s[s.len() - 1] + f64::from(d.x).hypot(f64::from(d.y)));
+        }
+        for sigma in [300.0f32, 1500.0, 5000.0] {
+            let wide = f64::from(sigma);
+            let (all, first) = extended(&pts, &s, 3.0 * wide);
+            let got = smooth_polyline(&pts, sigma);
+            for i in (1..2999).step_by(97) {
+                let at = all[first + i];
+                let mut sum = [0.0f64; 3];
+                for v in &all {
+                    let d = (v[0] - at[0]) / wide;
+                    if d.abs() <= 3.0 {
+                        let w = (-0.5 * d * d).exp();
+                        sum = [sum[0] + w, sum[1] + w * v[1], sum[2] + w * v[2]];
+                    }
+                }
+                let (x, y) = (sum[1] / sum[0], sum[2] / sum[0]);
+                let off = (f64::from(got[i].x) - x).hypot(f64::from(got[i].y) - y);
+                assert!(off < 2e-3, "sigma {sigma}, vertex {i}: {off}");
+            }
         }
     }
 

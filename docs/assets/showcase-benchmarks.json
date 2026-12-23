@@ -40,7 +40,7 @@
       "height": 699,
       "pixel_format": "u8",
       "task": "Extract 2-D subpixel edgels on macro PCB copper traces, build a junction-aware ContourGraph, and segment edges into fitted straight lines and circular arcs.",
-      "output_summary": "939 lines, 802 arcs, 160 junctions (1023 graph edges, 63972 edgels)",
+      "output_summary": "896 lines, 849 arcs, 160 junctions (1023 graph edges, 63972 edgels)",
       "median_ms": 23.843,
       "fps": 41.9,
       "source_credit": "Labyrinthine PCB macro (quapan, Wikimedia Commons, CC-BY-2.0)"

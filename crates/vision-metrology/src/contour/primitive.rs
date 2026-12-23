@@ -152,10 +152,19 @@ pub fn segment_contour_edge(edge: &GraphEdge, cfg: &ContourSegmentConfig) -> Vec
 
 /// Segment a contour polyline into straight lines and circular arcs within tolerances in `cfg`.
 ///
-/// A stretch that both a line and an arc fit within tolerance is an arc when the arc's RMS is
-/// clearly smaller: by 1.35 times, and by more on fewer than 23 points (3 times on 5), where
-/// noise alone bends a line. The choice depends on the points of the stretch only, not on
-/// what is next to it.
+/// A stretch that both a line and an arc fit within tolerance is an arc when the line's RMS
+/// is more than 1.35 times the arc's. The choice depends on the points of the stretch only,
+/// not on what is next to it.
+///
+/// - **A short stretch of a straight edge can come back as a shallow arc,** because noise
+///   alone bends it. Of five-point stretches, 15 % do when the points are 0.08 px off the
+///   edge (RMS) and 37 % at 0.16 px; from about 12 points on it is rare. Where only lines
+///   make sense, raise [`min_segment_points`](ContourSegmentConfig::min_segment_points) or
+///   refit the stretch with [`fit_line`].
+/// - **A gentle arc and its tangent line can come back as one arc,** when one circle fits
+///   both within `max_arc_dev`. With the default of 1 px, a 60 px line and an arc of radius
+///   367 px over 10.5° give one arc of radius 666 px. With 0.5 px for both deviations and 5° for
+///   `min_arc_sweep_rad` they come back as a line and an arc of 367 px.
 ///
 /// Unsupported spans are omitted. Inspect the inclusive index ranges to locate gaps.
 /// A repeated closing point counts once.
@@ -229,7 +238,7 @@ fn try_whole_contour(
         && line_ok
         && !arc
             .as_ref()
-            .is_some_and(|(cf, _, _)| clearly_curved(lf.rms, cf.rms, n))
+            .is_some_and(|(cf, _, _)| clearly_curved(lf.rms, cf.rms))
     {
         return Some(ContourPrimitive::Line(build_line_prim(pts, lf, (0, n - 1))));
     }
@@ -392,14 +401,9 @@ impl FitKind {
     }
 }
 
-/// Whether an arc replaces a line that is within tolerance over the same `n` points.
-///
-/// Its RMS has to be smaller by 1.35 times. An arc has one parameter more than a line, so
-/// on a few noisy points of a line that much happens by chance: the drop must also be 16
-/// times what one parameter takes on average, four standard deviations of the curvature.
-fn clearly_curved(line_rms: f32, arc_rms: f32, n: usize) -> bool {
-    let chance = 1.0 + 16.0 / (n.max(4) - 3) as f32;
-    line_rms > arc_rms * chance.sqrt().max(1.35)
+/// Whether an arc replaces a line that is within tolerance over the same points.
+fn clearly_curved(line_rms: f32, arc_rms: f32) -> bool {
+    line_rms > arc_rms * 1.35
 }
 
 /// The one choice between a line and an arc for a run of points, whatever is around it.
@@ -413,7 +417,7 @@ fn evaluate_candidate(pts: &[Point2f], cfg: &ContourSegmentConfig) -> Option<Fit
     match (line_fit, arc_fit) {
         (Some(lf), Some((cf, _, _))) => {
             let line_ok = lf.max_dev <= cfg.max_line_dev;
-            if line_ok && !clearly_curved(lf.rms, cf.rms, pts.len()) {
+            if line_ok && !clearly_curved(lf.rms, cf.rms) {
                 Some(FitKind::Line { rms: lf.rms })
             } else {
                 Some(FitKind::Arc { rms: cf.rms })
@@ -830,24 +834,62 @@ mod tests {
         }
     }
 
-    /// An arc through a few noisy points of a line fits better by chance alone.
-    #[test]
-    fn a_short_noisy_line_stays_a_line() {
+    /// The share of straight stretches of `n` points, `rms` off the line, that are arcs.
+    fn false_arcs(n: usize, rms: f32, seed: &mut u64) -> f32 {
         let cfg = ContourSegmentConfig::default();
+        let trials = 1000;
+        let arcs = (0..trials)
+            .filter(|_| {
+                let mut noise = || lcg_noise(seed, rms * 3.0f32.sqrt());
+                let at = |i| Point2f::new(50.0 + i as f32 + noise(), 80.0 + noise());
+                let pts: Vec<_> = (0..n).map(at).collect();
+                let prims = segment_polyline(&pts, false, &cfg);
+                assert_eq!(prims.len(), 1);
+                matches!(prims[0], ContourPrimitive::Arc(_))
+            })
+            .count();
+        arcs as f32 / trials as f32
+    }
+
+    /// Noise bends a short stretch of a line into an arc, and never a longer one.
+    #[test]
+    fn noise_bends_only_short_lines_into_arcs() {
         let mut seed = 5;
-        for n in [6, 8, 10, 14, 20, 40] {
-            let arcs = (0..500)
-                .filter(|_| {
-                    let mut noise = || lcg_noise(&mut seed, 0.17);
-                    let at = |i| Point2f::new(50.0 + i as f32 + noise(), 80.0 + noise());
-                    let pts: Vec<_> = (0..n).map(at).collect();
-                    let prims = segment_polyline(&pts, false, &cfg);
-                    matches!(prims[..], [ContourPrimitive::Arc(_)])
-                })
-                .count();
-            // Measured: 11 of 500 on 6 points, 3 on 8, 2 on 10, none on more.
-            assert!(arcs <= if n < 8 { 25 } else { 5 }, "{n} points: {arcs}");
+        for rms in [0.05, 0.1] {
+            for n in [12, 14, 20, 40] {
+                let share = false_arcs(n, rms, &mut seed);
+                assert!(share <= 0.01, "{n} points, {rms} px: {share}");
+            }
         }
+        // The shortest ones: 10, 3 and 0 % at 0.05 px, 29 % of five points at 0.1 px.
+        for (rms, n, documented) in [
+            (0.05, 5, 0.05..0.15),
+            (0.05, 6, 0.0..0.05),
+            (0.05, 8, 0.0..0.01),
+            (0.1, 5, 0.2..0.4),
+        ] {
+            let share = false_arcs(n, rms, &mut seed);
+            assert!(documented.contains(&share), "{n} points, {rms} px: {share}");
+        }
+    }
+
+    /// One circle fits a gentle arc and its tangent within the default tolerance.
+    #[test]
+    fn a_gentle_arc_merges_with_its_tangent_until_the_tolerance_is_lowered() {
+        let pts = lead_and_arc(60, 0.0, 367.0, 10.5_f32.to_radians());
+        let mut cfg = ContourSegmentConfig::default();
+        let prims = segment_polyline(&pts, false, &cfg);
+        let [ContourPrimitive::Arc(a)] = &prims[..] else {
+            panic!("{prims:?}");
+        };
+        assert!((a.circle.radius - 666.0).abs() < 5.0, "{}", a.circle.radius);
+        (cfg.max_line_dev, cfg.max_arc_dev) = (0.5, 0.5);
+        cfg.min_arc_sweep_rad = 5.0_f32.to_radians();
+        let prims = segment_polyline(&pts, false, &cfg);
+        let [ContourPrimitive::Line(_), ContourPrimitive::Arc(a)] = &prims[..] else {
+            panic!("{prims:?}");
+        };
+        assert!((a.circle.radius - 367.0).abs() < 4.0, "{}", a.circle.radius);
     }
 
     #[test]
