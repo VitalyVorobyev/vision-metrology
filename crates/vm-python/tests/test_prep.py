@@ -61,8 +61,8 @@ def test_percentiles_are_those_of_numpy():
     for got, p in [(check.percentile_1, 1), (check.median, 50), (check.percentile_99, 99)]:
         assert got == np.percentile(img, p, method="inverted_cdf")
     assert check.mean == pytest.approx(img.mean())
-    low, high = np.percentile(img, [1, 99], method="inverted_cdf")
-    want = np.clip((img - low) * (255 / (high - low)), 0, 255)
+    low, high = np.percentile(img, [1, 99], method="inverted_cdf").astype(float)
+    want = np.clip((img.astype(float) - low) * (255 / (high - low)), 0, 255)
     assert np.abs(vm.stretch_contrast(img) - want).max() <= 0.5 + 1e-3
 
 

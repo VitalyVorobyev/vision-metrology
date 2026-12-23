@@ -42,14 +42,16 @@ pub use vm_primitives;
 // `vm-primitives` lands here unseen.
 pub mod prelude {
     pub use vm_primitives::{
-        Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Connectivity, Edge1DConfig,
-        Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error,
-        FilterWorkspace, Hysteresis, Image, ImageView, ImageViewMut, Isometry2f, Line2f, Pixel,
-        Point2f, Polyline2f, PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, Similarity2f,
+        Affine2f, AsImageView, BorderMode, ChannelOrder, Circle2f, ColorView, Conic2f,
+        Connectivity, Edge1DConfig, Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity,
+        Edgel, Ellipse2f, Error, FilterWorkspace, Hysteresis, Image, ImageCheck, ImageOp,
+        ImageView, ImageViewMut, Isometry2f, LUMA_BT601, Line2f, Pixel, Point2f, Polyline2f,
+        PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, ShadingCorrection, Similarity2f,
         SmoothKind, StructuringElement, SubpixRefine, Vec2f, Vec2fExt, binomial, black_hat,
-        box_mean, chamfer_distance, close_binary, close_gray, dilate_binary, dilate_gray,
-        erode_binary, erode_gray, gaussian, median, morph_gradient, open_binary, open_gray,
-        thin_binary, top_hat,
+        box_mean, chamfer_distance, check_image, close_binary, close_gray, combine_images,
+        combine_with_value, dilate_binary, dilate_gray, erode_binary, erode_gray,
+        euclidean_distance, gaussian, linear_map, median, morph_gradient, open_binary, open_gray,
+        stretch_contrast, thin_binary, top_hat,
     };
 
     #[cfg(all(feature = "contour", feature = "fit"))]

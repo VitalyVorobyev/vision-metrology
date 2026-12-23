@@ -121,12 +121,12 @@ pub fn stretch_contrast<'py>(
 
 /// One grey value per pixel from an `(H, W, 3)` colour image.
 #[pyfunction]
-#[pyo3(signature = (img, order="rgb", weights=(0.299, 0.587, 0.114)))]
+#[pyo3(signature = (img, order="rgb", weights=None))]
 pub fn to_luma<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
     order: &str,
-    weights: (f32, f32, f32),
+    weights: Option<[f32; 3]>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let order = match order {
         "rgb" => ChannelOrder::Rgb,
@@ -137,7 +137,7 @@ pub fn to_luma<'py>(
             )));
         }
     };
-    let weights = weights.into();
+    let weights = weights.unwrap_or(prep::LUMA_BT601);
     refuse_masked(img)?;
     if let Ok(a) = img.extract::<InArray<'py, u8, Ix3>>() {
         return luma_of(py, &a, order, weights);

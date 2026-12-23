@@ -73,7 +73,7 @@ def test_thresholds_take_every_dtype(dtype):
 
 def test_print_on_unevenly_lit_paper():
     x = np.arange(60, dtype=np.float32)
-    row = 220 - 2 * x - 30 * (x // 3 % 10 == 4)
+    row = 220 - 2 * x - np.float32(30) * (x // 3 % 10 == 4)
     mask = vm.threshold_local_contrast(np.tile(row, (9, 1)), 6, foreground="dark")
     assert np.nonzero(mask[4])[0].tolist() == [12, 13, 14, 42, 43, 44]
 

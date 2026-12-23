@@ -3528,11 +3528,11 @@ def stretch_contrast(
 def to_luma(
     img: ImageAny,
     order: str = "rgb",
-    weights: Tuple[float, float, float] = (0.299, 0.587, 0.114),
+    weights: Optional[Tuple[float, float, float]] = None,
 ) -> ImageAny:
     """One grey value per pixel from an `(H, W, 3)` image: the sum of its channels times
-    `weights`, given as (red, green, blue) whatever the `order`, "rgb" or "bgr". The default
-    weights are those of BT.601. For one channel, use `img[..., 0]`."""
+    `weights`, given as (red, green, blue) whatever the `order`, "rgb" or "bgr". `None`
+    takes those of BT.601, (0.299, 0.587, 0.114). For one channel, use `img[..., 0]`."""
 def check_image(
     img: ImageAny, levels: Tuple[float, float], mask: Optional[ImageU8] = None
 ) -> ImageCheck:
