@@ -1,7 +1,7 @@
 //! Correlation matching, and the shift between two images.
 
 use vision_metrology::corr::*;
-use vision_metrology::{ImageView, Pixel, Rect2f, Vec2f};
+use vision_metrology::{ImageView, Pixel, Point2f, Rect2f, Vec2f};
 
 use crate::relations::*;
 use crate::scenes::TEXTURE;
@@ -165,6 +165,34 @@ fn a_score_floor_keeps_what_scores_above_it() {
         lost.is_empty(),
         "a match of score 1 is lost at (shift, floor) {lost:?}"
     );
+}
+
+/// A shift points from where the content was to where it is. The table cannot tell: a shift of
+/// the opposite sign turns and moves with the image as well.
+#[test]
+fn a_shift_is_where_the_content_went() {
+    // The content moves by a quarter and half a pixel beyond whole ones, and each operator
+    // interpolates its peak: none may be off by a quarter of a pixel.
+    let want = Point2f::new(CENTRE.0 + MOVED.0, CENTRE.1 + MOVED.1);
+    let cfg = DisplacementConfig {
+        window: window(&STILL, 14.0),
+        ..Default::default()
+    };
+    let readings = [
+        ("displacement", tracked(cfg)),
+        (
+            "TranslationEstimator",
+            estimated(TranslationConfig::default()),
+        ),
+    ];
+    for (name, got) in readings {
+        let [feature] = &got.features[..] else {
+            panic!("{name}: {got:?}");
+        };
+        let [x, y] = feature.points[0];
+        let off = (x - f64::from(want.x)).hypot(y - f64::from(want.y));
+        assert!(off < 0.25, "{name}: at ({x}, {y}), not {want}");
+    }
 }
 
 fn tracked(cfg: DisplacementConfig) -> Reading {

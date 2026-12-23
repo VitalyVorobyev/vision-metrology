@@ -7,6 +7,10 @@
 //! a fault, which an ignored test in the same file shows. A new operator adds its row.
 //! `every_operator_has_a_row` fails for a public module or function without one; it does not
 //! see a new method of a type.
+//!
+//! A relation does not see an error that moves with the input: a shift of the wrong sign, a map
+//! that turns the other way, a threshold off by one level. An operator that can be wrong like
+//! that also needs an anchored test: one input with a known answer.
 
 #[path = "support/relations.rs"]
 #[macro_use]

@@ -316,6 +316,18 @@ impl OnImage {
             I::Depth => {
                 compare("as u8", STILL, w, h, Depth::U8, 0);
                 compare("as u16", STILL, w, h, Depth::U16, 0);
+                // Values that 8 bits do not hold. Times 256 fills the range, and times 4 is
+                // lost also by an operator that keeps the high byte.
+                for gain in [4.0, 256.0] {
+                    compare(
+                        &format!("as u16, times {gain}"),
+                        Frame { gain, ..STILL },
+                        w,
+                        h,
+                        Depth::U16,
+                        0,
+                    );
+                }
             }
             I::Stride => compare("with padded rows", STILL, w, h, depth, 7),
             I::Tiny => self.tiny(report),

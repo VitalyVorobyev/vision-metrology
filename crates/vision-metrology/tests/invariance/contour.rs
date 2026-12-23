@@ -71,7 +71,7 @@ pub const TABLE: &[OnPoints] = &[
 ];
 const SCALED: Claim = No("its lengths must grow with the points: `unit`");
 const PIXELS: Claim =
-    No("it looks for corners at a tolerance of 0.15 to 0.75 px, whatever the config");
+    No("its first split is at 0.15 to 0.75 px whatever the config, as documented");
 const SMOOTHED: Claim =
     No("it cuts the polyline there, as documented: see `smoothing_with_a_bad_point`");
 const KEPT: Claim =

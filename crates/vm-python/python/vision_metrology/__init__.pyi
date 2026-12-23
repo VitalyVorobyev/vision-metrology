@@ -3049,8 +3049,9 @@ def segment_polyline(
     is_closed: bool = False,
     config: Optional[ContourSegmentConfig] = None,
 ) -> List[ContourPrimitive]:
-    """Split an ordered `(N, 2)` polyline into lines and arcs. Stretches that fit neither are
-    left out."""
+    """Split an ordered `(N, 2)` polyline into lines and arcs. Stretches that fit neither, or
+    with a point that is not finite, are left out. The points must be in pixels: the first
+    split keeps a tolerance of 0.15 to 0.75 px."""
 def box_mean(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Box mean of width 2*radius+1, rounded half up, exact in integers."""
 def binomial(img: ImageU8, order: int, border: str = "clamp", value: int = 0) -> ImageU8:

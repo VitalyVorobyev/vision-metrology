@@ -121,7 +121,7 @@ fn on_the_ellipse(p: &[Point2f], unit: f32) -> Reading {
     if p[3..]
         .iter()
         .zip(&near)
-        .any(|(p, near)| !p.y.is_finite() && !near)
+        .any(|(p, near)| !(p.x.is_finite() && p.y.is_finite()) && !near)
     {
         return Reading::refused("a point that is not finite is not near");
     }

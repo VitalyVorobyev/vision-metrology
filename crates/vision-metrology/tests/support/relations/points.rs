@@ -126,16 +126,18 @@ impl OnPoints {
             P::Poison => {
                 for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
                     for at in [0, pts.len() / 2, pts.len() - 1] {
-                        let mut pts = pts.clone();
-                        pts[at].y = bad;
-                        let result = guarded(move || run(&pts, 1.0)).and_then(|g| {
-                            if g.is_empty() {
-                                Ok(())
-                            } else {
-                                Err(format!("an answer: {:?}", g.features.first()))
-                            }
-                        });
-                        report.note(op, &format!("{bad} in point {at}"), result);
+                        for (axis, name) in ["x", "y"].into_iter().enumerate() {
+                            let mut pts = pts.clone();
+                            pts[at][axis] = bad;
+                            let result = guarded(move || run(&pts, 1.0)).and_then(|g| {
+                                if g.is_empty() {
+                                    Ok(())
+                                } else {
+                                    Err(format!("an answer: {:?}", g.features.first()))
+                                }
+                            });
+                            report.note(op, &format!("{bad} as the {name} of point {at}"), result);
+                        }
                     }
                 }
             }
