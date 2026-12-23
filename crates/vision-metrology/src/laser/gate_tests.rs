@@ -1,84 +1,13 @@
-//! The gate's figures against the detector and against known noise, and the pairs that must
-//! not depend on other lines.
+//! When a stripe among other light counts, and that other lines do not matter.
 
-use std::num::NonZeroUsize;
+use vm_primitives::Image;
 
-use vm_primitives::{Derivative1D, Edge1DConfig, Edge1DDetector, Image};
-
-use super::gate::Kernel;
-use super::input_tests::{Noise as Rng, right_and_wrong};
-use super::noise::Noise;
-use super::scan::Rows;
+use super::input_tests::{Noise, right_and_wrong};
 use crate::laser::{LaserExtractConfig, LaserExtractor, LaserSample};
 
-/// The gains are those of the detector's own response, at any σ: the largest response to a
-/// unit range, reached by a step, and the root sum of squares of an impulse's.
-#[test]
-fn the_gains_match_the_detector() {
-    let central = |r| Derivative1D::SmoothThenCentral {
-        radius: NonZeroUsize::new(r).expect("nonzero"),
-    };
-    for sigma in [0.3f32, 0.7, 1.2, 4.0] {
-        for derivative in [Derivative1D::DerivativeOfGaussian, central(1), central(5)] {
-            let cfg = Edge1DConfig {
-                sigma,
-                derivative,
-                ..Edge1DConfig::default()
-            };
-            let mut kernel = Kernel::default();
-            kernel.set(&cfg);
-
-            let mut det = Edge1DDetector::new();
-            let impulse: Vec<f32> = (0..101).map(|i| f32::from(i == 50)).collect();
-            let _ = det.detect_in_ref(&impulse, &cfg);
-            let r = det.response();
-            let swing: f32 = r.iter().map(|v| v.max(0.0)).sum();
-            let noise = r.iter().map(|v| v * v).sum::<f32>().sqrt();
-            assert!((kernel.swing - swing).abs() < 1e-5, "{cfg:?}");
-            assert!((kernel.noise_gain - noise).abs() < 1e-5, "{cfg:?}");
-            let reach = r.iter().rposition(|v| v.abs() > 0.0).expect("a response") - 50;
-            assert!(kernel.reach >= reach, "{cfg:?}");
-        }
-    }
-}
-
-/// Noise of a known deviation clipped at black, where most lines show none of it.
-#[test]
-fn the_noise_that_clipping_hides_is_found() {
-    let cfg = LaserExtractConfig::default();
-    let mut kernel = Kernel::default();
-    kernel.set(&cfg.tuning.edge_cfg);
-    let hidden = |img: &Image<f32>| {
-        let mut noise = Noise::default();
-        let view = img.as_view();
-        noise.prepare(
-            &mut Edge1DDetector::new(),
-            &mut Rows(&view),
-            0..16,
-            &kernel,
-            &cfg,
-        );
-        noise.floor / kernel.noise_gain
-    };
-    for (mean, sigma) in [(-1.0, 3.0), (-1.5, 0.01), (-2.0, 3.0), (-2.5, 100.0)] {
-        for white in [None, Some(255.0)] {
-            let mut rng = Rng(5);
-            let img = Image::from_fn(2000, 16, |_, _| {
-                let v = (sigma * (mean + rng.normal())).max(0.0);
-                white.map_or(v, |white| white - v) as f32
-            });
-            // Within a third: it has to hold back noise, not to measure it.
-            let found = f64::from(hidden(&img)) / sigma;
-            let case = format!("mean {mean}, deviation {sigma}, white {white:?}");
-            assert!((0.75..1.35).contains(&found), "{case}: {found} times");
-        }
-    }
-    // Without lit pixels there is nothing to hold back.
-    assert_eq!(hidden(&Image::new_fill(2000, 16, 0.0)), 0.0);
-}
-
 fn extract(img: &Image<u8>) -> Vec<LaserSample> {
-    let cfg = LaserExtractConfig::default();
+    let mut cfg = LaserExtractConfig::default();
+    cfg.tuning.min_lead = 3.0;
     let line = LaserExtractor::new().extract_line(img, 0..img.height(), &cfg, None);
     line.expect("a valid config").samples
 }
@@ -92,17 +21,35 @@ fn stripe_from(from: usize, x: usize, y: usize) -> u8 {
     }
 }
 
-/// Hot pixels before the stripe begins cost no line of it, and are no stripe themselves.
+/// A stripe is lost among as many comparable ones as noise would make, and not before: on
+/// 640 px that is 12 besides it, 40 px apart, one of them brighter.
+#[test]
+fn a_stripe_is_lost_among_many() {
+    for (others, found) in [(0, 20), (5, 20), (11, 20), (12, 0)] {
+        let img = Image::from_fn(640, 20, |x, _| {
+            let nth = x / 40;
+            match x % 40 {
+                20..24 if nth == 3 => 100u8,
+                20..24 if (4..=others + 3).contains(&nth) => 80,
+                _ => 10,
+            }
+        });
+        let got = right_and_wrong(&extract(&img), |_| 141.5);
+        assert_eq!(got, (found, 0), "{others} others");
+    }
+}
+
+/// Bright pixels before the stripe begins cost no line of it.
 #[test]
 fn a_hot_pixel_does_not_lose_the_stripe() {
     for value in [2, 40, 255] {
         for hot_lines in [1, 5] {
             let img = Image::from_fn(200, 1000, |x, y| match (x, y) {
                 (150, y) if y < hot_lines => value,
-                _ => stripe_from(10, x, y),
+                _ => stripe_from(20, x, y),
             });
-            let got = right_and_wrong(&extract(&img), |_| 60.5);
-            assert_eq!(got, (990, 0), "{hot_lines} of {value}");
+            let got = right_and_wrong(&extract(&img)[20..], |_| 60.5);
+            assert_eq!(got, (980, 0), "{hot_lines} of {value}");
         }
     }
 }
@@ -111,7 +58,7 @@ fn a_hot_pixel_does_not_lose_the_stripe() {
 #[test]
 fn a_line_does_not_depend_on_the_order_of_the_others() {
     const LINES: usize = 16;
-    let mut rng = Rng(8);
+    let mut rng = Noise(8);
     let grey: Vec<f64> = (0..200 * LINES).map(|_| 2.0 * rng.normal()).collect();
     let value = |x: usize, y: usize| {
         // Every fourth line has no stripe.

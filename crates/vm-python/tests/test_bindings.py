@@ -3092,8 +3092,8 @@ def test_an_unusable_sigma_raises(sigma):
         ("prior_weight", float("nan")),
         ("prior_weight", float("inf")),
         ("prior_weight", -0.02),
-        ("noise_gate", float("nan")),
-        ("noise_gate", -1.0),
+        ("min_lead", float("nan")),
+        ("min_lead", -1.0),
         ("max_jump_px", float("nan")),
         ("max_jump_px", -1.0),
         ("min_width", float("nan")),
@@ -3129,13 +3129,13 @@ def test_the_laser_settings_suit_every_pixel_type():
     # Without the gate noise passes where there is no stripe.
     noise = rng.normal(100, 2, (100, 200)).astype(np.float32)
     found = [
-        len(vm.extract_laser_line(noise, vm.LaserExtractConfig(noise_gate=g)).points())
-        for g in (0.0, vm.LaserExtractConfig().noise_gate)
+        len(vm.extract_laser_line(noise, vm.LaserExtractConfig(min_lead=g)).points())
+        for g in (vm.LaserExtractConfig().min_lead, 3.0)
     ]
     assert found[0] > 50 and found[1] < 3
     # One side of a bright area and a peak of noise are not a stripe.
     noise[:, :90] += 40
-    assert len(vm.extract_laser_line(noise, vm.LaserExtractConfig()).points()) < 3
+    assert len(vm.extract_laser_line(noise, vm.LaserExtractConfig(min_lead=3.0)).points()) < 3
 
 
 @pytest.mark.parametrize("bad", [float("nan"), -1.0])

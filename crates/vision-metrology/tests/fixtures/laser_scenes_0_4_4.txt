@@ -1,10 +1,11 @@
-# What release 0.4.4 finds on the scenes of tests/support/laser_scenes.rs: the lines with the
-# right centre (within 1 px) and with a wrong one, of 10,000 in 50 images (seeds 1 to 50), as u8,
-# u16 (200 levels a grey level) and f32 (0 to 1). prior_weight was 0.2 grey levels in each.
+# What release 0.4.4 finds on the scenes of tests/support/laser_scenes.rs: the lines
+# with the right centre (within 1 px) and with a wrong one, of 10,000 in 50 images
+# (seeds 1 to 50), as u8, u16 (200 levels a grey level) and f32 (0 to 1).
+# prior_weight was 0.2 grey levels in each. Written by tools/laser-reference.
 # scene; u8 right, wrong; u16; f32
-empty, noise 0.3; 0, 6044; 0, 6301; 0, 6295
+empty, noise 0.3; 0, 6044; 0, 6302; 0, 6295
 empty, noise 1; 0, 6807; 0, 7542; 0, 7518
-empty, noise 2; 0, 7803; 0, 8118; 0, 8116
+empty, noise 2; 0, 7803; 0, 8119; 0, 8116
 empty, noise 4; 0, 8238; 0, 8360; 0, 8363
 empty, black at 2 sigma, noise 1; 0, 6888; 0, 7726; 0, 7689
 empty, black at 1 sigma, noise 1; 0, 7073; 0, 7818; 0, 7821
@@ -34,22 +35,22 @@ empty, photon noise 1/0.025, wide glow; 0, 9129; 0, 9133; 0, 9133
 empty, photon noise 0.5/0.025, 130 from 460.3; 0, 4530; 0, 4015; 0, 4012
 empty, photon noise 0.5/0.025, 130 from 384.3; 0, 4502; 0, 4562; 0, 4582
 empty, photon noise 0.5/0.025, 220 from 384.3; 0, 5359; 0, 6313; 0, 6310
-empty, photon noise 0.5/0.025, wide glow; 0, 9165; 0, 9173; 0, 9174
-empty, photon noise 1/0.1, 130 from 460.3; 0, 4135; 0, 3951; 0, 3952
+empty, photon noise 0.5/0.025, wide glow; 0, 9165; 0, 9174; 0, 9174
+empty, photon noise 1/0.1, 130 from 460.3; 0, 4135; 0, 3953; 0, 3952
 empty, photon noise 1/0.1, 130 from 384.3; 0, 4492; 0, 4651; 0, 4635
 empty, photon noise 1/0.1, 220 from 384.3; 0, 5720; 0, 6226; 0, 6241
 empty, photon noise 1/0.1, wide glow; 0, 8988; 0, 9010; 0, 9009
 empty, photon noise 1/0.25, 130 from 460.3; 0, 3974; 0, 3872; 0, 3874
 empty, photon noise 1/0.25, 130 from 384.3; 0, 5067; 0, 5216; 0, 5222
 empty, photon noise 1/0.25, 220 from 384.3; 0, 5903; 0, 6267; 0, 6269
-empty, photon noise 1/0.25, wide glow; 0, 8380; 0, 8393; 0, 8390
+empty, photon noise 1/0.25, wide glow; 0, 8378; 0, 8393; 0, 8390
 empty, photon noise 1/0.25, line of 500 px, 130 from 440.3; 0, 4260; 0, 4234; 0, 4232
 empty, photon noise 1/0.25, line of 505 px, 130 from 480.3; 0, 4989; 0, 4584; 0, 4581
 empty, photon noise 1/0.1, band 15 px of 110; 0, 9885; 0, 9892; 0, 9892
 empty, photon noise 1/0.1, band 30 px of 110; 0, 6450; 0, 6427; 0, 6428
 empty, photon noise 1/0.1, band 50 px of 110; 0, 3300; 0, 3054; 0, 3057
 empty, photon noise 1/0.1, band 80 px of 110; 0, 3449; 0, 3251; 0, 3254
-empty, noise 1.7 and 3.7 from 256, 0 px a line; 0, 8679; 0, 8778; 0, 8778
+empty, noise 1.7 and 3.7 from 256, 0 px a line; 0, 8682; 0, 8778; 0, 8778
 empty, noise 1.7 and 3.7 from 420, 0 px a line; 0, 9389; 0, 9436; 0, 9431
 empty, noise 1.7 and 3.7 from 180, 0.7 px a line; 0, 3713; 0, 3370; 0, 3376
 empty, noise 1 and 4 from 256, 0 px a line; 0, 8663; 0, 8754; 0, 8754
@@ -57,7 +58,7 @@ empty, noise 1 and 4 from 420, 0 px a line; 0, 9572; 0, 9577; 0, 9577
 empty, noise 1 and 4 from 180, 0.7 px a line; 0, 3789; 0, 3694; 0, 3700
 empty, noise 0.3 and 3 from 256, 0 px a line; 0, 8655; 0, 8798; 0, 8803
 empty, noise 0.3 and 3 from 420, 0 px a line; 0, 9906; 0, 9884; 0, 9884
-empty, noise 0.3 and 3 from 180, 0.7 px a line; 0, 3907; 0, 3694; 0, 3706
+empty, noise 0.3 and 3 from 180, 0.7 px a line; 0, 3906; 0, 3694; 0, 3706
 empty, half white at 262, noise 2; 0, 205; 0, 180; 0, 181
 empty, half white at 257, noise 2; 0, 4428; 0, 5477; 0, 5448
 empty, half white at 255, noise 2; 0, 8514; 0, 8621; 0, 8618
@@ -65,7 +66,7 @@ empty, half white at 270, noise 5; 0, 1432; 0, 1443; 0, 1442
 empty, on 0, noise 0, 0.02 hot pixels a line to 200; 0, 166; 0, 166; 0, 166
 empty, on 12, noise 0, 0.02 hot pixels a line to 200; 0, 166; 0, 166; 0, 166
 empty, on 0, noise 0.3, 0.02 hot pixels a line to 60; 0, 7760; 0, 5972; 0, 6025
-empty, on 12, noise 0.3, 0.02 hot pixels a line to 60; 0, 5942; 0, 6226; 0, 6219
+empty, on 12, noise 0.3, 0.02 hot pixels a line to 60; 0, 5942; 0, 6227; 0, 6219
 empty, on 0, noise 1.5, 0.02 hot pixels a line to 30; 0, 7370; 0, 7944; 0, 7954
 empty, on 12, noise 1.5, 0.02 hot pixels a line to 30; 0, 7398; 0, 7792; 0, 7783
 empty, on 0, noise 1.5, 0.02 hot pixels a line to 200; 0, 7348; 0, 7915; 0, 7927
@@ -99,7 +100,7 @@ empty, line of 2000 px, step 40; 0, 2633; 0, 1886; 0, 1885
 empty, line of 2000 px, black; 0, 6679; 0, 6937; 0, 6928
 empty, step 8, blur 0.5; 0, 7798; 0, 7065; 0, 7066
 empty, step 8, blur 1.5; 0, 8061; 0, 7815; 0, 7816
-empty, step 8, blur 3; 0, 8054; 0, 8044; 0, 8043
+empty, step 8, blur 3; 0, 8054; 0, 8045; 0, 8043
 stripe 5x, step 8 apart; 9922, 78; 9919, 81; 9919, 81
 stripe 5x crosses a step 8; 7190, 1627; 6205, 1570; 6195, 1568
 stripe 10x, step 8 apart; 10000, 0; 10000, 0; 10000, 0
@@ -153,7 +154,7 @@ stripe 25x, step -70 apart; 22, 1779; 115, 2340; 115, 2346
 stripe 25x crosses a step -70; 4266, 1006; 4363, 1022; 4363, 1022
 empty, step 180, blur 0.5; 0, 4226; 0, 3227; 0, 3221
 empty, step 180, blur 1.5; 0, 3852; 0, 3310; 0, 3312
-empty, step 180, blur 3; 0, 7064; 0, 7337; 0, 7335
+empty, step 180, blur 3; 0, 7064; 0, 7338; 0, 7335
 stripe 5x, step 180 apart; 4286, 2011; 5735, 1188; 5736, 1184
 stripe 5x crosses a step 180; 1308, 2752; 1297, 2322; 1297, 2321
 stripe 10x, step 180 apart; 4158, 2022; 5614, 1181; 5614, 1178
@@ -243,7 +244,7 @@ empty, two steps up 11 px apart; 0, 1703; 0, 1607; 0, 1606
 empty, ramp 0.05; 0, 7424; 0, 7093; 0, 7093
 stripe 10x, ramp 0.05; 9849, 22; 9699, 44; 9699, 44
 stripe 20x, ramp 0.05; 10000, 0; 10000, 0; 10000, 0
-empty, ramp 0.2; 0, 5849; 0, 5612; 0, 5615
+empty, ramp 0.2; 0, 5849; 0, 5613; 0, 5615
 stripe 10x, ramp 0.2; 0, 1367; 0, 1341; 0, 1342
 stripe 20x, ramp 0.2; 0, 1367; 0, 1341; 0, 1342
 empty, ramp 0.45; 0, 5258; 0, 5196; 0, 5195
@@ -460,10 +461,10 @@ stripe of 15, on 0, noise 1.5, 1 hot pixels to 200; 7826, 1188; 7890, 1180; 7889
 stripe of 60, on 0, noise 1.5, 1 hot pixels to 200; 8590, 797; 8572, 804; 8572, 804
 stripe of 15, on 12, noise 1.5, 1 hot pixels to 200; 7984, 1134; 7985, 1125; 7985, 1125
 stripe of 60, on 12, noise 1.5, 1 hot pixels to 200; 8643, 767; 8634, 767; 8634, 767
-stripe of 15, on 0, noise 1.5, 3 hot pixels to 200; 2902, 3277; 2945, 3278; 3030, 3261
-stripe of 60, on 0, noise 1.5, 3 hot pixels to 200; 3993, 2705; 3807, 2751; 3807, 2751
-stripe of 15, on 12, noise 1.5, 3 hot pixels to 200; 2729, 3186; 2715, 3193; 2715, 3193
-stripe of 60, on 12, noise 1.5, 3 hot pixels to 200; 3777, 2666; 3694, 2669; 3694, 2669
+stripe of 15, on 0, noise 1.5, 3 hot pixels to 200; 3301, 3192; 3034, 3240; 3034, 3240
+stripe of 60, on 0, noise 1.5, 3 hot pixels to 200; 4737, 2466; 4485, 2536; 4485, 2536
+stripe of 15, on 12, noise 1.5, 3 hot pixels to 200; 3115, 3120; 3153, 3121; 3153, 3121
+stripe of 60, on 12, noise 1.5, 3 hot pixels to 200; 4460, 2434; 4462, 2442; 4462, 2442
 stripe of 20 on 20, noise 2, gaps of 1; 9219, 429; 9225, 417; 9225, 417
 stripe of 40 on 20, noise 2, gaps of 1; 9219, 429; 9228, 416; 9228, 416
 stripe of 40 on 20, noise 2, gaps of 1, hot pixels; 9100, 473; 9110, 460; 9110, 460
@@ -488,8 +489,8 @@ stripe of 40 on 20, noise 2, gaps of 30, hot pixels; 2810, 4507; 3066, 4579; 306
 stripe of 20 on 0, noise 0, gaps of 30; 4000, 0; 4000, 0; 4000, 0
 stripe of 40 on 0, noise 0, gaps of 30; 4000, 0; 4000, 0; 4000, 0
 stripe of 40 on 0, noise 0, gaps of 30, hot pixels; 3680, 390; 3681, 391; 3681, 391
-stripe of 20 on 20, noise 2, gaps of 100; 711, 7129; 749, 7310; 749, 7308
-stripe of 40 on 20, noise 2, gaps of 100; 711, 7129; 747, 7309; 747, 7307
+stripe of 20 on 20, noise 2, gaps of 100; 711, 7129; 749, 7311; 749, 7308
+stripe of 40 on 20, noise 2, gaps of 100; 711, 7129; 747, 7310; 747, 7307
 stripe of 40 on 20, noise 2, gaps of 100, hot pixels; 695, 6602; 724, 6773; 729, 6766
 stripe of 20 on 0, noise 0, gaps of 100; 1000, 0; 1000, 0; 1000, 0
 stripe of 40 on 0, noise 0, gaps of 100; 1000, 0; 1000, 0; 1000, 0
@@ -553,3 +554,178 @@ stripe 10x, line of 2000 px; 10000, 0; 10000, 0; 10000, 0
 stripe 10x on black, line of 2000 px; 10000, 0; 10000, 0; 10000, 0
 stripe 20x, line of 2000 px; 10000, 0; 10000, 0; 10000, 0
 stripe 20x on black, line of 2000 px; 10000, 0; 10000, 0; 10000, 0
+empty, black at 0, hot, 80 on a part of 777 px; 0, 4852; 0, 5203; 0, 5204
+empty, black at -1.5, hot, 80 on a part of 777 px; 0, 6348; 0, 7545; 0, 7551
+empty, black at 0, hot, 80 on a part of 2048 px; 0, 5333; 0, 5753; 0, 5767
+empty, black at -1.5, hot, 80 on a part of 2048 px; 0, 7330; 0, 7982; 0, 7991
+empty, black, hot, leaning step 150; 0, 4834; 0, 4986; 0, 4985
+stripe at 16.3 of 40 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 40 px, step 25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 40 px, step -25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 40 px, step 25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 40 px, step -25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 40 px, step 60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 40 px, step -60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 40 px, step 60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 40 px, step -60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 16.3 of 56 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 26.3 of 56 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 26.3 of 56 px, reflection 0.3 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 26.3 of 56 px, reflection 0.9 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 40.3 of 56 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 40.3 of 56 px, reflection 0.3 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 40.3 of 56 px, reflection 0.9 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 56 px, step 25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 56 px, step -25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 56 px, step 25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 56 px, step -25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 56 px, step 60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 56 px, step -60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 56 px, step 60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 56 px, step -60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 16.3 of 640 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 26.3 of 640 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 26.3 of 640 px, reflection 0.3 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 26.3 of 640 px, reflection 0.9 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 40.3 of 640 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 40.3 of 640 px, reflection 0.3 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 40.3 of 640 px, reflection 0.9 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 70.3 of 640 px, reflection 0.5 at -10; 10000, 0; 10000, 0; 10000, 0
+stripe at 70.3 of 640 px, reflection 0.3 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 70.3 of 640 px, reflection 0.9 at -15; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 640 px, step 25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 640 px, step -25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 640 px, step 25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 640 px, step -25 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 640 px, step 60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 18.3 of 640 px, step -60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 640 px, step 60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe at 24.3 of 640 px, step -60 at -14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, step 10 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, step 80 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, reflection 0.1 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, reflection 0.5 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, step 10 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, step 80 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, reflection 0.1 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 41 px, reflection 0.5 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, step 10 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, step 80 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, reflection 0.1 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, reflection 0.5 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, step 10 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, step 80 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, reflection 0.1 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 48 px, reflection 0.5 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, step 10 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, step 80 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, reflection 0.1 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, reflection 0.5 at 10; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, step 10 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, step 80 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, reflection 0.1 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe mid 63 px, reflection 0.5 at 14; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.2 at [25.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.2 at [20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.2 at [15.0, 30.0, 45.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.2 at [-38.0, -20.0, 20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.4 at [25.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.4 at [20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.4 at [15.0, 30.0, 45.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.4 at [-38.0, -20.0, 20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.7 at [25.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.7 at [20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.7 at [15.0, 30.0, 45.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.7 at [-38.0, -20.0, 20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.9 at [25.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.9 at [20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.9 at [15.0, 30.0, 45.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 100, reflections 0.9 at [-38.0, -20.0, 20.0, 38.0]; 10000, 0; 10000, 0; 10000, 0
+stripe of 150, Gaussian 0.5; 10000, 0; 10000, 0; 10000, 0
+stripe of 150, Gaussian 0.6; 10000, 0; 10000, 0; 10000, 0
+stripe of 150, Gaussian 0.8; 10000, 0; 10000, 0; 10000, 0
+stripe 4x, reflection 0.8 comes at 9; 8162, 1776; 7644, 2294; 7640, 2298
+stripe 4x, reflection 3 comes at 9; 474, 9517; 486, 9514; 486, 9514
+stripe 4x, step 40 comes at 9; 474, 3380; 487, 2241; 487, 2239
+stripe 4x, reflection 0.8 comes at 16; 8133, 1853; 7581, 2419; 7579, 2421
+stripe 4x, reflection 3 comes at 16; 474, 9517; 486, 9514; 486, 9514
+stripe 4x, step 40 comes at 16; 474, 3381; 486, 2285; 486, 2285
+stripe 4x, reflection 0.8 comes at 28; 8089, 1895; 7561, 2438; 7556, 2443
+stripe 4x, reflection 3 comes at 28; 474, 9511; 486, 9514; 486, 9514
+stripe 4x, step 40 comes at 28; 475, 3354; 486, 2305; 486, 2310
+stripe 6x, reflection 0.8 comes at 9; 9045, 913; 8667, 1273; 8664, 1275
+stripe 6x, reflection 3 comes at 9; 499, 9501; 499, 9501; 499, 9501
+stripe 6x, step 40 comes at 9; 502, 3175; 506, 2102; 506, 2097
+stripe 6x, reflection 0.8 comes at 16; 9027, 973; 8613, 1386; 8610, 1389
+stripe 6x, reflection 3 comes at 16; 499, 9501; 499, 9501; 499, 9501
+stripe 6x, step 40 comes at 16; 500, 3238; 499, 2129; 499, 2125
+stripe 6x, reflection 0.8 comes at 28; 9023, 977; 8607, 1393; 8605, 1395
+stripe 6x, reflection 3 comes at 28; 499, 9501; 499, 9501; 499, 9501
+stripe 6x, step 40 comes at 28; 499, 3100; 499, 2071; 499, 2067
+stripe 10x, reflection 0.8 comes at 9; 9776, 213; 9646, 329; 9644, 331
+stripe 10x, reflection 3 comes at 9; 500, 9500; 500, 9500; 500, 9500
+stripe 10x, step 40 comes at 9; 507, 3096; 513, 2046; 514, 2040
+stripe 10x, reflection 0.8 comes at 16; 9781, 217; 9631, 362; 9631, 362
+stripe 10x, reflection 3 comes at 16; 500, 9500; 500, 9500; 500, 9500
+stripe 10x, step 40 comes at 16; 509, 3146; 513, 2053; 513, 2050
+stripe 10x, reflection 0.8 comes at 28; 9748, 252; 9598, 402; 9597, 403
+stripe 10x, reflection 3 comes at 28; 500, 9500; 500, 9500; 500, 9500
+stripe 10x, step 40 comes at 28; 503, 3079; 502, 2055; 502, 2051
+stripe of 60 on black, noise 0, 0.64 hot of 640; 9324, 401; 9325, 400; 9325, 400
+stripe of 220 on black, noise 0, 0.64 hot of 640; 9996, 4; 9996, 4; 9996, 4
+stripe of 60 on black, noise 0, 1.92 hot of 640; 7116, 1333; 7108, 1335; 7248, 1316
+stripe of 220 on black, noise 0, 1.92 hot of 640; 9993, 7; 9993, 7; 9993, 7
+stripe of 60 on black, noise 0, 6.4 hot of 640; 2069, 4262; 2365, 4196; 2831, 4065
+stripe of 220 on black, noise 0, 6.4 hot of 640; 9966, 27; 9967, 26; 9967, 26
+stripe of 60 on black, noise 1, 0.64 hot of 640; 9258, 416; 9259, 420; 9259, 420
+stripe of 220 on black, noise 1, 0.64 hot of 640; 9996, 4; 9996, 4; 9996, 4
+stripe of 60 on black, noise 1, 1.92 hot of 640; 6670, 1406; 6885, 1363; 6907, 1360
+stripe of 220 on black, noise 1, 1.92 hot of 640; 9994, 6; 9994, 6; 9994, 6
+stripe of 60 on black, noise 1, 6.4 hot of 640; 1858, 4211; 1773, 4212; 1773, 4213
+stripe of 220 on black, noise 1, 6.4 hot of 640; 9964, 28; 9965, 27; 9965, 27
+stripe of 60 on 0, noise 0, 40 dots on line 0; 9650, 0; 9650, 0; 9650, 0
+stripe of 60 on 0, noise 0, 80 dots on line 0; 9650, 0; 9900, 0; 9900, 0
+stripe of 60 on 0, noise 0, 60 dots on line 60; 9950, 0; 9950, 0; 9950, 0
+stripe of 60 on 0, noise 0, 20 dots on line 0; 9650, 0; 9650, 0; 9650, 0
+stripe of 60 on 0, noise 0, 12 dots on 70 lines; 6200, 0; 6200, 0; 6200, 0
+stripe of 60 on 0, noise 0, 60 bright, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 60 on 0, noise 0, 60 half black, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 120 on 0, noise 0, 40 dots on line 0; 9650, 0; 9650, 0; 9650, 0
+stripe of 120 on 0, noise 0, 80 dots on line 0; 9650, 0; 9900, 0; 9900, 0
+stripe of 120 on 0, noise 0, 60 dots on line 60; 9950, 0; 9950, 0; 9950, 0
+stripe of 120 on 0, noise 0, 20 dots on line 0; 9650, 0; 9650, 0; 9650, 0
+stripe of 120 on 0, noise 0, 12 dots on 70 lines; 6200, 0; 6200, 0; 6200, 0
+stripe of 120 on 0, noise 0, 60 bright, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 120 on 0, noise 0, 60 half black, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 60 on -1, noise 1, 40 dots on line 0; 9655, 1; 9649, 1; 9649, 1
+stripe of 60 on -1, noise 1, 80 dots on line 0; 9690, 1; 9699, 1; 9699, 1
+stripe of 60 on -1, noise 1, 60 dots on line 60; 9950, 0; 9950, 0; 9950, 0
+stripe of 60 on -1, noise 1, 20 dots on line 0; 9640, 2; 9638, 3; 9638, 3
+stripe of 60 on -1, noise 1, 12 dots on 70 lines; 6195, 1; 6192, 2; 6192, 2
+stripe of 60 on -1, noise 1, 60 bright, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 60 on -1, noise 1, 60 half black, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 120 on -1, noise 1, 40 dots on line 0; 9656, 0; 9650, 0; 9650, 0
+stripe of 120 on -1, noise 1, 80 dots on line 0; 9699, 0; 9705, 1; 9705, 1
+stripe of 120 on -1, noise 1, 60 dots on line 60; 9950, 0; 9950, 0; 9950, 0
+stripe of 120 on -1, noise 1, 20 dots on line 0; 9650, 0; 9650, 0; 9650, 0
+stripe of 120 on -1, noise 1, 12 dots on 70 lines; 6200, 0; 6200, 0; 6200, 0
+stripe of 120 on -1, noise 1, 60 bright, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 120 on -1, noise 1, 60 half black, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 60 on 12, noise 1, 40 dots on line 0; 9638, 4; 9627, 5; 9627, 5
+stripe of 60 on 12, noise 1, 80 dots on line 0; 9641, 3; 9645, 1; 9645, 1
+stripe of 60 on 12, noise 1, 60 dots on line 60; 9950, 0; 9950, 0; 9950, 0
+stripe of 60 on 12, noise 1, 20 dots on line 0; 9632, 4; 9633, 4; 9633, 4
+stripe of 60 on 12, noise 1, 12 dots on 70 lines; 6190, 2; 6186, 3; 6186, 3
+stripe of 60 on 12, noise 1, 60 bright, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 60 on 12, noise 1, 60 half black, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 120 on 12, noise 1, 40 dots on line 0; 9655, 1; 9649, 1; 9649, 1
+stripe of 120 on 12, noise 1, 80 dots on line 0; 9649, 1; 9650, 0; 9650, 0
+stripe of 120 on 12, noise 1, 60 dots on line 60; 9950, 0; 9950, 0; 9950, 0
+stripe of 120 on 12, noise 1, 20 dots on line 0; 9638, 2; 9644, 1; 9644, 1
+stripe of 120 on 12, noise 1, 12 dots on 70 lines; 6196, 1; 6200, 0; 6200, 0
+stripe of 120 on 12, noise 1, 60 bright, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 120 on 12, noise 1, 60 half black, noisy lines; 7000, 0; 7000, 0; 7000, 0
+stripe of 60 on 40 px, line 0 black and white; 9950, 0; 9950, 0; 9950, 0
+stripe of 60 on 40 px, 60 lines with bands of 150; 7000, 0; 7000, 0; 7000, 0
+stripe of 60 on 60 px, line 0 black and white; 9950, 0; 9950, 0; 9950, 0
+stripe of 60 on 60 px, 60 lines with bands of 150; 7000, 0; 7000, 0; 7000, 0

@@ -15,6 +15,15 @@ pub(super) struct Expected {
 }
 
 impl Expected {
+    /// At `center`, and any distance from it.
+    pub(super) fn at(center: f32) -> Self {
+        Self {
+            lo: center,
+            hi: center,
+            reach: f32::INFINITY,
+        }
+    }
+
     /// Distance of `center` from the expected ones, in pixels.
     fn distance(&self, center: f32) -> f32 {
         (self.lo - center).max(center - self.hi).max(0.0)
@@ -40,9 +49,6 @@ pub(super) struct Pair {
     pub left: f32,
     pub right: f32,
     pub center: f32,
-    /// Strengths of the two edges.
-    pub rise: f32,
-    pub fall: f32,
     /// Twice the strength of the weaker edge.
     pub strength: f32,
     pub score: f32,
@@ -62,8 +68,39 @@ impl Pair {
     }
 }
 
-/// The pair with the highest `score` among those of accepted width and score that
-/// `is_stripe`. A pair scored `None` does not count. `peaks` are positions from `offset` on.
+/// The pairs of accepted width that begin with each rising edge, the narrowest first. `peaks`
+/// are positions from `offset` on.
+fn pairs<'a>(
+    peaks: &'a [EdgePeak],
+    offset: usize,
+    cfg: &'a LaserExtractConfig,
+) -> impl Iterator<Item = Pair> + 'a {
+    let offset = offset as f32;
+    let rising = |(_, p): &(usize, &EdgePeak)| p.polarity == EdgePolarity::Rising;
+    peaks
+        .iter()
+        .enumerate()
+        .filter(rising)
+        .flat_map(move |(i, l)| {
+            // Peaks of opposite polarity come in scan order, so the falling edges right of `l`
+            // follow it, each further than the one before.
+            peaks[i + 1..]
+                .iter()
+                .filter(|r| r.polarity == EdgePolarity::Falling)
+                .map(move |r| Pair {
+                    left: l.x + offset,
+                    right: r.x + offset,
+                    center: 0.5 * ((l.x + offset) + (r.x + offset)),
+                    strength: 2.0 * l.strength.min(r.strength),
+                    score: 0.0,
+                })
+                .take_while(|p| p.right - p.left <= cfg.max_width)
+                .filter(|p| p.right > p.left && p.right - p.left >= cfg.min_width)
+        })
+}
+
+/// The pair with the highest `score` among those of accepted score that `is_stripe`. A pair
+/// scored `None` does not count.
 pub(super) fn best_pair(
     peaks: &[EdgePeak],
     offset: usize,
@@ -71,49 +108,39 @@ pub(super) fn best_pair(
     score: impl Fn(&Pair) -> Option<f32>,
     is_stripe: impl Fn(&Pair) -> bool,
 ) -> Option<Pair> {
-    let offset = offset as f32;
     let mut best: Option<Pair> = None;
-
-    for (i, l) in peaks.iter().enumerate() {
-        if l.polarity != EdgePolarity::Rising {
-            continue;
-        }
-        // Peaks of opposite polarity come in scan order, so the falling edges right of `l`
-        // follow it, each further than the one before.
-        for r in peaks[i + 1..]
-            .iter()
-            .filter(|p| p.polarity == EdgePolarity::Falling)
+    for mut pair in pairs(peaks, offset, cfg) {
+        let Some(score) = score(&pair) else { continue };
+        pair.score = score;
+        // `is_stripe` is the expensive question, so it comes last.
+        if score >= cfg.min_score
+            && score.is_finite()
+            && best.as_ref().is_none_or(|b| score > b.score)
+            && is_stripe(&pair)
         {
-            let (left, right) = (l.x + offset, r.x + offset);
-            let width = right - left;
-            if width > cfg.max_width {
-                break;
-            }
-            if right <= left || width < cfg.min_width {
-                continue;
-            }
-
-            let mut pair = Pair {
-                left,
-                right,
-                center: 0.5 * (left + right),
-                rise: l.strength,
-                fall: r.strength,
-                strength: 2.0 * l.strength.min(r.strength),
-                score: 0.0,
-            };
-            let Some(score) = score(&pair) else { continue };
-            pair.score = score;
-            // `is_stripe` is the expensive question, so it comes last.
-            if score >= cfg.min_score
-                && score.is_finite()
-                && best.as_ref().is_none_or(|b| score > b.score)
-                && is_stripe(&pair)
-            {
-                best = Some(pair);
-            }
+            best = Some(pair);
         }
     }
-
     best
+}
+
+/// How many pairs that `counts`, side by side, there are; stops at `most`.
+pub(super) fn count_pairs(
+    peaks: &[EdgePeak],
+    offset: usize,
+    cfg: &LaserExtractConfig,
+    counts: impl Fn(&Pair) -> bool,
+    most: usize,
+) -> usize {
+    let mut free = f32::NEG_INFINITY;
+    pairs(peaks, offset, cfg)
+        .filter(|p| {
+            let beside = counts(p) && p.left > free;
+            if beside {
+                free = p.right;
+            }
+            beside
+        })
+        .take(most)
+        .count()
 }

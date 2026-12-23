@@ -9,7 +9,7 @@ use std::ops::Range;
 use vm_primitives::{Edge1DDetector, ImageView, Pixel};
 
 use super::coarse::{coarse_center_in_range, roi_bounds};
-use super::gate::Gate;
+use super::gate;
 use super::gather::gather_col_segment;
 use super::pairing::Expected;
 use super::postprocess::invalid_sample;
@@ -176,18 +176,16 @@ fn window(expected: Expected, cfg: &LaserExtractConfig, n: usize) -> Range<usize
 ///
 /// With no stripe to follow, the whole line is searched. While one is followed, only pairs
 /// within `max_jump_px` of its expected centre count, so a brighter reflection does not take
-/// its place. Either way the pair must stand out from the noise ([`Gate`]).
+/// its place. Either way the pair must stand out from the others on its line ([`gate`]).
 ///
 /// A line depends on the ones before it through the expected centre alone.
 pub(super) fn extract_samples<P: Pixel>(
     detector: &mut Edge1DDetector,
-    gate: &mut Gate,
     lines: &mut impl ScanLines<P>,
     scan_range: Range<usize>,
     cfg: &LaserExtractConfig,
 ) -> Vec<LaserSample> {
     let n = lines.len();
-    gate.prepare(detector, lines, scan_range.clone(), cfg);
     let mut samples = Vec::with_capacity(scan_range.len());
     let mut tr = Tracker {
         last: None,
@@ -200,7 +198,7 @@ pub(super) fn extract_samples<P: Pixel>(
         let (found, around) = if let Some(expected) = followed {
             let mut follow = |expected| {
                 let window = window(expected, cfg, n);
-                gate.follow(detector, lines, scan_i, window, expected, cfg)
+                gate::follow(detector, lines, scan_i, window, expected, cfg)
             };
             let near = follow(expected);
             // No slope yet: a steep stripe may be further away.
@@ -214,8 +212,7 @@ pub(super) fn extract_samples<P: Pixel>(
         } else {
             let line = lines.segment(scan_i, 0, n);
             let spot = coarse_center_in_range(line, &cfg.tuning.coarse, 0, n);
-            let found = spot.and_then(|at| gate.find(detector, line, at, cfg));
-            (found, spot)
+            (gate::find(detector, line, cfg), spot)
         };
         match found {
             Some(pair) => {

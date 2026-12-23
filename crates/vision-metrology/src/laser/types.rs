@@ -110,7 +110,7 @@ pub struct LaserExtractConfig {
     pub axis: ScanAxis,
     /// Minimum [`LaserSample::score`] to accept a sample as valid, in the
     /// image's intensity units. `0.0`, or less, accepts every pair of edges
-    /// that [`noise_gate`](LaserExtractTuning::noise_gate) does.
+    /// that [`min_lead`](LaserExtractTuning::min_lead) does.
     pub min_score: f32,
     /// Minimum accepted stripe width in pixels.
     pub min_width: f32,
@@ -139,7 +139,7 @@ pub struct LaserExtractTuning {
     ///
     /// The scan line gives no stripe when a pair further away than
     /// `max_jump_px` is more than 32 times as strong as the one found, or more
-    /// than twice as strong as one that does not reach the whole `noise_gate`.
+    /// than twice as strong as one that does not have a `min_lead` of 3 or more.
     /// When no stripe is being followed the whole scan line is searched.
     pub roi_half_width: usize,
     /// Largest distance of the stripe from its expected centre, in pixels. A
@@ -162,27 +162,29 @@ pub struct LaserExtractTuning {
     /// At the default 0.02 a pair 50 px away counts half. `0.0` turns it off. A
     /// value that is negative or not finite is an error.
     ///
-    /// The distance is that of `max_jump_px`. With no stripe to follow it is
-    /// the distance from the bright spot that `coarse` finds. While a stripe is
-    /// followed but no pair passes the whole `noise_gate`, it is the distance
-    /// from the bright spot near the expected centre, and counts 8 times.
+    /// The distance is that of `max_jump_px`. With no stripe to follow, the
+    /// strongest pair counts, wherever it is. While a stripe is followed but no
+    /// pair has a `min_lead` of 3 or more, it is the distance from the bright spot
+    /// near the expected centre that `coarse` finds, and counts 8 times.
     pub prior_weight: f32,
-    /// How far each edge of a stripe must stand out from the noise on its own
-    /// side, in standard deviations of the edge detector's response to that
-    /// noise. While a stripe is followed, 0.6 of it is enough within
-    /// `max_jump_px` of the expected centre.
+    /// How many times as strong as the other pairs of edges on its scan line a
+    /// stripe must be. `0.0`, the default, asks nothing: on a line without a
+    /// stripe the best pair of noise then usually counts as one. Set 3 to keep
+    /// such lines empty where the noise is even and not much finer than the pixel values.
     ///
-    /// The noise is estimated on every scan line, from about 64 px on either
-    /// side of the pair. The gate therefore needs no change for the pixel type,
-    /// the contrast or the exposure. A background that is clipped to black or
-    /// white hides its noise, so there it is taken from the lit pixels of the
-    /// scanned lines together. A pair that is one hot pixel never counts.
+    /// The strength of a pair is that of its weaker edge. Noise makes many pairs
+    /// of nearly the same strength, so a pair does not count when too many others,
+    /// side by side, are stronger than `1 / min_lead` of it: 3 within 32 px, or 12
+    /// on a line of 640 px, 10 on 512, 5 on 200, 2 under 64 and 1 under 32. Fewer,
+    /// such as reflections, do no harm, however bright they are. While a stripe is
+    /// followed, 0.6 of the lead is enough within `max_jump_px` of the expected
+    /// centre. In a fresh search it is enough over the whole line for a pair with
+    /// twice the lead within 32 px.
     ///
-    /// At the default 4.3 and the default `edge_cfg`, at most one line of 100
-    /// without a stripe gives one. A higher value gives fewer false lines and
-    /// loses fainter stripes. `0.0` turns the gate off. A value that is negative
-    /// or not finite is an error.
-    pub noise_gate: f32,
+    /// Pairs of one line are compared, so one value suits every pixel type,
+    /// contrast and exposure. A higher value gives fewer false lines and loses
+    /// fainter stripes. A value that is negative or not finite is an error.
+    pub min_lead: f32,
     /// Configuration forwarded to the 1-D DoG edge detector.
     pub edge_cfg: Edge1DConfig,
     /// Smoothing applied to the output centre positions.
@@ -211,8 +213,8 @@ impl LaserExtractConfig {
                 "laser prior_weight must be finite and 0 or more",
             ),
             (
-                not_negative(t.noise_gate) && t.noise_gate.is_finite(),
-                "laser noise_gate must be finite and 0 or more",
+                not_negative(t.min_lead) && t.min_lead.is_finite(),
+                "laser min_lead must be finite and 0 or more",
             ),
         ];
         match checks.into_iter().find(|(ok, _)| !ok) {
@@ -245,7 +247,7 @@ impl Default for LaserExtractTuning {
             max_jump_px: 8.0,
             max_gap_scans: 5,
             prior_weight: 0.02,
-            noise_gate: 4.3,
+            min_lead: 0.0,
             edge_cfg: Edge1DConfig {
                 sigma: 1.2,
                 border: BorderMode::Clamp,

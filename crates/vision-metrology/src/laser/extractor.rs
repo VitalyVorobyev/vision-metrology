@@ -5,7 +5,6 @@ use std::ops::Range;
 
 use vm_primitives::{AsImageView, Edge1DDetector, Error, ImageView, Pixel};
 
-use super::gate::Gate;
 use super::postprocess::{build_points, smooth_valid_centers};
 use super::scan::{ColumnScratch, Columns, Rows, extract_samples};
 use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, ScanAxis};
@@ -17,7 +16,6 @@ use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, Sc
 #[derive(Debug, Clone)]
 pub struct LaserExtractor {
     detector: Edge1DDetector,
-    gate: Gate,
     columns: ColumnBuffers,
 }
 
@@ -71,7 +69,6 @@ impl LaserExtractor {
     pub fn new() -> Self {
         Self {
             detector: Edge1DDetector::new(),
-            gate: Gate::default(),
             columns: ColumnBuffers::default(),
         }
     }
@@ -106,8 +103,8 @@ impl LaserExtractor {
     ///   [`Edge1DConfig::validate`](vm_primitives::Edge1DConfig::validate): a
     ///   `sigma` of 0, for example.
     /// - [`Error::InvalidConfig`] when a width, `max_jump_px`, `prior_weight` or
-    ///   `noise_gate` is negative or NaN, when `min_score` is NaN, and when
-    ///   `prior_weight` or `noise_gate` is infinite.
+    ///   `min_lead` is negative or NaN, when `min_score` is NaN, and when
+    ///   `prior_weight` or `min_lead` is infinite.
     pub fn extract_line<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -124,20 +121,20 @@ impl LaserExtractor {
             return Err(Error::OutOfBounds);
         }
         cfg.validate()?;
-        let (det, gate) = (&mut self.detector, &mut self.gate);
+        let det = &mut self.detector;
         let mut samples = match cfg.axis {
-            ScanAxis::Rows => extract_samples(det, gate, &mut Rows(&img), scan_range, cfg),
+            ScanAxis::Rows => extract_samples(det, &mut Rows(&img), scan_range, cfg),
             ScanAxis::Cols {
                 access: ColAccess::Gather,
             } => {
                 let mut columns = Columns::new(&img, &scan_range, self.columns.of());
-                extract_samples(det, gate, &mut columns, scan_range, cfg)
+                extract_samples(det, &mut columns, scan_range, cfg)
             }
             ScanAxis::Cols {
                 access: ColAccess::Transposed,
             } => {
                 let img_t = transposed_view(&img, transposed)?;
-                extract_samples(det, gate, &mut Rows(img_t), scan_range, cfg)
+                extract_samples(det, &mut Rows(img_t), scan_range, cfg)
             }
         };
 

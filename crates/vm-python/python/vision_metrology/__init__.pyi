@@ -2160,18 +2160,20 @@ class LaserExtractConfig:
 
     The score is twice the strength of the weaker edge, in the image's intensity units, divided
     by `1 + prior_weight * distance`, with the distance in pixels from the expected centre.
-    While a stripe is followed but no pair passes the whole `noise_gate`, the distance is that
-    from the bright spot near the expected centre, and counts 8 times.
-    `noise_gate` is the least strength of each edge, in standard deviations of the edge
-    detector's response to the noise beside the pair, which is estimated on every line. Where
-    a stripe is expected, 0.6 of it is enough. The gate needs no change for the pixel type; 0
-    turns it off. A pair that is one bright pixel is never a stripe.
+    While a stripe is followed but no pair has a `min_lead` of 3, the distance is that from
+    the bright spot near the expected centre, and counts 8 times.
+    With no stripe to follow, the strongest pair counts.
+    `min_lead` is how many times as strong as the other pairs of edges on its line a stripe
+    must be. At 0, the default, a line without a stripe usually reports one; 3 keeps such
+    lines empty and gives faint stripes gaps. A few stronger pairs do no harm; 3 within 32 px
+    or 12 on a line of 640 px do. Where a stripe is expected, 0.6 of it is enough. One value
+    suits every pixel type.
 
     `smoothing_half_window` above 0 applies a running median, whose window shrinks towards
     the ends of a run, so an outlier in the first or last sample of a run stays.
 
     `extract_line` raises `ValueError` when `sigma` is not finite and positive, when
-    `prior_weight` or `noise_gate` is negative or not finite, when a width or `max_jump_px`
+    `prior_weight` or `min_lead` is negative or not finite, when a width or `max_jump_px`
     is negative or NaN, and when `min_score` is NaN."""
 
     axis: str
@@ -2185,7 +2187,7 @@ class LaserExtractConfig:
     max_gap_scans: int
     prior_weight: float
     smoothing_half_window: int
-    noise_gate: float
+    min_lead: float
     def __new__(
         cls,
         axis: str = "rows",
@@ -2199,7 +2201,7 @@ class LaserExtractConfig:
         max_gap_scans: int = 5,
         prior_weight: float = 0.02,
         smoothing_half_window: int = 0,
-        noise_gate: float = 4.3,
+        min_lead: float = 0.0,
     ) -> LaserExtractConfig: ...
 
 @final

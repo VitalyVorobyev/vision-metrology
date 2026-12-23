@@ -13,13 +13,13 @@
       "description": "Lowest detection score of a valid sample, in grey levels. The score is the\nstrength of the weaker edge, doubled, reduced by 2% per pixel between the stripe\nand where the last scans lead to expect it.",
       "default": 0.0
     },
-    "noise_gate": {
+    "min_lead": {
       "type": "number",
       "format": "float",
-      "description": "How far a stripe must stand out from the noise beside it: the least strength of\neach edge, in standard deviations of the edge detector's response to that noise,\n`[0, 1000]`; 0 accepts noise as well.",
+      "description": "How many times as strong as the other pairs of edges on its scan a stripe must be,\n`[0, 1000]`; a few stronger ones do no harm. 0 accepts noise as well; 3 keeps scans\nwithout a stripe empty.",
       "minimum": 0.0,
       "maximum": 1000.0,
-      "default": 4.3
+      "default": 0.0
     },
     "min_width": {
       "type": "number",

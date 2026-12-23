@@ -44,9 +44,9 @@ pub struct LaserExtractConfig {
     pub prior_weight: f32,
     /// Median smoothing half-window (0 disables post-smoothing).
     pub smoothing_half_window: usize,
-    /// Least strength of each edge, in standard deviations of the edge detector's
-    /// response to the noise beside the stripe (0 disables it).
-    pub noise_gate: f32,
+    /// How many times as strong as the other pairs of edges on its line a stripe
+    /// must be (0, the default, asks nothing; 3 keeps lines without a stripe empty).
+    pub min_lead: f32,
 }
 
 impl Default for LaserExtractConfig {
@@ -64,7 +64,7 @@ impl Default for LaserExtractConfig {
             max_gap_scans: d.tuning.max_gap_scans,
             prior_weight: d.tuning.prior_weight,
             smoothing_half_window: 0,
-            noise_gate: d.tuning.noise_gate,
+            min_lead: d.tuning.min_lead,
         }
     }
 }
@@ -84,7 +84,7 @@ impl LaserExtractConfig {
         max_gap_scans=5,
         prior_weight=0.02,
         smoothing_half_window=0,
-        noise_gate=4.3
+        min_lead=0.0
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(
@@ -99,7 +99,7 @@ impl LaserExtractConfig {
         max_gap_scans: usize,
         prior_weight: f32,
         smoothing_half_window: usize,
-        noise_gate: f32,
+        min_lead: f32,
     ) -> PyResult<Self> {
         let cfg = Self {
             axis: axis.to_string(),
@@ -113,7 +113,7 @@ impl LaserExtractConfig {
             max_gap_scans,
             prior_weight,
             smoothing_half_window,
-            noise_gate,
+            min_lead,
         };
         cfg.to_native()?;
         Ok(cfg)
@@ -143,7 +143,7 @@ impl LaserExtractConfig {
             max_jump_px: self.max_jump_px,
             max_gap_scans: self.max_gap_scans,
             prior_weight: self.prior_weight,
-            noise_gate: self.noise_gate,
+            min_lead: self.min_lead,
             smoothing: if self.smoothing_half_window > 0 {
                 CenterSmoothing::Median {
                     half_window: self.smoothing_half_window,

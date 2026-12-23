@@ -121,7 +121,12 @@ pub(super) fn right_and_wrong(
 /// The samples of a scene in 8-bit grey levels as `u8`, as `u16` with 200 levels to each
 /// of them, and as `f32` from 0 to about 1, all with the same settings.
 fn extract_as_every_type(img: &Image<f32>) -> [Vec<LaserSample>; 3] {
-    let cfg = LaserExtractConfig::default();
+    extract_with_lead(img, LaserExtractConfig::default().tuning.min_lead)
+}
+
+fn extract_with_lead(img: &Image<f32>, min_lead: f32) -> [Vec<LaserSample>; 3] {
+    let mut cfg = LaserExtractConfig::default();
+    cfg.tuning.min_lead = min_lead;
     [
         extract(&map::<u8>(img, 1.0), &cfg),
         extract(&map::<u16>(img, 200.0), &cfg),
@@ -129,22 +134,29 @@ fn extract_as_every_type(img: &Image<f32>) -> [Vec<LaserSample>; 3] {
     ]
 }
 
-/// A faint stripe is found on every pixel type with the default settings, and noise alone
-/// on about one line of 100.
+/// A faint stripe is found on every pixel type with the same settings. Noise alone gives a
+/// stripe on many lines by default, and on few with a `min_lead` of 3.
 #[test]
-fn the_default_settings_suit_every_pixel_type() {
+fn the_settings_suit_every_pixel_type() {
     for (sigma, contrast) in [(1.0, 10.0), (3.0, 30.0), (0.0, 5.0)] {
         for seed in 1..6 {
             let img = noisy_scene(seed, sigma, |x, _| stripe(x, 60.0, contrast));
-            for (kind, samples) in extract_as_every_type(&img).iter().enumerate() {
-                let (right, wrong) = right_and_wrong(samples, |_| 60.0);
-                let case = format!("type {kind}, noise {sigma}, contrast {contrast}");
-                assert!(right >= H - 1 && wrong == 0, "{case}: {right}, {wrong}");
-            }
             let empty = noisy_scene(seed, sigma, |_, _| 0.0);
-            for (kind, samples) in extract_as_every_type(&empty).iter().enumerate() {
-                let found = samples.iter().filter(|s| s.valid).count();
-                assert!(found <= 5, "type {kind}, noise {sigma}: {found} of {H}");
+            for min_lead in [0.0, 3.0] {
+                for (kind, samples) in extract_with_lead(&img, min_lead).iter().enumerate() {
+                    let (right, wrong) = right_and_wrong(samples, |_| 60.0);
+                    let case = format!("type {kind}, noise {sigma}, lead {min_lead}");
+                    assert!(right >= H - 1 && wrong == 0, "{case}: {right}, {wrong}");
+                }
+                for (kind, samples) in extract_with_lead(&empty, min_lead).iter().enumerate() {
+                    let found = samples.iter().filter(|s| s.valid).count();
+                    let case = format!("type {kind}, noise {sigma}, lead {min_lead}");
+                    if min_lead > 0.0 {
+                        assert!(found <= 5, "{case}: {found} of {H}");
+                    } else if sigma > 0.0 {
+                        assert!(found > H / 3, "{case}: {found} of {H}");
+                    }
+                }
             }
         }
     }
@@ -167,16 +179,6 @@ fn a_gain_changes_nothing() {
     for gain in [2f32.powi(-20), 0.125, 1024.0] {
         assert_eq!(centers(gain), centers(1.0), "gain {gain}");
     }
-}
-
-/// `noise_gate` at 0 lets noise pass, as `min_score` at 0 then does.
-#[test]
-fn the_noise_gate_can_be_turned_off() {
-    let img = scene(3, |_, _| 0.0);
-    let mut cfg = LaserExtractConfig::default();
-    cfg.tuning.noise_gate = 0.0;
-    let found = extract(&img, &cfg).iter().filter(|s| s.valid).count();
-    assert!(found > H / 2, "{found}");
 }
 
 /// A brighter reflection near the stripe does not take its place, though the search window
@@ -474,7 +476,7 @@ fn an_unusable_setting_is_an_error() {
             false,
             false,
         ),
-        ("noise_gate", |c, v| c.tuning.noise_gate = v, false, false),
+        ("min_lead", |c, v| c.tuning.min_lead = v, false, false),
     ];
     let img = scene(13, |x, _| stripe(x, 60.0, 200.0));
     for (name, set, negative, infinite) in settings {

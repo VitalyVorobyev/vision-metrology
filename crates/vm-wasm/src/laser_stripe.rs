@@ -30,11 +30,11 @@ pub struct LaserStripeConfig {
     /// strength of the weaker edge, doubled, reduced by 2% per pixel between the stripe
     /// and where the last scans lead to expect it.
     pub min_score: f32,
-    /// How far a stripe must stand out from the noise beside it: the least strength of
-    /// each edge, in standard deviations of the edge detector's response to that noise,
-    /// `[0, 1000]`; 0 accepts noise as well.
+    /// How many times as strong as the other pairs of edges on its scan a stripe must be,
+    /// `[0, 1000]`; a few stronger ones do no harm. 0 accepts noise as well; 3 keeps scans
+    /// without a stripe empty.
     #[schemars(range(min = 0.0, max = 1000.0))]
-    pub noise_gate: f32,
+    pub min_lead: f32,
     /// Smallest stripe width, pixels.
     #[schemars(range(min = 0.0))]
     pub min_width: f32,
@@ -62,7 +62,7 @@ impl Default for LaserStripeConfig {
                 ScanAxis::Cols { .. } => LaserAxis::Columns,
             },
             min_score: d.min_score,
-            noise_gate: d.tuning.noise_gate,
+            min_lead: d.tuning.min_lead,
             min_width: d.min_width,
             max_width: d.max_width,
             sigma: d.tuning.edge_cfg.sigma,
@@ -78,7 +78,7 @@ impl Default for LaserStripeConfig {
 impl LaserStripeConfig {
     fn validate(&self) -> Result<(), String> {
         in_range("min_score", self.min_score, -1.0e9, 1.0e9)?;
-        in_range("noise_gate", self.noise_gate, 0.0, 1.0e3)?;
+        in_range("min_lead", self.min_lead, 0.0, 1.0e3)?;
         in_range("min_width", self.min_width, 0.0, 1.0e6)?;
         in_range("max_width", self.max_width, self.min_width, 1.0e6)?;
         in_range("sigma", self.sigma, 0.3, 20.0)?;
@@ -97,7 +97,7 @@ impl LaserStripeConfig {
             max_jump_px: _,
             max_gap_scans,
             prior_weight,
-            noise_gate: _,
+            min_lead: _,
             edge_cfg,
             smoothing: _,
         } = LaserExtractTuning::default();
@@ -117,7 +117,7 @@ impl LaserStripeConfig {
                 max_jump_px: self.max_jump_px,
                 max_gap_scans,
                 prior_weight,
-                noise_gate: self.noise_gate,
+                min_lead: self.min_lead,
                 edge_cfg: Edge1DConfig {
                     sigma: self.sigma,
                     derivative: edge_cfg.derivative,
