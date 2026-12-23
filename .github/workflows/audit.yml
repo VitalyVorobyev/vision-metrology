@@ -66,7 +66,8 @@ jobs:
       # large image through the same two interpolation paths as the others, and runs for
       # many minutes under Miri.
       - name: Pixel access and convolution (vm-primitives)
-        run: cargo +nightly miri test -p vm-primitives --lib -- raster:: edge::conv1d::
+        run: |
+          cargo +nightly miri test -p vm-primitives --lib -- raster:: edge::conv1d::
 
       - name: Warp and column gathering (vision-metrology)
         if: success() || failure()
