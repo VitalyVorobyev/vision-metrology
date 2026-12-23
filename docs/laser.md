@@ -57,7 +57,7 @@ Reuse one extractor over a sequence: it keeps its buffers.
 | `min_score` | 0 | Reflections or texture are taken for the stripe where it is missing. The score is twice the strength of the weaker edge, about half the contrast for a stripe of σ 1.5 px, so it scales with the image's intensity |
 | `noise_gate` | 4.3 | The stripe is very faint, or too many lines without one report one. See [below](#noise-and-reflections) |
 | `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines, or a reflection is [nearer than this](#noise-and-reflections) |
-| `prior_weight` | 0.02 | A brighter reflection lies within `max_jump_px`. A pair of edges `d` px from the expected centre has its score divided by `1 + prior_weight · d` |
+| `prior_weight` | 0.02 | A brighter reflection lies within `max_jump_px`. A pair of edges `d` px from the expected centre has its score divided by `1 + prior_weight · d`. For a faint stripe that is being followed, `d` is the distance from the bright spot near that centre, and counts 8 times |
 | `max_gap_scans` | 5 | After more than this many empty lines the whole line is searched afresh |
 | `roi_half_width` | 32 px | The stripe is wider than about 20 px, or moves by more than this from its first line to the second |
 | `smoothing` | none | Single lines jump. The running median keeps corners and slopes. It does not reach the first and last line of a run |
@@ -82,9 +82,9 @@ steps, slopes, wide bright bands, hot pixels, and backgrounds clipped to black o
 
 | Contrast over the noise | Right centres | Wrong centres |
 |---|---|---|
-| 4 | 82% | 2.4% |
-| 5 | 97% | 0.9% |
-| 6 | 99.4% | 0.2% |
+| 4 | 83% | 2.1% |
+| 5 | 97% | 0.7% |
+| 6 | 99.5% | 0.2% |
 | 8 and more | 100% | 0% |
 
 A stripe with a Gaussian profile of σ 1.5 px has weaker edges, and is found on 70, 92, 98 and 100%.

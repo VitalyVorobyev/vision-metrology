@@ -16,7 +16,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   black. It was 40 to 85% on most of them. **Faint stripes have more gaps**: of a stripe 4 px
   wide 0.6% of the lines at a contrast of 6 times the noise, 3% at 5 times and 18% at 4 times.
   [The laser guide](docs/laser.md#what-it-gets-wrong) lists the cases that remain, with their
-  numbers.
+  numbers. A clear stripe takes up to 15% more instructions than in 0.4.4, a line without any
+  stripe about twice as many, and a stripe beside a wide bright area 6 to 10 times fewer.
 - **`corr::find` and `find_topk` search `u16` and `f32` images at full precision**, in Rust and
   in Python. They took `u8` only, so a 12-bit image had to be reduced first and lost its low
   contrast. The scene must have the pixel type of the template. A NaN or infinite pixel anywhere
@@ -156,11 +157,12 @@ Rows in bold run without an error and give other results.
 | **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. When the scan's length is not a whole number of steps, edges move by up to 0.02 px and **amplitudes rise**, by up to 5% at 20 px and 15% at 6 px. Check a `threshold` that is close to the amplitudes you get: weak edges can pass it now | nothing |
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | nothing |
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
-| **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`. Remove a value that you scaled to the pixel type | nothing |
+| **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`, and 8 times that for a faint stripe that is being followed. Remove a value that you scaled to the pixel type | nothing |
 | **The laser's `min_score` of 0 rejected faint stripes through the penalty** | `noise_gate` does it, and follows the noise: stripes with a contrast under about 6 times the noise get gaps. Count the valid samples. A `min_score` chosen to reject noise can go. `noise_gate: 0.0` keeps every pair | nothing |
 | **The laser's score was the sum of the two edge strengths** | It is twice the weaker one, so it falls where the edges differ. Lower a `min_score` that barely passes such a stripe | nothing |
 | **A laser stripe that lights one pixel per line was found** | It counts as a hot pixel. Defocus the sheet, or set `noise_gate` to 0 | nothing |
 | **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | nothing |
+| Python: `LaserExtractor(sigma)` and `LaserExtractor.set_sigma(sigma)`, which every call replaced by `config.sigma` | `LaserExtractor()` and `LaserExtractConfig(sigma=…)` | the exception, at run time |
 | `LaserExtractTuning { … }` with every field named | Add `noise_gate`, or end with `..Default::default()` | the compiler |
 | `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | the error, at run time |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |

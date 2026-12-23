@@ -2155,6 +2155,8 @@ class LaserExtractConfig:
 
     The score is twice the strength of the weaker edge, in the image's intensity units, divided
     by `1 + prior_weight * distance`, with the distance in pixels from the expected centre.
+    While a stripe is followed but no pair passes the whole `noise_gate`, the distance is that
+    from the bright spot near the expected centre, and counts 8 times.
     `noise_gate` is the least strength of each edge, in standard deviations of the edge
     detector's response to the noise beside the pair, which is estimated on every line. Where
     a stripe is expected, 0.6 of it is enough. The gate needs no change for the pixel type; 0
@@ -2223,13 +2225,10 @@ class LaserLine:
 
 @final
 class LaserExtractor:
-    """Extracts the centreline of a laser stripe. `config.sigma` replaces `sigma` on every
-    `extract_line` call."""
+    """Extracts the centreline of a laser stripe. It keeps its buffers, so use one for a
+    sequence of images. The smoothing is `config.sigma`."""
 
-    def __new__(cls, sigma: Optional[float] = None) -> LaserExtractor: ...
-    def set_sigma(self, sigma: float) -> None:
-        """Set the smoothing. The next `extract_line` replaces it with `config.sigma`.
-        Raises `ValueError` when `sigma` is not finite and positive."""
+    def __new__(cls) -> LaserExtractor: ...
     def extract_line(
         self,
         img: ImageAny,

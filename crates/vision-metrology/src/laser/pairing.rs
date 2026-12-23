@@ -24,12 +24,12 @@ impl Expected {
         self.distance(center) <= self.reach
     }
 
-    /// The score of a pair that is near enough: its strength, less for lying further away.
-    pub(super) fn score(self, cfg: &LaserExtractConfig) -> impl Fn(&Pair) -> Option<f32> {
-        let k = cfg.tuning.prior_weight;
+    /// The score of a pair that is near enough: its strength, less by `weight` per pixel for
+    /// lying further away.
+    pub(super) fn score(self, weight: f32) -> impl Fn(&Pair) -> Option<f32> {
         move |p| {
             self.allows(p.center)
-                .then(|| p.strength / (1.0 + k * self.distance(p.center)))
+                .then(|| p.strength / (1.0 + weight * self.distance(p.center)))
         }
     }
 }

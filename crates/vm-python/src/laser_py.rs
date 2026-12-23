@@ -12,7 +12,7 @@ use vm_primitives::{BorderMode, Point2f};
 
 use crate::config::not_one_of;
 use crate::convert::{any_image_from_numpy, with_any_image};
-use crate::edge1d_py::{check_edge_config, check_sigma};
+use crate::edge1d_py::check_edge_config;
 use crate::shared::Shared;
 
 /// Configuration for [`LaserExtractor`] and [`extract_laser_line`].
@@ -298,23 +298,10 @@ pub struct LaserExtractor {
 #[pymethods]
 impl LaserExtractor {
     #[new]
-    #[pyo3(signature = (sigma=None))]
-    pub fn new(sigma: Option<f32>) -> PyResult<Self> {
-        let mut extractor = NativeExtractor::new();
-        if let Some(s) = sigma {
-            check_sigma(s)?;
-            extractor.set_sigma(s);
+    pub fn new() -> Self {
+        Self {
+            inner: Shared::new(NativeExtractor::new()),
         }
-        Ok(Self {
-            inner: Shared::new(extractor),
-        })
-    }
-
-    /// Update the Gaussian sigma used by the internal 1-D DoG detector.
-    pub fn set_sigma(&self, py: Python<'_>, sigma: f32) -> PyResult<()> {
-        check_sigma(sigma)?;
-        self.inner.with(py, |extractor| extractor.set_sigma(sigma));
-        Ok(())
     }
 
     /// Extract a laser stripe from `img` (`uint8`, `uint16`, or `float32`).
@@ -358,7 +345,7 @@ pub fn extract_laser_line(
     config: Option<LaserExtractConfig>,
     scan_range: Option<(usize, usize)>,
 ) -> PyResult<LaserLine> {
-    let ext = LaserExtractor::new(None)?;
+    let ext = LaserExtractor::new();
     ext.extract_line(py, img, config, scan_range)
 }
 

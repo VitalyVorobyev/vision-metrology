@@ -3016,7 +3016,7 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
     assert np.median(errs) < 0.25
 
     col_cfg = vm.LaserExtractConfig(axis="cols", coarse="max")
-    col_line = vm.LaserExtractor(1.0).extract_line(img.T.copy(), col_cfg, scan_range=(0, 40))
+    col_line = vm.LaserExtractor().extract_line(img.T.copy(), col_cfg, scan_range=(0, 40))
     assert col_line.axis == "cols"
     assert len(col_line.samples) == 40
     with pytest.raises(ValueError):
@@ -3067,8 +3067,6 @@ def test_an_unusable_sigma_raises(sigma):
     laser_cfg.sigma = edge_cfg.sigma = sigma
     for call in (
         lambda: vm.LaserExtractConfig(sigma=sigma),
-        lambda: vm.LaserExtractor(sigma),
-        lambda: vm.LaserExtractor().set_sigma(sigma),
         lambda: vm.extract_laser_line(img, laser_cfg),
         lambda: vm.Edge1DConfig(sigma=sigma),
         lambda: vm.Edge1DDetector(sigma),
@@ -3099,6 +3097,12 @@ def test_an_unusable_laser_setting_raises(setting, value):
     img = np.zeros((8, 32), np.uint8)
     with pytest.raises(ValueError, match=setting):
         vm.extract_laser_line(img, vm.LaserExtractConfig(**{setting: value}))
+
+
+def test_the_laser_extractor_takes_its_smoothing_from_the_config_only():
+    with pytest.raises(TypeError):
+        vm.LaserExtractor(1.0)
+    assert not hasattr(vm.LaserExtractor(), "set_sigma")
 
 
 def test_the_laser_settings_suit_every_pixel_type():

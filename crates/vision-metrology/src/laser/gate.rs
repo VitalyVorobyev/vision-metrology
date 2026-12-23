@@ -11,6 +11,7 @@ use vm_primitives::{
     BorderMode, Derivative1D, DoGKernel1D, Edge1DConfig, Edge1DDetector, EdgePeak, Pixel,
 };
 
+use super::coarse::coarse_center_in_range;
 use super::noise::{BLOCK, Noise, SIDE, deviation};
 use super::pairing::{Expected, Pair, best_pair};
 use super::scan::ScanLines;
@@ -22,6 +23,10 @@ const FOLLOWED_SHARE: f32 = 0.6;
 /// The share of the noise gate that the two edges of a followed pair must reach in the mean
 /// where a stronger pair puts it in question. Noise in the few places in question rarely does.
 const SURE_SHARE: f32 = 0.75;
+
+/// How many times `prior_weight` a pair loses per pixel when no pair is clear. An edge as faint
+/// as the noise says little about its own place, and the brightness of the line says more.
+const UNCLEAR_PRIOR: f32 = 8.0;
 
 /// How many times as strong as the followed pair another must be to put it in question.
 const RIVAL_RATIO: f32 = 2.0;
@@ -120,9 +125,13 @@ impl Gate {
             hi: spot,
             reach: f32::INFINITY,
         };
-        best_pair(&self.peaks, 0, cfg, anywhere.score(cfg), |p| {
-            self.stands_out(detector.response(), line, 0, p, Need::Whole, cfg)
-        })
+        best_pair(
+            &self.peaks,
+            0,
+            cfg,
+            anywhere.score(cfg.tuning.prior_weight),
+            |p| self.stands_out(detector.response(), line, 0, p, Need::Whole, cfg),
+        )
     }
 
     /// The best stripe where one is `expected` on scan line `scan_i`, searched for in `window`.
@@ -136,7 +145,7 @@ impl Gate {
         cfg: &LaserExtractConfig,
     ) -> Option<Pair> {
         let extremes = lines.extremes(scan_i)?;
-        let score = expected.score(cfg);
+        let score = expected.score(cfg.tuning.prior_weight);
         // The window shows enough of the noise to judge most stripes.
         let segment = lines.segment(scan_i, window.start, window.end);
         let peaks = detector.detect_in_ref(segment, &cfg.tuning.edge_cfg);
@@ -151,9 +160,16 @@ impl Gate {
             self.search(detector, segment, cfg);
             let judge =
                 |p: &Pair, need| self.stands_out(detector.response(), segment, start, p, need, cfg);
-            let found = best_pair(&self.peaks, start, cfg, &score, |p| {
-                judge(p, Need::Followed)
-            })?;
+            let (lo, hi) = (window.start - start, window.end - start);
+            let spot = coarse_center_in_range(segment, &cfg.tuning.coarse, lo, hi)? + start as f32;
+            let bright = Expected {
+                lo: spot,
+                hi: spot,
+                reach: f32::INFINITY,
+            }
+            .score(UNCLEAR_PRIOR * cfg.tuning.prior_weight);
+            let near = |p: &Pair| expected.allows(p.center).then(|| bright(p)).flatten();
+            let found = best_pair(&self.peaks, start, cfg, near, |p| judge(p, Need::Followed))?;
             let sure = judge(&found, Need::Sure);
             (found, sure)
         };

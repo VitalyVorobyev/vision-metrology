@@ -163,7 +163,9 @@ pub struct LaserExtractTuning {
     /// value that is negative or not finite is an error.
     ///
     /// The distance is that of `max_jump_px`. With no stripe to follow it is
-    /// the distance from the bright spot that `coarse` finds.
+    /// the distance from the bright spot that `coarse` finds. While a stripe is
+    /// followed but no pair passes the whole `noise_gate`, it is the distance
+    /// from the bright spot near the expected centre, and counts 8 times.
     pub prior_weight: f32,
     /// How far each edge of a stripe must stand out from the noise on its own
     /// side, in standard deviations of the edge detector's response to that

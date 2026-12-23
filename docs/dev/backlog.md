@@ -233,9 +233,8 @@ moves results or meaning.
     `str` in `build_contour_graph`.
   - Derivative names differ: `"dog"` and `"smooth_central"` in Python,
     `"derivative_of_gaussian"` and `"smooth_then_central"` in the npm package.
-  - Some Python arguments do nothing or differ from Rust. `Edge1DDetector(sigma)`,
-    `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
-    call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
+  - Some Python arguments do nothing or differ from Rust. `Edge1DDetector(sigma)` and
+    its `set_sigma` are replaced by `config.sigma` on every call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
     requires arguments that the free functions default.
   - `watershed` names its input `gradient`, but any relief works.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of

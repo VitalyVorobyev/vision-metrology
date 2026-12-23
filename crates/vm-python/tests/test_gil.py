@@ -217,7 +217,6 @@ def laser_extractor(_):
     cfg = vm.LaserExtractConfig(axis="cols")
 
     def intrude():
-        extractor.set_sigma(1.2)
         extractor.extract_line(stripe(), cfg)
 
     return dict(call=lambda: extractor.extract_line(img, cfg), arrays=[img],
