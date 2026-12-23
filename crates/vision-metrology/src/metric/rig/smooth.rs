@@ -331,7 +331,7 @@ impl RigPoseEstimator {
                 theta,
                 cov: j * s.p * j.transpose(),
             };
-            (pos, phi, _) = compose(pos, phi, &zero, &inc);
+            (pos, phi, ..) = compose(pos, phi, &zero, &inc, &zero);
             gated += s.gated as usize;
             out.push(SmoothedFrame {
                 frame: k + 1,

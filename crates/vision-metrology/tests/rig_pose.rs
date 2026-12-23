@@ -210,7 +210,9 @@ fn a_single_view_step_holds_rotation_at_the_prior() {
             (theta - want).abs() < 1e-7,
             "{hold:?}: θ {theta}, prior {want}"
         );
-        assert!((single.increment_covariance[(2, 2)] - 1e-6).abs() < 1e-9);
+        // The prior's σ, and that of the rotation it repeats.
+        let repeated = expect.map_or(prev.increment_covariance[(2, 2)], |_| 0.0);
+        assert!((single.increment_covariance[(2, 2)] - repeated - 1e-6).abs() < 1e-12);
         assert_eq!(t.views(16)[1].outcome, ViewOutcome::Used);
         assert_eq!(t.views(16)[1].weight, 1.0);
         // The translation error is the rotation error times the lever to the origin.
@@ -281,6 +283,92 @@ fn views_close_together_invent_no_rotation() {
             }
             let rms = (sum / f64::from(steps)).sqrt();
             assert!(rms < 5e-4, "{views} views {apart_px} px apart: {rms} rad");
+        }
+    }
+}
+
+/// Two views `apart_px` from each other see `steps` steps of 5 mrad about their middle, with
+/// 0.05 px of noise per axis.
+fn steadily_turning(apart_px: f64, steps: usize, rng: &mut Rng) -> RigTrajectory {
+    let (s, c) = TURN.sin_cos();
+    let mut sh = Vec::new();
+    for _ in 0..steps {
+        for x in [-0.5 * apart_px, 0.5 * apart_px] {
+            sh.push(Some(ViewShift {
+                d_px: Vec2f::new(
+                    (3.0 + (c - 1.0) * x + 0.05 * rng.normal()) as f32,
+                    (1.0 + s * x + 0.05 * rng.normal()) as f32,
+                ),
+                covariance: [0.0025, 0.0, 0.0025],
+                centroid: Point2f::new((500.0 + x) as f32, 400.0),
+                accepted: true,
+                closure_px: None,
+            }));
+        }
+    }
+    RigPoseEstimator::new()
+        .estimate(&one_camera(2), &sh, &RigPoseConfig::default())
+        .expect("valid")
+}
+
+/// Rotation per step of `steadily_turning`, rad.
+const TURN: f64 = 5e-3;
+
+/// A rotation that the views measure reaches the pose whatever their distance, nearly whole
+/// and within the uncertainty that the pose reports.
+#[test]
+fn a_real_rotation_is_followed_at_every_view_distance() {
+    let (steps, seeds) = (400, 20);
+    for apart_px in [30.0, 50.0, 99.0, 101.0, 200.0, 500.0] {
+        let (mut mean, mut square, mut reported) = (0.0, 0.0, 0.0);
+        for seed in 0..seeds {
+            let t = steadily_turning(apart_px, steps, &mut Rng::new(50 + seed));
+            let last = t.frames[steps];
+            let turned: f64 = t.frames[1..]
+                .iter()
+                .map(|f| f64::from(f.increment.rotation.angle()))
+                .sum();
+            let error = turned - TURN * steps as f64;
+            mean += error / seeds as f64;
+            square += error * error / seeds as f64;
+            reported += f64::from(last.covariance[(2, 2)]) / seeds as f64;
+        }
+        let (rms, reported) = (square.sqrt(), reported.sqrt());
+        assert!(
+            rms < reported,
+            "{apart_px} px: {rms} rad, reported {reported}"
+        );
+        assert!(
+            reported < 7.0 / apart_px,
+            "{apart_px} px: reported {reported}"
+        );
+        // 2 rad in all.
+        let limit = if apart_px < 50.0 { 0.1 } else { 0.04 };
+        assert!(mean.abs() < limit, "{apart_px} px: {mean} rad off");
+    }
+}
+
+/// Nothing changes suddenly with the distance of the views, least of all at 100 px, where
+/// they measure the rotation as well as it is known beforehand.
+#[test]
+fn the_rotation_does_not_jump_with_the_view_distance() {
+    let of = |apart_px: f64| {
+        steadily_turning(apart_px, 100, &mut Rng::new(9)).frames[1..]
+            .iter()
+            .map(|f| f64::from(f.increment.rotation.angle()))
+            .collect::<Vec<_>>()
+    };
+    for (from, to) in [(98.0, 122.0), (300.0, 330.0)] {
+        let mut before = of(from);
+        let mut apart_px = from;
+        while apart_px < to {
+            apart_px += 0.2;
+            let now = of(apart_px);
+            for (step, (a, b)) in before.iter().zip(&now).enumerate() {
+                let jump = (a - b).abs();
+                assert!(jump < 5e-5, "step {step} at {apart_px} px: {jump} rad");
+            }
+            before = now;
         }
     }
 }

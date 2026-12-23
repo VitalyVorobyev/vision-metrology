@@ -74,8 +74,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the matrix therefore counts: the migration table says what to do with an estimated one.
 - **`RigPoseEstimator` invented a rotation from views that see nearly the same point.** Two views
   with 0.05 px of noise gave a rotation of 49° rms at 0.1 px between them, and of 3.5° at 1 px.
-  A rotation measured with a larger σ than `rotation_prior_sigma_rad` is now held, and the step
-  is a `SingleView` one. A held rotation no longer lets a grossly wrong view into the
+  The previous step's rotation is now averaged with the measured one, weighted by
+  `rotation_prior_sigma_rad` and by what the views can measure. The same views give 0.01 and
+  0.1 mrad. A real rotation still comes through: of 2 rad in 400 steps, views 99 px apart miss
+  8 mrad and views 30 px apart 70. The reported σ counts that such steps share their errors, 29 and
+  233 mrad here. Views that measure the rotation to better than 0.3 mrad give the results they
+  gave. A step that keeps the expected rotation no longer lets a grossly wrong view into the
   translation either.
 - Python: `RigPoseEstimator.estimate` gave another trajectory, without an error, when
   `accepted` was a `bool` array holding bytes other than 0 and 1, as a view of `uint8`
@@ -105,7 +109,7 @@ Rows in bold run without an error and give other results.
 | **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | nothing |
 | `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | the error, at run time |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |
-| **`RigPoseEstimator` measured the rotation from any two views** | It holds a rotation that they measure worse than `rotation_prior_sigma_rad`, 1e-3 rad by default. Raise that where the rotation changes by more from step to step | nothing |
+| **`RigPoseEstimator` measured the rotation from any two views** | Views that measure it worse than about 0.3 of `rotation_prior_sigma_rad`, 1e-3 rad by default, are averaged with the previous step's rotation. The pose follows a steady rotation, and the reported σ of rotation and pose is larger over such steps. With `RotationHold::Zero` a real rotation is drawn towards none: use `Previous`, the default, where the substrate turns | nothing |
 | **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
 | `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Add `status`, or `..` in a pattern. Check that it is `Accepted` before using `shift` | the compiler |
 

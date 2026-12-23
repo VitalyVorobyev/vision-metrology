@@ -42,7 +42,7 @@ pub struct ViewShift {
 
 // ── configuration ───────────────────────────────────────────────────────
 
-/// The rotation a step holds when it cannot measure one.
+/// The rotation a step expects, and holds when it cannot measure one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[non_exhaustive]
 pub enum RotationHold {
@@ -50,7 +50,8 @@ pub enum RotationHold {
     /// any step has been estimated.
     #[default]
     Previous,
-    /// No rotation.
+    /// No rotation. For a substrate that does not turn: a real rotation is drawn towards none
+    /// at every step whose views do not measure it well, so that a part of it is lost each time.
     Zero,
 }
 
@@ -111,14 +112,20 @@ pub struct RigPoseConfig {
     pub tukey_c: Option<f32>,
     /// When set, a shift whose `closure_px` exceeds this is not used.
     pub max_closure_px: Option<f32>,
-    /// The rotation a step holds when its views do not measure one.
+    /// The rotation expected of a step before its views are seen.
     pub rotation_hold: RotationHold,
-    /// 1-σ of that held rotation, rad, and the largest σ a measured one may have. A step
-    /// whose views measure the rotation worse holds it: with one usable view, or with views
-    /// lifted close together. At the default 1e-3, two views whose shifts have 0.05 px of
-    /// noise, and the default `shift_sigma_floor_px`, need 100 px between their centroids.
-    /// So state how much the rotation may change from step to step: one that changes by
-    /// more, seen by such views only, is missing from the pose.
+    /// 1-σ of that expectation, rad: how much the rotation may change from step to step.
+    ///
+    /// The expected rotation is averaged with what the views measure, each weighted by its
+    /// certainty, so views lifted close together do not turn their noise into a rotation. At
+    /// the default 1e-3 the two count alike for two views 100 px apart whose shifts have
+    /// 0.05 px of noise, with the default `shift_sigma_floor_px`. Views that measure the
+    /// rotation to better than about a third of this σ, 320 px apart in that example, are used
+    /// alone, and one view alone holds it.
+    ///
+    /// A steady rotation is followed after a few steps, and a change of more than this σ is
+    /// too when the views agree on it. With views much closer together than the example's it
+    /// takes longer: at 50 px 10 steps, at 10 px 100.
     pub rotation_prior_sigma_rad: f32,
     /// Process noise a bridged step adds to the increment it carries forward.
     pub motion_noise: MotionNoise,
@@ -175,8 +182,8 @@ pub enum RigStep {
     Anchor,
     /// Translation and rotation from two or more views.
     Measured,
-    /// Translation only, rotation held at the prior: one usable view, or views lifted too
-    /// close together to measure the rotation within
+    /// Translation from the views, and a rotation that is more the expected one than theirs:
+    /// one usable view, or views lifted so close together that they measure it worse than
     /// [`rotation_prior_sigma_rad`](RigPoseConfig::rotation_prior_sigma_rad).
     SingleView,
     /// No usable view: the previous increment carried forward with growing covariance.
@@ -276,11 +283,16 @@ pub struct RigFrame {
     /// Substrate→plane.
     pub pose: Isometry2f,
     /// First-order covariance of `pose`, accumulated over the increments from the anchor.
+    /// Where the expected rotation has a share in the increments their errors are alike from
+    /// step to step, and this counts it.
     pub covariance: Matrix3<f32>,
     /// The plane-frame motion from the previous frame: `pose = increment * previous pose`.
     /// The identity at the anchor.
     pub increment: Isometry2f,
-    /// Covariance of `increment`.
+    /// Covariance of `increment`. The rotation's σ covers the noise of the views and the
+    /// chance that the rotation changed by
+    /// [`rotation_prior_sigma_rad`](RigPoseConfig::rotation_prior_sigma_rad) unseen. With
+    /// [`RotationHold::Previous`] it grows over steps that measure no rotation.
     pub increment_covariance: Matrix3<f32>,
     /// Views used in the step.
     pub views_used: usize,
@@ -303,7 +315,7 @@ pub struct RigStats {
     pub frames: usize,
     /// Steps of each kind.
     pub measured: usize,
-    /// Steps that held rotation at the prior.
+    /// Steps whose rotation is mostly the expected one: [`RigStep::SingleView`].
     pub single_view: usize,
     /// Steps carried forward without a measurement.
     pub bridged: usize,

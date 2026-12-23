@@ -2781,10 +2781,13 @@ class RigPoseTuning:
 
 @final
 class RigPoseConfig:
-    """`anchor` is the frame-0 substrate→plane `(tx, ty, theta)`. A step whose views measure
-    the rotation with a σ above `rotation_prior_sigma_rad`, because there is one or they see
-    nearly the same point, holds it: at the previous step's, or at none, as `rotation_hold`
-    says (`'previous'` or `'zero'`). Such a step is a `'single_view'` one, and reports that σ."""
+    """`anchor` is the frame-0 substrate→plane `(tx, ty, theta)`. A step's rotation
+    is expected to be the previous step's, or none, as `rotation_hold` says (`'previous'` or
+    `'zero'`), to within `rotation_prior_sigma_rad`. This is averaged with what the views
+    measure, by the certainty of each, and has no weight where they measure the rotation to
+    a third of that σ. A step whose rotation is mostly the expected one, because there is one
+    view or they see nearly the same point, is a `'single_view'` one. With `'zero'` a real
+    rotation is drawn towards none at every such step."""
     anchor: tuple[float, float, float]
     huber_k: float
     tukey_c: float | None

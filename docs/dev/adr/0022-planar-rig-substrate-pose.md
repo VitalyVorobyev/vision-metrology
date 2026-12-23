@@ -55,9 +55,19 @@ but does not register images.
     covariance.
 - **No usable view: bridge.** The prediction (the last increment plus the motion noise at
   the last lever centre) is the step, marked `Bridged`. The chain is never split.
-- **A rotation measured worse than the prior is held** at the prior (`RotationHold::Previous`
-  or `Zero`, with its σ), and the step is marked `SingleView`: with one usable view, or with
-  lift points close together. The translation stays robust.
+- **The rotation prior is an observation**, not a fallback: `RotationHold::Previous` or `Zero`
+  with its σ, and a Huber weight. Holding the rotation where the views measure it worse than
+  the prior lost a real rotation at 99 px between two views and kept it at 101.
+  - Its information is full where the views are worse than it, and falls linearly to nothing
+    where their variance is a tenth of its own. Good views are therefore not biased, which a
+    fixed prior does at every step with `Zero`.
+  - It is weighted by the stated σ, not by a prediction variance that grows with the steps, as a
+    Kalman filter would. That variance grows without bound over views that see one point, and
+    lets their noise in: 22 mrad per step for the case above.
+  - The reported covariance does contain that growth. The errors of successive steps are alike
+    through the prior, and the pose covariance carries the correlation. Composed as if
+    independent it read 20 mrad for a pose that was 470 off (views 10 px apart).
+  - A step is marked `SingleView` when the prior has more than half of the weight.
 - **Scale is a separate diagnostic.** `path_length_ratio` compares the path of a substrate
   point with an external one. Cross-view agreement cannot check scale: a common
   plane-height error scales every view's lift alike and cancels between views.
