@@ -15,13 +15,15 @@ use vision_metrology::contour::{
     simplify_polyline_rdp as native_simplify_polyline_rdp,
     smooth_polyline as native_smooth_polyline,
 };
+use vision_metrology::fit::Fit;
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel as NativeEdgel};
-use vm_primitives::{Error, Point2f, Vec2f};
+use vm_primitives::{Circle2f, Error, Line2f, Point2f, Vec2f};
 
 use crate::config::EdgeConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::fit_py::{Circle, Line};
 use crate::segment::parse_connectivity;
-use crate::types::{Circle, Edgel, Line};
+use crate::types::Edgel;
 
 fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let mut flat = Vec::with_capacity(pts.len() * 2);
@@ -173,7 +175,7 @@ fn convert_primitives(
     prims: Vec<NativePrimitive>,
     pts: &[Point2f],
     closed: bool,
-) -> Vec<ContourPrimitive> {
+) -> Result<Vec<ContourPrimitive>, Error> {
     // Match segment_polyline's treatment of a repeated closing vertex.
     let mut n = pts.len();
     if closed && n > 2 && (pts[n - 1] - pts[0]).norm() < 1e-4 {
@@ -182,13 +184,28 @@ fn convert_primitives(
     prims.into_iter().map(|p| convert_primitive(p, n)).collect()
 }
 
-fn convert_primitive(p: NativePrimitive, n: usize) -> ContourPrimitive {
+/// A fit with the statistics of a part of a contour, which states no covariance.
+fn part<M>(
+    fit: Result<Fit<M>, Error>,
+    rms: f32,
+    max_dev: f32,
+    n_used: usize,
+) -> Result<Fit<M>, Error> {
+    let mut fit = fit?;
+    (fit.rms, fit.max_dev, fit.n_used) = (rms, max_dev, n_used);
+    Ok(fit)
+}
+
+fn convert_primitive(p: NativePrimitive, n: usize) -> Result<ContourPrimitive, Error> {
     let support = |(a, b): (usize, usize)| {
         if a <= b { b - a + 1 } else { n - a + b + 1 }
     };
-    match p {
+    Ok(match p {
         NativePrimitive::Line(l) => {
-            let n_used = support(l.range);
+            let along = |q: Point2f| f64::from(l.line.dir.dot(&(q - l.line.p)));
+            let (a, b) = (along(l.start), along(l.end));
+            let line = Fit::<Line2f>::known(l.line, (a.min(b), a.max(b)), None);
+            let fit = part(line, l.rms, l.max_dev, support(l.range))?;
             ContourPrimitive {
                 kind: "line".to_string(),
                 start: (l.start.x, l.start.y),
@@ -196,23 +213,15 @@ fn convert_primitive(p: NativePrimitive, n: usize) -> ContourPrimitive {
                 rms: l.rms,
                 max_dev: l.max_dev,
                 range: l.range,
-                line: Some(Line {
-                    px: l.line.p.x,
-                    py: l.line.p.y,
-                    dx: l.line.dir.x,
-                    dy: l.line.dir.y,
-                    rms: l.rms,
-                    max_dev: l.max_dev,
-                    n_used,
-                    status: None,
-                }),
+                line: Some(Line { fit, status: None }),
                 circle: None,
                 start_angle: None,
                 sweep_angle: None,
             }
         }
         NativePrimitive::Arc(a) => {
-            let n_used = support(a.range);
+            let circle = Fit::<Circle2f>::known(a.circle, None);
+            let fit = part(circle, a.rms, a.max_dev, support(a.range))?;
             ContourPrimitive {
                 kind: "arc".to_string(),
                 start: (a.start.x, a.start.y),
@@ -221,21 +230,13 @@ fn convert_primitive(p: NativePrimitive, n: usize) -> ContourPrimitive {
                 max_dev: a.max_dev,
                 range: a.range,
                 line: None,
-                circle: Some(Circle {
-                    cx: a.circle.center.x,
-                    cy: a.circle.center.y,
-                    r: a.circle.radius,
-                    rms: a.rms,
-                    max_dev: a.max_dev,
-                    n_used,
-                    status: None,
-                }),
+                circle: Some(Circle { fit, status: None }),
                 start_angle: Some(a.start_angle),
                 sweep_angle: Some(a.sweep_angle),
             }
         }
         _ => unreachable!("unexpected ContourPrimitive variant"),
-    }
+    })
 }
 
 /// A junction-aware graph of subpixel edgel chains.
@@ -306,7 +307,7 @@ impl ContourGraph {
                 .iter()
                 .map(|e| {
                     let prims = segment_contour_edge(e, &cfg)?;
-                    Ok(convert_primitives(prims, &e.points, e.is_loop))
+                    convert_primitives(prims, &e.points, e.is_loop)
                 })
                 .collect::<Result<_, Error>>()
         })
@@ -392,7 +393,7 @@ pub fn segment_polyline(
     let cfg = config.unwrap_or_default().to_native()?;
     py.detach(|| {
         let prims = native_segment_polyline(&pts, is_closed, &cfg)?;
-        Ok(convert_primitives(prims, &pts, is_closed))
+        convert_primitives(prims, &pts, is_closed)
     })
     .map_err(value_error)
 }

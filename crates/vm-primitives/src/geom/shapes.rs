@@ -1,5 +1,5 @@
 //! Geometric primitives: [`Circle2f`], [`Ellipse2f`] and the algebraic
-//! [`Conic2f`] they convert through.
+//! [`Conic2f`] they convert through, [`OrientedRect2f`] and [`Slot2f`].
 //!
 //! A conic is represented by the general equation
 //!
@@ -350,6 +350,80 @@ impl Ellipse2f {
 // Tests
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// OrientedRect2f
+// ---------------------------------------------------------------------------
+
+/// A rectangle at any angle.
+///
+/// Its sides are numbered from the one that faces the direction `angle`, and on in the sense
+/// from +x to +y: 0 and 2 are `half_size.x` from the centre, 1 and 3 are `half_size.y`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct OrientedRect2f {
+    /// Centre, in pixels.
+    pub center: Point2f,
+    /// Half the size along the direction `angle` (`x`) and across it (`y`), in pixels.
+    pub half_size: Vec2f,
+    /// Direction of `half_size.x` in radians, from +x towards +y.
+    pub angle: f32,
+}
+
+impl OrientedRect2f {
+    /// The corners. Corner `k` is the end of side `k`, where side `k + 1` begins.
+    pub fn corners(&self) -> [Point2f; 4] {
+        let (s, c) = self.angle.sin_cos();
+        let (h, u, v) = (self.half_size, Vec2f::new(c, s), Vec2f::new(-s, c));
+        [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)]
+            .map(|(i, j)| self.center + u * (i * h.x) + v * (j * h.y))
+    }
+
+    /// Signed distance from `p` to the outline: positive outside, negative inside.
+    pub fn signed_distance(&self, p: Point2f) -> f32 {
+        let (s, c) = self.angle.sin_cos();
+        let d = p - self.center;
+        let x = (d.x * c + d.y * s).abs() - self.half_size.x;
+        let y = (d.y * c - d.x * s).abs() - self.half_size.y;
+        x.max(0.0).hypot(y.max(0.0)) + x.max(y).min(0.0)
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Slot2f
+// ---------------------------------------------------------------------------
+
+/// A slot: two parallel sides closed by two half circles.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct Slot2f {
+    /// Centre, in pixels.
+    pub center: Point2f,
+    /// Distance from the centre to the centre of either half circle, in pixels. It is also
+    /// half the length of a side; the slot reaches `half_length + radius` from its centre.
+    pub half_length: f32,
+    /// Radius of the half circles and half the width of the slot, in pixels.
+    pub radius: f32,
+    /// Direction of the length in radians, from +x towards +y.
+    pub angle: f32,
+}
+
+impl Slot2f {
+    /// The centres of the half circles, first the one in the direction `angle`.
+    pub fn end_centers(&self) -> [Point2f; 2] {
+        let (s, c) = self.angle.sin_cos();
+        let d = Vec2f::new(c, s) * self.half_length;
+        [self.center + d, self.center - d]
+    }
+
+    /// Signed distance from `p` to the outline: positive outside, negative inside.
+    pub fn signed_distance(&self, p: Point2f) -> f32 {
+        let (s, c) = self.angle.sin_cos();
+        let d = p - self.center;
+        let along = (d.x * c + d.y * s).abs() - self.half_length;
+        along.max(0.0).hypot(d.y * c - d.x * s) - self.radius
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -541,5 +615,45 @@ mod tests {
             ..ell.clone()
         };
         assert!(!flat.contains(ell.center) && !flat.is_near_boundary(ell.center, 1.0));
+    }
+
+    #[test]
+    fn an_oriented_rectangle_has_its_corners_on_its_outline() {
+        let r = OrientedRect2f {
+            center: Point2f::new(10.0, 20.0),
+            half_size: Vec2f::new(4.0, 2.0),
+            angle: core::f32::consts::FRAC_PI_2,
+        };
+        let c = r.corners();
+        assert!((c[0] - Point2f::new(8.0, 24.0)).norm() < 1e-5, "{c:?}");
+        assert!((c[1] - Point2f::new(8.0, 16.0)).norm() < 1e-5, "{c:?}");
+        assert!(c.iter().all(|&p| r.signed_distance(p).abs() < 1e-5));
+        assert!((r.signed_distance(r.center) + 2.0).abs() < 1e-5);
+        // 3 and 4 past a corner.
+        let d = r.signed_distance(Point2f::new(5.0, 28.0));
+        assert!((d - 5.0).abs() < 1e-5, "{d}");
+    }
+
+    #[test]
+    fn a_slot_is_measured_from_its_sides_and_ends() {
+        let s = Slot2f {
+            center: Point2f::new(10.0, 20.0),
+            half_length: 6.0,
+            radius: 2.0,
+            angle: 0.0,
+        };
+        assert_eq!(
+            s.end_centers(),
+            [Point2f::new(16.0, 20.0), Point2f::new(4.0, 20.0)]
+        );
+        for (x, y, want) in [
+            (10.0, 22.0, 0.0),
+            (13.0, 15.0, 3.0),
+            (18.0, 20.0, 0.0),
+            (10.0, 20.0, -2.0),
+            (1.0, 24.0, 3.0),
+        ] {
+            assert!((s.signed_distance(Point2f::new(x, y)) - want).abs() < 1e-5);
+        }
     }
 }

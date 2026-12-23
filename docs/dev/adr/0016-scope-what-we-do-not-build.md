@@ -1,7 +1,7 @@
 # ADR-0016: Scope: what this library builds, and what it does not
 
 - Status: Accepted
-- Date: 2026-12-22
+- Date: 2026-12-23
 
 ## Context
 
@@ -47,8 +47,11 @@ An operator inside this scope still needs a use case, synthetic truth and the
   as far as 3-D goes.
 - **Robot control.** The output ends at measured geometry in a stated frame.
 - **Acquisition and orchestration.** No cameras, triggering or scheduling.
-- **Verdicts.** The library reports values with their residuals and uncertainty. Tolerances
-  belong to the application, or to the lab.
+- **Verdicts on a part.** The library compares one measured value with its limits and says
+  whether its uncertainty allows an answer
+  ([ADR-0026](0026-dimensions-and-their-uncertainty.md)). Recipes, the limits themselves, and
+  what a failed or uncertain dimension means for the part belong to the application, or to the
+  lab.
 
 ## Alternatives
 

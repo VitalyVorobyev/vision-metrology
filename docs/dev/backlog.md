@@ -59,6 +59,15 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Measurement
 
+- **The covariance of `fit_rigid` and `fit_similarity` is not corrected for a robust loss.** It
+  is the weighted residual sum over `n − p`, which for a line or a circle states a fifth too little
+  at a Tukey radius of 3.5 σ ([ADR-0026](adr/0026-dimensions-and-their-uncertainty.md)). Take the
+  variance from `fit/uncertainty.rs`; the pose rows of the accuracy suite move.
+- **A robust fit through few points can keep an outlier** and lands far off, with and without
+  RANSAC ([evidence](../evidence/dimensions.md#outliers-among-few-points)). An exhaustive start
+  over all minimal subsets is cheap for 10 to 15 points: 120 triples for a circle through 10.
+- **A caliper reads a small round edge too far inside**, by about σ²/2r of the smoothing: 0.02 px at a
+  radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private
   strips most regional disagreement is real model error: it far exceeds the local
   covariance, part of it is a rotation that the similarity fit absorbs, and part is

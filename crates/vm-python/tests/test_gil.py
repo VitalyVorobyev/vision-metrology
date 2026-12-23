@@ -51,7 +51,10 @@ DEADLINE_S = 20.0
 
 # Array-taking callables that keep the GIL: name -> reason.
 KEEPS_GIL = {
+    "Circle.known": "only copies a small matrix",
     "Curve.__init__": "only copies the points",
+    "Line.known": "only copies a small matrix",
+    "MeasuredPoint.__init__": "only copies a small matrix",
     "RigTrajectory.path_length_ratio": "one short pass over the frames",
     "RigSmoothed.path_length_ratio": "one short pass over the frames",
 }
@@ -525,6 +528,33 @@ def fits(name):
     function = getattr(vm, name)
     cfg = vm.FitConfig(ransac_iters=50)
     return dict(call=lambda: function(pts, cfg), arrays=[pts])
+
+
+def many_on_side(a, b):
+    """Points along a side, a little off it."""
+    t = np.linspace(0.1, 0.9, 50_000)[:, None]
+    wave = 0.1 * np.sin(1000.0 * t)
+    return (np.array(a) * (1 - t) + np.array(b) * t + wave).astype(np.float32)
+
+
+def many_on_end(x, side):
+    t = np.linspace(-1.4, 1.4, 50_000)
+    xy = np.stack([x + side * 15.0 * np.cos(t), 40.0 + 15.0 * np.sin(t)], axis=1)
+    return xy.astype(np.float32)
+
+
+@gil("fit_rect")
+def rect_fit(name):
+    corners = [(90, 20), (90, 60), (10, 60), (10, 20), (90, 20)]
+    sides = [many_on_side(a, b) for a, b in zip(corners, corners[1:])]
+    return dict(call=lambda: vm.fit_rect(sides), arrays=sides)
+
+
+@gil("fit_slot")
+def slot_fit(name):
+    sides = [many_on_side((80, 55), (30, 55)), many_on_side((30, 25), (80, 25))]
+    ends = [many_on_end(80, 1), many_on_end(30, -1)]
+    return dict(call=lambda: vm.fit_slot(sides, ends), arrays=sides + ends)
 
 
 @gil("Fitter.fit_line", "Fitter.fit_circle", "Fitter.fit_ellipse")

@@ -10,8 +10,9 @@ use vm_primitives::{Error, Point2f};
 
 use crate::config::{FitConfig, LsdConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::fit_py::{Circle, Ellipse, Line};
 use crate::shared::Shared;
-use crate::types::{Circle, Ellipse, Line, LineSegment};
+use crate::types::LineSegment;
 
 fn segments_to_pylist<'py>(
     py: Python<'py>,
@@ -106,49 +107,19 @@ impl Fitter {
     /// Fit an ellipse to an `(N, 2)` float array. Raises `ValueError` when the points do not
     /// determine one: too few, or on a line.
     pub fn fit_ellipse(&self, py: Python<'_>, pts: Coords<'_>) -> PyResult<Ellipse> {
-        let f = self.fit(py, pts, fit_ellipse)?;
-        Ok(Ellipse {
-            cx: f.model.center.x,
-            cy: f.model.center.y,
-            a: f.model.semi_major(),
-            b: f.model.semi_minor(),
-            angle: f.model.angle,
-            rms: f.rms,
-            max_dev: f.max_dev,
-            n_used: f.n_used,
-            status: f.status.as_str(),
-        })
+        self.fit(py, pts, fit_ellipse).map(Ellipse::from)
     }
 
     /// Fit a circle to an `(N, 2)` float array. Raises `ValueError` when the points do not
     /// determine one: too few, or on a line.
     pub fn fit_circle(&self, py: Python<'_>, pts: Coords<'_>) -> PyResult<Circle> {
-        let f = self.fit(py, pts, fit_circle)?;
-        Ok(Circle {
-            cx: f.model.center.x,
-            cy: f.model.center.y,
-            r: f.model.radius,
-            rms: f.rms,
-            max_dev: f.max_dev,
-            n_used: f.n_used,
-            status: Some(f.status.as_str()),
-        })
+        self.fit(py, pts, fit_circle).map(Circle::from)
     }
 
     /// Fit a line to an `(N, 2)` float array by total least squares. Raises `ValueError` when
     /// the points do not determine one: fewer than two, or all in one place.
     pub fn fit_line(&self, py: Python<'_>, pts: Coords<'_>) -> PyResult<Line> {
-        let f = self.fit(py, pts, fit_line)?;
-        Ok(Line {
-            px: f.model.p.x,
-            py: f.model.p.y,
-            dx: f.model.dir.x,
-            dy: f.model.dir.y,
-            rms: f.rms,
-            max_dev: f.max_dev,
-            n_used: f.n_used,
-            status: Some(f.status.as_str()),
-        })
+        self.fit(py, pts, fit_line).map(Line::from)
     }
 
     /// Return a copy of the current config.

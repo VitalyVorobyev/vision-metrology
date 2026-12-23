@@ -1,7 +1,7 @@
 //! Fits of lines, circles, ellipses and transforms.
 
 use vision_metrology::fit::*;
-use vision_metrology::{Point2f, Vec2f};
+use vision_metrology::{OrientedRect2f, Point2f, Slot2f, Vec2f};
 
 use crate::relations::*;
 
@@ -125,6 +125,98 @@ fn similarity_reading(p: &[Point2f], cfg: &FitConfig) -> Reading {
     })
 }
 
+/// Ten points on each side of a rectangle, side after side.
+fn rect() -> Vec<Point2f> {
+    let corners = OrientedRect2f {
+        center: Point2f::new(9.0, -4.0),
+        half_size: Vec2f::new(60.0, 25.0),
+        angle: 0.3,
+    }
+    .corners();
+    let side = |k: usize| {
+        let (a, b) = (corners[(k + 3) % 4], corners[k]);
+        (0..10).map(move |i| a + (b - a) * (0.05 + 0.1 * i as f32) + jitter(10 * k + i))
+    };
+    (0..4).flat_map(side).collect()
+}
+
+/// Ten points on each side of a slot, and on each end.
+fn slot() -> Vec<Point2f> {
+    let (u, v) = (Vec2f::new(0.96, 0.28), Vec2f::new(-0.28, 0.96));
+    let center = Point2f::new(9.0, -4.0);
+    let side = |k: usize| {
+        let sign = [1.0, -1.0][k % 2];
+        (0..10).map(move |i| {
+            let t = (i as f32 - 4.5) / 5.0;
+            let (x, y) = if k < 2 {
+                (40.0 * t, sign * 20.0)
+            } else {
+                let (s, c) = (1.5 * t).sin_cos();
+                (sign * (45.0 + 20.0 * c), 20.0 * s)
+            };
+            center + u * x + v * y + jitter(10 * k + i)
+        })
+    };
+    (0..4).flat_map(side).collect()
+}
+
+/// The parts as [`rect`] and [`slot`] list them. A mirror turns the order around: the sides at
+/// ±90° change places, and the operator is told so, as a caller would.
+fn parts(
+    p: &[Point2f],
+    swapped: impl Fn(&[&[Point2f]; 4]) -> bool,
+    at: [usize; 2],
+) -> [&[Point2f]; 4] {
+    let mut parts: [&[Point2f]; 4] = std::array::from_fn(|k| &p[10 * k..10 * (k + 1)]);
+    if swapped(&parts) {
+        parts.swap(at[0], at[1]);
+    }
+    parts
+}
+
+fn middle(p: &[Point2f]) -> Point2f {
+    Point2f::from(p.iter().map(|p| p.coords).sum::<Vec2f>() / p.len() as f32)
+}
+
+/// The corner between sides 0 and 1, the centre, and the sizes.
+fn rect_reading(p: &[Point2f], cfg: &FitConfig) -> Reading {
+    let mirrored = |s: &[&[Point2f]; 4]| {
+        let [a, b, c, d] = s.map(middle);
+        (a - c).perp(&(b - d)) < 0.0
+    };
+    let parts = parts(p, mirrored, [1, 3]);
+    fit_rect(parts, cfg)
+        .and_then(|r| r.rect)
+        .map_or_else(Reading::refused, |fit| {
+            let h = fit.model.half_size;
+            Reading::of([quality(
+                Feature::at(fit.model.center)
+                    .with(Unit::Size, h.x)
+                    .with(Unit::Size, h.y),
+                &fit,
+            )])
+        })
+}
+
+/// The centres of both ends, and the radius.
+fn slot_reading(p: &[Point2f], cfg: &FitConfig) -> Reading {
+    let mirrored = |s: &[&[Point2f]; 4]| {
+        let [a, b, c, d] = s.map(middle);
+        (c - d).perp(&(a - b)) < 0.0
+    };
+    let [a, b, c, d] = parts(p, mirrored, [0, 1]);
+    fit_slot([a, b], [c, d], cfg)
+        .and_then(|r| r.slot)
+        .map_or_else(Reading::refused, |fit| {
+            let Slot2f { radius, .. } = fit.model;
+            Reading::of(
+                fit.model
+                    .end_centers()
+                    .map(|p| quality(Feature::at(p).with(Unit::Size, radius), &fit)),
+            )
+        })
+}
+
 /// Points that are exactly on a line, in every frame.
 fn collinear() -> Vec<Point2f> {
     (0..12)
@@ -160,6 +252,10 @@ pub const TABLE: &[OnPoints] = &[
     OnPoints("fit::fit_ellipse (robust)", || arc(80.0, 50.0), |p, u| ellipse_reading(p, &robust(u)), [Ulps(4), Ulps(4), LENGTHS, Ulps(4), DRAWS,  Exact]),
     OnPoints("fit::fit_circle (a line)", collinear,        |p, u| says_degenerate(p, fit_circle(p, &plain(u))),   [ON_LINE, ON_LINE, ON_LINE, ON_LINE, ENDS, Exact]),
     OnPoints("fit::fit_ellipse (a line)", collinear,       |p, u| says_degenerate(p, fit_ellipse(p, &plain(u))),  [ON_LINE, ON_LINE, ON_LINE, ON_LINE, ENDS, Exact]),
+    OnPoints("fit::fit_rect",          rect,               |p, u| rect_reading(p, &plain(u)),        [Ulps(2), Exact,  Ulps(2), Ulps(2), SIDES,   Exact]),
+    OnPoints("fit::fit_rect (robust)", rect,               |p, u| rect_reading(p, &robust(u)),       [Ulps(2), Ulps(2), LENGTHS, Ulps(2), SIDES,  Exact]),
+    OnPoints("fit::fit_slot",          slot,               |p, u| slot_reading(p, &plain(u)),        [Ulps(2), Exact,  Ulps(2), Ulps(2), SIDES,   Exact]),
+    OnPoints("fit::fit_slot (robust)", slot,               |p, u| slot_reading(p, &robust(u)),       [Ulps(2), Ulps(2), LENGTHS, Ulps(2), SIDES,  Exact]),
     OnPoints("fit::fit_rigid",         pairs,              |p, u| rigid_reading(p, &plain(u)),       [Ulps(4), Ulps(4), Ulps(4), Ulps(4), PAIRS, Exact]),
     OnPoints("fit::fit_rigid (robust)", pairs,             |p, u| rigid_reading(p, &robust(u)),      [Ulps(4), Ulps(4), LENGTHS, Ulps(4), PAIRS, Exact]),
     OnPoints("fit::fit_similarity",    pairs,              |p, u| similarity_reading(p, &plain(u)),  [Ulps(4), Ulps(4), Ulps(4), Ulps(4), PAIRS, Exact]),
@@ -171,6 +267,7 @@ const ENDS: Claim = No("the reading is the first point");
 const LENGTHS: Claim =
     No("the loss and the inlier distance are lengths, so they must grow with the points: `unit`");
 const DRAWS: Claim = No("the consensus stage draws points by index");
+const SIDES: Claim = No("the side of a point is told by its place in the list");
 const PAIRS: Claim = No("the first half are sources and the second destinations");
 
 #[test]

@@ -14,8 +14,9 @@ use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
 pub use super::bead::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
+use super::layout::caliper_placements;
 pub use super::model::CaliperShape;
-use super::model::{caliper_placements, measure_placed};
+use super::model::measure_placed;
 use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
 
 /// Everything one caliper measurement computed, from the sampled profile to the result.
@@ -233,8 +234,8 @@ pub struct CaliperPlacement {
     pub object_index: usize,
     /// Index of this caliper within its object, `0..object.n_calipers`.
     pub caliper_index: usize,
-    /// The placed geometry — a rectangle (line objects) or a radial caliper
-    /// (circle objects).
+    /// The placed geometry — a rectangle (lines and straight sides) or a radial caliper
+    /// (circles, ellipses and round ends).
     pub shape: CaliperShape,
 }
 

@@ -86,6 +86,19 @@ mod curve_offset;
 #[path = "accuracy/pose.rs"]
 mod pose;
 
+// The covariance of line, circle and ellipse fits against their spread.
+#[path = "accuracy/uncertainty.rs"]
+mod uncertainty;
+// The dimensions between fitted features against their spread.
+#[path = "accuracy/relate.rs"]
+mod relate;
+// Ellipse, rectangle and slot objects of a metrology model.
+#[path = "accuracy/objects.rs"]
+mod objects;
+// Wrong verdicts of a tolerance check, and wrong deviations that show no sign of it.
+#[path = "accuracy/verdicts.rs"]
+mod verdicts;
+
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;
@@ -1443,6 +1456,25 @@ struct Row {
 /// chord) with 10% gross outliers, where RANSAC's own consensus metric
 /// becomes ambiguous among near-collinear points.
 const ROWS: &[Row] = &[
+    // px: the worst of the centre, both lengths and the angle at the end of the part.
+    Row {
+        name: "metrology_ellipse",
+        measure: objects::ellipse,
+        bias_envelope: 0.04,
+        sigma_envelope: 0.075,
+    },
+    Row {
+        name: "metrology_rectangle",
+        measure: objects::rect,
+        bias_envelope: 0.03,
+        sigma_envelope: 0.048,
+    },
+    Row {
+        name: "metrology_slot",
+        measure: objects::slot,
+        bias_envelope: 0.018,
+        sigma_envelope: 0.073,
+    },
     Row {
         name: "translation_masked",
         measure: translation::sweep,
