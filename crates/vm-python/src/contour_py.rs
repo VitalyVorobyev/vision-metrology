@@ -275,14 +275,17 @@ impl ContourGraph {
     #[pyo3(signature = (config=None))]
     pub fn segment_primitives(
         &self,
+        py: Python<'_>,
         config: Option<ContourSegmentConfig>,
     ) -> Vec<Vec<ContourPrimitive>> {
         let cfg = config.unwrap_or_default().to_native();
-        self.inner
-            .edges
-            .iter()
-            .map(|e| convert_primitives(segment_contour_edge(e, &cfg), &e.points, e.is_loop))
-            .collect()
+        py.detach(|| {
+            self.inner
+                .edges
+                .iter()
+                .map(|e| convert_primitives(segment_contour_edge(e, &cfg), &e.points, e.is_loop))
+                .collect()
+        })
     }
 }
 
@@ -317,9 +320,11 @@ pub fn build_contour_graph(
         thin,
         record_strengths,
     )?;
-    let mut detector = Edge2DDetector::new();
-    let inner = with_any_image!(any, view => {
-        build_graph_from_detector_output(view, &mut detector, &edge_cfg, &contour_cfg)
+    let inner = py.detach(|| {
+        let mut detector = Edge2DDetector::new();
+        with_any_image!(any, view => {
+            build_graph_from_detector_output(view, &mut detector, &edge_cfg, &contour_cfg)
+        })
     });
     Ok(ContourGraph { inner })
 }
@@ -332,32 +337,39 @@ pub fn smooth_polyline<'py>(
     sigma: f32,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let pts = points.points("points")?;
-    let smoothed = native_smooth_polyline(&pts, sigma);
+    let smoothed = py.detach(|| native_smooth_polyline(&pts, sigma));
     points_to_pyarray(py, &smoothed)
 }
 
 /// Iterative Ramer–Douglas–Peucker polyline simplification returning sorted kept vertex indices.
 #[pyfunction]
-pub fn simplify_polyline_rdp(points: Coords<'_>, epsilon: f32) -> PyResult<Vec<usize>> {
+pub fn simplify_polyline_rdp(
+    py: Python<'_>,
+    points: Coords<'_>,
+    epsilon: f32,
+) -> PyResult<Vec<usize>> {
     let pts = points.points("points")?;
-    Ok(native_simplify_polyline_rdp(&pts, epsilon))
+    Ok(py.detach(|| native_simplify_polyline_rdp(&pts, epsilon)))
 }
 
 /// Segment an `(N, 2)` float polyline into straight lines and circular arcs.
 #[pyfunction]
 #[pyo3(signature = (points, is_closed=false, config=None))]
 pub fn segment_polyline(
+    py: Python<'_>,
     points: Coords<'_>,
     is_closed: bool,
     config: Option<ContourSegmentConfig>,
 ) -> PyResult<Vec<ContourPrimitive>> {
     let pts = points.points("points")?;
     let cfg = config.unwrap_or_default().to_native();
-    Ok(convert_primitives(
-        native_segment_polyline(&pts, is_closed, &cfg),
-        &pts,
-        is_closed,
-    ))
+    Ok(py.detach(|| {
+        convert_primitives(
+            native_segment_polyline(&pts, is_closed, &cfg),
+            &pts,
+            is_closed,
+        )
+    }))
 }
 
 fn parse_contour_config(
@@ -399,6 +411,7 @@ fn parse_contour_config(
 ))]
 #[allow(clippy::too_many_arguments)]
 pub fn build_graph_from_edgels(
+    py: Python<'_>,
     width: usize,
     height: usize,
     edgels: Vec<PyRef<'_, Edgel>>,
@@ -436,7 +449,8 @@ pub fn build_graph_from_edgels(
         })
         .collect();
     Ok(ContourGraph {
-        inner: native_build_graph_from_edgels(width, height, &native_edgels, &contour_cfg),
+        inner: py
+            .detach(|| native_build_graph_from_edgels(width, height, &native_edgels, &contour_cfg)),
     })
 }
 

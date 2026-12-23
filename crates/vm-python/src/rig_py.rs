@@ -4,7 +4,7 @@
 //! `d_px` row holds a NaN is a missing shift. Poses are `(tx, ty, theta)` rows.
 
 use crate::convert::{InDyn, shape_text};
-use std::borrow::Cow;
+use crate::shared::Shared;
 
 use numpy::ndarray::{Array, IxDyn};
 use numpy::{IntoPyArray, PyArrayDyn};
@@ -35,11 +35,11 @@ fn opt(v: Option<f32>) -> f64 {
     v.map_or(f64::NAN, f64::from)
 }
 
-fn shaped<'a, T: numpy::Element + Copy>(
-    a: &'a InDyn<'_, T>,
+fn check_shape<T: numpy::Element + Copy>(
+    a: &InDyn<'_, T>,
     name: &str,
     shape: &[usize],
-) -> PyResult<Cow<'a, [T]>> {
+) -> PyResult<()> {
     if a.shape() != shape {
         return Err(PyValueError::new_err(format!(
             "{name} must be shape {}, got {}",
@@ -47,6 +47,15 @@ fn shaped<'a, T: numpy::Element + Copy>(
             a.received()
         )));
     }
+    Ok(())
+}
+
+fn shaped<T: numpy::Element + Copy>(
+    a: &InDyn<'_, T>,
+    name: &str,
+    shape: &[usize],
+) -> PyResult<Vec<T>> {
+    check_shape(a, name, shape)?;
     a.row_major()
 }
 
@@ -347,8 +356,7 @@ impl RigSmoothed {
 /// Planar rig substrate pose: one rigid SE(2) pose per frame from per-view translations.
 #[pyclass]
 pub struct RigPoseEstimator {
-    inner: rig::RigPoseEstimator,
-    config: RigPoseConfig,
+    state: Shared<(rig::RigPoseEstimator, RigPoseConfig)>,
 }
 
 #[pymethods]
@@ -357,8 +365,7 @@ impl RigPoseEstimator {
     #[pyo3(signature=(config=None))]
     fn new(config: Option<RigPoseConfig>) -> Self {
         Self {
-            inner: rig::RigPoseEstimator::new(),
-            config: config.unwrap_or_default(),
+            state: Shared::new((rig::RigPoseEstimator::new(), config.unwrap_or_default())),
         }
     }
 
@@ -366,8 +373,10 @@ impl RigPoseEstimator {
     /// `(S, V, 3)` as `[xx, xy, yy]` px²; `accepted` `(S, V)` bool; `closure` `(S, V)`
     /// px, NaN where absent. All float64. A NaN in `d_px` marks a missing shift.
     #[pyo3(signature=(plane_to_image, d_px, covariance, centroid, accepted, closure=None))]
+    #[allow(clippy::too_many_arguments)]
     fn estimate(
-        &mut self,
+        &self,
+        py: Python<'_>,
         plane_to_image: InDyn<'_, f64>,
         d_px: InDyn<'_, f64>,
         covariance: InDyn<'_, f64>,
@@ -395,7 +404,8 @@ impl RigPoseEstimator {
         let d = shaped(&d_px, "d_px", &[s, v, 2])?;
         let cov = shaped(&covariance, "covariance", &[s, v, 3])?;
         let cen = shaped(&centroid, "centroid", &[s, v, 2])?;
-        let acc = shaped(&accepted, "accepted", &[s, v])?;
+        check_shape(&accepted, "accepted", &[s, v])?;
+        let acc = accepted.truths()?;
         let clo = closure
             .as_ref()
             .map(|c| shaped(c, "closure", &[s, v]))
@@ -429,25 +439,28 @@ impl RigPoseEstimator {
                 })
             })
             .collect();
-        let cfg = self.config.to_native()?;
-        let inner = self
-            .inner
-            .estimate(&views, &shifts, &cfg)
-            .map_err(native_err)?;
+        let inner = self.state.with(py, |(estimator, config)| {
+            let cfg = config.to_native()?;
+            estimator
+                .estimate(&views, &shifts, &cfg)
+                .map_err(native_err)
+        })?;
         Ok(RigTrajectory { inner })
     }
 
     /// Rauch–Tung–Striebel smoothing of a trajectory's increments.
     #[pyo3(signature=(trajectory, config=None))]
     fn smooth(
-        &mut self,
+        &self,
+        py: Python<'_>,
         trajectory: &RigTrajectory,
         config: Option<RigSmootherConfig>,
     ) -> PyResult<RigSmoothed> {
         let cfg = config.unwrap_or_default().to_native();
+        let trajectory = &trajectory.inner;
         let inner = self
-            .inner
-            .smooth(&trajectory.inner, &cfg)
+            .state
+            .with(py, |(estimator, _)| estimator.smooth(trajectory, &cfg))
             .map_err(native_err)?;
         Ok(RigSmoothed { inner })
     }

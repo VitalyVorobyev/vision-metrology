@@ -87,6 +87,17 @@ trace = cal.explain(img)
 print(trace.reject, len(trace.candidates), trace.edges)
 ```
 
+## Arrays and threads
+
+An array argument may have any memory layout and either byte order. A `numpy.ma` masked
+array raises `TypeError`, because its mask would be ignored: pass `a.filled(value)` or
+`a.data`, and a `mask` argument where a function has one.
+
+Calls that do work release the GIL, so other Python threads run meanwhile. A call copies
+its arrays before that, so changing one during the call does not change the result. An
+object such as a detector or a tracker may be shared between threads; calls on one object
+run one at a time, so give each thread its own to run them in parallel.
+
 ## Configs
 
 Each Rust config is a Python class with keyword arguments, for example

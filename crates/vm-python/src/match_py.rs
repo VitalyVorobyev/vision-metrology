@@ -1,14 +1,16 @@
 //! Python bindings for shape-based object detection.
 
 use crate::config::{ShapeModelConfig, ShapeSearchConfig};
-use crate::convert::{any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
+use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
+use crate::shared::Shared;
 use crate::types::ShapeMatch;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::matching::{
     CropSpec as NativeCropSpec, ShapeMatcher as NativeShapeMatcher, ShapeModel as NativeShapeModel,
-    ShapeModelBuilder,
+    ShapeModelBuilder, ShapeModelConfig as NativeShapeModelConfig,
 };
+use vm_primitives::Image;
 
 /// What one pyramid level of a :class:`ShapeModel` holds — mirrors
 /// `vision_metrology::matching::diagnostics::LevelInfo`. `radius` is in that
@@ -90,6 +92,45 @@ impl CropSpec {
     }
 }
 
+/// The arguments of a teach, read from Python: what remains needs no GIL.
+struct Teach {
+    image: AnyImage,
+    mask: Option<Image<u8>>,
+    config: NativeShapeModelConfig,
+}
+
+impl Teach {
+    fn new(
+        py: Python<'_>,
+        image: &Bound<'_, PyAny>,
+        config: Option<ShapeModelConfig>,
+        mask: Option<&Bound<'_, PyAny>>,
+    ) -> PyResult<Self> {
+        let config = config.unwrap_or_default().to_native()?;
+        let image = any_image_from_numpy(py, image)?;
+        let mask = mask
+            .map(|m| image_from_numpy(py, &m.extract()?))
+            .transpose()?;
+        Ok(Self {
+            image,
+            mask,
+            config,
+        })
+    }
+
+    fn build(self, roi: (f32, f32, f32, f32)) -> PyResult<NativeShapeModel> {
+        with_any_image!(self.image, view => {
+            ShapeModelBuilder::new().build_with_mask(
+                view,
+                to_rect(roi),
+                self.mask.as_ref().map(|m| m.as_view()).as_ref(),
+                &self.config,
+            )
+        })
+        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
+    }
+}
+
 /// A rotation- and scale-searchable model of an object's edge geometry.
 ///
 /// Build it from a reference image and a rectangular ROI, then hand it to
@@ -119,20 +160,8 @@ impl ShapeModel {
         config: Option<ShapeModelConfig>,
         mask: Option<&Bound<'_, PyAny>>,
     ) -> PyResult<Self> {
-        let cfg = config.unwrap_or_default().to_native()?;
-        let any = any_image_from_numpy(py, image)?;
-        let mask_img = mask
-            .map(|m| image_from_numpy(py, &m.extract()?))
-            .transpose()?;
-        let inner = with_any_image!(any, view => {
-            ShapeModelBuilder::new().build_with_mask(
-                view,
-                to_rect(roi),
-                mask_img.as_ref().map(|m| m.as_view()).as_ref(),
-                &cfg,
-            )
-        })
-        .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
+        let teach = Teach::new(py, image, config, mask)?;
+        let inner = py.detach(|| teach.build(roi))?;
         Ok(Self { inner })
     }
 
@@ -217,24 +246,25 @@ impl ShapeModel {
     /// The `dst -> src` map that rectifies this model's own reference image
     /// into the same canonical crop :meth:`ShapeMatch.model_frame_map`
     /// produces for a found instance — the untouched half of a side-by-side.
-    pub fn reference_frame_map(&self, spec: &CropSpec) -> crate::warp_py::Map {
-        crate::warp_py::Map::from_native(self.inner.reference_frame_map(&spec.to_native()))
+    pub fn reference_frame_map(&self, py: Python<'_>, spec: &CropSpec) -> crate::warp_py::Map {
+        let spec = spec.to_native();
+        crate::warp_py::Map::from_native(py.detach(|| self.inner.reference_frame_map(&spec)))
     }
 
     /// Persist the model to a file.
     ///
     /// The encoding is opaque and versioned; :meth:`load` refuses a document
     /// written by an incompatible format instead of mis-reading it.
-    pub fn save(&self, path: &str) -> PyResult<()> {
-        self.inner
-            .save(path)
+    pub fn save(&self, py: Python<'_>, path: &str) -> PyResult<()> {
+        py.detach(|| self.inner.save(path))
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))
     }
 
     /// Load a model previously written by :meth:`save`.
     #[staticmethod]
-    pub fn load(path: &str) -> PyResult<Self> {
-        let inner = NativeShapeModel::load(path)
+    pub fn load(py: Python<'_>, path: &str) -> PyResult<Self> {
+        let inner = py
+            .detach(|| NativeShapeModel::load(path))
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         Ok(Self { inner })
     }
@@ -254,10 +284,9 @@ impl ShapeModel {
     ///
     /// Raises :class:`ValueError` if `s` is not finite and positive, or if
     /// this model has no stored teach data (see :attr:`teach_point_count`).
-    pub fn resample_at(&self, s: f32) -> PyResult<Self> {
-        let inner = self
-            .inner
-            .resample_at(s)
+    pub fn resample_at(&self, py: Python<'_>, s: f32) -> PyResult<Self> {
+        let inner = py
+            .detach(|| self.inner.resample_at(s))
             .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         Ok(Self { inner })
     }
@@ -284,8 +313,7 @@ impl ShapeModel {
 /// Reusable coarse-to-fine shape matcher.
 #[pyclass]
 pub struct ShapeMatcher {
-    matcher: NativeShapeMatcher,
-    cfg: ShapeSearchConfig,
+    state: Shared<(NativeShapeMatcher, ShapeSearchConfig)>,
 }
 
 #[pymethods]
@@ -295,22 +323,23 @@ impl ShapeMatcher {
     #[pyo3(signature = (config=None))]
     pub fn new(config: Option<ShapeSearchConfig>) -> Self {
         Self {
-            matcher: NativeShapeMatcher::new(),
-            cfg: config.unwrap_or_default(),
+            state: Shared::new((NativeShapeMatcher::new(), config.unwrap_or_default())),
         }
     }
 
     /// Locate `model` in a `(H, W)` `uint8`/`uint16`/`float32` image; returns
     /// a list of `ShapeMatch`.
     pub fn find<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         image: &Bound<'py, PyAny>,
         model: &ShapeModel,
     ) -> PyResult<Bound<'py, PyList>> {
-        let native = self.cfg.to_native()?;
         let any = any_image_from_numpy(py, image)?;
-        let out = with_any_image!(any, view => self.matcher.find(view, &model.inner, &native));
+        let out = self.state.with(py, |(matcher, cfg)| {
+            let native = cfg.to_native()?;
+            Ok::<_, PyErr>(with_any_image!(any, view => matcher.find(view, &model.inner, &native)))
+        })?;
         PyList::new(py, out.into_iter().map(ShapeMatch::from))
     }
 
@@ -319,19 +348,19 @@ impl ShapeMatcher {
     /// A truncated search can miss the true instance, which distinguishes
     /// "not present" from "gave up".
     #[getter]
-    pub fn truncated(&self) -> bool {
-        self.matcher.truncated()
+    pub fn truncated(&self, py: Python<'_>) -> bool {
+        self.state.with(py, |(matcher, _)| matcher.truncated())
     }
 
     /// Current search configuration.
     #[getter]
-    pub fn config(&self) -> ShapeSearchConfig {
-        self.cfg.clone()
+    pub fn config(&self, py: Python<'_>) -> ShapeSearchConfig {
+        self.state.with(py, |(_, cfg)| cfg.clone())
     }
 
     #[setter]
-    pub fn set_config(&mut self, config: ShapeSearchConfig) {
-        self.cfg = config;
+    pub fn set_config(&self, py: Python<'_>, config: ShapeSearchConfig) {
+        self.state.with(py, |(_, cfg)| *cfg = config);
     }
 }
 
@@ -347,7 +376,16 @@ pub fn find_shape_model<'py>(
     search_config: Option<ShapeSearchConfig>,
     model_mask: Option<&Bound<'py, PyAny>>,
 ) -> PyResult<Bound<'py, PyList>> {
-    let model = ShapeModel::new(py, model_image, roi, model_config, model_mask)?;
-    let mut matcher = ShapeMatcher::new(search_config);
-    matcher.find(py, scene_image, &model)
+    // Both images are read before the GIL is released: a thread that changes one during
+    // the call changes nothing.
+    let teach = Teach::new(py, model_image, model_config, model_mask)?;
+    let scene = any_image_from_numpy(py, scene_image)?;
+    let search = search_config.unwrap_or_default().to_native();
+    let out = py.detach(|| {
+        let model = teach.build(roi)?;
+        let search = search?;
+        let mut matcher = NativeShapeMatcher::new();
+        Ok::<_, PyErr>(with_any_image!(scene, view => matcher.find(view, &model, &search)))
+    })?;
+    PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }

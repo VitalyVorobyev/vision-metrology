@@ -17,6 +17,7 @@ use vision_metrology::measure::{
 use super::bead_cap::BeadEnds;
 use super::bead_trace::BeadTrace;
 use crate::config::BeadConfig;
+use crate::shared::Shared;
 
 /// A wall side's name: "first" (the −n side) or "second" (the +n side).
 pub(super) fn side_name(s: BeadSide) -> &'static str {
@@ -307,8 +308,7 @@ impl TrackedBead {
 /// rejected. `explain(image, prior)` takes the same arguments and raises the same way.
 #[pyclass]
 pub struct BeadTracker {
-    inner: NativeBeadTracker,
-    config: BeadConfig,
+    state: Shared<(NativeBeadTracker, BeadConfig)>,
 }
 
 #[pymethods]
@@ -319,23 +319,27 @@ impl BeadTracker {
         let config = config.unwrap_or_default();
         let inner = NativeBeadTracker::new(config.to_native()?)
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
-        Ok(Self { inner, config })
+        Ok(Self {
+            state: Shared::new((inner, config)),
+        })
     }
 
     /// The config the tracker runs with; assigning one validates it as the constructor
     /// does.
     #[getter]
-    pub fn config(&self) -> BeadConfig {
-        self.config.clone()
+    pub fn config(&self, py: Python<'_>) -> BeadConfig {
+        self.state.with(py, |(_, config)| config.clone())
     }
 
     #[setter]
-    pub fn set_config(&mut self, config: BeadConfig) -> PyResult<()> {
-        self.inner
-            .set_config(config.to_native()?)
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
-        self.config = config;
-        Ok(())
+    pub fn set_config(&self, py: Python<'_>, config: BeadConfig) -> PyResult<()> {
+        self.state.with(py, |(inner, current)| {
+            inner
+                .set_config(config.to_native()?)
+                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            *current = config;
+            Ok(())
+        })
     }
 
     /// Track the bead on `image` from `prior` and measure it along the refined curve.
@@ -343,7 +347,7 @@ impl BeadTracker {
     /// in both stages.
     #[pyo3(signature = (image, prior, *, mask=None))]
     pub fn track(
-        &mut self,
+        &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
@@ -353,9 +357,12 @@ impl BeadTracker {
         let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let bead =
-            with_any_image!(any, view => self.inner.track_with_mask(view, &prior, mask.as_ref()))
-                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let bead = self
+            .state
+            .with(py, |(tracker, _)| {
+                with_any_image!(any, view => tracker.track_with_mask(view, &prior, mask.as_ref()))
+            })
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
         TrackedBead::from_native(py, bead)
     }
 
@@ -363,7 +370,7 @@ impl BeadTracker {
     /// rejected station is part of the trace, never an exception.
     #[pyo3(signature = (image, prior, *, mask=None))]
     pub fn explain(
-        &mut self,
+        &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         prior: &Bound<'_, PyAny>,
@@ -373,7 +380,13 @@ impl BeadTracker {
         let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let trace = with_any_image!(any, view => explain_bead_with_mask(&mut self.inner, view, &prior, mask.as_ref()))
+        let trace = self
+            .state
+            .with(py, |(tracker, _)| {
+                with_any_image!(any, view => {
+                    explain_bead_with_mask(tracker, view, &prior, mask.as_ref())
+                })
+            })
             .map_err(|e| PyValueError::new_err(e.to_string()))?;
         BeadTrace::from_native(py, trace)
     }

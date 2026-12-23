@@ -111,7 +111,7 @@ pub fn boundaries(
     let conn = parse_connectivity(connectivity)?;
     // The tracer allocates nothing per label, so any positive value is a region.
     let ccl = ccl_from_numpy(&label_img, n_labels, None)?;
-    loops_to_py(py, native_boundaries(&ccl, conn))
+    loops_to_py(py, py.detach(|| native_boundaries(&ccl, conn)))
 }
 
 /// Label a binary `uint8` image (`pixel > 0`) and trace its components' boundaries.
@@ -124,7 +124,7 @@ pub fn boundaries_of_mask(
 ) -> PyResult<Vec<Py<BoundaryLoop>>> {
     let conn = parse_connectivity(connectivity)?;
     let image = image_from_numpy(py, &img)?;
-    loops_to_py(py, native_boundaries_of_mask(&image, conn))
+    loops_to_py(py, py.detach(|| native_boundaries_of_mask(&image, conn)))
 }
 
 /// Marching-squares iso-contours of a `uint8`, `uint16` or `float32` image at `level`.
@@ -139,7 +139,8 @@ pub fn iso_contours<'py>(
     level: f32,
 ) -> PyResult<Vec<Py<IsoContour>>> {
     let any = any_image_from_numpy(py, img)?;
-    let contours = with_any_image!(any, view => native_iso_contours(view, level))
+    let contours = py
+        .detach(|| with_any_image!(any, view => native_iso_contours(view, level)))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     contours
         .into_iter()
