@@ -1,0 +1,11 @@
+Circles in photographs of parts and structures, by the vision-metrology contributors.
+
+The files in this folder are licensed under the Creative Commons Attribution 4.0
+International licence (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/
+
+They hold centres and radii only, no image data. The photographs come from Wikimedia
+Commons; the title, author, licence and page of each are listed under `commons-parts` in
+tools/datasets/registry.json, and they are to be credited as stated there.
+
+The images themselves are not distributed here; fetch them with
+`python3 tools/datasets/fetch.py commons-parts`.

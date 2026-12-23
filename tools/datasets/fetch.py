@@ -13,7 +13,8 @@ manual steps, then exits with status 2, so a script that expects the data stops 
 Each file is checked against the registry's byte size and SHA-256. A file that is present
 but does not match is never overwritten: the script reports it and exits with status 1.
 Archives are extracted into the entry's `extract_to` folder, unless it already exists,
-with every member path checked to stay inside it.
+with every member path checked to stay inside it. An entry of many files on one host may
+set `pause_s`, the seconds to wait after each download.
 
 Standard library only (Python 3.9+), so it runs before any environment is set up.
 """
@@ -27,6 +28,7 @@ import pathlib
 import shutil
 import sys
 import tarfile
+import time
 import urllib.request
 import zipfile
 
@@ -152,6 +154,7 @@ def fetch(e: dict, data_root: pathlib.Path, check_only: bool) -> int:
         path = folder / spec["name"]
         if not path.exists() and not check_only:
             download(spec["url"], path, spec["size"])
+            time.sleep(e.get("pause_s", 0))
         found = verify(path, spec)
         if found:
             problems.extend(found)
