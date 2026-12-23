@@ -247,10 +247,13 @@ pub fn run(
         samples: None,
         across: None,
     };
-    let mut caliper = Caliper::strip(strip, cfg.measure_config());
+    let mut caliper = Caliper::strip(strip, cfg.measure_config()).map_err(|e| e.to_string())?;
     let trace = explain(&mut caliper, img);
+    // Pairs over both polarities can exist where `rejected` names a wrong one. Without any
+    // edge there are none.
     let pairs = caliper
         .measure_pairs(img)
+        .unwrap_or_default()
         .iter()
         .map(|p| PairDto {
             first: (&p.first).into(),
