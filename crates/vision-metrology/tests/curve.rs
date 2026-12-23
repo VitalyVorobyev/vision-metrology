@@ -189,6 +189,69 @@ fn a_circle_has_radial_normals_and_constant_curvature() {
 }
 
 #[test]
+fn a_circular_arc_has_one_curvature_up_to_its_ends() {
+    let mut rng = 3;
+    let mut worst = (0.0f64, String::new());
+    // Radius, the largest turn between vertices, and how uneven the spacing is.
+    for r in [0.5f64, 50.0, 2000.0] {
+        for step in [0.02f64, 0.1, 0.5] {
+            for uneven in [0.0, 0.3, 0.7] {
+                for n in [3usize, 4, 5, 9, 41] {
+                    for ends_twice in [false, true] {
+                        let mut angle = 0.4f64;
+                        let mut arc: Vec<Point2f> = (0..n)
+                            .map(|_| {
+                                let p = Point2f::new(
+                                    (r * (2.0 + angle.cos())) as f32,
+                                    (r * (angle.sin() - 3.0)) as f32,
+                                );
+                                angle += step * (1.0 - uneven * uniform(&mut rng));
+                                p
+                            })
+                            .collect();
+                        if ends_twice {
+                            arc.insert(0, arc[0]);
+                            arc.push(arc[arc.len() - 1]);
+                        }
+                        let curve = Curve::open(arc).unwrap();
+                        for window in [0.4, 1.0, 2.0, 7.0f64] {
+                            // A chord past a half-turn no longer follows the tangent.
+                            let window = window.min(1.0 / step);
+                            let window = (window * step * r) as f32;
+                            for (sign, curve) in [(1.0, curve.clone()), (-1.0, curve.reversed())] {
+                                let k = curve.frames(window).unwrap().curvature;
+                                for (i, &k) in k.iter().enumerate() {
+                                    let err = (f64::from(k) * r * sign - 1.0).abs();
+                                    // The chords are shorter than the arc, and the points
+                                    // are rounded to f32 at about 4r from the origin.
+                                    let allowed = 0.25 * step * step + 2e-6 / (step * step);
+                                    if err / allowed > worst.0 {
+                                        worst = (
+                                            err / allowed,
+                                            format!(
+                                                "r {r} step {step} uneven {uneven} n {n} window \
+                                                 {window} twice {ends_twice} vertex {i}: κ·R = {}",
+                                                f64::from(k) * r
+                                            ),
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(
+        worst.0 < 1.0,
+        "{:.1} times the tolerance: {}",
+        worst.0,
+        worst.1
+    );
+}
+
+#[test]
 fn reversing_flips_normals_curvature_area_and_side() {
     let c = Curve::closed(circle(100.0, 80.0, 50.0, 360)).unwrap();
     let r = c.reversed();
@@ -519,14 +582,12 @@ fn equidistant_branches_are_ambiguous_within_the_tolerance() {
         assert!(!hit.ambiguous, "x={x}");
         assert_eq!(hit.distance, 7.0);
     }
-    // Past an open end the end is nearest; along its tangent the query is on neither side.
+    // Past an open end the end is nearest.
     let hit = run.nearest(Point2f::new(34.0, 3.0), 0.5).unwrap();
     assert_eq!(
         (hit.s, hit.distance, hit.side, hit.ambiguous),
         (30.0, 5.0, Side::Positive, false)
     );
-    let hit = run.nearest(Point2f::new(-6.0, 0.0), 0.5).unwrap();
-    assert_eq!((hit.s, hit.distance, hit.side), (0.0, 6.0, Side::On));
 
     assert!(matches!(
         run.nearest(Point2f::new(f32::NAN, 0.0), 0.5),
@@ -537,6 +598,186 @@ fn equidistant_branches_are_ambiguous_within_the_tolerance() {
         Err(Error::InvalidConfig(_))
     ));
     assert!(matches!(run.frames(0.0), Err(Error::InvalidConfig(_))));
+}
+
+// ── nearest point: the side ──────────────────────────────────────────────
+
+/// A splitmix64 step mapped to `[0, 1)`.
+fn uniform(state: &mut u64) -> f64 {
+    *state = state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    let mut z = *state;
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
+}
+
+/// Whether `q` is inside the polygon, by the crossings of a ray to `+x`, in `f64`.
+fn inside(poly: &[Point2f], q: Point2f) -> bool {
+    let at = |p: Point2f| (f64::from(p.x), f64::from(p.y));
+    let (x, y) = at(q);
+    let mut odd = false;
+    for (i, &a) in poly.iter().enumerate() {
+        let ((ax, ay), (bx, by)) = (at(a), at(poly[(i + 1) % poly.len()]));
+        if (ay > y) != (by > y) {
+            // The crossing is right of `q` when `q` is left of the edge taken upwards.
+            let left = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+            odd ^= if by > ay { left > 0.0 } else { left < 0.0 };
+        }
+    }
+    odd
+}
+
+/// `n` points at random without a crossing of the closed polygon through them: crossings
+/// are undone by reversing the run between them, which shortens the loop until none is
+/// left. The result has corners of every angle, convex and reflex.
+fn random_simple_polygon(rng: &mut u64, n: usize, span: f64, at: f64) -> Vec<Point2f> {
+    let mut p: Vec<Point2f> = (0..n)
+        .map(|_| {
+            Point2f::new(
+                (at + span * uniform(rng)) as f32,
+                (at + span * uniform(rng)) as f32,
+            )
+        })
+        .collect();
+    let turn = |a: Point2f, b: Point2f, c: Point2f| {
+        (f64::from(b.x) - f64::from(a.x)) * (f64::from(c.y) - f64::from(a.y))
+            - (f64::from(b.y) - f64::from(a.y)) * (f64::from(c.x) - f64::from(a.x))
+    };
+    'untangle: loop {
+        for i in 0..n {
+            for j in i + 2..n {
+                if (j + 1) % n == i {
+                    continue;
+                }
+                let (a, b, c, d) = (p[i], p[i + 1], p[j], p[(j + 1) % n]);
+                if turn(a, b, c) * turn(a, b, d) < 0.0 && turn(c, d, a) * turn(c, d, b) < 0.0 {
+                    p[i + 1..=j].reverse();
+                    continue 'untangle;
+                }
+            }
+        }
+        return p;
+    }
+}
+
+#[test]
+fn a_corner_puts_a_query_on_the_side_of_both_its_segments() {
+    let square = Curve::closed(pts(&[(0.0, 0.0), (40.0, 0.0), (40.0, 40.0), (0.0, 40.0)])).unwrap();
+    // In line with a side, beyond its end: outside, 10 from the corner.
+    for q in [
+        (50.0, 0.0),
+        (0.0, -10.0),
+        (40.0, 50.0),
+        (-10.0, 40.0),
+        (-10.0, 0.0),
+    ] {
+        let q = Point2f::new(q.0, q.1);
+        assert_eq!(square.nearest(q, 0.0).unwrap().signed_distance(), -10.0);
+        let back = square.reversed().nearest(q, 0.0).unwrap();
+        assert_eq!(back.signed_distance(), 10.0);
+    }
+    // An acute corner: the query is on the +n side of the line of the side that ends
+    // there, and still outside.
+    let wedge = Curve::closed(pts(&[(0.0, 0.0), (40.0, 0.0), (20.0, 34.64)])).unwrap();
+    for (q, sign) in [
+        ((50.0, 2.0), -1.0),
+        ((50.0, -2.0), -1.0),
+        ((36.0, 2.0), 1.0),
+    ] {
+        let q = Point2f::new(q.0, q.1);
+        let hit = wedge.nearest(q, 0.0).unwrap();
+        assert_eq!(hit.signed_distance(), sign * hit.distance, "{q:?}");
+        let hit = wedge.reversed().nearest(q, 0.0).unwrap();
+        assert_eq!(hit.signed_distance(), -sign * hit.distance, "{q:?}");
+    }
+    // The same corner in an open curve, its vertex given twice.
+    let open = Curve::open(pts(&[(0.0, 0.0), (40.0, 0.0), (40.0, 0.0), (20.0, 34.64)])).unwrap();
+    assert_eq!(
+        open.nearest(Point2f::new(50.0, 2.0), 0.0).unwrap().side,
+        Side::Negative
+    );
+}
+
+#[test]
+fn the_side_agrees_with_a_point_in_polygon_test() {
+    let mut rng = 20;
+    let (mut at_vertex, mut wrong) = (0, Vec::new());
+    for trial in 0..600 {
+        let n = 3 + trial % 10;
+        // From a millimetre-sized part to one of kilometres, at the origin and far off it.
+        let span = [0.05, 1.0, 60.0, 4000.0][trial % 4];
+        let origin = [0.0, 0.0, 100.0, -30.0][trial / 4 % 4] * span;
+        let mut poly = random_simple_polygon(&mut rng, n, span, origin);
+        if trial % 3 == 0 {
+            // A duplicate vertex, the seam's included.
+            let k = trial % n;
+            poly.insert(k, poly[k]);
+            poly.push(poly[0]);
+            poly.push(poly[0]);
+        }
+        let curve = Curve::closed(poly.clone()).unwrap();
+        let positive_inside = curve.signed_area().unwrap() > 0.0;
+        let back = curve.reversed();
+        for k in 0..60 {
+            let mut at = |a: f32| (f64::from(a) + 0.4 * span * (uniform(&mut rng) - 0.5)) as f32;
+            let v = poly[k % poly.len()];
+            // Half the queries beside a vertex, and some in line with an axis through it.
+            let q = match k % 4 {
+                0 => Point2f::new(at(v.x), v.y),
+                1 => Point2f::new(at(v.x), at(v.y)),
+                _ => Point2f::new(
+                    (origin + span * (1.6 * uniform(&mut rng) - 0.3)) as f32,
+                    (origin + span * (1.6 * uniform(&mut rng) - 0.3)) as f32,
+                ),
+            };
+            let hit = curve.nearest(q, 0.0).unwrap();
+            if hit.distance == 0.0 {
+                assert_eq!(hit.side, Side::On);
+                continue;
+            }
+            at_vertex += usize::from(poly.contains(&hit.point));
+            let want = if inside(&poly, q) == positive_inside {
+                (Side::Positive, Side::Negative)
+            } else {
+                (Side::Negative, Side::Positive)
+            };
+            let got = (hit.side, back.nearest(q, 0.0).unwrap().side);
+            if got != want {
+                wrong.push((trial, q, hit));
+            }
+        }
+    }
+    assert!(at_vertex > 5000, "only {at_vertex} queries met a vertex");
+    assert!(
+        wrong.is_empty(),
+        "{} of 36000 queries on the wrong side, the first {:?}",
+        wrong.len(),
+        wrong[0]
+    );
+}
+
+#[test]
+fn only_a_point_of_the_curve_is_on_it() {
+    // A slanted line, whose points in between are exact in f32.
+    let line = Curve::open(pts(&[(1.0, 2.0), (13.0, 11.0), (25.0, 20.0)])).unwrap();
+    for q in [
+        (1.0, 2.0),
+        (5.0, 5.0),
+        (13.0, 11.0),
+        (17.0, 14.0),
+        (25.0, 20.0),
+    ] {
+        let hit = line.nearest(Point2f::new(q.0, q.1), 0.0).unwrap();
+        assert_eq!((hit.distance, hit.side), (0.0, Side::On), "{q:?}");
+    }
+    // In line with an open end the query is off the curve, by its distance to the end.
+    // Reversing the curve swaps the sides here too.
+    let (before, past) = (Point2f::new(-7.0, -4.0), Point2f::new(29.0, 23.0));
+    for (q, d) in [(before, -10.0), (past, 5.0)] {
+        assert_eq!(line.nearest(q, 0.0).unwrap().signed_distance(), d);
+        let back = line.reversed().nearest(q, 0.0).unwrap();
+        assert_eq!(back.signed_distance(), -d);
+    }
 }
 
 // ── metric: a pixel curve on a calibrated plane ──────────────────────────

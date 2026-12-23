@@ -456,3 +456,85 @@ fn unrelated_points_find_no_consensus() {
         Err(Error::Degenerate(_))
     ));
 }
+
+/// The covariance describes the pairs, not where the frame's origin is. The points sit on a
+/// grid that `f32` holds exactly at every distance, so the residuals are the same.
+#[test]
+fn the_covariance_does_not_depend_on_the_distance_from_the_origin() {
+    let at = |i: i32, j: i32| (f64::from(i) / 64.0, f64::from(j) / 64.0);
+    let rel = [
+        (-320, -320),
+        (320, -320),
+        (320, 320),
+        (-320, 320),
+        (0, 448),
+        (192, -128),
+    ];
+    let noise = [(3, -1), (-2, 3), (1, 3), (-3, -1), (1, 0), (0, -3)];
+    // Small and turned by a quarter, so the pairs stay on the grid.
+    let place = |o: (f64, f64), k: usize| {
+        let (p, e) = (at(rel[k].0, rel[k].1), at(noise[k].0, noise[k].1));
+        (
+            Point2f::new((o.0 + p.0) as f32, (o.1 + p.1) as f32),
+            Point2f::new((o.1 - p.1 + e.0) as f32, (p.0 - o.0 + e.1) as f32),
+        )
+    };
+    let cfg = FitConfig::default();
+    let fits = |o: (f64, f64)| {
+        let (src, dst): (Vec<_>, Vec<_>) = (0..6).map(|k| place(o, k)).unzip();
+        let rigid = fit_rigid(&src, &dst, None, &cfg).expect("rigid");
+        let similar = fit_similarity(&src, &dst, None, &cfg).expect("similarity");
+        let c = Point2f::new(o.0 as f32, o.1 as f32);
+        let mapped = [
+            rigid.point_covariance(c),
+            similar.point_covariance(c).expect("redundant"),
+        ];
+        (rigid.cov, similar.cov.expect("redundant"), mapped)
+    };
+    let (rigid0, similar0, mapped0) = fits((0.0, 0.0));
+    let close = |a: f64, b: f64, scale: f64| (a - b).abs() <= 1e-5 * scale;
+    for o in [
+        (100.0, -40.0),
+        (4000.0, 3000.0),
+        (50_000.0, 50_000.0),
+        (-1e5, 7e4),
+    ] {
+        let (rigid, similar, mapped) = fits(o);
+        // The angle's and the scale's own variances do not see the origin.
+        assert!(
+            close(rigid[(0, 0)], rigid0[(0, 0)], rigid0[(0, 0)]),
+            "{o:?}"
+        );
+        for k in [0, 3] {
+            let (a, b) = (similar[(k, k)], similar0[(k, k)]);
+            assert!(close(a, b, b), "{o:?}: variance {k} is {a:e}, not {b:e}");
+        }
+        // Nor does the variance of a point of the part, up to the `f32` rounding of the
+        // model that maps it: 0.01 at 70,000, on a part 10 wide.
+        for (m, m0) in mapped.iter().zip(&mapped0) {
+            for (a, b) in m.iter().zip(m0.iter()) {
+                assert!((a - b).abs() < 0.02 * m0.trace(), "{o:?}: {m} is not {m0}");
+            }
+        }
+        // The translation's is that of the angle and the scale over the distance.
+        let far = o.0.hypot(o.1);
+        for (what, a, b) in [
+            (
+                "rigid",
+                rigid[(1, 1)] + rigid[(2, 2)],
+                rigid0[(0, 0)] * far * far,
+            ),
+            (
+                "similarity",
+                similar[(1, 1)] + similar[(2, 2)],
+                (similar0[(0, 0)] + similar0[(3, 3)]) * far * far,
+            ),
+        ] {
+            assert!(
+                (a / b - 1.0).abs() < 0.02,
+                "{what} at {o:?}: {a:e} vs {b:e}"
+            );
+        }
+        assert!(similar.cholesky().is_some() && rigid.cholesky().is_some());
+    }
+}
