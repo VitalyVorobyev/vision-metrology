@@ -129,11 +129,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   from 0.14° to 0.005°. Matches more than 0.5 px off fall from 1.9% to 0.8%, and the rest are other
   places that the search took.
   - Positions move by 0.08 px in the median on photographs of parts and 0.13 px on the fundus of the
-    eye, a tenth of them by more than 0.21 and 0.37 px, and at most by 0.85. Turned copies move by
-    up to 1.3 px and their angles by 0.13° and 0.11° in the median, at most by 1.3°.
+    eye, a tenth of them by more than 0.21 and 0.37 px, and at most by 0.85. On strongly slanted texture
+    they can move by over 2 px. Turned copies move by up to 1.3 px and their angles by 0.13° and
+    0.11° in the median, at most by 1.3°.
   - Scores, the order of the matches and what `min_score` accepts stay the same.
   - It takes longer. For 64×64 px in a crop of 104×104 px `find` takes 1.4 times as long, and 1.05
-    times with rotation. `displacement` of a window of 200×65 px takes 1.3 times as long, and with
+    times with rotation. For 200×200 px upright it is about twice as long, and `find_topk` with 50
+    matches takes up to 1.9 times the instructions. `displacement` of a window of 200×65 px takes 1.3 times as long, and with
     `Refine::None` 1.7 times.
 - **`corr::find` and `find_topk` lost exact copies of the template, and returned another place in
   their stead with a good score.** This happened in two cases:
@@ -215,7 +217,7 @@ Rows in bold run without an error and give other results.
 | Before | After | Found by |
 |---|---|---|
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
-| **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by 0.85 px and 1.3°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
+| **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
 | **`displacement` with `Refine::None` returned the peak of one parabola along each axis** | the peak of a quadratic surface; shifts move by about 0.1 px, and at most by 0.76 | **nothing** |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |

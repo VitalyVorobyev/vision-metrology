@@ -99,7 +99,8 @@ compare the places that are usable in both states.
   patch have one, and had none.
 - **`displacement` got a few gross errors** on one patch of a typewriter, reduced 8 times: 6 before
   and 8 after with Lucas–Kanade, 10 and 14 without. Its texture has a contrast of 4 grey levels
-  and hardly any along x, so noise decides where it is found.
+  and hardly any along x. It is a real loss on that patch: over 300 draws of the noise the share grows
+  from 43 to 52% with Lucas–Kanade, whose three steps are too few there, and from 74 to 94% without.
 - **Texture in one direction** fixes the pose across it only. On drawn stripes and edges the
   error across is at most 0.03 px, against 0.33 before. Along them the position was arbitrary
   before and still is, at a high score.

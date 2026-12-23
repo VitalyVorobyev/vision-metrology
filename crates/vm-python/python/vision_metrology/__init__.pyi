@@ -390,7 +390,7 @@ class Refine:
     @staticmethod
     def none() -> Refine:
         """The peak of a quadratic surface through the correlation scores. It is for
-        texture with a period under about 3 px, and less accurate on other texture."""
+        texture with a period under about 3 px, and less accurate on coarse texture."""
     @staticmethod
     def lucas_kanade(iters: int = 3) -> Refine:
         """Polish the shift with `iters` Lucas-Kanade iterations, which fit a gain and an

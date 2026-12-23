@@ -152,9 +152,9 @@ pub enum Refine {
     /// pixel, fitted twice.
     ///
     /// It is for texture with a period under about 3 px, where
-    /// [`LucasKanade`](Self::LucasKanade) may not converge. On other texture it is less
-    /// accurate, above all where the texture is fine in one slanted direction and coarse in the
-    /// other.
+    /// [`LucasKanade`](Self::LucasKanade) may not converge, and is as good up to about 5 px
+    /// if the texture has no direction. On coarser texture it is less accurate, above all where
+    /// that is fine in one slanted direction and coarse in the other.
     None,
     /// Follow stage 1 with translation-only inverse-compositional
     /// Lucas-Kanade, from the peak of the correlation scores. It fits a gain and an

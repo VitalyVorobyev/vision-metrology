@@ -317,6 +317,10 @@ fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
 /// [`CorrMetric::Ssd`]. For a 64 px template on synthetic texture with 1 grey level of
 /// noise the bias is at most 0.012 px and 0.006 degrees.
 ///
+/// Two things make it less accurate. Light that changes unevenly over the template, such as a
+/// ramp as strong as its texture, moves the position, by up to half a pixel on slanted texture.
+/// Texture that is all finer than a period of about 3 px gives errors of 0.1 to 0.2 px.
+///
 /// Texture in one direction only, such as a straight edge or parallel lines, fixes the
 /// position across it and not along it. The score is as high, and the position along the
 /// texture is arbitrary.

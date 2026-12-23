@@ -275,6 +275,9 @@ moves results or meaning.
 - **Templates whose shorter side is just under 24, 48, 96 px stay the slow ones.** corrmatch
   keeps 12 px on the coarsest level, so 47 px is searched at half resolution and 48 px at a
   quarter. Most of the time goes to its correlation loop, so more speed has to come from there.
+- **Three Lucas-Kanade steps are too few on texture of little contrast in one direction.** On one
+  [photographed patch](../evidence/reduced-photographs.md) half of the `displacement` results are
+  more than 0.5 px off, and a quarter with 30 steps. Stop on the size of the step, with a limit.
 - **`corr` does not say when a template fixes its position in one direction only**, as on a straight
   edge. The match along it is arbitrary, at a high score. The refiner's normal matrix knows; it
   needs a status or a covariance in `CorrMatch`.
