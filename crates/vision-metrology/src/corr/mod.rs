@@ -72,7 +72,7 @@ pub use config::{
     CorrConfig, CorrMetric, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning,
     DisplacementConfig, Refine,
 };
-pub use displacement::{Displacement, displacement};
+pub use displacement::{Displacement, DisplacementStatus, displacement};
 #[cfg(feature = "corr-experimental")]
 pub use similarity::{Similarity, SimilarityConfig, SimilarityEstimator};
 pub use template::{CorrMatch, CorrTemplate, find, find_topk};

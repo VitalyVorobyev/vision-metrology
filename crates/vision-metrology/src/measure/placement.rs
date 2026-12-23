@@ -160,8 +160,28 @@ impl MeasureStrip {
     }
 }
 
+/// A strip as a caliper is placed on it: what the caller sees, and the geometry in `f64`.
+///
+/// A tracker knows its station and normal in `f64`. Rounding the endpoints to `f32` first
+/// would give equal strips lengths that differ by a few ulps, so the geometry travels
+/// beside them.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct PlacedStrip {
+    pub strip: MeasureStrip,
+    pub geometry: StripGeometry,
+}
+
+impl From<MeasureStrip> for PlacedStrip {
+    fn from(strip: MeasureStrip) -> Self {
+        Self {
+            strip,
+            geometry: strip.geometry(),
+        }
+    }
+}
+
 /// [`MeasureStrip`] geometry in `f64`.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct StripGeometry {
     pub start: (f64, f64),
     pub u: (f64, f64),
@@ -214,7 +234,7 @@ pub(crate) enum Placement {
     Rect(MeasureRect),
     Arc(MeasureArc),
     Radial(MeasureRadial),
-    Strip(MeasureStrip),
+    Strip(PlacedStrip),
 }
 
 impl Placement {
@@ -245,7 +265,9 @@ impl Placement {
                 r.half_len,
                 r.half_width,
             ],
-            Placement::Strip(s) => [s.start.x, s.start.y, s.end.x, s.end.y, s.half_width, 0.0],
+            Placement::Strip(PlacedStrip { strip: s, .. }) => {
+                [s.start.x, s.start.y, s.end.x, s.end.y, s.half_width, 0.0]
+            }
         };
         numbers.iter().all(|v| v.is_finite()) && self.half_width() >= 0.0
     }
@@ -254,11 +276,12 @@ impl Placement {
     pub(crate) fn profile_len(&self, step: f32) -> usize {
         let step = step.max(1e-3);
         if let Placement::Strip(s) = *self {
-            let length = s.geometry().length;
+            let length = s.geometry.length;
             if length <= 0.0 {
                 return 1;
             }
             return s
+                .strip
                 .samples
                 .map_or(whole(length / f64::from(step)), NonZeroUsize::get);
         }
@@ -277,37 +300,30 @@ impl Placement {
     /// Distance between profile samples, in pixels, for a profile of `n` samples: the
     /// scan's extent over `n − 1`, the rate at which [`point_at`](Self::point_at)'s `t`
     /// advances per sample. `step` when `n < 2`.
-    pub(crate) fn spacing(&self, step: f32, n: usize) -> f32 {
-        if n < 2 {
-            return step.max(1e-3);
-        }
-        let denom = (n - 1) as f32;
-        match *self {
-            Placement::Rect(r) => 2.0 * r.half_len / denom,
-            Placement::Radial(r) => 2.0 * r.half_len / denom,
-            Placement::Arc(a) => a.angle_extent.abs() * a.radius / denom,
-            Placement::Strip(s) => (s.geometry().length / (n - 1) as f64) as f32,
-        }
-    }
-
-    /// The spacing the pixel-unit settings (σ, the derivative kernel radius, the
-    /// half-contrast flank distances and tolerance) are converted to samples with.
     ///
-    /// A strip uses its real [`spacing`](Self::spacing); rect, arc and radial placements
-    /// use the nominal `step`, which differs from the real spacing when the extent is not
-    /// a whole number of steps.
-    pub(crate) fn sigma_spacing(&self, step: f32, n: usize) -> f32 {
-        match *self {
-            Placement::Strip(_) => self.spacing(step, n),
-            _ => step.max(1e-3),
+    /// Every setting in pixels (σ, the derivative kernel radius, the half-contrast flank
+    /// distances and tolerance) is converted to samples with it, for every placement.
+    pub(crate) fn spacing(&self, step: f32, n: usize) -> f64 {
+        if n < 2 {
+            return f64::from(step.max(1e-3));
         }
+        let extent = match *self {
+            Placement::Rect(r) => 2.0 * f64::from(r.half_len),
+            Placement::Radial(r) => 2.0 * f64::from(r.half_len),
+            Placement::Arc(a) => f64::from(a.angle_extent).abs() * f64::from(a.radius),
+            Placement::Strip(s) => s.geometry.length,
+        };
+        extent / (n - 1) as f64
     }
 
     /// Number of lines averaged across the scan.
     pub(crate) fn across_count(&self) -> usize {
         match *self {
-            Placement::Strip(MeasureStrip {
-                across: Some(a), ..
+            Placement::Strip(PlacedStrip {
+                strip: MeasureStrip {
+                    across: Some(a), ..
+                },
+                ..
             }) => a.get(),
             _ => whole(f64::from((2.0 * self.half_width()).max(0.0))),
         }
@@ -319,7 +335,7 @@ impl Placement {
             Placement::Rect(r) => r.half_width,
             Placement::Arc(a) => a.half_width,
             Placement::Radial(r) => r.half_width,
-            Placement::Strip(s) => s.half_width,
+            Placement::Strip(s) => s.strip.half_width,
         }
     }
 
@@ -343,7 +359,7 @@ impl Placement {
                 if a.angle_extent < 0.0 { -t } else { t }
             }
             Placement::Strip(s) => {
-                let g = s.geometry();
+                let g = s.geometry;
                 Vec2f::new(g.u.0 as f32, g.u.1 as f32)
             }
         }
@@ -396,7 +412,7 @@ impl Placement {
                 )
             }
             Placement::Strip(st) => {
-                let g = st.geometry();
+                let g = st.geometry;
                 let t = if n < 2 {
                     0.0
                 } else {
@@ -432,7 +448,7 @@ impl Placement {
                 (r.center + Vec2f::new(c, s) * (r.radius + t), t)
             }
             Placement::Strip(st) => {
-                let g = st.geometry();
+                let g = st.geometry;
                 let t = f64::from(x) * (g.length / f64::from(denom));
                 let (px, py) = g.point(t, 0.0);
                 (Point2f::new(px as f32, py as f32), t as f32)

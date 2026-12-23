@@ -673,6 +673,8 @@ export interface components {
             n_used: number;
             /** Overlay */
             overlay: components["schemas"]["OverlayPrimitiveOut"][];
+            /** Path Evidence */
+            path_evidence?: number | null;
             /** Station Count */
             station_count: number;
             /** Stations */
@@ -741,12 +743,18 @@ export interface components {
         };
         /** Body_upload_calibration_api_calibration_post */
         Body_upload_calibration_api_calibration_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_image_api_images_post */
         Body_upload_image_api_images_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** CalibrationOut */
@@ -849,6 +857,8 @@ export interface components {
             from_image_id: string;
             /** Score */
             score: number;
+            /** Status */
+            status: string;
             /** To Image Id */
             to_image_id: string;
         };

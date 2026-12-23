@@ -187,6 +187,7 @@ describe("FeaturesPage steps", () => {
       station_count: 10,
       n_used: 10,
       support: 1.0,
+      path_evidence: 0.62,
       longest_gap: 0.0,
       width_mean: 18.0,
       width_std: 0.2,
@@ -202,5 +203,7 @@ describe("FeaturesPage steps", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /track bead/i })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: /track bead/i }));
     await waitFor(() => expect(featuresBead).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText("Path evidence")).toBeTruthy();
+    expect(screen.getByText("0.62")).toBeTruthy();
   });
 });

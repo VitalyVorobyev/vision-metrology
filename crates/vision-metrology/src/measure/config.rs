@@ -15,7 +15,7 @@ pub enum EdgeSelect {
     First,
     /// The last along the scan direction.
     Last,
-    /// The one with the largest amplitude.
+    /// The one with the largest amplitude; of equal ones, the first along the scan.
     Strongest,
     /// One edge per entry of the sequence, in scan order: for each entry, the strongest
     /// edge of that polarity strictly after the edge chosen for the previous entry.

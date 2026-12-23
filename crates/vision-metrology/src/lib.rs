@@ -63,7 +63,7 @@ pub mod prelude {
     #[cfg(feature = "corr")]
     pub use crate::corr::{
         CorrConfig, CorrMatch, CorrTemplate, CorrTemplateConfig, Displacement, DisplacementConfig,
-        Refine, TranslationConfig, TranslationEstimator,
+        DisplacementStatus, Refine, TranslationConfig, TranslationEstimator,
     };
     #[cfg(feature = "curve")]
     pub use crate::curve::{

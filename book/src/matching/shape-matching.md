@@ -47,9 +47,9 @@ The search runs from coarse to fine:
    point by about one pixel. Early termination (**greediness**) aborts partial sums once remaining points cannot possibly clear `min_score`.
 2. **Hierarchical descent & greedy NMS:** candidates track down through finer pyramid levels using
    `level_to_base` / `base_to_level`, resolving overlapping detections by `max_overlap`.
-3. **Subpixel pose refinement (`Refinement`):** `Interpolate` (default) fits a quadratic to the scores
-   around the best pose. `LeastSquares` aligns the model points with the scene edges; it is slower and more
-   accurate. `None` returns the grid pose. The
+3. **Subpixel pose refinement (`Refinement`):** `Interpolate` (default) aligns up to 256 model points
+   with the scene edges in one or two passes. `LeastSquares` continues with every model point; it is slower and
+   more accurate in clutter. `None` returns the grid pose. The
    [Performance & Accuracy Report](/vision-metrology/performance/) compares their accuracy.
 
 > **Wrap caveat on `angle_range`:** search ranges are **not** modulo-wrapped internally. To search

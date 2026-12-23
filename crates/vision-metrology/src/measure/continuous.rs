@@ -40,7 +40,7 @@ pub(super) struct Scan {
     pub across: usize,
     pub sigma: f32,
     /// Pixels per profile sample.
-    pub spacing: f32,
+    pub spacing: f64,
 }
 
 impl ContinuousProfile {
@@ -63,7 +63,7 @@ impl ContinuousProfile {
             match mean(lines) {
                 Some((v, d)) => {
                     *out = v as f32;
-                    self.resp.push((d * f64::from(scan.spacing)) as f32);
+                    self.resp.push((d * scan.spacing) as f32);
                     self.valid.push(true);
                 }
                 None => {
@@ -134,7 +134,7 @@ impl ContinuousProfile {
         let r = |k: usize| sign * f64::from(self.resp[k]);
         let (lo, hi) = ((i - 1) as f64, (i + 1) as f64);
         let mut x = i as f64 + vertex(r(i - 1), r(i), r(i + 1)).clamp(-0.5, 0.5);
-        let spacing = f64::from(scan.spacing);
+        let spacing = scan.spacing;
         let delta_px = 0.1 * f64::from(scan.sigma);
         let delta = delta_px / spacing;
         let mut value = f64::from(self.resp[i]);
@@ -173,7 +173,7 @@ impl ContinuousProfile {
                 d += f64::from(line[k]?.derivative);
                 count += 1.0;
             }
-            *o = d / count.max(1.0) * f64::from(scan.spacing);
+            *o = d / count.max(1.0) * scan.spacing;
         }
         Some(out)
     }

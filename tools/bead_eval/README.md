@@ -690,6 +690,24 @@ less. The test split was then run once.
   the prototype's 8.2%.
 - **The margin still does not predict wrong locks on cracks**, as for the prototype (AUC
   0.50–0.59). The path's mean evidence is the best whole-call signal.
+- **A gate on support and evidence together thins out the wrong locks, and does not remove
+  them.** Support ≥ 0.55 and the first pass's evidence ≥ 0.4 were chosen on the development
+  split, to keep 73% of the locked calls. On the test split:
+
+  | Gate | Locked calls kept | Not locked, accepted | Accepted, not locked |
+  |---|---:|---:|---:|
+  | none | 100% | 100% | 8.7% |
+  | support ≥ 0.66 | 68% | 41% [30, 52] | 5.4% [3.5, 7.3] |
+  | support ≥ 0.55 and evidence ≥ 0.4 | 72% | 32% [20, 43] | 4.1% [2.3, 5.8] |
+
+  The evidence of the final stage is the weaker signal: an AUC of 0.76 against 0.77 for the
+  first pass on the test split, and 0.68 against 0.70 on the development one.
+- **Evidence per station does not locate the wrong part of a call.** What the walls of one
+  station add over calling it absent tells stations on the crack from those off it with an
+  AUC of 0.68, over all stations and within one call. That is better than the station's margin
+  (0.62) and too weak to act on: 97% of the stations are on the crack. Its low quantile or its
+  worst run of 10 stations judges a call no better than the path's mean does. The tracker
+  does not report it.
 - **Synthetic walls.** On `synthetic.py`'s scenes it matches the prototype's lock and
   coverage in every condition, the ambiguity's AUC included (1.00 on the parallel bead).
   Its walls snap to the final stage's 0.5 px profile, so their σ is the tracker's,

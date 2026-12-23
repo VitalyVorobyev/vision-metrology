@@ -255,8 +255,11 @@ export function MotionTab({
                 key={`${p.from_image_id}-${p.to_image_id}`}
                 className="flex items-center justify-between gap-2 font-mono text-[11px] text-fg-subtle"
               >
-                <span>
-                  {i}: {p.from_image_id} to {p.to_image_id}
+                <span className="flex items-center gap-1.5">
+                  <Badge tone={p.status === "accepted" ? "normal" : "defect"}>{p.status}</Badge>
+                  <span>
+                    {i}: {p.from_image_id} to {p.to_image_id}
+                  </span>
                 </span>
                 <span>
                   dx={p.dx.toFixed(3)} dy={p.dy.toFixed(3)} score={p.score.toFixed(3)}

@@ -1622,6 +1622,17 @@ def test_warp_map_affine_rejects_a_non_affine_bottom_row():
     assert (m.width, m.height) == (4, 4)
 
 
+def test_warp_map_projective_shows_one_side_of_the_horizon():
+    src = np.full((64, 64), 7, np.uint8)
+    # The divisor is 1 - x / 4, positive on columns 0 to 3, and its negative.
+    for side, seen in [(1, range(0, 4)), (-1, range(5, 9))]:
+        matrix = np.array(
+            [[1, 0, 1], [0, 1, 1], [-0.25 * side, 0, side]], dtype=np.float32
+        )
+        _, mask = vm.Map.projective(9, 3, matrix).apply_with_mask(src)
+        np.testing.assert_array_equal(np.flatnonzero(mask.any(axis=0)), list(seen))
+
+
 def test_warp_map_polar_places_a_bump_at_its_expected_bin():
     """A sharp intensity bump at a known (r, phi) must land at the matching
     bin-center column/row of the unwrapped strip — the binding-level check
@@ -2124,6 +2135,17 @@ def test_corr_displacement_ignores_brightness_and_reports_the_search_limit():
     beyond = _render_corr_frame(sample, shape, dx=7.0, dy=0.0)
     with pytest.raises(ValueError, match="outside the search radius"):
         vm.displacement(prev, beyond, vm.DisplacementConfig(window=window, search=(6, 6)))
+
+
+def test_corr_displacement_says_when_the_image_edge_cut_the_window_off():
+    sample = _value_noise_sampler(seed=2)
+    prev = _render_corr_frame(sample, (120, 120))
+    cfg = vm.DisplacementConfig(window=(4.0, 40.0, 40.0, 40.0))
+    inside = vm.displacement(prev, _render_corr_frame(sample, (120, 120), dx=-2.0), cfg)
+    assert inside.status == "accepted"
+    cut = vm.displacement(prev, _render_corr_frame(sample, (120, 120), dx=-5.5), cfg)
+    assert cut.status == "image_edge"
+    assert "image_edge" in repr(cut)
 
 
 def test_corr_config_defaults_and_refine_tag():

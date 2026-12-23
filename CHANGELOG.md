@@ -7,8 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
+  `corr::displacement` found the window against an edge of the image. Content that had left the
+  image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
+  told it from a right one.
+- The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
+  a gate on the support and the path evidence together and its false-accept rate, measured on
+  cracks in concrete. The lab shows the path evidence beside the support.
+
 ### Changed
 
+- **The default `Refinement::Interpolate` fits the pose to the scene's edges**, where it returned
+  the peak of the score unless that lay more than 0.5 px off them. On a visible part the median
+  error falls from 0.11 to 0.009 px in position and from 0.06° to 0.004°, and with noise of 10
+  grey levels from 0.11 to 0.017 px, at the same speed. The scale is measured too, as with
+  `LeastSquares`: a search with a fixed scale of 1 can return 0.9995.
+  In clutter that touches the outline the median error stays at 0.2 px. Where a step runs 2 to 6 px
+  outside the outline it rises from 0.024 to 0.035 px, and at a blur of σ 3 px from 0.013 to 0.033.
+  Use `LeastSquares` there. `ShapeMatch::pose` includes the measured scale: see
+  [how to build a rigid transform](docs/shape-matching.md#pose-and-coordinates) without it.
 - **Python releases the GIL while it works**: detection, matching, filters, warps,
   registration, fits, rig estimation and the other calls that take arrays. Other threads
   used to wait for the whole call. Calls on one shared object run one at a time.
@@ -17,6 +36,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A caliper smoothed over more than `sigma` when its length was not a whole number of
+  steps.** Rect, arc and radial calipers spread their samples over the whole length, so these
+  sit up to 1.5 times `step` apart, but `sigma`, the smoothing radius and the half-contrast
+  distances were converted with `step`. A scan of 19.9 px at a step of 1 px was smoothed over
+  5% more than asked, and gave another edge than a strip of the same length. Edges of a 9 px
+  bar move by up to 0.017 px, mostly by less than 0.001. Amplitudes rise, on sharp edges by up to
+  5% for a scan of 20 px, 10% for one of 9 px and 15% for one of 6 px, so an edge that just missed
+  `threshold` can now pass it. Scans of a whole number of steps keep their results to the bit. In the bead and edge trackers the
+  smoothing no longer varies from station to station, which moves edges by up to about 1e-4 px.
+- **`Edge1DDetector` reported edges where there are none.** At its default thresholds of 0, a
+  clean step from 20 to 200 gave 4 edges, three of them of a strength around 1e-6. An edge must
+  now exceed the response to a step of 4 `f32` steps of the values around it, for example
+  1e-4 grey levels at a level of 200. This also holds for calipers with a threshold of 0 and
+  for the laser extractor.
+- **`Map::projective` showed mirrored content beyond the horizon** when the destination crossed
+  it. Those pixels now have no source and are masked, as `plane_grid_map` does it. The sign of
+  the matrix therefore counts: the migration table says what to do with an estimated one.
+- **`RigPoseEstimator` invented a rotation from views that see nearly the same point.** Two views
+  with 0.05 px of noise gave a rotation of 49° rms at 0.1 px between them, and of 3.5° at 1 px.
+  The previous step's rotation is now averaged with the measured one, weighted by
+  `rotation_prior_sigma_rad` and by what the views can measure. The same views give 0.01 and
+  0.1 mrad. A real rotation still comes through: of 2 rad in 400 steps, views 99 px apart miss
+  8 mrad and views 30 px apart 70. The reported σ counts that such steps share their errors, 29 and
+  233 mrad here. Views that measure the rotation to better than 0.3 mrad give the results they
+  gave. A step that keeps the expected rotation no longer lets a grossly wrong view into the
+  translation either.
 - Python: `RigPoseEstimator.estimate` gave another trajectory, without an error, when
   `accepted` was a `bool` array holding bytes other than 0 and 1, as a view of `uint8`
   data does.
@@ -30,9 +75,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Migration
 
+Rows in bold run without an error and give other results.
+
 | Before | After | Found by |
 |---|---|---|
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
+| **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. When the scan's length is not a whole number of steps, edges move by up to 0.02 px and **amplitudes rise**, by up to 5% at 20 px and 15% at 6 px. Check a `threshold` that is close to the amplitudes you get: weak edges can pass it now | nothing |
+| **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | nothing |
+| **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
+| **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |
+| **`RigPoseEstimator` measured the rotation from any two views** | Views that measure it worse than about 0.3 of `rotation_prior_sigma_rad`, 1e-3 rad by default, are averaged with the previous step's rotation. The pose follows a steady rotation, and the reported σ of rotation and pose is larger over such steps. With `RotationHold::Zero` a real rotation is drawn towards none: use `Previous`, the default, where the substrate turns | nothing |
+| **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
+| `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Add `status`, or `..` in a pattern. Check that it is `Accepted` before using `shift` | the compiler |
 
 ## [0.4.4] – 2026-12-23
 

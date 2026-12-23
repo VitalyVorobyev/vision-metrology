@@ -198,7 +198,7 @@ fn measure_station<P: Pixel, R: Probe>(
     station: (Option<usize>, usize),
 ) -> Outcome {
     let strip = spec.place(pose.point, pose.normal);
-    cal.set_strip(strip);
+    cal.set_placed_strip(strip);
     let (measured, seen) = probe.measure(cal, img, edges);
     let hit = match measured {
         Ok(()) => {
@@ -207,16 +207,14 @@ fn measure_station<P: Pixel, R: Probe>(
                 Err(BeadReject::Caliper(RejectReason::OffImage))
             } else {
                 sort_edges(edges);
-                // The station's position along the strip, from the strip's own `f64`
-                // geometry.
-                let center_t = 0.5 * strip.geometry().length;
+                let center_t = 0.5 * strip.geometry.length;
                 choose(edges, center_t, pose.window, g)
             }
         }
         Err(reason) => Err(BeadReject::Caliper(reason)),
     };
     let out = Outcome::pair(hit);
-    probe.station(station.0, station.1, pose, &strip, seen, &out);
+    probe.station(station.0, station.1, pose, &strip.strip, seen, &out);
     out
 }
 

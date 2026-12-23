@@ -74,9 +74,13 @@
 //!   [`RigPoseTuning::shift_sigma_floor_px`] states the accuracy a shift can claim, and
 //!   each step's covariance is inflated by its residual scale
 //!   ([`RigFrame::residual_scale`]), the median Mahalanobis residual when above 1.
-//! - **One view constrains translation only.** The step holds the rotation at the prior
-//!   ([`RotationHold`]) and says [`RigStep::SingleView`]. It never invents a rotation.
-//!   Two views constrain the rotation through their baseline, but cannot say which of them
+//! - **The rotation is expected to go on.** The step before, or none at all
+//!   ([`RotationHold`]), predicts the rotation to within
+//!   [`RigPoseConfig::rotation_prior_sigma_rad`]. That is one more observation of it, whose
+//!   weight falls smoothly to nothing as the views measure it better. One view constrains the
+//!   translation only, so it keeps the expected rotation, and views that see nearly the same
+//!   point hardly change it: no rotation is invented. Such steps say
+//!   [`RigStep::SingleView`]. Two views further apart constrain the rotation through their baseline, but cannot say which of them
 //!   is wrong when they disagree.
 //! - **Bridge, don't split.** A step with no usable view carries the previous increment
 //!   forward (constant velocity), adds [`RigPoseConfig::motion_noise`] to its covariance

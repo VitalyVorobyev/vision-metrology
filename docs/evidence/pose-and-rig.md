@@ -81,6 +81,24 @@ The accuracy suite pins the worst seed: translation |bias| 0.0002 mm and σ 0.00
   that error.
 - **A single-view step** holds the previous rotation increment (or zero), and its
   translation is off by the rotation error times the lever to the origin.
+- **Views close together** give a rotation that is averaged with the previous step's. The table
+  has two views at 1 px per mm with 0.05 px of noise, 400 steps and 40 seeds, defaults, in mrad.
+  "Still" is the RMS rotation per step of a substrate that does not turn. The others are for a
+  steady 5 mrad per step, 2000 in all.
+
+  | Distance | Still, per step | 5 mrad: mean error of the sum | RMS error | Reported σ |
+  |---:|---:|---:|---:|---:|
+  | 0.1 px | 0.010 | −2000 | 2000 | 4627 |
+  | 10 px | 0.49 | −533 | 546 | 1634 |
+  | 30 px | 0.48 | −68 | 84 | 233 |
+  | 50 px | 0.46 | −27 | 40 | 91 |
+  | 99 px | 0.40 | −7.8 | 17 | 29 |
+  | 101 px | 0.40 | −7.4 | 17 | 28 |
+  | 200 px | 0.34 | −1.7 | 7.7 | 10 |
+  | 500 px | 0.14 | −0.6 | 3.1 | 4.1 |
+
+  Most of the mean error comes from the first steps, which expect no rotation. From 320 px the
+  prior has no weight.
 - **The smoother** brings the increment RMS below 0.6 of the raw one at 0.2 px of noise,
   fills a three-step gap to 0.02 mm and gates a consistent 0.5 mm spike.
 - **The smoother's gate** rejects one step that is 3 mm wrong at any place in a sequence of

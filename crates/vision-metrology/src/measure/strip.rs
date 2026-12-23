@@ -5,6 +5,7 @@ use std::num::NonZeroUsize;
 use vm_primitives::Point2f;
 
 use super::MeasureStrip;
+use super::placement::{PlacedStrip, StripGeometry};
 use crate::curve::stations::V2;
 
 /// The most samples, along times across, one strip may average.
@@ -39,15 +40,25 @@ impl StripSpec {
         self.samples.get() as f64 * self.across.get() as f64 > MAX_SAMPLES
     }
 
-    /// The strip through `point`, scanning along `normal` from `−n` to `+n`.
-    pub fn place(&self, [x, y]: V2, [nx, ny]: V2) -> MeasureStrip {
+    /// The strip through `point`, scanning along the unit `normal` from `−n` to `+n`. Every
+    /// strip of one spec has the same length to the bit, so its calipers use one kernel.
+    pub fn place(&self, [x, y]: V2, [nx, ny]: V2) -> PlacedStrip {
         let h = self.half_len;
-        MeasureStrip {
-            start: Point2f::new((x - h * nx) as f32, (y - h * ny) as f32),
-            end: Point2f::new((x + h * nx) as f32, (y + h * ny) as f32),
-            half_width: self.half_width,
-            samples: Some(self.samples),
-            across: Some(self.across),
+        let start = (x - h * nx, y - h * ny);
+        PlacedStrip {
+            strip: MeasureStrip {
+                start: Point2f::new(start.0 as f32, start.1 as f32),
+                end: Point2f::new((x + h * nx) as f32, (y + h * ny) as f32),
+                half_width: self.half_width,
+                samples: Some(self.samples),
+                across: Some(self.across),
+            },
+            geometry: StripGeometry {
+                start,
+                u: (nx, ny),
+                normal: (-ny, nx),
+                length: 2.0 * h,
+            },
         }
     }
 }

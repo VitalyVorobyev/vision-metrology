@@ -179,30 +179,37 @@ fn a_polar_map_starts_at_x_and_turns_towards_y() {
     }
 }
 
-/// A homography is defined up to its scale, sign included, and a destination pixel on its
-/// horizon has no source.
+/// A positive scale of a homography changes nothing. Its sign says which side of the horizon
+/// is visible, and a destination pixel on the horizon or beyond it has no source.
 #[test]
-fn a_homography_has_no_scale_and_a_horizon_no_source() {
+fn a_homography_shows_one_side_of_its_horizon() {
     let image = vision_metrology::Image::new_fill(400, 400, 9u8);
     // The horizon crosses the destination in column 4, and along a diagonal.
     for row in [[-0.25, 0.0, 1.0], [0.5, -0.5, 0.0]] {
-        let m = nalgebra::Matrix3::new(1.0, 0.0, 30.0, 0.0, 1.0, 20.0, row[0], row[1], row[2]);
-        let map = |s: f32| Map::projective(12, 9, &Projective2f::from_matrix_unchecked(m * s));
-        for s in [-1.0, 2.0, -0.125, 1024.0] {
-            assert_eq!(map(s), map(1.0), "{row:?} times {s}");
-        }
-        let (mut dst, mut mask) = (vec![0u8; 108], vec![0u8; 108]);
-        for interp in [Interp::Nearest, Interp::Bilinear] {
-            map(1.0)
-                .apply_with_mask(&image, &mut dst, &mut mask, interp, BorderMode::Constant(1))
-                .expect("its size");
-            for k in 0..108 {
-                let (x, y) = ((k % 12) as f32, (k / 12) as f32);
-                if row[0] * x + row[1] * y + row[2] == 0.0 {
-                    assert_eq!((dst[k], mask[k]), (1, 0), "{row:?}, ({x}, {y}), {interp:?}");
+        for side in [1.0, -1.0] {
+            let [a, b, c] = row.map(|v| side * v);
+            let m = nalgebra::Matrix3::new(1.0, 0.0, 30.0, 0.0, 1.0, 20.0, a, b, c);
+            let map = |s: f32| Map::projective(12, 9, &Projective2f::from_matrix_unchecked(m * s));
+            for s in [2.0, 0.125, 1024.0] {
+                assert_eq!(map(s), map(1.0), "{row:?} times {s}");
+            }
+            let (mut dst, mut mask) = (vec![0u8; 108], vec![0u8; 108]);
+            for interp in [Interp::Nearest, Interp::Bilinear] {
+                map(1.0)
+                    .apply_with_mask(&image, &mut dst, &mut mask, interp, BorderMode::Constant(1))
+                    .expect("its size");
+                for k in 0..108 {
+                    let (x, y) = ((k % 12) as f32, (k / 12) as f32);
+                    // The sources of the visible side all lie inside the image.
+                    let want = if a * x + b * y + c > 0.0 {
+                        (9, 255)
+                    } else {
+                        (1, 0)
+                    };
+                    let at = format!("{row:?} times {side}, ({x}, {y}), {interp:?}");
+                    assert_eq!((dst[k], mask[k]), want, "{at}");
                 }
             }
-            assert!(mask.contains(&255), "nothing is seen");
         }
     }
 }

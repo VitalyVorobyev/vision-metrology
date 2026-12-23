@@ -531,6 +531,7 @@ fn displacement_matches_the_golden() {
         &json!({"dx": ep["dx"], "dy": ep["dy"], "score": ep["score"]}),
         "displacement.pairs[0]",
     );
+    assert_eq!(json!(p.status), ep["status"]);
 }
 
 #[test]

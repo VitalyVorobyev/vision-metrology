@@ -90,24 +90,42 @@ impl Map {
     /// embedded as a homography (bottom row `[0, 0, 1]`) produces the
     /// identical map — `projective` is a strict superset.
     ///
-    /// A destination pixel exactly on the homography's horizon, where the
-    /// homogeneous divisor is zero, has no source and is reported invalid.
-    /// Pixels on **both** sides of the horizon are mapped: a homography is
-    /// defined up to scale, so its sign does not say which side a camera
-    /// sees. When the destination crosses the horizon, restrict it to the
-    /// visible side, or use `metric::plane_grid_map`, which knows the
-    /// camera's depth.
+    /// The visible side of the homography's horizon is where its homogeneous
+    /// divisor `h20·x + h21·y + h22` is positive. Every other destination
+    /// pixel has no source and is reported invalid: beyond the horizon a
+    /// homography shows the content mirrored, which no camera sees.
+    ///
+    /// So the sign of the matrix counts, though `H` and `−H` are the same
+    /// homography. One made from a camera's pose, such as
+    /// `metric::homography_plane_to_image`, has the camera's depth as its
+    /// divisor and is right as it is. One estimated from points, usually
+    /// normalised to `h22 = 1`, may have either sign: multiply it by −1 when
+    /// the divisor is negative at a destination point that you know is
+    /// visible.
+    ///
+    /// ```
+    /// use vision_metrology::Projective2f;
+    /// use vision_metrology::warp::Map;
+    /// use nalgebra::Matrix3;
+    ///
+    /// // Estimated, with `h22 = 1`: negative at the visible point (50, 40).
+    /// let m = Matrix3::new(-2.0, 0.0, 30.0, 0.0, -2.0, 20.0, 0.0, -0.05, 1.0);
+    /// let divisor = |m: &Matrix3<f32>, x: f32, y: f32| m[(2, 0)] * x + m[(2, 1)] * y + m[(2, 2)];
+    /// let m = if divisor(&m, 50.0, 40.0) < 0.0 { -m } else { m };
+    /// let map = Map::projective(100, 80, &Projective2f::from_matrix_unchecked(m));
+    /// # let _ = map;
+    /// ```
     pub fn projective(w: usize, h: usize, h_: &Projective2f) -> Self {
         let h_ = *h_;
         let m = *h_.matrix();
         Self::from_fn(w, h, move |x, y| {
-            // nalgebra returns the undivided point for a zero divisor.
             let divisor = m[(2, 0)] * x + m[(2, 1)] * y + m[(2, 2)];
-            if divisor == 0.0 {
-                return NOWHERE;
+            if divisor > 0.0 {
+                let p = h_ * Point2f::new(x, y);
+                (p.x, p.y)
+            } else {
+                NOWHERE
             }
-            let p = h_ * Point2f::new(x, y);
-            (p.x, p.y)
         })
     }
 

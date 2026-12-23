@@ -60,13 +60,7 @@ pub(crate) fn select_edges(
         EdgeSelect::All => out.extend_from_slice(cands),
         EdgeSelect::First => out.extend(cands.first().copied()),
         EdgeSelect::Last => out.extend(cands.last().copied()),
-        // Equal amplitudes resolve to the later edge.
-        EdgeSelect::Strongest => out.extend(
-            cands
-                .iter()
-                .max_by(|a, b| a.edge.amplitude.total_cmp(&b.edge.amplitude))
-                .copied(),
-        ),
+        EdgeSelect::Strongest => out.extend(strongest(cands.iter()).copied()),
         EdgeSelect::StrongestInOrder(seq) => {
             let start = out.len();
             let mut after: Option<f32> = None;
@@ -75,10 +69,11 @@ pub(crate) fn select_edges(
                 .flatten()
                 .enumerate()
             {
-                let best = cands
-                    .iter()
-                    .filter(|c| want.admits(c.edge.polarity) && after.is_none_or(|a| c.x > a))
-                    .reduce(|best, c| if stronger(c, best) { c } else { best });
+                let best = strongest(
+                    cands
+                        .iter()
+                        .filter(|c| want.admits(c.edge.polarity) && after.is_none_or(|a| c.x > a)),
+                );
                 let Some(best) = best else {
                     out.truncate(start);
                     return Err(match k {
@@ -95,13 +90,17 @@ pub(crate) fn select_edges(
     Ok(())
 }
 
-/// `c` beats `best`: a larger amplitude, or an equal one earlier on the profile.
-fn stronger(c: &Candidate, best: &Candidate) -> bool {
-    match c.edge.amplitude.total_cmp(&best.edge.amplitude) {
-        Ordering::Greater => true,
-        Ordering::Equal => c.x < best.x,
-        Ordering::Less => false,
+/// The candidate with the largest amplitude; of equal ones, the earliest on the profile.
+fn strongest<'a>(mut cands: impl Iterator<Item = &'a Candidate>) -> Option<&'a Candidate> {
+    let mut best = cands.next()?;
+    for c in cands {
+        best = match c.edge.amplitude.total_cmp(&best.edge.amplitude) {
+            Ordering::Greater => c,
+            Ordering::Equal if c.x < best.x => c,
+            _ => best,
+        };
     }
+    Some(best)
 }
 
 /// Pair `edges` greedily in scan order: each edge with the next one of the opposite
@@ -166,8 +165,7 @@ mod tests {
             select(&cands, in_order(any, Some(any))),
             Ok(vec![10.0, 20.0])
         );
-        // `Strongest` keeps its own rule: equal amplitudes go to the later edge.
-        assert_eq!(select(&cands, EdgeSelect::Strongest), Ok(vec![20.0]));
+        assert_eq!(select(&cands, EdgeSelect::Strongest), Ok(vec![10.0]));
     }
 
     /// Each entry looks strictly after the previous choice: a stronger falling edge

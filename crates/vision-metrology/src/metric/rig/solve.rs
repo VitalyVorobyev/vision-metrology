@@ -5,6 +5,10 @@
 //! of the lever centre. Solved by Gauss–Newton from `θ = 0`, whose first iteration is the
 //! small-angle weighted least squares, with Huber weights on each view's Mahalanobis
 //! residual. The weights start from the cross-view median displacement.
+//!
+//! Where the views measure the rotation poorly, a prior on it is one more observation, with
+//! its own Huber weight. Its information falls to zero as the views get better than it, so
+//! that nothing changes suddenly with the views' distance and good views are left alone.
 
 use nalgebra::{Matrix2, Matrix3, Vector2, Vector3};
 
@@ -31,10 +35,12 @@ pub(super) struct SolveParams {
     pub tukey_c: Option<f64>,
     pub iterations: usize,
     pub tolerance_mm: f64,
-    /// The rotation a translation-only solve holds, rad.
+    /// The rotation expected beforehand, rad.
     pub prior_theta: f64,
-    /// Its variance, rad².
+    /// Its stated variance, rad²: it weights the expectation against the views.
     pub prior_var: f64,
+    /// The variance of its error, rad². The previous step's rotation adds its own.
+    pub prior_error_var: f64,
     /// The constant-velocity prediction of this step, about the plane origin, with its
     /// covariance. It chooses between the biweight's local minima and never moves one.
     pub predicted: Option<Increment>,
@@ -56,9 +62,15 @@ pub(super) struct Solved {
     pub pivot: Vector2<f64>,
     /// The residual scale the covariance was inflated by (1 without redundancy).
     pub scale: f64,
-    /// Rotation was held at the prior.
+    /// The rotation is the prior's more than the views'.
     pub held: bool,
+    /// How `(tx, ty, θ)` follow an error of the prior rotation; zero where it was not used.
+    pub prior_gain: Vector3<f64>,
 }
+
+/// Views that measure the rotation with less than this share of the prior's variance are
+/// left alone: they know it over three times as well.
+const GOOD_VAR_RATIO: f64 = 0.1;
 
 /// Lift points closer than this to their centre carry no rotation, mm.
 const MIN_SPREAD_MM: f64 = 1e-6;
@@ -122,18 +134,25 @@ pub(super) fn solve(obs: &mut [Obs], p: &SolveParams, scratch: &mut [f64]) -> Op
         .filter(|o| o.active)
         .map(|o| (o.lift.lever - pivot).norm())
         .fold(0.0, f64::max);
-    let (u, theta, cov, scale, held) = if n == 1 || spread < MIN_SPREAD_MM {
-        let (u, cov) = held_rotation(obs, pivot, p);
-        (u, p.prior_theta, cov, 1.0, true)
-    } else {
-        match robust(obs, pivot, spread, p, scratch) {
-            Some((u, theta, cov, s)) => (u, theta, cov, s, false),
-            None => {
-                let (u, cov) = held_rotation(obs, pivot, p);
-                (u, p.prior_theta, cov, 1.0, true)
-            }
+    // What the views say of the rotation by themselves.
+    let measured = (n > 1 && spread >= MIN_SPREAD_MM)
+        .then(|| robust(obs, pivot, spread, None, p, scratch))
+        .flatten();
+    let ratio = measured.map_or(f64::INFINITY, |m| m.cov[(2, 2)] / p.prior_var);
+    let stage = match measured {
+        Some(alone) if ratio <= GOOD_VAR_RATIO => alone,
+        // Worse than the prior, they are averaged with it. As they get better its
+        // information falls off linearly, to nothing where they are good.
+        _ => {
+            let share = ((ratio - GOOD_VAR_RATIO) / (1.0 - GOOD_VAR_RATIO)).min(1.0);
+            let prior = Prior {
+                theta: p.prior_theta,
+                info: share / p.prior_var,
+            };
+            robust(obs, pivot, spread, Some(prior), p, scratch)?
         }
     };
+    let Stage { u, theta, cov, .. } = stage;
     // From the lever centre to the plane origin: t = c − R c + u.
     let t = u - rot_minus_identity(theta, pivot);
     let j = pivot_jacobian(theta, pivot);
@@ -144,55 +163,99 @@ pub(super) fn solve(obs: &mut [Obs], p: &SolveParams, scratch: &mut [f64]) -> Op
             cov: j * cov * j.transpose(),
         },
         pivot,
-        scale,
-        held,
+        scale: stage.scale,
+        held: stage.prior_gain.z >= 0.5,
+        prior_gain: j * stage.prior_gain,
     })
 }
 
-/// Translation only, with rotation at the prior: the information-weighted mean of what
-/// each view leaves after the held rotation. Covariance over `(u, θ)`.
-fn held_rotation(
-    obs: &mut [Obs],
-    pivot: Vector2<f64>,
-    p: &SolveParams,
-) -> (Vector2<f64>, Matrix3<f64>) {
-    let mut info = Matrix2::zeros();
-    let mut rhs = Vector2::zeros();
-    for o in obs.iter_mut().filter(|o| o.active) {
-        o.weight = 1.0;
-        let left = o.lift.d - rot_minus_identity(p.prior_theta, o.lift.lever - pivot);
-        info += o.lift.info;
-        rhs += o.lift.info * left;
-    }
-    // `lift` returns positive definite information, so the sum is invertible.
-    let cov_u = info.try_inverse().unwrap_or_else(Matrix2::zeros);
-    let mut cov = Matrix3::zeros();
-    cov.fixed_view_mut::<2, 2>(0, 0).copy_from(&cov_u);
-    cov[(2, 2)] = p.prior_var;
-    (cov_u * rhs, cov)
+/// The expected rotation as an observation.
+#[derive(Debug, Clone, Copy)]
+struct Prior {
+    theta: f64,
+    /// Inverse variance, rad⁻².
+    info: f64,
 }
 
-/// A robust stage's estimate: `(u, θ)`, the covariance over them, and the residual scale.
-type Stage = (Vector2<f64>, f64, Matrix3<f64>, f64);
+impl Prior {
+    /// The information left at the rotation `theta` by a Huber weight of radius `k`, so that
+    /// a rotation that the views agree on is not held back by more than `k` σ.
+    fn weighted(&self, theta: f64, k: f64) -> f64 {
+        self.info * huber((theta - self.theta).abs() * self.info.sqrt(), k)
+    }
 
-/// The robust solve over at least two spread views: Huber from the median start, then,
-/// when configured, the Tukey biweight from the Huber solution. `None` when the normal
-/// equations are singular.
+    /// Add the observation to the normal equations at the rotation `theta`.
+    fn add(&self, normal: &mut Matrix3<f64>, g: &mut Vector3<f64>, theta: f64, k: f64) {
+        let info = self.weighted(theta, k);
+        normal[(2, 2)] += info;
+        g.z += info * (self.theta - theta);
+    }
+}
+
+/// The estimate of the views' weighted `normal` matrix and the prior at `(u, θ)`, with its
+/// covariance at residual scale `scale`.
+fn finish(
+    mut normal: Matrix3<f64>,
+    (u, theta): (Vector2<f64>, f64),
+    scale: f64,
+    prior: Option<Prior>,
+    p: &SolveParams,
+) -> Option<Stage> {
+    let views = normal;
+    let info = prior.map_or(0.0, |q| q.weighted(theta, p.huber_k));
+    normal[(2, 2)] += info;
+    let inverse = normal.cholesky()?.inverse();
+    let (cov, prior_gain) = if prior.is_none() {
+        (inverse * scale * scale, Vector3::zeros())
+    } else {
+        // The errors of the views and of the prior reach the estimate independently.
+        let gain = inverse.column(2) * info;
+        let cov =
+            inverse * views * inverse * scale * scale + gain * gain.transpose() * p.prior_error_var;
+        (cov, gain)
+    };
+    Some(Stage {
+        u,
+        theta,
+        cov,
+        scale,
+        prior_gain,
+    })
+}
+
+/// A robust stage's estimate: `(u, θ)`, the covariance over them, the residual scale, and
+/// how they follow the prior.
+#[derive(Debug, Clone, Copy)]
+struct Stage {
+    u: Vector2<f64>,
+    theta: f64,
+    cov: Matrix3<f64>,
+    scale: f64,
+    prior_gain: Vector3<f64>,
+}
+
+/// The robust solve: Huber from the median start, then, when configured, the Tukey
+/// biweight from the Huber solution. `None` when the normal equations are singular, as they
+/// are without a prior and two spread views.
 fn robust(
     obs: &mut [Obs],
     pivot: Vector2<f64>,
     spread: f64,
+    prior: Option<Prior>,
     p: &SolveParams,
     scratch: &mut [f64],
 ) -> Option<Stage> {
-    let huber_stage = irls(obs, pivot, spread, p, scratch)?;
+    for o in obs.iter_mut() {
+        o.rejected = false;
+    }
+    let huber_stage = irls(obs, pivot, spread, prior, p, scratch)?;
     let Some(c) = p.tukey_c else {
         return Some(huber_stage);
     };
     // The biweight from the Huber solution and from the prediction. With three views a
     // gross one can be traded for a rotation that makes a good view look gross, at the
     // same cost; only the motion tells the two apart.
-    let (u, theta, _, _) = huber_stage;
+    let Stage { u, theta, .. } = huber_stage;
     let starts = [
         Some((u, theta)),
         p.predicted
@@ -201,7 +264,7 @@ fn robust(
     let mut best: Option<(usize, f64)> = None;
     for (i, start) in starts.iter().enumerate() {
         let Some((u0, t0)) = *start else { continue };
-        let Some(found) = tukey(obs, pivot, u0, t0, c, p, scratch) else {
+        let Some(found) = tukey(obs, pivot, (u0, t0), c, prior, p, scratch) else {
             continue;
         };
         let score = tukey_cost(obs, pivot, &found, c) + prior_cost(&found, pivot, p);
@@ -212,7 +275,7 @@ fn robust(
     if let Some((i, _)) = best {
         // Re-run the winner so the weights are its own (deterministic).
         let (u0, t0) = starts[i].expect("a scored start exists");
-        let found = tukey(obs, pivot, u0, t0, c, p, scratch).expect("it succeeded before");
+        let found = tukey(obs, pivot, (u0, t0), c, prior, p, scratch).expect("it succeeded before");
         for o in obs.iter_mut().filter(|o| o.active) {
             o.rejected = o.weight == 0.0;
         }
@@ -228,7 +291,7 @@ fn robust(
 
 /// The biweight's cost at a solution, in σ²: `c²/6 · (1 − (1 − (m/c)²)³)` per view.
 fn tukey_cost(obs: &[Obs], pivot: Vector2<f64>, at: &Stage, c: f64) -> f64 {
-    let (u, theta, _, _) = *at;
+    let Stage { u, theta, .. } = *at;
     obs.iter()
         .filter(|o| o.active)
         .map(|o| {
@@ -243,7 +306,7 @@ fn tukey_cost(obs: &[Obs], pivot: Vector2<f64>, at: &Stage, c: f64) -> f64 {
 /// one.
 fn prior_cost(at: &Stage, pivot: Vector2<f64>, p: &SolveParams) -> f64 {
     let Some(q) = p.predicted else { return 0.0 };
-    let (u, theta, _, _) = *at;
+    let Stage { u, theta, .. } = *at;
     let t = u - rot_minus_identity(theta, pivot);
     let d = Vector3::new(t.x - q.t.x, t.y - q.t.y, theta - q.theta);
     q.cov
@@ -289,13 +352,14 @@ fn scale(
 /// Graduated Tukey reweighting from `(u, θ)`: the radius starts at the largest residual and
 /// shrinks geometrically to `c`. The worst view starts without weight and the others keep
 /// theirs, so the non-convex loss only bites fully once the estimate is close. `None` when
-/// fewer than two spread views keep weight, or the normal equations are singular.
+/// fewer than two views keep weight, or two spread ones without a prior, or the normal
+/// equations are singular.
 fn tukey(
     obs: &mut [Obs],
     pivot: Vector2<f64>,
-    mut u: Vector2<f64>,
-    mut theta: f64,
+    (mut u, mut theta): (Vector2<f64>, f64),
     c: f64,
+    prior: Option<Prior>,
     p: &SolveParams,
     scratch: &mut [f64],
 ) -> Option<Stage> {
@@ -308,10 +372,13 @@ fn tukey(
     let mut settled = 0;
     // The annealing steps, then up to `iterations` at the final radius.
     while settled < p.iterations {
-        let normal = weighted_normal(obs, pivot, u, theta, radius)?;
+        let mut normal = weighted_normal(obs, pivot, u, theta, radius, prior.is_none())?;
         let mut g = Vector3::zeros();
         for o in obs.iter().filter(|o| o.active && o.weight > 0.0) {
             g += o.weight * normal_terms(&o.lift, pivot, u, theta).1;
+        }
+        if let Some(q) = prior {
+            q.add(&mut normal, &mut g, theta, p.huber_k);
         }
         let step = normal.cholesky()?.solve(&g);
         u += Vector2::new(step.x, step.y);
@@ -330,19 +397,20 @@ fn tukey(
             break;
         }
     }
-    let normal = weighted_normal(obs, pivot, u, theta, c)?;
+    let normal = weighted_normal(obs, pivot, u, theta, c, prior.is_none())?;
     let kept = scale(obs, pivot, u, theta, |o| o.weight > 0.0, scratch);
-    Some((u, theta, normal.cholesky()?.inverse() * kept * kept, kept))
+    finish(normal, (u, theta), kept, prior, p)
 }
 
 /// Set the biweights at `radius` and return the weighted normal matrix, or `None` when
-/// fewer than two spread views keep weight.
+/// fewer than two views keep weight, or no two of them are `spread` where they must be.
 fn weighted_normal(
     obs: &mut [Obs],
     pivot: Vector2<f64>,
     u: Vector2<f64>,
     theta: f64,
     radius: f64,
+    must_spread: bool,
 ) -> Option<Matrix3<f64>> {
     let mut normal = Matrix3::zeros();
     let (mut kept, mut centre) = (0usize, Vector2::zeros());
@@ -364,7 +432,7 @@ fn weighted_normal(
         .filter(|o| o.active && o.weight > 0.0)
         .map(|o| (o.lift.lever - centre).norm())
         .fold(0.0, f64::max);
-    (spread >= MIN_SPREAD_MM).then_some(normal)
+    (!must_spread || spread >= MIN_SPREAD_MM).then_some(normal)
 }
 
 /// `D − (R − I)(a − c) − u`.
@@ -378,25 +446,27 @@ fn irls(
     obs: &mut [Obs],
     pivot: Vector2<f64>,
     spread: f64,
+    prior: Option<Prior>,
     p: &SolveParams,
     scratch: &mut [f64],
 ) -> Option<Stage> {
+    let mut u = Vector2::zeros();
+    let mut theta = prior.map_or(0.0, |q| q.theta);
     // Robust start: weights from each view's distance to the cross-view median.
     let mut med = Vector2::zeros();
     for axis in 0..2 {
         let mut n = 0;
         for o in obs.iter().filter(|o| o.active) {
-            scratch[n] = o.lift.d[axis];
+            scratch[n] = residual(&o.lift, pivot, u, theta)[axis];
             n += 1;
         }
         med[axis] = median(&mut scratch[..n]);
     }
     for o in obs.iter_mut().filter(|o| o.active) {
-        o.weight = huber(mahalanobis(o.lift.d - med, &o.lift.info), p.huber_k);
+        let r = residual(&o.lift, pivot, med, theta);
+        o.weight = huber(mahalanobis(r, &o.lift.info), p.huber_k);
     }
 
-    let mut u = Vector2::zeros();
-    let mut theta = 0.0;
     for _ in 0..p.iterations {
         let mut normal = Matrix3::zeros();
         let mut g = Vector3::zeros();
@@ -404,6 +474,9 @@ fn irls(
             let (n_v, g_v) = normal_terms(&o.lift, pivot, u, theta);
             normal += o.weight * n_v;
             g += o.weight * g_v;
+        }
+        if let Some(q) = prior {
+            q.add(&mut normal, &mut g, theta, p.huber_k);
         }
         let step = normal.cholesky()?.solve(&g);
         u += Vector2::new(step.x, step.y);
@@ -422,8 +495,7 @@ fn irls(
         normal += o.weight * normal_terms(&o.lift, pivot, u, theta).0;
     }
     let s = scale(obs, pivot, u, theta, |_| true, scratch);
-    let cov = normal.cholesky()?.inverse() * s * s;
-    Some((u, theta, cov, s))
+    finish(normal, (u, theta), s, prior, p)
 }
 
 /// `Jᵀ Λ J` and `Jᵀ Λ r` of one view at `(u, θ)`, with `J = [I | R'(θ)(a − c)]`.
@@ -479,6 +551,7 @@ mod tests {
             tolerance_mm: 1e-12,
             prior_theta: 0.0,
             prior_var: 1e-6,
+            prior_error_var: 1e-6,
             predicted: None,
         }
     }
@@ -530,6 +603,27 @@ mod tests {
             [o[0].weight, o[2].weight]
         );
         assert!((s.inc.t - t).norm() < 1e-9, "biweight {:?}", s.inc.t - t);
+    }
+
+    /// The prior shares the rotation with views as good as it, and has no say beside views
+    /// that measure it well.
+    #[test]
+    fn the_prior_counts_as_much_as_it_is_better_than_the_views() {
+        let turned = |half_mm: f64| {
+            let d = |x| Vector2::new(0.0, x * 1e-3);
+            let mut o = [half_mm, -half_mm].map(|x| obs((x, 0.0), d(x), 0.05));
+            solve(&mut o, &params(), &mut [0.0; 2]).expect("solved")
+        };
+        // σ of the views' rotation is 0.05 √2 over their distance: 1 mrad at 70.7 mm.
+        let even = turned(35.355);
+        assert!((even.inc.theta - 5e-4).abs() < 1e-6, "{}", even.inc.theta);
+        assert!((even.prior_gain.z - 0.5).abs() < 1e-3);
+        // Half the error of each.
+        assert!((even.inc.cov[(2, 2)] - 0.5e-6).abs() < 2e-9);
+        assert!(turned(1.0).inc.theta < 1e-6 && turned(1.0).held);
+        let good = turned(120.0);
+        assert!((good.inc.theta - 1e-3).abs() < 1e-9 && !good.held);
+        assert_eq!(good.prior_gain, Vector3::zeros());
     }
 
     #[test]
