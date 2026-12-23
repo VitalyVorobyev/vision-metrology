@@ -84,7 +84,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | estimate-then-verify position | px | 0.0191 | 0.0048 | 0.04 / 0.01 |
 | rectified crop repeatability | 8-bit grey levels | 0.88 | 1.69 | 1.3 / 2.5 |
 | `corr::displacement`, quadratic | px | 0.0239 | 0.0164 | 0.04 / 0.025 |
-| `corr::displacement`, Lucas–Kanade | px | 0.0061 | 0.0089 | 0.01 / 0.014 |
+| `corr::displacement`, Lucas–Kanade | px | 0.0059 | 0.0088 | 0.01 / 0.014 |
 | `fit_ellipse` axes and centre | px | 0.4546 | 1.4082 | 0.67 / 1.95 |
 | `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
 | `LsdDetector` angle | deg | 0.0515 | 0.0327 | 0.08 / 0.05 |

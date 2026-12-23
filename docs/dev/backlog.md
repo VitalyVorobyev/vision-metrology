@@ -51,6 +51,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   constant factor; the bias floor covers it at the stated noise, but false rejects grow
   with heavier noise ([registration](../evidence/registration.md#registration-calibration-the-regional-check)). An effective-sample-size correction of
   the covariance would make the test noise-independent.
+- **`TranslationEstimator` has a phase bias under noise.** With 3 grey levels of noise in a
+  96 px window, the worst bias over the subpixel phase is 0.019 px on texture blurred by
+  sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement` has 0.003 px on the same images. Without
+  noise it is at most 0.005 px. Find the cause before choosing a remedy.
 - **Similarity is not yet promoted.** Its recalibrated check raises coverage on the
   development sequences, but its reciprocal-closure p95 there is worse than translation's (more,
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind

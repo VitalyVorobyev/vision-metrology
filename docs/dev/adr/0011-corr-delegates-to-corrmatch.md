@@ -30,7 +30,9 @@ That contract is not represented by corrmatch's current high-level matching inte
     positions, and only a second, differently biased estimator removes that bias. It fits a
     gain and an offset along with the shift, so both stages ignore the same photometric
     change. It resamples with four-point Lagrange weights, because the odd third-order error
-    of bilinear interpolation would lock the result to the pixel grid again.
+    of bilinear interpolation would lock the result to the pixel grid again. The Scharr
+    gradient weights the equations, and a 7-point derivative predicts their response to a
+    shift. With Scharr for both, the steps overshoot on sharp texture and never settle.
 - **Masked local registration is a narrow native exception.** `TranslationEstimator` accepts
   two image views, independently framed validity masks and an optional displacement
   prediction. Its bounded box-mean pyramid search uses jointly valid ZNCC, followed by

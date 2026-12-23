@@ -563,9 +563,9 @@ fn shifted(
 }
 ```
 
-A uniform change of brightness or contrast between the frames does not move the shift. It
-is an error when the content moved further than `search` (12 px by default). Two choices are
-the caller's:
+A uniform change of brightness or contrast between the frames does not move the shift. The
+call fails when the content moved further than `search` (12 px by default): raise `search`
+to the largest motion you expect. Two choices are the caller's:
 
 - **Keep the window at least `search` pixels from every image edge.** If its content leaves
   the image, the call can return a wrong shift with a high score.

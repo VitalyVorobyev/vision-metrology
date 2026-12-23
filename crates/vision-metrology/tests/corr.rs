@@ -370,6 +370,103 @@ fn displacement_refinement_beats_the_quadratic_peak() {
     }
 }
 
+/// Random cosines with the spectrum of white noise blurred by `sigma` px, moved
+/// by `(dx, dy)`: detail down to a period of 2 px at a small sigma.
+fn sharp_texture(seed: i32, sigma: f32, dx: f32, dy: f32) -> Image<u8> {
+    use core::f32::consts::PI;
+    let limit = (3.0 / sigma).min(PI);
+    let cosines: Vec<[f32; 4]> = (0..120)
+        .map(|k| {
+            let random = |i: i32| hash01(1000 * seed + 4 * k + i, 77 + 13 * i);
+            let kx = (2.0 * random(0) - 1.0) * limit;
+            let ky = (2.0 * random(1) - 1.0) * limit;
+            let amplitude = (-0.5 * sigma * sigma * (kx * kx + ky * ky)).exp();
+            [kx, ky, 2.0 * PI * random(2), amplitude]
+        })
+        .collect();
+    let power: f32 = cosines.iter().map(|w| 0.5 * w[3] * w[3]).sum();
+    let size = 56usize;
+    let data = (0..size * size)
+        .map(|i| {
+            let (x, y) = ((i % size) as f32 - dx, (i / size) as f32 - dy);
+            let v: f32 = cosines
+                .iter()
+                .map(|w| w[3] * (w[0] * x + w[1] * y + w[2]).cos())
+                .sum();
+            (128.0 + 25.0 * v / power.sqrt()).round().clamp(0.0, 255.0) as u8
+        })
+        .collect();
+    Image::from_vec(size, size, data).expect("valid image")
+}
+
+#[test]
+fn displacement_converges_on_sharp_texture() {
+    // Steps that overshoot on fine detail oscillate, so the error must be small
+    // after few iterations and stay small after many.
+    let shifts = [(0.5f32, 0.25f32), (-0.4, 0.6), (1.3, -0.5), (0.1, -0.75)];
+    // Measured: 0.034, 0.018 and 0.005 px at worst; after three iterations 0.005 px
+    // are left to go at sigma 0.5.
+    for (sigma, limit) in [(0.3f32, 0.05), (0.5, 0.027), (1.0, 0.007)] {
+        let errors = |iters: u32| -> Vec<nalgebra::Vector2<f32>> {
+            (0..12)
+                .flat_map(|seed| shifts.map(|shift| (seed, shift)))
+                .map(|(seed, (dx, dy))| {
+                    let d = displacement(
+                        sharp_texture(seed, sigma, 0.0, 0.0),
+                        sharp_texture(seed, sigma, dx, dy),
+                        &track(12.0, 12.0, 32.0, Refine::LucasKanade { iters }),
+                    )
+                    .expect("displacement succeeds");
+                    d.shift - nalgebra::Vector2::new(dx, dy)
+                })
+                .collect()
+        };
+        let converged = errors(50);
+        for iters in [3, 4, 20, 50] {
+            let e = errors(iters);
+            let n = 2.0 * e.len() as f32;
+            let rms = (e.iter().map(|v| v.norm_squared()).sum::<f32>() / n).sqrt();
+            let worst = e.iter().map(|v| v.amax()).fold(0.0, f32::max);
+            let left = e.iter().zip(&converged).map(|(a, b)| (a - b).amax());
+            let left = left.fold(0.0, f32::max);
+            assert!(
+                rms < limit && worst < 2.5 * limit,
+                "sigma {sigma}, {iters} iterations: rms {rms} px, worst {worst} px"
+            );
+            assert!(
+                sigma < 0.5 || left < 0.01,
+                "sigma {sigma}, {iters} iterations: {left} px short of convergence"
+            );
+        }
+    }
+}
+
+#[test]
+fn displacement_accepts_a_tie_at_the_search_radius() {
+    // Noise-free edges match equally well anywhere along themselves, also past
+    // the search radius. Only the component across the edge is defined.
+    let (vertical, falling) = ((1.0f32, 0.0f32), (1.0f32, 1.0f32));
+    for (nx, ny) in [vertical, falling] {
+        let edge = |moved: f32| {
+            let data = (0..120 * 120)
+                .map(|i| {
+                    let across = nx * (i % 120) as f32 + ny * (i / 120) as f32 - moved;
+                    (40.0 + 150.0 * value_noise(across, 0.0, 7.0)).round() as u8
+                })
+                .collect();
+            Image::from_vec(120, 120, data).expect("valid image")
+        };
+        let d = displacement(
+            edge(0.0),
+            edge(1.3),
+            &track(44.0, 44.0, 32.0, Refine::default()),
+        )
+        .expect("a tie is not a match outside the radius");
+        let across = nx * d.shift.x + ny * d.shift.y;
+        assert!((across - 1.3).abs() < 0.03, "edge ({nx}, {ny}): {across}");
+    }
+}
+
 #[test]
 fn displacement_reaches_the_search_radius_and_no_further() {
     let prev = moving(0.0, 0.0, PLAIN);

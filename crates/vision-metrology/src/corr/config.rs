@@ -151,10 +151,13 @@ pub enum Refine {
     None,
     /// Follow stage 1 with translation-only inverse-compositional
     /// Lucas-Kanade, seeded at the stage-1 shift. It fits a gain and an
-    /// offset along with the shift, so a change of brightness or contrast
-    /// between the images does not move the result.
+    /// offset along with the shift, so a uniform change of brightness or
+    /// contrast between the images does not move the result. A brightness
+    /// ramp across the window does.
     LucasKanade {
-        /// Iteration count; three normally converge. The normal matrix is
+        /// Iteration count. After three, the shift is within 0.01 px of the
+        /// converged one on texture blurred by 0.5 px or more, in a 32 px
+        /// window. Sharper texture takes a few more. The normal matrix is
         /// built once from the template's own gradient
         /// (inverse-compositional), so each extra iteration costs one
         /// resample of the window, no more.
