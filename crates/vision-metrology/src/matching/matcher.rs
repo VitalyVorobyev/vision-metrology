@@ -1,6 +1,6 @@
 //! Coarse-to-fine shape search.
 
-use std::f32::consts::TAU;
+use std::f32::consts::{PI, TAU};
 
 use vm_primitives::{
     AsImageView, DirectionField, Error, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f,
@@ -285,7 +285,7 @@ impl ShapeMatcher {
         let ang = Grid::angles(angles, step_at(cfg.tuning.angle_step, lvl.angle_step, top));
         let sca = Grid::scales(scales, step_at(cfg.tuning.scale_step, lvl.scale_step, top));
         // A full turn has no ends: a candidate where the grid begins may step to either side.
-        let angle_limits = if ang.cyclic {
+        let angle_limits = if is_full_turn(angles) {
             (f32::NEG_INFINITY, f32::INFINITY)
         } else {
             angles
@@ -539,15 +539,33 @@ fn check(cfg: &ShapeSearchConfig) -> Result<(), Error> {
     )
 }
 
-/// The angles to sweep. A model of a full turn allows every angle, so a request is then taken as
-/// it stands, up to one turn from its start. Otherwise the two ranges are intersected, unwrapped.
+/// True for a range that holds every angle. The ends of a turn may be rounded.
+fn is_full_turn(range: (f32, f32)) -> bool {
+    range.1 - range.0 >= TAU - 1e-4
+}
+
+/// The angles to sweep.
+///
+/// A model of a full turn allows every angle. A request of a turn or more then asks for all of
+/// them, and a smaller one is moved by whole turns to begin inside the model's turn, where `f32`
+/// resolves it best. With a narrower model the two ranges are intersected, unwrapped.
 fn search_angles(requested: Option<(f32, f32)>, allowed: (f32, f32)) -> Option<(f32, f32)> {
-    // The ends of a turn may be rounded.
-    let full_turn = allowed.1 - allowed.0 >= TAU - 1e-4;
-    match requested {
-        Some((start, end)) if full_turn && start.is_finite() => Some((start, end.min(start + TAU))),
-        _ => intersect(requested, allowed),
+    let asked = match requested {
+        Some(asked) if is_full_turn(allowed) => asked,
+        _ => return intersect(requested, allowed),
+    };
+    let bounded = allowed.0.is_finite();
+    if is_full_turn(asked) && bounded {
+        return Some(allowed);
     }
+    if !asked.0.is_finite() {
+        return intersect(requested, allowed);
+    }
+    let origin = if bounded { allowed.0 } else { -PI };
+    let turn = f64::from(TAU);
+    let back = turn * ((f64::from(asked.0) - f64::from(origin)) / turn).floor();
+    let moved = |a: f32| (f64::from(a) - back) as f32;
+    Some((moved(asked.0), moved(asked.1)))
 }
 
 /// A shared endpoint is one grid value. A gap leaves no value to search.

@@ -229,12 +229,25 @@ fn a_search_range_may_reach_past_the_ends_of_a_full_turn() {
         (270.0, 0.0, 360.0),
         (100.0, 0.0, 360.0),
         (300.0, 0.0, f32::INFINITY),
-        (45.0, 400.0, 410.0),
+        (100.0, -1e7, 1e7),
+        (100.0, f32::NEG_INFINITY, -4.0),
+        (45.0, 3640.0, 3650.0),
     ] {
         assert!(found(truth, from, to), "{truth} in {from}..{to}");
     }
-    // The range still limits the search.
+    // The range still limits the search, also where one coarse step covers it.
     assert!(!found(120.0, 160.0, 200.0));
+    let mut cfg = ShapeSearchConfig {
+        angle_range: Some((0.0, 0.0)),
+        min_score: Some(0.2),
+        refinement: Refinement::None,
+        ..Default::default()
+    };
+    cfg.tuning.angle_step = Some(0.8);
+    let turned = bracket_at(256.0, 256.0, 110f32.to_radians(), 1.0);
+    if let Some(m) = find_one(&turned, &model, &cfg) {
+        assert!(m.angle().abs() <= 0.8, "{}", m.angle());
+    }
 }
 
 /// A full turn has no ends, so where its grid begins must not decide whether a part is found.

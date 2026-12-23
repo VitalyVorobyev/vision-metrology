@@ -165,7 +165,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`ShapeSearchConfig::angle_range` was cut at ±180° with a default model.** A search over 0° to
   360° covered only 0° to 180°, and one over 160° to 200° ended at 180°. Parts at the other angles
-  were not found, without a sign. A model of a full turn can now be searched over any range.
+  were not found, without a sign. A model of a full turn can now be searched over any
+  range, and a range of a turn or more is every angle.
 - **`ShapeMatcher::find` lost parts that were turned to a few degrees short of where the angle
   range begins**, with a range of a full turn. For the default range that is 172° to 178°. It
   returned nothing, or a wrong pose with a low score. On real frames 8% of the parts one coarse

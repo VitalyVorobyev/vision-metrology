@@ -325,14 +325,17 @@ Positions are level-0 pixel centres, as everywhere in this library.
 
 ## Angle ranges are not wrapped
 
-The model and search ranges must overlap in both angle and scale.
-A single shared endpoint gives one grid value. Disjoint ranges return
-no matches. For example, a model taught at scale `(1, 1)` cannot search
-`(0.8, 0.9)`. Teach the wider range or resample the model first.
+Give a range that crosses 180° without wrapping it: 170° to 190° is `(2.967, 3.316)` in radians.
+A model of a full turn, which is the default, can be searched over any range of angles. A range
+of a turn or more is every angle.
 
-Use the same unwrapped angle convention for both ranges. To search from
-170° to 190°, allow that interval in the model and request `(2.967, 3.316)`
-in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
+Otherwise the ranges of the model and of the search must overlap, in angle and in scale. A
+single shared endpoint gives one grid value, and ranges that do not meet return no matches. For
+example, a model taught at scale `(1, 1)` cannot search `(0.8, 0.9)`. Teach the wider range or
+resample the model first. The angles of a narrower model must be written as in the model: one
+taught over −30° to 30° is not found over 330° to 390°.
+
+The final `ShapeMatch` angle wraps into `(−π, π]`.
 
 ## Refinement
 

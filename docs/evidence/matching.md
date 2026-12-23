@@ -103,7 +103,7 @@ find the causes, and the others to confirm them.
 | | Lost before | Lost now |
 |---|---:|---:|
 | all searches | 0.59% | 0.51% |
-| the turn begins one coarse angle step after the part, 1391 searches | 7.7% | 0.7% |
+| the turn begins one coarse angle step after the part, 1391 further searches | 7.7% | 0.7% |
 | coarsest level of 24 points or more, 12 568 searches | 0.21% | 0.10% |
 | coarsest level of fewer points, 3248 searches | 2.1% | 2.1% |
 
