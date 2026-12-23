@@ -3080,11 +3080,50 @@ def test_an_unusable_sigma_raises(sigma):
             call()
 
 
-@pytest.mark.parametrize("weight", [float("nan"), float("inf"), float("-inf")])
-def test_a_laser_prior_weight_that_is_not_finite_raises(weight):
-    img = np.zeros((8, 8), dtype=np.uint8)
-    with pytest.raises(ValueError, match="prior_weight"):
-        vm.extract_laser_line(img, vm.LaserExtractConfig(prior_weight=weight))
+@pytest.mark.parametrize(
+    "setting, value",
+    [
+        ("prior_weight", float("nan")),
+        ("prior_weight", float("inf")),
+        ("prior_weight", -0.02),
+        ("noise_gate", float("nan")),
+        ("noise_gate", -1.0),
+        ("max_jump_px", float("nan")),
+        ("max_jump_px", -1.0),
+        ("min_width", float("nan")),
+        ("max_width", -1.0),
+        ("min_score", float("nan")),
+    ],
+)
+def test_an_unusable_laser_setting_raises(setting, value):
+    img = np.zeros((8, 32), np.uint8)
+    with pytest.raises(ValueError, match=setting):
+        vm.extract_laser_line(img, vm.LaserExtractConfig(**{setting: value}))
+
+
+def test_the_laser_settings_suit_every_pixel_type():
+    rng = np.random.default_rng(1)
+    x = np.arange(200)
+    grey = 20 + 12 * np.exp(-0.5 * ((x - 60) / 1.5) ** 2) + rng.normal(0, 1, (100, 200))
+    images = [
+        np.round(grey).astype(np.uint8),
+        np.round(grey * 200).astype(np.uint16),
+        (grey / 255).astype(np.float32),
+    ]
+    for img in images:
+        points = vm.extract_laser_line(img, vm.LaserExtractConfig()).points()
+        assert len(points) >= 98, img.dtype
+        assert np.abs(points[:, 0] - 60).max() < 1.5, img.dtype
+    # Without the gate noise passes where there is no stripe.
+    noise = rng.normal(100, 2, (100, 200)).astype(np.float32)
+    found = [
+        len(vm.extract_laser_line(noise, vm.LaserExtractConfig(noise_gate=g)).points())
+        for g in (0.0, vm.LaserExtractConfig().noise_gate)
+    ]
+    assert found[0] > 50 and found[1] < 3
+    # One side of a bright area and a peak of noise are not a stripe.
+    noise[:, :90] += 40
+    assert len(vm.extract_laser_line(noise, vm.LaserExtractConfig()).points()) < 3
 
 
 def test_extreme_laser_and_edge_windows_do_not_panic():

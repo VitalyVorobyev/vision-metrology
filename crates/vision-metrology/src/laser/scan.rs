@@ -9,10 +9,10 @@ use std::ops::Range;
 use vm_primitives::{Edge1DDetector, ImageView, Pixel};
 
 use super::coarse::{coarse_center_in_range, roi_bounds};
+use super::gate::Gate;
 use super::gather::gather_col_segment;
-use super::pairing::{Window, detect_pair};
+use super::pairing::Expected;
 use super::postprocess::invalid_sample;
-use super::rival::RivalCheck;
 use super::types::{LaserExtractConfig, LaserSample};
 
 /// Random access to the scan lines of an image.
@@ -108,91 +108,121 @@ impl<P: Pixel> ScanLines<P> for Columns<'_, P> {
     }
 }
 
+/// Steps between valid centres that the slope is taken from.
+const SLOPE_STEPS: usize = 7;
+
+/// The stripe being followed.
 struct Tracker {
-    last_valid_center: Option<f32>,
-    gap_len: usize,
+    /// Scan line and centre of the last valid sample.
+    last: Option<(usize, f32)>,
+    /// Moves of the centre per scan line since the stripe was found, the newest last.
+    steps: [f32; SLOPE_STEPS],
+    known: usize,
 }
 
 impl Tracker {
-    /// The last valid centre, while the stripe is being followed.
-    fn followed(&self, cfg: &LaserExtractConfig) -> Option<f32> {
-        self.last_valid_center
-            .filter(|_| self.gap_len <= cfg.tuning.max_gap_scans)
+    /// Where the stripe is expected on line `scan_i`: from its last centre to where its
+    /// slope leads. `None` when no stripe is being followed.
+    fn expected(&self, scan_i: usize, cfg: &LaserExtractConfig) -> Option<Expected> {
+        let (last_i, last) = self.last?;
+        let lines = scan_i - last_i;
+        // `lines - 1` have given no stripe since.
+        if lines > cfg.tuning.max_gap_scans.saturating_add(1) {
+            return None;
+        }
+        let ahead = last + self.slope() * lines as f32;
+        Some(Expected {
+            lo: last.min(ahead),
+            hi: last.max(ahead),
+            reach: cfg.tuning.max_jump_px,
+        })
     }
 
-    fn accept(&mut self, samples: &mut Vec<LaserSample>, s: LaserSample) {
-        self.last_valid_center = Some(s.center);
-        self.gap_len = 0;
-        samples.push(s);
+    /// The median move per line, which one step or outlier does not change; 0 when unknown.
+    fn slope(&self) -> f32 {
+        let mut steps = self.steps;
+        let steps = &mut steps[SLOPE_STEPS - self.known..];
+        steps.sort_unstable_by(f32::total_cmp);
+        steps.get(self.known / 2).copied().unwrap_or(0.0)
     }
 
-    fn miss(&mut self, samples: &mut Vec<LaserSample>, scan_i: usize, predicted: Option<f32>) {
-        samples.push(invalid_sample(scan_i, predicted));
-        self.gap_len += 1;
+    fn accept(&mut self, scan_i: usize, center: f32, followed: bool) {
+        match self.last {
+            Some((last_i, last)) if followed => {
+                self.steps.rotate_left(1);
+                self.steps[SLOPE_STEPS - 1] = (center - last) / (scan_i - last_i) as f32;
+                self.known = SLOPE_STEPS.min(self.known + 1);
+            }
+            _ => self.known = 0,
+        }
+        self.last = Some((scan_i, center));
     }
 }
 
-/// Half-width of the window searched for pairs around the predicted centre.
-///
-/// `roi_half_width`, or enough for a pair `max_jump_px` away where that is further.
-fn search_reach(cfg: &LaserExtractConfig) -> usize {
+/// The part of a line of `n` samples searched for the edges of a pair that `expected` allows:
+/// `roi_half_width` about it, or enough for a pair `max_jump_px` away where that is further.
+fn window(expected: Expected, cfg: &LaserExtractConfig, n: usize) -> Range<usize> {
     let (roi, jump) = (cfg.tuning.roi_half_width, cfg.tuning.max_jump_px);
-    if jump > roi as f32 {
+    let half = if jump > roi as f32 {
         // Saturates for an unlimited jump.
         (jump + cfg.max_width).ceil() as usize
     } else {
         roi
-    }
+    };
+    roi_bounds(expected.lo, half, n).0..roi_bounds(expected.hi, half, n).1
 }
 
 /// One sample per scan line of `scan_range`.
 ///
-/// With no stripe to follow, the whole line is searched. While one is followed, only a
-/// window around the bright spot near its last centre is, so a brighter reflection
-/// elsewhere does not end the track. Such a window always holds some edge pair once the
-/// stripe has left it, if only one made of noise, so the pair must also stand up to the
-/// rest of the line ([`RivalCheck`]).
+/// With no stripe to follow, the whole line is searched. While one is followed, only pairs
+/// within `max_jump_px` of its expected centre count, so a brighter reflection does not take
+/// its place. Either way the pair must stand out from the noise ([`Gate`]).
+///
+/// A line depends on the ones before it through the expected centre alone.
 pub(super) fn extract_samples<P: Pixel>(
     detector: &mut Edge1DDetector,
-    rivals: &mut RivalCheck,
+    gate: &mut Gate,
     lines: &mut impl ScanLines<P>,
     scan_range: Range<usize>,
     cfg: &LaserExtractConfig,
 ) -> Vec<LaserSample> {
     let n = lines.len();
-    let tuning = &cfg.tuning;
-    let reach = search_reach(cfg);
-    rivals.set_kernel(&tuning.edge_cfg);
+    gate.prepare(detector, lines, scan_range.clone(), cfg);
     let mut samples = Vec::with_capacity(scan_range.len());
     let mut tr = Tracker {
-        last_valid_center: None,
-        gap_len: 0,
+        last: None,
+        steps: [0.0; SLOPE_STEPS],
+        known: 0,
     };
 
     for scan_i in scan_range {
-        let followed = tr.followed(cfg);
-        let (lo, hi) = followed.map_or((0, n), |last| roi_bounds(last, tuning.roi_half_width, n));
-        let line = lines.segment(scan_i, lo, hi);
-        let spot = coarse_center_in_range(line, &tuning.coarse, 0, line.len());
-        let Some(predicted) = spot.map(|v| v + lo as f32).or(followed) else {
-            tr.miss(&mut samples, scan_i, None);
-            continue;
+        let followed = tr.expected(scan_i, cfg);
+        let (found, around) = if let Some(expected) = followed {
+            let mut follow = |expected| {
+                let window = window(expected, cfg, n);
+                gate.follow(detector, lines, scan_i, window, expected, cfg)
+            };
+            let near = follow(expected);
+            // No slope yet: a steep stripe may be further away.
+            let reach = cfg.tuning.roi_half_width as f32;
+            let found = if near.is_none() && tr.known == 0 && reach > expected.reach {
+                follow(Expected { reach, ..expected })
+            } else {
+                near
+            };
+            (found, Some(0.5 * (expected.lo + expected.hi)))
+        } else {
+            let line = lines.segment(scan_i, 0, n);
+            let spot = coarse_center_in_range(line, &cfg.tuning.coarse, 0, n);
+            let found = spot.and_then(|at| gate.find(detector, line, at, cfg));
+            (found, spot)
         };
-
-        let (lo, hi) = followed.map_or((0, n), |_| roi_bounds(predicted, reach, n));
-        let window = Window {
-            offset: lo,
-            predicted,
-            tracking: followed.is_some(),
-        };
-        let found = detect_pair(detector, lines.segment(scan_i, lo, hi), window, cfg, scan_i)
-            .filter(|(_, strength)| {
-                followed.is_none()
-                    || !rivals.gives_up(detector, lines, scan_i, lo..hi, *strength, cfg)
-            });
         match found {
-            Some((s, _)) => tr.accept(&mut samples, s),
-            None => tr.miss(&mut samples, scan_i, Some(predicted)),
+            Some(pair) => {
+                tr.accept(scan_i, pair.center, followed.is_some());
+                samples.push(pair.sample(scan_i));
+            }
+            None => samples.push(invalid_sample(scan_i, around)),
         }
     }
 
