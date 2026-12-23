@@ -69,7 +69,7 @@ def part_images(rows, task, score=MIN_SCORE):
         measured = r['unit_teach' if task == 'teach' else 'unit_scene']
         def works(unit, value, r=r, working=working, measured=measured):
             return at(r, working, value * measured[UNITS.index(unit)])
-        out.append(Image(r['set'] + r['light'], r['set'] + r['light'] + str(r['part']), works))
+        out.append(Image(r['set'] + r['light'], r['set'] + r['light'], works))
     return out, empty
 
 
@@ -87,8 +87,8 @@ def hpatches_images(rows, keep=KEEP):
         best = max(usable)
         def works(unit, value, units=units, best=best):
             r = units[unit]
-            s = round(math.log(value / r['first']) / math.log(RATIO))
-            return (0 <= s < STEPS and r['points'][s] >= MIN_REPEAT_POINTS
+            s = max(0, round(math.log(max(value, 1e-9) / r['first']) / math.log(RATIO)))
+            return (s < STEPS and r['points'][s] >= MIN_REPEAT_POINTS
                     and r['repeat'][s] >= keep * best)
         out.append(Image(name[0], name, works))
     return out, empty
@@ -115,11 +115,32 @@ def best_value(unit, *groups):
 
 
 def interval(images, unit, value, n=2000):
-    """95% bootstrap interval of the share, resampling images."""
+    """95% bootstrap interval of the share, resampling conditions or sequences."""
     rng = random.Random(1)
-    w = [i.works(unit, value) for i in images]
-    s = sorted(sum(rng.choices(w, k=len(w))) / len(w) for _ in range(n))
+    by = defaultdict(list)
+    for i in images:
+        by[i.cluster].append(i.works(unit, value))
+    w = [(sum(v), len(v)) for v in by.values()]
+    s = []
+    for _ in range(n):
+        drawn = rng.choices(w, k=len(w))
+        s.append(sum(d[0] for d in drawn) / sum(d[1] for d in drawn))
+    s.sort()
     return s[int(0.025 * n)], s[int(0.975 * n)]
+
+
+def span(images, unit):
+    """The widest run of values that work on at least 90% of `images`."""
+    g, best = grid(unit), None
+    start = None
+    for i, v in enumerate([share(images, unit, x) for x in g] + [-1]):
+        if v >= TRANSFERS:
+            start = i if start is None else start
+        elif start is not None:
+            if best is None or i - start > best[1] - best[0] + 1:
+                best = (start, i - 1)
+            start = None
+    return f'{g[best[0]]:.3g} to {g[best[1]]:.3g}' if best else 'none'
 
 
 def pct(v):
@@ -187,10 +208,16 @@ def score(a):
             rows.append([family, u, f'{v:.4g}', f'{pct(share(images, u, v))} ({pct(lo)}-{pct(hi)})',
                          f'{good} of {len(groups)}', pct(worst),
                          f'{pct(share(images, u, z[own[t]]))} at {z[own[t]]:.4g}',
-                         f'{pct(best)} at {top:.4g}'])
+                         f'{pct(best)} at {top:.4g}', span(images, u)])
+        for text in a.also:
+            u, v = text.split('=')
+            lo, hi = interval(images, u, float(v))
+            rows.append(['also', u, v, f'{pct(share(images, u, float(v)))} ({pct(lo)}-{pct(hi)})',
+                         *[''] * 5])
         print(f'\n{t}')
         table(['candidate', 'unit', 'frozen value', 'share that works (95%)', 'groups at 90%',
-               'worst group', 'value of this data alone', 'best on this split (not a result)'], rows)
+               'worst group', 'value of this data alone', 'best on this split (not a result)',
+               'values at 90% on this split'], rows)
     if a.dev_parts and parts:
         leave_out(a, frozen, parts)
     if a.sensitivity:
@@ -262,6 +289,7 @@ def main():
     p.add_argument('--frozen')
     p.add_argument('--dev-parts', nargs='*', default=[])
     p.add_argument('--merge', help='sets that share a product, such as AB,CD')
+    p.add_argument('--also', nargs='*', default=[], help='more values to score, such as range=0.1')
     p.add_argument('--sensitivity', action='store_true')
     p.add_argument('--ranges', action='store_true')
     a = p.parse_args()

@@ -193,22 +193,21 @@ fn main() -> Result<()> {
         Some("cost") => return cost(&PathBuf::from(need("--image")?)),
         Some("parts") => {
             let text = std::fs::read_to_string(need("--manifest")?)?;
+            let mut manifest: parts::Manifest = serde_json::from_str(&text)?;
+            if let Some(sets) = opt("--sets") {
+                manifest.conditions.retain(|c| sets.contains(&c.set));
+            }
             let cap = opt("--cap").map(|v| v.parse()).transpose()?;
-            serde_json::to_string(&parts::run(
-                &serde_json::from_str(&text)?,
-                split()?,
-                variant,
-                cap,
-                workers,
-            )?)?
+            serde_json::to_string(&parts::run(&manifest, split()?, variant, cap, workers)?)?
         }
         Some("hpatches") => {
             let ids: serde_json::Value =
                 serde_json::from_str(&std::fs::read_to_string(need("--ids")?)?)?;
             let ids: Vec<String> = serde_json::from_value(ids[split()?].clone())?;
             let root = PathBuf::from(need("--root")?);
+            let floor = opt("--scene-floor").map(|v| v.parse()).transpose()?;
             let rows = parallel(&ids, workers, |id| {
-                hpatches::sequence(&root.join(id), id, variant)
+                hpatches::sequence(&root.join(id), id, variant, floor)
             });
             let rows: Vec<_> = rows
                 .into_iter()

@@ -42,6 +42,12 @@ is corrected for chance, measured 15 px off to each side. A value works when at 
 points are kept and the rate is at least 0.9 of the best that any unit and value reach on
 that sequence.
 
+A second run (`--scene-floor 10`) sets the value in image 1 only and keeps the search's
+default floor in images 2 to 6, which is how the two settings are used apart. It was added
+after the dev run and before the test run, because an edge just above a shared floor in one
+image falls just below it in the next. It is reported beside the first and does not enter the
+rule.
+
 ## Rule
 
 Fixed before any run:
@@ -57,7 +63,8 @@ Fixed before any run:
 Splits: parts by part id, 30% dev by a fixed hash, so that images of one part under several
 lights stay on one side; HPatches by sequence, from
 [`tools/datasets`](../datasets/README.md). A part split leaves every product and light on
-both sides, so `--dev-parts` also scores each set with a value chosen without it.
+both sides, so `--dev-parts` also scores each set with a value chosen without it. Intervals are bootstrap intervals
+over conditions (parts) and sequences (HPatches).
 
 ## Run
 
@@ -78,10 +85,12 @@ run() { cargo run --release -- "$@"; }
 run parts --manifest $M --split dev --out $O/parts-dev.json
 run hpatches $HP --split dev --out $O/hp-dev.json
 python3 report.py choose --parts $O/parts-dev.json --hpatches $O/hp-dev.json --out frozen.json
+# the same with --scene-floor 10 on the HPatches run gives frozen-floor.json
 run parts --manifest $M --split test --out $O/parts-test.json
 run hpatches $HP --split test --out $O/hp-test.json
 python3 report.py score --parts $O/parts-test.json --hpatches $O/hp-test.json \
     --frozen frozen.json --dev-parts $O/parts-dev.json --sensitivity --ranges
+# --sets AB runs part of the manifest; report.py takes several files
 # --variant blur1|blur2|no-smooth|pyramid-smooth|u16|f32, --cap N images per condition
 run cost --image $IMAGE_1280x1024
 ```

@@ -97,7 +97,14 @@ impl<'a> Index<'a> {
 /// the four offset places.
 type Pair = (f32, f32, [f32; 4]);
 
-pub fn sequence(dir: &Path, name: &str, variant: Variant) -> Result<Vec<Row>> {
+/// Repeatability for every unit and value. `scene_floor` fixes the threshold in images 2 to
+/// 6, in Scharr units; without it they take the same value of the same unit.
+pub fn sequence(
+    dir: &Path,
+    name: &str,
+    variant: Variant,
+    scene_floor: Option<f32>,
+) -> Result<Vec<Row>> {
     let first = variant.apply(&load(&dir.join("1.ppm"))?);
     let (w, h) = (first.width(), first.height());
     // Teach on the central half of the frame, with the builder's own detector settings.
@@ -179,10 +186,9 @@ pub fn sequence(dir: &Path, name: &str, variant: Variant) -> Result<Vec<Row>> {
                 points.push(taught.iter().filter(|e| e.strength >= t1).count());
                 let mut sum = 0.0;
                 for (uk, pairs) in &views {
-                    let tk = f * uk[u];
+                    let tk = scene_floor.unwrap_or(f * uk[u]);
                     let (mut n, mut hit, mut chance) = (0.0f32, 0.0f32, 0.0f32);
-                    for (s1, sk, off) in pairs.iter().filter(|p| p.0 >= t1) {
-                        let _ = s1;
+                    for (_, sk, off) in pairs.iter().filter(|p| p.0 >= t1) {
                         // Strictly positive: a zero threshold still needs an edge.
                         n += 1.0;
                         hit += f32::from(*sk > 0.0 && *sk >= tk);
