@@ -310,12 +310,12 @@ moves results or meaning.
   reject true ones, so the result needs a status, as `Translation` has. It breaks
   struct literals of `Displacement`. Until then the rustdoc, the stub and the
   [guide](../bead.md#from-frame-to-frame) state the limit.
-- **`corr::find` loses copies where the scene resembles the template**
-  ([table](../evidence/correlation.md)). On the coarsest level many places correlate almost as
-  well as the true one, and only `4 * beam_width` of them go on. Turned templates of 24, 31, 48
-  and 96 px lose more than in 0.4.4. `beam_width: 64` or `max_levels: 1` finds most or all, at a
-  cost. Try a coarsest level chosen from how much the template resembles its
-  own shifted copies.
+- **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
+  of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
+  the wide beam too. Try one level less for the second search.
+- **A search in doubt scans the coarsest level twice**, because corrmatch cannot widen a search
+  that it has done. With rotation that scan is most of the time for small templates. It needs a way in corrmatch to
+  go on with more candidates.
 - **corrmatch's scale search is not exposed.** `corr` would need a range in
   `CorrTemplateConfig`, a switch in `CorrConfig` as for rotation, a `scale` in `CorrMatch`, and
   default steps with a measured recall, error and time. Decide first when it is better than

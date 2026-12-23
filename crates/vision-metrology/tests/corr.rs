@@ -758,8 +758,15 @@ fn find_uses_every_bit_of_u16() {
 
 #[test]
 fn find_takes_f32_of_any_range() {
-    // In 0..1, of either sign, and far beyond 16 bits.
-    for (base, span) in [(0.5, 0.4), (0.5, 0.004), (0.0, 2.0), (-1.0e6, 1.0e5)] {
+    // In 0..1, of either sign, far beyond 16 bits, and a height map in metres with 10 um of
+    // relief.
+    for (base, span) in [
+        (0.5, 0.4),
+        (0.5, 0.004),
+        (0.0, 2.0),
+        (-1.0e6, 1.0e5),
+        (0.0, 1.0e-5),
+    ] {
         let m = found_in(base, span, |v| v, CorrMetric::Zncc);
         assert!(
             is_the_turned_copy(&m) && m.score > 0.98,
@@ -887,9 +894,9 @@ fn bad_settings_are_errors() {
     {
         let cfg = CorrConfig {
             tuning: CorrSearchTuning {
-                beam_width,
+                beam_width: Some(beam_width),
                 roi_radius,
-                min_var_i,
+                min_var_i: Some(min_var_i),
                 ..Default::default()
             },
             ..Default::default()

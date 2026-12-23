@@ -329,19 +329,25 @@ class CorrTemplateConfig:
 class CorrSearchTuning:
     """How hard a correlation search works; `None` means the default.
 
-    `beam_width` (8) candidates are followed from one pyramid level to the next, and four
-    times as many from the coarsest: more lose fewer matches. `roi_radius` (4) is how far
-    around a candidate each finer level searches, in pixels of that level. Two matches no
-    farther apart than `min_distance` pixels along both axes are one object; by default a
-    quarter of the template's shorter side. Patches with a variance not above `min_var_i`
-    (1e-8), in squared grey levels, are skipped by "zncc"."""
+    `beam_width` candidates are followed from one pyramid level to the next, and four times as
+    many from the coarsest: more lose fewer matches and take longer. By default it is 8, with a
+    second search at 256 if the first is in doubt: when it finds fewer matches than asked for,
+    when the last of them is below `min_score`, or when that one scores less than 0.05 above
+    the next best place. A number is one search with exactly that beam.
 
-    beam_width: int
+    `roi_radius` (4) is how far around a candidate each finer level searches, in pixels of that
+    level. Two matches no farther apart than `min_distance` pixels along both axes are one
+    object; by default a quarter of the template's shorter side. Windows with a variance not
+    above `min_var_i`, in squared grey levels, are skipped by "zncc"; by default those with
+    less than 1/10000 of the template's contrast."""
+
+    beam_width: Optional[int]
     roi_radius: int
     min_distance: Optional[int]
-    min_var_i: float
+    min_var_i: Optional[float]
     def __new__(
         cls,
+        *,
         beam_width: Optional[int] = None,
         roi_radius: Optional[int] = None,
         min_distance: Optional[int] = None,
@@ -2948,18 +2954,23 @@ def find(
     """Finds `template`'s best match in a scene of the template's dtype. Raises `ValueError`
     for another dtype, for a NaN or infinite pixel, and when no match reaches `min_score`.
 
+    The result is the best place found, not proof that the target is there: a scene without it
+    gives some other place. Set `min_score`, and compare the score with the next best place, by
+    asking `find_topk` for one match more than you expect. If the two are close, the scene holds
+    several places like the template, or the target is missing.
+
     A match can be lost: the search starts on a coarse pyramid level and follows only the
-    best places down. On synthetic texture that does not resemble the template, every exact
-    copy of a template of 31 to 256 px was found, turned or not, and 98 of 100 turned ones at
-    24 px. In scenes that repeat the template's own pattern, 85 to 100 of 100 upright copies
-    were found, depending on the size, and 51 to 98 of 100 turned ones.
-    `CorrSearchTuning(beam_width=64)` found 88 or more of 100 at 48 to 128 px, at up to 2 times
-    the time with rotation and 4 times without. `CorrTemplateConfig(max_levels=1)` found every
-    upright copy, at 90 to 500 times the time.
+    best places down. By default it is repeated with more places when the result is in doubt
+    (`CorrSearchTuning.beam_width`). On synthetic texture that does not resemble the template,
+    every upright copy of a template of 24 to 256 px was found, and at least 99 of 100 turned
+    ones. In scenes that repeat the template's own pattern it was 98 of 100 upright copies and
+    91 of 100 turned ones, or more, depending on the size.
 
     A small template is slow in a large image, above all with rotation. A template under 24 px
     is searched at full resolution, one under 48 px at half and one under 96 px at a quarter,
-    so 48 px took 1/20 of the time of 47 px. Pass a crop of the scene if you can."""
+    so 48 px took 1/15 of the time of 47 px. A result in doubt, as in a scene without the target,
+    takes 2 to 5 times as long for a template under 96 px and 12 to 28 times for a larger one,
+    whose first search is quick. Pass a crop of the scene if you can."""
 
 def find_topk(
     template: CorrTemplate,

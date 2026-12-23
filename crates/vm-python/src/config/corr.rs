@@ -209,11 +209,13 @@ impl CorrTemplateConfig {
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct CorrSearchTuning {
-    pub beam_width: usize,
+    /// `None` for automatic: a second, wider search where the first is in doubt.
+    pub beam_width: Option<usize>,
     pub roi_radius: usize,
     /// `None` for a quarter of the template's shorter side.
     pub min_distance: Option<usize>,
-    pub min_var_i: f32,
+    /// `None` for a small share of the template's variance.
+    pub min_var_i: Option<f32>,
 }
 
 impl Default for CorrSearchTuning {
@@ -231,7 +233,7 @@ impl Default for CorrSearchTuning {
 #[pymethods]
 impl CorrSearchTuning {
     #[new]
-    #[pyo3(signature = (beam_width=None, roi_radius=None, min_distance=None, min_var_i=None))]
+    #[pyo3(signature = (*, beam_width=None, roi_radius=None, min_distance=None, min_var_i=None))]
     pub fn new(
         beam_width: Option<usize>,
         roi_radius: Option<usize>,
@@ -240,16 +242,16 @@ impl CorrSearchTuning {
     ) -> Self {
         let d = Self::default();
         Self {
-            beam_width: beam_width.unwrap_or(d.beam_width),
+            beam_width: beam_width.or(d.beam_width),
             roi_radius: roi_radius.unwrap_or(d.roi_radius),
             min_distance: min_distance.or(d.min_distance),
-            min_var_i: min_var_i.unwrap_or(d.min_var_i),
+            min_var_i: min_var_i.or(d.min_var_i),
         }
     }
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrSearchTuning(beam_width={}, roi_radius={}, min_distance={:?})",
+            "CorrSearchTuning(beam_width={:?}, roi_radius={}, min_distance={:?})",
             self.beam_width, self.roi_radius, self.min_distance
         )
     }

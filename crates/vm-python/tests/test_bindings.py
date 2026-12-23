@@ -2126,7 +2126,10 @@ def test_corr_config_defaults_and_refine_tag():
     assert cfg.rotation is False
     assert cfg.metric == "zncc"
     assert cfg.min_score is None
-    assert cfg.tuning.beam_width == 8
+    assert cfg.tuning.beam_width is None
+    assert cfg.tuning.min_var_i is None
+    with pytest.raises(TypeError):
+        vm.CorrSearchTuning(4)
     assert cfg.tuning.min_distance is None
     assert vm.DisplacementConfig(window=(0, 0, 9, 9)).min_score == 0.5
     assert vm.DisplacementConfig(window=(0, 0, 9, 9), min_score=None).min_score is None

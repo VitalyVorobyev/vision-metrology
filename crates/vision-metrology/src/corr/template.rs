@@ -4,7 +4,7 @@
 use core::num::NonZeroUsize;
 use std::sync::Arc;
 
-use vm_primitives::{AsImageView, Error, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Error, Pixel, Point2f, Rect2f};
 
 use super::adapter::{CorrPixel, contiguous, copy_bounds, corr_view, map_corr_err, rect_bounds};
 use super::config::{CorrConfig, CorrMetric, CorrTemplateConfig};
@@ -15,6 +15,16 @@ const MAX_LEVELS: usize = 6;
 /// Rms distance that one angle step moves the template's pixels, in pixels of the level.
 const ANGLE_STEP_PX: f64 = 2.0;
 
+/// The automatic beam: a narrow search, and a wide one where the narrow one is in doubt.
+const NARROW_BEAM: usize = 8;
+const WIDE_BEAM: usize = 256;
+/// The last match asked for has to lead the next place by this much, as a ZNCC.
+const MIN_LEAD: f32 = 0.05;
+
+/// The automatic variance floor, as a share of the template's variance: windows with less than
+/// 1/10000 of its contrast are skipped.
+const MIN_VARIANCE_RATIO: f64 = 1e-8;
+
 /// One reference patch, prepared for matching: its pyramid and, with
 /// [`CorrTemplateConfig::rotation`], its renderings at every angle.
 ///
@@ -23,6 +33,8 @@ const ANGLE_STEP_PX: f64 = 2.0;
 pub struct CorrTemplate<P: CorrPixel = u8> {
     compiled: Arc<corrmatch::CompiledTemplate<P>>,
     rotation: bool,
+    /// Of the patch's pixels, in squared grey levels.
+    variance: f64,
 }
 
 impl<P: CorrPixel> std::fmt::Debug for CorrTemplate<P> {
@@ -51,6 +63,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
         let img = img.as_view();
         let (x0, y0, width, height) = rect_bounds(img.width(), img.height(), rect)?;
         let pixels = copy_bounds(&img, x0, y0, width, height);
+        let variance = variance(&pixels);
         let template = corrmatch::Template::new(pixels, width, height).map_err(map_corr_err)?;
         let max_levels = cfg.max_levels.map_or(MAX_LEVELS, NonZeroUsize::get);
         let mut compile = corrmatch::CompileConfig::default().with_max_levels(max_levels);
@@ -71,6 +84,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
         Ok(Self {
             compiled: Arc::new(compiled),
             rotation: cfg.rotation,
+            variance,
         })
     }
 
@@ -89,9 +103,54 @@ impl<P: CorrPixel> CorrTemplate<P> {
         self.rotation
     }
 
-    fn matcher(&self, cfg: &CorrConfig) -> Result<corrmatch::Matcher<P>, Error> {
-        let cfg = match_config(cfg, self.rotation)?;
-        corrmatch::Matcher::new(Arc::clone(&self.compiled), cfg).map_err(map_corr_err)
+    /// Up to `k` matches with one beam, whatever their scores.
+    fn search(
+        &self,
+        scene: corrmatch::ImageView<'_, P>,
+        k: usize,
+        beam: usize,
+        cfg: &CorrConfig,
+    ) -> Result<Vec<corrmatch::Match>, Error> {
+        let mut engine = match_config(cfg, self)?;
+        engine.beam_width = beam;
+        corrmatch::Matcher::new(Arc::clone(&self.compiled), engine)
+            .and_then(|matcher| matcher.top_matches(scene, k))
+            .map_err(map_corr_err)
+    }
+
+    /// Up to `k` matches, whatever their scores: from a narrow beam where they stand out, else
+    /// from a wide one.
+    fn search_automatic(
+        &self,
+        scene: corrmatch::ImageView<'_, P>,
+        k: usize,
+        cfg: &CorrConfig,
+    ) -> Result<Vec<corrmatch::Match>, Error> {
+        // One more than asked for: the best place that is not in the result.
+        let more = k.saturating_add(1);
+        let mut found = self.search(scene, more, NARROW_BEAM, cfg)?;
+        if !self.stands_out(&found, k, cfg) {
+            found = self.search(scene, more, WIDE_BEAM, cfg)?;
+        }
+        found.truncate(k);
+        Ok(found)
+    }
+
+    /// Whether `found`, of a search for `k + 1`, holds `k` matches that reach the floor and
+    /// lead the next place clearly.
+    fn stands_out(&self, found: &[corrmatch::Match], k: usize, cfg: &CorrConfig) -> bool {
+        let Some(last) = k.checked_sub(1).and_then(|last| found.get(last)) else {
+            return false;
+        };
+        let as_zncc = |score: f32| match cfg.metric {
+            CorrMetric::Zncc => score,
+            // What the ZNCC is at this difference, if mean and contrast agree.
+            CorrMetric::Ssd => (1.0 + f64::from(score) / (2.0 * self.variance)) as f32,
+        };
+        let lead = found.get(k).map_or(f32::INFINITY, |next| {
+            as_zncc(last.score) - as_zncc(next.score)
+        });
+        reaches_floor(last.score, cfg) && lead >= MIN_LEAD
     }
 
     fn to_match(m: &corrmatch::Match) -> CorrMatch {
@@ -135,54 +194,82 @@ pub struct CorrMatch {
     pub score: f32,
 }
 
-fn match_config(
+fn reaches_floor(score: f32, cfg: &CorrConfig) -> bool {
+    cfg.min_score.is_none_or(|floor| score >= floor)
+}
+
+/// The engine's settings but for the beam. The floor is applied by the caller.
+fn match_config<P: CorrPixel>(
     cfg: &CorrConfig,
-    template_rotation: bool,
+    template: &CorrTemplate<P>,
 ) -> Result<corrmatch::MatchConfig, Error> {
-    if cfg.rotation && !template_rotation {
+    if cfg.rotation && !template.rotation {
         return Err(Error::InvalidConfig(
             "corr: rotation search requires a CorrTemplate compiled with CorrTemplateConfig { rotation: true, .. }",
         ));
+    }
+    if cfg.min_score.is_some_and(|floor| !floor.is_finite()) {
+        return Err(Error::InvalidConfig("corr: min_score must be finite"));
     }
     let mut mc = corrmatch::MatchConfig::default();
     mc.metric = match cfg.metric {
         CorrMetric::Zncc => corrmatch::Metric::Zncc,
         CorrMetric::Ssd => corrmatch::Metric::Ssd,
     };
-    if template_rotation && !cfg.rotation {
+    if template.rotation && !cfg.rotation {
         mc.angles = Some(corrmatch::AngleRange::new(0.0, 0.0));
     }
-    mc.min_score = cfg.min_score;
-    mc.beam_width = cfg.tuning.beam_width;
     mc.roi_radius = cfg.tuning.roi_radius;
     mc.min_distance = cfg.tuning.min_distance;
-    mc.min_variance = cfg.tuning.min_var_i;
+    mc.min_variance = cfg
+        .tuning
+        .min_var_i
+        .unwrap_or((MIN_VARIANCE_RATIO * template.variance) as f32);
     Ok(mc)
+}
+
+/// Population variance, in two passes: small contrast on a large offset keeps its digits.
+fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
+    let values = || pixels.iter().map(|v| f64::from(Pixel::to_f32(*v)));
+    let n = pixels.len() as f64;
+    let mean = values().sum::<f64>() / n;
+    values().map(|v| (v - mean).powi(2)).sum::<f64>() / n
 }
 
 /// Finds `template`'s best match in `scene`.
 ///
+/// # The result is the best place found
+/// It is not proof that the target is there: a scene without it gives some other place. Set
+/// [`CorrConfig::min_score`], and compare the score with the next best place, by asking
+/// [`find_topk`] for one match more than you expect. If the two scores are close, the scene
+/// holds several places like the template, or the target is missing.
+///
 /// # A match can be lost
 /// The search starts on a coarse level of the pyramid and follows only the best places down.
-/// On synthetic texture blurred by 0.7 to 4 px, with nothing in the scene that resembles the
-/// template, it finds every exact copy of a template of 31 to 256 px, turned by any angle or
-/// not, and 98 of 100 turned copies at 24 px. Smaller templates are not measured.
+/// Where the scene resembles the template, the true place may not be among them, and the
+/// result is another place with a lower score. By default the search is therefore repeated,
+/// with more places, when the result is in doubt: see
+/// [`beam_width`](super::CorrSearchTuning::beam_width).
 ///
-/// Where the scene resembles the template, the true place may not be among the best on the
-/// coarse level, and the result is another place with a lower score. In scenes that repeat
-/// the template's own pattern, with another texture on it, 85 to 100 of 100 exact copies
-/// were found, depending on the size, and 51 to 98 of 100 turned ones. A
-/// [`beam_width`](super::CorrSearchTuning::beam_width) of 64 found 88 or more of 100 at 48 to
-/// 128 px, at up to 2 times the time with rotation and 4 times without.
-/// [`max_levels: 1`](super::CorrTemplateConfig::max_levels) searches at full resolution and
-/// found every upright copy, at 90 to 500 times the time.
+/// On synthetic texture blurred by 0.7 to 4 px, with nothing in the scene that resembles the
+/// template, it finds every upright copy of a template of 24 to 256 px, and at least 99 of 100
+/// turned ones. In scenes that repeat the template's own pattern, with another texture on it,
+/// it finds 98 of 100 upright copies, and 91 of 100 turned ones, or more, depending on the size.
+/// The hardest are turned templates of 24 px with fine texture: about half are found.
+/// Templates under 24 px are not measured.
+///
+/// [`max_levels: 1`](super::CorrTemplateConfig::max_levels) searches at full resolution. It
+/// loses the fewest and is by far the slowest.
 ///
 /// # Small templates are slow in large images
 /// The coarsest level keeps the template's shorter side at 12 px or more. A template under
 /// 24 px is searched at full resolution, one under 48 px at half and one under 96 px at a
 /// quarter. So a side a little above such a limit is much faster than one a little below:
-/// with rotation, 48 px took 1/20 of the time of 47 px, and 24 px the same of 23 px. The time
-/// grows with the area of the scene: pass a crop if you can.
+/// with rotation, 48 px took 1/15 of the time of 47 px, and 24 px 1/19 of that of 23 px. The
+/// time grows with the area of the scene: pass a crop if you can.
+///
+/// A result in doubt, as in a scene without the target, takes longer: 2 to 5 times for a
+/// template under 96 px, and 12 to 28 times for a larger one, whose first search is quick.
 ///
 /// # Errors
 /// [`Error::InvalidConfig`] if `cfg.rotation` is set on a template compiled
@@ -213,10 +300,13 @@ pub fn find_topk<P: CorrPixel>(
     cfg: &CorrConfig,
 ) -> Result<Vec<CorrMatch>, Error> {
     let scene = scene.as_view();
-    let matcher = template.matcher(cfg)?;
     let pixels = contiguous(&scene);
     let view = corr_view(&pixels, scene.width(), scene.height())?;
-    let matches = matcher.top_matches(view, k).map_err(map_corr_err)?;
+    let mut matches = match cfg.tuning.beam_width {
+        Some(beam) => template.search(view, k, beam, cfg)?,
+        None => template.search_automatic(view, k, cfg)?,
+    };
+    matches.retain(|m| reaches_floor(m.score, cfg));
     if matches.is_empty() && k > 0 {
         return Err(Error::Degenerate(
             "corr: no match, or none that reaches min_score",

@@ -28,9 +28,14 @@ That contract is not represented by corrmatch's current high-level matching inte
 - **The defaults are ours where ours measured better.** corrmatch chooses the coarsest level
   (12 px or more on the shorter side). This crate sets the angle step there from the
   template's radius, because a fixed step in degrees is too fine for a small template and
-  too coarse for a large one, and the beam. They come from a sweep
-  ([evidence](../../evidence/correlation.md)): the fastest that finds at least 97% of the
-  copies at every size.
+  too coarse for a large one, and the beam. They come from sweeps with rules fixed before
+  them ([evidence](../../evidence/correlation.md)).
+- **The search is repeated with a wide beam when its result does not stand out.** Among
+  look-alikes a narrow beam returns a wrong place with a high score, which a caller cannot tell
+  from a match. A wide beam for every search would cost up to 30 times as much where
+  the coarsest level is quick. The trigger compares the last match with the next place, so the
+  engine is asked for one match more. An explicit `beam_width` is exactly that beam. corrmatch
+  has no way to widen a search that it has done, so the coarse scan runs twice.
 - **The number of levels is a property of the template** (`CorrTemplateConfig::max_levels`),
   as in corrmatch. A search has no limit of its own.
 - **`displacement` refines in this crate.**

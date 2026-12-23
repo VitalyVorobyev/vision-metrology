@@ -97,10 +97,19 @@ pub struct CorrConfig {
 /// Advanced [`CorrConfig`] knobs: how hard the search works.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CorrSearchTuning {
-    /// Candidates followed from one pyramid level to the next. The coarsest level, where
-    /// scores say least, passes on four times as many. A larger number loses fewer
-    /// matches; at least 1.
-    pub beam_width: usize,
+    /// Candidates followed from one pyramid level to the next; at least 1. The coarsest level,
+    /// where scores say least, passes on four times as many. A larger number loses fewer
+    /// matches and takes longer.
+    ///
+    /// `None` = automatic: 8, and a second search with 256 if the first is in doubt. It is
+    /// when it finds fewer matches than asked for, when the last of them is below
+    /// [`CorrConfig::min_score`], or when that one scores less than 0.05 above the next best
+    /// place. For `Ssd` the 0.05 is converted with the template's contrast. So a scene without
+    /// the target is mostly searched twice.
+    ///
+    /// `Some(n)` is one search with exactly `n`, or with the number of matches asked for if
+    /// that is larger.
+    pub beam_width: Option<usize>,
     /// How far around a candidate each finer level searches, in pixels of that level; at
     /// least 1.
     pub roi_radius: usize,
@@ -108,17 +117,19 @@ pub struct CorrSearchTuning {
     /// and the better one is kept. `None` = a quarter of the template's shorter side.
     pub min_distance: Option<usize>,
     /// Windows of the scene whose grey-level variance is not above this are skipped;
-    /// ignored for the `Ssd` metric. In squared grey levels of the pixel type.
-    pub min_var_i: f32,
+    /// ignored for the `Ssd` metric. In squared grey levels of the pixel type. `None` =
+    /// those with less than 1/10000 of the template's contrast, whatever the unit of the
+    /// pixels.
+    pub min_var_i: Option<f32>,
 }
 
 impl Default for CorrSearchTuning {
     fn default() -> Self {
         Self {
-            beam_width: 8,
+            beam_width: None,
             roi_radius: 4,
             min_distance: None,
-            min_var_i: 1e-8,
+            min_var_i: None,
         }
     }
 }
@@ -212,7 +223,8 @@ mod tests {
         assert!(!c.rotation);
         assert_eq!(c.metric, CorrMetric::Zncc);
         assert_eq!(c.min_score, None);
-        assert_eq!(c.tuning.beam_width, 8);
+        assert_eq!(c.tuning.beam_width, None);
+        assert_eq!(c.tuning.min_var_i, None);
 
         let d = DisplacementConfig::default();
         assert_eq!(d.search, (12, 12));

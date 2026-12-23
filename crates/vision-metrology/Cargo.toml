@@ -319,6 +319,10 @@ name = "glue_displacement"
 required-features = ["corr"]
 
 [[test]]
+name = "corr_recall"
+required-features = ["corr"]
+
+[[test]]
 name = "corrmatch_bridge"
 required-features = ["corr", "matching"]
 
