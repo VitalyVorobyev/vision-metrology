@@ -14,9 +14,9 @@
 //! the answer does not depend on `h`. On uniform data the correction passes a component of
 //! angular frequency `ω` by `1 / (1 + λ0 + ℓ1²ω² + ℓ2⁴ω⁴)`.
 //!
-//! `ρ` is applied by iteratively reweighted least squares. Each weighted problem is a
-//! symmetric positive definite pentadiagonal system, factored by a banded `LDLᵀ` in `O(N)`:
-//! the shared smoother of `measure::numeric::whittaker` (ADR-0020), with 0/1 base weights.
+//! `ρ` is applied by iteratively reweighted least squares. Each weighted problem is solved
+//! in `O(N)` by the shared smoother of `measure::numeric::whittaker` (ADR-0020), with 0/1
+//! base weights. It is as accurate at any `ℓ1/h` and `ℓ2/h`, with stations missing too.
 //! On a closed loop of stations the penalty is [`Penalty::cyclic`]: the differences wrap,
 //! and the system is solved as exactly.
 
@@ -128,7 +128,7 @@ pub(super) struct Solved {
 /// residuals, as the fitters do: Tukey anneals from the largest least-squares residual
 /// down to its constant, and the loop stops early once the corrections settle at the
 /// final constant. `RobustLoss::None` stops after the first solve. `None` when a
-/// factorisation loses positive definiteness.
+/// correction is not finite.
 pub(super) fn solve_offsets(
     obs: &[f64],
     valid: &[bool],

@@ -216,7 +216,8 @@ class ShapeSearchConfig:
     """What a `ShapeMatcher` looks for. `None` means the default, except that
     `max_matches=None` reports every instance.
 
-    `min_score` (0.5) is in [0, 1]. `max_overlap` (0.5) is the largest share of a match's
+    `min_score` (0.5) is in [0, 1]. A partly hidden part scores close to the visible
+    share of its outline. `max_overlap` (0.5) is the largest share of a match's
     points that may lie on a better match. `roi` is `(x, y, width, height)` for the
     position of the model's origin, by default the whole image. `angle_range` (radians,
     not wrapped) and `scale_range` narrow the model's own ranges. `min_contrast`
@@ -1141,7 +1142,9 @@ class Caliper:
         config: Optional[MeasureConfig] = None,
     ) -> Caliper:
         """Scans along a circular arc from `angle_start` over `angle_extent` (radians) and
-        averages radially. For features that cross the circle, such as gear teeth."""
+        averages radially. For features that cross the circle, such as gear teeth. An
+        edge's `t` is the arc length travelled from `angle_start`, for either sign of
+        `angle_extent`."""
     @staticmethod
     def radial(
         center: Tuple[float, float],
@@ -2561,7 +2564,8 @@ class Curve:
     def frames(self, window: float) -> CurveFrames:
         """Tangent, normal and curvature at every vertex. The tangent is the chord
         from arc length `s - window` to `s + window`; curvature is the turn between
-        the neighbouring vertices' tangents over the arc length between them."""
+        the neighbouring vertices' tangents over the arc length between them, and is
+        1/R on a circular arc at every vertex, the ends included."""
     def at(self, s: float) -> Optional[CurvePoint]:
         """The point at arc length `s`. `None` outside `0..length` on an open curve;
         a closed curve wraps."""

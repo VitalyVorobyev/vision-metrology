@@ -12,8 +12,8 @@ Each pad and each detection count at most once. The positions are approximate vi
 
 | Proposal minimum | Final cutoff | Grid only | Interpolated | Least squares |
 |---|---|---:|---:|---:|
-| 0.70 | 0.70 | 42/43 | 41/43 | 39/43 |
-| 0.65 | 0.70 | 42/43 | 42/43 | 40/43 |
+| 0.70 | 0.70 | 42/43 | 40/43 | 39/43 |
+| 0.65 | 0.70 | 42/43 | 40/43 | 40/43 |
 | 0.65 | 0.65 | 43/43 | 43/43 | 43/43 |
 
 The middle row uses a separate proposal threshold. The lower search
@@ -21,7 +21,7 @@ minimum admits more candidates throughout the pyramid. Only one additional
 least-squares fit clears 0.70. All searches reached the candidate cap.
 
 There were no extra detections. At 0.65 with least squares, the largest
-orientation difference from the nominal board axes was 2.73°. The same
+orientation difference from the nominal board axes was 3.10°. The same
 settings found no pads in the bearing or trace photos. Masking three pads
 left 40 detections on the 40 visible pads. Rotating the board by 90° and
 darkening it by 15 intensity levels gave 43 hits and no extras. The threshold was
@@ -89,10 +89,10 @@ origin. No run truncated or returned extra instances.
 | Policy | Hits | Estimates outside grid | Hits with actual pose outside | Worst position (px) | Worst angle (°) | Worst relative scale (%) |
 |---|---:|---:|---:|---:|---:|---:|
 | Grid only | 28 | 8 | 12 | 0.647 | 1.000 | 3.163 |
-| Interpolation | 28 | 20 | 12 | 0.308 | 0.616 | 3.163 |
-| Least squares | 28 | 20 | 12 | 0.026 | 0.0064 | 0.050 |
+| Interpolation | 28 | 18 | 12 | 0.234 | 0.254 | 0.262 |
+| Least squares | 28 | 20 | 12 | 0.026 | 0.0064 | 0.046 |
 | Reject fits outside | 8 | 0 | 0 | 0.025 | 0.0008 | 0.035 |
-| Fall back to an earlier result | 20 | 0 | 4 | 0.647 | 1.000 | 2.135 |
+| Fall back to an earlier result | 20 | 0 | 4 | 0.647 | 1.000 | 2.100 |
 
 Errors cover accepted hits only. Even grid-only search allows local steps
 beyond the interval during pyramid descent. Strict rejection loses eight
@@ -152,16 +152,16 @@ the 0.65 search, rounded to three decimals.
 
 | Hole near (x,y) | Grid | Interpolation | Least squares |
 |---|---:|---:|---:|
-| (183,474) | .709 | .686 | .677 |
-| (249,473) | .689 | .735 | .753 |
-| (736,466) | .740 | .763 | .678 |
-| (797,350) | .716 | .721 | .695 |
+| (183,474) | .709 | .676 | .677 |
+| (249,473) | .689 | .696 | .720 |
+| (736,466) | .740 | .690 | .668 |
+| (797,350) | .716 | .727 | .696 |
 
 At 0.70 the second hole is absent even without refinement. The other three
 fall below the final threshold. Turning off greedy pruning and raising the cap
 from 128 to 4096 removes truncation but recovers none. Refinement optimizes
 edge alignment, so a lower orientation score alone does not establish a worse
-pose. The second hole's fitted scale reaches 1.0805 despite a (1,1) search grid.
+pose. The second hole's fitted scale reaches 1.0722 despite a (1,1) search grid.
 Check pose limits before using the transform as a metric fixture.
 
 A controlled example separates pose accuracy from constraint enforcement.

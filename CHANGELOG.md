@@ -9,6 +9,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`ShapeMatcher` misplaced a part that was partly covered or cut by the frame**, by 1 to 5 px
+  at scores above 0.8. It hit the default `Refinement::Interpolate` almost always and
+  `LeastSquares` in up to 9 scenes of 10. On a synthetic L-shape with 10 px of an arm covered,
+  the median error falls from 2.2 to 0.02 px (`Interpolate`) and from 1.7 to 0.007 px
+  (`LeastSquares`). A few poses that used to be lost are found. Fully visible parts keep their
+  position and score, and a search takes up to about 4% longer.
+  **Check your `min_score` if parts can be hidden.** The misplaced poses scored too high: the
+  correct one scores up to 0.23 lower with 15% of the outline hidden, and up to 0.29 lower with
+  30%. It scores close to the visible share of the outline, so a high `min_score` now rejects
+  parts that it used to report in the wrong place. Set it a little below the smallest visible
+  share you want to find.
+  A long thin bar with a covered end can still be placed wrongly along its length, now with a
+  scale up to 10% outside the search range, where it was about 2.5%.
+- **`LeastSquares` was off by up to 0.7 px on a part whose edge touches the frame.** Edges
+  within about 3 px of the frame no longer take part in the fit.
+- **Discs and other round parts came back with a wrong scale**, up to 5% off at a radius of
+  20 px and 12% at 8 px, with either refinement and also with the scale fixed at 1. The radius
+  is now right to 0.05 px, or to 0.5 px with `Interpolate` over a range of scales.
+- **One infinite pixel in an `f32` image could hide a part from `ShapeMatcher`**, and any
+  part at all with `Contrast::FractionOfRange`. It now costs no more than a NaN pixel: the
+  model points next to it. `DirectionField` no longer holds NaN directions.
 - **`corr::displacement` was moved by a change of brightness between the frames.** Its default
   refinement compared raw grey values. A shift of (2.3, −1.6) px in a 24 px window came out
   0.44 px off after 10 grey levels were added and 0.89 px off after a gain of 1.2, more
@@ -30,6 +51,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image. A huge one used to overflow. An axis with radius 0 keeps a shift of exactly 0.
 - The documentation of `corr::displacement` now states that content which leaves the image can
   still return a wrong shift with a high score. Keep the window `search` pixels from the edges.
+- **`Curve::nearest` put a point on the wrong side of a corner.** When a vertex was nearest,
+  only the segment that ends there decided the side. For the square from (0, 0) to (40, 40),
+  the point (50, 0) read as on the curve with a signed distance of 0 instead of −10, and
+  outside an acute corner a point could read as 10 px inside. Of random queries around random
+  polygons, one in six was wrong. `side` now agrees with a point-in-polygon test for every
+  closed curve that does not cross itself. `Side::On` now means a distance of 0 only: a point
+  exactly in line with an open end counts as `Positive` past the last vertex and `Negative`
+  before the first. `distance`, `s` and `point` are unchanged.
+- **`MeasureArc` with a negative extent gave negative positions and widths.** A 20° wedge on a
+  60 px arc measured −20.9 px when scanned backwards. `t` is now the arc length travelled
+  from `angle_start` in both directions, so the width is the same either way and positive.
+  Edge points, polarities and the order of edges and pairs are unchanged, and so is every
+  result for a positive extent.
+- **`Curve::frames` halved the curvature at the ends of an open curve.** On a circular arc of
+  radius R, κ·R read 0.50 at an end vertex and 0.75 at the next one. It is now 1 at every
+  vertex, down to three. Uneven vertex spacing no longer biases the curvature anywhere on
+  the curve: with a window of one spacing, spacings within ±30 % used to put it up to 7 % off
+  in the interior. On evenly spaced points interior values change by rounding only. Tangents
+  and normals are unchanged. Noise in the points shows twice as strongly in the curvature at
+  the end vertex and 1.33 times at the next one: leave out the ends of a noisy curve.
+  `frames` takes about half the time.
+- The bead and edge trackers use the same curvature to keep a curve from folding, so a
+  track can change where the prior bends sharply near an end or is jagged. With vertices of a
+  smooth prior moved at random by up to 1 px, 11 of 720 bead tracks changed by more than
+  0.05 px, one end by 4.6 px, and in some the steps are now shortened. The rms error over
+  all tracks is the same within 0.0001 px, or smaller.
+- **Stiff smoothing pulled a tracked edge or bead back towards the prior.** At 1 px station
+  spacing, an edge 5 px from the prior read 4.98 px off at `bending_px` 30, 4.82 at 50 and
+  1.68 at 100. A constant or linear offset now passes in full at every `bending_px`,
+  `tension_px` and `spacing` the config accepts, with stations missing too. This holds for
+  `EdgeTracker`, open and closed, and `BeadTracker`. At the default settings an edge changes
+  by rounding only. A bead's centreline and the width at a station move by up to 0.0001 and
+  0.002 px with 3 grey levels of noise and by 0.001 and 0.013 px with 15. With 30, the
+  centreline moves by 0.001 px and 999 of 1000 widths by at most 0.02 px; rarely, a station
+  chooses another edge. The error against the truth is the same. With damping and both
+  lengths at 0, a gap is now bridged by a straight line, where the curve used to jump back
+  to the prior. The smoothing itself takes about 20 % less time on an open curve and half
+  the time on a closed one.
+- **The covariance of `fit_similarity` was wrong far from the origin.** For points about
+  50,000 units from it, the variances of the angle and of a mapped point came out negative.
+  The error starts at about 10⁻⁵ of the value at 4,000 units. The covariances of
+  `fit_similarity` and `fit_rigid` no longer depend on where the origin is. Near it they
+  change in the last digits only. Poses and residuals are unchanged.
 - **`segment_polyline` returned a short arc as a line when it stood alone.** An arc of radius
   92 px over 20° gave a line with an RMS of 0.44 px, and the arc only when a straight stretch
   came before it. The same happened to a gentle arc between two corners. The choice between a

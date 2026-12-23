@@ -896,6 +896,16 @@ def test_caliper_move_to_keeps_the_config():
     with pytest.raises(vm.MeasureRejected):
         arc.measure(disc)  # entirely inside the disc: nothing to cross
 
+    # A bar across the arc has the same width scanned either way: `t` is the arc length
+    # travelled from the start.
+    bar = np.zeros((160, 160), dtype=np.uint8)
+    bar[80:100, :] = 200
+    ahead = vm.Caliper.arc((80.0, 80.0), 40.0, -0.5, 1.3, 1.0).measure_pairs(bar)
+    back = vm.Caliper.arc((80.0, 80.0), 40.0, 0.8, -1.3, 1.0).measure_pairs(bar)
+    assert len(ahead) == len(back) == 1
+    assert ahead[0].width > 19.0 and abs(ahead[0].width - back[0].width) < 0.01
+    assert 0.0 < back[0].first.t < back[0].second.t < 1.3 * 40.0
+
 
 def test_caliper_in_order_selection_reads_a_bar_and_names_a_missing_edge():
     bar = np.zeros((96, 96), dtype=np.uint8)

@@ -5,7 +5,7 @@ use std::f64::consts::TAU;
 
 use nalgebra::{DMatrix, DVector};
 
-use super::{Lcg, huber, rel_diff, step_cost};
+use super::{Lcg, dense_rows, huber, rel_diff, step_cost};
 use crate::measure::numeric::minpath::{Grid, LayeredPath, Steps};
 use crate::measure::numeric::whittaker::{Penalty, Smoother};
 
@@ -420,14 +420,10 @@ fn dense_cyclic(obs: &[f64], w: &[f64], p: Penalty) -> Vec<f64> {
     let d2 = DMatrix::from_fn(n, n, |r, c| {
         one(c == r) - 2.0 * one(c == (r + 1) % n) + one(c == (r + 2) % n)
     });
-    let mut a = DMatrix::from_diagonal(&DVector::from_column_slice(w))
+    let a = DMatrix::from_diagonal(&DVector::from_column_slice(w))
         + DMatrix::identity(n, n) * p.damping
         + d1.transpose() * &d1 * p.tension
         + d2.transpose() * &d2 * p.bending;
-    let guard = 1e-9 * (0..n).map(|i| a[(i, i)]).fold(1.0, f64::max);
-    for i in 0..n {
-        a[(i, i)] += guard;
-    }
     let rhs = DVector::from_iterator(
         n,
         w.iter()
@@ -549,15 +545,13 @@ fn the_cyclic_penalty_has_no_seam() {
     let mut sm = Smoother::default();
     // A constant passes exactly.
     assert!(sm.solve(&vec![2.5; n], &vec![1.0; n], p));
-    // To the diagonal guard, which acts as a faint damping.
-    assert!(sm.u.iter().all(|u| (u - 2.5).abs() < 1e-4));
+    assert!(sm.u.iter().all(|u| (u - 2.5).abs() < 1e-12));
 
-    // One observation gives that constant all the way round, to the guard again: it damps
-    // 64 samples against one unit of weight.
+    // One observation gives that constant all the way round.
     let mut w = vec![0.0; n];
     w[10] = 1.0;
     assert!(sm.solve(&vec![-4.0; n], &w, p));
-    assert!(sm.u.iter().all(|u| (u + 4.0).abs() < 1e-2), "{:?}", sm.u);
+    assert!(sm.u.iter().all(|u| (u + 4.0).abs() < 1e-12), "{:?}", sm.u);
 
     // The open smoother passes a ramp, step and all; the cyclic one closes it.
     let ramp: Vec<f64> = (0..n).map(|i| 0.1 * i as f64).collect();
@@ -566,4 +560,35 @@ fn the_cyclic_penalty_has_no_seam() {
     assert!(sm.solve(&ramp, &vec![1.0; n], p));
     let seam = (sm.u[0] - sm.u[n - 1]).abs();
     assert!(seam < 2.0, "the seam step {seam} of a 6.3 ramp");
+}
+
+/// Next to no penalty and a gap, wherever the gap is on the ring.
+#[test]
+fn a_gap_at_the_seam_is_bridged_as_well_as_any_other() {
+    let mut rng = Lcg(31);
+    let mut sm = Smoother::default();
+    for n in [8usize, 40, 90] {
+        for (l1, l2) in [
+            (0.0, 0.0),
+            (1e-3, 0.0),
+            (0.0, 1e-2),
+            (1e-2, 0.1),
+            (0.1, 0.03),
+        ] {
+            for width in [2, 4, n / 2] {
+                for from in [0, n - 1, n - 2, n - width / 2, n / 3] {
+                    let obs: Vec<f64> = (0..n).map(|_| 10.0 * rng.next() - 5.0).collect();
+                    let mut w: Vec<f64> = (0..n).map(|_| rng.next() + 0.1).collect();
+                    (from..from + width).for_each(|i| w[i % n] = 0.0);
+                    let p = Penalty::new(0.0, l1, l2, 1.0).cyclic();
+                    assert!(sm.solve(&obs, &w, p));
+                    // The tension that decides what the data leaves open.
+                    let heaviest = w.iter().copied().fold(0.0, f64::max);
+                    let tension = p.tension + 1e-12 * heaviest;
+                    let err = rel_diff(&sm.u, &dense_rows(&obs, &w, Penalty { tension, ..p }));
+                    assert!(err < 1e-8, "n {n} {p:?}, {width} from {from}: {err:e}");
+                }
+            }
+        }
+    }
 }
