@@ -175,3 +175,4 @@ update its status and date. Do not append a contradicting one.
 | [0024](adr/0024-single-edge-tracker.md) | The single-edge tracker: the one-wall case of the coupled extraction, on the shared cores |
 | [0025](adr/0025-the-npm-package.md) | The npm package: a few tools behind JSON config documents |
 | [0026](adr/0026-dimensions-and-their-uncertainty.md) | Dimensions: fits with a covariance, relations between features, and a tolerance check |
+| [0029](adr/0029-laser-profiles-and-height-maps.md) | Laser profiles and height maps: what a step, a gap, an area, a flatness and a volume are, and what correlated samples do to their `sigma` |
