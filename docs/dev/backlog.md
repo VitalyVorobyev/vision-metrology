@@ -13,6 +13,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   every threshold. As it does not make a value transfer either, robustness is its only gain.
 - **`Refinement::Interpolate` no longer interpolates.** It fits the edges, and the peak of the
   score is only its fallback. The API alignment for 0.5 could rename it.
+- **`Refinement::Interpolate` beside a step 2 to 6 px outside the outline** has a median error of
+  0.035 px, and 0.033 at a blur of σ 3 px. Its last passes reach 2 px along the normal, where
+  `LeastSquares` reaches 1: try a last pass at 1 px.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
 - **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the
@@ -82,6 +85,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   `Placement::profile_len` corrects it, but samples exactly 1 px apart lock more to the pixel
   grid: the worst bias of `strip_default_sigma2.5` rises from 0.039 to 0.060 px, over its envelope
   of 0.059. Decide it together with the locking.
+- **The end points of a strip change its amplitude by up to 0.6%.** The smoothing kernel is
+  `ceil(3σ)` samples long, and rounded end points can put the spacing a hair under 1 px, which
+  adds a sample. Positions move by 4·10⁻⁶ px. Taking a spacing within 10⁻⁴ of `step` for `step`
+  corrects it and changes the pinned caliper output (`tests/caliper_bits.rs`).
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as

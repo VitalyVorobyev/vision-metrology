@@ -33,8 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   error falls from 0.11 to 0.009 px in position and from 0.06° to 0.004°, and with noise of 10
   grey levels from 0.11 to 0.017 px, at the same speed. The scale is measured too, as with
   `LeastSquares`: a search with a fixed scale of 1 can return 0.9995.
-  In clutter that touches the outline the median error stays at 0.2 px; use `LeastSquares`
-  there.
+  In clutter that touches the outline the median error stays at 0.2 px. Where a step runs 2 to 6 px
+  outside the outline it rises from 0.024 to 0.035 px, and at a blur of σ 3 px from 0.013 to 0.033.
+  Use `LeastSquares` there. `ShapeMatch::pose` includes the measured scale: see
+  [how to build a rigid transform](docs/shape-matching.md#pose-and-coordinates) without it.
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
   in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every

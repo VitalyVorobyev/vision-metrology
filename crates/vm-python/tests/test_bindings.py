@@ -3073,9 +3073,12 @@ def test_the_laser_settings_suit_every_pixel_type():
     noise = rng.normal(100, 2, (100, 200)).astype(np.float32)
     found = [
         len(vm.extract_laser_line(noise, vm.LaserExtractConfig(noise_gate=g)).points())
-        for g in (0.0, 7.0)
+        for g in (0.0, vm.LaserExtractConfig().noise_gate)
     ]
-    assert found[0] > 50 and found[1] < 6
+    assert found[0] > 50 and found[1] < 3
+    # One side of a bright area and a peak of noise are not a stripe.
+    noise[:, :90] += 40
+    assert len(vm.extract_laser_line(noise, vm.LaserExtractConfig()).points()) < 3
 
 
 def test_extreme_laser_and_edge_windows_do_not_panic():

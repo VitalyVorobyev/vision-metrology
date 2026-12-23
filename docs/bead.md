@@ -591,7 +591,8 @@ to the largest motion you expect. Two choices are the caller's:
 
 - **Keep the window at least `search` pixels from every image edge.** If its content leaves
   the image, the call can return a wrong shift with a high score. The `status` is mostly
-  `ImageEdge` then. It is also `ImageEdge` for a right shift that puts the window against an edge.
+  `ImageEdge` then. It is also `ImageEdge` for a right shift that puts
+  the window against an edge, or leaves it there.
 - **Use a window with texture in both directions.** A window that shows only a straight bead
   says nothing about motion along the bead. The match then slides along it, and the call
   often fails because the best match lies outside `search`; a larger radius does not help. If

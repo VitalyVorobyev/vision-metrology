@@ -3015,8 +3015,9 @@ def displacement(
     matches better just outside `search` than inside it: raise `search` to the largest
     motion you expect. Only placements with the whole
     window inside `curr` are searched: if the content moved partly out of the image, a wrong
-    shift can come back with a high score. It mostly has the `status` `"image_edge"`; content
-    that left by 2 px or more can also match elsewhere, at a lower score. Keep the
+    shift can come back with a high score. It mostly has the `status` `"image_edge"`, as
+    has a right shift, also of 0, that leaves the window against an edge. Content that left by
+    1.5 px or more can also match elsewhere, at a score of about 0.7. Keep the
     window `search` pixels from every edge to avoid both."""
 
 # ---------------------------------------------------------------------------
