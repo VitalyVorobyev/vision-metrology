@@ -1311,7 +1311,7 @@ struct Row {
 /// | estimate_verify_position (px)        | 0.0191              | 0.0048           | 0.04            | 0.01              |
 /// | rectify_repeatability (8-bit units)  | 0.8775              | 1.6883           | 1.30            | 2.50              |
 /// | displacement_quadratic (px)          | 0.0239              | 0.0164           | 0.04            | 0.025             |
-/// | displacement_lk (px)                 | 0.0204              | 0.0141           | 0.035           | 0.022             |
+/// | displacement_lk (px, 2026-12-23)     | 0.0059              | 0.0088           | 0.01            | 0.014             |
 /// | rig_pose_translation (mm, 2026-10-16) | 0.0002              | 0.0016           | 0.0004          | 0.0025            |
 /// | rig_pose_rotation (deg, 2026-10-16)  | 0.0003              | 0.0029           | 0.0005          | 0.0045            |
 /// | fit_rigid_rotation (deg, 2026-12-02) | 0.0042              | 0.0633           | 0.0065          | 0.095             |
@@ -1683,13 +1683,13 @@ const ROWS: &[Row] = &[
     },
     Row {
         // Same sweep, `Refine::LucasKanade` on: measured worst cell bias
-        // 0.0204, sigma 0.0141 — a ~15% reduction in both over the
-        // quadratic-only row above, the measured pixel-locking correction.
+        // 0.0061, sigma 0.0089, against 0.0239 and 0.0164 for the
+        // quadratic-only row above: the measured pixel-locking correction.
         // ~1.5x that measurement, rounded.
         name: "displacement_lk",
         measure: displacement_lk_sweep,
-        bias_envelope: 0.035,
-        sigma_envelope: 0.022,
+        bias_envelope: 0.01,
+        sigma_envelope: 0.014,
     },
     Row {
         // Measured: |bias| 0.176, sigma 0.805. ~1.5x, rounded.
