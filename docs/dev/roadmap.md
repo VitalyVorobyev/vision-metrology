@@ -109,8 +109,6 @@ All breaking changes land together, with a migration table and binding parity.
   bead tracker's reported lock quality, σ from the real spacing, the tie rule of
   `EdgeSelect::Strongest`, the noise floor of `Edge1DDetector`, the laser's distance penalty
   as a fraction, and the visible side of `Map::projective`.
-- **`Contrast::FractionOfRange` on real data** ([backlog](backlog.md#shape-matching)):
-  recommend one value, or document the unit as uncalibrated.
 - **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of
   failure, one label-map type, names that say what they hold, results that can gain a
   field, configs validated when they are set.
