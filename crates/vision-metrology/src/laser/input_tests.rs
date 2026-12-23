@@ -8,14 +8,14 @@ use vm_primitives::{BorderMode, Derivative1D, Edge1DConfig, Image, ImageView, Pi
 use crate::Error;
 use crate::laser::{
     CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig, LaserExtractTuning,
-    LaserExtractor, LaserSample, ScanAxis,
+    LaserExtractor, LaserSample, LaserStripe, ScanAxis,
 };
 
 const W: usize = 200;
 const H: usize = 120;
 
 /// Standard normal noise from a fixed seed (splitmix64 and Box-Muller).
-struct Noise(u64);
+pub(super) struct Noise(pub(super) u64);
 
 impl Noise {
     fn uniform(&mut self) -> f64 {
@@ -26,7 +26,7 @@ impl Noise {
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    fn normal(&mut self) -> f64 {
+    pub(super) fn normal(&mut self) -> f64 {
         (-2.0 * (1.0 - self.uniform()).ln()).sqrt()
             * (2.0 * std::f64::consts::PI * self.uniform()).cos()
     }
@@ -94,8 +94,8 @@ fn every_mode<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> [Vec<LaserS
 fn extract<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> Vec<LaserSample> {
     let [rows, others @ ..] = every_mode(img, cfg);
     let bits = |s: &LaserSample| {
-        let v = [s.center, s.width, s.score, s.left, s.right];
-        (s.scan_i, s.valid, v.map(f32::to_bits))
+        let bits = |s: LaserStripe| numbers(&s).map(f32::to_bits);
+        (s.scan_i, s.stripe.map(bits))
     };
     for (mode, other) in others.iter().enumerate() {
         for (a, b) in rows.iter().zip(other) {
@@ -105,29 +105,132 @@ fn extract<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> Vec<LaserSampl
     rows
 }
 
+fn numbers(s: &LaserStripe) -> [f32; 5] {
+    [s.center, s.width, s.score, s.left, s.right]
+}
+
 /// Lines whose sample is within 1 px of `truth`, and lines with a valid one that is not.
-fn right_and_wrong(samples: &[LaserSample], truth: impl Fn(usize) -> f64) -> (usize, usize) {
-    let valid = samples.iter().filter(|s| s.valid);
-    let right = valid
+pub(super) fn right_and_wrong(
+    samples: &[LaserSample],
+    truth: impl Fn(usize) -> f64,
+) -> (usize, usize) {
+    let found = samples.iter().filter_map(|s| Some((s.scan_i, s.stripe?)));
+    let right = found
         .clone()
-        .filter(|s| (f64::from(s.center) - truth(s.scan_i)).abs() < 1.0)
+        .filter(|&(y, s)| (f64::from(s.center) - truth(y)).abs() < 1.0)
         .count();
-    (right, valid.count() - right)
+    (right, found.count() - right)
 }
 
 /// The samples of a scene in 8-bit grey levels as `u8`, as `u16` with 200 levels to each
-/// of them, and as `f32` from 0 to about 1, with `prior_weight` on the same scale.
+/// of them, and as `f32` from 0 to about 1, all with the same settings.
 fn extract_as_every_type(img: &Image<f32>) -> [Vec<LaserSample>; 3] {
-    let scaled = |gain: f32| {
-        let mut cfg = LaserExtractConfig::default();
-        cfg.tuning.prior_weight *= gain;
-        cfg
-    };
+    extract_with_lead(img, LaserExtractConfig::default().tuning.min_lead)
+}
+
+fn extract_with_lead(img: &Image<f32>, min_lead: f32) -> [Vec<LaserSample>; 3] {
+    let mut cfg = LaserExtractConfig::default();
+    cfg.tuning.min_lead = min_lead;
     [
-        extract(&map::<u8>(img, 1.0), &scaled(1.0)),
-        extract(&map::<u16>(img, 200.0), &scaled(200.0)),
-        extract(&map::<f32>(img, 1.0 / 255.0), &scaled(1.0 / 255.0)),
+        extract(&map::<u8>(img, 1.0), &cfg),
+        extract(&map::<u16>(img, 200.0), &cfg),
+        extract(&map::<f32>(img, 1.0 / 255.0), &cfg),
     ]
+}
+
+/// A faint stripe is found on every pixel type with the same settings. Noise alone gives a
+/// stripe on many lines by default, and on few with a `min_lead` of 3.
+#[test]
+fn the_settings_suit_every_pixel_type() {
+    for (sigma, contrast) in [(1.0, 10.0), (3.0, 30.0), (0.0, 5.0)] {
+        for seed in 1..6 {
+            let img = noisy_scene(seed, sigma, |x, _| stripe(x, 60.0, contrast));
+            let empty = noisy_scene(seed, sigma, |_, _| 0.0);
+            for min_lead in [0.0, 3.0] {
+                for (kind, samples) in extract_with_lead(&img, min_lead).iter().enumerate() {
+                    let (right, wrong) = right_and_wrong(samples, |_| 60.0);
+                    let case = format!("type {kind}, noise {sigma}, lead {min_lead}");
+                    assert!(right >= H - 1 && wrong == 0, "{case}: {right}, {wrong}");
+                }
+                for (kind, samples) in extract_with_lead(&empty, min_lead).iter().enumerate() {
+                    let found = samples.iter().filter(|s| s.stripe.is_some()).count();
+                    let case = format!("type {kind}, noise {sigma}, lead {min_lead}");
+                    if min_lead > 0.0 {
+                        assert!(found <= 5, "{case}: {found} of {H}");
+                    } else if sigma > 0.0 {
+                        assert!(found > H / 3, "{case}: {found} of {H}");
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A scale of the intensity changes no centre: the gate and the penalty follow it.
+#[test]
+fn a_gain_changes_nothing() {
+    let img = scene(3, |x, y| {
+        stripe(x, 60.0 + 0.3 * y as f64, 8.0) + stripe(x, 130.0, 20.0)
+    });
+    let cfg = LaserExtractConfig::default();
+    let centers = |gain: f32| {
+        let samples = extract(&map::<f32>(&img, gain), &cfg);
+        samples
+            .iter()
+            .map(|s| s.stripe.map(|s| s.center.to_bits()))
+            .collect::<Vec<_>>()
+    };
+    for gain in [2f32.powi(-20), 0.125, 1024.0] {
+        assert_eq!(centers(gain), centers(1.0), "gain {gain}");
+    }
+}
+
+/// A brighter reflection near the stripe does not take its place, though the search window
+/// holds both.
+#[test]
+fn a_brighter_reflection_nearby_is_ignored() {
+    for away in [15.0, 20.0, 28.0, -15.0, -28.0] {
+        for slope in [0.0, 0.5] {
+            let truth = |y: usize| 70.0 + slope * y as f64;
+            let img = scene(4, |x, y| {
+                let reflection = if y > 5 { 100.0 } else { 0.0 };
+                stripe(x, truth(y), 50.0) + stripe(x, truth(y) + away, reflection)
+            });
+            for samples in extract_as_every_type(&img) {
+                let got = right_and_wrong(&samples, truth);
+                assert_eq!(got, (H, 0), "{away} px away, slope {slope}");
+            }
+        }
+    }
+}
+
+/// A stripe that moves further than `max_jump_px` from line to line is followed by its
+/// slope, and a step beyond it is not.
+#[test]
+fn a_steep_stripe_is_followed() {
+    for (from, slope, h) in [(20.0, 12.0, 14), (180.0, -12.0, 14), (20.0, 25.0, 7)] {
+        let truth = |y: usize| from + slope * y as f64;
+        let img = scene(6, |x, y| {
+            if y < h {
+                stripe(x, truth(y), 60.0)
+            } else {
+                0.0
+            }
+        });
+        for samples in extract_as_every_type(&img) {
+            assert_eq!(right_and_wrong(&samples[..h], truth), (h, 0), "{slope}");
+        }
+    }
+    let truth = |y: usize| if y < 60 { 60.0 } else { 80.0 };
+    let img = scene(6, |x, y| stripe(x, truth(y), 60.0));
+    let samples = extract(&img, &LaserExtractConfig::default());
+    let gap: Vec<usize> = samples
+        .iter()
+        .filter(|s| s.stripe.is_none())
+        .map(|s| s.scan_i)
+        .collect();
+    assert_eq!(gap, (60..66).collect::<Vec<_>>());
+    assert_eq!(right_and_wrong(&samples, truth), (H - 6, 0));
 }
 
 /// A step that carries the stripe out of the search window: the noise left in the window
@@ -290,9 +393,13 @@ fn the_median_does_not_shift_the_ends_of_a_run() {
         });
         for half_window in [1, 5, 1000, usize::MAX] {
             let samples = extract(&img, &smoothed(half_window));
-            assert_eq!(samples.iter().filter(|s| s.valid).count(), H - 11);
-            for s in samples.iter().filter(|s| s.valid) {
-                let err = f64::from(s.center) - truth(s.scan_i);
+            assert_eq!(
+                samples.iter().filter(|s| s.stripe.is_some()).count(),
+                H - 11
+            );
+            for s in &samples {
+                let Some(stripe) = s.stripe else { continue };
+                let err = f64::from(stripe.center) - truth(s.scan_i);
                 assert!(
                     err.abs() < 0.03,
                     "slope {slope}, half window {half_window}, line {}: {err}",
@@ -311,7 +418,7 @@ fn the_median_removes_an_outlier() {
         (20.0 + stripe(x, center, 200.0)) as f32
     });
     let raw = extract(&img, &LaserExtractConfig::default());
-    assert!((raw[40].center - 66.0).abs() < 0.03);
+    assert!((raw[40].stripe.expect("found").center - 66.0).abs() < 0.03);
     let samples = extract(&img, &smoothed(2));
     assert_eq!(right_and_wrong(&samples, |_| 60.0), (H, 0));
 }
@@ -361,23 +468,48 @@ fn an_unusable_edge_config_is_an_error() {
     }
 }
 
-/// A penalty that is not finite is an error, and one that overflows gives no valid sample.
+/// A setting that no stripe can be judged by is an error.
 #[test]
-fn an_unusable_prior_weight_never_gives_a_valid_sample() {
+fn an_unusable_setting_is_an_error() {
+    type Set = fn(&mut LaserExtractConfig, f32);
+    let settings: [(&str, Set, bool, bool); 6] = [
+        // name, setter, whether it may be negative, whether it may be infinite
+        ("min_score", |c, v| c.min_score = v, true, true),
+        ("min_width", |c, v| c.min_width = v, false, true),
+        ("max_width", |c, v| c.max_width = v, false, true),
+        ("max_jump_px", |c, v| c.tuning.max_jump_px = v, false, true),
+        (
+            "prior_weight",
+            |c, v| c.tuning.prior_weight = v,
+            false,
+            false,
+        ),
+        ("min_lead", |c, v| c.tuning.min_lead = v, false, false),
+    ];
     let img = scene(13, |x, _| stripe(x, 60.0, 200.0));
-    let mut cfg = LaserExtractConfig {
-        min_score: f32::NEG_INFINITY,
-        ..Default::default()
-    };
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        cfg.tuning.prior_weight = bad;
-        let got = LaserExtractor::new().extract_line(&img, 0..H, &cfg, None);
-        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{bad}");
-    }
-    for huge in [f32::MAX, f32::MIN] {
-        cfg.tuning.prior_weight = huge;
-        for s in extract(&img, &cfg) {
-            assert!(!s.valid || s.score.is_finite(), "{huge:e}: {s:?}");
+    for (name, set, negative, infinite) in settings {
+        for (value, allowed) in [
+            (f32::NAN, false),
+            (-1.0, negative),
+            (f32::NEG_INFINITY, negative),
+            (f32::INFINITY, infinite),
+            (-0.0, true),
+            (0.0, true),
+            (f32::MAX, true),
+        ] {
+            let mut cfg = LaserExtractConfig::default();
+            set(&mut cfg, value);
+            match LaserExtractor::new().extract_line(&img, 0..H, &cfg, None) {
+                Ok(line) => {
+                    assert!(allowed, "{name} = {value} is accepted");
+                    let finite = |s: LaserStripe| s.score.is_finite() && s.center.is_finite();
+                    assert!(line.samples.iter().all(|s| s.stripe.is_none_or(finite)));
+                }
+                Err(e) => {
+                    assert!(!allowed, "{name} = {value}: {e}");
+                    assert!(matches!(e, Error::InvalidConfig(_)));
+                }
+            }
         }
     }
 }
@@ -423,11 +555,10 @@ fn non_finite_pixels_stay_on_their_own_lines() {
                 let mut cfg = smoothed(3);
                 cfg.tuning.edge_cfg.border = border;
                 for s in extract(&img, &cfg) {
-                    let right = s.valid && (s.center - 60.0).abs() < 0.2;
+                    let right = s.stripe.is_some_and(|s| (s.center - 60.0).abs() < 0.2);
                     assert!(right || excused(s.scan_i), "{bad} at {at}: {s:?}");
-                    let numbers = [s.center, s.width, s.score, s.left, s.right];
-                    let finite = numbers.iter().all(|v| v.is_finite());
-                    assert!(finite || !s.valid, "{bad} at {at}: {s:?}");
+                    let finite = |s: LaserStripe| numbers(&s).iter().all(|v| v.is_finite());
+                    assert!(s.stripe.is_none_or(finite), "{bad} at {at}: {s:?}");
                 }
             }
         }

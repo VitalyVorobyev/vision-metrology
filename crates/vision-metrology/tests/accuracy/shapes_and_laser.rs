@@ -169,10 +169,10 @@ pub(super) fn laser_extractor_sweep() -> Measured {
                             .expect("extract");
                         let mut n_valid = 0usize;
                         for s in &line.samples {
-                            if s.valid {
+                            if let Some(stripe) = s.stripe {
                                 n_valid += 1;
                                 let x_true = 64.25 + (s.scan_i as f32 - 32.0) * slope;
-                                errs.push(s.center - x_true);
+                                errs.push(stripe.center - x_true);
                             }
                         }
                         assert!(

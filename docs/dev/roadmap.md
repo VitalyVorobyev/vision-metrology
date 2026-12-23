@@ -88,7 +88,6 @@ proposed when the planned work is done, and the maintainer tags it.
 
 All breaking changes land together, with a migration table and binding parity.
 
-- **The laser's distance penalty** as a fraction, with an explicit noise gate ([backlog](backlog.md#measurement)).
 - **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of
   failure, one label-map type, names that say what they hold, results that can gain a
   field, configs validated when they are set.

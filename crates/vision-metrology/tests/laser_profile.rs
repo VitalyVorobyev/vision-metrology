@@ -8,7 +8,7 @@
 mod laser_scene;
 
 use laser_scene::Layout;
-use vision_metrology::laser::{ColAccess, LaserLine, LaserSample, ScanAxis};
+use vision_metrology::laser::{ColAccess, LaserLine, LaserSample, LaserStripe, ScanAxis};
 use vision_metrology::metric::{
     LaserPlane, LaserProfileConfig, LaserProfileReject, Pose3, laser_line_to_profile,
 };
@@ -17,12 +17,13 @@ use vision_metrology::{Error, Point2f, Point3f, Vec3f};
 fn sample(scan_i: usize, center: f32, valid: bool) -> LaserSample {
     LaserSample {
         scan_i,
-        center,
-        width: 3.5,
-        score: 0.75 + scan_i as f32 * 1e-3,
-        left: center - 1.75,
-        right: center + 1.75,
-        valid,
+        stripe: valid.then_some(LaserStripe {
+            center,
+            width: 3.5,
+            score: 0.75 + scan_i as f32 * 1e-3,
+            left: center - 1.75,
+            right: center + 1.75,
+        }),
     }
 }
 
@@ -109,7 +110,7 @@ fn hand_placed_samples_lift_exactly_on_both_axes() {
             assert!(on.abs() < 1e-3, "{layout:?}: {on} mm off the sheet");
             let back = laser_scene::project(&cam, truth);
             assert!((back[0] - px[0]).abs() < 1e-6 && (back[1] - px[1]).abs() < 1e-6);
-            assert_eq!(hit.score, sample(i, c, true).score);
+            assert_eq!(hit.score, sample(i, c, true).stripe.expect("valid").score);
             assert_eq!(hit.width, 3.5);
             assert!(
                 hit.mm_per_px > 0.3 && hit.mm_per_px < 1.5,

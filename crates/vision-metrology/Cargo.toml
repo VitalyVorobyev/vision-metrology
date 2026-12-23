@@ -339,6 +339,10 @@ name = "fit_validity"
 required-features = ["fit"]
 
 [[test]]
+name = "laser_scenes"
+required-features = ["laser"]
+
+[[test]]
 name = "profile_alloc"
 required-features = ["measure"]
 
