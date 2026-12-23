@@ -180,8 +180,8 @@ node tools/smoke-npm.mjs
   `float64` could decide it differently.
 - **The caliper bit pin** (`tests/caliper_bits.rs`) hashes the exact output bits of
   about 2,000 caliper cases, so a refactor meant to change nothing proves it. The hash is
-  checked only on aarch64 macOS and in an optimised build, which both the test and the
-  release profile are. A change that is meant to move results updates it. The test's module
+  checked only on aarch64 macOS. It is that of an optimised build, which both the test and the
+  release profile are; at opt-level 0 the test fails there. A change that is meant to move results updates it. The test's module
   doc gives the command.
 - **Doctests are API smoke tests.** The two crate READMEs are the crate-level rustdoc
   (`#![doc = include_str!("../README.md")]`), so their examples compile and run. The

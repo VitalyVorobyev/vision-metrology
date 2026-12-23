@@ -17,7 +17,8 @@ env:
   CARGO_TERM_COLOR: always
 
 # Rust caches: pull requests restore main's and do not save their own, which only that
-# pull request could read and which would push main's out of the repository's 10 GB.
+# pull request could read and which would push main's out of the repository's 10 GB. The
+# release-profile tests are the exception: a pull request builds them with other settings.
 
 jobs:
   # A pull request that changes only these files runs the invariant check and the book,
@@ -186,6 +187,10 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: Rust Quality (ubuntu)
     runs-on: ubuntu-latest
+    env:
+      # Less to compile and to cache. As part of the cache key it also keeps this job's
+      # optimised dependencies apart from the unoptimised ones of other jobs.
+      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - name: Checkout
         uses: actions/checkout@v7
