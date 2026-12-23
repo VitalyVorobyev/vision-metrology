@@ -302,7 +302,7 @@ required-features = ["matching"]
 
 [[test]]
 name = "model_format"
-required-features = ["matching", "serde"]
+required-features = ["matching", "serde", "surface"]
 
 [[test]]
 name = "corr"
@@ -390,7 +390,7 @@ required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metr
 
 [[test]]
 name = "invariance"
-required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "surface", "warp"]
 
 [[test]]
 name = "segment_boundaries"

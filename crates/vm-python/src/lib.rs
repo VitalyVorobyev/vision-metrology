@@ -36,6 +36,7 @@ mod segment;
 mod shape;
 mod shared;
 mod similarity_py;
+mod surface_py;
 mod translation_py;
 mod types;
 mod warp_py;
@@ -211,6 +212,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(load_rig_extrinsics, m)?)?;
     m.add_function(wrap_pyfunction!(load_table_calibration, m)?)?;
     laser_profile_py::register(m)?;
+    surface_py::register(m)?;
 
     // corr: cross-correlation matching + displacement
     m.add_function(wrap_pyfunction!(find, m)?)?;

@@ -61,15 +61,16 @@ impl ReferenceModel {
         let (count, rest) = body.split_at(4 * n);
         let (mean, m2) = rest.split_at(8 * n);
         let floats = |b: &[u8]| -> Vec<f64> {
-            let one = |c: &[u8]| f64::from_le_bytes(c.try_into().expect("8 bytes"));
-            b.chunks_exact(8).map(one).collect()
+            (b.as_chunks::<8>().0.iter())
+                .map(|&c| f64::from_le_bytes(c))
+                .collect()
         };
         let model = Self {
             width,
             height,
             images,
-            count: (count.chunks_exact(4))
-                .map(|c| u32::from_le_bytes(c.try_into().expect("4 bytes")))
+            count: (count.as_chunks::<4>().0.iter())
+                .map(|&c| u32::from_le_bytes(c))
                 .collect(),
             mean: floats(mean),
             m2: floats(m2),

@@ -168,10 +168,10 @@ impl Sums {
     /// Gain and offset. The gain is 1 where the reference hardly varies: a slope through noise
     /// would come out near 0 and blow every deviation up.
     fn line(&self) -> (f64, f64) {
-        let mut gain = self.mv / self.mm;
-        if !(self.mm / self.n > CONTRAST * CONTRAST * self.left(gain)) {
-            gain = 1.0;
-        }
+        let slope = self.mv / self.mm;
+        // False for a flat reference, whose slope is NaN.
+        let told = self.mm / self.n > CONTRAST * CONTRAST * self.left(slope);
+        let gain = if told { slope } else { 1.0 };
         (gain, self.v - gain * self.m)
     }
 

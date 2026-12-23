@@ -53,6 +53,16 @@ development parts:
 
 What is visible is judged by eye on the defective *development* parts only.
 
+**Frozen after the development run, before the test run.** Baseline: `A` = 4, no smoothing, no light
+correction. Learned: `A` = 16, absolute limit = 2 grey levels times the relative one, no smoothing, no
+light correction, no shift tolerance, plain mean and spread. Region: the part without its moving body.
+
+**Added after the development run, before the test run.** On development parts of Q the median brightness
+of the whole part alone separates good from defective: they were recorded differently, or are of another
+lot. A lead there does not show that defects are found. The primary result stays as planned, and two
+controls stand beside it: the learned reference with the light fitted, and the primary result without the
+conditions in which brightness alone has an AUC above 0.8 on development parts.
+
 ### Question 2: does a ridge detector beat a local threshold on line-like defects?
 
 **Data.** DAGM 2007 (CC BY 4.0), the classes 2, 4 and 6: those of the six development classes whose published

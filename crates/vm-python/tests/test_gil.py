@@ -40,6 +40,7 @@ from test_array_inputs import (
     model_data,
     pixels,
     pose,
+    reference_data,
     rig_inputs,
     step_image,
     stripe,
@@ -233,6 +234,42 @@ def filter_workspace(name):
     argument = {"binomial": 4, "gaussian": 1.5}.get(name.split(".")[1], 2)
     return dict(call=lambda: method(img, argument), arrays=[img],
                 intrude=lambda: method(u8_noise((30, 40)), argument))
+
+
+@gil("local_stats", "FilterWorkspace.local_stats")
+def local_stats(name):
+    img = u8_noise()
+    mask = keep_mask(img.shape, (slice(8, 16), slice(10, 20)))
+    workspace = vm.FilterWorkspace()
+    function = vm.local_stats if name == "local_stats" else workspace.local_stats
+    return dict(call=lambda: function(img, 2, mask), arrays=[img, mask],
+                intrude=lambda: workspace.local_stats(u8_noise((30, 40)), 2))
+
+
+@gil("ReferenceModel.add")
+def reference_add(_):
+    img = u8_noise()
+    mask = keep_mask(img.shape, (slice(8, 16), slice(10, 20)))
+
+    def call():
+        model = vm.ReferenceModel(800, 600)
+        model.add(img, mask)
+        return model
+
+    return dict(call=call, arrays=[img, mask], read=reference_data)
+
+
+@gil("SurfaceInspector.inspect")
+def surface_inspector(_):
+    model = vm.ReferenceModel(800, 600)
+    for k in range(3):
+        model.add((u8_noise() // 4 + k).astype(np.uint8))
+    img = u8_noise()
+    mask = keep_mask(img.shape, (slice(8, 16), slice(10, 20)))
+    spare = img.copy()
+    inspector = vm.SurfaceInspector(model)
+    return dict(call=lambda: inspector.inspect(img, mask), arrays=[img, mask],
+                intrude=lambda: inspector.inspect(spare))
 
 
 @gil("Segmenter.otsu_threshold", "Segmenter.threshold_binary", "Segmenter.adaptive_threshold",
