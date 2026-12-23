@@ -1,0 +1,99 @@
+//! One value against its limits.
+
+use vm_primitives::Error;
+
+use super::Measured;
+
+/// The limits of a dimension, in its units. A limit is itself allowed.
+///
+/// One side may be open: a flatness has no lower limit. Built with the literal.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Tolerance {
+    /// Smallest value allowed. `None` for no limit.
+    pub lower: Option<f64>,
+    /// Largest value allowed. `None` for no limit.
+    pub upper: Option<f64>,
+}
+
+/// The outcome of [`Tolerance::check`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Verdict {
+    /// Within the limits, by at least `k` standard deviations.
+    Pass,
+    /// Outside a limit, by more than `k` standard deviations.
+    Fail,
+    /// Too near a limit for this measurement to tell.
+    Uncertain,
+}
+
+impl Verdict {
+    /// A short name for logs, the same as in Python.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pass => "pass",
+            Self::Fail => "fail",
+            Self::Uncertain => "uncertain",
+        }
+    }
+}
+
+impl Tolerance {
+    /// Compare `measured` with the limits, and leave out the zone of `k` standard deviations on
+    /// either side of each limit, where the verdict is [`Verdict::Uncertain`].
+    ///
+    /// This is the idea of ISO 14253-1: only a value clear of the limit by its uncertainty
+    /// proves conformity or its absence. It is not a statement of conformity to that standard,
+    /// because `sigma` holds random errors only. `k = 2` is common, for about 95 %.
+    ///
+    /// With `k = 0` it is a plain comparison, and `sigma` is not read.
+    ///
+    /// # Errors
+    /// - [`Error::InvalidConfig`] for a negative or non-finite `k`, for limits that are not
+    ///   finite or in the wrong order, and for no limit at all.
+    /// - [`Error::Degenerate`] for a value that is not finite, and with `k` above 0 for a
+    ///   `sigma` that is missing, negative or not finite. Neither passes.
+    pub fn check(&self, measured: Measured, k: f64) -> Result<Verdict, Error> {
+        if !(k.is_finite() && k >= 0.0) {
+            return Err(Error::InvalidConfig(
+                "tolerance: k must be finite and not negative",
+            ));
+        }
+        let limits = [self.lower, self.upper];
+        if limits == [None; 2] {
+            return Err(Error::InvalidConfig("tolerance: no limit is set"));
+        }
+        let ordered = self.lower.zip(self.upper).is_none_or(|(lo, hi)| lo <= hi);
+        if !(limits.iter().flatten().all(|l| l.is_finite()) && ordered) {
+            return Err(Error::InvalidConfig(
+                "tolerance: the limits must be finite, and the lower not above the upper",
+            ));
+        }
+        let value = measured.value;
+        if !value.is_finite() {
+            return Err(Error::Degenerate(
+                "tolerance: the measured value is not finite",
+            ));
+        }
+        let guard = if k > 0.0 {
+            match measured.sigma {
+                Some(s) if s.is_finite() && s >= 0.0 => k * s,
+                _ => {
+                    return Err(Error::Degenerate(
+                        "tolerance: k above 0 needs a value with a finite sigma",
+                    ));
+                }
+            }
+        } else {
+            0.0
+        };
+        let lower = self.lower.unwrap_or(f64::NEG_INFINITY);
+        let upper = self.upper.unwrap_or(f64::INFINITY);
+        Ok(if value < lower - guard || value > upper + guard {
+            Verdict::Fail
+        } else if value >= lower + guard && value <= upper - guard {
+            Verdict::Pass
+        } else {
+            Verdict::Uncertain
+        })
+    }
+}

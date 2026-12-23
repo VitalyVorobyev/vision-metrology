@@ -18,6 +18,8 @@ pub mod matching;
 pub mod measure;
 #[cfg(feature = "metric")]
 pub mod metric;
+#[cfg(feature = "relate")]
+pub mod relate;
 #[cfg(feature = "scale")]
 pub mod scale;
 #[cfg(feature = "segment")]
@@ -101,6 +103,13 @@ pub mod prelude {
     };
     #[cfg(all(feature = "metric", feature = "laser"))]
     pub use crate::metric::{LaserProfile, LaserProfileConfig, laser_line_to_profile};
+    #[cfg(feature = "relate")]
+    pub use crate::relate::{
+        Concentricity, Gap, GapReference, GapReject, GapWidth, Measured, MeasuredPoint,
+        Orientation, Tolerance, Verdict, circle_circle_distance, concentricity, diameter, gap,
+        line_circle_distance, line_line_angle, line_line_intersection, parallelism,
+        perpendicularity, point_line_distance, point_point_distance,
+    };
     #[cfg(feature = "scale")]
     pub use crate::scale::{
         ScaleEstimate, ScaleHint, ScaleInvariantConfig, estimate_scale_logpolar,

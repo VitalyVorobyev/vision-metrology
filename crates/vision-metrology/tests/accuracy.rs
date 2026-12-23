@@ -85,6 +85,9 @@ mod pose;
 // The covariance of line, circle and ellipse fits against their spread.
 #[path = "accuracy/uncertainty.rs"]
 mod uncertainty;
+// The dimensions between fitted features against their spread.
+#[path = "accuracy/relate.rs"]
+mod relate;
 
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
