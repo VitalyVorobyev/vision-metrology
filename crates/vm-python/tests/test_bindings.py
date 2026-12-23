@@ -3290,7 +3290,7 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
     assert np.median(errs) < 0.25
 
     col_cfg = vm.LaserExtractConfig(axis="cols", coarse="max")
-    col_line = vm.LaserExtractor(1.0).extract_line(img.T.copy(), col_cfg, scan_range=(0, 40))
+    col_line = vm.LaserExtractor().extract_line(img.T.copy(), col_cfg, scan_range=(0, 40))
     assert col_line.axis == "cols"
     assert len(col_line.samples) == 40
     with pytest.raises(ValueError):
@@ -3342,8 +3342,6 @@ def test_an_unusable_sigma_raises(sigma):
     laser_cfg.sigma = edge_cfg.sigma = sigma
     for call in (
         lambda: vm.LaserExtractConfig(sigma=sigma),
-        lambda: vm.LaserExtractor(sigma),
-        lambda: vm.LaserExtractor().set_sigma(sigma),
         lambda: vm.extract_laser_line(img, laser_cfg),
         lambda: vm.Edge1DConfig(sigma=sigma),
         lambda: vm.Edge1DDetector().detect(sig, edge_cfg),
@@ -3351,6 +3349,69 @@ def test_an_unusable_sigma_raises(sigma):
     ):
         with pytest.raises(ValueError, match="edge s"):
             call()
+
+
+@pytest.mark.parametrize(
+    "setting, value",
+    [
+        ("prior_weight", float("nan")),
+        ("prior_weight", float("inf")),
+        ("prior_weight", -0.02),
+        ("min_lead", float("nan")),
+        ("min_lead", -1.0),
+        ("max_jump_px", float("nan")),
+        ("max_jump_px", -1.0),
+        ("min_width", float("nan")),
+        ("max_width", -1.0),
+        ("min_score", float("nan")),
+    ],
+)
+def test_an_unusable_laser_setting_raises(setting, value):
+    img = np.zeros((8, 32), np.uint8)
+    with pytest.raises(ValueError, match=setting):
+        vm.extract_laser_line(img, vm.LaserExtractConfig(**{setting: value}))
+
+
+def test_the_laser_extractor_takes_its_smoothing_from_the_config_only():
+    with pytest.raises(TypeError):
+        vm.LaserExtractor(1.0)
+    assert not hasattr(vm.LaserExtractor(), "set_sigma")
+
+
+def test_a_line_without_a_stripe_has_no_centre():
+    img = np.zeros((2, 64), np.uint8)
+    img[0, 30:34] = 200
+    found, missing = vm.extract_laser_line(img, vm.LaserExtractConfig()).samples
+    assert found.valid and abs(found.center - 31.5) < 0.05
+    assert not missing.valid and missing.scan_i == 1
+    values = [missing.center, missing.width, missing.score, missing.left, missing.right]
+    assert values == [None] * 5
+    assert repr(missing) == "LaserSample(scan_i=1, valid=False)"
+
+
+def test_the_laser_settings_suit_every_pixel_type():
+    rng = np.random.default_rng(1)
+    x = np.arange(200)
+    grey = 20 + 12 * np.exp(-0.5 * ((x - 60) / 1.5) ** 2) + rng.normal(0, 1, (100, 200))
+    images = [
+        np.round(grey).astype(np.uint8),
+        np.round(grey * 200).astype(np.uint16),
+        (grey / 255).astype(np.float32),
+    ]
+    for img in images:
+        points = vm.extract_laser_line(img, vm.LaserExtractConfig()).points()
+        assert len(points) >= 98, img.dtype
+        assert np.abs(points[:, 0] - 60).max() < 1.5, img.dtype
+    # Without the gate noise passes where there is no stripe.
+    noise = rng.normal(100, 2, (100, 200)).astype(np.float32)
+    found = [
+        len(vm.extract_laser_line(noise, vm.LaserExtractConfig(min_lead=g)).points())
+        for g in (vm.LaserExtractConfig().min_lead, 3.0)
+    ]
+    assert found[0] > 50 and found[1] < 3
+    # One side of a bright area and a peak of noise are not a stripe.
+    noise[:, :90] += 40
+    assert len(vm.extract_laser_line(noise, vm.LaserExtractConfig(min_lead=3.0)).points()) < 3
 
 
 @pytest.mark.parametrize("bad", [float("nan"), -1.0])
@@ -3413,13 +3474,6 @@ def test_a_repr_prints_python_values():
     ring[4, 4] = 0
     outer, hole = (repr(loop) for loop in vm.boundaries_of_mask(ring))
     assert "parent=None" in outer and "clipped=False" in outer and "parent=0" in hole
-
-
-@pytest.mark.parametrize("weight", [float("nan"), float("inf"), float("-inf")])
-def test_a_laser_prior_weight_that_is_not_finite_raises(weight):
-    img = np.zeros((8, 8), dtype=np.uint8)
-    with pytest.raises(ValueError, match="prior_weight"):
-        vm.extract_laser_line(img, vm.LaserExtractConfig(prior_weight=weight))
 
 
 def test_extreme_laser_and_edge_windows_do_not_panic():

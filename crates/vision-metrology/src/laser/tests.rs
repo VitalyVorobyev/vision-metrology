@@ -101,10 +101,10 @@ fn rows_mode_basic() {
     let mut sum_err = 0.0f32;
     let mut sum_werr = 0.0f32;
     for s in &line.samples {
-        if s.valid {
+        if let Some(stripe) = s.stripe {
             valid += 1;
-            sum_err += (s.center - exp_c).abs();
-            sum_werr += (s.width - exp_w).abs();
+            sum_err += (stripe.center - exp_c).abs();
+            sum_werr += (stripe.width - exp_w).abs();
         }
     }
 
@@ -150,9 +150,9 @@ fn cols_mode_basic_gather() {
     let mut valid = 0usize;
     let mut sum_err = 0.0f32;
     for s in &line.samples {
-        if s.valid {
+        if let Some(stripe) = s.stripe {
             valid += 1;
-            sum_err += (s.center - exp_c).abs();
+            sum_err += (stripe.center - exp_c).abs();
         }
     }
 
@@ -207,16 +207,27 @@ fn sloped_gaps_reflections_rows_and_cols() {
         .extract_line(img_r.as_view(), 0..h, &cfg_rows, None)
         .expect("valid extractor arguments");
 
-    let gap_valid = line_r.samples[28..=34].iter().filter(|s| s.valid).count();
+    let gap_valid = line_r.samples[28..=34]
+        .iter()
+        .filter(|s| s.stripe.is_some())
+        .count();
     assert!(gap_valid <= 2);
-    assert!(line_r.samples[40..].iter().filter(|s| s.valid).count() >= 20);
+    assert!(
+        line_r.samples[40..]
+            .iter()
+            .filter(|s| s.stripe.is_some())
+            .count()
+            >= 20
+    );
 
     let mut err_sum = 0.0f32;
     let mut err_count = 0usize;
     for s in &line_r.samples {
-        if s.valid && !(28..=34).contains(&s.scan_i) {
+        if let Some(stripe) = s.stripe
+            && !(28..=34).contains(&s.scan_i)
+        {
             let true_c = 18.0 + 0.22 * (s.scan_i as f32);
-            err_sum += (s.center - true_c).abs();
+            err_sum += (stripe.center - true_c).abs();
             err_count += 1;
         }
     }
@@ -267,9 +278,18 @@ fn sloped_gaps_reflections_rows_and_cols() {
         .extract_line(img_c.as_view(), 0..w, &cfg_cols, None)
         .expect("valid extractor arguments");
 
-    let gap_valid_c = line_c.samples[22..=28].iter().filter(|s| s.valid).count();
+    let gap_valid_c = line_c.samples[22..=28]
+        .iter()
+        .filter(|s| s.stripe.is_some())
+        .count();
     assert!(gap_valid_c <= 2);
-    assert!(line_c.samples[34..].iter().filter(|s| s.valid).count() >= 30);
+    assert!(
+        line_c.samples[34..]
+            .iter()
+            .filter(|s| s.stripe.is_some())
+            .count()
+            >= 30
+    );
 }
 
 #[test]
@@ -315,8 +335,8 @@ fn cols_transposed_matches_gather() {
 
     assert_eq!(out_g.samples.len(), out_t.samples.len());
     for (a, b) in out_g.samples.iter().zip(out_t.samples.iter()) {
-        assert_eq!(a.valid, b.valid);
-        if a.valid {
+        assert_eq!(a.stripe.is_some(), b.stripe.is_some());
+        if let (Some(a), Some(b)) = (a.stripe, b.stripe) {
             assert!((a.center - b.center).abs() <= 0.05);
         }
     }
@@ -423,35 +443,25 @@ fn u16_and_f32_paths_agree_with_u8() {
     let expected = 0.5 * (x_l + x_r);
     let mut compared = 0usize;
     for i in 0..h {
-        assert_eq!(
-            b.samples[i].valid, a.samples[i].valid,
-            "u16 validity must track u8 at row {i}"
-        );
-        assert_eq!(
-            c.samples[i].valid, a.samples[i].valid,
-            "f32 validity must track u8 at row {i}"
-        );
-        if !a.samples[i].valid {
+        let [a, b, c] = [&a, &b, &c].map(|line| line.samples[i].stripe.map(|s| s.center));
+        let Some(a) = a else {
+            assert_eq!((b, c), (None, None), "u16 and f32 must track u8 at row {i}");
             continue;
-        }
+        };
+        let (b, c) = (b.expect("u16 tracks u8"), c.expect("f32 tracks u8"));
         compared += 1;
         assert!(
-            (a.samples[i].center - expected).abs() < 0.2,
-            "u8 centre at row {i} is {}, expected ~{expected}",
-            a.samples[i].center
+            (a - expected).abs() < 0.2,
+            "u8 at row {i}: {a}, not {expected}"
         );
         // u8 is quantised where u16 and f32 are not, so allow a small gap.
         assert!(
-            (b.samples[i].center - a.samples[i].center).abs() < 0.05,
-            "u16 centre {} differs from u8 {} at row {i}",
-            b.samples[i].center,
-            a.samples[i].center
+            (b - a).abs() < 0.05,
+            "u16 {b} differs from u8 {a} at row {i}"
         );
         assert!(
-            (c.samples[i].center - a.samples[i].center).abs() < 0.05,
-            "f32 centre {} differs from u8 {} at row {i}",
-            c.samples[i].center,
-            a.samples[i].center
+            (c - a).abs() < 0.05,
+            "f32 {c} differs from u8 {a} at row {i}"
         );
     }
     assert!(compared > h / 2, "most rows should yield a valid sample");
@@ -514,8 +524,8 @@ fn u16_transposed_access_matches_gather() {
         .zip(transposed.samples.iter())
         .enumerate()
     {
-        assert_eq!(g.valid, t.valid, "validity differs at column {i}");
-        if g.valid {
+        assert_eq!(g.stripe.is_some(), t.stripe.is_some(), "column {i}");
+        if let (Some(g), Some(t)) = (g.stripe, t.stripe) {
             assert!(
                 (g.center - t.center).abs() < 1e-4,
                 "gather {} vs transposed {} at column {i}",
@@ -608,7 +618,10 @@ fn degenerate_images_give_invalid_samples_not_panics() {
                 .extract_line(img.as_view(), 0..lines, &cfg, Some(&img_t.as_view()))
                 .expect("the range is inside the image");
             assert_eq!(line.samples.len(), lines);
-            assert!(line.samples.iter().all(|s| !s.valid), "{w}x{h} {axis:?}");
+            assert!(
+                line.samples.iter().all(|s| s.stripe.is_none()),
+                "{w}x{h} {axis:?}"
+            );
         }
     }
 }

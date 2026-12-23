@@ -1,7 +1,7 @@
 //! The camera, the plane it looks at, the light sheet and the rig.
 
 use vision_metrology::curve::Curve;
-use vision_metrology::laser::{LaserLine, LaserSample, ScanAxis};
+use vision_metrology::laser::{LaserLine, LaserSample, LaserStripe, ScanAxis};
 use vision_metrology::metric::io::{import_rig_extrinsics, import_table_calibration};
 use vision_metrology::metric::*;
 use vision_metrology::warp::{Interp, Map};
@@ -154,12 +154,13 @@ fn profile(p: &[Point2f], _: f32) -> Reading {
         // The scan index is a whole row, so only `center` can carry a fraction.
         let sample = LaserSample {
             scan_i: q.y.max(0.0) as usize,
-            center: q.x,
-            width: 4.0,
-            score: 1.0,
-            left: q.x - 2.0,
-            right: q.x + 2.0,
-            valid: true,
+            stripe: Some(LaserStripe {
+                center: q.x,
+                width: 4.0,
+                score: 1.0,
+                left: q.x - 2.0,
+                right: q.x + 2.0,
+            }),
         };
         let line = LaserLine {
             axis: ScanAxis::Rows,
@@ -567,12 +568,13 @@ fn a_stripe_lifts_to_its_own_pixels() {
     ] {
         let sample = |scan_i: usize| LaserSample {
             scan_i,
-            center: 300.25,
-            width: 4.0,
-            score: 1.0,
-            left: 298.0,
-            right: 302.0,
-            valid: true,
+            stripe: Some(LaserStripe {
+                center: 300.25,
+                width: 4.0,
+                score: 1.0,
+                left: 298.0,
+                right: 302.0,
+            }),
         };
         let line = LaserLine {
             axis,
@@ -695,12 +697,13 @@ fn lifted(center: f32) -> Reading {
     let sheet = LaserPlane::new(Vec3f::new(0.0, 0.0, -1.0), FAR).expect("valid");
     let sample = LaserSample {
         scan_i: 100,
-        center,
-        width: 4.0,
-        score: 1.0,
-        left: 0.0,
-        right: 0.0,
-        valid: true,
+        stripe: Some(LaserStripe {
+            center,
+            width: 4.0,
+            score: 1.0,
+            left: 0.0,
+            right: 0.0,
+        }),
     };
     let line = LaserLine {
         axis: ScanAxis::Rows,

@@ -81,8 +81,8 @@ its 95% bootstrap interval over taught and found parts:
   corrmatch, which maximises a score over the whole region, is on neither in 316.
 - **The body that holds the rotation wins.** In thirds of the 19 taught parts by the panel's share of
   the model's squared lever arms about the region's centre (0.27–0.50, 0.52–0.57, 0.58–0.63), one of
-  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 855 in all. The rank correlation is −0.86, that
-  of its share of points −0.58, and that of its contrast −0.11.
+  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 855 in all. The rank
+  correlation is −0.86, that of its share of points −0.58, and that of its contrast −0.11.
 - **Few signs show it**: of these 157 pairs, a gap of over 0.5° between the refinements marks 44, and
   a score over 0.05 below its median 22.
 

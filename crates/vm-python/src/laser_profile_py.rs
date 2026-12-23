@@ -217,12 +217,12 @@ pub fn laser_line_to_profile(
     let camera = camera_from_py(camera)?;
     let pose = pose.as_ref().map(pose_from_numpy).transpose()?;
     let cfg = LaserProfileConfig { min_incidence_deg };
-    let native_line = line.to_native();
+    let native_line = &line.inner;
     py.detach(|| {
         vision_metrology::metric::laser_line_to_profile(
             &camera,
             &plane.inner,
-            &native_line,
+            native_line,
             pose.as_ref(),
             &cfg,
         )
