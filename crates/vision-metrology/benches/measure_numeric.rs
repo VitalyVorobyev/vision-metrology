@@ -14,7 +14,7 @@
 //!   and an absent plane, bands of 8 and 2 bins. Solve, max-marginals and path.
 //! - `minpath_rim_61rays_113radii`: the bead-end rim, 61 rays of 113 radius bins, a band
 //!   of 8 bins, both end rays pinned.
-//! - `whittaker_cyclic_huber_n*`: the same smoother problem as a closed loop, 2.3 times
+//! - `whittaker_cyclic_huber_n*`: the same smoother problem as a closed loop, 1.3 times
 //!   the open solve.
 //! - `minpath_edge_300layers_41x2` and `minpath_edge_ring_300layers_41x2`: the edge
 //!   tracker's state space at its defaults (300 stations, 41 offset bins, a present and an

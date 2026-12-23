@@ -741,8 +741,8 @@ fn local_gradient<P: Pixel>(input: Input<'_, P>, p: Point2f) -> Option<Vec2f> {
 mod tests {
     use super::Caliper;
     use crate::measure::{
-        EdgeSelect, MeasureArc, MeasureConfig, MeasureRadial, MeasureRect, PolaritySelect,
-        ProfileConfig, RejectReason,
+        Derivative, EdgeSelect, Locate, MeasureArc, MeasureConfig, MeasureRadial, MeasureRect,
+        PolaritySelect, ProfileConfig, RejectReason,
     };
     use vm_primitives::{EdgePolarity, Image, Point2f};
 
@@ -1318,10 +1318,91 @@ mod tests {
             .map(|e| (e.p.y - c.y).atan2(e.p.x - c.x).to_degrees())
             .collect();
         // Sweeping from 50 down to -20 degrees, the scan enters the wedge at 30
-        // degrees and leaves it at 0, where `t` is smaller.
+        // degrees and leaves it at 0: 20 and 50 degrees of travel.
         assert!((angles[0] - 30.0).abs() < 1.5, "{angles:?}");
         assert!((angles[1] - 0.0).abs() < 1.5, "{angles:?}");
-        assert!(edges[0].t > edges[1].t, "t runs backwards: {edges:?}");
+        for (edge, travelled) in edges.iter().zip([20.0f32, 50.0]) {
+            let along = travelled.to_radians() * 40.0;
+            assert!((edge.t - along).abs() < 1.0, "{along} px along: {edges:?}");
+        }
+    }
+
+    /// An arc measures the same whichever end it is scanned from: `t` is the distance
+    /// travelled from `angle_start`, pairs come in the order of travel with a positive
+    /// width, and a transition changes its polarity with the direction.
+    #[test]
+    fn an_arc_reads_the_same_in_both_directions() {
+        let (c, radius) = (Point2f::new(100.3, 99.1), 60.0f32);
+        // Two bright wedges, 20 to 35 and 50 to 70 degrees, anti-aliased along the arc.
+        let bars = [(20.0f32, 35.0f32), (50.0, 70.0)];
+        let data: Vec<f32> = (0..200 * 200)
+            .map(|i| {
+                let (x, y) = ((i % 200) as f32 - c.x, (i / 200) as f32 - c.y);
+                let (phi, r) = (y.atan2(x).to_degrees(), x.hypot(y));
+                let d = bars
+                    .iter()
+                    .map(|&(a, b)| (phi - a).min(b - phi).to_radians() * r)
+                    .fold(f32::MIN, f32::max);
+                40.0 + 160.0 * (d + 0.5).clamp(0.0, 1.0)
+            })
+            .collect();
+        let img = Image::from_vec(200, 200, data).expect("valid image");
+        let on_arc = |degrees: f32| degrees.to_radians() * radius;
+        let flanks = Locate::HalfContrast {
+            flank_near_px: 3.0,
+            flank_far_px: 6.0,
+            tol_px: 1e-3,
+            max_iter: std::num::NonZeroUsize::new(20).expect("positive"),
+            min_contrast: 10.0,
+        };
+        for derivative in [
+            Derivative::DerivativeOfGaussian,
+            Derivative::SmoothThenCentral { radius_px: 3.0 },
+            Derivative::Continuous,
+        ] {
+            for locate in [Locate::default(), flanks] {
+                let read = |start: f32, extent: f32| {
+                    let mut cfg = MeasureConfig {
+                        locate,
+                        threshold: 1.0,
+                        ..MeasureConfig::default()
+                    };
+                    cfg.profile.derivative = derivative;
+                    let arc = MeasureArc {
+                        center: c,
+                        radius,
+                        angle_start: start.to_radians(),
+                        angle_extent: extent.to_radians(),
+                        half_width: 2.0,
+                    };
+                    let mut cal = Caliper::arc(arc, cfg);
+                    let edges = cal.measure(img.as_view()).expect("four edges").to_vec();
+                    (edges, cal.measure_pairs(img.as_view()).to_vec())
+                };
+                let (fwd, fwd_pairs) = read(5.0, 80.0);
+                let (back, back_pairs) = read(85.0, -80.0);
+                let what = format!("{derivative:?} {locate:?}");
+                assert_eq!((fwd.len(), back.len()), (4, 4), "{what}");
+                for (k, (a, b)) in fwd.iter().zip(back.iter().rev()).enumerate() {
+                    let truth = [20.0f32, 35.0, 50.0, 70.0][k];
+                    assert!((a.t - on_arc(truth - 5.0)).abs() < 0.2, "{what}: {a:?}");
+                    assert!(
+                        (a.t + b.t - on_arc(80.0)).abs() < 2e-3,
+                        "{what}: {a:?} {b:?}"
+                    );
+                    assert!((a.p - b.p).norm() < 2e-3, "{what}: {a:?} {b:?}");
+                    assert_ne!(a.polarity, b.polarity, "{what}");
+                }
+                assert_eq!((fwd_pairs.len(), back_pairs.len()), (2, 2), "{what}");
+                for (a, b) in fwd_pairs.iter().zip(back_pairs.iter().rev()) {
+                    assert!((a.width - b.width).abs() < 2e-3, "{what}: {a:?} {b:?}");
+                    for pair in [a, b] {
+                        assert!(pair.width > 0.0 && pair.first.t < pair.second.t, "{what}");
+                        assert_eq!(pair.first.polarity, EdgePolarity::Rising, "{what}");
+                    }
+                }
+            }
+        }
     }
 
     mod strip {
