@@ -205,7 +205,7 @@ node tools/smoke-npm.mjs
   labels, aggregates only. Tracked files never name private data beyond those labels.
 - **Private datasets.** Tests that need one skip with a message when it is absent. The
   datasets are not distributed:
-  - the can-end frames used by `inspect_canend`, `pose_audit` and the lab's folder test;
+  - the can-end frames used by `inspect_canend`, `pose_audit`, `pose_truth` and the lab's folder test;
   - the glue-rig sequence, read from `data/glue-rig` or from `VM_GLUE_RIG_DATA`.
 
 ## Benchmarks

@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
+- The shape-matching guide says [what to do with parts that are not rigid](docs/shape-matching.md#parts-that-are-not-rigid),
+  such as a tab on a panel: teach each body alone, with a mask. On can ends in the dark field that
+  removed every angle error over 1° of the panel's pose, which 18% of searches had without a mask.
 - **Accuracy on photographs.** [The operators on reduced photographs](docs/evidence/reduced-photographs.md)
   are measured against shifts that are known exactly: calipers, fits, trackers, shape matching,
   correlation and translation, with their bias over the subpixel phase and their gross errors.

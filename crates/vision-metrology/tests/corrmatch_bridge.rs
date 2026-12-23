@@ -69,7 +69,7 @@ fn corr_search(scene: &Image<u8>, reference: &Image<u8>) -> corrmatch::Match {
 #[test]
 fn the_two_matchers_agree_through_the_bridge() {
     let reference = bracket(REF_C.0, REF_C.1, 0.0);
-    let roi_center = Point2f::new(ROI.x + 0.5 * ROI.width, ROI.y + 0.5 * ROI.height);
+    let roi_center = corr::roi_center(&reference, ROI);
     let (tw, th) = (ROI.width as usize, ROI.height as usize);
 
     // Object translated and rotated by a known amount.
@@ -97,7 +97,7 @@ fn the_two_matchers_agree_through_the_bridge() {
     let dp = ((shape_center.x - corr_center.x).powi(2) + (shape_center.y - corr_center.y).powi(2))
         .sqrt();
     assert!(
-        dp < 1.5,
+        dp < 0.4,
         "bridge position mismatch: shape ({:.2}, {:.2}) vs corr ({:.2}, {:.2})",
         shape_center.x,
         shape_center.y,
@@ -136,7 +136,7 @@ fn zncc_scores_the_true_pose_high_and_a_wrong_pose_low() {
         .next()
         .expect("shape match");
 
-    let roi_center = Point2f::new(ROI.x + 0.5 * ROI.width, ROI.y + 0.5 * ROI.height);
+    let roi_center = corr::roi_center(&reference, ROI);
     let c = m.pose * nalgebra::Point2::new(roi_center.x, roi_center.y);
     let center = Point2f::new(c.x, c.y);
 
