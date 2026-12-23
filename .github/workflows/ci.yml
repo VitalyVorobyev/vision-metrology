@@ -502,6 +502,11 @@ jobs:
           pip install scipy pillow
           pytest tools/registration_eval tools/sequence_bench -q
 
+      # The harness on drawn images: a known shift must come out as zero error. It needs none
+      # of the photographs. A run of its own, because its modules share names with the above.
+      - name: Test the reduced-photograph benchmark
+        run: pytest tools/decimation_eval -q
+
       - name: Test the release gate
         run: pytest tools/test_check_ci_green.py -q
 
