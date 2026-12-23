@@ -259,14 +259,6 @@ moves results or meaning.
 
 ## Cross-correlation
 
-- **`corr::find` and the quadratic mode of `displacement` are biased on real texture.** On
-  [reduced photographs](../evidence/reduced-photographs.md) the error over the subpixel phase has
-  an amplitude of 0.050 px (parts) and 0.101 px (fundus), with 1.2% and 5.3% of the shifts more
-  than 0.5 px off; the quadratic mode has 0.063 and 0.102 px. corrmatch's `search/refine.rs` fits
-  one parabola per axis, which ignores the cross term of an obliquely elongated peak. A prototype
-  that fits one quadratic surface to the 3×3 scores has 0.025 and 0.028 px and no gross error.
-  Turned copies, where 3 to 4% are gross errors, probably need the same for the pose.
-
 - **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
   of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
   the wide beam too. Try one level less for the second search.
@@ -281,8 +273,14 @@ moves results or meaning.
 - **Templates whose shorter side is just under 24, 48, 96 px stay the slow ones.** corrmatch
   keeps 12 px on the coarsest level, so 47 px is searched at half resolution and 48 px at a
   quarter. Most of the time goes to its correlation loop, so more speed has to come from there.
-- **`displacement` takes `u8` only.** `corr::find` now takes `u16` and `f32`; the Lucas–Kanade
-  stage and the window copy are what is left to make generic.
+- **Three Lucas-Kanade steps are too few on texture of little contrast in one direction.** On one
+  [photographed patch](../evidence/reduced-photographs.md) half of the `displacement` results are
+  more than 0.5 px off, and a quarter with 30 steps. Stop on the size of the step, with a limit.
+- **`corr` does not say when a template fixes its position in one direction only**, as on a straight
+  edge. The match along it is arbitrary, at a high score. The refiner's normal matrix knows; it
+  needs a status or a covariance in `CorrMatch`.
+- **`displacement` takes `u8` only.** `corr::find` takes `u16` and `f32`, and both share a refiner
+  that is generic. The signature, the bindings and the lab are what is left.
 - **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
   levels.** A coarse level can reject a match that is unique at full resolution. Measure how
   often before changing it: the check also catches repeated texture. On

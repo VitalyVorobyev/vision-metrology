@@ -52,6 +52,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
+- The shape-matching guide says [what to do with parts that are not rigid](docs/shape-matching.md#parts-that-are-not-rigid),
+  such as a tab on a panel: teach each body alone, with a mask. On can ends in the dark field that
+  removed every angle error over 1° of the panel's pose, which 18% of searches had without a mask.
 - **Accuracy on photographs.** [The operators on reduced photographs](docs/evidence/reduced-photographs.md)
   are measured against shifts that are known exactly: calipers, fits, trackers, shape matching,
   correlation and translation, with their bias over the subpixel phase and their gross errors.
@@ -118,7 +121,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The variance floor `CorrSearchTuning::min_var_i` follows the template's contrast by default.
   It was a fixed 1e-8, which hides everything in an `f32` image with a contrast under 1e-4,
   such as a height map in metres.
-- `corr::displacement` uses the same engine. Its published errors stay the same to 0.0001 px.
+- `corr::displacement` uses the same engine. Its published errors with Lucas–Kanade stay the same to 0.0001 px.
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
   in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every
@@ -160,6 +163,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`corr::find`, `find_topk` and `displacement` with `Refine::None` misplaced matches on texture
+  that runs obliquely.** On [reduced photographs](docs/evidence/reduced-photographs.md) the error
+  changed with the subpixel position by 0.05 to 0.10 px, and 1 to 5% of the matches were more than
+  0.5 px off, at a high score. `find` now fits the template's grey values. On 16 new photographs
+  the error falls from 0.062 to 0.005 px, and that of turned copies from 0.101 to 0.004 px and
+  from 0.14° to 0.005°. Matches more than 0.5 px off fall from 1.9% to 0.8%, and the rest are other
+  places that the search took.
+  - Positions move by 0.08 px in the median on photographs of parts and 0.13 px on the fundus of the
+    eye, a tenth of them by more than 0.21 and 0.37 px, and at most by 0.85. On strongly slanted texture
+    they can move by over 2 px. Turned copies move by up to 1.3 px and their angles by 0.13° and
+    0.11° in the median, at most by 1.3°.
+  - Scores, the order of the matches and what `min_score` accepts stay the same.
+  - It takes longer. For 64×64 px in a crop of 104×104 px `find` takes 1.4 times as long, and 1.05
+    times with rotation. For 200×200 px upright it is about twice as long, and `find_topk` with 50
+    matches takes up to 1.9 times the instructions. `displacement` of a window of 200×65 px takes 1.3 times as long, and with
+    `Refine::None` 1.7 times.
 - **`corr::find` and `find_topk` lost exact copies of the template, and returned another place in
   their stead with a good score.** This happened in two cases:
   - With rotation, for templates of 32, 64, 128 and 256 px: of 576 turned copies per size on
@@ -241,6 +260,8 @@ Rows in bold run without an error and give other results.
 |---|---|---|
 | `MetrologyObject { shape, .. }` with every field written out | add `corner_margin: 3.0`, or end with `..MetrologyObject::new(shape)` | the compiler |
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
+| **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
+| **`displacement` with `Refine::None` returned the peak of one parabola along each axis** | the peak of a quadratic surface; shifts move by about 0.1 px, and at most by 0.76 | **nothing** |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |
 | `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | the compiler |

@@ -1,0 +1,30 @@
+{
+ "dataset": "commons-parts-2",
+ "unit": "image",
+ "rule": "per stratum, rank IDs by sha256('vision-metrology-split-v1|<id>'); the first round(0.0 * n) are dev, the rest test",
+ "strata": {
+  "parts": {
+   "dev": 0,
+   "test": 16
+  }
+ },
+ "dev": [],
+ "test": [
+  "bellows-camera",
+  "chrome-engine",
+  "crankshaft",
+  "keypad",
+  "lathe",
+  "locomotive-wheels",
+  "macro-lens",
+  "motorcycle-engine",
+  "padlocks",
+  "phone-lens",
+  "radar",
+  "sewing-machine",
+  "sewing-machines",
+  "steam-engine-plate",
+  "turbine",
+  "typewriter"
+ ]
+}

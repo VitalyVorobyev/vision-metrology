@@ -148,15 +148,16 @@ impl Default for CorrSearchTuning {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Refine {
-    /// Report the quadratic-peak subpixel estimate of the correlation search directly.
+    /// Report the peak of a quadratic surface through the correlation scores around the best
+    /// pixel, fitted twice.
     ///
-    /// Fast, but a quadratic fit to a discrete correlation surface is
-    /// biased toward integer pixel positions ("pixel-locking") —
-    /// quantified by `tests/accuracy.rs`'s `displacement_quadratic` row
-    /// against `displacement_lk`.
+    /// It is for texture with a period under about 3 px, where
+    /// [`LucasKanade`](Self::LucasKanade) may not converge, and is as good up to about 5 px
+    /// if the texture has no direction. On coarser texture it is less accurate, above all where
+    /// that is fine in one slanted direction and coarse in the other.
     None,
     /// Follow stage 1 with translation-only inverse-compositional
-    /// Lucas-Kanade, seeded at the stage-1 shift. It fits a gain and an
+    /// Lucas-Kanade, from the peak of the correlation scores. It fits a gain and an
     /// offset along with the shift, so a uniform change of brightness or
     /// contrast between the images does not move the result. A brightness
     /// ramp across the window does.

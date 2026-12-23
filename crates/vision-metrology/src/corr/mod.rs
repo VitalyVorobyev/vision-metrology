@@ -53,6 +53,7 @@ mod fixtures;
 mod plane;
 #[cfg(feature = "corr-experimental")]
 mod similarity;
+mod subpixel;
 mod template;
 mod translation;
 
