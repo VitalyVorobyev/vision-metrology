@@ -28,7 +28,7 @@ pub const TABLE: &[OnImage] = &[
     OnImage("segment::iso_contours",                  &PART,    1, iso,              [Ulps(1), VERTICES, Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
     OnImage("segment::iso_contours (extent)",         &PART,    1, iso_extent,       [Ulps(1), Px(0.4), Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
     OnImage("segment::watershed",                     &PART,    1, basins,           [Exact,  DRAWN, TIES,    Exact, Exact,  Exact,   Exact, NO_SEED, LABELLED]),
-    OnImage("segment::grow_regions",                  &PART,    3, grown,            [Exact,  DRAWN, THINNED, Exact, Exact,  Exact,   Exact, Exact, INFINITE]),
+    OnImage("segment::grow_regions",                  &PART,    3, grown,            [Exact,  DRAWN, THINNED, Exact, Exact,  Exact,   Exact, Exact, GAP]),
 ];
 const VERTICES: Claim = No("a vertex per pixel crossed: another number at another size");
 const HEIGHT: Claim =
@@ -37,10 +37,10 @@ const CROWD: Claim = No("it weighs the background, and a larger image has more o
 const TIES: Claim = No("equal heights flood in scan order, and the ridge between them moves");
 const THINNED: Claim =
     No("thinning peels the south-east side first, so a tie leaves another pixel");
+const GAP: Claim =
+    No("a bad pixel on an edge leaves a gap, as documented for the detector: see below");
 const NO_SEED: Claim = No("a seed outside the image panics, as documented");
 const LABELLED: Claim = No("infinities flood last or first and NaN last of all, as documented");
-const INFINITE: Claim =
-    Defect("an infinite pixel replaces the edgels: `edge::Edge2DDetector` in vm-primitives");
 
 fn otsu(i: &Raster, _: &Frame) -> Reading {
     Reading::of([Feature::default().with(Unit::Level, otsu_threshold(i.u8()))])
@@ -161,6 +161,22 @@ fn grown(i: &Raster, _: &Frame) -> Reading {
 #[test]
 fn the_table_holds() {
     image_table(TABLE);
+}
+
+/// A bad pixel away from the edges changes no region.
+#[test]
+fn regions_with_a_bad_pixel_elsewhere() {
+    let clean = PART.render(&STILL, PART.w, PART.h);
+    let regions = |image: &Image<f32>| {
+        let found = grown(&Raster::new(image, Depth::F32, 0), &STILL);
+        found.field.expect("a label image").values
+    };
+    let want = regions(&clean);
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut image = clean.clone();
+        image.data_mut()[5 * PART.w + 5] = bad;
+        assert_eq!(regions(&image), want, "{bad}");
+    }
 }
 
 /// Every number of a region is that of its pixels, also for a large one far from the origin.

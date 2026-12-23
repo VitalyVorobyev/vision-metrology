@@ -23,14 +23,12 @@ pub const TABLE: &[OnImage] = &[
     OnImage("edge::LevelCrossing1D::half_contrast",    &PART, 9, half_contrast,  [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::best_edge_pair",                    &PART, 5, pair,           [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::DoGKernel1D",                       &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("edge::Edge2DDetector::detect",            &PART, 3, edgels,         [Ulps(2), KERNEL, Ulps(8), Exact,   Exact,   Exact, Exact, Exact, INFINITE]),
+    OnImage("edge::Edge2DDetector::detect",            &PART, 3, edgels,         [Ulps(2), KERNEL, Ulps(8), Exact,   Exact,   Exact, Exact, Exact, Exact]),
     OnImage("edge::DirectionField::build",             &PART, 2, magnitude,      [Exact,   KERNEL, Exact,   Exact,   Exact,   Exact, Exact, Exact, Exact]),
     OnImage("edge::DirectionField (directions)",       &PART, 2, directions,     [Ulps(1), KERNEL, Ulps(1), Exact,   Exact,   Exact, Exact, Exact, Exact]),
     OnImage("edge::DirectionField::begin_tiled_f32",   &PART, 2, tiled,          [Exact,   KERNEL, Exact,   Exact,   Exact,   Exact, Exact, Exact, Exact]),
     OnImage("edge::ProfileSampler::sample",            &PART, 5, profile,        [Ulps(2), KERNEL, Ulps(2), Exact,   Ulps(2), Exact, Exact, Exact, Exact]),
 ];
-
-const INFINITE: Claim = Defect("an infinite or a huge pixel gives a NaN edgel");
 
 /// The row of the image that crosses the part, as its frame has it, and where sample `t` is.
 fn line<P: Pixel>(
@@ -206,12 +204,11 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
-#[test]
-#[ignore = "defect: with an infinite pixel, a NaN edgel replaces the real ones; #217 fixes it"]
-fn edgels_with_an_infinite_pixel() {
-    image_defect(TABLE, "edge::Edge2DDetector::detect", I::Poison, Exact);
-}
+/// The detector panics on a config that `validate` refuses, as documented.
 fn detect_with(cfg: Edge1DConfig) -> Reading {
+    if let Err(e) = cfg.validate() {
+        return Reading::refused(e);
+    }
     let signal: Vec<f32> = (0..40).map(|i| if i < 20 { 20.0 } else { 120.0 }).collect();
     Reading::of(
         Edge1DDetector::new()
@@ -241,13 +238,12 @@ fn sample_with(sigma: f32, offset: f32, n: f32) -> Reading {
     }
 }
 
-const PANIC: Claim = Defect("a panic that the documentation does not mention");
 const FLOOR: Claim = No("a floor below every response lets them all pass");
 
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                          run                                                                          NaN    +inf   −1
-    Setting("Edge1DConfig::sigma",            |v| detect_with(Edge1DConfig { sigma: v, ..Default::default() }),            [PANIC, PANIC, PANIC]),
+    Setting("Edge1DConfig::sigma",            |v| detect_with(Edge1DConfig { sigma: v, ..Default::default() }),            [Exact, Exact, Exact]),
     Setting("Edge1DConfig::pos_thresh",       |v| detect_with(Edge1DConfig { pos_thresh: v, neg_thresh: 1e3, ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("ProfileSamplerConfig::sigma",    |v| sample_with(v, 0.0, 1.0),                                                [Exact, Exact, Exact]),
     Setting("ProfileSampler offset",          |v| sample_with(1.0, v, 1.0),                                                [Exact, Exact, No("an offset has a sign")]),
@@ -257,10 +253,4 @@ const SETTINGS: &[Setting] = &[
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
-}
-
-#[test]
-#[ignore = "defect: a sigma that is not positive panics, and the documentation does not say so; #217 documents it"]
-fn undocumented_panics() {
-    setting_defects(SETTINGS);
 }

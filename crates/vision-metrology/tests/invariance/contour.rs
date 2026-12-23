@@ -73,12 +73,14 @@ const SCALED: Claim = No("its lengths must grow with the points: `unit`");
 const PIXELS: Claim =
     No("it looks for corners at a tolerance of 0.15 to 0.75 px, whatever the config");
 const SMOOTHED: Claim =
-    Defect("after a point that is not finite nothing is smoothed, without a word");
+    No("it cuts the polyline there, as documented: see `smoothing_with_a_bad_point`");
 const KEPT: Claim =
     Defect("a point that is not finite is dropped, or at an end takes most others with it");
 const OMITTED: Claim =
     No("a span with such a point is omitted, as documented, and the others stay: see below");
 
+const GAP: Claim =
+    No("a bad pixel on an edge leaves a gap, as documented for the detector: see below");
 const KERNEL: Claim = No("the edge detector's kernel is a number of pixels");
 const THINNED: Claim =
     No("thinning peels the south-east side first, so a tie leaves another pixel");
@@ -124,12 +126,10 @@ fn edge_primitives(i: &Raster, f: &Frame) -> Reading {
 #[rustfmt::skip]
 pub const IMAGES: &[OnImage] = &[
     //       operator                                     scene  reach run              shift     scale   turn     gain   offset depth  stride tiny   poison
-    OnImage("contour::build_graph_from_detector_output",  &PART, 3, graph,              [Ulps(30), KERNEL, THINNED, Exact, Exact, Exact, Exact, Exact, INFINITE]),
-    OnImage("contour::build_graph_from_edgels",           &PART, 3, edge_primitives,    [Ulps(8), KERNEL, THINNED, Exact, Exact, Exact, Exact, Exact, INFINITE]),
-    OnImage("contour::segment_contour_edge",              &PART, 3, edge_primitives,    [Ulps(8), KERNEL, THINNED, Exact, Exact, Exact, Exact, Exact, INFINITE]),
+    OnImage("contour::build_graph_from_detector_output",  &PART, 3, graph,              [Ulps(30), KERNEL, THINNED, Exact, Exact, Exact, Exact, Exact, Exact]),
+    OnImage("contour::build_graph_from_edgels",           &PART, 3, edge_primitives,    [Ulps(8), KERNEL, THINNED, Exact, Exact, Exact, Exact, Exact, GAP]),
+    OnImage("contour::segment_contour_edge",              &PART, 3, edge_primitives,    [Ulps(8), KERNEL, THINNED, Exact, Exact, Exact, Exact, Exact, GAP]),
 ];
-const INFINITE: Claim =
-    Defect("an infinite pixel replaces the edgels: `edge::Edge2DDetector` in vm-primitives");
 
 #[test]
 fn the_table_holds() {
@@ -137,20 +137,25 @@ fn the_table_holds() {
     image_table(IMAGES);
 }
 
+/// A bad pixel away from the edges changes nothing.
 #[test]
-#[ignore = "defect: an infinite pixel empties the graph, as it does the edge detector; #217 fixes it"]
-fn a_graph_with_an_infinite_pixel() {
-    image_defect(
-        IMAGES,
-        "contour::build_graph_from_detector_output",
-        I::Poison,
-        Exact,
-    );
+fn primitives_with_a_bad_pixel_elsewhere() {
+    let clean = PART.render(&STILL, PART.w, PART.h);
+    let ends = |image: &vision_metrology::Image<f32>| {
+        let found = edge_primitives(&Raster::new(image, Depth::F32, 0), &STILL).features;
+        found.into_iter().map(|f| f.points).collect::<Vec<_>>()
+    };
+    let want = ends(&clean);
+    assert!(!want.is_empty());
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut image = clean.clone();
+        image.data_mut()[5 * PART.w + 5] = bad;
+        assert_eq!(ends(&image), want, "{bad}");
+    }
 }
 
 /// A straight run is a fixed point of smoothing, ends included, however densely sampled.
 #[test]
-#[ignore = "defect: the ends of a line move in, and dense points move it; #216 fixes both"]
 fn a_straight_polyline_smooths_to_itself() {
     for count in [31usize, 601, 20_001] {
         let line: Vec<Point2f> = (0..count)
@@ -174,7 +179,6 @@ fn a_straight_polyline_smooths_to_itself() {
 
 /// An arc is an arc, whatever its size, and whatever comes before it.
 #[test]
-#[ignore = "defect: a short arc is a line when alone and an arc after a line; #216 fixes it"]
 fn an_arc_alone_is_the_arc_after_a_line() {
     for (radius, degrees) in [(92.0f32, 20.0f32), (30.0, 60.0), (3000.0, 12.0)] {
         let steps = (radius * degrees.to_radians()) as usize;
@@ -205,7 +209,7 @@ fn an_arc_alone_is_the_arc_after_a_line() {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                             NaN    +inf   −1
-    Setting("smooth_polyline sigma",                    |v| points(smooth_polyline(&outline(), v)),                      [UNSAID, UNSAID, COPY]),
+    Setting("smooth_polyline sigma",                    |v| points(smooth_polyline(&outline(), v)),                      [COPY, CHORD, COPY]),
     Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [UNSAID, UNSAID, UNSAID]),
     Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, NONE]),
     Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [UNSAID, WIDE, NONE]),
@@ -214,6 +218,7 @@ const SETTINGS: &[Setting] = &[
 ];
 const COPY: Claim =
     No("no smoothing: a copy of the input, as documented for a sigma that is not positive");
+const CHORD: Claim = No("only the chord between the ends is left, as documented");
 const UNSAID: Claim = Defect("an answer that the documentation does not mention");
 const WIDE: Claim = No("an endless tolerance takes every point");
 const NONE: Claim = No("no fit of that kind meets it, so only the other kind is left");
@@ -227,7 +232,6 @@ fn settings_that_mean_nothing() {
 }
 
 #[test]
-#[ignore = "defect: a NaN or infinite point turns smoothing off for every later one; #216 fixes it"]
 fn smoothing_with_a_bad_point() {
     let clean = outline();
     let mut dirty = clean.clone();
