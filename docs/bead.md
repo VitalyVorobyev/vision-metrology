@@ -183,7 +183,8 @@ it with one tracking pass (`passes = 1`): a later pass re-centres the window on 
   Edge location stays the caliper's: a chosen wall moves to the nearest caliper edge of its
   polarity within a pixel.
 - `clearance` is a cost, not a gate, and `min_margin` must be `None`. The margins flag a
-  competing line in the window. They do not certify a lock.
+  competing line in the window.
+- [Judge the result](#is-it-the-right-line) by its support and its path evidence together.
 
 The cost terms, the margin definitions and the measured trade-off are in
 [`tools/bead_eval/README.md`](../tools/bead_eval/README.md#coupled-two-boundary-extraction)
@@ -310,6 +311,28 @@ fn bead_ok(bead: &TrackedBead) -> bool {
         && stats.width_max <= 55.0
 }
 ```
+
+### Is it the right line?
+
+No number says so. Beyond its reach, or on a textured surface, the tracker can follow another
+line, such as a scratch, a shadow or a parallel bead, and measures it as well as it would the
+bead. Every gate above then passes. Keep the prior within the reach, and check the width and
+the position against what the part allows.
+
+With coupled pairing two numbers together say how good the found line is:
+- `summary.support`: the fraction of stations measured;
+- `track.passes[0].path`: the `evidence` of the first pass, how much its walls stand out per
+  pixel of curve over calling every station absent. It grows with the contrast of the walls.
+  The path's `margin` flags a parallel line nearby.
+
+On cracks in concrete, tracked from a prior up to 8 px off, a gate of support ≥ 0.55 and
+evidence ≥ 0.4 still accepts 32% of the calls that left the crack, and rejects 28% of the good
+ones. Of the calls it accepts 4% are wrong, against 9% of all calls
+([numbers](../tools/bead_eval/README.md#the-librarys-operator)). Set both limits on images of
+your own surface, wrong lines included. With per-station pairing only the support is
+available, and it separates less.
+
+### Other signs
 
 - **A large `center_rms` or `center_max_dev`** means the refined curve is not where the
   final stage measured the bead. There are three causes:
@@ -602,7 +625,8 @@ coupled = vm.BeadTracker(vm.BeadConfig(pairing=vm.BeadCoupling()))
 bead = coupled.track(image, prior)
 bead.margin            # per station; NaN where the path found no wall
 bead.wall, bead.wall_side   # the one wall of a "one_sided" station
-bead.passes[0].path_margin  # the call's competitor flag
+bead.support, bead.passes[0].path_evidence  # how good the found line is
+bead.passes[0].path_margin  # low: a parallel line was nearly as good
 
 # visibility is a uint8 array with image.shape, zero where the bead is hidden.
 masked = vm.BeadTracker(vm.BeadConfig(

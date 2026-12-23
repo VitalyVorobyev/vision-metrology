@@ -47,6 +47,7 @@ def test_bead_scale_and_masked_registration_end_to_end(tmp_path, monkeypatch) ->
     assert b["station_count"] >= 50
     assert b["n_used"] >= 35
     assert b["support"] > 0.7
+    assert b["path_evidence"] > 0.4
     assert b["width_mean"] is not None
     assert abs(b["width_mean"] - 18.0) < 2.0
     assert len(b["overlay"]) > 50

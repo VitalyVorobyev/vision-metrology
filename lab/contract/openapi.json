@@ -308,6 +308,17 @@
             "title": "Overlay",
             "type": "array"
           },
+          "path_evidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Path Evidence"
+          },
           "station_count": {
             "title": "Station Count",
             "type": "integer"
@@ -540,6 +551,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -554,6 +566,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "title": "File",
             "type": "string"
           }

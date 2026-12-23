@@ -82,6 +82,8 @@ pub struct BeadResponse {
     pub station_count: usize,
     pub n_used: usize,
     pub support: f32,
+    /// The first pass's, whose window is the prior's; `None` with per-station pairing.
+    pub path_evidence: Option<f32>,
     pub longest_gap: f32,
     pub width_mean: Option<f32>,
     pub width_std: Option<f32>,
@@ -246,6 +248,12 @@ pub fn features_bead(state: &AppState, req: BeadRequest) -> AppResult<BeadRespon
         station_count: tracked.centerline.len(),
         n_used: stats.map_or(0, |s| s.n_used),
         support: tracked.summary.support,
+        path_evidence: tracked
+            .track
+            .passes
+            .first()
+            .and_then(|p| p.path)
+            .map(|p| p.evidence),
         longest_gap: tracked.summary.longest_gap,
         width_mean: stats.map(|s| s.width_mean),
         width_std: stats.map(|s| s.width_std),

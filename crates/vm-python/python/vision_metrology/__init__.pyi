@@ -1349,7 +1349,11 @@ class TrackedBead:
     With coupled pairing, `margin` is each station's max-marginal margin (NaN where the
     path found no wall), `wall` the one wall of a "one_sided" station (NaN elsewhere)
     and `wall_side` its side, "first" or "second"; `path_margin` and `path_evidence`
-    score the final stage's path. With per-station pairing they are NaN and `None`."""
+    score the final stage's path. With per-station pairing they are NaN and `None`.
+
+    No value says that the line found is the bead. `support` and `passes[0].path_evidence`
+    together say how good a line it is: on cracks in concrete, at least 0.55 and 0.4 still
+    accept 32% of the calls that followed another line."""
 
     centerline: npt.NDArray[np.float32]
     spacing: float

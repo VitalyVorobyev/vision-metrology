@@ -78,17 +78,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
   edge symmetry, or a two-edge model. Coupled pairing reads the same biased wall: the merge
   happens in the derivative, before any choice between edges.
-- **Decided for 0.5: report the quality of a lock, never claim one.** On DamSegment cracks,
-  most calls that fail to lock still report a high support. The structure followed instead is
-  measured as well as the crack itself, so no signal found so far certifies a call. The best
-  one is the coupled path's mean evidence; the path's margin flags a parallel line but does
-  not separate wrong locks on cracks. Report support and path evidence side by side, and
-  document a gate on both with its false-accept rate. Coupled wrong locks are mostly partial,
-  with the departures concentrated at the ends, so evidence per station is worth a study
-  first. A check against the previous frame's contrast and width waits for a consumer with
-  sequences. Numbers:
-  [bead evidence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks),
-  [coupled pairing](../../tools/bead_eval/README.md#choosing-both-walls-along-the-curve).
+- **A tracked bead cannot be told from another line.** The best gate, on support and path
+  evidence, accepts 32% of the calls that left the crack on DamSegment
+  ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). A check against the
+  previous frame's contrast and width waits for a consumer with sequences.
 - **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
   evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
   often and accepts fewer wrong locks

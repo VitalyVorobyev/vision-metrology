@@ -31,6 +31,10 @@ Rows in bold compile without a change and give other numbers.
   line. At the default of 7 standard deviations, lines without a stripe give a false one on
   about 1% of lines, where 60 to 80% of 8-bit lines did.
 
+- The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
+  a gate on the support and the path evidence together and its false-accept rate, measured on
+  cracks in concrete. The lab shows the path evidence beside the support.
+
 ### Changed
 
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a

@@ -16,6 +16,8 @@ METHODS = ("tracker", "sparse", "dense", "rust")
 MAIN_SCORE = "amb_q0.25_t5"
 SIGNALS = ("support", MAIN_SCORE, "evidence")
 FALSE_LOCK_SUPPORT = 0.5
+#: The guide's gate on support and the first pass's evidence, chosen on the dev split.
+GATE = (0.55, 0.4)
 WRONG_WALL_PX = 1.0
 
 
@@ -58,7 +60,18 @@ def point(arr: dict, idx: np.ndarray, cov: float) -> dict:
         if k in arr:
             out[f"auc {k}"] = auc(arr[k][idx], lk)
             out[f"wrong {k}"] = wrong_at(arr[k][idx], lk, cov)
+    if "evidence" in arr:
+        out |= gate(arr, idx)
     return out
+
+
+def gate(arr: dict, idx: np.ndarray) -> dict:
+    """What `GATE` accepts: the share of the locked calls, the share of the others (the
+    false-accept rate), and the share of the accepted calls that did not lock."""
+    lk = arr["locked"][idx]
+    ok = (arr["support"][idx] >= GATE[0]) & (arr["evidence"][idx] >= GATE[1])
+    share = lambda of, where: float(of[where].mean()) if where.any() else float("nan")  # noqa: E731
+    return {"gate keeps": share(ok, lk), "gate false accept": share(ok, ~lk), "gate wrong": share(~lk, ok)}
 
 
 def method_arrays(rows: list[dict], keys: list[str]) -> tuple[dict, list[str]]:
@@ -212,6 +225,11 @@ def headline(cmp: dict) -> list[str]:
         cells += [_ci(r, f"auc {k}", False) if f"auc {k}" in r["point"] else "–" for k in SIGNALS]
         cells += [_ci(r, f"wrong {k}", True) if f"wrong {k}" in r["point"] else "–" for k in SIGNALS]
         out.append(f"| {m} | " + " | ".join(cells) + " |")
+    gated = [(m, r) for m, r in cmp["methods"].items() if "gate keeps" in r["point"]]
+    if gated:
+        out += ["", f"| Support ≥ {GATE[0]:g} and evidence ≥ {GATE[1]:g} | Locked calls kept | Not locked, accepted | Accepted, not locked |",
+                "|---|---:|---:|---:|"]
+        out += [f"| {m} | " + " | ".join(_ci(r, k, True) for k in ("gate keeps", "gate false accept", "gate wrong")) + " |" for m, r in gated]
     diffs = [(m, r["minus_tracker"]) for m, r in cmp["methods"].items() if "minus_tracker" in r]
     diffs += [("rust − dense", r["minus_dense"]) for m, r in cmp["methods"].items() if "minus_dense" in r]
     if diffs:
