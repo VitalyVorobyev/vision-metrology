@@ -135,7 +135,7 @@ def main():
     ]
     print(f"\n{'':18} {'measured':>9} {'sigma':>8}  {'verdict':9} error, all in mm")
     for name, value, truth, tolerance, good in report:
-        # The random error of the points, about 0.0005 mm, and 0.005 mm for what it does not
+        # The random error of the points, about 0.001 mm, and 0.005 mm for what it does not
         # cover: a caliper reads an edge up to 0.02 px off, which is 0.004 mm here.
         assert value.sigma is not None, "enough points"
         value = vm.Measured(value.value, math.hypot(value.sigma, 0.005))

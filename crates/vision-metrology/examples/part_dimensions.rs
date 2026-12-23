@@ -259,7 +259,7 @@ fn main() -> Result<(), Error> {
         "", "measured", "sigma", "verdict"
     );
     for (name, value, truth, tolerance, good) in report {
-        // The random error of the points, about 0.0005 mm, and 0.005 mm for what it does not
+        // The random error of the points, about 0.001 mm, and 0.005 mm for what it does not
         // cover: a caliper reads an edge up to 0.02 px off, which is 0.004 mm here.
         let sigma = value.sigma.expect("enough points").hypot(0.005);
         let value = Measured {

@@ -19,6 +19,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rigid`, `fit_similarity`, `PoseFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
 | Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `Caliper.rect`, `Caliper.arc`, `Caliper.radial`, `Caliper.strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig`, `BeadCapper`, `EdgeTracker`, `EdgeTrackConfig` |
+| Dimensions & Tolerances | `vision_metrology::relate` | `relate` | `Measured`, `gap`, `point_line_distance`, `concentricity`, `parallelism`, `Tolerance` |
 | Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetDefect` |
 | Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
 | Image Warping | `vision_metrology::warp` | `warp` | `Map` |
@@ -37,6 +38,7 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 | `edge_1d.rs`, `edge_2d.rs` | 1-D DoG peaks & 2-D subpixel edgels |
 | `contour_graph.rs`, `segmentation.rs`, `mask_boundaries.rs` | Contour graphs, Otsu/adaptive threshold, CCL, blobs, region boundaries & iso-contours |
 | `line_segments.rs`, `measure_circles.rs` | LSD line segments & end-to-end circle metrology |
+| `part_dimensions.rs` | Image to pass or fail in millimetres |
 | `laserline.rs`, `laser_profile.rs`, `bead_track.rs` | Laser stripe extraction, stripes lifted to millimetres & multi-pass bead tracking |
 | `edge_tracker.rs`, `part_outline.rs` | Following one edge along a prior, and a part's outline from a rough mask |
 | `curve.rs` | Arc length, frames, curvature, nearest points and offsets of a contour mapped onto a calibrated plane |
@@ -44,7 +46,7 @@ Run Rust examples with `cargo run --release -p vision-metrology --example <name>
 
 Python scripts covering matching workflows live under `examples/python/` (see `examples/python/README.md`:
 `filtering_and_morphology.py`, `edge_detection.py`, `contour_primitives_and_blobs.py`,
-`segmentation.py`, `fit_ellipse.py`, `line_segments.py`, `measure_circles.py`, `calipers.py`,
+`segmentation.py`, `fit_ellipse.py`, `line_segments.py`, `measure_circles.py`, `calipers.py`, `part_dimensions.py`,
 `laser_and_edge1d.py`, `bead_track.py`, `shape_matching.py`, `masked_registration.py`).
 
 ## Further Reading

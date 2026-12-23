@@ -66,7 +66,7 @@ whole field: calibrate again with targets near the border.
 
 **Convert points, then fit.** A circle seen at an angle is an ellipse in the image, and its
 centre is not the image of the circle's centre. Measure edge points in pixels, convert each
-one, and fit in millimetres.
+one, and fit in millimetres. [Dimensions and tolerances](dimensions.md) goes on from there.
 
 **The plane must be the surface you measure.** On a part of height `h`, measured with a
 plane at its base, distances come out too long by about `h / Z`, where `Z` is the distance

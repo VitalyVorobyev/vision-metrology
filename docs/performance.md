@@ -89,6 +89,9 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `corr::displacement`, quadratic | px | 0.0239 | 0.0164 | 0.04 / 0.025 |
 | `corr::displacement`, Lucas–Kanade | px | 0.0059 | 0.0088 | 0.01 / 0.014 |
 | `fit_ellipse` axes and centre | px | 0.4546 | 1.4082 | 0.67 / 1.95 |
+| Ellipse object of a `MetrologyModel`, part of it covered | px | 0.0261 | 0.0498 | 0.04 / 0.075 |
+| Rectangle object, half a side covered | px | 0.0198 | 0.0316 | 0.03 / 0.048 |
+| Slot object, half a side covered | px | 0.0119 | 0.0487 | 0.018 / 0.073 |
 | `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
 | `LsdDetector` angle | deg | 0.0515 | 0.0327 | 0.08 / 0.05 |
 | `LsdDetector` ends, half resolution | px | 2.7319 | 4.1180 | 4.1 / 6.2 |
@@ -118,6 +121,10 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
   splitting is more frequent there.
 - **`fit_circle`.** The worst cell is a 30° arc (nearly a chord) with 10% gross outliers.
   At arcs of 90° or more it is well inside 0.05 px.
+- **The stated standard deviation** of a fit and of a dimension agrees with the spread of repeated fits
+  to within 11 %, for independent noise. It leaves out bias, and it is too small when calipers overlap
+  or when a fit through few points keeps an outlier:
+  [evidence](evidence/dimensions.md).
 - **Scale rows.** Every scale in the sweep found every rotation.
 - **`boundaries`.** The masks are binary, rasterised by the pixel-centre rule with no
   anti-aliasing or noise, over 49 phases of the shape against the grid; the polygon is an
@@ -174,6 +181,7 @@ not distributed.
 |---|---|
 | [pcb](evidence/pcb.md) | Matching and contours on board photos: scores, pose limits, stage timings, allocations |
 | [edges-and-calipers](evidence/edges-and-calipers.md) | 1-D and 2-D edges, calipers, subpixel bias, laser profiles |
+| [dimensions](evidence/dimensions.md) | The stated standard deviation of fits and dimensions, overlapping calipers, ellipse, rectangle and slot objects |
 | [bead](evidence/bead.md) | Bead tracking: accuracy, ends, convergence, concrete cracks |
 | [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |

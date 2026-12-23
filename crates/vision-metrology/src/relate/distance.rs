@@ -41,7 +41,7 @@ fn variance_along(p: MeasuredPoint, u: Vector2<f64>) -> Option<f64> {
 /// Distance between two points: circle centres, ellipse centres, corners or plain points.
 ///
 /// A distance of a few standard deviations reads too large on average, see the
-/// [module](self).
+/// [module](super).
 pub fn point_point_distance(a: impl Into<MeasuredPoint>, b: impl Into<MeasuredPoint>) -> Measured {
     let (a, b) = (a.into(), b.into());
     let (distance, u) = between(a, b);
@@ -164,7 +164,7 @@ pub struct Concentricity {
 /// How far the centre of `feature` is from that of `reference`.
 ///
 /// A distance of a few standard deviations reads too large on average, see the
-/// [module](self): two circles with one centre never measure 0.
+/// [module](super): two circles with one centre never measure 0.
 pub fn concentricity(feature: &Fit<Circle2f>, reference: &Fit<Circle2f>) -> Concentricity {
     let distance = point_point_distance(feature, reference);
     Concentricity {

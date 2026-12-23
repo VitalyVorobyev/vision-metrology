@@ -38,7 +38,8 @@ curated `prelude`, and crate-root re-exports are explicit lists.
 
 ```
 acquire → [metric: undistort / rectify] → matching: locate → pose as fixture
-        → measure: calipers → fit: primitives + residuals → metric: millimetres → pass / fail
+        → measure: calipers → metric: edge points in millimetres
+        → fit: primitives + residuals + covariance → relate: dimensions → pass / fail
 ```
 
 `warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`,

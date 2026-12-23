@@ -249,8 +249,7 @@ fn cells(shape: Shape) -> Vec<Cell> {
 fn sweep(shape: Shape) -> Measured {
     let cells = cells(shape).into_iter().flat_map(|c| {
         let spreads = run(&c, 25);
-        let of = spreads.map(|s| (s.mean() as f32, s.std() as f32));
-        of
+        spreads.map(|s| (s.mean() as f32, s.std() as f32))
     });
     Measured::worst_of(cells)
 }

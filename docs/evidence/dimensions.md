@@ -1,0 +1,134 @@
+# Fits, dimensions and their standard deviation
+
+Whether the standard deviation of a fit and of a dimension is the one that repeated
+measurements show, and how accurate the shapes of several parts are. The headline numbers are in
+the [performance guide](../performance.md), and how to use them is in
+[dimensions and tolerances](../dimensions.md).
+
+**The ratio** is the stated standard deviation over the observed spread. Below 1 the
+library claims too much. Each cell is 3000 seeded fits, so the ratio itself is known to about 2 %.
+The stated value is the root of the mean stated variance. The spread is given in two ways:
+
+- **of all fits**: their standard deviation;
+- **of the central 68 %**: half the width that holds them. It is the same for a normal
+  distribution, and does not feel a few fits that landed far off.
+
+The two agree without outliers. With outliers among few points they do not, and
+[that is a finding](#outliers-among-few-points), not a detail of the method.
+
+## Fits
+
+Points on the shape with Gaussian noise of 0.05 to 0.3 px. Lines of 30 to 1500 px, circles of radius
+10 to 500 px on arcs of 60° to 360°, ellipses of axis ratio 1.1 to 3.3 on arcs of 240° and 360°. With 10
+(12 for an ellipse), 32 and 200 points. Outliers are 8 to 16 σ of the noise off.
+
+| Fit | Central 68 %, all cells | All fits, no outliers | Lowest cell |
+|---|---:|---:|---|
+| `fit_line` | 0.97–1.08 | 0.98–1.06 | |
+| `fit_circle` | 0.96–1.11 | 0.96–1.04 | |
+| `fit_ellipse` | 0.89–1.09 | 0.84–1.02 | 12 points, Tukey radius of 3.5 σ |
+
+The cells combine no loss, Huber at 1 and 1.5 σ, Tukey at 3.5 and 5 σ, a RANSAC start, and 0, 10
+and 20 % of outliers. The ellipse through 12 points with 20 % of outliers is left out: 5 parameters
+and 2 outliers leave too little, and the ratio falls to 0.62.
+
+**A robust loss needs a correction.** The residual variance taken from the weighted residuals,
+without one, gives 0.77 to 0.79 for a Tukey radius of 3.5 σ.
+
+## Outliers among few points
+
+The same ratio over **all** fits, with outliers. A fit is *stray* when it lies more than 6 stated
+standard deviations off.
+
+| Points | Outliers | Case | Ratio, all fits | Stray fits |
+|---:|---:|---|---:|---:|
+| 10 | 10 % | circle, all arcs | 0.88–1.05 | up to 0.5 % |
+| 10 | 20 % | circle, arc of 180° | 0.43–0.57 | 5.0 % |
+| 10 | 20 % | the same with a RANSAC start | 0.35–0.47 | 7.6 % |
+| 32 | 20 % | circle, all arcs | 0.96–1.02 | up to 0.1 % |
+| 32 | 20 % | ellipse 80 × 50 on 240° | 0.58–0.88 | 1.4 % |
+| 200 | 20 % | circle, all arcs | 0.98–1.02 | none |
+
+These are not wrong variances of good fits. They are fits that kept an outlier, and nothing in the
+residuals at that solution shows it. More points help; RANSAC does not.
+
+## Overlapping calipers
+
+Calipers 6 and 10 px wide across a straight edge, in images with independent noise per pixel. Neighbours
+share pixels when they overlap, and through the interpolation also when they only touch.
+
+| Distance between calipers, over their width | Ratio | `sigma` is too small by |
+|---:|---:|---:|
+| 4, 1.33 | 0.95–1.06 | |
+| 1 (side by side) | 0.88–0.95 | 1.1 |
+| 0.5 | 0.60–0.66 | 1.6 |
+| 0.25 | 0.38–0.44 | 2.5 |
+
+More calipers on the same stretch of edge do not measure it better. They only make `sigma` smaller.
+
+## Ellipse, rectangle and slot objects
+
+A `MetrologyModel` on images of 160 × 80 px and 90 × 48 px shapes, 0 to 45° to the grid, with noise of
+2 and 8 grey levels on a contrast of 180, blurred by σ 1 px, with 16 calipers of 4 px. *Covered* hides
+half of one side of the rectangle or slot, or a fifth of the ellipse. Worst value over the sweep, for
+the centre, both lengths and the angle taken at the end of the shape:
+
+| Object | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) | Ratio | Ratio, covered |
+|---|---|---:|---:|---|---:|---:|
+| Ellipse | px | 0.026 | 0.050 | 0.04 / 0.075 | 0.94–1.05 | 0.91–1.08 |
+| Rectangle | px | 0.020 | 0.032 | 0.03 / 0.048 | 0.97–1.08 | 1.00–1.08 |
+| Slot | px | 0.012 | 0.049 | 0.018 / 0.073 | 1.00–1.09 | 0.97–1.06 |
+
+**The robust radius matters more than the noise here.** The calipers at the border of the cover read an
+edge that is 0.4 to 0.6 px off. The table uses a Tukey radius of 0.3 px. With 1 px these points stay in
+the fit, and the covered ellipse is 0.17 px off while it states 0.05 px or less.
+
+## Dimensions
+
+First-order propagation against 3000 repeated fits of the features, with noise of 0.1 px. No bias is
+above a tenth of the spread.
+
+| Dimension | Cases | Ratio |
+|---|---|---:|
+| Point to point, circle to circle | full circles, arcs of 70° | 0.97–1.00 |
+| Thinnest wall, concentricity zone | 10 px off centre | 0.98 |
+| Diameter | full circle, arc of 60° | 0.98–1.00 |
+| Point or circle to line | across the edge, four lengths past its end, tilted, cutting the circle | 0.97–0.99 |
+| Angle, corner | lines at 90°, 30° and 4° | 0.99 |
+| Gap: middle, smallest, largest | parallel, 3° and 8° apart, short edge at one end, opposite directions, each reference | 0.97–1.05 |
+| Parallelism, perpendicularity | the same edges; 1° off square | 0.99 |
+
+### Near zero
+
+Two circle centres that are 0 to 4 standard deviations apart:
+
+| True distance, in `sigma` | Mean error, in `sigma` | Ratio |
+|---:|---:|---:|
+| 0 | +1.28 | 1.50 |
+| 1 | +0.58 | 1.25 |
+| 2 | +0.29 | 1.06 |
+| 3 | +0.19 | 1.01 |
+| 4 | +0.14 | 0.99 |
+
+The value reads too large, and `sigma` is too large as well, so a check against a limit errs on the
+safe side.
+
+## Cost
+
+The covariance costs a fit nothing until it is read. Times of one thread on an Apple M4 Pro that was
+running other work, so they are upper bounds:
+
+| Operation, 32 points with a Tukey loss | Time |
+|---|---:|
+| `fit_circle` | 0.7 µs |
+| `fit_rect`, sides alone included | 7 µs |
+| `fit_slot`, sides and ends alone included | 12 µs |
+| `fit_ellipse` | 28 µs |
+| `covariance()` of an ellipse, `gap` | 0.4 µs each |
+
+## Reproduce
+
+```bash
+cargo test --release -p vision-metrology --all-features --test accuracy -- uncertainty relate objects --nocapture
+cargo bench -p vision-metrology --all-features --bench dimensions
+```
