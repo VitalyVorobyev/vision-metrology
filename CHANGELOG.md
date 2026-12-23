@@ -19,30 +19,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | Setting | Refused | Result |
   |---|---|---|
   | `FitConfig::loss` | a NaN or negative constant; 0 for Tukey | `Error::InvalidConfig` |
-  | `FitConfig::tol` | NaN or negative | `Error::InvalidConfig` |
-  | `CorrConfig::min_score` | NaN or infinite | `Error::InvalidConfig` |
+  | `FitConfig::tol` | NaN | `Error::InvalidConfig` |
+  | `CorrConfig::min_score` | NaN or +∞ | `Error::InvalidConfig` |
   | `DisplacementConfig::min_score` | NaN | `Error::InvalidConfig` |
-  | `ShapeModelConfig`: `origin`, `reference_angle`, `angle_range`, `scale_range` | NaN or infinite | `Error::InvalidConfig` |
-  | `ShapeModelConfig::min_contrast` | NaN | `Error::InvalidConfig` |
+  | `ShapeModelConfig`: `origin`, `reference_angle` | NaN or infinite | `Error::InvalidConfig` |
+  | `ShapeModelConfig`: `angle_range`, `scale_range`, `min_contrast` | NaN | `Error::InvalidConfig` |
   | Points of a shape model | NaN or infinite | `Error::Degenerate` |
   | `Caliper` geometry | NaN or infinite; a negative `half_width`; more than 4 million samples | `RejectReason::InvalidConfig` |
   | `ProfileConfig`: `sigma`, `radius_px` | NaN or infinite; a kernel of more than 65 536 samples | `RejectReason::InvalidConfig` |
   | `Caliper` thresholds, `step` and `Locate` settings | NaN | `RejectReason::InvalidConfig` |
-  | `ShapeSearchConfig`, `LsdConfig` | NaN; an infinite `angle_step` or `scale_step` | no matches, no segments |
+  | `ShapeSearchConfig`, `LsdConfig` | NaN | no matches, no segments |
 
   In Python an `Error` is a `ValueError`, and `RejectReason::InvalidConfig` is
   `"invalid_config"`.
 
 ### Fixed
 
-- **`corr::find` and `find_topk` lost good matches when `min_score` was set.** The floor also
-  applied to the coarse levels of the search, where a perfect match scores lower, so a floor of
-  0.8 could reject an exact copy that scores 1.0. It now applies to the reported score only.
-  On synthetic texture without rotation, of the copies that score above a floor of 0.5 to 0.95,
-  95% are found instead of 32%. A call took about six times as long in that test, because it
-  used to give up early. Without a floor the search changes only for templates whose coarsest
-  level was under 8 px: that level is now finer (corrmatch 0.2.6), which takes longer. A floor
-  that is NaN or infinite is now `Error::InvalidConfig`.
+- **`corr::find` and `find_topk` lost good matches, and most of them with small templates**, for
+  two reasons. A `min_score` also applied to the coarse levels of the search, where a perfect match
+  scores lower, so a floor of 0.8 could reject an exact copy that scores 1.0. It now applies to
+  the reported score only. And the search started at a level where the template was under 8 px
+  and looked like anything else. It now starts where the template is 8 px or more
+  (corrmatch 0.2.6). On synthetic texture without rotation, of the copies that score above a
+  floor of 0.5 to 0.95, 95% are found instead of 32%. In 640×480 images, a 31 px template with
+  rotation was found in 8 of 8 cases instead of 1.
+  - **These searches now take longer, also without a floor, and no setting brings the old speed
+    back:** it was fast because it missed most matches. In a 2048×1536 image, a 31 px template
+    with rotation takes about 7 s instead of 24 ms, and a 16 px one 2 s instead of 0.1 s.
+    Without rotation, 31 px and the best 5 above 0.5 take 0.26 to 1.2 s instead of 7 to 16 ms.
+  - **Affected sizes** (the shorter side): with rotation all templates under 256 px, without it
+    those under 64 px. The time drops at 16, 32, 64 and 128 px, where the search can start one
+    level coarser: 31 px is the slowest above 16 px, and 32 px is 7 times faster. From 256 px on
+    the search starts where it did.
+  - **What helps:** search a crop, or teach a larger template. For the 31 px template with
+    rotation, a crop of 256×256 px was 70 times faster than the whole 2048×1536 image, and a
+    64 px template 30 times.
+  - Rotated templates of some sizes, such as 24 and 48 px, were refused as degenerate and now
+    work.
+  - Matches can still be lost where the scene resembles the template. The documentation of
+    `find` says when, and how to search without a loss.
+- **`corr::displacement` changed slightly**, because its search uses the same engine: by up to
+  0.011 px with `Refine::None` and 0.00002 px with Lucas-Kanade, and its scores by up to 0.03.
+  Some windows that used to fail now give a shift.
 - **Millimetres near the corners of a wide-angle image were wrong.** With strong barrel
   distortion, `undistort_pixel`, `pixel_to_plane`, `Curve::to_plane` and
   `laser_line_to_profile` stopped before they had an answer. For `k1 = −0.35`, `k2 = 0.12` and
@@ -131,16 +149,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   still return a wrong shift with a high score. Keep the window `search` pixels from the edges.
 - **A shape model with a point, `origin` or `reference_angle` that is not finite was built with
   NaN points** and matched nothing. Every constructor of `ShapeModel` now returns
-  `Error::Degenerate` for a point and `Error::InvalidConfig` for a setting, also for an infinite
-  `angle_range` or `scale_range` and a NaN `min_contrast` (`ValueError` in Python).
+  `Error::Degenerate` for a point and `Error::InvalidConfig` for a setting, also for a NaN in
+  `angle_range`, `scale_range` or `min_contrast` (`ValueError` in Python). An infinite end of a
+  range is still no limit.
 - **One infinite pixel changed the line segments of the whole image** in `LsdDetector`, also
   far away from it. It now affects only the segments that touch it, as a NaN pixel does.
 - **The fits accepted a robust loss with a NaN or negative constant** and took it as 1e-6 px, so
   that a Tukey line could rest on 2 of 40 points. `fit_line`, `fit_circle`, `fit_ellipse`,
   `fit_rigid` and `fit_similarity` now return `Error::InvalidConfig`, also for a Tukey constant
   of 0. A Huber constant of 0 minimises the sum of the distances, as before. Python already
-  raised `ValueError`. A `FitConfig::tol` that is NaN or negative is an error too: use 0 to run
-  all `max_iters` iterations.
+  raised `ValueError`. A NaN `FitConfig::tol` is an error too.
 - **A NaN threshold let everything pass.** `Caliper::measure` now rejects it with the new
   `RejectReason::InvalidConfig` (`"invalid_config"` in Python), and `corr::displacement` returns
   `Error::InvalidConfig`. `Caliper::measure_pairs`, `ShapeMatcher::find` and
@@ -152,7 +170,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stretches before and after it are simplified each on its own.
 - Values that are infinite or very large no longer panic: caliper lengths, `ProfileConfig::sigma`
   (`RejectReason::InvalidConfig`), `ContourSegmentConfig::smooth_sigma` (the widest stride), the
-  matcher's `scale_step` (no matches) and the coordinates of `sample_bilinear` and
+  matcher's `scale_step` and the coordinates of `sample_bilinear` and
   `sample_nearest` (the border).
 - **The laser followed noise after a step.** When the stripe moved out of the search window, a
   scan could report noise as valid samples and stay there to the end: always possible with

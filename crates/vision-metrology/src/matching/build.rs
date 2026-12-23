@@ -124,8 +124,8 @@ impl ShapeModelBuilder {
     ///
     /// # Errors
     /// - [`Error::InvalidConfig`] for a non-positive ROI, a `scale_range` that is
-    ///   not finite, positive and ordered, an `angle_range` that is not finite and
-    ///   ordered, an `origin` or `reference_angle` that is not finite, or a NaN
+    ///   not positive and ordered, an `angle_range` that is not ordered, a NaN end
+    ///   of either, an `origin` or `reference_angle` that is not finite, or a NaN
     ///   `min_contrast`.
     /// - [`Error::OutOfBounds`] when the ROI does not lie inside the image.
     /// - [`Error::InsufficientData`] when too few edge points survive.
@@ -479,18 +479,15 @@ fn validate(
 /// Everything in the config that the pose range, the frame and the point filter rest on.
 fn check_config(cfg: &ShapeModelConfig) -> Result<(), Error> {
     let ((s0, s1), (a0, a1)) = (cfg.scale_range, cfg.angle_range);
+    // A NaN end fails both. An infinite one is no limit.
     if !(s0 > 0.0 && s1 >= s0) {
         return Err(Error::InvalidConfig(
             "scale_range must be positive and ordered",
         ));
     }
-    if a1 < a0 {
+    let ordered = a1 >= a0;
+    if !ordered {
         return Err(Error::InvalidConfig("angle_range must be ordered"));
-    }
-    if ![s1, a0, a1].iter().all(|v| v.is_finite()) {
-        return Err(Error::InvalidConfig(
-            "scale_range and angle_range must be finite",
-        ));
     }
     if !cfg.origin.is_none_or(|o| is_finite(o.coords)) {
         return Err(Error::InvalidConfig("origin must be finite"));

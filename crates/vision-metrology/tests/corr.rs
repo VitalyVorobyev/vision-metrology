@@ -676,7 +676,9 @@ fn a_floor_above_every_score_is_degenerate_and_a_bad_one_is_an_error() {
     };
     let (one, many) = with(1.5);
     assert!(matches!(one, Err(Error::Degenerate(_))) && matches!(many, Err(Error::Degenerate(_))));
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+    let (one, many) = with(f32::NEG_INFINITY);
+    assert!(one.is_ok() && many.is_ok(), "no floor");
+    for bad in [f32::NAN, f32::INFINITY] {
         let (one, many) = with(bad);
         assert!(matches!(one, Err(Error::InvalidConfig(_))), "{bad}");
         assert!(matches!(many, Err(Error::InvalidConfig(_))), "{bad}");

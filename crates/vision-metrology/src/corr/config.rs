@@ -94,8 +94,8 @@ pub struct CorrConfig {
     pub rotation: bool,
     /// Matching metric.
     pub metric: CorrMetric,
-    /// Minimum score to accept, in the units of `metric`. `None` = no floor
-    /// (report whatever scores highest). It applies to the score that a match
+    /// Minimum score to accept, in the units of `metric`. `None` or `-∞` = no
+    /// floor (report whatever scores highest). It applies to the score that a match
     /// reports, not to the coarse levels of the search.
     pub min_score: Option<f32>,
     /// Search effort: the knobs a working setup rarely touches.
@@ -111,8 +111,9 @@ pub struct CorrSearchTuning {
     pub max_image_levels: Option<NonZeroUsize>,
     /// Beam width kept per level after merge and non-max suppression.
     pub beam_width: usize,
-    /// Top-M peaks per angle at the coarsest level. Ignored when `rotation`
-    /// is `false`.
+    /// Peaks kept per angle in each region searched, which is the whole image
+    /// at the coarsest level. Without rotation there is one angle. A larger
+    /// number loses fewer matches and takes longer.
     pub per_angle_topk: usize,
     /// Spatial NMS radius in pixels for the current level.
     pub nms_radius: usize,

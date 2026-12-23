@@ -1049,9 +1049,27 @@ def test_simplification_keeps_a_point_that_is_not_finite():
 
 def test_a_fit_tolerance_must_mean_something():
     points = np.array([[x, 0.1 * x] for x in range(10)], dtype=np.float32)
-    for bad in (-1.0, float("nan")):
+    with pytest.raises(ValueError):
+        vm.fit_line(points, vm.FitConfig(tol=float("nan")))
+    # Every iteration, as at 0.
+    assert vm.fit_line(points, vm.FitConfig(tol=-1.0)).rms < 1e-5
+
+
+def test_an_open_end_is_no_limit():
+    image = make_bracket()
+    config = vm.ShapeModelConfig(angle_min=-np.inf, angle_max=np.inf, scale_max=np.inf)
+    model = vm.ShapeModel(image, BRACKET_ROI, config)
+    assert vm.ShapeMatcher(vm.ShapeSearchConfig()).find(image, model) == []
+    near = vm.ShapeSearchConfig(angle_range=(-0.1, 0.1), scale_range=(1.0, 1.0))
+    assert len(vm.ShapeMatcher(near).find(image, model)) == 1
+    with pytest.raises(ValueError):
+        vm.ShapeModel(image, BRACKET_ROI, vm.ShapeModelConfig(angle_max=np.nan))
+
+    template = vm.CorrTemplate(image, BRACKET_ROI, vm.CorrTemplateConfig(rotation=False))
+    assert vm.find(template, image, vm.CorrConfig(min_score=-np.inf)).score > 0.99
+    for bad in (np.nan, np.inf):
         with pytest.raises(ValueError):
-            vm.fit_line(points, vm.FitConfig(tol=bad))
+            vm.find(template, image, vm.CorrConfig(min_score=bad))
 
 
 def test_caliper_half_contrast_refines_gradient_seeds():

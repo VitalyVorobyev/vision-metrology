@@ -228,9 +228,9 @@ pub struct FitConfig {
     pub ransac: Option<RansacConfig>,
     /// Maximum refinement iterations. `0` returns the algebraic solution.
     pub max_iters: usize,
-    /// Stop when the parameter update falls below this, in pixels. At 0 every one of the
-    /// `max_iters` iterations runs, at infinity one. Every fitter returns
-    /// [`Error::InvalidConfig`] for NaN or a negative value.
+    /// Stop when the parameter update falls below this, in pixels. At 0 or a negative value
+    /// every one of the `max_iters` iterations runs, at infinity one. Every fitter returns
+    /// [`Error::InvalidConfig`] for NaN.
     pub tol: f32,
 }
 
@@ -238,10 +238,8 @@ impl FitConfig {
     /// Whether the settings are ones that the fitters accept; they ask before they look at
     /// the points.
     pub(crate) fn validate(&self) -> Result<(), Error> {
-        if self.tol.is_nan() || self.tol < 0.0 {
-            return Err(Error::InvalidConfig(
-                "fit: the tolerance must not be negative or NaN",
-            ));
+        if self.tol.is_nan() {
+            return Err(Error::InvalidConfig("fit: the tolerance must not be NaN"));
         }
         self.loss.validate()
     }
@@ -440,16 +438,24 @@ mod tests {
                 }
             }
         }
-        for tol in [f32::NAN, -1.0] {
-            let cfg = FitConfig {
-                tol,
-                ..FitConfig::default()
-            };
-            assert!(matches!(fit_line(&pts, &cfg), Err(Error::InvalidConfig(_))));
-            assert!(matches!(
-                fit_rigid(&pts, &pts, None, &cfg),
-                Err(Error::InvalidConfig(_))
-            ));
+        let with = |tol| FitConfig {
+            tol,
+            ..FitConfig::default()
+        };
+        assert!(matches!(
+            fit_line(&pts, &with(f32::NAN)),
+            Err(Error::InvalidConfig(_))
+        ));
+        assert!(matches!(
+            fit_rigid(&pts, &pts, None, &with(f32::NAN)),
+            Err(Error::InvalidConfig(_))
+        ));
+        // Below zero every iteration runs, as at 0.
+        for tol in [-1.0, f32::NEG_INFINITY] {
+            assert_eq!(
+                fit_circle(&pts, &with(tol)).expect("a fit"),
+                fit_circle(&pts, &with(0.0)).expect("a fit")
+            );
         }
         for e in fits(RobustLoss::Tukey { c: 0.0 }) {
             assert!(matches!(e, Some(Error::InvalidConfig(_))), "{e:?}");

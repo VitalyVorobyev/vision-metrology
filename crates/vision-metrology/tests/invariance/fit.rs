@@ -289,10 +289,11 @@ const SETTINGS: &[Setting] = &[
     Setting("fit_circle, Huber k",          |v| bad_loss(&arc(60.0, 60.0), RobustLoss::Huber { k: v })[1].clone(), [Exact, WIDE, Exact]),
     Setting("fit_circle, Tukey c",          |v| bad_loss(&arc(60.0, 60.0), RobustLoss::Tukey { c: v })[1].clone(), [Exact, WIDE,  Exact]),
     Setting("RansacConfig::inlier_tol",     |v| ransac(RansacConfig { inlier_tol: v, ..Default::default() }),      [Exact, WIDE,  Exact]),
-    Setting("FitConfig::tol",               |v| circle_reading(&arc(60.0, 60.0), &FitConfig { tol: v, ..Default::default() }), [Exact, FIRST, Exact]),
+    Setting("FitConfig::tol",               |v| circle_reading(&arc(60.0, 60.0), &FitConfig { tol: v, ..Default::default() }), [Exact, FIRST, LAST]),
     Setting("fit_rigid, a weight",          weighted,                                                              [Exact, Exact, Exact]),
 ];
 const WIDE: Claim = No("an endless reach takes every point in full");
+const LAST: Claim = No("no update is below it: every iteration, as documented");
 const FIRST: Claim = No("every update is below it: one iteration, as documented");
 
 #[test]

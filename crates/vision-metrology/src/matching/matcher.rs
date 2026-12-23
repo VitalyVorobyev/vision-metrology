@@ -138,8 +138,8 @@ impl ShapeMatcher {
     /// for `f32`; [`Contrast::FractionOfRange`](super::Contrast::FractionOfRange)
     /// avoids that by measuring the scene.
     ///
-    /// The result is empty when nothing matches, and also when a number in `cfg` is NaN or
-    /// a step is infinite.
+    /// The result is empty when nothing matches, when a number in `cfg` is NaN, and when the
+    /// model's ranges cut by those of `cfg` still have no smallest angle or no largest scale.
     pub fn find<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -157,7 +157,7 @@ impl ShapeMatcher {
         let steps = [t.angle_step, t.scale_step];
         if numbers.iter().any(|v| v.is_nan())
             || cfg.min_contrast.is_nan()
-            || steps.into_iter().flatten().any(|s| !s.is_finite())
+            || steps.into_iter().flatten().any(f32::is_nan)
         {
             return Vec::new();
         }
@@ -173,6 +173,11 @@ impl ShapeMatcher {
         let Some(scales) = intersect(cfg.scale_range, model.scale_range()) else {
             return Vec::new();
         };
+        // An angle sweep covers at most one turn, so it needs only a start. A scale sweep
+        // needs both ends.
+        if !(angles.0.is_finite() && scales.1.is_finite()) {
+            return Vec::new();
+        }
         let img = img.as_view();
         let min_contrast = cfg.min_contrast.resolve(img);
         // Invariant 3: the scene must be decimated with the same kernel the

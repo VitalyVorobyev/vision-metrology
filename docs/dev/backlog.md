@@ -38,9 +38,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   smooth edge at several scales.
 - **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
   7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
+- **A model with an infinite `angle_range` or `scale_range` saves but does not load.**
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
-
 - **`ShapeMatcher::find` and `LsdDetector::detect` return an empty list for a NaN setting,**
   because they return no `Result`. An error belongs to the API alignment for 0.5 below.
 
@@ -315,14 +315,20 @@ moves results or meaning.
   reject true ones, so the result needs a status, as `Translation` has. It breaks
   struct literals of `Displacement`. Until then the rustdoc, the stub and the
   [guide](../bead.md#from-frame-to-frame) state the limit.
-- **`corr::find` still loses small templates without fine texture.** On synthetic texture it
-  returns 95% of the copies that score above the floor. The rest are mostly windows of 16 to
-  32 px on texture blurred by 4 px or more, where many places correlate almost as well.
-- **With `rotation`, `corr::find` loses 16% of such copies.** At a texture blur σ of 1 px or
-  less it finds about 60% for 64 px templates and 10% for 128 px ones, but over 90% for 96 px.
-  The likely cause, not tested, is that the coarsest level averages fine texture away. If so,
-  a finer coarsest level for these sizes, in corrmatch or through `max_levels`, helps and
-  costs time.
+- **`corr::find` loses copies where the scene resembles the template.** In scenes that repeat
+  the template's own pattern, with another texture on it, it finds 36 of 120 exact copies, at
+  all of 32, 64, 96 and 128 px. `max_image_levels: 1` finds all 120, at 0.1 to 2 s per call. On
+  unrelated texture it finds 95% of the copies above the floor; the rest are mostly windows of
+  16 to 32 px on texture blurred by 4 px or more. The coarse level decides: many places
+  correlate there almost as well, and only `beam_width` of them go on.
+- **With `rotation`, `corr::find` loses 16% of the copies on unrelated texture.** At a texture
+  blur σ of 1 px or less it finds about 60% for 64 px templates and 10% for 128 px ones, but
+  over 90% for 96 px. The likely cause, not tested, is that the coarsest level averages fine
+  texture away. If so, a finer coarsest level for these sizes helps and costs time.
+- **Small templates with rotation are slow, for corrmatch 0.3 in 0.5.** The coarsest level keeps
+  8 px, so a 31 px template is swept over all angles at half resolution: about 7 s in a
+  2048×1536 image. Measure also an engine floor of 0 for ZNCC: it kept the recall at 10 to 20%
+  less time.
 - **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
   levels.** A coarse level can reject a match that is unique at full resolution. Measure how
   often before changing it: the check also catches repeated texture.

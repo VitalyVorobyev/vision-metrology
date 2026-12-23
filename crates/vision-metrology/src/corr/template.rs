@@ -122,8 +122,13 @@ fn build_match_config(
             "corr: rotation search requires a CorrTemplate compiled with CorrTemplateConfig { rotation: true, .. }",
         ));
     }
-    if cfg.min_score.is_some_and(|s| !s.is_finite()) {
-        return Err(Error::InvalidConfig("corr: min_score must be finite"));
+    if cfg
+        .min_score
+        .is_some_and(|s| s.is_nan() || s == f32::INFINITY)
+    {
+        return Err(Error::InvalidConfig(
+            "corr: min_score must not be NaN or +infinity",
+        ));
     }
     let mut mc = corrmatch::MatchConfig::default();
     mc.metric = match cfg.metric {
@@ -165,9 +170,24 @@ fn to_corr_match(m: corrmatch::Match, tw: usize, th: usize) -> CorrMatch {
 
 /// Finds `template`'s best match in `scene`.
 ///
+/// # A match can be lost
+/// The search starts on a coarse level of the pyramid and follows only the best places down.
+/// Where the scene resembles the template, the true place may not be among them, and the
+/// result is another place with a lower score. In scenes that repeat the template's own
+/// pattern, 36 of 120 exact copies were found, for templates of 32 to 128 px. Setting
+/// [`max_image_levels`](super::CorrSearchTuning::max_image_levels) to 1 searches at full
+/// resolution and found all 120, at 0.1 to 2 s per call.
+///
+/// # Small templates are slow in large images
+/// The coarsest level keeps the template's shorter side at 8 px or more. A 31 px template is
+/// therefore searched at half resolution and a 32 px one at a quarter; below 16 px it is full
+/// resolution. With rotation, a 31 px template in a 3 megapixel image takes seconds. Pass a
+/// crop of the scene, or teach a larger template: 64 px took 1/30 of that time, and a crop of
+/// 256×256 px 1/70.
+///
 /// # Errors
 /// [`Error::InvalidConfig`] if `cfg.rotation` is set on a template compiled
-/// without rotation support, `cfg.min_score` is not finite, or `scene`'s
+/// without rotation support, `cfg.min_score` is NaN or +∞, or `scene`'s
 /// dimensions are invalid. [`Error::Degenerate`] if the best match scores
 /// below `cfg.min_score`, or if corrmatch finds no candidate at all (e.g.
 /// `scene` smaller than the template).
@@ -189,6 +209,8 @@ pub fn find(
 }
 
 /// Finds up to `k` matches in `scene`, best score first.
+///
+/// Matches can be lost, and small templates are slow in large images, as for [`find`].
 ///
 /// # Errors
 /// Same as [`find`]: no match at or above `cfg.min_score` is an

@@ -205,8 +205,15 @@ pub struct ShapeModelConfig {
     ///
     /// Given as `(min, max)` with `max > min`; values are **not** wrapped, so a
     /// range straddling ±π is expressed as e.g. `(3.0, 3.4)`.
+    ///
+    /// An infinite end sets no limit. A search over a range without a smallest angle finds
+    /// nothing, so such a model needs [`ShapeSearchConfig::angle_range`]. A range of more
+    /// than a turn is searched for one turn from its smallest angle.
     pub angle_range: (f32, f32),
     /// Uniform scale range the model is intended to be found over.
+    ///
+    /// An infinite end sets no limit. A search over a range without a largest scale finds
+    /// nothing, so such a model needs [`ShapeSearchConfig::scale_range`].
     pub scale_range: (f32, f32),
     /// Polarity semantics baked into the model.
     pub polarity: Polarity,

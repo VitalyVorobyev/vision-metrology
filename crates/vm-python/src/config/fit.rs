@@ -107,8 +107,8 @@ impl FitConfig {
         if self.loss != "none" && !(self.loss_scale.is_finite() && self.loss_scale > 0.0) {
             return Err(PyValueError::new_err("loss_scale must be positive"));
         }
-        if self.tol.is_nan() || self.tol < 0.0 {
-            return Err(PyValueError::new_err("tol must not be negative or NaN"));
+        if self.tol.is_nan() {
+            return Err(PyValueError::new_err("tol must not be NaN"));
         }
         let ransac = (self.ransac_iters > 0).then_some(NativeRansacConfig {
             iters: self.ransac_iters,

@@ -326,6 +326,83 @@ fn the_table_holds() {
     point_table(MODELS);
 }
 
+/// An infinite end of a model's range is no limit. A search that cuts it to a finite one finds
+/// the part, and a search that is left without a smallest angle or a largest scale finds none.
+#[test]
+fn a_model_may_have_open_ranges() {
+    const INF: f32 = f32::INFINITY;
+    let image = PART.render(&STILL, PART.w, PART.h);
+    let roi = Rect2f {
+        x: 8.0,
+        y: 8.0,
+        width: 88.0,
+        height: 80.0,
+    };
+    let near = (Some((-0.1, 0.1)), Some((0.95, 1.05)));
+    for (angle_range, scale_range, open_finds) in [
+        ((-INF, INF), (1.0, 1.0), false),
+        ((-INF, 0.0), (1.0, 1.0), false),
+        // One turn from its smallest angle.
+        ((0.0, INF), (1.0, 1.0), true),
+        ((0.0, 0.0), (1.0, INF), false),
+        ((INF, INF), (1.0, 1.0), false),
+        ((0.0, 0.0), (INF, INF), false),
+    ] {
+        let cfg = ShapeModelConfig {
+            angle_range,
+            scale_range,
+            ..Default::default()
+        };
+        let model = ShapeModelBuilder::new()
+            .build(&image, roi, &cfg)
+            .expect("an open range");
+        let find = |angle_range, scale_range, step| {
+            let cfg = ShapeSearchConfig {
+                angle_range,
+                scale_range,
+                tuning: ShapeSearchTuning {
+                    angle_step: step,
+                    scale_step: step,
+                    ..Default::default()
+                },
+                ..Default::default()
+            };
+            ShapeMatcher::new().find(&image, &model, &cfg).len()
+        };
+        let case = format!("angles {angle_range:?}, scales {scale_range:?}");
+        assert_eq!(find(None, None, None), usize::from(open_finds), "{case}");
+        let overlap = angle_range.0 < INF && scale_range.0 < INF;
+        assert_eq!(
+            find(near.0, near.1, None),
+            usize::from(overlap),
+            "{case}, cut"
+        );
+        // An infinite step takes the ends of a range, and the only value of a single one.
+        let single = (Some((0.0, 0.0)), Some((1.0, 1.0)));
+        assert_eq!(
+            find(single.0, single.1, Some(INF)),
+            usize::from(overlap),
+            "{case}, one pose"
+        );
+    }
+    let nan = |angle_range, scale_range| {
+        let cfg = ShapeModelConfig {
+            angle_range,
+            scale_range,
+            ..Default::default()
+        };
+        ShapeModelBuilder::new().build(&image, roi, &cfg).err()
+    };
+    for ends in [(f32::NAN, 1.0), (1.0, f32::NAN), (f32::NAN, f32::NAN)] {
+        for error in [nan(ends, (1.0, 1.0)), nan((0.0, 0.0), ends)] {
+            assert!(
+                matches!(error, Some(vision_metrology::Error::InvalidConfig(_))),
+                "{ends:?}: {error:?}"
+            );
+        }
+    }
+}
+
 /// A disc says nothing about its rotation, and everything about its size.
 #[test]
 fn a_disc_keeps_its_scale() {
@@ -456,14 +533,14 @@ const SETTINGS: &[Setting] = &[
     Setting("ShapeSearchConfig::scale_range",           |v| found_with(ShapeSearchConfig { scale_range: Some((1.0, v)), ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ShapeSearchConfig::roi",                   |v| found_with(ShapeSearchConfig { roi: Some(Rect2f { x: 0.0, y: 0.0, width: v, height: 90.0 }), ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ShapeSearchTuning::greediness",            |v| tuned(ShapeSearchTuning { greediness: v, ..Default::default() }),               [Exact, CLAMPED, CLAMPED]),
-    Setting("ShapeSearchTuning::angle_step",            |v| tuned(ShapeSearchTuning { angle_step: Some(v), ..Default::default() }),         [Exact, Exact, DERIVED]),
-    Setting("ShapeSearchTuning::scale_step",            |v| tuned(ShapeSearchTuning { scale_step: Some(v), ..Default::default() }),         [Exact, Exact, DERIVED]),
+    Setting("ShapeSearchTuning::angle_step",            |v| tuned(ShapeSearchTuning { angle_step: Some(v), ..Default::default() }),         [Exact, ONE_STEP, DERIVED]),
+    Setting("ShapeSearchTuning::scale_step",            |v| tuned(ShapeSearchTuning { scale_step: Some(v), ..Default::default() }),         [Exact, ONE_STEP, DERIVED]),
     Setting("ShapeSearchTuning::coarse_score_factor",   |v| tuned(ShapeSearchTuning { coarse_score_factor: v, ..Default::default() }),      [Exact, Exact, FLOOR]),
     Setting("ShapeModelConfig::min_contrast",           |v| built_with(ShapeModelConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("ShapeModelConfig::origin",                 |v| built_with(ShapeModelConfig { origin: Some(Point2f::new(v, 3.0)), ..Default::default() }), [Exact, Exact, No("a coordinate has a sign")]),
     Setting("ShapeModelConfig::reference_angle",        |v| built_with(ShapeModelConfig { reference_angle: v, ..Default::default() }),      [Exact, Exact, No("an angle has a sign")]),
-    Setting("ShapeModelConfig::angle_range",            |v| built_with(ShapeModelConfig { angle_range: (0.0, v), ..Default::default() }),   [Exact, Exact, Exact]),
-    Setting("ShapeModelConfig::scale_range",            |v| built_with(ShapeModelConfig { scale_range: (1.0, v), ..Default::default() }),   [Exact, Exact, Exact]),
+    Setting("ShapeModelConfig::angle_range",            |v| built_with(ShapeModelConfig { angle_range: (0.0, v), ..Default::default() }),   [Exact, OPEN, Exact]),
+    Setting("ShapeModelConfig::scale_range",            |v| built_with(ShapeModelConfig { scale_range: (1.0, v), ..Default::default() }),   [Exact, OPEN, Exact]),
     Setting("ShapeModel::resample_at",                  |v| geometry(taught(&STILL, (1.0, 1.0)).0.resample_at(v)),                          [Exact, Exact, Exact]),
     Setting("LogPolarScaleConfig::scale_search",        |v| with_search((0.5, v)),                                                          [Exact, Exact, Exact]),
     Setting("estimate_scale_logpolar centre",           centred,                                                                            [Exact, Exact, No("a coordinate has a sign")]),
@@ -471,6 +548,8 @@ const SETTINGS: &[Setting] = &[
 const WIDE: Claim = No("cut to the model's range, or to the image");
 const APART: Claim = No("the largest share allowed: every pose is reported, however close");
 const CLAMPED: Claim = No("clamped to 0 to 1, as documented");
+const OPEN: Claim = No("no limit, as documented: see `a_model_may_have_open_ranges`");
+const ONE_STEP: Claim = No("one step across the range, which is what a step that wide means");
 const DERIVED: Claim = No("a step that is not positive is derived from the model, as documented");
 const FLOOR: Claim = No("a floor that every edge passes");
 

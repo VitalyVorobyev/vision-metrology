@@ -99,8 +99,8 @@ class FitConfig:
     `loss_scale` (2). `ransac_iters` (0) greater than 0 first draws that many random
     samples, seeded by `seed` (42), and fits the largest set of at least `min_inliers`
     (5) points within `inlier_tol` (1) of a sample's model. Refinement stops after
-    `max_iters` (20) or when the update falls below `tol` (1e-4; 0 runs them all, and a
-    negative value is an error). Lengths are in the units of the points."""
+    `max_iters` (20) or when the update falls below `tol` (1e-4; 0 or less runs them
+    all, and NaN is an error). Lengths are in the units of the points."""
 
     loss: str
     loss_scale: float
@@ -175,7 +175,9 @@ class ShapeModelConfig:
     model. `origin` is the reference point in image coordinates, by default the centroid
     of the model points. `reference_angle` (0, radians) is the part's own zero direction
     in the image. `angle_min`, `angle_max` (-pi, pi; not wrapped) and `scale_min`,
-    `scale_max` (1, 1) bound the poses the model is searched over. `polarity` is "match"
+    `scale_max` (1, 1) bound the poses the model is searched over; an infinite end sets no
+    limit. Without a smallest angle or a largest scale in either the model or the
+    `ShapeSearchConfig`, a search finds nothing. `polarity` is "match"
     (default), "ignore_global" or "ignore_local".
 
     `num_levels` is chosen automatically by default. `max_points` (512) limits the
@@ -315,7 +317,8 @@ class CorrSearchTuning:
     """How hard a correlation search works; `None` means the default.
 
     `max_image_levels` is at most 6 by default. `beam_width` (8) candidates are kept per
-    level, `per_angle_topk` (3) peaks per angle at the coarsest. `nms_radius` (6) and
+    level, and `per_angle_topk` (3) peaks per angle in each region searched, also without
+    rotation: more lose fewer matches and take longer. `nms_radius` (6) and
     `roi_radius` (8) are in pixels of the current level. `angle_half_range_steps` (1) is
     in steps of the angle bank. Patches with a variance below `min_var_i` (1e-8) are
     skipped by "zncc"."""
@@ -341,7 +344,7 @@ class CorrSearchTuning:
 class CorrConfig:
     """Settings of `find` and `find_topk`. `rotation` (default `False`) needs a template
     compiled with rotation. `metric` is "zncc" (default) or "ssd". `min_score` is the
-    lowest score to accept, by default none. It applies to the score that is reported,
+    lowest score to accept, by default none, as with `-inf`. It applies to the score that is reported,
     not to the coarse levels of the search."""
 
     rotation: bool
@@ -2827,7 +2830,15 @@ def find(
     template: CorrTemplate, scene: ImageU8, config: Optional[CorrConfig] = None
 ) -> CorrMatch:
     """Finds `template`'s best match in a `uint8` scene. Raises `ValueError` when no
-    candidate reaches `min_score`."""
+    candidate reaches `min_score`.
+
+    A match can be lost: the search starts on a coarse pyramid level and follows only the
+    best places down. In scenes that repeat the template's own pattern, 36 of 120 exact
+    copies were found, for templates of 32 to 128 px. `CorrSearchTuning(max_image_levels=1)`
+    found all 120, at 0.1 to 2 s per call.
+
+    A small template is slow in a large image, above all with rotation: 31 px in 3 megapixels
+    takes seconds. Pass a crop of the scene, or teach a template of 64 px or more."""
 
 def find_topk(
     template: CorrTemplate,
@@ -2836,7 +2847,7 @@ def find_topk(
     config: Optional[CorrConfig] = None,
 ) -> List[CorrMatch]:
     """Finds up to `k` matches, best score first. Raises `ValueError` when no candidate
-    reaches `min_score`."""
+    reaches `min_score`. Matches can be lost, and small templates are slow, as for `find`."""
 
 def displacement(
     prev: ImageU8, curr: ImageU8, config: DisplacementConfig
