@@ -23,7 +23,7 @@ use vision_metrology::scale::{
 };
 use vm_primitives::Point2f;
 
-use crate::config::{LogPolarScaleConfig, MomentScaleConfig, ScaleInvariantConfig};
+use crate::config::{LogPolarScaleConfig, MomentScaleConfig, ScaleInvariantConfig, optional};
 use crate::convert::{image_from_numpy, to_rect};
 use crate::match_py::ShapeModel;
 use crate::types::ShapeMatch;
@@ -53,8 +53,10 @@ impl From<vision_metrology::scale::ScaleEstimate> for ScaleEstimate {
 impl ScaleEstimate {
     fn __repr__(&self) -> String {
         format!(
-            "ScaleEstimate(scale={:.4}, angle={:?}, score={:.4})",
-            self.scale, self.angle, self.score
+            "ScaleEstimate(scale={:.4}, angle={}, score={:.4})",
+            self.scale,
+            optional(self.angle),
+            self.score
         )
     }
 }
@@ -63,7 +65,7 @@ impl ScaleEstimate {
 /// the taught model's own — see the Rust `estimate_scale_moments` docs for
 /// the full algorithm and what `score` means here (a fill-fraction
 /// diagnostic, not a probability). `scene` is a `(H, W)` `uint8` array;
-/// `roi` is `(x, y, width, height)`.
+/// `roi` is `(x, y, width, height)`. `None` when no part is found.
 #[pyfunction]
 #[pyo3(signature = (model, scene, roi, config=None))]
 pub fn estimate_scale_moments(
@@ -72,19 +74,20 @@ pub fn estimate_scale_moments(
     scene: In2<'_, u8>,
     roi: (f32, f32, f32, f32),
     config: Option<MomentScaleConfig>,
-) -> PyResult<ScaleEstimate> {
+) -> PyResult<Option<ScaleEstimate>> {
     let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let model = model.native();
     let est = py
         .detach(|| native_estimate_scale_moments(model, img.as_view(), to_rect(roi), &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    Ok(est.into())
+    Ok(est.map(ScaleEstimate::from))
 }
 
 /// Estimate scale (and, with `config.angle_margin` set, rotation) via
 /// log-polar ZNCC correlation — see the Rust `estimate_scale_logpolar` docs.
-/// `scene` is a `(H, W)` `uint8` array; `approx_center` is `(x, y)`.
+/// `scene` is a `(H, W)` `uint8` array; `approx_center` is `(x, y)`. `None` when the scene
+/// has no edge around it.
 ///
 /// Requires `model.teach_point_count > 0` (teach data, from format 4 or
 /// later) — raises :class:`ValueError` otherwise, same requirement as
@@ -97,7 +100,7 @@ pub fn estimate_scale_logpolar(
     scene: In2<'_, u8>,
     approx_center: (f32, f32),
     config: Option<LogPolarScaleConfig>,
-) -> PyResult<ScaleEstimate> {
+) -> PyResult<Option<ScaleEstimate>> {
     let img = image_from_numpy(py, &scene)?;
     let cfg = config.unwrap_or_default().to_native()?;
     let model = model.native();
@@ -105,14 +108,14 @@ pub fn estimate_scale_logpolar(
     let est = py
         .detach(|| native_estimate_scale_logpolar(model, img.as_view(), center, &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
-    Ok(est.into())
+    Ok(est.map(ScaleEstimate::from))
 }
 
 /// Estimate scale via `estimate_scale_moments` over `roi`, resample
 /// `model` at that estimate, and verify in a narrow band — the whole
 /// estimate-then-verify strategy as one call. Returns a list of
-/// `ShapeMatch`, empty (not an error) when nothing scores above
-/// `config.search.min_score`.
+/// `ShapeMatch`, empty (not an error) when there is nothing to estimate from or nothing scores
+/// above `config.search.min_score`.
 #[pyfunction]
 #[pyo3(signature = (model, scene, roi, config=None))]
 pub fn find_scale_invariant_roi<'py>(

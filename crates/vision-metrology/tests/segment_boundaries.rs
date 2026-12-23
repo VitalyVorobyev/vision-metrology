@@ -1,9 +1,9 @@
 //! `segment::boundaries` and `segment::iso_contours`: topology, conventions and exact
 //! geometry on small masks whose answers can be read off the picture.
 
-use vision_metrology::contour::Connectivity;
+use vision_metrology::Connectivity;
 use vision_metrology::segment::{
-    BoundaryLoop, CcLabel, IsoContour, LoopKind, boundaries, boundaries_of_mask, component_stats,
+    BoundaryLoop, IsoContour, LabelMap, LoopKind, boundaries, boundaries_of_mask, component_stats,
     iso_contours, label_connected_components,
 };
 use vision_metrology::{Error, Image, Point2f};
@@ -21,16 +21,11 @@ fn mask(rows: &[&str]) -> Image<u8> {
 }
 
 /// A label map from rows of digits.
-fn labels(rows: &[&str]) -> CcLabel {
+fn labels(rows: &[&str]) -> LabelMap {
     let w = rows[0].len();
-    let label_map = Image::from_fn(w, rows.len(), |x, y| {
+    LabelMap::new(Image::from_fn(w, rows.len(), |x, y| {
         u32::from(rows[y].as_bytes()[x] - b'0')
-    });
-    let num_labels = label_map.data().iter().copied().max().unwrap_or(0);
-    CcLabel {
-        label_map,
-        num_labels,
-    }
+    }))
 }
 
 fn xy(l: &BoundaryLoop) -> Vec<(f32, f32)> {

@@ -330,18 +330,30 @@ impl Caliper {
         const MAX_RADIUS: f64 = 65_536.0;
         let (cfg, p) = (&self.cfg, &self.cfg.profile);
         let level = match cfg.locate {
-            Locate::GradientPeak { .. } => [0.0; 4],
-            Locate::MidpointCrossing { min_contrast, .. } => [min_contrast, 0.0, 0.0, 0.0],
+            Locate::GradientPeak { .. } => 0.0,
+            Locate::MidpointCrossing { min_contrast, .. } => min_contrast,
             Locate::HalfContrast {
                 flank_near_px,
                 flank_far_px,
                 tol_px,
+                max_iter,
                 min_contrast,
-                ..
-            } => [flank_near_px, flank_far_px, tol_px, min_contrast],
+            } => {
+                let hc = HalfContrastConfig {
+                    flank_near: flank_near_px,
+                    flank_far: flank_far_px,
+                    tol: tol_px,
+                    max_iter,
+                    min_contrast,
+                };
+                if hc.validate().is_err() {
+                    return false;
+                }
+                0.0
+            }
         };
-        let gates = [cfg.threshold, cfg.max_obliquity_deg, p.step];
-        if !self.placement.is_valid() || gates.iter().chain(&level).any(|v| v.is_nan()) {
+        let gates = [cfg.threshold, cfg.max_obliquity_deg, p.step, level];
+        if !self.placement.is_valid() || gates.iter().any(|v| v.is_nan()) {
             return false;
         }
         let n = self.placement.profile_len(p.step);
@@ -581,13 +593,7 @@ impl Caliper {
                 polarity,
             },
         });
-        self.levels.push(LevelEdge {
-            x,
-            before,
-            after,
-            level,
-            iterations: 1,
-        });
+        self.levels.push(LevelEdge::new(x, before, after, level, 1));
         Ok(())
     }
 
@@ -625,10 +631,11 @@ impl Caliper {
         let smooth = smoothed(&mut self.det, &self.profile, &det_cfg, continuous);
         for c in &mut self.chosen {
             let level = match self.levels_finder.half_contrast(smooth, c.x, hc) {
-                LevelOutcome::Found(level) => level,
-                LevelOutcome::LowContrast { .. } => return Err(RejectReason::LowContrast),
-                LevelOutcome::NoCrossing => return Err(RejectReason::NoCrossing),
-                _ => unreachable!("unhandled LevelOutcome variant"),
+                Ok(LevelOutcome::Found(level)) => level,
+                Ok(LevelOutcome::LowContrast { .. }) => return Err(RejectReason::LowContrast),
+                Ok(LevelOutcome::NoCrossing) => return Err(RejectReason::NoCrossing),
+                Err(_) => return Err(RejectReason::InvalidConfig),
+                Ok(_) => unreachable!("unhandled LevelOutcome variant"),
             };
             let (p, t) = placement.point_at(level.x, denom);
             c.x = level.x;

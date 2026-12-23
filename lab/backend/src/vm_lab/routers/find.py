@@ -168,6 +168,8 @@ async def find_scale(req: ScaleFindRequest) -> ScaleFindResponse:
             matches = vm.find_scale_invariant_roi(model, img, roi, inv_cfg) if req.verify else []
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+    if est is None:
+        raise HTTPException(422, "found nothing to estimate the scale from")
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
     return ScaleFindResponse(

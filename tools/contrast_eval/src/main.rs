@@ -155,7 +155,7 @@ fn cost(path: &Path) -> Result<()> {
             let mut v = field.mag().to_vec();
             units::quantile(&mut v, 0.99)
         });
-        time(4, &mut || det.detect(&img, &config).len() as f32);
+        time(4, &mut || det.detect(&img, &config).unwrap().len() as f32);
     }
     let names = [
         "min/max (today)",

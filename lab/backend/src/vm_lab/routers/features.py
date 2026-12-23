@@ -93,7 +93,10 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
         subpix=req.subpix,
     )
     t0 = time.perf_counter()
-    edgels = vm.EdgeDetector(edge_cfg).detect(gray)
+    try:
+        edgels = vm.EdgeDetector(edge_cfg).detect(gray)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
     contours_out: list[FeatureContourOut] = []
     primitives_out: list[FeaturePrimitiveOut] = []
@@ -104,12 +107,11 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
     arc_count = 0
 
     if req.build_contours:
-        conn_str = "c4" if req.connectivity == 4 else "c8"
         graph = vm.build_graph_from_edgels(
             w,
             h,
             edgels,
-            connectivity=conn_str,
+            connectivity=req.connectivity,
             min_component_size=req.min_component_size,
             record_strengths=True,
         )
@@ -323,13 +325,8 @@ async def features_segment(req: SegmentRequest) -> SegmentResponse:
     threshold_used: int | None = None
 
     if req.mode == "region_grow":
-        conn_str = "c4" if req.connectivity == 4 else "c8"
-        graph = vm.build_contour_graph(gray, connectivity=conn_str)
-        raw_labels = vm.grow_regions(graph, max_gap=req.max_gap, min_area=req.min_area)
-        # grow_regions uses -1 for boundaries and 0-based labels (>= 0) for regions;
-        # shift valid regions to 1-based so 0 means background for blob_features.
-        labels = np.where(raw_labels >= 0, raw_labels + 1, 0).astype(np.int32)
-        n_labels = int(labels.max()) if labels.size else 0
+        graph = vm.build_contour_graph(gray, connectivity=req.connectivity)
+        labels, n_labels = vm.grow_regions(graph, max_gap=req.max_gap, min_area=req.min_area)
     else:
         if req.mode == "otsu":
             threshold_used = int(vm.otsu_threshold(gray))

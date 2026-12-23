@@ -54,7 +54,8 @@ class EdgeConfig:
     "parabolic_along_normal" (default) or "none". `low_thresh` and `high_thresh` are
     hysteresis thresholds in the units of `Edgel.strength`, which scales with the pixel values.
     With both `None` (default) they are 0.1 and 0.2 times the strongest response in the
-    image; with only one set, the other is 0."""
+    image; with only one set, the other is 0. Raises `ValueError` where it is used when a
+    threshold is NaN or negative."""
 
     smooth_kind: str
     low_thresh: Optional[float]
@@ -420,7 +421,7 @@ class MomentScaleConfig:
 class LogPolarScaleConfig:
     """Settings of `estimate_scale_logpolar`. `scale_search` (0.4, 2.5) is the range of
     scales tried. `angle_margin` in radians also searches rotation, up to half a turn each
-    way; `None` (default) does not."""
+    way; `None` (default) does not. A negative margin raises `ValueError`."""
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
@@ -877,9 +878,11 @@ class ShapeMatch:
 
 @final
 class ComponentStats:
-    """Size and position of one labelled component. `(cx, cy)` is its centroid. The
-    bounding box runs from `(bbox_x, bbox_y)` between the outermost pixel centres, so
-    `bbox_w` and `bbox_h` are one less than the number of columns and rows."""
+    """Size and position of one labelled component. `(cx, cy)` is its centroid.
+
+    The bounding box is made of whole pixels, so it can be used as a region of interest:
+    `bbox_x` and `bbox_y` are its first column and row, and `bbox_w` and `bbox_h` its numbers
+    of columns and rows. `img[y : y + h, x : x + w]` holds the component."""
 
     label: int
     pixel_count: int
@@ -894,7 +897,11 @@ class ComponentStats:
 class MinAreaRect:
     """The smallest rectangle around a component, pixel edges included. `width >= height`;
     `angle` is that of the long side in radians, in (-pi/2, pi/2]. `corners` run clockwise
-    on screen."""
+    on screen.
+
+    It is in pixel-centre coordinates, for measuring and drawing: an upright one around
+    columns 4 to 9 runs from 3.5 to 9.5, where the bounding box has `bbox_x = 4` and
+    `bbox_w = 6`."""
 
     cx: float
     cy: float
@@ -1999,16 +2006,16 @@ class Segmenter:
     def threshold_binary(self, img: ImageU8, threshold: int) -> ImageU8:
         """Same as the function `threshold_binary`."""
     def label_components(
-        self, img: ImageU8, connectivity: Optional[int]
+        self, img: ImageU8, connectivity: int = 8
     ) -> Tuple[npt.NDArray[np.int32], int]:
-        """Same as the function `label_components`; `connectivity=None` means 8."""
+        """Same as the function `label_components`."""
     def component_stats(
         self,
         label_img: npt.NDArray[np.int32],
         n_labels: int,
-        min_area: Optional[int],
+        min_area: int = 1,
     ) -> List[ComponentStats]:
-        """Same as the function `component_stats`; `min_area=None` means 1."""
+        """Same as the function `component_stats`."""
     def blob_features(
         self,
         label_img: npt.NDArray[np.int32],
@@ -2017,19 +2024,19 @@ class Segmenter:
     ) -> List[BlobFeatures]:
         """Same as the function `blob_features`."""
     def adaptive_threshold(
-        self, img: ImageU8, radius: int = 15, offset: float = 5.0
+        self, img: ImageU8, radius: int = 15, offset: float = 0.0
     ) -> ImageU8:
         """Same as the function `adaptive_threshold`."""
     def watershed(
-        self, gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
-    ) -> npt.NDArray[np.int32]:
+        self, relief: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
+    ) -> Tuple[npt.NDArray[np.int32], int]:
         """Same as the function `watershed`."""
     def grow_regions(
         self,
         graph: ContourGraph,
         max_gap: float = 2.0,
         min_area: int = 50,
-    ) -> npt.NDArray[np.int32]:
+    ) -> Tuple[npt.NDArray[np.int32], int]:
         """Same as the function `grow_regions`."""
 
 @final
@@ -2078,13 +2085,10 @@ class EdgePeak:
 
 @final
 class Edge1DDetector:
-    """Finds subpixel edges in 1-D `float32` signals. `config.sigma` replaces `sigma` on
-    every `detect` and `smooth` call."""
+    """Finds subpixel edges in 1-D `float32` signals. Every call takes its settings, `sigma`
+    included, from its `config`."""
 
-    def __new__(cls, sigma: Optional[float] = None) -> Edge1DDetector: ...
-    def set_sigma(self, sigma: float) -> None:
-        """Set the smoothing. The next `detect` or `smooth` replaces it with `config.sigma`.
-        Raises `ValueError` when `sigma` is not finite and positive."""
+    def __new__(cls) -> Edge1DDetector: ...
     def detect(
         self, signal: SignalF32, config: Optional[Edge1DConfig] = None
     ) -> List[EdgePeak]:
@@ -2102,7 +2106,8 @@ class HalfContrastConfig:
     """Settings of `LevelCrossing1D.half_contrast`, in samples. The level on each side is the
     median from `flank_near` to `flank_far` away from the edge. The search repeats until
     the edge moves by `tol` or less, at most `max_iter` times. Levels closer than
-    `min_contrast` give no edge."""
+    `min_contrast` give no edge. A value that is NaN or negative, or `flank_far` below
+    `flank_near`, raises `ValueError`."""
 
     flank_near: float
     flank_far: float
@@ -2268,7 +2273,8 @@ class ContourSegmentConfig:
     arc, in pixels. A turn above `corner_angle_rad` (default 35 degrees), measured over a
     stride set by `smooth_sigma` points, is a corner. `min_segment_points` is the least
     support of a segment. An arc has a radius of at most `max_arc_radius` and sweeps at
-    least `min_arc_sweep_rad` (default 10 degrees)."""
+    least `min_arc_sweep_rad` (default 10 degrees). A NaN or a negative value raises
+    `ValueError` where the settings are used."""
 
     max_line_dev: float
     max_arc_dev: float
@@ -3033,21 +3039,22 @@ def estimate_scale_moments(
     scene: ImageU8,
     roi: Tuple[float, float, float, float],
     config: Optional[MomentScaleConfig] = None,
-) -> ScaleEstimate:
+) -> Optional[ScaleEstimate]:
     """Estimate scale from a segmented scene blob's spatial spread vs. the
-    taught model's own. Works on any model."""
+    taught model's own. Works on any model. `None` when no component of `config.min_area`
+    pixels is found."""
 
 def estimate_scale_logpolar(
     model: ShapeModel,
     scene: ImageU8,
     approx_center: Tuple[float, float],
     config: Optional[LogPolarScaleConfig] = None,
-) -> ScaleEstimate:
+) -> Optional[ScaleEstimate]:
     """Estimate scale (and, with `config.angle_margin` set, rotation) via
     log-polar ZNCC correlation. Requires `model.teach_point_count > 0`
     (teach data, from format 4 or later). Edges in the inner quarter of the
     model's radius do not count, so a part whose strong edges all lie there can
-    be estimated far off."""
+    be estimated far off. `None` when the scene has no edge around `approx_center`."""
 
 def find_scale_invariant_roi(
     model: ShapeModel,
@@ -3057,8 +3064,8 @@ def find_scale_invariant_roi(
 ) -> List[ShapeMatch]:
     """Estimate scale via `estimate_scale_moments` over `roi`, resample
     `model` at that estimate, and verify in a narrow band -- one call for
-    the whole estimate-then-verify strategy. Empty list, not an error, when
-    nothing scores above `config.search.min_score`."""
+    the whole estimate-then-verify strategy. Empty list, not an error, when there is
+    nothing to estimate from or nothing scores above `config.search.min_score`."""
 
 def find_scale_invariant_center(
     model: ShapeModel,
@@ -3135,14 +3142,14 @@ def component_stats(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[ComponentStats]:
     """Size and position of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components` returned: 0 is background and the regions are
-    1 to `n_labels`. Raises `ValueError` for a label outside that range."""
+    `n_labels` are what `label_components`, `watershed` or `grow_regions` returned: 0 is
+    background and the regions are 1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def blob_features(
     label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
 ) -> List[BlobFeatures]:
     """Shape measurements of each component with at least `min_area` pixels. `label_img` and
-    `n_labels` are what `label_components` returned: 0 is background and the regions are
-    1 to `n_labels`. Raises `ValueError` for a label outside that range."""
+    `n_labels` are what `label_components`, `watershed` or `grow_regions` returned: 0 is
+    background and the regions are 1 to `n_labels`. Raises `ValueError` for a label outside that range."""
 def boundaries(
     label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = 8
 ) -> List[BoundaryLoop]:
@@ -3156,35 +3163,38 @@ def iso_contours(img: ImageAny, level: float) -> List[IsoContour]:
     """Contours where the image crosses `level`; the side at or above it is on the right of
     travel on screen. Raises `ValueError` for a non-finite level or pixel."""
 def adaptive_threshold(
-    img: ImageU8, radius: int = 15, offset: float = 5.0
+    img: ImageU8, radius: int = 15, offset: float = 0.0
 ) -> ImageU8:
     """255 where a pixel is greater than the mean of the square of side `2 * radius + 1`
     around it minus `offset`, 0 elsewhere. At the border the mean is over the part of the
-    square inside the image."""
+    square inside the image. With `offset` 0 a flat area is 0; a positive `offset` makes it
+    255. Raises `ValueError` for an `offset` that is NaN."""
 def watershed(
-    gradient: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
-) -> npt.NDArray[np.int32]:
-    """Grow regions from the `(x, y)` pixels `markers` over a relief, lowest values first, so
+    relief: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
+) -> Tuple[npt.NDArray[np.int32], int]:
+    """Grow regions from the `(x, y)` pixels `markers` over `relief`, lowest values first, so
     they meet along its ridges: a gradient magnitude, or `-chamfer_distance(background)` to
     split touching parts. Only the order of the values matters and negative ones are fine;
-    -inf floods first, +inf after every finite value and NaN last. Each pixel gets
-    the index of its marker, from 0; pixels on a boundary or not reached are -1. Raises
-    `ValueError` for a marker outside the image."""
+    -inf floods first, +inf after every finite value and NaN last. Returns
+    `(labels, n)` as `label_components` does: the region of `markers[i]` is `i + 1`, and the
+    ridge between two regions is 0. Raises `ValueError` for a marker outside the image or
+    two on the same pixel."""
 def grow_regions(
     graph: ContourGraph, max_gap: float = 2.0, min_area: int = 50
-) -> npt.NDArray[np.int32]:
-    """Label the areas between the contours of `graph`, from 0. Pixels within `max_gap` of a
-    contour and areas under `min_area` pixels are -1."""
+) -> Tuple[npt.NDArray[np.int32], int]:
+    """Label the areas between the contours of `graph`. Returns `(labels, n)` as
+    `label_components` does. Pixels within `max_gap` of a contour and areas under `min_area`
+    pixels are 0. Raises `ValueError` for a `max_gap` that is NaN or negative."""
 def build_contour_graph(
     img: ImageAny,
     edge_config: Optional[EdgeConfig] = None,
-    connectivity: Optional[str] = None,
+    connectivity: int = 8,
     min_component_size: Optional[int] = None,
     record_geometry: Optional[bool] = None,
     thin: Optional[bool] = None,
     record_strengths: Optional[bool] = None,
 ) -> ContourGraph:
-    """Detect edges and link them into a `ContourGraph`. `connectivity` is "c8" (default) or "c4".
+    """Detect edges and link them into a `ContourGraph`. `connectivity` is 8 or 4.
     Components of fewer than `min_component_size` (2) points are dropped. `thin` (`True`)
     first reduces the points to chains one pixel wide. `record_strengths` (`False`) keeps
     the gradient for `ContourGraph.edge_scores`."""
@@ -3192,7 +3202,7 @@ def build_graph_from_edgels(
     width: int,
     height: int,
     edgels: List[Edgel],
-    connectivity: Optional[str] = None,
+    connectivity: int = 8,
     min_component_size: Optional[int] = None,
     record_geometry: Optional[bool] = None,
     thin: Optional[bool] = None,
@@ -3200,7 +3210,7 @@ def build_graph_from_edgels(
 ) -> ContourGraph:
     """Link the edge points of a `width` x `height` image into a `ContourGraph`.
 
-    `connectivity` is "c8" (default) or "c4". Components of fewer than
+    `connectivity` is 8 or 4. Components of fewer than
     `min_component_size` (2) points are dropped. `thin` (`True`) first reduces the points to
     chains one pixel wide. `record_strengths` (`False`) keeps
     the gradient for `ContourGraph.edge_scores`."""

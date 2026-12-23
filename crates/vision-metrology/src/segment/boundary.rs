@@ -5,10 +5,10 @@
 //! every vertex lies at an exact half-pixel coordinate and the area a loop encloses is the
 //! pixel count it bounds, exactly.
 
-use vm_primitives::{AsImageView, Point2f};
+use vm_primitives::{AsImageView, Connectivity, Point2f};
 
-use super::ccl::{CcLabel, label_connected_components};
-use crate::contour::Connectivity;
+use super::LabelMap;
+use super::ccl::label_connected_components;
 
 /// Whether a [`BoundaryLoop`] bounds a region from outside or from inside.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -34,6 +34,7 @@ pub enum LoopKind {
 /// A boundary of a mask is a prior for placing a measurement, not a measurement: its
 /// vertices sit on the pixel grid by construction.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct BoundaryLoop {
     /// The label of the region this loop bounds.
     pub label: u32,
@@ -220,16 +221,14 @@ fn trace(grid: &LabelGrid<'_>, x0: i32, y0: i32, c8: bool, visited: &mut [bool])
 /// A region that reaches the image border is closed along the border, and those segments
 /// are flagged in [`BoundaryLoop::on_border`]. A hole never touches the border.
 ///
-/// Any non-zero value in the label map is a region, whether or not it was produced by
-/// [`label_connected_components`]: a label whose pixels form several components, or that
+/// The label map need not come from [`label_connected_components`]: a label whose pixels form several components, or that
 /// was labelled with the other connectivity, yields several outer loops. A hole's parent
 /// is then the smallest outer loop of its label that contains it. A region nested in
 /// another region's hole has its own outer loop and no parent link.
 ///
 /// # Example
 /// ```
-/// use vision_metrology::Image;
-/// use vision_metrology::contour::Connectivity;
+/// use vision_metrology::{Connectivity, Image};
 /// use vision_metrology::segment::{LoopKind, boundaries_of_mask};
 ///
 /// // A 3×3 ring: eight foreground pixels around one background pixel.
@@ -246,9 +245,9 @@ fn trace(grid: &LabelGrid<'_>, x0: i32, y0: i32, c8: bool, visited: &mut [bool])
 /// assert_eq!(loops[1].signed_area(), -1.0);
 /// assert_eq!((loops[0].points[0].x, loops[0].points[0].y), (0.5, 0.5));
 /// ```
-pub fn boundaries(labels: &CcLabel, connectivity: Connectivity) -> Vec<BoundaryLoop> {
-    let w = labels.label_map.width();
-    let h = labels.label_map.height();
+pub fn boundaries(labels: &LabelMap, connectivity: Connectivity) -> Vec<BoundaryLoop> {
+    let w = labels.width();
+    let h = labels.height();
     if w == 0 || h == 0 {
         return Vec::new();
     }
@@ -257,7 +256,7 @@ pub fn boundaries(labels: &CcLabel, connectivity: Connectivity) -> Vec<BoundaryL
         "label map dimensions exceed the lattice range"
     );
     let grid = LabelGrid {
-        data: labels.label_map.data(),
+        data: labels.labels().data(),
         w: w as i32,
         h: h as i32,
     };

@@ -105,13 +105,8 @@ impl ContinuousProfile {
                 continue;
             };
             if let Some((x, value)) = self.refine(img, scan, i, polarity) {
-                self.peaks.push(EdgePeak {
-                    x: x as f32,
-                    idx: i,
-                    value: value as f32,
-                    strength: value.abs() as f32,
-                    polarity,
-                });
+                self.peaks
+                    .push(EdgePeak::new(x as f32, i, value as f32, polarity));
             }
         }
     }

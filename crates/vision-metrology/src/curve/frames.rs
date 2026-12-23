@@ -8,6 +8,7 @@ use super::{Curve, point};
 /// The tangent, normal and curvature at every vertex of a [`Curve`], from
 /// [`Curve::frames`]. Each vector has one entry per vertex, in vertex order.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CurveFrames {
     /// Unit tangents, pointing along the curve's direction of travel.
     pub tangents: Vec<Vec2f>,
@@ -20,6 +21,7 @@ pub struct CurveFrames {
 
 /// A point of a [`Curve`] with the polyline's own frame there, from [`Curve::at`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct CurvePoint {
     /// The arc length, in `[0, L]`: a closed curve's is wrapped into that range.
     pub s: f32,

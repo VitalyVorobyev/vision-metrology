@@ -88,6 +88,11 @@ def test_features_edges_lsd_segment_and_laser(tmp_path, monkeypatch) -> None:
     assert eb["line_count"] + eb["arc_count"] >= 4
     assert len(eb["overlay"]) > 0
 
+    refused = client.post(
+        "/api/features/edges", json={"image_id": shapes_id, "low_thresh": -1.0}
+    )
+    assert refused.status_code == 422, refused.text
+
     # LSD lines
     lsd = client.post(
         "/api/features/lsd",

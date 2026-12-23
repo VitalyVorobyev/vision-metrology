@@ -282,6 +282,9 @@ from 1.0. On a synthetic scene this is about 2.2–2.4× faster than a wide scan
 with identical found-rate and accuracy
 ([performance and accuracy](evidence/speed.md#speed)).
 
+An estimator that finds nothing to measure returns `None`, and `find_scale_invariant` then an
+empty list.
+
 Call `estimate_scale_moments`/`estimate_scale_logpolar` and
 `ShapeModel::resample_at`/`ShapeMatcher::find` directly instead of `find_scale_invariant`
 for a `u16`/`f32` scene: the convenience wrapper is `u8`-only.

@@ -37,7 +37,7 @@ fn main() {
     println!("Running Edge2DDetector...");
     let mut det = Edge2DDetector::new();
     let cfg = Edge2DConfig::default();
-    let edgels = det.detect(&img, &cfg);
+    let edgels = det.detect(&img, &cfg).expect("a valid config");
     println!("  Detected {} edgel(s).", edgels.len());
 
     // --- Step 3: build contour graph ---

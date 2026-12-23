@@ -4,9 +4,8 @@
 use std::f32::consts::PI;
 
 use super::{Lcg, Measured, mean_std};
-use vision_metrology::contour::{
-    Connectivity, ContourPrimitive, ContourSegmentConfig, segment_polyline,
-};
+use vision_metrology::Connectivity;
+use vision_metrology::contour::{ContourPrimitive, ContourSegmentConfig, segment_polyline};
 use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_ellipse};
 use vision_metrology::laser::{LaserExtractConfig, LaserExtractor, ScanAxis};
 use vision_metrology::segment::{blob_features, label_connected_components};
@@ -291,7 +290,7 @@ pub(super) fn contour_primitive_sweep() -> Measured {
         let mut r_errs = Vec::new();
         for trial in 0..trials {
             let pts = stadium_points(r_true, 30.0, noise, trial);
-            let prims = segment_polyline(&pts, true, &cfg);
+            let prims = segment_polyline(&pts, true, &cfg).unwrap();
             let n_lines = prims
                 .iter()
                 .filter(|p| matches!(p, ContourPrimitive::Line(_)))

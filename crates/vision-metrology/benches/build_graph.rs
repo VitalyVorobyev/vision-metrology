@@ -1,9 +1,7 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
-use vision_metrology::Edgel;
-use vision_metrology::contour::{
-    Connectivity, ContourBuildConfig, build_graph_from_edgels, smooth_polyline,
-};
+use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels, smooth_polyline};
+use vision_metrology::{Connectivity, Edgel};
 use vision_metrology::{Point2f, Vec2f};
 
 fn synthetic_edgels(width: usize, height: usize) -> Vec<Edgel> {
@@ -11,24 +9,24 @@ fn synthetic_edgels(width: usize, height: usize) -> Vec<Edgel> {
 
     for y in (16..height.saturating_sub(16)).step_by(20) {
         for x in 32..width.saturating_sub(32) {
-            out.push(Edgel {
-                p: Point2f::new(x as f32, y as f32),
-                n: Vec2f::new(1.0, 0.0),
-                strength: 1.0,
-                idx: (x, y),
-            });
+            out.push(Edgel::new(
+                Point2f::new(x as f32, y as f32),
+                Vec2f::new(1.0, 0.0),
+                1.0,
+                (x, y),
+            ));
         }
     }
 
     for x in (64..width.saturating_sub(64)).step_by(80) {
         for y in 64..height.saturating_sub(64) {
             if y % 8 == 0 {
-                out.push(Edgel {
-                    p: Point2f::new(x as f32, y as f32),
-                    n: Vec2f::new(0.0, 1.0),
-                    strength: 0.8,
-                    idx: (x, y),
-                });
+                out.push(Edgel::new(
+                    Point2f::new(x as f32, y as f32),
+                    Vec2f::new(0.0, 1.0),
+                    0.8,
+                    (x, y),
+                ));
             }
         }
     }

@@ -598,8 +598,8 @@ const SETTINGS: &[Setting] = &[
     Setting("MeasureRect::half_width",          |v| at_rect(MeasureRect { half_width: v, ..rect(&STILL) }),                    [Exact, Exact, Exact]),
     Setting("Locate::HalfContrast flank_near",  |v| half(v, 4.5, 1e-3, 5.0),                                                   [Exact, Exact, Exact]),
     Setting("Locate::HalfContrast flank_far",   |v| half(2.0, v, 1e-3, 5.0),                                                   [Exact, FLOOR, Exact]),
-    Setting("Locate::HalfContrast tol",         |v| half(2.0, 4.5, v, 5.0),                                                    [Exact, FIRST, ALL]),
-    Setting("Locate::HalfContrast contrast",    |v| half(2.0, 4.5, 1e-3, v),                                                   [Exact, Exact, FLOOR]),
+    Setting("Locate::HalfContrast tol",         |v| half(2.0, 4.5, v, 5.0),                                                    [Exact, FIRST, Exact]),
+    Setting("Locate::HalfContrast contrast",    |v| half(2.0, 4.5, 1e-3, v),                                                   [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::spacing",         |v| edge_with(|c| c.spacing = v),                                              [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::max_offset",      |v| edge_with(|c| c.max_offset = v),                                           [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::saturation",      |v| edge_with(|c| c.saturation = v),                                           [Exact, Exact, Exact]),
@@ -618,7 +618,6 @@ const SETTINGS: &[Setting] = &[
 ];
 const FLOOR: Claim = No("a gate that every edge passes, or a window cut to the profile");
 const FIRST: Claim = No("every move is within it: one iteration, as documented");
-const ALL: Claim = No("no move is within it: `max_iter` iterations, as documented");
 
 #[test]
 fn bad_settings() {

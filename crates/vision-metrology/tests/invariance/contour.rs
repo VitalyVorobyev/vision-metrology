@@ -40,23 +40,23 @@ fn points(p: impl IntoIterator<Item = Point2f>) -> Reading {
 
 /// The ends of every primitive, with an arc's radius and centre.
 fn primitives(p: &[Point2f], cfg: &ContourSegmentConfig) -> Reading {
-    Reading::of(
-        segment_polyline(p, false, cfg)
-            .iter()
-            .flat_map(|s| match s {
-                ContourPrimitive::Line(l) => [l.start, l.end].map(|p| {
-                    Feature::at(p)
-                        .with(Unit::Length, l.rms)
-                        .with(Unit::Length, 0.0)
-                }),
-                ContourPrimitive::Arc(a) => [a.start, a.end].map(|p| {
-                    Feature::at(p)
-                        .with(Unit::Length, a.rms)
-                        .with(Unit::Length, a.circle.radius)
-                }),
-                _ => unreachable!("lines and arcs"),
-            }),
-    )
+    let found = match segment_polyline(p, false, cfg) {
+        Ok(found) => found,
+        Err(e) => return Reading::refused(e),
+    };
+    Reading::of(found.iter().flat_map(|s| match s {
+        ContourPrimitive::Line(l) => [l.start, l.end].map(|p| {
+            Feature::at(p)
+                .with(Unit::Length, l.rms)
+                .with(Unit::Length, 0.0)
+        }),
+        ContourPrimitive::Arc(a) => [a.start, a.end].map(|p| {
+            Feature::at(p)
+                .with(Unit::Length, a.rms)
+                .with(Unit::Length, a.circle.radius)
+        }),
+        _ => unreachable!("lines and arcs"),
+    }))
 }
 
 /// Thinning out returns points as they are. Smoothing averages 13 neighbours in `f32`: up to
@@ -93,7 +93,8 @@ fn graph(i: &Raster, _: &Frame) -> Reading {
         &mut detector,
         &Edge2DConfig::default(),
         &ContourBuildConfig::default()
-    ));
+    )
+    .expect("a valid config"));
     let total: f32 = g.edges.iter().map(|e| e.length).sum();
     let vertices = g
         .edges
@@ -109,11 +110,12 @@ fn graph(i: &Raster, _: &Frame) -> Reading {
 /// The lines and arcs of every edge of the graph.
 fn edge_primitives(i: &Raster, f: &Frame) -> Reading {
     let edgels = on_any_depth!(i, |v| Edge2DDetector::new()
-        .detect(v, &Edge2DConfig::default()));
+        .detect(v, &Edge2DConfig::default())
+        .expect("a valid config"));
     let g = build_graph_from_edgels(i.w, i.h, &edgels, &ContourBuildConfig::default());
     let all = g
         .iter_edges()
-        .flat_map(|e| segment_contour_edge(e, &config(f.len(1.0))));
+        .flat_map(|e| segment_contour_edge(e, &config(f.len(1.0))).expect("a valid config"));
     Reading::of(all.map(|s| match s {
         ContourPrimitive::Line(l) => Feature::at(l.start).and(l.end),
         ContourPrimitive::Arc(a) => Feature::at(a.start).and(a.end).and(a.circle.center),
@@ -194,7 +196,7 @@ fn an_arc_alone_is_the_arc_after_a_line() {
         let cfg = ContourSegmentConfig::default();
         let last_is_arc = |p: &[Point2f]| {
             matches!(
-                segment_polyline(p, false, &cfg).last(),
+                segment_polyline(p, false, &cfg).unwrap().last(),
                 Some(ContourPrimitive::Arc(_))
             )
         };
@@ -211,19 +213,17 @@ const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                             NaN    +inf   −1
     Setting("smooth_polyline sigma",                    |v| points(smooth_polyline(&outline(), v)),                      [COPY, CHORD, COPY]),
     Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [EVERY, EVERY, EVERY]),
-    Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, NONE]),
-    Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [NONE, WIDE, NONE]),
-    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [LEAST, WIDEST, LEAST]),
-    Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [CORNERS, CORNERS, CORNERS]),
+    Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, Exact]),
+    Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [Exact, WIDE, Exact]),
+    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [Exact, WIDEST, Exact]),
+    Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [Exact, CORNERS, Exact]),
 ];
 const COPY: Claim =
     No("no smoothing: a copy of the input, as documented for a sigma that is not positive");
 const CHORD: Claim = No("only the chord between the ends is left, as documented");
-const LEAST: Claim = No("the narrowest stride, as documented");
 const EVERY: Claim = No("every vertex is kept, as documented");
 const WIDE: Claim = No("an endless tolerance takes every point");
-const NONE: Claim = No("no fit of that kind meets it, so only the other kind is left");
-const CORNERS: Claim = No("no corner is that sharp, or every one is");
+const CORNERS: Claim = No("no corner is that sharp");
 const WIDEST: Claim = No("the widest stride that the contour allows, as documented");
 
 #[test]
