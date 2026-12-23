@@ -7,31 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Migration
-
-Rows in bold compile without a change and give other numbers.
-
-| Before | After | Compiler finds it |
-|---|---|---|
-| **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | No |
-| **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | No |
-| **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | No |
-| **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`. Remove a value that you scaled to the pixel type | No |
-| **The laser's `min_score` of 0 rejected faint stripes through the penalty** | `noise_gate` does it. Set it to 0 to keep every pair; a `min_score` chosen to reject noise can go | No |
-| `LaserExtractTuning { … }` with every field named | Add `noise_gate`, or end with `..Default::default()` | Yes |
-| **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | No |
-| `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | No |
-| **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | No |
-| **`RigPoseEstimator` measured the rotation from any two views** | It holds a rotation that they measure worse than `rotation_prior_sigma_rad`, 1e-3 rad by default. Raise that where the rotation changes by more from step to step | No |
-| **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | No |
-
 ### Added
 
 - `LaserExtractTuning::noise_gate` (Python `LaserExtractConfig.noise_gate`, npm `noise_gate`):
   how far a stripe must stand out from the noise of its scan line, which is estimated on every
   line. At the default of 7 standard deviations, lines without a stripe give a false one on
   about 1% of lines, where 60 to 80% of 8-bit lines did.
-
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
@@ -54,6 +35,11 @@ Rows in bold compile without a change and give other numbers.
   line, so a brighter reflection up to 32 px away took the place of the stripe. Stripes that move
   by up to 28 px per line are still followed. A step beyond `max_jump_px` now gives a gap of
   `max_gap_scans` + 1 lines.
+- **Python releases the GIL while it works**: detection, matching, filters, warps,
+  registration, fits, rig estimation and the other calls that take arrays. Other threads
+  used to wait for the whole call. Calls on one shared object run one at a time.
+- **Python: a `numpy.ma` masked array raises `TypeError`.** Its mask was ignored, so the
+  masked values were measured like any other.
 
 ### Fixed
 
@@ -78,6 +64,35 @@ Rows in bold compile without a change and give other numbers.
   A rotation measured with a larger σ than `rotation_prior_sigma_rad` is now held, and the step
   is a `SingleView` one. A held rotation no longer lets a grossly wrong view into the
   translation either.
+- Python: `RigPoseEstimator.estimate` gave another trajectory, without an error, when
+  `accepted` was a `bool` array holding bytes other than 0 and 1, as a view of `uint8`
+  data does.
+- Python: the type stubs now agree with the module, which `mypy` checks: classes are
+  `@final` and constructors are declared as `__new__`.
+
+### Security
+
+- The lab's desktop app builds with `cookie` 0.18.4 and `url` 2.5.9, for RUSTSEC-2026-0594
+  and RUSTSEC-2026-0592.
+
+### Migration
+
+Rows in bold run without an error and give other results.
+
+| Before | After | Found by |
+|---|---|---|
+| Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
+| **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | nothing |
+| **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | nothing |
+| **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
+| **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`. Remove a value that you scaled to the pixel type | nothing |
+| **The laser's `min_score` of 0 rejected faint stripes through the penalty** | `noise_gate` does it. Set it to 0 to keep every pair; a `min_score` chosen to reject noise can go | nothing |
+| `LaserExtractTuning { … }` with every field named | Add `noise_gate`, or end with `..Default::default()` | the compiler |
+| **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | nothing |
+| `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | the error, at run time |
+| **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |
+| **`RigPoseEstimator` measured the rotation from any two views** | It holds a rotation that they measure worse than `rotation_prior_sigma_rad`, 1e-3 rad by default. Raise that where the rotation changes by more from step to step | nothing |
+| **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
 
 ## [0.4.4] – 2026-12-23
 

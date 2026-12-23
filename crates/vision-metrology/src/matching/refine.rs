@@ -17,15 +17,6 @@ pub(crate) struct Pose {
     pub scale: f32,
 }
 
-impl Pose {
-    /// Upper bound on how far apart the two poses put any point of a model of this radius.
-    pub(crate) fn rim_distance(&self, other: &Self, radius: f32) -> f32 {
-        let r = radius.max(1.0);
-        (self.x - other.x).hypot(self.y - other.y)
-            + r * (self.angle - other.angle).hypot(self.scale - other.scale)
-    }
-}
-
 /// Fit a quadratic to the score surface around the grid maximum.
 ///
 /// The 2-D fit uses all nine samples of the 3×3 neighbourhood rather than two

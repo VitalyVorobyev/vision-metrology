@@ -33,7 +33,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   smooth edge at several scales.
 - **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
   7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
-- **A model with an infinite `angle_range` or `scale_range` saves but does not load.**
+- **A model with an infinite number saves but does not load.** An infinite `angle_range` or
+  `scale_range` does this, and so does a document with a number beyond `f32` range:
+  `ShapeModel::from_bytes` reads it as infinite and `to_bytes` writes `null`. The loader
+  checks no value. The fuzz target asserts the round trip once it does.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 - **`ShapeMatcher::find` and `LsdDetector::detect` return an empty list for a NaN setting,**
@@ -222,8 +225,6 @@ moves results or meaning.
     `LaserExtractor(sigma)` and their `set_sigma` are replaced by `config.sigma` on every
     call. `adaptive_threshold` defaults `offset` to 5, and Rust defaults to 0. `Segmenter`
     requires arguments that the free functions default.
-  - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
-    mask.
   - `watershed` names its input `gradient`, but any relief works.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
     `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.

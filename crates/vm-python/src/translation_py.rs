@@ -2,6 +2,7 @@
 //! copies inputs, while the native estimator reuses its numerical scratch.
 
 use crate::convert::In2;
+use crate::shared::Shared;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use vision_metrology::corr;
 use vm_primitives::Vec2f;
@@ -52,8 +53,7 @@ impl From<corr::Translation> for Translation {
 /// the usual numpy conversion; native scratch is reused across calls.
 #[pyclass]
 pub struct TranslationEstimator {
-    inner: corr::TranslationEstimator,
-    config: TranslationConfig,
+    state: Shared<(corr::TranslationEstimator, TranslationConfig)>,
 }
 
 #[pymethods]
@@ -62,8 +62,10 @@ impl TranslationEstimator {
     #[pyo3(signature=(config=None))]
     fn new(config: Option<TranslationConfig>) -> Self {
         Self {
-            inner: corr::TranslationEstimator::new(),
-            config: config.unwrap_or_default(),
+            state: Shared::new((
+                corr::TranslationEstimator::new(),
+                config.unwrap_or_default(),
+            )),
         }
     }
 
@@ -71,7 +73,7 @@ impl TranslationEstimator {
     /// nonzero pixels are valid. Prediction centers the bounded search.
     #[pyo3(signature=(previous,current,*,previous_mask=None,current_mask=None,prediction=None))]
     fn estimate(
-        &mut self,
+        &self,
         py: Python<'_>,
         previous: &Bound<'_, PyAny>,
         current: &Bound<'_, PyAny>,
@@ -92,26 +94,25 @@ impl TranslationEstimator {
         let av = am.as_ref().map(|m| m.as_view());
         let bv = bm.as_ref().map(|m| m.as_view());
         let p = prediction.map(|(x, y)| Vec2f::new(x, y));
-        let cfg = self.config.to_native()?;
-        let result = match (&a, &b) {
-            (AnyImage::U8(a), AnyImage::U8(b)) => {
-                self.inner
-                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
-            }
-            (AnyImage::U16(a), AnyImage::U16(b)) => {
-                self.inner
-                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
-            }
-            (AnyImage::F32(a), AnyImage::F32(b)) => {
-                self.inner
-                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
-            }
-            _ => {
-                return Err(PyValueError::new_err(
-                    "translation images must have matching dtypes",
-                ));
-            }
-        };
+        let result = self.state.with(py, |(estimator, config)| {
+            let cfg = config.to_native()?;
+            Ok::<_, PyErr>(match (&a, &b) {
+                (AnyImage::U8(a), AnyImage::U8(b)) => {
+                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                }
+                (AnyImage::U16(a), AnyImage::U16(b)) => {
+                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                }
+                (AnyImage::F32(a), AnyImage::F32(b)) => {
+                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                }
+                _ => {
+                    return Err(PyValueError::new_err(
+                        "translation images must have matching dtypes",
+                    ));
+                }
+            })
+        })?;
         result
             .map(Into::into)
             .map_err(|e| PyValueError::new_err(e.to_string()))

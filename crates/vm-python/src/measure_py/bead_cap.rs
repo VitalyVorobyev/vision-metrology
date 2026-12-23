@@ -16,6 +16,7 @@ use vm_primitives::{Point2f, Vec2f};
 use super::bead::rows;
 use crate::config::BeadCapConfig;
 use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
+use crate::shared::Shared;
 
 create_exception!(
     vision_metrology,
@@ -233,8 +234,7 @@ impl BeadCapTrace {
 /// `"open"`.
 #[pyclass]
 pub struct BeadCapper {
-    inner: NativeBeadCapper,
-    config: BeadCapConfig,
+    state: Shared<(NativeBeadCapper, BeadCapConfig)>,
 }
 
 #[pymethods]
@@ -245,30 +245,32 @@ impl BeadCapper {
         let config =
             config.unwrap_or_else(|| BeadCapConfig::new(None, None, None, None, None, None));
         let inner = NativeBeadCapper::new(config.to_native()?).map_err(value_error)?;
-        Ok(Self { inner, config })
+        Ok(Self {
+            state: Shared::new((inner, config)),
+        })
     }
 
     /// The config the capper runs with; assigning one validates it as the constructor
     /// does.
     #[getter]
-    pub fn config(&self) -> BeadCapConfig {
-        self.config.clone()
+    pub fn config(&self, py: Python<'_>) -> BeadCapConfig {
+        self.state.with(py, |(_, config)| config.clone())
     }
 
     #[setter]
-    pub fn set_config(&mut self, config: BeadCapConfig) -> PyResult<()> {
-        self.inner
-            .set_config(config.to_native()?)
-            .map_err(value_error)?;
-        self.config = config;
-        Ok(())
+    pub fn set_config(&self, py: Python<'_>, config: BeadCapConfig) -> PyResult<()> {
+        self.state.with(py, |(inner, current)| {
+            inner.set_config(config.to_native()?).map_err(value_error)?;
+            *current = config;
+            Ok(())
+        })
     }
 
     /// Measure the end of the bead whose last wall points are `walls`, heading towards the
     /// end along `heading`.
     #[pyo3(signature = (image, walls, heading, polarity="light", mask=None))]
     pub fn measure(
-        &mut self,
+        &self,
         py: Python<'_>,
         image: &Bound<'_, PyAny>,
         walls: ((f32, f32), (f32, f32)),
@@ -293,10 +295,14 @@ impl BeadCapper {
         let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
-        let cap = with_any_image!(
-            any, view => self.inner.measure(view, mask.as_ref(), walls, heading, polarity)
-        )
-        .map_err(|r| BeadCapRejected::new_err(r.as_str()))?;
+        let cap = self
+            .state
+            .with(py, |(capper, _)| {
+                with_any_image!(
+                    any, view => capper.measure(view, mask.as_ref(), walls, heading, polarity)
+                )
+            })
+            .map_err(|r| BeadCapRejected::new_err(r.as_str()))?;
         BeadCap::from_native(py, &cap)
     }
 }

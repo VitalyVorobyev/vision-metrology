@@ -106,7 +106,7 @@ impl BlobFeatures {
 
 pub(crate) fn otsu_threshold_impl(py: Python<'_>, img: In2<'_, u8>) -> PyResult<u8> {
     let image = image_from_numpy(py, &img)?;
-    Ok(otsu_threshold(image.as_view()))
+    Ok(py.detach(|| otsu_threshold(image.as_view())))
 }
 
 pub(crate) fn threshold_binary_impl<'py>(
@@ -115,7 +115,7 @@ pub(crate) fn threshold_binary_impl<'py>(
     threshold: u8,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy(py, &img)?;
-    let out = threshold_binary(&image, threshold);
+    let out = py.detach(|| threshold_binary(&image, threshold));
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -141,8 +141,11 @@ pub(crate) fn label_components_impl<'py>(
     let image = image_from_numpy(py, &img)?;
     let conn = parse_connectivity(connectivity.unwrap_or(8))?;
 
-    let ccl = label_connected_components(image.as_view(), conn);
-    let flat: Vec<i32> = ccl.label_map.data().iter().map(|&v| v as i32).collect();
+    let (ccl, flat) = py.detach(|| {
+        let ccl = label_connected_components(image.as_view(), conn);
+        let flat: Vec<i32> = ccl.label_map.data().iter().map(|&v| v as i32).collect();
+        (ccl, flat)
+    });
     let arr = numpy::ndarray::Array2::from_shape_vec((image.height(), image.width()), flat)
         .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("{e}")))?;
     Ok((arr.into_pyarray(py), ccl.num_labels))
@@ -199,7 +202,7 @@ pub(crate) fn component_stats_impl<'py>(
     min_area: Option<u32>,
 ) -> PyResult<Bound<'py, PyList>> {
     let ccl = ccl_from_numpy(&label_img, n_labels, Some(n_labels))?;
-    let stats = component_stats(&ccl, min_area.unwrap_or(1));
+    let stats = py.detach(|| component_stats(&ccl, min_area.unwrap_or(1)));
 
     let list = PyList::empty(py);
     for s in &stats {
@@ -228,7 +231,7 @@ pub(crate) fn blob_features_impl<'py>(
     min_area: Option<u32>,
 ) -> PyResult<Bound<'py, PyList>> {
     let ccl = ccl_from_numpy(&label_img, n_labels, Some(n_labels))?;
-    let blobs = blob_features(&ccl, min_area.unwrap_or(1));
+    let blobs = py.detach(|| blob_features(&ccl, min_area.unwrap_or(1)));
 
     let list = PyList::empty(py);
     for b in blobs {
@@ -280,7 +283,7 @@ pub(crate) fn adaptive_threshold_impl<'py>(
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy(py, &img)?;
     let cfg = AdaptiveThreshConfig { radius, offset };
-    let out = adaptive_threshold(image.as_view(), &cfg);
+    let out = py.detach(|| adaptive_threshold(image.as_view(), &cfg));
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -301,7 +304,7 @@ pub(crate) fn watershed_impl<'py>(
             )));
         }
     }
-    let out = watershed(image.as_view(), &markers);
+    let out = py.detach(|| watershed(image.as_view(), &markers));
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -315,7 +318,8 @@ pub(crate) fn grow_regions_impl<'py>(
     min_area: u32,
 ) -> PyResult<Bound<'py, PyArray2<i32>>> {
     let cfg = RegionGrowConfig { max_gap, min_area };
-    let out = grow_regions(graph.native(), &cfg);
+    let graph = graph.native();
+    let out = py.detach(|| grow_regions(graph, &cfg));
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;

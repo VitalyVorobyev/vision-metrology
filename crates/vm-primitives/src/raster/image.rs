@@ -711,4 +711,29 @@ mod tests {
         assert_eq!(sub.row(2), &[42, 11]);
         assert_eq!(sub.get(0, 2), Some(&42));
     }
+
+    /// The unchecked accessors on a view with padding between its rows, over every pixel.
+    #[test]
+    fn unchecked_access_reaches_every_pixel_of_a_strided_view() {
+        // 4 x 3 with a stride of 5.
+        let mut data: Vec<u16> = (0..15).collect();
+        let mut view = ImageViewMut::from_slice_mut(4, 3, 5, &mut data).expect("valid view");
+        for y in 0..3 {
+            for x in 0..4 {
+                // SAFETY: `x < 4` and `y < 3`.
+                unsafe { *view.get_unchecked_mut(x, y) += 100 };
+            }
+        }
+        let view = ImageView::from_slice(4, 3, 5, &data).expect("valid view");
+        for y in 0..3 {
+            for x in 0..4 {
+                // SAFETY: `x < 4` and `y < 3`.
+                assert_eq!(
+                    unsafe { *view.get_unchecked(x, y) },
+                    (y * 5 + x + 100) as u16
+                );
+            }
+        }
+        assert_eq!(data[4], 4, "padding is not written");
+    }
 }

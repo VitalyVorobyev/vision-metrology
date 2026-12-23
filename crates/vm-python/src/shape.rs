@@ -8,6 +8,7 @@ use vision_metrology::lsd::LsdDetector as NativeLsdDetector;
 
 use crate::config::{FitConfig, LsdConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::shared::Shared;
 use crate::types::{Circle, Ellipse, Line, LineSegment};
 
 fn segments_to_pylist<'py>(
@@ -40,8 +41,7 @@ fn segments_to_pylist<'py>(
 /// Python-facing Line Segment Detector.
 #[pyclass]
 pub struct LsdDetector {
-    det: NativeLsdDetector,
-    cfg: LsdConfig,
+    state: Shared<(NativeLsdDetector, LsdConfig)>,
 }
 
 #[pymethods]
@@ -51,31 +51,32 @@ impl LsdDetector {
     #[pyo3(signature = (config=None))]
     pub fn new(config: Option<LsdConfig>) -> Self {
         Self {
-            det: NativeLsdDetector::new(),
-            cfg: config.unwrap_or_default(),
+            state: Shared::new((NativeLsdDetector::new(), config.unwrap_or_default())),
         }
     }
 
     /// Detect line segments in a 2-D `uint8`, `uint16` or `float32` numpy array.
     pub fn detect<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyList>> {
         let any = any_image_from_numpy(py, img)?;
-        let cfg = self.cfg.to_native()?;
-        let segs = with_any_image!(any, view => self.det.detect(view, &cfg));
+        let segs = self.state.with(py, |(det, cfg)| {
+            let cfg = cfg.to_native()?;
+            Ok::<_, PyErr>(with_any_image!(any, view => det.detect(view, &cfg)))
+        })?;
         segments_to_pylist(py, &segs)
     }
 
     /// Return a copy of the current detector config.
-    pub fn config(&self) -> LsdConfig {
-        self.cfg.clone()
+    pub fn config(&self, py: Python<'_>) -> LsdConfig {
+        self.state.with(py, |(_, cfg)| cfg.clone())
     }
 
     /// Replace detector configuration.
-    pub fn set_config(&mut self, config: LsdConfig) {
-        self.cfg = config;
+    pub fn set_config(&self, py: Python<'_>, config: LsdConfig) {
+        self.state.with(py, |(_, cfg)| *cfg = config);
     }
 }
 
@@ -85,7 +86,7 @@ impl LsdDetector {
 /// config can be set once and reused, matching the other bindings.
 #[pyclass]
 pub struct Fitter {
-    cfg: FitConfig,
+    cfg: Shared<FitConfig>,
 }
 
 #[pymethods]
@@ -95,7 +96,7 @@ impl Fitter {
     #[pyo3(signature = (config=None))]
     pub fn new(config: Option<FitConfig>) -> Self {
         Self {
-            cfg: config.unwrap_or_default(),
+            cfg: Shared::new(config.unwrap_or_default()),
         }
     }
 
@@ -103,13 +104,13 @@ impl Fitter {
     ///
     /// Returns an `Ellipse`, or `None` when the fit fails.
     pub fn fit_ellipse<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         pts: Coords<'py>,
     ) -> PyResult<Option<Py<PyAny>>> {
         let points = pts.points("pts")?;
-        let cfg = self.cfg.to_native()?;
-        match fit_ellipse(&points, &cfg) {
+        let cfg = self.config(py).to_native()?;
+        match py.detach(|| fit_ellipse(&points, &cfg)) {
             Ok(f) => {
                 let obj = Py::new(
                     py,
@@ -135,13 +136,13 @@ impl Fitter {
     /// Returns a `Circle` carrying the residual statistics, or `None` when the
     /// fit fails.
     pub fn fit_circle<'py>(
-        &mut self,
+        &self,
         py: Python<'py>,
         pts: Coords<'py>,
     ) -> PyResult<Option<Py<PyAny>>> {
         let points = pts.points("pts")?;
-        let cfg = self.cfg.to_native()?;
-        match fit_circle(&points, &cfg) {
+        let cfg = self.config(py).to_native()?;
+        match py.detach(|| fit_circle(&points, &cfg)) {
             Ok(f) => {
                 let obj = Py::new(
                     py,
@@ -164,14 +165,10 @@ impl Fitter {
     ///
     /// Returns a `Line` carrying the residual statistics, or `None` when the
     /// fit fails (fewer than 2 points, or all points coincident/down-weighted).
-    pub fn fit_line<'py>(
-        &mut self,
-        py: Python<'py>,
-        pts: Coords<'py>,
-    ) -> PyResult<Option<Py<PyAny>>> {
+    pub fn fit_line<'py>(&self, py: Python<'py>, pts: Coords<'py>) -> PyResult<Option<Py<PyAny>>> {
         let points = pts.points("pts")?;
-        let cfg = self.cfg.to_native()?;
-        match fit_line(&points, &cfg) {
+        let cfg = self.config(py).to_native()?;
+        match py.detach(|| fit_line(&points, &cfg)) {
             Ok(f) => {
                 let obj = Py::new(
                     py,
@@ -192,13 +189,13 @@ impl Fitter {
     }
 
     /// Return a copy of the current config.
-    pub fn config(&self) -> FitConfig {
-        self.cfg.clone()
+    pub fn config(&self, py: Python<'_>) -> FitConfig {
+        self.cfg.with(py, |cfg| cfg.clone())
     }
 
     /// Replace the config.
-    pub fn set_config(&mut self, config: FitConfig) {
-        self.cfg = config;
+    pub fn set_config(&self, py: Python<'_>, config: FitConfig) {
+        self.cfg.with(py, |cfg| *cfg = config);
     }
 }
 
@@ -207,7 +204,7 @@ pub(crate) fn detect_line_segments_impl<'py>(
     img: &Bound<'py, PyAny>,
     config: LsdConfig,
 ) -> PyResult<Bound<'py, PyList>> {
-    let mut det = LsdDetector::new(Some(config));
+    let det = LsdDetector::new(Some(config));
     det.detect(py, img)
 }
 

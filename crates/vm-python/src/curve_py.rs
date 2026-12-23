@@ -315,21 +315,27 @@ impl Curve {
     }
 
     /// The curve resampled at about `spacing` along its length.
-    fn resample(&self, spacing: f32) -> PyResult<Self> {
-        let inner = self.inner.resample(spacing).map_err(native_err)?;
+    fn resample(&self, py: Python<'_>, spacing: f32) -> PyResult<Self> {
+        let inner = py
+            .detach(|| self.inner.resample(spacing))
+            .map_err(native_err)?;
         Ok(Self { inner })
     }
 
     /// The curve resampled to `count` points uniform along its length.
-    fn resample_count(&self, count: usize) -> PyResult<Self> {
-        let inner = self.inner.resample_count(count).map_err(native_err)?;
+    fn resample_count(&self, py: Python<'_>, count: usize) -> PyResult<Self> {
+        let inner = py
+            .detach(|| self.inner.resample_count(count))
+            .map_err(native_err)?;
         Ok(Self { inner })
     }
 
     /// Tangent, normal and signed curvature at every vertex, over the half-window
     /// `window` of arc length.
-    fn frames(&self, window: f32) -> PyResult<CurveFrames> {
-        let inner = self.inner.frames(window).map_err(native_err)?;
+    fn frames(&self, py: Python<'_>, window: f32) -> PyResult<CurveFrames> {
+        let inner = py
+            .detach(|| self.inner.frames(window))
+            .map_err(native_err)?;
         Ok(CurveFrames { inner })
     }
 
@@ -346,10 +352,10 @@ impl Curve {
 
     /// The point of the curve nearest to `point`; `tolerance` is the distance margin
     /// within which another branch makes the answer ambiguous.
-    fn nearest(&self, point: (f32, f32), tolerance: f32) -> PyResult<NearestPoint> {
-        let inner = self
-            .inner
-            .nearest(Point2f::new(point.0, point.1), tolerance)
+    fn nearest(&self, py: Python<'_>, point: (f32, f32), tolerance: f32) -> PyResult<NearestPoint> {
+        let point = Point2f::new(point.0, point.1);
+        let inner = py
+            .detach(|| self.inner.nearest(point, tolerance))
             .map_err(native_err)?;
         Ok(NearestPoint { inner })
     }
@@ -373,6 +379,7 @@ impl Curve {
     #[pyo3(signature = (distance, join = "round", max_angle = 5f32.to_radians(), miter_limit = 2.0))]
     fn offset(
         &self,
+        py: Python<'_>,
         distance: f32,
         join: &str,
         max_angle: f32,
@@ -381,20 +388,27 @@ impl Curve {
         let cfg = curve::OffsetConfig {
             join: parse_join(join, max_angle, miter_limit)?,
         };
-        let inner = self.inner.offset(distance, &cfg).map_err(native_err)?;
+        let inner = py
+            .detach(|| self.inner.offset(distance, &cfg))
+            .map_err(native_err)?;
         Ok(OffsetCurve { inner })
     }
 
     /// This pixel curve on a calibrated plane, in the plane's millimetres. `pose` is
     /// the `(4, 4)` camera-from-reference transform. Raises `ValueError` when a vertex
     /// does not map onto the plane.
-    fn to_plane(&self, camera: CameraModel, pose: In2<'_, f64>, plane: Plane3) -> PyResult<Self> {
+    fn to_plane(
+        &self,
+        py: Python<'_>,
+        camera: CameraModel,
+        pose: In2<'_, f64>,
+        plane: Plane3,
+    ) -> PyResult<Self> {
         let camera = camera_from_py(camera)?;
         let pose = pose_from_numpy(&pose)?;
         let plane = plane_from_py(plane)?;
-        let inner = self
-            .inner
-            .to_plane(&camera, &pose, &plane)
+        let inner = py
+            .detach(|| self.inner.to_plane(&camera, &pose, &plane))
             .map_err(native_err)?;
         Ok(Self { inner })
     }

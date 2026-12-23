@@ -2,6 +2,7 @@
 use crate::config::SimilarityConfig;
 use crate::convert::In2;
 use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy};
+use crate::shared::Shared;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use vision_metrology::corr;
 use vm_primitives::{Similarity2f, Vec2f, similarity_parts};
@@ -50,8 +51,7 @@ impl From<corr::Similarity> for Similarity {
 /// the usual numpy conversion; native scratch is reused across calls.
 #[pyclass]
 pub struct SimilarityEstimator {
-    inner: corr::SimilarityEstimator,
-    config: SimilarityConfig,
+    state: Shared<(corr::SimilarityEstimator, SimilarityConfig)>,
 }
 
 #[pymethods]
@@ -60,8 +60,7 @@ impl SimilarityEstimator {
     #[pyo3(signature=(config=None))]
     fn new(config: Option<SimilarityConfig>) -> Self {
         Self {
-            inner: corr::SimilarityEstimator::new(),
-            config: config.unwrap_or_default(),
+            state: Shared::new((corr::SimilarityEstimator::new(), config.unwrap_or_default())),
         }
     }
 
@@ -69,7 +68,7 @@ impl SimilarityEstimator {
     /// nonzero pixels are valid. Prediction is (tx, ty, angle_radians, positive_scale).
     #[pyo3(signature=(previous,current,*,previous_mask=None,current_mask=None,prediction=None))]
     fn estimate(
-        &mut self,
+        &self,
         py: Python<'_>,
         previous: &Bound<'_, PyAny>,
         current: &Bound<'_, PyAny>,
@@ -98,26 +97,25 @@ impl SimilarityEstimator {
         }
         let p = prediction
             .map(|(x, y, angle, scale)| Similarity2f::new(Vec2f::new(x, y), angle, scale));
-        let cfg = self.config.to_native()?;
-        let result = match (&a, &b) {
-            (AnyImage::U8(a), AnyImage::U8(b)) => {
-                self.inner
-                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
-            }
-            (AnyImage::U16(a), AnyImage::U16(b)) => {
-                self.inner
-                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
-            }
-            (AnyImage::F32(a), AnyImage::F32(b)) => {
-                self.inner
-                    .estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
-            }
-            _ => {
-                return Err(PyValueError::new_err(
-                    "similarity images must have matching dtypes",
-                ));
-            }
-        };
+        let result = self.state.with(py, |(estimator, config)| {
+            let cfg = config.to_native()?;
+            Ok::<_, PyErr>(match (&a, &b) {
+                (AnyImage::U8(a), AnyImage::U8(b)) => {
+                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                }
+                (AnyImage::U16(a), AnyImage::U16(b)) => {
+                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                }
+                (AnyImage::F32(a), AnyImage::F32(b)) => {
+                    estimator.estimate(a.as_view(), b.as_view(), av.as_ref(), bv.as_ref(), p, &cfg)
+                }
+                _ => {
+                    return Err(PyValueError::new_err(
+                        "similarity images must have matching dtypes",
+                    ));
+                }
+            })
+        })?;
         result
             .map(Into::into)
             .map_err(|e| PyValueError::new_err(e.to_string()))

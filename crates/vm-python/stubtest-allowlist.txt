@@ -1,0 +1,15 @@
+# What `python -m mypy.stubtest vision_metrology` may report. CI runs it over the stubs.
+
+# The compiled extension inside the package: `__init__.py` re-exports it, and the
+# package's stubs are its types.
+vision_metrology\.vision_metrology
+
+# Type aliases that exist only in the stubs.
+vision_metrology\.(ImageU8|ImageAny|PointsF32|PointsIn|RaysIn|SignalF32|ArrayF64|Matrix3x3|Pose3)
+
+# Callables with a default that PyO3 cannot print, so the runtime signature says `...`.
+# tests/test_bindings.py passes each stubbed value and compares the result.
+vision_metrology\.Curve\.offset
+vision_metrology\.Locate\.half_contrast
+vision_metrology\.MetrologyModel\.(apply|explain|layout)
+vision_metrology\.(DisplacementConfig|ProfileSampler|RegionCheck|RigPoseConfig|RigSmootherConfig)\.__new__

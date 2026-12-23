@@ -11,6 +11,7 @@ use vision_metrology::measure::diagnostics::{
 use super::{MeasureRejected, arc_from, radial_from, rect_from, strip_from};
 use crate::config::MeasureConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::shared::Shared;
 use crate::types::{LevelEdge, MeasureEdge, MeasurePair};
 
 /// A reusable caliper: place it on a rectangle, arc, radial path or strip, then
@@ -22,7 +23,7 @@ use crate::types::{LevelEdge, MeasureEdge, MeasurePair};
 /// caliper, keeping its config and scratch buffers.
 #[pyclass]
 pub struct Caliper {
-    inner: NativeCaliper,
+    inner: Shared<NativeCaliper>,
 }
 
 #[pymethods]
@@ -38,10 +39,10 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: NativeCaliper::rect(
+            inner: Shared::new(NativeCaliper::rect(
                 rect_from(center, angle, half_len, half_width),
                 config.unwrap_or_default().to_native()?,
-            ),
+            )),
         })
     }
 
@@ -57,10 +58,10 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: NativeCaliper::arc(
+            inner: Shared::new(NativeCaliper::arc(
                 arc_from(center, radius, angle_start, angle_extent, half_width),
                 config.unwrap_or_default().to_native()?,
-            ),
+            )),
         })
     }
 
@@ -77,10 +78,10 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: NativeCaliper::radial(
+            inner: Shared::new(NativeCaliper::radial(
                 radial_from(center, radius, angle, half_len, half_width),
                 config.unwrap_or_default().to_native()?,
-            ),
+            )),
         })
     }
 
@@ -101,62 +102,67 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: NativeCaliper::strip(
+            inner: Shared::new(NativeCaliper::strip(
                 strip_from(start, end, half_width, samples, across)?,
                 config.unwrap_or_default().to_native()?,
-            ),
+            )),
         })
     }
 
     /// Move to a new rectangle, keeping the config and buffers.
-    pub fn move_to_rect(&mut self, center: (f32, f32), angle: f32, half_len: f32, half_width: f32) {
-        self.inner
-            .set_rect(rect_from(center, angle, half_len, half_width));
+    pub fn move_to_rect(
+        &self,
+        py: Python<'_>,
+        center: (f32, f32),
+        angle: f32,
+        half_len: f32,
+        half_width: f32,
+    ) {
+        let rect = rect_from(center, angle, half_len, half_width);
+        self.inner.with(py, |caliper| caliper.set_rect(rect));
     }
 
     /// Move to a new arc, keeping the config and buffers.
     pub fn move_to_arc(
-        &mut self,
+        &self,
+        py: Python<'_>,
         center: (f32, f32),
         radius: f32,
         angle_start: f32,
         angle_extent: f32,
         half_width: f32,
     ) {
-        self.inner.set_arc(arc_from(
-            center,
-            radius,
-            angle_start,
-            angle_extent,
-            half_width,
-        ));
+        let arc = arc_from(center, radius, angle_start, angle_extent, half_width);
+        self.inner.with(py, |caliper| caliper.set_arc(arc));
     }
 
     /// Move to a new radial placement, keeping the config and buffers.
     pub fn move_to_radial(
-        &mut self,
+        &self,
+        py: Python<'_>,
         center: (f32, f32),
         radius: f32,
         angle: f32,
         half_len: f32,
         half_width: f32,
     ) {
-        self.inner
-            .set_radial(radial_from(center, radius, angle, half_len, half_width));
+        let radial = radial_from(center, radius, angle, half_len, half_width);
+        self.inner.with(py, |caliper| caliper.set_radial(radial));
     }
 
     /// Move to a new strip, keeping the config and buffers.
     #[pyo3(signature = (start, end, half_width=0.0, samples=None, across=None))]
     pub fn move_to_strip(
-        &mut self,
+        &self,
+        py: Python<'_>,
         start: (f32, f32),
         end: (f32, f32),
         half_width: f32,
         samples: Option<usize>,
         across: Option<usize>,
     ) -> PyResult<()> {
-        self.inner
-            .set_strip(strip_from(start, end, half_width, samples, across)?);
+        let strip = strip_from(start, end, half_width, samples, across)?;
+        self.inner.with(py, |caliper| caliper.set_strip(strip));
         Ok(())
     }
 
@@ -164,69 +170,74 @@ impl Caliper {
     ///
     /// Raises `MeasureRejected` when nothing was found; its `args[0]` names
     /// the gate that fired.
-    pub fn measure(
-        &mut self,
-        py: Python<'_>,
-        img: &Bound<'_, PyAny>,
-    ) -> PyResult<Vec<MeasureEdge>> {
+    pub fn measure(&self, py: Python<'_>, img: &Bound<'_, PyAny>) -> PyResult<Vec<MeasureEdge>> {
         let any = any_image_from_numpy(py, img)?;
-        with_any_image!(any, view => {
-            self.inner
-                .measure(view)
-                .map(|edges| edges.iter().copied().map(MeasureEdge::from).collect())
-                .map_err(|r| MeasureRejected::new_err(r.as_str()))
-        })
+        self.inner
+            .with(py, |caliper| {
+                with_any_image!(any, view => {
+                    caliper
+                        .measure(view)
+                        .map(|edges| edges.iter().copied().map(MeasureEdge::from).collect())
+                })
+            })
+            .map_err(|r| MeasureRejected::new_err(r.as_str()))
     }
 
     /// Extract opposite-polarity edge pairs — one per bar or gap crossed.
     pub fn measure_pairs(
-        &mut self,
+        &self,
         py: Python<'_>,
         img: &Bound<'_, PyAny>,
     ) -> PyResult<Vec<MeasurePair>> {
         let any = any_image_from_numpy(py, img)?;
-        with_any_image!(any, view => {
-            Ok(self
-                .inner
-                .measure_pairs(view)
-                .iter()
-                .copied()
-                .map(MeasurePair::from)
-                .collect())
-        })
+        Ok(self.inner.with(py, |caliper| {
+            with_any_image!(any, view => {
+                caliper
+                    .measure_pairs(view)
+                    .iter()
+                    .copied()
+                    .map(MeasurePair::from)
+                    .collect()
+            })
+        }))
     }
 
     /// The averaged 1-D profile from the last `measure` call.
-    pub fn profile(&self) -> Vec<f32> {
-        self.inner.profile().to_vec()
+    pub fn profile(&self, py: Python<'_>) -> Vec<f32> {
+        self.inner.with(py, |caliper| caliper.profile().to_vec())
     }
 
     /// Distance between profile samples, in pixels, at the current placement: the
     /// scan's extent divided by `samples - 1`, which differs from the config's `step`
     /// whenever the extent is not a whole number of steps. It converts a `LevelEdge.x`
     /// to pixels along the scan: index `x` sits `x * spacing` from the first sample.
-    pub fn spacing(&self) -> f32 {
-        self.inner.spacing()
+    pub fn spacing(&self, py: Python<'_>) -> f32 {
+        self.inner.with(py, |caliper| caliper.spacing())
     }
 
     /// Measure and keep every intermediate — see `CaliperTrace`. Never raises
     /// `MeasureRejected`: a rejection is the trace's `reject`.
-    pub fn explain(&mut self, py: Python<'_>, img: &Bound<'_, PyAny>) -> PyResult<CaliperTrace> {
+    pub fn explain(&self, py: Python<'_>, img: &Bound<'_, PyAny>) -> PyResult<CaliperTrace> {
         let any = any_image_from_numpy(py, img)?;
-        let trace = with_any_image!(any, view => native_explain(&mut self.inner, view));
+        let trace = self.inner.with(
+            py,
+            |caliper| with_any_image!(any, view => native_explain(caliper, view)),
+        );
         Ok(CaliperTrace::from_native(py, trace))
     }
 
     /// The level crossings behind the last `measure` call's edges: one for
     /// `Locate.midpoint_crossing`, one per edge for `Locate.half_contrast`, none for
     /// `Locate.gradient_peak`. `x` is in profile samples.
-    pub fn levels(&self) -> Vec<LevelEdge> {
-        self.inner
-            .levels()
-            .iter()
-            .copied()
-            .map(LevelEdge::from)
-            .collect()
+    pub fn levels(&self, py: Python<'_>) -> Vec<LevelEdge> {
+        self.inner.with(py, |caliper| {
+            caliper
+                .levels()
+                .iter()
+                .copied()
+                .map(LevelEdge::from)
+                .collect()
+        })
     }
 }
 
