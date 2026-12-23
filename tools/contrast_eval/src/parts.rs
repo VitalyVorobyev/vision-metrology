@@ -116,14 +116,17 @@ fn locate(
     img: Image<u8>,
 ) -> Option<Known> {
     let cfg = ShapeSearchConfig {
-        min_score: 0.3,
+        min_score: Some(0.3),
         refinement: Refinement::LeastSquares,
         ..Default::default()
     };
     let mut matcher = ShapeMatcher::new();
     models
         .iter()
-        .filter_map(|m| matcher.find(&img, m, &cfg).first().map(|f| f.pose))
+        .filter_map(|m| {
+            let found = matcher.find(&img, m, &cfg).expect("a valid search");
+            found.first().map(|f| f.pose)
+        })
         .map(|pose| (zncc(reference, roi, &img, &pose), pose))
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .filter(|(z, _)| *z >= MIN_ZNCC)
@@ -204,7 +207,7 @@ impl<P: Pixel + Sync> Group<'_, P> {
             min_contrast: Contrast::Raw(floor),
             ..Default::default()
         };
-        let found = m.find(&self.imgs[j], model, &cfg);
+        let found = m.find(&self.imgs[j], model, &cfg).expect("a valid search");
         let (from, to) = (&self.known[i].pose, &self.known[j].pose);
         let c = Point2f::new(
             self.roi.x + 0.5 * self.roi.width,
