@@ -51,6 +51,15 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   constant factor; the bias floor covers it at the stated noise, but false rejects grow
   with heavier noise ([registration](../evidence/registration.md#registration-calibration-the-regional-check)). An effective-sample-size correction of
   the covariance would make the test noise-independent.
+- **`TranslationEstimator` has a phase bias under noise.** With 3 grey levels of noise in a
+  96 px window, the worst bias over the subpixel phase is 0.019 px on texture blurred by
+  sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement`, in a 64 px window on the same
+  images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. Find
+  the cause before choosing a remedy.
+- **`displacement` can be wrong when all contrast lies in the outer 2 px of the window.** On a
+  photo of a circuit board, reduced 4 times, a 32 px window read (−1.14, −0.46) for a true shift
+  of (−0.50, −0.25), with a score of 0.94. Taking the border gradients from the image, or
+  refusing a step that lowers the correlation, did not help overall.
 - **Similarity is not yet promoted.** Its recalibrated check raises coverage on the
   development sequences, but its reciprocal-closure p95 there is worse than translation's (more,
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
@@ -274,6 +283,13 @@ moves results or meaning.
 - **`corr::find` with rotation can return an angle 3.8° off** at a score of 0.96: 3 of 192
   poses on a smooth synthetic texture, with 64 px and 65 px square templates. The position is
   then 0.4 px off; the other poses are within 1.2°.
+- **`displacement` needs a status for a window cut off by the image edge, for 0.5.** A
+  placement at the configured search radius is checked one pixel further out, but one at the
+  image edge cannot be. When the content has left `curr`, the best remaining placement comes
+  back as `Ok`, often with a high score. Rejecting every placement at the edge would also
+  reject true ones, so the result needs a status, as `Translation` has. It breaks
+  struct literals of `Displacement`. Until then the rustdoc, the stub and the
+  [guide](../bead.md#from-frame-to-frame) state the limit.
 - **The pose audit at scale.** corrmatch 0.3 has scale search,
   `u16` and `f32`; the migration is scheduled for 0.5. Afterwards `pose_audit`'s ZNCC
   cross-check can cover scaled poses.
