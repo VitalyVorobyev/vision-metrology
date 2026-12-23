@@ -131,6 +131,7 @@ Runnable programs are in
 | `inspect_canend` | Locate → fixture → measure → pass/fail on a directory of frames |
 | `align_crops` | Teach → find → rectify into canonical model-frame crops |
 | `pose_audit` | Independent ZNCC cross-check of recovered poses, diagnostic overlays |
+| `pose_truth` | Pose accuracy on real frames, by known motions and by the same parts under other lights |
 | `birdseye_mosaic` | Bird's-eye composite of two calibrated cameras |
 | `caliperbench_run` | Strip calipers over a CaliperBench requests file (its JSONL protocol) |
 

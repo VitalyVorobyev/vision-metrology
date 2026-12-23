@@ -45,7 +45,7 @@ pub struct Refine {
 
 #[pymethods]
 impl Refine {
-    /// Report the quadratic-peak subpixel estimate of the correlation search directly.
+    /// Report the peak of a quadratic surface through the correlation scores.
     #[staticmethod]
     pub fn none() -> Self {
         Self {

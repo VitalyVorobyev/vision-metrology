@@ -9,7 +9,8 @@ with the data reproduces it:
 - the IDs are grouped into strata (DamSegment: its difficulty; HPatches: illumination
   or viewpoint; HRF: the subject group; Commons parts: parts or structures);
 - within a stratum, IDs are ranked by `sha256("<seed>|<id>")`, and the first
-  `round(dev_fraction * n)` are dev, the rest test.
+  `round(dev_fraction * n)` are dev, the rest test. The fraction is 0.3, and 0 for a dataset
+  that only confirms what was chosen on another.
 
 A split is frozen once committed: settings are chosen on dev before test is ever run.
 This script therefore refuses to overwrite an existing split file. `--check` recomputes
@@ -74,18 +75,21 @@ def commons_ids(folder: pathlib.Path) -> dict[str, list[str]]:
     """Photographs, by stem, per the group that the registry gives each. Every place measured
     in one photograph stays on one side."""
     entries = json.loads((HERE / "registry.json").read_text(encoding="utf-8"))["datasets"]
-    files = next(e for e in entries if e["id"] == "commons-parts")["files"]
+    files = next(e for e in entries if e["id"] == folder.name)["files"]
+    groups = [g for g in ("parts", "structures") if any(f["group"] == g for f in files)]
     return {
         group: sorted(pathlib.Path(f["name"]).stem for f in files if f["group"] == group)
-        for group in ("parts", "structures")
+        for group in groups
     }
 
 
+# How each dataset is listed, its unit, and its dev fraction.
 LISTERS = {
-    "commons-parts": (commons_ids, "image"),
-    "damsegment": (damsegment_ids, "image"),
-    "hrf": (hrf_ids, "image"),
-    "hpatches": (hpatches_ids, "sequence"),
+    "commons-parts": (commons_ids, "image", DEV_FRACTION),
+    "commons-parts-2": (commons_ids, "image", 0.0),
+    "damsegment": (damsegment_ids, "image", DEV_FRACTION),
+    "hrf": (hrf_ids, "image", DEV_FRACTION),
+    "hpatches": (hpatches_ids, "sequence", DEV_FRACTION),
 }
 
 
@@ -93,7 +97,7 @@ def rank(ids: list[str]) -> list[str]:
     return sorted(ids, key=lambda i: hashlib.sha256(f"{SEED}|{i}".encode("utf-8")).hexdigest())
 
 
-def build(dataset: str, strata: dict[str, list[str]], unit: str) -> dict:
+def build(dataset: str, strata: dict[str, list[str]], unit: str, dev_fraction: float) -> dict:
     dev: list[str] = []
     test: list[str] = []
     counts = {}
@@ -101,7 +105,7 @@ def build(dataset: str, strata: dict[str, list[str]], unit: str) -> dict:
         if not ids:
             sys.exit(f"{dataset}: stratum '{name}' is empty; is the data extracted?")
         ranked = rank(ids)
-        k = round(DEV_FRACTION * len(ranked))
+        k = round(dev_fraction * len(ranked))
         dev.extend(sorted(ranked[:k], key=natural))
         test.extend(sorted(ranked[k:], key=natural))
         counts[name] = {"dev": k, "test": len(ranked) - k}
@@ -110,7 +114,7 @@ def build(dataset: str, strata: dict[str, list[str]], unit: str) -> dict:
         "unit": unit,
         "rule": (
             f"per stratum, rank IDs by sha256('{SEED}|<id>'); the first "
-            f"round({DEV_FRACTION} * n) are dev, the rest test"
+            f"round({dev_fraction} * n) are dev, the rest test"
         ),
         "strata": counts,
         "dev": dev,
@@ -129,8 +133,8 @@ def main() -> int:
         help="the folder that holds data/<id>/ (default: data/ in this checkout)",
     )
     args = parser.parse_args()
-    lister, unit = LISTERS[args.id]
-    split = build(args.id, lister(args.data_root / args.id), unit)
+    lister, unit, dev_fraction = LISTERS[args.id]
+    split = build(args.id, lister(args.data_root / args.id), unit, dev_fraction)
     path = HERE / "splits" / f"{args.id}.json"
     text = json.dumps(split, indent=1) + "\n"
     if args.check:
