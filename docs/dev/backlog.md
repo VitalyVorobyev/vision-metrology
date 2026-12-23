@@ -69,8 +69,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
   `corr-experimental`; promotion needs closure no worse than translation's on accepted
   pairs and a held-out run.
-- **Decided for 0.5: `EdgeSelect::Strongest` breaks ties towards the earlier edge,** as
-  `StrongestInOrder` does. Only exact ties move.
 - **A NaN `min_score`, `min_width`, `max_width` or `max_jump_px` lets every laser pair pass, and
   a negative `prior_weight` rewards distance.** `extract_line` returns a `Result`, so each
   should be `Error::InvalidConfig`. `lines::a_nan_gate` in the invariance suite shows them.

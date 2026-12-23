@@ -14,6 +14,7 @@ Rows in bold compile without a change and give other numbers.
 | Before | After | Compiler finds it |
 |---|---|---|
 | **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | No |
+| **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | No |
 
 ### Fixed
 
