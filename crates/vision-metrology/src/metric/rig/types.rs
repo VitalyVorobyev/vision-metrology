@@ -111,9 +111,14 @@ pub struct RigPoseConfig {
     pub tukey_c: Option<f32>,
     /// When set, a shift whose `closure_px` exceeds this is not used.
     pub max_closure_px: Option<f32>,
-    /// The rotation a step with one usable view holds.
+    /// The rotation a step holds when its views do not measure one.
     pub rotation_hold: RotationHold,
-    /// 1-σ of that held rotation, rad: the rotation variance a single-view step reports.
+    /// 1-σ of that held rotation, rad, and the largest σ a measured one may have. A step
+    /// whose views measure the rotation worse holds it: with one usable view, or with views
+    /// lifted close together. At the default 1e-3, two views whose shifts have 0.05 px of
+    /// noise, and the default `shift_sigma_floor_px`, need 100 px between their centroids.
+    /// So state how much the rotation may change from step to step: one that changes by
+    /// more, seen by such views only, is missing from the pose.
     pub rotation_prior_sigma_rad: f32,
     /// Process noise a bridged step adds to the increment it carries forward.
     pub motion_noise: MotionNoise,
@@ -170,8 +175,9 @@ pub enum RigStep {
     Anchor,
     /// Translation and rotation from two or more views.
     Measured,
-    /// Translation only, rotation held at the prior: one usable view, or views lifted at
-    /// one point.
+    /// Translation only, rotation held at the prior: one usable view, or views lifted too
+    /// close together to measure the rotation within
+    /// [`rotation_prior_sigma_rad`](RigPoseConfig::rotation_prior_sigma_rad).
     SingleView,
     /// No usable view: the previous increment carried forward with growing covariance.
     Bridged,

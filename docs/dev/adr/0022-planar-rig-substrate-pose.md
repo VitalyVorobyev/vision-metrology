@@ -55,8 +55,9 @@ but does not register images.
     covariance.
 - **No usable view: bridge.** The prediction (the last increment plus the motion noise at
   the last lever centre) is the step, marked `Bridged`. The chain is never split.
-- **One usable view, or lift points at one place: hold the rotation** at the prior
-  (`RotationHold::Previous` or `Zero`, with its σ), and mark the step `SingleView`.
+- **A rotation measured worse than the prior is held** at the prior (`RotationHold::Previous`
+  or `Zero`, with its σ), and the step is marked `SingleView`: with one usable view, or with
+  lift points close together. The translation stays robust.
 - **Scale is a separate diagnostic.** `path_length_ratio` compares the path of a substrate
   point with an external one. Cross-view agreement cannot check scale: a common
   plane-height error scales every view's lift alike and cancels between views.

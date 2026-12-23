@@ -22,6 +22,7 @@ Rows in bold compile without a change and give other numbers.
 | **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | No |
 | `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | No |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | No |
+| **`RigPoseEstimator` measured the rotation from any two views** | It holds a rotation that they measure worse than `rotation_prior_sigma_rad`, 1e-3 rad by default. Raise that where the rotation changes by more from step to step | No |
 
 ### Added
 
@@ -60,6 +61,11 @@ Rows in bold compile without a change and give other numbers.
 - **`Map::projective` showed mirrored content beyond the horizon** when the destination crossed
   it. Those pixels now have no source and are masked, as `plane_grid_map` does it. The sign of
   the matrix therefore counts: the migration table says what to do with an estimated one.
+- **`RigPoseEstimator` invented a rotation from views that see nearly the same point.** Two views
+  with 0.05 px of noise gave a rotation of 49° rms at 0.1 px between them, and of 3.5° at 1 px.
+  A rotation measured with a larger σ than `rotation_prior_sigma_rad` is now held, and the step
+  is a `SingleView` one. A held rotation no longer lets a grossly wrong view into the
+  translation either.
 
 ## [0.4.4] – 2026-12-23
 

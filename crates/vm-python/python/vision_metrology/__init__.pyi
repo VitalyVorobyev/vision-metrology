@@ -2655,8 +2655,10 @@ class RigPoseTuning:
                  shift_sigma_floor_px: float = 0.05) -> None: ...
 
 class RigPoseConfig:
-    """`anchor` is the frame-0 substrate→plane `(tx, ty, theta)`; `rotation_hold` is
-    `'previous'` or `'zero'`."""
+    """`anchor` is the frame-0 substrate→plane `(tx, ty, theta)`. A step whose views measure
+    the rotation with a σ above `rotation_prior_sigma_rad`, because there is one or they see
+    nearly the same point, holds it: at the previous step's, or at none, as `rotation_hold`
+    says (`'previous'` or `'zero'`). Such a step is a `'single_view'` one, and reports that σ."""
     anchor: tuple[float, float, float]
     huber_k: float
     tukey_c: float | None
