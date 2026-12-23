@@ -640,6 +640,7 @@ fn sweep_tilt(
     let steps = (SWEEP_TANGENT_MAX / SWEEP_TANGENT_STEP).round() as i32;
     let mut best: Option<(f32, TargetPlane)> = None;
     let mut scored = 0usize;
+    let mut untracked = 0usize;
     for ia in -steps..=steps {
         for ib in -steps..=steps {
             let a = ia as f32 * SWEEP_TANGENT_STEP;
@@ -657,7 +658,9 @@ fn sweep_tilt(
             let Ok((rect, masks)) = rectify_all(&shifted, raws, &grid) else {
                 continue;
             };
-            let Some(score) = sweep_score(&grid, &rect, &masks) else {
+            let (score, failed) = sweep_score(&grid, &rect, &masks);
+            untracked += failed;
+            let Some(score) = score else {
                 continue;
             };
             scored += 1;
@@ -670,7 +673,9 @@ fn sweep_tilt(
     let (score, plane) = best.context("tilt sweep scored no candidate at all")?;
     println!(
         "tilt sweep: {scored} candidates scored on a {}x{} grid @ {:.4} mm/px; \
-         best ZNCC {score:.3} at tilt {:.2}° (n = ({:.4}, {:.4}, {:.4}))",
+         best ZNCC {score:.3} at tilt {:.2}° (n = ({:.4}, {:.4}, {:.4})); \
+         {untracked} windows failed to track (shift past ±{SWEEP_SEARCH_PX} px or blank) \
+         and are not in the medians",
         grid.w,
         grid.h,
         grid.mm_per_px,
@@ -689,14 +694,16 @@ fn sweep_tilt(
 }
 
 /// One sweep candidate's score: the median tracked ZNCC over a fixed 3x3
-/// lattice of windows, or `None` when too few of them are jointly covered.
+/// lattice of windows, or `None` when too few of them are jointly covered and
+/// tracked. Also returns how many covered windows `displacement` rejected.
 ///
 /// Median, not mean: a window that lands on the target's blank border tracks
 /// badly no matter how right the plane is, and should not drag a good
 /// candidate down.
-fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> Option<f32> {
+fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Option<f32>, usize) {
     let half = 0.5 * SWEEP_WINDOW_PX;
     let mut scores = Vec::with_capacity(9);
+    let mut failed = 0usize;
     for gy in 1..4 {
         for gx in 1..4 {
             let cx = gx as f32 * grid.w as f32 / 4.0;
@@ -719,16 +726,17 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> Optio
                 refine: Refine::None,
                 min_score: f32::NEG_INFINITY,
             };
-            if let Ok(d) = displacement(rect[0].as_view(), rect[1].as_view(), &cfg) {
-                scores.push(d.score);
+            match displacement(rect[0].as_view(), rect[1].as_view(), &cfg) {
+                Ok(d) => scores.push(d.score),
+                Err(_) => failed += 1,
             }
         }
     }
     if scores.len() < SWEEP_MIN_WINDOWS {
-        return None;
+        return (None, failed);
     }
     scores.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    Some(scores[scores.len() / 2])
+    (Some(scores[scores.len() / 2]), failed)
 }
 
 /// Tracks a lattice of windows from `rect[0]` into `rect[1]` and turns each
