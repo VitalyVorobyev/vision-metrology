@@ -41,5 +41,6 @@ Three problems recur under it:
 
 - Python mirrors each config as a class with keyword arguments; nested `tuning` structs
   become nested classes.
-- `FractionOfRange`'s 16× gain assumes an ideal step and is optimistic on blurred edges.
-  Calibrating it on real data is in the backlog.
+- `FractionOfRange`'s 16× gain assumes an ideal step and is optimistic on blurred edges. It
+  carries a value between pixel types, not between parts or lights: no value of it
+  suits teaching on 90% of images ([evidence](../../evidence/contrast.md)).

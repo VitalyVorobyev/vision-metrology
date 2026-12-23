@@ -7,14 +7,16 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Shape matching
 
-- **Calibrate `Contrast::FractionOfRange` on real data.** Its conversion assumes Scharr's
-  gain of 16 on an ideal, unblurred step. Under `PreSmooth::Binomial121` or camera blur,
-  real edges reach only part of that gain. Sweep it against `Contrast::Raw` on the can-end
-  folders and HPatches. If one value transfers, recommend it; if none does, document the
-  unit as uncalibrated. Scheduled for 0.5.
+- **Document `Contrast::FractionOfRange` as uncalibrated.** No value of it, nor of a percentile
+  range, a gradient percentile or a noise multiple, works for teaching on 90% of held-out
+  images ([evidence](../evidence/contrast.md)). The rustdoc still calls `f ≈ 0.1` "clearly a
+  real edge". Replace that sentence with: "No value suits every part and light. For a search,
+  `f = 0.0025` is `Raw(10.0)` on full-range `u8`, and values up to about 0.04 work. For a
+  model, choose `f` for each setup by looking at the points it keeps." Scheduled for 0.5.
 - **One huge pixel hides every part with `Contrast::FractionOfRange`.** The threshold is a share
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
-  part. A high percentile would hold, but it moves every threshold.
+  part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves
+  every threshold. As it does not make a value transfer either, robustness is its only gain.
 - **For 0.5: `Interpolate` could always return the edge-fitted pose.** It does so only when its
   peak is more than 0.5 px off the edges. Always doing it lowers the median error on visible
   parts from 0.045 to 0.007 px at blur σ 0.8 px, but every result of the default mode moves.
