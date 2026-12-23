@@ -5,7 +5,7 @@ use std::ops::Range;
 use vm_primitives::{Circle2f, Error, Line2f, Point2f};
 
 use super::ProfileFrame;
-use super::correlation::Correlation;
+use super::correlation::correlation;
 use crate::fit::{Fit, FitConfig, fit_circle, fit_line};
 
 /// A laser profile in two dimensions: `x` along the profile and `y` up, one entry per scan line.
@@ -250,9 +250,7 @@ impl Profile {
             row[(sample - first) as usize] = Some(distance(&fit.model, points[*i as usize]));
             *i = sample;
         }
-        let mut correlation = Correlation::default();
-        correlation.add(&row);
-        let own = correlation.factor(params as f64 / fit.n_used as f64);
+        let own = correlation(&[row], params as f64 / fit.n_used as f64);
         let assumed = if fit.n_used < SHORT { SPECKLED } else { 1.0 };
         let factor = own.max(cfg.correlation.unwrap_or(assumed));
         piece.correlation = Some(factor);

@@ -6,7 +6,7 @@ use nalgebra::{Matrix3, Vector2, Vector3};
 use vm_primitives::{Error, Line2f, Point2f};
 
 use super::Profile;
-use super::correlation::Correlation;
+use super::correlation::correlation;
 use super::piece::check_range;
 use super::step::rightward;
 use crate::fit::Fit;
@@ -118,11 +118,9 @@ impl Profile {
         if Some(i) == first || Some(i) == last {
             return Ok(Err(ExtremumReject::AtEnd));
         }
-        let mut correlation = Correlation::default();
-        correlation.add(&row);
         // Every window takes its three parameters out of the residuals.
         let taken = 1.0 - free / n as f64;
-        let own = square / free * correlation.factor(taken);
+        let own = square / free * correlation(&[row], taken);
         let noise = own.max(level.unwrap_or(0.0));
         // The top of the parabola, no further off than the next samples.
         let reach = (at[i].0 - at[i - 1].0).max(at[i + 1].0 - at[i].0);

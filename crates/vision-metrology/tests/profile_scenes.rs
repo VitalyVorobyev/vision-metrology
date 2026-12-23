@@ -36,6 +36,7 @@ fn a_plane_comes_back_where_it_is() {
 use scanner::{Ghost, Noise};
 use vision_metrology::profile::*;
 use vision_metrology::relate::{Measured, MeasuredPoint, point_line_distance};
+use vision_metrology::{Image, Point2f, Vec2f, Vec3f};
 
 /// Repeated measurements of one dimension.
 #[derive(Default)]
@@ -549,5 +550,164 @@ fn wrong_steps() {
             });
             cell.print(&format!("{name}{}", if robust { ", robust" } else { "" }));
         }
+    }
+}
+
+/// A scan of `n` profiles, `feed` mm apart, of a surface given over the table, as a map of 0.1 mm, two samples, by one feed. The errors of the feed
+/// and of the height of the head have the standard deviations `jitter`.
+fn scan(
+    head: &Scanner,
+    surface: &(dyn Fn(f64, f64) -> Option<f64> + Sync),
+    n: usize,
+    feed: f64,
+    jitter: [f64; 2],
+    seed: u64,
+) -> HeightMap {
+    let mut r = Noise::new(seed ^ 0x1234);
+    let grid = HeightGrid {
+        origin: Point2f::new(-(head.w as f32) * 0.025 + 0.5, 0.0),
+        step: Vec2f::new(0.1, feed as f32),
+        width: head.w / 2 - 10,
+        height: n,
+    };
+    let mut map = HeightMap::new(grid).unwrap();
+    for k in 0..n {
+        let (dy, dz) = (jitter[0] * r.normal(), jitter[1] * r.normal());
+        let at = k as f64 * feed + dy;
+        let laser = head.scan(
+            &|x, y| surface(x, y + at).map(|z| z + dz),
+            seed * 1000 + k as u64,
+        );
+        map.add_at(laser.points(), Vec3f::new(0.0, feed as f32, 0.0), k as f64);
+    }
+    map
+}
+
+#[test]
+#[ignore = "a table"]
+fn maps() {
+    // A pad 0.8 mm high with its edge round, a groove, on a plate that is tilted and has a wave.
+    let dome = |x: f64, y: f64| {
+        let d = 1.0 - ((x - 1.0).powi(2) + (y - 5.0).powi(2)) / 4.0;
+        1.5 * d.max(0.0)
+    };
+    let truth_volume = 1.5 * std::f64::consts::PI * 4.0 / 2.0;
+    for (name, wave, jitter, speckle) in [
+        ("plain", 0.0, [0.0, 0.0], 0.1),
+        ("speckle 0.3", 0.0, [0.0, 0.0], 0.3),
+        ("wave 0.02 mm", 0.02, [0.0, 0.0], 0.1),
+        ("jolts 0.005 mm up, 0.02 along", 0.0, [0.02, 0.005], 0.1),
+    ] {
+        let head = Scanner {
+            w: 240,
+            h: 120,
+            speckle,
+            ..Scanner::default()
+        };
+        let (n, feed) = (50, 0.2);
+        let one = |seed: u64| {
+            let mut r = Noise::new(seed ^ 0x99);
+            let (z0, tx, ty, phase) = (
+                0.4 * r.unit() - 0.8,
+                0.02 * r.normal(),
+                0.01 * r.normal(),
+                6.3 * r.unit(),
+            );
+            let plate =
+                move |x: f64, y: f64| z0 + tx * x + ty * (y - 5.0) + wave * (1.5 * x + phase).sin();
+            let map = scan(
+                &head,
+                &|x, y| Some(plate(x, y) + dome(x, y)),
+                n,
+                feed,
+                jitter,
+                seed,
+            );
+            let near = |c: usize, r: usize| {
+                let p = map.center(c, r);
+                f64::from(p.x - 1.0).hypot(f64::from(p.y - 5.0))
+            };
+            let mask = |f: &dyn Fn(f64) -> bool| {
+                Image::from_fn(map.grid().width, n, |c, r| u8::from(f(near(c, r))))
+            };
+            let off = mask(&|d| d > 2.4);
+            let cfg = vision_metrology::fit::FitConfig::default();
+            let p = map.plane(Some(off.as_view()), &cfg).unwrap();
+            let v = map.volume(&p, Some(mask(&|d| d < 2.3).as_view())).unwrap();
+            assert!(v.missing_area < 0.5, "{}", v.missing_area);
+            let flat = map.flatness(&p, Some(off.as_view()), 1.0).unwrap().zone;
+            let most = map.flatness(&p, Some(off.as_view()), 0.999).unwrap().zone;
+            // The plate at the middle of the points.
+            let e = p.at(1.0, 5.0) - (z0 + tx);
+            (
+                v.net,
+                Measured {
+                    value: e,
+                    sigma: p.sigma_at(1.0, 5.0),
+                },
+                flat,
+                most,
+                p.rms,
+            )
+        };
+        let trials = 40;
+        let start = std::time::Instant::now();
+        let forms = std::sync::Mutex::new((0.0, 0.0, 0.0));
+        let volume = Cell::run(trials, |s| {
+            let m = one(s);
+            let mut f = forms.lock().unwrap();
+            (f.0, f.1, f.2) = (
+                f.0 + m.2 / trials as f64,
+                f.1 + m.3 / trials as f64,
+                f.2 + m.4 / trials as f64,
+            );
+            Some((m.0, truth_volume))
+        });
+        volume.print(&format!("{name}: volume {truth_volume:.3}"));
+        Cell::run(trials, |s| Some((one(s).1, 0.0))).print("   plate under the dome");
+        let f = forms.lock().unwrap();
+        println!(
+            "   flatness {:.4}, of 99.9 % {:.4}, rms {:.4}, true {:.4}, {:?}",
+            f.0,
+            f.1,
+            f.2,
+            2.0 * wave,
+            start.elapsed()
+        );
+    }
+    // A pad: the step between two regions.
+    for rise in [0.1, 0.8] {
+        let head = Scanner {
+            w: 240,
+            h: 120,
+            ..Scanner::default()
+        };
+        let pad = |x: f64, y: f64| x > 0.513 && y > 4.13;
+        let one = |seed: u64| {
+            let z0 = -0.4 * Noise::new(seed).unit();
+            let map = scan(
+                &head,
+                &|x, y| Some(z0 + if pad(x, y) { rise } else { 0.0 }),
+                50,
+                0.2,
+                [0.0, 0.0],
+                seed,
+            );
+            let mask = |f: &dyn Fn(f64, f64) -> bool| {
+                Image::from_fn(map.grid().width, 50, |c, r| {
+                    u8::from(f(
+                        f64::from(map.center(c, r).x),
+                        f64::from(map.center(c, r).y),
+                    ))
+                })
+            };
+            let cfg = vision_metrology::fit::FitConfig::default();
+            let top = mask(&|x, y| x > 1.0 && y > 4.6);
+            let low = mask(&|x, y| x < 0.0 || y < 3.7);
+            let a = map.plane(Some(low.as_view()), &cfg).unwrap();
+            let b = map.plane(Some(top.as_view()), &cfg).unwrap();
+            Some((plane_step(&a, &b).height, rise))
+        };
+        Cell::run(40, one).print(&format!("pad {rise}"));
     }
 }

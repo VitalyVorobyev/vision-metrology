@@ -14,6 +14,16 @@
 //! | Section of a bead or a groove | [`Profile::area`] |
 //! | End of a face at a sharp edge | [`Profile::end_of_face`] |
 //!
+//! A [`HeightMap`] is a grid of heights from many profiles:
+//!
+//! | Feature | Function |
+//! |---|---|
+//! | Plane under a mask, and the heights over it | [`HeightMap::plane`], [`HeightMap::over`] |
+//! | Flatness | [`HeightMap::flatness`] |
+//! | Volume over and under a plane | [`HeightMap::volume`] |
+//! | Step between two regions | [`plane_step`] |
+//! | Regions for `segment` and `morph` | [`HeightMap::between`], [`HeightMap::image`] |
+//!
 //! Check a value with [`Tolerance::check`](crate::relate::Tolerance::check).
 //!
 //! **Experimental.** The definitions and the numbers were tested on rendered images of a synthetic scanner only,
@@ -51,13 +61,17 @@ mod area;
 mod correlation;
 mod extremum;
 mod frame;
+mod height;
 mod piece;
 mod seam;
 mod step;
+mod surface;
 
 pub use area::Area;
 pub use extremum::{Extreme, Extremum, ExtremumReject};
 pub use frame::ProfileFrame;
+pub use height::{HeightGrid, HeightMap};
 pub use piece::{Piece, PieceConfig, PieceReject, Profile};
 pub use seam::{FaceEnd, Seam, SeamReject, Sheet, SheetEdge, seam};
 pub use step::{Corner, Step, StepReject, corner, step};
+pub use surface::{Flatness, PlaneStep, Volume, plane_step};
