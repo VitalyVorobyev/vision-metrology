@@ -122,12 +122,6 @@ There, switch the gate off (`measure.max_obliquity_deg = 180`) and lower
 `measure.threshold`. Neither changes where the curve goes, only how many stations
 report a measurement ([on real cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks)).
 
-A strip's endpoints are stored in `f32`, so the spacing of its samples, and with it σ in
-samples, differs between stations by a few ulps. Each caliper therefore refills its
-smoothing kernel in place at most stations. That costs no allocation and little time
-([speed](evidence/speed.md#speed)), and occasionally the kernel radius changes by one
-sample. The effect on an edge position stays around 1e-4 px.
-
 Each strip is a [`MeasureStrip`](measure.md#strips) along the station's normal, long
 enough for a pair at the stage's reach:
 

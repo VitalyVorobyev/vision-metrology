@@ -953,10 +953,16 @@ fn the_trace_holds_every_station_of_every_pass() {
             (smp.point, smp.normal, smp.hit)
         );
     }
-    // Each caliper trace is `explain` of a caliper of the stage's config at that strip.
+    // Each caliper trace is `explain` of a caliper of the stage's config at that strip, up to
+    // the rounding of the strip's endpoints to `f32`.
     for st in trace.measure.iter().step_by(5) {
         let mut alone = Caliper::strip(st.strip, cfg.measure.to_measure_config());
-        assert_eq!(explain(&mut alone, img.as_view()), st.caliper);
+        let again = explain(&mut alone, img.as_view());
+        assert_eq!(again.reject, st.caliper.reject);
+        assert_eq!(again.edges.len(), st.caliper.edges.len());
+        for (a, b) in again.edges.iter().zip(&st.caliper.edges) {
+            assert!((a.t - b.t).abs() < 2e-4, "{a:?} and {b:?}");
+        }
     }
 }
 

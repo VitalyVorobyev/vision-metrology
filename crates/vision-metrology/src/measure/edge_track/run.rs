@@ -169,7 +169,7 @@ impl Filter<'_, '_> {
         &self,
         edges: &[MeasureEdge],
         center_t: f64,
-        spacing: f32,
+        spacing: f64,
         window: (f64, f64),
         frame: (V2, V2),
         cands: &mut Vec<Cand>,
@@ -197,7 +197,7 @@ impl Filter<'_, '_> {
                 hidden = true;
                 continue;
             }
-            let strength = e.amplitude / spacing;
+            let strength = (f64::from(e.amplitude) / spacing) as f32;
             let loss = self.cfg.expected.map_or(0.0, |x| {
                 let z = (offset - f64::from(x.offset)) / f64::from(x.width);
                 f64::from(x.weight) * (1.0 - (-0.5 * z * z).exp())
@@ -299,7 +299,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
         let normal = perp(tangent);
         let window = offset_window(s.kappa[i], reach);
         let strip = spec.place(point, normal);
-        cal.set_strip(strip);
+        cal.set_placed_strip(strip);
         let (measured, sn) = probe.measure(cal, img, &mut s.edges);
         seen.push(sn);
         let start = s.cands.len();
@@ -308,10 +308,8 @@ pub(super) fn run<P: Pixel, R: Probe>(
             Err(r) => Some(EdgeReject::Caliper(r)),
             Ok(()) => filter.collect(
                 &s.edges,
-                // The station's position along the strip, from the strip's own `f64`
-                // geometry.
-                0.5 * strip.geometry().length,
-                cal.spacing(),
+                0.5 * strip.geometry.length,
+                cal.spacing_f64(),
                 window,
                 frame,
                 &mut s.cands,
@@ -326,7 +324,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
         s.runs.push((start, s.cands.len()));
         s.empty.push(empty);
         s.windows.push(window);
-        s.strips.push(strip);
+        s.strips.push(strip.strip);
     }
 
     // The selection.

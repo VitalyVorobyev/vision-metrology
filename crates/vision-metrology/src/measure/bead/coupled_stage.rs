@@ -18,6 +18,7 @@ use super::pairing::sort_edges;
 use super::result::{BeadHit, BeadPathScore, BeadReject, BeadSide, BeadWall};
 use super::run::{Outcome, Pose, Probe, retain_inside};
 use crate::measure::caliper::Input;
+use crate::measure::placement::PlacedStrip;
 use crate::measure::strip::StripSpec;
 use crate::measure::{Caliper, MeasureEdge, MeasurePair, MeasureStrip, RejectReason};
 
@@ -44,7 +45,7 @@ pub(super) struct CoupledScratch {
     edges: Vec<MeasureEdge>,
     runs: Vec<(usize, usize)>,
     measured: Vec<Result<(), RejectReason>>,
-    strips: Vec<MeasureStrip>,
+    strips: Vec<PlacedStrip>,
     /// Whether the station had any valid response sample.
     seen_any: Vec<bool>,
 }
@@ -74,15 +75,14 @@ pub(super) fn measure<P: Pixel, R: Probe>(
     let mut seen = Vec::with_capacity(poses.len());
     for (i, pose) in poses.iter().enumerate() {
         let strip = st.spec.place(pose.point, pose.normal);
-        cal.set_strip(strip);
+        cal.set_placed_strip(strip);
         let (measured, sn) = probe.measure(cal, img, edges);
         seen.push(sn);
-        let geom = strip.geometry();
-        let spacing = f64::from(cal.spacing());
         if i == 0 {
-            cs.ev.reset(samples, spacing, -0.5 * geom.length);
+            let length = strip.geometry.length;
+            cs.ev.reset(samples, cal.spacing_f64(), -0.5 * length);
         }
-        let any = push_evidence(&mut cs.ev, cal, img, &strip, samples);
+        let any = push_evidence(&mut cs.ev, cal, img, &strip.strip, samples);
         cs.seen_any.push(any);
         retain_inside(edges, img);
         sort_edges(edges);
@@ -108,7 +108,7 @@ pub(super) fn measure<P: Pixel, R: Probe>(
     let radius = cs.path.snap_radius();
     for (i, sn) in seen.into_iter().enumerate() {
         let (a, b) = cs.runs[i];
-        let center_t = 0.5 * cs.strips[i].geometry().length;
+        let center_t = 0.5 * cs.strips[i].geometry.length;
         let o = outcome(
             &cs.path.choices[i],
             &cs.edges[a..b],
@@ -117,7 +117,7 @@ pub(super) fn measure<P: Pixel, R: Probe>(
             st.polarity,
             (cs.measured[i], cs.seen_any[i]),
         );
-        probe.station(pass, i, &poses[i], &cs.strips[i], sn, &o);
+        probe.station(pass, i, &poses[i], &cs.strips[i].strip, sn, &o);
         outs.push(o);
     }
     BeadPathScore {
@@ -135,7 +135,7 @@ fn push_evidence<P: Pixel>(
     strip: &MeasureStrip,
     samples: usize,
 ) -> bool {
-    let spacing = cal.spacing();
+    let spacing = cal.spacing_f64();
     let Some((resp, valid)) = cal.response().filter(|(r, _)| r.len() == samples) else {
         ev.resp.extend((0..samples).map(|_| 0.0));
         ev.valid.extend((0..samples).map(|_| false));
@@ -154,7 +154,11 @@ fn push_evidence<P: Pixel>(
         let on = p.x >= 0.0 && p.y >= 0.0 && p.x <= w && p.y <= h;
         let ok = on && g.is_finite() && valid.is_none_or(|v| v[j]);
         any |= ok;
-        ev.resp.push(if ok { g / spacing } else { 0.0 });
+        ev.resp.push(if ok {
+            (f64::from(g) / spacing) as f32
+        } else {
+            0.0
+        });
         ev.valid.push(ok);
     }
     any

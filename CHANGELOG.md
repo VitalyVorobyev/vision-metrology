@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Migration
+
+Rows in bold compile without a change and give other numbers.
+
+| Before | After | Compiler finds it |
+|---|---|---|
+| **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | No |
+
+### Fixed
+
+- **A caliper smoothed over more than `sigma` when its length was not a whole number of
+  steps.** Rect, arc and radial calipers spread their samples over the whole length, so these
+  sit up to 1.5 times `step` apart, but `sigma`, the smoothing radius and the half-contrast
+  distances were converted with `step`. A scan of 19.9 px at a step of 1 px was smoothed over
+  5% more than asked, and gave another edge than a strip of the same length. Edges of a 9 px
+  bar move by up to 0.017 px, mostly by less than 0.001, and amplitudes rise by up to 5%. Scans
+  of a whole number of steps keep their results to the bit. In the bead and edge trackers the
+  smoothing no longer varies from station to station, which moves edges by up to about 1e-4 px.
+
 ## [0.4.4] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry

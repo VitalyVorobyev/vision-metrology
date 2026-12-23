@@ -69,14 +69,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
   `corr-experimental`; promotion needs closure no worse than translation's on accepted
   pairs and a held-out run.
-- **Decided for 0.5: σ converts with the real sample spacing, computed in `f64`.** Today
-  rect, arc and radial calipers convert σ, the `SmoothThenCentral` radius and the
-  half-contrast distances with the nominal `step`, not the spacing that
-  `Caliper::spacing` reports. Strips use the real spacing, but from endpoints stored in
-  `f32`, so it differs between a bead tracker's stations by a few ulps, the kernel radius
-  flips between neighbours (3↔4) and edges move by about 1e-4 px. One rule for all
-  placements, computed before anything is stored in `f32`, removes both. It moves the
-  can-end reference numbers, which are re-baselined once.
 - **Decided for 0.5: `EdgeSelect::Strongest` breaks ties towards the earlier edge,** as
   `StrongestInOrder` does. Only exact ties move.
 - **A NaN `min_score`, `min_width`, `max_width` or `max_jump_px` lets every laser pair pass, and
