@@ -47,16 +47,16 @@ conditions. *Limited* means that a specific missing check matters to real use.
 |---|---|---|
 | Raster, sampling, pyramids | Validated for tested pixel centres, strides, borders and level mapping | Combine odd-size ROIs, extreme coordinates and mixed dtypes through the full chain |
 | Filters and morphology | Validated against integer and floating references. Large-sigma Gaussian is approximate | Compare cascade error on measured edge positions near the crossover |
-| 1-D and 2-D edges | Validated for synthetic phase, blur and noise sweeps. Precision depends on estimator | Measure repeated translated real edges with a calibrated stage |
+| 1-D and 2-D edges | Validated for synthetic phase, blur and noise sweeps, and calipers for the phase on reduced photographs. Precision depends on estimator | Absolute position on real edges, with a calibrated stage |
 | Calipers and models | Limited by placement-dependent spacing. Strip and phase suites provide analytic truth | Verify repeatability under clipping and obliquity |
-| Shape matching and scale | Limited. Synthetic pose sweeps and the pad checks separate localization from recall | Independent labelled poses, occlusion and score inflation at reduced scale |
+| Shape matching and scale | Limited. Synthetic pose sweeps and the pad checks separate localization from recall. Models of few points match wrongly on reduced photographs | Independent labelled poses, occlusion and score inflation at reduced scale |
 | Contour graph and primitives | Limited. Connectivity fixtures and synthetic fillets cannot certify topology on reflections | Label true junctions, breaks and loops separately from raw intensity edges |
 | LSD | Limited. Synthetic edges across angle, blur and noise, plus hand-placed probes on one board photo | Endpoints and orientation on independent images, split and merge rates, false alarms on texture |
 | Threshold, CCL, watershed, boundaries | Validated for tested synthetic shapes and boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
-| Correlation and registration | Template search validated on synthetic texture, and loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
+| Correlation and registration | Template search validated on synthetic texture, loses copies where the scene repeats the template, and has a phase bias on real texture. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
 | Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. Real stitching is illustrative | Measure independent physical distances across the seam with known plane height |
 | Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. Gallery stripe is simulated | Real saturated and reflective scans with verified heights across pixel types |
 
@@ -103,9 +103,6 @@ are green; can-end reference numbers are re-baselined once, with the shift expla
 - **Metrology objects** for ellipses, rectangles and slots, and a rectangle fit.
 - **One guide and one example per language** that go from an image to a pass or fail in
   millimetres.
-- **A real-image benchmark that needs no annotator.** High-resolution public photographs are
-  reduced by area averaging at known subpixel offsets, so real texture comes with exact
-  relative truth. It measures phase bias and repeatability, not absolute edge position.
 - **Repeatability on can ends.** The same parts under three lights separate measurement
   error from the variation between parts. Private, aggregates only.
 - **Scale diagnostics** ([#90]). A synthetic plane-height error is caught by the ratio of a
@@ -115,7 +112,7 @@ are green; can-end reference numbers are re-baselined once, with the shift expla
   bridging a labelled gap ([fragmented rims](../evidence/pcb.md#contour-continuity)).
 
 **Accept:** accuracy rows for every relation and object, with the stated covariance checked
-against the observed spread; both benchmarks reported in `docs/evidence/`.
+against the observed spread; the repeatability reported in `docs/evidence/`.
 
 ### 0.7: regions and surface inspection
 

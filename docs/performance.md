@@ -7,7 +7,8 @@ the headline numbers. The full tables, settings and failure analysis are in the
 - **Accuracy** is measured on synthetic images, where the true geometry is known. The test
   suite enforces it.
 - **Real images** show behaviour under stated conditions. Their references are read by eye
-  or drawn by hand, so they test robustness, not subpixel accuracy.
+  or drawn by hand, so they test robustness, not subpixel accuracy. Reduced photographs are
+  the exception: the shift between two reductions is known exactly.
 - **Timings** use one thread on an Apple M4 Pro in release mode. They depend on the image
   and the settings, so each row names its scene. All were measured in one session on an
   otherwise idle machine, except the comparisons with libblur.
@@ -138,6 +139,8 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 |---|---|---|
 | [Shape matching on a circuit board](evidence/pcb.md#pcb-examples) | 43 of 43 pads, no extras | One board. The score cutoff of 0.65 was chosen on it; at 0.70, 39 are found |
 | [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 49 of 72 on a reflective solder rim | One photo, probes within 2.5 px |
+| [Template search on reduced photographs](evidence/reduced-photographs.md) | `corr::find` errs by 0.05 px (parts) and 0.10 px (fundus) with the subpixel phase; 1% and 5% of shifts are over 0.5 px off | 17 and 33 held-out public photographs, reduced 4 times, noise of 1 grey level |
+| [Calipers on reduced photographs](evidence/reduced-photographs.md) | 0.005 px with the phase on clean edges, as on synthetic ones | The same photographs of parts, 199 edges |
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.915–0.961 | Six private folders, each with its own model and contrast setting |
 | [Rim measurement on can ends](evidence/matching.md#real-data-the-can-end-chain) | Radius σ 0.28–0.31 px over different cans | Two private folders, 50 frames each |
 | [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends, less the 28 (teaching) and 25 (finding) on which no value works, and 81 HPatches sequences |
@@ -179,5 +182,6 @@ not distributed.
 | [correlation](evidence/correlation.md) | Template search by correlation: recall over size, blur and rotation |
 | [matching](evidence/matching.md) | Matching and measuring can ends |
 | [contrast](evidence/contrast.md) | Whether one gradient threshold transfers between images |
+| [reduced-photographs](evidence/reduced-photographs.md) | Phase bias, scatter and gross errors on real texture at known shifts |
 | [speed](evidence/speed.md) | Timings of every benchmarked operator |
 | [filters](evidence/filters.md) | Filters against libblur |

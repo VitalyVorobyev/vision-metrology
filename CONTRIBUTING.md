@@ -82,7 +82,7 @@ The other workflows:
 - `filter-bench.yml` (manual, and on `filter/**` branches that touch the filter) runs the
   libblur comparator and the integer kernels on x86_64, with the same numbers reported in
   [`docs/evidence/filters.md`](docs/evidence/filters.md#linear-filters).
-- `ci.yml` runs the `sequence_bench` and `registration_eval` Python tests on synthetic data.
+- `ci.yml` runs the `sequence_bench`, `registration_eval` and `decimation_eval` Python tests on synthetic data.
 
 ## Releasing
 
@@ -196,9 +196,9 @@ node tools/smoke-npm.mjs
   (`#![doc = include_str!("../README.md")]`), so their examples compile and run. The
   unpublished crate `crates/doc-snippets` does the same for the Rust snippets of the root
   README, the book and the guides in `docs/`; add a new page to its list.
-- **Public datasets** (DamSegment, HRF, HPatches) are fetched and verified by
+- **Public datasets** (DamSegment, HRF, HPatches, Commons parts) are fetched and verified by
   [`tools/datasets`](tools/datasets/README.md) into the git-ignored `data/`. The bead and
-  registration evaluations need them; the unit and accuracy tests do not.
+  registration evaluations and the reduced photographs need them; the unit and accuracy tests do not.
 - **Evidence tiers.** Every operator reports the tiers that apply to it. *Synthetic*: exact
   ground truth, in CI, deterministic. *Public real*: a registered dataset with a frozen
   split, reported with bootstrap intervals. *Private*: application sequences under opaque
