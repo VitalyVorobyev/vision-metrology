@@ -600,7 +600,6 @@ fn a_stripe_lifts_to_its_own_pixels() {
 /// Out through the lens and back, for barrel, pincushion and tangential distortion, wherever
 /// the lens is still one to one: up to nine tenths of the radius where it folds.
 #[test]
-#[ignore = "defect: twenty steps are not enough at strong distortion; #212 fixes it"]
 fn the_lens_model_is_undone() {
     let lenses = [
         [-0.3, 0.0, 0.0, 0.0],
@@ -650,7 +649,6 @@ fn the_lens_model_is_undone() {
 /// Past the radius where the lens model folds nothing is seen: no point there may land on
 /// the image.
 #[test]
-#[ignore = "defect: a point past the fold is mapped back into the image; #212 fixes it"]
 fn a_point_past_the_fold_of_the_lens_is_not_seen() {
     let mut c = camera(&view());
     c.distortion = BrownConrady5 {

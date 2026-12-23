@@ -11,6 +11,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Edge1DConfig::validate` reports a smoothing that no kernel can be built for.
 
+### Changed
+
+- **Settings that mean nothing are now refused.** These used to be accepted. The entries under
+  "Fixed" say what they did.
+
+  | Setting | Refused | Result |
+  |---|---|---|
+  | `FitConfig::loss` | a NaN or negative constant; 0 for Tukey | `Error::InvalidConfig` |
+  | `FitConfig::tol` | NaN or negative | `Error::InvalidConfig` |
+  | `CorrConfig::min_score` | NaN or infinite | `Error::InvalidConfig` |
+  | `DisplacementConfig::min_score` | NaN | `Error::InvalidConfig` |
+  | `ShapeModelConfig`: `origin`, `reference_angle`, `angle_range`, `scale_range` | NaN or infinite | `Error::InvalidConfig` |
+  | `ShapeModelConfig::min_contrast` | NaN | `Error::InvalidConfig` |
+  | Points of a shape model | NaN or infinite | `Error::Degenerate` |
+  | `Caliper` geometry | NaN or infinite; a negative `half_width`; more than 4 million samples | `RejectReason::InvalidConfig` |
+  | `ProfileConfig`: `sigma`, `radius_px` | NaN or infinite; a kernel of more than 65 536 samples | `RejectReason::InvalidConfig` |
+  | `Caliper` thresholds, `step` and `Locate` settings | NaN | `RejectReason::InvalidConfig` |
+  | `ShapeSearchConfig`, `LsdConfig` | NaN; an infinite `angle_step` or `scale_step` | no matches, no segments |
+
+  In Python an `Error` is a `ValueError`, and `RejectReason::InvalidConfig` is
+  `"invalid_config"`.
+
 ### Fixed
 
 - **`corr::find` and `find_topk` lost good matches when `min_score` was set.** The floor also
@@ -21,6 +43,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used to give up early. Without a floor the search changes only for templates whose coarsest
   level was under 8 px: that level is now finer (corrmatch 0.2.6), which takes longer. A floor
   that is NaN or infinite is now `Error::InvalidConfig`.
+- **Millimetres near the corners of a wide-angle image were wrong.** With strong barrel
+  distortion, `undistort_pixel`, `pixel_to_plane`, `Curve::to_plane` and
+  `laser_line_to_profile` stopped before they had an answer. For `k1 = −0.35`, `k2 = 0.12` and
+  a focal length of 600 px on a 1280×1024 image, 7% of the pixels were more than 0.1 mm off on
+  a plane at 500 mm, and the corner read (−454, −364) mm instead of (−614, −491). They now
+  solve the lens model fully. A pixel that the model cannot place has no result: `None` or
+  NaN, an error from `Curve::to_plane`, and the new reason `OutsideLensView`
+  (`"outside_lens_view"`) in a laser profile. For other lenses results change by rounding only.
+- **Points far outside the view appeared inside the image.** Past some angle a calibrated
+  distortion folds back, so `plane_to_pixel`, `distort_pixel`, `plane_grid_map` and
+  `undistort_map` returned real pixels for points no camera sees, and a mosaic could prefer
+  them to the camera that does see the point. Such points are now not visible: `None`, NaN or
+  an empty map pixel. Projections before the fold are unchanged, to the bit.
+- **The lab could not make a mosaic from a camera whose lens model covers none of the image
+  border**, such as a strong barrel lens, not even with an explicit grid. Where the model
+  covered a part of the border, the fitted grid could leave out most of the view. A full grid
+  is now used as given, and without one the grid holds all that the model covers. The
+  message for a plane that no camera sees names the grid fields to set.
 - **`RigPoseEstimator::smooth` rejected good steps after the motion changed.** When a
   substrate stopped, started or turned suddenly, the gate kept rejecting correct steps and the
   smoothed path ran on at the old speed: 3 mm per frame for 40 frames and then 40 at rest gave

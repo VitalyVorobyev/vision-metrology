@@ -11,7 +11,8 @@ use super::types::{CameraModel, Plane3, Pose3};
 ///
 /// Runs [`undistort_pixel`] to recover the normalized (undistorted) ray
 /// direction `(x, y, 1)`, then normalizes. The ray originates at the camera
-/// center (the camera frame's origin).
+/// center (the camera frame's origin). It is NaN for a pixel that the lens
+/// model cannot place (see [`undistort_pixel`]).
 #[inline]
 pub fn pixel_to_ray(camera: &CameraModel, pixel: Point2f) -> Vec3f {
     let n = undistort_pixel(camera, pixel);
@@ -80,7 +81,8 @@ fn plane_basis(plane: &Plane3) -> (Vec3f, Vec3f) {
 /// reference frame's own length units (mm, per this module's convention).
 ///
 /// Returns `None` when [`ray_plane_intersect`] does (ray parallel to the
-/// plane, or the intersection is behind the camera).
+/// plane, or the intersection is behind the camera), and when the lens model
+/// cannot place the pixel (see [`undistort_pixel`]).
 ///
 /// This is the **exact** metric path — prefer it for point-wise
 /// measurements (a caliper hit, a fitted circle center). It is not what
@@ -123,8 +125,8 @@ pub(super) fn min_visible_depth(pose: &Pose3, distance: f64) -> f64 {
 ///
 /// Maps `(plane_xy.x, plane_xy.y, 0.0)` through `pose` (camera-from-reference), divides by
 /// depth `z`, and applies forward Brown–Conrady distortion via [`distort_pixel`]. Returns
-/// `None` when the point lies on or behind the camera plane (`z <= 0`, up to rounding) or is
-/// non-finite.
+/// `None` when the point lies on or behind the camera plane (`z <= 0`, up to rounding), past
+/// the first fold of the lens model, or is non-finite.
 pub fn plane_to_pixel(camera: &CameraModel, pose: &Pose3, plane_xy: Point2f) -> Option<Point2f> {
     let p_ref = Point3f::new(plane_xy.x, plane_xy.y, 0.0);
     let p_cam = pose * p_ref;

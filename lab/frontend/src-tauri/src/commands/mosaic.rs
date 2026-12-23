@@ -12,6 +12,7 @@ use std::sync::{Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use vision_metrology::metric::{
     CameraModel, Plane3, PlaneGrid, Pose3, pixel_to_plane, plane_grid_map, plane_to_pixel,
+    undistort_pixel,
 };
 use vision_metrology::warp::Interp;
 use vm_primitives::{BorderMode, Point2f};
@@ -94,6 +95,32 @@ fn cache() -> &'static Mutex<MosaicStore> {
     MOSAIC_CACHE.get_or_init(|| Mutex::new(MosaicStore::default()))
 }
 
+/// The border pixel, or, where the lens model does not cover it, the last covered pixel on the
+/// way to it from the principal point. Only the lens counts here, not the horizon: samples
+/// from inside the image would lie anywhere up to infinity on a plane seen across it.
+fn covered(cam: &CameraModel, max: Point2f, border: Point2f) -> Point2f {
+    let k = &cam.intrinsics;
+    let (cx, cy) = (k.cx.max(0.0).min(max.x), k.cy.max(0.0).min(max.y));
+    let at = |t: f32| Point2f::new(cx + t * (border.x - cx), cy + t * (border.y - cy));
+    let seen = |t: f32| undistort_pixel(cam, at(t)).x.is_finite();
+    if seen(1.0) {
+        return border;
+    }
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..20 {
+        let mid = 0.5 * (lo + hi);
+        if seen(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    at(lo)
+}
+
+/// The grid that covers every camera's own image border on the plane, plus a small margin.
+/// Where the lens model does not reach the border, as with a strong barrel lens, the edge of
+/// what it covers counts.
 fn auto_fit_grid(
     cams: &[(CameraModel, Pose3)],
     shapes: &[(usize, usize)],
@@ -111,33 +138,29 @@ fn auto_fit_grid(
         }
         let max_u = (w - 1) as f32;
         let max_v = (h - 1) as f32;
-        for i in 0..BORDER_SAMPLES {
-            let t = i as f32 / (BORDER_SAMPLES - 1) as f32;
-            let u = t * max_u;
-            let v = t * max_v;
-            for px in [
-                Point2f::new(u, 0.0),
-                Point2f::new(u, max_v),
-                Point2f::new(0.0, v),
-                Point2f::new(max_u, v),
-            ] {
-                if let Some(pt) = pixel_to_plane(cam, pose, &plane, px)
-                    && pt.x.is_finite()
-                    && pt.y.is_finite()
-                {
-                    min_x = min_x.min(pt.x);
-                    max_x = max_x.max(pt.x);
-                    min_y = min_y.min(pt.y);
-                    max_y = max_y.max(pt.y);
-                    any = true;
-                }
-            }
+        let at = |i: usize| i as f32 / (BORDER_SAMPLES - 1) as f32;
+        let border = (0..BORDER_SAMPLES).flat_map(|i| {
+            let (u, v) = (at(i) * max_u, at(i) * max_v);
+            [(u, 0.0), (u, max_v), (0.0, v), (max_u, v)]
+        });
+        for (u, v) in border {
+            let px = covered(cam, Point2f::new(max_u, max_v), Point2f::new(u, v));
+            let on_plane = pixel_to_plane(cam, pose, &plane, px);
+            let Some(pt) = on_plane.filter(|p| p.x.is_finite() && p.y.is_finite()) else {
+                continue;
+            };
+            min_x = min_x.min(pt.x);
+            max_x = max_x.max(pt.x);
+            min_y = min_y.min(pt.y);
+            max_y = max_y.max(pt.y);
+            any = true;
         }
     }
 
     if !any {
         return Err(AppError(
-            "none of the requested cameras' image borders project onto the calibration's z=0 plane"
+            "none of the requested cameras sees the calibration's z=0 plane -- check the \
+             calibration, or pass a full grid: origin_mm, mm_per_px, width and height"
                 .to_string(),
         ));
     }
@@ -214,19 +237,24 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
         imgs.push(state.decoded(&c.image_id)?);
     }
 
-    let shapes: Vec<(usize, usize)> = imgs.iter().map(|i| (i.width(), i.height())).collect();
-    let (auto_origin, auto_mm_per_px, auto_w, auto_h) = auto_fit_grid(&cams, &shapes)?;
-
-    let origin = req
-        .grid
-        .origin_mm
-        .map_or(auto_origin, |[x, y]| Point2f::new(x, y));
-    let mm_per_px = req.grid.mm_per_px.unwrap_or(auto_mm_per_px);
+    let g = &req.grid;
+    let (origin, mm_per_px, w, h) = match (g.origin_mm, g.mm_per_px, g.width, g.height) {
+        (Some([x, y]), Some(mm_per_px), Some(w), Some(h)) => (Point2f::new(x, y), mm_per_px, w, h),
+        _ => {
+            let shapes: Vec<_> = imgs.iter().map(|i| (i.width(), i.height())).collect();
+            let (origin, mm_per_px, w, h) = auto_fit_grid(&cams, &shapes)?;
+            (
+                g.origin_mm.map_or(origin, |[x, y]| Point2f::new(x, y)),
+                g.mm_per_px.unwrap_or(mm_per_px),
+                g.width.unwrap_or(w),
+                g.height.unwrap_or(h),
+            )
+        }
+    };
     if mm_per_px <= 0.0 || !mm_per_px.is_finite() {
         return Err(AppError("mm_per_px must be positive".to_string()));
     }
-    let w = req.grid.width.unwrap_or(auto_w).clamp(1, 2000);
-    let h = req.grid.height.unwrap_or(auto_h).clamp(1, 2000);
+    let (w, h) = (w.clamp(1, 2000), h.clamp(1, 2000));
 
     let grid = PlaneGrid {
         origin_mm: origin,

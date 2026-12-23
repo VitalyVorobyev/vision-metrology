@@ -36,9 +36,9 @@ pub struct PinholeIntrinsics {
 /// yd = y*radial + p1*(r2 + 2*y*y) + 2*p2*x*y
 /// ```
 ///
-/// There is no stored iteration count: [`undistort_pixel`](super::undistort_pixel)
-/// runs a fixed, documented number of fixed-point iterations rather than reading
-/// one from the model — see that function's docs.
+/// With strong coefficients the model folds: past some angle, directions further out come
+/// back over the image. Every conversion in this module stops at the first fold, see
+/// [`distort_pixel`](super::distort_pixel).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct BrownConrady5 {

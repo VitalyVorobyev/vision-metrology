@@ -990,6 +990,9 @@ fn footprint_grid(
     ];
     for (px, py) in corners {
         let nrm = undistort_pixel(camera, Point2f::new(px, py));
+        if !nrm.x.is_finite() {
+            bail!("the lens model cannot place the camera's corner pixel");
+        }
         let dir = inv.rotation * Vec3f::new(nrm.x, nrm.y, 1.0);
         if dir.z.abs() < 1e-6 {
             bail!("camera corner ray is parallel to the estimated target plane");

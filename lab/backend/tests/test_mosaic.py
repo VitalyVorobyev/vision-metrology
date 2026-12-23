@@ -18,6 +18,7 @@ import io
 import json
 
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image as PILImage
 
@@ -196,6 +197,114 @@ def test_mosaic_explicit_grid_overrides_auto_fit(tmp_path, monkeypatch) -> None:
     assert (body["width"], body["height"]) == (80, 80)
     assert body["mm_per_px"] == 0.5
     assert body["origin_mm"] == [-20.0, -20.0]
+
+
+_GRID = {"origin_mm": [-60.0, -40.0], "mm_per_px": 1.0, "width": 120, "height": 80}
+
+
+def _mosaic_of(client: TestClient, edit, grid: dict, size: tuple[int, int] = (RAW_W, RAW_H)):
+    """A mosaic of two flat images under the synthetic rig, each camera changed by `edit`."""
+    doc = json.loads(_table_calibration_bytes())
+    for name in ("camera0", "camera1"):
+        edit(doc["intrinsic"][name], doc["extrinsic"][name])
+    files = {"file": ("calibration.json", json.dumps(doc).encode(), "application/json")}
+    calibration = client.post("/api/calibration", files=files).json()["id"]
+    buf = io.BytesIO()
+    PILImage.fromarray(np.full(size[::-1], 160, np.uint8)).save(buf, "PNG")
+    image = client.post("/api/images", files={"file": ("raw.png", buf.getvalue(), "image/png")}).json()["id"]
+    cameras = [{"camera_index": i, "image_id": image} for i in (0, 1)]
+    return client.post("/api/mosaic", json={"calibration_id": calibration, "cameras": cameras, "grid": grid})
+
+
+def _strong_barrel(intrinsic: dict, _extrinsic: dict) -> None:
+    """The lens model ends 98 px from the centre, inside every border of the image."""
+    intrinsic["matrix"] = [[150.0, 0.0, CX], [0.0, 150.0, CY], [0.0, 0.0, 1.0]]
+    intrinsic["distortion"] = [-0.35, 0.0, 0.0, 0.0, 0.0]
+
+
+def _facing_away(_intrinsic: dict, extrinsic: dict) -> None:
+    extrinsic["sensor2camera"][2][3] = -STANDOFF_MM
+
+
+def test_mosaic_of_a_lens_that_sees_no_image_border(tmp_path, monkeypatch) -> None:
+    _isolate_store(tmp_path, monkeypatch)
+    client = TestClient(create_app())
+    explicit = _mosaic_of(client, _strong_barrel, _GRID)
+    assert explicit.status_code == 200, explicit.text
+    assert explicit.json()["union_coverage_fraction"] == 1.0
+    assert explicit.json()["origin_mm"] == _GRID["origin_mm"]
+
+    fitted = _mosaic_of(client, _strong_barrel, {})
+    assert fitted.status_code == 200, fitted.text
+    # Each view is a disc of 488 mm radius, and the discs are 160 mm apart.
+    span = fitted.json()["width"] * fitted.json()["mm_per_px"]
+    assert abs(span - 1.04 * (2 * 487.95 + 160.0)) < 1.0
+    assert fitted.json()["union_coverage_fraction"] > 0.6
+
+
+@pytest.mark.parametrize("k1", [-0.15, -0.2, -0.25])
+def test_the_fitted_grid_holds_all_that_a_wide_lens_sees(tmp_path, monkeypatch, k1) -> None:
+    """The lens model covers most of the image border, a few samples of it, or none."""
+    _isolate_store(tmp_path, monkeypatch)
+
+    def edit(intrinsic: dict, extrinsic: dict) -> None:
+        intrinsic["matrix"] = [[600.0, 0.0, 640.0], [0.0, 600.0, 512.0], [0.0, 0.0, 1.0]]
+        intrinsic["distortion"] = [k1, 0.0, 0.0, 0.0, 0.0]
+        extrinsic["sensor2camera"][0][3] = 0.0
+
+    fitted = _mosaic_of(TestClient(create_app()), edit, {}, (1280, 1024)).json()
+    camera = vm.CameraModel(
+        vm.PinholeIntrinsics(600.0, 600.0, 640.0, 512.0), vm.BrownConrady5(k1=k1)
+    )
+    pose = np.eye(4)
+    pose[2, 3] = STANDOFF_MM
+    us, vs = np.meshgrid(np.arange(0, 1280, 4), np.arange(0, 1024, 4))
+    pixels = np.stack([us.ravel(), vs.ravel()], axis=1).astype(np.float32)
+    mm = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), pixels)
+    mm = mm[np.isfinite(mm).all(axis=1)]
+    lo = np.array(fitted["origin_mm"])
+    hi = lo + fitted["mm_per_px"] * np.array([fitted["width"], fitted["height"]])
+    assert ((mm >= lo) & (mm <= hi)).all(axis=1).mean() == 1.0
+    # And little more: the margin is 2% on each side.
+    assert (hi - lo < 1.06 * np.ptp(mm, axis=0)).all()
+
+
+def test_a_view_across_the_horizon_is_fitted_by_its_border(tmp_path, monkeypatch) -> None:
+    """The plane ends at the horizon, not at the lens: a sample inside the image can lie
+    arbitrarily far away and must not stretch the grid."""
+    _isolate_store(tmp_path, monkeypatch)
+    tilt, roll = np.radians([80.0, 85.0])
+    ct, st, cr, sr = np.cos(tilt), np.sin(tilt), np.cos(roll), np.sin(roll)
+    turn = np.array([[cr, -sr, 0], [sr, cr, 0], [0, 0, 1]]) @ np.array([[1, 0, 0], [0, ct, -st], [0, st, ct]])
+
+    def edit(intrinsic: dict, extrinsic: dict) -> None:
+        intrinsic["matrix"] = [[150.0, 0.0, CX], [0.0, 150.0, CY], [0.0, 0.0, 1.0]]
+        intrinsic["distortion"] = [0.0] * 5
+        pose = np.eye(4)
+        pose[:3, :3], pose[2, 3] = turn, STANDOFF_MM
+        extrinsic["sensor2camera"] = pose.tolist()
+
+    fitted = _mosaic_of(TestClient(create_app()), edit, {}).json()
+    at = np.linspace(0, 1, 40)
+    s = np.concatenate([np.stack(e, axis=1) for e in ((at, 0 * at), (at, 0 * at + 1), (0 * at, at), (0 * at + 1, at))])
+    rays = np.c_[(s * [RAW_W - 1, RAW_H - 1] - [CX, CY]) / 150.0, np.ones(len(s))] @ turn
+    centre = -turn.T @ [0.0, 0.0, STANDOFF_MM]
+    t = -centre[2] / rays[:, 2]
+    seen = centre[:2] + t[t > 0, None] * rays[t > 0, :2]
+    assert 0 < (t > 0).sum() < len(t)
+    assert abs(fitted["width"] * fitted["mm_per_px"] / (1.04 * np.ptp(seen[:, 0])) - 1) < 0.01
+
+
+def test_mosaic_that_no_camera_sees_needs_an_explicit_grid(tmp_path, monkeypatch) -> None:
+    _isolate_store(tmp_path, monkeypatch)
+    client = TestClient(create_app())
+    for grid in ({}, {k: v for k, v in _GRID.items() if k != "height"}):
+        response = _mosaic_of(client, _facing_away, grid)
+        assert response.status_code == 422
+        assert "pass a full grid" in response.json()["detail"]
+    explicit = _mosaic_of(client, _facing_away, _GRID)
+    assert explicit.status_code == 200, explicit.text
+    assert explicit.json()["union_coverage_fraction"] == 0.0
 
 
 def test_mosaic_rejects_unknown_calibration(tmp_path, monkeypatch) -> None:

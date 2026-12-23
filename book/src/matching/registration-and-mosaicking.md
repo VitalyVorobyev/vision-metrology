@@ -51,7 +51,8 @@ $$\Delta \mathbf{p}_{\text{full}} = \text{result.shift} + \mathbf{o}_{\text{curr
 running a nonlinear solver:
 
 - **`CameraModel` = `PinholeIntrinsics` (`fx, fy, cx, cy, skew`) + `BrownConrady5` (`k1, k2, k3, p1, p2`):**
-  exact forward distortion `distort_pixel` and iterative fixed-point undistortion `undistort_pixel`.
+  forward distortion `distort_pixel` and its inverse `undistort_pixel`. Both stop where the
+  distortion folds back over the image, and return NaN beyond.
 - **Single-call undistortion map (`undistort_map`):** precomputes a `warp::Map` for zero-trigonometry
   per-frame rectification.
 - **Plane projection & homography (`pixel_to_plane`, `plane_to_pixel`, `homography_plane_to_image`, `plane_grid_map`):**

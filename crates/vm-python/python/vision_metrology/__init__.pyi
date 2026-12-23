@@ -2353,8 +2353,8 @@ def pixel_to_plane(
     camera: CameraModel, pose: Pose3, plane: Plane3, pixels: PointsIn
 ) -> npt.NDArray[np.float64]:
     """Project `(N, 2)` pixel coordinates onto `plane`, vectorized. Returns
-    `(N, 2)` plane-frame `(x_mm, y_mm)`; a pixel whose ray misses the plane
-    gets a NaN row rather than raising."""
+    `(N, 2)` plane-frame `(x_mm, y_mm)`; a pixel whose ray misses the plane, or
+    that the lens model cannot place, gets a NaN row rather than raising."""
 
 def plane_grid_map(camera: CameraModel, pose: Pose3, grid: PlaneGrid) -> Map:
     """The runtime bird's-eye `dst -> src` map: destination is `grid` pixel
@@ -2363,7 +2363,8 @@ def plane_grid_map(camera: CameraModel, pose: Pose3, grid: PlaneGrid) -> Map:
 
 def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     """Build a `dst -> src` undistortion map for a `w x h` image shot by
-    `camera`."""
+    `camera`. Pixels past the angle at which the lens model folds have no
+    source."""
 
 def project_plane_points(
     camera: CameraModel, pose: Pose3, points_mm: PointsIn
@@ -2372,10 +2373,12 @@ def project_plane_points(
     into `camera`'s raw (distorted) pixel space: `pose * (x_mm, y_mm, 0)`,
     perspective divide, then lens distortion, the forward geometry
     `plane_grid_map` uses, point by point. Returns `(N, 2)` pixel
-    coordinates; a point behind the camera (`z <= 0`) gets a NaN row."""
+    coordinates; a point behind the camera (`z <= 0`), or past the angle at
+    which the lens model folds back over the image, gets a NaN row."""
 
 def pixel_to_ray(camera: CameraModel, pixels: PointsIn) -> npt.NDArray[np.float64]:
-    """Unit camera-frame rays `(N, 3)` for `(N, 2)` distorted pixels."""
+    """Unit camera-frame rays `(N, 3)` for `(N, 2)` distorted pixels. A pixel
+    that the lens model cannot place gets a NaN row."""
 
 def ray_plane_intersect(
     origin: Tuple[float, float, float],
@@ -2429,7 +2432,8 @@ class LaserProfile:
         """`(N,)` movement of the point, in millimetres, per pixel of centre error."""
     @property
     def reject(self) -> List[Optional[str]]:
-        """`None`, `"invalid_sample"`, `"grazing_ray"` or `"behind_camera"`."""
+        """`None`, `"invalid_sample"`, `"grazing_ray"`, `"behind_camera"` or
+        `"outside_lens_view"` (the lens model cannot place the pixel)."""
     def points(self) -> npt.NDArray[np.float64]:
         """`(M, 3)` lifted points only, in sample order."""
 
