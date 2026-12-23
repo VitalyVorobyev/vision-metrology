@@ -17,11 +17,14 @@ python3 tools/datasets/fetch.py commons-parts           # 62 MB, 4 minutes: it w
 python3 tools/datasets/fetch.py hrf                     # 76 MB
 python tools/decimation_eval/run.py --split test --out /tmp/test.json
 python tools/decimation_eval/run.py --dataset synthetic --out /tmp/synthetic.json
+python tools/decimation_eval/tables.py /tmp/test.json /tmp/synthetic.json    # as published
 python tools/decimation_eval/run.py --tables /tmp/test.json       # every number, as Markdown
+python tools/decimation_eval/failures.py                # why the matcher errs, on the dev split
 python -m pytest tools/decimation_eval                  # the self-test, without data
 ```
 
-`--split dev` is for choosing settings. The test split is run once per frozen configuration.
+A photograph takes about a minute per job, and `--jobs` is 4 by default. `--split dev` is for
+choosing settings. The test split is run once per frozen configuration.
 
 ## Method
 
@@ -46,7 +49,7 @@ python -m pytest tools/decimation_eval                  # the self-test, without
 
 ## Numbers
 
-One place gives 16 errors. Operators that measure in one image are judged about the median of
+One place gives 16 errors, or 15 where reductions are compared with the first. Operators that measure in one image are judged about the median of
 their own place, those that compare two images against the known shift.
 
 - **Lost**: the operator gave no measurement. **Gross**: more than 0.5 px off (or 0.5° for an
@@ -56,7 +59,7 @@ their own place, those that compare two images against the known shift.
 - **Scatter**: the standard deviation of what the harmonic leaves. **RMS**: of the whole error.
 
 A photograph gives the median of its places, a table the median of the photographs with a 95%
-bootstrap interval. `p90` is over all places.
+bootstrap interval. `p90` is over all places, and the shares count all measurements together.
 
 ## Decision rule
 
