@@ -61,8 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sit up to 1.5 times `step` apart, but `sigma`, the smoothing radius and the half-contrast
   distances were converted with `step`. A scan of 19.9 px at a step of 1 px was smoothed over
   5% more than asked, and gave another edge than a strip of the same length. Edges of a 9 px
-  bar move by up to 0.017 px, mostly by less than 0.001, and amplitudes rise by up to 5%. Scans
-  of a whole number of steps keep their results to the bit. In the bead and edge trackers the
+  bar move by up to 0.017 px, mostly by less than 0.001. Amplitudes rise, on sharp edges by up to
+  5% for a scan of 20 px, 10% for one of 9 px and 15% for one of 6 px, so an edge that just missed
+  `threshold` can now pass it. Scans of a whole number of steps keep their results to the bit. In the bead and edge trackers the
   smoothing no longer varies from station to station, which moves edges by up to about 1e-4 px.
 - **`Edge1DDetector` reported edges where there are none.** At its default thresholds of 0, a
   clean step from 20 to 200 gave 4 edges, three of them of a strength around 1e-6. An edge must
@@ -99,7 +100,7 @@ Rows in bold run without an error and give other results.
 | Before | After | Found by |
 |---|---|---|
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
-| **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | nothing |
+| **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. When the scan's length is not a whole number of steps, edges move by up to 0.02 px and **amplitudes rise**, by up to 5% at 20 px and 15% at 6 px. Check a `threshold` that is close to the amplitudes you get: weak edges can pass it now | nothing |
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | nothing |
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
 | **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`. Remove a value that you scaled to the pixel type | nothing |

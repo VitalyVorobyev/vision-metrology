@@ -75,6 +75,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   stripe** (662 wrong lines of 1000 in a synthetic scene), and a wide bright area beside a
   faint stripe makes every line be searched whole: 512 columns of 1280 px take 5.4 ms
   instead of 0.3.
+- **A caliper strip without `samples` can lose its last sample.** The end points of a strip 24 px
+  long are rounded to `f32`, and where that makes it a hair shorter it gets 24 samples, 1.04 px
+  apart, instead of 25. Edges are then up to 0.036 px from those of the rect that covers the same
+  pixels, and a strip that turns can change between the two. Allowing for the rounding in
+  `Placement::profile_len` corrects it, but samples exactly 1 px apart lock more to the pixel
+  grid: the worst bias of `strip_default_sigma2.5` rises from 0.039 to 0.060 px, over its envelope
+  of 0.059. Decide it together with the locking.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
