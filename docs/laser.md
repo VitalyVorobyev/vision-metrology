@@ -110,12 +110,13 @@ searched, and the brighter of two stripes wins.
   lines in a test where it goes back and forth over the step. It has gaps on up to 25% where its
   contrast is 10 times the noise. Crossing a bright band 12 to 30 px wide costs such a stripe a
   third of its lines, and 5 to 10% are wrong.
-- **Uneven flanks.** With one flank 3.5 times as wide as the other the centre scatters by more than
-  1 px on 6 to 15% of the lines at 12 times the noise.
+- **Uneven or soft flanks.** With one flank 3.5 times as wide as the other the centre scatters by
+  more than 1 px on 6 to 15% of the lines at 12 times the noise, and for a Gaussian stripe of σ
+  3.5 px on 14% at 10 times. Raise the exposure, or `sigma`.
 - **Speckle.** Where the brightness varies by 30% from grain to grain of 3 px, a stripe 8 px wide
   has wrong centres on 9% of the lines, and one 5 px wide on 1.3%. A narrower light sheet helps.
 - **Brightness ripple counts as noise.** A stripe of 40 grey levels on a ripple of ±40 with a period
-  of 60 px is not found. On fine texture of ±10 grey levels a stripe of 60 loses at most 0.7% of its
+  of 60 px is not found. On fine texture of ±10 grey levels a stripe of 60 loses up to 4% of its
   lines.
 - **Dense hot pixels on a background clipped to black.** One pixel alone is never taken for a
   stripe. But more than about 2 isolated ones in 1000 look like noise that the clipping hides,
