@@ -11,9 +11,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
   part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves
   every threshold. As it does not make a value transfer either, robustness is its only gain.
-- **For 0.5: `Interpolate` could always return the edge-fitted pose.** It does so only when its
-  peak is more than 0.5 px off the edges. Always doing it lowers the median error on visible
-  parts from 0.045 to 0.007 px at blur σ 0.8 px, but every result of the default mode moves.
+- **`Refinement::Interpolate` no longer interpolates.** It fits the edges, and the peak of the
+  score is only its fallback. The API alignment for 0.5 could rename it.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
 - **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the

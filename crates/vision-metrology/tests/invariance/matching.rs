@@ -219,7 +219,10 @@ fn any_scale(i: &Raster, f: &Frame) -> Reading {
 
 /// The search and both refinements work relative to the pixel grid, so whole pixels and
 /// quarter turns change only roundings: of the position, the angle and the transform that
-/// places a point, four at the coordinate's size. At another size the part is drawn on other
+/// places a point, four at the coordinate's size. `Interpolate` is an exception: a turned part
+/// starts from another angle of the grid, and the fit stops once a step moves the outline by less
+/// than 0.5 px. What the start leaves is 0.0015 px here, a tenth of the documented accuracy. At
+/// another size the part is drawn on other
 /// pixels, and what limits a cell is stated in the operator's documentation:
 /// - `find_scale_invariant` ends with `LeastSquares`, good to 0.05 px: 0.1 px for two results.
 /// - `estimate_scale_moments` compares the farthest pixels from the centre. Each is up to half
@@ -231,7 +234,7 @@ fn any_scale(i: &Raster, f: &Frame) -> Reading {
 pub const TABLE: &[OnImage] = &[
     //       operator                                     scene  reach run                                              shift     scale   turn      gain   offset depth    stride tiny   poison
     OnImage("matching::ShapeMatcher::find",               &PART, 12, |i, f| find(i, f, Refinement::LeastSquares),       [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
-    OnImage("matching::ShapeMatcher (interpolated)",      &PART, 12, |i, f| find(i, f, Refinement::Interpolate),        [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
+    OnImage("matching::ShapeMatcher (interpolated)",      &PART, 12, |i, f| find(i, f, Refinement::Interpolate),        [Ulps(4), RANGE, Px(0.003), Exact, Exact, Exact,   Exact, Exact, Exact]),
     OnImage("matching::ShapeMatcher (unrefined)",         &PART, 12, |i, f| find(i, f, Refinement::None),               [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
     OnImage("matching::ShapeModelBuilder::build",         &PART, 8,  |i, f| built(i, f, false),                         [LEVELS,  RANGE, Ulps(8), Exact, Exact, Exact,   Exact, Exact, Exact]),
     OnImage("matching::ShapeModelBuilder::build_with_mask", &PART, 8, |i, f| built(i, f, true),                         [LEVELS,  RANGE, Ulps(8), Exact, Exact, Exact,   Exact, Exact, Exact]),

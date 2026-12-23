@@ -9,7 +9,7 @@ use super::config::{Polarity, Refinement, ShapeSearchConfig};
 use super::model::{ModelPoint, ShapeModel};
 use super::nms::{InstanceMask, suppress};
 use super::refine::{
-    CAPTURE_PX, LevelField, Pose, SceneEdges, capture, interpolate, least_squares,
+    CAPTURE_PX, LevelField, Pose, SceneEdges, capture, capture_in_range, interpolate, least_squares,
 };
 use super::score::{Bound, RotPoint, rotate_into, score_pose, score_span};
 use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima};
@@ -351,26 +351,22 @@ impl ShapeMatcher {
                 scale: cand.scale,
             };
             if cfg.refinement != Refinement::None {
-                let on_edges = capture(&mut edges, &lvl.points, pose, lvl.radius, scales);
-                pose = match on_edges {
-                    Some(on_edges) if cfg.refinement == Refinement::LeastSquares => on_edges,
-                    _ => {
-                        let field = edges.field.around(lvl.radius, pose);
-                        let peak = interpolate(
-                            field,
-                            &lvl.points,
-                            pose,
-                            angle_step,
-                            scale_step,
-                            polarity,
-                            rot,
-                        );
-                        // A peak this far off the edges lies on a tilted plateau.
-                        on_edges
-                            .filter(|p| p.rim_distance(&peak, lvl.radius) > MAX_PEAK_ERROR_PX)
-                            .unwrap_or(peak)
-                    }
+                let on_edges = if cfg.refinement == Refinement::Interpolate {
+                    capture_in_range(&mut edges, &lvl.points, pose, lvl.radius, scales)
+                } else {
+                    capture(&mut edges, &lvl.points, pose, lvl.radius, scales)
                 };
+                pose = on_edges.unwrap_or_else(|| {
+                    interpolate(
+                        edges.field.around(lvl.radius, pose),
+                        &lvl.points,
+                        pose,
+                        angle_step,
+                        scale_step,
+                        polarity,
+                        rot,
+                    )
+                });
             }
             if cfg.refinement == Refinement::LeastSquares {
                 pose = least_squares(&mut edges, &lvl.points, pose, lvl.radius);
@@ -411,9 +407,6 @@ impl ShapeMatcher {
         )
     }
 }
-
-/// Farthest the interpolated score peak may lie from the pose its edges give.
-const MAX_PEAK_ERROR_PX: f32 = 0.5;
 
 /// Build the lazy tiles that scoring or refining a pose reads.
 ///

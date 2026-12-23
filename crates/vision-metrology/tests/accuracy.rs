@@ -1304,7 +1304,7 @@ struct Row {
 /// | shape_matcher_translation (px)       | 0.003               | 0.011            | 0.02            | 0.03              |
 /// | shape_matcher_rotation (deg)         | 0.000               | 0.001            | 0.05            | 0.05              |
 /// | shape_matcher_hidden_part (px)       | 0.022               | 0.009            | 0.034           | 0.014             |
-/// | shape_matcher_hidden_part_interpolate (px) | 0.123         | 0.042            | 0.185           | 0.063             |
+/// | shape_matcher_hidden_part_interpolate (px) | 0.019         | 0.014            | 0.029           | 0.021             |
 /// | shape_matcher_scale_bias (frac.)     | 0.0013              | 0.0002           | 0.003           | 0.001             |
 /// | shape_matcher_scale_position (px)    | 0.0191              | 0.0048           | 0.04            | 0.01              |
 /// | estimate_verify_scale_bias (frac.)   | 0.0013              | 0.0002           | 0.003           | 0.001             |
@@ -1615,11 +1615,11 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.014,
     },
     Row {
-        // The same scenes with the default refinement. Measured: 0.1231/0.0419.
+        // The same scenes with the default refinement. Measured: 0.0190/0.0136.
         name: "shape_matcher_hidden_part_interpolate",
         measure: occlusion::hidden_part_interpolate,
-        bias_envelope: 0.185,
-        sigma_envelope: 0.063,
+        bias_envelope: 0.029,
+        sigma_envelope: 0.021,
     },
     Row {
         // Worst measured |bias|/sigma over the full 0.5-2.0x sweep (all 12

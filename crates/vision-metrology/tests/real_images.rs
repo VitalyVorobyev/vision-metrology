@@ -158,7 +158,13 @@ fn search_sweep() {
                 let r = pcb::evaluate(&actual, &truth);
                 eprintln!("proposal {threshold}, final 0.70 {refinement:?}: {r:?}");
                 assert_eq!(r.extra, 0);
-                assert!(r.hits >= 39 && r.worst_deg < 8., "{r:?}");
+                // A fitted pose scores a little below the peak, so pads near the cutoff drop out.
+                let floor = if refinement == Refinement::Interpolate {
+                    38
+                } else {
+                    39
+                };
+                assert!(r.hits >= floor && r.worst_deg < 8., "{r:?}");
             }
         }
     }

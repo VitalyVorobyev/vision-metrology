@@ -166,6 +166,8 @@ const CAPTURE_STEPS: usize = 6;
 /// alike, and without a limit the scale took up 25% there. A limit of 5% loses real parts whose
 /// scale differs a little from the range.
 const MAX_SCALE_EXCESS: f32 = 0.1;
+/// Farthest, in pixels, that a fixed scale may leave the outline off its edges.
+const MAX_SCALE_DRIFT_PX: f32 = 0.5;
 /// Model points [`capture`] reads. A model orders its points so that any prefix is
 /// spread over the whole contour.
 const CAPTURE_POINTS: usize = 256;
@@ -379,6 +381,27 @@ pub(crate) fn capture(
     } else {
         climb(edges, points, start, radius, true)
     }
+}
+
+/// [`capture`] that keeps a scale the search fixes, unless the edges move the outline by more
+/// than [`MAX_SCALE_DRIFT_PX`] through it.
+pub(crate) fn capture_in_range(
+    edges: &mut SceneEdges<'_>,
+    points: &[ModelPoint],
+    start: Pose,
+    radius: f32,
+    scales: (f32, f32),
+) -> Option<Pose> {
+    let pose = capture(edges, points, start, radius, scales)?;
+    let drift = (pose.scale - start.scale).abs() * radius;
+    if scales.1 > scales.0 || drift > MAX_SCALE_DRIFT_PX {
+        return Some(pose);
+    }
+    let start = Pose {
+        scale: start.scale,
+        ..pose
+    };
+    climb(edges, points, start, radius, true)
 }
 
 /// The steps of [`capture`].

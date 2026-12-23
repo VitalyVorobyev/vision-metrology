@@ -39,17 +39,16 @@ pub enum Polarity {
 pub enum Refinement {
     /// Report the level-0 grid maximum: ±0.5 px, ±half an angle step.
     None,
-    /// Fit a quadratic to the score surface. ~14 extra score evaluations,
-    /// accuracy 0.1–0.3 px depending on edge blur, and up to 0.5 px at the outline for the
-    /// scale of a round part.
+    /// Fit the pose to the scene's edges, in one or two passes over at most 256 model
+    /// points. Accuracy 0.01–0.05 px on a focused edge, also with a part of the model
+    /// covered, and up to 0.3 px in clutter that touches the outline.
     ///
-    /// The peak of the score is checked against the scene's edges. Where it lies more than
-    /// 0.5 px off them, as on a partly covered part, the pose is fitted to the edges
-    /// instead. A fixed scale range keeps its scale unless that happens.
+    /// A fixed scale range keeps its scale, unless the edges put the outline more than
+    /// 0.5 px away from it. Then the scale is measured. Where too few edges are visible
+    /// to fit, a quadratic through the neighbouring scores gives the pose, to 0.1–0.3 px.
     #[default]
     Interpolate,
-    /// Locate each model edge to subpixel along its normal and solve a weighted
-    /// similarity least-squares problem. Accuracy 0.02–0.05 px on a focused
+    /// Refine the fit to the edges with every model point, over several passes. Accuracy 0.02–0.05 px on a focused
     /// edge, also with a part of the model covered or outside the frame; degrades
     /// gracefully to fewer degrees of freedom on symmetric shapes, where rotation
     /// or scale is genuinely unobservable. The scale is measured even when the

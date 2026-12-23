@@ -23,6 +23,7 @@ Rows in bold compile without a change and give other numbers.
 | `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | No |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | No |
 | **`RigPoseEstimator` measured the rotation from any two views** | It holds a rotation that they measure worse than `rotation_prior_sigma_rad`, 1e-3 rad by default. Raise that where the rotation changes by more from step to step | No |
+| **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | No |
 
 ### Added
 
@@ -37,6 +38,13 @@ Rows in bold compile without a change and give other numbers.
 
 ### Changed
 
+- **The default `Refinement::Interpolate` fits the pose to the scene's edges**, where it returned
+  the peak of the score unless that lay more than 0.5 px off them. On a visible part the median
+  error falls from 0.11 to 0.004 px in position and from 0.06° to 0.003°, and with noise of 10
+  grey levels from 0.11 to 0.011 px, at the same speed. A fixed scale range still keeps its scale.
+  In clutter that touches the outline the median error stays at 0.2 px; use `LeastSquares`
+  there. On the board photo in the guide, two more of 43 pads fall below a `min_score` of 0.70,
+  and none below 0.65.
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
   in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every

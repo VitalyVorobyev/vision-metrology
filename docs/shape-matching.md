@@ -318,10 +318,10 @@ in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
 | Mode | Cost | Accuracy |
 |------|------|----------|
 | `None` | free | ±0.5 px, ±½ angle step |
-| `Interpolate` (default) | ~14 score evaluations and one or two passes over at most 256 model points | 0.1–0.3 px |
+| `Interpolate` (default) | one or two passes over at most 256 model points | 0.01–0.05 px; up to 0.3 px in clutter |
 | `LeastSquares` | seven or eight passes over the model | 0.02–0.05 px |
 
-`LeastSquares` is correspondence-free: it samples the gradient magnitude at
+Both fit the pose to the scene's edges. The fit is correspondence-free: it samples the gradient magnitude at
 `p − n`, `p` and `p + n` for each model point and fits a parabola to get the
 signed distance to the true edge. There is no nearest-neighbour search and no
 per-iteration allocation.
@@ -332,8 +332,9 @@ side. When a part of the model is hidden, the best-scoring grid pose can lie sev
 from the edges. Both modes therefore first let each model point climb the gradient along its
 normal, up to 8 px, to the nearest edge, and fit the pose to those edges. `LeastSquares`
 continues from that pose with a reach of 1 px, so points on hidden edges drop out.
-`Interpolate` returns that pose only when the interpolated peak is more than 0.5 px away from
-it. The pose on the edges can score lower than the one the search found, by up to 0.3 with 30%
+`Interpolate` returns the pose it reached there, so clutter that touches the outline can pull it
+by up to 0.3 px. When too few edges are visible to fit a pose, it interpolates the peak of the
+score instead, to 0.1–0.3 px. The pose on the edges can score lower than the one the search found, by up to 0.3 with 30%
 of the outline hidden: see [`min_score`](#when-instances-are-missing).
 
 A long thin bar with one end covered stays ambiguous. Its sides do not show where it is along
@@ -353,7 +354,8 @@ that would move the edges by less than 1% of its own size, and solves for the
 rest: a disc keeps the grid's angle and still gets its position and scale.
 
 With a fixed scale range such as `(1, 1)`, `Interpolate` keeps that scale unless the
-edges disagree by more than 0.5 px. `LeastSquares` always measures the scale, so a part that is
+edges disagree by more than 0.5 px at the outline. A part 0.5% larger than the model then reads
+a scale of 1, and its position is off by up to 0.14 px on a part 70 px across. `LeastSquares` always measures the scale, so a part that is
 1% larger than the model reads 1.01.
 
 ## Checking poses on your own data
