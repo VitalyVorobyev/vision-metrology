@@ -37,6 +37,7 @@ pages! {
     guide_metric => "docs/metric.md",
     guide_registration => "docs/registration.md",
     guide_shape_matching => "docs/shape-matching.md",
+    guide_surface => "docs/surface.md",
 }
 
 #[cfg(test)]

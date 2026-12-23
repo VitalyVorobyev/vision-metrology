@@ -144,6 +144,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.913–0.971 | Six private folders, each with its own model and contrast setting |
 | [Rim measurement on can ends](evidence/matching.md#real-data-the-can-end-chain) | Radius σ 0.28–0.31 px over different cans | Two private folders, 50 frames each |
 | [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends, less the 28 (teaching) and 25 (finding) on which no value works, and 81 HPatches sequences |
+| [Defective parts by a learned reference](evidence/surface.md) | AUC 0.88 to 1.00 per light, 0.113 (0.068–0.164) above the difference to one good part. 0.056 of that remains without what the recording explains | 107 held-out private parts of two products under three lights; labels per part, none per defect |
 | [Bead tracking on concrete cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
 | [Masked translation on camera strips](evidence/registration.md#real-data-masked-translation) | 6–27% of held-out pairs accepted | Two private held-out sequences; most rejects are real departures from a pure translation |
 
@@ -183,5 +184,6 @@ not distributed.
 | [matching](evidence/matching.md) | Matching and measuring can ends |
 | [contrast](evidence/contrast.md) | Whether one gradient threshold transfers between images |
 | [reduced-photographs](evidence/reduced-photographs.md) | Phase bias, scatter and gross errors on real texture at known shifts |
+| [surface](evidence/surface.md) | Defective parts by a learned reference, known defects on drawn parts, thin lines |
 | [speed](evidence/speed.md) | Timings of every benchmarked operator |
 | [filters](evidence/filters.md) | Filters against libblur |

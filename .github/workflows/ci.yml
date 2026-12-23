@@ -421,7 +421,7 @@ jobs:
           set -euo pipefail
           for ex in bead_track contour_graph curve edge_1d edge_2d edge_tracker laser_profile \
                     line_segments mask_boundaries measure_circles morphology part_outline \
-                    pyramid segmentation shape_matching; do
+                    pyramid segmentation shape_matching surface_inspection; do
             echo "::group::$ex"
             cargo run --release -p vision-metrology --example "$ex"
             echo "::endgroup::"

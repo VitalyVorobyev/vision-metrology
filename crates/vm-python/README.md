@@ -131,7 +131,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `edge` (1-D) | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig`, `LevelEdge` |
 | `edge` (2-D) | `EdgeDetector`, `detect_edges`, `EdgeConfig`, `Edgel` |
 | `edge` (profiles) | `ProfileSampler` (`sample` returns value, derivative and validity arrays; `sigma` is its config) |
-| `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median`, `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
+| `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median`, `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat`, `local_stats`, `LocalStats` |
 | `laser` | `LaserExtractor`, `extract_laser_line`, `LaserExtractConfig`, `LaserLine`, `LaserSample` |
 | `lsd` | `LsdDetector`, `detect_line_segments`, `LsdConfig`, `LineSegment` |
 | `fit` | `Fitter` (`fit_line`, `fit_circle`, `fit_ellipse`), `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rigid`, `fit_similarity`, `FitConfig`, `Line`, `Circle`, `Ellipse`, `PoseFit` |
@@ -146,6 +146,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `corr` | `CorrTemplate`, `find`, `find_topk`, `CorrMatch`, `displacement`, `Displacement`, `CorrConfig`, `CorrSearchTuning`, `CorrTemplateConfig`, `CorrTemplateTuning`, `DisplacementConfig`, `Refine`; generic masked `TranslationEstimator`, `TranslationConfig`, `TranslationTuning`, `Translation` (`TranslationStatus` is the result's string `status`); experimental local `SimilarityEstimator`, `SimilarityConfig`, `Similarity` under `vision_metrology.experimental`, outside the compatibility promise (transform is tx/ty/radians/scale) |
 | `scale` | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
 | `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
+| `surface` | `ReferenceModel` (`add`, `merge`, `mean`, `spread`, `count`, `save`, `load`), `SurfaceInspector` (`inspect`, `region`, `config`), `InspectConfig`, `Limit`, `Inspection` (`mask` is an attribute), `LightFit` |
 | `contour` | `build_contour_graph`, `build_graph_from_edgels`, `ContourGraph` (`segment_primitives`), `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourSegmentConfig`, `ContourPrimitive` |
 | `morph` | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance` |
 

@@ -98,6 +98,8 @@ and [Python bindings](crates/vm-python).
 - [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed
   prior curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
+- [Surface inspection](docs/surface.md): a reference learned from good parts, what differs from
+  it, choosing the limits, and what it misses.
 - [Laser stripes and profiles](docs/laser.md): stripe centres per row or column, and
   3-D points in millimetres from a calibrated light sheet.
 - [Metric measurement](docs/metric.md): pixels to millimetres on a plane, poses,

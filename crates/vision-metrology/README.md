@@ -4,6 +4,7 @@ Algorithms for industrial machine-vision metrology:
 - shape-based object detection;
 - calipers and robust primitive fitting;
 - the pixel → millimetre calibration bridge;
+- surface inspection against a reference learned from good parts;
 - image warping, cross-correlation and masked displacement ([registration guide](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/registration.md));
 - contour topology, laser stripe extraction, segmentation and line segments;
 - planar curve geometry: arc length, tangent frames, curvature, nearest points, offsets.
@@ -33,6 +34,7 @@ vision-metrology = "0.4"
 | `metric` | `CameraModel` / `Pose3` / `Plane3` / `PlaneGrid`, exact `pixel_to_plane`, `plane_grid_map` / `undistort_map` for whole images, importers for calibration-rs and `table_calibration` JSON; `LaserPlane` and `laser_line_to_profile` (with `laser`): a laser stripe lifted onto its calibrated light sheet in millimetres, per sample a point with a mm-per-pixel conditioning figure or a typed rejection; `rig::RigPoseEstimator`: one rigid SE(2) substrate pose per frame from per-view translations, with provenance, bridging and an RTS smoother |
 | `scale` | Scale estimation for `matching` (moments / log-polar) and `find_scale_invariant`: estimate once, resample the model, verify in a narrow band |
 | `segment` | Global binary (`threshold_binary`), Otsu, and adaptive thresholding; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); watershed; edgel region growing; one `LabelMap` for the results of all three labellings; ordered region boundaries (`boundaries`: outer loops and holes on pixel-cell boundaries, exact area) and marching-squares `iso_contours`, both priors for a measurement |
+| `surface` | `ReferenceModel`: mean and spread of every pixel, learned from images of good parts one at a time, with masks, merging and save/load; `SurfaceInspector`: masks and a signed map of what differs by more than an absolute and a relative limit, with an optional shift tolerance and light correction |
 | `warp` | `Map`: a precomputed `dst → src` coordinate table (affine / projective / polar / log-polar / `from_fn`) with `apply` / `apply_with_mask` and a validity mask |
 
 ## Features
@@ -58,6 +60,7 @@ vision-metrology = { version = "0.4", default-features = false, features = ["mat
 | `metric` | `metric`; with `laser` also on, `metric::laser_line_to_profile` | `warp` (whole-image maps are `warp::Map`s); pulls in `serde_json` for the importers |
 | `scale` | `scale` | `corr`, `matching`, `segment`, `warp` |
 | `segment` | `segment` | `contour` (region growing consumes a `ContourGraph`) |
+| `surface` | `surface` | — |
 | `warp` | `warp` | — |
 | `serde` | `ShapeModel` save/load (when `matching` is also enabled); serde derives on `MeasureEdge`, `RejectReason`, `CaliperTrace` (serialize only) and the `metric` camera types | — |
 
@@ -102,6 +105,7 @@ for c in stats {
 - [Tracking a bead](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/bead.md)
 - [Tracking an edge](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/edge-tracker.md)
 - [Planar curve geometry](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/curve.md)
+- [Surface inspection](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/surface.md)
 - [Laser stripes and profiles](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/laser.md)
 - [Metric measurement](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/metric.md)
 - [Registration](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/registration.md)
@@ -120,6 +124,7 @@ Runnable programs are in
 | `segmentation` | Thresholding, labeling, component statistics |
 | `mask_boundaries` | A mask's outer loop and hole as ordered geometry, simplified into a prior; iso-contours of the grey image |
 | `shape_matching` | Building a shape model and locating it, rotated, in a scene |
+| `surface_inspection` | From images of good parts to a list of defects: find, rectify, learn, inspect |
 | `measure_circles` | Circle metrology: 2-D edges → contour graph → RANSAC circle fit, `rms` / `max_dev` gating |
 | `bead_track` | Tracking a bead from a perturbed prior past a gap and a distractor; rejected stations by reason |
 | `edge_tracker` | One edge followed from a perturbed prior past a gap beside a parallel stripe: coupled against independent selection |

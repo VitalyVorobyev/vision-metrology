@@ -53,6 +53,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Contour graph and primitives | Limited. Connectivity fixtures and synthetic fillets cannot certify topology on reflections | Label true junctions, breaks and loops separately from raw intensity edges |
 | LSD | Limited. Synthetic edges across angle, blur and noise, plus hand-placed probes on one board photo | Endpoints and orientation on independent images, split and merge rates, false alarms on texture |
 | Threshold, CCL, watershed, boundaries | Validated for tested synthetic shapes and boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
+| Comparison with a learned reference | Limited. Known defects on drawn parts, and held-out good and defective parts of two private products | Defects marked by place, and good and defective parts recorded in one session |
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
@@ -72,7 +73,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Location | Shape matching, scale, cross-correlation, registration | Parallel search |
 | Dimensions | Calipers; line and circle objects; ellipse fit; bead and edge trackers | Ellipse, rectangle and slot objects; distance, angle, gap, parallelism and concentricity between features; propagated uncertainty |
 | Regions | Otsu and adaptive thresholds, binary morphology, chamfer distance, labelling, shape features, boundaries, watershed | Hole filling, region set operations and selection, grey-value features, hysteresis and local-contrast thresholds, exact distance transform |
-| Surface | Top-hat, black-hat, median, box mean (`u8`) | Local deviation, local mean beyond `u8`, shading correction, comparison with a reference, detection of thin lines such as scratches at a chosen scale |
+| Surface | Comparison with a reference learned from good parts; local mean and deviation; top-hat, black-hat, median, box mean (`u8`) | Shading correction, detection of thin lines such as scratches at a chosen scale |
 | Preparation | Filters, warp, undistortion | Image arithmetic, lookup tables and histograms, colour input to planes, bicubic sampling, exposure and sharpness checks |
 | Laser 3-D | Stripe centres, profile in millimetres | Step, gap, flush and angle on a profile; height map, plane fit, volume |
 
@@ -119,12 +120,11 @@ against the observed spread; the repeatability reported in `docs/evidence/`.
   input to planes, bicubic sampling, exposure and sharpness checks.
 - **Regions:** the missing operations of the [coverage table](#coverage), and binary
   morphology whose cost does not grow with the radius.
-- **Surface:** local statistics, comparison with a reference learned from several good
-  parts, and a line detector with a real scale space for scratches.
+- **Surface:** a line detector for scratches, if it beats a local threshold. A ridge detector did not
+  on the [public textures](../evidence/surface.md#thin-lines-not-in-the-library).
 
-**Accept:** reference comparison is scored on can ends labelled normal and defective, split
-by part before any setting is chosen, reporting misses and false alarms per part; a public
-surface-defect dataset is registered and evaluated the same way.
+**Accept:** a line detector is chosen on development images of the registered surface-defect dataset
+and scored once on its test images, which are untouched.
 
 ### 0.8: laser 3-D profiles
 

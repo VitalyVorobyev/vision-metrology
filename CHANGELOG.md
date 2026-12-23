@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Surface inspection: `surface::ReferenceModel` learns from images of good parts, and
+  `SurfaceInspector` marks what differs from them**, in Rust and Python, for `u8`, `u16` and `f32`.
+  The [surface guide](docs/surface.md) goes from good images to a list of defects. On held-out parts of
+  two products it told good from defective better than the difference to one good part, by 0.113 in
+  AUC (95% interval 0.068 to 0.164); it still missed 15 of 28 defective parts under the
+  worst light. It needs ten good parts or more, twenty are better. [The
+  measurements](docs/evidence/surface.md) say what else limits it.
+- **`filter::local_stats`**: mean, standard deviation and number of valid pixels in a square around
+  each pixel, for `u8`, `u16` and `f32`, with an optional mask and at a cost that does not grow
+  with the radius. In Rust and Python.
 - `LaserExtractTuning::min_lead` (Python `LaserExtractConfig.min_lead`, npm `min_lead`): how
   many times as strong as the other pairs of edges on its line a stripe must be. It is 0, off,
   by default, and **lines without a stripe then report one**: about two in three on even noise,

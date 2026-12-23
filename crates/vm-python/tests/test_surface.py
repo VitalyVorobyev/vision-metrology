@@ -1,8 +1,15 @@
 """Local statistics, and the comparison with a reference learned from good parts."""
 
+import contextlib
+import io
+import re
+from pathlib import Path
+
 import numpy as np
 import pytest
 import vision_metrology as vm
+
+GUIDE = Path(__file__).resolve().parents[3] / "docs" / "surface.md"
 
 
 def part(seed, shape=(48, 64)):
@@ -124,3 +131,44 @@ def test_configs(model):
         with pytest.raises(ValueError) as e:
             call(nan)
         assert not isinstance(e.value, vm.ConfigError)
+
+
+def photo(seed, x0, y0, angle, defects=False):
+    """A plate with a hole and a slot, at `(x0, y0)` and turned."""
+    ys, xs = np.mgrid[:260, :320].astype(np.float64)
+    c, s = np.cos(angle), np.sin(angle)
+    u, v = c * (xs - x0) + s * (ys - y0), c * (ys - y0) - s * (xs - x0)
+
+    def within(d):
+        return np.clip(d + 0.5, 0, 1)
+
+    level = 40 + 130 * within(90 - abs(u)) * within(60 - abs(v))
+    level -= 90 * within(18 - np.hypot(u - 50, v - 20))
+    level -= 90 * within(30 - abs(u + 35)) * within(5 - abs(v + 30))
+    if defects:
+        level -= 45 * within(20 - abs(u + 30)) * within(1 - abs(v - 15))
+        level += 30 * within(6 - np.hypot(u - 45, v + 30))
+    noise = np.random.default_rng(seed).uniform(-4, 4, level.shape)
+    return np.round(level + noise).astype(np.uint8)
+
+
+def test_the_guide_finds_the_defects_of_a_bad_part():
+    flow, uneven = re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
+    names: dict = {}
+    exec(flow, names)
+    rng = np.random.default_rng(1)
+
+    def pose():
+        return rng.uniform(150, 170), rng.uniform(122, 138), rng.uniform(-0.2, 0.2)
+
+    good = [photo(0, 160, 130, 0.0)] + [photo(k, *pose()) for k in range(1, 20)]
+    learned = names["learn"](good, (60, 60, 200, 140))
+    assert names["defects"](photo(50, *pose()), *learned) == []
+    found = names["defects"](photo(51, *pose(), defects=True), *learned)
+    # The scratch and the stain, where they were drawn.
+    places = np.array(sorted((d.cx, d.cy) for d in found))
+    assert np.abs(places - [(70, 85), (145, 40)]).max() < 2
+    printed = io.StringIO()
+    with contextlib.redirect_stdout(printed):
+        exec(uneven, {})
+    assert printed.getvalue() == "12\n"
