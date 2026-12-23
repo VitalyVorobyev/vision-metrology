@@ -2897,9 +2897,9 @@ class TranslationConfig:
     """Search and acceptance limits of `TranslationEstimator`.
 
     `search_radius` is in pixels around the prediction. `min_support` is the least number
-    of pixels valid in both images, `min_score` the least correlation (`None` for no floor) and `min_margin` its
-    least lead over a competing shift. `region_check=None` turns off the comparison of the
-    image quadrants."""
+    of pixels valid in both images, `min_score` the least correlation (`None` for no floor)
+    and `min_margin` its least lead over a competing shift. `region_check=None` turns off the
+    comparison of the image quadrants."""
 
     search_radius: int
     min_support: int
