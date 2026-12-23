@@ -48,12 +48,12 @@ gray = vm.gray_features(labels, n, even)
 clean, count = vm.keep_regions(labels, [g.label for g in gray if g.contrast > 60])
 print(count)  # 2
 
-for blob, circle in zip(vm.blob_features(clean, count), vm.inscribed_circles(clean, count)):
-    print(round(blob.cx), round(blob.cy), round(blob.pixel_count, -2), round(2 * circle.r))
+blobs = vm.blob_features(clean, count)
+print([(round(b.cx), round(b.cy), round(b.pixel_count, -2)) for b in blobs])  # [(70, 70, 2600), (170, 70, 2600)]
+print([round(2 * c.r) for c in vm.inscribed_circles(clean, count)])  # [21, 21]
 ```
 
-It prints `70 70 2600 21` and `170 70 2600 21`. The washers are drawn with an area of
-2626 px² and a ring 22 px wide.
+The washers are drawn with an area of 2626 px² and a ring 22 px wide.
 
 ```rust
 use vision_metrology::prelude::*;
