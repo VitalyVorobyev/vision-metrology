@@ -24,7 +24,7 @@ impl LabelMap {
     /// [`count`](Self::count) is the largest label. Numbers in between that no pixel has are
     /// regions without pixels, which every function here leaves out. They cost memory,
     /// about 200 bytes each in [`blob_features`](super::blob_features), so renumber labels
-    /// that are not dense.
+    /// that are not dense. A marker of -1, cast to `u32`, is such a label: set it to 0 first.
     ///
     /// # Example
     /// ```

@@ -59,14 +59,15 @@ impl Default for MomentScaleConfig {
 /// [`estimate_scale_logpolar`](super::estimate_scale_logpolar).
 ///
 /// `score` is the chosen component's *fill fraction* — `pixel_count /
-/// bbox_area` — a compactness diagnostic, not a probability: `1.0` for a
-/// solid disc or rectangle, lower for a ragged or hollow silhouette. It is
+/// bbox_area` — a compactness diagnostic, not a probability: `1.0` for a solid upright
+/// rectangle, about `0.785` for a disc, lower for a ragged or hollow silhouette. It is
 /// not comparable to [`estimate_scale_logpolar`](super::estimate_scale_logpolar)'s ZNCC score.
 ///
 /// `angle` is always `None` — an axis-aligned area comparison carries no
 /// rotation information.
 ///
-/// `None` when no component of at least `min_area` pixels survives thresholding.
+/// `None` when no component of at least `min_area` pixels survives thresholding, or when the
+/// chosen one is a single pixel, which has no size.
 ///
 /// # Errors
 /// - [`Error::InvalidConfig`] when `roi` does not overlap `scene`.
@@ -138,6 +139,10 @@ pub fn estimate_scale_moments(
         }
     }
     debug_assert!(n > 0, "component_stats already filtered empty labels");
+    if max_sq == 0.0 {
+        // A single pixel has no size.
+        return Ok(None);
+    }
     let r_scene = max_sq.sqrt();
 
     let scale = (r_scene / r_model) as f32;
@@ -168,6 +173,32 @@ mod tests {
             }
         }
         Image::from_vec(size, size, data).expect("valid image")
+    }
+
+    #[test]
+    fn a_single_pixel_has_no_scale() {
+        let roi = Rect2f {
+            x: 40.0,
+            y: 40.0,
+            width: 120.0,
+            height: 120.0,
+        };
+        let model = ShapeModelBuilder::new()
+            .build(
+                disc(200, 100.0, 100.0, 30.0).as_view(),
+                roi,
+                &ShapeModelConfig::default(),
+            )
+            .expect("model builds");
+        let mut data = vec![30u8; 200 * 200];
+        data[100 * 200 + 100] = 220;
+        let scene = Image::from_vec(200, 200, data).expect("valid image");
+        let cfg = MomentScaleConfig {
+            polarity: BlobPolarity::BrightOnDark,
+            min_area: 1,
+        };
+        let est = estimate_scale_moments(&model, scene.as_view(), roi, &cfg);
+        assert!(matches!(est, Ok(None)), "{est:?}");
     }
 
     #[test]

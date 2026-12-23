@@ -93,7 +93,10 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
         subpix=req.subpix,
     )
     t0 = time.perf_counter()
-    edgels = vm.EdgeDetector(edge_cfg).detect(gray)
+    try:
+        edgels = vm.EdgeDetector(edge_cfg).detect(gray)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
     contours_out: list[FeatureContourOut] = []
     primitives_out: list[FeaturePrimitiveOut] = []

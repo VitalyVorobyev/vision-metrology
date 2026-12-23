@@ -183,7 +183,10 @@ Rows in bold run without an error and give other results.
 | Struct literals of `ProfileSample`, `GradientBuffers`, `Node`, `GraphEdge`, `ContourGraph`, `LineSegmentPrimitive`, `ArcPrimitive`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetDefect`, `ScaleEstimate`, `ComponentStats`, `BlobFeatures`, `MinAreaRect`, `BoundaryLoop`, `IsoContour` | only the library builds them. An exhaustive pattern of these or of the row above needs `..` | the compiler |
 | **Python: `adaptive_threshold(image)` subtracted an offset of 5** | **It subtracts 0, as in Rust: pass `offset=5.0`** | **nothing** |
 | Python: `Edge1DDetector(sigma)`, `Edge1DDetector.set_sigma` | removed, they had no effect: `Edge1DConfig(sigma=…)` | the exception, at run time |
-| Python: `connectivity="c4"` or `"c8"` in `build_contour_graph` and `build_graph_from_edgels` | `4` or `8` | the exception, at run time |
+| Python: `connectivity="c4"`, `"c8"` or `None` in `build_contour_graph` and `build_graph_from_edgels`, and `None` in `Segmenter` | `4` or `8`, or leave it out for the default of 8 | the exception, at run time |
+| `watershed` with two markers on one pixel, of which one was lost | `Error::InvalidConfig`: remove duplicates | the error, at run time |
+| `ContourSegmentConfig { max_arc_dev: -1.0, .. }` for no arcs | `max_arc_radius: 0.0`; a negative tolerance is `Error::InvalidConfig` | the error, at run time |
+| **Edges and peaks of signals of about 1e-12 and less lay on whole samples** | **They have subpixel positions, up to half a sample away** | **nothing** |
 | Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false` | your parser |
 
 ## [0.4.4] – 2026-12-23
