@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`corr::find` and `find_topk` search `u16` and `f32` images at full precision**, in Rust and
+  in Python. They took `u8` only, so a 12-bit image had to be reduced first and lost its low
+  contrast. The scene must have the pixel type of the template. A NaN or infinite pixel anywhere
+  in the scene is an error.
+
+### Changed
+
+- **`corr` runs on corrmatch 0.3.1.** Scores and positions change a little for every search.
+- **Most searches are faster, and some are slower.** With rotation in a 2048×1536 image, a
+  template of 31 px took 14 times less time than in 0.4.4, 48 px 18 times and 96 px 17 times;
+  64 and 95 px took about the same, 47 px a third more, and 16 to 23 px up to 1.3 times as long.
+  Without rotation, 32 to 47 px took 1.3 to 1.4 times as long, 16 to 23 px 1.2 to 2 times, and
+  the other sizes from 24 to 256 px less.
+- **`CorrMetric::Ssd` scores are now the negative mean squared difference per pixel**, and not
+  the sum, so they no longer depend on the size of the template. Divide an old floor by the
+  number of template pixels.
+- `CorrSearchTuning::roi_radius` is 4 by default, and was 8. The recall below was measured with it.
+- `corr::displacement` uses the same engine. Its published errors stay the same to 0.0001 px.
+
+### Fixed
+
+- **`corr::find` and `find_topk` with rotation lost exact copies of templates of 32, 64, 128 and
+  256 px**, on texture that does not resemble the template. Of 288 turned copies per size, 93%,
+  88%, 83% and 82% were found, and now all are. At 24 px it is 98%, and was 100%. The search
+  started on a level where such a template is only 8 px, and its angle step moved the rim of a
+  large template by several pixels. It now starts at 12 px or more, and the step follows from the
+  template's size.
+  - Where the scene repeats the template's own pattern, copies can still be lost. Upright ones are
+    found more often at every size: 85% or more, and 35 to 81% before. **Turned ones are found less
+    often at 24 px (68%, was 91%), 31 px (82%, was 91%), 48 px (65%, was 81%) and 96 px (51%, was
+    70%)**, and more often at the other sizes. `CorrSearchTuning { beam_width: 64, .. }` finds 88%
+    or more from 48 to 128 px, at up to 2 times the time.
+
+### Migration
+
+| Before | After | Found by the compiler |
+|---|---|---|
+| `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | yes |
+| `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | yes |
+| `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | yes |
+| `CorrTemplateTuning { coarse_angle_step_deg: 10.0, .. }` | `coarse_angle_step_deg: Some(10.0)`; the default `None` chooses it from the template's size | yes |
+| `DisplacementConfig { min_score: 0.5, .. }`, `TranslationConfig { min_score: 0.5, .. }` | `min_score: Some(0.5)`, or `None` for no floor | yes |
+| `min_score: f32::NEG_INFINITY` for no floor in `CorrConfig` and `DisplacementConfig` | `None`; an infinite floor is `Error::InvalidConfig` | only in `DisplacementConfig` |
+| **`min_score` with `CorrMetric::Ssd`** | **divide it by the number of template pixels** | **no** |
+| **A `min_score` close to the scores of your matches** | **check it: scores shift slightly** | **no** |
+| Python: `max_levels=0`, which meant the default | `None`; 0 raises `ValueError` | no |
+| Python: `CorrSearchTuning(max_image_levels=…)` and the other removed names | as above | `TypeError` when called |
+
 ## [0.4.4] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry
