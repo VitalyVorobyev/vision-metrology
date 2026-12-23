@@ -179,7 +179,8 @@ impl Default for Refine {
 /// Parameters for [`displacement`](super::displacement).
 #[derive(Debug, Clone, PartialEq)]
 pub struct DisplacementConfig {
-    /// Window in `prev` to track, level-0 pixel coordinates.
+    /// Window in `prev` to track, level-0 pixel coordinates. What lies outside `prev` is cut
+    /// off.
     pub window: Rect2f,
     /// Search radius `(x, y)` in `curr`, in pixels, around the window's
     /// position in `prev`: the largest shift accepted, rounded to whole

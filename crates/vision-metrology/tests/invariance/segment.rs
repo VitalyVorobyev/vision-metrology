@@ -26,7 +26,7 @@ pub const TABLE: &[OnImage] = &[
     OnImage("segment::boundaries",                    &REGIONS, 1, outlines,         [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::boundaries_of_mask",            &REGIONS, 1, mask_outlines,    [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::iso_contours",                  &PART,    1, iso,              [Ulps(1), VERTICES, Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
-    OnImage("segment::iso_contours (extent)",         &PART,    1, iso_extent,       [Ulps(1), Px(0.5), Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
+    OnImage("segment::iso_contours (extent)",         &PART,    1, iso_extent,       [Ulps(1), Px(0.4), Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
     OnImage("segment::watershed",                     &PART,    1, basins,           [Exact,  DRAWN, TIES,    Exact, Exact,  Exact,   Exact, NO_SEED, LABELLED]),
     OnImage("segment::grow_regions",                  &PART,    3, grown,            [Exact,  DRAWN, THINNED, Exact, Exact,  Exact,   Exact, Exact, INFINITE]),
 ];
@@ -120,7 +120,9 @@ fn iso(i: &Raster, f: &Frame) -> Reading {
         )
     })
 }
-/// The corners of the contours' bounding box: their vertices change with the resolution.
+/// The corners of the contours' bounding box: their vertices change with the resolution. A
+/// vertex lies on every grid line, and the part's edges have a slope of tan 0.2 = 0.2, so the
+/// box is up to 0.2 px too small in each image, and 0.4 px in the base image at twice the size.
 fn iso_extent(i: &Raster, f: &Frame) -> Reading {
     let points: Vec<[f64; 2]> = iso(i, f).features.iter().map(|p| p.points[0]).collect();
     let range = |k: usize| {
@@ -159,6 +161,68 @@ fn grown(i: &Raster, _: &Frame) -> Reading {
 #[test]
 fn the_table_holds() {
     image_table(TABLE);
+}
+
+/// Every number of a region is that of its pixels, also for a large one far from the origin.
+/// The relations above cannot tell a width from a height that is swapped with it everywhere.
+#[test]
+fn a_region_is_its_pixels() {
+    // A tilted bar of 300 by 90 px, and a small one.
+    let mask = Image::from_fn(2300, 340, |x, y| {
+        let (dx, dy) = (x as f32 - 2100.0, y as f32 - 160.0);
+        let (u, v) = (0.8 * dx + 0.6 * dy, -0.6 * dx + 0.8 * dy);
+        u8::from((u.abs() < 150.0 && v.abs() < 45.0) || (x / 9 == 30 && y / 4 == 60))
+    });
+    let regions = label_connected_components(&mask, Connectivity::C8);
+    let (stats, blobs) = (component_stats(&regions, 1), blob_features(&regions, 1));
+    assert_eq!((stats.len(), blobs.len()), (2, 2));
+    for (s, b) in stats.iter().zip(&blobs) {
+        let of_region = |k: &usize| regions.label_map.data()[*k] == s.label;
+        let pixels: Vec<[f64; 2]> = (0..mask.data().len())
+            .filter(of_region)
+            .map(|k| [(k % 2300) as f64, (k / 2300) as f64])
+            .collect();
+        let n = pixels.len() as f64;
+        let mean = [0, 1].map(|i| pixels.iter().map(|p| p[i]).sum::<f64>() / n);
+        let least = [0, 1].map(|i| pixels.iter().map(|p| p[i]).fold(f64::MAX, f64::min));
+        let most = [0, 1].map(|i| pixels.iter().map(|p| p[i]).fold(0.0, f64::max));
+        let spread = |i: usize, j: usize| {
+            let terms = pixels.iter().map(|p| (p[i] - mean[i]) * (p[j] - mean[j]));
+            terms.sum::<f64>() / n
+        };
+        assert_eq!((s.label, s.pixel_count), (b.label, b.pixel_count));
+        assert_eq!(f64::from(s.pixel_count), n);
+        for (centroid, r) in [(s.centroid, s.bbox), (b.centroid, b.bbox)] {
+            assert_eq!([centroid.x, centroid.y], mean.map(|v| v as f32));
+            assert_eq!([r.x, r.y].map(f64::from), least);
+            assert_eq!([r.x + r.width, r.y + r.height].map(f64::from), most);
+        }
+        // The rectangle about the pixel centres, half a pixel wider on each side, lies along
+        // its angle: its sides are rounded once, and an angle rounded at 1 rad moves the far
+        // end of 300 px by 300 roundings.
+        let rect = &b.min_area_rect;
+        let (sn, cs) = f64::from(rect.angle).sin_cos();
+        for (axis, size) in [([cs, sn], rect.width), ([-sn, cs], rect.height)] {
+            let at = pixels.iter().map(|p| p[0] * axis[0] + p[1] * axis[1]);
+            let extent = at.clone().fold(f64::MIN, f64::max) - at.fold(f64::MAX, f64::min) + 1.0;
+            assert!(
+                (extent - f64::from(size)).abs() <= 301.0 * ulp(1.0),
+                "{extent} px along {axis:?}, not {size}"
+            );
+        }
+        // The long axis is the direction in which the pixels spread most, a unit pixel's own
+        // spread of 1/12 included.
+        let (sn, cs) = f64::from(b.orientation).sin_cos();
+        let along = cs * cs * spread(0, 0) + 2.0 * sn * cs * spread(0, 1) + sn * sn * spread(1, 1);
+        let axis = 2.0 * (along + 1.0 / 12.0).sqrt();
+        // The angle and the axis are rounded once each, and the spread is flat at its maximum.
+        assert!(
+            (axis - f64::from(b.semi_major)).abs() <= 2.0 * ulp(axis),
+            "{axis} px along {} rad, not {}",
+            b.orientation,
+            b.semi_major
+        );
+    }
 }
 
 #[rustfmt::skip]

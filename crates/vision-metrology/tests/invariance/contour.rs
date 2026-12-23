@@ -75,7 +75,7 @@ const PIXELS: Claim =
 const SMOOTHED: Claim =
     Defect("after a point that is not finite nothing is smoothed, without a word");
 const KEPT: Claim =
-    No("it returns indices: a point that is not finite is kept at an end and dropped elsewhere");
+    Defect("a point that is not finite is dropped, or at an end takes most others with it");
 const OMITTED: Claim =
     No("a span with such a point is omitted, as documented, and the others stay: see below");
 
@@ -205,26 +205,24 @@ fn an_arc_alone_is_the_arc_after_a_line() {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                             NaN    +inf   −1
-    Setting("smooth_polyline sigma",                    |v| points(smooth_polyline(&outline(), v)),                      [COPY, MEAN, COPY]),
-    Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [ALL, ALL, ALL]),
+    Setting("smooth_polyline sigma",                    |v| points(smooth_polyline(&outline(), v)),                      [UNSAID, UNSAID, COPY]),
+    Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [UNSAID, UNSAID, UNSAID]),
     Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, NONE]),
-    Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [NONE, WIDE, NONE]),
-    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [LEAST, OVERFLOW, LEAST]),
-    Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [CORNERS, CORNERS, CORNERS]),
+    Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [UNSAID, WIDE, NONE]),
+    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [UNSAID, OVERFLOW, UNSAID]),
+    Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [UNSAID, CORNERS, CORNERS]),
 ];
 const COPY: Claim =
     No("no smoothing: a copy of the input, as documented for a sigma that is not positive");
-const MEAN: Claim = No("an endless kernel gives the mean everywhere");
-const ALL: Claim = No("a tolerance that is not positive and finite keeps every point");
+const UNSAID: Claim = Defect("an answer that the documentation does not mention");
 const WIDE: Claim = No("an endless tolerance takes every point");
 const NONE: Claim = No("no fit of that kind meets it, so only the other kind is left");
-const LEAST: Claim = No("the smallest stride, as for 0");
 const CORNERS: Claim = No("no corner is that sharp, or every one is");
 const OVERFLOW: Claim = Defect("the stride overflows: a panic in a debug build");
 
 #[test]
-#[ignore = "defect: ContourSegmentConfig::smooth_sigma = inf overflows, a panic in a debug build"]
-fn an_infinite_corner_scale() {
+#[ignore = "defect: settings that mean nothing give an answer, and an infinite smooth_sigma a panic"]
+fn settings_that_mean_nothing() {
     setting_defects(SETTINGS);
 }
 
@@ -249,6 +247,12 @@ fn smoothing_with_a_bad_point() {
         kept || worst < 1e-3,
         "smoothed before the bad point, and {worst} px off after it"
     );
+}
+
+#[test]
+#[ignore = "defect: a NaN first point leaves 2 of 100 points"]
+fn thinning_out_with_a_bad_point() {
+    point_defect(TABLE, "contour::simplify_polyline_rdp", P::Poison, Exact);
 }
 
 #[test]

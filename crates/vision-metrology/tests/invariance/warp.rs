@@ -136,3 +136,31 @@ const BLENDED: Claim = No("a pixel that is not finite is copied and blended like
 fn the_table_holds() {
     image_table(TABLE);
 }
+
+/// A homography is defined up to its scale, sign included, and a destination pixel on its
+/// horizon has no source.
+#[test]
+fn a_homography_has_no_scale_and_a_horizon_no_source() {
+    let image = vision_metrology::Image::new_fill(400, 400, 9u8);
+    // The horizon crosses the destination in column 4, and along a diagonal.
+    for row in [[-0.25, 0.0, 1.0], [0.5, -0.5, 0.0]] {
+        let m = nalgebra::Matrix3::new(1.0, 0.0, 30.0, 0.0, 1.0, 20.0, row[0], row[1], row[2]);
+        let map = |s: f32| Map::projective(12, 9, &Projective2f::from_matrix_unchecked(m * s));
+        for s in [-1.0, 2.0, -0.125, 1024.0] {
+            assert_eq!(map(s), map(1.0), "{row:?} times {s}");
+        }
+        let (mut dst, mut mask) = (vec![0u8; 108], vec![0u8; 108]);
+        for interp in [Interp::Nearest, Interp::Bilinear] {
+            map(1.0)
+                .apply_with_mask(&image, &mut dst, &mut mask, interp, BorderMode::Constant(1))
+                .expect("its size");
+            for k in 0..108 {
+                let (x, y) = ((k % 12) as f32, (k / 12) as f32);
+                if row[0] * x + row[1] * y + row[2] == 0.0 {
+                    assert_eq!((dst[k], mask[k]), (1, 0), "{row:?}, ({x}, {y}), {interp:?}");
+                }
+            }
+            assert!(mask.contains(&255), "nothing is seen");
+        }
+    }
+}

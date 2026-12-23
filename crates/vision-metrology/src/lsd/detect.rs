@@ -174,6 +174,9 @@ impl LsdDetector {
     ///
     /// Endpoints are returned in **input-image** coordinates regardless of
     /// `cfg.downscale_levels`.
+    ///
+    /// Regions grow from the strongest gradients, in raster order among similar ones, so a
+    /// turned or mirrored image may be cut into other segments.
     pub fn detect<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
