@@ -5,7 +5,6 @@
 //! half-contrast distances are converted to samples with that real spacing.
 
 #[path = "../examples/common/ribbon.rs"]
-#[allow(dead_code)]
 mod ribbon;
 
 use std::num::NonZeroUsize;

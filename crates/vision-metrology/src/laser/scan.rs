@@ -201,7 +201,7 @@ pub(super) fn extract_samples<P: Pixel>(
                 let Range { start, end } = window(expected, cfg, n);
                 let segment = lines.segment(scan_i, start, end);
                 detect_pair(detector, segment, start, expected, cfg)
-                    .filter(|p| check.keeps(detector, lines, scan_i, start, p, expected, cfg))
+                    .filter(|p| check.keeps(detector, lines, (scan_i, start), p, expected, cfg))
             };
             let near = follow(expected);
             // No slope yet: a steep stripe may be further away.
