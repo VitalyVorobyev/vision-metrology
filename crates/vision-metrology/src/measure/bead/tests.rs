@@ -96,8 +96,7 @@ fn chord_tangents_are_exact_on_a_circle() {
     // Clockwise on screen turns towards +n, the centre: κ = +1/R.
     let mut kappa = Vec::new();
     curvature(&tan, h, &mut kappa);
-    // κ reads the neighbours' tangents, so one station further in.
-    for (i, k) in kappa.iter().enumerate().take(59).skip(2) {
+    for (i, k) in kappa.iter().enumerate() {
         let rel = (k * r - 1.0).abs();
         assert!(rel < 1e-3, "station {i}: κ·R = {}", k * r);
     }

@@ -169,7 +169,10 @@ pub struct EdgeTrackTuning {
     pub tension_px: f32,
     /// Bending length `ℓ2`, in pixels: the penalty on the offset's curvature. A deviation
     /// from the prior whose wavelength is shorter than about `2π·ℓ2` is smoothed away; a
-    /// longer one passes, and a constant or linear one passes exactly.
+    /// longer one passes, and a constant or linear one passes exactly. Every finite length
+    /// is solved as accurately: the longest give the straight line (a constant round a
+    /// closed prior) nearest to the observed offsets. With tension and bending both 0, a
+    /// gap is bridged by a straight line between the offsets at its two sides.
     pub bending_px: f32,
     /// How each observation is weighted against the refined curve, with its constant in
     /// pixels. A robust loss keeps a wrong edge from pulling the curve.

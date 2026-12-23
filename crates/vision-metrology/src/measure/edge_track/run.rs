@@ -380,7 +380,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
                 t.irls_iters.get(),
                 &mut s.solve,
             )
-            .ok_or(Error::Degenerate("edge solve lost positive definiteness"))?,
+            .ok_or(Error::Degenerate("edge solve is not finite"))?,
         );
         if t.max_gap.is_some_and(|g| gap > f64::from(g)) {
             reject = Some(EdgeTrackReject::GapTooLong);
