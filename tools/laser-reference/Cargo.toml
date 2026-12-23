@@ -1,0 +1,18 @@
+# Regenerates crates/vision-metrology/tests/fixtures/laser_scenes_0_4_4.txt: what release
+# 0.4.4 finds on the scenes of tests/support/laser_scenes.rs. Run it after a change of the
+# scenes, from the workspace root:
+#
+#     cargo run --release --manifest-path tools/laser-reference/Cargo.toml \
+#         > crates/vision-metrology/tests/fixtures/laser_scenes_0_4_4.txt
+#
+# Standalone, because it depends on the release from crates.io.
+[package]
+name = "laser-reference"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+vision-metrology = { version = "=0.4.4", default-features = false, features = ["laser"] }

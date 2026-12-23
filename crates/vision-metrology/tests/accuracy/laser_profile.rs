@@ -92,7 +92,8 @@ fn run(surface: Surface, layout: Layout, noise: f64, seed: u64) -> (Vec<f32>, Ve
         pos.push(((e[0] * g[0] + e[1] * g[1] + e[2] * g[2]) / gn) as f32);
 
         let h = 0.01;
-        let fd = norm(central(&scene, s.scan_i, s.center as f64, h)) / (2.0 * h);
+        let center = s.stripe.expect("it was lifted").center;
+        let fd = norm(central(&scene, s.scan_i, center as f64, h)) / (2.0 * h);
         cond.push((hit.mm_per_px as f64 / fd - 1.0) as f32);
     }
     assert!(

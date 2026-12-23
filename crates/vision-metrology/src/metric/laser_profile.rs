@@ -158,12 +158,11 @@ fn lift_sample(
     s: &LaserSample,
     sin_min: f64,
 ) -> Result<LaserProfilePoint, LaserProfileReject> {
-    if !s.valid || !s.center.is_finite() {
-        return Err(LaserProfileReject::InvalidSample);
-    }
+    let stripe = s.stripe.filter(|stripe| stripe.center.is_finite());
+    let stripe = stripe.ok_or(LaserProfileReject::InvalidSample)?;
     let (pixel, along_x) = match axis {
-        ScanAxis::Rows => (Point2f::new(s.center, s.scan_i as f32), true),
-        ScanAxis::Cols { .. } => (Point2f::new(s.scan_i as f32, s.center), false),
+        ScanAxis::Rows => (Point2f::new(stripe.center, s.scan_i as f32), true),
+        ScanAxis::Cols { .. } => (Point2f::new(s.scan_i as f32, stripe.center), false),
     };
     // `pixel_to_ray`'s cast, with the undistorted point kept for the derivative.
     let und = undistort_pixel(camera, pixel);
@@ -183,8 +182,8 @@ fn lift_sample(
     Ok(LaserProfilePoint {
         point,
         pixel,
-        score: s.score,
-        width: s.width,
+        score: stripe.score,
+        width: stripe.width,
         mm_per_px: mm_per_px(camera, plane, und, along_x),
     })
 }
