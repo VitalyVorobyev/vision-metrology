@@ -1,5 +1,7 @@
 //! Coarse-to-fine shape search.
 
+use std::f32::consts::{PI, TAU};
+
 use vm_primitives::{
     AsImageView, DirectionField, Error, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f,
     TiledField, Vec2f, similarity_from_parts, wrap_angle,
@@ -179,7 +181,7 @@ impl ShapeMatcher {
         self.truncated = false;
         check(cfg)?;
         // An empty grid cannot produce candidates. Avoid even scanning for contrast.
-        let Some(angles) = intersect(cfg.angle_range, model.angle_range()) else {
+        let Some(angles) = search_angles(cfg.angle_range, model.angle_range()) else {
             return Ok(Vec::new());
         };
         let Some(scales) = intersect(cfg.scale_range, model.scale_range()) else {
@@ -282,6 +284,12 @@ impl ShapeMatcher {
         let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, coarse);
         let ang = Grid::angles(angles, step_at(cfg.tuning.angle_step, lvl.angle_step, top));
         let sca = Grid::scales(scales, step_at(cfg.tuning.scale_step, lvl.scale_step, top));
+        // A full turn has no ends: a candidate where the grid begins may step to either side.
+        let angle_limits = if is_full_turn(angles) {
+            (f32::NEG_INFINITY, f32::INFINITY)
+        } else {
+            angles
+        };
 
         cands.clear();
         maps.resize(span.width() * span.height());
@@ -326,7 +334,7 @@ impl ShapeMatcher {
                     *cand,
                     step_at(cfg.tuning.angle_step, lvl.angle_step, level),
                     step_at(cfg.tuning.scale_step, lvl.scale_step, level),
-                    angles,
+                    angle_limits,
                     scales,
                     polarity,
                     bound,
@@ -529,6 +537,35 @@ fn check(cfg: &ShapeSearchConfig) -> Result<(), Error> {
         t.coarse_score_factor.is_finite() && t.coarse_score_factor >= 0.0,
         "coarse_score_factor must be finite and not negative",
     )
+}
+
+/// True for a range that holds every angle. The ends of a turn may be rounded.
+fn is_full_turn(range: (f32, f32)) -> bool {
+    range.1 - range.0 >= TAU - 1e-4
+}
+
+/// The angles to sweep.
+///
+/// A model of a full turn allows every angle. A request of a turn or more then asks for all of
+/// them, and a smaller one is moved by whole turns to begin inside the model's turn, where `f32`
+/// resolves it best. With a narrower model the two ranges are intersected, unwrapped.
+fn search_angles(requested: Option<(f32, f32)>, allowed: (f32, f32)) -> Option<(f32, f32)> {
+    let asked = match requested {
+        Some(asked) if is_full_turn(allowed) => asked,
+        _ => return intersect(requested, allowed),
+    };
+    let bounded = allowed.0.is_finite();
+    if is_full_turn(asked) && bounded {
+        return Some(allowed);
+    }
+    if !asked.0.is_finite() {
+        return intersect(requested, allowed);
+    }
+    let origin = if bounded { allowed.0 } else { -PI };
+    let turn = f64::from(TAU);
+    let back = turn * ((f64::from(asked.0) - f64::from(origin)) / turn).floor();
+    let moved = |a: f32| (f64::from(a) - back) as f32;
+    Some((moved(asked.0), moved(asked.1)))
 }
 
 /// A shared endpoint is one grid value. A gap leaves no value to search.

@@ -240,9 +240,10 @@ class ShapeSearchConfig:
     share of its outline. `max_overlap` (0.5) is the largest share of a match's
     points that may lie on a better match. `roi` is `(x, y, width, height)` for the
     position of the model's origin, by default the whole image. `angle_range` (radians,
-    not wrapped) and `scale_range` narrow the model's own ranges. `min_contrast`
-    (`Contrast.raw(10)`) is the weakest scene gradient that counts. `refinement` is
-    "single_fit" (default), "least_squares" (more accurate) or "none"."""
+    not wrapped) and `scale_range` narrow the model's own ranges; a model of a full turn
+    takes any `angle_range`, such as `(2.8, 3.5)`. `min_contrast` (`Contrast.raw(10)`)
+    is the weakest scene gradient that counts. `refinement` is "single_fit" (default),
+    "least_squares" (more accurate) or "none"."""
 
     min_score: Optional[float]
     max_matches: Optional[int]

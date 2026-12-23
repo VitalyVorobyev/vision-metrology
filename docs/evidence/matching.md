@@ -91,6 +91,33 @@ absolute position of a pose on real frames is not measured. `pose_audit xcheck` 
 matchers directly: over the first 20 frames, |Δpos| p95 is 0.55 px and |Δangle| p95 0.91° under the
 dome (floor 400), and 0.67 px and 0.56° in the dark field (floor 600).
 
+## Real data: how often a search loses the part
+
+A part is lost when a pose with a score of at least 0.7 exists and the search, at the default
+`min_score` of 0.5, returns nothing or a pose that scores at least 0.05 less at another place. The
+poses that exist come from searches with other floors, other ranges and one pyramid level less.
+The data is 23 folders of can ends with 893 frames, models taught at 8 floors from 0 to 1200, and
+full turns that begin at two to four different angles: 15 816 searches. Every second frame served to
+find the causes, and the others to confirm them.
+
+| | Lost before | Lost now |
+|---|---:|---:|
+| all searches | 0.59% | 0.51% |
+| the turn begins one coarse angle step after the part, 1391 further searches | 7.7% | 0.7% |
+| coarsest level of 24 points or more, 12 568 searches | 0.21% | 0.10% |
+| coarsest level of fewer points, 3248 searches | 2.1% | 2.1% |
+
+- **The beginning of the turn.** A part shortly before it can win its best coarse pose on the first
+  angle of the grid, and the finer levels could then not step back across the beginning. They can
+  now.
+- **Few points on the coarsest level.** Eight or ten points score above 0.95 over a ridge several
+  angle steps long and at many wrong places. The ridge can peak where the finer levels no longer
+  reach the part. The score at the part itself is 0.95 to 1.00 there, so neither
+  `coarse_score_factor` nor `greediness` nor `max_candidates` helps.
+
+On 797 synthetic scenes with weak contrast, clutter, a hidden corner, shading and parallel bars,
+one part was lost. On a part of fine lines, whose coarsest level has 10 points, it was 18 of 120.
+
 ## Real data: the can-end chain
 
 `examples/inspect_canend` locates the tab, takes its pose as the fixture, measures the rim
