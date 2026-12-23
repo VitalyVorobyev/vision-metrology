@@ -45,51 +45,51 @@ like.
 
 ## Real data: how accurate the poses are
 
-`examples/pose_truth` measures the pose error on the same 50 parts without taking a matcher as
-the reference, for both refinements and for corrmatch's own rotation search. All values are rms
-over the parts other than the taught one, with a 95% bootstrap interval over parts where it is
-wider than 0.015.
+`examples/pose_truth` measures the pose error on the same 50 parts, and on 42 more with defects,
+without a matcher as the reference. It teaches on every fifth part in turn, 10 and 9 parts, and finds
+the others. Tables give the median over taught parts of their rms error, and its range in brackets.
 
-**Known motion.** Each frame is turned and shifted by eight known motions, and the poses are
-carried back. Their scatter is the part of the error that depends on where the part lies. An error
-that turns with the part does not show.
+**Known motion.** Each frame is turned and shifted by eight known motions and the poses are carried
+back. Their scatter is the error that depends on where the part lies; one that turns with the part
+does not show. Over both groups, less up to two wrong places in 859 pairs:
 
 | Light | `SingleFit` | `LeastSquares` | corrmatch |
 |---|---|---|---|
-| dome | 0.004 px, 0.002° | 0.003 px, 0.002° | 0.040 px, 0.040° |
-| dark field | 0.023 px [0.014, 0.032], 0.029° [0.013, 0.043] | 0.043 px [0.008, 0.065], 0.097° [0.007, 0.164] | 0.050 px, 0.018° |
+| dome | 0.005 px, 0.003° (0.002–0.24) | 0.005 px, 0.002° (0.002–0.24) | 0.05 px, 0.06° (0.02–0.18) |
+| dark field | 0.08 px, 0.19° (0.02–0.66) | 0.11 px, 0.30° (0.006–0.69) | 0.05 px, 0.04° (0.01–0.19) |
+| **the same, tab masked out** | 0.005 px, 0.001° (0.001–0.005) | 0.004 px, 0.001° (0.001–0.004) | |
 
 **The same part under another light.** The tab is not fixed to the panel: from part to part it is
-turned by −2.6° to 0.6° against the first one. A separate fit measured each body by itself. The
-tab's angle agrees between dome and bright field to 0.03° and the panel's between dark and bright
-field to 0.10°, so both serve as a truth. The dome model holds the tab's outline alone, and the
-dark-field model mostly the panel. A second group is 41 parts with defects, whose tabs are turned
-by −1.0° to 6.5°:
+turned by up to 3.2°, and by up to 7.6° in the second group. A separate fit measured each body by
+itself under the bright field, which serves as the truth: the tab's angle agrees with the dome to
+0.04°, the panel's with the dark field to 0.08° and 0.12°. A share is that of poses over 1° off, with
+its 95% bootstrap interval over taught and found parts:
 
 | Angle error | `SingleFit` | `LeastSquares` | corrmatch |
 |---|---|---|---|
-| dome, against the tab | 0.03° [0.02, 0.04] | 0.03° [0.03, 0.04] | 0.60° [0.52, 0.67] |
-| dark field, against the panel | 0.20° [0.17, 0.23] | 0.29° [0.14, 0.45] | 0.42° [0.37, 0.48] |
-| second group, dome, against the tab | 0.05° [0.04, 0.06] | 0.07° [0.05, 0.08] | 0.44° [0.37, 0.51] |
-| second group, dark field, against the panel | 0.69° [0.29, 1.04] | 0.61° [0.22, 0.96] | 0.52° [0.41, 0.62] |
+| dome, against the tab | 0.04° (0.03–0.07), none | 0.05° (0.03–0.08), none | 0.47° (0.35–0.64), 2% [0, 4] |
+| dark field, against the panel | 0.49° (0.12–0.99), 9% [3, 16] | 0.64° (0.10–1.09), 16% [8, 24] | 0.36° (0.31–0.68), 1% [0, 4] |
+| **the same, tab masked out** | 0.08° (0.06–0.14), none | 0.08° (0.06–0.14), none | |
+| second group, dome, against the tab | 0.05° (0.03–0.08), none | 0.05° (0.04–0.10), none | 0.40° (0.32–0.55), 1% [0, 4] |
+| second group, dark field, against the panel | 0.92° (0.55–5.98), 18% [4, 40] | 0.97° (0.46–6.07), 21% [5, 43] | 0.52° (0.32–3.64), 14% [0, 36] |
+| **the same, tab masked out** | 0.12° (0.08–0.37), none | 0.12° (0.08–0.36), none | |
 
-- **The fitted pose follows the body that most model points lie on.** In the dark field it takes
-  up a tenth of the tab's turn. corrmatch, which maximises a score over the whole region, takes up
-  a third there and half under the dome, and is right for neither body.
-- **Sometimes it follows the other body.** With tabs turned by 1.8° to 3.1°, 3 of the 90
-  dark-field parts have a pose more than 1° from the panel: one with `LeastSquares` alone, two of
-  the second group with both. Without them the error is 0.15° to 0.31°.
-- **Two refinements that disagree show it.** They were more than 0.5° apart on two of these three
-  parts, and at most 0.34° on all others. A low score is the weaker sign: with `SingleFit`, 15 of
-  the 90 were over 0.05 below their group's median, these three among them. Both limits were set
-  on these parts, not on independent ones.
+- **Masking the tab out removes the errors**: none of 856 pairs of a taught and a found part is over
+  1° off, and with the tab taught alone 1 of 852. Only a mask 12 px wider than the tab was tried.
+- **Without a mask a pose lies on either body.** Where the two are turned by over 1° against each
+  other, 176 of 358 `LeastSquares` poses are on the panel, 151 on the tab and 31 on neither;
+  corrmatch, which maximises a score over the whole region, is on neither in 316.
+- **The body that holds the rotation wins.** In thirds of the 19 taught parts by the panel's share of
+  the model's squared lever arms about the region's centre (0.27–0.50, 0.52–0.57, 0.58–0.63), one of
+  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 855 in all. The rank correlation is −0.86, that
+  of its share of points −0.58, and that of its contrast −0.11.
+- **Few signs show it**: of these 157 pairs, a gap of over 0.5° between the refinements marks 44, and
+  a score over 0.05 below its median 22.
 
-`pose_audit xcheck` compares the two matchers directly. Over the first 20 frames, |Δpos| p95 is
-0.55 px and |Δangle| p95 0.91° under the dome (floor 400), and 0.67 px and 0.56° in the dark field
-(floor 600). Most of the angle is the tab's turn and not an error of either search.
-
-The parts shift by 0.5 to 0.8 px between the exposures, so the lights compare angles only. The
-absolute position of a pose on real frames is not measured.
+The parts shift by up to 1.2 px (rms) between the exposures, so the lights compare angles only. The
+absolute position of a pose on real frames is not measured. `pose_audit xcheck` compares the two
+matchers directly: over the first 20 frames, |Δpos| p95 is 0.55 px and |Δangle| p95 0.91° under the
+dome (floor 400), and 0.67 px and 0.56° in the dark field (floor 600).
 
 ## Real data: the can-end chain
 

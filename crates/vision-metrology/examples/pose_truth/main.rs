@@ -4,23 +4,27 @@
 //!   Lanczos kernel. Each pose found is carried back into the frame it came from, where all of
 //!   them should coincide. Their scatter is the error that depends on where the part lies.
 //! - **Another light.** The same parts are photographed under several lights without being turned.
-//!   Each light has its own model, taught on the first part. The turn from the first part to
-//!   another one is then the same under every light, if both models lie on the same rigid body.
+//!   Each light has its own model, taught on the same part. The turn from that part to another one
+//!   is then the same under every light, if both models lie on the same rigid body.
+//!
+//! What holds for one taught part may not hold for the next, so `--teach-every 5` repeats all of it
+//! with models of the parts 0, 5, 10 and so on, in the order of their file names.
 //!
 //! Two lights can show two bodies, such as a tab that turns on its rivet and the panel under it.
 //! `--outline dome` names the light whose model holds the outline of one of them alone. Its
 //! points, and the points at least 12 px outside their hull, are then fitted separately, by a fit
-//! that shares no code with the matcher and starts at corrmatch's pose.
+//! that shares no code with the matcher and starts at corrmatch's pose. Each light also gets one
+//! model of either body alone, taught with a mask along that hull.
 //!
-//! The program prints one tab-separated row per pose; `tools/pose_truth/analyse.py` turns the
-//! rows of one or several versions into tables:
+//! The program prints one tab-separated row per pose, and one per taught body that starts with
+//! `#`; `tools/pose_truth/analyse.py` turns the rows into tables:
 //!
 //! ```text
 //! cargo run --release -p vision-metrology --example pose_truth -- \
 //!   --light dark=600=frames/a --light dome=400=frames/b --light bright=400=frames/c \
-//!   --roi 420,350,420,320 --warp dark,dome --corr --outline dome > new.tsv
-//! python3 tools/pose_truth/analyse.py new=new.tsv --bodies new.tsv \
-//!   --truth dark:rest@bright --truth dome:outline@bright
+//!   --roi 420,350,420,320 --teach-every 5 --warp dark,dome --outline dome > poses.tsv
+//! python3 tools/pose_truth/analyse.py group=poses.tsv --truth dark:rest@bright \
+//!   --truth dome:outline@bright
 //! ```
 
 #[path = "../common/corr.rs"]
@@ -29,6 +33,7 @@ mod corr;
 mod files;
 
 use std::io::Write as _;
+use std::num::NonZeroUsize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -39,18 +44,16 @@ use corrmatch::{
     Template as CorrTemplate,
 };
 use files::{frames_in, load_gray};
-use vision_metrology::fit::{FitConfig, RansacConfig, fit_ellipse};
 use vision_metrology::matching::{
     Contrast, Refinement, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig,
     ShapeSearchConfig,
 };
-use vision_metrology::{Edge2DConfig, Edge2DDetector, Image, Point2f, Rect2f, Vec2f};
+use vision_metrology::{Image, Point2f, Rect2f, Vec2f};
 
 #[derive(Parser)]
 struct Cli {
     /// `label=floor=folder`: the frames under one light, and the model's gradient floor in raw
-    /// units. The files of one part have the same name under every light, and the model is
-    /// taught on the first one.
+    /// units. The files of one part have the same name under every light.
     #[arg(long, required = true)]
     light: Vec<String>,
     /// Model ROI as `x,y,width,height`, the same under every light.
@@ -59,15 +62,11 @@ struct Cli {
     /// Turn and shift the frames of these lights too (comma-separated labels).
     #[arg(long, default_value = "")]
     warp: String,
-    /// Also run corrmatch's own rotation search.
+    /// Teach on every n-th part in turn. By default, on the first part only.
     #[arg(long)]
-    corr: bool,
-    /// Also locate the rim, a circle of about this radius: did the part move between lights?
+    teach_every: Option<NonZeroUsize>,
+    /// The light whose model holds one body alone: fit and teach that body and the rest separately.
     #[arg(long)]
-    rim_radius: Option<f32>,
-    /// The light whose model holds one body alone: fit that body and the rest separately.
-    /// Needs `--corr`.
-    #[arg(long, requires = "corr")]
     outline: Option<String>,
     #[arg(long, default_value_t = 4)]
     threads: usize,
@@ -159,14 +158,26 @@ impl Motion {
 
 struct Light {
     label: String,
-    model: ShapeModel,
-    corr: Option<CorrMatcher>,
     frames: Vec<PathBuf>,
     warp: bool,
-    bodies: Vec<(&'static str, Body)>,
+    taught: Vec<Taught>,
 }
 
-/// Model points and their unit gradient directions, in the first frame.
+/// What one part teaches under one light.
+struct Taught {
+    part: usize,
+    /// The centre of the ROI's pixels.
+    centre: Point2f,
+    /// The model of the whole ROI, `all`, and with `--outline` those of either body.
+    models: Vec<(&'static str, ShapeModel)>,
+    corr: CorrMatcher,
+    /// The size of corrmatch's template.
+    size: (usize, usize),
+    bodies: Vec<(&'static str, Body)>,
+    description: String,
+}
+
+/// Model points and their unit gradient directions, in the taught frame.
 type Body = Vec<(Point2f, Vec2f)>;
 
 fn main() -> Result<()> {
@@ -185,24 +196,20 @@ fn main() -> Result<()> {
         width,
         height,
     };
-    let mut lights = lights(&cli, roi)?;
-    if let Some(label) = &cli.outline {
-        let outline = lights
-            .iter()
-            .find(|l| l.label == *label)
-            .context("no light of that label")?
-            .model
-            .reference_geometry(0);
-        for light in &mut lights {
-            light.bodies = split(&light.model.reference_geometry(0), &outline);
-        }
-    }
+    let lights = lights(&cli, roi)?;
     let parts = lights[0].frames.len();
     let jobs: Vec<(usize, usize)> = (0..parts)
         .flat_map(|p| (0..lights.len()).map(move |l| (p, l)))
         .collect();
 
-    println!("light\tpart\twarp\tmethod\tx\ty\tdeg\tscale\tscore");
+    println!("taught\tlight\tpart\twarp\tmodel\tmethod\tx\ty\tdeg\tscale\tscore");
+    for light in &lights {
+        for taught in &light.taught {
+            for body in taught.description.lines() {
+                println!("#{}\t{}\t{body}", taught.part, light.label);
+            }
+        }
+    }
     let next = AtomicUsize::new(0);
     std::thread::scope(|s| {
         let workers: Vec<_> = (0..cli.threads.max(1))
@@ -210,7 +217,7 @@ fn main() -> Result<()> {
                 s.spawn(|| -> Result<()> {
                     let mut matcher = ShapeMatcher::new();
                     while let Some(&(p, l)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                        let rows = measure(&mut matcher, &lights[l], p, roi, cli.rim_radius)?;
+                        let rows = measure(&mut matcher, &lights[l], p)?;
                         std::io::stdout().lock().write_all(rows.as_bytes())?;
                     }
                     Ok(())
@@ -245,78 +252,166 @@ fn lights(cli: &Cli, roi: Rect2f) -> Result<Vec<Light>> {
     if names.is_empty() {
         bail!("no part was photographed under every light");
     }
+    let parts = (0..names.len()).step_by(cli.teach_every.map_or(names.len(), NonZeroUsize::get));
+    let outlines: Option<Vec<Body>> = match &cli.outline {
+        Some(label) => {
+            let (_, floor, dir) = specs
+                .iter()
+                .find(|(l, _, _)| l == label)
+                .context("no light of that label")?;
+            let outline = |p: usize| -> Result<Body> {
+                let reference = load_gray(&dir.join(&names[p]))?;
+                Ok(teach(&reference, roi, *floor, None)?.reference_geometry(0))
+            };
+            Some(parts.clone().map(outline).collect::<Result<_>>()?)
+        }
+        None => None,
+    };
     let warped: Vec<&str> = cli.warp.split(',').collect();
     specs
         .into_iter()
         .map(|(label, floor, dir)| {
             let frames: Vec<PathBuf> = names.iter().map(|n| dir.join(n)).collect();
-            let reference = load_gray(&frames[0])?;
-            let config = ShapeModelConfig {
-                min_contrast: Contrast::Raw(floor),
-                ..Default::default()
-            };
-            let model = ShapeModelBuilder::new()
-                .build(reference.as_view(), roi, &config)
-                .map_err(|e| anyhow!("model: {e}"))?;
-            let corr = if cli.corr {
-                let (patch, w, h) = corr::roi_patch(&reference, roi);
-                let poses = CompileConfig::default().with_rotation(RotationSearch::default());
-                let corr = CorrTemplate::new(patch, w, h)
-                    .and_then(|t| t.compile(&poses))
-                    .and_then(|compiled| CorrMatcher::new(compiled, CorrMatchConfig::default()))
-                    .map_err(|e| anyhow!("{e}"))?;
-                Some(corr)
-            } else {
-                None
-            };
+            let taught = parts.clone().enumerate().map(|(i, part)| {
+                let outline = outlines.as_ref().map(|o| &o[i]);
+                Taught::new(part, &load_gray(&frames[part])?, roi, floor, outline)
+            });
             Ok(Light {
                 warp: warped.contains(&label),
                 label: label.to_owned(),
-                bodies: Vec::new(),
-                model,
-                corr,
+                taught: taught.collect::<Result<_>>()?,
                 frames,
             })
         })
         .collect()
 }
 
+fn teach(
+    reference: &Image<u8>,
+    roi: Rect2f,
+    floor: f32,
+    mask: Option<&Image<u8>>,
+) -> Result<ShapeModel> {
+    let config = ShapeModelConfig {
+        min_contrast: Contrast::Raw(floor),
+        ..Default::default()
+    };
+    let mask = mask.map(Image::as_view);
+    ShapeModelBuilder::new()
+        .build_with_mask(reference.as_view(), roi, mask.as_ref(), &config)
+        .map_err(|e| anyhow!("model: {e}"))
+}
+
+impl Taught {
+    fn new(
+        part: usize,
+        reference: &Image<u8>,
+        roi: Rect2f,
+        floor: f32,
+        outline: Option<&Body>,
+    ) -> Result<Self> {
+        let whole = teach(reference, roi, floor, None)?;
+        let centre = corr::roi_center(reference, roi);
+        let mut bodies = Vec::new();
+        let mut description = String::new();
+        let mut models = Vec::new();
+        if let Some(outline) = outline {
+            let hull = Hull::new(outline);
+            let points = whole.reference_geometry(0);
+            description = describe(reference, &points, &hull, centre);
+            bodies = split(&points, outline, &hull);
+            for (name, inside) in [("outline", true), ("rest", false)] {
+                let mask = hull.mask(reference, inside);
+                match teach(reference, roi, floor, Some(&mask)) {
+                    Ok(model) => models.push((name, model)),
+                    Err(e) => eprintln!("part {part}, {name}: {e}"),
+                }
+            }
+        }
+        models.insert(0, ("all", whole));
+        let (patch, w, h) = corr::roi_patch(reference, roi);
+        let poses = CompileConfig::default().with_rotation(RotationSearch::default());
+        let corr = CorrTemplate::new(patch, w, h)
+            .and_then(|t| t.compile(&poses))
+            .and_then(|compiled| CorrMatcher::new(compiled, CorrMatchConfig::default()))
+            .map_err(|e| anyhow!("{e}"))?;
+        Ok(Self {
+            part,
+            centre,
+            description,
+            models,
+            corr,
+            size: (w, h),
+            bodies,
+        })
+    }
+}
+
+/// What the model holds of either body, as rows that start with `#`: its points inside and outside
+/// the hull, their median contrast in grey levels across 2 px, and the sum of their squared lever
+/// arms about the ROI's centre, which is their weight in a least-squares angle.
+fn describe(reference: &Image<u8>, points: &Body, hull: &Hull, centre: Point2f) -> String {
+    let row = |name: &str, inside: bool| {
+        let body = points.iter().filter(|(p, _)| hull.holds(*p, inside));
+        let (mut contrast, mut levers) = (Vec::new(), 0.0);
+        for &(p, n) in body {
+            contrast.push((grey(reference, p + n) - grey(reference, p - n)).abs());
+            levers += (p - centre).perp(&n).powi(2);
+        }
+        contrast.sort_by(f32::total_cmp);
+        let median = contrast.get(contrast.len() / 2).copied().unwrap_or(0.0);
+        let (n, all) = (contrast.len(), points.len());
+        format!("{name}\t{n}\t{all}\t{median:.1}\t{levers:.0}")
+    };
+    format!("{}\n{}", row("outline", true), row("rest", false))
+}
+
 /// All poses of one frame, each as the place of the ROI's centre pixel and the angle, in the
 /// coordinates of the frame before it was moved.
-fn measure(
-    matcher: &mut ShapeMatcher,
-    light: &Light,
-    part: usize,
-    roi: Rect2f,
-    rim_radius: Option<f32>,
-) -> Result<String> {
-    use std::fmt::Write as _;
-
+fn measure(matcher: &mut ShapeMatcher, light: &Light, part: usize) -> Result<String> {
     let frame = load_gray(&light.frames[part])?;
-    let (tw, th) = (roi.width as usize, roi.height as usize);
-    let centre = corr::corr_to_center(roi.x, roi.y, tw, th);
     let mut rows = String::new();
-    let label = &light.label;
-    if let Some(c) = rim_radius.and_then(|r| rim_centre(&frame, r)) {
-        writeln!(rows, "{label}\t{part}\t-1\trim\t{}\t{}\t0\t1\t1", c.x, c.y)?;
-    }
-
     let still = (0.0, 0.0, 0.0);
     let warps = WARPS.iter().take(if light.warp { WARPS.len() } else { 0 });
     for (k, &w) in std::iter::once(&still).chain(warps).enumerate() {
         let motion = Motion::new(w, frame.width(), frame.height());
         let moved = (k > 0).then(|| motion.resample(&frame));
         let scene = moved.as_ref().unwrap_or(&frame);
-        let mut row = |method: &str, x: f32, y: f32, deg: f32, scale: f32, score: f32| {
-            let (bx, by) = motion.inverse(f64::from(x), f64::from(y));
-            let deg = (f64::from(deg) - w.0 + 540.0).rem_euclid(360.0) - 180.0;
-            let warp = k as i32 - 1;
-            writeln!(
-                rows,
-                "{label}\t{part}\t{warp}\t{method}\t{bx:.4}\t{by:.4}\t{deg:.4}\t{scale:.5}\t{score:.4}"
-            )
-        };
-        for (name, refinement) in [
+        for taught in &light.taught {
+            for pose in poses(matcher, taught, scene)? {
+                use std::fmt::Write as _;
+                let (bx, by) = motion.inverse(f64::from(pose.at.x), f64::from(pose.at.y));
+                let deg = (f64::from(pose.deg) - w.0 + 540.0).rem_euclid(360.0) - 180.0;
+                writeln!(
+                    rows,
+                    "{}\t{}\t{part}\t{}\t{}\t{}\t{bx:.4}\t{by:.4}\t{deg:.4}\t{:.5}\t{:.4}",
+                    taught.part,
+                    light.label,
+                    k as i32 - 1,
+                    pose.model,
+                    pose.method,
+                    pose.scale,
+                    pose.score
+                )?;
+            }
+        }
+    }
+    Ok(rows)
+}
+
+struct Pose {
+    model: &'static str,
+    method: &'static str,
+    at: Point2f,
+    deg: f32,
+    scale: f32,
+    score: f32,
+}
+
+fn poses(matcher: &mut ShapeMatcher, taught: &Taught, scene: &Image<u8>) -> Result<Vec<Pose>> {
+    let mut out = Vec::new();
+    for &(name, ref model) in &taught.models {
+        for (method, refinement) in [
             ("single-fit", Refinement::SingleFit),
             ("least-squares", Refinement::LeastSquares),
         ] {
@@ -324,72 +419,94 @@ fn measure(
                 refinement,
                 ..Default::default()
             };
-            if let Some(m) = matcher
-                .find(scene.as_view(), &light.model, &search)?
-                .first()
-            {
-                let p = m.pose * nalgebra::Point2::new(centre.x, centre.y);
-                let deg = m.angle().to_degrees();
-                row(name, p.x, p.y, deg, m.scale(), m.score)?;
-            }
-        }
-        if let Some(corr) = &light.corr {
-            let view =
-                corrmatch::ImageView::from_slice(scene.data(), scene.width(), scene.height())
-                    .map_err(|e| anyhow!("{e}"))?;
-            if let Some(m) = corr.best_match(view).map_err(|e| anyhow!("{e}"))? {
-                let p = corr::corr_to_center(m.x, m.y, tw, th);
-                row("corrmatch", p.x, p.y, m.angle_deg, 1.0, m.score)?;
-                for (name, body) in &light.bodies {
-                    if let Some((p, deg, share)) = fit_body(scene, body, centre, p, m.angle_deg) {
-                        row(name, p.x, p.y, deg, 1.0, share)?;
-                    }
-                }
+            if let Some(m) = matcher.find(scene.as_view(), model, &search)?.first() {
+                out.push(Pose {
+                    model: name,
+                    method,
+                    at: m.pose * taught.centre,
+                    deg: m.angle().to_degrees(),
+                    scale: m.scale(),
+                    score: m.score,
+                });
             }
         }
     }
-    Ok(rows)
+    let view = corrmatch::ImageView::from_slice(scene.data(), scene.width(), scene.height())
+        .map_err(|e| anyhow!("{e}"))?;
+    if let Some(m) = taught.corr.best_match(view).map_err(|e| anyhow!("{e}"))? {
+        // corrmatch reports the top left of the template, and the ROI's centre is its centre.
+        let at = corr::corr_to_center(m.x, m.y, taught.size.0, taught.size.1);
+        out.push(Pose {
+            model: "all",
+            method: "corrmatch",
+            at,
+            deg: m.angle_deg,
+            scale: 1.0,
+            score: m.score,
+        });
+        for &(name, ref body) in &taught.bodies {
+            if let Some((at, deg, share)) = fit_body(scene, body, taught.centre, at, m.angle_deg) {
+                out.push(Pose {
+                    model: name,
+                    method: "edge-fit",
+                    at,
+                    deg,
+                    scale: 1.0,
+                    score: share,
+                });
+            }
+        }
+    }
+    Ok(out)
 }
 
-/// The centre of the ellipse fitted to the edges near a circle about the image centre.
-fn rim_centre(frame: &Image<u8>, radius: f32) -> Option<Point2f> {
-    let edges = Edge2DDetector::new()
-        .detect(frame.as_view(), &Edge2DConfig::default())
-        .expect("a valid config");
-    let c = (0.5 * frame.width() as f32, 0.5 * frame.height() as f32);
-    let band: Vec<Point2f> = edges
-        .iter()
-        .map(|e| e.p)
-        .filter(|p| ((p.x - c.0).hypot(p.y - c.1) - radius).abs() < 0.08 * radius)
-        .collect();
-    let config = FitConfig {
-        ransac: Some(RansacConfig::default()),
-        ..FitConfig::default()
-    };
-    Some(fit_ellipse(&band, &config).ok()?.model.center)
+/// A polygon about the hull of some points: their extent in 72 directions.
+struct Hull(Vec<(Vec2f, f32)>);
+
+impl Hull {
+    fn new(points: &Body) -> Self {
+        let extent = |i: usize| {
+            let (sn, cs) = (i as f32 * 5f32.to_radians()).sin_cos();
+            let d = Vec2f::new(cs, sn);
+            let most = points.iter().map(|(q, _)| d.dot(&q.coords));
+            (d, most.fold(f32::MIN, f32::max))
+        };
+        Self((0..72).map(extent).collect())
+    }
+
+    /// Whether `p` lies more than `margin` outside.
+    fn excludes(&self, p: Point2f, margin: f32) -> bool {
+        self.0
+            .iter()
+            .any(|(d, most)| d.dot(&p.coords) > most + margin)
+    }
+
+    /// Whether `p` is on the body inside, up to 4 px outside the hull, or on the rest, at least
+    /// 12 px outside.
+    fn holds(&self, p: Point2f, inside: bool) -> bool {
+        if inside {
+            !self.excludes(p, 4.0)
+        } else {
+            self.excludes(p, 12.0)
+        }
+    }
+
+    fn mask(&self, like: &Image<u8>, inside: bool) -> Image<u8> {
+        let (w, h) = (like.width(), like.height());
+        let keep = |i: usize| self.holds(Point2f::new((i % w) as f32, (i / w) as f32), inside);
+        let data = (0..w * h).map(|i| 255 * u8::from(keep(i))).collect();
+        Image::from_vec(w, h, data).expect("same size")
+    }
 }
 
 /// The points on the `outline`, and those at least 12 px outside its hull.
-fn split(points: &Body, outline: &Body) -> Vec<(&'static str, Body)> {
+fn split(points: &Body, outline: &Body, hull: &Hull) -> Vec<(&'static str, Body)> {
     let on = |(p, t): &(Point2f, Vec2f)| {
         outline
             .iter()
             .any(|(q, u)| (p - q).norm() < 2.0 && t.dot(u).abs() > 0.94)
     };
-    // The outline's extent in 72 directions: together, a polygon about its hull.
-    let extents: Vec<(Vec2f, f32)> = (0..72)
-        .map(|i| {
-            let (sn, cs) = (i as f32 * 5f32.to_radians()).sin_cos();
-            let d = Vec2f::new(cs, sn);
-            let most = outline.iter().map(|(q, _)| d.dot(&q.coords));
-            (d, most.fold(f32::MIN, f32::max))
-        })
-        .collect();
-    let outside = |(p, _): &(Point2f, Vec2f)| {
-        extents
-            .iter()
-            .any(|(d, most)| d.dot(&p.coords) > most + 12.0)
-    };
+    let outside = |(p, _): &(Point2f, Vec2f)| hull.holds(*p, false);
     let pick = |f: &dyn Fn(&(Point2f, Vec2f)) -> bool| points.iter().copied().filter(f).collect();
     vec![("outline", pick(&on)), ("rest", pick(&outside))]
 }
@@ -440,18 +557,8 @@ fn fit_body(
 /// Distance along `n` from `p` to the nearest crest of the gradient in that direction.
 fn crest(scene: &Image<u8>, p: Point2f, n: Vec2f, reach: f32) -> Option<f32> {
     const STEP: f32 = 0.5;
-    let grey = |t: f32, u: f32| {
-        let (x, y) = (p.x + t * n.x - u * n.y, p.y + t * n.y + u * n.x);
-        let (x0, y0) = (x.floor(), y.floor());
-        let at = |x: f32, y: f32| {
-            let x = x.clamp(0.0, (scene.width() - 1) as f32) as usize;
-            let y = y.clamp(0.0, (scene.height() - 1) as f32) as usize;
-            f32::from(scene.data()[y * scene.width() + x])
-        };
-        let (a, b) = (x - x0, y - y0);
-        (1.0 - b) * ((1.0 - a) * at(x0, y0) + a * at(x0 + 1.0, y0))
-            + b * ((1.0 - a) * at(x0, y0 + 1.0) + a * at(x0 + 1.0, y0 + 1.0))
-    };
+    let across = Vec2f::new(-n.y, n.x);
+    let grey = |t: f32, u: f32| grey(scene, p + t * n + u * across);
     // The slope across 2 px, averaged over 3 px along the edge.
     let slope = |t: f32| -> f32 {
         [-1.0, 0.0, 1.0]
@@ -470,4 +577,17 @@ fn crest(scene: &Image<u8>, p: Point2f, n: Vec2f, reach: f32) -> Option<f32> {
         })
         .filter(|d| d.abs() < reach)
         .min_by(|a, b| a.abs().total_cmp(&b.abs()))
+}
+
+/// The grey level at `p`, interpolated between the four pixels about it.
+fn grey(image: &Image<u8>, p: Point2f) -> f32 {
+    let (x0, y0) = (p.x.floor(), p.y.floor());
+    let at = |x: f32, y: f32| {
+        let x = x.clamp(0.0, (image.width() - 1) as f32) as usize;
+        let y = y.clamp(0.0, (image.height() - 1) as f32) as usize;
+        f32::from(image.data()[y * image.width() + x])
+    };
+    let (a, b) = (p.x - x0, p.y - y0);
+    (1.0 - b) * ((1.0 - a) * at(x0, y0) + a * at(x0 + 1.0, y0))
+        + b * ((1.0 - a) * at(x0, y0 + 1.0) + a * at(x0 + 1.0, y0 + 1.0))
 }
