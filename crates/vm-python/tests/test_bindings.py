@@ -1443,7 +1443,7 @@ def test_stub_defaults_match_the_runtime_signatures(module):
         stubbed = dict(zip(positional[len(positional) - len(a.defaults) :], a.defaults))
         stubbed.update((k, d) for k, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None)
         for arg in positional + a.kwonlyargs:
-            if arg.arg == "self":
+            if arg.arg in ("self", "cls"):
                 continue
             where = f"{label}({arg.arg})"
             default = runtime[arg.arg].default
@@ -1464,8 +1464,74 @@ def test_stub_defaults_match_the_runtime_signatures(module):
                     and fn.decorator_list[0].id == "staticmethod"
                 ):
                     continue
-                obj = cls if fn.name == "__init__" else getattr(cls, fn.name)
+                obj = cls if fn.name == "__new__" else getattr(cls, fn.name)
                 check(f"{node.name}.{fn.name}", fn, obj)
+
+
+def test_stub_defaults_that_the_runtime_cannot_print():
+    """A default that is not a simple literal shows as `...` in the runtime signature, so
+    neither the test above nor `stubtest` can compare it: pass the stubbed value instead.
+    `stubtest-allowlist.txt` names the same callables."""
+    import ast
+    import importlib.resources as res
+    import inspect
+
+    from test_array_inputs import canon
+
+    image = make_bracket()
+    curve = vm.Curve(np.array([[0, 0], [40, 0], [40, 30]], np.float32))
+    model = vm.MetrologyModel()
+    model.add(vm.MetrologyObject(vm.MetrologyShape.line((30.0, 20.0), (30.0, 90.0))))
+    def setting(factory, *args):
+        """The setting a constructor stored: the attribute of the same name."""
+        def call(**k):
+            (name,) = k or [wanted[0]]
+            return getattr(factory(*args, **k), name)
+        return call
+
+    wanted = [""]
+    # Callable -> a call that takes the keyword argument under test.
+    calls = {
+        "Curve.offset": lambda **k: curve.offset(3.0, **k).points,
+        "Locate.half_contrast": setting(vm.Locate.half_contrast),
+        "MetrologyModel.apply": lambda **k: model.apply(image, 0.0, 0.0, **k),
+        "MetrologyModel.explain": lambda **k: model.explain(image, 0.0, 0.0, **k)[0].result,
+        "MetrologyModel.layout": lambda **k: model.layout(0.0, 0.0, **k),
+        "EdgeTrackConfig.__new__": setting(vm.EdgeTrackConfig, "rising"),
+        "TranslationConfig.__new__": setting(vm.TranslationConfig),
+        "DisplacementConfig.__new__":
+            setting(vm.DisplacementConfig, (4.0, 4.0, 40.0, 40.0)),
+        "ProfileSampler.__new__": setting(vm.ProfileSampler),
+        "RegionCheck.__new__": setting(vm.RegionCheck),
+        "RigPoseConfig.__new__": setting(vm.RigPoseConfig),
+        "RigSmootherConfig.__new__": setting(vm.RigSmootherConfig),
+    }
+    stub = ast.parse((res.files("vision_metrology") / "__init__.pyi").read_text())
+    compared = set()
+    for cls in (node for node in stub.body if isinstance(node, ast.ClassDef)):
+        for fn in (node for node in cls.body if isinstance(node, ast.FunctionDef)):
+            a = fn.args
+            positional = a.posonlyargs + a.args
+            stubbed = dict(zip(positional[len(positional) - len(a.defaults):], a.defaults))
+            stubbed.update((k, d) for k, d in zip(a.kwonlyargs, a.kw_defaults) if d is not None)
+            if not stubbed or any(isinstance(d, ast.Name) and d.id == "property"
+                                  for d in fn.decorator_list):
+                continue
+            owner = getattr(vm, cls.name)
+            obj = owner if fn.name == "__new__" else getattr(owner, fn.name)
+            runtime = inspect.signature(obj).parameters
+            for arg, default in stubbed.items():
+                # A literal, or a call such as `EdgeExpectation()`.
+                value = eval(ast.unparse(default), dict(vars(vm)))
+                if runtime[arg.arg].default is not ... or value is ...:
+                    continue
+                name = f"{cls.name}.{fn.name}"
+                assert name in calls, f"{name}({arg.arg}): add a call that compares it"
+                wanted[0] = arg.arg
+                given = calls[name](**{arg.arg: value})
+                assert canon(given) == canon(calls[name]()), f"{name}({arg.arg}={value})"
+                compared.add(name)
+    assert compared == set(calls), "a call here is no longer needed"
 
 
 def test_shape_model_save_load_roundtrip(tmp_path):

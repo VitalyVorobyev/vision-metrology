@@ -106,6 +106,7 @@ def main() -> None:
         f"stopped {bead.stop} after {len(bead.passes)} passes"
     )
     for k, p in enumerate(bead.passes, 1):
+        assert p.solve is not None, "too few stations found the bead"
         print(
             f"  pass {k}: {p.n_valid} stations found the bead, "
             f"correction up to {p.solve.correction_max:.3f} px"
