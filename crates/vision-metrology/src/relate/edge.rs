@@ -7,13 +7,13 @@ use crate::fit::Fit;
 
 /// A line through `p` along the unit vector `dir`, with points between `lo` and `hi` along it.
 #[derive(Debug, Clone, Copy)]
-pub(super) struct Edge {
-    pub(super) p: Vector2<f64>,
-    pub(super) dir: Vector2<f64>,
-    pub(super) lo: f64,
-    pub(super) hi: f64,
+pub(crate) struct Edge {
+    pub(crate) p: Vector2<f64>,
+    pub(crate) dir: Vector2<f64>,
+    pub(crate) lo: f64,
+    pub(crate) hi: f64,
     /// Covariance of the angle and the offset along [`normal`](Self::normal) at `p`.
-    pub(super) cov: Option<Matrix2<f64>>,
+    pub(crate) cov: Option<Matrix2<f64>>,
 }
 
 impl From<&Fit<Line2f>> for Edge {
@@ -34,18 +34,18 @@ impl From<&Fit<Line2f>> for Edge {
 
 impl Edge {
     /// `dir` turned by +90°.
-    pub(super) fn normal(&self) -> Vector2<f64> {
+    pub(crate) fn normal(&self) -> Vector2<f64> {
         Vector2::new(-self.dir.y, self.dir.x)
     }
 
     /// Station along the line and signed distance from it.
-    pub(super) fn coordinates(&self, q: Vector2<f64>) -> (f64, f64) {
+    pub(crate) fn coordinates(&self, q: Vector2<f64>) -> (f64, f64) {
         let d = q - self.p;
         (self.dir.dot(&d), self.normal().dot(&d))
     }
 
     /// Variance of `angle · e_angle + offset · e_offset`, with `e` the errors of the fit.
-    pub(super) fn variance(&self, angle: f64, offset: f64) -> Option<f64> {
+    pub(crate) fn variance(&self, angle: f64, offset: f64) -> Option<f64> {
         let c = self.cov?;
         Some(
             angle * angle * c[(0, 0)]
@@ -55,7 +55,7 @@ impl Edge {
     }
 
     /// The same line pointing the other way.
-    pub(super) fn reversed(self) -> Self {
+    pub(crate) fn reversed(self) -> Self {
         // The normal turns too, and with it the sign of the offset.
         let cov = self.cov.map(|mut c| {
             c[(0, 1)] = -c[(0, 1)];
@@ -72,7 +72,7 @@ impl Edge {
     }
 
     /// The same line pointing along `dir`, or as nearly as it can.
-    pub(super) fn along(self, dir: Vector2<f64>) -> Self {
+    pub(crate) fn along(self, dir: Vector2<f64>) -> Self {
         if self.dir.dot(&dir) < 0.0 {
             self.reversed()
         } else {
@@ -81,7 +81,7 @@ impl Edge {
     }
 
     /// Angle from this line to `other`, in radians, -π to π.
-    pub(super) fn angle_to(&self, other: &Self) -> f64 {
+    pub(crate) fn angle_to(&self, other: &Self) -> f64 {
         self.dir.perp(&other.dir).atan2(self.dir.dot(&other.dir))
     }
 }

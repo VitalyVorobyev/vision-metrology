@@ -55,7 +55,7 @@
 //! ```
 
 mod distance;
-mod edge;
+pub(crate) mod edge;
 mod gap;
 mod orientation;
 mod tolerance;
@@ -84,7 +84,7 @@ pub struct Measured {
 
 impl Measured {
     /// `variance` may come out a rounding error below zero.
-    fn new(value: f64, variance: Option<f64>) -> Self {
+    pub(crate) fn new(value: f64, variance: Option<f64>) -> Self {
         Self {
             value,
             sigma: variance.map(|v| v.max(0.0).sqrt()),

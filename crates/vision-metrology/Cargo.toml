@@ -46,7 +46,7 @@ serde_json = { version = "1", optional = true }
 corrmatch = { version = "0.3.1", features = ["simd"], optional = true }
 
 [features]
-default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "relate", "scale", "segment", "warp"]
+default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "warp"]
 
 ## Junction-aware contour graph from 2-D edgels.
 contour = []
@@ -84,6 +84,10 @@ matching = ["warp"]
 ## Dimensions between fitted features (distances, gaps, angles, orientation), each with
 ## its standard deviation, and their check against a tolerance.
 relate = ["fit"]
+## Measuring on laser profiles in millimetres (step, gap and flush, corner, area) and height
+## maps made of them (plane, flatness, volume). Its features are fits and `relate` dimensions,
+## so this implies `relate`.
+profile = ["relate"]
 ## Scale estimation for `matching` ("estimate-then-verify"):
 ## `estimate_scale_moments` (segment a blob, compare its size to the taught
 ## model) and `estimate_scale_logpolar` (log-polar ZNCC correlation over
@@ -270,7 +274,7 @@ required-features = ["matching", "warp"]
 
 [[example]]
 name = "gen_showcase"
-required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "relate", "scale", "segment", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "warp"]
 
 [[example]]
 name = "birdseye_mosaic"
@@ -412,7 +416,7 @@ required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metr
 
 [[test]]
 name = "invariance"
-required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "relate", "scale", "segment", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "warp"]
 
 [[test]]
 name = "segment_boundaries"

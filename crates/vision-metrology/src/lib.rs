@@ -18,6 +18,8 @@ pub mod matching;
 pub mod measure;
 #[cfg(feature = "metric")]
 pub mod metric;
+#[cfg(feature = "profile")]
+pub mod profile;
 #[cfg(feature = "relate")]
 pub mod relate;
 #[cfg(feature = "scale")]

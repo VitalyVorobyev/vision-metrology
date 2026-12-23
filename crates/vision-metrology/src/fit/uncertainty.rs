@@ -370,6 +370,20 @@ impl Fit<Circle2f> {
 }
 
 impl<M> Fit<M> {
+    /// The fit of points of which `factor` neighbours count as one independent one. Without a
+    /// covariance when they are then no more than the `params` parameters and one.
+    #[cfg(feature = "profile")]
+    pub(crate) fn correlated(mut self, factor: f64, params: usize) -> Self {
+        let independent = self.n_used as f64 / factor;
+        let enough = independent > params as f64 + 1.0;
+        self.evidence.variance = self
+            .evidence
+            .variance
+            .filter(|_| enough)
+            .map(|v| v * factor);
+        self
+    }
+
     /// `model` as given, with no points behind it.
     fn stated<const P: usize>(
         model: M,
