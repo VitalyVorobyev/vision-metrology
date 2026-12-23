@@ -161,6 +161,12 @@ config that no search can use, such as a NaN, a range that ends before it starts
 negative size, is an error. NaN and infinite pixels hold no edge, so an image without a finite
 pixel gives an empty list too.
 
+**A model with few points on its coarsest level** can lose a part that would score 0.95: about 2% of
+[searches on real frames](evidence/matching.md#real-data-how-often-a-search-loses-the-part) with
+fewer than 24 points there, and 0.1% with more. `ShapeModel::level_info` reports the number. A high
+`min_contrast` on fine lines is the usual cause, so try a lower one first. A `tuning.max_levels` of
+one less than `num_levels()` finds most of these parts too, at about 14 times the work.
+
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
 `Refinement::None` with the refined output and check distractors before lowering

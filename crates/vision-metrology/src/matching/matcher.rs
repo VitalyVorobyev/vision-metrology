@@ -282,6 +282,12 @@ impl ShapeMatcher {
         let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, coarse);
         let ang = Grid::angles(angles, step_at(cfg.tuning.angle_step, lvl.angle_step, top));
         let sca = Grid::scales(scales, step_at(cfg.tuning.scale_step, lvl.scale_step, top));
+        // A full turn has no ends: a candidate where the grid begins may step to either side.
+        let angle_limits = if ang.cyclic {
+            (f32::NEG_INFINITY, f32::INFINITY)
+        } else {
+            angles
+        };
 
         cands.clear();
         maps.resize(span.width() * span.height());
@@ -326,7 +332,7 @@ impl ShapeMatcher {
                     *cand,
                     step_at(cfg.tuning.angle_step, lvl.angle_step, level),
                     step_at(cfg.tuning.scale_step, lvl.scale_step, level),
-                    angles,
+                    angle_limits,
                     scales,
                     polarity,
                     bound,

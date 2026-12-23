@@ -121,6 +121,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`ShapeMatcher::find` lost parts that were turned to a few degrees short of where the angle
+  range begins**, with a range of a full turn. For the default range that is 172° to 178°. It
+  returned nothing, or a wrong pose with a low score. On real frames 8% of the parts one coarse
+  angle step before the beginning were lost, and with the fix 0.7%, as at any other angle. Every
+  release so far has the fault. See
+  [how often a search loses a part](docs/evidence/matching.md#real-data-how-often-a-search-loses-the-part).
 - **`corr::find` and `find_topk` lost exact copies of the template, and returned another place in
   their stead with a good score.** This happened in two cases:
   - With rotation, for templates of 32, 64, 128 and 256 px: of 576 turned copies per size on

@@ -209,6 +209,43 @@ fn t21_an_angle_range_may_straddle_pi() {
     assert!(err < 1.0, "angle error {err:.2} deg, got {}", m.angle());
 }
 
+/// A full turn has no ends, so where its grid begins must not decide whether a part is found.
+/// A partly hidden part can win its best coarse pose a step off, across that beginning.
+#[test]
+fn a_part_is_found_wherever_a_full_turn_begins() {
+    use std::f32::consts::{PI, TAU};
+    let model_from = |start: f32| {
+        build_bracket_model(&ShapeModelConfig {
+            angle_range: (start, start + TAU),
+            ..Default::default()
+        })
+    };
+    let (near, far) = (model_from(-PI), model_from(0.0));
+    let cfg = ShapeSearchConfig::default();
+    let mut lost = Vec::new();
+    for half_degrees in 4..16 {
+        let truth = PI - (0.5 * half_degrees as f32).to_radians();
+        for side in 0..16 {
+            let (sn, cs) = (side as f32 * TAU / 16.0).sin_cos();
+            let mut scene = bracket_at(256.0, 256.0, truth, 1.0);
+            let cover = Rect2f {
+                x: 232.0 + 50.0 * cs,
+                y: 232.0 + 50.0 * sn,
+                width: 48.0,
+                height: 48.0,
+            };
+            occlude(&mut scene, cover);
+            let score = |model| find_one(&scene, model, &cfg).map_or(0.0, |m| m.score);
+            let (here, there) = (score(&near), score(&far));
+            assert!(there > 0.7, "{truth} {side}: {there}");
+            if here < there - 0.1 {
+                lost.push((truth.to_degrees(), side, there, here));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "(deg, cover, there, here) {lost:?}");
+}
+
 #[test]
 fn t19_a_uniform_scene_yields_nothing() {
     let model = build_bracket_model(&ShapeModelConfig::default());
