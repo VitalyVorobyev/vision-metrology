@@ -29,6 +29,20 @@ fn parse_polarity(s: &str) -> PyResult<EdgePolarity> {
     }
 }
 
+/// `ValueError` for a config the native detector would panic on.
+pub(crate) fn check_edge_config(cfg: &NativeEdge1DConfig) -> PyResult<()> {
+    cfg.validate()
+        .map_err(|e| PyValueError::new_err(e.to_string()))
+}
+
+/// [`check_edge_config`] for a bare `sigma`.
+pub(crate) fn check_sigma(sigma: f32) -> PyResult<()> {
+    check_edge_config(&NativeEdge1DConfig {
+        sigma,
+        ..NativeEdge1DConfig::default()
+    })
+}
+
 /// A detected 1-D edge peak with subpixel sample position and derivative strength.
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Debug, Clone)]
@@ -156,14 +170,16 @@ impl Edge1DConfig {
                 radius: positive("smooth_radius", r)?,
             },
         };
-        Ok(NativeEdge1DConfig {
+        let cfg = NativeEdge1DConfig {
             sigma: self.sigma,
             derivative,
             border,
             pos_thresh: self.pos_thresh,
             neg_thresh: self.neg_thresh,
             refine,
-        })
+        };
+        check_edge_config(&cfg)?;
+        Ok(cfg)
     }
 }
 
@@ -177,17 +193,21 @@ pub struct Edge1DDetector {
 impl Edge1DDetector {
     #[new]
     #[pyo3(signature = (sigma=None))]
-    pub fn new(sigma: Option<f32>) -> Self {
-        let mut inner = NativeEdge1DDetector::new();
+    pub fn new(sigma: Option<f32>) -> PyResult<Self> {
+        let mut detector = Self {
+            inner: NativeEdge1DDetector::new(),
+        };
         if let Some(s) = sigma {
-            inner.set_sigma(s);
+            detector.set_sigma(s)?;
         }
-        Self { inner }
+        Ok(detector)
     }
 
     /// Update the Gaussian sigma, rebuilding the kernel only when changed.
-    pub fn set_sigma(&mut self, sigma: f32) {
+    pub fn set_sigma(&mut self, sigma: f32) -> PyResult<()> {
+        check_sigma(sigma)?;
         self.inner.set_sigma(sigma);
+        Ok(())
     }
 
     /// Detect rising and falling edge peaks in a 1-D `float32` array.

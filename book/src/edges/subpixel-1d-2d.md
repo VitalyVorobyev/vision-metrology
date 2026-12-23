@@ -23,7 +23,7 @@ After locating strict local extrema $g_0 = g[i_0]$ above `pos_thresh` (rising) o
 | `SubpixRefine::None` | $\delta = 0$ | Integer-index debugging |
 | `SubpixRefine::Parabolic3` | $\delta = \dfrac{g_{-1} - g_{+1}}{2\,(g_{-1} - 2g_0 + g_{+1})}$ | General high-speed localization |
 | `SubpixRefine::Gaussian3` | Fit a parabola to $\ln |g_{-1}|, \ln |g_0|, \ln |g_{+1}|$ (falls back to `Parabolic3` if signs differ) | Exact zero-bias fit to Gaussian DoG lobes |
-| `SubpixRefine::Centroid` | Intensity-weighted moment center over $\pm \text{radius}$ samples | Very wide or noisy response ridges |
+| `SubpixRefine::Centroid` | Centroid of the edge's own response over $\pm \text{radius}$ samples, up to the first change of sign | Very wide or noisy response ridges |
 
 Note that `Edge1DConfig::default()` sets thresholds to `0.0`; production pipelines configure
 `pos_thresh` / `neg_thresh` for their contrast range. `DoGKernel1D` and `best_edge_pair` extend this

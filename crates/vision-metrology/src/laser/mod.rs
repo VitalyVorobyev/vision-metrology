@@ -11,6 +11,8 @@
 //! - [`ScanAxis::Cols`] with [`ColAccess::Transposed`] reuses row scanning
 //!   when caller supplies a transposed image view.
 //!
+//! All three give the same samples for the same scan lines.
+//!
 //! Module layout: `types` holds the public data types, `extractor` the
 //! reusable entry points, and the private `scan` / `pairing` / `coarse` /
 //! `gather` / `postprocess` modules each own one stage of the pipeline. The
@@ -24,6 +26,8 @@ mod scan;
 mod types;
 
 mod gather;
+#[cfg(test)]
+mod input_tests;
 #[cfg(test)]
 mod tests;
 

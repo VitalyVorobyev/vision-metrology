@@ -1935,10 +1935,11 @@ class Edge1DConfig:
 
     `sigma` smooths the signal. `pos_thresh` and `neg_thresh` are the weakest rising and
     falling responses reported; at 0 every local extremum counts, so set them for your
-    contrast. `refine` is "parabolic", "gaussian", "centroid" (over `centroid_radius`) or
-    "none". `border` is "clamp", "reflect101" or "constant" with `border_value`.
-    `smooth_radius` selects a truncated Gaussian of that radius followed by central
-    differences; `None` uses the derivative of the Gaussian."""
+    contrast. `refine` is "parabolic", "gaussian", "centroid" (over `centroid_radius`, up to
+    the first change of sign) or "none". `border` is "clamp", "reflect101" or "constant"
+    with `border_value`. `smooth_radius` selects a truncated Gaussian of that radius followed by central
+    differences; `None` uses the derivative of the Gaussian. A `sigma` that is not finite
+    and positive, or a kernel that reaches more than 65536 samples, raises `ValueError`."""
 
     sigma: float
     pos_thresh: float
@@ -1976,7 +1977,8 @@ class Edge1DDetector:
 
     def __init__(self, sigma: Optional[float] = None) -> None: ...
     def set_sigma(self, sigma: float) -> None:
-        """Set the smoothing. The next `detect` or `smooth` replaces it with `config.sigma`."""
+        """Set the smoothing. The next `detect` or `smooth` replaces it with `config.sigma`.
+        Raises `ValueError` when `sigma` is not finite and positive."""
     def detect(
         self, signal: SignalF32, config: Optional[Edge1DConfig] = None
     ) -> List[EdgePeak]:
@@ -2042,7 +2044,9 @@ class LaserExtractConfig:
     weak for the penalty. The default `prior_weight` suits 8-bit values: use about 0.0008
     (0.2 / 255) for `float32` images in 0 to 1, and scale `min_score` the same way. A centre
     more than `max_jump_px` from the previous one is rejected, until `max_gap_scans` lines
-    in a row found nothing. `smoothing_half_window` above 0 applies a running median."""
+    in a row found nothing. `smoothing_half_window` above 0 applies a running median, whose
+    window shrinks towards the ends of a run. A `sigma` that is not finite and positive
+    raises `ValueError`."""
 
     axis: str
     min_score: float
@@ -2100,7 +2104,8 @@ class LaserExtractor:
 
     def __init__(self, sigma: Optional[float] = None) -> None: ...
     def set_sigma(self, sigma: float) -> None:
-        """Set the smoothing. The next `extract_line` replaces it with `config.sigma`."""
+        """Set the smoothing. The next `extract_line` replaces it with `config.sigma`.
+        Raises `ValueError` when `sigma` is not finite and positive."""
     def extract_line(
         self,
         img: ImageAny,

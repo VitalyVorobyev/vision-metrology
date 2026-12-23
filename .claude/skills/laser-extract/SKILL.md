@@ -21,11 +21,14 @@ description: Use this when touching the `vision-metrology::laser` module. Encode
 3. Continuity along scan axis:
 
    * allow short gaps
-   * reacquire after max gap exceeded
+   * drop a followed pair that another pair on the line far exceeds: the ROI always holds
+     some pair made of noise
+   * reacquire on the whole line after max gap exceeded
 
 ## Performance expectations
 
 * Rows scan is the fast path (contiguous slices).
+* One scan loop serves both axes and every access mode, so their samples are identical.
 * Cols scan:
 
   * default: gather ROI segment into scratch buffer

@@ -1,7 +1,7 @@
 use std::num::NonZeroUsize;
 
 use crate::geom::parabolic_peak_offset;
-use crate::raster::{BorderMode, Pixel};
+use crate::raster::{BorderMode, Error, Pixel};
 
 use super::conv1d::{convolve_f32, convolve_f64};
 use super::kernels1d::DoGKernel1D;
@@ -22,7 +22,10 @@ pub enum SubpixRefine {
     /// Falls back to [`Parabolic3`](Self::Parabolic3) when a neighbour of the peak
     /// is not strictly positive in the peak's own polarity.
     Gaussian3,
-    /// Intensity-weighted centroid over `±radius` samples around the peak.
+    /// Centroid of the edge's own response over `±radius` samples around the peak.
+    ///
+    /// The window ends early where the response changes sign, so an edge of the opposite
+    /// polarity nearby, such as the other side of a bar, does not count.
     ///
     /// The window truncates a response wider than itself and pulls the centroid
     /// toward the peak sample, so located positions cluster at sample centres.
@@ -82,6 +85,39 @@ impl Default for Edge1DConfig {
             neg_thresh: 0.0,
             refine: SubpixRefine::Parabolic3,
         }
+    }
+}
+
+/// Longest kernel half-width a config may ask for, in samples.
+const MAX_RADIUS: usize = 1 << 16;
+
+impl Edge1DConfig {
+    /// Check that the smoothing kernel can be built.
+    ///
+    /// The detector's methods panic on a config that fails this check, so call it on
+    /// values that come from a user.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when `sigma` is not finite and positive, or when the kernel
+    /// reaches more than 65 536 samples to each side: `ceil(3 * sigma)` samples, or the
+    /// radius of [`SmoothThenCentral`](Derivative1D::SmoothThenCentral).
+    pub fn validate(&self) -> Result<(), Error> {
+        // The kernel divides by σ², which underflows long before σ does.
+        if !(self.sigma > 0.0 && self.sigma.is_finite() && self.sigma.powi(-2).is_finite()) {
+            return Err(Error::InvalidConfig(
+                "edge sigma must be finite and positive",
+            ));
+        }
+        let radius = match self.derivative {
+            Derivative1D::DerivativeOfGaussian => DoGKernel1D::default_radius(self.sigma),
+            Derivative1D::SmoothThenCentral { radius } => radius.get(),
+        };
+        if radius > MAX_RADIUS {
+            return Err(Error::InvalidConfig(
+                "edge smoothing kernel must reach at most 65536 samples",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -149,6 +185,9 @@ impl Edge1DDetector {
     }
 
     /// Update the Gaussian sigma. Rebuilds the kernel only if `sigma` changed.
+    ///
+    /// # Panics
+    /// Panics when `sigma` is not finite and positive.
     pub fn set_sigma(&mut self, sigma: f32) {
         self.ensure_kernel(sigma, None);
     }
@@ -174,6 +213,9 @@ impl Edge1DDetector {
     ///
     /// Prefer [`detect_in_ref`](Self::detect_in_ref) in a scan loop — it hands
     /// back the internal buffer instead of allocating per line.
+    ///
+    /// # Panics
+    /// Panics when `cfg` fails [`Edge1DConfig::validate`].
     pub fn detect_in<P: Pixel>(&mut self, signal: &[P], cfg: &Edge1DConfig) -> Vec<EdgePeak> {
         self.detect_in_ref(signal, cfg).to_vec()
     }
@@ -183,6 +225,9 @@ impl Edge1DDetector {
     ///
     /// The returned slice is valid until the next `detect_in*` call. An `f32`
     /// signal is read in place; `u8`/`u16` are widened into scratch first.
+    ///
+    /// # Panics
+    /// Panics when `cfg` fails [`Edge1DConfig::validate`].
     pub fn detect_in_ref<'a, P: Pixel>(
         &'a mut self,
         signal: &[P],
@@ -211,6 +256,9 @@ impl Edge1DDetector {
     /// `cfg.border`. For `SmoothThenCentral` this is the signal the central differences
     /// are taken of, rounded to `f32`. The slice is valid until the next call; it leaves
     /// [`response`](Self::response) as it was.
+    ///
+    /// # Panics
+    /// Panics when `cfg` fails [`Edge1DConfig::validate`].
     pub fn smooth_in_ref<'a, P: Pixel>(
         &'a mut self,
         signal: &[P],
@@ -308,7 +356,7 @@ impl Edge1DDetector {
             let b = self.resp[i];
             let c = self.resp[i + 1];
 
-            if b >= a && b > c && b > cfg.pos_thresh {
+            if b >= a && b > c && b > cfg.pos_thresh && b.is_finite() {
                 let x = refine_x(&self.resp, i, 1.0, cfg.refine);
                 self.peaks.push(EdgePeak {
                     x,
@@ -319,7 +367,7 @@ impl Edge1DDetector {
                 });
             }
 
-            if b <= a && b < c && -b > cfg.neg_thresh {
+            if b <= a && b < c && -b > cfg.neg_thresh && b.is_finite() {
                 let x = refine_x(&self.resp, i, -1.0, cfg.refine);
                 self.peaks.push(EdgePeak {
                     x,
@@ -355,7 +403,9 @@ fn central_difference_f64(s: &[f64], out: &mut [f32]) {
 /// Vertex offset of the parabola through `(−1, a)`, `(0, b)`, `(1, c)`, clamped to
 /// ±0.5 (which a strict local maximum never exceeds).
 fn parabola_offset(a: f32, b: f32, c: f32) -> f32 {
-    parabolic_peak_offset(a, b, c).map_or(0.0, |t| t.clamp(-0.5, 0.5))
+    parabolic_peak_offset(a, b, c)
+        .filter(|t| t.is_finite())
+        .map_or(0.0, |t| t.clamp(-0.5, 0.5))
 }
 
 /// Subpixel position of the peak at `idx`; `sign` is +1 for a rising (maximum) and
@@ -375,19 +425,26 @@ fn refine_x(resp: &[f32], idx: usize, sign: f32, method: SubpixRefine) -> f32 {
             }
         }
         SubpixRefine::Centroid { radius } => {
-            let start = idx.saturating_sub(radius);
-            let end = (idx + radius).min(resp.len() - 1);
-            let mut sum_w = 0.0f32;
-            let mut sum_xw = 0.0f32;
-            for (j, &rv) in resp.iter().enumerate().take(end + 1).skip(start) {
-                let w = rv.abs();
+            // Only the lobe that `idx` is in: past a change of sign the response belongs
+            // to another edge.
+            let own = |r: &&f32| sign * **r > 0.0;
+            let reach = radius.min(resp.len());
+            let before = resp[..idx].iter().rev().take(reach).take_while(own).count();
+            let after = resp[idx + 1..].iter().take(reach).take_while(own).count();
+            // Offsets from `idx`, so the sums are as exact far along the signal as at its
+            // start.
+            let (mut sum_w, mut sum_dw) = (0.0f64, 0.0f64);
+            for (j, &r) in resp[idx - before..=idx + after].iter().enumerate() {
+                let w = f64::from(r.abs());
                 sum_w += w;
-                sum_xw += (j as f32) * w;
+                sum_dw += (j as f64 - before as f64) * w;
             }
-            if sum_w <= f32::EPSILON {
-                idx as f32
+            // Not finite where the lobe holds an infinite response.
+            let offset = sum_dw / sum_w;
+            if offset.is_finite() {
+                (idx as f64 + offset) as f32
             } else {
-                sum_xw / sum_w
+                idx as f32
             }
         }
     }
@@ -923,5 +980,139 @@ mod tests {
             refine_x(&resp, 1, 1.0, SubpixRefine::Gaussian3),
             refine_x(&resp, 1, 1.0, SubpixRefine::Parabolic3)
         );
+    }
+
+    /// The centroid counts the lobe of its own edge only, so the other side of a bar, or
+    /// the next bar, inside the window does not pull it.
+    #[test]
+    fn the_centroid_ignores_neighbouring_edges() {
+        let sigma = 1.2;
+        let mut det = Edge1DDetector::new();
+        for radius in [4, 6, 8, usize::MAX] {
+            let cfg = Edge1DConfig {
+                sigma,
+                pos_thresh: 0.01,
+                neg_thresh: 0.01,
+                refine: SubpixRefine::Centroid { radius },
+                ..Edge1DConfig::default()
+            };
+            // An 8 px bar near the origin and far from it, alone and with a second bar.
+            for (len, x_l) in [(96, 20.3f32), (96, 20.5), (4096, 4000.25)] {
+                let bar = |l: f32| blur(&stripe_signal(len, l, l + 8.0), 0.7);
+                let one = bar(x_l);
+                let two: Vec<f32> = one
+                    .iter()
+                    .zip(bar(x_l + 16.0))
+                    .map(|(a, b)| a + b)
+                    .collect();
+                for sig in [one, two] {
+                    let dark: Vec<f32> = sig.iter().map(|v| -v).collect();
+                    for (sig, first, second) in [
+                        (sig, EdgePolarity::Rising, EdgePolarity::Falling),
+                        (dark, EdgePolarity::Falling, EdgePolarity::Rising),
+                    ] {
+                        let peaks = det.detect_in(&sig, &cfg);
+                        let l = nearest_peak_x(&peaks, first, x_l);
+                        let r = nearest_peak_x(&peaks, second, x_l + 8.0);
+                        assert!(
+                            (l - x_l).abs() < 0.05 && (r - x_l - 8.0).abs() < 0.05,
+                            "radius {radius}, bar at {x_l}: edges at {l} and {r}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// Moving the signal by whole samples moves the centroid by exactly as many.
+    #[test]
+    fn the_centroid_is_as_exact_far_from_the_origin() {
+        let cfg = Edge1DConfig {
+            pos_thresh: 0.01,
+            refine: SubpixRefine::Centroid { radius: 6 },
+            ..Edge1DConfig::default()
+        };
+        let mut det = Edge1DDetector::new();
+        let mut rise = |shift: usize| {
+            let x_l = 20.25 + shift as f32;
+            let sig = blur(&stripe_signal(shift + 96, x_l, x_l + 30.0), 1.0);
+            det.detect_in(&sig, &cfg)[0].x - shift as f32
+        };
+        let near = rise(0);
+        for shift in [1000, 4000, 30_000] {
+            // The spacing of `f32` at the shifted position.
+            let ulp = (shift as f32) * f32::EPSILON;
+            assert!((rise(shift) - near).abs() <= ulp, "shift {shift}");
+        }
+    }
+
+    /// An infinite or huge sample never gives a peak whose position is not a number.
+    #[test]
+    fn a_non_finite_sample_gives_no_undefined_peak() {
+        let mut det = Edge1DDetector::new();
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX] {
+            let mut sig = blur(&stripe_signal(96, 20.3, 35.7), 1.0);
+            sig[60] = bad;
+            for refine in [
+                SubpixRefine::None,
+                SubpixRefine::Parabolic3,
+                SubpixRefine::Gaussian3,
+                SubpixRefine::Centroid { radius: 6 },
+            ] {
+                let cfg = Edge1DConfig {
+                    pos_thresh: 0.01,
+                    neg_thresh: 0.01,
+                    refine,
+                    ..Edge1DConfig::default()
+                };
+                let peaks = det.detect_in(&sig, &cfg);
+                for p in &peaks {
+                    assert!(p.x.is_finite() && p.strength.is_finite(), "{bad}: {p:?}");
+                }
+                let rise = nearest_peak_x(&peaks, EdgePolarity::Rising, 20.3);
+                assert!((rise - 20.3).abs() < 0.35, "{bad} {refine:?}: {rise}");
+            }
+        }
+    }
+
+    #[test]
+    fn validate_accepts_exactly_the_kernels_that_can_be_built() {
+        let with = |sigma, derivative| Edge1DConfig {
+            sigma,
+            derivative,
+            ..Edge1DConfig::default()
+        };
+        let dog = Derivative1D::DerivativeOfGaussian;
+        let central = |r| Derivative1D::SmoothThenCentral {
+            radius: NonZeroUsize::new(r).expect("nonzero"),
+        };
+        for cfg in [
+            Edge1DConfig::default(),
+            with(1e-3, dog),
+            with(20_000.0, dog),
+            with(1.0, central(1 << 16)),
+            with(1e6, central(3)),
+        ] {
+            assert_eq!(cfg.validate(), Ok(()), "{cfg:?}");
+            let sig = stripe_signal(96, 20.3, 35.7);
+            let mut det = Edge1DDetector::new();
+            let _ = det.detect_in(&sig, &cfg);
+            assert!(det.response().iter().all(|r| r.is_finite()), "{cfg:?}");
+        }
+        for cfg in [
+            with(0.0, dog),
+            with(-1.0, dog),
+            with(1e-30, dog),
+            with(f32::NAN, dog),
+            with(f32::INFINITY, dog),
+            with(1e5, dog),
+            with(0.0, central(3)),
+            with(1.0, central((1 << 16) + 1)),
+        ] {
+            assert!(
+                matches!(cfg.validate(), Err(crate::raster::Error::InvalidConfig(_))),
+                "{cfg:?}"
+            );
+        }
     }
 }

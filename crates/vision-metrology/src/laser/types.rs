@@ -87,8 +87,11 @@ pub enum CenterSmoothing {
     ///
     /// A median rejects a single-scan outlier without rounding a genuine
     /// corner, which is why it is a median and not a mean. The window is
-    /// `2 · half_window + 1` samples, clipped at the ends of the run; a
-    /// `half_window` of 0 is a no-op.
+    /// `2 · half_window + 1` samples and stays symmetric about its sample: near
+    /// the ends of a run it shrinks, down to the sample itself at the first and
+    /// the last. A sloping stripe therefore keeps its position up to its ends,
+    /// but an outlier in the first or last sample stays. A `half_window` of 0
+    /// is a no-op.
     Median {
         /// Half the window length, in scan lines.
         half_window: usize,
@@ -127,12 +130,20 @@ pub struct LaserExtractConfig {
 pub struct LaserExtractTuning {
     /// Coarse centre-finding method used to seed the ROI for each scan line.
     pub coarse: CoarseMethod,
-    /// Half-width of the ROI (in pixels) centred on the coarse estimate.
+    /// Half-width, in pixels, of the window searched while the stripe is being
+    /// followed: around its last centre for the bright spot, then around that
+    /// spot for the edge pair, there at least as far as `max_jump_px`.
+    ///
+    /// A brighter reflection outside the window is ignored, unless its edge pair
+    /// is more than 8 times as strong as the one in the window. The pair in the
+    /// window is then taken for noise and the scan line gives no stripe. When no stripe is being
+    /// followed the whole scan line is searched.
     pub roi_half_width: usize,
     /// Maximum allowed position jump between adjacent scan lines (pixels).
     /// Jumps larger than this trigger a gap.
     pub max_jump_px: f32,
-    /// Maximum number of consecutive invalid scan lines before the tracker resets.
+    /// Maximum number of consecutive invalid scan lines before the tracker resets
+    /// and the whole scan line is searched again.
     pub max_gap_scans: usize,
     /// Penalty on an edge pair for lying away from the predicted centre, in
     /// units of edge strength per pixel:

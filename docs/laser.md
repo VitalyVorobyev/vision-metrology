@@ -57,14 +57,20 @@ Reuse one extractor over a sequence: it keeps its buffers.
 | `min_score` | 0 | Reflections or texture are taken for the stripe. The score is the sum of the two edge strengths, less the `prior_weight` penalty, so it scales with contrast |
 | `prior_weight` | 0.2 | The image is not 8-bit, or the stripe is very faint. See [below](#images-that-are-not-8-bit) |
 | `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines |
-| `max_gap_scans` | 5 | After this many empty lines the search starts afresh |
+| `max_gap_scans` | 5 | After more than this many empty lines the whole line is searched afresh |
 | `roi_half_width` | 32 px | The stripe is wider, or moves quickly |
-| `smoothing` | none | Single lines jump. The running median keeps corners |
+| `smoothing` | none | Single lines jump. The running median keeps corners and slopes. It does not reach the first and last line of a run |
 
 In Rust `prior_weight` and the last four are in `LaserExtractConfig::tuning`.
 
 Scanning columns copies each column first. If you already hold a transposed image,
-`ColAccess::Transposed` avoids the copy.
+`ColAccess::Transposed` avoids the copy. The samples are the same.
+
+While the extractor follows a stripe it looks only within `roi_half_width` of it, so a
+brighter reflection further away does no harm. The exception is a pair of edges elsewhere on
+the line more than 8 times as strong as the pair being followed: the followed pair is then
+taken for noise, and the line gives no stripe. This is how the extractor finds the stripe again after a
+step has moved it out of the window.
 
 ### Images that are not 8-bit
 
@@ -143,4 +149,6 @@ synthetic scenes is in
 | The centre follows a reflection | `min_score` is too low, or `roi_half_width` includes the reflection |
 | Few or no lines are found on an `f32` image in 0–1 | `prior_weight` is still 0.2. [Scale it](#images-that-are-not-8-bit) |
 | Lines are lost after a step | The step exceeds `max_jump_px` |
+| The centre moves to a reflection far away | The reflection is more than 8 times as strong as the stripe. Mask it |
+| Noise is reported where there is no stripe | `min_score` is too low |
 | Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |

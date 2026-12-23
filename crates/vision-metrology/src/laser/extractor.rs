@@ -6,7 +6,7 @@ use std::ops::Range;
 use vm_primitives::{AsImageView, Edge1DDetector, Error, ImageView, Pixel};
 
 use super::postprocess::{build_points, smooth_valid_centers};
-use super::scan::{extract_cols_gather_samples, extract_rows_samples};
+use super::scan::{ColumnScratch, Columns, Rows, extract_samples};
 use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, ScanAxis};
 
 /// Reusable laser stripe extractor.
@@ -16,22 +16,22 @@ use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, Sc
 #[derive(Debug, Clone)]
 pub struct LaserExtractor {
     detector: Edge1DDetector,
-    columns: Columns,
+    columns: ColumnBuffers,
 }
 
 // Keep the generic extractor usable across all three sealed Pixel types.
 // Type selection occurs once per image, outside the column loop.
 #[derive(Debug, Clone, Default)]
-struct Columns {
-    u8s: Vec<u8>,
-    u16s: Vec<u16>,
-    floats: Vec<f32>,
+struct ColumnBuffers {
+    u8s: ColumnScratch<u8>,
+    u16s: ColumnScratch<u16>,
+    floats: ColumnScratch<f32>,
 }
 
-impl Columns {
-    fn buffer<P: Pixel>(&mut self) -> &mut Vec<P> {
+impl ColumnBuffers {
+    fn of<P: Pixel>(&mut self) -> &mut ColumnScratch<P> {
         (&mut self.u8s as &mut dyn Any)
-            .downcast_mut::<Vec<P>>()
+            .downcast_mut::<ColumnScratch<P>>()
             .or_else(|| (&mut self.u16s as &mut dyn Any).downcast_mut())
             .or_else(|| (&mut self.floats as &mut dyn Any).downcast_mut())
             .expect("one buffer for every sealed Pixel type")
@@ -69,11 +69,17 @@ impl LaserExtractor {
     pub fn new() -> Self {
         Self {
             detector: Edge1DDetector::new(),
-            columns: Columns::default(),
+            columns: ColumnBuffers::default(),
         }
     }
 
     /// Update the Gaussian sigma used by the internal 1-D edge detector.
+    ///
+    /// The next [`extract_line`](Self::extract_line) replaces it with the sigma of its
+    /// config.
+    ///
+    /// # Panics
+    /// Panics when `sigma` is not finite and positive.
     pub fn set_sigma(&mut self, sigma: f32) {
         self.detector.set_sigma(sigma);
     }
@@ -93,6 +99,9 @@ impl LaserExtractor {
     /// - [`Error::InvalidConfig`] when `cfg.axis` selects
     ///   `ColAccess::Transposed` but `transposed` is `None`, or when the
     ///   supplied view is not the transpose of `img`.
+    /// - [`Error::InvalidConfig`] when `cfg.tuning.edge_cfg` fails
+    ///   [`Edge1DConfig::validate`](vm_primitives::Edge1DConfig::validate): a
+    ///   `sigma` of 0, for example.
     pub fn extract_line<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -108,23 +117,21 @@ impl LaserExtractor {
         if scan_range.end > scan_lines {
             return Err(Error::OutOfBounds);
         }
-        self.detector.set_sigma(cfg.tuning.edge_cfg.sigma);
+        cfg.tuning.edge_cfg.validate()?;
+        let det = &mut self.detector;
         let mut samples = match cfg.axis {
-            ScanAxis::Rows => extract_rows_samples(&mut self.detector, &img, scan_range, cfg),
+            ScanAxis::Rows => extract_samples(det, &mut Rows(&img), scan_range, cfg),
             ScanAxis::Cols {
                 access: ColAccess::Gather,
-            } => extract_cols_gather_samples(
-                &mut self.detector,
-                &img,
-                scan_range,
-                cfg,
-                self.columns.buffer(),
-            ),
+            } => {
+                let mut columns = Columns::new(&img, &scan_range, self.columns.of());
+                extract_samples(det, &mut columns, scan_range, cfg)
+            }
             ScanAxis::Cols {
                 access: ColAccess::Transposed,
             } => {
                 let img_t = transposed_view(&img, transposed)?;
-                extract_rows_samples(&mut self.detector, img_t, scan_range, cfg)
+                extract_samples(det, &mut Rows(img_t), scan_range, cfg)
             }
         };
 

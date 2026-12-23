@@ -84,6 +84,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   without the gate, none of 26,920 samples of the existing fixtures moved. On synthetic 8-bit
   scenes with noise and a rival reflection about 10% of samples moved at contrast 10–20, under
   1% from 40 up, and 24% on lines with no stripe.
+- **Decide with the laser's noise gate whether `RIVAL_RATIO` stays** (`laser/pairing.rs`). A
+  followed pair is dropped when another on the line is more than 8 times as strong. This
+  finds the stripe again after a step, but it gives up a stripe beside a far stronger
+  reflection, and it misses a step when the contrast is under about 15 times the noise.
+- **The laser's `max_jump_px` is measured from the bright spot of the current line,** not from
+  the previous centre as documented. With the defaults a stripe that jumps 20 px is followed
+  without a gap.
 - **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
   sides of the horizon, because a homography's sign is arbitrary, so a destination that
   crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
@@ -239,8 +246,6 @@ moves results or meaning.
   - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
     mask.
   - `watershed` names its input `gradient`, but any relief works.
-  - `LaserExtractor` gives different lines for `ColAccess::Gather` and `Transposed` on one
-    image: with a brighter reflection 70 px away, 120 of 120 against 31 stay on the stripe.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
     `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
     It matters for ellipse arcs under about 60° and for robust losses with a small budget.

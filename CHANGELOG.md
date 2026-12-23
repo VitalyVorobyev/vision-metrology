@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Edge1DConfig::validate` reports a smoothing that no kernel can be built for.
+
 ### Fixed
 
 - **`corr::displacement` was moved by a change of brightness between the frames.** Its default
@@ -30,6 +34,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   image. A huge one used to overflow. An axis with radius 0 keeps a shift of exactly 0.
 - The documentation of `corr::displacement` now states that content which leaves the image can
   still return a wrong shift with a high score. Keep the window `search` pixels from the edges.
+- **The laser's column scan followed noise after a step.** When the stripe moved out of the
+  search window, a scan with `ScanAxis::Cols` and `ColAccess::Gather` reported noise as valid
+  samples and could stay there to the end. It now finds the stripe again after
+  `max_gap_scans` lines, as the row scan does, if the stripe's contrast is at least about 15
+  times the noise.
+- **The laser gave different lines for rows, `ColAccess::Gather` and `ColAccess::Transposed`.**
+  All three now give identical samples. Row and transposed scans no longer lose the stripe to
+  a brighter reflection outside `roi_half_width`; every scan still gives up a stripe when a
+  pair of edges elsewhere on the line is more than 8 times as strong, which the gathered scan
+  did not. A gathered scan now searches the whole first line, not only around its brightest
+  spot. Row scans are over ten times as fast. A gathered scan can take up to 1.6 times as
+  long when the image has a wide bright area.
+- **`CenterSmoothing::Median` shifted the ends of a sloping stripe**, by 2.4 px at a slope of
+  0.8 px per line with a `half_window` of 5. The window now shrinks towards the ends of a run,
+  so its first and last samples are not smoothed.
+- **`SubpixRefine::Centroid` counted the opposite edge.** An 8 px bar read 6.7 px wide at a
+  radius of 6. The centroid now stops where the response changes sign, and is as exact at the
+  end of a long signal as at its start. Bars under about 6 px read wider than before, close to
+  what the other refinements give.
+- A `sigma` that is not finite and positive in the laser config panicked. It is now
+  `Error::InvalidConfig`, and `ValueError` in Python, also for `Edge1DDetector`. Very large
+  windows (`roi_half_width`, `half_window`, a centroid's `radius`) no longer panic either.
+- One infinite pixel made `Edge2DDetector` lose the edges of the whole image with
+  `Hysteresis::Auto`, and gave edgels without a position. The laser and `Edge1DDetector` no
+  longer report edges with an infinite strength, and a NaN border no longer hides the laser
+  stripe.
 
 ## [0.4.3] – 2026-12-23
 
