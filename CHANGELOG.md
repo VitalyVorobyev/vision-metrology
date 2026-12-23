@@ -11,9 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **From an image to a pass or fail in millimetres**, in Rust and Python, with a
   [guide](docs/dimensions.md) and an example, `part_dimensions`, that checks its own numbers:
-  - `Fit::covariance` of a line, circle or ellipse. It agrees with the spread of repeated fits to within
-    11 % for independent noise, with and without a robust loss. It leaves out bias, and it is too small when calipers
-    overlap: [evidence](docs/evidence/dimensions.md). `with_point_sigma` sets the scatter of a
+  - `Fit::covariance` of a line, circle or ellipse. It agrees with the spread of the
+    central 68 % of repeated fits to within 11 % for independent noise, with and without a robust
+    loss. It leaves out bias, and it is too small when calipers overlap or when a fit through few
+    points keeps an outlier: [evidence](docs/evidence/dimensions.md). `with_point_sigma` sets the scatter of a
     point that you know, `Fit::extent` says where the points of a line begin and end, and
     `Fit::known` makes a datum.
   - The module `relate` (feature `relate`, on by default): distances, gaps and slot widths, angles,

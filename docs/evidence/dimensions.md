@@ -37,7 +37,7 @@ without one, gives 0.77 to 0.79 for a Tukey radius of 3.5 σ.
 
 ## Outliers among few points
 
-The same ratio over **all** fits, with outliers. A fit is *stray* when it lies more than 6 stated
+The same ratio over **all** fits, with outliers and a Tukey radius of 5 σ. A fit is *stray* when it lies more than 6 stated
 standard deviations off.
 
 | Points | Outliers | Case | Ratio, all fits | Stray fits |
@@ -45,12 +45,14 @@ standard deviations off.
 | 10 | 10 % | circle, all arcs | 0.88–1.05 | up to 0.5 % |
 | 10 | 20 % | circle, arc of 180° | 0.43–0.57 | 5.0 % |
 | 10 | 20 % | the same with a RANSAC start | 0.35–0.47 | 7.6 % |
+| 12 | 10 % | ellipse 80 × 50 on 240° | 0.41–0.75 | 6.3 % |
 | 32 | 20 % | circle, all arcs | 0.96–1.02 | up to 0.1 % |
 | 32 | 20 % | ellipse 80 × 50 on 240° | 0.58–0.88 | 1.4 % |
+| 32 | 20 % | the same with a RANSAC start | 0.48–0.83 | 2.0 % |
 | 200 | 20 % | circle, all arcs | 0.98–1.02 | none |
 
 These are not wrong variances of good fits. They are fits that kept an outlier, and nothing in the
-residuals at that solution shows it. More points help; RANSAC does not.
+residuals at that solution shows it. More points help. A RANSAC start makes it worse.
 
 ## Overlapping calipers
 
@@ -59,10 +61,10 @@ share pixels when they overlap, and through the interpolation also when they onl
 
 | Distance between calipers, over their width | Ratio | `sigma` is too small by |
 |---:|---:|---:|
-| 4, 1.33 | 0.95–1.06 | |
-| 1 (side by side) | 0.88–0.95 | 1.1 |
-| 0.5 | 0.60–0.66 | 1.6 |
-| 0.25 | 0.38–0.44 | 2.5 |
+| 4, 1.33 | 0.94–1.05 | |
+| 1 (side by side) | 0.90–0.96 | 1.1 |
+| 0.5 | 0.62–0.65 | 1.6 |
+| 0.25 | 0.39–0.47 | 2.1 to 2.6 |
 
 More calipers on the same stretch of edge do not measure it better. They only make `sigma` smaller.
 
@@ -81,7 +83,8 @@ the centre, both lengths and the angle taken at the end of the shape:
 
 **The robust radius matters more than the noise here.** The calipers at the border of the cover read an
 edge that is 0.4 to 0.6 px off. The table uses a Tukey radius of 0.3 px. With 1 px these points stay in
-the fit, and the covered ellipse is 0.17 px off while it states 0.05 px or less.
+the fit: the covered ellipse is up to 0.17 px off, five times its spread, and its `sigma` is 2.1 to 3.4
+times the spread. A `sigma` that is larger than the noise of the edge explains is a sign of this.
 
 ## Dimensions
 
@@ -105,7 +108,7 @@ Two circle centres that are 0 to 4 standard deviations apart:
 | True distance, in `sigma` | Mean error, in `sigma` | Ratio |
 |---:|---:|---:|
 | 0 | +1.28 | 1.50 |
-| 1 | +0.58 | 1.25 |
+| 1 | +0.57 | 1.25 |
 | 2 | +0.29 | 1.06 |
 | 3 | +0.19 | 1.01 |
 | 4 | +0.14 | 0.99 |

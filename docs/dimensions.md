@@ -86,14 +86,15 @@ tilted camera, where a circle is an ellipse, and it loses the covariance.
 ## What the standard deviation covers
 
 `Fit::covariance` is computed from the residuals, and each dimension carries it on as
-`Measured::sigma`. On generated points it agrees with the spread that repeated fits show, to
-within 11 % in the [cases tested](evidence/dimensions.md#fits), with and without a robust loss.
+`Measured::sigma`. On generated points it agrees with the spread of the central 68 % of repeated
+fits, to within 11 % in the [cases tested](evidence/dimensions.md#fits), with and without a robust loss.
+A few fits can land far outside it: see below.
 
 | Error | In `sigma`? | What to do |
 |---|---|---|
 | Noise of the image, independent from caliper to caliper | Yes | |
-| Calipers that share pixels | **No: `sigma` is too small**, by 1.1 side by side, 1.6 at half overlap, 2.5 at three quarters | Leave a gap of a third of the caliper's width, or two pixels |
-| An edge that every caliper reads too far to one side | No | Add an allowance. The default edge locator is up to [0.03 px off](evidence/edges-and-calipers.md), and a gradient peak reads a small hole too small |
+| Calipers that share pixels | **No: `sigma` is too small**, by 1.1 side by side, 1.6 at half overlap, up to 2.6 at three quarters | Leave a gap of a third of the caliper's width, or two pixels |
+| An edge that every caliper reads too far to one side | No | Add an allowance. A default caliper is up to [0.07 px off](evidence/edges-and-calipers.md) on an edge without blur, by an amount that depends on where the edge lies between two pixels; and it reads a small hole too small |
 | Blur, shading, a bevel | No | Measure a part of known size |
 | The camera calibration, the height of the plane | No | Measure a part of known size |
 | An outlier that the fit kept | No | Look at `max_dev` and `n_used`; use more points |
@@ -107,7 +108,8 @@ you know the scatter of one point, set it: `fit.with_point_sigma(0.004)`.
 
 **Few points and many outliers are a risk of their own.** Of the fits of a half circle through 10
 points of which 2 are outliers, one in 20 keeps an outlier and lands far off, with a small `sigma`.
-With 32 points it is fewer than one in 1000. RANSAC does not change it.
+With 32 points it is one in 1000 for a circle, and one in 70 for an ellipse seen over 240°. A RANSAC
+start does not help.
 
 ## The dimensions
 

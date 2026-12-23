@@ -121,9 +121,9 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
   splitting is more frequent there.
 - **`fit_circle`.** The worst cell is a 30° arc (nearly a chord) with 10% gross outliers.
   At arcs of 90° or more it is well inside 0.05 px.
-- **The stated standard deviation** of a fit and of a dimension agrees with the spread of repeated fits
-  to within 11 %, for independent noise. It leaves out bias, and it is too small when calipers overlap
-  or when a fit through few points keeps an outlier:
+- **The stated standard deviation** of a fit and of a dimension agrees with the spread of the
+  central 68 % of repeated fits to within 11 %, for independent noise. It leaves out bias, and it is
+  too small when calipers overlap or when a fit through few points keeps an outlier:
   [evidence](evidence/dimensions.md).
 - **Scale rows.** Every scale in the sweep found every rotation.
 - **`boundaries`.** The masks are binary, rasterised by the pixel-centre rule with no

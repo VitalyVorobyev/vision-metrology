@@ -5,7 +5,7 @@
 //! side, or a fifth of an ellipse, with background: some calipers find nothing, and those at the
 //! border of the cover read an edge that is 0.4 to 0.6 px off. The Tukey radius of 0.3 px, five
 //! times the noise of a caliper at the higher noise, rejects them. With a radius of 1 px they
-//! stay in, the ellipse is up to 0.17 px off, and its standard deviation does not say so.
+//! stay in: the ellipse is up to 0.17 px off, and states 2 to 3 times its spread.
 use vision_metrology::fit::{Fit, FitConfig, FitStatus, RobustLoss};
 use vision_metrology::measure::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyShape};
 use vision_metrology::{Ellipse2f, Image, OrientedRect2f, Point2f, Similarity2f, Slot2f, Vec2f};
