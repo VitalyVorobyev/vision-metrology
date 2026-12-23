@@ -21,7 +21,7 @@ const RECT: Rect2f = Rect2f {
 const SLANTS: [f32; 4] = [20.0, 45.0, -30.0, 70.0];
 const NOISE: f32 = 1.0;
 
-/// Waves of up to 0.9 rad/px across the slant and 0.15 along it.
+/// Cosines of up to 0.9 rad/px across the slant and 0.15 along it.
 struct Texture(Vec<[f32; 4]>);
 
 impl Texture {

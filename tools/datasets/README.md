@@ -17,6 +17,7 @@ python3 tools/datasets/fetch.py --list
 python3 tools/datasets/fetch.py damsegment                  # 110 MB
 python3 tools/datasets/fetch.py hpatches                    # 1.2 GB
 python3 tools/datasets/fetch.py commons-parts               # 62 MB, 24 files with a pause after each
+python3 tools/datasets/fetch.py commons-parts-2             # 31 MB, 16 files, the same
 python3 tools/datasets/fetch.py hpatches --check            # verify only
 python3 tools/datasets/make_split.py hpatches --check       # the split reproduces
 ```
@@ -80,6 +81,8 @@ A new dataset is registered before anything is evaluated on it:
 - **HRF**, by image, within each subject group (healthy, diabetic retinopathy,
   glaucoma): 4 dev and 11 test images in each. One image yields many cross-sections.
 - **Commons parts**, by photograph, within parts and structures: 4 and 3 dev, 11 and 6 test.
+- **Commons parts 2**: 16 other photographs of parts, all test. They confirm a change that was
+  chosen on the dev split of the first set, whose test split is spent.
 - **HPatches**, by sequence, within illumination (`i_`) and viewpoint (`v_`): 17 and 18
   dev sequences, 40 and 41 test. Every frame pair is drawn within one sequence.
 
