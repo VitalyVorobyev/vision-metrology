@@ -82,6 +82,10 @@ mod curve_offset;
 #[path = "accuracy/pose.rs"]
 mod pose;
 
+// The covariance of line, circle and ellipse fits against their spread.
+#[path = "accuracy/uncertainty.rs"]
+mod uncertainty;
+
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]
 mod bead_coupled;

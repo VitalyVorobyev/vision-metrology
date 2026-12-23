@@ -19,14 +19,16 @@ orders of magnitude.
   at the centroid of the points used, a circle by `cx, cy, r`, an ellipse by `cx, cy, a, b,
   angle`. An ellipse with equal axes has no direction: the variance of its angle is infinite,
   and the rest of the matrix is unaffected.
-- `Fit::covariance()` is a method. The fit keeps what the refinement already had, the inverse of
-  its last normal equations `N = Σ w J Jᵀ` and the variance of a point, so a fit whose
-  covariance nobody reads costs the same as before.
+- `Fit::covariance()` is a method. The fit keeps the normal equations `N = Σ w J Jᵀ` of its last
+  step and the variance of a point, and inverts them on request. A fit whose covariance nobody
+  reads costs the same as before, but for a short line fit, which pays for its extent.
 - **A robust loss changes the variance of a point.** `N⁻¹ · Σ w r² / (n − p)` takes the
-  down-weighted residuals as they are and comes out too small, by a quarter for a Tukey radius
+  down-weighted residuals as they are and comes out too small, by a fifth for a Tukey radius
   of 3.5 σ, and too large for a Huber loss with outliers. The covariance is that of an
-  M-estimator, `N⁻¹ · s²` with `s² = n/(n − p) · Σw · Σψ² / (Σψ′)²` and `ψ = w r`. Without a loss
-  it is the textbook `Σ r² / (n − p)`.
+  M-estimator, `N⁻¹ · s²` with `s² = n/(n − p) · K · Σw · Σψ² / (Σψ′)²` and `ψ = w r`. `K` is
+  Huber's correction for few points, `1 + p/n · var(ψ′)/mean(ψ′)²`; without it an ellipse
+  through 12 points states a tenth too little. Without a loss it is the textbook
+  `Σ r² / (n − p)`.
 - **A point of weight near zero carries no information**, and needs no rule of its own: it adds
   nothing to `N`, `Σw`, `Σψ²` or `Σψ′`. It still counts in `n`, where the factor `n/(n − p)`
   hardly feels it. Replacing `n` by an effective number of points changed nothing measurable.
@@ -38,6 +40,8 @@ orders of magnitude.
   bias. It does not know that two calipers averaged the same pixels, which makes it too small
   ([evidence](../../evidence/dimensions.md#overlapping-calipers)). The rustdoc says so with the
   size of the effect.
+- **It does not cover a fit that keeps an outlier**, which happens among few points, with and
+  without a RANSAC start. No quantity computed at that solution shows it.
 
 **A line fit keeps the extent of its points**, because a drawing's edge is finite.
 

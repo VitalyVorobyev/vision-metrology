@@ -311,6 +311,10 @@ name = "fit_alloc"
 required-features = ["fit"]
 
 [[test]]
+name = "fit_covariance"
+required-features = ["fit"]
+
+[[test]]
 name = "fit_validity"
 required-features = ["fit"]
 

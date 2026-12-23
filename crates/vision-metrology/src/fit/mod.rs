@@ -65,12 +65,14 @@ mod ellipse_geom;
 mod line;
 mod pose;
 mod ransac;
+mod uncertainty;
 
 pub use circle::fit_circle;
 pub use ellipse::fit_ellipse;
 pub use line::fit_line;
 pub use pose::{RigidFit, SimilarityFit, fit_rigid, fit_similarity};
 
+use uncertainty::{Evidence, PACKED, Used};
 use vm_primitives::{Error, Point2f};
 
 // ---------------------------------------------------------------------------
@@ -342,13 +344,16 @@ pub struct Fit<M> {
     /// ascending order: `inliers.len() == n_used`, and every index is listed
     /// even when no point was discarded.
     pub inliers: Vec<u32>,
+    /// What the covariance and a line's extent are read from.
+    pub(crate) evidence: Evidence,
 }
 
 impl<M> Fit<M> {
     /// Build the residual summary for `model` over `pts`, given a distance fn.
     ///
     /// `inliers` lists the points used; empty here means all of them, which
-    /// the result spells out.
+    /// the result spells out. `normal` holds the normal equations of the fit over
+    /// `params` parameters, for its covariance.
     ///
     /// Residuals that are not finite (coordinates so large that they overflow) are an error:
     /// a gate cannot be trusted to reject them.
@@ -357,16 +362,46 @@ impl<M> Fit<M> {
         status: FitStatus,
         pts: &[Point2f],
         inliers: Vec<u32>,
+        (normal, params): ([f64; PACKED], usize),
         dist: impl Fn(&M, Point2f) -> f32,
     ) -> Result<Self, Error> {
-        let (rms, max_dev, inliers) = if inliers.is_empty() {
-            let (rms, max_dev) = residual_stats(pts.iter().map(|&p| dist(&model, p)));
-            (rms, max_dev, (0..pts.len() as u32).collect())
+        let (mean_sq, max_dev, inliers) = if inliers.is_empty() {
+            let (mean_sq, max_dev) = residual_stats(pts.iter().map(|&p| dist(&model, p)));
+            (mean_sq, max_dev, (0..pts.len() as u32).collect())
         } else {
             let used = inliers.iter().map(|&i| pts[i as usize]);
-            let (rms, max_dev) = residual_stats(used.map(|p| dist(&model, p)));
-            (rms, max_dev, inliers)
+            let (mean_sq, max_dev) = residual_stats(used.map(|p| dist(&model, p)));
+            (mean_sq, max_dev, inliers)
         };
+        let evidence = Evidence::new(status, normal, (inliers.len(), params), mean_sq);
+        Self::with_residuals(model, status, (mean_sq, max_dev), inliers, evidence)
+    }
+
+    /// As [`summarize`](Self::summarize), from the residuals that a robust fit has collected.
+    /// `weight` is the sum of its weights.
+    fn robust(
+        model: M,
+        status: FitStatus,
+        used: Used,
+        (normal, params): ([f64; PACKED], usize),
+        weight: f64,
+    ) -> Result<Self, Error> {
+        let n = used.inliers.len();
+        let mean_sq = used.mean_sq(weight, params);
+        let evidence = Evidence::new(status, normal, (n, params), mean_sq);
+        let residuals = (used.sum_sq / n.max(1) as f64, used.max_dev);
+        Self::with_residuals(model, status, residuals, used.inliers, evidence)
+    }
+
+    #[inline]
+    fn with_residuals(
+        model: M,
+        status: FitStatus,
+        (mean_sq, max_dev): (f64, f32),
+        inliers: Vec<u32>,
+        evidence: Evidence,
+    ) -> Result<Self, Error> {
+        let rms = mean_sq.sqrt() as f32;
         if !(rms.is_finite() && max_dev.is_finite()) {
             return Err(Error::Degenerate("fit: the residuals are not finite"));
         }
@@ -377,13 +412,14 @@ impl<M> Fit<M> {
             max_dev,
             n_used: inliers.len(),
             inliers,
+            evidence,
         })
     }
 }
 
-/// `(rms, largest magnitude)` of `residuals`; zeros when there are none, and both NaN when
-/// any residual is.
-fn residual_stats(residuals: impl ExactSizeIterator<Item = f32>) -> (f32, f32) {
+/// `(mean square, largest magnitude)` of `residuals`; zeros when there are none, and both NaN
+/// when any residual is.
+fn residual_stats(residuals: impl ExactSizeIterator<Item = f32>) -> (f64, f32) {
     let n = residuals.len().max(1);
     let mut sum_sq = 0.0f64;
     let mut max_dev = 0.0f32;
@@ -396,23 +432,22 @@ fn residual_stats(residuals: impl ExactSizeIterator<Item = f32>) -> (f32, f32) {
     if sum_sq.is_nan() {
         max_dev = f32::NAN;
     }
-    ((sum_sq / n as f64).sqrt() as f32, max_dev)
+    (sum_sq / n as f64, max_dev)
 }
+
+const NOT_FINITE: Error = Error::Degenerate("fit: input points must be finite");
 
 /// Reject NaN and infinite coordinates.
 ///
 /// Past this point one of them spreads to every sum, or a consensus test drops it because a
 /// comparison with NaN is false.
 pub(crate) fn ensure_finite(pts: &[Point2f]) -> Result<(), Error> {
-    // No early exit: a fold vectorises, and bad input is the rare case.
-    let finite = pts
-        .iter()
-        .fold(true, |ok, p| ok & p.x.is_finite() & p.y.is_finite());
-    if finite {
-        Ok(())
-    } else {
-        Err(Error::Degenerate("fit: input points must be finite"))
-    }
+    // The largest magnitude as an integer, where infinity and NaN are above every number: it
+    // vectorises to two operations per coordinate.
+    let magnitude = |v: f32| v.to_bits() & (u32::MAX >> 1);
+    let largest = (pts.iter()).fold(0, |m, p| m.max(magnitude(p.x)).max(magnitude(p.y)));
+    let finite = largest < f32::INFINITY.to_bits();
+    if finite { Ok(()) } else { Err(NOT_FINITE) }
 }
 
 /// Relative rounding of an `f32` coordinate: half a step.
@@ -440,26 +475,6 @@ pub(crate) fn is_line_to_rounding(xx: f64, xy: f64, yy: f64, max_x: f64, max_y: 
     let ny = ((major - yy) / gap).max(0.0).sqrt();
     let h = HALF_STEP * (nx * max_x + ny * max_y);
     minor <= h * h
-}
-
-/// The original indices of the points a robust fit gave any weight, in ascending order; an
-/// error when there are fewer than the `need` that determine the model.
-///
-/// `weights` runs parallel to `consensus`, or to the whole input when there is none.
-pub(crate) fn positively_weighted(
-    consensus: Option<Vec<u32>>,
-    weights: &[f64],
-    need: usize,
-) -> Result<Vec<u32>, Error> {
-    let mut used = consensus.unwrap_or_else(|| (0..weights.len() as u32).collect());
-    let mut w = weights.iter();
-    used.retain(|_| w.next().is_some_and(|&w| w > 0.0));
-    if used.len() < need {
-        return Err(Error::Degenerate(
-            "fit: the robust loss leaves fewer points than the model needs",
-        ));
-    }
-    Ok(used)
 }
 
 #[cfg(test)]
@@ -541,10 +556,10 @@ mod tests {
         for at in 0..3 {
             let mut r = [1.0f32, -3.0, 2.0];
             r[at] = f32::NAN;
-            let (rms, max_dev) = residual_stats(r.into_iter());
+            let (mean_sq, max_dev) = residual_stats(r.into_iter());
             assert!(
-                rms.is_nan() && max_dev.is_nan(),
-                "NaN at {at}: {rms}, {max_dev}"
+                mean_sq.is_nan() && max_dev.is_nan(),
+                "NaN at {at}: {mean_sq}, {max_dev}"
             );
         }
         assert_eq!(residual_stats([1.0f32, -3.0].into_iter()).1, 3.0);
