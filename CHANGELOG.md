@@ -15,6 +15,7 @@ Rows in bold compile without a change and give other numbers.
 |---|---|---|
 | **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | No |
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | No |
+| **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | No |
 
 ### Fixed
 
@@ -26,6 +27,11 @@ Rows in bold compile without a change and give other numbers.
   bar move by up to 0.017 px, mostly by less than 0.001, and amplitudes rise by up to 5%. Scans
   of a whole number of steps keep their results to the bit. In the bead and edge trackers the
   smoothing no longer varies from station to station, which moves edges by up to about 1e-4 px.
+- **`Edge1DDetector` reported edges where there are none.** At its default thresholds of 0, a
+  clean step from 20 to 200 gave 4 edges, three of them of a strength around 1e-6. An edge must
+  now exceed the response to a step of 4 `f32` steps of the values around it, for example
+  1e-4 grey levels at a level of 200. This also holds for calipers with a threshold of 0 and
+  for the laser extractor.
 
 ## [0.4.4] – 2026-12-23
 

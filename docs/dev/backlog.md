@@ -195,9 +195,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   response's σ keeps the locking index near that of the parabola
   ([edges and calipers](../evidence/edges-and-calipers.md)). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
-- **Decided for 0.5: `Edge1DDetector` drops responses below the signal's rounding floor.**
-  At its default thresholds of 0, a clean step also yields edges of strength 1e-7. The floor
-  follows from the signal's magnitude and `f32` precision, so no real edge is lost.
 
 ## Mosaic
 
