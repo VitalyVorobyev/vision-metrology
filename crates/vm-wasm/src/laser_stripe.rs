@@ -27,9 +27,14 @@ pub struct LaserStripeConfig {
     /// Scan direction.
     pub axis: LaserAxis,
     /// Lowest detection score of a valid sample, in grey levels. The score is the
-    /// sum of the two edge strengths, less 0.2 per pixel between the stripe and the
-    /// brightest spot of the scan, so 0 still rejects a very weak stripe.
+    /// sum of the two edge strengths, reduced by 2% per pixel between the stripe
+    /// and where the last scans lead to expect it.
     pub min_score: f32,
+    /// How far a stripe must stand out from the noise of its scan: the least sum of
+    /// the two edge strengths, in standard deviations of the edge detector's response
+    /// to that noise, `[0, 1000]`; 0 accepts noise as well.
+    #[schemars(range(min = 0.0, max = 1000.0))]
+    pub noise_gate: f32,
     /// Smallest stripe width, pixels.
     #[schemars(range(min = 0.0))]
     pub min_width: f32,
@@ -39,7 +44,8 @@ pub struct LaserStripeConfig {
     /// Gaussian smoothing of each scan, pixels, `[0.3, 20]`.
     #[schemars(range(min = 0.3, max = 20.0))]
     pub sigma: f32,
-    /// Largest move of the centre between neighbouring scans, pixels.
+    /// Largest distance of the centre from where the last scans lead to expect it,
+    /// pixels.
     #[schemars(range(min = 0.0))]
     pub max_jump_px: f32,
     /// Half-window of a running median over the centres, scans, `[0, 100]`;
@@ -56,6 +62,7 @@ impl Default for LaserStripeConfig {
                 ScanAxis::Cols { .. } => LaserAxis::Columns,
             },
             min_score: d.min_score,
+            noise_gate: d.tuning.noise_gate,
             min_width: d.min_width,
             max_width: d.max_width,
             sigma: d.tuning.edge_cfg.sigma,
@@ -71,6 +78,7 @@ impl Default for LaserStripeConfig {
 impl LaserStripeConfig {
     fn validate(&self) -> Result<(), String> {
         in_range("min_score", self.min_score, -1.0e9, 1.0e9)?;
+        in_range("noise_gate", self.noise_gate, 0.0, 1.0e3)?;
         in_range("min_width", self.min_width, 0.0, 1.0e6)?;
         in_range("max_width", self.max_width, self.min_width, 1.0e6)?;
         in_range("sigma", self.sigma, 0.3, 20.0)?;
@@ -89,6 +97,7 @@ impl LaserStripeConfig {
             max_jump_px: _,
             max_gap_scans,
             prior_weight,
+            noise_gate: _,
             edge_cfg,
             smoothing: _,
         } = LaserExtractTuning::default();
@@ -108,6 +117,7 @@ impl LaserStripeConfig {
                 max_jump_px: self.max_jump_px,
                 max_gap_scans,
                 prior_weight,
+                noise_gate: self.noise_gate,
                 edge_cfg: Edge1DConfig {
                     sigma: self.sigma,
                     derivative: edge_cfg.derivative,

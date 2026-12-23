@@ -10,8 +10,16 @@
     "min_score": {
       "type": "number",
       "format": "float",
-      "description": "Lowest detection score of a valid sample, in grey levels. The score is the\nsum of the two edge strengths, less 0.2 per pixel between the stripe and the\nbrightest spot of the scan, so 0 still rejects a very weak stripe.",
+      "description": "Lowest detection score of a valid sample, in grey levels. The score is the\nsum of the two edge strengths, reduced by 2% per pixel between the stripe\nand where the last scans lead to expect it.",
       "default": 0.0
+    },
+    "noise_gate": {
+      "type": "number",
+      "format": "float",
+      "description": "How far a stripe must stand out from the noise of its scan: the least sum of\nthe two edge strengths, in standard deviations of the edge detector's response\nto that noise, `[0, 1000]`; 0 accepts noise as well.",
+      "minimum": 0.0,
+      "maximum": 1000.0,
+      "default": 7.0
     },
     "min_width": {
       "type": "number",
@@ -38,7 +46,7 @@
     "max_jump_px": {
       "type": "number",
       "format": "float",
-      "description": "Largest move of the centre between neighbouring scans, pixels.",
+      "description": "Largest distance of the centre from where the last scans lead to expect it,\npixels.",
       "minimum": 0.0,
       "default": 8.0
     },

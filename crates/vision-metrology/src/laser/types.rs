@@ -1,6 +1,6 @@
 //! Public data types and configuration for laser stripe extraction.
 
-use vm_primitives::{BorderMode, Edge1DConfig, Point2f, SubpixRefine};
+use vm_primitives::{BorderMode, Edge1DConfig, Error, Point2f, SubpixRefine};
 
 /// Which image axis to scan along when extracting a laser line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -34,9 +34,9 @@ pub struct LaserSample {
     pub center: f32,
     /// Stripe width in pixels (distance between opposite-polarity edge peaks).
     pub width: f32,
-    /// Sum of the two edge strengths, less the
-    /// [`prior_weight`](LaserExtractTuning::prior_weight) penalty, in the
-    /// image's intensity units. Higher is better.
+    /// Sum of the two edge strengths, reduced for the distance from the
+    /// expected centre by [`prior_weight`](LaserExtractTuning::prior_weight),
+    /// in the image's intensity units. Never negative; higher is better.
     pub score: f32,
     /// Left (or top) edge position in subpixel coordinates.
     pub left: f32,
@@ -109,9 +109,8 @@ pub struct LaserExtractConfig {
     /// Which image axis to scan along (rows or columns).
     pub axis: ScanAxis,
     /// Minimum [`LaserSample::score`] to accept a sample as valid, in the
-    /// image's intensity units. At `0.0` the
-    /// [`prior_weight`](LaserExtractTuning::prior_weight) penalty still
-    /// rejects a weak stripe.
+    /// image's intensity units. `0.0`, or less, accepts every pair of edges
+    /// that [`noise_gate`](LaserExtractTuning::noise_gate) does.
     pub min_score: f32,
     /// Minimum accepted stripe width in pixels.
     pub min_width: f32,
@@ -130,43 +129,91 @@ pub struct LaserExtractConfig {
 pub struct LaserExtractTuning {
     /// Coarse centre-finding method used to seed the ROI for each scan line.
     pub coarse: CoarseMethod,
-    /// Half-width, in pixels, of the window searched while the stripe is being
-    /// followed: around its last centre for the bright spot, then around that
-    /// spot for the edge pair, there at least as far as `max_jump_px`.
+    /// Half-width, in pixels, of the window searched for the two edges while
+    /// the stripe is being followed, about the expected centre. It reaches at
+    /// least as far as `max_jump_px` allows a stripe to be.
     ///
-    /// A brighter reflection outside the window is ignored; one inside it can be
-    /// taken for the stripe. The scan line gives no stripe when the pair in the
-    /// window is weak enough to be noise and another on the line is more than
-    /// twice as strong, or when another is more than 32 times as strong. When no
+    /// It also bounds the first move after the stripe was found, when no slope
+    /// is known yet: if nothing lies within `max_jump_px`, a pair anywhere in
+    /// the window is taken.
+    ///
+    /// The scan line gives no stripe when a pair further away than
+    /// `max_jump_px` is more than 32 times as strong as the one found, or more
+    /// than twice as strong as one that is weak enough to be noise. When no
     /// stripe is being followed the whole scan line is searched.
     pub roi_half_width: usize,
-    /// Maximum allowed position jump between adjacent scan lines (pixels).
-    /// Jumps larger than this trigger a gap.
+    /// Largest distance of the stripe from its expected centre, in pixels. A
+    /// pair of edges further away does not count, however strong it is; with
+    /// no other the scan line gives no stripe.
+    ///
+    /// The expected centre is the stretch between the last valid centre and
+    /// where the slope of the last few lines leads from there. A steep stripe
+    /// is therefore followed when its slope changes by less than this from
+    /// line to line.
+    ///
+    /// `f32::INFINITY` allows any jump. A negative value or a NaN is an error.
     pub max_jump_px: f32,
     /// Maximum number of consecutive invalid scan lines before the tracker resets
     /// and the whole scan line is searched again.
     pub max_gap_scans: usize,
-    /// Penalty on an edge pair for lying away from the predicted centre, in
-    /// units of edge strength per pixel:
-    /// `score = left strength + right strength - prior_weight * distance`.
-    /// `0.0` turns it off. A value that is not finite is an error.
+    /// How much an edge pair loses for lying away from the expected centre, as
+    /// a fraction per pixel:
+    /// `score = (left strength + right strength) / (1 + prior_weight * distance)`.
+    /// At the default 0.02 a pair 50 px away counts half. `0.0` turns it off. A
+    /// value that is negative or not finite is an error.
     ///
-    /// The predicted centre is the bright spot that `coarse` finds on the
-    /// **current** scan line, within `roi_half_width` of the last valid centre
-    /// while the stripe is being followed. It is not the previous position.
-    ///
-    /// Edge strength is in the image's intensity units, so the effect depends
-    /// on the stripe's contrast and on the pixel type. The default 0.2 suits
-    /// 8-bit values. Where the penalty exceeds the strengths the score is
-    /// negative, so even `min_score = 0` rejects a weak stripe. For other
-    /// ranges scale `prior_weight` and `min_score` with the intensity: about
-    /// `0.2 / 255 = 0.0008` for `f32` images in 0 to 1, and
-    /// `0.2 * 257 = 51` for full-range `u16`.
+    /// The distance is that of `max_jump_px`. With no stripe to follow it is
+    /// the distance from the bright spot that `coarse` finds.
     pub prior_weight: f32,
+    /// How far an edge pair must stand out from the noise of its scan line: the
+    /// least sum of its two edge strengths, in standard deviations of the edge
+    /// detector's response to that noise.
+    ///
+    /// The noise is estimated on every scan line from the response outside the
+    /// pair, and is at least that of rounding for integer images. So the gate
+    /// needs no change for the pixel type, the contrast or the exposure. At the
+    /// default 7 and the default `edge_cfg`, noise alone passes on about one
+    /// line of 100, and a stripe of σ 1.5 px needs a contrast of about 4 times
+    /// the noise. `0.0` turns the gate off. A value that is negative or not
+    /// finite is an error.
+    pub noise_gate: f32,
     /// Configuration forwarded to the 1-D DoG edge detector.
     pub edge_cfg: Edge1DConfig,
     /// Smoothing applied to the output centre positions.
     pub smoothing: CenterSmoothing,
+}
+
+impl LaserExtractConfig {
+    /// # Errors
+    /// [`Error::InvalidConfig`] for a setting that no stripe can be judged by.
+    pub(super) fn validate(&self) -> Result<(), Error> {
+        let t = &self.tuning;
+        t.edge_cfg.validate()?;
+        let not_negative = |v: f32| v >= 0.0;
+        let checks = [
+            (!self.min_score.is_nan(), "laser min_score must be a number"),
+            (
+                not_negative(self.min_width) && not_negative(self.max_width),
+                "laser min_width and max_width must be 0 or more",
+            ),
+            (
+                not_negative(t.max_jump_px),
+                "laser max_jump_px must be 0 or more",
+            ),
+            (
+                not_negative(t.prior_weight) && t.prior_weight.is_finite(),
+                "laser prior_weight must be finite and 0 or more",
+            ),
+            (
+                not_negative(t.noise_gate) && t.noise_gate.is_finite(),
+                "laser noise_gate must be finite and 0 or more",
+            ),
+        ];
+        match checks.into_iter().find(|(ok, _)| !ok) {
+            Some((_, why)) => Err(Error::InvalidConfig(why)),
+            None => Ok(()),
+        }
+    }
 }
 
 impl Default for LaserExtractConfig {
@@ -191,7 +238,8 @@ impl Default for LaserExtractTuning {
             roi_half_width: 32,
             max_jump_px: 8.0,
             max_gap_scans: 5,
-            prior_weight: 0.2,
+            prior_weight: 0.02,
+            noise_gate: 7.0,
             edge_cfg: Edge1DConfig {
                 sigma: 1.2,
                 border: BorderMode::Clamp,

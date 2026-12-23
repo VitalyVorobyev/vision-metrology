@@ -69,29 +69,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind
   `corr-experimental`; promotion needs closure no worse than translation's on accepted
   pairs and a held-out run.
-- **A NaN `min_score`, `min_width`, `max_width` or `max_jump_px` lets every laser pair pass, and
-  a negative `prior_weight` rewards distance.** `extract_line` returns a `Result`, so each
-  should be `Error::InvalidConfig`. `lines::a_nan_gate` in the invariance suite shows them.
-- **Decided for 0.5: the laser's distance penalty is a fraction, with an explicit noise
-  gate.** Today `prior_weight` is subtracted in intensity units, so scaling an `f32` image
-  changes which pairs are kept. The score becomes `strength / (1 + k·|Δ|)`, with `Δ` the
-  distance from the predicted centre and `k` 0.02 per px by default, the form that
-  `best_edge_pair` uses for its width. Today's penalty also hides a noise floor, since it
-  rejects weak pairs at `min_score = 0`, so the gate must be stated separately. In a trial
-  without the gate, none of 26,920 samples of the existing fixtures moved. On synthetic 8-bit
-  scenes with noise and a rival reflection about 10% of samples moved at contrast 10–20, under
-  1% from 40 up, and 24% on lines with no stripe.
-- **Use the laser's noise estimate for that gate.** `laser/rival.rs` estimates the noise of a
-  scan line, but only to judge a followed pair against a stronger one elsewhere. A step is
-  found again from a contrast of about 6 times the noise. What remains wrong is a very dim
-  stretch beside a reflection more than 32 times as strong, and lines without any stripe,
-  where noise still passes at `min_score = 0`. A wide bright area beside a faint stripe makes
-  every line be searched whole: 512 columns of 1280 px take 3.8 ms instead of 0.4.
-- **For 0.5: measure the laser's `max_jump_px` from the last centre.** It is measured from the
-  bright spot of the current line, unlike its documentation, so a brighter reflection inside
-  the window takes the stripe (55 wrong lines of 200 with one 15 to 28 px away). Measuring
-  from the last centre cures that, but at the default of 8 px it loses steep slopes: at 12 px
-  per line the right lines fall from 160 to 29 of 200. It needs a prediction of the slope.
+- **The laser follows a reflection more than 32 times as strong as a very dim stretch of the
+  stripe** (662 wrong lines of 1000 in a synthetic scene), and a wide bright area beside a
+  faint stripe makes every line be searched whole: 512 columns of 1280 px take 5.4 ms
+  instead of 0.3.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as

@@ -5,58 +5,69 @@ use vm_primitives::{Edge1DDetector, EdgePeak, EdgePolarity, Pixel};
 
 use super::types::{LaserExtractConfig, LaserSample};
 
-/// The part of a scan line that is searched, and what is expected in it.
-pub(super) struct Window {
-    /// Position of the window's first sample on the scan line.
-    pub offset: usize,
-    /// Expected centre, on the scan line.
-    pub predicted: f32,
-    /// Whether the stripe is being followed, which limits its jump.
-    pub tracking: bool,
+/// Where a stripe is expected on a scan line, and how far from there it may be.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Expected {
+    /// The expected centres, from `lo` to `hi`, on the scan line.
+    pub lo: f32,
+    pub hi: f32,
+    /// Largest distance of a pair's centre from them; infinite in a fresh search.
+    pub reach: f32,
+}
+
+impl Expected {
+    /// Distance of `center` from the expected ones, in pixels.
+    fn distance(&self, center: f32) -> f32 {
+        (self.lo - center).max(center - self.hi).max(0.0)
+    }
+
+    pub(super) fn allows(&self, center: f32) -> bool {
+        self.distance(center) <= self.reach
+    }
 }
 
 /// A rising and a falling edge, in scan-line coordinates.
+#[derive(Debug, Clone, Copy)]
 pub(super) struct Pair {
-    left: f32,
-    right: f32,
-    center: f32,
+    pub left: f32,
+    pub right: f32,
+    pub center: f32,
     /// Sum of the two edge strengths.
     pub strength: f32,
-    score: f32,
+    pub score: f32,
 }
 
-/// Detect edge peaks in `segment` and pick the best stripe pair, with its strength: the
-/// score before the distance penalty.
+impl Pair {
+    pub(super) fn sample(&self, scan_i: usize) -> LaserSample {
+        LaserSample {
+            scan_i,
+            center: self.center,
+            width: self.right - self.left,
+            score: self.score,
+            left: self.left,
+            right: self.right,
+            valid: true,
+        }
+    }
+}
+
+/// Detect the edges of `segment`, which begins at `offset` on its scan line, and pick the
+/// best stripe where one is expected.
 pub(super) fn detect_pair<P: Pixel>(
     detector: &mut Edge1DDetector,
     segment: &[P],
-    window: Window,
+    offset: usize,
+    expected: Expected,
     cfg: &LaserExtractConfig,
-    scan_i: usize,
-) -> Option<(LaserSample, f32)> {
+) -> Option<Pair> {
     let peaks = detector.detect_in_ref(segment, &cfg.tuning.edge_cfg);
-    let pair = best_pair(peaks, window.offset, cfg, |center, strength| {
-        Some(strength - cfg.tuning.prior_weight * (center - window.predicted).abs())
-    })?;
-
-    // A huge finite penalty can overflow.
-    if pair.score < cfg.min_score || !pair.score.is_finite() {
-        return None;
-    }
-    if window.tracking && (pair.center - window.predicted).abs() > cfg.tuning.max_jump_px {
-        return None;
-    }
-
-    let sample = LaserSample {
-        scan_i,
-        center: pair.center,
-        width: pair.right - pair.left,
-        score: pair.score,
-        left: pair.left,
-        right: pair.right,
-        valid: true,
-    };
-    Some((sample, pair.strength))
+    let k = cfg.tuning.prior_weight;
+    best_pair(peaks, offset, cfg, |center, strength| {
+        expected
+            .allows(center)
+            .then(|| strength / (1.0 + k * expected.distance(center)))
+    })
+    .filter(|pair| pair.score >= cfg.min_score && pair.score.is_finite())
 }
 
 /// The bright pair of accepted width with the highest `score(center, strength)`; a pair

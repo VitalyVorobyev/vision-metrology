@@ -954,14 +954,15 @@ fn the_trace_holds_every_station_of_every_pass() {
         );
     }
     // Each caliper trace is `explain` of a caliper of the stage's config at that strip, up to
-    // the rounding of the strip's endpoints to `f32`.
+    // the rounding of the strip's endpoints to `f32`. That changes the profile by up to 2e-4
+    // DN, and moves the weakest edge, of 9 DN, by 2.5e-4 px.
     for st in trace.measure.iter().step_by(5) {
         let mut alone = Caliper::strip(st.strip, cfg.measure.to_measure_config());
         let again = explain(&mut alone, img.as_view());
         assert_eq!(again.reject, st.caliper.reject);
         assert_eq!(again.edges.len(), st.caliper.edges.len());
         for (a, b) in again.edges.iter().zip(&st.caliper.edges) {
-            assert!((a.t - b.t).abs() < 2e-4, "{a:?} and {b:?}");
+            assert!((a.t - b.t).abs() < 4e-4, "{a:?} and {b:?}");
         }
     }
 }

@@ -16,7 +16,31 @@ Rows in bold compile without a change and give other numbers.
 | **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | No |
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | No |
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | No |
+| **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`. Remove a value that you scaled to the pixel type | No |
+| **The laser's `min_score` of 0 rejected faint stripes through the penalty** | `noise_gate` does it. Set it to 0 to keep every pair; a `min_score` chosen to reject noise can go | No |
+| `LaserExtractTuning { … }` with every field named | Add `noise_gate`, or end with `..Default::default()` | Yes |
+| **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | No |
+| `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | No |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | No |
+
+### Added
+
+- `LaserExtractTuning::noise_gate` (Python `LaserExtractConfig.noise_gate`, npm `noise_gate`):
+  how far a stripe must stand out from the noise of its scan line, which is estimated on every
+  line. At the default of 7 standard deviations, lines without a stripe give a false one on
+  about 1% of lines, where 60 to 80% of 8-bit lines did.
+
+### Changed
+
+- **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
+  fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
+  in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every
+  line. Centres that were right stay where they were.
+- **`max_jump_px` counts from where the stripe is expected**, the last centre moved on by the
+  slope of the last lines, as documented. It counted from the brightest spot of the current
+  line, so a brighter reflection up to 32 px away took the place of the stripe. Stripes that move
+  by up to 28 px per line are still followed. A step beyond `max_jump_px` now gives a gap of
+  `max_gap_scans` + 1 lines.
 
 ### Fixed
 
