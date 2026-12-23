@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   13 % of the arcs lines. Nearly all of these are shorter than 23 points, and no longer arc
   became a line. `segment_contour_edge`, `ContourGraph.segment_primitives` in Python and the
   lab change alike.
+- **`smooth_polyline` shortened a polyline at both ends**, although the documentation said
+  the ends are not biased. A straight line lost 3.7 px at each end with `sigma` 5, and 1.3 px with
+  `sigma` 2. The end points now stay where they are and a straight line keeps its length. More
+  than three `sigma` away from an end nothing changes beyond rounding, apart from a few points
+  that move by up to 0.02 px because a neighbour is exactly three `sigma` away.
+- **`smooth_polyline` moved densely sampled polylines along themselves.** With more than 2048
+  points within three `sigma` on both sides together, it left out the ones at the far end: at 20,000 points
+  on 60 px and `sigma` 5, the middle point moved by 10.7 px. All points in the window now
+  count, so such a call takes longer.
 
 ## [0.4.3] – 2026-12-23
 

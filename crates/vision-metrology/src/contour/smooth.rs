@@ -1,140 +1,137 @@
 //! 1-D Gaussian smoothing of polylines along arc length.
 //!
-//! The kernel is applied to each coordinate independently as a weighted sum
-//! of neighbours within a `3 * sigma` arc-length window. Boundary behaviour
-//! is **clamp**: points near the ends use the endpoint value (i.e. the
-//! Gaussian is truncated and re-normalised, not padded with zeros).
-//!
-//! ## Coordinate convention
-//! All positions are in pixel units. The arc-length parameter `s[i]` is the
-//! cumulative chord length in pixels, so `sigma` is also expressed in pixels.
-//!
-//! ## Allocation strategy
-//! The function allocates one `Vec<Point2f>` for the output (size = input
-//! length) and a fixed-size weight scratch buffer on the stack (capped at
-//! [`MAX_KERNEL_PTS`] entries). For polylines longer than `MAX_KERNEL_PTS`
-//! points the kernel window simply clamps to that size; this is generous
-//! enough for any realistic sigma (3σ window = 768 px at σ = 128 px).
+//! Past an end, the polyline continues as its own copy turned by half a turn about the end
+//! vertex. The mean over any window centred on an end vertex is then the vertex itself, and
+//! a straight line continues as a straight line.
 
 use vm_primitives::Point2f;
 
-/// Maximum number of neighbour points considered per output vertex.
-///
-/// The Gaussian window spans `±3*sigma` arc-length, which for a typical
-/// 1-px sampling and σ = 128 px gives 769 neighbours — safely within this
-/// limit. Larger windows are silently capped.
-pub(crate) const MAX_KERNEL_PTS: usize = 2048;
+/// A polyline and its continuation past both ends.
+struct Extended<'a> {
+    points: &'a [Point2f],
+    /// Arc length at each vertex; the last is `length`.
+    s: &'a [f64],
+    length: f64,
+}
+
+impl Extended<'_> {
+    fn point(&self, k: usize) -> (f64, f64) {
+        (f64::from(self.points[k].x), f64::from(self.points[k].y))
+    }
+
+    /// Arc length and position of vertex `j`, where `0..n` are the polyline's own.
+    ///
+    /// Half a turn about each end in turn moves the polyline by twice its chord, so the
+    /// continuation repeats, moved, every `2(n − 1)` vertices.
+    #[inline]
+    fn vertex(&self, j: isize) -> (f64, f64, f64) {
+        let last = self.points.len() - 1;
+        if let Some(k) = usize::try_from(j).ok().filter(|&k| k <= last) {
+            let (x, y) = self.point(k);
+            return (self.s[k], x, y);
+        }
+        let period = 2 * last as isize;
+        let (turns, r) = (j.div_euclid(period) as f64, j.rem_euclid(period) as usize);
+        let ((ax, ay), (bx, by)) = (self.point(0), self.point(last));
+        let (s, x, y) = if r <= last {
+            let (x, y) = self.point(r);
+            (self.s[r], x, y)
+        } else {
+            let (x, y) = self.point(2 * last - r);
+            let s = 2.0 * self.length - self.s[2 * last - r];
+            (s, 2.0 * bx - x, 2.0 * by - y)
+        };
+        (
+            s + 2.0 * turns * self.length,
+            x + 2.0 * turns * (bx - ax),
+            y + 2.0 * turns * (by - ay),
+        )
+    }
+
+    /// The point at arc length `s` of the straight line between the ends.
+    fn chord(&self, s: f64) -> Point2f {
+        let t = s / self.length;
+        let ((ax, ay), (bx, by)) = (self.point(0), self.point(self.points.len() - 1));
+        Point2f::new((ax + t * (bx - ax)) as f32, (ay + t * (by - ay)) as f32)
+    }
+}
 
 /// Smooth a polyline with 1-D Gaussian convolution along arc length.
 ///
-/// For each output vertex `i`, the result is the weighted average of all
-/// input vertices `j` whose arc-length distance `|s[i] - s[j]|` is within
-/// `3 * sigma`, using weight `exp(-0.5 * (s[i]-s[j])^2 / sigma^2)`.
+/// Output vertex `i` is the weighted average of all vertices within `3 * sigma` of arc
+/// length from input vertex `i`, before and after it, with the weight
+/// `exp(-0.5 * d^2 / sigma^2)` for a vertex at distance `d`. Arc length is the cumulative
+/// chord length in pixels.
 ///
-/// The kernel is renormalised at each vertex so boundary effects do not
-/// create a bias; boundary behaviour is therefore equivalent to **clamp**
-/// (the nearest endpoint contributes its full weight even when the Gaussian
-/// window extends beyond the polyline).
+/// The end vertices do not move, so they are not smoothed either. Where the window reaches
+/// past an end, the polyline continues as its own copy turned by half a turn about that
+/// end. A straight, evenly spaced polyline therefore comes back unchanged, end to end. With
+/// a `sigma` above twice the length nothing but the chord between the ends is left. For a
+/// closed contour, the vertex where it starts stays where it is.
+///
+/// The time grows with the number of vertices times the number in a window.
 ///
 /// # Arguments
-/// - `points`: input polyline vertices in order.
-/// - `sigma`: Gaussian standard deviation in pixels of arc length. Must be
-///   positive; values `<= 0.0` return a copy of the input unchanged.
+/// - `points`: input polyline vertices in order, in pixels.
+/// - `sigma`: Gaussian standard deviation in pixels of arc length.
 ///
 /// # Returns
-/// A new `Vec<Point2f>` of the same length as `points`. Returns an empty
-/// `Vec` when `points` is empty. Returns a clone when `points` has fewer
-/// than 2 vertices or `sigma <= 0.0`.
+/// One vertex for each input vertex, in the same order. The input comes back unchanged when
+/// it has fewer than 3 vertices, no length or a coordinate that is not finite, and when
+/// `sigma` is not positive.
 pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
     let n = points.len();
-    if n < 2 || sigma <= 0.0 {
+    let mut s = Vec::with_capacity(n);
+    let mut length = 0.0f64;
+    for (i, p) in points.iter().enumerate() {
+        if i > 0 {
+            let q = points[i - 1];
+            length += f64::from(p.x - q.x).hypot(f64::from(p.y - q.y));
+        }
+        s.push(length);
+    }
+    if n < 3 || !(sigma > 0.0 && length > 0.0 && length.is_finite()) {
         return points.to_vec();
     }
 
-    // --- Cumulative arc-length parameters (s[i] in pixels) ---
-    let mut s = Vec::with_capacity(n);
-    s.push(0.0f32);
-    for i in 1..n {
-        let dx = points[i].x - points[i - 1].x;
-        let dy = points[i].y - points[i - 1].y;
-        s.push(s[i - 1] + (dx * dx + dy * dy).sqrt());
+    let line = Extended {
+        points,
+        s: &s,
+        length,
+    };
+    let sigma = f64::from(sigma);
+    if sigma > 2.0 * length {
+        return s.iter().map(|&s| line.chord(s)).collect();
     }
-
-    let radius = 3.0 * sigma; // search radius in arc-length
-    let inv_2sigma2 = 0.5 / (sigma * sigma);
-
+    let (radius, inv_2sigma2) = (3.0 * sigma, 0.5 / (sigma * sigma));
     let mut out = Vec::with_capacity(n);
-
-    // Stack-allocated weight scratch buffer (capped at MAX_KERNEL_PTS).
-    let mut weights = [0.0f32; MAX_KERNEL_PTS];
-
-    for i in 0..n {
-        let si = s[i];
-
-        // Binary search for the window [j_lo, j_hi] such that
-        // s[j] is within [si - radius, si + radius].
-        let j_lo = {
-            let target = si - radius;
-            let mut lo = 0usize;
-            let mut hi = i;
-            while lo < hi {
-                let mid = (lo + hi) / 2;
-                if s[mid] < target {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
+    out.push(points[0]);
+    for i in 1..n - 1 {
+        // The sums are of offsets from the vertex, which keeps their digits far from the
+        // origin. The vertex itself has weight 1 and offset 0.
+        let (at, p) = (s[i], points[i]);
+        let (mut sw, mut sx, mut sy) = (1.0f64, 0.0f64, 0.0f64);
+        let mut add = |j: isize| {
+            let (sj, x, y) = line.vertex(j);
+            let ds = sj - at;
+            let inside = ds.abs() <= radius;
+            if inside {
+                let w = f64::from(((-inv_2sigma2 * ds * ds) as f32).exp());
+                sw += w;
+                sx += w * (x - f64::from(p.x));
+                sy += w * (y - f64::from(p.y));
             }
-            lo
+            inside
         };
-        let j_hi = {
-            let target = si + radius;
-            let mut lo = i;
-            let mut hi = n;
-            while lo < hi {
-                let mid = (lo + hi) / 2;
-                if s[mid] <= target {
-                    lo = mid + 1;
-                } else {
-                    hi = mid;
-                }
-            }
-            lo.min(n)
-        };
-
-        // Number of neighbours (capped at MAX_KERNEL_PTS).
-        let count = (j_hi - j_lo).min(MAX_KERNEL_PTS);
-
-        let mut sum_w = 0.0f32;
-        let mut sum_x = 0.0f32;
-        let mut sum_y = 0.0f32;
-
-        for (k, w_slot) in weights.iter_mut().enumerate().take(count) {
-            let j = j_lo + k;
-            let ds = s[j] - si;
-            let w = (-inv_2sigma2 * ds * ds).exp();
-            *w_slot = w;
-            sum_w += w;
-            sum_x += w * points[j].x;
-            sum_y += w * points[j].y;
-        }
-
-        // Zero weights should not happen (the centre point always has w=1),
-        // but guard against degenerate input with duplicate positions.
-        let (ox, oy) = if sum_w > 1e-12 {
-            (sum_x / sum_w, sum_y / sum_w)
-        } else {
-            (points[i].x, points[i].y)
-        };
-
-        // Clear used weight slots (zero-allocation cleanup).
-        for w_slot in weights.iter_mut().take(count) {
-            *w_slot = 0.0;
-        }
-
-        out.push(Point2f::new(ox, oy));
+        let i = i as isize;
+        (1..).take_while(|k| add(i - k)).for_each(drop);
+        (1..).take_while(|k| add(i + k)).for_each(drop);
+        out.push(Point2f::new(
+            (f64::from(p.x) + sx / sw) as f32,
+            (f64::from(p.y) + sy / sw) as f32,
+        ));
     }
-
+    out.push(points[n - 1]);
     out
 }
 
@@ -153,35 +150,106 @@ mod tests {
         (0..n).map(|i| Point2f::new(i as f32, 0.0)).collect()
     }
 
+    /// The largest distance between matching points.
+    fn moved(a: &[Point2f], b: &[Point2f]) -> f32 {
+        assert_eq!(a.len(), b.len());
+        let d = a.iter().zip(b).map(|(a, b)| (*a - *b).norm());
+        d.fold(0.0, |m, d| {
+            assert!(d.is_finite());
+            m.max(d)
+        })
+    }
+
     #[test]
-    fn straight_line_stays_straight_after_smoothing() {
-        // A horizontal straight line y=0 should remain at y=0 after smoothing
-        // because the Gaussian is symmetric and y is constant. The x-coordinates
-        // of interior points (far enough from both ends) are also preserved
-        // because the Gaussian-weighted average of an arithmetic sequence
-        // centred at index i equals i. Boundary points are pulled inward
-        // (clamped boundary: the window is one-sided), which is expected.
-        let n = 100usize;
-        let sigma = 5.0f32;
-        let margin = (3.0 * sigma).ceil() as usize + 2; // interior safety margin
-        let pts = hline(n);
-        let smoothed = smooth_polyline(&pts, sigma);
-        assert_eq!(smoothed.len(), n);
-
-        // All y-values should stay at 0 (symmetric kernel, constant y).
-        for sm in &smoothed {
-            assert!(sm.y.abs() < 1e-4, "y changed: sm.y={:.4}", sm.y);
+    fn a_straight_line_comes_back_unchanged_end_to_end() {
+        for (origin, tol) in [(0.0f32, 2e-5), (4000.0, 1e-3)] {
+            for (n, sigma) in [(100, 2.0), (100, 5.0), (100, 30.0), (100, 190.0), (3, 1.0)] {
+                let pts: Vec<_> = (0..n)
+                    .map(|i| Point2f::new(origin + i as f32, 0.5 * i as f32 - origin))
+                    .collect();
+                let d = moved(&smooth_polyline(&pts, sigma), &pts);
+                assert!(d <= tol, "{n} points, sigma {sigma}, at {origin}: {d}");
+            }
         }
+    }
 
-        // Interior x-values should be preserved.
-        for i in margin..(n - margin) {
-            assert!(
-                (smoothed[i].x - pts[i].x).abs() < 0.1,
-                "interior x changed at i={i}: orig={:.4} sm={:.4}",
-                pts[i].x,
-                smoothed[i].x
-            );
+    /// The window is cut on neither side, however many vertices it holds.
+    #[test]
+    fn dense_sampling_does_not_move_the_line() {
+        for n in [2000usize, 6000] {
+            let pts: Vec<_> = (0..n)
+                .map(|i| Point2f::new(60.0 * i as f32 / (n - 1) as f32, 7.0))
+                .collect();
+            let d = moved(&smooth_polyline(&pts, 5.0), &pts);
+            assert!(d < 1e-3, "{n} points: {d}");
         }
+    }
+
+    /// Smoothing pulls a circle in by `r (1 − exp(−σ²/2r²))`, up to its ends no more.
+    #[test]
+    fn the_ends_of_an_arc_stay_and_the_rest_moves_by_the_known_amount() {
+        let (r, sigma) = (50.0f32, 4.0f32);
+        let pts: Vec<_> = (0..=120)
+            .map(|i| {
+                let (sin, cos) = (i as f32 / r).sin_cos();
+                Point2f::new(300.0 + r * cos, 200.0 + r * sin)
+            })
+            .collect();
+        let got = smooth_polyline(&pts, sigma);
+        assert_eq!((got[0], got[120]), (pts[0], pts[120]));
+        let sunk = r * (1.0 - (-0.5 * (sigma / r).powi(2)).exp());
+        for (i, p) in got.iter().enumerate() {
+            let d = r - (*p - Point2f::new(300.0, 200.0)).norm();
+            assert!((-1e-3..1.02 * sunk).contains(&d), "vertex {i}: {d}");
+            if (15..=105).contains(&i) {
+                // The cut at 3 sigma takes 3 % off the variance of the kernel.
+                assert!(
+                    (0.95 * sunk..sunk).contains(&d),
+                    "vertex {i}: {d} vs {sunk}"
+                );
+            }
+        }
+        // Both directions give the same curve.
+        let back: Vec<_> = pts.iter().rev().copied().collect();
+        let mut back = smooth_polyline(&back, sigma);
+        back.reverse();
+        assert!(moved(&back, &got) < 1e-4);
+    }
+
+    #[test]
+    fn a_sigma_beyond_the_length_leaves_the_chord() {
+        let pts: Vec<_> = (0..40)
+            .map(|i| Point2f::new(i as f32, (i as f32 * 0.4).sin()))
+            .collect();
+        let chord = |p: &Point2f| {
+            let (a, b) = (pts[0], pts[39]);
+            let (d, q) = (b - a, *p - a);
+            (d.x * q.y - d.y * q.x).abs() / d.norm()
+        };
+        for sigma in [80.0f32, 200.0, 1e30, f32::MAX, f32::INFINITY] {
+            let got = smooth_polyline(&pts, sigma);
+            assert_eq!((got[0], got[39]), (pts[0], pts[39]));
+            let off = got.iter().map(chord).fold(0.0, f32::max);
+            assert!(off < 5e-3, "sigma {sigma}: {off}");
+        }
+    }
+
+    #[test]
+    fn unusable_input_comes_back_unchanged() {
+        let same = |pts: &[Point2f], sigma: f32| {
+            let got = smooth_polyline(pts, sigma);
+            assert_eq!(format!("{got:?}"), format!("{pts:?}"), "sigma {sigma}");
+        };
+        let mut pts = hline(20);
+        for sigma in [0.0, -1.0, f32::NAN] {
+            same(&pts, sigma);
+        }
+        same(&pts[..2], 3.0);
+        same(&[pts[4]; 6], 3.0);
+        pts[7].y = f32::NAN;
+        same(&pts, 3.0);
+        pts[7].y = f32::INFINITY;
+        same(&pts, 3.0);
     }
 
     #[test]

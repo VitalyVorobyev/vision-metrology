@@ -36,7 +36,8 @@ Inside construction:
 ## Polyline Smoothing & Simplification
 
 - **`smooth_polyline(&points, sigma)`** attenuates high-frequency staircasing and discretization jitter
-  along a polyline using a 1-D Gaussian over arc-neighboring vertices.
+  along a polyline using a 1-D Gaussian over arc-neighboring vertices. The end vertices keep their
+  place, and a straight line stays as long as it was.
 - **`simplify_polyline_rdp(points, epsilon)`** implements **Ramer–Douglas–Peucker** recursive
   chord-distance decimation, returning the sorted vertex indices whose piecewise-linear approximation
   stays within perpendicular tolerance $\varepsilon$ pixels of every intermediate point.
