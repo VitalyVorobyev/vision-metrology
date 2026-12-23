@@ -2,9 +2,9 @@
 
 use vm_primitives::Point2f;
 
-use super::distortion::{distort_pixel, pixel_to_normalized_linear};
+use super::distortion::{Lens, pixel_to_normalized_linear};
 use super::types::CameraModel;
-use crate::warp::Map;
+use crate::warp::{Map, NOWHERE};
 
 /// Build a `dst → src` [`Map`] that undistorts a `w × h` image shot by
 /// `camera`.
@@ -26,19 +26,22 @@ use crate::warp::Map;
 /// this library.
 ///
 /// Destination and source share `camera`'s intrinsics/pixel grid — this
-/// builds the "same field of view, distortion removed" map, not a resize.
+/// builds the "same field of view, distortion removed" map, not a resize. A
+/// destination pixel whose ray lies past the first fold of the lens model has
+/// no source, and [`Map::apply_with_mask`] reports it invalid.
 pub fn undistort_map(camera: &CameraModel, w: usize, h: usize) -> Map {
-    let camera = *camera;
+    let lens = Lens::new(camera);
+    let intrinsics = camera.intrinsics;
     Map::from_fn(w, h, move |x, y| {
-        let normalized = pixel_to_normalized_linear(&camera.intrinsics, Point2f::new(x, y));
-        let distorted = distort_pixel(&camera, normalized);
-        (distorted.x, distorted.y)
+        let normalized = pixel_to_normalized_linear(&intrinsics, Point2f::new(x, y));
+        lens.distort(normalized).map_or(NOWHERE, |p| (p.x, p.y))
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::metric::distort_pixel;
     use crate::metric::types::{BrownConrady5, PinholeIntrinsics};
     use crate::warp::Interp;
     use vm_primitives::{BorderMode, Image};

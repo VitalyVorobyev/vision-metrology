@@ -2,25 +2,18 @@
 //! the linear pinhole intrinsics map between normalized and pixel
 //! coordinates.
 //!
-//! **Forward is cheap, inverse is not.** [`distort_pixel`] is a handful of
-//! FMAs — it is what builds a `dst → src` [`warp::Map`](crate::warp::Map)
+//! **Forward is cheap, inverse is not.** [`distort_pixel`] evaluates two
+//! polynomials — it is what builds a `dst → src` [`warp::Map`](crate::warp::Map)
 //! (the map needs the source pixel for a given ideal/undistorted
-//! destination point, i.e. the forward model). [`undistort_pixel`] is a
-//! fixed-iteration-count Newton/fixed-point solve — reserve it for
-//! point-wise measurements (a caliper hit, a detected feature), never for
-//! building a per-pixel map.
+//! destination point, i.e. the forward model). [`undistort_pixel`] is an
+//! iterative solve — reserve it for point-wise measurements (a caliper hit, a
+//! detected feature), never for building a per-pixel map.
+//!
+//! Both stop at the first fold of the model, which [`Lens`] finds.
 
 use vm_primitives::Point2f;
 
 use super::types::{BrownConrady5, CameraModel, PinholeIntrinsics};
-
-/// Iterations [`undistort_pixel`] runs. Brown-Conrady's fixed-point
-/// undistortion iteration is a contraction for any distortion magnitude a
-/// real lens produces; empirically (see `metric` tests) it is converged to
-/// `< 1e-6` in normalized-coordinate units well before 10 iterations even at
-/// strong distortion, so 20 leaves a wide margin at negligible cost (a few
-/// FMAs each).
-const UNDISTORT_ITERS: u32 = 20;
 
 /// Map normalized camera coordinates to pixel coordinates through the
 /// pinhole intrinsics: `u = fx*x + skew*y + cx`, `v = fy*y + cy`.
@@ -57,7 +50,15 @@ fn distort_normalized(dist: &BrownConrady5, x: f32, y: f32) -> (f32, f32) {
 }
 
 /// Forward distortion model: normalized (undistorted) camera coordinates →
-/// distorted **pixel** coordinates.
+/// distorted **pixel** coordinates, or NaN coordinates when the direction is
+/// not visible.
+///
+/// A distortion that is not monotonic folds: from some angle on, directions
+/// further out come back towards the image centre, onto pixels that show
+/// something nearer the axis. A calibration says nothing about the lens out
+/// there, so a direction past the first fold has no pixel. The limit follows
+/// from the coefficients alone, tangential ones included, and a lens without
+/// a fold has none.
 ///
 /// Analytic and cheap — this is the function to build a `dst → src`
 /// undistortion [`warp::Map`](crate::warp::Map) with (see
@@ -75,42 +76,181 @@ fn distort_normalized(dist: &BrownConrady5, x: f32, y: f32) -> (f32, f32) {
 /// ```
 #[inline]
 pub fn distort_pixel(camera: &CameraModel, normalized: Point2f) -> Point2f {
-    let (xd, yd) = distort_normalized(&camera.distortion, normalized.x, normalized.y);
-    normalized_to_pixel(&camera.intrinsics, Point2f::new(xd, yd))
+    Lens::new(camera)
+        .distort(normalized)
+        .unwrap_or(Point2f::new(f32::NAN, f32::NAN))
 }
 
 /// Inverse distortion model: distorted **pixel** coordinates → normalized
-/// (undistorted) camera coordinates.
+/// (undistorted) camera coordinates, or NaN coordinates when the pixel has none.
 ///
-/// Runs a fixed 20-step fixed-point iteration
-/// (`x_{n+1} = (xd - tangential(x_n, y_n)) / radial(x_n, y_n)`, the standard
-/// OpenCV-style Brown-Conrady inverse) seeded at the distorted point itself.
-/// There is no early-exit and no configurable iteration count — the model
-/// carries no such field (see [`BrownConrady5`]'s docs) precisely so this
-/// function's cost and convergence behaviour are the same for every camera.
+/// The answer is the one direction before the model's first fold (see
+/// [`distort_pixel`]) that is imaged at `pixel`. It solves the model to a
+/// relative `1e-12`, computed in `f64` and rounded to `f32`.
 ///
-/// # Convergence
-/// This is a fixed-point iteration on a contraction for any distortion a
-/// real lens produces; it is not a general Newton solve and can diverge for
-/// pathological (non-physical) coefficients. Convergence is verified on the
-/// golden-fixture round-trip test (`< 1e-6` in normalized-coordinate units
-/// over a grid, well within 20 iterations).
+/// A strong barrel distortion that folds images no direction beyond some
+/// distance from the principal point. A pixel out there has no answer, and
+/// both returned coordinates are NaN, as they are for a pixel or a camera that
+/// is not finite. [`pixel_to_plane`](super::pixel_to_plane) returns `None` for
+/// it.
 #[inline]
 pub fn undistort_pixel(camera: &CameraModel, pixel: Point2f) -> Point2f {
-    let distorted = pixel_to_normalized_linear(&camera.intrinsics, pixel);
-    let (xd, yd) = (distorted.x, distorted.y);
-    let mut x = xd;
-    let mut y = yd;
-    for _ in 0..UNDISTORT_ITERS {
-        let r2 = x * x + y * y;
-        let radial = 1.0
-            + r2 * (camera.distortion.k1 + r2 * (camera.distortion.k2 + r2 * camera.distortion.k3));
-        let dx = 2.0 * camera.distortion.p1 * x * y + camera.distortion.p2 * (r2 + 2.0 * x * x);
-        let dy = camera.distortion.p1 * (r2 + 2.0 * y * y) + 2.0 * camera.distortion.p2 * x * y;
-        x = (xd - dx) / radial;
-        y = (yd - dy) / radial;
+    Lens::new(camera)
+        .undistort(pixel)
+        .unwrap_or(Point2f::new(f32::NAN, f32::NAN))
+}
+
+/// The distorted normalized point in `f64`, and the Jacobian `[a, b, c]` of
+/// the distortion there: `a = ∂xd/∂x`, `b = ∂xd/∂y = ∂yd/∂x`, `c = ∂yd/∂y`.
+#[inline]
+pub(super) fn distort_with_jacobian(
+    dist: &BrownConrady5,
+    x: f64,
+    y: f64,
+) -> ((f64, f64), [f64; 3]) {
+    let [k1, k2, k3, p1, p2] = [dist.k1, dist.k2, dist.k3, dist.p1, dist.p2].map(f64::from);
+    let r2 = x * x + y * y;
+    let radial = 1.0 + r2 * (k1 + r2 * (k2 + r2 * k3));
+    let dradial = k1 + r2 * (2.0 * k2 + 3.0 * r2 * k3);
+    let xd = x * radial + 2.0 * p1 * x * y + p2 * (r2 + 2.0 * x * x);
+    let yd = y * radial + p1 * (r2 + 2.0 * y * y) + 2.0 * p2 * x * y;
+    let a = radial + 2.0 * x * x * dradial + 2.0 * p1 * y + 6.0 * p2 * x;
+    let b = 2.0 * x * y * dradial + 2.0 * p1 * x + 2.0 * p2 * y;
+    let c = radial + 2.0 * y * y * dradial + 6.0 * p1 * y + 2.0 * p2 * x;
+    ((xd, yd), [a, b, c])
+}
+
+/// A camera with the limit of its lens model: the one test of what is visible.
+///
+/// The distortion is the gradient of a function whose Hessian is its Jacobian
+/// `J`. On a disc about the axis where `J` is positive definite that function
+/// is strictly convex, so no two directions in the disc share a pixel.
+///
+/// With `s = r²` and `q = |(p1, p2)|`, the radial part has the eigenvalues
+/// `g(s) = 1 + 3 k1 s + 5 k2 s² + 7 k3 s³` along the radius and `a(s)`, the
+/// mean of `g` over `[0, r]`, across it. The tangential part takes away at most
+/// `6 q r` and `2 q r` from them, and couples the two. The disc is where
+///
+/// ```text
+/// m(s) = g(s) − 3 q (1 + s)
+/// ```
+///
+/// has been positive all the way from the axis. It gives `g > 6 q r` and
+/// `a > q (3 + s)`, which make `det J` positive in every direction. Without
+/// tangential terms the disc ends exactly at the first fold; with them, just
+/// before it.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Lens {
+    camera: CameraModel,
+    /// Coefficients of `m(s)`, constant term first.
+    margin: [f64; 4],
+    /// Below this `s`, the sign of `m` tells which side of the first fold a
+    /// point is on. Nothing past it is visible, whatever `m` says there.
+    end: f64,
+}
+
+impl Lens {
+    #[inline]
+    pub(super) fn new(camera: &CameraModel) -> Self {
+        let d = &camera.distortion;
+        let q3 = 3.0 * (d.p1 as f64).hypot(d.p2 as f64);
+        let margin = [
+            1.0 - q3,
+            3.0 * d.k1 as f64 - q3,
+            5.0 * d.k2 as f64,
+            7.0 * d.k3 as f64,
+        ];
+        // The local minimum of the cubic, when it has one at `s > 0`. If `m`
+        // is negative there, it recovers beyond, but the fold came first.
+        let [_, c1, c2, c3] = margin;
+        let root = (c2 * c2 - 3.0 * c1 * c3).sqrt();
+        let dip = if c2 >= 0.0 {
+            -c1 / (c2 + root)
+        } else {
+            (root - c2) / (3.0 * c3)
+        };
+        let mut lens = Self {
+            camera: *camera,
+            margin,
+            end: f64::INFINITY,
+        };
+        if dip > 0.0 && lens.margin_at(dip) <= 0.0 {
+            lens.end = dip;
+        }
+        lens
     }
-    Point2f::new(x, y)
+
+    #[inline]
+    fn margin_at(&self, s: f64) -> f64 {
+        let [c0, c1, c2, c3] = self.margin;
+        c0 + s * (c1 + s * (c2 + s * c3))
+    }
+
+    /// Whether the direction `(x, y)` lies before the first fold. False for a
+    /// NaN anywhere.
+    #[inline]
+    fn sees(&self, x: f64, y: f64) -> bool {
+        let s = x * x + y * y;
+        s < self.end && self.margin_at(s) > 0.0
+    }
+
+    /// [`distort_pixel`], `None` when the direction is not visible.
+    #[inline]
+    pub(super) fn distort(&self, normalized: Point2f) -> Option<Point2f> {
+        let (x, y) = (normalized.x, normalized.y);
+        self.sees(x as f64, y as f64).then(|| {
+            let (xd, yd) = distort_normalized(&self.camera.distortion, x, y);
+            normalized_to_pixel(&self.camera.intrinsics, Point2f::new(xd, yd))
+        })
+    }
+
+    /// [`undistort_pixel`], `None` when the pixel has no answer.
+    ///
+    /// Newton's method from the axis. A step is halved until it stays before
+    /// the fold and brings the image of the point closer to the pixel, which
+    /// a short enough step always does.
+    fn undistort(&self, pixel: Point2f) -> Option<Point2f> {
+        const MAX_STEPS: usize = 100;
+        const SHORTEST: f64 = 1e-9;
+
+        let intr = &self.camera.intrinsics;
+        let v = (pixel.y as f64 - intr.cy as f64) / intr.fy as f64;
+        let u = (pixel.x as f64 - intr.cx as f64 - intr.skew as f64 * v) / intr.fx as f64;
+        let size = u.hypot(v);
+        if !size.is_finite() {
+            return None;
+        }
+
+        let (mut x, mut y) = (0.0, 0.0);
+        let (mut at, mut jac) = distort_with_jacobian(&self.camera.distortion, x, y);
+        let mut off = size;
+        for _ in 0..MAX_STEPS {
+            if off <= 1e-12 * size {
+                return Some(Point2f::new(x as f32, y as f32));
+            }
+            let (ex, ey) = (u - at.0, v - at.1);
+            let [a, b, c] = jac;
+            let det = a * c - b * b;
+            let (dx, dy) = ((c * ex - b * ey) / det, (a * ey - b * ex) / det);
+            let mut t = 1.0;
+            loop {
+                let (nx, ny) = (x + t * dx, y + t * dy);
+                if self.sees(nx, ny) {
+                    let (nat, njac) = distort_with_jacobian(&self.camera.distortion, nx, ny);
+                    let noff = (u - nat.0).hypot(v - nat.1);
+                    if noff <= (1.0 - 0.25 * t) * off {
+                        (x, y, at, jac, off) = (nx, ny, nat, njac, noff);
+                        break;
+                    }
+                }
+                t *= 0.5;
+                if t < SHORTEST {
+                    return None;
+                }
+            }
+        }
+        None
+    }
 }
 
 #[cfg(test)]
@@ -152,6 +292,58 @@ mod tests {
             }
         }
         assert!(max_err < 1e-6, "round-trip max error {max_err}");
+    }
+
+    /// The claim in [`Lens`]'s docs: the Jacobian is positive definite in every
+    /// direction inside the limit, and the limit is close to the first place
+    /// where it is not.
+    #[test]
+    fn the_limit_is_just_inside_the_first_fold() {
+        // The nearest `r` up to 3 with a direction where `J` is not definite.
+        let first_fold = |d: &BrownConrady5| {
+            (1..=6000).map(|i| i as f64 * 5e-4).find(|r| {
+                (0..180).any(|a| {
+                    let (sn, cs) = (a as f64 * 2.0).to_radians().sin_cos();
+                    let (_, [a, b, c]) = distort_with_jacobian(d, r * cs, r * sn);
+                    !(a > 0.0 && a * c - b * b > 0.0)
+                })
+            })
+        };
+        let mut folds = 0;
+        for k1 in [-1.0f32, -0.35, -0.1, 0.0, 0.3] {
+            for k2 in [-0.5f32, 0.0, 0.12, 0.6] {
+                for k3 in [-0.2f32, 0.0, 0.05] {
+                    for (p1, p2) in [
+                        (0.0f32, 0.0f32),
+                        (0.001, -0.0005),
+                        (0.0, 0.01),
+                        (0.03, 0.04),
+                    ] {
+                        let distortion = BrownConrady5 { k1, k2, k3, p1, p2 };
+                        let lens = Lens::new(&CameraModel {
+                            distortion,
+                            ..Default::default()
+                        });
+                        let limit = (1..=6000)
+                            .map(|i| i as f64 * 5e-4)
+                            .find(|&r| !lens.sees(r, 0.0));
+                        let q = (p1 as f64).hypot(p2 as f64);
+                        let (limit, fold) = (limit.unwrap_or(3.0), first_fold(&distortion));
+                        folds += fold.is_some() as usize;
+                        let fold = fold.unwrap_or(3.0);
+                        assert!(limit <= fold + 1e-9, "{distortion:?}: {limit} past {fold}");
+                        // A pure decentring term folds far out, where the bound is coarse.
+                        if fold < 1.5 && q <= 0.01 {
+                            assert!(limit > 0.97 * fold, "{distortion:?}: {limit} vs {fold}");
+                        }
+                        if q == 0.0 {
+                            assert!((limit - fold).abs() < 1.1e-3, "{distortion:?}");
+                        }
+                    }
+                }
+            }
+        }
+        assert!(folds > 100, "{folds} lenses fold");
     }
 
     #[test]

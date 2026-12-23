@@ -26,7 +26,7 @@ struct WireDistortion {
     p2: f64,
     // `iters` (undistortion iteration count) is present on the wire but not
     // carried into `BrownConrady5` — see that type's docs: this crate's
-    // `undistort_pixel` always runs its own fixed iteration count instead.
+    // `undistort_pixel` solves to convergence instead.
 }
 
 #[derive(serde::Deserialize)]

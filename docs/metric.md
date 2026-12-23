@@ -54,7 +54,15 @@ print(round(circle.r, 2))  # 50.08, in mm
 ```
 
 `pixel_to_plane` removes the lens distortion and intersects the pixel's ray with the plane.
-It returns `None`, or a NaN row in Python, when the ray misses the plane.
+It returns `None`, or a NaN row in Python, when the ray misses the plane or the lens model
+cannot place the pixel.
+
+**The lens model has an edge.** Strong distortion coefficients describe a lens only up to
+some angle: past it, the model folds and sends directions from far outside the view back
+into the image. Every function here stops at the first fold. `plane_to_pixel` returns `None`
+for a point beyond it, the maps below leave it empty, and a pixel that no direction before
+the fold reaches has no position. If that happens inside your image, the calibration does not cover the
+whole field: calibrate again with targets near the border.
 
 **Convert points, then fit.** A circle seen at an angle is an ellipse in the image, and its
 centre is not the image of the circle's centre. Measure edge points in pixels, convert each
@@ -86,7 +94,8 @@ reference origin. Distances are right either way.
 | `undistort_map` | The same view without lens distortion |
 | `plane_grid_map` | The plane seen from above, at a fixed scale in millimetres per pixel |
 
-Both return a `warp::Map`. Build it once and apply it to every frame.
+Both return a `warp::Map`. Build it once and apply it to every frame. A result pixel that the
+camera does not see takes the border value; `apply_with_mask` also marks it.
 
 ```rust
 use vision_metrology::warp::Interp;

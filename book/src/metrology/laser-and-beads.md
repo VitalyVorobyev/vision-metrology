@@ -40,8 +40,8 @@ for a column scan), undistorts it into the ray $r = (x, y, 1)$ and intersects:
 
 $$P = -\frac{d}{\mathbf n \cdot r}\, r$$
 
-A line without a stripe, or whose ray is nearly parallel to the sheet, gets a reason instead of
-a point. Each point carries its **conditioning** `mm_per_px`,
+A line without a stripe, or whose ray is nearly parallel to the sheet, or whose pixel the lens
+model cannot place, gets a reason instead of a point. Each point carries its **conditioning** `mm_per_px`,
 $\lVert \partial P / \partial c \rVert$: the millimetres it moves per pixel of stripe-centre
 error, lens distortion included. It grows as $1/\sin$ of the angle between ray and sheet.
 

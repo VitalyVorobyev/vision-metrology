@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Millimetres near the corners of a wide-angle image were wrong.** With strong barrel
+  distortion, `undistort_pixel`, `pixel_to_plane`, `Curve::to_plane` and
+  `laser_line_to_profile` stopped before they had an answer. For `k1 = −0.35`, `k2 = 0.12` and
+  a focal length of 600 px on a 1280×1024 image, 7% of the pixels were more than 0.1 mm off on
+  a plane at 500 mm, and the corner read (−454, −364) mm instead of (−614, −491). They now
+  solve the lens model fully. A pixel that the model cannot place has no result: `None` or
+  NaN, an error from `Curve::to_plane`, and the new reason `OutsideLensView`
+  (`"outside_lens_view"`) in a laser profile. For other lenses results change by rounding only.
+- **Points far outside the view appeared inside the image.** Past some angle a calibrated
+  distortion folds back, so `plane_to_pixel`, `distort_pixel`, `plane_grid_map` and
+  `undistort_map` returned real pixels for points no camera sees, and a mosaic could prefer
+  them to the camera that does see the point. Such points are now not visible: `None`, NaN or
+  an empty map pixel. Projections before the fold are unchanged, to the bit.
+
 ## [0.4.3] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry

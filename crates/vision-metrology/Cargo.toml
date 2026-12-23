@@ -186,6 +186,11 @@ harness = false
 required-features = ["fit"]
 
 [[bench]]
+name = "lens"
+harness = false
+required-features = ["metric"]
+
+[[bench]]
 name = "laser_profile"
 harness = false
 required-features = ["laser", "metric"]
@@ -368,6 +373,10 @@ required-features = ["segment"]
 [[test]]
 name = "laser_profile"
 required-features = ["laser", "metric"]
+
+[[test]]
+name = "lens_model"
+required-features = ["curve", "laser", "metric"]
 
 [[test]]
 name = "metric_rectify"

@@ -20,7 +20,7 @@ use nalgebra::Matrix3;
 
 use vm_primitives::{Point2f, Projective2f};
 
-use super::distortion::distort_pixel;
+use super::distortion::Lens;
 use super::project::min_visible_depth;
 use super::types::{CameraModel, PlaneGrid, Pose3};
 use crate::warp::{Map, NOWHERE};
@@ -121,7 +121,8 @@ pub fn homography_plane_to_image(
 /// [`crate::matching::CropSpec`]'s rectify path): a grid pixel outside the
 /// camera's field of view has no real content, and `Clamp` would fabricate
 /// texture there. That includes grid pixels on or behind the camera plane,
-/// which a grid reaching past the plane's horizon in an oblique view has.
+/// which a grid reaching past the plane's horizon in an oblique view has, and
+/// directions past the first fold of the lens model.
 ///
 /// For point-wise measurements, use [`pixel_to_plane`](super::pixel_to_plane)
 /// instead — it is exact, this is a per-pixel resample built for a
@@ -129,15 +130,11 @@ pub fn homography_plane_to_image(
 pub fn plane_grid_map(camera: &CameraModel, pose: &Pose3, grid: &PlaneGrid) -> Map {
     let m = plane_to_camera_matrix(pose, grid);
     let min_depth = grid_min_depth(pose, grid);
-    let camera = *camera;
+    let lens = Lens::new(camera);
     Map::from_fn(grid.w, grid.h, move |x, y| {
-        match project_grid_pixel(&m, min_depth, x, y) {
-            Some(normalized) => {
-                let distorted = distort_pixel(&camera, normalized);
-                (distorted.x, distorted.y)
-            }
-            None => NOWHERE,
-        }
+        project_grid_pixel(&m, min_depth, x, y)
+            .and_then(|normalized| lens.distort(normalized))
+            .map_or(NOWHERE, |p| (p.x, p.y))
     })
 }
 
