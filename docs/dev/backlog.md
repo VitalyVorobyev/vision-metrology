@@ -27,9 +27,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   - A second search from a finer level when nothing is found: 42 losses instead of 59, but up to
     60 times the instructions without a part, and 59 false matches instead of 42 in 184 searches.
   - No level under 24 points: about 14 times the instructions.
-- **A search range is cut at the ends of a full-turn model.** With the default model range of −180°
-  to 180°, `ShapeSearchConfig::angle_range` of 160° to 200° searches 160° to 180° only, and a part at
-  190° is not found. A model of a full turn should not limit the search.
 - **One huge pixel hides every part with `Contrast::FractionOfRange`.** The threshold is a share
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
   part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves

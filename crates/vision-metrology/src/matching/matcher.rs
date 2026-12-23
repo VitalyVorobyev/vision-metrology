@@ -1,5 +1,7 @@
 //! Coarse-to-fine shape search.
 
+use std::f32::consts::TAU;
+
 use vm_primitives::{
     AsImageView, DirectionField, Error, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f,
     TiledField, Vec2f, similarity_from_parts, wrap_angle,
@@ -179,7 +181,7 @@ impl ShapeMatcher {
         self.truncated = false;
         check(cfg)?;
         // An empty grid cannot produce candidates. Avoid even scanning for contrast.
-        let Some(angles) = intersect(cfg.angle_range, model.angle_range()) else {
+        let Some(angles) = search_angles(cfg.angle_range, model.angle_range()) else {
             return Ok(Vec::new());
         };
         let Some(scales) = intersect(cfg.scale_range, model.scale_range()) else {
@@ -535,6 +537,17 @@ fn check(cfg: &ShapeSearchConfig) -> Result<(), Error> {
         t.coarse_score_factor.is_finite() && t.coarse_score_factor >= 0.0,
         "coarse_score_factor must be finite and not negative",
     )
+}
+
+/// The angles to sweep. A model of a full turn allows every angle, so a request is then taken as
+/// it stands, up to one turn from its start. Otherwise the two ranges are intersected, unwrapped.
+fn search_angles(requested: Option<(f32, f32)>, allowed: (f32, f32)) -> Option<(f32, f32)> {
+    // The ends of a turn may be rounded.
+    let full_turn = allowed.1 - allowed.0 >= TAU - 1e-4;
+    match requested {
+        Some((start, end)) if full_turn && start.is_finite() => Some((start, end.min(start + TAU))),
+        _ => intersect(requested, allowed),
+    }
 }
 
 /// A shared endpoint is one grid value. A gap leaves no value to search.

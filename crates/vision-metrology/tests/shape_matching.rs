@@ -209,6 +209,34 @@ fn t21_an_angle_range_may_straddle_pi() {
     assert!(err < 1.0, "angle error {err:.2} deg, got {}", m.angle());
 }
 
+/// A model of a full turn allows every angle, however the search writes its range.
+#[test]
+fn a_search_range_may_reach_past_the_ends_of_a_full_turn() {
+    let model = build_bracket_model(&ShapeModelConfig::default());
+    let found = |truth: f32, from: f32, to: f32| {
+        let cfg = ShapeSearchConfig {
+            angle_range: Some((from.to_radians(), to.to_radians())),
+            ..Default::default()
+        };
+        let truth = truth.to_radians();
+        let m = find_one(&bracket_at(256.0, 256.0, truth, 1.0), &model, &cfg);
+        m.is_some_and(|m| wrap_angle(m.angle() - truth).abs() < 0.02)
+    };
+    for (truth, from, to) in [
+        (190.0, 160.0, 200.0),
+        (-170.0, 160.0, 200.0),
+        (170.0, -200.0, -160.0),
+        (270.0, 0.0, 360.0),
+        (100.0, 0.0, 360.0),
+        (300.0, 0.0, f32::INFINITY),
+        (45.0, 400.0, 410.0),
+    ] {
+        assert!(found(truth, from, to), "{truth} in {from}..{to}");
+    }
+    // The range still limits the search.
+    assert!(!found(120.0, 160.0, 200.0));
+}
+
 /// A full turn has no ends, so where its grid begins must not decide whether a part is found.
 /// A partly hidden part can win its best coarse pose a step off, across that beginning.
 #[test]
