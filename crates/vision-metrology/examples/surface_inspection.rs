@@ -70,7 +70,7 @@ impl Station {
         let (w, h) = self.crop.output_size()?;
         let (mut cut, mut valid) = (Image::zeros(w, h), Image::zeros(w, h));
         map.apply_with_mask(
-            &image.as_view(),
+            image.as_view(),
             cut.data_mut(),
             valid.data_mut(),
             Interp::Bilinear,

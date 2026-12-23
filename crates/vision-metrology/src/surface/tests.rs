@@ -15,7 +15,8 @@ fn part(seed: usize, w: usize, h: usize, (dx, dy): (f64, f64)) -> Image<f32> {
         let bar = step(px - 10.0) * step(20.0 - px);
         let disc = step(6.0 - ((px - 32.0).powi(2) + (py - 14.0).powi(2)).sqrt());
         let texture = 6.0 * (px * 0.31 + py * 0.17).sin();
-        (100.0 + 60.0 * bar - 50.0 * disc + texture + 6.0 * noise(seed << 20 | y * w + x)) as f32
+        (100.0 + 60.0 * bar - 50.0 * disc + texture + 6.0 * noise((seed << 20) | (y * w + x)))
+            as f32
     })
 }
 
@@ -236,7 +237,7 @@ fn a_flat_reference_gives_an_offset_and_keeps_the_gain_at_one() {
     let mut model = ReferenceModel::new(W, H).unwrap();
     let flat = |k: usize, level: f64| {
         Image::from_fn(W, H, |x, y| {
-            (level + 4.0 * noise(k << 20 | y * W + x)) as f32
+            (level + 4.0 * noise((k << 20) | (y * W + x))) as f32
         })
     };
     for k in 0..10 {

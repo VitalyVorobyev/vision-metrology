@@ -18,7 +18,8 @@ python -I tools/surface_eval/lines.py --data-root data                        # 
 - **`synthetic.py`**: a drawn part with defects of known contrast and size, moved and relit.
 - **`lines.py`**: a ridge detector against a local threshold on public textures, development images
   only.
-- `common.py`: the split of the parts, the score of an image, the AUC and the intervals.
+- `common.py`: the split of the parts, the score of an image, the AUC and the intervals, tested by
+  `test_common.py`.
 
 ## The manifest
 

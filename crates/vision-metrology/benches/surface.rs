@@ -8,7 +8,7 @@ const H: usize = 1024;
 
 fn part(seed: usize) -> Image<u8> {
     Image::from_fn(W, H, |x, y| {
-        let i = (seed << 24 | y * W + x) as u64;
+        let i = ((seed << 24) | (y * W + x)) as u64;
         let noise = (i.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 61) as u8;
         (60 + 80 * ((x / 40 + y / 40) % 2)) as u8 + noise
     })

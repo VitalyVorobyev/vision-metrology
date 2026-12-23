@@ -508,6 +508,10 @@ jobs:
       - name: Test the reduced-photograph benchmark
         run: pytest tools/decimation_eval -q
 
+      # Its score and its intervals, against their definitions. A run of its own as well.
+      - name: Test the surface-inspection evaluator
+        run: pytest tools/surface_eval -q
+
       - name: Test the release gate
         run: pytest tools/test_check_ci_green.py -q
 

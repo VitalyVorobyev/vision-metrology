@@ -82,7 +82,8 @@ The other workflows:
 - `filter-bench.yml` (manual, and on `filter/**` branches that touch the filter) runs the
   libblur comparator and the integer kernels on x86_64, with the same numbers reported in
   [`docs/evidence/filters.md`](docs/evidence/filters.md#linear-filters).
-- `ci.yml` runs the `sequence_bench`, `registration_eval` and `decimation_eval` Python tests on synthetic data.
+- `ci.yml` runs the `sequence_bench`, `registration_eval`, `decimation_eval` and `surface_eval`
+  Python tests on synthetic data.
 
 ## Releasing
 

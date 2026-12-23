@@ -114,8 +114,9 @@ are green; can-end reference numbers are re-baselined once, with the shift expla
   input to planes, bicubic sampling, exposure and sharpness checks.
 - **Regions:** the missing operations of the [coverage table](#coverage), and binary
   morphology whose cost does not grow with the radius.
-- **Surface:** a line detector for scratches, if it beats a local threshold. A ridge detector did not
-  on the [public textures](../evidence/surface.md#thin-lines-not-in-the-library).
+- **Surface:** a line detector for scratches, if its lead over a local threshold is clear of zero. A
+  ridge detector's was not on the
+  [public textures](../evidence/surface.md#thin-lines-not-in-the-library).
 
 **Accept:** a line detector is chosen on development images of the registered surface-defect dataset
 and scored once on its test images, which are untouched.

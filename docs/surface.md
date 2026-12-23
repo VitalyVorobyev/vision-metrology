@@ -180,7 +180,7 @@ print(dark.sum())  # 12
 - **It finds differences, not defects.** A part from another batch, or one photographed at another
   exposure, differs everywhere and is marked. Record good and defective parts in the same
   way, or a test of your settings measures the recording.
-- **It misses defects.** On our test parts, with limits at which about one good part in 25 raised an
+- **It misses defects.** On our test parts, with limits at which about one good part in 20 raised an
   alarm, it missed from none to 15 in 28 of the defective parts, depending on the light.
   [The measurements](evidence/surface.md) are listed for each light. Which light shows a defect matters more than any setting.
 - **It cannot see what varies among good parts.** Reflections and brushed texture that change

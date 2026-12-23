@@ -172,7 +172,7 @@ mod tests {
     }
 
     fn mask(k: usize, w: usize, h: usize) -> Image<u8> {
-        Image::from_fn(w, h, |x, y| u8::from((x + 2 * y + k) % 4 != 0))
+        Image::from_fn(w, h, |x, y| u8::from(!(x + 2 * y + k).is_multiple_of(4)))
     }
 
     #[test]

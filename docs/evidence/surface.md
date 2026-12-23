@@ -106,7 +106,26 @@ no good image was; the real parts above were not such a case.
 
 ## Thin lines: not in the library
 
-LINES_PLACEHOLDER
+**The rule set beforehand would have let a ridge detector in, and it was overridden after the result was
+seen.** The rule: a higher AUC than the absolute difference to a local mean in at least two of three
+classes. A ridge detector (Steger), as a prototype in numpy, met it in classes 2 and 4 of
+[DAGM 2007](https://doi.org/10.5281/zenodo.12750201) (M. Wieler, T. Hahn and F. A. Hamprecht,
+CC BY 4.0), whose defects look like lines. The development images were scored, 300 good and 45 defective
+in each class. Every method chose its settings on the same images, so all AUCs are optimistic. In
+brackets are 95% intervals.
+
+| Class | Ridge | Local, absolute | Ridge minus it | Local, one side | Ridge minus it |
+|---|---|---|---|---|---|
+| 2 | 0.596 | 0.564 | +0.032 (−0.078 to 0.142) | 0.672 | −0.076 (−0.187 to 0.036) |
+| 4 | 0.559 | 0.490 | +0.069 (−0.034 to 0.175) | 0.527 | +0.031 (−0.093 to 0.153) |
+| 6 | 0.646 | 0.947 | −0.300 (−0.378 to −0.224) | 0.947 | −0.300 (−0.378 to −0.224) |
+
+It is left out because both leads are within the noise and near chance, where neither method is of use, and
+the one clear difference, in class 6, is against it. "One side" lets the threshold mark only bright or only
+dark regions, a choice that the ridge detector has too. It was added after a first look at the results.
+
+The test images were not scored, and neither was the place of the finds or the accuracy of position and
+width. A stronger detector can still be judged on them.
 
 ## Cost
 

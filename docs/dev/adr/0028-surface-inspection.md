@@ -38,9 +38,11 @@ change a result to be kept ([evidence](../../evidence/surface.md),
   instead.
 - **Learning from shifted copies of each image.** It gives what the range of the mean gives, at five
   times the work of learning, and fixes the tolerance in the model.
-- **A ridge detector for scratches** (Steger). On textures with line-like defects it was not better
-  than a threshold on the difference to the local mean, because the texture has ridges too. It needs a case
-  where it wins before it enters.
+- **A ridge detector for scratches** (Steger). The rule set before the comparison was a higher AUC than
+  a local threshold in two of three classes of public textures. It was met as written, and the detector is
+  left out all the same: both leads are within the noise and near chance, and in the third class it
+  loses clearly. This overrides the rule after the result was seen. A detector enters when its lead is
+  clear of zero.
 
 ## Consequences
 
