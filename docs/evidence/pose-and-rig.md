@@ -83,6 +83,12 @@ The accuracy suite pins the worst seed: translation |bias| 0.0002 mm and σ 0.00
   translation is off by the rotation error times the lever to the origin.
 - **The smoother** brings the increment RMS below 0.6 of the raw one at 0.2 px of noise,
   fills a three-step gap to 0.02 mm and gates a consistent 0.5 mm spike.
+- **The smoother's gate** rejects one step that is 3 mm wrong at any place in a sequence of
+  30, first and last included. When the speed changes at once by up to 4 mm per step, it
+  rejects no good step, and the smoothed positions stay within 0.05 mm of the unsmoothed ones.
+- **Two limits of the gate.** Two wrong steps in a row that agree with each other pass, as
+  they look like a change of motion. A steady acceleration of 0.6 mm per step, six times the
+  default motion noise, is rejected until the speed settles.
 - **A 1% plane-height error** leaves the views agreeing to 10⁻³ mm while the path-length
   ratio reads 0.990.
 

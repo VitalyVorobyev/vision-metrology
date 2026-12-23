@@ -62,7 +62,9 @@ but does not register images.
   plane-height error scales every view's lift alike and cancels between views.
 - **Smoother.** `RigPoseEstimator::smooth` is a Rauch–Tung–Striebel smoother over the
   increments at the sequence's lever centre, a random walk with the configured motion
-  noise. It has a Mahalanobis gate, and bridged steps are unobserved. Smoothed
+  noise. It has a Mahalanobis gate, and bridged steps are unobserved. When the measured step
+  after a gated one agrees with it, and better than with the prediction, the filter restarts
+  at the gated step: the gate alone cannot tell a wrong step from a change of motion. Smoothed
   increments carry covariances. Smoothed poses do not, because the smoothed increments
   are correlated.
 - **Python** gets the batch API, numpy in and out: `estimate`, `smooth` and the

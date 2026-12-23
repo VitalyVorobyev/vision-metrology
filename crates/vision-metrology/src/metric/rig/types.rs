@@ -139,10 +139,14 @@ impl Default for RigPoseConfig {
 /// Configuration of [`RigPoseEstimator::smooth`](super::RigPoseEstimator::smooth).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RigSmootherConfig {
-    /// Random-walk noise of the increment from one step to the next.
+    /// Random-walk noise of the increment from one step to the next. State the acceleration
+    /// that the substrate really has: with a gate, a steady acceleration of more than
+    /// `gate_sigma` times this per step is rejected until the speed settles.
     pub motion_noise: MotionNoise,
     /// When set, a step whose increment lies further than this many σ (Mahalanobis, three
-    /// degrees of freedom) from the filter's prediction is treated as unmeasured.
+    /// degrees of freedom) from the filter's prediction is treated as unmeasured, unless
+    /// the next measured step confirms it: see
+    /// [`RigPoseEstimator::smooth`](super::RigPoseEstimator::smooth).
     pub gate_sigma: Option<f32>,
 }
 

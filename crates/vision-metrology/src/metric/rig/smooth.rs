@@ -3,8 +3,12 @@
 //! The state is one step's increment at the lever centre `c`, `x = (u, θ)` with
 //! `t = c − R(θ)c + u`, following a random walk with the configured motion noise. Each
 //! measured or single-view step observes it with the step's own covariance; a bridged
-//! step observes nothing, so the smoother interpolates it from both sides. A step whose
-//! innovation exceeds the gate is treated as unobserved and flagged.
+//! step observes nothing, so the smoother interpolates it from both sides.
+//!
+//! A step whose innovation exceeds the gate is rejected: treated as unobserved and flagged.
+//! The prediction can be the wrong one, though, after a sudden change of motion or a wrong
+//! first step. The next measured step decides: when it agrees with the rejected one, and
+//! better than with the prediction, the filter starts again at the rejected step.
 
 use nalgebra::{Matrix3, Vector2, Vector3};
 use vm_primitives::Error;
@@ -21,6 +25,8 @@ use super::types::{
 /// The filter's record of one step.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct FilterStep {
+    /// What the step measured, and its covariance; `None` for a bridged step.
+    seen: Option<(Vector3<f64>, Matrix3<f64>)>,
     /// Filtered state and covariance.
     x: Vector3<f64>,
     p: Matrix3<f64>,
@@ -44,6 +50,93 @@ fn to_pivot(t: Vector2<f64>, theta: f64, cov: &Matrix3<f64>, c: Vector2<f64>) ->
     }
 }
 
+/// The squared Mahalanobis length of `y`, and the inverse of its covariance `s`.
+fn mahalanobis2(y: &Vector3<f64>, s: &Matrix3<f64>) -> Option<(f64, Matrix3<f64>)> {
+    s.try_inverse().map(|inv| (y.dot(&(inv * y)), inv))
+}
+
+/// Filter step `k` from the one before it, or from the diffuse start when `fresh`. A step
+/// already marked `gated` is not used, and one outside `gate2` (σ²) becomes so. Returns how
+/// far the measurement is from the prediction, σ².
+fn filter_step(
+    filt: &mut [FilterStep],
+    k: usize,
+    fresh: bool,
+    q: &Matrix3<f64>,
+    gate2: f64,
+) -> Option<f64> {
+    let (mut x, p_pred) = if fresh {
+        (Vector3::zeros(), diffuse())
+    } else {
+        (filt[k - 1].x, filt[k - 1].p + q)
+    };
+    let mut p = p_pred;
+    let mut distance = None;
+    let step = &mut filt[k];
+    if let Some((z, r)) = step.seen.filter(|_| !step.gated) {
+        let y = z - x;
+        if let Some((d2, s_inv)) = mahalanobis2(&y, &(p_pred + r)) {
+            distance = Some(d2);
+            step.gated = d2 > gate2;
+            if !step.gated {
+                let gain = p_pred * s_inv;
+                let ik = Matrix3::identity() - gain;
+                x += gain * y;
+                p = ik * p_pred * ik.transpose() + gain * r * gain.transpose();
+            }
+        }
+    }
+    (step.x, step.p, step.p_pred) = (x, p, p_pred);
+    distance
+}
+
+/// How far apart the measurements of steps `j < k` are, σ², given the motion noise between
+/// them.
+fn disagreement(filt: &[FilterStep], j: usize, k: usize, q: &Matrix3<f64>) -> Option<f64> {
+    let ((a, ra), (b, rb)) = (filt[j].seen?, filt[k].seen?);
+    mahalanobis2(&(b - a), &(ra + rb + q * (k - j) as f64)).map(|(d2, _)| d2)
+}
+
+/// The forward pass over `filt`, whose `seen` is set. `gate2` is infinite without a gate.
+fn filter(filt: &mut [FilterStep], q: &Matrix3<f64>, gate2: f64) {
+    // The last measured step, when it was gated.
+    let mut suspect: Option<usize> = None;
+    // The first accepted step, while no other has confirmed it.
+    let mut lone: Option<usize> = None;
+    let mut started = false;
+    for k in 0..filt.len() {
+        let from_prediction = filter_step(filt, k, k == 0, q, gate2);
+        if filt[k].seen.is_none() {
+            continue;
+        }
+        let changed_at = suspect.take().filter(|&j| {
+            disagreement(filt, j, k, q)
+                .zip(from_prediction)
+                .is_some_and(|(apart, predicted)| apart <= gate2 && apart < predicted)
+        });
+        if let Some(j) = changed_at {
+            // Filter again from `j`, which cuts the smoother there. A prediction that rests
+            // on one step alone was that step's error: reject it, and nothing is cut.
+            (filt[j].gated, filt[k].gated) = (false, false);
+            let start = match lone.take() {
+                Some(first) => {
+                    filt[first].gated = true;
+                    0
+                }
+                None => j,
+            };
+            for i in start..=k {
+                filter_step(filt, i, i == start, q, f64::INFINITY);
+            }
+        } else if filt[k].gated {
+            suspect = Some(k);
+        } else {
+            lone = (!started).then_some(k);
+            started = true;
+        }
+    }
+}
+
 impl RigPoseEstimator {
     /// Smooth a trajectory's increments over the whole sequence and recompose its poses
     /// from the anchor.
@@ -52,6 +145,17 @@ impl RigPoseEstimator {
     /// smoothed increment carries its own covariance; the smoothed poses carry none,
     /// because smoothed increments are correlated across steps and a pose covariance
     /// composed as if they were not would be optimistic.
+    ///
+    /// **The gate.** A measured step further from the prediction than
+    /// [`RigSmootherConfig::gate_sigma`] counts as unmeasured. The next measured step can
+    /// overrule that: when it agrees with the rejected one within the same gate, and better
+    /// than with the prediction, the motion itself has changed. Both steps are then used,
+    /// and nothing is smoothed across the change. A first step that the next two contradict
+    /// in this way is rejected in their place.
+    ///
+    /// So one wrong step is rejected wherever it falls. Two wrong steps in a row that agree
+    /// with each other are taken for a real motion, and a change at the very last step for a
+    /// wrong one.
     pub fn smooth(
         &mut self,
         trajectory: &RigTrajectory,
@@ -86,19 +190,15 @@ impl RigPoseEstimator {
             Vector2::zeros()
         };
         let q = noise_cov(&cfg.motion_noise);
-        let gate2 = cfg.gate_sigma.map(|g| (g as f64).powi(2));
+        let gate2 = cfg.gate_sigma.map_or(f64::INFINITY, |g| (g as f64).powi(2));
 
         // Forward filter.
         let steps = frames.len() - 1;
         let mut filt: Vec<FilterStep> = std::mem::take(&mut self.filter);
         filt.clear();
         filt.reserve(steps);
-        let (mut x, mut p) = (Vector3::zeros(), diffuse());
-        for (k, f) in frames[1..].iter().enumerate() {
-            let p_pred = if k == 0 { p } else { p + q };
-            let mut gated = false;
-            p = p_pred;
-            if matches!(f.step, RigStep::Measured | RigStep::SingleView) {
+        filt.extend(frames[1..].iter().map(|f| {
+            let seen = matches!(f.step, RigStep::Measured | RigStep::SingleView).then(|| {
                 let t = Vector2::new(f.increment.translation.x, f.increment.translation.y);
                 let z = to_pivot(
                     t.cast::<f64>(),
@@ -106,28 +206,17 @@ impl RigPoseEstimator {
                     &f.increment_covariance.cast::<f64>(),
                     c,
                 );
-                let zv = Vector3::new(z.t.x, z.t.y, z.theta);
-                let y = zv - x;
-                let s = p_pred + z.cov;
-                if let Some(s_inv) = s.try_inverse() {
-                    let d2 = y.dot(&(s_inv * y));
-                    if gate2.is_some_and(|g2| d2 > g2) {
-                        gated = true;
-                    } else {
-                        let gain = p_pred * s_inv;
-                        let ik = Matrix3::identity() - gain;
-                        x += gain * y;
-                        p = ik * p_pred * ik.transpose() + gain * z.cov * gain.transpose();
-                    }
-                }
-            }
-            filt.push(FilterStep {
-                x,
-                p,
-                p_pred,
-                gated,
+                (Vector3::new(z.t.x, z.t.y, z.theta), z.cov)
             });
-        }
+            FilterStep {
+                seen,
+                x: Vector3::zeros(),
+                p: Matrix3::zeros(),
+                p_pred: Matrix3::zeros(),
+                gated: false,
+            }
+        }));
+        filter(&mut filt, &q, gate2);
 
         // Backward pass, in place: `filt[k].x/p` become the smoothed state.
         for k in (0..steps.saturating_sub(1)).rev() {

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`RigPoseEstimator::smooth` rejected good steps after the motion changed.** When a
+  substrate stopped, started or turned suddenly, the gate kept rejecting correct steps and the
+  smoothed path ran on at the old speed: 3 mm per frame for 40 frames and then 40 at rest gave
+  172.5 mm instead of 120. A wrong first step made it reject the 29 good ones after it. A
+  rejected step is now used after all when the next one confirms it, and a wrong first step is
+  itself rejected. Single wrong steps are rejected as before. Two wrong steps in a row that
+  agree with each other now pass, as they look like a change of motion.
+- **`import_rig_extrinsics` accepted cameras that cannot be used.** A zero quaternion gave a
+  pose of NaN, and a quaternion that is not of unit length, a translation too large for `f32`
+  and a zero focal length passed. The tilt of a Scheimpflug sensor was dropped, which moves a
+  point by about 1.2 mm at 5 degrees and 100 mm from the axis. Each is now an error that names
+  the camera. The message for another layout says which `calibration-rs` versions can be read:
+  0.7 to 0.9.
+- `import_table_calibration` accepted a zero or a transposed camera matrix. It now names the
+  camera and refuses.
+
 ## [0.4.3] – 2026-12-23
 
 This release corrects results that were wrong without an error. Results change where an entry
