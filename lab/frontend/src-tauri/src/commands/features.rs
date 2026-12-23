@@ -507,19 +507,17 @@ pub fn features_laser(state: &AppState, req: LaserRequest) -> AppResult<LaserRes
     let total_scans = line.samples.len().max(1);
     let mut valid_samples = Vec::new();
     for s in &line.samples {
-        if !s.valid {
-            continue;
-        }
+        let Some(stripe) = s.stripe else { continue };
         let (x, y) = if req.axis == "cols" {
-            (s.scan_i as f32, s.center)
+            (s.scan_i as f32, stripe.center)
         } else {
-            (s.center, s.scan_i as f32)
+            (stripe.center, s.scan_i as f32)
         };
         valid_samples.push(LaserSampleOut {
             x,
             y,
-            width: s.width,
-            score: s.score,
+            width: stripe.width,
+            score: stripe.score,
         });
     }
 

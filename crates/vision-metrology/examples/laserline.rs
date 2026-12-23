@@ -56,12 +56,11 @@ struct Args {
 #[derive(Serialize)]
 struct SampleDto {
     scan_i: usize,
-    center: f32,
-    width: f32,
-    score: f32,
-    left: f32,
-    right: f32,
-    valid: bool,
+    center: Option<f32>,
+    width: Option<f32>,
+    score: Option<f32>,
+    left: Option<f32>,
+    right: Option<f32>,
 }
 
 #[derive(Serialize)]
@@ -170,7 +169,7 @@ fn main() -> Result<()> {
         let line = extractor.extract_line(snap.as_view(), 0..snap_w, &cfg, None)?;
         let elapsed_ms = t0.elapsed().as_secs_f64() * 1e3;
 
-        let valid_count = line.samples.iter().filter(|s| s.valid).count();
+        let valid_count = line.samples.iter().filter(|s| s.stripe.is_some()).count();
         println!("  snap {snap_idx}: {valid_count}/{snap_w} valid  ({elapsed_ms:.2} ms)");
 
         let samples = line
@@ -178,12 +177,11 @@ fn main() -> Result<()> {
             .iter()
             .map(|s| SampleDto {
                 scan_i: s.scan_i,
-                center: s.center,
-                width: s.width,
-                score: s.score,
-                left: s.left,
-                right: s.right,
-                valid: s.valid,
+                center: s.stripe.map(|s| s.center),
+                width: s.stripe.map(|s| s.width),
+                score: s.stripe.map(|s| s.score),
+                left: s.stripe.map(|s| s.left),
+                right: s.stripe.map(|s| s.right),
             })
             .collect();
 

@@ -12,7 +12,7 @@ use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use vision_metrology::Vec3f;
-use vision_metrology::laser::{LaserLine, LaserSample, ScanAxis};
+use vision_metrology::laser::{LaserLine, LaserSample, LaserStripe, ScanAxis};
 use vision_metrology::metric::{
     BrownConrady5, CameraModel, LaserPlane, LaserProfileConfig, PinholeIntrinsics, Pose3,
     laser_line_to_profile,
@@ -41,12 +41,13 @@ fn bench(c: &mut Criterion) {
             let center = 880.0 + 20.0 * (i as f32 / 80.0).sin();
             LaserSample {
                 scan_i: i,
-                center,
-                width: 3.5,
-                score: 1.0,
-                left: center - 1.75,
-                right: center + 1.75,
-                valid: true,
+                stripe: Some(LaserStripe {
+                    center,
+                    width: 3.5,
+                    score: 1.0,
+                    left: center - 1.75,
+                    right: center + 1.75,
+                }),
             }
         })
         .collect();
