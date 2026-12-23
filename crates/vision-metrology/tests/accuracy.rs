@@ -1303,7 +1303,9 @@ struct Row {
 /// | fit_circle_radius_and_centre (px)    | 0.325               | 1.135            | 0.50            | 1.75              |
 /// | shape_matcher_translation (px)       | 0.003               | 0.011            | 0.02            | 0.03              |
 /// | shape_matcher_rotation (deg)         | 0.000               | 0.001            | 0.05            | 0.05              |
-/// | shape_matcher_scale_bias (frac.)     | 0.0017              | 0.0012           | 0.003           | 0.0018            |
+/// | shape_matcher_hidden_part (px)       | 0.022               | 0.009            | 0.034           | 0.014             |
+/// | shape_matcher_hidden_part_interpolate (px) | 0.123         | 0.042            | 0.185           | 0.063             |
+/// | shape_matcher_scale_bias (frac.)     | 0.0013              | 0.0002           | 0.003           | 0.001             |
 /// | shape_matcher_scale_position (px)    | 0.0191              | 0.0048           | 0.04            | 0.01              |
 /// | estimate_verify_scale_bias (frac.)   | 0.0013              | 0.0002           | 0.003           | 0.001             |
 /// | estimate_verify_position (px)        | 0.0191              | 0.0048           | 0.04            | 0.01              |
@@ -1605,22 +1607,33 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.05,
     },
     Row {
+        // Distance to the true position (px) with up to 20 px of an arm covered, or a side
+        // up to 5 px outside the frame. Measured: 0.0222/0.0092.
+        name: "shape_matcher_hidden_part",
+        measure: occlusion::hidden_part_least_squares,
+        bias_envelope: 0.034,
+        sigma_envelope: 0.014,
+    },
+    Row {
+        // The same scenes with the default refinement. Measured: 0.1231/0.0419.
+        name: "shape_matcher_hidden_part_interpolate",
+        measure: occlusion::hidden_part_interpolate,
+        bias_envelope: 0.185,
+        sigma_envelope: 0.063,
+    },
+    Row {
         // Worst measured |bias|/sigma over the full 0.5-2.0x sweep (all 12
         // scales found every trial — see `BASELINE_FOUND_RATE`'s table):
-        // |bias| 0.0017, sigma 0.0012, both at 1.37x, where the 120° and
-        // 240° scenes read 0.0025 high and 0° reads 0.0000 (every other
-        // scale's sigma is at most 0.0002). That cell moved when edgels
-        // stopped snapping to pixel centres (issue #99): the model's points
-        // moved by up to ½ px onto the edge. The offset-collapse at scale < 1
+        // |bias| 0.0013 at 0.57x, sigma at most 0.0002. The offset-collapse at scale < 1
         // this row's own worst cells reflect was investigated as a fix
         // and deliberately left unfixed after
         // every design tried measured worse than the status quo — see
         // `BASELINE_FOUND_RATE`'s doc comment and `score_pose`'s own.
-        // ~2x the bias, rounded; 1.5x the sigma.
+        // ~2x the bias, rounded; the sigma envelope of the estimate-verify row.
         name: "shape_matcher_scale_bias",
         measure: shape_matcher_scale_bias_sweep,
         bias_envelope: 0.003,
-        sigma_envelope: 0.0018,
+        sigma_envelope: 0.001,
     },
     Row {
         // Same sweep, position (px): |bias| 0.0191, sigma 0.0048.
@@ -2064,5 +2077,7 @@ fn accuracy_envelopes_hold() {
     }
 }
 
+#[path = "accuracy/occlusion.rs"]
+mod occlusion;
 #[path = "accuracy/pose_limits.rs"]
 mod pose_limits;
