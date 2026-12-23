@@ -452,7 +452,7 @@ fn validate(
         return Err(Error::OutOfBounds);
     }
 
-    let levels = match cfg.tuning.num_levels {
+    let levels = match cfg.tuning.max_levels {
         None => MAX_AUTO_LEVELS,
         Some(n) => n.get().min(MAX_LEVELS),
     };
@@ -562,7 +562,7 @@ pub(super) fn from_raw(pts: Vec<RawPoint>, cfg: &ShapeModelConfig) -> Result<Sha
     };
     let teach_points = teach_points_from(&pts, origin);
 
-    let levels = match cfg.tuning.num_levels {
+    let levels = match cfg.tuning.max_levels {
         None => MAX_AUTO_LEVELS,
         Some(n) => n.get().min(MAX_LEVELS),
     };

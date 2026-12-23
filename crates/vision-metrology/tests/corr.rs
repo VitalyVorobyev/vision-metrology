@@ -6,8 +6,8 @@ use core::num::NonZeroUsize;
 
 use vision_metrology::corr::{
     CorrConfig, CorrMatch, CorrMetric, CorrPixel, CorrSearchTuning, CorrTemplate,
-    CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig, DisplacementStatus, Refine,
-    displacement, find, find_topk,
+    CorrTemplateConfig, CorrTemplateTuning, Displacement, DisplacementConfig, DisplacementStatus,
+    Refine, displacement, find, find_topk,
 };
 use vision_metrology::{Error, Image, ImageView, Rect2f};
 
@@ -73,6 +73,11 @@ fn rect() -> Rect2f {
     }
 }
 
+/// The shift of a displacement that has one.
+fn by(d: &Displacement) -> nalgebra::Vector2<f32> {
+    d.shift.expect("a shift")
+}
+
 /// A shallow pyramid: enough for a 48x48 template searched near identity
 /// shift, and avoids a coarse level (a handful of pixels after four 2x2
 /// box-downsamples) where this fixture's periodic texture can alias down to
@@ -96,7 +101,9 @@ fn find_recovers_a_pure_translation() {
 
     let (dx, dy) = (7.0, -4.0);
     let scene = textured(W, H, W as f32 / 2.0 + dx, H as f32 / 2.0 + dy, 0.0);
-    let m = find(&template, scene.as_view(), &CorrConfig::default()).expect("find succeeds");
+    let m = find(&template, scene.as_view(), &CorrConfig::default())
+        .expect("a valid config")
+        .expect("a match");
 
     // `find` reports corrmatch's own quadratic-peak subpixel refinement, not
     // this crate's Lucas-Kanade stage (that only exists for `displacement`)
@@ -125,7 +132,9 @@ fn find_recovers_rotation_when_enabled() {
         rotation: true,
         ..Default::default()
     };
-    let m = find(&template, scene.as_view(), &search).expect("find succeeds");
+    let m = find(&template, scene.as_view(), &search)
+        .expect("a valid config")
+        .expect("a match");
 
     assert!(
         (m.angle - truth_angle).abs() < 0.03,
@@ -183,17 +192,10 @@ fn displacement_recovers_a_subpixel_shift_with_lk() {
         min_score: Some(0.5),
     };
     let d = displacement(prev.as_view(), curr.as_view(), &cfg).expect("displacement succeeds");
-    assert!(
-        (d.shift.x - dx).abs() < 0.15,
-        "shift.x {} vs {dx}",
-        d.shift.x
-    );
-    assert!(
-        (d.shift.y - dy).abs() < 0.15,
-        "shift.y {} vs {dy}",
-        d.shift.y
-    );
-    assert!(d.score > 0.5);
+    assert!((by(&d).x - dx).abs() < 0.15, "shift.x {} vs {dx}", by(&d).x);
+    assert!((by(&d).y - dy).abs() < 0.15, "shift.y {} vs {dy}", by(&d).y);
+    assert!(d.score.expect("a score") > 0.5);
+    assert_eq!(d.status, DisplacementStatus::Accepted);
 }
 
 #[test]
@@ -213,23 +215,84 @@ fn displacement_window_must_overlap_prev() {
     assert!(matches!(err, Error::InvalidConfig(_)));
 }
 
+/// What [`displacement`] cannot find is a status, with the evidence there is.
 #[test]
-fn displacement_below_min_score_is_degenerate() {
+fn a_window_that_is_not_found_is_a_status() {
     let prev = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
     // Unrelated pattern: stage-1 ZNCC should score poorly.
-    let mut curr_data = vec![0u8; W * H];
-    for (i, p) in curr_data.iter_mut().enumerate() {
-        *p = ((i * 2654435761u64 as usize) % 256) as u8;
-    }
-    let curr = Image::from_vec(W, H, curr_data).expect("valid image");
-
-    let cfg = DisplacementConfig {
+    let noise = |x: usize, y: usize| (((y * W + x) * 2654435761) % 256) as u8;
+    let changed = Image::from_fn(W, H, noise);
+    let cfg = |min_score| DisplacementConfig {
         window: rect(),
-        min_score: Some(0.9),
+        min_score,
         ..Default::default()
     };
-    let err = displacement(prev.as_view(), curr.as_view(), &cfg).unwrap_err();
-    assert!(matches!(err, Error::Degenerate(_)));
+    let d = displacement(&prev, &changed, &cfg(Some(0.9))).expect("a valid config");
+    assert_eq!(d.status, DisplacementStatus::LowScore);
+    assert_eq!(d.status.as_str(), "low_score");
+    assert!(d.score.expect("a score") < 0.9 && by(&d).amax() <= 12.0);
+    // Without a floor the same place is reported, at the same score.
+    let free = displacement(&prev, &changed, &cfg(None)).expect("a valid config");
+    assert_ne!(free.status, DisplacementStatus::LowScore);
+    assert_eq!(free.score, d.score);
+
+    // A flat window, and a flat image to look for it in: no shift says more than another.
+    let flat = Image::from_vec(W, H, vec![90u8; W * H]).expect("valid image");
+    for (a, b) in [(&flat, &prev), (&prev, &flat), (&flat, &flat)] {
+        let d = displacement(a, b, &cfg(None)).expect("a valid config");
+        assert_eq!((d.shift, d.score), (None, None));
+        assert_eq!(d.status, DisplacementStatus::LowTexture);
+    }
+}
+
+/// What `find` cannot find is `None`, and `find_topk` returns an empty list.
+#[test]
+fn a_template_that_is_not_found_is_no_match() {
+    let image = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
+    let template = CorrTemplate::from_image(&image, rect(), &tpl_cfg(false)).expect("textured");
+    let flat = Image::from_vec(W, H, vec![90u8; W * H]).expect("valid image");
+    let floor = CorrConfig {
+        min_score: Some(0.5),
+        ..Default::default()
+    };
+    let no_copy = [
+        ("flat", flat.as_view()),
+        (
+            "smaller than the template",
+            image.as_view().subview(0, 0, 47, 48).expect("inside"),
+        ),
+        (
+            "one pixel wide",
+            image.as_view().subview(9, 0, 1, H).expect("inside"),
+        ),
+        ("empty", ImageView::from_slice(0, 0, 0, &[]).expect("empty")),
+    ];
+    for (name, scene) in no_copy {
+        assert_eq!(find(&template, scene, &floor), Ok(None), "{name}");
+        assert_eq!(find_topk(&template, scene, 3, &floor), Ok(vec![]), "{name}");
+    }
+    // A pixel that swamps the copy next to it is not "no match": the copy is there.
+    let mut spiked = Image::from_fn(W, H, |x, y| f32::from(image.data()[y * W + x]));
+    let template_f32 =
+        CorrTemplate::from_image(&spiked, rect(), &tpl_cfg(false)).expect("textured");
+    for spike in [1e12, f32::MAX] {
+        spiked.data_mut()[0] = spike;
+        let got = find(&template_f32, &spiked, &floor);
+        assert!(
+            matches!(got, Err(Error::Degenerate(_)) | Ok(Some(_))),
+            "{spike}: {got:?}"
+        );
+    }
+
+    // A bad config is an error on every scene, also on one without a place for the template.
+    let bad = CorrConfig {
+        min_score: Some(f32::NAN),
+        ..Default::default()
+    };
+    for (name, scene) in no_copy {
+        let got = find(&template, scene, &bad);
+        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{name}");
+    }
 }
 
 // ── displacement: brightness, search limits ───────────────────────────────
@@ -303,7 +366,7 @@ fn worst_error(look: Look, refine: Refine) -> f32 {
     .map(|(x, y)| {
         let d =
             displacement(&prev, &curr, &track(x, y, 24.0, refine)).expect("displacement succeeds");
-        (d.shift - truth).amax()
+        (by(&d) - truth).amax()
     })
     .fold(0.0, f32::max)
 }
@@ -354,7 +417,7 @@ fn displacement_is_the_same_after_an_offset() {
     for offset in [-10.0, 10.0, 100.0] {
         let curr = moving(2.3, -1.6, Look { offset, ..PLAIN });
         let b = displacement(&prev, &curr, &cfg).expect("displacement succeeds");
-        let moved = (a.shift - b.shift).amax();
+        let moved = (by(&a) - by(&b)).amax();
         assert!(moved < 1e-4, "offset {offset} moved the shift by {moved}");
     }
 }
@@ -421,7 +484,7 @@ fn displacement_converges_on_sharp_texture() {
                         &track(12.0, 12.0, 32.0, Refine::LucasKanade { iters }),
                     )
                     .expect("displacement succeeds");
-                    d.shift - nalgebra::Vector2::new(dx, dy)
+                    by(&d) - nalgebra::Vector2::new(dx, dy)
                 })
                 .collect()
         };
@@ -466,7 +529,7 @@ fn displacement_accepts_a_tie_at_the_search_radius() {
             &track(44.0, 44.0, 32.0, Refine::default()),
         )
         .expect("a tie is not a match outside the radius");
-        let across = nx * d.shift.x + ny * d.shift.y;
+        let across = nx * by(&d).x + ny * by(&d).y;
         assert!((across - 1.3).abs() < 0.03, "edge ({nx}, {ny}): {across}");
     }
 }
@@ -478,17 +541,22 @@ fn displacement_reaches_the_search_radius_and_no_further() {
         for size in [11.0f32, 11.6, 12.0, 12.4, 12.6, 13.0, 14.4] {
             for (dx, dy) in [(size, 0.3), (-size, 0.3), (0.3, size), (0.3, -size)] {
                 let curr = moving(dx, dy, PLAIN);
-                let got = displacement(&prev, &curr, &track(60.0, 40.0, 32.0, refine));
+                let got = displacement(&prev, &curr, &track(60.0, 40.0, 32.0, refine))
+                    .expect("a valid config");
                 if size < 12.5 {
                     // The nearest placement is within the radius.
-                    let d = got.expect("within the radius");
-                    let err = (d.shift - nalgebra::Vector2::new(dx, dy)).amax();
+                    assert_eq!(got.status, DisplacementStatus::Accepted, "({dx}, {dy})");
+                    let d = got;
+                    let err = (by(&d) - nalgebra::Vector2::new(dx, dy)).amax();
                     assert!(err < 0.1, "true ({dx}, {dy}): off by {err} px");
                 } else {
-                    assert!(
-                        matches!(got, Err(Error::Degenerate(_))),
+                    // The best place that was searched, and that it is not the peak.
+                    assert_eq!(
+                        got.status,
+                        DisplacementStatus::SearchBoundary,
                         "true ({dx}, {dy}) is past the radius, got {got:?}"
                     );
+                    assert!(by(&got).amax() <= 12.0, "{got:?}");
                 }
             }
         }
@@ -547,7 +615,7 @@ fn displacement_accepts_any_search_radius() {
             ..base.clone()
         };
         let d = displacement(&prev, &curr, &cfg).expect("clamped to the image");
-        let moved = (d.shift - expected.shift).amax();
+        let moved = (by(&d) - by(&expected)).amax();
         assert!(moved < 1e-4, "search {search:?} moved the shift by {moved}");
     }
     for search in [(-1, 12), (12, -1), (i32::MIN, i32::MIN)] {
@@ -581,8 +649,8 @@ fn displacement_holds_an_axis_that_is_not_searched() {
             ..track(60.0, 40.0, 32.0, Refine::LucasKanade { iters })
         };
         let d = displacement(&prev, &curr, &cfg).expect("displacement succeeds");
-        assert_eq!(d.shift.y, 0.0, "{iters} iterations moved the held axis");
-        assert!((d.shift.x - 2.3).abs() < 0.1, "shift.x {}", d.shift.x);
+        assert_eq!(by(&d).y, 0.0, "{iters} iterations moved the held axis");
+        assert!((by(&d).x - 2.3).abs() < 0.1, "shift.x {}", by(&d).x);
     }
 }
 
@@ -599,7 +667,7 @@ fn displacement_ignores_stride_and_transposition() {
         &track(40.0, 20.0, 24.0, Refine::default()),
     )
     .expect("displacement succeeds");
-    let moved = (strided.shift - whole.shift).amax();
+    let moved = (by(&strided) - by(&whole)).amax();
     assert!(moved < 1e-4, "a strided view moved the shift by {moved}");
 
     let transposed = |img: &Image<u8>| {
@@ -615,7 +683,7 @@ fn displacement_ignores_stride_and_transposition() {
         &track(30.0, 50.0, 24.0, Refine::default()),
     )
     .expect("displacement succeeds");
-    let moved = (nalgebra::Vector2::new(t.shift.y, t.shift.x) - whole.shift).amax();
+    let moved = (nalgebra::Vector2::new(by(&t).y, by(&t).x) - by(&whole)).amax();
     assert!(moved < 1e-4, "transposing moved the shift by {moved}");
 }
 
@@ -644,11 +712,11 @@ fn displacement_measures_a_straight_bead_across_its_axis() {
                 ..DisplacementConfig::default()
             };
             let d = displacement(&prev, &curr, &cfg).unwrap();
-            assert_eq!(d.shift.x, 0.0);
+            assert_eq!(by(&d).x, 0.0);
             assert!(
-                (d.shift.y - shift).abs() < 0.05,
+                (by(&d).y - shift).abs() < 0.05,
                 "{deg} deg: {} for {shift}",
-                d.shift.y
+                by(&d).y
             );
         }
     }
@@ -689,9 +757,11 @@ fn find_recalls_a_copy_above_the_score_floor() {
                         (m.position.x - centre(x)).abs() < 0.5
                             && (m.position.y - centre(y)).abs() < 0.5
                     };
-                    let one = find(&template, &image, &cfg).is_ok_and(|m| at(&m));
-                    let many = find_topk(&template, &image, 5, &cfg)
-                        .is_ok_and(|ms| at(&ms[0]) && ms.iter().all(|m| m.score >= floor));
+                    let one =
+                        find(&template, &image, &cfg).is_ok_and(|m| m.is_some_and(|m| at(&m)));
+                    let many = find_topk(&template, &image, 5, &cfg).is_ok_and(|ms| {
+                        ms.first().is_some_and(at) && ms.iter().all(|m| m.score >= floor)
+                    });
                     if !(one && many) {
                         lost.push((sigma, side, x, y, floor));
                     }
@@ -703,7 +773,7 @@ fn find_recalls_a_copy_above_the_score_floor() {
 }
 
 #[test]
-fn a_floor_above_every_score_is_degenerate_and_a_bad_one_is_an_error() {
+fn a_floor_above_every_score_finds_nothing_and_a_bad_one_is_an_error() {
     let image = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
     let template = CorrTemplate::from_image(&image, rect(), &tpl_cfg(false)).expect("textured");
     let with = |floor: f32| {
@@ -712,12 +782,11 @@ fn a_floor_above_every_score_is_degenerate_and_a_bad_one_is_an_error() {
             ..Default::default()
         };
         (
-            find(&template, &image, &cfg).map(|_| ()),
-            find_topk(&template, &image, 3, &cfg).map(|_| ()),
+            find(&template, &image, &cfg),
+            find_topk(&template, &image, 3, &cfg),
         )
     };
-    let (one, many) = with(1.5);
-    assert!(matches!(one, Err(Error::Degenerate(_))) && matches!(many, Err(Error::Degenerate(_))));
+    assert_eq!(with(1.5), (Ok(None), Ok(vec![])));
     for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let (one, many) = with(bad);
         assert!(matches!(one, Err(Error::InvalidConfig(_))), "{bad}");
@@ -772,7 +841,9 @@ fn found_in<P: CorrPixel>(
         ..Default::default()
     };
     let scene = scene_in(25f32.to_radians(), base, span, store);
-    let m = find(&template, &scene, &cfg).expect("in the scene");
+    let m = find(&template, &scene, &cfg)
+        .expect("a valid config")
+        .expect("in the scene");
     let all = find_topk(&template, &scene, 3, &cfg).expect("in the scene");
     assert_eq!(all[0], m);
     m
@@ -852,7 +923,9 @@ fn ssd_is_the_mean_squared_difference() {
             metric: CorrMetric::Ssd,
             ..Default::default()
         };
-        let m = find(&template, &scene, &cfg).expect("in the scene");
+        let m = find(&template, &scene, &cfg)
+            .expect("a valid config")
+            .expect("in the scene");
         assert!((m.score + 9.0).abs() < 0.01, "3 levels off is 9: {m:?}");
         let centre = 0.5 * (side - 1.0);
         let off = m.position - nalgebra::Point2::new(100.0 + centre, 80.0 + centre);
@@ -895,7 +968,9 @@ fn a_rotated_template_can_be_searched_upright() {
                 ..Default::default()
             };
             let template = CorrTemplate::from_image(&image, rect(), &cfg).expect("textured");
-            find(&template, scene, &CorrConfig::default()).expect("textured")
+            find(&template, scene, &CorrConfig::default())
+                .expect("a valid config")
+                .expect("textured")
         });
         assert_eq!(with, without);
         assert_eq!(with.angle, 0.0);
@@ -974,11 +1049,13 @@ fn small_and_narrow_inputs() {
                 rotation,
                 ..Default::default()
             };
-            let m = find(&template, &image, &cfg).expect("in the scene");
+            let m = find(&template, &image, &cfg)
+                .expect("valid")
+                .expect("in the scene");
             assert!(m.score > 0.99, "{width}x{height}, {rotation}: {m:?}");
             for (w, h) in [(1, 1), (1, 9), (9, 1), (3, 3)] {
                 let tiny = image.as_view().subview(0, 0, w, h).expect("inside");
-                if let Ok(m) = find(&template, tiny, &cfg) {
+                if let Some(m) = find(&template, tiny, &cfg).expect("valid") {
                     assert!(m.score.is_finite() && width.min(height) <= w.max(h));
                 }
             }

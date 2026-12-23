@@ -133,7 +133,9 @@ use anyhow::{Context, Result, bail};
 use clap::Parser;
 use nalgebra::{Matrix3, Rotation3, Translation3, UnitQuaternion, Vector3};
 
-use vision_metrology::corr::{DisplacementConfig, Refine, displacement};
+use vision_metrology::corr::{
+    Displacement, DisplacementConfig, DisplacementStatus, Refine, displacement,
+};
 use vision_metrology::metric::{
     CameraModel, PlaneGrid, Pose3, distort_pixel, io::import_table_calibration, plane_grid_map,
     undistort_pixel,
@@ -693,6 +695,15 @@ fn sweep_tilt(
     Ok(plane)
 }
 
+/// Whether a window has a best place inside the search radius, above the floor. One against
+/// the edge of the image counts: the solve that follows is robust to a few short shifts.
+fn found_inside(d: &Displacement) -> bool {
+    matches!(
+        d.status,
+        DisplacementStatus::Accepted | DisplacementStatus::ImageEdge
+    )
+}
+
 /// One sweep candidate's score: the median tracked ZNCC over a fixed 3x3
 /// lattice of windows, or `None` when too few of them are jointly covered and
 /// tracked. Also returns how many covered windows `displacement` rejected.
@@ -726,9 +737,10 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Opti
                 refine: Refine::None,
                 min_score: None,
             };
-            match displacement(rect[0].as_view(), rect[1].as_view(), &cfg) {
-                Ok(d) => scores.push(d.score),
-                Err(_) => failed += 1,
+            let found = displacement(rect[0].as_view(), rect[1].as_view(), &cfg);
+            match found.ok().filter(found_inside).and_then(|d| d.score) {
+                Some(score) => scores.push(score),
+                None => failed += 1,
             }
         }
     }
@@ -797,6 +809,9 @@ fn collect_correspondences(
             let Ok(d) = displacement(rect[0].as_view(), rect[1].as_view(), &cfg) else {
                 continue;
             };
+            let Some(shift) = d.shift.filter(|_| found_inside(&d)) else {
+                continue;
+            };
 
             // Grid pixel `g` in camera0's rectified view and `g + shift` in
             // camera1's show the same physical point, so the two cameras'
@@ -804,8 +819,8 @@ fn collect_correspondences(
             // plane the grid was laid on, which is what makes this usable
             // while the plane estimate is still wrong.
             let g0 = Point2f::new(cx, cy);
-            let g1 = g0 + d.shift;
-            shifts.push(d.shift.norm());
+            let g1 = g0 + shift;
+            shifts.push(shift.norm());
             corrs.push(RayCorr {
                 x0: grid_ray(&shifted[0].1, grid, g0),
                 x1: grid_ray(&shifted[1].1, grid, g1),

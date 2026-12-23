@@ -29,6 +29,7 @@ impl Default for LaserProfileConfig {
 
 /// One stripe sample lifted onto the light sheet.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LaserProfilePoint {
     /// The 3-D point in millimetres: camera frame, or the reference frame when
     /// [`laser_line_to_profile`] was given a pose.
@@ -66,6 +67,7 @@ pub enum LaserProfileReject {
 
 /// One entry of a [`LaserProfile`]: a sample's scan index and its point or rejection.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LaserProfileSample {
     /// The row (or column) index of the [`LaserSample`] this entry came from.
     pub scan_i: usize,

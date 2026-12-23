@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use vm_primitives::{Error, Line2f, Point2f, Vec2f, Vec2fExt};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
+use super::{Fit, FitConfig, FitStatus, RobustLoss, ensure_finite, positively_weighted};
 
 /// Orthogonal distance from `p` to the line, signed by which side it falls on.
 #[inline]
@@ -79,7 +79,8 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
     // allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
         let used = consensus.unwrap_or_default();
-        return Fit::summarize(line, pts, used, line_distance);
+        // The closed form is the best fit.
+        return Fit::summarize(line, FitStatus::Converged, pts, used, line_distance);
     }
 
     let max_resid = subset
@@ -87,6 +88,7 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
         .map(|&p| line_distance(&line, p).abs())
         .fold(0.0f32, f32::max);
     let mut weights = vec![1.0f64; subset.len()];
+    let mut status = FitStatus::NotConverged;
 
     for iter in 0..cfg.max_iters {
         // Annealed — see `RobustLoss::annealed`: a fixed small Tukey radius
@@ -100,6 +102,10 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
         // only once annealing has reached the configured radius.
         let moved = (next.p - line.p).norm() + (next.dir - line.dir).norm();
         line = next;
+        if loss == cfg.loss {
+            let magnitude = 1.0 + line.p.x.abs() + line.p.y.abs();
+            status = FitStatus::after(f64::from(moved), cfg.tol, f64::from(magnitude));
+        }
         if moved < cfg.tol && loss == cfg.loss {
             break;
         }
@@ -112,7 +118,7 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
     // A zero-weight point took no part in the fit and must not count towards
     // the reported residuals either. Indices are into the *original* slice.
     let used = positively_weighted(consensus, &weights, 2)?;
-    Fit::summarize(line, pts, used, line_distance)
+    Fit::summarize(line, status, pts, used, line_distance)
 }
 
 /// One weighted total-least-squares solve.

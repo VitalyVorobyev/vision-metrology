@@ -25,8 +25,8 @@ pub struct MeasureRect {
     /// `2·half_len + 1` samples long at `step = 1`.
     pub half_len: f32,
     /// Half-width across the scan axis, in pixels. `0.0` samples a single line; a negative
-    /// value is [`RejectReason::InvalidConfig`](super::RejectReason::InvalidConfig), here and
-    /// in every other placement.
+    /// value is an [`Error::InvalidConfig`](vm_primitives::Error::InvalidConfig), here and in
+    /// every other placement.
     pub half_width: f32,
 }
 
@@ -112,10 +112,11 @@ pub struct MeasureRadial {
 ///     across: NonZeroUsize::new(1),
 /// };
 /// let cfg = MeasureConfig { threshold: 0.01, ..MeasureConfig::default() };
-/// let mut cal = Caliper::strip(strip, cfg);
+/// let mut cal = Caliper::strip(strip, cfg)?;
 /// let edges = cal.measure(&img.as_view()).expect("two edges");
 /// // Distances from `start` = (63, 4): the edges at x = 47.5 and x = 15.5.
 /// assert!((edges[0].t - 15.5).abs() < 1e-3 && (edges[1].t - 47.5).abs() < 1e-3);
+/// # Ok::<(), vision_metrology::Error>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]

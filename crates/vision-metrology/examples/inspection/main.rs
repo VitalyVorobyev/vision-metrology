@@ -163,7 +163,7 @@ fn main() -> Result<()> {
     )?;
     let mut matcher = ShapeMatcher::new();
     let mut cfg = recipe::search();
-    cfg.min_score = args.score;
+    cfg.min_score = Some(args.score);
     cfg.tuning.proposal_min_score = args.proposal;
     let mut rows = Vec::new();
     let mut seen = HashSet::new();
@@ -181,7 +181,7 @@ fn main() -> Result<()> {
         )?)?;
         validate(scene, &labels, &suite)?;
         let start = Instant::now();
-        let found = matcher.find(&image.luma, &model, &cfg);
+        let found = matcher.find(&image.luma, &model, &cfg)?;
         let elapsed = start.elapsed().as_secs_f64() * 1000.;
         let mut row = score(
             &mut image.rgb,
@@ -213,13 +213,7 @@ mod tests {
     #[test]
     fn taught_instances_do_not_inflate_recall_or_hide_duplicates() {
         let mut rgb = RgbImage::new(40, 40);
-        let hit = ShapeMatch {
-            pose: Similarity2f::identity(),
-            position: Point2f::new(10., 10.),
-            score: 0.9,
-            support: 12,
-            level: 0,
-        };
+        let hit = ShapeMatch::new(Similarity2f::identity(), Point2f::new(10., 10.), 0.9, 12, 0);
         let labels = [(hit.position, 0.), (Point2f::new(30., 10.), 0.)];
         let r = score(&mut rgb, &[hit.clone(), hit.clone()], &labels, Some(0), 5.);
         assert_eq!(r["targets"], 1);

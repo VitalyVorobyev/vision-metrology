@@ -4,8 +4,9 @@ use vm_primitives::{
     AsImageView, Circle2f, Error, ImageView, Line2f, Pixel, Point2f, Similarity2f, Vec2fExt,
 };
 
-use crate::fit::{Fit, FitConfig, fit_circle, fit_line};
+use crate::fit::{Fit, FitConfig, FitStatus, fit_circle, fit_line};
 
+use super::placement::Placement;
 use super::{Caliper, EdgeSelect, MeasureConfig, MeasureEdge, MeasureRadial, MeasureRect};
 
 /// A nominal primitive to measure.
@@ -54,6 +55,7 @@ pub enum MetrologyFit {
 /// out the way it did (usually one caliper that found the wrong edge), so they
 /// belong to the result that used them.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetrologyResult {
     /// The fitted primitive with its residual statistics.
     pub fit: MetrologyFit,
@@ -81,6 +83,14 @@ impl MetrologyResult {
         }
     }
 
+    /// Whether the fit ended at the best one: see [`FitStatus`].
+    pub fn status(&self) -> FitStatus {
+        match &self.fit {
+            MetrologyFit::Line(f) => f.status,
+            MetrologyFit::Circle(f) => f.status,
+        }
+    }
+
     /// How many caliper points the fit used.
     pub fn n_used(&self) -> usize {
         match &self.fit {
@@ -97,12 +107,13 @@ pub struct MetrologyObject {
     pub shape: MetrologyShape,
     /// How many calipers to distribute along it.
     pub n_calipers: usize,
-    /// Half-length of each caliper, i.e. how far either side of nominal to
-    /// search. Make it comfortably larger than the expected deviation and
+    /// Half-length of each caliper along its scan, in pixels of model space: how far either
+    /// side of nominal to search. Make it comfortably larger than the expected deviation and
     /// comfortably smaller than the distance to the next edge.
-    pub caliper_len: f32,
-    /// Half-width of each caliper — how much to average along the edge.
-    pub caliper_width: f32,
+    pub caliper_half_len: f32,
+    /// Half-width of each caliper across its scan, in pixels of model space: how much to
+    /// average along the edge.
+    pub caliper_half_width: f32,
     /// Edge extraction parameters.
     pub measure: MeasureConfig,
     /// Fitting parameters. A robust loss here is what makes a single bad
@@ -116,8 +127,8 @@ impl MetrologyObject {
         Self {
             shape,
             n_calipers: 32,
-            caliper_len: 10.0,
-            caliper_width: 5.0,
+            caliper_half_len: 10.0,
+            caliper_half_width: 5.0,
             // A caliper on a nominal edge should return that edge, not every
             // edge it crosses; `Strongest` is the sane default for a model
             // whose geometry is already approximately right.
@@ -199,7 +210,13 @@ impl MetrologyModel {
     /// `fixture` is normally `ShapeMatch::pose` from a shape match. One entry per object, in
     /// [`objects`](Self::objects) order, so index `i` is always object `i` —
     /// there is no variant that drops the failures and renumbers the rest.
-    /// A `MetrologyObject` that could not be measured names its `Error`.
+    /// An object that could not be measured names its [`Error`]:
+    /// - [`Error::InvalidConfig`] for fewer than 2 calipers, and for a caliper or fit setting
+    ///   that no image can be measured with, as [`Caliper::set_config`] and
+    ///   [`fit_line`](crate::fit::fit_line) refuse;
+    /// - [`Error::Degenerate`] for a nominal line of zero length, and when the edges found do
+    ///   not determine the shape;
+    /// - [`Error::InsufficientData`] when too few calipers found an edge.
     pub fn apply<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -222,9 +239,7 @@ impl MetrologyModel {
         obj: &MetrologyObject,
     ) -> Result<MetrologyResult, Error> {
         let placements = caliper_placements(obj, fixture)?;
-        let cal = self
-            .caliper
-            .get_or_insert_with(|| Caliper::rect(placeholder_rect(), obj.measure));
+        let cal = self.caliper.get_or_insert_with(Caliper::idle);
         measure_placed(cal, obj, &placements, &mut self.points, |cal| {
             match cal.measure(img) {
                 Ok(&[e, ..]) => Some(e),
@@ -248,13 +263,13 @@ pub(crate) fn measure_placed(
     mut probe: impl FnMut(&mut Caliper) -> Option<MeasureEdge>,
 ) -> Result<MetrologyResult, Error> {
     let mut hits: Vec<MeasureEdge> = Vec::new();
-    cal.set_config(obj.measure);
     points.clear();
     for placement in placements {
-        match *placement {
-            CaliperShape::Rect(r) => cal.set_rect(r),
-            CaliperShape::Radial(r) => cal.set_radial(r),
-        }
+        let placement = match *placement {
+            CaliperShape::Rect(r) => Placement::Rect(r),
+            CaliperShape::Radial(r) => Placement::Radial(r),
+        };
+        cal.place(placement, obj.measure)?;
         if let Some(e) = probe(cal) {
             points.push(e.p);
             hits.push(e);
@@ -276,15 +291,6 @@ pub(crate) fn measure_placed(
                 hits,
             })
         }
-    }
-}
-
-pub(crate) fn placeholder_rect() -> MeasureRect {
-    MeasureRect {
-        center: Point2f::origin(),
-        angle: 0.0,
-        half_len: 1.0,
-        half_width: 0.0,
     }
 }
 
@@ -338,8 +344,8 @@ pub(crate) fn caliper_placements(
                 out.push(CaliperShape::Rect(MeasureRect {
                     center,
                     angle: normal.y.atan2(normal.x),
-                    half_len: obj.caliper_len * scale,
-                    half_width: obj.caliper_width * scale,
+                    half_len: obj.caliper_half_len * scale,
+                    half_width: obj.caliper_half_width * scale,
                 }));
             }
         }
@@ -372,8 +378,8 @@ pub(crate) fn caliper_placements(
                     center,
                     radius,
                     angle: phi,
-                    half_len: obj.caliper_len * scale,
-                    half_width: obj.caliper_width * scale,
+                    half_len: obj.caliper_half_len * scale,
+                    half_width: obj.caliper_half_width * scale,
                 }));
             }
         }
@@ -553,7 +559,7 @@ mod tests {
             radius: 40.0,
             arc: None,
         });
-        obj.caliper_len = 12.0;
+        obj.caliper_half_len = 12.0;
         obj.fit = FitConfig {
             loss: RobustLoss::Tukey { c: 1.0 },
             ..FitConfig::default()

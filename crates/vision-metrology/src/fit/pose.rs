@@ -37,7 +37,7 @@ use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, Vector2};
 use vm_primitives::{Error, Isometry2f, Point2f, Similarity2f, Vec2f};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, RansacConfig, RobustLoss};
+use super::{Fit, FitConfig, FitStatus, RansacConfig, RobustLoss};
 
 /// A support whose spread is below this fraction of its coordinate magnitude is
 /// coincident: about eight `f32` steps, under which the spread is rounding.
@@ -53,6 +53,7 @@ const CONSENSUS_ROUNDS: usize = 3;
 
 /// A rigid transform fitted to point pairs, with its covariance.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct RigidFit {
     /// The transform `dst ≈ model · src`, and the statistics of the residual
     /// `‖dst − model · src‖` over the pairs used, in the units of the points.
@@ -84,6 +85,7 @@ impl RigidFit {
 
 /// A similarity transform fitted to point pairs, with its covariance.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct SimilarityFit {
     /// The transform `dst ≈ model · src`, and the statistics of the residual
     /// `‖dst − model · src‖` over the pairs used, in the units of the points.
@@ -311,6 +313,7 @@ impl Levers {
 /// and the levers behind the covariance.
 struct Solved {
     pose: Pose,
+    status: FitStatus,
     used: Vec<u32>,
     sum_sq: f64,
     rms: f32,
@@ -322,6 +325,7 @@ impl Solved {
     fn into_fit<M>(self, model: M) -> Fit<M> {
         Fit {
             model,
+            status: self.status,
             rms: self.rms,
             max_dev: self.max_dev,
             n_used: self.used.len(),
@@ -350,7 +354,10 @@ fn fit_pose(
     let residuals = |pose: Pose| p.iter().zip(&q).map(move |(&a, &b)| pose.residual(a, b));
     let max_resid = residuals(sol.pose).fold(0.0f64, f64::max) as f32;
 
+    // The closed form is the best fit without a loss.
+    let mut status = FitStatus::Converged;
     if cfg.loss != RobustLoss::None {
+        status = FitStatus::NotConverged;
         for iter in 0..cfg.max_iters {
             // Annealed as in the other fitters: a small Tukey radius on a contaminated
             // start would reject the inliers.
@@ -367,6 +374,11 @@ fn fit_pose(
                 + (next.pose.scale - sol.pose.scale).abs();
             let moved = shift + turn * sol.spread;
             sol = next;
+            if loss == cfg.loss {
+                let t = sol.pose.t;
+                let magnitude = sol.spread * sol.pose.scale + t.x.abs() + t.y.abs();
+                status = FitStatus::after(moved, cfg.tol, magnitude);
+            }
             if moved < cfg.tol as f64 && loss == cfg.loss {
                 break;
             }
@@ -405,6 +417,7 @@ fn fit_pose(
         .sum();
     Ok(Solved {
         pose,
+        status,
         rms: (sum_r2 / used.len() as f64).sqrt() as f32,
         max_dev: max_dev as f32,
         used,

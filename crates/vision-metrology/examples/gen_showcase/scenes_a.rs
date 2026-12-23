@@ -20,9 +20,14 @@ pub fn run_shape_matching() -> Result<TaskBenchmark> {
     let search_cfg = pcb::pad_search();
     let mut matcher = ShapeMatcher::new();
     let (median_ms, fps) = bench_median_ms(2, 10, || {
-        matcher.find(&photo.luma, &model, &search_cfg).len()
+        matcher
+            .find(&photo.luma, &model, &search_cfg)
+            .expect("a valid config")
+            .len()
     });
-    let matches = matcher.find(&photo.luma, &model, &search_cfg);
+    let matches = matcher
+        .find(&photo.luma, &model, &search_cfg)
+        .expect("a valid config");
 
     let mut fig = Figure::new(&photo.rgb, (120, 112), 4.0 / 3.0, 0.72, (WIDTH, HEIGHT));
     for m in &matches {
@@ -54,7 +59,7 @@ pub fn run_shape_matching() -> Result<TaskBenchmark> {
         height: h,
         pixel_format: "u8".into(),
         task: "Teach one castellated edge pad from an ROI and locate every matching instance across full 360° orientation on a Raspberry Pi Pico 2 board.".into(),
-        output_summary: format!("{}/{} labelled pads, {} extra detections, including the teaching location (min score {:.2})",report.hits,truth.len(),report.extra,search_cfg.min_score),
+        output_summary: format!("{}/{} labelled pads, {} extra detections, including the teaching location (min score {:.2})",report.hits,truth.len(),report.extra,search_cfg.min_score.unwrap_or_default()),
         median_ms,
         fps,
         source_credit: "Raspberry Pi Pico 2 top view (Wikimedia Commons, CC0-1.0)".into(),
@@ -72,7 +77,7 @@ pub fn run_calipers_and_fit() -> Result<TaskBenchmark> {
         center: Point2f::new(463.0, 483.0),
         radius: 119.0,
     };
-    let (n_calipers, caliper_len) = (48, 36.0);
+    let (n_calipers, caliper_half_len) = (48, 36.0);
     let mut model = MetrologyModel::new();
     model.add(MetrologyObject {
         shape: MetrologyShape::Circle {
@@ -81,8 +86,8 @@ pub fn run_calipers_and_fit() -> Result<TaskBenchmark> {
             arc: None,
         },
         n_calipers,
-        caliper_len,
-        caliper_width: 4.0,
+        caliper_half_len,
+        caliper_half_width: 4.0,
         measure: MeasureConfig {
             threshold: 4.5,
             select: EdgeSelect::Strongest,
@@ -107,8 +112,8 @@ pub fn run_calipers_and_fit() -> Result<TaskBenchmark> {
         let dir = Vec2f::new(cos, sin);
         let at = |r: f32| nominal.center + dir * r;
         fig.line(
-            at(nominal.radius - 0.5 * caliper_len),
-            at(nominal.radius + 0.5 * caliper_len),
+            at(nominal.radius - 0.5 * caliper_half_len),
+            at(nominal.radius + 0.5 * caliper_half_len),
             2.0,
             CYAN,
         );
@@ -240,8 +245,8 @@ pub fn run_lsd() -> Result<TaskBenchmark> {
         min_length: 10.0,
         ..Default::default()
     };
-    let (median_ms, fps) = bench_median_ms(2, 12, || det.detect(&photo.luma, &cfg).len());
-    let segs = det.detect(&photo.luma, &cfg);
+    let (median_ms, fps) = bench_median_ms(2, 12, || det.detect(&photo.luma, &cfg).unwrap().len());
+    let segs = det.detect(&photo.luma, &cfg)?;
 
     let mut fig = Figure::new(&photo.rgb, (0, 40), 1.0, 0.5, (WIDTH, HEIGHT));
     for s in &segs {

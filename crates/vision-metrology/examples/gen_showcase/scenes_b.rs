@@ -73,14 +73,14 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
     let (w, h) = (photo.luma.width(), photo.luma.height());
 
     // Coarse perturbed prior across the main diagonal concrete crack in Medium/M (1).jpg.
-    let prior = vec![
+    let prior = Curve::open(vec![
         Point2f::new(112.0, 148.0),
         Point2f::new(165.0, 232.0),
         Point2f::new(225.0, 326.0),
         Point2f::new(280.0, 444.0),
         Point2f::new(368.0, 540.0),
         Point2f::new(452.0, 622.0),
-    ];
+    ])?;
 
     let mut cfg = BeadConfig {
         polarity: BeadPolarity::Dark,
@@ -96,12 +96,16 @@ pub fn run_bead_tracking() -> Result<TaskBenchmark> {
 
     let mut tracker = BeadTracker::new(cfg)?;
     let (median_ms, fps) = bench_median_ms(2, 12, || {
-        tracker.track(&photo.luma, &prior).unwrap().samples.len()
+        tracker
+            .track(&photo.luma, &prior, None)
+            .unwrap()
+            .samples
+            .len()
     });
-    let tracked = tracker.track(&photo.luma, &prior)?;
+    let tracked = tracker.track(&photo.luma, &prior, None)?;
 
     let mut fig = Figure::new(&photo.rgb, (110, 270), 3.2, 0.85, (WIDTH, HEIGHT));
-    for win in prior.windows(2) {
+    for win in prior.points().windows(2) {
         fig.dashed(win[0], win[1], 10.0, 2.5, CYAN);
     }
     fig.polyline(&tracked.centerline, 3.0, GREEN);

@@ -132,7 +132,7 @@ impl ShapeModel {
             scale_range: VERIFY_SCALE_RANGE,
             polarity: self.polarity(),
             tuning: ShapeModelTuning {
-                num_levels: core::num::NonZeroUsize::new(self.num_levels().min(MAX_LEVELS)),
+                max_levels: core::num::NonZeroUsize::new(self.num_levels().min(MAX_LEVELS)),
                 edge,
                 pre_smooth: self.pre_smooth(),
                 max_points: core::num::NonZeroUsize::new(self.point_count(0).max(8)),

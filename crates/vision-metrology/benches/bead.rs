@@ -41,12 +41,13 @@ use std::num::NonZeroUsize;
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use ribbon::{Curve, P2, Ribbon, Scene, Step, Width};
+use vision_metrology::Image;
+use vision_metrology::curve::Curve as Path;
 use vision_metrology::measure::diagnostics::explain_bead;
 use vision_metrology::measure::{
     BeadCaliper, BeadCapConfig, BeadCapper, BeadConfig, BeadCoupling, BeadPairing, BeadPolarity,
     BeadTracker, BeadTuning, Derivative,
 };
-use vision_metrology::{Image, Point2f};
 
 const SIZE: (usize, usize) = (1280, 1024);
 
@@ -63,26 +64,31 @@ fn render(scene: Scene) -> Image<u8> {
 }
 
 /// The prior: 10 px in from each end, a vertex every 4 px, 2 px off and bent by 1 px.
-fn prior(ribbon: &Ribbon) -> Vec<Point2f> {
+fn prior(ribbon: &Ribbon) -> Path {
     let len = ribbon.length();
     let n = ((len - 20.0) / 4.0).ceil() as usize;
-    (0..=n)
+    let points = (0..=n)
         .map(|k| {
             let s = 10.0 + (len - 20.0) * k as f64 / n as f64;
             let bend = 2.0 + (std::f64::consts::TAU * s / len).sin();
             (ribbon.curve.center(s) + ribbon.curve.normal(s) * bend).point()
         })
-        .collect()
+        .collect();
+    Path::open(points).expect("an open curve")
 }
 
 /// The polyline length of `prior`, px.
-fn length(prior: &[Point2f]) -> f32 {
-    prior.windows(2).map(|w| (w[1] - w[0]).norm()).sum()
+fn length(prior: &Path) -> f32 {
+    prior
+        .points()
+        .windows(2)
+        .map(|w| (w[1] - w[0]).norm())
+        .sum()
 }
 
 /// The default config placing `poses` stations on `prior`, every one of `passes` run,
 /// with a tracking reach of `reach` px.
-fn config(prior: &[Point2f], poses: usize, passes: usize, reach: f32) -> BeadConfig {
+fn config(prior: &Path, poses: usize, passes: usize, reach: f32) -> BeadConfig {
     let d = BeadConfig::default();
     BeadConfig {
         spacing: length(prior) / (poses - 1) as f32,
@@ -112,13 +118,13 @@ fn bench_track(c: &mut Criterion) {
         ("bead_track_1280x1024_300poses_s30_3pass", 300, 3, 30.0),
     ] {
         let mut tracker = BeadTracker::new(config(&prior, poses, passes, reach)).expect("valid");
-        let got = tracker.track(view, &prior).expect("tracked");
+        let got = tracker.track(view, &prior, None).expect("tracked");
         assert_eq!(got.samples.len(), poses, "{id}");
         assert_eq!(got.track.passes.len(), passes, "{id}");
         assert_eq!(got.summary.support, 1.0, "{id}");
         c.bench_function(id, |b| {
             b.iter(|| {
-                let bead = tracker.track(black_box(&view), black_box(&prior));
+                let bead = tracker.track(black_box(&view), black_box(&prior), None);
                 black_box(bead.expect("tracked").samples.len());
             });
         });
@@ -144,7 +150,7 @@ fn bench_track_gaps(c: &mut Criterion) {
     let view = img.as_view();
     let prior = prior(&ribbon);
     let mut tracker = BeadTracker::new(config(&prior, 300, 3, 15.0)).expect("valid");
-    let got = tracker.track(view, &prior).expect("tracked");
+    let got = tracker.track(view, &prior, None).expect("tracked");
     assert_eq!(got.track.passes.len(), 3);
     assert!(
         got.summary.support > 0.6 && got.summary.support < 0.75,
@@ -153,7 +159,7 @@ fn bench_track_gaps(c: &mut Criterion) {
     );
     c.bench_function("bead_track_1280x1024_300poses_s15_3pass_30pct_gaps", |b| {
         b.iter(|| {
-            let bead = tracker.track(black_box(&view), black_box(&prior));
+            let bead = tracker.track(black_box(&view), black_box(&prior), None);
             black_box(bead.expect("tracked").samples.len());
         });
     });
@@ -167,7 +173,7 @@ fn bench_explain(c: &mut Criterion) {
     let mut tracker = BeadTracker::new(config(&prior, 300, 3, 15.0)).expect("valid");
     c.bench_function("bead_explain_1280x1024_300poses_s15_3pass", |b| {
         b.iter(|| {
-            let trace = explain_bead(&mut tracker, black_box(&view), black_box(&prior));
+            let trace = explain_bead(&mut tracker, black_box(&view), black_box(&prior), None);
             black_box(trace.expect("tracked").measure.len());
         });
     });
@@ -207,7 +213,7 @@ fn bench_coupled(c: &mut Criterion) {
             ..config(&prior, 300, passes, 8.0)
         };
         let mut tracker = BeadTracker::new(cfg).expect("valid");
-        let got = tracker.track(view, &prior).expect("tracked");
+        let got = tracker.track(view, &prior, None).expect("tracked");
         assert_eq!(got.samples.len(), 300, "{id}");
         assert!(
             got.summary.support > 0.95,
@@ -216,7 +222,7 @@ fn bench_coupled(c: &mut Criterion) {
         );
         c.bench_function(id, |b| {
             b.iter(|| {
-                let bead = tracker.track(black_box(&view), black_box(&prior));
+                let bead = tracker.track(black_box(&view), black_box(&prior), None);
                 black_box(bead.expect("tracked").samples.len());
             });
         });
@@ -234,12 +240,10 @@ fn bench_coupled(c: &mut Criterion) {
     let mut tracker = BeadTracker::new(cfg).unwrap();
     let mask = Image::from_vec(SIZE.0, SIZE.1, vec![1u8; SIZE.0 * SIZE.1]).unwrap();
     let visible = mask.as_view();
-    let reference = tracker.track(view, &prior).unwrap();
+    let reference = tracker.track(view, &prior, None).unwrap();
     assert!(reference.summary.support > 0.95);
     assert_eq!(
-        tracker
-            .track_with_mask(view, &prior, Some(&visible))
-            .unwrap(),
+        tracker.track(view, &prior, Some(&visible)).unwrap(),
         reference
     );
     for (name, mask) in [
@@ -249,7 +253,7 @@ fn bench_coupled(c: &mut Criterion) {
         c.bench_function(name, |b| {
             b.iter(|| {
                 tracker
-                    .track_with_mask(black_box(view), black_box(&prior), black_box(mask))
+                    .track(black_box(view), black_box(&prior), black_box(mask))
                     .unwrap()
             });
         });
@@ -267,12 +271,12 @@ fn bench_ends(c: &mut Criterion) {
         ..config(&prior, 300, 3, 15.0)
     };
     let mut tracker = BeadTracker::new(cfg).expect("valid");
-    let got = tracker.track(view, &prior).expect("tracked");
+    let got = tracker.track(view, &prior, None).expect("tracked");
     let ends = got.ends.expect("ends are on");
     assert!(ends.start.cap.is_ok() && ends.end.cap.is_ok(), "{ends:?}");
     c.bench_function("bead_track_1280x1024_300poses_s15_3pass_ends", |b| {
         b.iter(|| {
-            let bead = tracker.track(black_box(&view), black_box(&prior));
+            let bead = tracker.track(black_box(&view), black_box(&prior), None);
             black_box(bead.expect("tracked").ends.is_some());
         });
     });

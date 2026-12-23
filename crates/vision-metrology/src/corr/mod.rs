@@ -38,8 +38,9 @@
 //! let template = CorrTemplate::from_image(&reference, rect, &CorrTemplateConfig::default())?;
 //!
 //! let scene = Image::<u8>::zeros(640, 480);
-//! let m = corr::find(&template, &scene, &CorrConfig::default())?;
-//! println!("score {:.3} at {:?}", m.score, m.position);
+//! if let Some(m) = corr::find(&template, &scene, &CorrConfig::default())? {
+//!     println!("score {:.3} at {:?}", m.score, m.position);
+//! }
 //! # Ok(())
 //! # }
 //! ```

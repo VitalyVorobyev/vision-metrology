@@ -12,7 +12,7 @@ use super::cap::{BeadCap, BeadCapReject, CapCore};
 use super::config::{BeadCaliper, BeadConfig, strip_spec};
 use super::coupled_stage::{self, CoupledScratch, Stage};
 use super::coupling::BeadPairing;
-use super::curve::{load_prior, station_count, step_scale};
+use super::curve::{station_count, step_scale};
 use super::ends::{EndScratch, Side, measure_ends};
 use super::pairing::{Gates, choose, sort_edges};
 use super::result::{
@@ -296,11 +296,10 @@ pub(super) fn run<P: Pixel, R: Probe>(
     prior: &[Point2f],
     probe: &mut R,
 ) -> Result<TrackedBead, Error> {
-    load_prior(prior, &mut s.src)?;
+    s.src.clear();
+    s.src
+        .extend(prior.iter().map(|p| [f64::from(p.x), f64::from(p.y)]));
     let length = arc_lengths(&s.src, &mut s.cum);
-    if length <= 0.0 {
-        return Err(Error::Degenerate("bead prior has zero length"));
-    }
     let n = station_count(length, f64::from(cfg.spacing))?;
     resample(&s.src, &s.cum, n, &mut s.pts);
     let mut h = length / (n - 1) as f64;

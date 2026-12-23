@@ -46,6 +46,14 @@ fn moved_by(f: &Frame, d: Vec2f) -> Feature {
     Feature::at(c + d)
 }
 
+/// A displacement that found the window; any other status is a refusal.
+fn shifted(f: &Frame, d: &Displacement) -> Reading {
+    match d.status {
+        DisplacementStatus::Accepted => Reading::of(d.shift.map(|v| moved_by(f, v))),
+        refused => Reading::refused(refused),
+    }
+}
+
 fn shift_of(i: &Raster, f: &Frame, refine: Refine) -> Reading {
     let cfg = DisplacementConfig {
         window: window(f, 14.0),
@@ -55,7 +63,7 @@ fn shift_of(i: &Raster, f: &Frame, refine: Refine) -> Reading {
     };
     match displacement(before(i, f).u8(), i.u8(), &cfg) {
         Err(e) => Reading::refused(e),
-        Ok(d) => Reading::of([moved_by(f, d.shift)]),
+        Ok(d) => shifted(f, &d),
     }
 }
 
@@ -89,7 +97,7 @@ fn matched<P: CorrPixel>(
         Ok(t) => t,
     };
     let found = match k {
-        None => find(&template, scene, &CorrConfig::default()).map(|m| vec![m]),
+        None => find(&template, scene, &CorrConfig::default()).map(|m| m.into_iter().collect()),
         Some(k) => find_topk(
             &template,
             scene,
@@ -165,20 +173,20 @@ fn a_score_floor_keeps_what_scores_above_it() {
         let template =
             CorrTemplate::from_image(image.u8(), window(&f, 14.0), &cfg).expect("textured");
         let score = find(&template, image.u8(), &CorrConfig::default())
+            .expect("a valid config")
             .expect("a copy")
             .score;
         for floor in [0.5, 0.7, 0.8, 0.9, 0.99] {
             assert!(score > floor);
-            if find(
+            let found = find(
                 &template,
                 image.u8(),
                 &CorrConfig {
                     min_score: Some(floor),
                     ..Default::default()
                 },
-            )
-            .is_err()
-            {
+            );
+            if found.expect("a valid config").is_none() {
                 lost.push((dx, floor));
             }
         }
@@ -219,9 +227,8 @@ fn a_shift_is_where_the_content_went() {
 
 fn tracked(cfg: DisplacementConfig) -> Reading {
     let now = Raster::new(&TEXTURE.render(&STILL, TEXTURE.w, TEXTURE.h), Depth::U8, 0);
-    displacement(before(&now, &STILL).u8(), now.u8(), &cfg).map_or_else(Reading::refused, |d| {
-        Reading::of([moved_by(&STILL, d.shift)])
-    })
+    displacement(before(&now, &STILL).u8(), now.u8(), &cfg)
+        .map_or_else(Reading::refused, |d| shifted(&STILL, &d))
 }
 fn estimated(cfg: TranslationConfig) -> Reading {
     let now = Raster::new(&TEXTURE.render(&STILL, TEXTURE.w, TEXTURE.h), Depth::U8, 0);
@@ -255,7 +262,9 @@ fn floored(v: f32) -> Reading {
             ..Default::default()
         },
     )
-    .map_or_else(Reading::refused, |m| Reading::of([Feature::at(m.position)]))
+    .map_or_else(Reading::refused, |m| {
+        Reading::of(m.map(|m| Feature::at(m.position)))
+    })
 }
 
 #[rustfmt::skip]

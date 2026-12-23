@@ -261,7 +261,8 @@ fn step_sweep(locate: Locate, obliquity_deg: f64, half_width: f32, across: usize
                     for trial in 0..trials(noise) {
                         let cell = ((si * 4 + ai) * 3 + ni) as u64 * 4 + pi as u64;
                         let img = unit_image(SIZE, &quantize(&clean, noise, seed(cell, trial)));
-                        let mut cal = Caliper::strip(strip, textbook(locate, select, spacing));
+                        let mut cal = Caliper::strip(strip, textbook(locate, select, spacing))
+                            .expect("a valid caliper");
                         let edges = cal.measure(img.as_view()).unwrap_or_else(|r| {
                             panic!(
                                 "step rejected: {locate:?} psf={psf} angle={angle} \
@@ -348,7 +349,8 @@ fn bar_sweep(widths: &[f64], noises: &[f64], quantity: BarQuantity) -> Measured 
                             let px = quantize(&clean, noise, seed(cell | (1 << 40), trial));
                             let img = unit_image(SIZE, &px);
                             let mut cal =
-                                Caliper::strip(strip, textbook(PARABOLIC, select, spacing));
+                                Caliper::strip(strip, textbook(PARABOLIC, select, spacing))
+                                    .expect("a valid caliper");
                             let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                 panic!(
                                     "bar rejected: w={w} psf={psf} angle={angle} \
@@ -419,7 +421,7 @@ pub(super) fn rect_pixel_integrated_sweep() -> Measured {
                                 select: EdgeSelect::Strongest,
                                 ..MeasureConfig::default()
                             };
-                            let mut cal = Caliper::rect(rect, cfg);
+                            let mut cal = Caliper::rect(rect, cfg).expect("a valid caliper");
                             let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                 panic!(
                                     "rect rejected: half_width={half_width} psf={psf} \
@@ -490,7 +492,8 @@ pub(super) fn arc_radial_sweep() -> Measured {
                                     half_len: 8.0,
                                     half_width,
                                 };
-                                let mut cal = Caliper::radial(radial, cfg);
+                                let mut cal =
+                                    Caliper::radial(radial, cfg).expect("a valid caliper");
                                 let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                     panic!(
                                         "radial rejected: r={radius} psf={psf} \
@@ -540,7 +543,7 @@ pub(super) fn arc_radial_sweep() -> Measured {
                             let cell = (((ri * 3 + si) * 4 + ai) * 3 + ni) as u64 * 4 + pi as u64;
                             let px = quantize(&clean, noise, seed(cell | (4 << 40), trial));
                             let img = u8_image(size, px);
-                            let mut cal = Caliper::arc(arc, cfg);
+                            let mut cal = Caliper::arc(arc, cfg).expect("a valid caliper");
                             let e = cal.measure(img.as_view()).unwrap_or_else(|r| {
                                 panic!(
                                     "arc rejected: r={radius} psf={psf} spoke={spoke_deg} \
@@ -604,27 +607,31 @@ fn oblique_bar_width_survives_clipped_strip_reuse() {
                 samples: NonZeroUsize::new(141),
                 ..valid
             };
-            let mut cal = Caliper::strip(valid, cfg);
+            let mut cal = Caliper::strip(valid, cfg).expect("a valid caliper");
             let mut errors = Vec::new();
             for phase in [0., 0.25, 0.5, 0.75] {
                 let d = 32. * (n.0 + n.1) + phase;
                 let clean = render_steps(65, n, &[(d - 5., 1.), (d + 5., -1.)], 1.2);
                 let image = unit_image(65, &quantize(&clean, 0., 0));
-                let [pair] = cal.measure_pairs(&image) else {
+                let Ok([pair]) = cal.measure_pairs(&image) else {
                     panic!("expected one pair")
                 };
                 let width = pair.width;
                 errors.push(width - 10.);
-                cal.set_strip(clipped);
+                cal.set_strip(clipped).expect("a valid strip");
                 let pairs = cal.measure_pairs(&image);
                 if mode == OffImage::Reject {
-                    assert!(pairs.is_empty());
+                    assert_eq!(
+                        pairs,
+                        Err(vision_metrology::measure::RejectReason::OffImage)
+                    );
                 } else {
+                    let pairs = pairs.expect("two edges");
                     assert_eq!(pairs.len(), 1);
                     assert!((pairs[0].width - width).abs() < 0.001);
                 }
-                cal.set_strip(valid);
-                let pairs = cal.measure_pairs(&image);
+                cal.set_strip(valid).expect("a valid strip");
+                let pairs = cal.measure_pairs(&image).expect("two edges");
                 assert_eq!(pairs.len(), 1);
                 assert_eq!(pairs[0].width, width);
             }

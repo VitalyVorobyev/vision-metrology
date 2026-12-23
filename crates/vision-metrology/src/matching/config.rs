@@ -47,9 +47,9 @@ pub enum Refinement {
     /// visible to fit, a quadratic through the neighbouring scores gives the pose, to
     /// 0.1–0.3 px.
     #[default]
-    Interpolate,
-    /// Refine the fit to the edges with every model point, over several passes. Accuracy 0.02–0.05 px on a focused
-    /// edge, also with a part of the model covered or outside the frame; degrades
+    SingleFit,
+    /// Continue the fit with every model point, over several passes. Accuracy 0.02–0.05 px on
+    /// a focused edge, also with a part of the model covered or outside the frame; degrades
     /// gracefully to fewer degrees of freedom on symmetric shapes, where rotation
     /// or scale is genuinely unobservable. The scale is measured even when the
     /// search range fixes it.
@@ -208,14 +208,16 @@ pub struct ShapeModelConfig {
     /// Given as `(min, max)` with `max > min`; values are **not** wrapped, so a
     /// range straddling ±π is expressed as e.g. `(3.0, 3.4)`.
     ///
-    /// An infinite end sets no limit. A search over a range without a smallest angle finds
-    /// nothing, so such a model needs [`ShapeSearchConfig::angle_range`]. A range of more
+    /// An infinite end sets no limit. A search over a range without a smallest angle
+    /// is an error, so such a model needs [`ShapeSearchConfig::angle_range`], and it cannot be
+    /// stored. A range of more
     /// than a turn is searched for one turn from its smallest angle.
     pub angle_range: (f32, f32),
     /// Uniform scale range the model is intended to be found over.
     ///
-    /// An infinite end sets no limit. A search over a range without a largest scale finds
-    /// nothing, so such a model needs [`ShapeSearchConfig::scale_range`].
+    /// An infinite end sets no limit. A search over a range without a largest scale is
+    /// an error, so such a model needs [`ShapeSearchConfig::scale_range`], and it cannot be
+    /// stored.
     pub scale_range: (f32, f32),
     /// Polarity semantics baked into the model.
     pub polarity: Polarity,
@@ -230,12 +232,12 @@ pub struct ShapeModelConfig {
 /// image; `edge` is the field most often changed, to match the scene's blur.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeModelTuning {
-    /// Number of pyramid levels; `None` chooses automatically.
+    /// Largest number of pyramid levels. `None` is 5; more than 8 is taken as 8.
     ///
-    /// Automatic selection keeps adding levels while the level still has at
-    /// least `min_points_per_level` points and a radius of at least 6 px, up to
-    /// a hard ceiling of 5 levels.
-    pub num_levels: Option<NonZeroUsize>,
+    /// Levels are added while the level still has at least `min_points_per_level` points and
+    /// a radius of at least 6 px, so a model can have fewer:
+    /// [`ShapeModel::num_levels`](super::ShapeModel::num_levels) is the number built.
+    pub max_levels: Option<NonZeroUsize>,
     /// Edge detector configuration used at every pyramid level.
     pub edge: Edge2DConfig,
     // Invariant 3.
@@ -275,7 +277,7 @@ impl Default for ShapeModelConfig {
 impl Default for ShapeModelTuning {
     fn default() -> Self {
         Self {
-            num_levels: None,
+            max_levels: None,
             edge: Edge2DConfig::default(),
             pre_smooth: PreSmooth::None,
             max_points: NonZeroUsize::new(512),
@@ -289,30 +291,31 @@ impl Default for ShapeModelTuning {
 /// These eight fields describe **what you are looking for**. The knobs that
 /// describe *how hard the search works* — step sizes, candidate budgets, the
 /// greedy abort — live in [`ShapeSearchTuning`] under `tuning`, so the common
-/// case stays `ShapeSearchConfig { min_score: 0.6, ..Default::default() }` and
+/// case stays `ShapeSearchConfig { min_score: Some(0.6), ..Default::default() }` and
 /// nobody reaches for `max_candidates` before they have measured anything.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeSearchConfig {
-    /// Minimum score in `[0, 1]` for a match to be reported.
+    /// Minimum score in `[0, 1]` for a match to be reported. `None` is no floor, the same as
+    /// `Some(0.0)`: a pose with a negative score is never a match.
     ///
     /// A correct pose of a partly hidden part scores close to the visible share of its outline,
     /// so set this a little below the smallest share that should still be found.
-    pub min_score: f32,
+    pub min_score: Option<f32>,
     /// Maximum number of instances to report. `None` = unlimited.
     pub max_matches: Option<NonZeroUsize>,
     /// Maximum fraction of a candidate's model points that may fall on an
     /// already-accepted instance before the candidate is suppressed. From 1 on nothing is
-    /// suppressed; below 0 there are no matches.
+    /// suppressed. Not negative.
     pub max_overlap: f32,
     /// Region, in level-0 image coordinates, the model's reference point may
     /// lie in. `None` searches the whole image.
     pub roi: Option<Rect2f>,
     /// Unwrapped rotation grid in radians. Intersected with the model range.
-    /// `None` uses the model range. Disjoint ranges yield no matches.
+    /// `None` uses the model range. Ranges that do not meet yield no matches.
     /// Local refinement can move beyond the grid.
     pub angle_range: Option<(f32, f32)>,
     /// Scale grid intersected with the model range. `None` uses the model range.
-    /// Disjoint ranges yield no matches. Local refinement can move beyond the grid.
+    /// Ranges that do not meet yield no matches. Local refinement can move beyond the grid.
     pub scale_range: Option<(f32, f32)>,
     /// Scene gradients weaker than this contribute nothing to the score.
     pub min_contrast: Contrast,
@@ -343,26 +346,27 @@ pub struct ShapeSearchTuning {
     /// Level-0 relative scale step; `None`, or a step that is not positive, derives it
     /// from the model radius.
     pub scale_step: Option<f32>,
-    /// Finest pyramid level to descend to. `0` is full resolution.
+    /// Finest pyramid level to descend to. `0` is full resolution. A level the model does not
+    /// have is taken as its coarsest.
     pub last_level: usize,
-    /// Maximum candidates carried between pyramid levels.
+    /// Maximum candidates carried between pyramid levels. `0` carries all of them.
     pub max_candidates: usize,
     /// Optional lower score to admit grid poses to refinement. Defaults to
     /// [`ShapeSearchConfig::min_score`], which still gates every reported pose.
-    /// Must lie in `[0, min_score]`. An invalid value yields no matches.
-    /// Lowering this threshold may fill the candidate budget sooner.
+    /// Must lie in `[0, min_score]`. Lowering this threshold may fill the candidate budget sooner.
     pub proposal_min_score: Option<f32>,
     /// Multiplier applied to the proposal threshold above `last_level`.
     ///
     /// Coarse levels are box-downsampled without pre-smoothing, so a real match
-    /// scores slightly lower there; this keeps it alive long enough to descend.
+    /// scores slightly lower there; this keeps it alive long enough to descend. Finite, and
+    /// not negative.
     pub coarse_score_factor: f32,
 }
 
 impl Default for ShapeSearchConfig {
     fn default() -> Self {
         Self {
-            min_score: 0.5,
+            min_score: Some(0.5),
             max_matches: NonZeroUsize::new(1),
             max_overlap: 0.5,
             roi: None,
@@ -399,7 +403,7 @@ mod tests {
     #[test]
     fn defaults_are_the_documented_ones() {
         let m = ShapeModelConfig::default();
-        assert_eq!(m.tuning.num_levels, None);
+        assert_eq!(m.tuning.max_levels, None);
         assert_eq!(m.tuning.max_points, NonZeroUsize::new(512));
         assert_eq!(m.polarity, Polarity::Match);
         assert_eq!(m.scale_range, (1.0, 1.0));
@@ -407,10 +411,10 @@ mod tests {
         assert_eq!(m.min_contrast, Contrast::Raw(0.0));
 
         let s = ShapeSearchConfig::default();
-        assert_eq!(s.min_score, 0.5);
+        assert_eq!(s.min_score, Some(0.5));
         assert_eq!(s.tuning.greediness, 0.9);
         assert_eq!(s.max_matches, NonZeroUsize::new(1));
-        assert_eq!(s.refinement, Refinement::Interpolate);
+        assert_eq!(s.refinement, Refinement::SingleFit);
         assert_eq!(s.tuning.last_level, 0);
         assert_eq!(s.min_contrast, Contrast::Raw(10.0));
     }

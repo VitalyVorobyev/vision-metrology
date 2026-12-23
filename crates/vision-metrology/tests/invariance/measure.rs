@@ -5,8 +5,7 @@ use std::num::NonZeroUsize;
 use vision_metrology::curve::Curve;
 use vision_metrology::fit::RobustLoss;
 use vision_metrology::measure::diagnostics::{
-    CaliperShape, explain, explain_bead, explain_bead_with_mask, explain_edge, explain_model,
-    layout,
+    CaliperShape, explain, explain_bead, explain_edge, explain_model, layout,
 };
 use vision_metrology::measure::*;
 use vision_metrology::{EdgePolarity, Image, Isometry2f, Point2f, Similarity2f, Vec2f};
@@ -91,16 +90,25 @@ fn caliper(i: &Raster, mut cal: Caliper) -> Reading {
 }
 
 fn by_rect(i: &Raster, f: &Frame) -> Reading {
-    caliper(i, Caliper::rect(rect(f), config(f)))
+    caliper(
+        i,
+        Caliper::rect(rect(f), config(f)).expect("a valid caliper"),
+    )
 }
 fn by_strip(i: &Raster, f: &Frame) -> Reading {
-    caliper(i, Caliper::strip(strip(f), config(f)))
+    caliper(
+        i,
+        Caliper::strip(strip(f), config(f)).expect("a valid caliper"),
+    )
 }
 fn by_radial(i: &Raster, f: &Frame) -> Reading {
-    caliper(i, Caliper::radial(radial(f), config(f)))
+    caliper(
+        i,
+        Caliper::radial(radial(f), config(f)).expect("a valid caliper"),
+    )
 }
 fn by_arc(i: &Raster, f: &Frame) -> Reading {
-    caliper(i, Caliper::arc(arc(f), config(f)))
+    caliper(i, Caliper::arc(arc(f), config(f)).expect("a valid caliper"))
 }
 fn continuous(i: &Raster, f: &Frame) -> Reading {
     let profile = ProfileConfig {
@@ -115,7 +123,8 @@ fn continuous(i: &Raster, f: &Frame) -> Reading {
                 profile,
                 ..config(f)
             },
-        ),
+        )
+        .expect("a valid caliper"),
     )
 }
 fn midpoint(i: &Raster, f: &Frame) -> Reading {
@@ -136,7 +145,8 @@ fn midpoint(i: &Raster, f: &Frame) -> Reading {
                 locate,
                 ..config(f)
             },
-        ),
+        )
+        .expect("a valid caliper"),
     )
 }
 fn half_contrast(i: &Raster, f: &Frame) -> Reading {
@@ -155,21 +165,23 @@ fn half_contrast(i: &Raster, f: &Frame) -> Reading {
                 locate,
                 ..config(f)
             },
-        ),
+        )
+        .expect("a valid caliper"),
     )
 }
 fn pairs(i: &Raster, f: &Frame) -> Reading {
-    let mut cal = Caliper::rect(rect(f), config(f));
-    let all = on_any_depth!(i, |v| cal.measure_pairs(v));
-    Reading::of(
-        all.iter()
-            .map(|p| Feature::at(p.center).with(Unit::Length, p.width)),
-    )
+    let mut cal = Caliper::rect(rect(f), config(f)).expect("a valid caliper");
+    on_any_depth!(i, |v| cal.measure_pairs(v)).map_or_else(Reading::refused, |all| {
+        Reading::of(
+            all.iter()
+                .map(|p| Feature::at(p.center).with(Unit::Length, p.width)),
+        )
+    })
 }
 
 /// `explain` returns what `measure` does; the trace's levels follow the light.
 fn explained(i: &Raster, f: &Frame) -> Reading {
-    let mut cal = Caliper::rect(rect(f), config(f));
+    let mut cal = Caliper::rect(rect(f), config(f)).expect("a valid caliper");
     let trace = on_any_depth!(i, |v| explain(&mut cal, v));
     let measured = by_rect(i, f);
     let same = edges(trace.reject.map_or(Ok(&trace.edges), Err));
@@ -192,8 +204,8 @@ fn model(f: &Frame) -> (MetrologyModel, Similarity2f) {
     let mut m = MetrologyModel::new();
     let object = |shape, half: f32| MetrologyObject {
         n_calipers: 12,
-        caliper_len: half,
-        caliper_width: 1.5,
+        caliper_half_len: half,
+        caliper_half_width: 1.5,
         measure: MeasureConfig {
             select: EdgeSelect::Strongest,
             ..config(f)
@@ -263,13 +275,14 @@ fn placements(_: &Raster, f: &Frame) -> Reading {
 }
 
 /// The line along the bead, 1 px off, and one of its walls.
-fn along(f: &Frame, off: f32) -> Vec<Point2f> {
+fn along(f: &Frame, off: f32) -> Curve {
     let (a, b) = (BEAD_ENDS.0 as i32 + 4, BEAD_ENDS.1 as i32 - 4);
-    (a..=b)
+    let points = (a..=b)
         .step_by(4)
         .map(|x| x as f32)
         .map(|x| f.at(x, bead_line(x) + off))
-        .collect()
+        .collect();
+    Curve::open(points).expect("a line")
 }
 
 fn edge_config(f: &Frame) -> EdgeTrackConfig {
@@ -303,13 +316,13 @@ fn tracked_edge(e: &TrackedEdge) -> Reading {
     Reading::of(curve.chain(hits))
 }
 fn edge_tracker(i: &Raster, f: &Frame) -> Reading {
-    let prior = Curve::open(along(f, 1.0 - BEAD_WIDTH / 2.0)).expect("a line");
+    let prior = along(f, 1.0 - BEAD_WIDTH / 2.0);
     let mut t = EdgeTracker::new(edge_config(f)).expect("valid");
     on_any_depth!(i, |v| t.track(v, &prior, None))
         .map_or_else(Reading::refused, |e| tracked_edge(&e))
 }
 fn edge_explained(i: &Raster, f: &Frame) -> Reading {
-    let prior = Curve::open(along(f, 1.0 - BEAD_WIDTH / 2.0)).expect("a line");
+    let prior = along(f, 1.0 - BEAD_WIDTH / 2.0);
     let mut t = EdgeTracker::new(edge_config(f)).expect("valid");
     on_any_depth!(i, |v| explain_edge(&mut t, v, &prior, None))
         .map_or_else(Reading::refused, |e| tracked_edge(&e.result))
@@ -350,12 +363,12 @@ fn tracked_bead(b: &TrackedBead) -> Reading {
 }
 fn bead_tracker(i: &Raster, f: &Frame) -> Reading {
     let mut t = BeadTracker::new(bead_config(f)).expect("valid");
-    on_any_depth!(i, |v| t.track(v, &along(f, 1.0)))
+    on_any_depth!(i, |v| t.track(v, &along(f, 1.0), None))
         .map_or_else(Reading::refused, |b| tracked_bead(&b))
 }
 fn bead_explained(i: &Raster, f: &Frame) -> Reading {
     let mut t = BeadTracker::new(bead_config(f)).expect("valid");
-    on_any_depth!(i, |v| explain_bead(&mut t, v, &along(f, 1.0)))
+    on_any_depth!(i, |v| explain_bead(&mut t, v, &along(f, 1.0), None))
         .map_or_else(Reading::refused, |b| tracked_bead(&b.result))
 }
 /// A mask that hides nothing changes nothing.
@@ -368,13 +381,8 @@ fn bead_masked(i: &Raster, f: &Frame) -> Reading {
     let mut t = BeadTracker::new(cfg).expect("valid");
     let mask = Image::new_fill(i.w, i.h, 255u8);
     let mask = vision_metrology::AsImageView::as_view(&mask);
-    on_any_depth!(i, |v| explain_bead_with_mask(
-        &mut t,
-        v,
-        &along(f, 1.0),
-        Some(&mask)
-    ))
-    .map_or_else(Reading::refused, |b| tracked_bead(&b.result))
+    on_any_depth!(i, |v| explain_bead(&mut t, v, &along(f, 1.0), Some(&mask)))
+        .map_or_else(Reading::refused, |b| tracked_bead(&b.result))
 }
 fn bead_cap(i: &Raster, f: &Frame) -> Reading {
     let x = BEAD_ENDS.0 + 6.0;
@@ -424,7 +432,7 @@ pub const TABLE: &[OnImage] = &[
     OnImage("measure::diagnostics::explain_edge",          &BEAD, 12, edge_explained,        [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("measure::BeadTracker::track",                 &BEAD, 16, bead_tracker,          [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("measure::diagnostics::explain_bead",          &BEAD, 16, bead_explained,        [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("measure::diagnostics::explain_bead_with_mask", &BEAD, 16, bead_masked,          [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("measure::diagnostics::explain_bead, mask",     &BEAD, 16, bead_masked,          [Ulps(8), PIXELS, Ulps(8), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("measure::BeadCapper::measure",                &BEAD, 12, bead_cap,              [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
 ];
 
@@ -444,9 +452,9 @@ fn an_arc_swept_backwards_reads_the_same_edges() {
         ..there
     };
     let read = |a: MeasureArc| {
-        let mut cal = Caliper::arc(a, config(&STILL));
+        let mut cal = Caliper::arc(a, config(&STILL)).expect("a valid caliper");
         let edges = cal.measure(&image).expect("edges").to_vec();
-        (edges, cal.measure_pairs(&image).to_vec())
+        (edges, cal.measure_pairs(&image).expect("pairs").to_vec())
     };
     let ((edges, pairs), (mut back_edges, back_pairs)) = (read(there), read(back));
     back_edges.reverse();
@@ -516,10 +524,11 @@ fn a_constant_offset_passes_at_any_stiffness() {
             loss: RobustLoss::None,
             ..d.tuning
         };
-        let prior = [Point2f::new(20.0, 31.5), Point2f::new(380.0, 31.5)];
+        let prior = Curve::open(vec![Point2f::new(20.0, 31.5), Point2f::new(380.0, 31.5)]);
+        let prior = prior.expect("a line");
         let bead = BeadTracker::new(BeadConfig { tuning, ..d })
             .expect("valid")
-            .track(&image, &prior)
+            .track(&image, &prior, None)
             .expect("a bead");
         let bead_off = bead
             .centerline
@@ -537,7 +546,9 @@ fn a_constant_offset_passes_at_any_stiffness() {
 
 /// The caliper across the upright with one setting changed.
 fn measured(cfg: MeasureConfig) -> Reading {
-    edges(Caliper::rect(rect(&STILL), cfg).measure(PART.render(&STILL, PART.w, PART.h)))
+    Caliper::rect(rect(&STILL), cfg).map_or_else(Reading::refused, |mut cal| {
+        edges(cal.measure(PART.render(&STILL, PART.w, PART.h)))
+    })
 }
 fn profiled(profile: ProfileConfig) -> Reading {
     measured(MeasureConfig {
@@ -546,7 +557,9 @@ fn profiled(profile: ProfileConfig) -> Reading {
     })
 }
 fn at_rect(r: MeasureRect) -> Reading {
-    edges(Caliper::rect(r, MeasureConfig::default()).measure(PART.render(&STILL, PART.w, PART.h)))
+    Caliper::rect(r, MeasureConfig::default()).map_or_else(Reading::refused, |mut cal| {
+        edges(cal.measure(PART.render(&STILL, PART.w, PART.h)))
+    })
 }
 fn half(near: f32, far: f32, tol_px: f32, min_contrast: f32) -> Reading {
     let max_iter = NonZeroUsize::new(20).expect("not 0");
@@ -564,7 +577,7 @@ fn half(near: f32, far: f32, tol_px: f32, min_contrast: f32) -> Reading {
 fn edge_with(change: impl Fn(&mut EdgeTrackConfig)) -> Reading {
     let mut cfg = edge_config(&STILL);
     change(&mut cfg);
-    let prior = Curve::open(along(&STILL, 1.0 - BEAD_WIDTH / 2.0)).expect("a line");
+    let prior = along(&STILL, 1.0 - BEAD_WIDTH / 2.0);
     let image = BEAD.render(&STILL, BEAD.w, BEAD.h);
     EdgeTracker::new(cfg)
         .and_then(|mut t| t.track(&image, &prior, None))
@@ -575,7 +588,7 @@ fn bead_with(change: impl Fn(&mut BeadConfig)) -> Reading {
     change(&mut cfg);
     let image = BEAD.render(&STILL, BEAD.w, BEAD.h);
     BeadTracker::new(cfg)
-        .and_then(|mut t| t.track(&image, &along(&STILL, 1.0)))
+        .and_then(|mut t| t.track(&image, &along(&STILL, 1.0), None))
         .map_or_else(Reading::refused, |b| tracked_bead(&b))
 }
 fn cap_with(change: impl Fn(&mut BeadCapConfig)) -> Reading {
@@ -631,6 +644,7 @@ fn a_caliper_turned_round_reads_the_same_places() {
     let image = PART.render(&STILL, PART.w, PART.h);
     let s = strip(&STILL);
     let there = Caliper::strip(s, config(&STILL))
+        .expect("a valid caliper")
         .measure(&image)
         .expect("edges")
         .to_vec();
@@ -642,6 +656,7 @@ fn a_caliper_turned_round_reads_the_same_places() {
         },
         config(&STILL),
     )
+    .expect("a valid caliper")
     .measure(&image)
     .expect("edges")
     .to_vec();

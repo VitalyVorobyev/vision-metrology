@@ -8,6 +8,7 @@ use super::cap::{BeadCap, BeadCapReject, CapCore};
 use super::ends::Side;
 use super::result::{BeadHit, BeadReject, BeadWall, TrackedBead};
 use super::run::{Outcome, Pose, Probe};
+use crate::curve::Curve;
 use crate::measure::caliper::Input;
 use crate::measure::diagnostics::{CaliperTrace, explain_input};
 use crate::measure::{Caliper, MeasureEdge, MeasureStrip, RejectReason};
@@ -134,13 +135,14 @@ pub struct BeadStationTrace {
 /// It runs the tracker once, through the same code as `track`, and measures each strip
 /// through the diagnostic caliper, whose edges and rejection are
 /// [`Caliper::measure`]'s to the bit. Its `result` is therefore what `track` returns for
-/// the same config, image and prior, and the tracker's later results are unchanged. It
+/// the same arguments, and the tracker's later results are unchanged. It
 /// fails as `track` does. It allocates a [`CaliperTrace`] per station and pass, so it
 /// belongs in a tool that shows why a bead measured what it did, not in the inspection
 /// loop.
 ///
 /// # Example
 /// ```
+/// use vision_metrology::curve::Curve;
 /// use vision_metrology::measure::diagnostics::explain_bead;
 /// use vision_metrology::measure::{BeadConfig, BeadReject, BeadTracker, RejectReason};
 /// use vision_metrology::{Image, Point2f};
@@ -156,11 +158,11 @@ pub struct BeadStationTrace {
 ///     })
 ///     .collect();
 /// let img = Image::from_vec(w, h, data).unwrap();
-/// let prior = [Point2f::new(94.0, 20.0), Point2f::new(94.0, 140.0)];
+/// let prior = Curve::open(vec![Point2f::new(94.0, 20.0), Point2f::new(94.0, 140.0)]).unwrap();
 ///
 /// let mut tracker = BeadTracker::new(BeadConfig::default()).unwrap();
-/// let trace = explain_bead(&mut tracker, &img.as_view(), &prior).unwrap();
-/// assert_eq!(trace.result, tracker.track(&img.as_view(), &prior).unwrap());
+/// let trace = explain_bead(&mut tracker, &img.as_view(), &prior, None).unwrap();
+/// assert_eq!(trace.result, tracker.track(&img.as_view(), &prior, None).unwrap());
 ///
 /// // Past the bead's end, the last station's strip found no edge at all...
 /// let last = trace.measure.last().unwrap();
@@ -172,16 +174,7 @@ pub struct BeadStationTrace {
 pub fn explain_bead<P: Pixel>(
     tracker: &mut BeadTracker,
     img: impl AsImageView<Pixel = P>,
-    prior: &[Point2f],
-) -> Result<BeadTrace, Error> {
-    explain_bead_with_mask(tracker, img, prior, None)
-}
-
-/// Trace [`BeadTracker::track_with_mask`] with identical visibility and validation.
-pub fn explain_bead_with_mask<P: Pixel>(
-    tracker: &mut BeadTracker,
-    img: impl AsImageView<Pixel = P>,
-    prior: &[Point2f],
+    prior: &Curve,
     mask: Option<&ImageView<'_, u8>>,
 ) -> Result<BeadTrace, Error> {
     let img = img.as_view();

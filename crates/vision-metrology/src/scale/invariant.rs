@@ -75,7 +75,7 @@ pub fn find_scale_invariant(
 
     let resampled = model.resample_at(est.scale)?;
     let mut matcher = ShapeMatcher::new();
-    let mut matches = matcher.find(scene, &resampled, &cfg.search);
+    let mut matches = matcher.find(scene, &resampled, &cfg.search)?;
 
     let origin = model.origin();
     for m in &mut matches {

@@ -29,7 +29,7 @@ use vision_metrology::measure::{
 };
 
 use super::ribbon::{Curve, P2, Ribbon, Scene, Stripe, Width};
-use super::{Measured, mean_std};
+use super::{Measured, mean_std, open};
 
 const BG: f64 = 80.0;
 const CONTRAST: f64 = 60.0;
@@ -132,7 +132,9 @@ fn run(case: Case) -> Measured {
         let (mut hits, mut stations) = (0usize, 0usize);
         for trial in 0..TRIALS {
             let img = clean.noisy(NOISE_DN, 0xC0 << 8 | trial).to_u8();
-            let got = tracker.track(img.as_view(), &prior).expect("tracked");
+            let got = tracker
+                .track(img.as_view(), &open(&prior), None)
+                .expect("tracked");
             for smp in &got.samples {
                 let (s, _) = ribbon.nearest(smp.point);
                 let in_gap = ribbon.gaps.iter().any(|&(a, b)| s > a - 6.0 && s < b + 6.0);

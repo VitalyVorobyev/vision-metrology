@@ -72,11 +72,9 @@ fn placed(m: &ShapeMatch, origin: Point2f, f: &Frame) -> Feature {
 
 fn find(i: &Raster, f: &Frame, refinement: Refinement) -> Reading {
     let (model, origin) = taught(f, (1.0, 1.0));
-    let found = on_any_depth!(i, |v| ShapeMatcher::new().find(
-        v,
-        &model,
-        &search(f, refinement)
-    ));
+    let found = on_any_depth!(i, |v| ShapeMatcher::new()
+        .find(v, &model, &search(f, refinement))
+        .expect("a valid config"));
     Reading::of(found.iter().map(|m| placed(m, origin, f)))
 }
 
@@ -141,13 +139,9 @@ fn cropped(i: &Raster, f: &Frame) -> Reading {
 /// A match of the base part, where a shift took it.
 fn still_match(f: &Frame) -> ShapeMatch {
     let t = f.at(0.0, 0.0);
-    ShapeMatch {
-        pose: Similarity2f::from_isometry(vision_metrology::Isometry2f::translation(t.x, t.y), 1.0),
-        position: f.at(ORIGIN.0, ORIGIN.1),
-        score: 1.0,
-        support: 0,
-        level: 0,
-    }
+    let pose =
+        Similarity2f::from_isometry(vision_metrology::Isometry2f::translation(t.x, t.y), 1.0);
+    ShapeMatch::new(pose, f.at(ORIGIN.0, ORIGIN.1), 1.0, 0, 0)
 }
 
 /// The mean of the point scores is the match's score.
@@ -219,7 +213,7 @@ fn any_scale(i: &Raster, f: &Frame) -> Reading {
 
 /// The search and both refinements work relative to the pixel grid, so whole pixels and
 /// quarter turns change only roundings: of the position, the angle and the transform that
-/// places a point, four at the coordinate's size. `Interpolate` is an exception: a turned part
+/// places a point, four at the coordinate's size. `SingleFit` is an exception: a turned part
 /// starts from another angle of the grid, and the fit stops once a step moves the outline by less
 /// than 0.02 px. What the start leaves is up to 0.0036 px here, under the documented 0.01 px. At
 /// another size the part is drawn on other pixels, and what limits a cell is stated in the
@@ -234,7 +228,7 @@ fn any_scale(i: &Raster, f: &Frame) -> Reading {
 pub const TABLE: &[OnImage] = &[
     //       operator                                     scene  reach run                                              shift     scale   turn      gain   offset depth    stride tiny   poison
     OnImage("matching::ShapeMatcher::find",               &PART, 12, |i, f| find(i, f, Refinement::LeastSquares),       [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
-    OnImage("matching::ShapeMatcher (interpolated)",      &PART, 12, |i, f| find(i, f, Refinement::Interpolate),        [Ulps(4), RANGE, Px(0.004), Exact, Exact, Exact,  Exact, Exact, Exact]),
+    OnImage("matching::ShapeMatcher (interpolated)",      &PART, 12, |i, f| find(i, f, Refinement::SingleFit),        [Ulps(4), RANGE, Px(0.004), Exact, Exact, Exact,  Exact, Exact, Exact]),
     OnImage("matching::ShapeMatcher (unrefined)",         &PART, 12, |i, f| find(i, f, Refinement::None),               [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
     OnImage("matching::ShapeModelBuilder::build",         &PART, 8,  |i, f| built(i, f, false),                         [LEVELS,  RANGE, Ulps(8), Exact, Exact, Exact,   Exact, Exact, Exact]),
     OnImage("matching::ShapeModelBuilder::build_with_mask", &PART, 8, |i, f| built(i, f, true),                         [LEVELS,  RANGE, Ulps(8), Exact, Exact, Exact,   Exact, Exact, Exact]),
@@ -370,21 +364,31 @@ fn a_model_may_have_open_ranges() {
                 },
                 ..Default::default()
             };
-            ShapeMatcher::new().find(&image, &model, &cfg).len()
+            ShapeMatcher::new()
+                .find(&image, &model, &cfg)
+                .map(|found| found.len())
         };
         let case = format!("angles {angle_range:?}, scales {scale_range:?}");
-        assert_eq!(find(None, None, None), usize::from(open_finds), "{case}");
+        // Without a smallest angle or a largest scale there is no grid to search, and only a
+        // search range makes one.
+        let open = find(None, None, None);
+        if open_finds {
+            assert_eq!(open, Ok(1), "{case}");
+        } else {
+            let refused = matches!(open, Err(vision_metrology::Error::InvalidConfig(_)));
+            assert!(refused, "{case}: {open:?}");
+        }
         let overlap = angle_range.0 < INF && scale_range.0 < INF;
         assert_eq!(
             find(near.0, near.1, None),
-            usize::from(overlap),
+            Ok(usize::from(overlap)),
             "{case}, cut"
         );
         // An infinite step takes the ends of a range, and the only value of a single one.
         let single = (Some((0.0, 0.0)), Some((1.0, 1.0)));
         assert_eq!(
             find(single.0, single.1, Some(INF)),
-            usize::from(overlap),
+            Ok(usize::from(overlap)),
             "{case}, one pose"
         );
     }
@@ -429,16 +433,18 @@ fn a_disc_keeps_its_scale() {
     let model = ShapeModelBuilder::new()
         .build(disc(25.0), roi, &cfg)
         .expect("a circle");
-    for refinement in [Refinement::Interpolate, Refinement::LeastSquares] {
+    for refinement in [Refinement::SingleFit, Refinement::LeastSquares] {
         for scale in [0.94f32, 0.97, 1.0, 1.03, 1.06] {
             let cfg = ShapeSearchConfig {
                 tuning: ShapeSearchTuning::default(),
                 ..search(&STILL, refinement)
             };
-            let found = ShapeMatcher::new().find(disc(25.0 * scale), &model, &cfg);
+            let found = ShapeMatcher::new()
+                .find(disc(25.0 * scale), &model, &cfg)
+                .expect("a valid config");
             let got = found.first().expect("a disc").scale();
             // On the radius, as documented: 0.3 px for the quadratic, 0.05 px for the edges.
-            let tol = if refinement == Refinement::Interpolate {
+            let tol = if refinement == Refinement::SingleFit {
                 0.3 / 25.0
             } else {
                 0.05 / 25.0
@@ -467,10 +473,12 @@ fn a_partly_covered_part_stays_in_place() {
             }
         }
         let cfg = ShapeSearchConfig {
-            min_score: 0.4,
+            min_score: Some(0.4),
             ..search(&f, Refinement::LeastSquares)
         };
-        let found = ShapeMatcher::new().find(&image, &model, &cfg);
+        let found = ShapeMatcher::new()
+            .find(&image, &model, &cfg)
+            .expect("a valid config");
         let m = found.first().expect("two thirds of a part");
         let off = (m.pose * origin - f.at(ORIGIN.0, ORIGIN.1)).norm();
         assert!(off < 0.1, "moved by ({dx}, {dy}): {off} px off");
@@ -481,7 +489,9 @@ fn found_with(cfg: ShapeSearchConfig) -> Reading {
     // A range of scales, or the scale settings are not read.
     let (model, origin) = taught(&STILL, (0.95, 1.05));
     let found = ShapeMatcher::new().find(PART.render(&STILL, PART.w, PART.h), &model, &cfg);
-    Reading::of(found.iter().map(|m| placed(m, origin, &STILL)))
+    found.map_or_else(Reading::refused, |found| {
+        Reading::of(found.iter().map(|m| placed(m, origin, &STILL)))
+    })
 }
 fn tuned(tuning: ShapeSearchTuning) -> Reading {
     found_with(ShapeSearchConfig {
@@ -514,7 +524,9 @@ fn bars(max_overlap: f32) -> Reading {
         ..Default::default()
     };
     let found = ShapeMatcher::new().find(&image, &model, &cfg);
-    Reading::of(found.iter().map(|m| Feature::at(m.position)))
+    found.map_or_else(Reading::refused, |found| {
+        Reading::of(found.iter().map(|m| Feature::at(m.position)))
+    })
 }
 fn built_with(cfg: ShapeModelConfig) -> Reading {
     let roi = Rect2f {
@@ -529,7 +541,7 @@ fn built_with(cfg: ShapeModelConfig) -> Reading {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                                               NaN    +inf   −1
-    Setting("ShapeSearchConfig::min_score",             |v| found_with(ShapeSearchConfig { min_score: v, ..Default::default() }),           [Exact, Exact, FLOOR]),
+    Setting("ShapeSearchConfig::min_score",             |v| found_with(ShapeSearchConfig { min_score: Some(v), ..Default::default() }),           [Exact, Exact, FLOOR]),
     Setting("ShapeSearchConfig::max_overlap",           bars,                                                                             [Exact, APART, Exact]),
     Setting("ShapeSearchConfig::min_contrast",          |v| found_with(ShapeSearchConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("ShapeSearchConfig::angle_range",           |v| found_with(ShapeSearchConfig { angle_range: Some((-0.1, v)), ..Default::default() }), [Exact, WIDE, Exact]),

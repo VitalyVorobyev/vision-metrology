@@ -196,7 +196,7 @@ pub struct ProfileConfig {
     /// Gaussian σ of the smoothing, in pixels.
     ///
     /// Roughly the edge blur to expect. Too small and noise produces edges;
-    /// too large and neighbouring edges merge.
+    /// too large and neighbouring edges merge. At 0 nothing is smoothed. Not negative.
     pub sigma: f32,
     /// How the profile is differentiated.
     pub derivative: Derivative,
@@ -204,7 +204,8 @@ pub struct ProfileConfig {
     ///
     /// `1.0` samples one profile entry per pixel. Oversampling (`0.5`) buys
     /// resolution on a sharp edge at proportional cost; `sigma` is in pixels,
-    /// so the same `sigma` smooths the same physical distance at any step.
+    /// so the same `sigma` smooths the same physical distance at any step. Positive; a step
+    /// below 0.001 is taken as 0.001.
     pub step: f32,
     /// Border behaviour when the caliper overhangs the image.
     pub border: BorderMode<f32>,
@@ -300,11 +301,6 @@ pub enum RejectReason {
     /// A level method found no crossing: the profile never crosses the midpoint level
     /// with the expected polarity, or a half-contrast edge has no crossing near it.
     NoCrossing,
-    /// The caliper cannot run as configured, on any image. A number in the placement is NaN
-    /// or infinite, `half_width` is negative, a setting is NaN, σ or the smoothing radius is
-    /// infinite, or the scan needs more than 4 million samples along or across it, or a
-    /// smoothing kernel of more than 65 536 samples to a side.
-    InvalidConfig,
 }
 
 impl RejectReason {
@@ -319,7 +315,6 @@ impl RejectReason {
             Self::IncompleteSequence => "incomplete_sequence",
             Self::LowContrast => "low_contrast",
             Self::NoCrossing => "no_crossing",
-            Self::InvalidConfig => "invalid_config",
         }
     }
 }

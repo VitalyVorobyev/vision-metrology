@@ -103,7 +103,7 @@ pub(super) fn ransac_fit_ellipse(
     }
 
     let mut rng = Lcg::new(rng_seed);
-    let tol_sq = (inlier_tol.max(0.0) as f64).powi(2);
+    let tol_sq = (inlier_tol as f64).powi(2);
     let mut best: Option<(usize, EllipseF64)> = None;
     let mut sample = [0usize; 5];
 

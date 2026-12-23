@@ -81,10 +81,15 @@ fn worst(sc: &EndScene, end: &BeadEnd) -> f64 {
         .fold(0.0, |m, d| m.max(d.abs()))
 }
 
+/// The points as the open curve a bead tracker takes.
+fn open(points: &[Point2f]) -> vision_metrology::curve::Curve {
+    vision_metrology::curve::Curve::open(points.to_vec()).expect("an open curve")
+}
+
 fn track(cfg: BeadConfig, img: &Image<u8>, prior: &[Point2f]) -> TrackedBead {
     BeadTracker::new(cfg)
         .expect("valid")
-        .track(img, prior)
+        .track(img, &open(prior), None)
         .expect("tracked")
 }
 
@@ -309,8 +314,11 @@ fn explain_bead_traces_the_ends_to_the_bit() {
     let img = sc.image(3.0, 11);
     let p = prior(&sc, -12.0, 172.0);
     let mut tracker = BeadTracker::new(config()).expect("valid");
-    let trace = explain_bead(&mut tracker, &img, &p).expect("tracked");
-    assert_eq!(trace.result, tracker.track(&img, &p).expect("tracked"));
+    let trace = explain_bead(&mut tracker, &img, &open(&p), None).expect("tracked");
+    assert_eq!(
+        trace.result,
+        tracker.track(&img, &open(&p), None).expect("tracked")
+    );
     let ends = trace.result.ends.as_ref().expect("ends are on");
     for (traced, end) in [(&trace.start_cap, &ends.start), (&trace.end_cap, &ends.end)] {
         let traced = traced.as_ref().expect("the end ran");
@@ -332,7 +340,7 @@ fn explain_bead_traces_the_ends_to_the_bit() {
         ..config()
     })
     .expect("valid");
-    let trace = explain_bead(&mut plain, &img, &p).expect("tracked");
+    let trace = explain_bead(&mut plain, &img, &open(&p), None).expect("tracked");
     assert!(trace.start_cap.is_none() && trace.end_cap.is_none());
 }
 
@@ -357,7 +365,7 @@ fn visibility_reaches_end_rays_between_the_walls() {
     cfg.track.profile.derivative = Derivative::Continuous;
     cfg.measure.profile.derivative = Derivative::Continuous;
     let mut tracker = BeadTracker::new(cfg).unwrap();
-    let reference = tracker.track(&img, &p).unwrap().ends.unwrap();
+    let reference = tracker.track(&img, &open(&p), None).unwrap().ends.unwrap();
     assert!(reference.end.cap.is_ok());
     let mut mask = Image::from_vec(sc.width, sc.height, vec![255u8; sc.width * sc.height]).unwrap();
     // Cover the square cut across its middle, leaving the opposite end clear.
@@ -365,7 +373,7 @@ fn visibility_reaches_end_rays_between_the_walls() {
         mask.as_view_mut().row_mut(y)[201..215].fill(0);
     }
     let got = tracker
-        .track_with_mask(&img, &p, Some(&mask.as_view()))
+        .track(&img, &open(&p), Some(&mask.as_view()))
         .unwrap()
         .ends
         .unwrap();

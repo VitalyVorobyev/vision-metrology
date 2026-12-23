@@ -12,12 +12,10 @@
 
 use vm_primitives::{AsImageView, Error, LevelEdge, Pixel, Similarity2f};
 
-pub use super::bead::{
-    BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead, explain_bead_with_mask,
-};
+pub use super::bead::{BeadCapTrace, BeadPassTrace, BeadStationTrace, BeadTrace, explain_bead};
 pub use super::edge_track::{EdgeStationTrace, EdgeTrace, explain_edge};
 pub use super::model::CaliperShape;
-use super::model::{caliper_placements, measure_placed, placeholder_rect};
+use super::model::{caliper_placements, measure_placed};
 use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason};
 
 /// Everything one caliper measurement computed, from the sampled profile to the result.
@@ -26,6 +24,7 @@ use super::{Caliper, MeasureEdge, MetrologyModel, MetrologyResult, RejectReason}
 /// `x` is a profile index in samples, which `spacing` converts to pixels.
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize))]
+#[non_exhaustive]
 pub struct CaliperTrace {
     /// Distance between profile samples, in pixels, as [`Caliper::spacing`] reports it:
     /// a level's `x · spacing` is its distance along the scan from the first sample.
@@ -78,12 +77,13 @@ pub struct CaliperTrace {
 ///     half_len: 20.0,
 ///     half_width: 4.0,
 /// };
-/// let mut cal = Caliper::rect(rect, MeasureConfig::default());
+/// let mut cal = Caliper::rect(rect, MeasureConfig::default())?;
 /// let trace = explain(&mut cal, &flat.as_view());
 /// assert_eq!(trace.reject, Some(RejectReason::NoEdge));
 /// assert_eq!(trace.samples, 41);
 /// // Nothing anywhere near the threshold: the response is flat.
 /// assert!(trace.response.iter().all(|r| r.abs() < trace.threshold));
+/// # Ok::<(), vision_metrology::Error>(())
 /// ```
 pub fn explain<P: Pixel>(cal: &mut Caliper, img: impl AsImageView<Pixel = P>) -> CaliperTrace {
     let img = img.as_view();
@@ -125,17 +125,20 @@ pub(super) fn explain_input<P: Pixel>(
 ///
 /// Built by [`explain_model`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ObjectTrace {
     /// What [`MetrologyModel::apply`] returns for this object: the fit and its hits, or
     /// why it could not be measured.
     pub result: Result<MetrologyResult, Error>,
     /// Each caliper, in caliper order: where it sat and what it computed. Empty when
-    /// the object cannot be placed (fewer than 2 calipers, a zero-length line).
+    /// the object cannot be measured on any image: fewer than 2 calipers, a zero-length line,
+    /// or settings that [`Caliper::set_config`] refuses.
     pub calipers: Vec<CaliperDiagnostics>,
 }
 
 /// One caliper of an [`ObjectTrace`]: its placement and its trace.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct CaliperDiagnostics {
     /// Where the caliper sat: the entry [`layout`] returns for it.
     pub placement: CaliperShape,
@@ -202,7 +205,7 @@ pub fn explain_model<P: Pixel>(
                     };
                 }
             };
-            let cal = cal.get_or_insert_with(|| Caliper::rect(placeholder_rect(), obj.measure));
+            let cal = cal.get_or_insert_with(Caliper::idle);
             let mut traces = Vec::with_capacity(placements.len());
             let result = measure_placed(cal, obj, &placements, &mut points, |cal| {
                 let trace = explain(cal, img);
@@ -223,6 +226,7 @@ pub fn explain_model<P: Pixel>(
 /// One caliper's placement, addressed by which object and which caliper within
 /// it produced it.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct CaliperPlacement {
     /// Index into [`MetrologyModel::objects`] — matches [`MetrologyModel::apply`]'s
     /// result order.
@@ -327,10 +331,10 @@ mod explain_tests {
             half_width: 6.0,
         };
         vec![
-            Caliper::rect(rect(45.0, 30.0), cfg),
-            Caliper::rect(rect(32.0, 12.0), cfg),
-            Caliper::strip(strip((8.0, 40.0), (88.0, 44.0), 161, 7), cfg),
-            Caliper::strip(strip((-4.0, 40.0), (50.0, 40.0), 55, 1), cfg),
+            Caliper::rect(rect(45.0, 30.0), cfg).expect("a valid caliper"),
+            Caliper::rect(rect(32.0, 12.0), cfg).expect("a valid caliper"),
+            Caliper::strip(strip((8.0, 40.0), (88.0, 44.0), 161, 7), cfg).expect("a valid caliper"),
+            Caliper::strip(strip((-4.0, 40.0), (50.0, 40.0), 55, 1), cfg).expect("a valid caliper"),
             Caliper::radial(
                 MeasureRadial {
                     center: Point2f::new(140.0, 48.0),
@@ -340,7 +344,8 @@ mod explain_tests {
                     half_width: 4.0,
                 },
                 cfg,
-            ),
+            )
+            .expect("a valid caliper"),
             Caliper::arc(
                 MeasureArc {
                     center: Point2f::new(45.0, 48.0),
@@ -350,8 +355,9 @@ mod explain_tests {
                     half_width: 3.0,
                 },
                 cfg,
-            ),
-            Caliper::rect(rect(100.0, 8.0), cfg),
+            )
+            .expect("a valid caliper"),
+            Caliper::rect(rect(100.0, 8.0), cfg).expect("a valid caliper"),
         ]
     }
 
@@ -467,6 +473,7 @@ mod explain_tests {
                 ..MeasureConfig::default()
             },
         )
+        .expect("a valid caliper")
     }
 
     /// Scanning x = 15..75 across the bar (columns 30..60): the response peaks at both
@@ -672,7 +679,7 @@ mod explain_model_tests {
             b: Point2f::new(170.0, 100.0),
         });
         flat.n_calipers = 2;
-        flat.caliper_len = 4.0;
+        flat.caliper_half_len = 4.0;
         model.add(flat);
         let mut single = MetrologyObject::new(MetrologyShape::Circle {
             center: Point2f::new(50.0, 50.0),
@@ -716,8 +723,12 @@ mod explain_model_tests {
             assert_eq!(placed, layout_object(obj, &fixture()));
             for caliper in &trace.calipers {
                 let mut alone = match caliper.placement {
-                    CaliperShape::Rect(r) => Caliper::rect(r, obj.measure),
-                    CaliperShape::Radial(r) => Caliper::radial(r, obj.measure),
+                    CaliperShape::Rect(r) => {
+                        Caliper::rect(r, obj.measure).expect("a valid caliper")
+                    }
+                    CaliperShape::Radial(r) => {
+                        Caliper::radial(r, obj.measure).expect("a valid caliper")
+                    }
                 };
                 assert_eq!(caliper.trace, explain(&mut alone, img.as_view()));
             }

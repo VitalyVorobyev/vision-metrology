@@ -24,9 +24,10 @@
 //!
 //! let mut det = LsdDetector::new();
 //! let cfg = LsdConfig { downscale_levels: 0, ..LsdConfig::default() };
-//! let segs = det.detect(&img.as_view(), &cfg);
+//! let segs = det.detect(&img.as_view(), &cfg)?;
 //! // At least one segment should be detected on a clean step edge.
 //! assert!(!segs.is_empty());
+//! # Ok::<(), vm_primitives::Error>(())
 //! ```
 //!
 //! ## Coordinate conventions

@@ -129,6 +129,7 @@ mod tests {
         let cfg = ShapeSearchConfig::default();
         let m = ShapeMatcher::new()
             .find(img.as_view(), &model, &cfg)
+            .expect("a valid search")
             .into_iter()
             .next()
             .expect("self-match");

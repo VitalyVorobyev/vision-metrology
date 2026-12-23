@@ -196,9 +196,9 @@ impl RobustLoss {
 /// Optional RANSAC pre-stage for grossly contaminated point sets.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RansacConfig {
-    /// Hypotheses to draw.
+    /// Hypotheses to draw, at least 1.
     pub iters: usize,
-    /// Orthogonal distance, in pixels, within which a point is an inlier.
+    /// Orthogonal distance, in pixels, within which a point is an inlier. Not negative.
     pub inlier_tol: f32,
     /// Reject the fit unless at least this many points agree.
     pub min_inliers: usize,
@@ -226,7 +226,8 @@ pub struct FitConfig {
     pub loss: RobustLoss,
     /// RANSAC consensus stage before refinement. `None` fits all points.
     pub ransac: Option<RansacConfig>,
-    /// Maximum refinement iterations. `0` returns the algebraic solution.
+    /// Maximum refinement iterations. `0` returns the algebraic solution. When they run out,
+    /// [`Fit::status`] is [`FitStatus::NotConverged`].
     pub max_iters: usize,
     /// Stop when the parameter update falls below this, in pixels. At 0 or a negative value
     /// every one of the `max_iters` iterations runs, at infinity one. Every fitter returns
@@ -240,6 +241,17 @@ impl FitConfig {
     pub(crate) fn validate(&self) -> Result<(), Error> {
         if self.tol.is_nan() {
             return Err(Error::InvalidConfig("fit: the tolerance must not be NaN"));
+        }
+        if let Some(rc) = &self.ransac {
+            if rc.iters == 0 {
+                return Err(Error::InvalidConfig("fit: RANSAC iters must be at least 1"));
+            }
+            // Also false for NaN.
+            if !matches!(rc.inlier_tol.partial_cmp(&0.0), Some(o) if o.is_ge()) {
+                return Err(Error::InvalidConfig(
+                    "fit: the RANSAC inlier_tol must not be negative or NaN",
+                ));
+            }
         }
         self.loss.validate()
     }
@@ -260,11 +272,61 @@ impl Default for FitConfig {
 // Result
 // ---------------------------------------------------------------------------
 
+/// How the refinement behind a [`Fit`] ended.
+///
+/// It says whether the model is the best fit to the points under the configured loss. It does
+/// not say whether the fit is good, which [`Fit::rms`] and [`Fit::max_dev`] do, nor whether the
+/// points determine the model: on a short arc a converged radius can still be far off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum FitStatus {
+    /// The last update was below [`FitConfig::tol`], or the solution is a closed form: a line
+    /// or a transform without a robust loss. Go on to the residuals.
+    Converged,
+    /// [`FitConfig::max_iters`] ran out before that, or the refinement found nothing better
+    /// than the algebraic start. The model is usable where its residuals pass, but another
+    /// budget gives another model. Raise `max_iters`: robust losses and ellipse arcs under
+    /// about 60° can need several hundred.
+    NotConverged,
+    /// The major axis of an ellipse stopped at its limit of 100 times the RMS spread of the
+    /// points. An open curve fits them at least as well, so neither the axes nor the centre
+    /// are measured. Do not use them, whatever the residuals: measure a longer arc, or fit a
+    /// circle if the part is round.
+    AxisLimit,
+}
+
+impl FitStatus {
+    /// Stable diagnostic name, also used by Python.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Converged => "converged",
+            Self::NotConverged => "not_converged",
+            Self::AxisLimit => "axis_limit",
+        }
+    }
+
+    /// The status after a last update by `moved` under the configured loss, in the unit of the
+    /// points, of a model whose `f32` numbers reach `magnitude`.
+    ///
+    /// Far from the origin one step of `f32` is longer than a small tolerance, so an update of
+    /// a few steps is as settled as the model can be.
+    pub(crate) fn after(moved: f64, tol: f32, magnitude: f64) -> Self {
+        if moved < f64::from(tol) || moved <= 8.0 * HALF_STEP * magnitude {
+            Self::Converged
+        } else {
+            Self::NotConverged
+        }
+    }
+}
+
 /// A fitted model together with the residual statistics that qualify it.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Fit<M> {
     /// The fitted primitive.
     pub model: M,
+    /// Whether the refinement ended at the best fit. Check it before the residuals.
+    pub status: FitStatus,
     /// Root-mean-square orthogonal distance over the points used, in pixels.
     pub rms: f32,
     /// Largest orthogonal distance over the points used, in pixels.
@@ -290,6 +352,7 @@ impl<M> Fit<M> {
     /// a gate cannot be trusted to reject them.
     pub(crate) fn summarize(
         model: M,
+        status: FitStatus,
         pts: &[Point2f],
         inliers: Vec<u32>,
         dist: impl Fn(&M, Point2f) -> f32,
@@ -307,6 +370,7 @@ impl<M> Fit<M> {
         }
         Ok(Self {
             model,
+            status,
             rms,
             max_dev,
             n_used: inliers.len(),

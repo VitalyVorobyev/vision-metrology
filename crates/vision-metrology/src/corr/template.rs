@@ -185,6 +185,7 @@ fn coarse_angle_step_deg(width: usize, height: usize, levels: usize) -> f32 {
 /// `1 - occluded_fraction`, and there is no scale: the search assumes the
 /// template's own size.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct CorrMatch {
     /// Template centre in scene, level-0 pixel-centre coordinates.
     pub position: Point2f,
@@ -239,7 +240,18 @@ fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
     values().map(|v| (v - mean).powi(2)).sum::<f64>() / n
 }
 
-/// Finds `template`'s best match in `scene`.
+/// Whether the largest pixel leaves no digits for a contrast of `variance` in sums of squares
+/// over the scene. Nothing can be found then, also where the template is.
+fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
+    let largest = pixels
+        .iter()
+        .map(|v| f64::from(Pixel::to_f32(*v)).abs())
+        .fold(0.0, f64::max);
+    largest.powi(2) * f64::EPSILON > variance
+}
+
+/// Finds `template`'s best match in `scene`, or `None` when nothing reaches
+/// [`CorrConfig::min_score`] or the scene is smaller than the template.
 ///
 /// # The result is the best place found
 /// It is not proof that the target is there: a scene without it gives some other place. Set
@@ -282,24 +294,23 @@ fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
 /// [`Error::InvalidConfig`] if `cfg.rotation` is set on a template compiled
 /// without rotation support, `cfg.min_score` is not finite, or a
 /// [tuning value](super::CorrSearchTuning) is out of its range.
-/// [`Error::Degenerate`] if no match is found, as in a `scene` smaller than the template, or
-/// none reaches `cfg.min_score`, or a pixel of `scene` is NaN or infinite.
+/// [`Error::Degenerate`] if a pixel of `scene` is NaN or infinite, or if nothing is found and
+/// one is so large that the template's contrast is lost next to it.
 pub fn find<P: CorrPixel>(
     template: &CorrTemplate<P>,
     scene: impl AsImageView<Pixel = P>,
     cfg: &CorrConfig,
-) -> Result<CorrMatch, Error> {
-    Ok(find_topk(template, scene, 1, cfg)?[0])
+) -> Result<Option<CorrMatch>, Error> {
+    Ok(find_topk(template, scene, 1, cfg)?.pop())
 }
 
 /// Finds up to `k` matches in `scene`, best score first.
 ///
 /// Copies can be lost, and small templates are slow in large images, as for [`find`]. Fewer
-/// than `k` come back when fewer are found.
+/// than `k` come back when fewer are found, and an empty list when none is.
 ///
 /// # Errors
-/// Same as [`find`]: no match at or above `cfg.min_score` is an
-/// [`Error::Degenerate`], not an empty list. `k = 0` gives an empty list.
+/// Same as [`find`].
 pub fn find_topk<P: CorrPixel>(
     template: &CorrTemplate<P>,
     scene: impl AsImageView<Pixel = P>,
@@ -307,6 +318,10 @@ pub fn find_topk<P: CorrPixel>(
     cfg: &CorrConfig,
 ) -> Result<Vec<CorrMatch>, Error> {
     let scene = scene.as_view();
+    match_config(cfg, template)?;
+    if scene.width() == 0 || scene.height() == 0 {
+        return Ok(Vec::new());
+    }
     let pixels = contiguous(&scene);
     let view = corr_view(&pixels, scene.width(), scene.height())?;
     let mut matches = match cfg.tuning.beam_width {
@@ -314,9 +329,9 @@ pub fn find_topk<P: CorrPixel>(
         None => template.search_automatic(view, k, cfg)?,
     };
     matches.retain(|m| reaches_floor(m.score, cfg));
-    if matches.is_empty() && k > 0 {
+    if matches.is_empty() && k > 0 && swamps(&pixels, template.variance) {
         return Err(Error::Degenerate(
-            "corr: no match, or none that reaches min_score",
+            "corr: a pixel of the scene is too large next to the template's contrast",
         ));
     }
     Ok(matches.iter().map(CorrTemplate::<P>::to_match).collect())

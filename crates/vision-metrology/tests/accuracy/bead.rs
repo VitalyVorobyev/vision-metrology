@@ -39,7 +39,7 @@ use vision_metrology::measure::{BeadConfig, BeadCoupling, BeadPairing, BeadTrack
 
 use super::ribbon::{Curve, P2, Raster, Ribbon, Scene, Step, Stripe, Width};
 use super::strip::{HI, LO, render_steps};
-use super::{Measured, mean_std};
+use super::{Measured, mean_std, open};
 
 /// The straight-ribbon cross-check's worst pixel, in DN at 160 DN contrast. Measured:
 /// 6.6e-5 DN, the 4 × 4 quadrature's error (a 6 × 6 rule gives 1.9e-6 DN). About 1.5× that.
@@ -441,7 +441,7 @@ impl TrackErrors {
     fn add(&mut self, tracker: &mut BeadTracker, scene: &TrackScene, noise: f64, seed: u64) {
         let img = scene.clean.noisy(noise, seed).to_u8();
         let got = tracker
-            .track(img.as_view(), &scene.prior)
+            .track(img.as_view(), &open(&scene.prior), None)
             .unwrap_or_else(|e| panic!("{} at {noise} DN: {e:?}", scene.label));
         let ribbon = &scene.ribbon;
         for smp in &got.samples {

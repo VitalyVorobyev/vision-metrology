@@ -98,7 +98,7 @@ fn main() -> Result<()> {
 
     let mut matcher = ShapeMatcher::new();
     let search = ShapeSearchConfig {
-        min_score: 0.4,
+        min_score: Some(0.4),
         ..Default::default()
     };
 
@@ -128,7 +128,7 @@ fn main() -> Result<()> {
         let strip = load_strip(path, args.strip, args.strip_height)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
-        let Some(m) = matcher.find(&strip, &model, &search).into_iter().next() else {
+        let Some(m) = matcher.find(&strip, &model, &search)?.into_iter().next() else {
             println!("{name:>12}  not found");
             continue;
         };

@@ -9,6 +9,7 @@ use super::config::{EdgeSelect, RejectReason};
 /// One edge found by a caliper.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct MeasureEdge {
     /// Subpixel position in **image** coordinates.
     pub p: Point2f,
@@ -28,6 +29,7 @@ pub struct MeasureEdge {
 /// A pair of opposite-polarity edges, i.e. one bar or gap.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[non_exhaustive]
 pub struct MeasurePair {
     /// The earlier edge along the scan axis.
     pub first: MeasureEdge,

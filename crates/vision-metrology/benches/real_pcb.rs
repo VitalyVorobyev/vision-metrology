@@ -19,26 +19,36 @@ fn benchmark(c: &mut Criterion) {
         ..pcb::pad_search()
     };
     c.bench_function("pico_960x720/disjoint_scale", |b| {
-        b.iter(|| matcher.find(&board, &model, &disjoint))
+        b.iter(|| {
+            matcher
+                .find(&board, &model, &disjoint)
+                .expect("a valid config")
+        })
     });
     for threshold in [0.70, 0.65] {
         let mut cfg = pcb::pad_search();
-        cfg.min_score = threshold;
-        let found = matcher.find(&board, &model, &cfg);
+        cfg.min_score = Some(threshold);
+        let found = matcher.find(&board, &model, &cfg).expect("a valid config");
         let report = pcb::evaluate(&found, &pcb::pads());
         assert_eq!(report.extra, 0);
         assert!(report.hits >= if threshold == 0.65 { 43 } else { 39 });
         c.bench_function(&format!("pico_960x720/find_{threshold:.2}"), |b| {
-            b.iter(|| matcher.find(&board, &model, &cfg))
+            b.iter(|| matcher.find(&board, &model, &cfg).expect("a valid config"))
         });
     }
     let mut split = pcb::pad_search();
-    split.min_score = 0.70;
+    split.min_score = Some(0.70);
     split.tuning.proposal_min_score = Some(0.65);
-    let found = matcher.find(&board, &model, &split);
-    assert!(found.iter().all(|m| m.score >= split.min_score));
+    let found = matcher
+        .find(&board, &model, &split)
+        .expect("a valid config");
+    assert!(found.iter().all(|m| Some(m.score) >= split.min_score));
     c.bench_function("pico_960x720/propose_0.65_accept_0.70", |b| {
-        b.iter(|| matcher.find(&board, &model, &split))
+        b.iter(|| {
+            matcher
+                .find(&board, &model, &split)
+                .expect("a valid config")
+        })
     });
     let traces = photo::load_source("pcb_traces.png").unwrap().luma;
     let mut detector = Edge2DDetector::new();

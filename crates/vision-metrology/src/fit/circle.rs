@@ -8,7 +8,9 @@ use std::borrow::Cow;
 use vm_primitives::{Circle2f, Error, Point2f};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, RobustLoss, ensure_finite, is_line_to_rounding, positively_weighted};
+use super::{
+    Fit, FitConfig, FitStatus, RobustLoss, ensure_finite, is_line_to_rounding, positively_weighted,
+};
 
 /// Fit a circle, minimising orthogonal distance.
 ///
@@ -65,19 +67,20 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
     };
 
     let mut circle = taubin(&subset)?;
+    let mut status = FitStatus::NotConverged;
     // Contour segmentation fits every candidate span this way, so the plain fit
     // allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
         for _ in 0..cfg.max_iters {
-            let next = gauss_newton_step(subset.iter().map(|&p| (p, 1.0)), circle)?;
-            let moved = step_size(&circle, &next);
-            circle = next;
+            let step = gauss_newton_step(subset.iter().map(|&p| (p, 1.0)), circle)?;
+            let moved;
+            (circle, moved, status) = step.apply(circle, cfg.tol);
             if moved < cfg.tol {
                 break;
             }
         }
         let used = consensus.unwrap_or_default();
-        return Fit::summarize(circle, pts, used, Circle2f::signed_distance);
+        return Fit::summarize(circle, status, pts, used, Circle2f::signed_distance);
     }
 
     // Largest residual of the algebraic fit — the starting radius for Tukey's
@@ -94,9 +97,12 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
             *w = loss.weight(circle.signed_distance(p));
         }
         let weighted = subset.iter().copied().zip(weights.iter().copied());
-        let next = gauss_newton_step(weighted, circle)?;
-        let moved = step_size(&circle, &next);
-        circle = next;
+        let step = gauss_newton_step(weighted, circle)?;
+        let moved;
+        (circle, moved, status) = step.apply(circle, cfg.tol);
+        if loss != cfg.loss {
+            status = FitStatus::NotConverged;
+        }
         // Only stop once the annealing has reached the configured radius,
         // otherwise a converged *intermediate* problem ends the loop early.
         if moved < cfg.tol && loss == cfg.loss {
@@ -113,12 +119,28 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
     // Points a robust loss zeroed out did not shape the fit and must not shape
     // its reported residuals either.
     let used = positively_weighted(consensus, &weights, 3)?;
-    Fit::summarize(circle, pts, used, Circle2f::signed_distance)
+    Fit::summarize(circle, status, pts, used, Circle2f::signed_distance)
 }
 
-/// How far one refinement step moved the circle: centre shift plus radius change, in px.
-fn step_size(from: &Circle2f, to: &Circle2f) -> f32 {
-    (to.center - from.center).norm() + (to.radius - from.radius).abs()
+/// The outcome of one refinement step.
+enum Step {
+    To(Circle2f),
+    /// The normal equations have no solution, or it is no circle.
+    Stuck,
+}
+
+impl Step {
+    /// The circle after the step, how far that is from `from` (centre shift plus radius change,
+    /// in px), and the status if it was the last one.
+    fn apply(self, from: Circle2f, tol: f32) -> (Circle2f, f32, FitStatus) {
+        let Self::To(to) = self else {
+            return (from, 0.0, FitStatus::NotConverged);
+        };
+        let moved = (to.center - from.center).norm() + (to.radius - from.radius).abs();
+        let magnitude = to.center.x.abs() + to.center.y.abs() + to.radius;
+        let status = FitStatus::after(f64::from(moved), tol, f64::from(magnitude));
+        (to, moved, status)
+    }
 }
 
 /// Taubin's algebraic circle fit.
@@ -220,7 +242,7 @@ fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
 fn gauss_newton_step(
     pts: impl Iterator<Item = (Point2f, f64)>,
     c: Circle2f,
-) -> Result<Circle2f, Error> {
+) -> Result<Step, Error> {
     let (cx, cy, r) = (c.center.x as f64, c.center.y as f64, c.radius as f64);
     // Symmetric 3x3 normal matrix, upper triangle, plus the rhs.
     let mut a = [[0.0f64; 3]; 3];
@@ -264,7 +286,7 @@ fn gauss_newton_step(
     let Some(delta) = solve3(a, b) else {
         // Singular normal equations mean the step is unobservable; keeping the
         // current estimate is the right answer, not an error.
-        return Ok(c);
+        return Ok(Step::Stuck);
     };
 
     let next = Circle2f {
@@ -272,9 +294,9 @@ fn gauss_newton_step(
         radius: (r + delta[2]) as f32,
     };
     if !next.radius.is_finite() || next.radius <= 0.0 || !next.center.x.is_finite() {
-        return Ok(c);
+        return Ok(Step::Stuck);
     }
-    Ok(next)
+    Ok(Step::To(next))
 }
 
 /// Solve a symmetric positive-definite 3×3 by Gaussian elimination with partial

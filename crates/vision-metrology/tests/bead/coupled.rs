@@ -10,8 +10,8 @@ use vision_metrology::measure::{
 
 use super::ribbon::{Curve, P2, Ribbon, Scene, Stripe, Width};
 use super::{
-    BG, CENTER_TOL, FG, SIGMA, SIZE, WIDTH_TOL, arc, bead, errors, line, perturbed, prior, render,
-    sine, track,
+    BG, CENTER_TOL, FG, SIGMA, SIZE, WIDTH_TOL, arc, bead, errors, line, open, perturbed, prior,
+    render, sine, track,
 };
 
 fn coupled() -> BeadConfig {
@@ -71,8 +71,10 @@ fn coupled_explaining_returns_what_track_returns() {
     let img = render(&ribbon).to_u8();
     let prior = perturbed(&ribbon);
     let mut tracker = BeadTracker::new(coupled()).expect("valid");
-    let trace = explain_bead(&mut tracker, img.as_view(), &prior).expect("explained");
-    let got = tracker.track(img.as_view(), &prior).expect("tracked");
+    let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("explained");
+    let got = tracker
+        .track(img.as_view(), &open(&prior), None)
+        .expect("tracked");
     assert_eq!(trace.result, got);
     for (st, smp) in trace.measure.iter().zip(&got.samples) {
         assert_eq!(
@@ -194,7 +196,7 @@ fn a_parallel_bead_midway_lowers_the_first_pass_margin() {
 #[test]
 fn masked_pixels_never_change_tracking_or_measurement() {
     use vision_metrology::measure::Derivative;
-    use vision_metrology::measure::diagnostics::explain_bead_with_mask;
+    use vision_metrology::measure::diagnostics::explain_bead;
     use vision_metrology::{Error, Image};
 
     let ribbon = bead(line());
@@ -206,23 +208,23 @@ fn masked_pixels_never_change_tracking_or_measurement() {
     cfg.track.profile.derivative = Derivative::Continuous;
     cfg.measure.profile.derivative = Derivative::Continuous;
     let mut tracker = BeadTracker::new(cfg).unwrap();
-    let reference = tracker.track(&img, &prior).unwrap();
+    let reference = tracker.track(&img, &open(&prior), None).unwrap();
     assert_eq!(
         tracker
-            .track_with_mask(&img, &prior, Some(&mask.as_view()))
+            .track(&img, &open(&prior), Some(&mask.as_view()))
             .unwrap(),
         reference
     );
     let wrong = Image::from_vec(h, w, vec![1u8; w * h]).unwrap();
     assert!(matches!(
-        tracker.track_with_mask(&img, &prior, Some(&wrong.as_view())),
+        tracker.track(&img, &open(&prior), Some(&wrong.as_view())),
         Err(Error::SizeMismatch { .. })
     ));
     for row in mask.data_mut().chunks_exact_mut(w) {
         row[130..200].fill(0);
     }
     let mask = mask.as_view();
-    let got = tracker.track_with_mask(&img, &prior, Some(&mask)).unwrap();
+    let got = tracker.track(&img, &open(&prior), Some(&mask)).unwrap();
     assert!(got.summary.support > 0.3 && got.summary.support < 0.9);
     assert!(
         got.samples
@@ -234,9 +236,9 @@ fn masked_pixels_never_change_tracking_or_measurement() {
             *value = 255 - *value;
         }
     }
-    let trace = explain_bead_with_mask(&mut tracker, &img, &prior, Some(&mask)).unwrap();
+    let trace = explain_bead(&mut tracker, &img, &open(&prior), Some(&mask)).unwrap();
     assert_eq!(trace.result, got);
-    assert_ne!(tracker.track(&img, &prior).unwrap(), got);
+    assert_ne!(tracker.track(&img, &open(&prior), None).unwrap(), got);
 }
 
 #[test]
@@ -258,7 +260,7 @@ fn a_mask_can_hide_just_one_wall() {
     let prior = [Point2f::new(20., 89.5), Point2f::new(200., 89.5)];
     let got = BeadTracker::new(cfg)
         .unwrap()
-        .track_with_mask(&img, &prior, Some(&mask.as_view()))
+        .track(&img, &open(&prior), Some(&mask.as_view()))
         .unwrap();
     let middle = &got.samples[got.samples.len() / 2];
     assert!(middle.hit.is_err());

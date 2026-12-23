@@ -134,7 +134,7 @@ fn strips(
         let strip = strip_at(n, s, samples);
         let (sx, sy) = (f64::from(strip.start.x), f64::from(strip.start.y));
         let truth = scene.d - n.0 * sx - n.1 * sy;
-        let mut cal = Caliper::strip(strip, cfg);
+        let mut cal = Caliper::strip(strip, cfg).expect("a valid caliper");
         let found = if unit {
             cal.measure(scene.unit.as_view())
         } else {
@@ -245,7 +245,7 @@ fn rect_default(scene: &Scene, _: &mut Tools, out: &mut Vec<Hit>) {
             half_len: 15.0,
             half_width: 2.5,
         };
-        let mut cal = Caliper::rect(rect, cfg);
+        let mut cal = Caliper::rect(rect, cfg).expect("a valid caliper");
         let e = cal
             .measure(scene.img.as_view())
             .unwrap_or_else(|r| panic!("rect rejected: n={n:?} d={}: {r:?}", scene.d));

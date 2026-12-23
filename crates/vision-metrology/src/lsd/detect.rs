@@ -27,7 +27,7 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use vm_primitives::pyr::level_to_base;
-use vm_primitives::{AsImageView, Pixel, Point2f, PreSmooth, Pyramid, PyramidConfig, Vec2f};
+use vm_primitives::{AsImageView, Error, Pixel, Point2f, PreSmooth, Pyramid, PyramidConfig, Vec2f};
 
 use super::field::LevelField;
 use super::rect::{Rect, Validator};
@@ -45,6 +45,7 @@ use super::region::RegionGrower;
 /// `nfa` is `log10(NFA)`: negative = statistically significant, positive = noise.
 /// `angle` is the segment orientation in `(-π/2, π/2]` radians.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct LineSegment2f {
     /// First endpoint.
     pub p1: Point2f,
@@ -115,7 +116,7 @@ pub struct LsdConfig {
     /// Number of gradient-magnitude bins for pseudo-sorting pixels.
     ///
     /// Higher values give finer pseudo-ordering at the cost of slightly more
-    /// memory for the bucket arrays. Default: `1024`.
+    /// memory for the bucket arrays. At least 1. Default: `1024`.
     pub n_bins: usize,
 
     /// Minimum accepted segment length in pixels (in input-image coordinates).
@@ -180,16 +181,26 @@ impl LsdDetector {
     ///
     /// Pixels next to a NaN or infinite one belong to no segment.
     ///
-    /// The result is empty when a field of `cfg` is NaN.
+    /// The result is empty when no segment is found, and when the image is too small to be
+    /// reduced [`LsdConfig::downscale_levels`] times.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when a number in `cfg` is NaN or `n_bins` is 0.
     pub fn detect<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
         cfg: &LsdConfig,
-    ) -> Vec<LineSegment2f> {
+    ) -> Result<Vec<LineSegment2f>, Error> {
         let img = img.as_view();
         let gates = [cfg.ang_th, cfg.log_eps, cfg.density_th, cfg.min_length];
-        if img.width() == 0 || img.height() == 0 || gates.iter().any(|v| v.is_nan()) {
-            return Vec::new();
+        if gates.iter().any(|v| v.is_nan()) {
+            return Err(Error::InvalidConfig("an LSD setting is NaN"));
+        }
+        if cfg.n_bins == 0 {
+            return Err(Error::InvalidConfig("LSD n_bins must be at least 1"));
+        }
+        if img.width() == 0 || img.height() == 0 {
+            return Ok(Vec::new());
         }
 
         let level = cfg.downscale_levels as usize;
@@ -204,14 +215,14 @@ impl LsdDetector {
         // The pyramid stops early on small images; detecting on a level that
         // does not exist would silently change the reported scale.
         let Some(src) = self.pyr.level(level) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let (w, h) = (src.width(), src.height());
         let ang_th = f64::from(cfg.ang_th.clamp(ANGLE_RANGE.0, ANGLE_RANGE.1)).to_radians();
         let max_mag = self.field.compute(src.data(), w, h, ang_th as f32);
-        self.sort_seeds(max_mag, cfg.n_bins.max(1));
+        self.sort_seeds(max_mag, cfg.n_bins);
         self.grower.reset(w * h);
-        self.run(cfg, ang_th)
+        Ok(self.run(cfg, ang_th))
     }
 
     /// Counting sort of the pixels with a direction into `n_bins` magnitude bins,

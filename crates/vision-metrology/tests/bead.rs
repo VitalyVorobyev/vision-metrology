@@ -136,10 +136,15 @@ fn errors(bead: &TrackedBead, ribbon: &Ribbon) -> (f64, f64, usize) {
     (center, width, n)
 }
 
+/// The points as the open curve a bead tracker takes.
+fn open(points: &[Point2f]) -> vision_metrology::curve::Curve {
+    vision_metrology::curve::Curve::open(points.to_vec()).expect("an open curve")
+}
+
 fn track(cfg: BeadConfig, img: &Image<u8>, prior: &[Point2f]) -> TrackedBead {
     let mut tracker = BeadTracker::new(cfg).expect("a valid config");
     tracker
-        .track(img.as_view(), prior)
+        .track(img.as_view(), &open(prior), None)
         .expect("a trackable prior")
 }
 
@@ -204,17 +209,29 @@ fn tracking_is_deterministic() {
     let img = render(&ribbon).to_u8();
     let prior = perturbed(&ribbon);
     let mut reused = BeadTracker::new(BeadConfig::default()).expect("valid");
-    let first = reused.track(img.as_view(), &prior).expect("tracked");
-    assert_eq!(reused.track(img.as_view(), &prior).expect("tracked"), first);
+    let first = reused
+        .track(img.as_view(), &open(&prior), None)
+        .expect("tracked");
+    assert_eq!(
+        reused
+            .track(img.as_view(), &open(&prior), None)
+            .expect("tracked"),
+        first
+    );
     // A tracker that has worked on another scene and size answers like a fresh one.
     let other = bead(sine());
     let small = Scene::new(320, 240, other.clone(), BG, FG, SIGMA)
         .render()
         .to_u8();
     let _ = reused
-        .track(small.as_view(), &perturbed(&other))
+        .track(small.as_view(), &open(&perturbed(&other)), None)
         .expect("tracked");
-    assert_eq!(reused.track(img.as_view(), &prior).expect("tracked"), first);
+    assert_eq!(
+        reused
+            .track(img.as_view(), &open(&prior), None)
+            .expect("tracked"),
+        first
+    );
     assert_eq!(track(BeadConfig::default(), &img, &prior), first);
 }
 
@@ -237,11 +254,11 @@ fn pixel_types_agree() {
     };
     let wide = BeadTracker::new(cfg16)
         .expect("valid")
-        .track(raster.to_u16().as_view(), &prior)
+        .track(raster.to_u16().as_view(), &open(&prior), None)
         .expect("tracked");
     let float = BeadTracker::new(d)
         .expect("valid")
-        .track(raster.to_f32().as_view(), &prior)
+        .track(raster.to_f32().as_view(), &open(&prior), None)
         .expect("tracked");
     for (name, other) in [("u16", &wide), ("f32", &float)] {
         assert_eq!(other.samples.len(), base.samples.len());
@@ -610,19 +627,28 @@ fn bad_priors_are_errors() {
     let img = Image::from_vec(8, 8, vec![0u8; 64]).expect("image");
     let mut tracker = BeadTracker::new(BeadConfig::default()).expect("valid");
     let p = Point2f::new(2.0, 3.0);
-    let mut fails = |prior: &[Point2f]| tracker.track(img.as_view(), prior).unwrap_err();
-    // Too few points to place stations on.
-    assert_eq!(fails(&[]), Error::InsufficientData { need: 2, got: 0 });
-    assert_eq!(fails(&[p]), Error::InsufficientData { need: 2, got: 1 });
-    // Points enough, but no curve: a prior of length zero, or one with a NaN in it.
+    // A bead has two ends, and a closed curve none.
+    let ring = vision_metrology::curve::Curve::closed(vec![
+        p,
+        Point2f::new(6.0, 3.0),
+        Point2f::new(4.0, 6.0),
+    ]);
+    let ring = ring.expect("a triangle");
+    let closed = Error::InvalidConfig("a bead's prior must be an open curve");
     assert_eq!(
-        fails(&[p, p, p]),
-        Error::Degenerate("bead prior has zero length")
+        tracker.track(img.as_view(), &ring, None).unwrap_err(),
+        closed
     );
     assert_eq!(
-        fails(&[p, Point2f::new(f32::NAN, 1.0)]),
-        Error::Degenerate("bead prior has a non-finite point")
+        explain_bead(&mut tracker, img.as_view(), &ring, None).unwrap_err(),
+        closed
     );
+    // At the end of `f32`'s range the strips cannot be placed: a result, not a panic.
+    let far = open(&[Point2f::new(3e38, 3e38), Point2f::new(3e38, f32::MAX)]);
+    match tracker.track(img.as_view(), &far, None) {
+        Ok(bead) => assert_eq!(bead.summary.support, 0.0),
+        Err(e) => assert!(matches!(e, Error::InvalidConfig(_)), "{e}"),
+    }
     let bad = BeadConfig {
         min_width: 90.0,
         ..BeadConfig::default()
@@ -853,7 +879,7 @@ fn kinds(stations: &[BeadStationTrace]) -> (usize, usize, usize) {
 fn explaining_returns_what_track_returns() {
     let (img, prior, cfg) = troubled();
     let mut tracker = BeadTracker::new(cfg).expect("valid");
-    let trace = explain_bead(&mut tracker, img.as_view(), &prior).expect("tracked");
+    let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
     let tracked = track(cfg, &img, &prior);
     assert_eq!(trace.result, tracked);
     // `Debug` prints each float's shortest round-trip form, so equal text is equal bits,
@@ -878,7 +904,7 @@ fn explaining_returns_what_track_returns() {
 fn the_trace_holds_every_station_of_every_pass() {
     let (img, prior, cfg) = troubled();
     let mut tracker = BeadTracker::new(cfg).expect("valid");
-    let trace = explain_bead(&mut tracker, img.as_view(), &prior).expect("tracked");
+    let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
     let bead = &trace.result;
     let n = bead.samples.len();
     assert_eq!(trace.passes.len(), bead.track.passes.len());
@@ -958,7 +984,8 @@ fn the_trace_holds_every_station_of_every_pass() {
     // DN, and moves the weakest edge, of 9 DN, by 2.5e-4 px. Where it takes the spacing under a
     // whole pixel the smoothing kernel is one sample longer, and the amplitude 0.6 % lower.
     for st in trace.measure.iter().step_by(5) {
-        let mut alone = Caliper::strip(st.strip, cfg.measure.to_measure_config());
+        let mut alone =
+            Caliper::strip(st.strip, cfg.measure.to_measure_config()).expect("a valid caliper");
         let again = explain(&mut alone, img.as_view());
         assert_eq!(again.reject, st.caliper.reject);
         assert_eq!(again.edges.len(), st.caliper.edges.len());
@@ -977,11 +1004,13 @@ fn explaining_leaves_the_tracker_as_it_was() {
     let (img, prior, cfg) = troubled();
     let fresh = track(cfg, &img, &prior);
     let mut tracker = BeadTracker::new(cfg).expect("valid");
-    let first = explain_bead(&mut tracker, img.as_view(), &prior).expect("tracked");
-    let after = tracker.track(img.as_view(), &prior).expect("tracked");
+    let first = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
+    let after = tracker
+        .track(img.as_view(), &open(&prior), None)
+        .expect("tracked");
     assert_eq!(format!("{after:?}"), format!("{fresh:?}"));
     // Explaining again, after tracking, gives the same trace.
-    let again = explain_bead(&mut tracker, img.as_view(), &prior).expect("tracked");
+    let again = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
     assert_eq!(again, first);
 }
 
@@ -991,7 +1020,7 @@ fn a_missing_bead_is_explained_station_by_station() {
     let prior = perturbed(&ribbon);
     let flat = Image::from_vec(SIZE.0, SIZE.1, vec![100u8; SIZE.0 * SIZE.1]).expect("image");
     let mut tracker = BeadTracker::new(BeadConfig::default()).expect("valid");
-    let trace = explain_bead(&mut tracker, flat.as_view(), &prior).expect("a result");
+    let trace = explain_bead(&mut tracker, flat.as_view(), &open(&prior), None).expect("a result");
     assert_eq!(trace.result.track.stop, BeadStop::TooFewValid);
     // One pass, which found nothing and so neither weighed nor moved any station.
     let [pass] = trace.passes.as_slice() else {
@@ -1006,12 +1035,6 @@ fn a_missing_bead_is_explained_station_by_station() {
         assert_eq!(st.caliper.reject, Some(RejectReason::NoEdge));
         assert!(st.caliper.candidates.is_empty());
     }
-    // A bad prior fails as `track` does.
-    let p = Point2f::new(2.0, 3.0);
-    assert_eq!(
-        explain_bead(&mut tracker, flat.as_view(), &[p]).unwrap_err(),
-        Error::InsufficientData { need: 2, got: 1 }
-    );
 }
 
 #[cfg(feature = "serde")]
@@ -1019,7 +1042,7 @@ fn a_missing_bead_is_explained_station_by_station() {
 fn a_bead_trace_serializes() {
     let (img, prior, cfg) = troubled();
     let mut tracker = BeadTracker::new(cfg).expect("valid");
-    let trace = explain_bead(&mut tracker, img.as_view(), &prior).expect("tracked");
+    let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
     let v = serde_json::to_value(&trace).expect("serializable");
     let n = trace.result.samples.len();
     assert_eq!(v["measure"].as_array().map(Vec::len), Some(n));

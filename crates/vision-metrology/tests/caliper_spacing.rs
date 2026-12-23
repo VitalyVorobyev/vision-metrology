@@ -87,12 +87,27 @@ fn every_placement_smooths_over_the_same_distance() {
             angle_extent: 2.0 * half_len / 10_000.0,
             half_width: 0.0,
         };
-        let want = explain(&mut Caliper::strip(strip, cfg), &img);
+        let want = explain(
+            &mut Caliper::strip(strip, cfg).expect("a valid caliper"),
+            &img,
+        );
         assert_eq!((want.samples, want.edges.len()), (20, 1), "{derivative:?}");
         for (name, tol, mut cal) in [
-            ("rect", 1e-3, Caliper::rect(rect, cfg)),
-            ("radial", 1e-3, Caliper::radial(radial, cfg)),
-            ("arc", 1e-2, Caliper::arc(arc, cfg)),
+            (
+                "rect",
+                1e-3,
+                Caliper::rect(rect, cfg).expect("a valid caliper"),
+            ),
+            (
+                "radial",
+                1e-3,
+                Caliper::radial(radial, cfg).expect("a valid caliper"),
+            ),
+            (
+                "arc",
+                1e-2,
+                Caliper::arc(arc, cfg).expect("a valid caliper"),
+            ),
         ] {
             let got = explain(&mut cal, &img);
             assert_eq!(got.edges.len(), 1, "{name}, {derivative:?}");
@@ -127,7 +142,8 @@ fn every_station_of_a_tracker_has_the_same_spacing() {
 
     let cfg = BeadConfig::default();
     let mut tracker = BeadTracker::new(cfg).expect("a valid config");
-    let trace = explain_bead(&mut tracker, &img, &along(2.0)).expect("a trace");
+    let prior = vision_metrology::curve::Curve::open(along(2.0)).expect("a prior");
+    let trace = explain_bead(&mut tracker, &img, &prior, None).expect("a trace");
     let (track, measure) = (cfg.track.profile.step, cfg.measure.profile.step);
     let mut stations = 0;
     for (st, step) in trace

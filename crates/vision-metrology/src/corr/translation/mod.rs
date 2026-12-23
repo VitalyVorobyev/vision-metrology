@@ -173,7 +173,11 @@ impl TranslationEstimator {
         let too_low = cfg
             .min_score
             .is_some_and(|floor| peak.score < f64::from(floor));
-        if too_low || margin < cfg.min_margin as f64 {
+        if too_low {
+            out.status = TranslationStatus::LowScore;
+            return Ok((out, stats));
+        }
+        if margin < cfg.min_margin as f64 {
             out.status = TranslationStatus::Ambiguous;
             return Ok((out, stats));
         }
