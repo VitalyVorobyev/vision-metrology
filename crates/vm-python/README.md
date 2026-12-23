@@ -133,6 +133,8 @@ Each Rust config is a Python class with keyword arguments, for example
   carry the edges' positions but not their amplitudes;
 - a tracking pass's chosen pairs: `BeadPassTrace` carries each pair's offset
   (`observed`), and its `calipers` every edge the pair was chosen from;
+- `Edge1DConfig::validate`: the detectors check their config on every call and raise
+  `ValueError`;
 - pyramids and direction fields;
 - `RigPoseEstimator`'s streaming `begin`/`step`: Python passes the whole sequence.
 

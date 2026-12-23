@@ -110,7 +110,7 @@ pub enum RobustLoss {
 
 impl RobustLoss {
     /// Whether the constant is one that the fitters accept.
-    pub(crate) fn validate(self) -> Result<(), Error> {
+    fn validate(self) -> Result<(), Error> {
         match self {
             Self::Huber { k } if k.is_nan() || k < 0.0 => Err(Error::InvalidConfig(
                 "fit: the Huber constant must not be negative or NaN",
@@ -228,8 +228,23 @@ pub struct FitConfig {
     pub ransac: Option<RansacConfig>,
     /// Maximum refinement iterations. `0` returns the algebraic solution.
     pub max_iters: usize,
-    /// Stop when the parameter update falls below this, in pixels.
+    /// Stop when the parameter update falls below this, in pixels. At 0 every one of the
+    /// `max_iters` iterations runs, at infinity one. Every fitter returns
+    /// [`Error::InvalidConfig`] for NaN or a negative value.
     pub tol: f32,
+}
+
+impl FitConfig {
+    /// Whether the settings are ones that the fitters accept; they ask before they look at
+    /// the points.
+    pub(crate) fn validate(&self) -> Result<(), Error> {
+        if self.tol.is_nan() || self.tol < 0.0 {
+            return Err(Error::InvalidConfig(
+                "fit: the tolerance must not be negative or NaN",
+            ));
+        }
+        self.loss.validate()
+    }
 }
 
 impl Default for FitConfig {
@@ -424,6 +439,17 @@ mod tests {
                     );
                 }
             }
+        }
+        for tol in [f32::NAN, -1.0] {
+            let cfg = FitConfig {
+                tol,
+                ..FitConfig::default()
+            };
+            assert!(matches!(fit_line(&pts, &cfg), Err(Error::InvalidConfig(_))));
+            assert!(matches!(
+                fit_rigid(&pts, &pts, None, &cfg),
+                Err(Error::InvalidConfig(_))
+            ));
         }
         for e in fits(RobustLoss::Tukey { c: 0.0 }) {
             assert!(matches!(e, Some(Error::InvalidConfig(_))), "{e:?}");

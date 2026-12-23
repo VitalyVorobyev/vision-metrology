@@ -2,7 +2,8 @@
 
 use vision_metrology::matching::*;
 use vision_metrology::scale::*;
-use vision_metrology::{Image, Point2f, Polyline2f, Rect2f, Similarity2f, Vec2f};
+use vision_metrology::warp::Interp;
+use vision_metrology::{Edgel, Image, Point2f, Polyline2f, Rect2f, Similarity2f, Vec2f};
 
 use crate::relations::*;
 use crate::scenes::PART;
@@ -11,7 +12,8 @@ use crate::scenes::PART;
 const ORIGIN: (f32, f32) = (52.0, 48.0);
 
 /// A model of the part as the frame turns it, taught at the frame's base size and light.
-/// The search ranges are narrow: they are the caller's, not a relation.
+/// The ranges are narrow: they are the caller's, not a relation. Angle 0 is a step of the
+/// search on every pyramid level, so no two steps tie, and all frames start from one pose.
 fn taught(f: &Frame, scales: (f32, f32)) -> (ShapeModel, Point2f) {
     let turned = f.turn != Turn::None;
     let (w, h) = if turned {
@@ -33,7 +35,7 @@ fn taught(f: &Frame, scales: (f32, f32)) -> (ShapeModel, Point2f) {
     let origin = base.at(ORIGIN.0, ORIGIN.1);
     let cfg = ShapeModelConfig {
         origin: Some(origin),
-        angle_range: (-0.2, 0.2),
+        angle_range: (-0.16, 0.16),
         scale_range: scales,
         ..Default::default()
     };
@@ -55,6 +57,10 @@ fn search(f: &Frame, refinement: Refinement) -> ShapeSearchConfig {
     ShapeSearchConfig {
         min_contrast: Contrast::Raw(f.contrast(10.0)),
         refinement,
+        tuning: ShapeSearchTuning {
+            angle_step: Some(0.01),
+            ..Default::default()
+        },
         ..Default::default()
     }
 }
@@ -74,20 +80,80 @@ fn find(i: &Raster, f: &Frame, refinement: Refinement) -> Reading {
     Reading::of(found.iter().map(|m| placed(m, origin, f)))
 }
 
-/// The mean of the point scores is the match's score.
-fn point_scores(i: &Raster, f: &Frame) -> Reading {
-    let (model, origin) = taught(f, (1.0, 1.0));
-    let still = ShapeMatch {
-        pose: Similarity2f::from_isometry(
-            vision_metrology::Isometry2f::translation(f.at(0.0, 0.0).x, f.at(0.0, 0.0).y),
-            1.0,
-        ),
+/// The points of a model taught in the image itself, with the part or half of it unmasked.
+fn built(i: &Raster, f: &Frame, half: bool) -> Reading {
+    let (a, b) = (f.at(22.0, 16.0), f.at(82.0, 80.0));
+    let roi = Rect2f {
+        x: a.x.min(b.x),
+        y: a.y.min(b.y),
+        width: (a.x - b.x).abs(),
+        height: (a.y - b.y).abs(),
+    };
+    let cfg = ShapeModelConfig {
+        origin: Some(f.at(ORIGIN.0, ORIGIN.1)),
+        min_contrast: Contrast::Raw(f.contrast(10.0)),
+        tuning: ShapeModelTuning {
+            max_points: None,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let mask = Image::from_fn(i.w, i.h, |x, y| {
+        u8::from(f.unmap([x as f64, y as f64])[1] < 50.0)
+    });
+    let mask = mask.as_view();
+    let mask = half.then_some(&mask);
+    on_any_depth!(i, |v| geometry(
+        ShapeModelBuilder::new().build_with_mask(v, roi, mask, &cfg)
+    ))
+}
+
+/// A crop of a match, each pixel placed where the base part has it.
+fn cropped(i: &Raster, f: &Frame) -> Reading {
+    let rect = Rect2f {
+        x: 30.0,
+        y: 20.0,
+        width: 32.0,
+        height: 40.0,
+    };
+    let spec = CropSpec::new(rect, 1.0);
+    let map = still_match(f).model_frame_map(&spec);
+    let values: Vec<f32> = on_any_depth!(i, |v| {
+        let mut dst = vec![Default::default(); map.width() * map.height()];
+        let mut mask = vec![0u8; dst.len()];
+        let border = vision_metrology::BorderMode::Constant(Default::default());
+        map.apply_with_mask(v, &mut dst, &mut mask, Interp::Bilinear, border)
+            .expect("its size");
+        let seen = dst.iter().zip(&mask).filter(|(_, m)| **m > 0);
+        // The part is always seen whole, or the image is one of the tiny ones.
+        seen.map(|(v, _)| vision_metrology::Pixel::to_f32(*v))
+            .collect()
+    });
+    if values.len() < map.width() * map.height() {
+        return Reading::refused("the crop leaves the image");
+    }
+    Reading::of(values.iter().enumerate().map(|(k, &v)| {
+        let (x, y) = ((k % map.width()) as f32, (k / map.width()) as f32);
+        Feature::at(f.at(30.0 + x, 20.0 + y)).with(Unit::Level, v)
+    }))
+}
+
+/// A match of the base part, where a shift took it.
+fn still_match(f: &Frame) -> ShapeMatch {
+    let t = f.at(0.0, 0.0);
+    ShapeMatch {
+        pose: Similarity2f::from_isometry(vision_metrology::Isometry2f::translation(t.x, t.y), 1.0),
         position: f.at(ORIGIN.0, ORIGIN.1),
         score: 1.0,
         support: 0,
         level: 0,
-    };
-    let _ = origin;
+    }
+}
+
+/// The mean of the point scores is the match's score.
+fn point_scores(i: &Raster, f: &Frame) -> Reading {
+    let model = taught(f, (1.0, 1.0)).0;
+    let still = still_match(f);
     let terms = on_any_depth!(i, |v| diagnostics::match_point_scores(
         v,
         &model,
@@ -151,19 +217,34 @@ fn any_scale(i: &Raster, f: &Frame) -> Reading {
     })
 }
 
+/// The search and both refinements work relative to the pixel grid, so whole pixels and
+/// quarter turns change only roundings: of the position, the angle and the transform that
+/// places a point, four at the coordinate's size. At another size the part is drawn on other
+/// pixels, and what limits a cell is stated in the operator's documentation:
+/// - `find_scale_invariant` ends with `LeastSquares`, good to 0.05 px: 0.1 px for two results.
+/// - `estimate_scale_moments` compares the farthest pixels from the centre. Each is up to half
+///   a pixel off, and the model's radius is 32 px: (0.5 + 2·0.5) / 32 at twice the size.
+/// - `estimate_scale_logpolar` finds a peak between rows that are ln(1.15 / 0.25) / 96 = 1.6%
+///   apart. A tenth of a row is 0.0032 at a scale of 2.
 #[rustfmt::skip]
 pub const TABLE: &[OnImage] = &[
     //       operator                                     scene  reach run                                              shift     scale   turn      gain   offset depth    stride tiny   poison
-    OnImage("matching::ShapeMatcher::find",               &PART, 12, |i, f| find(i, f, Refinement::LeastSquares),       [Px(0.05), RANGE, Px(0.05), Exact, Exact, Exact,   Exact, Exact, Exact]),
-    OnImage("matching::ShapeMatcher (interpolated)",      &PART, 12, |i, f| find(i, f, Refinement::Interpolate),        [Px(0.3),  RANGE, Px(0.3),  Exact, Exact, Exact,   Exact, Exact, Exact]),
-    OnImage("matching::ShapeModelBuilder::build",         &PART, 12, |i, f| find(i, f, Refinement::None),               [Px(1.0),  RANGE, Px(1.0),  Exact, Exact, Exact,   Exact, Exact, Exact]),
-    OnImage("matching::diagnostics::match_point_scores",  &PART, 12, point_scores,                                      [Ulps(2),  RANGE, THINNED,  Exact, Exact, Exact,   Exact, Exact, Exact]),
-    OnImage("scale::estimate_scale_moments",              &PART, 14, moments,                                           [Ulps(1),  Px(0.03), Px(0.03), Exact, Exact, U8_ONLY, Exact, Exact, U8_ONLY]),
-    OnImage("scale::estimate_scale_logpolar",             &PART, 6,  logpolar,                                          [Ulps(1),  Px(0.03), Px(0.03), Exact, Exact, U8_ONLY, Exact, Exact, U8_ONLY]),
-    OnImage("scale::find_scale_invariant",                &PART, 6,  any_scale,                                         [Px(0.05), Px(0.5), Px(0.05), Exact, Exact, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("matching::ShapeMatcher::find",               &PART, 12, |i, f| find(i, f, Refinement::LeastSquares),       [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
+    OnImage("matching::ShapeMatcher (interpolated)",      &PART, 12, |i, f| find(i, f, Refinement::Interpolate),        [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
+    OnImage("matching::ShapeMatcher (unrefined)",         &PART, 12, |i, f| find(i, f, Refinement::None),               [Ulps(4), RANGE, Ulps(4), Exact, Exact, Exact,   Exact, Exact, Exact]),
+    OnImage("matching::ShapeModelBuilder::build",         &PART, 8,  |i, f| built(i, f, false),                         [LEVELS,  RANGE, Ulps(8), Exact, Exact, Exact,   Exact, Exact, Exact]),
+    OnImage("matching::ShapeModelBuilder::build_with_mask", &PART, 8, |i, f| built(i, f, true),                         [LEVELS,  RANGE, Ulps(8), Exact, Exact, Exact,   Exact, Exact, Exact]),
+    OnImage("matching::ShapeMatch::model_frame_map",      &PART, 18, cropped,                                           [Exact,   RANGE, AXES,    Exact, Exact, Exact,   Exact, Exact, BLENDED]),
+    OnImage("matching::diagnostics::match_point_scores",  &PART, 12, point_scores,                                      [Ulps(2), RANGE, THINNED, Exact, Exact, Exact,   Exact, Exact, Exact]),
+    OnImage("scale::estimate_scale_moments",              &PART, 14, moments,                                           [Ulps(1), Px(0.047), Ulps(1), Exact, Exact, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("scale::estimate_scale_logpolar",             &PART, 6,  logpolar,                                          [Ulps(1), Px(0.0032), Ulps(1), Exact, Exact, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("scale::find_scale_invariant",                &PART, 6,  any_scale,                                         [Ulps(4), Px(0.1), Ulps(4), Exact, Exact, U8_ONLY, Exact, Exact, U8_ONLY]),
 ];
 const RANGE: Claim = No("the model states its range of scales: `find_scale_invariant` has none");
 const THINNED: Claim = No("the points left after thinning are not the same");
+const LEVELS: Claim = Ulps(4);
+const AXES: Claim = No("the crop has the model's axes, and the row does not turn the model");
+const BLENDED: Claim = No("a crop copies what the image holds");
 
 /// The part's outline as a polygon with a point per pixel or so.
 fn outline() -> Vec<Point2f> {
@@ -205,6 +286,21 @@ fn from_points(p: &[Point2f], _unit: f32) -> Reading {
         &ShapeModelConfig::default(),
     ))
 }
+fn from_edgels(p: &[Point2f], _unit: f32) -> Reading {
+    let edgels: Vec<Edgel> = p
+        .iter()
+        .map(|&p| Edgel {
+            p,
+            n: Vec2f::new(1.0, 0.0),
+            strength: 100.0,
+            idx: (0, 0),
+        })
+        .collect();
+    geometry(ShapeModel::from_edgels(
+        &edgels,
+        &ShapeModelConfig::default(),
+    ))
+}
 fn resampled(p: &[Point2f], _unit: f32) -> Reading {
     let dirs = vec![Vec2f::new(1.0, 0.0); p.len()];
     let model = ShapeModel::from_directed_points(p, &dirs, &ShapeModelConfig::default());
@@ -217,6 +313,7 @@ pub const MODELS: &[OnPoints] = &[
     //        operator                                       points   run             shift    unit    size    turn     reverse  poison
     OnPoints("matching::ShapeModel::from_polylines",         outline, from_polylines, [Ulps(2), PIXELS, PIXELS, Ulps(2), Ulps(2), Exact]),
     OnPoints("matching::ShapeModel::from_directed_points",   outline, from_points,    [Ulps(2), PIXELS, PIXELS, Ulps(2), Ulps(2), Exact]),
+    OnPoints("matching::ShapeModel::from_edgels",            outline, from_edgels,    [Ulps(2), PIXELS, PIXELS, Ulps(2), Ulps(2), Exact]),
     OnPoints("matching::ShapeModel::resample_at",            outline, resampled,      [GRID,    PIXELS, PIXELS, GRID,    GRID,    Exact]),
 ];
 const PIXELS: Claim = No("a model is in pixels: how many levels it gets depends on its size");
@@ -253,10 +350,13 @@ fn a_disc_keeps_its_scale() {
         .expect("a circle");
     for refinement in [Refinement::Interpolate, Refinement::LeastSquares] {
         for scale in [0.94f32, 0.97, 1.0, 1.03, 1.06] {
-            let found =
-                ShapeMatcher::new().find(disc(25.0 * scale), &model, &search(&STILL, refinement));
+            let cfg = ShapeSearchConfig {
+                tuning: ShapeSearchTuning::default(),
+                ..search(&STILL, refinement)
+            };
+            let found = ShapeMatcher::new().find(disc(25.0 * scale), &model, &cfg);
             let got = found.first().expect("a disc").scale();
-            // 0.3 px on the radius for the quadratic, 0.05 for the edges.
+            // On the radius, as documented: 0.3 px for the quadratic, 0.05 px for the edges.
             let tol = if refinement == Refinement::Interpolate {
                 0.3 / 25.0
             } else {
@@ -308,6 +408,33 @@ fn tuned(tuning: ShapeSearchTuning) -> Reading {
         ..Default::default()
     })
 }
+/// Five bars, 16 px apart: a pose one bar further on lies on four of them.
+fn bars(max_overlap: f32) -> Reading {
+    let image = Image::from_fn(240, 130, |x, y| {
+        let inside = (80..160).contains(&x) && (35..95).contains(&y);
+        if inside && x % 16 < 8 { 120u8 } else { 20 }
+    });
+    let roi = Rect2f {
+        x: 74.0,
+        y: 29.0,
+        width: 84.0,
+        height: 72.0,
+    };
+    let cfg = ShapeModelConfig {
+        angle_range: (0.0, 0.0),
+        ..Default::default()
+    };
+    let model = ShapeModelBuilder::new()
+        .build(&image, roi, &cfg)
+        .expect("bars");
+    let cfg = ShapeSearchConfig {
+        max_overlap,
+        max_matches: None,
+        ..Default::default()
+    };
+    let found = ShapeMatcher::new().find(&image, &model, &cfg);
+    Reading::of(found.iter().map(|m| Feature::at(m.position)))
+}
 fn built_with(cfg: ShapeModelConfig) -> Reading {
     let roi = Rect2f {
         x: 8.0,
@@ -322,14 +449,14 @@ fn built_with(cfg: ShapeModelConfig) -> Reading {
 const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                                               NaN    +inf   −1
     Setting("ShapeSearchConfig::min_score",             |v| found_with(ShapeSearchConfig { min_score: v, ..Default::default() }),           [Exact, Exact, FLOOR]),
-    Setting("ShapeSearchConfig::max_overlap",           |v| found_with(ShapeSearchConfig { max_overlap: v, ..Default::default() }),         [Exact, ONE, ONE]),
+    Setting("ShapeSearchConfig::max_overlap",           bars,                                                                             [Exact, APART, Exact]),
     Setting("ShapeSearchConfig::min_contrast",          |v| found_with(ShapeSearchConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("ShapeSearchConfig::angle_range",           |v| found_with(ShapeSearchConfig { angle_range: Some((-0.1, v)), ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ShapeSearchConfig::scale_range",           |v| found_with(ShapeSearchConfig { scale_range: Some((1.0, v)), ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ShapeSearchConfig::roi",                   |v| found_with(ShapeSearchConfig { roi: Some(Rect2f { x: 0.0, y: 0.0, width: v, height: 90.0 }), ..Default::default() }), [Exact, WIDE, Exact]),
-    Setting("ShapeSearchTuning::greediness",            |v| tuned(ShapeSearchTuning { greediness: v, ..Default::default() }),               [Exact, EFFORT, EFFORT]),
-    Setting("ShapeSearchTuning::angle_step",            |v| tuned(ShapeSearchTuning { angle_step: Some(v), ..Default::default() }),         [Exact, Exact, EFFORT]),
-    Setting("ShapeSearchTuning::scale_step",            |v| tuned(ShapeSearchTuning { scale_step: Some(v), ..Default::default() }),         [Exact, Exact, EFFORT]),
+    Setting("ShapeSearchTuning::greediness",            |v| tuned(ShapeSearchTuning { greediness: v, ..Default::default() }),               [Exact, CLAMPED, CLAMPED]),
+    Setting("ShapeSearchTuning::angle_step",            |v| tuned(ShapeSearchTuning { angle_step: Some(v), ..Default::default() }),         [Exact, Exact, DERIVED]),
+    Setting("ShapeSearchTuning::scale_step",            |v| tuned(ShapeSearchTuning { scale_step: Some(v), ..Default::default() }),         [Exact, Exact, DERIVED]),
     Setting("ShapeSearchTuning::coarse_score_factor",   |v| tuned(ShapeSearchTuning { coarse_score_factor: v, ..Default::default() }),      [Exact, Exact, FLOOR]),
     Setting("ShapeModelConfig::min_contrast",           |v| built_with(ShapeModelConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("ShapeModelConfig::origin",                 |v| built_with(ShapeModelConfig { origin: Some(Point2f::new(v, 3.0)), ..Default::default() }), [Exact, Exact, No("a coordinate has a sign")]),
@@ -341,9 +468,9 @@ const SETTINGS: &[Setting] = &[
     Setting("estimate_scale_logpolar centre",           centred,                                                                            [Exact, Exact, No("a coordinate has a sign")]),
 ];
 const WIDE: Claim = No("cut to the model's range, or to the image");
-const ONE: Claim = No("one match has nothing to overlap");
-const EFFORT: Claim =
-    No("search effort: a value that makes no sense falls back to a slower search");
+const APART: Claim = No("the largest share allowed: every pose is reported, however close");
+const CLAMPED: Claim = No("clamped to 0 to 1, as documented");
+const DERIVED: Claim = No("a step that is not positive is derived from the model, as documented");
 const FLOOR: Claim = No("a floor that every edge passes");
 
 fn with_search(scale_search: (f32, f32)) -> Reading {
@@ -367,6 +494,66 @@ fn centred(v: f32) -> Reading {
         Point2f::new(v, 48.0),
         &LogPolarScaleConfig::default(),
     ))
+}
+
+/// The gate that the settings above ask about does run: by default one pose of the bars is
+/// reported, and with every overlap allowed there are more.
+#[test]
+fn overlapping_poses_are_one_match() {
+    let count = |max_overlap| bars(max_overlap).features.len();
+    let default = ShapeSearchConfig::default().max_overlap;
+    assert_eq!(count(default), 1);
+    assert!(count(1.0) > 1);
+}
+
+/// The log-polar estimate is as good for a small model as for a large one.
+#[test]
+fn a_scale_is_read_at_any_size_of_the_model() {
+    let at = |size: f64| {
+        let f = Frame {
+            scale: size,
+            ..STILL
+        };
+        let side = |n: usize| (n as f64 * size) as usize;
+        let image = Raster::new(&PART.render(&f, side(PART.w), side(PART.h)), Depth::U8, 0);
+        (image, f.at(ORIGIN.0, ORIGIN.1))
+    };
+    let mut report = Report::default();
+    for size in [0.4, 0.6, 0.9, 1.5, 4.0, 9.0] {
+        let (image, origin) = at(size);
+        let cfg = ShapeModelConfig {
+            origin: Some(origin),
+            ..Default::default()
+        };
+        let whole = Rect2f {
+            x: 0.0,
+            y: 0.0,
+            width: image.w as f32,
+            height: image.h as f32,
+        };
+        let model = ShapeModelBuilder::new()
+            .build(image.u8(), whole, &cfg)
+            .expect("a part with edges");
+        let radius = model.level_info(0).expect("a level").radius;
+        for scale in [0.7, 1.0, 1.4] {
+            let (scene, centre) = at(size * scale);
+            let cfg = LogPolarScaleConfig::default();
+            let got = estimate_scale_logpolar(&model, scene.u8(), centre, &cfg)
+                .expect("edges")
+                .scale;
+            // A tenth of a row, and an edge found to 0.1 px in each image.
+            let tol = 0.0016 + 0.2 / f64::from(radius);
+            let off = f64::from(got) / scale - 1.0;
+            let case = format!("radius {radius}, scale {scale}");
+            let result = if off.abs() <= tol {
+                Ok(())
+            } else {
+                Err(format!("read {got}: {off:.4} off, allowed {tol:.4}"))
+            };
+            report.note("estimate_scale_logpolar", &case, result);
+        }
+    }
+    report.finish();
 }
 
 #[test]

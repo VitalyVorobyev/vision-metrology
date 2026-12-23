@@ -20,7 +20,7 @@ more than one caller.
 
 - **One module, `measure::numeric`, holds both cores, crate-private.**
   - `minpath::LayeredPath` is the exact min-path.
-  - `whittaker::Smoother` is the robust smoother, with its banded `LDLᵀ`.
+  - `whittaker::Smoother` is the robust smoother, with its `O(n)` solve.
 
   Every caller is in `measure`, and no module outside it needs either core. A public
   operator would carry a semver promise, Python parity and accuracy rows for a generic
@@ -50,6 +50,11 @@ more than one caller.
   the spacing) and per-sample base weights: 0 is a gap and a heavy weight is a pin. It
   runs IRLS under a schedule from the caller, so `fit::RobustLoss` and its annealing stay
   in the bead adaptor. ADR-0018's solve runs on it.
+  - *The solve* eliminates the samples in order. What they say about the current value and
+    step is kept as a sum of two squares whose coefficients are updated without a
+    subtraction, so no stiffness and no gap costs accuracy and a constant passes exactly.
+  - *A faint tension*, 1e-12 of the largest weight, decides what the data leaves open: a
+    lone sample gives a constant. Without any weight the solution is 0.
 - **Periodic variants sit beside the open ones, behind the same entries,** for closed
   priors. The open code paths do not depend on them.
   - *The ring.* `LayeredPath::reset_periodic` adds the step from the last layer back to
@@ -78,11 +83,12 @@ more than one caller.
     `bound()` needs a solve for every state whose bound is under it, and the edge
     tracker stops after 8 refinements and reads the bound instead (ADR-0024).
   - *The cyclic smoother.* `Penalty::cyclic()` wraps the difference penalty round the
-    loop. The system is the open band plus two corner blocks. The first `n − 2`
-    unknowns keep the open pentadiagonal band, a principal submatrix and so positive
-    definite; the last two are eliminated through a 2 × 2 Schur complement. One banded
-    factorisation and three banded solves per solve, exact for any weights, gaps
-    included; about twice the open solve ([performance](../../evidence/speed.md#speed)).
+    loop. The ring is cut at its heaviest sample and solved as an open sequence of the `n`
+    samples from there and the first two again, with those four pinned: once for the data,
+    once for a unit first value and once for a unit first step. A 2 × 2 problem then gives
+    the first value and step. One elimination with three right-hand sides per solve, exact
+    to rounding for any weights, gaps included. The cut is not at a fixed sample, because
+    in a gap next to no penalty would hold the first value.
   - Neither allocates after the warm-up at a given size.
 - **Invariant 13 is amended.** A structured solve that nalgebra lacks lives beside its
   callers, in the module that owns them, rather than beside its only caller.
@@ -98,6 +104,10 @@ more than one caller.
 - **`f64` tables.** They are simpler, but they double the tables' memory and halve the
   vector width of the band passes, which take most of the min-path's time, for no
   accuracy that the tests can see.
+- **A banded factorisation of the smoother's normal equations.** It is the textbook
+  solve, but its entries hold the data under a bending of `(ℓ2/h)⁴`. It loses the data's
+  digits as that grows, and with gaps it needs a diagonal guard, which pulls a stiff
+  solution towards 0.
 - **A different state count per layer.** A banded step needs grids that line up, so the
   layers share one grid and `+∞` marks the states a layer lacks.
 - **A ring solved once per state of the cut layer.** That is exact too, and costs as many open

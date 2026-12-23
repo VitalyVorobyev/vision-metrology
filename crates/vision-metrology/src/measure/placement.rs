@@ -24,7 +24,9 @@ pub struct MeasureRect {
     /// Half-length along the scan axis, in pixels. The profile is
     /// `2·half_len + 1` samples long at `step = 1`.
     pub half_len: f32,
-    /// Half-width across the scan axis, in pixels. `0.0` samples a single line.
+    /// Half-width across the scan axis, in pixels. `0.0` samples a single line; a negative
+    /// value is [`RejectReason::InvalidConfig`](super::RejectReason::InvalidConfig), here and
+    /// in every other placement.
     pub half_width: f32,
 }
 
@@ -44,7 +46,8 @@ pub struct MeasureArc {
     /// Start angle, in radians.
     pub angle_start: f32,
     /// Signed angular extent, in radians. Positive sweeps from +x towards +y, clockwise
-    /// on screen.
+    /// on screen. An edge's `t` is the arc length travelled from `angle_start`, positive
+    /// for either sign.
     pub angle_extent: f32,
     /// Half-width of the radial averaging band, in pixels.
     pub half_width: f32,
@@ -215,8 +218,8 @@ pub(crate) enum Placement {
 }
 
 impl Placement {
-    /// Whether every number in the placement is finite.
-    pub(crate) fn is_finite(&self) -> bool {
+    /// Whether every number in the placement is finite, and the averaging width not negative.
+    pub(crate) fn is_valid(&self) -> bool {
         let numbers = match *self {
             Placement::Rect(r) => [
                 r.center.x,
@@ -244,7 +247,7 @@ impl Placement {
             ],
             Placement::Strip(s) => [s.start.x, s.start.y, s.end.x, s.end.y, s.half_width, 0.0],
         };
-        numbers.iter().all(|v| v.is_finite())
+        numbers.iter().all(|v| v.is_finite()) && self.half_width() >= 0.0
     }
 
     /// Number of profile samples this placement produces at `step` pixels.
@@ -415,10 +418,13 @@ impl Placement {
             Placement::Arc(a) => {
                 let phi = a.angle_start + a.angle_extent * x / denom;
                 let (s, c) = phi.sin_cos();
-                (
-                    a.center + Vec2f::new(c, s) * a.radius,
-                    (phi - a.angle_start) * a.radius,
-                )
+                // Arc length travelled, whichever way the scan turns.
+                let turned = if a.angle_extent < 0.0 {
+                    a.angle_start - phi
+                } else {
+                    phi - a.angle_start
+                };
+                (a.center + Vec2f::new(c, s) * a.radius, turned * a.radius)
             }
             Placement::Radial(r) => {
                 let (s, c) = r.angle.sin_cos();

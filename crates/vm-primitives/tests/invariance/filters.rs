@@ -79,6 +79,119 @@ fn a_wide_gaussian_with_a_bad_pixel() {
     image_defect(TABLE, "filter::gaussian (cascade)", I::Poison, Exact);
 }
 
+type Bordered = fn(&Image<u8>, BorderMode<u8>) -> Image<f32>;
+fn whole(out: Result<Image<u8>, Error>) -> Image<f32> {
+    let out = out.expect("a valid radius");
+    Image::from_fn(out.width(), out.height(), |x, y| {
+        f32::from(out.data()[y * out.width() + x])
+    })
+}
+fn smooth(i: &Image<u8>, sigma: f32, border: BorderMode<u8>) -> Image<f32> {
+    let border = match border {
+        BorderMode::Constant(c) => BorderMode::Constant(f32::from(c)),
+        BorderMode::Reflect101 => BorderMode::Reflect101,
+        _ => BorderMode::Clamp,
+    };
+    gaussian_with_border(i, sigma, border).expect("a valid sigma")
+}
+
+/// The index inside `0..n` that a border mode reads for `x`, written out from its
+/// documentation; `None` is the constant.
+fn continued(x: i64, n: i64, border: BorderMode<u8>) -> Option<usize> {
+    let inside = match border {
+        BorderMode::Constant(_) if !(0..n).contains(&x) => return None,
+        BorderMode::Reflect101 if n > 1 => {
+            let x = x.rem_euclid(2 * (n - 1));
+            x.min(2 * (n - 1) - x)
+        }
+        _ => x.clamp(0, n - 1),
+    };
+    Some(inside as usize)
+}
+
+/// A filter with a border is the filter of the image continued by that border, everywhere:
+/// also in the outermost pixels, which the table above leaves out.
+#[test]
+fn a_border_continues_the_image() {
+    // With `Clamp` a second pass continues the result of the first, not the image.
+    let one_pass: &[(&str, i64, Bordered)] = &[
+        ("box_mean", 2, |i, b| whole(box_mean_with_border(i, 2, b))),
+        ("binomial", 3, |i, b| whole(binomial_with_border(i, 6, b))),
+        ("median", 2, |i, b| whole(median_with_border(i, 2, b))),
+        ("median, wide", 9, |i, b| whole(median_with_border(i, 9, b))),
+        ("erode_gray", 3, |i, b| {
+            whole(erode_gray_with_border(i, 3, b))
+        }),
+        ("dilate_gray", 3, |i, b| {
+            whole(dilate_gray_with_border(i, 3, b))
+        }),
+        ("morph_gradient", 3, |i, b| {
+            whole(morph_gradient_with_border(i, 3, b))
+        }),
+        ("gaussian", 6, |i, b| smooth(i, 2.0, b)),
+        ("gaussian, cascade", 27, |i, b| smooth(i, 9.0, b)),
+    ];
+    let two_passes: &[(&str, i64, Bordered)] = &[
+        ("open_gray", 6, |i, b| whole(open_gray_with_border(i, 3, b))),
+        ("close_gray", 6, |i, b| {
+            whole(close_gray_with_border(i, 3, b))
+        }),
+        ("top_hat", 6, |i, b| whole(top_hat_with_border(i, 3, b))),
+        ("black_hat", 6, |i, b| whole(black_hat_with_border(i, 3, b))),
+    ];
+    let mut report = Report::default();
+    let constant = [BorderMode::Constant(0), BorderMode::Constant(130)];
+    for (filters, borders) in [
+        (
+            one_pass,
+            vec![
+                BorderMode::Clamp,
+                BorderMode::Reflect101,
+                constant[0],
+                constant[1],
+            ],
+        ),
+        (
+            two_passes,
+            vec![BorderMode::Reflect101, constant[0], constant[1]],
+        ),
+    ] {
+        for (w, h) in [(1, 1), (1, 23), (23, 1), (24, 17), (70, 64)] {
+            let scene = TEXTURE.render(&STILL, w, h);
+            let src = Image::from_fn(w, h, |x, y| scene.data()[y * w + x] as u8);
+            for &border in &borders {
+                for &(name, reach, filter) in filters {
+                    let (cw, ch) = (w + 2 * reach as usize, h + 2 * reach as usize);
+                    let larger = Image::from_fn(cw, ch, |x, y| {
+                        let x = continued(x as i64 - reach, w as i64, border);
+                        let y = continued(y as i64 - reach, h as i64, border);
+                        match (x, y, border) {
+                            (Some(x), Some(y), _) => src.data()[y * w + x],
+                            (_, _, BorderMode::Constant(c)) => c,
+                            _ => unreachable!("only the constant has no index"),
+                        }
+                    });
+                    let (got, want) = (filter(&src, border), filter(&larger, border));
+                    // Of the Gaussians only: the table's 26 roundings, in both results.
+                    let tol = if name.starts_with("gaussian") {
+                        52.0 * ulp(255.0)
+                    } else {
+                        0.0
+                    };
+                    let off = (0..w * h).find(|k| {
+                        let at = (k / w + reach as usize) * cw + k % w + reach as usize;
+                        f64::from((got.data()[*k] - want.data()[at]).abs()) > tol
+                    });
+                    let result =
+                        off.map_or(Ok(()), |k| Err(format!("pixel ({}, {})", k % w, k / w)));
+                    report.note(name, &format!("{w}x{h}, {border:?}"), result);
+                }
+            }
+        }
+    }
+    report.finish();
+}
+
 /// `gaussian` over any mix of borders and sizes keeps a flat image flat: the weights sum to 1.
 #[test]
 fn a_flat_image_stays_flat() {

@@ -92,6 +92,48 @@ fn axes() -> Vec<Point2f> {
     ]
 }
 
+/// The same axes, then points on the ellipse and up to 3 px off it, along the axes.
+fn near_an_ellipse() -> Vec<Point2f> {
+    let along = |axis: usize, off: f32| {
+        let (c, p) = (axes()[0], axes()[axis]);
+        p + (p - c).normalize() * off
+    };
+    let mut points = axes();
+    points.extend([0.0, 0.4, -0.4, 0.7, -0.7, 3.0].map(|off| along(1, off)));
+    points.extend([0.0, 0.4, -0.4, 0.7, -0.7, 3.0].map(|off| along(2, off)));
+    points
+}
+fn on_the_ellipse(p: &[Point2f], unit: f32) -> Reading {
+    if p[..3].iter().any(|p| !p.x.is_finite() || !p.y.is_finite()) {
+        // The shape is the caller's: only the points asked about are the operator's input.
+        return Reading::refused("no ellipse");
+    }
+    let axis = p[1] - p[0];
+    let ellipse = Ellipse2f {
+        center: p[0],
+        semi_axes: Vec2f::new(axis.norm(), (p[2] - p[0]).norm()),
+        angle: axis.y.atan2(axis.x),
+    };
+    let near: Vec<bool> = p[3..]
+        .iter()
+        .map(|&p| ellipse.contains(p, 0.5 * unit))
+        .collect();
+    if p[3..]
+        .iter()
+        .zip(&near)
+        .any(|(p, near)| !p.y.is_finite() && !near)
+    {
+        return Reading::refused("a point that is not finite is not near");
+    }
+    let expected = [true, true, true, false, false, false];
+    assert_eq!(
+        near,
+        [expected, expected].concat(),
+        "within 0.5 of the ellipse"
+    );
+    Reading::of(p[3..].iter().map(|&p| Feature::at(p)))
+}
+
 /// The conic's coefficients are `f32` and it is solved through products of them, about the
 /// origin. Here the centre is 14 px from it and the semi-axes 100 and 50: ten rounded
 /// operations, times (100/50)² for the smaller eigenvalue, times the 100 px.
@@ -99,10 +141,12 @@ fn axes() -> Vec<Point2f> {
 pub const TABLE: &[OnPoints] = &[
     //        operator                       points run              shift    unit      size      turn      reverse  poison
     OnPoints("geom::Ellipse2f::to_conic",    axes, conic,            [ORIGIN, Ulps(40), Ulps(40), Ulps(40), ROLES,   Exact]),
+    OnPoints("geom::Ellipse2f::contains",    near_an_ellipse, on_the_ellipse, [Exact, Exact, BAND, Exact, ROLES, Exact]),
     OnPoints("geom::Circle2f",               axes, circle_distance,  [Ulps(1), Exact,   Exact,    Exact,    ROLES,   Exact]),
 ];
 const ORIGIN: Claim =
     No("f32 coefficients about the origin lose the size of a far ellipse, as documented");
+const BAND: Claim = No("its tolerance is a length that must grow with the ellipse: `unit`");
 const ROLES: Claim = No("each point has its own role");
 
 /// Public functions that the tables do not cover, and why.

@@ -3,7 +3,7 @@
 use nalgebra::{DMatrix, DVector};
 
 use super::minpath::{Grid, LayeredPath, Steps};
-use super::whittaker::{Band, Penalty, Smoother};
+use super::whittaker::{Penalty, Smoother};
 
 mod periodic;
 
@@ -331,74 +331,13 @@ fn a_pinned_polar_rim_follows_a_half_ellipse() {
     assert!(worst <= step, "worst {worst} px");
 }
 
-// ── the banded solve ───────────────────────────────────────────────────────
-
-fn dense(b: &Band) -> DMatrix<f64> {
-    let n = b.diag.len();
-    DMatrix::from_fn(n, n, |r, c| match r.abs_diff(c) {
-        0 => b.diag[r],
-        1 => b.off1[r.min(c)],
-        2 => b.off2[r.min(c)],
-        _ => 0.0,
-    })
-}
-
-/// `x` from the band solver and from nalgebra's dense Cholesky, `‖Δ‖ / ‖x‖`.
-fn band_vs_dense(band: &mut Band, rhs: &[f64]) -> f64 {
-    let want = dense(band)
-        .cholesky()
-        .expect("SPD")
-        .solve(&DVector::from_column_slice(rhs));
-    assert!(band.factor());
-    let mut got = rhs.to_vec();
-    band.solve_in_place(&mut got);
-    rel_diff(&got, want.as_slice())
-}
+// ── the smoother ───────────────────────────────────────────────────────────
 
 fn rel_diff(got: &[f64], want: &[f64]) -> f64 {
     let diff: f64 = got.iter().zip(want).map(|(a, b)| (a - b).powi(2)).sum();
     let norm: f64 = want.iter().map(|b| b * b).sum();
     (diff / norm).sqrt()
 }
-
-#[test]
-fn the_band_solver_matches_a_dense_cholesky() {
-    let mut rng = Lcg(7);
-    let mut band = Band::default();
-    let mut worst = 0.0f64;
-    for &n in &[1usize, 2, 3, 4, 5, 17, 64, 300] {
-        for _ in 0..5 {
-            // Diagonally dominant: symmetric positive definite.
-            band.zero(n);
-            for v in band.off1.iter_mut().chain(band.off2.iter_mut()) {
-                *v = 2.0 * rng.next() - 1.0;
-            }
-            for d in &mut band.diag {
-                *d = 4.5 + 4.0 * rng.next();
-            }
-            let rhs: Vec<f64> = (0..n).map(|_| 20.0 * rng.next() - 10.0).collect();
-            worst = worst.max(band_vs_dense(&mut band, &rhs));
-
-            // Data weights, damping, tension and bending.
-            let w: Vec<f64> = (0..n).map(|_| 0.5 + 0.5 * rng.next()).collect();
-            let p = Penalty::new(0.1 * rng.next(), 2.0, 8.0, 2.0 + 4.0 * rng.next());
-            band.assemble(&w, p);
-            worst = worst.max(band_vs_dense(&mut band, &rhs));
-        }
-    }
-    assert!(worst < 1e-12, "band vs dense: relative error {worst:e}");
-}
-
-#[test]
-fn a_non_positive_pivot_is_reported() {
-    let mut band = Band::default();
-    band.zero(3);
-    band.diag.copy_from_slice(&[1.0, 1.0, 1.0]);
-    band.off1.copy_from_slice(&[2.0, 0.0]);
-    assert!(!band.factor());
-}
-
-// ── the smoother ───────────────────────────────────────────────────────────
 
 /// The normal equations of the weighted problem, built densely from the difference
 /// matrices, and solved by nalgebra.
@@ -414,14 +353,10 @@ fn dense_smooth(obs: &[f64], w: &[f64], p: Penalty) -> Vec<f64> {
         1 => -2.0,
         _ => 0.0,
     });
-    let mut a = DMatrix::from_diagonal(&DVector::from_column_slice(w))
+    let a = DMatrix::from_diagonal(&DVector::from_column_slice(w))
         + DMatrix::identity(n, n) * p.damping
         + d1.transpose() * &d1 * p.tension
         + d2.transpose() * &d2 * p.bending;
-    let guard = 1e-9 * (0..n).map(|i| a[(i, i)]).fold(1.0, f64::max);
-    for i in 0..n {
-        a[(i, i)] += guard;
-    }
     let rhs = DVector::from_iterator(
         n,
         w.iter()
@@ -429,6 +364,184 @@ fn dense_smooth(obs: &[f64], w: &[f64], p: Penalty) -> Vec<f64> {
             .map(|(&w, &o)| if w > 0.0 { w * o } else { 0.0 }),
     );
     a.cholesky().expect("SPD").solve(&rhs).as_slice().to_vec()
+}
+
+/// `(constant, slope)` of the weighted least-squares line through `obs`.
+fn weighted_line(obs: &[f64], w: &[f64]) -> (f64, f64) {
+    let total: f64 = w.iter().sum();
+    let mean = |v: &dyn Fn(usize) -> f64| (0..w.len()).map(|i| w[i] * v(i)).sum::<f64>() / total;
+    let (at, level) = (mean(&|i| i as f64), mean(&|i| obs[i]));
+    let spread = mean(&|i| (i as f64 - at).powi(2));
+    let slope = if spread > 0.0 {
+        mean(&|i| (i as f64 - at) * (obs[i] - level)) / spread
+    } else {
+        0.0
+    };
+    (level - slope * at, slope)
+}
+
+/// Every stiffness a config can ask for, up to `f32::MAX` px at a spacing of `1e-3`.
+const LENGTHS: [f64; 9] = [0.0, 1.0, 30.0, 100.0, 1e3, 1e4, 1e6, 1e12, 3e41];
+
+/// Weights over `n` samples: all there; every third missing; a long gap; two neighbours
+/// only; one alone; two far apart, one of them hardly trusted.
+fn supports(n: usize) -> Vec<Vec<f64>> {
+    let of = |f: &dyn Fn(usize) -> f64| (0..n).map(f).collect::<Vec<f64>>();
+    let yes = |b: bool| if b { 1.0 } else { 0.0 };
+    vec![
+        of(&|_| 1.0),
+        of(&|i| yes(i % 3 != 1)),
+        of(&|i| yes(i < 4 || i > n - 3)),
+        of(&|i| yes(i == n / 2 || i == n / 2 + 1)),
+        of(&|i| yes(i == n / 5)),
+        of(&|i| yes(i == 1) + 1e-9 * yes(i == n - 2)),
+    ]
+}
+
+#[test]
+fn a_constant_passes_at_any_stiffness() {
+    let mut sm = Smoother::default();
+    let mut worst = 0.0f64;
+    for n in [5usize, 8, 361, 20_000] {
+        for w in supports(n) {
+            // What a gap holds is never read.
+            let obs: Vec<f64> = w
+                .iter()
+                .map(|&w| if w > 0.0 { 5.1 } else { f64::NAN })
+                .collect();
+            for tension in [0.0, 2.0, 1e5] {
+                for bending in LENGTHS {
+                    let open = Penalty::new(0.0, tension, bending, 1.0);
+                    for p in [open, open.cyclic()] {
+                        assert!(sm.solve(&obs, &w, p), "{p:?}");
+                        let off = sm.u.iter().fold(0.0f64, |m, u| m.max((u - 5.1).abs()));
+                        assert!(off < 1e-9, "n {n} {p:?}: off by {off:e}");
+                        worst = worst.max(off);
+                    }
+                }
+            }
+        }
+    }
+    eprintln!("constant: worst error {worst:e}");
+}
+
+#[test]
+fn a_stiff_smoother_fits_the_weighted_line() {
+    let mut rng = Lcg(17);
+    let mut sm = Smoother::default();
+    for n in [5usize, 60, 361] {
+        for w in supports(n).into_iter().take(4) {
+            let obs: Vec<f64> = (0..n).map(|i| 8.0 - 0.03 * i as f64 + rng.next()).collect();
+            let (level, slope) = weighted_line(&obs, &w);
+            // Data on a line comes back at any stiffness.
+            let line: Vec<f64> = (0..n).map(|i| level + slope * i as f64).collect();
+            for bending in &LENGTHS[1..] {
+                let p = Penalty::new(0.0, 0.0, *bending, 1.0);
+                assert!(sm.solve(&line, &w, p));
+                let err = rel_diff(&sm.u, &line);
+                assert!(err < 1e-8, "n {n} bending {bending:e}: line off by {err:e}");
+            }
+            // Anything else, by the line nearest to it once the bending is stiff enough.
+            for bending in &LENGTHS[6..] {
+                let p = Penalty::new(0.0, 0.0, *bending, 1.0);
+                assert!(sm.solve(&obs, &w, p));
+                let err = rel_diff(&sm.u, &line);
+                assert!(err < 1e-8, "n {n} bending {bending:e}: fit off by {err:e}");
+            }
+        }
+    }
+}
+
+/// The least-squares problem itself, its rows from the largest down, by nalgebra's QR. It
+/// loses half the digits the normal equations do, and so reaches stiffer problems.
+fn dense_rows(obs: &[f64], w: &[f64], p: Penalty) -> Vec<f64> {
+    let n = obs.len();
+    let at = |i: usize| if p.wrap { i % n } else { i };
+    let mut rows: Vec<(Vec<(usize, f64)>, f64)> = Vec::new();
+    let k = p.bending.sqrt();
+    for i in 0..if p.wrap { n } else { n - 2 } {
+        rows.push((vec![(i, k), (at(i + 1), -2.0 * k), (at(i + 2), k)], 0.0));
+    }
+    let k = p.tension.sqrt();
+    for i in 0..if p.wrap { n } else { n - 1 } {
+        rows.push((vec![(i, -k), (at(i + 1), k)], 0.0));
+    }
+    for i in 0..n {
+        rows.push((vec![(i, p.damping.sqrt())], 0.0));
+        rows.push((vec![(i, w[i].sqrt())], w[i].sqrt() * obs[i]));
+    }
+    let size = |row: &(Vec<(usize, f64)>, f64)| row.0.iter().fold(0.0f64, |m, v| m.max(v.1.abs()));
+    rows.sort_by(|a, b| size(b).total_cmp(&size(a)));
+    let mut a = DMatrix::zeros(rows.len(), n);
+    let mut y = DVector::zeros(rows.len());
+    for (r, (row, rhs)) in rows.iter().enumerate() {
+        for &(c, v) in row {
+            a[(r, c)] += v;
+        }
+        y[r] = *rhs;
+    }
+    let qr = a.qr();
+    let x: Option<DVector<f64>> = qr.r().solve_upper_triangular(&(qr.q().transpose() * y));
+    x.expect("full rank").as_slice().to_vec()
+}
+
+#[test]
+fn stiff_solves_match_a_dense_qr() {
+    let mut rng = Lcg(23);
+    let mut sm = Smoother::default();
+    for n in [3usize, 4, 7, 40, 90] {
+        for bending in [2.0, 10.0, 60.0, 300.0, 1500.0] {
+            for (damping, tension) in [(0.0, 0.0), (0.02, 0.0), (0.0, 7.0), (0.1, 200.0)] {
+                let obs: Vec<f64> = (0..n)
+                    .map(|i| (0.2 * i as f64).sin() * 5.0 + rng.next())
+                    .collect();
+                let w: Vec<f64> = (0..n)
+                    .map(|i| {
+                        if i > 1 && rng.next() < 0.3 {
+                            0.0
+                        } else {
+                            rng.next() + 0.1
+                        }
+                    })
+                    .collect();
+                let open = Penalty::new(damping, tension, bending, 1.0);
+                for p in [open, open.cyclic()] {
+                    assert!(sm.solve(&obs, &w, p));
+                    let err = rel_diff(&sm.u, &dense_rows(&obs, &w, p));
+                    assert!(err < 1e-8, "n {n} {p:?}: relative error {err:e}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_smoother_without_data_returns_the_prior() {
+    let mut sm = Smoother::default();
+    for p in [
+        Penalty::new(0.0, 0.0, 4.0, 1.0),
+        Penalty::new(0.3, 1.0, 0.0, 1.0),
+    ] {
+        for p in [p, p.cyclic()] {
+            assert!(sm.solve(&[f64::NAN; 6], &[0.0; 6], p));
+            assert_eq!(sm.u, [0.0; 6]);
+        }
+    }
+    // One sample alone is its own answer, and none is none.
+    for p in [
+        Penalty::new(0.0, 2.0, 4.0, 1.0),
+        Penalty::new(0.0, 0.0, 0.0, 1.0),
+    ] {
+        assert!(sm.solve(&[3.0], &[0.5], p) && sm.u == [3.0]);
+        assert!(sm.solve(&[], &[], p) && sm.u.is_empty());
+        assert!(sm.solve(&[3.0, f64::NAN], &[0.5, 0.0], p) && sm.u == [3.0, 3.0]);
+    }
+    // A non-finite observation with weight is refused.
+    assert!(!sm.solve(
+        &[1.0, f64::NAN, 1.0],
+        &[1.0; 3],
+        Penalty::new(0.0, 0.0, 4.0, 1.0)
+    ));
 }
 
 /// A Huber weight of scale `k`.

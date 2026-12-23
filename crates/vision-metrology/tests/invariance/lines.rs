@@ -209,7 +209,7 @@ const SETTINGS: &[Setting] = &[
     Setting("LaserExtractConfig::min_width",      |v| stripe_with(LaserExtractConfig { min_width: v, ..Default::default() }), [GATE, Exact, FLOOR]),
     Setting("LaserExtractConfig::max_width",      |v| stripe_with(LaserExtractConfig { max_width: v, ..Default::default() }), [GATE, FLOOR, Exact]),
     Setting("LaserExtractTuning::max_jump_px",    |v| tuned(LaserExtractTuning { max_jump_px: v, ..Default::default() }),     [GATE, FLOOR, ALONE]),
-    Setting("LaserExtractTuning::prior_weight",   |v| tuned(LaserExtractTuning { prior_weight: v, ..Default::default() }),    [GATE, ONLY, REWARD]),
+    Setting("LaserExtractTuning::prior_weight",   |v| tuned(LaserExtractTuning { prior_weight: v, ..Default::default() }),    [Exact, Exact, UNSAID]),
     Setting("LsdConfig::ang_th",                  |v| segments_with(LsdConfig { ang_th: v, ..Default::default() }),           [Exact, CLAMPED, CLAMPED]),
     Setting("LsdConfig::log_eps",                 |v| segments_with(LsdConfig { log_eps: v, ..Default::default() }),          [Exact, FLOOR, FLOOR]),
     Setting("LsdConfig::density_th",              |v| segments_with(LsdConfig { density_th: v, ..Default::default() }),       [Exact, Exact, FLOOR]),
@@ -218,8 +218,7 @@ const SETTINGS: &[Setting] = &[
 const FLOOR: Claim = No("a gate that everything passes");
 const GATE: Claim = Defect("a NaN gate lets everything pass");
 const ALONE: Claim = No("every step is a jump, so each scan line stands alone");
-const ONLY: Claim = No("only a pair exactly at the predicted centre is left");
-const REWARD: Claim = No("a penalty that rewards: the pairs keep their order here");
+const UNSAID: Claim = Defect("an answer that the documentation does not mention");
 const CLAMPED: Claim = No("clamped to 0.1 to 89 degrees, as documented");
 
 #[test]

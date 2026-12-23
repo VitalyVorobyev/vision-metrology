@@ -175,6 +175,9 @@ impl LsdDetector {
     /// Endpoints are returned in **input-image** coordinates regardless of
     /// `cfg.downscale_levels`.
     ///
+    /// Regions grow from the strongest gradients, in raster order among similar ones, so a
+    /// turned or mirrored image may be cut into other segments.
+    ///
     /// Pixels next to a NaN or infinite one belong to no segment.
     ///
     /// The result is empty when a field of `cfg` is NaN.

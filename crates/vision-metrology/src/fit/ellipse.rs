@@ -59,7 +59,7 @@ use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 /// assert!(fit.rms < 0.05);
 /// ```
 pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, Error> {
-    cfg.loss.validate()?;
+    cfg.validate()?;
     if pts.len() < 5 {
         return Err(Error::InsufficientData {
             need: 5,

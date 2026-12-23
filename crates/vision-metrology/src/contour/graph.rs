@@ -118,8 +118,11 @@ impl GraphEdge {
         }
 
         // --- signed curvature: κ = (t × dt/ds) where × is the 2-D cross product ---
-        // Use discrete approximation: κ[i] ≈ cross(tangent[i-1], tangent[i+1]) / (2 * ds)
-        // At endpoints fall back to one-sided difference.
+        // The tangent at i is the direction of the chord between its neighbours, which is
+        // the arc's own halfway along that chord. The turn from tangent[i-1] to
+        // tangent[i+1] is over the distance between those two stations: at the end of an
+        // open arc it is half a step, not a whole one.
+        let station = |i: usize| 0.5 * (cum[i.saturating_sub(1)] + cum[(i + 1).min(n - 1)]);
         let curvatures: Vec<f32> = (0..n)
             .map(|i| {
                 let prev = if i == 0 { 0 } else { i - 1 };
@@ -137,7 +140,7 @@ impl GraphEdge {
                 // -- the same circle sampled as a longer arc would report a
                 // different curvature, and the documented radians/pixel unit
                 // would not hold.
-                let ds = cum[next] - cum[prev];
+                let ds = station(next) - station(prev);
                 if ds > 0.0 { cross / ds } else { 0.0 }
             })
             .collect();
@@ -395,14 +398,10 @@ mod tests {
         let curvatures = e.curvatures.as_ref().expect("curvatures computed");
 
         // `arc` runs from +x towards +y, clockwise on screen: the documented positive turn.
-        // Skip two points at each end. The endpoint tangents are one-sided, so
-        // they are wrong at index 0 and n-1, and that feeds the symmetric
-        // difference at index 1 and n-2 as well.
-        //
-        // The remaining points agree with 1/r to 6e-4, which is the exact
-        // discrete-chord error for this sampling: sin(2*tau/n) / (2 * chord)
-        // with chord = 2*r*sin(pi/n) gives 0.049699 against 1/r = 0.05.
-        for (i, k) in curvatures.iter().enumerate().take(62).skip(2) {
+        // The first and last points count too, although their tangents are one-sided.
+        // All agree with 1/r to 3e-4, which is the sine in place of the angle for this
+        // sampling: sin(2*tau/n) / (2 * chord) with chord = 2*r*sin(pi/n) gives 0.049699.
+        for (i, k) in curvatures.iter().enumerate() {
             assert!(
                 (k - 1.0 / r).abs() < 1e-3,
                 "curvature {i} should be ~{:.4}, got {k:.4}",
@@ -415,7 +414,7 @@ mod tests {
         reversed.points.reverse();
         reversed.compute_geometry();
         let reversed_k = reversed.curvatures.as_ref().expect("curvatures");
-        for (i, k) in reversed_k.iter().enumerate().take(62).skip(2) {
+        for (i, k) in reversed_k.iter().enumerate() {
             assert!((k + 1.0 / r).abs() < 1e-3, "reversed curvature {i}: {k:.4}");
         }
 
@@ -426,12 +425,23 @@ mod tests {
         half.points.truncate(32);
         half.compute_geometry();
         let half_k = half.curvatures.as_ref().expect("curvatures");
-        for (i, k) in half_k.iter().enumerate().take(30).skip(2) {
+        for (i, k) in half_k.iter().enumerate() {
             assert!(
                 (k.abs() - 1.0 / r).abs() < 1e-3,
                 "curvature {i} of the half arc should still be ~{:.4}, got {k:.4}",
                 1.0 / r
             );
+        }
+        // Nor of how evenly it is sampled.
+        let mut uneven = arc(3, r, 64);
+        for (i, p) in uneven.points.iter_mut().enumerate() {
+            let at = i as f32 + [0.0, 0.3, -0.2, 0.1, -0.3][i % 5];
+            let (sin, cos) = (at / 64.0 * core::f32::consts::TAU).sin_cos();
+            *p = Point2f::new(r * cos, r * sin);
+        }
+        uneven.compute_geometry();
+        for (i, k) in uneven.curvatures.iter().flatten().enumerate() {
+            assert!((k - 1.0 / r).abs() < 1e-3, "uneven curvature {i}: {k:.4}");
         }
         // Tangents stay unit length.
         for t in e.tangents.as_ref().expect("tangents").iter() {

@@ -646,6 +646,27 @@ fn tuned(bending_px: f32, passes: usize, all_passes: bool) -> BeadConfig {
     }
 }
 
+#[test]
+fn a_shifted_prior_is_corrected_in_one_pass_at_any_stiffness() {
+    let ribbon = bead(line());
+    let img = render(&ribbon).to_u8();
+    let len = ribbon.length();
+    let prior = prior(&ribbon, 15.0, len - 15.0, P2::new(0.0, 0.0), |_| 5.0);
+    for spacing in [1.0f32, 4.0] {
+        for bending_px in [4.0f32, 50.0, 100.0, 1e4, f32::MAX] {
+            let mut cfg = tuned(bending_px, 1, false);
+            cfg.spacing = spacing;
+            let got = track(cfg, &img, &prior);
+            let (center, _, _) = errors(&got, &ribbon);
+            let solve = got.track.passes[0].solve.expect("solved");
+            assert!(
+                center < CENTER_TOL && (solve.correction_max - 5.0).abs() < 0.06,
+                "h {spacing}, bending {bending_px}: {center} px left, {solve:?}"
+            );
+        }
+    }
+}
+
 // The penalties act on each pass's correction, so a deviation of the prior shorter than
 // about 2π·bending_px decays over passes rather than in one. The two cases below pin how
 // far the defaults get, and that a shorter bending length converges; the final stage's

@@ -63,7 +63,8 @@ pub struct RigidFit {
     ///
     /// It is the inverse of the normal equations at the final weights, scaled
     /// by the residual variance `Σ w r² / (2·n_used − 3)`. It describes random
-    /// error in the pairs used. It does not cover a wrong matching.
+    /// error in the pairs used. It does not cover a wrong matching. It is as
+    /// accurate for a support far from the origin as for one at it.
     pub cov: Matrix3<f64>,
 }
 
@@ -163,11 +164,8 @@ pub fn fit_rigid(
     cfg: &FitConfig,
 ) -> Result<RigidFit, Error> {
     let s = fit_pose(false, src, dst, weights, cfg)?;
-    let n = s.normal.fixed_view::<3, 3>(0, 0).into_owned();
     let dof = (2 * s.used.len() - 3) as f64;
-    let cov = n.try_inverse().ok_or(Error::Degenerate(
-        "pose fit: the normal equations are singular",
-    ))? * (s.sum_sq / dof);
+    let cov = s.levers.covariance(false)?.fixed_view::<3, 3>(0, 0) * (s.sum_sq / dof);
     let model = Isometry2f::new(s.pose.translation(), s.pose.theta() as f32);
     Ok(RigidFit {
         fit: s.into_fit(model),
@@ -212,11 +210,7 @@ pub fn fit_similarity(
     let cov = if dof == 0 {
         None
     } else {
-        Some(
-            s.normal.try_inverse().ok_or(Error::Degenerate(
-                "pose fit: the normal equations are singular",
-            ))? * (s.sum_sq / dof as f64),
-        )
+        Some(s.levers.covariance(true)? * (s.sum_sq / dof as f64))
     };
     let model = Similarity2f::new(
         s.pose.translation(),
@@ -273,15 +267,55 @@ struct Solve {
     spread: f64,
 }
 
+/// The weighted sums of the levers `u = scale · R · p` that the normal equations hold:
+/// their total weight, their mean and their scatter `Σ w ‖u − ū‖²` about it.
+struct Levers {
+    weight: f64,
+    mean: Vector2<f64>,
+    scatter: f64,
+}
+
+impl Levers {
+    /// The inverse of the normal equations over `(θ, tx, ty, ln s)`, for a unit residual
+    /// variance; without the scale its row and column are zero.
+    ///
+    /// The rows are `J = [perp(u) | I | u]`. About the mean lever the sums of `u` vanish:
+    /// the angle, the logarithm of the scale and the mean's own image are uncorrelated,
+    /// with variances `1/scatter`, `1/scatter` and `I/weight`. The translation is that
+    /// image less the mean lever, `δt = δc − perp(ū) δθ − ū δln s`. Inverting the sums
+    /// about the origin instead loses the scatter under `weight · ‖ū‖²`.
+    fn covariance(&self, similarity: bool) -> Result<Matrix4<f64>, Error> {
+        if !(self.scatter > 0.0 && self.weight > 0.0) {
+            return Err(Error::Degenerate(
+                "pose fit: the normal equations are singular",
+            ));
+        }
+        let turn = 1.0 / self.scatter;
+        let grow = if similarity { turn } else { 0.0 };
+        let (x, y) = (self.mean.x, self.mean.y);
+        let (xx, xy, yy) = (x * x, (grow - turn) * x * y, y * y);
+        let own = 1.0 / self.weight;
+        let (tx, ty) = (own + turn * yy + grow * xx, own + turn * xx + grow * yy);
+        #[rustfmt::skip]
+        let cov = Matrix4::new(
+            turn,      turn * y,  -turn * x, 0.0,
+            turn * y,  tx,        xy,        -grow * x,
+            -turn * x, xy,        ty,        -grow * y,
+            0.0,       -grow * x, -grow * y, grow,
+        );
+        Ok(cov)
+    }
+}
+
 /// What both public fits share: the pose, the pairs used, their residual sums
-/// and the normal equations over `(θ, tx, ty, ln s)`.
+/// and the levers behind the covariance.
 struct Solved {
     pose: Pose,
     used: Vec<u32>,
     sum_sq: f64,
     rms: f32,
     max_dev: f32,
-    normal: Matrix4<f64>,
+    levers: Levers,
 }
 
 impl Solved {
@@ -303,7 +337,7 @@ fn fit_pose(
     weights: Option<&[f32]>,
     cfg: &FitConfig,
 ) -> Result<Solved, Error> {
-    cfg.loss.validate()?;
+    cfg.validate()?;
     let active = validate(src, dst, weights)?;
     let support = match &cfg.ransac {
         Some(rc) => consensus(similarity, src, dst, weights, &active, rc)?,
@@ -345,9 +379,7 @@ fn fit_pose(
     let pose = sol.pose;
     let mut used = Vec::with_capacity(support.len());
     let (mut sum_sq, mut sum_r2, mut max_dev) = (0.0f64, 0.0f64, 0.0f64);
-    // Sums of the weighted levers `u = scale · R · p`, which are all the normal
-    // equations hold.
-    let (mut sw, mut su, mut suu) = (0.0f64, Vector2::<f64>::zeros(), 0.0f64);
+    let (mut weight, mut mean) = (0.0f64, Vector2::<f64>::zeros());
     for (k, &i) in support.iter().enumerate() {
         if w[k] <= 0.0 {
             continue;
@@ -357,32 +389,31 @@ fn fit_pose(
         sum_sq += w[k] * r2;
         sum_r2 += r2;
         max_dev = max_dev.max(r2);
-        let u = pose.lever(p[k]);
-        sw += w[k];
-        su += u * w[k];
-        suu += w[k] * u.norm_squared();
+        weight += w[k];
+        mean += pose.lever(p[k]) * w[k];
     }
     let max_dev = max_dev.sqrt();
-    // Σ w JᵀJ with the Jacobian of a mapped point, J = [perp(u) | I | u].
-    #[rustfmt::skip]
-    let normal = Matrix4::new(
-        suu,   -su.y, su.x, 0.0,
-        -su.y, sw,    0.0,  su.x,
-        su.x,  0.0,   sw,   su.y,
-        0.0,   su.x,  su.y, suu,
-    );
     if used.len() < 2 {
         return Err(Error::Degenerate(
             "pose fit: fewer than two pairs survive the robust loss",
         ));
     }
+    let mean = mean / weight;
+    let scatter = (p.iter().zip(&w))
+        .filter(|&(_, &w)| w > 0.0)
+        .map(|(&p, &w)| w * (pose.lever(p) - mean).norm_squared())
+        .sum();
     Ok(Solved {
         pose,
         rms: (sum_r2 / used.len() as f64).sqrt() as f32,
         max_dev: max_dev as f32,
         used,
         sum_sq,
-        normal,
+        levers: Levers {
+            weight,
+            mean,
+            scatter,
+        },
     })
 }
 

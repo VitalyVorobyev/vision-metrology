@@ -125,6 +125,25 @@ fn similarity_reading(p: &[Point2f], cfg: &FitConfig) -> Reading {
     })
 }
 
+/// Points that are exactly on a line, in every frame.
+fn collinear() -> Vec<Point2f> {
+    (0..12)
+        .map(|i| Point2f::new(-20.0 + 4.0 * i as f32, 10.0 + 3.0 * i as f32))
+        .collect()
+}
+/// A fit that says that the points are on a line reads as the first of them.
+fn says_degenerate<M>(p: &[Point2f], fit: Result<Fit<M>, vision_metrology::Error>) -> Reading {
+    match fit {
+        Err(vision_metrology::Error::Degenerate(_))
+            if p.iter().all(|p| p.x.is_finite() && p.y.is_finite()) =>
+        {
+            Reading::of([Feature::at(p[0])])
+        }
+        Err(e) => Reading::refused(e),
+        Ok(_) => panic!("a fit to points on a line"),
+    }
+}
+
 /// The points are exact in every frame and the sums run in `f64`, so what is left is the
 /// `f32` rounding of the result: of a centre and a radius, of a centroid and a direction
 /// (a foot is 100 px along it), or of an angle and a translation (applied in `f32`: four
@@ -139,11 +158,16 @@ pub const TABLE: &[OnPoints] = &[
     OnPoints("fit::fit_circle (robust)", || arc(60.0, 60.0), |p, u| circle_reading(p, &robust(u)),   [Ulps(1), Exact,  LENGTHS, Ulps(1), DRAWS,   Exact]),
     OnPoints("fit::fit_ellipse",       || arc(80.0, 50.0), |p, u| ellipse_reading(p, &plain(u)),     [Ulps(4), Ulps(4), Ulps(4), Ulps(4), Ulps(4), Exact]),
     OnPoints("fit::fit_ellipse (robust)", || arc(80.0, 50.0), |p, u| ellipse_reading(p, &robust(u)), [Ulps(4), Ulps(4), LENGTHS, Ulps(4), DRAWS,  Exact]),
+    OnPoints("fit::fit_circle (a line)", collinear,        |p, u| says_degenerate(p, fit_circle(p, &plain(u))),   [ON_LINE, ON_LINE, ON_LINE, ON_LINE, ENDS, Exact]),
+    OnPoints("fit::fit_ellipse (a line)", collinear,       |p, u| says_degenerate(p, fit_ellipse(p, &plain(u))),  [ON_LINE, ON_LINE, ON_LINE, ON_LINE, ENDS, Exact]),
     OnPoints("fit::fit_rigid",         pairs,              |p, u| rigid_reading(p, &plain(u)),       [Ulps(4), Ulps(4), Ulps(4), Ulps(4), PAIRS, Exact]),
     OnPoints("fit::fit_rigid (robust)", pairs,             |p, u| rigid_reading(p, &robust(u)),      [Ulps(4), Ulps(4), LENGTHS, Ulps(4), PAIRS, Exact]),
     OnPoints("fit::fit_similarity",    pairs,              |p, u| similarity_reading(p, &plain(u)),  [Ulps(4), Ulps(4), Ulps(4), Ulps(4), PAIRS, Exact]),
     OnPoints("fit::fit_similarity (robust)", pairs,        |p, u| similarity_reading(p, &robust(u)), [Ulps(4), Ulps(4), LENGTHS, Ulps(4), PAIRS, Exact]),
 ];
+/// Lines whose points are rounded: `points_on_a_line_are_no_curve`.
+const ON_LINE: Claim = Exact;
+const ENDS: Claim = No("the reading is the first point");
 const LENGTHS: Claim =
     No("the loss and the inlier distance are lengths, so they must grow with the points: `unit`");
 const DRAWS: Claim = No("the consensus stage draws points by index");
@@ -154,15 +178,58 @@ fn the_table_holds() {
     point_table(TABLE);
 }
 
+/// Points on a line fix no circle and no ellipse, at any slope, size and distance from the
+/// origin: what bends them is the rounding of their coordinates. A real arc still fits.
+#[test]
+fn points_on_a_line_are_no_curve() {
+    let cfg = FitConfig::default();
+    let mut wrong = Vec::new();
+    for exponent in [-10, -3, 0, 5, 10] {
+        let size = 2f64.powi(exponent);
+        for distance in [0.0, 10.0, 1000.0, 1e6] {
+            for degrees in (0..180).step_by(7) {
+                let (sin, cos) = f64::from(degrees).to_radians().sin_cos();
+                let (x0, y0) = (distance * size, -0.7 * distance * size);
+                // The k-th point, off the line by `bend` at the middle.
+                let run = |bend: f64| -> Vec<Point2f> {
+                    (-10..=10)
+                        .map(|k| f64::from(k) * 5.0)
+                        .map(|t| (t * size, bend * size * (1.0 - t * t / 2500.0)))
+                        .map(|(u, v)| (x0 + u * cos - v * sin, y0 + u * sin + v * cos))
+                        .map(|(x, y)| Point2f::new(x as f32, y as f32))
+                        .collect()
+                };
+                let straight = run(0.0);
+                let fits = [
+                    fit_circle(&straight, &cfg).is_ok(),
+                    fit_ellipse(&straight, &cfg).is_ok(),
+                    // 10 px over a chord of 100 px, seen through rounding steps of 0.06 px.
+                    fit_circle(&run(10.0), &cfg).is_err(),
+                ];
+                if fits.contains(&true) {
+                    wrong.push((exponent, distance, degrees, fits));
+                }
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "{} cases, first {:?}: a circle and an ellipse on a line, no circle on an arc",
+        wrong.len(),
+        wrong[0]
+    );
+}
+
 /// How well a pose is known depends on its points, not on how far from the origin they are.
+/// The points lie within 12 px, on a grid of 2⁻⁶ px that `f32` holds at every distance here.
 #[test]
 fn a_pose_is_known_as_well_far_from_the_origin() {
-    let sigmas = |shift: f64| {
-        let f = Frame {
-            shift: [shift, -shift],
-            ..STILL
-        };
-        let p: Vec<Point2f> = pairs().iter().map(|p| f.at(p.x, p.y)).collect();
+    let grid = |v: f32| (v * 8.0).round() / 64.0;
+    let sigmas = |shift: f32| {
+        let p: Vec<Point2f> = pairs()
+            .iter()
+            .map(|p| Point2f::new(grid(p.x) + shift, grid(p.y) - shift))
+            .collect();
         let (src, dst) = p.split_at(p.len() / 2);
         let cfg = FitConfig::default();
         let rigid = fit_rigid(src, dst, None, &cfg)
@@ -172,16 +239,17 @@ fn a_pose_is_known_as_well_far_from_the_origin() {
             .expect("a pose")
             .point_covariance(src[0])
             .expect("spare pairs");
-        [rigid.trace().sqrt(), similar.trace().sqrt()]
+        [rigid.trace(), similar.trace()]
     };
     let near = sigmas(0.0);
-    for shift in [1000.0, 8000.0, 100_000.0] {
-        // The residuals, 0.1 px, change by the rounding of the points: half a step each.
-        let tol = ulp(shift) / 0.1;
+    for shift in [1000.0, 8000.0, 50_000.0, 100_000.0] {
+        // The pose's angle and scale are rounded to f32, which moves the point by half a step
+        // at its distance, seen against points about 4 px apart, in both factors.
+        let tol = 1e-6 + f64::from(shift * f32::EPSILON);
         for (a, b) in near.into_iter().zip(sigmas(shift)) {
             assert!(
                 (a - b).abs() <= tol * a,
-                "{a} px at the origin and {b} px at {shift}"
+                "a variance of {a} px² at the origin and {b} px² at {shift}"
             );
         }
     }
@@ -221,11 +289,11 @@ const SETTINGS: &[Setting] = &[
     Setting("fit_circle, Huber k",          |v| bad_loss(&arc(60.0, 60.0), RobustLoss::Huber { k: v })[1].clone(), [Exact, WIDE, Exact]),
     Setting("fit_circle, Tukey c",          |v| bad_loss(&arc(60.0, 60.0), RobustLoss::Tukey { c: v })[1].clone(), [Exact, WIDE,  Exact]),
     Setting("RansacConfig::inlier_tol",     |v| ransac(RansacConfig { inlier_tol: v, ..Default::default() }),      [Exact, WIDE,  Exact]),
-    Setting("FitConfig::tol",               |v| circle_reading(&arc(60.0, 60.0), &FitConfig { tol: v, ..Default::default() }), [EFFORT, EFFORT, EFFORT]),
+    Setting("FitConfig::tol",               |v| circle_reading(&arc(60.0, 60.0), &FitConfig { tol: v, ..Default::default() }), [Exact, FIRST, Exact]),
     Setting("fit_rigid, a weight",          weighted,                                                              [Exact, Exact, Exact]),
 ];
 const WIDE: Claim = No("an endless reach takes every point in full");
-const EFFORT: Claim = No("it only decides when to stop, and `max_iters` still does");
+const FIRST: Claim = No("every update is below it: one iteration, as documented");
 
 #[test]
 fn bad_settings() {

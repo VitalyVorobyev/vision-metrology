@@ -70,7 +70,7 @@ are approximate 19 px radius circles read from the photograph.
 | North mounting hole | 72/72 | 37/72 | 72/72 | 0 |
 | East mounting hole | 72/72 | 30/72 | 72/72 | 0 |
 | Southeast mounting hole | 72/72 | 72/72 | 72/72 | 0 |
-| Southwest mounting hole | 72/72 | 31/72 | 66/72 | 5 |
+| Southwest mounting hole | 72/72 | 31/72 | 65/72 | 7 |
 
 Every hole has complete graph coverage. Only the southeast hole has a single
 edge near every sample. Joining fragments indiscriminately could connect the

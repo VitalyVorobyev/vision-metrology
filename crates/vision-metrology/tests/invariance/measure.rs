@@ -411,7 +411,7 @@ pub const TABLE: &[OnImage] = &[
     OnImage("measure::Caliper::rect",                      &PART, 12, by_rect,               [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
     OnImage("measure::Caliper::strip",                     &PART, 12, by_strip,              [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
     OnImage("measure::Caliper::radial",                    &PART, 12, by_radial,             [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
-    OnImage("measure::Caliper::arc",                       &PART, 12, by_arc,                [Ulps(4), PIXELS, SWEPT, Exact, Ulps(4), Exact, Exact, Exact, Exact]),
+    OnImage("measure::Caliper::arc",                       &PART, 12, by_arc,                [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
     OnImage("measure::Caliper (Continuous)",               &PART, 12, continuous,            [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
     OnImage("measure::Caliper (MidpointCrossing)",         &PART, 12, midpoint,              [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
     OnImage("measure::Caliper (HalfContrast)",             &PART, 12, half_contrast,         [Ulps(4), PIXELS, Ulps(4), Exact, Ulps(4), Exact, Exact, Exact, Exact]),
@@ -433,17 +433,8 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
-const SWEPT: Claim = Defect("t runs backwards when the extent is negative");
-
-#[test]
-#[ignore = "defect: t runs backwards along an arc of negative extent; #213 fixes it"]
-fn an_arc_in_a_mirror() {
-    image_defect(TABLE, "measure::Caliper::arc", I::Turn, Ulps(4));
-}
-
 /// An arc swept backwards passes the same edges: as far from the other end, in reverse.
 #[test]
-#[ignore = "defect: t is measured from the wrong end when the extent is negative; #213 fixes it"]
 fn an_arc_swept_backwards_reads_the_same_edges() {
     let image = PART.render(&STILL, PART.w, PART.h);
     let there = arc(&STILL);
@@ -488,7 +479,6 @@ fn an_arc_swept_backwards_reads_the_same_edges() {
 
 /// A straight wall 2 px from its prior: a constant offset, which no stiffness holds back.
 #[test]
-#[ignore = "defect: from about 100 px of bending length the offset is wrong; #213 fixes it"]
 fn a_constant_offset_passes_at_any_stiffness() {
     let image = Image::from_fn(
         400,
@@ -605,10 +595,10 @@ const SETTINGS: &[Setting] = &[
     Setting("MeasureRect::center",              |v| at_rect(MeasureRect { center: Point2f::new(v, 40.0), ..rect(&STILL) }),    [Exact, Exact, Exact]),
     Setting("MeasureRect::angle",               |v| at_rect(MeasureRect { angle: v, ..rect(&STILL) }),                         [Exact, Exact, No("an angle has a sign")]),
     Setting("MeasureRect::half_len",            |v| at_rect(MeasureRect { half_len: v, ..rect(&STILL) }),                      [Exact, Exact, Exact]),
-    Setting("MeasureRect::half_width",          |v| at_rect(MeasureRect { half_width: v, ..rect(&STILL) }),                    [LINE, Exact, LINE]),
+    Setting("MeasureRect::half_width",          |v| at_rect(MeasureRect { half_width: v, ..rect(&STILL) }),                    [Exact, Exact, Exact]),
     Setting("Locate::HalfContrast flank_near",  |v| half(v, 4.5, 1e-3, 5.0),                                                   [Exact, Exact, Exact]),
     Setting("Locate::HalfContrast flank_far",   |v| half(2.0, v, 1e-3, 5.0),                                                   [Exact, FLOOR, Exact]),
-    Setting("Locate::HalfContrast tol",         |v| half(2.0, 4.5, v, 5.0),                                                    [EFFORT, EFFORT, EFFORT]),
+    Setting("Locate::HalfContrast tol",         |v| half(2.0, 4.5, v, 5.0),                                                    [Exact, FIRST, ALL]),
     Setting("Locate::HalfContrast contrast",    |v| half(2.0, 4.5, 1e-3, v),                                                   [Exact, Exact, FLOOR]),
     Setting("EdgeTrackConfig::spacing",         |v| edge_with(|c| c.spacing = v),                                              [Exact, Exact, Exact]),
     Setting("EdgeTrackConfig::max_offset",      |v| edge_with(|c| c.max_offset = v),                                           [Exact, Exact, Exact]),
@@ -627,8 +617,8 @@ const SETTINGS: &[Setting] = &[
     Setting("BeadCapConfig::reach",             |v| cap_with(|c| c.reach = v),                                                 [Exact, Exact, Exact]),
 ];
 const FLOOR: Claim = No("a gate that every edge passes, or a window cut to the profile");
-const LINE: Claim = No("taken as 0: a single line");
-const EFFORT: Claim = No("it only decides when to stop, and `max_iter` still does");
+const FIRST: Claim = No("every move is within it: one iteration, as documented");
+const ALL: Claim = No("no move is within it: `max_iter` iterations, as documented");
 
 #[test]
 fn bad_settings() {

@@ -46,17 +46,25 @@ impl Curve {
     ///   curve the chord runs across the seam and `r = min(window, L/4)`. A symmetric
     ///   chord is exact on a circle. At a corner it is the bisector of the two sides; a
     ///   vertex further than `window` from a corner does not see it.
-    /// - **Curvature.** The turn between the tangents of the two neighbouring vertices,
-    ///   divided by the arc length between them (one-sided at the ends of an open
-    ///   curve). It therefore draws on the curve up to `window` plus one vertex spacing
-    ///   to either side, and averages the turn at a vertex with its neighbours'. On a
-    ///   finely sampled curve a corner shows as a peak of that width whose integral is
-    ///   the corner's turn. On a polygon given by its corners alone it is not the
-    ///   corner's own turn: [`resample`](Curve::resample) such a curve first.
+    /// - **Curvature.** The turn between the tangents of the two neighbouring vertices
+    ///   (at an end of an open curve, its own and its neighbour's), divided by the arc
+    ///   length between the points where the curve has those directions: the middle of
+    ///   the end segment for an end vertex. On a circular arc it is `1/R` at every vertex,
+    ///   the ends included, for even and uneven spacing. It therefore draws on the curve
+    ///   up to `window` plus one vertex spacing to either side, and averages the turn at a
+    ///   vertex with its neighbours'. On a finely sampled curve a corner shows as a peak
+    ///   of that width whose integral is the corner's turn. On a polygon given by its
+    ///   corners alone it is not the corner's own turn: [`resample`](Curve::resample)
+    ///   such a curve first.
+    ///
+    /// Near an open end the chords shrink to one or two spacings whatever the window, so the
+    /// curvature is noisier there, most at the end vertex. Leave out the vertices within
+    /// `window` of the ends when the points are noisy.
     ///
     /// A window of a few vertex spacings averages sampling noise at the cost of rounding
     /// features shorter than the window. A vertex whose chord has no length (duplicate
-    /// points around it) takes the tangent of the nearest vertex before it that has one.
+    /// points around it) takes the tangent of the nearest vertex before it that has one,
+    /// and a curvature is carried over in the same way.
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] when `window` is not positive and finite.
@@ -69,14 +77,15 @@ impl Curve {
         // Tangents and curvature stay in `f64` until both are done (invariant 20): the
         // turn between two `f32` tangents would lose the curvature of a gentle curve.
         let mut tan = Vec::with_capacity(self.points.len());
-        chord_tangents_on(self, f64::from(window), &mut tan);
+        let mut at = Vec::with_capacity(self.points.len());
+        chord_tangents_on(self, f64::from(window), &mut tan, |s| at.push(s));
         let mut kappa = Vec::with_capacity(tan.len());
         let total = self.total();
         curvature_by(
             &tan,
             self.closed,
             |a, b| {
-                let span = self.cum[b] - self.cum[a];
+                let span = at[b] - at[a];
                 if self.closed {
                     span.rem_euclid(total)
                 } else {

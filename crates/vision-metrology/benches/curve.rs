@@ -17,7 +17,7 @@
 //! |-----------------------------------|---------------|-----------------|
 //! | `curve_build_{n}pts`              | ~2.0 µs       | ~20.5 µs        |
 //! | `curve_resample_{n}pts`           | ~4.0 µs       | ~41 µs          |
-//! | `curve_frames_{n}pts`             | ~33 µs        | ~413 µs         |
+//! | `curve_frames_{n}pts`             | < 33 µs       | < 413 µs        |
 //! | `curve_nearest_100queries_{n}pts` | ~0.49 ms      | ~4.79 ms        |
 //! | `curve_at_100queries_{n}pts`      | ~1.9 µs       | ~2.5 µs         |
 //! | `curve_offset_round_in20_{n}pts`  | ~232 µs       | ~9.3 ms         |
@@ -28,7 +28,7 @@
 //! The offset rows were measured 2026-12-03 on the same machine.
 //!
 //! Building is one `hypot` a vertex, and the build bench also clones its input. A frame is
-//! two binary searches for its chord ends, a `hypot` and an `atan2`: about 35 ns. A
+//! two short walks to its chord ends, a `hypot` and an `atan2`: under 35 ns. A
 //! nearest-point query visits every segment twice, once for the nearest point and once
 //! for the ambiguity flag, at about 4.8 ns a segment, so it is linear in the vertex count:
 //! resample a dense contour more coarsely before querying it many times. `at` is one

@@ -312,7 +312,12 @@ impl Curve {
     /// The segment that holds arc length `s ∈ [0, L]` and the fraction along it. The
     /// segment has length unless `s = L` and the curve ends in duplicates.
     fn locate(&self, s: f64) -> (usize, f64) {
-        let after = self.cum.partition_point(|&c| c <= s);
+        self.locate_from(self.cum.partition_point(|&c| c <= s), s)
+    }
+
+    /// [`locate`](Self::locate), given the first entry of `cum` past `s`.
+    #[inline]
+    fn locate_from(&self, after: usize, s: f64) -> (usize, f64) {
         let seg = after.saturating_sub(1).min(self.segments() - 1);
         let span = self.cum[seg + 1] - self.cum[seg];
         let f = if span > 0.0 {
@@ -370,8 +375,19 @@ impl Stations for Curve {
         ]
     }
     #[inline]
-    fn at(&self, s: f64) -> V2 {
-        let (seg, f) = self.locate(self.wrap(s));
-        lerp(self.vertex(seg), self.vertex(seg + 1), f)
+    fn at(&self, s: f64, near: &mut usize) -> (V2, f64) {
+        let s = self.wrap(s);
+        // A few steps on from the last call's segment, or a search from scratch.
+        let reached = |k: usize| self.cum.get(k).is_some_and(|&c| c <= s);
+        let steps = if reached(*near) { 1..9 } else { 0..0 };
+        let after = steps.map(|k| *near + k).find(|&k| !reached(k));
+        let after = after.unwrap_or_else(|| self.cum.partition_point(|&c| c <= s));
+        let (seg, f) = self.locate_from(after, s);
+        *near = seg;
+        let length = self.cum[seg + 1] - self.cum[seg];
+        (
+            lerp(self.vertex(seg), self.vertex(seg + 1), f),
+            f * (1.0 - f) * length.powi(2),
+        )
     }
 }

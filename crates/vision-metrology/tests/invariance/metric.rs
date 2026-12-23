@@ -1,5 +1,6 @@
 //! The camera, the plane it looks at, the light sheet and the rig.
 
+use vision_metrology::curve::Curve;
 use vision_metrology::laser::{LaserLine, LaserSample, ScanAxis};
 use vision_metrology::metric::io::{import_rig_extrinsics, import_table_calibration};
 use vision_metrology::metric::*;
@@ -7,7 +8,7 @@ use vision_metrology::warp::{Interp, Map};
 use vision_metrology::{BorderMode, Isometry3f, Pixel, Point2f, Point3f, Vec3f};
 
 use vision_metrology::metric::rig::{
-    RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigView, ViewShift,
+    RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigView, ViewOutcome, ViewShift,
 };
 
 use crate::relations::*;
@@ -115,6 +116,16 @@ fn on_plane(p: &[Point2f], _: f32) -> Reading {
         plane_to_pixel(c, &facing(), mm).map(Feature::at)
     })
 }
+/// The pixels as a curve on the plane, seen again by the camera.
+fn curve_on_plane(p: &[Point2f], _: f32) -> Reading {
+    let c = camera(p);
+    let curve =
+        Curve::open(p[2..].to_vec()).and_then(|curve| curve.to_plane(&c, &facing(), &Plane3::xy()));
+    curve.map_or_else(Reading::refused, |curve| {
+        let seen = |&mm: &Point2f| plane_to_pixel(&c, &facing(), mm).expect("in front");
+        Reading::of(curve.points().iter().map(|mm| Feature::at(seen(mm))))
+    })
+}
 fn from_plane(p: &[Point2f], _: f32) -> Reading {
     per_pixel(p, |c, q| {
         let n = normalized(c, q);
@@ -172,6 +183,7 @@ pub const TABLE: &[OnPoints] = &[
     OnPoints("metric::undistort_pixel",               view, undistort,    [Ulps(4), Exact, Exact,  Ulps(4), ROLES,  Exact]),
     OnPoints("metric::pixel_to_ray",                  view, ray,          [Ulps(4), Exact, Exact,  Ulps(4), ROLES,  Exact]),
     OnPoints("metric::pixel_to_plane",                view, on_plane,     [Ulps(8), Exact, Exact,  Ulps(8), ROLES,  Exact]),
+    OnPoints("curve::Curve::to_plane",                view, curve_on_plane, [Ulps(8), Exact, Exact, Ulps(8), ROLES,  Exact]),
     OnPoints("metric::plane_to_pixel",                view, from_plane,   [Ulps(4), Exact, Exact,  Ulps(4), ROLES,  Exact]),
     OnPoints("metric::homography_plane_to_image",     view, homography,   [Ulps(8), Exact, Exact,  Ulps(8), ROLES,  Exact]),
     OnPoints("metric::laser_line_to_profile",         view, profile,      [ROWS,    ROWS,  ROWS,   ROWS,    ROLES,  ROWS]),
@@ -293,6 +305,217 @@ pub const NOT_IN_A_TABLE: &[(&str, &str)] = &[
 fn the_table_holds() {
     point_table(TABLE);
     image_table(IMAGES);
+}
+
+/// The camera without a lens, so that only the depth decides what is seen.
+fn pinhole() -> CameraModel {
+    CameraModel {
+        distortion: BrownConrady5::default(),
+        ..camera(&view())
+    }
+}
+
+/// From any direction a point of the plane is seen where a pinhole sees it, and only in front
+/// of the camera. An oblique view has the plane's horizon in the image, and a grid past it.
+#[test]
+fn a_plane_is_seen_only_in_front_of_the_camera() {
+    let c = pinhole();
+    let k = [
+        c.intrinsics.fx,
+        c.intrinsics.fy,
+        c.intrinsics.cx,
+        c.intrinsics.cy,
+    ]
+    .map(f64::from);
+    let grid = PlaneGrid {
+        origin_mm: Point2f::new(-2000.0, -2000.0),
+        mm_per_px: 100.0,
+        w: 41,
+        h: 41,
+    };
+    let bright = vision_metrology::Image::new_fill(640, 480, 9u8);
+    let (mut seen, mut behind) = (0, 0);
+    let mut report = Report::default();
+    for tilt in (0..=180).step_by(15) {
+        for yaw in (0..360).step_by(40) {
+            let turn = |axis, degrees: i32| {
+                let radians = (degrees as f32).to_radians();
+                nalgebra::UnitQuaternion::from_axis_angle(&axis, radians)
+            };
+            let rotation = turn(Vec3f::x_axis(), tilt) * turn(Vec3f::z_axis(), yaw);
+            let pose = Pose3::from_parts(Vec3f::new(20.0, -10.0, FAR).into(), rotation);
+            let pose64 = pose.to_homogeneous().cast::<f64>();
+            let map = plane_grid_map(&c, &pose, &grid);
+            let (mut dst, mut mask) = (vec![0u8; 41 * 41], vec![0u8; 41 * 41]);
+            let border = BorderMode::Constant(0);
+            map.apply_with_mask(&bright, &mut dst, &mut mask, Interp::Nearest, border)
+                .expect("its size");
+            let h = *homography_plane_to_image(&c, &pose, &grid).matrix();
+            for (cell, &mask) in mask.iter().enumerate() {
+                let (col, row) = ((cell % 41) as f32, (cell / 41) as f32);
+                let mm = Point2f::new(col * 100.0 - 2000.0, row * 100.0 - 2000.0);
+                let p = pose64 * nalgebra::Vector4::new(f64::from(mm.x), f64::from(mm.y), 0.0, 1.0);
+                if p.z.abs() < 1.0 {
+                    continue; // The horizon itself: `nothing_is_seen_at_the_camera_centre`.
+                }
+                let ahead = p.z > 0.0;
+                seen += usize::from(ahead);
+                behind += usize::from(!ahead);
+                let at = [k[0] * p.x / p.z + k[2], k[1] * p.y / p.z + k[3]];
+                let in_image =
+                    ahead && (0.0..=639.0).contains(&at[0]) && (0.0..=479.0).contains(&at[1]);
+                let near_edge = |v: f64, n: f64| (v + 0.5).abs() < 1.0 || (v - n + 0.5).abs() < 1.0;
+                let case = format!("tilt {tilt}, yaw {yaw}, {mm:?}");
+                let check = |ok: bool, what: String| if ok { Ok(()) } else { Err(what) };
+                let pixel = plane_to_pixel(&c, &pose, mm);
+                // Four roundings at 2900 mm, magnified by the focal length over the depth,
+                // and by the slope of the ray.
+                let slope = 1.0 + (p.x / p.z).hypot(p.y / p.z);
+                let tol =
+                    8.0 * ulp(2900.0) * 810.0 / p.z.abs() * slope + 8.0 * ulp(at[0].hypot(at[1]));
+                let right = match pixel {
+                    None => !ahead,
+                    Some(q) => {
+                        ahead && (f64::from(q.x) - at[0]).hypot(f64::from(q.y) - at[1]) <= tol
+                    }
+                };
+                let want = format!("{pixel:?} for {at:?}, ahead: {ahead}, allowed {tol:.1e}");
+                report.note("metric::plane_to_pixel", &case, check(right, want));
+                if !near_edge(at[0], 640.0) && !near_edge(at[1], 480.0) {
+                    let ok = (mask == 255) == in_image;
+                    let want = format!("mask {mask} at {at:?}, ahead: {ahead}");
+                    report.note("metric::plane_grid_map", &case, check(ok, want));
+                }
+                let depth = f64::from((h * Vec3f::new(col, row, 1.0)).z);
+                let ok = (depth - p.z).abs() < 1e-2;
+                let want = format!("depth {depth} instead of {}", p.z);
+                report.note("metric::homography_plane_to_image", &case, check(ok, want));
+            }
+        }
+    }
+    assert!(
+        seen > 10_000 && behind > 10_000,
+        "{seen} ahead, {behind} behind"
+    );
+    report.finish();
+}
+
+/// The camera's own centre has no pixel, whichever way the camera looks: its depth is zero up
+/// to rounding of either sign.
+#[test]
+fn nothing_is_seen_at_the_camera_centre() {
+    let c = pinhole();
+    let bright = vision_metrology::Image::new_fill(640, 480, 9u8);
+    let mut report = Report::default();
+    for k in 0..200 {
+        let k = k as f32;
+        let rotation = nalgebra::UnitQuaternion::from_euler_angles(0.7 * k, 1.3 * k, 2.9 * k);
+        let centre = Point2f::new(300.0 * (0.31 * k).sin(), 200.0 * (0.17 * k).cos());
+        // Rounded once, as a calibration gives it, so the depth does not cancel exactly.
+        let at = nalgebra::Vector3::new(centre.x, centre.y, 0.0).cast::<f64>();
+        let shift = -(rotation.to_rotation_matrix().matrix().cast::<f64>() * at);
+        let shift = Vec3f::new(shift.x as f32, shift.y as f32, shift.z as f32);
+        let pose = Pose3::from_parts(shift.into(), rotation);
+        let result = match plane_to_pixel(&c, &pose, centre) {
+            None => Ok(()),
+            Some(p) => Err(format!("seen at {p:?}")),
+        };
+        report.note("metric::plane_to_pixel", &format!("pose {k}"), result);
+        let grid = PlaneGrid {
+            origin_mm: centre,
+            mm_per_px: 1.0,
+            w: 1,
+            h: 1,
+        };
+        let (mut dst, mut mask) = ([0u8], [0u8]);
+        plane_grid_map(&c, &pose, &grid)
+            .apply_with_mask(
+                &bright,
+                &mut dst,
+                &mut mask,
+                Interp::Nearest,
+                BorderMode::Constant(0),
+            )
+            .expect("its size");
+        let result = if mask == [0] {
+            Ok(())
+        } else {
+            Err("seen".into())
+        };
+        report.note("metric::plane_grid_map", &format!("pose {k}"), result);
+    }
+    report.finish();
+}
+
+/// A document gives a camera's pose as a matrix: every rotation must come back, half turns
+/// included. Python takes poses as matrices too; there `test_geometry_inputs.py` holds it.
+#[test]
+fn a_table_camera_may_look_any_way() {
+    let table = include_str!("../fixtures/table_calibration.json");
+    let mut report = Report::default();
+    for (x, y, z) in (0..27).map(|i| (i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1)) {
+        if (x, y, z) == (0, 0, 0) {
+            continue;
+        }
+        let axis = nalgebra::Vector3::new(f64::from(x), 0.7 * f64::from(y), f64::from(z));
+        let axis = nalgebra::Unit::new_normalize(axis);
+        for degrees in [0.0f64, 30.0, 90.0, 179.0, 179.999, 180.0, 180.001] {
+            let truth = nalgebra::Rotation3::from_axis_angle(&axis, degrees.to_radians());
+            let rows: Vec<Vec<f64>> = truth
+                .to_homogeneous()
+                .row_iter()
+                .map(|r| r.iter().map(|v| (v * 1e6).round() / 1e6).collect())
+                .collect();
+            let doc = with_value(table, "/extrinsic/camera1/sensor2camera", rows.into());
+            let read = import_table_calibration(&doc).expect("a rigid pose")[1].1;
+            let got = read.rotation.to_rotation_matrix().matrix().cast::<f64>();
+            // The document has six decimals, and the quaternion is rounded to f32.
+            let off = (got - truth.matrix()).amax();
+            let result = if off < 2e-6 {
+                Ok(())
+            } else {
+                Err(format!("off by {off}"))
+            };
+            report.note(
+                "import_table_calibration",
+                &format!("{degrees}° about {axis:?}"),
+                result,
+            );
+        }
+    }
+    report.finish();
+}
+
+/// A shift from one side of the plane's horizon to the other is no motion of the plane. Which
+/// side is in front does not depend on the scale of the homography, sign included.
+#[test]
+fn a_rig_shift_across_the_horizon_is_no_motion() {
+    // The horizon is the image column 400.
+    let oblique = nalgebra::Matrix3::new(20.0, 0.0, 640.0, 0.0, 20.0, 512.0, 0.05, 0.0, 1.0);
+    for factor in [1.0f32, -1.0, 512.0, -0.03125] {
+        for (column, dx, crosses) in [
+            (410.0, -20.0, true),
+            (390.0, 20.0, true),
+            (410.0, 20.0, false),
+            (390.0, -20.0, false),
+        ] {
+            let mut views = rig::views(3);
+            views[1].plane_to_image =
+                vision_metrology::Projective2f::from_matrix_unchecked(oblique * factor);
+            let mut shifts = rig::shifts(3, &rig::increments(4), 0.0, 7);
+            let shift = shifts[1].as_mut().expect("a shift");
+            shift.centroid = Point2f::new(column, 500.0);
+            shift.d_px = vision_metrology::Vec2f::new(dx, 0.0);
+            let found = RigPoseEstimator::new()
+                .estimate(&views, &shifts, &RigPoseConfig::default())
+                .expect("valid views");
+            assert_eq!(
+                found.views(1)[1].outcome == ViewOutcome::Unliftable,
+                crosses,
+                "homography times {factor}, from column {column} by {dx}"
+            );
+        }
+    }
 }
 
 #[test]

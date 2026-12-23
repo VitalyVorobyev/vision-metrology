@@ -159,7 +159,8 @@ pub enum Locate {
         flank_near_px: f32,
         /// Outer edge of each flank window, in pixels from the current position.
         flank_far_px: f32,
-        /// Convergence tolerance, in pixels.
+        /// Convergence tolerance, in pixels. At 0 or less all `max_iter` iterations run, at
+        /// infinity one.
         tol_px: f32,
         /// The most iterations per edge.
         max_iter: NonZeroUsize,
@@ -300,9 +301,9 @@ pub enum RejectReason {
     /// with the expected polarity, or a half-contrast edge has no crossing near it.
     NoCrossing,
     /// The caliper cannot run as configured, on any image. A number in the placement is NaN
-    /// or infinite, a setting is NaN, σ or the smoothing radius is infinite, or the scan
-    /// needs more than 4 million samples along or across it, or a smoothing kernel of more
-    /// than 65 536 samples to a side.
+    /// or infinite, `half_width` is negative, a setting is NaN, σ or the smoothing radius is
+    /// infinite, or the scan needs more than 4 million samples along or across it, or a
+    /// smoothing kernel of more than 65 536 samples to a side.
     InvalidConfig,
 }
 
