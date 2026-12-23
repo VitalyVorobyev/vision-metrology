@@ -108,6 +108,57 @@ fn the_table_holds() {
 }
 
 /// Segments move with the image: by an even number of pixels when it is reduced twice.
+/// The angle, the ends and the normal of a segment say the same, and the angle is in
+/// (-π/2, π/2], whichever way the edge runs and whichever side is bright.
+#[test]
+fn a_segment_points_where_its_angle_says() {
+    use std::f32::consts::{FRAC_PI_2, PI};
+    for degrees in (0..180).step_by(15) {
+        let a = (degrees as f32).to_radians();
+        let (s, c) = a.sin_cos();
+        for (inside, outside) in [(200.0, 40.0), (40.0, 200.0)] {
+            let bar = Image::from_fn(120, 120, |x, y| {
+                let (x, y) = (x as f32 - 60.0, y as f32 - 60.0);
+                let across = ((y * c - x * s).abs() - 10.0).max((x * c + y * s).abs() - 45.0);
+                outside + (inside - outside) * (0.5 - across).clamp(0.0, 1.0)
+            });
+            for levels in [0, 1] {
+                let cfg = LsdConfig {
+                    downscale_levels: levels,
+                    ..Default::default()
+                };
+                let found = LsdDetector::new().detect(&bar, &cfg);
+                // The two long sides, both along the bar.
+                let long: Vec<_> = found.iter().filter(|l| l.length > 60.0).collect();
+                let case = format!("{degrees} degrees, {inside} on {outside}, level {levels}");
+                assert_eq!(long.len(), 2, "{case}: {found:?}");
+                for l in long {
+                    let off = (l.angle - a + FRAC_PI_2).rem_euclid(PI) - FRAC_PI_2;
+                    // Half a pixel over a side of 90 px.
+                    assert!(off.abs() < 0.006, "{case}: {l:?}");
+                }
+                for l in &found {
+                    assert!(
+                        l.angle > -FRAC_PI_2 && l.angle <= FRAC_PI_2,
+                        "{case}: {l:?}"
+                    );
+                    let (s, c) = l.angle.sin_cos();
+                    let ends = l.p2 - l.p1;
+                    let tol = 8.0 * ulp(120.0) as f32;
+                    assert!(
+                        (ends.x - l.length * c).hypot(ends.y - l.length * s) < tol,
+                        "{case}: {l:?}"
+                    );
+                    assert!(
+                        (l.normal.x + s).hypot(l.normal.y - c) < 1e-6,
+                        "{case}: {l:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
 #[test]
 fn segments_move_with_the_image() {
     for (levels, dx) in [(1, 8.0), (0, 37.0)] {

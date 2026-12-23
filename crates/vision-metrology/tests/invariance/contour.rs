@@ -71,7 +71,7 @@ pub const TABLE: &[OnPoints] = &[
 ];
 const SCALED: Claim = No("its lengths must grow with the points: `unit`");
 const PIXELS: Claim =
-    No("it looks for corners at a tolerance of 0.15 to 0.75 px, whatever the config");
+    Defect("corners are sought at 0.15 to 0.75 px whatever the config, which no document says");
 const SMOOTHED: Claim =
     No("it cuts the polyline there, as documented: see `smoothing_with_a_bad_point`");
 const KEPT: Claim =
@@ -251,6 +251,12 @@ fn smoothing_with_a_bad_point() {
         kept || worst < 1e-3,
         "smoothed before the bad point, and {worst} px off after it"
     );
+}
+
+#[test]
+#[ignore = "defect: in units of 1024 px no primitive is found, and the documentation names no unit"]
+fn primitives_in_another_unit() {
+    point_defect(TABLE, "contour::segment_polyline", P::Unit, Ulps(4));
 }
 
 #[test]

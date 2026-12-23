@@ -163,6 +163,19 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
+/// A pixel at the level is background. No scene of the table has one on both sides of it.
+#[test]
+fn a_pixel_at_the_level_is_background() {
+    let all = Image::from_fn(256, 1, |x, _| x as u8);
+    for level in [0u8, 1, 60, 128, 254, 255] {
+        let mask = threshold_binary(&all, level);
+        for (value, &m) in mask.data().iter().enumerate() {
+            let want = if value > usize::from(level) { 255 } else { 0 };
+            assert_eq!(m, want, "{value} at level {level}");
+        }
+    }
+}
+
 /// A bad pixel away from the edges changes no region.
 #[test]
 fn regions_with_a_bad_pixel_elsewhere() {

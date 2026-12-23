@@ -137,6 +137,48 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
+/// A polar map reads where its documentation says: columns from +x towards +y, rows outwards.
+/// The table places its results by the same formula in every frame, so an error in the map
+/// that the formula does not have shows there only if it does not move with the image.
+#[test]
+fn a_polar_map_starts_at_x_and_turns_towards_y() {
+    let centre = vision_metrology::Point2f::new(48.0, 44.0);
+    let maps = [
+        (
+            "polar",
+            Map::polar(centre, 4.0..22.0, 0.0..6.0, W, H),
+            (|v| 4.0 + 18.0 * v) as fn(f32) -> f32,
+        ),
+        (
+            "log_polar",
+            Map::log_polar(centre, 4.0..22.0, 0.0..6.0, W, H),
+            |v| 4.0 * 5.5f32.powf(v),
+        ),
+    ];
+    // Images whose value is a coordinate say where a pixel was read.
+    let ramps = [0, 1]
+        .map(|axis| vision_metrology::Image::from_fn(96, 88, |x, y| [x as f32, y as f32][axis]));
+    for (name, map, r) in maps {
+        let read = [&ramps[0], &ramps[1]].map(|ramp| {
+            let mut dst = vec![0f32; W * H];
+            map.apply(ramp, &mut dst, Interp::Bilinear, BorderMode::Constant(-1.0))
+                .expect("its size");
+            dst
+        });
+        for k in 0..W * H {
+            let (x, y) = ring((k % W) as f32, (k / W) as f32, r);
+            let off = (read[0][k] - x).hypot(read[1][k] - y);
+            // The angle, the radius and the blend are each a few roundings at 70 px.
+            assert!(
+                off < 1e-4,
+                "{name} read ({}, {}) for ({x}, {y})",
+                read[0][k],
+                read[1][k]
+            );
+        }
+    }
+}
+
 /// A homography is defined up to its scale, sign included, and a destination pixel on its
 /// horizon has no source.
 #[test]

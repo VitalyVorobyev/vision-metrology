@@ -316,6 +316,12 @@ impl OnImage {
             I::Depth => {
                 compare("as u8", STILL, w, h, Depth::U8, 0);
                 compare("as u16", STILL, w, h, Depth::U16, 0);
+                // Values that 8 bits do not hold.
+                let bright = Frame {
+                    gain: 256.0,
+                    ..STILL
+                };
+                compare("as u16, times 256", bright, w, h, Depth::U16, 0);
             }
             I::Stride => compare("with padded rows", STILL, w, h, depth, 7),
             I::Tiny => self.tiny(report),

@@ -744,7 +744,6 @@ fn with_value(json: &str, path: &str, value: serde_json::Value) -> Vec<u8> {
 
 /// A camera without a focal length, or a pose that is no rigid motion, is no calibration.
 #[test]
-#[ignore = "defect: a zero focal length and a non-unit quaternion are accepted; #215 fixes it"]
 fn importers_refuse_unusable_cameras() {
     let rig = include_str!("../fixtures/rig_extrinsics.json");
     let table = include_str!("../fixtures/table_calibration.json");
@@ -844,7 +843,6 @@ fn rig_with_a_shift_that_is_not_finite() {
 /// A part that moves 3 mm a step and stops at once is measured well on every step, so the
 /// smoother has nothing to reject.
 #[test]
-#[ignore = "defect: the gate rejects good steps after a change of speed; #215 fixes it"]
 fn rig_smoother_follows_a_new_speed() {
     let mut truth = rig::increments(80);
     for (k, inc) in truth.iter_mut().enumerate() {

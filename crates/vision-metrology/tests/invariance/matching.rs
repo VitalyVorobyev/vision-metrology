@@ -225,7 +225,8 @@ fn any_scale(i: &Raster, f: &Frame) -> Reading {
 /// - `estimate_scale_moments` compares the farthest pixels from the centre. Each is up to half
 ///   a pixel off, and the model's radius is 32 px: (0.5 + 2·0.5) / 32 at twice the size.
 /// - `estimate_scale_logpolar` finds a peak between rows that are ln(1.15 / 0.25) / 96 = 1.6%
-///   apart. A tenth of a row is 0.0032 at a scale of 2.
+///   apart. Its tolerance is 0.0032 at a scale of 2, a tenth of a row: an assumption about how
+///   well a peak is interpolated, not a bound derived from the method.
 #[rustfmt::skip]
 pub const TABLE: &[OnImage] = &[
     //       operator                                     scene  reach run                                              shift     scale   turn      gain   offset depth    stride tiny   poison
@@ -553,7 +554,7 @@ fn a_scale_is_read_at_any_size_of_the_model() {
             let got = estimate_scale_logpolar(&model, scene.u8(), centre, &cfg)
                 .expect("edges")
                 .scale;
-            // A tenth of a row, and an edge found to 0.1 px in each image.
+            // Assumed, not derived: a tenth of a row, and an edge found to 0.1 px in each image.
             let tol = 0.0016 + 0.2 / f64::from(radius);
             let off = f64::from(got) / scale - 1.0;
             let case = format!("radius {radius}, scale {scale}");
