@@ -60,7 +60,9 @@ fn distort_normalized(dist: &BrownConrady5, x: f32, y: f32) -> (f32, f32) {
 /// angle for all directions: that of the first fold in any of them. It follows
 /// from the coefficients alone, tangential ones included, and a lens without a
 /// fold has none. Over 20,000 random lenses it was the first fold found
-/// numerically to 1 part in 10⁹, so nothing before the fold is lost.
+/// numerically to 1 part in 10⁹. Directions before the fold are lost only where
+/// `|(p1, p2)| · r` is above 0.59, with `r` the length of the normalized direction. That is
+/// far beyond a real lens, whose tangential terms are a few thousandths.
 ///
 /// Analytic and cheap — this is the function to build a `dst → src`
 /// undistortion [`warp::Map`](crate::warp::Map) with (see
@@ -140,7 +142,10 @@ pub(super) fn distort_with_jacobian(
 ///   `q² r² [(6 − 6u)(10/3 − 2u) − 4(1 − u²)] = 16 q² r² (1 − u)² ≥ 0`.
 ///
 /// So the first zero of `g − 6 q r` is the fold itself, unless `a − 10/3 q r` has an earlier
-/// one, which then ends the disc a little before the fold.
+/// one, which then ends the disc too early, also for a lens that never folds. As `a r` is the
+/// integral of `g`, that needs `g ≥ 6 q ρ` up to `r` with a mean of at most `10/3 q r`. For a
+/// cubic in `ρ²` that is 1 at 0 there is none below `q r = 0.5977` (a linear program in the
+/// three coefficients).
 fn first_fold2(dist: &BrownConrady5) -> f64 {
     let [k1, k2, k3, p1, p2] = [dist.k1, dist.k2, dist.k3, dist.p1, dist.p2].map(f64::from);
     if ![k1, k2, k3, p1, p2].iter().all(|v| v.is_finite()) {

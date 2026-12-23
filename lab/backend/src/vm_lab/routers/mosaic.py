@@ -92,13 +92,36 @@ def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarra
     return resolved
 
 
+def _covered(camera: vm.CameraModel, size: tuple[int, int], border: np.ndarray) -> np.ndarray:
+    """The border pixels, each one that the lens model does not cover moved straight towards
+    the principal point until it does. Only the lens counts here, not the horizon: samples
+    from inside the image would lie anywhere up to infinity on a plane seen across it."""
+    facing = np.eye(4)
+    facing[2, 3] = 1.0
+    k = camera.intrinsics
+    centre = np.clip([k.cx, k.cy], 0.0, np.array(size) - 1.0)
+
+    def at(t: np.ndarray) -> np.ndarray:
+        return (centre + t[:, None] * (border - centre)).astype(np.float32)
+
+    def seen(t: np.ndarray) -> np.ndarray:
+        return np.isfinite(vm.pixel_to_plane(camera, facing, vm.Plane3.xy(), at(t))).all(axis=1)
+
+    hi = np.ones(len(border))
+    lo = np.where(seen(hi), 1.0, 0.0)
+    for _ in range(20):
+        mid = 0.5 * (lo + hi)
+        ok = seen(mid)
+        lo, hi = np.where(ok, mid, lo), np.where(ok, hi, mid)
+    return at(lo)
+
+
 def _auto_fit_grid(
     cams: list[tuple[vm.CameraModel, np.ndarray]], shapes: list[tuple[int, int]]
 ) -> tuple[tuple[float, float], float, int, int]:
     """`(origin_mm, mm_per_px, width, height)` covering the union of every camera's own
-    image-border projection onto the plane, plus a small margin. A camera whose lens model
-    places no border pixel, such as a strong barrel lens, is fitted by a grid of samples
-    over its whole image."""
+    image-border projection onto the plane, plus a small margin. Where the lens model does
+    not reach the border, as with a strong barrel lens, the edge of what it covers counts."""
     plane = vm.Plane3.xy()
     xs: list[np.ndarray] = []
     ys: list[np.ndarray] = []
@@ -108,14 +131,9 @@ def _auto_fit_grid(
         bottom = np.stack([np.linspace(0, w - 1, n), np.full(n, h - 1)], axis=1)
         left = np.stack([np.zeros(n), np.linspace(0, h - 1, n)], axis=1)
         right = np.stack([np.full(n, w - 1), np.linspace(0, h - 1, n)], axis=1)
-        pixels = np.concatenate([top, bottom, left, right], axis=0).astype(np.float32)
-        mm = vm.pixel_to_plane(camera, pose, plane, pixels)
+        pixels = np.concatenate([top, bottom, left, right], axis=0)
+        mm = vm.pixel_to_plane(camera, pose, plane, _covered(camera, (w, h), pixels))
         valid = np.isfinite(mm).all(axis=1)
-        if not valid.any():
-            us, vs = np.meshgrid(np.linspace(0, w - 1, n), np.linspace(0, h - 1, n))
-            pixels = np.stack([us.ravel(), vs.ravel()], axis=1).astype(np.float32)
-            mm = vm.pixel_to_plane(camera, pose, plane, pixels)
-            valid = np.isfinite(mm).all(axis=1)
         if valid.any():
             xs.append(mm[valid, 0])
             ys.append(mm[valid, 1])

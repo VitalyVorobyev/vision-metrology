@@ -27,9 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   them to the camera that does see the point. Such points are now not visible: `None`, NaN or
   an empty map pixel. Projections before the fold are unchanged, to the bit.
 - **The lab could not make a mosaic from a camera whose lens model covers none of the image
-  border**, such as a strong barrel lens, not even with an explicit grid. A full grid is now
-  used as given, and without one such a camera is fitted by the part of its image that the
-  model covers. The message for a plane that no camera sees names the grid fields to set.
+  border**, such as a strong barrel lens, not even with an explicit grid. Where the model
+  covered a part of the border, the fitted grid could leave out most of the view. A full grid
+  is now used as given, and without one the grid holds all that the model covers. The message for a plane that no camera sees names the grid fields to set.
 - **`ShapeMatcher` misplaced a part that was partly covered or cut by the frame**, by 1 to 5 px
   at scores above 0.8. It hit the default `Refinement::Interpolate` almost always and
   `LeastSquares` in up to 9 scenes of 10. On a synthetic L-shape with 10 px of an arm covered,

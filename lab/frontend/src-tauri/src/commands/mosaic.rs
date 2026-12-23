@@ -12,6 +12,7 @@ use std::sync::{Mutex, OnceLock};
 use serde::{Deserialize, Serialize};
 use vision_metrology::metric::{
     CameraModel, Plane3, PlaneGrid, Pose3, pixel_to_plane, plane_grid_map, plane_to_pixel,
+    undistort_pixel,
 };
 use vision_metrology::warp::Interp;
 use vm_primitives::{BorderMode, Point2f};
@@ -94,9 +95,32 @@ fn cache() -> &'static Mutex<MosaicStore> {
     MOSAIC_CACHE.get_or_init(|| Mutex::new(MosaicStore::default()))
 }
 
-/// The grid that covers every camera's own image border on the plane, plus a small margin. A
-/// camera whose lens model places no border pixel, such as a strong barrel lens, is fitted by
-/// a grid of samples over its whole image.
+/// The border pixel, or, where the lens model does not cover it, the last covered pixel on the
+/// way to it from the principal point. Only the lens counts here, not the horizon: samples
+/// from inside the image would lie anywhere up to infinity on a plane seen across it.
+fn covered(cam: &CameraModel, max: Point2f, border: Point2f) -> Point2f {
+    let k = &cam.intrinsics;
+    let (cx, cy) = (k.cx.max(0.0).min(max.x), k.cy.max(0.0).min(max.y));
+    let at = |t: f32| Point2f::new(cx + t * (border.x - cx), cy + t * (border.y - cy));
+    let seen = |t: f32| undistort_pixel(cam, at(t)).x.is_finite();
+    if seen(1.0) {
+        return border;
+    }
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..20 {
+        let mid = 0.5 * (lo + hi);
+        if seen(mid) {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    at(lo)
+}
+
+/// The grid that covers every camera's own image border on the plane, plus a small margin.
+/// Where the lens model does not reach the border, as with a strong barrel lens, the edge of
+/// what it covers counts.
 fn auto_fit_grid(
     cams: &[(CameraModel, Pose3)],
     shapes: &[(usize, usize)],
@@ -115,23 +139,16 @@ fn auto_fit_grid(
         let max_u = (w - 1) as f32;
         let max_v = (h - 1) as f32;
         let at = |i: usize| i as f32 / (BORDER_SAMPLES - 1) as f32;
-        let on_plane = |px: Point2f| {
-            pixel_to_plane(cam, pose, &plane, px).filter(|p| p.x.is_finite() && p.y.is_finite())
-        };
-        let mut seen: Vec<Point2f> = (0..BORDER_SAMPLES)
-            .flat_map(|i| {
-                let (u, v) = (at(i) * max_u, at(i) * max_v);
-                [(u, 0.0), (u, max_v), (0.0, v), (max_u, v)]
-            })
-            .filter_map(|(u, v)| on_plane(Point2f::new(u, v)))
-            .collect();
-        if seen.is_empty() {
-            seen = (0..BORDER_SAMPLES * BORDER_SAMPLES)
-                .map(|i| (at(i % BORDER_SAMPLES), at(i / BORDER_SAMPLES)))
-                .filter_map(|(s, t)| on_plane(Point2f::new(s * max_u, t * max_v)))
-                .collect();
-        }
-        for pt in seen {
+        let border = (0..BORDER_SAMPLES).flat_map(|i| {
+            let (u, v) = (at(i) * max_u, at(i) * max_v);
+            [(u, 0.0), (u, max_v), (0.0, v), (max_u, v)]
+        });
+        for (u, v) in border {
+            let px = covered(cam, Point2f::new(max_u, max_v), Point2f::new(u, v));
+            let on_plane = pixel_to_plane(cam, pose, &plane, px);
+            let Some(pt) = on_plane.filter(|p| p.x.is_finite() && p.y.is_finite()) else {
+                continue;
+            };
             min_x = min_x.min(pt.x);
             max_x = max_x.max(pt.x);
             min_y = min_y.min(pt.y);
