@@ -150,6 +150,7 @@ pub enum EdgePolarity {
 
 /// A detected 1-D edge peak with subpixel position and strength.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct EdgePeak {
     /// Subpixel position in samples along the scanned signal.
     pub x: f32,
@@ -161,6 +162,21 @@ pub struct EdgePeak {
     pub strength: f32,
     /// Whether this is a rising or falling intensity transition.
     pub polarity: EdgePolarity,
+}
+
+impl EdgePeak {
+    /// A peak at `x` samples whose derivative response `value` peaks at sample `idx`. The
+    /// strength is `|value|`.
+    #[inline]
+    pub fn new(x: f32, idx: usize, value: f32, polarity: EdgePolarity) -> Self {
+        Self {
+            x,
+            idx,
+            value,
+            strength: value.abs(),
+            polarity,
+        }
+    }
 }
 
 /// Reusable 1-D edge detector: smooth and differentiate, then find extrema.
@@ -391,24 +407,14 @@ impl Edge1DDetector {
 
             if b >= a && b > c && b > cfg.pos_thresh && b.is_finite() {
                 let x = refine_x(&self.resp, i, 1.0, cfg.refine);
-                self.peaks.push(EdgePeak {
-                    x,
-                    idx: i,
-                    value: b,
-                    strength: b.abs(),
-                    polarity: EdgePolarity::Rising,
-                });
+                self.peaks
+                    .push(EdgePeak::new(x, i, b, EdgePolarity::Rising));
             }
 
             if b <= a && b < c && -b > cfg.neg_thresh && b.is_finite() {
                 let x = refine_x(&self.resp, i, -1.0, cfg.refine);
-                self.peaks.push(EdgePeak {
-                    x,
-                    idx: i,
-                    value: b,
-                    strength: b.abs(),
-                    polarity: EdgePolarity::Falling,
-                });
+                self.peaks
+                    .push(EdgePeak::new(x, i, b, EdgePolarity::Falling));
             }
         }
         self.drop_rounding(signal, cfg);
@@ -1140,6 +1146,26 @@ mod tests {
                 let rise = nearest_peak_x(&peaks, EdgePolarity::Rising, 20.3);
                 assert!((rise - 20.3).abs() < 0.35, "{bad} {refine:?}: {rise}");
             }
+        }
+    }
+
+    /// The refinement does not depend on the unit of the signal, down to 1e-15.
+    #[test]
+    fn faint_edges_are_refined_like_strong_ones() {
+        let mut det = Edge1DDetector::new();
+        let mut run = |gain: f32| {
+            let sig: Vec<f32> = stripe_signal(96, 20.3, 35.7)
+                .iter()
+                .map(|v| v * gain)
+                .collect();
+            let cfg = Edge1DConfig::default();
+            let peaks = det.detect_in(&sig, &cfg);
+            peaks.iter().map(|p| p.x).collect::<Vec<f32>>()
+        };
+        let want = run(1.0);
+        assert_eq!(want.len(), 2);
+        for exp in [-20, -50, -80] {
+            assert_eq!(run(2.0_f32.powi(exp)), want, "in units of 2^{exp}");
         }
     }
 

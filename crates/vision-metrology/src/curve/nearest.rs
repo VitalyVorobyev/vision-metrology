@@ -26,6 +26,7 @@ pub enum Side {
 
 /// The point of a [`Curve`] nearest to a query, from [`Curve::nearest`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct NearestPoint {
     /// The nearest point's arc length from the first vertex.
     pub s: f32,

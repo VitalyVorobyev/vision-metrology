@@ -352,11 +352,11 @@ case("Segmenter.blob_features",
      lambda label_img: vm.Segmenter().blob_features(label_img, 3), label_img=labels())
 case("boundaries", lambda label_img: vm.boundaries(label_img, 3), label_img=labels())
 _gradient = np.abs(np.gradient(bracket().astype(np.float32), axis=1)).astype(np.float32)
-case("watershed", lambda gradient: vm.watershed(gradient, [(10, 10), (100, 60)]),
-     gradient=_gradient)
+case("watershed", lambda relief: vm.watershed(relief, [(10, 10), (100, 60)]),
+     relief=_gradient)
 case("Segmenter.watershed",
-     lambda gradient: vm.Segmenter().watershed(gradient, [(10, 10), (100, 60)]),
-     gradient=_gradient)
+     lambda relief: vm.Segmenter().watershed(relief, [(10, 10), (100, 60)]),
+     relief=_gradient)
 
 # 1-D signals and profiles ----------------------------------------------------
 
@@ -931,15 +931,28 @@ def test_boundaries_takes_any_non_negative_label():
     assert [loop.label for loop in loops] == [7, 14]
 
 
-def test_watershed_labels_work_after_the_documented_shift():
-    gradient = np.zeros((20, 24), np.float32)
-    gradient[:, 10] = 10.0
-    regions = vm.watershed(gradient, [(2, 2), (17, 17)])
-    assert regions.min() == -1
-    with pytest.raises(ValueError, match="label -1"):
-        vm.component_stats(regions, 2)
-    shifted = np.where(regions >= 0, regions + 1, 0).astype(np.int32)
-    assert [s.label for s in vm.component_stats(shifted, 2)] == [1, 2]
+def test_every_labelling_feeds_every_measurement():
+    relief = np.zeros((20, 24), np.float32)
+    relief[:, 10] = 10.0
+    image = np.zeros((40, 60), np.uint8)
+    image[:, 30:] = 200
+    for labels_, n in (
+        vm.watershed(relief, [(2, 2), (17, 17)]),
+        vm.grow_regions(vm.build_contour_graph(image, connectivity=4)),
+        vm.label_components(two_regions().astype(np.uint8)),
+    ):
+        assert (labels_.dtype, labels_.min(), labels_.max(), n) == (np.int32, 0, 2, 2)
+        assert [s.label for s in vm.component_stats(labels_, n)] == [1, 2]
+        assert [b.label for b in vm.blob_features(labels_, n)] == [1, 2]
+        assert [b.label for b in vm.boundaries(labels_, n)] == [1, 2]
+
+
+def test_a_bounding_box_selects_its_component():
+    labels_, n = vm.label_components(two_regions().astype(np.uint8))
+    for s in vm.component_stats(labels_, n) + vm.blob_features(labels_, n):
+        x, y, w, h = (int(v) for v in (s.bbox_x, s.bbox_y, s.bbox_w, s.bbox_h))
+        assert np.count_nonzero(labels_[y : y + h, x : x + w] == s.label) == s.pixel_count
+        assert np.count_nonzero(labels_ == s.label) == s.pixel_count
 
 
 # ---------------------------------------------------------------------------

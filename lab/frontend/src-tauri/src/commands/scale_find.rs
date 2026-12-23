@@ -125,6 +125,8 @@ pub fn find_scale(state: &AppState, req: ScaleFindRequest) -> AppResult<ScaleFin
             .map_err(|e| AppError(e.to_string()))?;
         (est, ScaleHint::Roi(roi_rect))
     };
+    let est =
+        est.ok_or_else(|| AppError("found nothing to estimate the scale from".to_string()))?;
     let matches = if req.verify {
         find_scale_invariant(&model, &*image, hint, &inv_cfg)
             .map_err(|e| AppError(e.to_string()))?

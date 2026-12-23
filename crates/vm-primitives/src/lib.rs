@@ -11,8 +11,7 @@ pub mod raster;
 ///
 /// Everything here is also reachable by its module path — the prelude is a
 /// convenience, not a second API. Types that only a few callers need
-/// (`DirectionField`, `DoGKernel1D`, `StructuringElement`, the morphology
-/// functions) are deliberately left out; import those from their module.
+/// (`DirectionField`, `StructuringElement`, the morphology functions) are deliberately left out; import those from their module.
 pub mod prelude {
     pub use crate::edge::{
         Edge1DConfig, Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, SmoothKind,
@@ -23,7 +22,7 @@ pub mod prelude {
     };
     pub use crate::pyr::{PreSmooth, Pyramid, PyramidConfig};
     pub use crate::raster::{
-        AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel,
+        AsImageView, BorderMode, Connectivity, Error, Image, ImageView, ImageViewMut, Pixel,
     };
 }
 
@@ -32,12 +31,14 @@ pub mod prelude {
 // ---------------------------------------------------------------------------
 
 pub use edge::{
-    Derivative1D, DirectionField, DoGKernel1D, Edge1DConfig, Edge1DDetector, Edge2DConfig,
-    Edge2DDetector, EdgePair1D, EdgePairConfig, EdgePeak, EdgePolarity, Edgel, GradientBuffers,
-    HalfContrastConfig, Hysteresis, LevelCrossing1D, LevelEdge, LevelOutcome, ProfileSample,
-    ProfileSampler, ProfileSamplerConfig, ProfileStation, SmoothKind, Subpix2D, SubpixRefine,
-    TiledField, best_edge_pair,
+    Derivative1D, DirectionField, Edge1DConfig, Edge1DDetector, Edge2DConfig, Edge2DDetector,
+    EdgePeak, EdgePolarity, Edgel, GradientBuffers, HalfContrastConfig, Hysteresis,
+    LevelCrossing1D, LevelEdge, LevelOutcome, ProfileSample, ProfileSampler, ProfileSamplerConfig,
+    ProfileStation, SmoothKind, Subpix2D, SubpixRefine,
 };
+// For `vision-metrology` only, not part of the API.
+#[doc(hidden)]
+pub use edge::{DoGKernel1D, TiledField};
 pub use filter::{
     FilterWorkspace, binomial, binomial_with_border, black_hat, black_hat_with_border, box_mean,
     box_mean_with_border, close_gray, close_gray_with_border, dilate_gray, dilate_gray_with_border,
@@ -57,6 +58,6 @@ pub use morph::{
 };
 pub use pyr::{PreSmooth, Pyramid, PyramidConfig, base_to_level, level_to_base};
 pub use raster::{
-    AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel, sample_bilinear,
-    sample_nearest,
+    AsImageView, BorderMode, Connectivity, Error, Image, ImageView, ImageViewMut, Pixel,
+    sample_bilinear, sample_nearest,
 };

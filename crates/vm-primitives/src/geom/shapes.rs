@@ -201,14 +201,28 @@ impl Ellipse2f {
         )
     }
 
-    /// Returns `true` when `p` is within `tol` pixels of the ellipse boundary.
+    /// Whether `p` is inside the ellipse or on its boundary.
     ///
-    /// Uses the Sampson algebraic distance approximation (fast, sub-pixel
-    /// accuracy within a few pixels of the curve).
-    pub fn contains(&self, p: Point2f, tol: f32) -> bool {
+    /// `false` when a semi-axis is not positive, or for a NaN.
+    pub fn contains(&self, p: Point2f) -> bool {
+        self.level_at(p).is_some_and(|(f, _)| f <= 0.0)
+    }
+
+    /// Whether `p` is within `tol` pixels of the ellipse's boundary, inside or outside.
+    ///
+    /// The distance is the Sampson approximation: accurate to a fraction of a pixel within a
+    /// few pixels of the curve. `false` when a semi-axis is not positive, or for a NaN.
+    pub fn is_near_boundary(&self, p: Point2f, tol: f32) -> bool {
+        self.level_at(p)
+            .is_some_and(|(f, gradient)| f.abs() < tol as f64 * gradient)
+    }
+
+    /// `(u/a)² + (v/b)² − 1` at `p` in the ellipse's own frame, and the length of its
+    /// gradient. `None` when a semi-axis is not positive.
+    fn level_at(&self, p: Point2f) -> Option<(f64, f64)> {
         let (a, b) = (self.semi_major() as f64, self.semi_minor() as f64);
         if a <= 0.0 || b <= 0.0 {
-            return false;
+            return None;
         }
         // From the centre and along the axes: conic coefficients would cancel far from the
         // origin.
@@ -217,8 +231,7 @@ impl Ellipse2f {
         let dy = p.y as f64 - self.center.y as f64;
         let (u, v) = (dx * ca + dy * sa, dy * ca - dx * sa);
         let (gu, gv) = (u / (a * a), v / (b * b));
-        let f = u * gu + v * gv - 1.0;
-        f.abs() < tol as f64 * 2.0 * gu.hypot(gv)
+        Some((u * gu + v * gv - 1.0, 2.0 * gu.hypot(gv)))
     }
 
     /// Convert the geometric ellipse back to algebraic conic form.
@@ -472,7 +485,7 @@ mod tests {
 
     /// Fails with a boundary test in absolute coordinates, where the terms cancel.
     #[test]
-    fn contains_works_far_from_the_origin() {
+    fn the_boundary_is_found_far_from_the_origin() {
         let ell = Ellipse2f {
             center: Point2f::new(8000.0, 6000.0),
             semi_axes: Vec2f::new(10.0, 8.0),
@@ -480,15 +493,21 @@ mod tests {
         };
         for i in 0..64 {
             let p = ell.point_at(i as f32 * PI / 32.0);
-            assert!(ell.contains(p, 0.01), "{p:?} is on the ellipse");
+            assert!(ell.is_near_boundary(p, 0.01), "{p:?} is on the ellipse");
             let out = ell.center + (p - ell.center) * 1.1;
-            assert!(!ell.contains(out, 0.5), "{out:?} is about 0.9 px outside");
+            assert!(
+                !ell.is_near_boundary(out, 0.5),
+                "{out:?} is about 0.9 px outside"
+            );
+            let within = ell.center + (p - ell.center) * 0.9;
+            assert!(ell.contains(within) && !ell.contains(out));
         }
-        assert!(!ell.contains(ell.center, 1.0));
+        assert!(!ell.is_near_boundary(ell.center, 1.0));
+        assert!(ell.contains(ell.center));
     }
 
     #[test]
-    fn ellipse_contains_boundary_points() {
+    fn points_on_the_boundary_are_near_it() {
         let ell = Ellipse2f {
             center: Point2f::new(0.0, 0.0),
             semi_axes: Vec2f::new(8.0, 4.0),
@@ -499,11 +518,28 @@ mod tests {
             let t = (i as f32) * PI / 2.0;
             let p = ell.point_at(t);
             assert!(
-                ell.contains(p, 0.5),
-                "boundary point t={t:.2} not contained"
+                ell.is_near_boundary(p, 0.5),
+                "boundary point t={t:.2} not near it"
             );
         }
-        // A point far away should not be contained.
-        assert!(!ell.contains(Point2f::new(100.0, 100.0), 0.5));
+        // A point far away is not near it.
+        assert!(!ell.is_near_boundary(Point2f::new(100.0, 100.0), 0.5));
+    }
+    #[test]
+    fn an_ellipse_contains_its_inside() {
+        let ell = Ellipse2f {
+            center: Point2f::new(50.0, 40.0),
+            semi_axes: Vec2f::new(8.0, 2.0),
+            angle: PI / 2.0,
+        };
+        // Turned upright: 7 px up the major axis is inside, 7 px along the minor is not.
+        assert!(ell.contains(Point2f::new(50.0, 47.0)));
+        assert!(!ell.contains(Point2f::new(57.0, 40.0)));
+        assert!(!ell.contains(Point2f::new(f32::NAN, 40.0)));
+        let flat = Ellipse2f {
+            semi_axes: Vec2f::new(8.0, 0.0),
+            ..ell.clone()
+        };
+        assert!(!flat.contains(ell.center) && !flat.is_near_boundary(ell.center, 1.0));
     }
 }

@@ -21,7 +21,7 @@
 
 use super::gradient::{rows_around, scharr_row, smooth_binomial3_f32};
 use crate::geom::{Point2f, Vec2f, Vec2fExt, parabolic_peak_offset};
-use crate::raster::{AsImageView, Image, ImageView, Pixel};
+use crate::raster::{AsImageView, Error, Image, ImageView, Pixel};
 
 /// A single subpixel 2-D edge element (edgel).
 ///
@@ -29,6 +29,7 @@ use crate::raster::{AsImageView, Image, ImageView, Pixel};
 /// Positions follow the pixel-center convention: integer `(x, y)` is the
 /// center of pixel `(x, y)`.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Edgel {
     /// Subpixel position in pixel-center coordinates.
     pub p: Point2f,
@@ -43,6 +44,19 @@ pub struct Edgel {
     pub strength: f32,
     /// Integer grid cell `(x, y)` that contains this edgel (for chamfer maps).
     pub idx: (usize, usize),
+}
+
+impl Edgel {
+    /// An edgel at `p` with the unit normal `n` (dark to bright) and gradient magnitude
+    /// `strength`, in the grid cell `idx = (x, y)`: the pixel whose centre is nearest to `p`.
+    pub fn new(p: Point2f, n: Vec2f, strength: f32, idx: (usize, usize)) -> Self {
+        Self {
+            p,
+            n,
+            strength,
+            idx,
+        }
+    }
 }
 
 /// Sub-pixel refinement mode for [`Edge2DDetector`].
@@ -89,7 +103,8 @@ pub enum Hysteresis {
     #[default]
     Auto,
     /// Fixed thresholds in the units of [`Edgel::strength`], which is about 12 to 13 times the
-    /// height of a sharp step with the default smoothing.
+    /// height of a sharp step with the default smoothing. Both must be at least 0. The smaller
+    /// one is the weak threshold, in whichever field it is.
     Manual {
         /// Weak-edge floor: a pixel below this is never an edgel.
         low: f32,
@@ -123,6 +138,22 @@ impl Default for Edge2DConfig {
     }
 }
 
+impl Edge2DConfig {
+    /// Check that the thresholds mean something.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when a [`Hysteresis::Manual`] threshold is NaN or negative.
+    pub fn validate(&self) -> Result<(), Error> {
+        match self.hysteresis {
+            // Written so that a NaN fails.
+            Hysteresis::Manual { low, high } if !(low >= 0.0 && high >= 0.0) => Err(
+                Error::InvalidConfig("edge hysteresis thresholds must not be NaN or negative"),
+            ),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// 2-D subpixel edge detector (Scharr + NMS + hysteresis).
 ///
 /// Create once with [`Edge2DDetector::new`] and call any of the `detect_*`
@@ -152,6 +183,7 @@ pub struct Edge2DDetector {
 /// All slices are in row-major order with `width` columns per row.
 /// Pixel `(x, y)` is at index `y * width + x`.
 #[derive(Debug)]
+#[non_exhaustive]
 pub struct GradientBuffers<'a> {
     /// Horizontal gradient: the raw Scharr response, positive where intensity grows with x.
     /// It is 32 times the slope along x of a ramp, in input units per pixel. See
@@ -192,6 +224,11 @@ impl Edge2DDetector {
     /// Around a pixel that is NaN or infinite there are no edgels: an edge through it has a
     /// gap there. Edges elsewhere do not change.
     ///
+    /// An image without edges gives an empty list.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when `cfg` fails [`Edge2DConfig::validate`].
+    ///
     /// # Example
     /// ```
     /// use vm_primitives::{Edge2DConfig, Edge2DDetector, Image};
@@ -201,19 +238,21 @@ impl Edge2DDetector {
     /// let img = Image::from_vec(32, 32, data).unwrap();
     ///
     /// let mut det = Edge2DDetector::new();
-    /// let edgels = det.detect(&img.as_view(), &Edge2DConfig::default());
+    /// let edgels = det.detect(&img.as_view(), &Edge2DConfig::default())?;
     /// assert!(edgels.iter().all(|e| (e.p.x - 15.5).abs() < 1.0));
+    /// # Ok::<(), vm_primitives::Error>(())
     /// ```
     pub fn detect<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
         cfg: &Edge2DConfig,
-    ) -> Vec<Edgel> {
+    ) -> Result<Vec<Edgel>, Error> {
+        cfg.validate()?;
         let img = img.as_view();
         self.ensure_dims(img.width(), img.height());
         let w = img.width();
         copy_to_tmp(&img, self.tmp.data_mut(), w);
-        self.detect_from_tmp(cfg)
+        Ok(self.detect_from_tmp(cfg))
     }
 
     /// Like [`detect`][Self::detect] but also lends a view of the internal
@@ -222,23 +261,27 @@ impl Edge2DDetector {
     /// The returned [`GradientBuffers`] borrows from `self` and is valid only
     /// until the next `detect` call on this detector.
     ///
+    /// # Errors
+    /// As [`detect`](Self::detect).
+    ///
     /// # Example
     /// ```
     /// use vm_primitives::{Edge2DConfig, Edge2DDetector, Image};
     ///
     /// let img = Image::<f32>::new_fill(64, 48, 0.0);
     /// let mut det = Edge2DDetector::new();
-    /// let (edgels, grads) = det.detect_with_gradients(&img.as_view(), &Edge2DConfig::default());
+    /// let (edgels, grads) = det.detect_with_gradients(&img.as_view(), &Edge2DConfig::default())?;
     /// assert_eq!((grads.width, grads.height), (64, 48));
     /// assert_eq!(grads.gx.len(), 64 * 48);
     /// assert!(edgels.is_empty());
+    /// # Ok::<(), vm_primitives::Error>(())
     /// ```
     pub fn detect_with_gradients<'a, P: Pixel>(
         &'a mut self,
         img: impl AsImageView<Pixel = P>,
         cfg: &Edge2DConfig,
-    ) -> (Vec<Edgel>, GradientBuffers<'a>) {
-        let edgels = self.detect(img, cfg);
+    ) -> Result<(Vec<Edgel>, GradientBuffers<'a>), Error> {
+        let edgels = self.detect(img, cfg)?;
         let (width, height) = (self.gx.width(), self.gx.height());
         let grads = GradientBuffers {
             gx: self.gx.data(),
@@ -247,7 +290,7 @@ impl Edge2DDetector {
             width,
             height,
         };
-        (edgels, grads)
+        Ok((edgels, grads))
     }
 
     fn ensure_dims(&mut self, w: usize, h: usize) {
@@ -636,7 +679,9 @@ mod tests {
                 hysteresis,
                 ..Edge2DConfig::default()
             };
-            let clean = det.detect(Image::from_fn(100, 60, |x, _| step(x)), &cfg);
+            let clean = det
+                .detect(Image::from_fn(100, 60, |x, _| step(x)), &cfg)
+                .unwrap();
             assert_eq!(clean.len(), 58);
             for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX] {
                 let img = Image::from_fn(
@@ -646,7 +691,11 @@ mod tests {
                         if (x, y) == (20, 20) { bad } else { step(x) }
                     },
                 );
-                assert_eq!(det.detect(&img, &cfg), clean, "{bad} with {hysteresis:?}");
+                assert_eq!(
+                    det.detect(&img, &cfg).unwrap(),
+                    clean,
+                    "{bad} with {hysteresis:?}"
+                );
             }
         }
     }
@@ -679,7 +728,7 @@ mod tests {
                     ((state >> 16) % levels) as u8
                 });
                 det.nms.data_mut().fill(f32::MAX);
-                det.detect(img.as_view(), &cfg);
+                det.detect(img.as_view(), &cfg).unwrap();
                 let (gx, gy, mag) = (det.gx.data(), det.gy.data(), det.mag.data());
                 for (idx, &got) in det.nms.data().iter().enumerate() {
                     let (x, y) = (idx % w, idx / w);
@@ -718,8 +767,8 @@ mod tests {
             ..Edge2DConfig::default()
         };
 
-        let e_none = det.detect(img.as_view(), &cfg_none);
-        let e_sub = det.detect(img.as_view(), &cfg_sub);
+        let e_none = det.detect(img.as_view(), &cfg_none).unwrap();
+        let e_sub = det.detect(img.as_view(), &cfg_sub).unwrap();
 
         // Thin in x at 20°: about one edgel per interior row.
         assert!(e_none.len() >= 90 && e_none.len() <= 96, "{}", e_none.len());
@@ -754,7 +803,7 @@ mod tests {
         for k in 0..10 {
             let edge_x = 15.0 + k as f32 / 10.0;
             let img = box_step(w, h, edge_x);
-            let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
+            let edgels = det.detect(img.as_view(), &Edge2DConfig::default()).unwrap();
             let inner: Vec<&Edgel> = edgels
                 .iter()
                 .filter(|e| (2..h - 2).contains(&e.idx.1))
@@ -786,7 +835,7 @@ mod tests {
         let img = Image::from_vec(w, h, img_u8).expect("valid image");
 
         let mut det = Edge2DDetector::new();
-        let edgels = det.detect(img.as_view(), &Edge2DConfig::default());
+        let edgels = det.detect(img.as_view(), &Edge2DConfig::default()).unwrap();
         assert!(!edgels.is_empty());
 
         let pos = edgels.iter().filter(|e| e.n.x > 0.0).count();
@@ -821,8 +870,8 @@ mod tests {
             ..Edge2DConfig::default()
         };
 
-        let c_lo = det.detect(img.as_view(), &cfg_lo).len();
-        let c_hi = det.detect(img.as_view(), &cfg_hi).len();
+        let c_lo = det.detect(img.as_view(), &cfg_lo).unwrap().len();
+        let c_hi = det.detect(img.as_view(), &cfg_hi).unwrap().len();
 
         assert!(c_lo > 0);
         assert!(c_hi < c_lo);
@@ -841,8 +890,12 @@ mod tests {
         let img32 = Image::from_vec(w, h, img_f32).expect("valid image");
 
         let mut det = Edge2DDetector::new();
-        let e16 = det.detect(img16.as_view(), &Edge2DConfig::default());
-        let e32 = det.detect(img32.as_view(), &Edge2DConfig::default());
+        let e16 = det
+            .detect(img16.as_view(), &Edge2DConfig::default())
+            .unwrap();
+        let e32 = det
+            .detect(img32.as_view(), &Edge2DConfig::default())
+            .unwrap();
 
         assert!(!e16.is_empty());
         assert!(!e32.is_empty());
@@ -864,7 +917,9 @@ mod tests {
         let img = Image::from_vec(w, h, img_f).expect("valid image");
 
         let mut det = Edge2DDetector::new();
-        let (_edgels, grads) = det.detect_with_gradients(img.as_view(), &Edge2DConfig::default());
+        let (_edgels, grads) = det
+            .detect_with_gradients(img.as_view(), &Edge2DConfig::default())
+            .unwrap();
 
         assert_eq!(grads.width, w);
         assert_eq!(grads.height, h);
@@ -905,14 +960,19 @@ mod tests {
                 smooth_kind,
                 ..Edge2DConfig::default()
             };
-            let across = det.detect(Image::from_fn(32, 24, |x, _| step(x)), &cfg);
-            let down = det.detect(Image::from_fn(24, 32, |_, y| step(y)), &cfg);
+            let across = det
+                .detect(Image::from_fn(32, 24, |x, _| step(x)), &cfg)
+                .unwrap();
+            let down = det
+                .detect(Image::from_fn(24, 32, |_, y| step(y)), &cfg)
+                .unwrap();
             for edgels in [across, down] {
                 assert!(!edgels.is_empty());
                 assert!(edgels.iter().all(|e| e.strength == gain * 100.0));
             }
-            let (_, grads) =
-                det.detect_with_gradients(Image::from_fn(32, 24, |x, _| ramp(x)), &cfg);
+            let (_, grads) = det
+                .detect_with_gradients(Image::from_fn(32, 24, |x, _| ramp(x)), &cfg)
+                .unwrap();
             let centre = 12 * 32 + 16;
             assert_eq!((grads.gx[centre], grads.gy[centre]), (32.0 * 5.0, 0.0));
             assert_eq!(grads.mag[centre], 32.0 * 5.0);
@@ -939,7 +999,7 @@ mod tests {
             smooth_kind: SmoothKind::None,
             ..Edge2DConfig::default()
         };
-        let (_edgels, grads) = det.detect_with_gradients(img.as_view(), &cfg);
+        let (_edgels, grads) = det.detect_with_gradients(img.as_view(), &cfg).unwrap();
 
         // Sum gx values in the column at edge_x across all rows:
         // majority should be positive (left-to-right brightness increase → gx > 0).
@@ -969,8 +1029,8 @@ mod tests {
         let cfg = Edge2DConfig::default();
         let mut det = Edge2DDetector::new();
 
-        let edgels_ref = det.detect(img.as_view(), &cfg);
-        let (edgels_w, grads) = det.detect_with_gradients(img.as_view(), &cfg);
+        let edgels_ref = det.detect(img.as_view(), &cfg).unwrap();
+        let (edgels_w, grads) = det.detect_with_gradients(img.as_view(), &cfg).unwrap();
 
         assert_eq!(
             edgels_ref.len(),
@@ -979,5 +1039,28 @@ mod tests {
         );
         assert_eq!(grads.width, w);
         assert_eq!(grads.height, h);
+    }
+    #[test]
+    fn thresholds_without_a_meaning_are_an_error() {
+        let img = Image::from_fn(32, 24, |x, _| if x < 16 { 10u8 } else { 200 });
+        let mut det = Edge2DDetector::new();
+        let mut run = |low, high| {
+            let cfg = Edge2DConfig {
+                hysteresis: Hysteresis::Manual { low, high },
+                ..Edge2DConfig::default()
+            };
+            det.detect(&img, &cfg)
+        };
+        for bad in [f32::NAN, -1.0, f32::NEG_INFINITY] {
+            for got in [run(bad, 50.0), run(50.0, bad)] {
+                assert!(
+                    matches!(got, Err(crate::raster::Error::InvalidConfig(_))),
+                    "{bad}: {got:?}"
+                );
+            }
+        }
+        // Thresholds that nothing passes are a config like any other.
+        assert_eq!(run(f32::MAX, f32::INFINITY), Ok(Vec::new()));
+        assert_eq!(run(50.0, 100.0), run(100.0, 50.0));
     }
 }

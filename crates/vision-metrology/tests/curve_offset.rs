@@ -156,16 +156,12 @@ fn inwards_past_the_radius_a_circle_collapses() {
     for d in [50.0f32, 60.0, 500.0] {
         let o = c.offset(d, &round(5.0)).unwrap();
         assert!(o.valid.iter().all(|&v| !v), "d={d}");
-        assert_eq!(
-            o.defects,
-            vec![OffsetDefect {
-                kind: OffsetDefectKind::Collapse,
-                start: 0,
-                end: 0,
-                s_start: 0.0,
-                s_end: length,
-            }]
-        );
+        let [defect] = o.defects[..] else {
+            panic!("d={d}: {:?}", o.defects)
+        };
+        assert_eq!(defect.kind, OffsetDefectKind::Collapse);
+        assert_eq!((defect.start, defect.end), (0, 0));
+        assert_eq!((defect.s_start, defect.s_end), (0.0, length));
         assert!(o.valid_pieces().is_empty());
     }
     // Outwards there is no limit.

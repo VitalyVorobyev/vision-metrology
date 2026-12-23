@@ -7,9 +7,8 @@
 //! - Pure loop components (all degree-2) are represented by a loop edge and a
 //!   `LoopAnchor` node.
 //!
-//! Connectivity options:
-//! - [`Connectivity::C4`]: axis-aligned neighbors only.
-//! - [`Connectivity::C8`]: includes diagonals (recommended for diagonal edges).
+//! [`Connectivity::C8`](vm_primitives::Connectivity::C8) links diagonal neighbours too, and is
+//! the default.
 //!
 //! This is topology + polyline extraction. Smoothing and curve fitting are
 //! intentionally left for later stages.
@@ -21,9 +20,7 @@ mod grid;
 mod primitive;
 mod smooth;
 
-pub use build::{
-    Connectivity, ContourBuildConfig, build_graph_from_detector_output, build_graph_from_edgels,
-};
+pub use build::{ContourBuildConfig, build_graph_from_detector_output, build_graph_from_edgels};
 pub use graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeId, NodeKind};
 #[cfg(feature = "fit")]
 pub use primitive::{
@@ -34,17 +31,17 @@ pub use smooth::smooth_polyline;
 
 #[cfg(test)]
 mod geom_tests {
-    use vm_primitives::{Point2f, Vec2f};
+    use vm_primitives::{Connectivity, Point2f, Vec2f};
 
-    use crate::contour::{Connectivity, ContourBuildConfig, build_graph_from_edgels};
+    use crate::contour::{ContourBuildConfig, build_graph_from_edgels};
 
     fn e(x: usize, y: usize) -> vm_primitives::edge::Edgel {
-        vm_primitives::edge::Edgel {
-            p: Point2f::new(x as f32, y as f32),
-            n: Vec2f::new(1.0, 0.0),
-            strength: 1.0,
-            idx: (x, y),
-        }
+        vm_primitives::edge::Edgel::new(
+            Point2f::new(x as f32, y as f32),
+            Vec2f::new(1.0, 0.0),
+            1.0,
+            (x, y),
+        )
     }
 
     #[test]

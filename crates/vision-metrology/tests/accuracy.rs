@@ -308,13 +308,15 @@ fn edge2d_sweep() -> Measured {
             // so measure the clean peak at this sigma once and reuse it —
             // representative *and* avoids that failure mode.
             let (clean, _, _) = straight_edge_image(EDGE2D_SIZE, angle, 0.0, sigma, 0.0, 0);
-            let (_, clean_grads) = det.detect_with_gradients(
-                clean.as_view(),
-                &Edge2DConfig {
-                    smooth_kind: SmoothKind::None,
-                    ..Edge2DConfig::default()
-                },
-            );
+            let (_, clean_grads) = det
+                .detect_with_gradients(
+                    clean.as_view(),
+                    &Edge2DConfig {
+                        smooth_kind: SmoothKind::None,
+                        ..Edge2DConfig::default()
+                    },
+                )
+                .unwrap();
             let clean_peak = clean_grads.mag.iter().copied().fold(0.0f32, f32::max);
             let hysteresis = Hysteresis::Manual {
                 low: 0.2 * clean_peak,
@@ -332,7 +334,7 @@ fn edge2d_sweep() -> Measured {
                         hysteresis,
                         subpix: Subpix2D::ParabolicAlongNormal,
                     };
-                    let edgels = det.detect(img.as_view(), &cfg);
+                    let edgels = det.detect(img.as_view(), &cfg).unwrap();
                     let lo = EDGE2D_MARGIN;
                     let hi = EDGE2D_SIZE as f32 - EDGE2D_MARGIN;
                     for e in &edgels {

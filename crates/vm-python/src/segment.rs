@@ -4,17 +4,19 @@ use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
-use vision_metrology::contour::Connectivity;
 use vision_metrology::segment::{
-    AdaptiveThreshConfig, CcLabel, RegionGrowConfig, adaptive_threshold, blob_features,
+    AdaptiveThreshConfig, LabelMap, RegionGrowConfig, adaptive_threshold, blob_features,
     component_stats, grow_regions, label_connected_components, otsu_threshold, threshold_binary,
     watershed,
 };
-use vm_primitives::Image;
+use vm_primitives::{Connectivity, Error, Image};
 
 use crate::contour_py::ContourGraph;
 use crate::convert::{In2, image_from_numpy};
 use crate::types::ComponentStats;
+
+/// A label image, 0 for background and regions from 1, and the number of regions.
+pub(crate) type LabelsAndCount<'py> = (Bound<'py, PyArray2<i32>>, u32);
 
 /// Minimum-area enclosing rectangle of a connected component in pixel-center coordinates.
 #[pyclass(get_all, skip_from_py_object)]
@@ -56,13 +58,13 @@ pub struct BlobFeatures {
     pub cx: f32,
     /// Centroid Y coordinate.
     pub cy: f32,
-    /// Bounding box top-left X.
+    /// First column of the bounding box.
     pub bbox_x: f32,
-    /// Bounding box top-left Y.
+    /// First row of the bounding box.
     pub bbox_y: f32,
-    /// Bounding box width span.
+    /// Number of columns of the bounding box.
     pub bbox_w: f32,
-    /// Bounding box height span.
+    /// Number of rows of the bounding box.
     pub bbox_h: f32,
     /// Central moment mu20 (unit-square corrected).
     pub mu20: f64,
@@ -133,33 +135,43 @@ pub(crate) fn parse_connectivity(connectivity: u8) -> PyResult<Connectivity> {
     }
 }
 
+/// The labels of the map that `run` makes, as an `int32` array, and their number.
+fn labels_to_py(
+    py: Python<'_>,
+    run: impl FnOnce() -> Result<LabelMap, Error> + Send,
+) -> PyResult<LabelsAndCount<'_>> {
+    let (map, flat) = py
+        .detach(|| {
+            let map = run()?;
+            let flat: Vec<i32> = map.labels().data().iter().map(|&v| v as i32).collect();
+            Ok::<_, Error>((map, flat))
+        })
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let arr = numpy::ndarray::Array2::from_shape_vec((map.height(), map.width()), flat)
+        .map_err(|e| PyValueError::new_err(format!("{e}")))?;
+    Ok((arr.into_pyarray(py), map.count()))
+}
+
 pub(crate) fn label_components_impl<'py>(
     py: Python<'py>,
     img: In2<'py, u8>,
-    connectivity: Option<u8>,
-) -> PyResult<(Bound<'py, PyArray2<i32>>, u32)> {
+    connectivity: u8,
+) -> PyResult<LabelsAndCount<'py>> {
     let image = image_from_numpy(py, &img)?;
-    let conn = parse_connectivity(connectivity.unwrap_or(8))?;
+    let conn = parse_connectivity(connectivity)?;
 
-    let (ccl, flat) = py.detach(|| {
-        let ccl = label_connected_components(image.as_view(), conn);
-        let flat: Vec<i32> = ccl.label_map.data().iter().map(|&v| v as i32).collect();
-        (ccl, flat)
-    });
-    let arr = numpy::ndarray::Array2::from_shape_vec((image.height(), image.width()), flat)
-        .map_err(|e| pyo3::exceptions::PyValueError::new_err(format!("{e}")))?;
-    Ok((arr.into_pyarray(py), ccl.num_labels))
+    labels_to_py(py, move || Ok(label_connected_components(&image, conn)))
 }
 
 /// A label map from an `int32` array: 0 is background, any positive value a region.
 ///
 /// `max_label` is the highest label the caller can use; `None` allows any. A negative or
 /// too large label is a `ValueError` naming the first one in row-major order.
-pub(crate) fn ccl_from_numpy(
+pub(crate) fn labels_from_numpy(
     label_img: &In2<'_, i32>,
     n_labels: u32,
     max_label: Option<u32>,
-) -> PyResult<CcLabel> {
+) -> PyResult<LabelMap> {
     let (h, w) = (label_img.shape()[0], label_img.shape()[1]);
     let labels = label_img.row_major()?;
     // A negative label wraps to a value above `i32::MAX`, so one unsigned limit covers both
@@ -171,38 +183,29 @@ pub(crate) fn ccl_from_numpy(
         && let Some(i) = labels.iter().position(|&v| v as u32 > limit)
     {
         let (v, x, y) = (labels[i], i % w, i / w);
-        let hint = if v < 0 {
-            "; `watershed` and `grow_regions` number regions from 0 and mark boundaries -1, \
-             so pass `np.where(labels >= 0, labels + 1, 0)`"
-        } else {
-            ""
-        };
         let regions = match max_label {
             Some(_) => format!("1..={n_labels} for regions (n_labels = {n_labels})"),
             None => "a positive label for each region".into(),
         };
         return Err(PyValueError::new_err(format!(
             "label_img holds label {v} at (x={x}, y={y}): expected 0 for background and \
-             {regions}{hint}"
+             {regions}"
         )));
     }
     let data: Vec<u32> = labels.iter().map(|&v| v as u32).collect();
-    let label_map = Image::from_vec(w, h, data)
-        .map_err(|e| PyValueError::new_err(format!("image error: {e}")))?;
-    Ok(CcLabel {
-        label_map,
-        num_labels: n_labels,
-    })
+    Image::from_vec(w, h, data)
+        .map(LabelMap::new)
+        .map_err(|e| PyValueError::new_err(format!("image error: {e}")))
 }
 
 pub(crate) fn component_stats_impl<'py>(
     py: Python<'py>,
     label_img: In2<'py, i32>,
     n_labels: u32,
-    min_area: Option<u32>,
+    min_area: u32,
 ) -> PyResult<Bound<'py, PyList>> {
-    let ccl = ccl_from_numpy(&label_img, n_labels, Some(n_labels))?;
-    let stats = py.detach(|| component_stats(&ccl, min_area.unwrap_or(1)));
+    let map = labels_from_numpy(&label_img, n_labels, Some(n_labels))?;
+    let stats = py.detach(|| component_stats(&map, min_area));
 
     let list = PyList::empty(py);
     for s in &stats {
@@ -228,10 +231,10 @@ pub(crate) fn blob_features_impl<'py>(
     py: Python<'py>,
     label_img: In2<'py, i32>,
     n_labels: u32,
-    min_area: Option<u32>,
+    min_area: u32,
 ) -> PyResult<Bound<'py, PyList>> {
-    let ccl = ccl_from_numpy(&label_img, n_labels, Some(n_labels))?;
-    let blobs = py.detach(|| blob_features(&ccl, min_area.unwrap_or(1)));
+    let map = labels_from_numpy(&label_img, n_labels, Some(n_labels))?;
+    let blobs = py.detach(|| blob_features(&map, min_area));
 
     let list = PyList::empty(py);
     for b in blobs {
@@ -283,7 +286,9 @@ pub(crate) fn adaptive_threshold_impl<'py>(
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy(py, &img)?;
     let cfg = AdaptiveThreshConfig { radius, offset };
-    let out = py.detach(|| adaptive_threshold(image.as_view(), &cfg));
+    let out = py
+        .detach(|| adaptive_threshold(&image, &cfg))
+        .map_err(|e| PyValueError::new_err(e.to_string()))?;
     let arr =
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
@@ -292,23 +297,19 @@ pub(crate) fn adaptive_threshold_impl<'py>(
 
 pub(crate) fn watershed_impl<'py>(
     py: Python<'py>,
-    gradient: In2<'py, f32>,
+    relief: In2<'py, f32>,
     markers: Vec<(usize, usize)>,
-) -> PyResult<Bound<'py, PyArray2<i32>>> {
-    let image = image_from_numpy(py, &gradient)?;
+) -> PyResult<LabelsAndCount<'py>> {
+    let image = image_from_numpy(py, &relief)?;
     let (w, h) = (image.width(), image.height());
     for &(mx, my) in &markers {
         if mx >= w || my >= h {
             return Err(PyValueError::new_err(format!(
-                "watershed marker ({mx}, {my}) out of bounds for {w}x{h} gradient image"
+                "watershed marker ({mx}, {my}) is outside the {w}x{h} relief"
             )));
         }
     }
-    let out = py.detach(|| watershed(image.as_view(), &markers));
-    let arr =
-        numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
-            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
-    Ok(arr.into_pyarray(py))
+    labels_to_py(py, move || watershed(&image, &markers))
 }
 
 pub(crate) fn grow_regions_impl<'py>(
@@ -316,14 +317,10 @@ pub(crate) fn grow_regions_impl<'py>(
     graph: &ContourGraph,
     max_gap: f32,
     min_area: u32,
-) -> PyResult<Bound<'py, PyArray2<i32>>> {
+) -> PyResult<LabelsAndCount<'py>> {
     let cfg = RegionGrowConfig { max_gap, min_area };
     let graph = graph.native();
-    let out = py.detach(|| grow_regions(graph, &cfg));
-    let arr =
-        numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
-            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
-    Ok(arr.into_pyarray(py))
+    labels_to_py(py, || grow_regions(graph, &cfg))
 }
 
 /// Python-facing segmentation helper.
@@ -353,22 +350,24 @@ impl Segmenter {
     }
 
     /// Label connected components in a binary image.
+    #[pyo3(signature = (img, connectivity=8))]
     pub fn label_components<'py>(
         &self,
         py: Python<'py>,
         img: In2<'py, u8>,
-        connectivity: Option<u8>,
-    ) -> PyResult<(Bound<'py, PyArray2<i32>>, u32)> {
+        connectivity: u8,
+    ) -> PyResult<LabelsAndCount<'py>> {
         label_components_impl(py, img, connectivity)
     }
 
     /// Compute per-component statistics from a label image.
+    #[pyo3(signature = (label_img, n_labels, min_area=1))]
     pub fn component_stats<'py>(
         &self,
         py: Python<'py>,
         label_img: In2<'py, i32>,
         n_labels: u32,
-        min_area: Option<u32>,
+        min_area: u32,
     ) -> PyResult<Bound<'py, PyList>> {
         component_stats_impl(py, label_img, n_labels, min_area)
     }
@@ -382,11 +381,11 @@ impl Segmenter {
         n_labels: u32,
         min_area: u32,
     ) -> PyResult<Bound<'py, PyList>> {
-        blob_features_impl(py, label_img, n_labels, Some(min_area))
+        blob_features_impl(py, label_img, n_labels, min_area)
     }
 
     /// Adaptive local-mean threshold on a `uint8` image (`pixel > local_mean - offset`).
-    #[pyo3(signature = (img, radius=15, offset=5.0))]
+    #[pyo3(signature = (img, radius=15, offset=0.0))]
     pub fn adaptive_threshold<'py>(
         &self,
         py: Python<'py>,
@@ -397,14 +396,14 @@ impl Segmenter {
         adaptive_threshold_impl(py, img, radius, offset)
     }
 
-    /// Marker-based watershed segmentation on a `float32` gradient image.
+    /// Marker-based watershed segmentation on a `float32` relief.
     pub fn watershed<'py>(
         &self,
         py: Python<'py>,
-        gradient: In2<'py, f32>,
+        relief: In2<'py, f32>,
         markers: Vec<(usize, usize)>,
-    ) -> PyResult<Bound<'py, PyArray2<i32>>> {
-        watershed_impl(py, gradient, markers)
+    ) -> PyResult<LabelsAndCount<'py>> {
+        watershed_impl(py, relief, markers)
     }
 
     /// Grow interior regions separated by contour edgels in `graph`.
@@ -415,7 +414,7 @@ impl Segmenter {
         graph: &ContourGraph,
         max_gap: f32,
         min_area: u32,
-    ) -> PyResult<Bound<'py, PyArray2<i32>>> {
+    ) -> PyResult<LabelsAndCount<'py>> {
         grow_regions_impl(py, graph, max_gap, min_area)
     }
 }

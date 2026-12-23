@@ -301,9 +301,10 @@ pub enum RejectReason {
     /// with the expected polarity, or a half-contrast edge has no crossing near it.
     NoCrossing,
     /// The caliper cannot run as configured, on any image. A number in the placement is NaN
-    /// or infinite, `half_width` is negative, a setting is NaN, σ or the smoothing radius is
-    /// infinite, or the scan needs more than 4 million samples along or across it, or a
-    /// smoothing kernel of more than 65 536 samples to a side.
+    /// or infinite, `half_width` is negative, a setting is NaN, a value of
+    /// [`Locate::HalfContrast`] is negative or its far flank is nearer than its near one, σ or
+    /// the smoothing radius is infinite, or the scan needs more than 4 million samples along
+    /// or across it, or a smoothing kernel of more than 65 536 samples to a side.
     InvalidConfig,
 }
 

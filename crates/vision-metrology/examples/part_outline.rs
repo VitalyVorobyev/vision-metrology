@@ -32,7 +32,8 @@ use anyhow::{Context, Result, ensure};
 use closed_shape::Shape;
 use nalgebra::{Translation3, UnitQuaternion};
 use ribbon::{P2, Raster, phi};
-use vision_metrology::contour::{Connectivity, simplify_polyline_rdp};
+use vision_metrology::Connectivity;
+use vision_metrology::contour::simplify_polyline_rdp;
 use vision_metrology::curve::{Curve, OffsetConfig, OffsetCurve, OffsetDefectKind};
 use vision_metrology::measure::{
     EdgeTrackConfig, EdgeTrackTuning, EdgeTracker, PolaritySelect, TrackedEdge,

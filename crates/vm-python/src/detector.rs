@@ -1,5 +1,6 @@
 //! Python binding for `Edge2DDetector`.
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vm_primitives::edge::Edge2DDetector;
@@ -41,10 +42,12 @@ impl EdgeDetector {
     /// Create a detector with an optional explicit configuration.
     #[new]
     #[pyo3(signature = (config=None))]
-    pub fn new(config: Option<EdgeConfig>) -> Self {
-        Self {
-            state: Shared::new((Edge2DDetector::new(), config.unwrap_or_default())),
-        }
+    pub fn new(config: Option<EdgeConfig>) -> PyResult<Self> {
+        let config = config.unwrap_or_default();
+        config.to_native()?;
+        Ok(Self {
+            state: Shared::new((Edge2DDetector::new(), config)),
+        })
     }
 
     /// Detect edges in a 2-D `uint8`, `uint16` or `float32` numpy array.
@@ -56,7 +59,8 @@ impl EdgeDetector {
         let any = any_image_from_numpy(py, img)?;
         let edgels = self.state.with(py, |(det, cfg)| {
             let cfg = cfg.to_native()?;
-            Ok::<_, PyErr>(with_any_image!(any, view => det.detect(view, &cfg)))
+            with_any_image!(any, view => det.detect(view, &cfg))
+                .map_err(|e| PyValueError::new_err(e.to_string()))
         })?;
         edgels_to_pylist(py, &edgels)
     }
@@ -67,8 +71,10 @@ impl EdgeDetector {
     }
 
     /// Replace detector configuration.
-    pub fn set_config(&self, py: Python<'_>, config: EdgeConfig) {
+    pub fn set_config(&self, py: Python<'_>, config: EdgeConfig) -> PyResult<()> {
+        config.to_native()?;
         self.state.with(py, |(_, cfg)| *cfg = config);
+        Ok(())
     }
 }
 
@@ -77,6 +83,6 @@ pub(crate) fn detect_edges_impl<'py>(
     img: &Bound<'py, PyAny>,
     config: EdgeConfig,
 ) -> PyResult<Bound<'py, PyList>> {
-    let det = EdgeDetector::new(Some(config));
+    let det = EdgeDetector::new(Some(config))?;
     det.detect(py, img)
 }

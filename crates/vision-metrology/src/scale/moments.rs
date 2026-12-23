@@ -1,8 +1,7 @@
 //! [`estimate_scale_moments`]: scale from a segmented blob's spatial spread.
 
-use vm_primitives::{AsImageView, Error, Image, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Connectivity, Error, Image, Point2f, Rect2f};
 
-use crate::contour::Connectivity;
 use crate::matching::ShapeModel;
 use crate::segment::{component_stats, label_connected_components, otsu_threshold};
 
@@ -60,17 +59,18 @@ impl Default for MomentScaleConfig {
 /// [`estimate_scale_logpolar`](super::estimate_scale_logpolar).
 ///
 /// `score` is the chosen component's *fill fraction* — `pixel_count /
-/// bbox_area` — a compactness diagnostic, not a probability: `1.0` for a
-/// solid disc or rectangle, lower for a ragged or hollow silhouette. It is
+/// bbox_area` — a compactness diagnostic, not a probability: `1.0` for a solid upright
+/// rectangle, about `0.785` for a disc, lower for a ragged or hollow silhouette. It is
 /// not comparable to [`estimate_scale_logpolar`](super::estimate_scale_logpolar)'s ZNCC score.
 ///
 /// `angle` is always `None` — an axis-aligned area comparison carries no
 /// rotation information.
 ///
+/// `None` when no component of at least `min_area` pixels survives thresholding, or when the
+/// chosen one is a single pixel, which has no size.
+///
 /// # Errors
 /// - [`Error::InvalidConfig`] when `roi` does not overlap `scene`.
-/// - [`Error::InsufficientData`] when no component of at least `min_area`
-///   pixels survives thresholding.
 /// - [`Error::Degenerate`] when the model's own points collapse to a single
 ///   position (zero spatial extent — nothing to compare against).
 pub fn estimate_scale_moments(
@@ -78,7 +78,13 @@ pub fn estimate_scale_moments(
     scene: impl AsImageView<Pixel = u8>,
     roi: Rect2f,
     cfg: &MomentScaleConfig,
-) -> Result<ScaleEstimate, Error> {
+) -> Result<Option<ScaleEstimate>, Error> {
+    let r_model = model.level(0).map_or(0.0, |l| l.radius as f64);
+    if r_model <= 0.0 {
+        return Err(Error::Degenerate(
+            "estimate_scale_moments: model has zero spatial extent",
+        ));
+    }
     let scene = scene.as_view();
     let (sw, sh) = (scene.width(), scene.height());
     let x0 = roi.x.round().clamp(0.0, sw as f32) as usize;
@@ -109,20 +115,16 @@ pub fn estimate_scale_moments(
     let cl = label_connected_components(mask_img.as_view(), Connectivity::C8);
     let stats = component_stats(&cl, cfg.min_area);
     let center = Point2f::new(sub_w as f32 * 0.5, sub_h as f32 * 0.5);
-    let best = stats
-        .iter()
-        .min_by(|a, b| {
-            let da = (a.centroid - center).norm_squared();
-            let db = (b.centroid - center).norm_squared();
-            da.partial_cmp(&db).expect("finite centroids")
-        })
-        .ok_or(Error::InsufficientData {
-            need: cfg.min_area.max(1) as usize,
-            got: 0,
-        })?;
+    let Some(best) = stats.iter().min_by(|a, b| {
+        let da = (a.centroid - center).norm_squared();
+        let db = (b.centroid - center).norm_squared();
+        da.partial_cmp(&db).expect("finite centroids")
+    }) else {
+        return Ok(None);
+    };
 
-    let (w, h) = (cl.label_map.width(), cl.label_map.height());
-    let data = cl.label_map.data();
+    let (w, h) = (cl.width(), cl.height());
+    let data = cl.labels().data();
     let mut max_sq = 0.0f64;
     let mut n = 0u64;
     for y in 0..h {
@@ -137,23 +139,20 @@ pub fn estimate_scale_moments(
         }
     }
     debug_assert!(n > 0, "component_stats already filtered empty labels");
+    if max_sq == 0.0 {
+        // A single pixel has no size.
+        return Ok(None);
+    }
     let r_scene = max_sq.sqrt();
 
-    let r_model = model.level(0).map_or(0.0, |l| l.radius as f64);
-    if r_model <= 0.0 {
-        return Err(Error::Degenerate(
-            "estimate_scale_moments: model has zero spatial extent",
-        ));
-    }
-
     let scale = (r_scene / r_model) as f32;
-    let bbox_area = (best.bbox.width.max(1.0) * best.bbox.height.max(1.0)) as f64;
+    let bbox_area = f64::from(best.bbox.width) * f64::from(best.bbox.height);
     let fill = (best.pixel_count as f64 / bbox_area) as f32;
-    Ok(ScaleEstimate {
+    Ok(Some(ScaleEstimate {
         scale,
         angle: None,
-        score: fill.clamp(0.0, 1.0),
-    })
+        score: fill,
+    }))
 }
 
 #[cfg(test)]
@@ -174,6 +173,32 @@ mod tests {
             }
         }
         Image::from_vec(size, size, data).expect("valid image")
+    }
+
+    #[test]
+    fn a_single_pixel_has_no_scale() {
+        let roi = Rect2f {
+            x: 40.0,
+            y: 40.0,
+            width: 120.0,
+            height: 120.0,
+        };
+        let model = ShapeModelBuilder::new()
+            .build(
+                disc(200, 100.0, 100.0, 30.0).as_view(),
+                roi,
+                &ShapeModelConfig::default(),
+            )
+            .expect("model builds");
+        let mut data = vec![30u8; 200 * 200];
+        data[100 * 200 + 100] = 220;
+        let scene = Image::from_vec(200, 200, data).expect("valid image");
+        let cfg = MomentScaleConfig {
+            polarity: BlobPolarity::BrightOnDark,
+            min_area: 1,
+        };
+        let est = estimate_scale_moments(&model, scene.as_view(), roi, &cfg);
+        assert!(matches!(est, Ok(None)), "{est:?}");
     }
 
     #[test]
@@ -203,17 +228,49 @@ mod tests {
                 ..Default::default()
             },
         )
-        .expect("estimate succeeds");
+        .expect("a valid config")
+        .expect("a part");
         assert!(
             (est.scale - 1.6).abs() < 0.1,
             "expected scale near 1.6, got {}",
             est.scale
         );
         assert!(est.angle.is_none());
+        // A disc fills π/4 of the square around it.
+        assert!((est.score - 0.785).abs() < 0.02, "{est:?}");
     }
 
     #[test]
-    fn an_roi_with_nothing_foreground_errors() {
+    fn a_solid_upright_rectangle_fills_its_box() {
+        let teach_img = disc(200, 100.0, 100.0, 30.0);
+        let roi = Rect2f {
+            x: 40.0,
+            y: 40.0,
+            width: 120.0,
+            height: 120.0,
+        };
+        let model = ShapeModelBuilder::new()
+            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
+            .expect("model builds");
+        let cfg = MomentScaleConfig {
+            polarity: BlobPolarity::BrightOnDark,
+            min_area: 1,
+        };
+        let fill = |corner_cut: usize| {
+            let scene = Image::from_fn(200, 200, |x, y| {
+                let part = (90..110).contains(&x) && (90..95).contains(&y);
+                let cut = x < 90 + corner_cut && y == 90;
+                if part && !cut { 220u8 } else { 30 }
+            });
+            let est = estimate_scale_moments(&model, &scene, roi, &cfg);
+            est.unwrap().unwrap().score
+        };
+        assert_eq!(fill(0), 1.0);
+        assert_eq!(fill(10), 0.9);
+    }
+
+    #[test]
+    fn an_roi_with_nothing_in_it_has_no_estimate() {
         let teach_img = disc(200, 100.0, 100.0, 30.0);
         let roi = Rect2f {
             x: 40.0,
@@ -227,6 +284,6 @@ mod tests {
 
         let flat = Image::new_fill(200, 200, 128u8);
         let cfg = MomentScaleConfig::default();
-        assert!(estimate_scale_moments(&model, flat.as_view(), roi, &cfg).is_err());
+        assert_eq!(estimate_scale_moments(&model, &flat, roi, &cfg), Ok(None));
     }
 }

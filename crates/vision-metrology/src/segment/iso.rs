@@ -16,6 +16,7 @@ use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f};
 /// An iso-contour of a mask or a probability map is a prior for placing a measurement,
 /// not a measurement: it interpolates the mask, not the image the mask was made from.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct IsoContour {
     /// Vertices in pixel-centre coordinates, in travel order. Each lies on a cell edge:
     /// one coordinate is an integer.

@@ -65,6 +65,7 @@ pub use moments::{BlobPolarity, MomentScaleConfig, estimate_scale_moments};
 /// against a log-polar score, or gate on one with a threshold tuned for the
 /// other.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ScaleEstimate {
     /// Estimated scale, relative to the model's own taught scale (1.0 =
     /// same size as taught).

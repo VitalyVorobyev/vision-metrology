@@ -74,6 +74,7 @@ pub enum OffsetDefectKind {
 
 /// One invalid stretch of an [`OffsetCurve`].
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct OffsetDefect {
     /// Why it is invalid.
     pub kind: OffsetDefectKind,
@@ -93,6 +94,7 @@ pub struct OffsetDefect {
 /// marked. Nothing is removed or repaired: the points are the offset polyline as built,
 /// with a point added wherever a span changes between valid and invalid.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct OffsetCurve {
     /// The offset polyline, in the source curve's unit. A closed one does not repeat its
     /// first point.

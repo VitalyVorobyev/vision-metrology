@@ -10,8 +10,9 @@ use vision_metrology::segment::{
 };
 use vm_primitives::Point2f;
 
+use crate::config::optional;
 use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
-use crate::segment::{ccl_from_numpy, parse_connectivity};
+use crate::segment::{labels_from_numpy, parse_connectivity};
 
 fn points_to_pyarray(py: Python<'_>, pts: &[Point2f]) -> PyResult<Py<PyArray2<f32>>> {
     let flat: Vec<f32> = pts.iter().flat_map(|p| [p.x, p.y]).collect();
@@ -47,8 +48,12 @@ pub struct BoundaryLoop {
 impl BoundaryLoop {
     fn __repr__(&self) -> String {
         format!(
-            "BoundaryLoop(label={}, kind='{}', parent={:?}, signed_area={}, clipped={})",
-            self.label, self.kind, self.parent, self.signed_area, self.clipped
+            "BoundaryLoop(label={}, kind='{}', parent={}, signed_area={}, clipped={})",
+            self.label,
+            self.kind,
+            optional(self.parent),
+            self.signed_area,
+            if self.clipped { "True" } else { "False" }
         )
     }
 }
@@ -66,7 +71,10 @@ pub struct IsoContour {
 impl IsoContour {
     fn __repr__(&self, py: Python<'_>) -> String {
         let n = self.points.bind(py).shape()[0];
-        format!("IsoContour(points={n}, closed={})", self.closed)
+        format!(
+            "IsoContour(points={n}, closed={})",
+            if self.closed { "True" } else { "False" }
+        )
     }
 }
 
@@ -110,8 +118,8 @@ pub fn boundaries(
 ) -> PyResult<Vec<Py<BoundaryLoop>>> {
     let conn = parse_connectivity(connectivity)?;
     // The tracer allocates nothing per label, so any positive value is a region.
-    let ccl = ccl_from_numpy(&label_img, n_labels, None)?;
-    loops_to_py(py, py.detach(|| native_boundaries(&ccl, conn)))
+    let map = labels_from_numpy(&label_img, n_labels, None)?;
+    loops_to_py(py, py.detach(|| native_boundaries(&map, conn)))
 }
 
 /// Label a binary `uint8` image (`pixel > 0`) and trace its components' boundaries.

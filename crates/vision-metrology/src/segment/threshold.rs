@@ -4,7 +4,7 @@
 //! Border behavior for adaptive threshold: the window is cut off at the image, so no value
 //! outside it is assumed.
 
-use vm_primitives::{AsImageView, Image};
+use vm_primitives::{AsImageView, Error, Image};
 
 // ---------------------------------------------------------------------------
 // Otsu global threshold
@@ -134,12 +134,13 @@ pub fn threshold_binary(img: impl AsImageView<Pixel = u8>, threshold: u8) -> Ima
 #[derive(Debug, Clone, PartialEq)]
 pub struct AdaptiveThreshConfig {
     /// Local neighbourhood radius in pixels. The window size is
-    /// `2 * radius + 1` on each side (always odd).
+    /// `2 * radius + 1` on each side (always odd). One that is larger than the
+    /// image compares every pixel with the mean of the whole image.
     /// Default: 15 (31-pixel window).
     pub radius: usize,
     /// Constant subtracted from the local mean before thresholding.
     /// A positive `offset` lowers the threshold (more foreground pixels), a negative
-    /// one raises it.
+    /// one raises it. Must not be NaN.
     /// Default: 0.0.
     pub offset: f32,
 }
@@ -170,6 +171,9 @@ impl Default for AdaptiveThreshConfig {
 ///
 /// Allocation: one `Vec<f64>` integral image of size `w*h`. No per-row allocation.
 ///
+/// # Errors
+/// [`Error::InvalidConfig`] when `offset` is NaN.
+///
 /// # Example
 /// ```
 /// use vision_metrology::prelude::*;
@@ -177,21 +181,28 @@ impl Default for AdaptiveThreshConfig {
 /// // Uniform image with positive offset: pixel > (mean - offset) = 128 > 127 → all foreground.
 /// let img = Image::new_fill(8, 8, 128u8);
 /// let cfg = AdaptiveThreshConfig { radius: 3, offset: 1.0 };
-/// let out = adaptive_threshold(&img, &cfg);
+/// let out = adaptive_threshold(&img, &cfg)?;
 /// assert!(out.data().iter().all(|&v| v == 255));
+/// # Ok::<(), vision_metrology::Error>(())
 /// ```
 pub fn adaptive_threshold(
     img: impl AsImageView<Pixel = u8>,
     cfg: &AdaptiveThreshConfig,
-) -> Image<u8> {
+) -> Result<Image<u8>, Error> {
+    if cfg.offset.is_nan() {
+        return Err(Error::InvalidConfig(
+            "adaptive threshold offset must not be NaN",
+        ));
+    }
     let img = img.as_view();
     let w = img.width();
     let h = img.height();
     if w == 0 || h == 0 {
-        return Image::new_fill(w, h, 0u8);
+        return Ok(Image::new_fill(w, h, 0u8));
     }
 
-    let r = cfg.radius as isize;
+    // Beyond the image a larger window changes nothing, and `cx + r` could overflow.
+    let r = cfg.radius.min(w.max(h)) as isize;
 
     // Build 2D prefix-sum (integral image) in f64 for numerical safety.
     // ii[y * w + x] = sum of img[0..=y][0..=x].
@@ -266,7 +277,7 @@ pub fn adaptive_threshold(
         }
     }
 
-    out
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -342,7 +353,7 @@ mod tests {
             radius: 3,
             offset: 1.0,
         };
-        let out = adaptive_threshold(img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
         assert!(
             out.data().iter().all(|&v| v == 255),
             "uniform image with positive offset: all foreground"
@@ -358,7 +369,7 @@ mod tests {
             radius: 3,
             offset: 0.0,
         };
-        let out = adaptive_threshold(img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
         assert!(
             out.data().iter().all(|&v| v == 0),
             "uniform image, offset=0: all background (pixel not strictly > mean)"
@@ -383,7 +394,7 @@ mod tests {
             radius: 1,
             offset: 0.0,
         };
-        let out = adaptive_threshold(img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
         let v = out.as_view();
         // Pixel (7, 4) is 200 deep in the bright half; local mean is 200 → 200 > 200 is false.
         // This tests the border-clamp behavior is correct without panicking.
@@ -398,7 +409,7 @@ mod tests {
             let img = Image::from_vec(w, h, vec![20u8, 40, 60, 60, 60]).unwrap();
             let foreground = |offset| {
                 let cfg = AdaptiveThreshConfig { radius: 2, offset };
-                adaptive_threshold(&img, &cfg).data()[0] == 255
+                adaptive_threshold(&img, &cfg).unwrap().data()[0] == 255
             };
             assert!(!foreground(19.9), "20 is not above 40 - 19.9");
             assert!(foreground(20.1), "20 is above 40 - 20.1");
@@ -410,10 +421,23 @@ mod tests {
     }
 
     #[test]
+    fn an_adaptive_config_is_checked_or_taken_whole() {
+        let img = Image::from_fn(7, 5, |x, y| (x * 30 + y * 7) as u8);
+        let run =
+            |radius, offset| adaptive_threshold(&img, &AdaptiveThreshConfig { radius, offset });
+        assert!(matches!(
+            run(1, f32::NAN),
+            Err(vm_primitives::Error::InvalidConfig(_))
+        ));
+        assert_eq!(run(usize::MAX, 3.0), run(7, 3.0));
+        assert!(run(usize::MAX, 3.0).is_ok());
+    }
+
+    #[test]
     fn adaptive_empty_image_returns_empty() {
         let img = Image::from_vec(0, 0, vec![]).unwrap();
         let cfg = AdaptiveThreshConfig::default();
-        let out = adaptive_threshold(img.as_view(), &cfg);
+        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
         assert_eq!(out.width(), 0);
         assert_eq!(out.height(), 0);
     }

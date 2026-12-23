@@ -12,6 +12,7 @@ use vision_metrology::scale::{
 
 use super::EdgeConfig;
 use super::ShapeSearchConfig;
+use super::optional;
 
 fn parse_polarity(s: &str) -> PyResult<NativeBlobPolarity> {
     match s {
@@ -119,8 +120,9 @@ impl LogPolarScaleConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "LogPolarScaleConfig(scale_search={:?}, angle_margin={:?})",
-            self.scale_search, self.angle_margin
+            "LogPolarScaleConfig(scale_search={:?}, angle_margin={})",
+            self.scale_search,
+            optional(self.angle_margin)
         )
     }
 }

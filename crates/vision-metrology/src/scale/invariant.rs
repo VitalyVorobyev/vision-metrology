@@ -58,8 +58,8 @@ pub struct ScaleInvariantConfig {
 /// Propagates the chosen estimator's errors verbatim ([`estimate_scale_moments`]
 /// for [`ScaleHint::Roi`], [`estimate_scale_logpolar`] for
 /// [`ScaleHint::Center`]) and [`ShapeModel::resample_at`]'s. Returns
-/// `Ok(Vec::new())`, not an error, when the estimate is fine but nothing
-/// scores above `cfg.search.min_score` in the verify stage — same
+/// `Ok(Vec::new())`, not an error, when the estimator finds nothing to measure, or
+/// nothing scores above `cfg.search.min_score` in the verify stage — same
 /// "not found is a result" convention as [`ShapeMatcher::find`] itself.
 pub fn find_scale_invariant(
     model: &ShapeModel,
@@ -71,6 +71,9 @@ pub fn find_scale_invariant(
     let est = match hint {
         ScaleHint::Roi(roi) => estimate_scale_moments(model, scene, roi, &cfg.moments)?,
         ScaleHint::Center(c) => estimate_scale_logpolar(model, scene, c, &cfg.logpolar)?,
+    };
+    let Some(est) = est else {
+        return Ok(Vec::new());
     };
 
     let resampled = model.resample_at(est.scale)?;
@@ -134,6 +137,29 @@ mod tests {
             "expected scale near 1.8, got {}",
             m.scale()
         );
+    }
+
+    #[test]
+    fn an_empty_scene_has_no_matches() {
+        let teach_img = disc(120, 60.0, 60.0, 25.0);
+        let roi = Rect2f {
+            x: 10.0,
+            y: 10.0,
+            width: 100.0,
+            height: 100.0,
+        };
+        let model = ShapeModelBuilder::new()
+            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
+            .expect("model builds");
+        let flat = Image::new_fill(120, 120, 90u8);
+        let cfg = ScaleInvariantConfig::default();
+        for hint in [
+            ScaleHint::Roi(roi),
+            ScaleHint::Center(Point2f::new(60.0, 60.0)),
+        ] {
+            let found = find_scale_invariant(&model, &flat, hint, &cfg).expect("a valid config");
+            assert!(found.is_empty(), "{hint:?}");
+        }
     }
 
     /// A small part: the estimate has to land inside the narrow band that the

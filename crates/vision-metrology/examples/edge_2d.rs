@@ -25,7 +25,7 @@ fn main() {
     println!("Running Edge2DDetector with default config...");
     let mut det = Edge2DDetector::new();
     let cfg = Edge2DConfig::default();
-    let edgels = det.detect(&img, &cfg);
+    let edgels = det.detect(&img, &cfg).expect("a valid config");
 
     // --- Step 3: print stats ---
     println!("Detected {} edgel(s).", edgels.len());

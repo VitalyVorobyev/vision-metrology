@@ -193,23 +193,10 @@ pub struct Edge1DDetector {
 #[pymethods]
 impl Edge1DDetector {
     #[new]
-    #[pyo3(signature = (sigma=None))]
-    pub fn new(sigma: Option<f32>) -> PyResult<Self> {
-        let mut detector = NativeEdge1DDetector::new();
-        if let Some(s) = sigma {
-            check_sigma(s)?;
-            detector.set_sigma(s);
+    pub fn new() -> Self {
+        Self {
+            inner: Shared::new(NativeEdge1DDetector::new()),
         }
-        Ok(Self {
-            inner: Shared::new(detector),
-        })
-    }
-
-    /// Update the Gaussian sigma, rebuilding the kernel only when changed.
-    pub fn set_sigma(&self, py: Python<'_>, sigma: f32) -> PyResult<()> {
-        check_sigma(sigma)?;
-        self.inner.with(py, |detector| detector.set_sigma(sigma));
-        Ok(())
     }
 
     /// Detect rising and falling edge peaks in a 1-D `float32` array.
@@ -312,13 +299,16 @@ impl HalfContrastConfig {
 
 impl HalfContrastConfig {
     fn to_native(&self) -> PyResult<NativeHalfContrastConfig> {
-        Ok(NativeHalfContrastConfig {
+        let cfg = NativeHalfContrastConfig {
             flank_near: self.flank_near,
             flank_far: self.flank_far,
             tol: self.tol,
             max_iter: positive("max_iter", self.max_iter)?,
             min_contrast: self.min_contrast,
-        })
+        };
+        cfg.validate()
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        Ok(cfg)
     }
 }
 
@@ -381,9 +371,12 @@ impl LevelCrossing1D {
     ) -> PyResult<Option<LevelEdge>> {
         let samples = signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
-        let outcome = self.inner.with(py, |locator| {
-            locator.half_contrast(&samples, seed, &native_cfg)
-        });
+        let outcome = self
+            .inner
+            .with(py, |locator| {
+                locator.half_contrast(&samples, seed, &native_cfg)
+            })
+            .map_err(|e| PyValueError::new_err(e.to_string()))?;
         Ok(match outcome {
             LevelOutcome::Found(edge) => Some(LevelEdge::from(edge)),
             LevelOutcome::LowContrast { .. } | LevelOutcome::NoCrossing => None,

@@ -14,7 +14,7 @@ partial dropouts without scanning the whole image wastefully.
 Pure intensity peak finders (`argmax` or parabolic intensity fits) fail as soon as a laser stripe
 clips at `255` on bright aluminum or splits asymmetrically over micro-machined textures.
 `vision_metrology::laser::LaserExtractor` locates the **left rising wall** and **right falling wall**
-via opposite-polarity `Edge1DDetector` DoG peaks (`best_edge_pair`) and reports their midpoint:
+via opposite-polarity `Edge1DDetector` DoG peaks and reports their midpoint:
 
 $$c_i = \frac{x_{\text{rise}} + x_{\text{fall}}}{2}, \qquad w_i = x_{\text{fall}} - x_{\text{rise}}$$
 
