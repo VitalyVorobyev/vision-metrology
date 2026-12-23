@@ -23,8 +23,8 @@ def _measure(fit: vm.FitConfig) -> vm.MetrologyResult:
         vm.MetrologyObject(
             shape=vm.MetrologyShape.circle((64.0, 64.0), 30.0),
             n_calipers=16,
-            caliper_len=12.0,
-            caliper_width=2.0,
+            caliper_half_len=12.0,
+            caliper_half_width=2.0,
             measure=vm.MeasureConfig(select="strongest"),
             fit=fit,
         )

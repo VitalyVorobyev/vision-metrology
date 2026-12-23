@@ -40,6 +40,13 @@ impl PoseFit {
         }
     }
 
+    fn status_str(&self) -> &'static str {
+        match &self.inner {
+            Inner::Rigid(r) => r.fit.status.as_str(),
+            Inner::Similarity(s) => s.fit.status.as_str(),
+        }
+    }
+
     fn stats(&self) -> (f32, f32, usize, &[u32]) {
         fn of<M>(f: &Fit<M>) -> (f32, f32, usize, &[u32]) {
             (f.rms, f.max_dev, f.n_used, &f.inliers)
@@ -101,6 +108,12 @@ impl PoseFit {
         self.stats().2
     }
 
+    /// "converged", or "not_converged" when the fit ran out of iterations.
+    #[getter]
+    fn status(&self) -> &'static str {
+        self.status_str()
+    }
+
     /// Indices of the pairs the fit used, ascending (`uint32`).
     #[getter]
     fn inliers(&self, py: Python<'_>) -> Py<PyArray1<u32>> {
@@ -145,7 +158,8 @@ impl PoseFit {
         let (rms, max_dev, n_used, _) = self.stats();
         format!(
             "PoseFit(angle={angle:.5}, scale={scale:.5}, tx={tx:.3}, ty={ty:.3}, \
-             rms={rms:.4}, max_dev={max_dev:.4}, n_used={n_used})"
+             rms={rms:.4}, max_dev={max_dev:.4}, n_used={n_used}, status='{}')",
+            self.status_str()
         )
     }
 }

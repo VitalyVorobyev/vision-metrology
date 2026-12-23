@@ -5,6 +5,7 @@
 //! `displacement` takes `uint8` only.
 
 use crate::convert::In2;
+use crate::repr::{boolean, opt};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -178,16 +179,18 @@ impl CorrTemplate {
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrTemplate(width={}, height={}, rotated={}, dtype={})",
+            "CorrTemplate(width={}, height={}, rotated={}, dtype='{}')",
             self.width(),
             self.height(),
-            self.is_rotated(),
+            boolean(self.is_rotated()),
             self.dtype()
         )
     }
 }
 
-/// Finds `template`'s best match in a `(H, W)` scene of the template's dtype.
+/// Finds `template`'s best match in a `(H, W)` scene of the template's dtype; `None` when there
+/// is none: every score is below `config.min_score`, the scene has no contrast, or it is
+/// smaller than the template.
 #[pyfunction]
 #[pyo3(signature = (template, scene, config=None))]
 pub fn find(
@@ -195,13 +198,13 @@ pub fn find(
     template: &CorrTemplate,
     scene: &Bound<'_, PyAny>,
     config: Option<CorrConfig>,
-) -> PyResult<CorrMatch> {
+) -> PyResult<Option<CorrMatch>> {
     let scene = any_image_from_numpy(py, scene)?;
-    // One match or an error, never an empty list.
-    Ok(template.search(py, &scene, 1, config)?[0])
+    Ok(template.search(py, &scene, 1, config)?.first().copied())
 }
 
-/// Finds up to `k` matches in a `(H, W)` scene of the template's dtype, best score first.
+/// Finds up to `k` matches in a `(H, W)` scene of the template's dtype, best score first;
+/// an empty list when there is none.
 #[pyfunction]
 #[pyo3(signature = (template, scene, k, config=None))]
 pub fn find_topk<'py>(
@@ -216,16 +219,17 @@ pub fn find_topk<'py>(
 }
 
 /// Subpixel shift from `prev` to `curr`: `(dx, dy)` in pixels, plus the
-/// stage-1 (corrmatch ZNCC) score at the accepted match. Stage 2
-/// (Lucas-Kanade, when `config.refine` requests it) only refines
-/// `(dx, dy)` — it has no score of its own. `status` is "accepted", or
-/// "image_edge" where the window was found against an edge of `curr`.
+/// stage-1 (corrmatch ZNCC) score of the match. Stage 2 (Lucas-Kanade, when
+/// `config.refine` requests it) only refines `(dx, dy)` — it has no score of its own.
+///
+/// Check `status` first: only "accepted" is a measurement. The others are "low_texture"
+/// (`dx`, `dy` and `score` are `None`), "low_score", "search_boundary" and "image_edge".
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct Displacement {
-    pub dx: f32,
-    pub dy: f32,
-    pub score: f32,
+    pub dx: Option<f32>,
+    pub dy: Option<f32>,
+    pub score: Option<f32>,
     pub status: &'static str,
 }
 
@@ -233,8 +237,11 @@ pub struct Displacement {
 impl Displacement {
     fn __repr__(&self) -> String {
         format!(
-            "Displacement(dx={:.4}, dy={:.4}, score={:.4}, status={:?})",
-            self.dx, self.dy, self.score, self.status
+            "Displacement(dx={}, dy={}, score={}, status='{}')",
+            opt(&self.dx),
+            opt(&self.dy),
+            opt(&self.score),
+            self.status
         )
     }
 }
@@ -247,10 +254,11 @@ impl Displacement {
 /// peak's bias toward integer pixel positions. Neither stage is moved by one
 /// gain and one offset over the window, unless grey values saturate.
 ///
-/// Raises `ValueError` when the correlation stays below `min_score`, or when
-/// the window matches better just outside `search` than inside it. Only
-/// placements with the whole window inside `curr` are searched: check `status`,
-/// or keep the window `search` pixels from every edge.
+/// A window that is not found is a result, whose `status` says why: a correlation below
+/// `min_score` ("low_score"), or a window that matches better just outside `search` than
+/// inside it ("search_boundary"). Only placements with the whole window inside `curr` are
+/// searched: check `status`, or keep the window `search` pixels from every edge. Raises
+/// `ValueError` for a window or a search radius that does not fit the images.
 #[pyfunction]
 pub fn displacement(
     py: Python<'_>,
@@ -265,8 +273,8 @@ pub fn displacement(
         .detach(|| native_displacement(prev_img.as_view(), curr_img.as_view(), &cfg))
         .map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(Displacement {
-        dx: d.shift.x,
-        dy: d.shift.y,
+        dx: d.shift.map(|s| s.x),
+        dy: d.shift.map(|s| s.y),
         score: d.score,
         status: d.status.as_str(),
     })

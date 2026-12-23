@@ -9,6 +9,7 @@ Run with:
 """
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -128,15 +129,29 @@ def test_conic_fitter_object_and_function():
     assert obj_fit.n_used == n
 
 
-def test_conic_fitter_too_few_points_returns_none():
+def test_conic_fitter_refuses_too_few_points():
     pts = np.array([[0.0, 0.0], [1.0, 1.0]], dtype=np.float32)
     cfg = vm.FitConfig(ransac_iters=10, inlier_tol=1.0)
-    assert vm.fit_ellipse(pts, cfg) is None
+    for fit in (vm.fit_ellipse, vm.Fitter(cfg).fit_ellipse):
+        with pytest.raises(ValueError):
+            fit(pts)
+
+
+def test_every_fit_says_how_it_ended():
+    t = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    ring = np.column_stack([70 + 25 * np.cos(t), 55 + 18 * np.sin(t)]).astype(np.float32)
+    assert vm.fit_ellipse(ring).status == "converged"
+    short = vm.fit_ellipse(ring + np.float32(0.4) * np.sin(7 * t)[:, None].astype(np.float32),
+                           vm.FitConfig(max_iters=1, tol=0.0))
+    assert short.status == "not_converged" and "not_converged" in repr(short)
+    line = np.column_stack([np.arange(30), np.full(30, 5)]).astype(np.float32)
+    assert vm.fit_line(line).status == "converged"
+    assert vm.fit_rigid(ring, ring).status == "converged"
 
 
 @pytest.mark.parametrize("ransac_iters", [0, 100])
 @pytest.mark.parametrize("bad", [np.nan, np.inf])
-def test_primitive_fits_return_none_for_a_non_finite_point(bad, ransac_iters):
+def test_primitive_fits_refuse_a_non_finite_point(bad, ransac_iters):
     t = np.linspace(0, 2 * np.pi, 30, endpoint=False)
     ring = np.column_stack([8000 + 20 * np.cos(t), 6000 + 20 * np.sin(t)])
     line = np.column_stack([np.arange(30), np.full(30, 5)])
@@ -145,7 +160,8 @@ def test_primitive_fits_return_none_for_a_non_finite_point(bad, ransac_iters):
         pts = pts.astype(np.float32)
         assert fit(pts, cfg).max_dev < 0.01
         pts[7, 1] = bad
-        assert fit(pts, cfg) is None
+        with pytest.raises(ValueError):
+            fit(pts, cfg)
 
 
 def test_circle_fit_reports_residuals():
@@ -419,7 +435,7 @@ def test_fixed_angle_grid_seeds_local_pose_refinement(degrees):
     model = vm.ShapeModel(make_bracket(), BRACKET_ROI, config)
     scene = make_bracket(cx=115.0, cy=70.0, angle=np.deg2rad(degrees))
 
-    for mode in ("none", "interpolate", "least_squares"):
+    for mode in ("none", "single_fit", "least_squares"):
         matcher = vm.ShapeMatcher(vm.ShapeSearchConfig(min_score=0.6, refinement=mode))
         (match,) = matcher.find(scene, model)
         assert not matcher.truncated
@@ -665,7 +681,8 @@ def test_shape_proposals_keep_the_final_score_gate():
     candidate, = search(None, 0.6)
     assert search(0.6, candidate.score)[0].score == candidate.score
     assert candidate.score < 1.0 and not search(0.6, 1.0)
-    assert not search(0.8, 0.6)
+    with pytest.raises(ValueError):
+        search(0.8, 0.6)
 
 
 def test_shape_model_config_carries_an_edge_config():
@@ -751,7 +768,7 @@ def test_caliper_derivative_and_refinement_options_find_the_same_step():
     """Every operator and refinement must put an ideal step between the two pixels."""
     img = np.zeros((64, 64), dtype=np.uint8)
     img[:, 30:] = 200
-    for derivative in ("dog", "smooth_central", "continuous"):
+    for derivative in ("derivative_of_gaussian", "smooth_then_central", "continuous"):
         for refine in ("parabolic", "gaussian"):
             cfg = vm.MeasureConfig(
                 derivative=derivative,
@@ -828,7 +845,7 @@ def strip_config(spacing: float) -> "vm.MeasureConfig":
     return vm.MeasureConfig(
         sigma=spacing,
         threshold=0.01,
-        derivative="smooth_central",
+        derivative="smooth_then_central",
         kernel_radius_px=3.0 * spacing,
         off_image="reject",
     )
@@ -958,7 +975,7 @@ def test_caliper_in_order_selection_reads_a_bar_and_names_a_missing_edge():
         ("polarity", ["any", "rising", "falling"], ["either", "bright_to_dark", "Rising"]),
         ("select", ["all", "first", "last", "strongest", "in_order"], ["best", ""]),
         ("border_mode", ["clamp", "reflect101", "constant"], ["wrap"]),
-        ("derivative", ["dog", "smooth_central"], ["sobel"]),
+        ("derivative", ["derivative_of_gaussian", "smooth_then_central"], ["dog", "sobel"]),
         ("off_image", ["fill", "reject"], ["clip"]),
     ],
 )
@@ -1027,17 +1044,73 @@ def test_caliper_midpoint_crossing_reads_one_edge_and_names_each_gate():
         vm.Locate.midpoint_crossing(endpoint_samples=0)
 
 
-def test_caliper_that_can_measure_no_image_says_so():
-    bar = make_bar_f32()
+def test_caliper_that_can_measure_no_image_cannot_be_made():
     for bad in (dict(threshold=float("nan")), dict(sigma=float("inf"))):
-        caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=vm.MeasureConfig(**bad))
-        with pytest.raises(vm.MeasureRejected) as exc_info:
-            caliper.measure(bar)
-        assert exc_info.value.args[0] == "invalid_config"
-        assert caliper.measure_pairs(bar) == []
+        with pytest.raises(ValueError):
+            vm.Caliper.strip((0, 4), (63, 4), across=1, config=vm.MeasureConfig(**bad))
     for bad in (-1.0, float("nan")):
-        with pytest.raises(vm.MeasureRejected, match="invalid_config"):
-            vm.Caliper.rect((32, 4), 0.0, 20, bad).measure(bar)
+        with pytest.raises(ValueError):
+            vm.Caliper.rect((32, 4), 0.0, 20, bad)
+        with pytest.raises(ValueError):
+            vm.Caliper.arc((32, 4), 20, 0.0, 1.0, bad)
+        with pytest.raises(ValueError):
+            vm.Caliper.radial((32, 4), 20, 0.0, 5.0, bad)
+
+
+def test_a_move_that_is_refused_leaves_the_caliper_where_it_was():
+    bar = make_bar_f32()
+    caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=strip_config(1.0))
+    before = [(e.t, e.polarity) for e in caliper.measure(bar)]
+    for move in (lambda: caliper.move_to_strip((0, float("nan")), (63, 4)),
+                 lambda: caliper.move_to_rect((32, 4), 0.0, 1e30, 1.0),
+                 lambda: caliper.move_to_radial((32, 4), 20, 0.0, 5.0, -1.0),
+                 lambda: caliper.move_to_arc((32, 4), 20, float("inf"), 1.0, 1.0)):
+        with pytest.raises(ValueError):
+            move()
+        assert [(e.t, e.polarity) for e in caliper.measure(bar)] == before
+
+
+def test_pairs_say_why_there_is_no_edge_and_are_empty_when_nothing_pairs():
+    caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=strip_config(1.0))
+    with pytest.raises(vm.MeasureRejected, match="no_edge"):
+        caliper.measure_pairs(np.zeros((9, 64), dtype=np.float32))
+    step = np.zeros((9, 64), dtype=np.float32)
+    step[:, 30:] = 1.0
+    assert len(caliper.measure(step)) == 1 and caliper.measure_pairs(step) == []
+
+
+def test_a_config_no_search_can_use_is_an_error():
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    for bad in (dict(min_score=float("nan")), dict(min_score=1.5), dict(angle_range=(1.0, -1.0)),
+                dict(max_overlap=float("nan"))):
+        with pytest.raises(ValueError):
+            vm.ShapeMatcher(vm.ShapeSearchConfig(**bad)).find(image, model)
+    assert vm.ShapeMatcher(vm.ShapeSearchConfig(min_score=0.6)).find(np.zeros_like(image), model) == []
+    # No floor keeps poses that the default of 0.5 drops.
+    assert vm.ShapeSearchConfig().min_score == 0.5
+    every = vm.ShapeSearchConfig(min_score=None, max_matches=None)
+    assert every.min_score is None
+    assert min(m.score for m in vm.ShapeMatcher(every).find(image, model)) < 0.5
+    with pytest.raises(ValueError):
+        vm.ShapeModel(image, BRACKET_ROI, vm.ShapeModelConfig(max_levels=0))
+    assert vm.ShapeModel(image, BRACKET_ROI, vm.ShapeModelConfig(max_levels=1)).num_levels == 1
+
+    with pytest.raises(ValueError):
+        vm.LsdDetector(vm.LsdConfig(ang_th=float("nan"))).detect(image)
+    assert vm.LsdDetector().detect(np.zeros_like(image)) == []
+
+
+def test_reprs_print_python_values():
+    objects = [
+        vm.ShapeSearchConfig(min_score=None, angle_range=(-0.1, 0.1)), vm.ShapeSearchTuning(),
+        vm.ShapeModelConfig(max_levels=3, origin=(1.0, 2.0)), vm.CorrConfig(min_score=0.5),
+        vm.TranslationConfig(), vm.DisplacementConfig(window=(0, 0, 9, 9)), vm.MeasureConfig(select="in_order", sequence=["rising"]),
+        vm.BeadConfig(), vm.EdgeTrackConfig("rising"), vm.LogPolarScaleConfig(angle_margin=0.2),
+        vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 5.0, (0.0, 1.0))),
+    ]
+    for value in objects:
+        assert not re.search(r"Some\(|\btrue\b|\bfalse\b", repr(value)), repr(value)
 
 
 def test_simplification_keeps_a_point_that_is_not_finite():
@@ -1059,7 +1132,8 @@ def test_an_open_end_is_no_limit():
     image = make_bracket()
     config = vm.ShapeModelConfig(angle_min=-np.inf, angle_max=np.inf, scale_max=np.inf)
     model = vm.ShapeModel(image, BRACKET_ROI, config)
-    assert vm.ShapeMatcher(vm.ShapeSearchConfig()).find(image, model) == []
+    with pytest.raises(ValueError):
+        vm.ShapeMatcher(vm.ShapeSearchConfig()).find(image, model)
     near = vm.ShapeSearchConfig(angle_range=(-0.1, 0.1), scale_range=(1.0, 1.0))
     assert len(vm.ShapeMatcher(near).find(image, model)) == 1
     with pytest.raises(ValueError):
@@ -1314,7 +1388,7 @@ def test_metrology_model_explain_is_apply_with_every_calipers_trace():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 40.0), n_calipers=16))
     # Two calipers on flat ground: placed and traced, nothing to fit.
-    model.add(vm.MetrologyObject(vm.MetrologyShape.line((-75.0, -70.0), (-75.0, -60.0)), n_calipers=2, caliper_len=3.0))
+    model.add(vm.MetrologyObject(vm.MetrologyShape.line((-75.0, -70.0), (-75.0, -60.0)), n_calipers=2, caliper_half_len=3.0))
 
     traces = model.explain(disc, c[0], c[1])
     applied = model.apply(disc, c[0], c[1])
@@ -2077,9 +2151,13 @@ def test_corr_score_floor_applies_to_the_reported_score():
     assert best.score > 0.99
     matches = vm.find_topk(template, reference, 5, vm.CorrConfig(min_score=0.95))
     assert matches and all(m.score >= 0.95 for m in matches)
-    for floor in (1.5, float("nan")):
-        with pytest.raises(ValueError):
-            vm.find(template, reference, vm.CorrConfig(min_score=floor))
+    # A template that is not there is no match, not an error.
+    elsewhere = _render_corr_frame(_value_noise_sampler(seed=9), shape)
+    assert vm.find(template, elsewhere, vm.CorrConfig(min_score=0.95)) is None
+    assert vm.find_topk(template, elsewhere, 5, vm.CorrConfig(min_score=0.95)) == []
+    assert vm.find(template, reference, vm.CorrConfig(min_score=1.5)) is None
+    with pytest.raises(ValueError):
+        vm.find(template, reference, vm.CorrConfig(min_score=float("nan")))
 
 
 def test_corr_rotation_search_without_a_rotated_template_is_an_error():
@@ -2128,8 +2206,14 @@ def test_corr_displacement_ignores_brightness_and_reports_the_search_limit():
     assert abs(d.dy - plain.dy) < 0.03
 
     beyond = _render_corr_frame(sample, shape, dx=7.0, dy=0.0)
-    with pytest.raises(ValueError, match="outside the search radius"):
-        vm.displacement(prev, beyond, vm.DisplacementConfig(window=window, search=(6, 6)))
+    limited = vm.displacement(prev, beyond, vm.DisplacementConfig(window=window, search=(6, 6)))
+    assert limited.status == "search_boundary" and limited.dx == 6.0
+    other = _render_corr_frame(_value_noise_sampler(seed=9), shape)
+    poor = vm.displacement(prev, other, vm.DisplacementConfig(window=window, min_score=0.9))
+    assert poor.status == "low_score" and poor.score < 0.9 and poor.dx is not None
+    flat = vm.displacement(prev, np.full_like(prev, 90), cfg)
+    assert flat.status == "low_texture"
+    assert (flat.dx, flat.dy, flat.score) == (None, None, None)
 
 
 def test_corr_displacement_says_when_the_image_edge_cut_the_window_off():

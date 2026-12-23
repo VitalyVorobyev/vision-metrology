@@ -7,6 +7,7 @@
 
 use std::num::NonZeroUsize;
 
+use crate::repr::opt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::fit::RobustLoss as NativeRobustLoss;
@@ -30,8 +31,8 @@ const LOSSES: &[&str] = &["none", "huber", "tukey"];
 /// `half_width` is the strip's half-width along the curve, px; `threshold` the minimum
 /// `|derivative response|` for an edge, in input units per px of scan at any `step`; `max_obliquity_deg` the
 /// largest angle between the strip and the gradient at an edge. `sigma` and `step` are
-/// px; `border_mode` is "clamp", "reflect101" or "constant"; `derivative` is "dog",
-/// "smooth_central" or "continuous" (the default); `off_image` is "fill" or "reject".
+/// px; `border_mode` is "clamp", "reflect101" or "constant"; `derivative` is "derivative_of_gaussian",
+/// "smooth_then_central" or "continuous" (the default); `off_image` is "fill" or "reject".
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct EdgeCaliper {
@@ -281,13 +282,13 @@ impl EdgeTrackTuning {
     fn __repr__(&self) -> String {
         format!(
             "EdgeTrackTuning(tension_px={}, bending_px={}, loss='{}', loss_scale={}, \
-             min_support={}, max_gap={:?})",
+             min_support={}, max_gap={})",
             self.tension_px,
             self.bending_px,
             self.loss,
             self.loss_scale,
             self.min_support,
-            self.max_gap
+            opt(&self.max_gap)
         )
     }
 }
@@ -408,12 +409,12 @@ impl EdgeTrackConfig {
     fn __repr__(&self) -> String {
         format!(
             "EdgeTrackConfig(polarity='{}', spacing={}, max_offset={}, selection='{}', \
-             expected={:?})",
+             expected={})",
             self.polarity,
             self.spacing,
             self.max_offset,
             self.selection,
-            self.expected.map(|e| e.offset)
+            opt(&self.expected.map(|e| e.offset))
         )
     }
 }

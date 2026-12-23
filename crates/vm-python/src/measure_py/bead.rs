@@ -3,12 +3,14 @@
 use crate::convert::{
     In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
 };
+use crate::repr::opt;
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
-use vision_metrology::measure::diagnostics::explain_bead_with_mask;
+use vision_metrology::curve::Curve;
+use vision_metrology::measure::diagnostics::explain_bead;
 use vision_metrology::measure::{
     BeadPass as NativeBeadPass, BeadPathScore, BeadReject, BeadSide, BeadSolve as NativeBeadSolve,
     BeadTracker as NativeBeadTracker, TrackedBead as NativeTrackedBead,
@@ -18,6 +20,10 @@ use super::bead_cap::BeadEnds;
 use super::bead_trace::BeadTrace;
 use crate::config::BeadConfig;
 use crate::shared::Shared;
+
+fn value_error(e: impl std::fmt::Display) -> PyErr {
+    PyValueError::new_err(e.to_string())
+}
 
 /// A wall side's name: "first" (the −n side) or "second" (the +n side).
 pub(super) fn side_name(s: BeadSide) -> &'static str {
@@ -45,8 +51,7 @@ fn rejects_dict<'py>(py: Python<'py>, rejects: &[(BeadReject, usize)]) -> PyResu
 /// `(N, 2)` rows as a `float32` array.
 pub(super) fn rows(py: Python<'_>, xy: Vec<f32>) -> PyResult<Py<PyArray2<f32>>> {
     let n = xy.len() / 2;
-    let arr =
-        Array2::from_shape_vec((n, 2), xy).map_err(|e| PyValueError::new_err(e.to_string()))?;
+    let arr = Array2::from_shape_vec((n, 2), xy).map_err(value_error)?;
     Ok(arr.into_pyarray(py).unbind())
 }
 
@@ -127,10 +132,10 @@ impl BeadPass {
 impl BeadPass {
     fn __repr__(&self) -> String {
         format!(
-            "BeadPass(n_valid={}, support={:.3}, solve={:?})",
+            "BeadPass(n_valid={}, support={:.3}, solve={})",
             self.n_valid,
             self.support,
-            self.solve.map(|s| s.correction_max)
+            opt(&self.solve.map(|s| s.correction_max))
         )
     }
 }
@@ -289,11 +294,11 @@ impl TrackedBead {
 impl TrackedBead {
     fn __repr__(&self) -> String {
         format!(
-            "TrackedBead(stations={}, support={:.3}, stop='{}', width_mean={:?})",
+            "TrackedBead(stations={}, support={:.3}, stop='{}', width_mean={})",
             self.reject.len(),
             self.support,
             self.stop,
-            self.width_mean
+            opt(&self.width_mean)
         )
     }
 }
@@ -317,8 +322,7 @@ impl BeadTracker {
     #[pyo3(signature = (config=None))]
     pub fn new(config: Option<BeadConfig>) -> PyResult<Self> {
         let config = config.unwrap_or_default();
-        let inner = NativeBeadTracker::new(config.to_native()?)
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let inner = NativeBeadTracker::new(config.to_native()?).map_err(value_error)?;
         Ok(Self {
             state: Shared::new((inner, config)),
         })
@@ -334,9 +338,7 @@ impl BeadTracker {
     #[setter]
     pub fn set_config(&self, py: Python<'_>, config: BeadConfig) -> PyResult<()> {
         self.state.with(py, |(inner, current)| {
-            inner
-                .set_config(config.to_native()?)
-                .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            inner.set_config(config.to_native()?).map_err(value_error)?;
             *current = config;
             Ok(())
         })
@@ -345,7 +347,7 @@ impl BeadTracker {
     /// Track the bead on `image` from `prior` and measure it along the refined curve.
     /// A same-sized uint8 mask excludes zeros and requires continuous derivatives
     /// in both stages.
-    #[pyo3(signature = (image, prior, *, mask=None))]
+    #[pyo3(signature = (image, prior, mask=None))]
     pub fn track(
         &self,
         py: Python<'_>,
@@ -353,22 +355,22 @@ impl BeadTracker {
         prior: &Bound<'_, PyAny>,
         mask: Option<In2<'_, u8>>,
     ) -> PyResult<TrackedBead> {
-        let prior = points_from_float_array(prior, "prior")?;
+        let prior = Curve::open(points_from_float_array(prior, "prior")?).map_err(value_error)?;
         let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
         let bead = self
             .state
             .with(py, |(tracker, _)| {
-                with_any_image!(any, view => tracker.track_with_mask(view, &prior, mask.as_ref()))
+                with_any_image!(any, view => tracker.track(view, &prior, mask.as_ref()))
             })
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(value_error)?;
         TrackedBead::from_native(py, bead)
     }
 
     /// Track as `track` does and keep every station's evidence — see `BeadTrace`. A
     /// rejected station is part of the trace, never an exception.
-    #[pyo3(signature = (image, prior, *, mask=None))]
+    #[pyo3(signature = (image, prior, mask=None))]
     pub fn explain(
         &self,
         py: Python<'_>,
@@ -376,7 +378,7 @@ impl BeadTracker {
         prior: &Bound<'_, PyAny>,
         mask: Option<In2<'_, u8>>,
     ) -> PyResult<BeadTrace> {
-        let prior = points_from_float_array(prior, "prior")?;
+        let prior = Curve::open(points_from_float_array(prior, "prior")?).map_err(value_error)?;
         let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
         let mask = mask.as_ref().map(|m| m.as_view());
         let any = any_image_from_numpy(py, image)?;
@@ -384,10 +386,10 @@ impl BeadTracker {
             .state
             .with(py, |(tracker, _)| {
                 with_any_image!(any, view => {
-                    explain_bead_with_mask(tracker, view, &prior, mask.as_ref())
+                    explain_bead(tracker, view, &prior, mask.as_ref())
                 })
             })
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(value_error)?;
         BeadTrace::from_native(py, trace)
     }
 }

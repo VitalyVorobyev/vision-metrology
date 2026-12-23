@@ -28,6 +28,7 @@ mod metric_py;
 mod morph_py;
 mod pose_py;
 mod profile_py;
+mod repr;
 mod rig_py;
 mod scale_py;
 mod segment;

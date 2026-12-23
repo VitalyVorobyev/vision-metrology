@@ -13,7 +13,8 @@ use crate::segment::{
     adaptive_threshold_impl, blob_features_impl, component_stats_impl, grow_regions_impl,
     label_components_impl, otsu_threshold_impl, threshold_binary_impl, watershed_impl,
 };
-use crate::shape::{detect_line_segments_impl, fit_circle_impl, fit_ellipse_impl, fit_line_impl};
+use crate::shape::{Fitter, detect_line_segments_impl};
+use crate::types::{Circle, Ellipse, Line};
 
 /// Detect edges in a `uint8`, `uint16` or `float32` image.
 #[pyfunction]
@@ -39,32 +40,24 @@ pub fn detect_line_segments<'py>(
 
 #[pyfunction]
 #[pyo3(signature = (pts, config=None))]
-pub fn fit_ellipse<'py>(
-    py: Python<'py>,
-    pts: Coords<'py>,
+pub fn fit_ellipse(
+    py: Python<'_>,
+    pts: Coords<'_>,
     config: Option<FitConfig>,
-) -> PyResult<Option<Py<PyAny>>> {
-    fit_ellipse_impl(py, pts, config.unwrap_or_default())
+) -> PyResult<Ellipse> {
+    Fitter::new(config).fit_ellipse(py, pts)
 }
 
 #[pyfunction]
 #[pyo3(signature = (pts, config=None))]
-pub fn fit_circle<'py>(
-    py: Python<'py>,
-    pts: Coords<'py>,
-    config: Option<FitConfig>,
-) -> PyResult<Option<Py<PyAny>>> {
-    fit_circle_impl(py, pts, config.unwrap_or_default())
+pub fn fit_circle(py: Python<'_>, pts: Coords<'_>, config: Option<FitConfig>) -> PyResult<Circle> {
+    Fitter::new(config).fit_circle(py, pts)
 }
 
 #[pyfunction]
 #[pyo3(signature = (pts, config=None))]
-pub fn fit_line<'py>(
-    py: Python<'py>,
-    pts: Coords<'py>,
-    config: Option<FitConfig>,
-) -> PyResult<Option<Py<PyAny>>> {
-    fit_line_impl(py, pts, config.unwrap_or_default())
+pub fn fit_line(py: Python<'_>, pts: Coords<'_>, config: Option<FitConfig>) -> PyResult<Line> {
+    Fitter::new(config).fit_line(py, pts)
 }
 
 #[pyfunction]

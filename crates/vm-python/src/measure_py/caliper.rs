@@ -1,6 +1,8 @@
 //! `Caliper` and `CaliperTrace`.
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
+use vm_primitives::Error;
 
 use numpy::{IntoPyArray, PyArray1};
 use vision_metrology::measure::Caliper as NativeCaliper;
@@ -11,6 +13,7 @@ use vision_metrology::measure::diagnostics::{
 use super::{MeasureRejected, arc_from, radial_from, rect_from, strip_from};
 use crate::config::MeasureConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::repr::opt;
 use crate::shared::Shared;
 use crate::types::{LevelEdge, MeasureEdge, MeasurePair};
 
@@ -20,10 +23,21 @@ use crate::types::{LevelEdge, MeasureEdge, MeasurePair};
 /// Construct with `rect`, `arc`,
 /// `radial` or `strip`; the matching
 /// `move_to_rect`, `move_to_arc`, `move_to_radial` and `move_to_strip` reposition the
-/// caliper, keeping its config and scratch buffers.
+/// caliper, keeping its config and scratch buffers. Each of them raises `ValueError` for a
+/// placement and a config that no image can be measured with, such as a NaN or a negative
+/// width, and leaves the caliper as it was.
 #[pyclass]
 pub struct Caliper {
     inner: Shared<NativeCaliper>,
+}
+
+/// The native caliper, or the `ValueError` for a placement or a config it refused.
+fn caliper(native: Result<NativeCaliper, Error>) -> PyResult<Shared<NativeCaliper>> {
+    native.map(Shared::new).map_err(refused)
+}
+
+fn refused(e: Error) -> PyErr {
+    PyValueError::new_err(e.to_string())
 }
 
 #[pymethods]
@@ -39,10 +53,10 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: Shared::new(NativeCaliper::rect(
+            inner: caliper(NativeCaliper::rect(
                 rect_from(center, angle, half_len, half_width),
                 config.unwrap_or_default().to_native()?,
-            )),
+            ))?,
         })
     }
 
@@ -58,10 +72,10 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: Shared::new(NativeCaliper::arc(
+            inner: caliper(NativeCaliper::arc(
                 arc_from(center, radius, angle_start, angle_extent, half_width),
                 config.unwrap_or_default().to_native()?,
-            )),
+            ))?,
         })
     }
 
@@ -78,10 +92,10 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: Shared::new(NativeCaliper::radial(
+            inner: caliper(NativeCaliper::radial(
                 radial_from(center, radius, angle, half_len, half_width),
                 config.unwrap_or_default().to_native()?,
-            )),
+            ))?,
         })
     }
 
@@ -102,10 +116,10 @@ impl Caliper {
         config: Option<MeasureConfig>,
     ) -> PyResult<Self> {
         Ok(Self {
-            inner: Shared::new(NativeCaliper::strip(
+            inner: caliper(NativeCaliper::strip(
                 strip_from(start, end, half_width, samples, across)?,
                 config.unwrap_or_default().to_native()?,
-            )),
+            ))?,
         })
     }
 
@@ -117,9 +131,11 @@ impl Caliper {
         angle: f32,
         half_len: f32,
         half_width: f32,
-    ) {
+    ) -> PyResult<()> {
         let rect = rect_from(center, angle, half_len, half_width);
-        self.inner.with(py, |caliper| caliper.set_rect(rect));
+        self.inner
+            .with(py, |caliper| caliper.set_rect(rect))
+            .map_err(refused)
     }
 
     /// Move to a new arc, keeping the config and buffers.
@@ -131,9 +147,11 @@ impl Caliper {
         angle_start: f32,
         angle_extent: f32,
         half_width: f32,
-    ) {
+    ) -> PyResult<()> {
         let arc = arc_from(center, radius, angle_start, angle_extent, half_width);
-        self.inner.with(py, |caliper| caliper.set_arc(arc));
+        self.inner
+            .with(py, |caliper| caliper.set_arc(arc))
+            .map_err(refused)
     }
 
     /// Move to a new radial placement, keeping the config and buffers.
@@ -145,9 +163,11 @@ impl Caliper {
         angle: f32,
         half_len: f32,
         half_width: f32,
-    ) {
+    ) -> PyResult<()> {
         let radial = radial_from(center, radius, angle, half_len, half_width);
-        self.inner.with(py, |caliper| caliper.set_radial(radial));
+        self.inner
+            .with(py, |caliper| caliper.set_radial(radial))
+            .map_err(refused)
     }
 
     /// Move to a new strip, keeping the config and buffers.
@@ -162,8 +182,9 @@ impl Caliper {
         across: Option<usize>,
     ) -> PyResult<()> {
         let strip = strip_from(start, end, half_width, samples, across)?;
-        self.inner.with(py, |caliper| caliper.set_strip(strip));
-        Ok(())
+        self.inner
+            .with(py, |caliper| caliper.set_strip(strip))
+            .map_err(refused)
     }
 
     /// Extract edges under the current placement.
@@ -184,22 +205,24 @@ impl Caliper {
     }
 
     /// Extract opposite-polarity edge pairs — one per bar or gap crossed.
+    ///
+    /// Raises `MeasureRejected` when no edge was found, for the reasons `measure` gives. An
+    /// empty list means edges of which no two form a pair.
     pub fn measure_pairs(
         &self,
         py: Python<'_>,
         img: &Bound<'_, PyAny>,
     ) -> PyResult<Vec<MeasurePair>> {
         let any = any_image_from_numpy(py, img)?;
-        Ok(self.inner.with(py, |caliper| {
-            with_any_image!(any, view => {
-                caliper
-                    .measure_pairs(view)
-                    .iter()
-                    .copied()
-                    .map(MeasurePair::from)
-                    .collect()
+        self.inner
+            .with(py, |caliper| {
+                with_any_image!(any, view => {
+                    caliper
+                        .measure_pairs(view)
+                        .map(|pairs| pairs.iter().copied().map(MeasurePair::from).collect())
+                })
             })
-        }))
+            .map_err(|r| MeasureRejected::new_err(r.as_str()))
     }
 
     /// The averaged 1-D profile from the last `measure` call.
@@ -290,11 +313,11 @@ impl CaliperTrace {
 impl CaliperTrace {
     fn __repr__(&self) -> String {
         format!(
-            "CaliperTrace(samples={}, candidates={}, edges={}, reject={:?})",
+            "CaliperTrace(samples={}, candidates={}, edges={}, reject={})",
             self.samples,
             self.candidates.len(),
             self.edges.len(),
-            self.reject
+            opt(&self.reject)
         )
     }
 }

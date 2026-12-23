@@ -13,6 +13,7 @@ use vision_metrology::corr::{
 };
 
 use crate::convert::to_rect;
+use crate::repr::{boolean, opt};
 
 fn parse_metric(s: &str) -> PyResult<NativeCorrMetric> {
     match s {
@@ -129,8 +130,9 @@ impl CorrTemplateTuning {
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrTemplateTuning(coarse_angle_step_deg={:?}, min_angle_step_deg={:.3})",
-            self.coarse_angle_step_deg, self.min_angle_step_deg
+            "CorrTemplateTuning(coarse_angle_step_deg={}, min_angle_step_deg={:.3})",
+            opt(&self.coarse_angle_step_deg),
+            self.min_angle_step_deg
         )
     }
 }
@@ -184,8 +186,9 @@ impl CorrTemplateConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrTemplateConfig(rotation={}, max_levels={:?})",
-            self.rotation, self.max_levels
+            "CorrTemplateConfig(rotation={}, max_levels={})",
+            boolean(self.rotation),
+            opt(&self.max_levels)
         )
     }
 }
@@ -251,8 +254,10 @@ impl CorrSearchTuning {
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrSearchTuning(beam_width={:?}, roi_radius={}, min_distance={:?})",
-            self.beam_width, self.roi_radius, self.min_distance
+            "CorrSearchTuning(beam_width={}, roi_radius={}, min_distance={})",
+            opt(&self.beam_width),
+            self.roi_radius,
+            opt(&self.min_distance)
         )
     }
 }
@@ -312,8 +317,10 @@ impl CorrConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "CorrConfig(rotation={}, metric='{}', min_score={:?})",
-            self.rotation, self.metric, self.min_score
+            "CorrConfig(rotation={}, metric='{}', min_score={})",
+            boolean(self.rotation),
+            self.metric,
+            opt(&self.min_score)
         )
     }
 }
@@ -362,8 +369,10 @@ impl DisplacementConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "DisplacementConfig(window={:?}, search={:?}, min_score={:?})",
-            self.window, self.search, self.min_score
+            "DisplacementConfig(window={:?}, search={:?}, min_score={})",
+            self.window,
+            self.search,
+            opt(&self.min_score)
         )
     }
 }

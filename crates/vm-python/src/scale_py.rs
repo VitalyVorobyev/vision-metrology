@@ -12,6 +12,7 @@
 //! site.
 
 use crate::convert::In2;
+use crate::repr::opt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -53,8 +54,10 @@ impl From<vision_metrology::scale::ScaleEstimate> for ScaleEstimate {
 impl ScaleEstimate {
     fn __repr__(&self) -> String {
         format!(
-            "ScaleEstimate(scale={:.4}, angle={:?}, score={:.4})",
-            self.scale, self.angle, self.score
+            "ScaleEstimate(scale={:.4}, angle={}, score={:.4})",
+            self.scale,
+            opt(&self.angle),
+            self.score
         )
     }
 }

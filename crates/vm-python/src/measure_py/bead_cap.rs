@@ -1,6 +1,7 @@
 //! `BeadCapper`, `BeadCap`, `BeadEnd`, `BeadEnds` and `BeadCapTrace`: a bead's measured ends.
 
 use crate::convert::In2;
+use crate::repr::{boolean, opt};
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::create_exception;
@@ -131,10 +132,10 @@ impl BeadEnd {
 impl BeadEnd {
     fn __repr__(&self) -> String {
         format!(
-            "BeadEnd(station={:?}, measured={}, reject={:?})",
-            self.station,
-            self.cap.is_some(),
-            self.reject
+            "BeadEnd(station={}, measured={}, reject={})",
+            opt(&self.station),
+            boolean(self.cap.is_some()),
+            opt(&self.reject)
         )
     }
 }
@@ -215,8 +216,10 @@ impl BeadCapTrace {
 impl BeadCapTrace {
     fn __repr__(&self) -> String {
         format!(
-            "BeadCapTrace(station={}, rays={}, reject={:?})",
-            self.station, self.rays, self.reject
+            "BeadCapTrace(station={}, rays={}, reject={})",
+            self.station,
+            self.rays,
+            opt(&self.reject)
         )
     }
 }

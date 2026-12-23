@@ -187,15 +187,16 @@ class ShapeModelConfig:
     in the image. `angle_min`, `angle_max` (-pi, pi; not wrapped) and `scale_min`,
     `scale_max` (1, 1) bound the poses the model is searched over; an infinite end sets no
     limit. Without a smallest angle or a largest scale in either the model or the
-    `ShapeSearchConfig`, a search finds nothing. `polarity` is "match"
+    `ShapeSearchConfig`, a search raises `ValueError`. `polarity` is "match"
     (default), "ignore_global" or "ignore_local".
 
-    `num_levels` is chosen automatically by default. `max_points` (512) limits the
+    `max_levels` is the most pyramid levels, 1 to 8; `None` (default) allows 5, and a small
+    region gets fewer. `max_points` (512) limits the
     points per level: set the attribute to `None` for no limit. `min_points_per_level`
     is 8. `pre_smooth` ("none") filters before each pyramid step, for the model and the
     scene alike. `edge` configures the edge detector."""
 
-    num_levels: Optional[int]
+    max_levels: Optional[int]
     edge: EdgeConfig
     pre_smooth: str
     min_contrast: Contrast
@@ -210,7 +211,7 @@ class ShapeModelConfig:
     min_points_per_level: int
     def __new__(
         cls,
-        num_levels: Optional[int] = None,
+        max_levels: Optional[int] = None,
         edge: Optional[EdgeConfig] = None,
         pre_smooth: Optional[str] = None,
         min_contrast: Optional[Contrast] = None,
@@ -228,7 +229,7 @@ class ShapeModelConfig:
 @final
 class ShapeSearchConfig:
     """What a `ShapeMatcher` looks for. `None` means the default, except that
-    `max_matches=None` reports every instance.
+    `max_matches=None` reports every instance and `min_score=None` sets no floor.
 
     `min_score` (0.5) is in [0, 1]. A partly hidden part scores close to the visible
     share of its outline. `max_overlap` (0.5) is the largest share of a match's
@@ -236,9 +237,9 @@ class ShapeSearchConfig:
     position of the model's origin, by default the whole image. `angle_range` (radians,
     not wrapped) and `scale_range` narrow the model's own ranges. `min_contrast`
     (`Contrast.raw(10)`) is the weakest scene gradient that counts. `refinement` is
-    "interpolate" (default), "least_squares" (more accurate) or "none"."""
+    "single_fit" (default), "least_squares" (more accurate) or "none"."""
 
-    min_score: float
+    min_score: Optional[float]
     max_matches: Optional[int]
     max_overlap: float
     roi: Optional[Tuple[float, float, float, float]]
@@ -249,7 +250,7 @@ class ShapeSearchConfig:
     tuning: ShapeSearchTuning
     def __new__(
         cls,
-        min_score: Optional[float] = None,
+        min_score: Optional[float] = 0.5,
         max_matches: Optional[int] = 1,
         max_overlap: Optional[float] = None,
         roi: Optional[Tuple[float, float, float, float]] = None,
@@ -529,8 +530,8 @@ class MeasureConfig:
         "in_order"; "in_order" needs `sequence`, one or two of "rising",
         "falling" and "either", found in scan order, each the strongest edge of
         its polarity after the previous one (equal strength: the earlier edge).
-        `derivative` is "dog" (derivative of Gaussian, default),
-        "smooth_central" (Gaussian of half-width `kernel_radius_px`, then central
+        `derivative` is "derivative_of_gaussian" (default),
+        "smooth_then_central" (Gaussian of half-width `kernel_radius_px`, then central
         differences) or "continuous" (the 2-D derivative of Gaussian sampled straight
         from the image at each profile point, as `ProfileSampler` does, with peaks
         refined on that continuous response; a sample whose support leaves the image
@@ -777,7 +778,11 @@ class LineSegment:
 @final
 class Circle:
     """A fitted circle: centre `(cx, cy)` and radius `r`. `rms` and `max_dev` are the RMS
-    and the largest radial distance of the `n_used` points the fit used."""
+    and the largest radial distance of the `n_used` points the fit used.
+
+    `status` is "converged", or "not_converged" when the fit ran out of
+    `FitConfig.max_iters`: raise it, or check `rms` before using the result. It is `None` on
+    a part of a contour (`ContourPrimitive`), which does not say."""
 
     cx: float
     cy: float
@@ -785,12 +790,18 @@ class Circle:
     rms: float
     max_dev: float
     n_used: int
+    status: Optional[str]
 
 @final
 class Ellipse:
     """A fitted ellipse: centre `(cx, cy)`, semi-axes `a` and `b`, and the `angle` of the
     major axis in radians. `rms` and `max_dev` are the RMS and the largest distance of the
-    `n_used` points the fit used."""
+    `n_used` points the fit used.
+
+    `status` is "converged"; "not_converged" when the fit ran out of `FitConfig.max_iters`:
+    raise it, or check `rms` before using the result; or "axis_limit" when `a` grew to its
+    limit, because the points are too short or too flat an arc to say how long the ellipse
+    is: use a circle or a line, or points from more of the outline."""
 
     cx: float
     cy: float
@@ -800,12 +811,13 @@ class Ellipse:
     rms: float
     max_dev: float
     n_used: int
+    status: str
 
 @final
 class Line:
     """A fitted line through `(px, py)` along the unit direction `(dx, dy)`. `rms` and
     `max_dev` are the RMS and the largest orthogonal distance of the `n_used` points the
-    fit used."""
+    fit used. `status` is as for `Circle`."""
 
     px: float
     py: float
@@ -814,6 +826,7 @@ class Line:
     rms: float
     max_dev: float
     n_used: int
+    status: Optional[str]
 
 @final
 class PoseFit:
@@ -839,6 +852,9 @@ class PoseFit:
     def max_dev(self) -> float: ...
     @property
     def n_used(self) -> int: ...
+    @property
+    def status(self) -> str:
+        """"converged", or "not_converged" when the fit ran out of iterations."""
     @property
     def inliers(self) -> npt.NDArray[np.uint32]:
         """Indices of the pairs the fit used, ascending."""
@@ -1002,13 +1018,22 @@ class Displacement:
     (ZNCC) score — Lucas-Kanade refines the shift only, it has no score of
     its own.
 
-    `status` is `"accepted"`, or `"image_edge"` where the window was found against an edge
-    of `curr`. A placement further out cannot be checked there: the shift is right, or too
-    short because the content left the image in part."""
+    Check `status` first; only `"accepted"` is a measurement:
+    - `"low_texture"`: the window, or every place it was compared with, is flat. `dx`, `dy`
+      and `score` are `None`;
+    - `"low_score"`: the best score is below `DisplacementConfig.min_score`;
+    - `"search_boundary"`: the window matches better just outside `search` than inside it.
+      Raise `search` to the largest motion you expect;
+    - `"image_edge"`: the window was found against an edge of `curr`. A placement further out
+      cannot be checked there: the shift is right, or too short because the content left the
+      image in part.
 
-    dx: float
-    dy: float
-    score: float
+    With `"low_score"` and `"search_boundary"` the shift is the best place inside `search`,
+    without the refinement."""
+
+    dx: Optional[float]
+    dy: Optional[float]
+    score: Optional[float]
     status: str
 
 @final
@@ -1052,23 +1077,23 @@ class MetrologyShape:
 class MetrologyObject:
     """One nominal shape and how to measure it; `None` means the default.
 
-    `n_calipers` (32) calipers are spread along the shape. Each reaches `caliper_len` (10)
-    either side of it and averages over `caliper_width` (5) either side of its axis, in
-    model units. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
+    `n_calipers` (32) calipers are spread along the shape. Each reaches
+    `caliper_half_len` (10) either side of it and averages over `caliper_half_width` (5)
+    either side of its axis, in model units. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
     `fit` to `FitConfig()`."""
 
     shape: MetrologyShape
     n_calipers: int
-    caliper_len: float
-    caliper_width: float
+    caliper_half_len: float
+    caliper_half_width: float
     measure: MeasureConfig
     fit: FitConfig
     def __new__(
         cls,
         shape: MetrologyShape,
         n_calipers: Optional[int] = None,
-        caliper_len: Optional[float] = None,
-        caliper_width: Optional[float] = None,
+        caliper_half_len: Optional[float] = None,
+        caliper_half_width: Optional[float] = None,
         measure: Optional[MeasureConfig] = None,
         fit: Optional[FitConfig] = None,
     ) -> MetrologyObject: ...
@@ -1078,7 +1103,7 @@ class MetrologyResult:
     """One measured object, in image coordinates. `line` or `circle` holds the fit,
     according to `kind`; `hits` the edge of every caliper that found one, and `inliers`
     the indices into `hits` of those the fit used, in ascending order. `rms` and
-    `max_dev` are in pixels."""
+    `max_dev` are in pixels. `status` is that of the fit: see `Circle`."""
 
     kind: str
     line: Optional[Line]
@@ -1086,6 +1111,7 @@ class MetrologyResult:
     rms: float
     max_dev: float
     n_used: int
+    status: str
     hits: List[MeasureEdge]
     inliers: List[int]
 
@@ -1183,7 +1209,10 @@ class CaliperDiagnostics:
 class Caliper:
     """A reusable caliper. Construct with `rect`, `arc`, `radial` or `strip`;
     `move_to_rect`, `move_to_arc`, `move_to_radial` and `move_to_strip`
-    reposition it, keeping its config and scratch buffers."""
+    reposition it, keeping its config and scratch buffers. All of them raise `ValueError` for a
+    placement and a config that no image can be measured with: a NaN or infinite number, a
+    negative half-width, or a scan of more than 4 million samples. A move that raises leaves
+    the caliper where it was."""
 
     @staticmethod
     def rect(
@@ -1195,7 +1224,7 @@ class Caliper:
     ) -> Caliper:
         """Scans along `angle` (radians) from `-half_len` to `half_len` about `center`, and
         averages over `half_width` either side. For straight edges. A `half_width` of 0
-        reads a single line, here and below; a negative one is "invalid_config"."""
+        reads a single line, here and below."""
     @staticmethod
     def arc(
         center: Tuple[float, float],
@@ -1273,7 +1302,8 @@ class Caliper:
         """The edges at the current placement, in scan order. Raises `MeasureRejected` when
         there is none."""
     def measure_pairs(self, img: ImageAny) -> List[MeasurePair]:
-        """Every bar and gap at the current placement; empty when there is none."""
+        """Every bar and gap at the current placement. Raises `MeasureRejected` when there is
+        no edge; empty when there are edges and no two of them form a pair."""
     def profile(self) -> List[float]:
         """The averaged profile of the last measurement, before smoothing."""
     def levels(self) -> List[LevelEdge]:
@@ -1320,10 +1350,9 @@ class LevelEdge:
     iterations: int
 
 class MeasureRejected(Exception):
-    """Raised by `Caliper.measure`; `args[0]` is one of `"profile_too_short"`,
+    """Raised by `Caliper.measure` and `measure_pairs`; `args[0]` is one of `"profile_too_short"`,
     `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`, `"off_image"`,
-    `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"` or `"invalid_config"`, for
-    a caliper with a setting or a length that no image could be measured with."""
+    `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`."""
 
 class BeadCapRejected(Exception):
     """Raised by `BeadCapper.measure` when the end was not measured; `args[0]` is one
@@ -1453,7 +1482,7 @@ class TrackedBead:
 @final
 class EdgeCaliper:
     """The strip caliper an `EdgeTracker` measures each station with. `derivative`
-    is "dog", "smooth_central" or "continuous" (default); `border_mode` is "clamp",
+    is "derivative_of_gaussian", "smooth_then_central" or "continuous" (default); `border_mode` is "clamp",
     "reflect101" or "constant"; `off_image` is "fill" or "reject". `half_width` defaults to
     1 px; the other defaults are those of `MeasureConfig`."""
 
@@ -1665,8 +1694,10 @@ class BeadTracker:
     config: BeadConfig
     def __new__(cls, config: Optional[BeadConfig] = None) -> BeadTracker: ...
     def track(
-        self, image: ImageAny, prior: PointsIn,
-        *, mask: Optional[ImageU8] = None,
+        self,
+        image: ImageAny,
+        prior: PointsIn,
+        mask: Optional[ImageU8] = None,
     ) -> TrackedBead:
         """Track from `prior`, an (N, 2) float32 or float64 polyline in any memory
         layout. A same-sized uint8 mask excludes zeros and requires continuous
@@ -1678,8 +1709,10 @@ class BeadTracker:
         (`"absent"`, `"one_sided"`)."""
         ...
     def explain(
-        self, image: ImageAny, prior: PointsIn,
-        *, mask: Optional[ImageU8] = None,
+        self,
+        image: ImageAny,
+        prior: PointsIn,
+        mask: Optional[ImageU8] = None,
     ) -> BeadTrace:
         """`track` with every station's evidence kept: `result` is what `track`
         returns for the same arguments. A rejected station is part of the trace,
@@ -1842,7 +1875,8 @@ class LsdDetector:
 
     def __new__(cls, config: Optional[LsdConfig] = None) -> LsdDetector: ...
     def detect(self, img: ImageAny) -> List[LineSegment]:
-        """The line segments of `img`, in full-resolution coordinates."""
+        """The line segments of `img`, in full-resolution coordinates; empty when there are
+        none. Raises `ValueError` for a NaN setting or no bins."""
     def config(self) -> LsdConfig:
         """A copy of the current settings."""
     def set_config(self, config: LsdConfig) -> None:
@@ -1853,11 +1887,11 @@ class Fitter:
     """Fits lines, circles and ellipses with one `FitConfig`."""
 
     def __new__(cls, config: Optional[FitConfig] = None) -> Fitter: ...
-    def fit_ellipse(self, pts: PointsIn) -> Optional[Ellipse]:
+    def fit_ellipse(self, pts: PointsIn) -> Ellipse:
         """Same as the function `fit_ellipse`."""
-    def fit_circle(self, pts: PointsIn) -> Optional[Circle]:
+    def fit_circle(self, pts: PointsIn) -> Circle:
         """Same as the function `fit_circle`."""
-    def fit_line(self, pts: PointsIn) -> Optional[Line]:
+    def fit_line(self, pts: PointsIn) -> Line:
         """Same as the function `fit_line`."""
     def config(self) -> FitConfig:
         """A copy of the current settings."""
@@ -1978,7 +2012,8 @@ class ShapeMatcher:
     def __new__(cls, config: Optional[ShapeSearchConfig] = None) -> ShapeMatcher: ...
     def find(self, image: ImageAny, model: ShapeModel) -> List[ShapeMatch]:
         """The instances of `model` in `image`, best score first; empty when none reaches
-        `min_score`."""
+        `min_score`. Raises `ValueError` for a config that no search can use: a NaN, a score
+        outside [0, 1], or a range that ends before it starts."""
     @property
     def truncated(self) -> bool:
         """Whether the last search dropped candidates at `max_candidates`, and so may have
@@ -2966,9 +3001,10 @@ class TranslationEstimator:
 
 def find(
     template: CorrTemplate, scene: ImageAny, config: Optional[CorrConfig] = None
-) -> CorrMatch:
-    """Finds `template`'s best match in a scene of the template's dtype. Raises `ValueError`
-    for another dtype, for a NaN or infinite pixel, and when no match reaches `min_score`.
+) -> Optional[CorrMatch]:
+    """Finds `template`'s best match in a scene of the template's dtype; `None` when no place
+    reaches `min_score`, or the scene is flat or smaller than the template. Raises
+    `ValueError` for another dtype, and for a NaN or infinite pixel.
 
     The result is the best place found, not proof that the target is there: a scene without it
     gives some other place. Set `min_score`, and compare the score with the next best place, by
@@ -2994,8 +3030,8 @@ def find_topk(
     k: int,
     config: Optional[CorrConfig] = None,
 ) -> List[CorrMatch]:
-    """Finds up to `k` matches, best score first. Raises `ValueError` when no candidate
-    reaches `min_score`. Matches can be lost, and small templates are slow, as for `find`."""
+    """Finds up to `k` matches, best score first; empty when no candidate reaches
+    `min_score`. Matches can be lost, and small templates are slow, as for `find`."""
 
 def displacement(
     prev: ImageU8, curr: ImageU8, config: DisplacementConfig
@@ -3005,9 +3041,8 @@ def displacement(
     window do not move the result, unless grey values saturate. A brightness ramp across the
     window does: 60 levels over 24 px moved the shift by 0.17 px rms.
 
-    Raises `ValueError` when the correlation stays below `min_score`, or when the window
-    matches better just outside `search` than inside it: raise `search` to the largest
-    motion you expect. Only placements with the whole
+    A window that is not found is a result, and its `status` says why. Raises `ValueError`
+    only for a window or a `search` that does not fit the images. Only placements with the whole
     window inside `curr` are searched: if the content moved partly out of the image, a wrong
     shift can come back with a high score. It mostly has the `status` `"image_edge"`, as
     has a right shift, also of 0, that leaves the window against an edge. Content that left by
@@ -3069,18 +3104,18 @@ def detect_line_segments(
     img: ImageAny, config: Optional[LsdConfig] = None
 ) -> List[LineSegment]:
     """Straight line segments of an image, with `LsdConfig()` when `config` is `None`."""
-def fit_ellipse(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Ellipse]:
-    """Fit an ellipse to `(N, 2)` points by orthogonal distance; `None` when they do not
-    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
-    shape or an invalid config."""
-def fit_circle(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Circle]:
-    """Fit a circle to `(N, 2)` points by orthogonal distance; `None` when they do not
-    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
-    shape or an invalid config."""
-def fit_line(pts: PointsIn, config: Optional[FitConfig] = None) -> Optional[Line]:
-    """Fit a line to `(N, 2)` points by orthogonal distance; `None` when they do not
-    determine one or a coordinate is not finite. Raises `ValueError` for an array of another
-    shape or an invalid config."""
+def fit_ellipse(pts: PointsIn, config: Optional[FitConfig] = None) -> Ellipse:
+    """Fit an ellipse to `(N, 2)` points by orthogonal distance. Raises `ValueError` when they do
+    not determine one, for a coordinate that is not finite, an array of another shape or an
+    invalid config. Check `status` for a fit that stopped early."""
+def fit_circle(pts: PointsIn, config: Optional[FitConfig] = None) -> Circle:
+    """Fit a circle to `(N, 2)` points by orthogonal distance. Raises `ValueError` when they do
+    not determine one, for a coordinate that is not finite, an array of another shape or an
+    invalid config. Check `status` for a fit that stopped early."""
+def fit_line(pts: PointsIn, config: Optional[FitConfig] = None) -> Line:
+    """Fit a line to `(N, 2)` points by orthogonal distance. Raises `ValueError` when they do
+    not determine one, for a coordinate that is not finite, an array of another shape or an
+    invalid config. Check `status` for a fit that stopped early."""
 def fit_rigid(
     src: PointsIn,
     dst: PointsIn,

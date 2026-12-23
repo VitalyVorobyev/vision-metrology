@@ -111,7 +111,11 @@ impl Locate {
 const REFINES: &[&str] = &["none", "parabolic", "gaussian", "centroid"];
 const EDGE_POLARITIES: &[&str] = &["any", "rising", "falling"];
 const SELECTS: &[&str] = &["all", "first", "last", "strongest", "in_order"];
-pub(super) const DERIVATIVES: &[&str] = &["dog", "smooth_central", "continuous"];
+pub(super) const DERIVATIVES: &[&str] = &[
+    "derivative_of_gaussian",
+    "smooth_then_central",
+    "continuous",
+];
 pub(super) const OFF_IMAGES: &[&str] = &["fill", "reject"];
 /// Polarity names a `sequence` entry accepts; "either" and "any" both mean either.
 const SEQUENCE_POLARITIES: &[&str] = &["rising", "falling", "either", "any"];
@@ -265,8 +269,8 @@ impl Profile<'_> {
         Ok(NativeProfileConfig {
             sigma: self.sigma,
             derivative: match self.derivative {
-                "dog" => NativeDerivative::DerivativeOfGaussian,
-                "smooth_central" => NativeDerivative::SmoothThenCentral {
+                "derivative_of_gaussian" => NativeDerivative::DerivativeOfGaussian,
+                "smooth_then_central" => NativeDerivative::SmoothThenCentral {
                     radius_px: self.kernel_radius_px,
                 },
                 "continuous" => NativeDerivative::Continuous,
@@ -295,8 +299,8 @@ pub(super) fn profile_names(
         _ => unreachable!("unhandled BorderMode variant"),
     };
     let (derivative, kernel_radius_px) = match p.derivative {
-        NativeDerivative::DerivativeOfGaussian => ("dog", 3.0),
-        NativeDerivative::SmoothThenCentral { radius_px } => ("smooth_central", radius_px),
+        NativeDerivative::DerivativeOfGaussian => ("derivative_of_gaussian", 3.0),
+        NativeDerivative::SmoothThenCentral { radius_px } => ("smooth_then_central", radius_px),
         NativeDerivative::Continuous => ("continuous", 3.0),
         _ => unreachable!("unhandled Derivative variant"),
     };
@@ -346,11 +350,11 @@ pub struct MeasureConfig {
     pub border_mode: String,
     #[pyo3(set)]
     pub border_constant: f32,
-    /// "dog" (derivative of Gaussian), "smooth_central" (Gaussian, then central
+    /// "derivative_of_gaussian" (derivative of Gaussian), "smooth_then_central" (Gaussian, then central
     /// differences) or "continuous" (the 2-D derivative of Gaussian sampled at each profile
     /// point, as `ProfileSampler` does, and peaks refined on it).
     pub derivative: String,
-    /// Half-width of the smoothing kernel for `derivative="smooth_central"`, in pixels.
+    /// Half-width of the smoothing kernel for `derivative="smooth_then_central"`, in pixels.
     #[pyo3(set)]
     pub kernel_radius_px: f32,
     /// How each edge is located on the profile.
@@ -510,7 +514,7 @@ impl Default for MeasureConfig {
             max_obliquity_deg: n.max_obliquity_deg,
             border_mode: "clamp".to_string(),
             border_constant: 0.0,
-            derivative: "dog".to_string(),
+            derivative: "derivative_of_gaussian".to_string(),
             kernel_radius_px: 3.0,
             locate: Locate::default(),
             off_image: "fill".to_string(),

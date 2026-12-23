@@ -61,8 +61,8 @@ for m in matches:
 
 A single `Caliper` that finds nothing raises `vm.MeasureRejected`, and `e.args[0]` names
 the reason: `"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
-`"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"` or
-`"invalid_config"`.
+`"off_image"`, `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`. A caliper that no
+image could be measured with raises `ValueError` when you make it or move it.
 `MetrologyModel.apply` reports a failed object as a `MetrologyError` in its slot instead of
 raising, so one bad object does not hide the others.
 
@@ -106,8 +106,8 @@ objects in the child.
 
 Each Rust config is a Python class with keyword arguments, for example
 `vm.ShapeSearchConfig(min_score=0.6)`.
-- **Automatic and unlimited values are `None`.** For example, `num_levels=None` picks the
-  pyramid depth. `vm.ShapeSearchConfig(max_matches=None)` requests unlimited shape
+- **Automatic and unlimited values are `None`.** For example, `max_levels=None` picks the
+  pyramid depth, and `min_score=None` sets no floor. `vm.ShapeSearchConfig(max_matches=None)` requests unlimited shape
   matches. Omit `max_matches` to default to one, or pass a positive integer to set a cap.
 - **Search effort is nested.** `ShapeSearchConfig.tuning` (`ShapeSearchTuning`) holds
   `greediness`, `max_candidates` and the other rarely touched fields.

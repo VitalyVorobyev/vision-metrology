@@ -16,6 +16,7 @@ use vm_primitives::Point2f;
 use super::edge::EdgeConfig;
 use super::{parse_pre_smooth, pre_smooth_to_str};
 use crate::convert::to_rect;
+use crate::repr::opt;
 
 /// Mirrors `vision_metrology::matching::Contrast`.
 ///
@@ -100,13 +101,13 @@ fn parse_polarity(s: &str) -> PyResult<NativePolarity> {
 }
 
 /// Mirrors `vision_metrology::matching::ShapeModelConfig`, flat: the Rust
-/// config's `tuning` fields (`num_levels`, `edge`, `pre_smooth`, `max_points`,
+/// config's `tuning` fields (`max_levels`, `edge`, `pre_smooth`, `max_points`,
 /// `min_points_per_level`) sit beside the others here.
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct ShapeModelConfig {
-    /// `None` selects the level count automatically.
-    pub num_levels: Option<usize>,
+    /// The most pyramid levels, up to 8; `None` allows 5. A small ROI gets fewer.
+    pub max_levels: Option<usize>,
     /// Edge detector configuration used at every pyramid level.
     pub edge: EdgeConfig,
     /// "none" or "binomial121".
@@ -132,7 +133,7 @@ impl Default for ShapeModelConfig {
     fn default() -> Self {
         let n = NativeShapeModelConfig::default();
         Self {
-            num_levels: n.tuning.num_levels.map(NonZeroUsize::get),
+            max_levels: n.tuning.max_levels.map(NonZeroUsize::get),
             edge: EdgeConfig::default(),
             pre_smooth: pre_smooth_to_str(n.tuning.pre_smooth),
             min_contrast: Contrast::from_native(n.min_contrast),
@@ -154,7 +155,7 @@ impl ShapeModelConfig {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
-        num_levels=None,
+        max_levels=None,
         edge=None,
         pre_smooth=None,
         min_contrast=None,
@@ -169,7 +170,7 @@ impl ShapeModelConfig {
         min_points_per_level=None
     ))]
     pub fn new(
-        num_levels: Option<usize>,
+        max_levels: Option<usize>,
         edge: Option<EdgeConfig>,
         pre_smooth: Option<String>,
         min_contrast: Option<Contrast>,
@@ -185,7 +186,7 @@ impl ShapeModelConfig {
     ) -> Self {
         let d = Self::default();
         Self {
-            num_levels: num_levels.or(d.num_levels),
+            max_levels: max_levels.or(d.max_levels),
             edge: edge.unwrap_or(d.edge),
             pre_smooth: pre_smooth.unwrap_or(d.pre_smooth),
             min_contrast: min_contrast.unwrap_or(d.min_contrast),
@@ -203,9 +204,9 @@ impl ShapeModelConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "ShapeModelConfig(num_levels={:?}, max_points={:?}, angle=({:.3},{:.3}), scale=({:.3},{:.3}), polarity='{}')",
-            self.num_levels,
-            self.max_points,
+            "ShapeModelConfig(max_levels={}, max_points={}, angle=({:.3},{:.3}), scale=({:.3},{:.3}), polarity='{}')",
+            opt(&self.max_levels),
+            opt(&self.max_points),
             self.angle_min,
             self.angle_max,
             self.scale_min,
@@ -234,7 +235,10 @@ impl ShapeModelConfig {
             scale_range: (self.scale_min, self.scale_max),
             polarity: parse_polarity(&self.polarity)?,
             tuning: NativeShapeModelTuning {
-                num_levels: self.num_levels.and_then(NonZeroUsize::new),
+                max_levels: self
+                    .max_levels
+                    .map(|n| super::positive("max_levels", n))
+                    .transpose()?,
                 edge: self.edge.to_native()?,
                 pre_smooth,
                 max_points: self.max_points.and_then(NonZeroUsize::new),
@@ -339,7 +343,8 @@ impl ShapeSearchTuning {
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct ShapeSearchConfig {
-    pub min_score: f32,
+    /// The lowest score that is a match, in [0, 1]. `None` is no floor.
+    pub min_score: Option<f32>,
     /// A positive limit, defaulting to one. `None` reports every instance.
     pub max_matches: Option<NonZeroUsize>,
     pub max_overlap: f32,
@@ -351,7 +356,7 @@ pub struct ShapeSearchConfig {
     /// Scale grid intersected with the model range. Refinement can move outside this grid.
     pub scale_range: Option<(f32, f32)>,
     pub min_contrast: Contrast,
-    /// "none", "interpolate" or "least_squares".
+    /// "none", "single_fit" or "least_squares".
     pub refinement: String,
     pub tuning: ShapeSearchTuning,
 }
@@ -367,7 +372,7 @@ impl Default for ShapeSearchConfig {
             angle_range: n.angle_range,
             scale_range: n.scale_range,
             min_contrast: Contrast::from_native(n.min_contrast),
-            refinement: "interpolate".to_string(),
+            refinement: "single_fit".to_string(),
             tuning: ShapeSearchTuning::default(),
         }
     }
@@ -378,7 +383,7 @@ impl ShapeSearchConfig {
     #[new]
     #[allow(clippy::too_many_arguments)]
     #[pyo3(signature = (
-        min_score=None,
+        min_score=NativeShapeSearchConfig::default().min_score,
         max_matches=NativeShapeSearchConfig::default().max_matches,
         max_overlap=None,
         roi=None,
@@ -387,7 +392,7 @@ impl ShapeSearchConfig {
         min_contrast=None,
         refinement=None,
         tuning=None
-    ), text_signature = "(min_score=None, max_matches=1, max_overlap=None, roi=None, angle_range=None, scale_range=None, min_contrast=None, refinement=None, tuning=None)")]
+    ), text_signature = "(min_score=0.5, max_matches=1, max_overlap=None, roi=None, angle_range=None, scale_range=None, min_contrast=None, refinement=None, tuning=None)")]
     pub fn new(
         min_score: Option<f32>,
         max_matches: Option<NonZeroUsize>,
@@ -401,7 +406,7 @@ impl ShapeSearchConfig {
     ) -> Self {
         let d = Self::default();
         Self {
-            min_score: min_score.unwrap_or(d.min_score),
+            min_score,
             max_matches,
             max_overlap: max_overlap.unwrap_or(d.max_overlap),
             roi: roi.or(d.roi),
@@ -415,9 +420,9 @@ impl ShapeSearchConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "ShapeSearchConfig(min_score={:.3}, max_matches={:?}, refinement='{}', tuning={})",
-            self.min_score,
-            self.max_matches,
+            "ShapeSearchConfig(min_score={}, max_matches={}, refinement='{}', tuning={})",
+            opt(&self.min_score),
+            opt(&self.max_matches),
             self.refinement,
             self.tuning.__repr__()
         )
@@ -426,19 +431,16 @@ impl ShapeSearchConfig {
 
 impl ShapeSearchConfig {
     pub fn to_native(&self) -> PyResult<NativeShapeSearchConfig> {
-        if !(0.0..=1.0).contains(&self.min_score) {
-            return Err(PyValueError::new_err("min_score must be in [0, 1]"));
-        }
         if !(0.0..=1.0).contains(&self.tuning.greediness) {
             return Err(PyValueError::new_err("tuning.greediness must be in [0, 1]"));
         }
         let refinement = match self.refinement.as_str() {
             "none" => NativeRefinement::None,
-            "interpolate" => NativeRefinement::Interpolate,
+            "single_fit" => NativeRefinement::SingleFit,
             "least_squares" => NativeRefinement::LeastSquares,
             other => {
                 return Err(PyValueError::new_err(format!(
-                    "refinement must be 'none', 'interpolate' or 'least_squares', got '{other}'"
+                    "refinement must be 'none', 'single_fit' or 'least_squares', got '{other}'"
                 )));
             }
         };

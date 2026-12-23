@@ -7,6 +7,7 @@
 
 use std::num::NonZeroUsize;
 
+use crate::repr::opt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::fit::RobustLoss as NativeRobustLoss;
@@ -52,9 +53,9 @@ pub struct BeadCaliper {
     /// "clamp", "reflect101" or "constant".
     pub border_mode: String,
     pub border_constant: f32,
-    /// "dog", "smooth_central" or "continuous".
+    /// "derivative_of_gaussian", "smooth_then_central" or "continuous".
     pub derivative: String,
-    /// Half-width of the smoothing kernel for `derivative="smooth_central"`, in px.
+    /// Half-width of the smoothing kernel for `derivative="smooth_then_central"`, in px.
     pub kernel_radius_px: f32,
     /// "fill" or "reject".
     pub off_image: String,
@@ -392,14 +393,14 @@ impl BeadConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "BeadConfig(polarity='{}', min_width={}, max_width={}, spacing={}, clearance={:?}, \
-             min_margin={:?}, pairing={}, ends={})",
+            "BeadConfig(polarity='{}', min_width={}, max_width={}, spacing={}, clearance={}, \
+             min_margin={}, pairing={}, ends={})",
             self.polarity,
             self.min_width,
             self.max_width,
             self.spacing,
-            self.clearance,
-            self.min_margin,
+            opt(&self.clearance),
+            opt(&self.min_margin),
             if self.pairing.is_some() {
                 "coupled"
             } else {

@@ -1,6 +1,7 @@
 //! Python-visible `scale` config mirrors: `MomentScaleConfig`,
 //! `LogPolarScaleConfig`, `ScaleInvariantConfig`.
 
+use crate::repr::opt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
@@ -119,8 +120,9 @@ impl LogPolarScaleConfig {
 
     fn __repr__(&self) -> String {
         format!(
-            "LogPolarScaleConfig(scale_search={:?}, angle_margin={:?})",
-            self.scale_search, self.angle_margin
+            "LogPolarScaleConfig(scale_search={:?}, angle_margin={})",
+            self.scale_search,
+            opt(&self.angle_margin)
         )
     }
 }

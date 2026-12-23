@@ -3,6 +3,7 @@
 use crate::convert::{
     In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
 };
+use crate::repr::opt;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -145,11 +146,11 @@ impl TrackedEdge {
 impl TrackedEdge {
     fn __repr__(&self) -> String {
         format!(
-            "TrackedEdge(stations={}, support={:.3}, longest_gap={:.1}, reject={:?})",
+            "TrackedEdge(stations={}, support={:.3}, longest_gap={:.1}, reject={})",
             self.station_reject.len(),
             self.support,
             self.longest_gap,
-            self.reject
+            opt(&self.reject)
         )
     }
 }

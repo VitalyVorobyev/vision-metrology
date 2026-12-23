@@ -10,6 +10,7 @@ use vision_metrology::measure::diagnostics::{
 use super::bead::{TrackedBead, rows, side_name};
 use super::bead_cap::BeadCapTrace;
 use super::caliper::CaliperTrace;
+use crate::repr::opt;
 use crate::types::MeasurePair;
 
 fn xy(p: impl Into<[f32; 2]>) -> (f32, f32) {
@@ -72,8 +73,11 @@ impl BeadStationTrace {
 impl BeadStationTrace {
     fn __repr__(&self) -> String {
         format!(
-            "BeadStationTrace(point=({:.3}, {:.3}), offset={:?}, reject={:?})",
-            self.point.0, self.point.1, self.offset, self.reject
+            "BeadStationTrace(point=({:.3}, {:.3}), offset={}, reject={})",
+            self.point.0,
+            self.point.1,
+            opt(&self.offset),
+            opt(&self.reject)
         )
     }
 }
