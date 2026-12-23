@@ -78,9 +78,15 @@ fn width(f: &Fits) -> Numbers {
     ]
 }
 
+/// The length of an edge between its points.
+fn over(edge: &Fit<Line2f>) -> f64 {
+    let (lo, hi) = edge.extent();
+    hi - lo
+}
+
 /// The sign of the angle follows a mirror, so it is left out.
 fn oriented(o: Result<Orientation, vision_metrology::Error>) -> Numbers {
-    length(o.expect("a length").zone)
+    length(o.expect("a positive length").zone)
 }
 
 fn corner(f: &Fits) -> Numbers {
@@ -103,8 +109,8 @@ pub const TABLE: &[OnPoints] = &[
     OnPoints("relate::line_line_intersection",  features, |p, u| on_fits(p, u, corner),                                                                                [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
     OnPoints("relate::line_line_angle",         features, |p, u| on_fits(p, u, |f| vec![(line_line_angle(&f.edges[0], &f.edges[2]), Unit::Plain)]),                    [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
     OnPoints("relate::gap",                     features, |p, u| on_fits(p, u, width),                                                                                 [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
-    OnPoints("relate::parallelism",             features, |p, u| on_fits(p, u, |f| oriented(parallelism(&f.edges[1], &f.edges[0]))),                                   [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
-    OnPoints("relate::perpendicularity",        features, |p, u| on_fits(p, u, |f| oriented(perpendicularity(&f.edges[2], &f.edges[0]))),                              [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
+    OnPoints("relate::parallelism",             features, |p, u| on_fits(p, u, |f| oriented(parallelism(&f.edges[1], &f.edges[0], over(&f.edges[1])))),                                   [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
+    OnPoints("relate::perpendicularity",        features, |p, u| on_fits(p, u, |f| oriented(perpendicularity(&f.edges[2], &f.edges[0], over(&f.edges[2])))),                              [Ulps(4), Exact, Ulps(4), Ulps(4), PARTS, Exact]),
 ];
 const PARTS: Claim = No("the points of a feature are told by their place in the list");
 

@@ -181,10 +181,9 @@ impl Gap {
 pub struct Orientation {
     pub zone: Measured,
     pub angle: Measured,
-    pub length: f64,
 }
 
-class_repr!(Orientation(zone, angle, length));
+class_repr!(Orientation(zone, angle));
 
 #[pymethods]
 impl Orientation {
@@ -198,7 +197,6 @@ impl From<native::Orientation> for Orientation {
         Self {
             zone: o.zone.into(),
             angle: o.angle.into(),
-            length: o.length,
         }
     }
 }
@@ -329,16 +327,16 @@ fn gap(first: &Line, second: &Line, reference: &str, max_angle: f64) -> PyResult
 
 /// How far an edge is from parallel to a reference.
 #[pyfunction]
-fn parallelism(measured: &Line, reference: &Line) -> PyResult<Orientation> {
-    native::parallelism(&measured.fit, &reference.fit)
+fn parallelism(measured: &Line, reference: &Line, length: f64) -> PyResult<Orientation> {
+    native::parallelism(&measured.fit, &reference.fit, length)
         .map(Orientation::from)
         .map_err(value_error)
 }
 
 /// How far an edge is from square to a reference.
 #[pyfunction]
-fn perpendicularity(measured: &Line, reference: &Line) -> PyResult<Orientation> {
-    native::perpendicularity(&measured.fit, &reference.fit)
+fn perpendicularity(measured: &Line, reference: &Line, length: f64) -> PyResult<Orientation> {
+    native::perpendicularity(&measured.fit, &reference.fit, length)
         .map(Orientation::from)
         .map_err(value_error)
 }

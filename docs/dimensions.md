@@ -43,8 +43,8 @@ let from_edge = point_line_distance(&hole, &lower);
 println!("width    {:.3} ± {:.4}", width.middle.value, width.middle.sigma.unwrap());
 println!("diameter {:.3} ± {:.4}", diameter(&hole).value, diameter(&hole).sigma.unwrap());
 
-// Random error, and 0.005 mm for what the fit cannot know.
-let sigma = from_edge.sigma.map(|s| s.hypot(0.005));
+// Random error, and an allowance of 0.008 mm for what the fit cannot know.
+let sigma = from_edge.sigma.map(|s| s.hypot(0.008));
 let limits = Tolerance { lower: Some(14.95), upper: Some(15.05) };
 assert_eq!(limits.check(Measured { sigma, ..from_edge }, 2.0)?, Verdict::Pass);
 # Ok::<(), vision_metrology::Error>(())
@@ -63,8 +63,8 @@ upper = vm.fit_line(np.stack([3.0 * i, 40.0 + off], axis=1))
 width = vm.gap(lower, upper, "mean", max_angle=0.05).width.middle
 print(round(width.value, 3), round(width.sigma, 4))  # 40.0 0.0013
 
-# Random error, and 0.005 mm for what the fit cannot know.
-total = vm.Measured(width.value, math.hypot(width.sigma, 0.005))
+# Random error, and an allowance of 0.008 mm for what the fit cannot know.
+total = vm.Measured(width.value, math.hypot(width.sigma, 0.008))
 print(vm.Tolerance(39.95, 40.05).check(total, k=2))  # pass
 print(vm.Tolerance(40.005, 40.05).check(total, k=2))  # uncertain
 ```
@@ -88,28 +88,36 @@ tilted camera, where a circle is an ellipse, and it loses the covariance.
 `Fit::covariance` is computed from the residuals, and each dimension carries it on as
 `Measured::sigma`. On generated points it agrees with the spread of the central 68 % of repeated
 fits, to within 11 % in the [cases tested](evidence/dimensions.md#fits), with and without a robust loss.
-A few fits can land far outside it: see below.
 
 | Error | In `sigma`? | What to do |
 |---|---|---|
 | Noise of the image, independent from caliper to caliper | Yes | |
 | Calipers that share pixels | **No: `sigma` is too small**, by 1.1 side by side, 1.6 at half overlap, up to 2.6 at three quarters | Leave a gap of a third of the caliper's width, or two pixels |
-| An edge that every caliper reads too far to one side | No | Add an allowance. A default caliper is up to [0.07 px off](evidence/edges-and-calipers.md) on an edge without blur, by an amount that depends on where the edge lies between two pixels; and it reads a small hole too small |
-| Blur, shading, a bevel | No | Measure a part of known size |
-| The camera calibration, the height of the plane | No | Measure a part of known size |
-| An outlier that the fit kept | No | Look at `max_dev` and `n_used`; use more points |
+| A tilted camera: equal noise in pixels is unequal in millimetres | In part: along the tilt `sigma` is 0.96, 0.86 and 0.79 of the spread at 20, 45 and 60° | Look at the plane squarely |
+| An edge that every caliper reads too far to one side | No | Add an allowance |
+| Blur, shading, a bevel, the camera calibration, the height of the plane | No | Measure a part of known size |
+| An outlier that the fit kept, or a wrong edge | No | Check the fit first |
 
-**With a good image the part that is not covered is the larger one.** In the example, noise makes
-about 0.001 mm and the position of the edge up to 0.008 mm. Add the two before you check a tolerance:
-`sigma.hypot(allowance)`.
+**Add an allowance: `sigma.hypot(0.008)`.** With a good image, what `sigma` leaves out is the larger
+part, and points without noise state a `sigma` of 0 and leave no guard at all. A default caliper reads an
+edge up to [0.07 px off](evidence/edges-and-calipers.md), depending on where the edge lies between two
+pixels. That is 0.014 mm at 0.2 mm per pixel, and as a standard deviation 0.014 / √3 = 0.008 mm. The
+example uses this number, and its own errors stay under 0.01 mm. Edges along the pixel grid have all
+their calipers off the same way: allow it for each edge.
+
+**Check the fit before the tolerance.** [Two wrong edges](evidence/dimensions.md#wrong-and-sure-of-it) came
+out `Converged`, with a `max_dev` under 0.04 px and a `sigma` under 0.01 px: a cover 0.6 px outside half a
+side, and a stronger edge 6 px beside the right one.
+- Compare `n_used` with the number of calipers. The cover left 21 of 24, the stronger edge all 24.
+- Compare the value with the nominal size. Further off than the part can be made is a wrong edge, not a
+  bad part.
+- Use more than 10 points where outliers are likely. A robust fit through few points can keep one and land
+  far off with a small `sigma`, and a RANSAC start does not help. With 2 outliers among 10 points on a half
+  circle, 1.4 % of the parts far outside a limit [pass, and 2.7 % of good ones
+  fail](evidence/dimensions.md#wrong-verdicts); with 6 among 32, none of 6000.
 
 The covariance is `None` when a fit did not converge or has no more points than parameters. If
 you know the scatter of one point, set it: `fit.with_point_sigma(0.004)`.
-
-**Few points and many outliers are a risk of their own.** Of the fits of a half circle through 10
-points of which 2 are outliers, one in 20 keeps an outlier and lands far off, with a small `sigma`.
-With 32 points it is one in 1000 for a circle, and one in 70 for an ellipse seen over 240°. A RANSAC
-start does not help.
 
 ## The dimensions
 
@@ -124,14 +132,14 @@ start does not help.
 | `line_line_intersection` | point | The corner, with its covariance. `None` for parallel lines |
 | `line_line_angle` | radians | The smaller angle, 0 to π/2, without a sign |
 | `gap` | three lengths | The width of a slot, a tab or a seam: [below](#gaps-and-slot-widths) |
-| `parallelism`, `perpendicularity` | length, radians | The width of the zone that holds the measured edge over its own length, parallel or square to the reference. **A drawing limits the zone**; the angle with its sign is beside it |
+| `parallelism`, `perpendicularity` | length, radians | The width of the zone, parallel or square to the reference, that holds an edge of the `length` you give. **A drawing limits the zone, over the whole side.** Calipers stop short of the corners, so `Fit::extent` is shorter and would let a bad part pass. The angle with its sign is beside it |
 
 **The features must be independent.** Two that share edge points vary together, and so do two
 dimensions from the same edge. The library does not know it.
 
 **Near zero, read the value with care.** A distance or a zone cannot be negative, so noise only
 makes it larger: two circles with one centre never measure 0. Below about two `sigma` the value
-is too large on average. A limit that far down is below what the measurement can tell anyway.
+is too large on average.
 
 A datum that you did not fit, such as a machine axis, is `Fit::known` in Rust and `Line.known`
 or `Circle.known` in Python. A covariance of zeros says that it is exact.
@@ -147,7 +155,8 @@ is `smallest` and `largest`.
 - You say up to which angle two edges still form a gap. Above it the reason is `TooOblique`, and
   without a common stretch `NoCommonExtent`.
 - For a fit limit, check `smallest` for a part that has to go in, and `largest` for play. For edges
-  that are parallel to within the noise, the two differ from `middle` by chance alone.
+  that are parallel to within the noise, the two differ from `middle` by chance alone. The ends are those
+  of the points: a tapered slot goes on to its corners.
 
 ## Rectangles, slots and ellipses
 
@@ -183,7 +192,7 @@ assert!((rect.half_size - Vec2f::new(60.0, 40.0)).norm() < 0.02);
 
 // The sides alone say whether the corner is square.
 let [Ok(right), Ok(bottom), ..] = &fit.sides else { panic!("two sides") };
-let square = perpendicularity(right, bottom).expect("an edge with a length");
+let square = perpendicularity(right, bottom, 80.0).expect("a positive length");
 assert!(square.zone.value < 0.02);
 ```
 
@@ -210,15 +219,17 @@ assert!(square.zone.value < 0.02);
 | `Fail` | outside a limit, by more than `k` `sigma` |
 | `Uncertain` | too near a limit to tell. Measure again, or better |
 
-- `k = 2` leaves about 1 part in 40 on the wrong side of a limit it seems to keep, if `sigma` holds
-  everything. `k = 0` compares the value alone.
-- One limit may be open: a squareness has only an upper one.
+- `k = 0` compares the value alone. One limit may be open: a squareness has only an upper one.
 - A value that is not a number, or without `sigma` where `k` needs one, is an error. It never passes.
+
+**`k = 2` lets 1 in 40 parts that lie exactly on a limit pass, and more with few points**, because `sigma`
+is then itself uncertain. What counts is the number of points over the number of parameters: 2 for a
+line, 3 for a circle, 5 for an ellipse, a rectangle or a slot.
+
+| Points over parameters | 1 | 2 | 4 | 7 | 10 | 30 |
+|---|---:|---:|---:|---:|---:|---:|
+| On the limit and passed at `k = 2` | 15 % | 9 % | 6 % | 4 % | 4 % | 3 % |
+| `k` for 1 in 40 (Student's t) | 12.7 | 4.3 | 2.8 | 2.4 | 2.2 | 2.0 |
 
 The zone is the idea of ISO 14253-1. A verdict here is not a statement of conformity to that
 standard, which needs the full uncertainty of the measurement and not only `sigma`.
-
-## Accuracy
-
-The measured bias and spread of each shape, the check of each stated `sigma`, and the cost are in
-the [evidence](evidence/dimensions.md).

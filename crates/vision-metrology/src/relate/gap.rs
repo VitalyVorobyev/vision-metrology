@@ -112,7 +112,9 @@ impl Height {
 ///
 /// It is measured perpendicular to the reference direction, and only over the stretch where
 /// both edges have points ([`Fit::extent`]): in its middle, and at its two ends. The
-/// distance of two infinite lines would depend on a point that nobody chose.
+/// distance of two infinite lines would depend on a point that nobody chose. Calipers keep clear
+/// of the corners, so the ends of a tapered gap lie a little further out than `smallest` and
+/// `largest`.
 ///
 /// `max_angle`, in radians, is the largest angle between the edges at which they still count
 /// as the two sides of one gap. Two sides that meet at a larger one have no width.

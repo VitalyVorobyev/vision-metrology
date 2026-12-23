@@ -14,7 +14,7 @@ use vm_primitives::{Circle2f, Ellipse2f, Error, Line2f, OrientedRect2f, Point2f,
 use crate::config::FitConfig;
 use crate::convert::{Coords, In2, refuse_masked, rows_from_numpy};
 use crate::error::value_error;
-use crate::repr::opt;
+use crate::repr::{PyRepr, opt};
 
 /// A matrix as a new `(N, N)` float64 array.
 pub(crate) fn matrix<const N: usize>(py: Python<'_>, m: &SMatrix<f64, N, N>) -> Py<PyArray2<f64>> {
@@ -419,7 +419,11 @@ impl RectFit {
             .as_ref()
             .map_or("None".into(), Rectangle::__repr__);
         let found = self.sides.iter().flatten().count();
-        format!("RectFit(rect={rect}, sides_found={found})")
+        format!(
+            "RectFit(rect={rect}, rect_error={}, sides_found={found}, side_errors={})",
+            self.rect_error.py_repr(),
+            self.side_errors.py_repr()
+        )
     }
 }
 
@@ -457,7 +461,13 @@ impl SlotFit {
         let slot = self.slot.as_ref().map_or("None".into(), Slot::__repr__);
         let sides = self.sides.iter().flatten().count();
         let ends = self.ends.iter().flatten().count();
-        format!("SlotFit(slot={slot}, sides_found={sides}, ends_found={ends})")
+        format!(
+            "SlotFit(slot={slot}, slot_error={}, sides_found={sides}, side_errors={}, \
+             ends_found={ends}, end_errors={})",
+            self.slot_error.py_repr(),
+            self.side_errors.py_repr(),
+            self.end_errors.py_repr()
+        )
     }
 }
 

@@ -16,10 +16,18 @@
 use vision_metrology::fit::fit_rect;
 use vision_metrology::metric::plane_to_pixel;
 use vision_metrology::prelude::*;
+use vision_metrology::relate::{
+    GapReference, Measured, Tolerance, Verdict, diameter, gap, perpendicularity,
+};
 use vision_metrology::{Error, Vec3f};
 
 const W: usize = 640;
 const H: usize = 480;
+
+/// What the standard deviation of a fit does not cover, as a standard deviation in mm. A caliper
+/// reads an edge up to 0.07 px off, 0.014 mm at 0.2 mm per pixel, and any error up to that is as
+/// likely as another: 0.014 / √3. The random error of the points is about 0.001 mm.
+const ALLOWANCE: f64 = 0.008;
 
 /// A plate, in millimetres from its centre.
 struct Plate {
@@ -210,6 +218,8 @@ fn main() -> Result<(), Error> {
         lower: None,
         upper: Some(upper),
     };
+    // The zone belongs to the whole side, and the calipers stop short of its corners.
+    let side = f64::from(2.0 * DRAWING.half_size.1);
     let report = [
         (
             "length",
@@ -248,7 +258,7 @@ fn main() -> Result<(), Error> {
         ),
         (
             "squareness",
-            perpendicularity(&right, &bottom)?.zone,
+            perpendicularity(&right, &bottom, side)?.zone,
             0.0,
             at_most(0.05),
             true,
@@ -259,9 +269,7 @@ fn main() -> Result<(), Error> {
         "", "measured", "sigma", "verdict"
     );
     for (name, value, truth, tolerance, good) in report {
-        // The random error of the points, about 0.001 mm, and 0.005 mm for what it does not
-        // cover: a caliper reads an edge up to 0.02 px off, which is 0.004 mm here.
-        let sigma = value.sigma.expect("enough points").hypot(0.005);
+        let sigma = value.sigma.expect("enough points").hypot(ALLOWANCE);
         let value = Measured {
             sigma: Some(sigma),
             ..value

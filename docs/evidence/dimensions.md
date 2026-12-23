@@ -54,6 +54,45 @@ standard deviations off.
 These are not wrong variances of good fits. They are fits that kept an outlier, and nothing in the
 residuals at that solution shows it. More points help. A RANSAC start makes it worse.
 
+## Wrong verdicts
+
+`Tolerance::check` with `k = 2` and no allowance, a Tukey radius of 5 σ, in percent of 6000 fits. The
+part lies on its limit, or 6 observed standard deviations outside it, or in the middle of a tolerance
+of ± 6 of them:
+
+| Dimension | Outliers | Pass, on the limit | Pass, 6 outside | Fail, in the middle |
+|---|---:|---:|---:|---:|
+| Diameter, 180°, 10 points | 0 | 4.6 | 0 | 0 |
+| | 2 | 8.5 | 1.4 | 2.7 |
+| the same with a RANSAC start | 2 | 9.7 | 1.9 | 3.7 |
+| Diameter, 180°, 32 points | 0 | 2.7 | 0 | 0 |
+| | 6 | 2.9 | 0 | 0 |
+| Major axis of an ellipse, 240°, 32 points | 0 | 2.7 | 0 | 0 |
+| | 6 | 3.9 | 0.3 | 0.6 |
+
+Without outliers and without a loss, few points alone raise the first column, as Student's
+distribution says:
+
+| Points | Line: 3 | 4 | 6 | 12 | 32 | Circle: 4 | 10 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Pass, on the limit | 14.2 | 9.1 | 6.0 | 4.0 | 2.9 | 14.2 | 4.5 |
+| Student's t above 2, `n − p` degrees | 14.8 | 9.2 | 5.8 | 3.7 | 2.7 | 14.8 | 4.3 |
+
+## Wrong and sure of it
+
+A rectangle of 120.4 × 80.8 px, 24 calipers, a Tukey radius of 0.3 px, noise of 2 grey levels:
+
+| Scene | Status | `n_used` | `max_dev` | Width off by | `sigma` |
+|---|---|---:|---:|---:|---:|
+| A cover 0.6 px outside half of one side | `Converged` | 21 of 24 | 0.013 px | +0.61 px | 0.005 px |
+| A parallel edge 6 px outside a side, 1.5 times as strong | `Converged` | 24 of 24 | 0.036 px | +5.95 px | 0.008 px |
+
+## A tilted plane
+
+Points with equal noise in pixels, mapped onto a plane 400 mm away and fitted there as a square of 80 mm.
+The ratio for its length along the tilt is 0.99, 0.96, 0.86 and 0.79 at 0, 20, 45 and 60°. The far side
+scatters more than the near one, and the fit gives both the same weight.
+
 ## Overlapping calipers
 
 Calipers 6 and 10 px wide across a straight edge, in images with independent noise per pixel. Neighbours
@@ -118,7 +157,9 @@ safe side.
 
 ## Cost
 
-The covariance costs a fit nothing until it is read. Times of one thread on an Apple M4 Pro that was
+A plain line fit takes 20 ns longer than one without a covariance would (67 instead of 46 ns at 10
+points, 99 instead of 84 at 32), beside about 2 µs for each caliper. Its matrix is computed when it is
+read. Times of one thread on an Apple M4 Pro that was
 running other work, so they are upper bounds:
 
 | Operation, 32 points with a Tukey loss | Time |
@@ -132,6 +173,6 @@ running other work, so they are upper bounds:
 ## Reproduce
 
 ```bash
-cargo test --release -p vision-metrology --all-features --test accuracy -- uncertainty relate objects --nocapture
+cargo test --release -p vision-metrology --all-features --test accuracy -- uncertainty relate objects verdicts --nocapture
 cargo bench -p vision-metrology --all-features --bench dimensions
 ```

@@ -91,6 +91,9 @@ mod relate;
 // Ellipse, rectangle and slot objects of a metrology model.
 #[path = "accuracy/objects.rs"]
 mod objects;
+// Wrong verdicts of a tolerance check, and wrong deviations that show no sign of it.
+#[path = "accuracy/verdicts.rs"]
+mod verdicts;
 
 // Coupled pairing's walls on the bead fixture's hard cases.
 #[path = "accuracy/bead_coupled.rs"]

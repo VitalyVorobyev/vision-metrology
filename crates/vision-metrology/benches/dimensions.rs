@@ -1,4 +1,4 @@
-//! Fits of 32 edge points with a Tukey loss, and the dimensions between them.
+//! Fits of 32 edge points with a Tukey loss, plain line fits, and the dimensions between them.
 use std::hint::black_box;
 
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -52,6 +52,14 @@ fn bench(c: &mut Criterion) {
         along(Point2f::new(260.0, 170.0), Point2f::new(340.0, 170.0)),
     ];
 
+    for n in [10, 32] {
+        let points: Vec<Point2f> = (0..n)
+            .map(|i| Point2f::new(i as f32 * 3.0, (i % 3) as f32 * 0.1))
+            .collect();
+        c.bench_function(&format!("fit_line_plain_{n}"), |b| {
+            b.iter(|| fit_line(black_box(&points), &FitConfig::default()).unwrap())
+        });
+    }
     c.bench_function("fit_circle_32", |b| {
         b.iter(|| fit_circle(black_box(&circle), &cfg).unwrap())
     });

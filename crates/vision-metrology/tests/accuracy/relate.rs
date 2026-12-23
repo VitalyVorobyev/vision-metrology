@@ -235,8 +235,8 @@ fn gaps_and_orientations_state_their_spread() {
             let turn = turn - 180.0 * (turn / 180.0).round();
             let zone = other.length * turn.to_radians().sin().abs();
             holds(&format!("parallelism, {name}"), zone, |r| {
-                parallelism(&other.fit(r), &base.fit(r))
-                    .expect("a length")
+                parallelism(&other.fit(r), &base.fit(r), other.length)
+                    .expect("a positive length")
                     .zone
             });
         }
@@ -246,16 +246,16 @@ fn gaps_and_orientations_state_their_spread() {
         "perpendicularity, 1° off, zone",
         60.0 * 1f64.to_radians().sin(),
         |r| {
-            let o = perpendicularity(&upright.fit(r), &base.fit(r));
-            o.expect("a length").zone
+            let o = perpendicularity(&upright.fit(r), &base.fit(r), 60.0);
+            o.expect("a positive length").zone
         },
     );
     holds(
         "perpendicularity, 1° off, angle",
         -1f64.to_radians(),
         |r| {
-            let o = perpendicularity(&upright.fit(r), &base.fit(r));
-            o.expect("a length").angle
+            let o = perpendicularity(&upright.fit(r), &base.fit(r), 60.0);
+            o.expect("a positive length").angle
         },
     );
 }

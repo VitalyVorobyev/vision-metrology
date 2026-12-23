@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     point that you know, `Fit::extent` says where the points of a line begin and end, and
     `Fit::known` makes a datum.
   - The module `relate` (feature `relate`, on by default): distances, gaps and slot widths, angles,
-    corners, concentricity, parallelism and perpendicularity, each with its standard deviation.
+    corners, concentricity, parallelism and perpendicularity, each with its standard deviation. It is
+    used by its path: the prelude has only its functions with a specific name.
   - `Tolerance::check` returns `Pass`, `Fail` or, within `k` standard deviations of a limit,
     `Uncertain`.
 - **Ellipses, rectangles and slots** as `MetrologyShape`, and `fit_rect` and `fit_slot` for points

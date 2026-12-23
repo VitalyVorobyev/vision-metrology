@@ -1115,13 +1115,12 @@ class Gap:
 @final
 class Orientation:
     """The orientation of an edge. `zone` is the width of the zone, parallel or square to the
-    reference, that holds the fitted edge over its own `length`: a drawing limits this one. The
-    form of the edge is not in it. `angle` is the deviation in radians, positive from +x to
-    +y."""
+    reference, that holds a straight edge of the given length at the fitted angle: a drawing
+    limits this one. The form of the edge is not in it. `angle` is the deviation in radians,
+    positive from +x to +y."""
 
     zone: Measured
     angle: Measured
-    length: float
 
 @final
 class Tolerance:
@@ -1139,8 +1138,13 @@ class Tolerance:
         that zone.
 
         This is the idea of ISO 14253-1, and not a statement of conformity to it, because
-        `sigma` holds random errors only. `k = 2` is common, for about 95 %. With `k = 0` it is
-        a plain comparison, and `sigma` is not read.
+        `sigma` holds random errors only. With `k = 0` it is a plain comparison, and `sigma` is
+        not read.
+
+        With `k = 2` and many points, about 1 in 40 parts that lie exactly on a limit pass. With
+        few it is more: 1 in 7 for one point more than the fit has parameters, 1 in 17 for four
+        more. Student's t gives the `k` that restores 1 in 40: 12.7, 4.3, 2.8 and 2.2 for 1, 2, 4
+        and 10 points more. A `sigma` of 0, from points without noise, leaves no zone at all.
 
         Raises `ConfigError` for a negative or non-finite `k`, for limits that are not finite
         or in the wrong order, and for no limit at all; `ValueError` for a value that is not
@@ -3571,11 +3575,12 @@ def gap(first: Line, second: Line, reference: str, max_angle: float) -> Gap:
     the stretch where both edges have points (`Line.extent`). Edges at more than `max_angle`,
     in radians, have no width. Raises `ConfigError` for another `reference`, and for a
     `max_angle` that is not in the range from 0 to below π/2."""
-def parallelism(measured: Line, reference: Line) -> Orientation:
-    """How far `measured` is from parallel to `reference`, which counts as infinite. The result
-    belongs to the length of the measured edge: a longer one has a wider zone at the same angle.
-    Raises `ValueError` when the measured edge has no length."""
-def perpendicularity(measured: Line, reference: Line) -> Orientation:
+def parallelism(measured: Line, reference: Line, length: float) -> Orientation:
+    """How far `measured` is from parallel to `reference`, which counts as infinite. `length` is
+    the length over which the drawing asks for the zone, in the units of the fits: the whole
+    side, not the stretch between the outermost calipers (`Line.extent`), which is shorter and
+    lets a bad part pass. Raises `ConfigError` when it is not positive and finite."""
+def perpendicularity(measured: Line, reference: Line, length: float) -> Orientation:
     """How far `measured` is from square to `reference`. Otherwise as `parallelism`."""
 def fit_rigid(
     src: PointsIn,

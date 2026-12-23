@@ -48,6 +48,64 @@ fn a_line_covariance_is_the_textbook_one() {
     assert!((fit.point_sigma().unwrap() - var.sqrt()).abs() < 1e-6);
 }
 
+/// With a robust loss: `n/(n − p) · K · Σw · Σψ² / (Σψ′)²` over `N = Σw J Jᵀ`, written out from
+/// the residuals, and unlike what the weighted residuals alone state.
+#[test]
+fn a_robust_loss_widens_the_covariance() {
+    let pts: Vec<Point2f> = (0..24)
+        .map(|i| {
+            let d = [0.02, -0.12, -0.02, 0.07, 0.12, -0.07][i % 6];
+            Point2f::new(10.0 * i as f32, 5.0 + d)
+        })
+        .collect();
+    for loss in [RobustLoss::Tukey { c: 0.35 }, RobustLoss::Huber { k: 0.05 }] {
+        let cfg = FitConfig {
+            loss,
+            max_iters: 200,
+            ..FitConfig::default()
+        };
+        let fit = fit_line(&pts, &cfg).unwrap();
+        let (p, d) = (fit.model.p, fit.model.dir);
+        // Weight, influence and its slope at a residual.
+        let at = |r: f64| match loss {
+            RobustLoss::Tukey { c } => {
+                let u = (r / f64::from(c)).powi(2);
+                let w = (1.0 - u).powi(2);
+                (w, w * r, (1.0 - u) * (1.0 - 5.0 * u))
+            }
+            RobustLoss::Huber { k } if r.abs() > f64::from(k) => {
+                let w = f64::from(k) / r.abs();
+                (w, w * r, 0.0)
+            }
+            _ => (1.0, r, 1.0),
+        };
+        let mut sum = [0.0; 5];
+        for q in &pts {
+            let r = f64::from(q.y - p.y) * f64::from(d.x) - f64::from(q.x - p.x) * f64::from(d.y);
+            let (w, psi, slope) = at(r);
+            for (s, v) in sum
+                .iter_mut()
+                .zip([w, psi * psi, slope, slope * slope, w * r * r])
+            {
+                *s += v;
+            }
+        }
+        let [w, square, slope, slope_sq, naive] = sum;
+        let n = pts.len() as f64;
+        let k = 1.0 + 2.0 / n * (n * slope_sq / (slope * slope) - 1.0);
+        let want = n / (n - 2.0) * k * square / (slope * slope);
+        let got = fit.covariance().unwrap()[(1, 1)];
+        assert!(
+            (got / want - 1.0).abs() < 1e-3,
+            "{loss:?}: {got}, not {want}"
+        );
+        assert!(
+            (got / (naive / (n - 2.0) / w) - 1.0).abs() > 0.1,
+            "{loss:?}"
+        );
+    }
+}
+
 /// Full circle: `cx` and `cy` vary by `2σ²/n`, the radius by `σ²/n`.
 #[test]
 fn a_circle_covariance_is_the_textbook_one() {

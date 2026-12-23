@@ -43,7 +43,14 @@ impl Tolerance {
     ///
     /// This is the idea of ISO 14253-1: only a value clear of the limit by its uncertainty
     /// proves conformity or its absence. It is not a statement of conformity to that standard,
-    /// because `sigma` holds random errors only. `k = 2` is common, for about 95 %.
+    /// because `sigma` holds random errors only.
+    ///
+    /// With `k = 2` and many points, about 1 in 40 parts that lie exactly on a limit pass. With few
+    /// it is more, because `sigma` is then itself uncertain: 1 in 7 for one point more than the fit
+    /// has parameters, 1 in 17 for four more. Student's t gives the `k` that restores 1 in 40:
+    /// 12.7, 4.3, 2.8 and 2.2 for 1, 2, 4 and 10 points more.
+    ///
+    /// A `sigma` of 0, which points without noise state, leaves no zone at all.
     ///
     /// With `k = 0` it is a plain comparison, and `sigma` is not read.
     ///

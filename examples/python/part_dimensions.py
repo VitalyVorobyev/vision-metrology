@@ -12,6 +12,10 @@ import numpy as np
 import vision_metrology as vm
 
 W, H = 640, 480
+# What the standard deviation of a fit does not cover, as a standard deviation in mm. A caliper
+# reads an edge up to 0.07 px off, 0.014 mm at 0.2 mm per pixel, and any error up to that is as
+# likely as another: 0.014 / sqrt(3). The random error of the points is about 0.001 mm.
+ALLOWANCE = 0.008
 
 
 @dataclass
@@ -125,20 +129,20 @@ def main():
         return vm.Tolerance(nominal - by, nominal + by)
 
     flat = vm.Tolerance(upper=0.05)
+    # The zone belongs to the whole side, and the calipers stop short of its corners.
+    side = 2 * DRAWING.half_size[1]
     report = [
         ("length", width(right, left), 70.02, within(70.0, 0.05), True),
         ("height", width(top, bottom), 43.98, within(44.0, 0.05), True),
         ("hole diameter", vm.diameter(hole), 12.10, within(12.0, 0.05), False),
         ("hole to left side", vm.point_line_distance(hole, left), 20.0, within(20.0, 0.05), True),
         ("hole to top side", vm.point_line_distance(hole, top), 16.99, within(17.0, 0.05), True),
-        ("squareness", vm.perpendicularity(right, bottom).zone, 0.0, flat, True),
+        ("squareness", vm.perpendicularity(right, bottom, side).zone, 0.0, flat, True),
     ]
     print(f"\n{'':18} {'measured':>9} {'sigma':>8}  {'verdict':9} error, all in mm")
     for name, value, truth, tolerance, good in report:
-        # The random error of the points, about 0.001 mm, and 0.005 mm for what it does not
-        # cover: a caliper reads an edge up to 0.02 px off, which is 0.004 mm here.
         assert value.sigma is not None, "enough points"
-        value = vm.Measured(value.value, math.hypot(value.sigma, 0.005))
+        value = vm.Measured(value.value, math.hypot(value.sigma, ALLOWANCE))
         verdict = tolerance.check(value, k=2.0)
         error = value.value - truth
         print(f"{name:18} {value.value:9.4f} {value.sigma:8.4f}  {verdict:9} {error:+.4f}")

@@ -108,10 +108,14 @@ def test_distances_and_angles():
     assert corner.covariance.shape == (2, 2)
     assert vm.line_line_intersection(base, base) is None
     assert vm.line_circle_distance(base, big).value == pytest.approx(40.0, abs=0.05)
-    square = vm.perpendicularity(side, base)
-    assert square.length == pytest.approx(190.0, abs=1e-2)
-    assert square.zone.value == pytest.approx(190 * math.sin(abs(square.angle.value)), rel=1e-5)
-    assert vm.parallelism(vm.fit_line(edge(9.0)), base).zone.value == pytest.approx(0, abs=1e-3)
+    square = vm.perpendicularity(side, base, length=200.0)
+    assert square.zone.value == pytest.approx(200 * math.sin(abs(square.angle.value)), rel=1e-5)
+    flat = vm.parallelism(vm.fit_line(edge(9.0)), base, 200.0)
+    assert flat.zone.value == pytest.approx(0, abs=1e-3)
+    for bad in (0.0, -1.0, math.nan, math.inf):
+        for of in (vm.parallelism, vm.perpendicularity):
+            with pytest.raises(vm.ConfigError):
+                of(side, base, bad)
 
 
 def test_every_shape_with_a_centre_is_a_point():
@@ -176,6 +180,7 @@ def test_fit_rect_and_slot():
     missing = vm.fit_rect(sides)
     assert missing.rect is None and missing.rect_error == missing.side_errors[2]
     assert [s is None for s in missing.sides] == [False, False, True, False]
+    assert f"side_errors=[None, None, {missing.side_errors[2]!r}, None]" in repr(missing)
     with pytest.raises(ValueError, match="expected 4 arrays of points, got 3"):
         vm.fit_rect(sides[:3])
 

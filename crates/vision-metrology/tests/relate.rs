@@ -1,5 +1,5 @@
 //! What the dimensions between features are, on exact features, and what they refuse. Their
-//! standard deviations are checked in the accuracy suite.
+//! standard deviations are checked against repeated fits in the accuracy suite.
 #![cfg(feature = "relate")]
 
 use nalgebra::{Matrix2, Matrix3};
@@ -143,7 +143,7 @@ fn crossing_edges_have_a_negative_end() {
 }
 
 #[test]
-fn an_orientation_belongs_to_the_length_of_the_edge() {
+fn an_orientation_belongs_to_the_length_on_the_drawing() {
     let base = edge(0.0, 0.0, 100.0, 0.0);
     for flip in [false, true] {
         let e = |x0, y0, x1, y1| {
@@ -153,22 +153,87 @@ fn an_orientation_belongs_to_the_length_of_the_edge() {
                 edge(x0, y0, x1, y1)
             }
         };
-        let o = parallelism(&e(0.0, 50.0, 40.0, 50.4), &base).unwrap();
+        let o = parallelism(&e(0.0, 50.0, 40.0, 50.4), &base, 40f64.hypot(0.4)).unwrap();
         near(o.zone.value, 0.4);
         near(o.angle.value, 0.01f64.atan());
-        near(o.length, 40f64.hypot(0.4));
-        let o = perpendicularity(&e(10.0, 0.0, 10.5, 50.0), &base).unwrap();
-        near(o.zone.value, 0.5);
+        let o = perpendicularity(&e(10.0, 0.0, 10.5, 50.0), &base, 2.0 * 50f64.hypot(0.5));
+        let o = o.unwrap();
+        near(o.zone.value, 1.0);
         near(o.angle.value, -(0.01f64.atan()));
     }
-    let model = base.model;
-    let short = Fit::<Line2f>::known(model, (0.0, 0.0), None).unwrap();
-    assert!(matches!(
-        parallelism(&short, &base),
-        Err(Error::Degenerate(_))
-    ));
-    // Only the measured edge needs a length.
-    assert_eq!(parallelism(&base, &short).unwrap().zone.sigma, None);
+    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        for of in [parallelism, perpendicularity] {
+            assert!(matches!(
+                of(&base, &base, bad),
+                Err(Error::InvalidConfig(_))
+            ));
+        }
+    }
+    // Without a covariance there is a zone and no sigma.
+    let plain = Fit::<Line2f>::known(base.model, (0.0, 0.0), None).unwrap();
+    assert_eq!(parallelism(&base, &plain, 10.0).unwrap().zone.sigma, None);
+}
+
+/// Calipers stop short of the corners. The zone is that of the whole side.
+#[test]
+fn a_side_measured_short_of_its_corners_has_the_zone_of_the_whole_side() {
+    let base = edge(0.0, 0.0, 100.0, 0.0);
+    // An 80.8 px side, 0.03 off square, read over its middle 68.8 px.
+    let short = edge(0.18, 6.0, 0.18 + 0.03 * 68.8, 74.8);
+    let (lo, hi) = short.extent();
+    assert!((hi - lo - 68.8 * 1f64.hypot(0.03)).abs() < 1e-4);
+    let side = 80.8 * 1f64.hypot(0.03);
+    let o = perpendicularity(&short, &base, side).unwrap();
+    near(o.zone.value, 80.8 * 0.03);
+    let limit = Tolerance {
+        lower: None,
+        upper: Some(2.3),
+    };
+    assert_eq!(limit.check(o.zone, 2.0), Ok(Verdict::Fail));
+}
+
+/// Every end and the middle against differences: turn and shift each edge a little.
+#[test]
+fn a_gap_carries_the_errors_of_both_edges() {
+    let (turn_sd, shift_sd) = (2e-3, 0.03);
+    let cov = Matrix2::new(turn_sd * turn_sd, 0.0, 0.0, shift_sd * shift_sd);
+    let line = |at: (f64, f64), angle: f64, half: f64, turn: f64, shift: f64| {
+        let (s, c) = (angle + turn).sin_cos();
+        // The offset is along the normal of the edge as it was.
+        let (s0, c0) = angle.sin_cos();
+        let model = Line2f {
+            p: Point2f::new((at.0 - shift * s0) as f32, (at.1 + shift * c0) as f32),
+            dir: Vec2f::new(c as f32, s as f32),
+        };
+        Fit::<Line2f>::known(model, (-half, half), Some(cov)).unwrap()
+    };
+    for reference in [
+        GapReference::Mean,
+        GapReference::First,
+        GapReference::Second,
+    ] {
+        // The second edge is shorter and to one side, so that every lever counts.
+        let of = |e: [f64; 4]| {
+            let a = line((50.0, 0.0), 0.0, 50.0, e[0], e[1]);
+            let b = line((80.0, 40.0), 0.05, 20.0, e[2], e[3]);
+            let w = gap(&a, &b, reference, 0.2).unwrap().width.unwrap();
+            [w.smallest, w.middle, w.largest]
+        };
+        let stated = of([0.0; 4]).map(|m| m.sigma.unwrap());
+        let mut variance = [0.0; 3];
+        for i in 0..4 {
+            let step = [turn_sd, shift_sd][i % 2];
+            let by = |t: f64| std::array::from_fn(|k| if k == i { t } else { 0.0 });
+            let (up, down) = (of(by(step)), of(by(-step)));
+            for k in 0..3 {
+                variance[k] += ((up[k].value - down[k].value) / 2.0).powi(2);
+            }
+        }
+        for (stated, v) in stated.iter().zip(variance) {
+            let ratio = stated / v.sqrt();
+            assert!((ratio - 1.0).abs() < 0.02, "{reference:?}: {ratio}");
+        }
+    }
 }
 
 #[test]

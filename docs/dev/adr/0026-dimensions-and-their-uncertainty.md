@@ -57,11 +57,14 @@ know a scale. The features are taken as independent and the propagation is first
 | Angle of two lines | The smaller one, 0 to 90° |
 | Concentricity | The distance of the centres, and beside it the diameter of the zone, twice that, which is what a drawing limits |
 | Gap, slot width | Perpendicular to the mean direction, or to one of the two edges, over the stretch where the two face each other: at its middle, and the smallest and largest value at its ends |
-| Parallelism, perpendicularity | The width of the zone that holds the measured edge over its own length, parallel to or square to the reference. The signed angle is beside it |
+| Parallelism, perpendicularity | The width of the zone, parallel to or square to the reference, that holds a straight edge of a given length at the fitted angle. The signed angle is beside it |
 
 - **A gap needs a common stretch and nearly parallel edges.** Without either, the width is a
   typed reason. The largest angle is an argument without a default: only the caller
   knows what still counts as a slot.
+- **The length of the zone is a required argument.** A drawing asks for it over the whole side, and
+  calipers stop short of the corners. The extent of the points would make the zone too small, and a
+  bad part would pass.
 - **The zone is that of the fitted edge.** Its straightness is `max_dev` of the fit, reported
   apart, so that a burr does not read as a tilt.
 
@@ -101,4 +104,9 @@ and the others are still reported.
   mean is then too large and the stated σ too large too. For a concentricity far inside
   its limit this does not change the verdict.
 - Two relations that share a feature are correlated, and the library does not say so.
+- `k` is the caller's, and the guard is not widened for few points. Student's t gives the `k` that
+  keeps the rate of wrong passes, and the guide has the table.
+- **A fit can be wrong and sure of it.** Nothing in `Measured` tells a wrong edge or a kept outlier, so
+  the guide asks for a look at `n_used` and at the nominal size first.
+- The generic names (`gap`, `diameter`, `Measured`, `Tolerance`) are not in the prelude.
 - A new primitive needs its Jacobian, a covariance row in the accuracy suite and a binding.
