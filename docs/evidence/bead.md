@@ -285,10 +285,8 @@ How to read them:
   - Three passes almost never bring every station's correction under `tol` on a rough
     crack: 99.9% of calls stop on `PassLimit`. On a subset of 387 paths, 6 or 10 passes
     raise converged by 6 to 12 points and lower locked by 2 to 3.
-  - The corrections shrink from pass to pass, then level off. On 300 paths with 10
-    passes, the median rms correction falls from 0.25 px at the third pass to 0.09 px at
-    the tenth, about a tenth of the stations' scatter about the solved curve, and the
-    median largest correction to 0.33 px. Only 13% of those calls end `Converged`.
+  - The corrections shrink from pass to pass, then level off:
+    [when the loop stops](#when-the-tracking-loop-stops).
 - **Failure is mostly silent.** 91% of the calls that do not lock still report a support
   of at least 0.5: a median of 0.84, against 0.94 for a call that locked. Neither
   support, `center_rms` nor `longest_gap` tells the two apart well.
@@ -322,6 +320,76 @@ How to read them:
 The dataset is not distributed with this repository.
 [`tools/bead_eval/README.md`](../../tools/bead_eval/README.md) downloads it and reproduces the
 numbers.
+
+### When the tracking loop stops
+
+The loop ends as `Converged` after a pass whose largest correction is below `tol`, 0.05 px.
+The alternative measured here ends it when the pass's **rms** correction is below
+`max(tol_px, tol_rel · residual rms)`. The residual rms is the scatter of the stations'
+observed centres about the solved curve. The data is the dev split of DamSegment: 897
+paths on 385 images, 16,146 calls from the priors within the reach, with the config above.
+
+A rule had to meet two conditions with both pairings:
+- of the calls it stops as `Converged` before the tenth pass, 95% end within a quarter of
+  their scatter of their own curve after 10 passes (rms over the stations);
+- its lock rate is at most one point below that of 10 passes.
+
+**No `tol_rel` meets them.** With up to 10 passes, and 90% bootstrap intervals over images:
+
+| Pairing | Stop when | Converged | Mean passes | Within a quarter of the scatter | Difference / scatter, p95 | Locked, against 10 passes |
+|---|---|---:|---:|---:|---:|---:|
+| per station | largest < 0.05 px (the library) | 10% | 9.8 | 86% (81–90) | 0.36 | +0.0 points |
+| per station | rms, 0.01 px, `tol_rel` 0.02 | 3% | 10.0 | 98% (96–99) | 0.21 | +0.0 |
+| per station | rms, 0.05 px, `tol_rel` 0.1 | 71% | 7.3 | 64% (63–66) | 0.53 | +0.8 |
+| per station | rms, 0.05 px, `tol_rel` 0.25 | 99% | 4.1 | 12% (12–13) | 0.82 | +2.4 |
+| coupled | largest < 0.05 px (the library) | 15% | 9.7 | 76% (73–80) | 0.48 | +0.0 |
+| coupled | rms, 0.01 px, `tol_rel` 0.02 | 3% | 9.9 | 94% (91–97) | 0.27 | +0.0 |
+| coupled | rms, 0.05 px, `tol_rel` 0.1 | 42% | 8.4 | 27% (25–29) | 0.84 | +0.1 |
+| coupled | rms, 0.05 px, `tol_rel` 0.25 | 64% | 6.9 | 9% (8–10) | 0.99 | +0.4 |
+
+- **A small correction does not mean little is left to correct.** The corrections have a
+  long tail, and a curve's remaining way is several of them. Between the third and the
+  tenth pass, the median rms correction falls from 0.24 to 0.08 px per station and from
+  0.18 to 0.10 px coupled.
+- **Ten passes do not reach a fixed point.** One pass earlier, 89% of the per-station
+  curves are within a quarter of the scatter of the tenth, and 41% of the coupled ones. In
+  40% of the coupled calls the eighth curve is nearer the tenth than the ninth is: the
+  curve moves back and forth. So the first condition is strict, above all for coupled
+  pairing, and the library's own rule does not meet it either.
+- **The bar decides the result.** At half the scatter instead of a quarter, `tol_px` 0.01
+  with `tol_rel` 0.1 would qualify: 96% within it with both pairings, no locks lost, and the
+  synthetic basins whole. Within the default 3 passes that rule stops 3% of the calls per
+  station and none coupled.
+- **The lock rate does not limit the rule.** It falls as passes are added, from 85.3%
+  after 3 to 81.5% after 10 per station and from 88.9% to 88.1% coupled, so stopping early
+  costs no locks on average.
+- **The rms hides a local error.** On the [synthetic basins](#bead-tracking-convergence),
+  the rule with `tol_px` 0.05 shrinks the basin of the 5 px bump from 0.91 to 0.62 px on
+  the arc and from 0.69 to 0.22 px on the sine, whatever `tol_rel` is: a few stations'
+  correction is small in the rms over all of them. They stay whole at `tol_px` 0.01 with
+  `tol_rel` up to 0.5, and shrink at 0.015. The accuracy rows stay inside their envelopes
+  at the three settings tried: 0.05 px with `tol_rel` 0 and 0.25, and 0.01 px with 0.25.
+
+**`Converged` does not mean that the tracker is on the right line.** It says that the curve
+stopped moving, and a curve on the wrong line stops too:
+
+| Pairing | Stop when | Locked, of `Converged` | Locked, of `PassLimit` | Difference, points |
+|---|---|---:|---:|---:|
+| per station | largest < 0.05 px (the library) | 88.9% (85–93) | 80.7% (79–83) | +8 (+4 to +12) |
+| per station | rms, 0.05 px, `tol_rel` 0.1 | 84.7% (83–87) | 76.4% (73–80) | +8 (+5 to +11) |
+| coupled | largest < 0.05 px (the library) | 90.3% (87–93) | 87.9% (86–90) | +2 (−1 to +5) |
+| coupled | rms, 0.05 px, `tol_rel` 0.1 | 89.1% (87–91) | 87.8% (86–90) | +1 (−1 to +4) |
+
+- Per station the two are weakly related; with coupled pairing no relation shows. With the
+  library's rule one `Converged` call in nine per station, and one in ten coupled, is not
+  locked, and most of those report a support of at least 0.5 (94% and 86%).
+- With the default 3 passes the library's rule stops 1 of the 16,146 calls per station and
+  4 coupled, so there `Converged` says nothing about cracks either way.
+
+The test split has not been run, because no setting was chosen. The reference is each
+call's own later curve and the lock is judged against pixel-level masks, so none of this
+measures accuracy, and cracks are rougher than most beads. `tools/bead_eval/stop_rule.py`
+reproduces the tables.
 
 ## Finding a bead without a prior, and choosing both walls
 

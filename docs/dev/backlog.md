@@ -142,16 +142,15 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   is untested; one candidate is that each pass re-centres the window on the chosen line.
   Keeping the first pass's window centre may help, and needs a prototype scored on the basins
   and on the dev split.
-- **Decided for 0.5: `Converged` is judged against the stations' noise.** The current test,
-  every correction below 0.05 px, almost never holds on real cracks at the default three
-  passes. The corrections level off at a fraction of the stations' scatter, far above it. The
-  loop should stop when the rms correction is below the larger of an absolute tolerance and a
-  fraction of the pass's residual rms. More passes are not a substitute, nor plainly useless:
-  6 to 10 passes bring more calls within 1 px of the reference curve and lower the lock rate
-  a little. With one pass the only correction is the prior's own offset, so `PassLimit` is
-  the right answer there. The fraction is chosen on DamSegment's dev split with
-  `tools/bead_eval/signals.py`, and the synthetic basins must hold. Numbers:
-  [convergence](../evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks).
+- **The bead tracker's stopping rule stays: every correction below 0.05 px.** On real cracks it
+  almost never holds at the default three passes, and `PassLimit` is the honest answer there:
+  the curve keeps moving by a fraction of the stations' scatter and reaches no fixed point in
+  10 passes. A looser rule, an rms correction below `max(tol_px, tol_rel · residual rms)`,
+  either reports `Converged` for curves that still move, or (`tol_px` 0.01, `tol_rel` 0.1)
+  stops about 3% of the per-station calls and no coupled one within three passes. At
+  `tol_px` 0.05 it also hides a local error. Numbers:
+  [when the loop stops](../evidence/bead.md#when-the-tracking-loop-stops). **Open:** in 40% of
+  the coupled calls the curve moves back and forth between passes. The cause is untested.
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
