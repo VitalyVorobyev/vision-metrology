@@ -196,37 +196,63 @@ fn rank(percent: f32, total: u64) -> Result<u64, Error> {
     Ok(rank.max(1))
 }
 
-/// Percentiles as [`Histogram::percentile`] defines them, exact for every pixel type.
-///
-/// # Errors
-/// [`Error::InsufficientData`] without a pixel, [`Error::Degenerate`] for a NaN one.
-pub(super) fn exact_percentiles<P: Pixel, const N: usize>(
-    img: &ImageView<'_, P>,
-    mask: Option<&ImageView<'_, u8>>,
-    percents: [f32; N],
-) -> Result<[f32; N], Error> {
-    const NONE: Error = Error::InsufficientData { need: 1, got: 0 };
-    let mut out = [0.0; N];
-    if P::LEVELS.is_some() {
-        let h = count_levels(img, 1, mask)?;
-        for (o, p) in out.iter_mut().zip(percents) {
-            *o = h.percentile(p)?.ok_or(NONE)?;
+/// The selected pixels in a form that gives exact percentiles and sums: how often each grey
+/// level occurs, or the values themselves in `f32`.
+pub(super) enum Values {
+    Levels(Histogram),
+    Each(Vec<f32>),
+}
+
+impl Values {
+    /// # Errors
+    /// [`Error::InsufficientData`] without a pixel, [`Error::Degenerate`] for a NaN one.
+    pub(super) fn of<P: Pixel>(
+        img: &ImageView<'_, P>,
+        mask: Option<&ImageView<'_, u8>>,
+    ) -> Result<Self, Error> {
+        let values = if P::LEVELS.is_some() {
+            Self::Levels(count_levels(img, 1, mask)?)
+        } else {
+            let mut each = Vec::with_capacity(img.width() * img.height());
+            for_each_masked(img, mask, |v| each.push(v.to_f32()));
+            if each.iter().any(|v| v.is_nan()) {
+                return Err(Error::Degenerate("a counted pixel is NaN"));
+            }
+            Self::Each(each)
+        };
+        if values.count() == 0 {
+            return Err(Error::InsufficientData { need: 1, got: 0 });
         }
-        return Ok(out);
+        Ok(values)
     }
-    let mut values = Vec::with_capacity(img.width() * img.height());
-    for_each_masked(img, mask, |v| values.push(v.to_f32()));
-    if values.iter().any(|v| v.is_nan()) {
-        return Err(Error::Degenerate("a counted pixel is NaN"));
-    }
-    for (o, p) in out.iter_mut().zip(percents) {
-        let rank = rank(p, values.len() as u64)? as usize;
-        if values.is_empty() {
-            return Err(NONE);
+
+    pub(super) fn count(&self) -> u64 {
+        match self {
+            Self::Levels(h) => h.total(),
+            Self::Each(v) => v.len() as u64,
         }
-        *o = *values.select_nth_unstable_by(rank - 1, f32::total_cmp).1;
     }
-    Ok(out)
+
+    /// Call `f` with every value and how often it occurs.
+    pub(super) fn for_each(&self, mut f: impl FnMut(f32, u64)) {
+        match self {
+            Self::Levels(h) => h
+                .counts
+                .iter()
+                .enumerate()
+                .for_each(|(v, &n)| f(v as f32, n)),
+            Self::Each(values) => values.iter().for_each(|&v| f(v, 1)),
+        }
+    }
+
+    /// The percentile that [`Histogram::percentile`] defines, exact. It may reorder the values.
+    pub(super) fn percentile(&mut self, percent: f32) -> Result<f32, Error> {
+        let rank = rank(percent, self.count())? as usize;
+        Ok(match self {
+            Self::Levels(h) => h.percentile(percent)?.expect("a value was counted"),
+            Self::Each(v) => *v.select_nth_unstable_by(rank - 1, f32::total_cmp).1,
+        })
+    }
 }
 
 /// An 8-bit image that runs from 0 to 255 between two percentiles of `img`.
@@ -278,7 +304,9 @@ pub fn stretch_contrast<P: Pixel>(
     if img.width() * img.height() == 0 {
         return Ok(Image::zeros(img.width(), img.height()));
     }
-    let [low, high] = exact_percentiles(&img, mask, [low_percent, high_percent])?;
+    let mut values = Values::of(&img, mask)?;
+    let low = values.percentile(low_percent)?;
+    let high = values.percentile(high_percent)?;
     if !(low.is_finite() && high.is_finite()) {
         return Err(Error::Degenerate("a percentile of the image is infinite"));
     }
@@ -319,9 +347,10 @@ mod tests {
             for p in [0.0, 0.1, 1.0, 25.0, 50.0, 75.0, 99.9, 100.0] {
                 let want = by_sorting(&kept, p);
                 assert_eq!(h.percentile(p).unwrap(), Some(want), "{p} %");
-                let exact = exact_percentiles(&img.as_view(), mask, [p]).unwrap();
-                let float = exact_percentiles(&wide.as_view(), mask, [p]).unwrap();
-                assert_eq!((exact, float), ([want], [want]), "{p} %");
+                let mut exact = Values::of(&img.as_view(), mask).unwrap();
+                let mut float = Values::of(&wide.as_view(), mask).unwrap();
+                assert_eq!(exact.percentile(p), Ok(want), "{p} %");
+                assert_eq!(float.percentile(p), Ok(want), "{p} %, f32");
             }
         }
     }

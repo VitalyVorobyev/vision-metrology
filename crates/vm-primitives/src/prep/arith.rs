@@ -193,13 +193,28 @@ pub fn apply_lut<P: Copy + Into<usize>, T: Copy>(
     lut: &[T],
 ) -> Result<Image<T>, Error> {
     let img = img.as_view();
-    let mut out = Vec::with_capacity(img.width() * img.height());
-    for y in 0..img.height() {
-        for &v in img.row(y) {
-            out.push(*lut.get(v.into()).ok_or(Error::OutOfBounds)?);
+    let (w, h) = (img.width(), img.height());
+    let Some(&fill) = lut.first() else {
+        return if w * h == 0 {
+            Image::from_vec(w, h, Vec::new())
+        } else {
+            Err(Error::OutOfBounds)
+        };
+    };
+    let mut out = Image::new_fill(w, h, fill);
+    let mut missing = false;
+    for (y, dst) in out.data_mut().chunks_exact_mut(w.max(1)).enumerate() {
+        for (d, &v) in dst.iter_mut().zip(img.row(y)) {
+            match lut.get(v.into()) {
+                Some(&t) => *d = t,
+                None => missing = true,
+            }
         }
     }
-    Image::from_vec(img.width(), img.height(), out)
+    if missing {
+        return Err(Error::OutOfBounds);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -310,5 +325,7 @@ mod tests {
         let beyond = Image::from_vec(2, 1, vec![0u16, 4096]).unwrap();
         assert_eq!(apply_lut(&beyond, &[0u8; 4096]), Err(Error::OutOfBounds));
         assert_eq!(apply_lut(&beyond, &[7u8; 4097]).unwrap().data(), [7, 7]);
+        assert!(apply_lut::<_, u8>(&beyond, &[]).is_err());
+        assert!(apply_lut::<_, u8>(Image::<u8>::zeros(0, 2), &[]).is_ok());
     }
 }

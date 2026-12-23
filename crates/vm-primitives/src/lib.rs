@@ -54,8 +54,8 @@ pub use geom::{
     wrap_angle,
 };
 pub use morph::{
-    StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary, open_binary,
-    thin_binary,
+    StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary,
+    euclidean_distance, open_binary, thin_binary,
 };
 pub use prep::{
     Background, Channel, ChannelOrder, ColorView, Histogram, HistogramBins, ImageCheck, ImageOp,

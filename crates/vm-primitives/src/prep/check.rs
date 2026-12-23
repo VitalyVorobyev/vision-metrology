@@ -2,8 +2,8 @@
 
 use crate::raster::{AsImageView, Error, ImageView, Pixel};
 
-use super::histogram::exact_percentiles;
-use super::{check_same_size, for_each_masked};
+use super::check_same_size;
+use super::histogram::Values;
 
 /// The exposure and the sharpness of an image, from [`check_image`].
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -82,37 +82,35 @@ pub fn check_image<P: Pixel>(
     if let Some(m) = mask {
         check_same_size(&img, m)?;
     }
-    let [percentile_1, median, percentile_99] = exact_percentiles(&img, mask, [1.0, 50.0, 99.0])?;
+    let mut values = Values::of(&img, mask)?;
 
-    let (mut n, mut dark, mut bright) = (0usize, 0usize, 0usize);
-    let mut sum = 0.0f64;
-    for_each_masked(&img, mask, |v| {
-        let v = v.to_f32();
-        n += 1;
-        dark += usize::from(v <= black);
-        bright += usize::from(v >= white);
-        sum += f64::from(v);
+    let n = values.count();
+    let (mut dark, mut bright, mut sum) = (0u64, 0u64, 0.0f64);
+    values.for_each(|v, times| {
+        dark += if v <= black { times } else { 0 };
+        bright += if v >= white { times } else { 0 };
+        sum += f64::from(v) * times as f64;
     });
     if !sum.is_finite() {
         return Err(Error::Degenerate("a counted pixel is not finite"));
     }
     let mean = sum / n as f64;
     let mut squares = 0.0f64;
-    for_each_masked(&img, mask, |v| {
-        let d = f64::from(v.to_f32()) - mean;
-        squares += d * d;
+    values.for_each(|v, times| {
+        let d = f64::from(v) - mean;
+        squares += d * d * times as f64;
     });
     let gradient = mean_square_gradient(&img, mask);
     let variance = squares / n as f64;
-    let share = |k: usize| (k as f64 / n as f64) as f32;
+    let share = |k: u64| (k as f64 / n as f64) as f32;
     Ok(ImageCheck {
-        pixels: n,
+        pixels: n as usize,
         clipped_dark: share(dark),
         clipped_bright: share(bright),
         mean: mean as f32,
-        percentile_1,
-        median,
-        percentile_99,
+        percentile_1: values.percentile(1.0)?,
+        median: values.percentile(50.0)?,
+        percentile_99: values.percentile(99.0)?,
         sharpness: gradient
             .filter(|_| variance > 0.0)
             .map(|g| (g / variance).sqrt() as f32),
@@ -131,16 +129,29 @@ fn mean_square_gradient<P: Pixel>(
     let (mut sum, mut n) = (0.0f64, 0usize);
     for y in 1..h - 1 {
         let [above, row, below] = [y - 1, y, y + 1].map(|y| img.row(y));
-        let m = mask.map(|m| [y - 1, y, y + 1].map(|y| m.row(y)));
-        for x in 1..w - 1 {
-            let counts = m.is_none_or(|[a, r, b]| {
-                a[x] > 0 && b[x] > 0 && r[x - 1..=x + 1].iter().all(|&v| v > 0)
-            });
-            if counts {
-                let gx = f64::from(row[x + 1].to_f32()) - f64::from(row[x - 1].to_f32());
-                let gy = f64::from(below[x].to_f32()) - f64::from(above[x].to_f32());
-                sum += gx * gx + gy * gy;
-                n += 1;
+        let square = |a: P, b: P| {
+            let d = f64::from(a.to_f32()) - f64::from(b.to_f32());
+            d * d
+        };
+        let along = row.windows(3).map(|r| square(r[2], r[0]));
+        let across = below[1..]
+            .iter()
+            .zip(&above[1..])
+            .map(|(&b, &a)| square(b, a));
+        let squares = along.zip(across).map(|(x, y)| x + y);
+        match mask.map(|m| [y - 1, y, y + 1].map(|y| m.row(y))) {
+            None => {
+                sum += squares.sum::<f64>();
+                n += w - 2;
+            }
+            Some([a, r, b]) => {
+                let counts = r.windows(3).zip(a[1..].iter().zip(&b[1..]));
+                for (s, (r, (&a, &b))) in squares.zip(counts) {
+                    if a > 0 && b > 0 && r.iter().all(|&v| v > 0) {
+                        sum += s;
+                        n += 1;
+                    }
+                }
             }
         }
     }

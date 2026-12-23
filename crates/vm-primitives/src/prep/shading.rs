@@ -263,6 +263,7 @@ fn fit_surface(light: &Image<f32>, weight: &Image<f32>, terms: usize) -> Result<
     const POWERS: [(usize, usize); 6] = [(0, 0), (1, 0), (0, 1), (2, 0), (1, 1), (0, 2)];
     let (w, h) = (light.width(), light.height());
     let axis = |i: usize, n: usize| (2.0 * i as f64 + 1.0) / n as f64 - 1.0;
+    let us: Vec<f64> = (0..w).map(|x| axis(x, w)).collect();
     let powers = &POWERS[..terms];
     let mut a = DMatrix::<f64>::zeros(terms, terms);
     let mut b = DVector::<f64>::zeros(terms);
@@ -270,9 +271,9 @@ fn fit_surface(light: &Image<f32>, weight: &Image<f32>, terms: usize) -> Result<
         // Along a row `v` is fixed: sums of the powers of `u` are enough.
         let (mut s, mut t) = ([0.0f64; 5], [0.0f64; 3]);
         let row = light.data()[y * w..][..w].iter();
-        for (x, (&z, &k)) in row.zip(&weight.data()[y * w..][..w]).enumerate() {
+        for ((&z, &k), &u) in row.zip(&weight.data()[y * w..][..w]).zip(&us) {
             if k > 0.0 {
-                let (u, z) = (axis(x, w), f64::from(z));
+                let z = f64::from(z);
                 let u2 = u * u;
                 for (s, p) in s.iter_mut().zip([1.0, u, u2, u2 * u, u2 * u2]) {
                     *s += p;
@@ -298,10 +299,15 @@ fn fit_surface(light: &Image<f32>, weight: &Image<f32>, terms: usize) -> Result<
         .solve(&b, tolerance)
         .map_err(|_| Error::Degenerate("the background cannot be fitted"))?;
     let c = |i: usize| if i < terms { c[i] } else { 0.0 };
-    Ok(Image::from_fn(w, h, |x, y| {
-        let (u, v) = (axis(x, w), axis(y, h));
-        (c(0) + v * (c(2) + v * c(5)) + u * (c(1) + v * c(4) + u * c(3))) as f32
-    }))
+    let mut out = Image::zeros(w, h);
+    for (y, row) in out.data_mut().chunks_exact_mut(w).enumerate() {
+        let v = axis(y, h);
+        let (c0, c1) = (c(0) + v * (c(2) + v * c(5)), c(1) + v * c(4));
+        for (o, &u) in row.iter_mut().zip(&us) {
+            *o = (c0 + u * (c1 + u * c(3))) as f32;
+        }
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
