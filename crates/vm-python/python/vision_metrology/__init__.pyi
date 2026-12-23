@@ -2214,18 +2214,18 @@ class LaserExtractConfig:
     A followed stripe is expected between its last centre and where the slope of the last
     lines leads from there. A pair more than `max_jump_px` from it does not count, however
     strong, and `roi_half_width` bounds the window that is searched. After more than
-    `max_gap_scans` lines in a row without a stripe the whole line is searched, around the
-    place that `coarse` ("center_of_mass" or "max") finds.
+    `max_gap_scans` lines in a row without a stripe the whole line is searched, and the
+    strongest pair counts.
 
     The score is twice the strength of the weaker edge, in the image's intensity units, divided
     by `1 + prior_weight * distance`, with the distance in pixels from the expected centre.
     While a stripe is followed but no pair has a `min_lead` of 3, the distance is that from
-    the bright spot near the expected centre, and counts 8 times.
-    With no stripe to follow, the strongest pair counts.
+    the bright spot near the expected centre that `coarse` ("center_of_mass" or "max")
+    finds, and counts 8 times.
     `min_lead` is how many times as strong as the other pairs of edges on its line a stripe
     must be. At 0, the default, a line without a stripe usually reports one; 3 keeps such
-    lines empty and gives faint stripes gaps. A few stronger pairs do no harm; 3 within 32 px
-    or 12 on a line of 640 px do. Where a stripe is expected, 0.6 of it is enough. One value
+    lines empty and gives faint stripes gaps. A few stronger pairs do no harm; 3 within 32 px,
+    2 near the end of the line, or 12 on a line of 640 px hide the stripe. Where a stripe is expected, 0.6 of it is enough. One value
     suits every pixel type.
 
     `smoothing_half_window` above 0 applies a running median, whose window shrinks towards

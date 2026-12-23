@@ -70,11 +70,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   centre, and reports a wrong centre instead of a gap ([laser guide](../laser.md#what-it-gets-wrong)).
   The edge is as strong as the stripe's, so no comparison of strengths can tell. The width of the
   pair jumps, which a check against the last lines' width could see.
-- **Should the laser's `min_lead` be 3 by default?** Of the 726 scenes of `tests/laser_scenes.rs`,
-  6 are worse than with 0.4.4 whatever it is (`LOST` there). With the default 0, as `u8`, 72 have
-  more wrong lines than 0.4.4, most of them without a stripe. It also loses a strong stripe on 19
-  that have gaps or dots (`LOST_BY_DEFAULT`), where 3 loses none. What
-  speaks against 3 is a stripe among 12 or more comparable ones, and the gaps of faint stripes.
+- **With its default settings the laser reports a stripe on most lines without one**, and on more of
+  them than 0.4.4 beside brightness steps. `min_lead` 3 prevents most of that. **Decided:** it stays off
+  by default, because it loses a strong stripe among a few reflections or on grooves, on every line. A
+  default needs a check that neither a reflection nor a groove can trip.
+- **The laser gives up a stripe at a step beyond `max_jump_px`** and searches again after 6 lines, where it
+  can find a reflection. A search on the same line, held to the strength and the width of the
+  stripe before the step, could avoid both.
 - **With a sparse or uneven noise the laser's `min_lead` lets up to half of the empty lines report a
   stripe**, because a few noisy pairs have no rivals. Any estimate of the noise tried so far lost
   strong stripes where something else than noise spoiled it.

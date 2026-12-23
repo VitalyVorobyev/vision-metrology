@@ -55,10 +55,10 @@ Reuse one extractor over a sequence: it keeps its buffers.
 | `axis` | rows | The stripe runs closer to horizontal: scan columns |
 | `min_width`, `max_width` | 2–10 px | Always check these against your stripe. The width is the distance between its two edges, not its full extent: about 4.8 px for a Gaussian stripe of σ 2 px |
 | `min_score` | 0 | Reflections or texture are taken for the stripe where it is missing. The score is twice the strength of the weaker edge, about half the contrast for a stripe of σ 1.5 px, so it scales with the image's intensity |
-| `min_lead` | 0 | Some lines have no stripe: set 3, so that they report none. See [below](#noise-and-reflections) |
-| `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines, or a reflection is [nearer than this](#noise-and-reflections) |
+| `min_lead` | 0 | Some lines have no stripe, and the surface has few reflections: set 3, so that they report none. See [below](#noise-and-reflections) |
+| `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines: set the largest step. Or a reflection is [nearer than this](#noise-and-reflections) |
 | `prior_weight` | 0.02 | A brighter reflection lies within `max_jump_px`. A pair of edges `d` px from the expected centre has its score divided by `1 + prior_weight · d`. For a faint stripe that is being followed, `d` is the distance from the bright spot near that centre, and counts 8 times |
-| `max_gap_scans` | 5 | After more than this many empty lines the whole line is searched afresh |
+| `max_gap_scans` | 5 | After more than this many empty lines the whole line is searched afresh. 0 costs one line at each step that `max_jump_px` does not allow, and gives more false lines where there is no stripe |
 | `roi_half_width` | 32 px | The stripe is wider than about 20 px, or moves by more than this from its first line to the second |
 | `smoothing` | none | Single lines jump. The running median keeps corners and slopes. It does not reach the first and last line of a run |
 
@@ -72,12 +72,14 @@ Scanning columns copies each column first. If you already hold a transposed imag
 Some pair of edges is found on nearly every scan line, if only one made of noise. By default the
 best one counts, so *a line without a stripe usually reports one*. With `min_lead` at 3 a stripe
 must be 3 times as strong as the other pairs on its line, except for a few: on 640 px it is lost
-when 12 others, or 3 within 32 px of it, are stronger than a third of it. `min_lead = 0` turns this
-off.
+when 12 others, or 3 within 32 px of it (2 near the end of the line), are stronger than a third of
+it. `min_lead = 0` turns this off.
 
 Pairs of one line are compared, and no noise is estimated, so one value serves every pixel type,
-contrast and exposure. Noise makes many pairs of similar strength; reflections and single hot
-pixels are few. While a stripe is followed, 0.6 of the lead is enough.
+contrast and exposure. Noise makes many pairs of similar strength; a reflection or a hot pixel is
+one. While a stripe is followed, 0.6 of the lead is enough. **Leave `min_lead` at 0 where the stripe has
+several reflections close by, or on a grooved surface**: with 3 it is then missed on some or all of
+the lines.
 
 The table is from 10,000 lines of 512 px for each kind of scene, with a stripe 4 px wide. The lines
 that are neither right nor wrong are gaps.
@@ -95,9 +97,15 @@ A stripe with a Gaussian profile of σ 1.5 px has weaker edges. With a lead of 3
 
 **Reflections.** A pair further than `max_jump_px` from the expected centre does not take the place
 of the stripe, however bright it is. The stripe itself may move faster than this from line to line,
-as long as its *slope* changes by less. After a larger step the extractor reports no stripe, and finds it
-again after `max_gap_scans` + 1 lines. When the scan begins, and after such a gap, the whole line is
-searched, and the brighter of two stripes wins.
+as long as its *slope* changes by less. When the scan begins, and after a gap of more than
+`max_gap_scans` lines, the whole line is searched, and the brighter of two stripes wins.
+
+**Steps.** Set `max_jump_px` to the largest step of the part. After a larger one the extractor reports no
+stripe, and finds it again after `max_gap_scans` + 1 lines: with a step every 50 lines, 91% of them.
+It can also find a weaker reflection instead, and follow that. With a reflection of 0.6 of the stripe at
+22 px, and steps of 12 to 25 px every 20 lines, the centre is wrong on 37% of the lines with
+`max_jump_px` at 8, and on none with 80. Where a reflection near the stripe is *brighter* than the stripe, no
+setting helps: mask it.
 
 ### What it gets wrong
 
@@ -123,7 +131,8 @@ searched, and the brighter of two stripes wins.
 - **Crops under about 60 px with a brightness step**, without a stripe: 47 to 82% of the lines report
   one, even with `min_lead` at 3.
 - **As many stripes as noise would make.** With `min_lead` at 3, a stripe among 12 comparable ones
-  on 640 px, or 3 within 32 px, gives gaps, as with a projected grid. Leave `min_lead` at 0 there.
+  on 640 px, or 3 within 32 px, gives gaps, as with a projected grid, reflections or grooves. Leave
+  `min_lead` at 0 there.
 - **A brightness step beside the stripe, 5 to 7 px from its centre and stronger than it.** Where
   the background gets darker there, the step's edge is taken for the stripe's. With a stripe of
   40 grey levels and a step of 60, the centre is then wrong by 1 to 2.5 px on more than 96% of

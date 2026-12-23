@@ -111,8 +111,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`max_jump_px` counts from where the stripe is expected**, the last centre moved on by the
   slope of the last lines. It counted from the brightest spot of the current line, so a
   reflection twice as bright, 15 to 28 px away, took the place of the stripe on 95% of the
-  lines. Now it takes none. Stripes that move by up to 25 px per line are still followed. A step beyond
-  `max_jump_px` now gives a gap of `max_gap_scans` + 1 lines.
+  lines. Now it takes none. Stripes that move by up to 25 px per line are still followed. **A step
+  beyond `max_jump_px` (8 px) now gives a gap of `max_gap_scans` + 1 lines**, or leads to a reflection
+  beside the stripe, where 0.4.4 followed steps of up to 25 px. Set `max_jump_px` to the largest step
+  of the part.
 - **Python releases the GIL while it works**: detection, matching, filters, warps,
   registration, fits, rig estimation and the other calls that take arrays. Other threads
   used to wait for the whole call. Calls on one shared object run one at a time.

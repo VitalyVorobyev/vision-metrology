@@ -179,10 +179,10 @@ pub struct LaserExtractTuning {
     ///
     /// The strength of a pair is that of its weaker edge. Noise makes many pairs
     /// of nearly the same strength, so a pair does not count when too many others,
-    /// side by side, are stronger than `1 / min_lead` of it: 3 within 32 px, or 12
-    /// on a line of 640 px, 10 on 512, 5 on 200, 2 under 64 and 1 under 32. Fewer,
-    /// such as reflections, do no harm, however bright they are. While a stripe is
-    /// followed, 0.6 of the lead is enough within `max_jump_px` of the expected
+    /// side by side, are stronger than `1 / min_lead` of it: 3 within 32 px (2 where the
+    /// line ends nearer than that), or 12 on a line of 640 px, 10 on 512, 5 on 200, 2
+    /// under 64 and 1 under 32. Fewer do no harm, however bright they are. Reflections
+    /// or grooves that reach these numbers hide the stripe. While a stripe is followed, 0.6 of the lead is enough within `max_jump_px` of the expected
     /// centre. In a fresh search it is enough over the whole line for a pair with
     /// twice the lead within 32 px.
     ///

@@ -55,6 +55,11 @@ pub(super) struct Pair {
 }
 
 impl Pair {
+    /// Whether the two pairs share no part of the line.
+    pub(super) fn is_apart(&self, other: &Self) -> bool {
+        self.right < other.left || self.left > other.right
+    }
+
     pub(super) fn stripe(&self) -> LaserStripe {
         LaserStripe {
             center: self.center,

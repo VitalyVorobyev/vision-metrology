@@ -6,8 +6,9 @@
 //! - of a strong stripe at least 99.5 % of the lines that 0.4.4 finds ([`Rule::Strong`]);
 //! - at most 1 % false lines on even noise ([`Rule::Noise`]).
 //!
-//! With the default settings noise passes for a stripe, as in 0.4.4. Only the second rule is
-//! asked, and [`LOST_BY_DEFAULT`] fail it as well.
+//! With the default settings noise passes for a stripe, as in 0.4.4. The first rule is asked of
+//! strong stripes only, then, and the third of none. [`LOST_BY_DEFAULT`] and [`WRONG_BY_DEFAULT`]
+//! fail as well.
 //!
 //! `the_scenes` checks them on few lines with a margin for sampling. The ignored test has
 //! none but the reference's own, on the 10,000 lines per scene and pixel type that the
@@ -70,6 +71,17 @@ const LOST_BY_DEFAULT: [&str; 19] = [
     "stripe of 120 on 0, noise 0, 80 dots on line 0",
     "stripe of 60 on -1, noise 1, 80 dots on line 0",
     "stripe of 120 on -1, noise 1, 80 dots on line 0",
+];
+
+/// Scenes with a strong stripe and more wrong lines than 0.4.4 with the default settings alone.
+/// The edge of the step is followed where the stripe has a gap, though far more lines are right,
+/// too. Of the dots one in 50 images starts a track beside the stripe.
+const WRONG_BY_DEFAULT: [&str; 5] = [
+    "stripe 20x, gaps of 10, parallel step 60 at 10",
+    "stripe 20x, gaps of 100, parallel step 60 at 10",
+    "stripe 20x, gaps of 100, parallel step 60 at 20",
+    "stripe of 60 on 12, noise 1, 40 dots on line 0",
+    "stripe of 60 on 12, noise 1, 80 dots on line 0",
 ];
 
 /// Lines with the right centre and with a wrong one.
@@ -172,7 +184,9 @@ fn check(min_lead: f32, images: u64, sigmas: f64) {
                 };
                 let spread = |p| spread_of(3.0, p);
                 let mut broken = Vec::new();
-                if min_lead > 0.0 && share(new.wrong) > was(old.wrong) + spread(was(old.wrong)) {
+                let judged = min_lead > 0.0
+                    || scene.rule == Rule::Strong && !WRONG_BY_DEFAULT.contains(&name);
+                if judged && share(new.wrong) > was(old.wrong) + spread(was(old.wrong)) {
                     broken.push("more wrong lines than 0.4.4");
                 }
                 if min_lead > 0.0
@@ -211,7 +225,38 @@ fn check(min_lead: f32, images: u64, sigmas: f64) {
         }
     });
     let failures = failures.into_inner().expect("no panic");
-    assert!(failures.is_empty(), "{}", failures.join("\n"));
+    assert!(
+        failures.is_empty(),
+        "min_lead {min_lead}\n{}",
+        failures.join("\n")
+    );
+}
+
+/// With `min_lead` a stripe among reflections can be missed, but none of them takes its place.
+#[test]
+fn a_lead_does_not_turn_a_stripe_into_its_reflection() {
+    let bump = |x: usize, at: f32| (-0.5 * ((x as f32 - at) / 1.5).powi(2)).exp();
+    let scenes: [(f32, &[f32]); 2] = [(320.0, &[-15.0, 15.0, 30.0]), (24.0, &[12.0, 24.0])];
+    for (center, reflections) in scenes {
+        let img = Image::from_fn(640, 40, |x, _| {
+            let others: f32 = reflections.iter().map(|d| bump(x, center + d)).sum();
+            (20.0 + 150.0 * (bump(x, center) + 0.5 * others)).round() as u8
+        });
+        for (min_lead, found) in [(0.0, 40), (3.0, 0)] {
+            let mut cfg = LaserExtractConfig::default();
+            cfg.tuning.min_lead = min_lead;
+            let line = LaserExtractor::new()
+                .extract_line(&img, 0..40, &cfg, None)
+                .expect("a valid config");
+            let right = |p: &&vision_metrology::Point2f| (p.x - center).abs() < 0.1;
+            assert_eq!(line.points.iter().filter(right).count(), found);
+            assert_eq!(
+                line.points.len(),
+                found,
+                "a reflection was taken for the stripe"
+            );
+        }
+    }
 }
 
 fn default_lead() -> f32 {

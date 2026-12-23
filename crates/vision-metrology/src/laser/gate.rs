@@ -72,15 +72,25 @@ impl<'a> Found<'a> {
 
     /// Whether `pair` is less than `lead` times as strong as many others within `reach`.
     fn is_one_of_many(&self, pair: &Pair, reach: f32, lead: f32) -> bool {
+        if lead == 0.0 {
+            return false;
+        }
         let (lo, hi) = (pair.center - reach, pair.center + reach);
         let near = lo.max(0.0)..hi.min(self.len as f32);
         let many = many((near.end - near.start).round() as usize);
         let rival = |p: &Pair| {
-            lead * p.strength > pair.strength
-                && near.contains(&p.center)
-                && (p.right < pair.left || p.left > pair.right)
+            lead * p.strength > pair.strength && near.contains(&p.center) && p.is_apart(pair)
         };
         count_pairs(self.peaks, self.offset, self.cfg, rival, many) == many
+    }
+
+    /// Whether a pair near `pair` is stronger. If that one was refused, `pair` is its
+    /// reflection, and a gap is better than a wrong centre.
+    fn has_stronger_near(&self, pair: &Pair) -> bool {
+        let stronger = |p: &Pair| {
+            p.strength > pair.strength && (p.center - pair.center).abs() <= NEAR && p.is_apart(pair)
+        };
+        count_pairs(self.peaks, self.offset, self.cfg, stronger, 1) > 0
     }
 
     fn leads(&self, pair: &Pair, reach: f32, lead: f32) -> bool {
@@ -110,9 +120,9 @@ pub(super) fn find<P: Pixel>(
         if !found.leads(&pair, all, FOLLOWED_SHARE * lead) {
             return None;
         }
-        if found.leads(&pair, all, lead) && found.leads(&pair, NEAR, lead)
-            || found.is_clear(&pair, ALONE * lead)
-        {
+        let stands_out = found.leads(&pair, all, lead) && found.leads(&pair, NEAR, lead)
+            || found.is_clear(&pair, ALONE * lead);
+        if stands_out && !found.has_stronger_near(&pair) {
             return Some(pair);
         }
         weaker_than = pair.strength;
