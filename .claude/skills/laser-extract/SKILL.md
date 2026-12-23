@@ -21,8 +21,8 @@ description: Use this when touching the `vision-metrology::laser` module. Encode
 3. Continuity along scan axis:
 
    * allow short gaps
-   * drop a followed pair that another pair on the line far exceeds: the ROI always holds
-     some pair made of noise
+   * drop a followed pair that may be noise when a stronger one is elsewhere on the line: the
+     ROI always holds some pair made of noise
    * reacquire on the whole line after max gap exceeded
 
 ## Performance expectations

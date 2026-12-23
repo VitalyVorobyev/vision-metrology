@@ -10,8 +10,9 @@ use vm_primitives::{Edge1DDetector, ImageView, Pixel};
 
 use super::coarse::{coarse_center_in_range, roi_bounds};
 use super::gather::gather_col_segment;
-use super::pairing::{Window, detect_pair, rivalled};
+use super::pairing::{Window, detect_pair};
 use super::postprocess::invalid_sample;
+use super::rival::RivalCheck;
 use super::types::{LaserExtractConfig, LaserSample};
 
 /// Random access to the scan lines of an image.
@@ -150,9 +151,10 @@ fn search_reach(cfg: &LaserExtractConfig) -> usize {
 /// window around the bright spot near its last centre is, so a brighter reflection
 /// elsewhere does not end the track. Such a window always holds some edge pair once the
 /// stripe has left it, if only one made of noise, so the pair must also stand up to the
-/// rest of the line ([`rivalled`]).
+/// rest of the line ([`RivalCheck`]).
 pub(super) fn extract_samples<P: Pixel>(
     detector: &mut Edge1DDetector,
+    rivals: &mut RivalCheck,
     lines: &mut impl ScanLines<P>,
     scan_range: Range<usize>,
     cfg: &LaserExtractConfig,
@@ -160,6 +162,7 @@ pub(super) fn extract_samples<P: Pixel>(
     let n = lines.len();
     let tuning = &cfg.tuning;
     let reach = search_reach(cfg);
+    rivals.set_kernel(&tuning.edge_cfg);
     let mut samples = Vec::with_capacity(scan_range.len());
     let mut tr = Tracker {
         last_valid_center: None,
@@ -184,7 +187,8 @@ pub(super) fn extract_samples<P: Pixel>(
         };
         let found = detect_pair(detector, lines.segment(scan_i, lo, hi), window, cfg, scan_i)
             .filter(|(_, strength)| {
-                followed.is_none() || !rivalled(detector, lines, scan_i, lo..hi, *strength, cfg)
+                followed.is_none()
+                    || !rivals.gives_up(detector, lines, scan_i, lo..hi, *strength, cfg)
             });
         match found {
             Some((s, _)) => tr.accept(&mut samples, s),

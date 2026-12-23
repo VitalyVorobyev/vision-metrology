@@ -32,6 +32,11 @@ pub enum SubpixRefine {
     /// Choose `radius` at least 3× the response's σ, about
     /// `√(sigma² + σ_psf² + 1/12)` samples for a step blurred by a PSF of σ_psf;
     /// `docs/performance.md` has the measured locking index per radius.
+    ///
+    /// Use [`Parabolic3`](Self::Parabolic3) for bars narrower than about 5 times that
+    /// σ. The two sides overlap there and the centroid follows the outer flanks, so
+    /// the bar reads wide: at `sigma` 1.2 and a PSF σ of 1, a bar of 4 samples reads
+    /// 1.05 too wide with a radius of 6, and 0.36 with `Parabolic3`.
     Centroid {
         /// Half-width of the centroid window in samples.
         radius: usize,

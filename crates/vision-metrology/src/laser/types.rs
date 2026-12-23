@@ -134,10 +134,11 @@ pub struct LaserExtractTuning {
     /// followed: around its last centre for the bright spot, then around that
     /// spot for the edge pair, there at least as far as `max_jump_px`.
     ///
-    /// A brighter reflection outside the window is ignored, unless its edge pair
-    /// is more than 8 times as strong as the one in the window. The pair in the
-    /// window is then taken for noise and the scan line gives no stripe. When no stripe is being
-    /// followed the whole scan line is searched.
+    /// A brighter reflection outside the window is ignored; one inside it can be
+    /// taken for the stripe. The scan line gives no stripe when the pair in the
+    /// window is weak enough to be noise and another on the line is more than
+    /// twice as strong, or when another is more than 32 times as strong. When no
+    /// stripe is being followed the whole scan line is searched.
     pub roi_half_width: usize,
     /// Maximum allowed position jump between adjacent scan lines (pixels).
     /// Jumps larger than this trigger a gap.
@@ -148,7 +149,7 @@ pub struct LaserExtractTuning {
     /// Penalty on an edge pair for lying away from the predicted centre, in
     /// units of edge strength per pixel:
     /// `score = left strength + right strength - prior_weight * distance`.
-    /// `0.0` turns it off.
+    /// `0.0` turns it off. A value that is not finite is an error.
     ///
     /// The predicted centre is the bright spot that `coarse` finds on the
     /// **current** scan line, within `roi_half_width` of the last valid centre

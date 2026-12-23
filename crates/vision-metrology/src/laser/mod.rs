@@ -15,13 +15,14 @@
 //!
 //! Module layout: `types` holds the public data types, `extractor` the
 //! reusable entry points, and the private `scan` / `pairing` / `coarse` /
-//! `gather` / `postprocess` modules each own one stage of the pipeline. The
+//! `gather` / `rival` / `postprocess` modules each own one stage of the pipeline. The
 //! pipeline stages are internal — [`LaserExtractor`] is the surface.
 
 mod coarse;
 mod extractor;
 mod pairing;
 mod postprocess;
+mod rival;
 mod scan;
 mod types;
 

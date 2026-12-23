@@ -1937,10 +1937,11 @@ class Edge1DConfig:
     `sigma` smooths the signal. `pos_thresh` and `neg_thresh` are the weakest rising and
     falling responses reported; at 0 every local extremum counts, so set them for your
     contrast. `refine` is "parabolic", "gaussian", "centroid" (over `centroid_radius`, up to
-    the first change of sign) or "none". `border` is "clamp", "reflect101" or "constant"
-    with `border_value`. `smooth_radius` selects a truncated Gaussian of that radius followed by central
-    differences; `None` uses the derivative of the Gaussian. A `sigma` that is not finite
-    and positive, or a kernel that reaches more than 65536 samples, raises `ValueError`."""
+    the first change of sign; use "parabolic" for narrow bars) or "none". `border` is
+    "clamp", "reflect101" or "constant" with `border_value`. `smooth_radius` selects a
+    truncated Gaussian of that radius followed by central differences; `None` uses the
+    derivative of the Gaussian. A `sigma` that is not finite and positive, or a kernel that
+    reaches more than 65536 samples, raises `ValueError`."""
 
     sigma: float
     pos_thresh: float
@@ -2046,8 +2047,9 @@ class LaserExtractConfig:
     (0.2 / 255) for `float32` images in 0 to 1, and scale `min_score` the same way. A centre
     more than `max_jump_px` from the previous one is rejected, until `max_gap_scans` lines
     in a row found nothing. `smoothing_half_window` above 0 applies a running median, whose
-    window shrinks towards the ends of a run. A `sigma` that is not finite and positive
-    raises `ValueError`."""
+    window shrinks towards the ends of a run, so an outlier in the first or last sample of a
+    run stays. A `sigma` that is not finite and positive, or a `prior_weight` that is not
+    finite, raises `ValueError`."""
 
     axis: str
     min_score: float

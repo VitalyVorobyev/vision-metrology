@@ -2817,6 +2817,13 @@ def test_an_unusable_sigma_raises(sigma):
             call()
 
 
+@pytest.mark.parametrize("weight", [float("nan"), float("inf"), float("-inf")])
+def test_a_laser_prior_weight_that_is_not_finite_raises(weight):
+    img = np.zeros((8, 8), dtype=np.uint8)
+    with pytest.raises(ValueError, match="prior_weight"):
+        vm.extract_laser_line(img, vm.LaserExtractConfig(prior_weight=weight))
+
+
 def test_extreme_laser_and_edge_windows_do_not_panic():
     big = 2**64 - 1
     x = np.arange(64, dtype=np.float32)

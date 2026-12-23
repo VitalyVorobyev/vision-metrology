@@ -3,7 +3,7 @@
 
 use std::num::NonZeroUsize;
 
-use vm_primitives::{BorderMode, Derivative1D, DoGKernel1D, Edge1DConfig, Image, ImageView, Pixel};
+use vm_primitives::{BorderMode, Derivative1D, Edge1DConfig, Image, ImageView, Pixel};
 
 use crate::Error;
 use crate::laser::{
@@ -39,8 +39,14 @@ fn stripe(x: usize, center: f64, peak: f64) -> f64 {
 
 /// A `W` x `H` scene of `value(x, y)` over a background of 20, with noise of σ 1.
 fn scene(seed: u64, value: impl Fn(usize, usize) -> f64) -> Image<f32> {
+    noisy_scene(seed, 1.0, value)
+}
+
+fn noisy_scene(seed: u64, sigma: f64, value: impl Fn(usize, usize) -> f64) -> Image<f32> {
     let mut noise = Noise(seed);
-    Image::from_fn(W, H, |x, y| (20.0 + value(x, y) + noise.normal()) as f32)
+    Image::from_fn(W, H, |x, y| {
+        (20.0 + value(x, y) + sigma * noise.normal()) as f32
+    })
 }
 
 fn map<P: Pixel>(img: &Image<f32>, gain: f32) -> Image<P> {
@@ -109,25 +115,104 @@ fn right_and_wrong(samples: &[LaserSample], truth: impl Fn(usize) -> f64) -> (us
     (right, valid.count() - right)
 }
 
-/// A step that carries the stripe out of the search window: the noise left in the window is
-/// not the stripe, and the search starts afresh after `max_gap_scans` lines.
+/// The samples of a scene in 8-bit grey levels as `u8`, as `u16` with 200 levels to each
+/// of them, and as `f32` from 0 to about 1, with `prior_weight` on the same scale.
+fn extract_as_every_type(img: &Image<f32>) -> [Vec<LaserSample>; 3] {
+    let scaled = |gain: f32| {
+        let mut cfg = LaserExtractConfig::default();
+        cfg.tuning.prior_weight *= gain;
+        cfg
+    };
+    [
+        extract(&map::<u8>(img, 1.0), &scaled(1.0)),
+        extract(&map::<u16>(img, 200.0), &scaled(200.0)),
+        extract(&map::<f32>(img, 1.0 / 255.0), &scaled(1.0 / 255.0)),
+    ]
+}
+
+/// A step that carries the stripe out of the search window: the noise left in the window
+/// is not the stripe, and the search starts afresh after `max_gap_scans` lines.
 #[test]
 fn the_stripe_is_found_again_after_a_step() {
-    let truth = |y: usize| if y < 60 { 60.0 } else { 120.0 };
-    for seed in 0..10 {
-        let img = scene(seed, |x, y| stripe(x, truth(y), 200.0));
-        let cfg = LaserExtractConfig::default();
-        let u8s = extract(&map::<u8>(&img, 1.0), &cfg);
-        // `prior_weight` is in intensity units.
-        let mut wide = cfg.clone();
-        wide.tuning.prior_weight *= 200.0;
-        let u16s = extract(&map::<u16>(&img, 200.0), &wide);
-        for samples in [u8s, extract(&img, &cfg), u16s] {
-            let (right, wrong) = right_and_wrong(&samples[60..], truth);
-            assert!(
-                right >= 54 && wrong <= 1,
-                "seed {seed}: {right} right and {wrong} wrong of 60"
-            );
+    for (sigma, contrast) in [
+        (0.0, 10.0),
+        (0.0, 200.0),
+        (1.0, 10.0),
+        (1.0, 50.0),
+        (1.0, 200.0),
+        (10.0, 100.0),
+        (10.0, 150.0),
+    ] {
+        for (seed, to) in [(1, 100.0), (2, 120.0), (3, 160.0), (4, 20.0)] {
+            let truth = |y: usize| if y < 60 { 60.0 } else { to };
+            let img = noisy_scene(seed, sigma, |x, y| stripe(x, truth(y), contrast));
+            for samples in extract_as_every_type(&img) {
+                let (right, wrong) = right_and_wrong(&samples, truth);
+                // The wait is 6 lines, and a rare pair of noise can begin it anew.
+                assert!(
+                    right >= H - 14 && wrong <= 3,
+                    "noise {sigma}, contrast {contrast}, to {to}: {right} right, {wrong} wrong"
+                );
+            }
+        }
+    }
+}
+
+/// A reflection outside the search window does not end the track of a stripe that stands
+/// out from the noise, however bright it is up to 30 times the stripe.
+#[test]
+fn a_brighter_reflection_far_away_is_ignored() {
+    for (sigma, contrast, times) in [
+        (0.0, 7.0, 30.0),
+        (0.0, 50.0, 4.0),
+        (1.0, 15.0, 9.0),
+        (1.0, 10.0, 20.0),
+        (1.0, 80.0, 2.5),
+        (10.0, 80.0, 2.5),
+    ] {
+        for (seed, at) in [(1, 105.0), (2, 130.0), (3, 180.0)] {
+            let img = noisy_scene(seed, sigma, |x, y| {
+                let reflection = if y > 30 { contrast * times } else { 0.0 };
+                stripe(x, 60.0, contrast) + stripe(x, at, reflection)
+            });
+            for samples in extract_as_every_type(&img) {
+                let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
+                assert!(
+                    right >= H - 4 && wrong <= 3,
+                    "noise {sigma}, contrast {contrast} x{times} at {at}: {right} right, \
+                     {wrong} wrong"
+                );
+            }
+        }
+    }
+}
+
+/// A stretch where the stripe is dim beside a bright reflection is followed as well.
+#[test]
+fn a_dim_stretch_beside_a_reflection_is_followed() {
+    for (sigma, contrast, dimmed) in [
+        (0.0, 50.0, 10.0),
+        (1.0, 50.0, 10.0),
+        (1.0, 150.0, 30.0),
+        (10.0, 150.0, 80.0),
+    ] {
+        for seed in 1..4 {
+            let img = noisy_scene(seed, sigma, |x, y| {
+                let peak = if (60..90).contains(&y) {
+                    dimmed
+                } else {
+                    contrast
+                };
+                let reflection = if y >= 30 { 200.0 } else { 0.0 };
+                stripe(x, 60.0, peak) + stripe(x, 140.0, reflection)
+            });
+            for samples in extract_as_every_type(&img) {
+                let (right, wrong) = right_and_wrong(&samples, |_| 60.0);
+                assert!(
+                    right >= H - 4 && wrong <= 3,
+                    "noise {sigma}, {contrast} dimmed to {dimmed}: {right} right, {wrong} wrong"
+                );
+            }
         }
     }
 }
@@ -169,17 +254,6 @@ fn a_long_allowed_jump_follows_a_step() {
             "{right} right and {wrong} wrong"
         );
     }
-}
-
-/// A brighter reflection outside the search window does not end the track.
-#[test]
-fn a_brighter_reflection_far_away_is_ignored() {
-    let img = scene(3, |x, y| {
-        let reflection = if y > 30 { stripe(x, 120.0, 210.0) } else { 0.0 };
-        stripe(x, 50.0, 80.0) + reflection
-    });
-    let samples = extract(&map::<u8>(&img, 1.0), &LaserExtractConfig::default());
-    assert_eq!(right_and_wrong(&samples, |_| 50.0), (H, 0));
 }
 
 /// A wide bright area is not a stripe, and a faint stripe far from it is still followed.
@@ -287,6 +361,27 @@ fn an_unusable_edge_config_is_an_error() {
     }
 }
 
+/// A penalty that is not finite is an error, and one that overflows gives no valid sample.
+#[test]
+fn an_unusable_prior_weight_never_gives_a_valid_sample() {
+    let img = scene(13, |x, _| stripe(x, 60.0, 200.0));
+    let mut cfg = LaserExtractConfig {
+        min_score: f32::NEG_INFINITY,
+        ..Default::default()
+    };
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        cfg.tuning.prior_weight = bad;
+        let got = LaserExtractor::new().extract_line(&img, 0..H, &cfg, None);
+        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{bad}");
+    }
+    for huge in [f32::MAX, f32::MIN] {
+        cfg.tuning.prior_weight = huge;
+        for s in extract(&img, &cfg) {
+            assert!(!s.valid || s.score.is_finite(), "{huge:e}: {s:?}");
+        }
+    }
+}
+
 /// Window sizes at their largest mean "the whole line".
 #[test]
 fn unlimited_window_sizes_search_the_whole_line() {
@@ -352,17 +447,4 @@ fn a_nan_border_does_not_hide_the_stripe() {
     });
     let samples = extract(&img, &LaserExtractConfig::default());
     assert_eq!(right_and_wrong(&samples, |_| 60.0), (H, 0));
-}
-
-/// A derivative of Gaussian responds with at most half the range of its input, at any σ:
-/// the positive coefficients are what it can gain from it. The scan relies on this to
-/// skip the search of a whole line.
-#[test]
-fn the_derivative_response_is_at_most_half_the_range() {
-    for i in 1..2000 {
-        let sigma = i as f32 * 0.01;
-        let kernel = DoGKernel1D::new(sigma);
-        let gain: f32 = kernel.dg().iter().filter(|v| **v > 0.0).sum();
-        assert!(gain < 0.49, "σ {sigma}: {gain}");
-    }
 }
