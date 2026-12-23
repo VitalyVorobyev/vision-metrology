@@ -28,7 +28,7 @@ fn bench_edge2d_u8(c: &mut Criterion) {
     c.bench_function("edge2d_detect_u8_1280x1024", |b| {
         b.iter(|| {
             let out = det.detect(black_box(&view), black_box(&cfg));
-            black_box(out.len());
+            black_box(out.expect("a valid config").len());
         });
     });
 }

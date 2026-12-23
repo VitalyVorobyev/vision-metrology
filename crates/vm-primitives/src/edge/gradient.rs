@@ -414,6 +414,8 @@ impl DirectionField {
     /// The field's buffers are current only where
     /// [`TiledField::ensure_rect`] has been called with a covering rectangle;
     /// everywhere else `dir` reads as zero.
+    // For `vision-metrology`'s matcher, which is another crate; not part of the API.
+    #[doc(hidden)]
     #[must_use = "the session owns ensure_rect; dropping it immediately leaves the field all zeros"]
     pub fn begin_tiled_f32<'a>(
         &'a mut self,
@@ -562,6 +564,7 @@ impl DirectionField {
 /// The session derefs to the field, so scoring code reads through it unchanged.
 /// Pixels in tiles that were never ensured read as zero, which the score treats
 /// as "no evidence" — the same contribution as an out-of-image point.
+#[doc(hidden)]
 #[derive(Debug)]
 pub struct TiledField<'a> {
     field: &'a mut DirectionField,

@@ -8,15 +8,9 @@
 //!   directions.
 //! - [`ProfileSampler`]: a continuous derivative-of-Gaussian profile, and the smoothed
 //!   intensity, at any point along any direction, honouring a validity mask.
-//! - [`best_edge_pair`]: opposite-polarity edge pairs, such as the two sides of a laser
-//!   stripe.
 //!
 //! Coordinates follow pixel-center convention: sample `signal[i]` is located at
 //! position `x = i`.
-//!
-//! For laser line extraction we detect opposite-polarity edge pairs (stripe
-//! boundaries) rather than fitting intensity peaks, which is typically more
-//! robust for wide, flat, or saturated stripes.
 //!
 //! Thresholds in [`Edge1DConfig`] default to zero. In production,
 //! configure thresholds for your sensor/illumination or add auto-thresholding
@@ -29,7 +23,6 @@ mod edge1d;
 mod edge2d;
 mod gradient;
 mod kernels1d;
-mod laser1d;
 mod level1d;
 mod profile;
 
@@ -39,8 +32,11 @@ pub use edge1d::{
 pub use edge2d::{
     Edge2DConfig, Edge2DDetector, Edgel, GradientBuffers, Hysteresis, SmoothKind, Subpix2D,
 };
-pub use gradient::{DirectionField, TiledField};
+pub use gradient::DirectionField;
+// Public because `vision-metrology` builds on them, and hidden because nobody else has to.
+#[doc(hidden)]
+pub use gradient::TiledField;
+#[doc(hidden)]
 pub use kernels1d::DoGKernel1D;
-pub use laser1d::{EdgePair1D, EdgePairConfig, best_edge_pair};
 pub use level1d::{HalfContrastConfig, LevelCrossing1D, LevelEdge, LevelOutcome};
 pub use profile::{ProfileSample, ProfileSampler, ProfileSamplerConfig, ProfileStation};

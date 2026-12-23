@@ -1,8 +1,8 @@
 //! Thresholds, regions, their boundaries and features, iso-contours and watersheds.
 
-use vision_metrology::contour::{Connectivity, ContourBuildConfig, build_graph_from_edgels};
+use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels};
 use vision_metrology::segment::*;
-use vision_metrology::{Edge2DConfig, Edge2DDetector, Image};
+use vision_metrology::{Connectivity, Edge2DConfig, Edge2DDetector, Image};
 
 use crate::relations::*;
 use crate::scenes::{PART, REGIONS};
@@ -39,7 +39,7 @@ const THINNED: Claim =
     No("thinning peels the south-east side first, so a tie leaves another pixel");
 const GAP: Claim =
     No("a bad pixel on an edge leaves a gap, as documented for the detector: see below");
-const NO_SEED: Claim = No("a seed outside the image panics, as documented");
+const NO_SEED: Claim = No("a seed outside the image is refused, as documented");
 const LABELLED: Claim = No("infinities flood last or first and NaN last of all, as documented");
 
 fn otsu(i: &Raster, _: &Frame) -> Reading {
@@ -54,13 +54,16 @@ fn adaptive(i: &Raster, f: &Frame) -> Reading {
         radius: 5,
         offset: f.contrast(2.0),
     };
-    Reading::field(&adaptive_threshold(i.u8(), &cfg), Unit::Plain)
+    adaptive_threshold(i.u8(), &cfg)
+        .map_or_else(Reading::refused, |mask| Reading::field(&mask, Unit::Plain))
+}
+fn regions(found: Result<LabelMap, vision_metrology::Error>) -> Reading {
+    found.map_or_else(Reading::refused, |map| {
+        Reading::field(map.labels(), Unit::Label)
+    })
 }
 fn labels(i: &Raster, _: &Frame) -> Reading {
-    Reading::field(
-        &label_connected_components(i.u8(), Connectivity::C4).label_map,
-        Unit::Label,
-    )
+    regions(Ok(label_connected_components(i.u8(), Connectivity::C4)))
 }
 fn stats(i: &Raster, _: &Frame) -> Reading {
     let all = component_stats(&label_connected_components(i.u8(), Connectivity::C4), 1);
@@ -146,16 +149,16 @@ fn basins(i: &Raster, f: &Frame) -> Reading {
     let relief = on_any_depth!(i, |v| Image::from_fn(v.width(), v.height(), |x, y| {
         vision_metrology::Pixel::to_f32(*v.get(x, y).expect("inside"))
     }));
-    Reading::field(&watershed(&relief, &seeds), Unit::Plain)
+    watershed(&relief, &seeds).map_or_else(Reading::refused, |map| {
+        Reading::field(map.labels(), Unit::Plain)
+    })
 }
 fn grown(i: &Raster, _: &Frame) -> Reading {
     let edgels = on_any_depth!(i, |v| Edge2DDetector::new()
-        .detect(v, &Edge2DConfig::default()));
+        .detect(v, &Edge2DConfig::default())
+        .expect("a valid config"));
     let graph = build_graph_from_edgels(i.w, i.h, &edgels, &ContourBuildConfig::default());
-    Reading::field(
-        &grow_regions(&graph, &RegionGrowConfig::default()),
-        Unit::Label,
-    )
+    regions(grow_regions(&graph, &RegionGrowConfig::default()))
 }
 
 #[test]
@@ -206,7 +209,7 @@ fn a_region_is_its_pixels() {
     let (stats, blobs) = (component_stats(&regions, 1), blob_features(&regions, 1));
     assert_eq!((stats.len(), blobs.len()), (2, 2));
     for (s, b) in stats.iter().zip(&blobs) {
-        let of_region = |k: &usize| regions.label_map.data()[*k] == s.label;
+        let of_region = |k: &usize| regions.labels().data()[*k] == s.label;
         let pixels: Vec<[f64; 2]> = (0..mask.data().len())
             .filter(of_region)
             .map(|k| [(k % 2300) as f64, (k / 2300) as f64])
@@ -224,7 +227,11 @@ fn a_region_is_its_pixels() {
         for (centroid, r) in [(s.centroid, s.bbox), (b.centroid, b.bbox)] {
             assert_eq!([centroid.x, centroid.y], mean.map(|v| v as f32));
             assert_eq!([r.x, r.y].map(f64::from), least);
-            assert_eq!([r.x + r.width, r.y + r.height].map(f64::from), most);
+            // The last column and row are inside the box.
+            assert_eq!(
+                [r.x + r.width - 1.0, r.y + r.height - 1.0].map(f64::from),
+                most
+            );
         }
         // The rectangle about the pixel centres, half a pixel wider on each side, lies along
         // its angle: its sides are rounded once, and an angle rounded at 1 rad moves the far
@@ -254,10 +261,37 @@ fn a_region_is_its_pixels() {
     }
 }
 
+const ALL: Claim = No("no pixel is that far under the mean, so all are foreground");
+const STRICTER: Claim = No("a negative offset raises the threshold, as documented");
+const NONE_LEFT: Claim = No("every pixel is that near to an edge, so no region is left");
+
+fn adaptive_offset(offset: f32) -> Reading {
+    let cfg = AdaptiveThreshConfig { radius: 5, offset };
+    let image = Raster::new(&PART.render(&STILL, PART.w, PART.h), Depth::U8, 0);
+    adaptive_threshold(image.u8(), &cfg)
+        .map_or_else(Reading::refused, |mask| Reading::field(&mask, Unit::Plain))
+}
+fn gap(max_gap: f32) -> Reading {
+    let image = PART.render(&STILL, PART.w, PART.h);
+    let edgels = Edge2DDetector::new()
+        .detect(&image, &Edge2DConfig::default())
+        .expect("a valid config");
+    let graph = build_graph_from_edgels(PART.w, PART.h, &edgels, &ContourBuildConfig::default());
+    regions(grow_regions(
+        &graph,
+        &RegionGrowConfig {
+            max_gap,
+            ..Default::default()
+        },
+    ))
+}
+
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                          run                                                                    NaN    +inf   −1
     Setting("iso_contours level",             |v| iso_contours(PART.render(&STILL, PART.w, PART.h), v).map_or_else(Reading::refused, |c| Reading::of(c.iter().map(|c| Feature::at(c.points[0])))), [Exact, Exact, Exact]),
+    Setting("AdaptiveThreshConfig::offset",   adaptive_offset,                                                       [Exact, ALL, STRICTER]),
+    Setting("RegionGrowConfig::max_gap",      gap,                                                                   [Exact, NONE_LEFT, Exact]),
 ];
 
 #[test]

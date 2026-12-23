@@ -21,7 +21,6 @@ pub const TABLE: &[OnImage] = &[
     OnImage("edge::Edge1DDetector::detect_in",         &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::Edge1DDetector (central)",          &PART, 6, central_1d,     [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::LevelCrossing1D::half_contrast",    &PART, 9, half_contrast,  [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("edge::best_edge_pair",                    &PART, 5, pair,           [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::DoGKernel1D",                       &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::Edge2DDetector::detect",            &PART, 3, edgels,         [Ulps(2), KERNEL, Ulps(8), Exact,   Exact,   Exact, Exact, Exact, Exact]),
     OnImage("edge::DirectionField::build",             &PART, 2, magnitude,      [Exact,   KERNEL, Exact,   Exact,   Exact,   Exact, Exact, Exact, Exact]),
@@ -93,15 +92,6 @@ fn central_1d(i: &Raster, f: &Frame) -> Reading {
     })
 }
 
-fn pair(i: &Raster, f: &Frame) -> Reading {
-    on_any_depth!(i, |v| {
-        let (signal, at) = line(&v, f);
-        let peaks = Edge1DDetector::new().detect_in(&signal, &cfg_1d(f, Derivative1D::default()));
-        let best = best_edge_pair(&peaks, &EdgePairConfig::default());
-        Reading::of(best.map(|b| Feature::at(at(b.center_x)).with(Unit::Length, b.width)))
-    })
-}
-
 /// Seeds at the detected edges, then each moved to its half-contrast crossing.
 fn half_contrast(i: &Raster, f: &Frame) -> Reading {
     on_any_depth!(i, |v| {
@@ -118,7 +108,9 @@ fn half_contrast(i: &Raster, f: &Frame) -> Reading {
             peaks
                 .iter()
                 .filter_map(|e| match levels.half_contrast(&signal, e.x, &cfg) {
-                    LevelOutcome::Found(l) => Some(Feature::at(at(l.x)).with(Unit::Level, l.level)),
+                    Ok(LevelOutcome::Found(l)) => {
+                        Some(Feature::at(at(l.x)).with(Unit::Level, l.level))
+                    }
                     _ => None,
                 }),
         )
@@ -127,7 +119,8 @@ fn half_contrast(i: &Raster, f: &Frame) -> Reading {
 
 fn edgels(i: &Raster, _: &Frame) -> Reading {
     let found = on_any_depth!(i, |v| Edge2DDetector::new()
-        .detect(v, &Edge2DConfig::default()));
+        .detect(v, &Edge2DConfig::default())
+        .expect("a valid config"));
     Reading::of(found.iter().map(|e| Feature::at(e.p).and(e.p + e.n)))
 }
 
@@ -242,7 +235,9 @@ fn an_edge_reaches_the_border() {
             ..Default::default()
         };
         for (img, turned) in [(&columns, false), (&rows, true)] {
-            let found = Edge2DDetector::new().detect(img, &cfg);
+            let found = Edge2DDetector::new()
+                .detect(img, &cfg)
+                .expect("a valid config");
             // One for each row but the two at the border.
             assert_eq!(found.len(), 12, "{smooth:?}");
             for e in &found {

@@ -116,7 +116,7 @@ fn on_the_ellipse(p: &[Point2f], unit: f32) -> Reading {
     };
     let near: Vec<bool> = p[3..]
         .iter()
-        .map(|&p| ellipse.contains(p, 0.5 * unit))
+        .map(|&p| ellipse.is_near_boundary(p, 0.5 * unit))
         .collect();
     if p[3..]
         .iter()
@@ -240,6 +240,7 @@ fn peak_offset_ignores_gain_and_offset() {
         (1.0, 0.0),
         (1024.0, 0.0),
         (1.0 / 1024.0, 0.0),
+        (2f32.powi(-50), 0.0),
         (1.0, 4096.0),
         (-1.0, 0.0),
     ] {

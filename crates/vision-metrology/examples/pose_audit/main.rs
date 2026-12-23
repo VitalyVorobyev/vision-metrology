@@ -312,7 +312,9 @@ fn rim_relative(
     m: &ShapeMatch,
     r_hint: f32,
 ) -> Option<(f32, f32)> {
-    let edgels = det.detect(scene.as_view(), &Edge2DConfig::default());
+    let edgels = det
+        .detect(scene.as_view(), &Edge2DConfig::default())
+        .expect("a valid config");
     // The rim circles the image centre region; seed with the frame centre.
     let seed = Point2f::new(scene.width() as f32 * 0.5, scene.height() as f32 * 0.5);
     let band: Vec<Point2f> = edgels

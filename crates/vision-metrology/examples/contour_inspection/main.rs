@@ -37,7 +37,7 @@ fn main() -> Result<()> {
             scene.image
         );
         let start = Instant::now();
-        let edges = detector.detect(&photo.luma, &Edge2DConfig::default());
+        let edges = detector.detect(&photo.luma, &Edge2DConfig::default())?;
         let graph = recipe::trace_graph(&photo.luma, &edges);
         let fits = recipe::trace_segments(&graph);
         let ms = start.elapsed().as_secs_f64() * 1000.;

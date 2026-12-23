@@ -21,6 +21,7 @@ pub enum NodeKind {
 
 /// A topological node (endpoint or junction) in a [`ContourGraph`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct Node {
     /// Unique identifier; equals the index of this node in [`ContourGraph::nodes`].
     pub id: NodeId,
@@ -42,6 +43,7 @@ pub struct Node {
 ///
 /// [`ContourBuildConfig::record_geometry`]: crate::contour::ContourBuildConfig::record_geometry
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct GraphEdge {
     /// Unique identifier; equals the index of this edge in [`ContourGraph::edges`].
     pub id: EdgeId,
@@ -158,6 +160,7 @@ impl GraphEdge {
 ///
 /// [`build_graph_from_edgels`]: crate::contour::build_graph_from_edgels
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct ContourGraph {
     /// Width of the source image (used as grid map extent).
     pub width: usize,

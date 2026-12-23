@@ -307,7 +307,8 @@ fn edge2d_parabolic(scene: &Scene, tools: &mut Tools, out: &mut Vec<Hit>) {
     let n = scene.n;
     let edgels = tools
         .edge2d
-        .detect(scene.img.as_view(), &Edge2DConfig::default());
+        .detect(scene.img.as_view(), &Edge2DConfig::default())
+        .unwrap();
     let inside = |v: f32| (INTERIOR.0..=INTERIOR.1).contains(&f64::from(v));
     let before = out.len();
     for e in edgels.iter().filter(|e| inside(e.p.x) && inside(e.p.y)) {

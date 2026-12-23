@@ -13,8 +13,8 @@
 
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
+use vision_metrology::Connectivity;
 use vision_metrology::Image;
-use vision_metrology::contour::Connectivity;
 use vision_metrology::segment::{
     boundaries, boundaries_of_mask, iso_contours, label_connected_components,
 };
@@ -41,7 +41,7 @@ fn bench_boundaries(c: &mut Criterion) {
     let corners: usize = loops.iter().map(|l| l.points.len()).sum();
     eprintln!(
         "fixture: {} components, {} loops, {corners} corners",
-        labels.num_labels,
+        labels.count(),
         loops.len()
     );
 

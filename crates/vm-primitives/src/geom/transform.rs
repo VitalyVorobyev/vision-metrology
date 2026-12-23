@@ -84,10 +84,13 @@ pub struct Polyline2f {
 // Rect2f
 // ---------------------------------------------------------------------------
 
-/// Axis-aligned bounding box in pixel coordinates.
+/// Axis-aligned box in pixel coordinates.
 ///
 /// `(x, y)` is the top-left corner; the box spans
-/// `[x, x + width) × [y, y + height)`.
+/// `[x, x + width) × [y, y + height)`. As a region of interest it selects whole pixels:
+/// columns `x .. x + width` and rows `y .. y + height`, so `width` and `height` count
+/// pixels. The outline of those pixels lies half a pixel further up and left, because the
+/// centre of pixel `i` is at `i`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Rect2f {
@@ -236,7 +239,9 @@ pub fn similarity_parts(sim: &Similarity2f) -> (Vec2f, f32, f32) {
 ///
 /// Returns the offset from the centre sample to the extremum, or `None` when
 /// the three samples are collinear (or produce a non-finite result), which is
-/// the degenerate case where no vertex exists.
+/// the degenerate case where no vertex exists. Samples count as collinear when
+/// their second difference is at most 1e-12 of the largest of them, so the
+/// answer does not depend on the unit of the signal.
 ///
 /// The offset is **not** clamped: `|offset| > 1` means the true extremum lies
 /// outside the sampled bracket, which callers usually want to reject rather
@@ -256,7 +261,8 @@ pub fn similarity_parts(sim: &Similarity2f) -> (Vec2f, f32, f32) {
 #[inline]
 pub fn parabolic_peak_offset(ym: f32, y0: f32, yp: f32) -> Option<f32> {
     let denom = ym - 2.0 * y0 + yp;
-    if denom.abs() <= 1e-12 {
+    let largest = ym.abs().max(y0.abs()).max(yp.abs());
+    if denom.abs() <= 1e-12 * largest {
         return None;
     }
     let t = 0.5 * (ym - yp) / denom;
@@ -387,7 +393,16 @@ mod tests {
         let t = parabolic_peak_offset(f(-1.0), f(0.0), f(1.0)).expect("vertex exists");
         assert!((t - 0.25).abs() < 1e-5, "got {t}");
 
+        // The unit of the signal does not matter, down to the smallest of normal numbers.
+        for exp in [-100, -50, -10, 60] {
+            let g = 2.0_f32.powi(exp);
+            let t = parabolic_peak_offset(3.0 * g, 9.0 * g, 7.0 * g);
+            assert_eq!(t, Some(0.25), "in units of 2^{exp}");
+            assert_eq!(parabolic_peak_offset(0.0, g, 2.0 * g), None);
+        }
+
         // A flat bracket has no vertex.
+        assert_eq!(parabolic_peak_offset(0.0, 0.0, 0.0), None);
         assert_eq!(parabolic_peak_offset(1.0, 1.0, 1.0), None);
         // Offsets outside the bracket are reported, not clamped.
         let g = |x: f32| -(x - 3.0) * (x - 3.0);

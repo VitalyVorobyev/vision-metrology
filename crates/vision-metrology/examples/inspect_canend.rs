@@ -199,7 +199,7 @@ fn main() -> Result<()> {
 /// Fit the rim directly, without a fixture, to teach the model.
 fn teach_rim(img: &Image<u8>, r_hint: f32) -> Result<Fit<Circle2f>> {
     let mut det = Edge2DDetector::new();
-    let edgels = det.detect(img, &Edge2DConfig::default());
+    let edgels = det.detect(img, &Edge2DConfig::default())?;
     let seed = Point2f::new(img.width() as f32 * 0.5, img.height() as f32 * 0.5);
     let band: Vec<Point2f> = edgels
         .iter()

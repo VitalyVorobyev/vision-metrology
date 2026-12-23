@@ -34,6 +34,7 @@ pub struct ProfileStation {
 /// The Gaussian-smoothed intensity at one point and its derivative along the station's
 /// direction.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct ProfileSample {
     /// The smoothed intensity, on the input pixel scale.
     pub value: f32,
