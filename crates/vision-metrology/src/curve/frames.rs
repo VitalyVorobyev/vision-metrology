@@ -2,7 +2,7 @@
 
 use vm_primitives::{Error, Point2f, Vec2f};
 
-use super::stations::{Stations, V2, chord_tangents_on, curvature_by, half_chord, lerp, perp, sub};
+use super::stations::{V2, chord_tangents_on, curvature_by, lerp, perp, sub};
 use super::{Curve, point};
 
 /// The tangent, normal and curvature at every vertex of a [`Curve`], from
@@ -50,11 +50,15 @@ impl Curve {
     ///   (at an end of an open curve, its own and its neighbour's), divided by the arc
     ///   length between the points where the curve has those directions: the middle of
     ///   the end segment for an end vertex. On a circular arc it is `1/R` at every vertex,
-    ///   the ends included, for even and uneven spacing. It therefore draws on the curve up to `window` plus one vertex spacing
-    ///   to either side, and averages the turn at a vertex with its neighbours'. On a
-    ///   finely sampled curve a corner shows as a peak of that width whose integral is
+    ///   the ends included, for even and uneven spacing. It therefore draws on the curve
+    ///   up to `window` plus one vertex spacing to either side, and averages the turn at a
+    ///   vertex with its neighbours'. On a finely sampled curve a corner shows as a peak of that width whose integral is
     ///   the corner's turn. On a polygon given by its corners alone it is not the
     ///   corner's own turn: [`resample`](Curve::resample) such a curve first.
+    ///
+    /// Near an open end the chords shrink to one or two spacings whatever the window, so the
+    /// curvature is noisier there, most at the end vertex. Leave out the vertices within
+    /// `window` of the ends when the points are noisy.
     ///
     /// A window of a few vertex spacings averages sampling noise at the cost of rounding
     /// features shorter than the window. A vertex whose chord has no length (duplicate
@@ -72,10 +76,8 @@ impl Curve {
         // Tangents and curvature stay in `f64` until both are done (invariant 20): the
         // turn between two `f32` tangents would lose the curvature of a gentle curve.
         let mut tan = Vec::with_capacity(self.points.len());
-        chord_tangents_on(self, f64::from(window), &mut tan);
-        let at: Vec<f64> = (0..tan.len())
-            .map(|i| self.chord_station(f64::from(window), i))
-            .collect();
+        let mut at = Vec::with_capacity(self.points.len());
+        chord_tangents_on(self, f64::from(window), &mut tan, |s| at.push(s));
         let mut kappa = Vec::with_capacity(tan.len());
         let total = self.total();
         curvature_by(
@@ -96,32 +98,6 @@ impl Curve {
             normals: tan.iter().map(|&t| vector(perp(t))).collect(),
             curvature: kappa.iter().map(|&k| k as f32).collect(),
         })
-    }
-
-    /// The arc length at which vertex `i`'s tangent chord has the direction of the curve
-    /// the polyline samples. Exact on a circle while the turn between vertices is small.
-    ///
-    /// A chord of a circle is parallel to the tangent halfway along its arc, so an end
-    /// segment's chord belongs to the segment's middle. A symmetric chord belongs to its
-    /// vertex if both its ends are on the circle. But between vertices `p` and `q` the
-    /// polyline runs inside the circle by `κ/2·(s − p)(q − s)`: where that differs between
-    /// the ends the chord is tilted, by `κ·Δ/(4r)` for the difference `Δ` of the products.
-    fn chord_station(&self, window: f64, i: usize) -> f64 {
-        let s = self.cum[i];
-        let Some(r) = half_chord(self, window, i) else {
-            let [first, last] = self.end_chords();
-            let half = |(a, b): (V2, V2)| 0.5 * (b[0] - a[0]).hypot(b[1] - a[1]);
-            return if i == 0 || s <= 0.0 {
-                half(first)
-            } else {
-                self.total() - half(last)
-            };
-        };
-        let inside = |s: f64| {
-            let (seg, f) = self.locate(self.wrap(s));
-            f * (1.0 - f) * (self.cum[seg + 1] - self.cum[seg]).powi(2)
-        };
-        s + (inside(s + r) - inside(s - r)) / (4.0 * r)
     }
 
     /// The point at arc length `s` from the first vertex, with the polyline's tangent

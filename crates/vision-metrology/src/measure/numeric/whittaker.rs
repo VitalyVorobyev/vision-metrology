@@ -32,8 +32,8 @@
 //!
 //! **A cyclic sequence** ([`Penalty::cyclic`]) is a closed loop: the differences wrap, so
 //! the last sample is the first one's neighbour and the two sums have `n` terms each. It is
-//! solved as the open sequence of the `n` samples and the first two again, with those four
-//! pinned: once for the data with the pins at 0, and once each for a unit first value and a
+//! cut at its heaviest sample and solved as the open sequence of the `n` samples from there
+//! and the first two again, with those four pinned: once for the data with the pins at 0, and once each for a unit first value and a
 //! unit first step without data. The first value and step then minimise a quadratic in two
 //! variables. One elimination with three right-hand sides, exact, and still `O(n)`.
 //!
@@ -128,7 +128,12 @@ fn solve_open<const R: usize>(
             let (step, share) = (pull / nu, w / total);
             for r in 0..R {
                 let miss = o[r] - a[r];
-                a[r] += share * miss;
+                // From the nearer of the two, so a value that becomes small keeps its digits.
+                a[r] = if share < 0.5 {
+                    a[r] + share * miss
+                } else {
+                    o[r] - kept * miss
+                };
                 b[r] += step * (miss - lag * b[r]);
             }
             p = total;
@@ -214,8 +219,7 @@ impl Smoother {
 
     /// The robust solve: a least-squares solve with the base weights `base`, then up to
     /// `max_iters` solves reweighted by `schedule`. Returns the reweighted solves run, or
-    /// `None` when a
-    /// solution is not finite.
+    /// `None` when a solution is not finite.
     ///
     /// `schedule(k, r0)` gives the robust weight function for reweighted solve `k` (from
     /// 0), with `r0` the largest least-squares residual `|ûᵢ − uᵢ|` over the weighted
@@ -306,10 +310,13 @@ impl Smoother {
         let n = self.weights.len();
         assert!(n >= 3, "a cyclic system needs three samples");
         let weights = &self.weights;
-        // Values are solved for from one observation up, which leaves a constant exact.
-        let origin = weights.iter().position(|&w| w == heaviest);
-        let origin = origin.map_or(0.0, |i| damped(heaviest, obs[i], p.damping).1);
+        // The ring is cut at its heaviest sample. In a gap, next to no penalty would hold
+        // the first value, and the data would be lost against the pins. Values are solved
+        // for from that observation up, which leaves a constant exact.
+        let cut = weights.iter().position(|&w| w == heaviest).unwrap_or(0);
+        let origin = damped(heaviest, obs[cut], p.damping).1;
         let sample = |i: usize| {
+            let i = if cut + i < n { cut + i } else { cut + i - n };
             let (w, o) = damped(weights[i], obs[i], p.damping);
             (w, o - origin)
         };
@@ -354,7 +361,8 @@ impl Smoother {
         let across = e[1] / e[2];
         let value = (g[0] - across * g[1]) / (e[0] - across * e[1]);
         let step = (g[1] - e[1] * value) / e[2];
-        for (u, part) in self.u.iter_mut().zip(&self.parts) {
+        let (head, tail) = self.u.split_at_mut(cut);
+        for (u, part) in tail.iter_mut().chain(head).zip(&self.parts) {
             *u = origin + part[0] + value * part[1] + step * part[2];
         }
     }

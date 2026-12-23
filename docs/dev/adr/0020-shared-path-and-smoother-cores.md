@@ -83,10 +83,12 @@ more than one caller.
     `bound()` needs a solve for every state whose bound is under it, and the edge
     tracker stops after 8 refinements and reads the bound instead (ADR-0024).
   - *The cyclic smoother.* `Penalty::cyclic()` wraps the difference penalty round the
-    loop. It is solved as an open sequence of the `n` samples and the first two again, with
-    those four pinned: once for the data, once for a unit first value and once for a unit
-    first step. A 2 × 2 problem then gives the first value and step. One elimination with
-    three right-hand sides per solve, exact for any weights, gaps included.
+    loop. The ring is cut at its heaviest sample and solved as an open sequence of the `n`
+    samples from there and the first two again, with those four pinned: once for the data,
+    once for a unit first value and once for a unit first step. A 2 × 2 problem then gives
+    the first value and step. One elimination with three right-hand sides per solve, exact
+    to rounding for any weights, gaps included. The cut is not at a fixed sample, because
+    in a gap next to no penalty would hold the first value.
   - Neither allocates after the warm-up at a given size.
 - **Invariant 13 is amended.** A structured solve that nalgebra lacks lives beside its
   callers, in the module that owns them, rather than beside its only caller.

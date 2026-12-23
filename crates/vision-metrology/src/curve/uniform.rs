@@ -63,31 +63,34 @@ impl Stations for Uniform<'_> {
         ]
     }
     #[inline]
-    fn at(&self, s: f64) -> V2 {
+    fn at(&self, s: f64, _: &mut usize) -> (V2, f64) {
+        let inside = |f: f64| f * (1.0 - f) * self.h * self.h;
         if self.closed {
             let n = self.pts.len();
             let u = (s / self.h).rem_euclid(n as f64);
             let k = (u.floor() as usize).min(n - 1);
-            return lerp(self.pts[k], self.pts[(k + 1) % n], u - k as f64);
+            let f = u - k as f64;
+            return (lerp(self.pts[k], self.pts[(k + 1) % n], f), inside(f));
         }
         let last = self.pts.len() - 1;
         let u = (s / self.h).clamp(0.0, last as f64);
         let k = (u.floor() as usize).min(last - 1);
-        lerp(self.pts[k], self.pts[k + 1], u - k as f64)
+        let f = u - k as f64;
+        (lerp(self.pts[k], self.pts[k + 1], f), inside(f))
     }
 }
 
 /// [`chord_tangents_on`] for open stations `h` apart.
 pub(crate) fn chord_tangents(pts: &[V2], h: f64, window: f64, tan: &mut Vec<V2>) {
     let closed = false;
-    chord_tangents_on(&Uniform { pts, h, closed }, window, tan);
+    chord_tangents_on(&Uniform { pts, h, closed }, window, tan, |_| ());
 }
 
 /// [`chord_tangents_on`] for a closed loop of at least three stations `h` apart: every
 /// chord is centred, across the seam where it must.
 pub(crate) fn chord_tangents_closed(pts: &[V2], h: f64, window: f64, tan: &mut Vec<V2>) {
     let closed = true;
-    chord_tangents_on(&Uniform { pts, h, closed }, window, tan);
+    chord_tangents_on(&Uniform { pts, h, closed }, window, tan, |_| ());
 }
 
 /// [`curvature_by`] for open stations `h` apart, whose end tangents belong to the middle

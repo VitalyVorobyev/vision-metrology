@@ -48,17 +48,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   vertex, down to three. Uneven vertex spacing no longer biases the curvature anywhere on
   the curve: with a window of one spacing, spacings within ±30 % used to put it up to 7 % off
   in the interior. On evenly spaced points interior values change by rounding only. Tangents
-  and normals are unchanged. The bead and edge trackers use the same curvature to keep a curve
-  from folding, so a track may change near an end that bends sharply.
+  and normals are unchanged. Noise in the points shows twice as strongly in the curvature at
+  the end vertex and 1.33 times at the next one: leave out the ends of a noisy curve.
+  `frames` takes about half the time.
+- The bead and edge trackers use the same curvature to keep a curve from folding, so a
+  track can change where the prior bends sharply near an end or is jagged. With vertices of a
+  smooth prior moved at random by up to 1 px, 11 of 720 bead tracks changed by more than
+  0.05 px, one end by 4.6 px, and in some the steps are now shortened. The rms error over
+  all tracks is the same within 0.0001 px, or smaller.
 - **Stiff smoothing pulled a tracked edge or bead back towards the prior.** At 1 px station
   spacing, an edge 5 px from the prior read 4.98 px off at `bending_px` 30, 4.82 at 50 and
   1.68 at 100. A constant or linear offset now passes in full at every `bending_px`,
   `tension_px` and `spacing` the config accepts, with stations missing too. This holds for
   `EdgeTracker`, open and closed, and `BeadTracker`. At the default settings an edge changes
-  by rounding only, and a bead on a noisy image by up to 0.0002 px in its centreline and
-  0.003 px in a station's width. With both lengths at 0, a gap is now bridged by a
-  straight line, where the curve used to jump back to the prior. The smoothing itself is
-  about 20 % faster on an open curve and twice as fast on a closed one.
+  by rounding only. A bead's centreline and the width at a station move by up to 0.0001 and
+  0.002 px with 3 grey levels of noise and by 0.001 and 0.013 px with 15. With 30, the
+  centreline moves by 0.001 px and 999 of 1000 widths by at most 0.02 px; rarely, a station
+  chooses another edge. The error against the truth is the same. With damping and both
+  lengths at 0, a gap is now bridged by a straight line, where the curve used to jump back
+  to the prior. The smoothing itself takes about 20 % less time on an open curve and half
+  the time on a closed one.
 - **The covariance of `fit_similarity` was wrong far from the origin.** For points about
   50,000 units from it, the variances of the angle and of a mapped point came out negative.
   The error starts at about 10⁻⁵ of the value at 4,000 units. The covariances of

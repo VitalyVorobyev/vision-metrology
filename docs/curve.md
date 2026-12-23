@@ -95,6 +95,11 @@ smoothing there is.
   circular arc the curvature is `1/R` at every vertex, the ends included, with even or
   uneven spacing. It draws on the curve up to `window` plus one vertex spacing to either
   side.
+- **Noise near an open end:** the chords shrink there, so the curvature is noisier the
+  closer a vertex is to the end. With 0.1 px of noise on points 4 px apart and a window of
+  10 px, its standard deviation is 0.015 /px at the end vertex, 0.005 at the next and 0.0009
+  away from the ends. A wider window does not change the first two. Leave out the vertices
+  within a window of the ends, or resample the curve more coarsely before asking.
 
 Choose the window for the data. A few vertex spacings average sampling noise. Features
 shorter than the window are rounded. Curvature compares neighbouring vertices, so it

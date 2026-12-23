@@ -102,7 +102,9 @@ pub struct BeadTuning {
     /// Bending length `ℓ2`, in pixels: the penalty on a correction's curvature. A
     /// correction whose wavelength is shorter than about `2π·ℓ2` is suppressed in one
     /// pass; a longer one passes. Every finite length is solved as accurately: the longest
-    /// give, without damping and tension, the straight line nearest to the offsets.
+    /// give, without damping and tension, the straight line nearest to the offsets. With
+    /// damping, tension and bending all 0, a gap is bridged by a straight line between the
+    /// corrections at its two sides.
     pub bending_px: f32,
     /// How each station's observation is weighted against the curve, with its constant in
     /// pixels. A robust loss keeps a wrong pair from pulling the curve.

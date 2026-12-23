@@ -66,7 +66,7 @@ Other operators:
 | `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps | 94 µs / 0.92 ms |
 | `curve::Curve::closed`, 1000 / 10 000 vertices | 2.0 / 20.4 µs |
 | `curve::Curve::resample_count`, 1000 / 10 000 vertices | 4.0 / 41 µs |
-| `curve::Curve::frames`, 1000 / 10 000 vertices, 5 px window | 32 / 394 µs |
+| `curve::Curve::frames`, 1000 / 10 000 vertices, 5 px window | under 32 / 394 µs |
 | `curve::Curve::nearest`, one query, 1000 / 10 000 vertices | 4.8 / 48 µs |
 | `curve::Curve::at`, one query, 1000 / 10 000 vertices | 19 / 25 ns |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 20 px inwards, round joins | 245 µs / 9.6 ms |
@@ -130,9 +130,6 @@ derivative samples per end. The sample count grows with bead width.
 
 | Operation | Time |
 |---|---|
-| robust Whittaker smoother, 1 000 samples, 1 + 5 Huber solves | 112 µs |
-| robust Whittaker smoother, 10 000 samples | 1.16 ms |
-| robust Whittaker smoother, 100 000 samples | 11.5 ms |
 | min-path, 300 layers × 65 × 21 cells × 2 planes, bands 8 and 2 | 3.02 ms |
 | min-path, 61 rays × 113 radii, band 8, ends pinned | 24.3 µs |
 
@@ -140,17 +137,11 @@ The periodic variants against the open ones, measured together:
 
 | Operation | Open | Periodic |
 |---|---:|---:|
-| robust Whittaker smoother, 1 000 samples | 112 µs | 249 µs |
-| robust Whittaker smoother, 10 000 samples | 1.16 ms | 2.60 ms |
-| robust Whittaker smoother, 100 000 samples | 11.5 ms | 25.6 ms |
 | min-path, 300 layers × 41 bins × 2 planes, band 8, with every layer's rival | 166 µs | 377 µs |
 | the same, path only | | 163 µs |
 
-- **The smoother is linear in its length.** It takes about 20 ns per sample and solve at
-  every size: 112, 116 and 115 ns per sample over its six solves. The bead tracker's own
-  solves are a few hundred samples long. The smoother's rows, open and periodic, are for a
-  banded factorisation of its normal equations. The solve in use now took 0.78 of the open
-  times and 0.45 of the periodic ones when the two ran in turn.
+- **The smoother is linear in its length,** at the same time per sample from 300 samples to
+  10 000. The bead tracker's own solves are a few hundred samples long.
 - **The min-path is linear in its states.** It costs about 3.7 ns per state for the
   forward pass, the backward pass and the backtrack together. Most of that is the band
   passes.

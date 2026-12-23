@@ -95,22 +95,12 @@ pub(crate) trait Stations {
     /// The ends of the first and of the last segment of an open curve: the one-sided
     /// chords of its two end vertices.
     fn end_chords(&self) -> [(V2, V2); 2];
-    /// The point at arc length `s`: clamped to the ends when open, wrapped when closed.
-    fn at(&self, s: f64) -> V2;
-}
-
-/// The half-length `r` of vertex `i`'s tangent chord in arc length, for the half-window
-/// `window`: `None` for an end vertex of an open curve and any duplicate of it, whose
-/// chord is the end segment.
-pub(crate) fn half_chord<S: Stations>(c: &S, window: f64, i: usize) -> Option<f64> {
-    let (s, length) = (c.s(i), c.length());
-    if c.closed() {
-        Some(window.min(0.25 * length))
-    } else if i == 0 || s <= 0.0 || i == c.len() - 1 || s >= length {
-        None
-    } else {
-        Some(window.min(s).min(length - s))
-    }
+    /// The point at arc length `s`, clamped to the ends when open and wrapped when closed,
+    /// and `(s − p)(q − s)` for the segment `p..q` it falls in.
+    ///
+    /// `near` is a segment to start looking from, and holds the one found afterwards. It
+    /// changes the time only.
+    fn at(&self, s: f64, near: &mut usize) -> (V2, f64);
 }
 
 /// Fill `tan` with each vertex's unit tangent: the chord from arc length `s − r` to
@@ -126,17 +116,45 @@ pub(crate) fn half_chord<S: Stations>(c: &S, window: f64, i: usize) -> Option<f6
 /// A vertex whose chord has no length takes the tangent of the nearest vertex before it
 /// that has one (on an open curve a leading run takes the first one after it); `(1, 0)`
 /// when none has one.
-pub(crate) fn chord_tangents_on<S: Stations>(c: &S, window: f64, tan: &mut Vec<V2>) {
-    let n = c.len();
-    let closed = c.closed();
+///
+/// `station` is handed, for each vertex in turn, the arc length at which the curve that the
+/// polyline samples has the direction of its chord. Exact on a circle while the turn
+/// between vertices is small. A chord of a circle is parallel to the tangent halfway along
+/// its arc, so an end segment's chord belongs to the segment's middle. A symmetric chord
+/// belongs to its vertex if both its ends are on the circle. But between vertices `p` and
+/// `q` the polyline runs inside the circle by `κ/2·(s − p)(q − s)`: where that differs
+/// between the ends the chord is tilted, by `κ·Δ/(4r)` for the difference `Δ` of the
+/// products.
+#[inline]
+pub(crate) fn chord_tangents_on<S: Stations>(
+    c: &S,
+    window: f64,
+    tan: &mut Vec<V2>,
+    mut station: impl FnMut(f64),
+) {
+    let (n, length, closed) = (c.len(), c.length(), c.closed());
     let [first, last] = c.end_chords();
+    let half = |(a, b): (V2, V2)| 0.5 * (b[0] - a[0]).hypot(b[1] - a[1]);
+    let (mut near_a, mut near_b) = (0, 0);
     tan.clear();
     for i in 0..n {
         let s = c.s(i);
-        let (a, b) = match half_chord(c, window, i) {
-            Some(r) => (c.at(s - r), c.at(s + r)),
-            None if i == 0 || s <= 0.0 => first,
-            None => last,
+        let (a, b) = if !closed && (i == 0 || s <= 0.0) {
+            station(half(first));
+            first
+        } else if !closed && (i == n - 1 || s >= length) {
+            station(length - half(last));
+            last
+        } else {
+            let r = if closed {
+                window.min(0.25 * length)
+            } else {
+                window.min(s).min(length - s)
+            };
+            let (a, inside_a) = c.at(s - r, &mut near_a);
+            let (b, inside_b) = c.at(s + r, &mut near_b);
+            station(s + (inside_b - inside_a) / (4.0 * r));
+            (a, b)
         };
         let d = sub(b, a);
         let norm = d[0].hypot(d[1]);
