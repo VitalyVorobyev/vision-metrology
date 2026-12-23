@@ -44,7 +44,8 @@ pub struct MeasureArc {
     /// Start angle, in radians.
     pub angle_start: f32,
     /// Signed angular extent, in radians. Positive sweeps from +x towards +y, clockwise
-    /// on screen.
+    /// on screen. An edge's `t` is the arc length travelled from `angle_start`, positive
+    /// for either sign.
     pub angle_extent: f32,
     /// Half-width of the radial averaging band, in pixels.
     pub half_width: f32,
@@ -378,10 +379,13 @@ impl Placement {
             Placement::Arc(a) => {
                 let phi = a.angle_start + a.angle_extent * x / denom;
                 let (s, c) = phi.sin_cos();
-                (
-                    a.center + Vec2f::new(c, s) * a.radius,
-                    (phi - a.angle_start) * a.radius,
-                )
+                // Arc length travelled, whichever way the scan turns.
+                let turned = if a.angle_extent < 0.0 {
+                    a.angle_start - phi
+                } else {
+                    phi - a.angle_start
+                };
+                (a.center + Vec2f::new(c, s) * a.radius, turned * a.radius)
             }
             Placement::Radial(r) => {
                 let (s, c) = r.angle.sin_cos();

@@ -95,8 +95,12 @@ pub(crate) trait Stations {
     /// The ends of the first and of the last segment of an open curve: the one-sided
     /// chords of its two end vertices.
     fn end_chords(&self) -> [(V2, V2); 2];
-    /// The point at arc length `s`: clamped to the ends when open, wrapped when closed.
-    fn at(&self, s: f64) -> V2;
+    /// The point at arc length `s`, clamped to the ends when open and wrapped when closed,
+    /// and `(s − p)(q − s)` for the segment `p..q` it falls in.
+    ///
+    /// `near` is a segment to start looking from, and holds the one found afterwards. It
+    /// changes the time only.
+    fn at(&self, s: f64, near: &mut usize) -> (V2, f64);
 }
 
 /// Fill `tan` with each vertex's unit tangent: the chord from arc length `s − r` to
@@ -112,24 +116,45 @@ pub(crate) trait Stations {
 /// A vertex whose chord has no length takes the tangent of the nearest vertex before it
 /// that has one (on an open curve a leading run takes the first one after it); `(1, 0)`
 /// when none has one.
-pub(crate) fn chord_tangents_on<S: Stations>(c: &S, window: f64, tan: &mut Vec<V2>) {
-    let n = c.len();
-    let length = c.length();
-    let closed = c.closed();
+///
+/// `station` is handed, for each vertex in turn, the arc length at which the curve that the
+/// polyline samples has the direction of its chord. Exact on a circle while the turn
+/// between vertices is small. A chord of a circle is parallel to the tangent halfway along
+/// its arc, so an end segment's chord belongs to the segment's middle. A symmetric chord
+/// belongs to its vertex if both its ends are on the circle. But between vertices `p` and
+/// `q` the polyline runs inside the circle by `κ/2·(s − p)(q − s)`: where that differs
+/// between the ends the chord is tilted, by `κ·Δ/(4r)` for the difference `Δ` of the
+/// products.
+#[inline]
+pub(crate) fn chord_tangents_on<S: Stations>(
+    c: &S,
+    window: f64,
+    tan: &mut Vec<V2>,
+    mut station: impl FnMut(f64),
+) {
+    let (n, length, closed) = (c.len(), c.length(), c.closed());
     let [first, last] = c.end_chords();
+    let half = |(a, b): (V2, V2)| 0.5 * (b[0] - a[0]).hypot(b[1] - a[1]);
+    let (mut near_a, mut near_b) = (0, 0);
     tan.clear();
     for i in 0..n {
         let s = c.s(i);
-        let (a, b) = if closed {
-            let r = window.min(0.25 * length);
-            (c.at(s - r), c.at(s + r))
-        } else if i == 0 || s <= 0.0 {
+        let (a, b) = if !closed && (i == 0 || s <= 0.0) {
+            station(half(first));
             first
-        } else if i == n - 1 || s >= length {
+        } else if !closed && (i == n - 1 || s >= length) {
+            station(length - half(last));
             last
         } else {
-            let r = window.min(s).min(length - s);
-            (c.at(s - r), c.at(s + r))
+            let r = if closed {
+                window.min(0.25 * length)
+            } else {
+                window.min(s).min(length - s)
+            };
+            let (a, inside_a) = c.at(s - r, &mut near_a);
+            let (b, inside_b) = c.at(s + r, &mut near_b);
+            station(s + (inside_b - inside_a) / (4.0 * r));
+            (a, b)
         };
         let d = sub(b, a);
         let norm = d[0].hypot(d[1]);
@@ -163,11 +188,19 @@ pub(crate) fn chord_tangents_on<S: Stations>(c: &S, window: f64, tan: &mut Vec<V
     }
 }
 
-/// Fill `kappa` with each vertex's signed curvature from the turn between its
-/// neighbours' tangents, over the arc length `span(a, b)` between those neighbours
-/// (one-sided at the ends of an open curve, around the seam on a closed one). Positive
-/// turns towards `+n`, the side the centre of curvature is on. A vertex whose neighbours
-/// coincide has curvature 0.
+/// Fill `kappa` with each vertex's signed curvature: the turn between its neighbours'
+/// tangents (its own and one neighbour's at the ends of an open curve, around the seam on
+/// a closed one) over the arc length `span(a, b)` between the points those two tangents
+/// belong to. Positive turns towards `+n`, the side the centre of curvature is on.
+///
+/// A tangent belongs to the point where the curve has the direction of its chord. For a
+/// symmetric chord on even stations that is the vertex; for an end segment it is the
+/// segment's middle, and a span taken to the end vertex itself would halve the curvature
+/// there.
+///
+/// A vertex whose neighbours have one tangent chord between them (duplicate points) takes
+/// the curvature of the nearest vertex before it that has one, or for a leading run the
+/// first one after it; 0 when none has one.
 pub(crate) fn curvature_by(
     tan: &[V2],
     closed: bool,
@@ -176,6 +209,7 @@ pub(crate) fn curvature_by(
 ) {
     let n = tan.len();
     kappa.clear();
+    let mut leading = 0;
     for i in 0..n {
         let (a, b) = if closed {
             ((i + n - 1) % n, (i + 1) % n)
@@ -185,6 +219,14 @@ pub(crate) fn curvature_by(
         let (ta, tb) = (tan[a], tan[b]);
         let turn = cross(ta, tb).atan2(dot(ta, tb));
         let len = span(a, b);
-        kappa.push(if len > 0.0 { turn / len } else { 0.0 });
+        if len > 0.0 {
+            kappa.push(turn / len);
+        } else {
+            leading += usize::from(leading == i);
+            kappa.push(kappa.last().copied().unwrap_or(0.0));
+        }
+    }
+    if let Some(&first) = kappa.get(leading) {
+        kappa[..leading].fill(first);
     }
 }

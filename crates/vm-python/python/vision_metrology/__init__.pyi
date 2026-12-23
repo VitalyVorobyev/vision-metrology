@@ -1142,7 +1142,9 @@ class Caliper:
         config: Optional[MeasureConfig] = None,
     ) -> Caliper:
         """Scans along a circular arc from `angle_start` over `angle_extent` (radians) and
-        averages radially. For features that cross the circle, such as gear teeth."""
+        averages radially. For features that cross the circle, such as gear teeth. An
+        edge's `t` is the arc length travelled from `angle_start`, for either sign of
+        `angle_extent`."""
     @staticmethod
     def radial(
         center: Tuple[float, float],
@@ -2568,7 +2570,8 @@ class Curve:
     def frames(self, window: float) -> CurveFrames:
         """Tangent, normal and curvature at every vertex. The tangent is the chord
         from arc length `s - window` to `s + window`; curvature is the turn between
-        the neighbouring vertices' tangents over the arc length between them."""
+        the neighbouring vertices' tangents over the arc length between them, and is
+        1/R on a circular arc at every vertex, the ends included."""
     def at(self, s: float) -> Optional[CurvePoint]:
         """The point at arc length `s`. `None` outside `0..length` on an open curve;
         a closed curve wraps."""

@@ -220,7 +220,9 @@ corrections `dᵢ` that minimise
 
 and moves each station by `dᵢ` along its normal. In plain terms:
 - **Stations without a pair have weight 0.** The penalties bridge them, so a gap is filled
-  smoothly from both sides.
+  smoothly from both sides. With `damping`, `tension_px` and `bending_px` all 0 nothing
+  smooths, and a gap is bridged by a straight line between the corrections at its two sides;
+  a bare end takes the correction of the last station with a pair.
 - **`loss` (`ρ`) is robust.** The default is Huber with a 1 px constant, so one wrong pair
   pulls the curve far less than its offset; Tukey removes it. A pass first solves by
   least squares, then reweights up to `irls_iters` times; Tukey anneals from the largest

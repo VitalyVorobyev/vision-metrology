@@ -360,7 +360,7 @@ pub(super) fn run<P: Pixel, R: Probe>(
             t.irls_iters.get(),
             &mut s.solve,
         )
-        .ok_or(Error::Degenerate("bead solve lost positive definiteness"))?;
+        .ok_or(Error::Degenerate("bead solve is not finite"))?;
         let alpha = step_scale(&s.pts, &s.normals, &s.kappa, s.solve.d());
         let solved_max = s.solve.d().iter().fold(0.0f64, |m, d| m.max(d.abs()));
         s.applied.clear();
