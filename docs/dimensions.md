@@ -155,8 +155,10 @@ is `smallest` and `largest`.
 - You say up to which angle two edges still form a gap. Above it the reason is `TooOblique`, and
   without a common stretch `NoCommonExtent`.
 - For a fit limit, check `smallest` for a part that has to go in, and `largest` for play. For edges
-  that are parallel to within the noise, the two differ from `middle` by chance alone. The ends are those
-  of the points: a tapered slot goes on to its corners.
+  that are parallel to within the noise, the two differ from `middle` by chance alone.
+- **A tapered slot is narrower at its corner than `smallest`**, which is taken at the last caliper. The
+  difference is the `angle` times the distance from there to the corner: subtract it before you check
+  the limit, and add it to `largest`.
 
 ## Rectangles, slots and ellipses
 
