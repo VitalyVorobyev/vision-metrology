@@ -100,9 +100,9 @@ them. Measured on 1280×1024 can-end frames, with everything else at its default
 
 | `min_contrast` | frames found | median score |
 |---|---|---|
-| `Contrast::Raw(0.0)` (default) | 50 / 50 | 0.785 |
-| `Contrast::Raw(200.0)` | 50 / 50 | 0.863 |
-| `Contrast::Raw(400.0)` | 50 / 50 | **0.998** |
+| `Contrast::Raw(0.0)` (default) | 50 / 50 | 0.769 |
+| `Contrast::Raw(200.0)` | 50 / 50 | 0.829 |
+| `Contrast::Raw(400.0)` | 50 / 50 | **0.997** |
 
 No value suits every part and light: in the same study no single value, in any of five units,
 worked for teaching on 90% of the images. So choose it for each setup:
@@ -371,6 +371,18 @@ rest: a disc keeps the grid's angle and still gets its position and scale.
 
 Both modes measure the scale, also with a fixed scale range such as `(1, 1)`: a part that is
 1% larger than the model reads 1.01.
+
+## Parts that are not rigid
+
+A pose describes one rigid body. If the model holds two that move against each other, such as a
+tab on a panel, the pose follows the one with more model points, sometimes the other, and does
+not say which. **Teach the edges of one body alone**, with a mask, and give each its own model.
+On [can ends](evidence/matching.md#real-data-how-accurate-the-poses-are) a tab taught alone, under
+dome light, was right to 0.03°. In the dark field, where the model held panel and tab, the panel's
+angle was right to 0.2°, but on 3 of 90 parts a pose was over 1° off. Doubt a pose if:
+- `SingleFit` and `LeastSquares` differ by more than about 0.5°, which showed two of those three;
+- its score is well below what your parts usually get, although most such poses were right;
+- the angle between two bodies of the part, each with its own model, is one the part cannot have.
 
 ## Checking poses on your own data
 

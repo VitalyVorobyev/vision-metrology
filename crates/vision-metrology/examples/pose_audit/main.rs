@@ -197,7 +197,7 @@ fn audit(args: AuditArgs) -> Result<()> {
     let frames = frames_in(&args.common.scene_dir)?;
     std::fs::create_dir_all(&args.out_dir)?;
 
-    let roi_center = Point2f::new(s.roi.x + 0.5 * s.roi.width, s.roi.y + 0.5 * s.roi.height);
+    let roi_center = corr::roi_center(&s.reference, s.roi);
 
     let mut matcher = ShapeMatcher::new();
     let mut det = Edge2DDetector::new();
@@ -354,7 +354,7 @@ fn xcheck(args: XcheckArgs) -> Result<()> {
     let frames = frames_in(&args.common.scene_dir)?;
     let n = frames.len().min(args.max_frames);
 
-    let roi_center = Point2f::new(s.roi.x + 0.5 * s.roi.width, s.roi.y + 0.5 * s.roi.height);
+    let roi_center = corr::roi_center(&s.reference, s.roi);
 
     // corrmatch: template = the reference ROI patch, full rotation search.
     let (tpl, tw, th) = corr::roi_patch(&s.reference, s.roi);
