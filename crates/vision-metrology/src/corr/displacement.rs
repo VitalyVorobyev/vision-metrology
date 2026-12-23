@@ -71,7 +71,7 @@ pub struct Displacement {
 /// `curr`. If the content moved partly out of the image, the best remaining
 /// placement can be returned with a high score. It mostly lies against the edge,
 /// and [`Displacement::status`] is then [`DisplacementStatus::ImageEdge`]. So is a
-/// right shift that ends there. Content that left the image by more than about 3 px
+/// right shift that ends there. Content that left the image by 2 px or more
 /// can also match somewhere inside, at scores up to 0.8 in a test on smooth texture,
 /// and is then accepted. A window at least `cfg.search` pixels from every edge of
 /// `curr` has neither problem.
