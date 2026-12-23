@@ -896,6 +896,16 @@ def test_caliper_move_to_keeps_the_config():
     with pytest.raises(vm.MeasureRejected):
         arc.measure(disc)  # entirely inside the disc: nothing to cross
 
+    # A bar across the arc has the same width scanned either way: `t` is the arc length
+    # travelled from the start.
+    bar = np.zeros((160, 160), dtype=np.uint8)
+    bar[80:100, :] = 200
+    ahead = vm.Caliper.arc((80.0, 80.0), 40.0, -0.5, 1.3, 1.0).measure_pairs(bar)
+    back = vm.Caliper.arc((80.0, 80.0), 40.0, 0.8, -1.3, 1.0).measure_pairs(bar)
+    assert len(ahead) == len(back) == 1
+    assert ahead[0].width > 19.0 and abs(ahead[0].width - back[0].width) < 0.01
+    assert 0.0 < back[0].first.t < back[0].second.t < 1.3 * 40.0
+
 
 def test_caliper_in_order_selection_reads_a_bar_and_names_a_missing_edge():
     bar = np.zeros((96, 96), dtype=np.uint8)
@@ -2827,6 +2837,50 @@ def test_laser_1d_edge_segmentation_and_raw_edgels_parity():
     assert graph.num_edges >= 1
     regions = vm.grow_regions(graph, max_gap=2.0, min_area=20)
     assert regions.shape == box.shape and np.any(regions >= 0)
+
+
+@pytest.mark.parametrize("sigma", [0.0, -1.0, float("nan"), float("inf"), 1e30])
+def test_an_unusable_sigma_raises(sigma):
+    img = np.zeros((8, 8), dtype=np.uint8)
+    sig = np.zeros(8, dtype=np.float32)
+    laser_cfg, edge_cfg = vm.LaserExtractConfig(), vm.Edge1DConfig()
+    laser_cfg.sigma = edge_cfg.sigma = sigma
+    for call in (
+        lambda: vm.LaserExtractConfig(sigma=sigma),
+        lambda: vm.LaserExtractor(sigma),
+        lambda: vm.LaserExtractor().set_sigma(sigma),
+        lambda: vm.extract_laser_line(img, laser_cfg),
+        lambda: vm.Edge1DConfig(sigma=sigma),
+        lambda: vm.Edge1DDetector(sigma),
+        lambda: vm.Edge1DDetector().set_sigma(sigma),
+        lambda: vm.Edge1DDetector().detect(sig, edge_cfg),
+        lambda: vm.Edge1DDetector().smooth(sig, edge_cfg),
+    ):
+        with pytest.raises(ValueError, match="edge s"):
+            call()
+
+
+@pytest.mark.parametrize("weight", [float("nan"), float("inf"), float("-inf")])
+def test_a_laser_prior_weight_that_is_not_finite_raises(weight):
+    img = np.zeros((8, 8), dtype=np.uint8)
+    with pytest.raises(ValueError, match="prior_weight"):
+        vm.extract_laser_line(img, vm.LaserExtractConfig(prior_weight=weight))
+
+
+def test_extreme_laser_and_edge_windows_do_not_panic():
+    big = 2**64 - 1
+    x = np.arange(64, dtype=np.float32)
+    row = 200.0 * np.exp(-0.5 * ((x - 30.25) / 1.5) ** 2)
+    img = np.tile(row.astype(np.float32), (20, 1))
+    cfg = vm.LaserExtractConfig(axis="cols", roi_half_width=big, smoothing_half_window=big)
+    pts = vm.extract_laser_line(img.T.copy(), cfg).points()
+    assert np.abs(pts[:, 1] - 30.25).max() < 0.05
+
+    centroid = vm.Edge1DConfig(refine="centroid", centroid_radius=big, pos_thresh=5.0)
+    rising = [p for p in vm.Edge1DDetector().detect(row, centroid) if p.polarity == "rising"]
+    assert len(rising) == 1 and 27.0 < rising[0].x < 30.0
+    with pytest.raises(ValueError):
+        vm.Edge1DConfig(smooth_radius=big)
 
 
 def test_presmooth_modes_in_lsd_and_shape_model():

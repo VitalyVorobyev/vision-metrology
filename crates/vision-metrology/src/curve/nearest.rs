@@ -6,6 +6,13 @@ use super::stations::{V2, cross, dot, lerp, sub};
 use super::{Curve, point, v2};
 
 /// Which side of a [`Curve`] a point is on, by the curve's normal `n = (−t_y, t_x)`.
+///
+/// For a closed curve that does not cross itself, one side is the inside and the other
+/// the outside, at its corners too. Two places are on neither side and get one by
+/// convention:
+/// - past an open end, exactly in line with the end segment: `Positive` past the last
+///   vertex, `Negative` before the first;
+/// - beyond a vertex where the curve turns back exactly onto itself: `Positive`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Side {
     /// The side `+n` points to: where the centre of curvature is when curvature is
@@ -13,8 +20,7 @@ pub enum Side {
     Positive,
     /// The side `−n` points to.
     Negative,
-    /// On the curve, or on the line of the nearest segment beyond the curve (past an
-    /// open end, along its tangent).
+    /// On the curve: the distance is zero.
     On,
 }
 
@@ -136,13 +142,19 @@ impl Curve {
 
         let (a, b) = (self.vertex(seg), self.vertex(seg + 1));
         let nearest = lerp(a, b, f);
-        let turn = cross(sub(b, a), sub(q, nearest));
-        let side = if d2 > 0.0 && turn > 0.0 {
-            Side::Positive
-        } else if d2 > 0.0 && turn < 0.0 {
-            Side::Negative
+        let turn = if d2 > 0.0 {
+            self.turn_towards(q, seg, f)
         } else {
-            Side::On
+            0.0
+        };
+        // Exactly on the line of the segment under it, `q` is on the curve, and `d2` was
+        // the rounding of the nearest point.
+        let (distance, side) = if turn > 0.0 {
+            (distance, Side::Positive)
+        } else if turn < 0.0 {
+            (distance, Side::Negative)
+        } else {
+            (0.0, Side::On)
         };
         Ok(NearestPoint {
             s: (self.cum[seg] + f * (self.cum[seg + 1] - self.cum[seg])) as f32,
@@ -151,5 +163,57 @@ impl Curve {
             side,
             ambiguous,
         })
+    }
+
+    /// A number with the sign of the side `q` is on, given that the point nearest to it
+    /// is the fraction `f` along segment `seg`, which has length, and is not `q`. Zero
+    /// only when `q` is on that segment.
+    fn turn_towards(&self, q: V2, seg: usize, f: f64) -> f64 {
+        let (a, b) = (self.vertex(seg), self.vertex(seg + 1));
+        let along = sub(b, a);
+        if f > 0.0 && f < 1.0 {
+            return cross(along, sub(q, a));
+        }
+        // A vertex: the segments with length that end and start there.
+        let n = self.segments();
+        let with_length = |k: usize| {
+            let d = sub(self.vertex(k % n + 1), self.vertex(k % n));
+            (dot(d, d) > 0.0).then_some(d)
+        };
+        let (vertex, before, after) = if f > 0.0 {
+            let mut next = (seg + 1..seg + n).take_while(|&k| self.closed || k < n);
+            (b, Some(along), next.find_map(with_length))
+        } else {
+            let mut back = (seg + 1..seg + n)
+                .rev()
+                .take_while(|&k| self.closed || k >= n);
+            (a, back.find_map(with_length), Some(along))
+        };
+        let away = sub(q, vertex);
+        let unit = |d: V2| {
+            let len = d[0].hypot(d[1]);
+            [d[0] / len, d[1] / len]
+        };
+        match (before, after) {
+            (Some(t), Some(u)) => {
+                let (t, u) = (unit(t), unit(u));
+                if dot(t, u) >= 0.0 {
+                    // Up to a quarter turn, the sum of the two normals is within 45° of
+                    // the direction to `q` or of its opposite.
+                    return cross([t[0] + u[0], t[1] + u[1]], away);
+                }
+                // A sharper corner is nearest only to points outside its turn. The sum
+                // of the normals vanishes as it closes, but the turn keeps its sign.
+                if cross(t, u) > 0.0 { -1.0 } else { 1.0 }
+            }
+            (Some(t), None) => match cross(t, away) {
+                0.0 => 1.0,
+                turn => turn,
+            },
+            (None, u) => match cross(u.unwrap_or(along), away) {
+                0.0 => -1.0,
+                turn => turn,
+            },
+        }
     }
 }

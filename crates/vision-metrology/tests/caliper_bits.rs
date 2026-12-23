@@ -456,8 +456,8 @@ fn caliper_output_is_bit_identical_to_the_pinned_implementation() {
 
 const EXPECTED_CASES: usize = 2132;
 /// The combined hash at opt-level 0 (`cargo test`).
-const EXPECTED_COMBINED_DEBUG: u64 = 0x5e9a_2663_38b6_7136;
+const EXPECTED_COMBINED_DEBUG: u64 = 0xe418_065e_5bff_9d25;
 /// The combined hash in an optimised build (`cargo test --release`). Two cases differ
 /// from the debug build, `radial/0.9/10/0.45` and `model/apply`, both from one-ulp
 /// `sincos` differences in the sample points.
-const EXPECTED_COMBINED_RELEASE: u64 = 0x56eb_bb4c_19b6_8050;
+const EXPECTED_COMBINED_RELEASE: u64 = 0x12bc_2009_b736_4473;

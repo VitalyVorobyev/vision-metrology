@@ -54,17 +54,37 @@ Reuse one extractor over a sequence: it keeps its buffers.
 |---|---|---|
 | `axis` | rows | The stripe runs closer to horizontal: scan columns |
 | `min_width`, `max_width` | 2–10 px | Always check these against your stripe. The width is the distance between its two edges, not its full extent: about 4.8 px for a Gaussian stripe of σ 2 px |
-| `min_score` | 0 | Reflections or texture are taken for the stripe. The score is the sum of the two edge strengths, less the `prior_weight` penalty, so it scales with contrast |
+| `min_score` | 0 | Always set it [above the noise](#noise-and-reflections). Reflections or texture are taken for the stripe. The score is the sum of the two edge strengths, less the `prior_weight` penalty, so it scales with contrast |
 | `prior_weight` | 0.2 | The image is not 8-bit, or the stripe is very faint. See [below](#images-that-are-not-8-bit) |
 | `max_jump_px` | 8 px | The surface has steps that move the stripe further between neighbouring lines |
-| `max_gap_scans` | 5 | After this many empty lines the search starts afresh |
-| `roi_half_width` | 32 px | The stripe is wider, or moves quickly |
-| `smoothing` | none | Single lines jump. The running median keeps corners |
+| `max_gap_scans` | 5 | After more than this many empty lines the whole line is searched afresh |
+| `roi_half_width` | 32 px | A reflection is nearer than this: [set it below the distance](#noise-and-reflections). The stripe is wider, or moves quickly |
+| `smoothing` | none | Single lines jump. The running median keeps corners and slopes. It does not reach the first and last line of a run |
 
 In Rust `prior_weight` and the last four are in `LaserExtractConfig::tuning`.
 
 Scanning columns copies each column first. If you already hold a transposed image,
-`ColAccess::Transposed` avoids the copy.
+`ColAccess::Transposed` avoids the copy. The samples are the same.
+
+### Noise and reflections
+
+While the extractor follows a stripe it looks only within `roi_half_width` of it. Two settings
+decide what it can confuse with the stripe there:
+
+- **`min_score` above the noise.** At 0, noise passes for a stripe on lines that have none.
+  With the default `sigma`, a pair of edges made of noise scores up to about twice the noise's
+  standard deviation, and a stripe of σ 1.5 px about half its contrast. For a noise of 2 grey
+  levels, 5 rejects almost all noise and keeps stripes of contrast 15 and up.
+- **`roi_half_width` below the distance of the nearest reflection.** A brighter reflection
+  inside the window takes the place of the stripe. In a synthetic test with reflections 15 to
+  28 px away, 55 lines of 200 were wrong with the default of 32 px, and 6 with 12 px. The
+  stripe must still move by less than this between neighbouring lines.
+
+A brighter reflection outside the window does no harm, up to about 30 times the strength of the
+stripe. When a step moves the stripe out of the window, only noise is left in it. The extractor
+sees that the pair it follows could be noise and that a stronger one is elsewhere on the line.
+It then reports no stripe, and finds it again after `max_gap_scans` lines. This needs a contrast
+of at least about 6 times the noise.
 
 ### Images that are not 8-bit
 
@@ -144,4 +164,6 @@ synthetic scenes is in
 | The centre follows a reflection | `min_score` is too low, or `roi_half_width` includes the reflection |
 | Few or no lines are found on an `f32` image in 0–1 | `prior_weight` is still 0.2. [Scale it](#images-that-are-not-8-bit) |
 | Lines are lost after a step | The step exceeds `max_jump_px` |
+| The centre moves to a reflection far away | The reflection is more than about 30 times as strong as the stripe, or the stripe is as faint as the noise. Mask the reflection |
+| Noise is reported where there is no stripe | `min_score` is [too low](#noise-and-reflections) |
 | Heights are off by a constant | The sheet is not in the camera frame, or its units are not millimetres |
