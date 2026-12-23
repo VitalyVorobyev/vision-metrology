@@ -34,7 +34,7 @@ fn a_plane_without_a_direction_or_an_offset_is_refused() {
             image_id: image.clone(),
             roi: [24.0, 24.0, 80.0, 80.0],
             min_contrast: 0.15,
-            num_levels: None,
+            max_levels: None,
             keep_contours: None,
             origin: None,
             reference_angle: 0.0,
@@ -49,7 +49,7 @@ fn a_plane_without_a_direction_or_an_offset_is_refused() {
         "calibration_id": calibration,
         "camera_index": 1,
         "objects": [{"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0,
-                     "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0}],
+                     "n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0}],
     }))
     .expect("measure request");
 

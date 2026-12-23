@@ -101,7 +101,8 @@ the list is contiguous and that every citation resolves.
     the type (`Option<T>`, `Option<NonZeroUsize>`, a named enum), never as `0`, `0.0` or an
     empty range. A config past about 8 fields splits its effort fields into a nested
     `tuning` struct, and thresholds that depend on the pixel type carry a unit type
-    ([ADR-0007](adr/0007-configs-say-what-they-mean.md)).
+    ([ADR-0007](adr/0007-configs-say-what-they-mean.md)). A bad config is an `Err`, and
+    nothing found is a result ([ADR-0006](adr/0006-absence-is-a-result.md)).
 11. **The default border mode is `Clamp`** in core and edge, unless configured otherwise.
 12. **Determinism.** No unseeded RNG in library code: a sampler such as RANSAC takes its seed
     from the config. Tests use synthetic fixtures, seeded if

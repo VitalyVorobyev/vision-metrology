@@ -238,7 +238,7 @@ mod tests {
             view(&match_scene),
             match_scene.roi,
             &shape_match::ShapeMatchConfig {
-                min_score: 0.7,
+                min_score: Some(0.7),
                 max_matches: std::num::NonZeroUsize::new(8),
                 greediness: 0.8,
                 model_min_contrast: shape_match::ContrastDoc::Raw(12.0),

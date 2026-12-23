@@ -2,6 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 use vision_metrology::contour::{ContourBuildConfig, build_graph_from_edgels};
+use vision_metrology::curve::Curve;
 use vision_metrology::fit::{
     FitConfig, RansacConfig, RobustLoss, fit_circle, fit_ellipse, fit_line,
 };
@@ -529,9 +530,10 @@ pub fn run_bead(
         BeadPairing::PerStation
     };
 
+    let prior = Curve::open(prior).map_err(|e| format!("{e:?}"))?;
     let mut tracker = BeadTracker::new(cfg).map_err(|e| format!("{e:?}"))?;
     let tracked = tracker
-        .track(img.as_view(), &prior)
+        .track(img.as_view(), &prior, None)
         .map_err(|e| format!("{e:?}"))?;
 
     let stations = tracked

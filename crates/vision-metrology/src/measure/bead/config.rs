@@ -7,6 +7,7 @@ use vm_primitives::Error;
 use super::cap_config::{BeadCapConfig, validate_cap};
 use super::coupling::{BeadPairing, validate_pairing};
 use crate::fit::RobustLoss;
+use crate::measure::caliper::check_strip;
 pub(super) use crate::measure::stations::{non_negative, positive};
 use crate::measure::strip::StripSpec;
 use crate::measure::{
@@ -241,6 +242,7 @@ pub(super) fn validate(cfg: &BeadConfig) -> Result<(), Error> {
                  max_width, clearance or half_width, or raise the step",
             ));
         }
+        check_strip(strip_spec(c, cfg).sample(), &c.to_measure_config())?;
     }
     validate_tuning(&cfg.tuning)?;
     if let Some(c) = &cfg.ends {

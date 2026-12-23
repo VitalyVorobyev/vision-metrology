@@ -110,7 +110,7 @@
               {
                 "enum": [
                   "none",
-                  "interpolate",
+                  "single_fit",
                   "least_squares"
                 ],
                 "type": "string"
@@ -792,22 +792,45 @@
       "DisplacementPairOut": {
         "properties": {
           "dx": {
-            "title": "Dx",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when `status` is `low_texture`",
+            "title": "Dx"
           },
           "dy": {
-            "title": "Dy",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dy"
           },
           "from_image_id": {
             "title": "From Image Id",
             "type": "string"
           },
           "score": {
-            "title": "Score",
-            "type": "number"
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
           },
           "status": {
+            "description": "`accepted`, `image_edge`, `low_score`, `search_boundary` or `low_texture`",
             "title": "Status",
             "type": "string"
           },
@@ -819,9 +842,6 @@
         "required": [
           "from_image_id",
           "to_image_id",
-          "dx",
-          "dy",
-          "score",
           "status"
         ],
         "title": "DisplacementPairOut",
@@ -1299,7 +1319,7 @@
               {
                 "enum": [
                   "none",
-                  "interpolate",
+                  "single_fit",
                   "least_squares"
                 ],
                 "type": "string"
@@ -2097,6 +2117,7 @@
         "type": "object"
       },
       "MeasureObjectIn": {
+        "additionalProperties": false,
         "description": "One metrology object, nominal geometry given in **model frame** (the taught\n`ShapeModel`'s own coordinates, i.e. relative to its `origin`).",
         "properties": {
           "arc": {
@@ -2164,14 +2185,16 @@
             ],
             "title": "By"
           },
-          "caliper_len": {
+          "caliper_half_len": {
             "default": 20.0,
-            "title": "Caliper Len",
+            "description": "reach either side of the shape, px",
+            "title": "Caliper Half Len",
             "type": "number"
           },
-          "caliper_width": {
+          "caliper_half_width": {
             "default": 8.0,
-            "title": "Caliper Width",
+            "description": "averaging either side of the axis, px",
+            "title": "Caliper Half Width",
             "type": "number"
           },
           "cx": {
@@ -2564,6 +2587,7 @@
         "type": "object"
       },
       "ModelCreateRequest": {
+        "additionalProperties": false,
         "properties": {
           "image_id": {
             "title": "Image Id",
@@ -2583,6 +2607,19 @@
             ],
             "title": "Keep Contours"
           },
+          "max_levels": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "most pyramid levels; null for the library's own choice",
+            "title": "Max Levels"
+          },
           "min_contrast": {
             "default": 0.1,
             "description": "fraction of the ROI's grey-value range",
@@ -2590,17 +2627,6 @@
             "maximum": 1.0,
             "title": "Min Contrast",
             "type": "number"
-          },
-          "num_levels": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Num Levels"
           },
           "origin": {
             "anyOf": [
@@ -2756,11 +2782,7 @@
             "title": "Image Id",
             "type": "string"
           },
-          "min_contrast": {
-            "title": "Min Contrast",
-            "type": "number"
-          },
-          "num_levels": {
+          "max_levels": {
             "anyOf": [
               {
                 "type": "integer"
@@ -2769,7 +2791,11 @@
                 "type": "null"
               }
             ],
-            "title": "Num Levels"
+            "title": "Max Levels"
+          },
+          "min_contrast": {
+            "title": "Min Contrast",
+            "type": "number"
           },
           "num_levels_built": {
             "title": "Num Levels Built",
@@ -2827,7 +2853,7 @@
           "image_id",
           "roi",
           "min_contrast",
-          "num_levels",
+          "max_levels",
           "origin",
           "num_levels_built",
           "point_counts"
@@ -3670,7 +3696,7 @@
               {
                 "enum": [
                   "none",
-                  "interpolate",
+                  "single_fit",
                   "least_squares"
                 ],
                 "type": "string"

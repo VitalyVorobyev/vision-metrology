@@ -177,7 +177,7 @@ fn build_model(args: &Args, model_path: &Path, roi: Rect2f) -> Result<ShapeModel
 
 fn search_config(args: &Args) -> ShapeSearchConfig {
     ShapeSearchConfig {
-        min_score: args.min_score,
+        min_score: Some(args.min_score),
         tuning: ShapeSearchTuning {
             greediness: args.greediness,
             ..Default::default()
@@ -202,9 +202,9 @@ fn single(
 
     let mut matcher = ShapeMatcher::new();
     // One warm-up call so the reported time excludes first-touch allocation.
-    let _ = matcher.find(&scene, model, &search);
+    let _ = matcher.find(&scene, model, &search)?;
     let t1 = Instant::now();
-    let matches = matcher.find(&scene, model, &search);
+    let matches = matcher.find(&scene, model, &search)?;
     let find_ms = t1.elapsed().as_secs_f64() * 1e3;
 
     println!(
@@ -287,7 +287,7 @@ fn batch(
     for path in &paths {
         let Ok(scene) = load_gray(path) else { continue };
         let t = Instant::now();
-        let matches = matcher.find(&scene, model, &search);
+        let matches = matcher.find(&scene, model, &search)?;
         times.push(t.elapsed().as_secs_f64() * 1e3);
 
         match matches.first() {
@@ -446,13 +446,13 @@ fn synthetic() -> Result<()> {
     );
 
     let cfg = ShapeSearchConfig {
-        min_score: 0.6,
+        min_score: Some(0.6),
         max_matches: None,
         refinement: Refinement::LeastSquares,
         ..Default::default()
     };
     let t0 = Instant::now();
-    let matches = ShapeMatcher::new().find(&scene, &model, &cfg);
+    let matches = ShapeMatcher::new().find(&scene, &model, &cfg)?;
     println!(
         "found {} instances in {:.1} ms",
         matches.len(),

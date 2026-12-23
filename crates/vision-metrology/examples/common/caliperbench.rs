@@ -372,7 +372,7 @@ impl Runner {
             method,
             operator,
             params,
-            cal: Caliper::strip(placeholder, MeasureConfig::default()),
+            cal: Caliper::strip(placeholder, MeasureConfig::default()).expect("a valid caliper"),
             levels: LevelCrossing1D::new(),
         }
     }
@@ -388,9 +388,10 @@ impl Runner {
     ) -> (Prediction, Option<Map<String, Value>>) {
         let started = Instant::now();
         let strip = self.strip(&req.strip);
-        self.cal.set_strip(strip);
+        self.cal.set_strip(strip).expect("a valid strip");
         let spacing = self.cal.spacing();
-        self.cal.set_config(self.config(spacing, &req.polarities));
+        let cfg = self.config(spacing, &req.polarities);
+        self.cal.set_config(cfg).expect("a valid config");
         let measured = self
             .cal
             .measure(img)

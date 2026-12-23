@@ -2,7 +2,7 @@
 
 use core::f32::consts::PI;
 
-use vm_primitives::{Image, PreSmooth};
+use vm_primitives::{Error, Image, PreSmooth};
 
 use super::{LineSegment2f, LsdConfig, LsdDetector};
 
@@ -24,14 +24,16 @@ fn endpoints_are_unbiased_at_every_downscale_level() {
                 let img = Image::from_vec(w, h, data).expect("valid image");
 
                 let mut det = LsdDetector::new();
-                let segs = det.detect(
-                    img.as_view(),
-                    &LsdConfig {
-                        downscale_levels: levels,
-                        pre_smooth: pre,
-                        ..LsdConfig::default()
-                    },
-                );
+                let segs = det
+                    .detect(
+                        img.as_view(),
+                        &LsdConfig {
+                            downscale_levels: levels,
+                            pre_smooth: pre,
+                            ..LsdConfig::default()
+                        },
+                    )
+                    .expect("a valid config");
                 assert!(
                     !segs.is_empty(),
                     "w={w} levels={levels} pre={pre:?}: no segments"
@@ -107,7 +109,7 @@ fn detects_horizontal_edge() {
         downscale_levels: 0, // full resolution so we stay in exact coordinates
         ..LsdConfig::default()
     };
-    let segs = det.detect(img.as_view(), &cfg);
+    let segs = det.detect(img.as_view(), &cfg).expect("a valid config");
 
     // At least one segment should be found
     assert!(
@@ -157,7 +159,7 @@ fn detects_vertical_edge() {
         downscale_levels: 0,
         ..LsdConfig::default()
     };
-    let segs = det.detect(img.as_view(), &cfg);
+    let segs = det.detect(img.as_view(), &cfg).expect("a valid config");
 
     assert!(!segs.is_empty(), "no segments on vertical step edge");
 
@@ -191,7 +193,7 @@ fn min_length_filter_rejects_short_segments() {
         min_length: 200.0, // far larger than image dimensions
         ..LsdConfig::default()
     };
-    let segs = det.detect(img.as_view(), &cfg);
+    let segs = det.detect(img.as_view(), &cfg).expect("a valid config");
     assert!(segs.is_empty(), "expected no segments, got {}", segs.len());
 }
 
@@ -206,7 +208,7 @@ fn noise_image_produces_few_or_no_segments() {
         log_eps: -1.0, // stricter threshold: NFA < 0.1
         ..LsdConfig::default()
     };
-    let segs = det.detect(img.as_view(), &cfg);
+    let segs = det.detect(img.as_view(), &cfg).expect("a valid config");
     // Under strict NFA control, noise should not produce strong false detections.
     // We allow up to 2 to account for coincidental patterns in the deterministic hash.
     assert!(
@@ -225,7 +227,7 @@ fn nfa_values_are_negative_for_real_edges() {
         downscale_levels: 0,
         ..LsdConfig::default()
     };
-    let segs = det.detect(img.as_view(), &cfg);
+    let segs = det.detect(img.as_view(), &cfg).expect("a valid config");
     for s in &segs {
         assert!(
             s.nfa < cfg.log_eps,
@@ -251,8 +253,8 @@ fn detect_f32_consistent_with_detect_u8() {
         ..LsdConfig::default()
     };
 
-    let segs_u8 = det.detect(img_u8.as_view(), &cfg);
-    let segs_f32 = det.detect(img_f32.as_view(), &cfg);
+    let segs_u8 = det.detect(img_u8.as_view(), &cfg).expect("a valid config");
+    let segs_f32 = det.detect(img_f32.as_view(), &cfg).expect("a valid config");
 
     // Both should find at least one segment; counts should match (same data, same gradients)
     assert!(!segs_u8.is_empty());
@@ -267,7 +269,9 @@ fn detect_f32_consistent_with_detect_u8() {
 fn empty_image_returns_empty() {
     let img: Image<u8> = Image::from_vec(0, 0, vec![]).expect("valid empty");
     let mut det = LsdDetector::new();
-    let segs = det.detect(img.as_view(), &LsdConfig::default());
+    let segs = det
+        .detect(img.as_view(), &LsdConfig::default())
+        .expect("a valid config");
     assert!(segs.is_empty());
 }
 
@@ -291,7 +295,9 @@ fn a_rejected_seed_does_not_hide_other_edges() {
         min_length: 10.0,
         ..full_res()
     };
-    let segs = LsdDetector::new().detect(&img, &cfg);
+    let segs = LsdDetector::new()
+        .detect(&img, &cfg)
+        .expect("a valid config");
     assert_eq!(segs.len(), 1, "{segs:?}");
     assert!(segs[0].length > 60.0, "{segs:?}");
     assert!((segs[0].p1.y - 31.5).abs() < 0.05, "{segs:?}");
@@ -305,7 +311,9 @@ fn a_thin_line_gives_one_segment_per_side() {
         64,
         |_, y| if (30..34).contains(&y) { 180u8 } else { 40 },
     );
-    let mut segs = LsdDetector::new().detect(&img, &full_res());
+    let mut segs = LsdDetector::new()
+        .detect(&img, &full_res())
+        .expect("a valid config");
     segs.sort_by(|a, b| a.p1.y.total_cmp(&b.p1.y));
     assert_eq!(segs.len(), 2, "{segs:?}");
     for (s, y) in segs.iter().zip([29.5, 33.5]) {
@@ -324,7 +332,9 @@ fn detection_does_not_depend_on_the_intensity_scale() {
         |x: usize, y: usize| f32::from(u8::from((20..70).contains(&x) && (12..50).contains(&y)));
     let find = |gain: f32, offset: f32| {
         let img = Image::from_fn(96, 64, |x, y| offset + gain * shape(x, y));
-        LsdDetector::new().detect(&img, &full_res())
+        LsdDetector::new()
+            .detect(&img, &full_res())
+            .expect("a valid config")
     };
     let reference = find(200.0, 20.0);
     assert_eq!(reference.len(), 4, "{reference:?}");
@@ -339,7 +349,9 @@ fn detection_does_not_depend_on_the_intensity_scale() {
 fn noise_gives_at_most_one_false_alarm_per_image() {
     let mut det = LsdDetector::new();
     for (w, h) in [(64, 64), (200, 150), (320, 240)] {
-        let segs = det.detect(noise_image(w, h), &full_res());
+        let segs = det
+            .detect(noise_image(w, h), &full_res())
+            .expect("a valid config");
         assert!(segs.len() <= 1, "{w}x{h}: {}", segs.len());
     }
 }
@@ -352,7 +364,9 @@ fn a_circle_is_split_into_chords() {
         let d = (x as f32 - 63.5).hypot(y as f32 - 63.5);
         (20.0 + 200.0 * (r + 0.5 - d).clamp(0.0, 1.0)) as u8
     });
-    let segs: Vec<LineSegment2f> = LsdDetector::new().detect(&img, &full_res());
+    let segs: Vec<LineSegment2f> = LsdDetector::new()
+        .detect(&img, &full_res())
+        .expect("a valid config");
     assert!(segs.len() >= 8, "{segs:?}");
     for s in &segs {
         for p in [s.p1, s.p2] {
@@ -366,7 +380,9 @@ fn a_circle_is_split_into_chords() {
 fn a_flat_image_and_a_degenerate_size_return_nothing() {
     let mut det = LsdDetector::new();
     for (w, h) in [(40, 30), (1, 1), (1, 50), (50, 1), (2, 2)] {
-        let segs = det.detect(Image::from_fn(w, h, |_, _| 90u8), &full_res());
+        let segs = det
+            .detect(Image::from_fn(w, h, |_, _| 90u8), &full_res())
+            .expect("a valid config");
         assert!(segs.is_empty(), "{w}x{h}: {segs:?}");
     }
 }
@@ -376,7 +392,40 @@ fn a_flat_image_and_a_degenerate_size_return_nothing() {
 fn a_reused_detector_repeats_itself() {
     let img = horizontal_step_image(80, 60, 30);
     let mut det = LsdDetector::new();
-    let first = det.detect(&img, &full_res());
-    let _ = det.detect(noise_image(200, 150), &full_res());
-    assert_eq!(det.detect(&img, &full_res()), first);
+    let first = det.detect(&img, &full_res()).expect("a valid config");
+    let _ = det
+        .detect(noise_image(200, 150), &full_res())
+        .expect("a valid config");
+    assert_eq!(
+        det.detect(&img, &full_res()).expect("a valid config"),
+        first
+    );
+}
+
+/// A setting that means nothing is an error, also on an image without a pixel.
+#[test]
+fn a_bad_config_is_an_error_and_not_an_empty_list() {
+    let empty: Image<u8> = Image::from_vec(0, 0, vec![]).expect("valid empty");
+    let flat = Image::from_vec(64, 48, vec![90u8; 64 * 48]).expect("valid image");
+    let with = |change: fn(&mut LsdConfig)| {
+        let mut cfg = LsdConfig::default();
+        change(&mut cfg);
+        cfg
+    };
+    for cfg in [
+        with(|c| c.ang_th = f32::NAN),
+        with(|c| c.log_eps = f32::NAN),
+        with(|c| c.density_th = f32::NAN),
+        with(|c| c.min_length = f32::NAN),
+        with(|c| c.n_bins = 0),
+    ] {
+        for img in [&empty, &flat] {
+            let got = LsdDetector::new().detect(img, &cfg);
+            assert!(matches!(got, Err(Error::InvalidConfig(_))), "{cfg:?}");
+        }
+    }
+    for img in [&empty, &flat] {
+        let got = LsdDetector::new().detect(img, &LsdConfig::default());
+        assert_eq!(got, Ok(vec![]));
+    }
 }

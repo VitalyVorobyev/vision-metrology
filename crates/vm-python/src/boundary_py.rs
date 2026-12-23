@@ -1,6 +1,7 @@
 //! Python bindings for region boundaries and iso-contours.
 
 use crate::convert::In2;
+use crate::error::value_error;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -10,8 +11,8 @@ use vision_metrology::segment::{
 };
 use vm_primitives::Point2f;
 
-use crate::config::optional;
 use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
+use crate::repr::opt;
 use crate::segment::{labels_from_numpy, parse_connectivity};
 
 fn points_to_pyarray(py: Python<'_>, pts: &[Point2f]) -> PyResult<Py<PyArray2<f32>>> {
@@ -51,7 +52,7 @@ impl BoundaryLoop {
             "BoundaryLoop(label={}, kind='{}', parent={}, signed_area={}, clipped={})",
             self.label,
             self.kind,
-            optional(self.parent),
+            opt(&self.parent),
             self.signed_area,
             if self.clipped { "True" } else { "False" }
         )
@@ -149,7 +150,7 @@ pub fn iso_contours<'py>(
     let any = any_image_from_numpy(py, img)?;
     let contours = py
         .detach(|| with_any_image!(any, view => native_iso_contours(view, level)))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     contours
         .into_iter()
         .map(|c| {

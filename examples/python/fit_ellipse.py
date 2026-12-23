@@ -22,21 +22,14 @@ def main():
     # Free-function API
     result = vm.fit_ellipse(pts_exact, cfg)
 
-    if result is not None:
-        print(f"Exact fit: {result}")
-        print(f"  center error: ({abs(result.cx - cx):.3f}, {abs(result.cy - cy):.3f})")
-    elif result_obj is not None:
-        print(f"Object API exact fit: {result_obj}")
-    else:
-        print("Exact fit failed")
+    print(f"Exact fit: {result} ({result.status})")
+    print(f"  center error: ({abs(result.cx - cx):.3f}, {abs(result.cy - cy):.3f})")
+    assert result_obj.cx == result.cx
 
     rng = np.random.default_rng(42)
     pts_noisy = (pts_exact + rng.normal(0, 0.5, pts_exact.shape)).astype(np.float32)
     noisy = vm.fit_ellipse(pts_noisy, cfg)
-    if noisy is not None:
-        print(f"Noisy fit: {noisy}")
-    else:
-        print("Noisy fit failed")
+    print(f"Noisy fit: {noisy}")
 
 
 if __name__ == "__main__":

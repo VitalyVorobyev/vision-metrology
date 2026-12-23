@@ -8,7 +8,7 @@ use vm_primitives::{Ellipse2f, Error, Point2f};
 use super::conic::{ellipse_of, fit_fitzgibbon, normalise_params};
 use super::ellipse_geom::EllipseF64;
 use super::ransac::ransac_fit_ellipse;
-use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
+use super::{Fit, FitConfig, FitStatus, RobustLoss, ensure_finite, positively_weighted};
 
 /// Fit an ellipse, minimising orthogonal distance.
 ///
@@ -30,9 +30,10 @@ use super::{Fit, FitConfig, RobustLoss, ensure_finite, positively_weighted};
 /// whatever the fit: the curve stays within the noise of the points while centre
 /// and axes trade against each other. A small `rms` does not show this. On the
 /// shortest or noisiest arcs an open curve can fit better than any ellipse. The
-/// result is then a very long ellipse whose major axis depends on `max_iters`
-/// and stops at 100 times the RMS spread of the points. The result does not show
-/// that either limit was reached.
+/// result is then a very long ellipse whose major axis grows with `max_iters`,
+/// with the status [`NotConverged`](super::FitStatus::NotConverged), and stops at
+/// 100 times the RMS spread of the points, with
+/// [`AxisLimit`](super::FitStatus::AxisLimit).
 ///
 /// # Errors
 /// - [`Error::InsufficientData`] with fewer than 5 points.
@@ -89,7 +90,7 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
         None => Cow::Borrowed(pts),
     };
 
-    let (ellipse, rows) = refine(&subset, cfg, fit_fitzgibbon(&subset)?);
+    let (ellipse, rows, status) = refine(&subset, cfg, fit_fitzgibbon(&subset)?);
     let used = if cfg.loss == RobustLoss::None {
         consensus.unwrap_or_default()
     } else {
@@ -104,7 +105,7 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
     // The residuals of the model as returned, after its rounding to `f32`.
     let model = ellipse.to_f32();
     let rounded = EllipseF64::from(&model);
-    Fit::summarize(model, pts, used, |_, p| rounded.distance(p) as f32)
+    Fit::summarize(model, status, pts, used, |_, p| rounded.distance(p) as f32)
 }
 
 /// The longest semi-major axis a refinement step may reach, in RMS spreads of the points.
@@ -113,6 +114,12 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
 /// way to an infinite one, which an `f32` model cannot hold. At this ratio the points span
 /// about two degrees of a circle, too little to determine an axis.
 const MAX_AXIS_SPREADS: f64 = 100.0;
+
+/// From this share of the limit on, an axis whose growth was refused has reached it.
+const AT_LIMIT: f64 = 0.99;
+
+/// Above this damping a short step is a cautious one, and no sign of a minimum.
+const FREE_DAMPING: f64 = 1e-2;
 
 /// A point's signed distance to the curve, and its gradient over [`Frame::conic`].
 struct Row {
@@ -171,11 +178,15 @@ impl Frame {
     }
 }
 
-/// Levenberg–Marquardt on `Σ wᵢ dᵢ²`, returning the ellipse and its rows.
+/// Levenberg–Marquardt on `Σ wᵢ dᵢ²`, returning the ellipse, its rows and how it ended.
 ///
 /// Each of the `cfg.max_iters` iterations tries one step. With its weights fixed, the sum
 /// majorises the robust loss, so a step that lowers the one lowers the other.
-fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, Vec<Row>) {
+fn refine(
+    pts: &[Point2f],
+    cfg: &FitConfig,
+    start: EllipseF64,
+) -> (EllipseF64, Vec<Row>, FitStatus) {
     let (origin, scale) = normalise_params(pts);
     let frame = Frame { origin, scale };
     let max_axis = start.axes.x.max(MAX_AXIS_SPREADS * scale);
@@ -188,6 +199,8 @@ fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, V
     let mut e = start;
     let mut trial = Vec::with_capacity(pts.len());
     let mut damping = 0.0f64;
+    let mut status = FitStatus::NotConverged;
+    let mut held_back = false;
     for iter in 0..cfg.max_iters {
         // Annealed as in the other fitters: a small Tukey radius on a contaminated start
         // would reject the inliers.
@@ -215,11 +228,21 @@ fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, V
         // Cholesky reads the lower triangle only.
         let next = a
             .cholesky()
-            .and_then(|c| ellipse_of(&(k + c.solve(&b)).into(), origin, scale))
-            .filter(|next| next.axes.x <= max_axis);
-        if let Some(next) = next {
+            .and_then(|c| ellipse_of(&(k + c.solve(&b)).into(), origin, scale));
+        let too_long = next.is_some_and(|next| next.axes.x > max_axis);
+        held_back |= too_long;
+        if loss != cfg.loss || (damping <= FREE_DAMPING && (too_long || next.is_none())) {
+            status = FitStatus::NotConverged;
+        }
+        if let Some(next) = next.filter(|_| !too_long) {
             let moved = (next.center - e.center).norm() + (next.shape() - e.shape()).norm();
             let settled = moved < cfg.tol as f64 && loss == cfg.loss;
+            let magnitude = next.center.x.abs() + next.center.y.abs() + next.axes.x;
+            let after = FitStatus::after(moved, cfg.tol, magnitude);
+            // A step that damping has shortened does not show a minimum by itself.
+            if loss == cfg.loss && damping <= FREE_DAMPING || after == FitStatus::NotConverged {
+                status = after;
+            }
             frame.linearize(&next, pts, &mut trial);
             let next_cost: f64 = rows
                 .iter()
@@ -244,12 +267,18 @@ fn refine(pts: &[Point2f], cfg: &FitConfig, start: EllipseF64) -> (EllipseF64, V
     }
 
     // Annealing can leave the basin of a good start; the configured loss decides.
-    if loss_of(&rows) <= start_loss {
-        (e, rows)
-    } else {
+    if loss_of(&rows) > start_loss {
+        let apart = (start.center - e.center).norm() + (start.shape() - e.shape()).norm();
+        if apart >= f64::from(cfg.tol) {
+            status = FitStatus::NotConverged;
+        }
         frame.linearize(&start, pts, &mut rows);
-        (start, rows)
+        return (start, rows, status);
     }
+    if held_back && e.axes.x >= AT_LIMIT * max_axis {
+        status = FitStatus::AxisLimit;
+    }
+    (e, rows, status)
 }
 
 #[cfg(test)]

@@ -146,10 +146,17 @@ fn bench_find_tracked(c: &mut Criterion) {
         ..Default::default()
     };
     let mut matcher = ShapeMatcher::new();
-    assert!(!matcher.find(view, &model, &cfg).is_empty());
+    assert!(
+        !matcher
+            .find(view, &model, &cfg)
+            .expect("a valid config")
+            .is_empty()
+    );
     c.bench_function("shape_find_1280x1024_tracked_roi", |b| {
         b.iter(|| {
-            let out = matcher.find(black_box(&view), black_box(&model), black_box(&cfg));
+            let out = matcher
+                .find(black_box(&view), black_box(&model), black_box(&cfg))
+                .expect("a valid config");
             black_box(out.len());
         });
     });
@@ -164,12 +171,17 @@ fn bench_find_360_clutter(c: &mut Criterion) {
     // Fail loudly if the fixture stops finding the object -- a perf number
     // for a search that no longer succeeds would be meaningless.
     assert!(
-        !matcher.find(view, &model, &cfg).is_empty(),
+        !matcher
+            .find(view, &model, &cfg)
+            .expect("a valid config")
+            .is_empty(),
         "cluttered fixture must still contain a findable object"
     );
     c.bench_function("shape_find_1280x1024_360deg_clutter", |b| {
         b.iter(|| {
-            let out = matcher.find(black_box(&view), black_box(&model), black_box(&cfg));
+            let out = matcher
+                .find(black_box(&view), black_box(&model), black_box(&cfg))
+                .expect("a valid config");
             black_box(out.len());
         });
     });
@@ -182,7 +194,9 @@ fn bench_find_360(c: &mut Criterion) {
     let mut matcher = ShapeMatcher::new();
     c.bench_function("shape_find_1280x1024_360deg", |b| {
         b.iter(|| {
-            let out = matcher.find(black_box(&view), &model, &cfg);
+            let out = matcher
+                .find(black_box(&view), &model, &cfg)
+                .expect("a valid config");
             black_box(out.len());
         });
     });
@@ -202,7 +216,9 @@ fn bench_find_greedy0(c: &mut Criterion) {
     let mut matcher = ShapeMatcher::new();
     c.bench_function("shape_find_1280x1024_360deg_greedy0", |b| {
         b.iter(|| {
-            let out = matcher.find(black_box(&view), &model, &cfg);
+            let out = matcher
+                .find(black_box(&view), &model, &cfg)
+                .expect("a valid config");
             black_box(out.len());
         });
     });
@@ -233,7 +249,9 @@ fn bench_find_scale(c: &mut Criterion) {
     let mut matcher = ShapeMatcher::new();
     c.bench_function("shape_find_1280x1024_scale_0p8_1p25", |b| {
         b.iter(|| {
-            let out = matcher.find(black_box(&view), &model, &search);
+            let out = matcher
+                .find(black_box(&view), &model, &search)
+                .expect("a valid config");
             black_box(out.len());
         });
     });

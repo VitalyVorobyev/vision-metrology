@@ -47,7 +47,7 @@ def test_a_plane_through_the_camera_centre_gives_no_millimetre_result(loss):
             files={"file": ("calibration.json", (fixtures / "calibration.json").read_bytes(), "application/json")},
         ).json()
         model = client.post("/api/models", json={"image_id": image["id"], "roi": list(gen.ROI), "min_contrast": 0.15}).json()
-        settings = {"n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0, "fit": {"loss": loss}}
+        settings = {"n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0, "fit": {"loss": loss}}
         response = client.post(
             "/api/measure",
             json={

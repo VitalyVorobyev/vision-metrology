@@ -24,9 +24,9 @@
 //! // 2. Search a scene.
 //! let scene = Image::<u8>::zeros(1280, 1024);
 //! let mut matcher = ShapeMatcher::new();
-//! let cfg = ShapeSearchConfig { min_score: 0.6, ..Default::default() };
+//! let cfg = ShapeSearchConfig { min_score: Some(0.6), ..Default::default() };
 //!
-//! for m in matcher.find(&scene, &model, &cfg) {
+//! for m in matcher.find(&scene, &model, &cfg)? {
 //!     // `pose` maps reference-image coordinates straight into the scene.
 //!     println!("score {:.2} at {:?}, {:.1} deg", m.score, m.position, m.angle().to_degrees());
 //! }

@@ -95,8 +95,8 @@ def test_teach_find_measure_circle(tmp_path, monkeypatch) -> None:
                     "cy": DISC_CENTER[1],
                     "r": DISC_RADIUS,
                     "n_calipers": 16,
-                    "caliper_len": 10.0,
-                    "caliper_width": 5.0,
+                    "caliper_half_len": 10.0,
+                    "caliper_half_width": 5.0,
                 }
             ],
         },
@@ -133,8 +133,8 @@ def test_teach_find_measure_circle(tmp_path, monkeypatch) -> None:
                     "bx": 10.0,
                     "by": 60.0,
                     "n_calipers": 3,
-                    "caliper_len": 4.0,
-                    "caliper_width": 2.0,
+                    "caliper_half_len": 4.0,
+                    "caliper_half_width": 2.0,
                 }
             ],
         },
@@ -144,7 +144,7 @@ def test_teach_find_measure_circle(tmp_path, monkeypatch) -> None:
     assert flat["kind"] == "error" and flat["message"]
     assert [c["status"] for c in flat["calipers"]] == ["rejected"] * 3
     assert all(c["reason"] == "no_edge" for c in flat["calipers"])
-    # `auto_find` self-match scale can sit slightly below 1.0, yielding 8 or 9 samples for `caliper_len=4.0`.
+    # `auto_find` self-match scale can sit slightly below 1.0, yielding 8 or 9 samples for `caliper_half_len=4.0`.
     assert all(len(c["profile"]["values"]) >= 8 and c["profile"]["edges"] == [] for c in flat["calipers"])
     assert [o["tone"] for o in flat["overlay"]] == ["defect"] * 3
 
@@ -230,8 +230,8 @@ def test_teach_find_measure_circle(tmp_path, monkeypatch) -> None:
                     "cy": DISC_CENTER[1],
                     "r": DISC_RADIUS,
                     "n_calipers": 16,
-                    "caliper_len": 10.0,
-                    "caliper_width": 5.0,
+                    "caliper_half_len": 10.0,
+                    "caliper_half_width": 5.0,
                 }
             ],
         },

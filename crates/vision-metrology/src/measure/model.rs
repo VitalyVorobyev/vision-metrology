@@ -4,8 +4,9 @@ use vm_primitives::{
     AsImageView, Circle2f, Error, ImageView, Line2f, Pixel, Point2f, Similarity2f, Vec2fExt,
 };
 
-use crate::fit::{Fit, FitConfig, fit_circle, fit_line};
+use crate::fit::{Fit, FitConfig, FitStatus, fit_circle, fit_line};
 
+use super::placement::Placement;
 use super::{Caliper, EdgeSelect, MeasureConfig, MeasureEdge, MeasureRadial, MeasureRect};
 
 /// A nominal primitive to measure.
@@ -54,6 +55,7 @@ pub enum MetrologyFit {
 /// out the way it did (usually one caliper that found the wrong edge), so they
 /// belong to the result that used them.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct MetrologyResult {
     /// The fitted primitive with its residual statistics.
     pub fit: MetrologyFit,
@@ -81,6 +83,14 @@ impl MetrologyResult {
         }
     }
 
+    /// Whether the fit ended at the best one: see [`FitStatus`].
+    pub fn status(&self) -> FitStatus {
+        match &self.fit {
+            MetrologyFit::Line(f) => f.status,
+            MetrologyFit::Circle(f) => f.status,
+        }
+    }
+
     /// How many caliper points the fit used.
     pub fn n_used(&self) -> usize {
         match &self.fit {
@@ -97,12 +107,13 @@ pub struct MetrologyObject {
     pub shape: MetrologyShape,
     /// How many calipers to distribute along it.
     pub n_calipers: usize,
-    /// Half-length of each caliper, i.e. how far either side of nominal to
-    /// search. Make it comfortably larger than the expected deviation and
-    /// comfortably smaller than the distance to the next edge.
-    pub caliper_len: f32,
-    /// Half-width of each caliper — how much to average along the edge.
-    pub caliper_width: f32,
+    /// Half-length of each caliper along its scan, in pixels of model space: how far either
+    /// side of nominal to search. Make it comfortably larger than the expected deviation and
+    /// comfortably smaller than the distance to the next edge. Positive.
+    pub caliper_half_len: f32,
+    /// Half-width of each caliper across its scan, in pixels of model space: how much to
+    /// average along the edge. Not negative.
+    pub caliper_half_width: f32,
     /// Edge extraction parameters.
     pub measure: MeasureConfig,
     /// Fitting parameters. A robust loss here is what makes a single bad
@@ -116,8 +127,8 @@ impl MetrologyObject {
         Self {
             shape,
             n_calipers: 32,
-            caliper_len: 10.0,
-            caliper_width: 5.0,
+            caliper_half_len: 10.0,
+            caliper_half_width: 5.0,
             // A caliper on a nominal edge should return that edge, not every
             // edge it crosses; `Strongest` is the sane default for a model
             // whose geometry is already approximately right.
@@ -199,7 +210,13 @@ impl MetrologyModel {
     /// `fixture` is normally `ShapeMatch::pose` from a shape match. One entry per object, in
     /// [`objects`](Self::objects) order, so index `i` is always object `i` —
     /// there is no variant that drops the failures and renumbers the rest.
-    /// A `MetrologyObject` that could not be measured names its `Error`.
+    /// An object that could not be measured names its [`Error`]:
+    /// - [`Error::InvalidConfig`] for fewer than 2 calipers, for a nominal line, circle, arc
+    ///   or caliper without a length, and for a caliper or fit setting that no image can be
+    ///   measured with, as [`Caliper::set_config`] and [`fit_line`](crate::fit::fit_line)
+    ///   refuse;
+    /// - [`Error::Degenerate`] when the edges found do not determine the shape;
+    /// - [`Error::InsufficientData`] when too few calipers found an edge.
     pub fn apply<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -222,9 +239,7 @@ impl MetrologyModel {
         obj: &MetrologyObject,
     ) -> Result<MetrologyResult, Error> {
         let placements = caliper_placements(obj, fixture)?;
-        let cal = self
-            .caliper
-            .get_or_insert_with(|| Caliper::rect(placeholder_rect(), obj.measure));
+        let cal = self.caliper.get_or_insert_with(Caliper::idle);
         measure_placed(cal, obj, &placements, &mut self.points, |cal| {
             match cal.measure(img) {
                 Ok(&[e, ..]) => Some(e),
@@ -248,13 +263,9 @@ pub(crate) fn measure_placed(
     mut probe: impl FnMut(&mut Caliper) -> Option<MeasureEdge>,
 ) -> Result<MetrologyResult, Error> {
     let mut hits: Vec<MeasureEdge> = Vec::new();
-    cal.set_config(obj.measure);
     points.clear();
-    for placement in placements {
-        match *placement {
-            CaliperShape::Rect(r) => cal.set_rect(r),
-            CaliperShape::Radial(r) => cal.set_radial(r),
-        }
+    for &placement in placements {
+        cal.place(placement.into(), obj.measure)?;
         if let Some(e) = probe(cal) {
             points.push(e.p);
             hits.push(e);
@@ -279,15 +290,6 @@ pub(crate) fn measure_placed(
     }
 }
 
-pub(crate) fn placeholder_rect() -> MeasureRect {
-    MeasureRect {
-        center: Point2f::origin(),
-        angle: 0.0,
-        half_len: 1.0,
-        half_width: 0.0,
-    }
-}
-
 /// Where one caliper of a [`MetrologyObject`] sits, once placed — either a
 /// [`MeasureRect`] (line objects) or a [`MeasureRadial`] (circle objects).
 ///
@@ -306,6 +308,15 @@ pub enum CaliperShape {
     Radial(MeasureRadial),
 }
 
+impl From<CaliperShape> for Placement {
+    fn from(shape: CaliperShape) -> Self {
+        match shape {
+            CaliperShape::Rect(r) => Self::Rect(r),
+            CaliperShape::Radial(r) => Self::Radial(r),
+        }
+    }
+}
+
 /// Compute every caliper placement for `obj` at `fixture`, without measuring.
 ///
 /// The one place this geometry is written — [`MetrologyModel::measure_one`]
@@ -316,6 +327,10 @@ pub(crate) fn caliper_placements(
     obj: &MetrologyObject,
     fixture: &Similarity2f,
 ) -> Result<Vec<CaliperShape>, Error> {
+    const NO_LENGTH: Error = Error::InvalidConfig(
+        "a metrology object must be finite, its lengths, radius and arc not 0, and its \
+         caliper_half_width not negative",
+    );
     if obj.n_calipers < 2 {
         return Err(Error::InvalidConfig("metrology object needs ≥2 calipers"));
     }
@@ -329,7 +344,7 @@ pub(crate) fn caliper_placements(
             let (a, b) = (fixture * a, fixture * b);
             let along = (b - a).normalized_or_zero();
             if along.norm() < 0.5 {
-                return Err(Error::Degenerate("metrology line has zero length"));
+                return Err(NO_LENGTH);
             }
             let normal = along.perp();
             for i in 0..obj.n_calipers {
@@ -338,8 +353,8 @@ pub(crate) fn caliper_placements(
                 out.push(CaliperShape::Rect(MeasureRect {
                     center,
                     angle: normal.y.atan2(normal.x),
-                    half_len: obj.caliper_len * scale,
-                    half_width: obj.caliper_width * scale,
+                    half_len: obj.caliper_half_len * scale,
+                    half_width: obj.caliper_half_width * scale,
                 }));
             }
         }
@@ -351,6 +366,9 @@ pub(crate) fn caliper_placements(
             let center = fixture * center;
             let radius = radius * scale;
             let (start, extent) = arc.unwrap_or((0.0, core::f32::consts::TAU));
+            if extent == 0.0 {
+                return Err(NO_LENGTH);
+            }
             // A rotating fixture rotates the arc with the part.
             let start = start + fixture.isometry.rotation.angle();
             // A full circle wraps, so the last caliper would repeat the
@@ -372,20 +390,25 @@ pub(crate) fn caliper_placements(
                     center,
                     radius,
                     angle: phi,
-                    half_len: obj.caliper_len * scale,
-                    half_width: obj.caliper_width * scale,
+                    half_len: obj.caliper_half_len * scale,
+                    half_width: obj.caliper_half_width * scale,
                 }));
             }
         }
     }
-    Ok(out)
+    if out.iter().all(|&shape| Placement::from(shape).is_valid()) {
+        Ok(out)
+    } else {
+        Err(NO_LENGTH)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyShape};
     use crate::fit::{FitConfig, RobustLoss};
-    use vm_primitives::{Image, Point2f, Similarity2f, Vec2f};
+    use crate::measure::diagnostics::layout;
+    use vm_primitives::{Error, Image, Point2f, Similarity2f, Vec2f};
 
     /// Bright disc of radius `r` centred at `c`, **anti-aliased**.
     ///
@@ -553,7 +576,7 @@ mod tests {
             radius: 40.0,
             arc: None,
         });
-        obj.caliper_len = 12.0;
+        obj.caliper_half_len = 12.0;
         obj.fit = FitConfig {
             loss: RobustLoss::Tukey { c: 1.0 },
             ..FitConfig::default()
@@ -632,5 +655,48 @@ mod tests {
         model.add(obj);
         let checked = model.apply(img.as_view(), &Similarity2f::identity());
         assert!(checked[0].is_err());
+    }
+
+    /// An object that no image can be measured with says so, and not that the part is missing.
+    #[test]
+    fn an_object_without_a_length_is_a_config_error() {
+        let center = Point2f::new(32.0, 32.0);
+        let img = disc(64, 64, center, 20.0);
+        let line = |b| MetrologyShape::Line { a: center, b };
+        let circle = |radius, arc| MetrologyShape::Circle {
+            center,
+            radius,
+            arc,
+        };
+        let sized = |half_len, half_width| {
+            let mut obj = MetrologyObject::new(circle(20.0, None));
+            (obj.caliper_half_len, obj.caliper_half_width) = (half_len, half_width);
+            obj
+        };
+        let bad = [
+            sized(0.0, 5.0),
+            sized(-10.0, 5.0),
+            sized(f32::NAN, 5.0),
+            sized(10.0, -5.0),
+            MetrologyObject::new(circle(0.0, None)),
+            MetrologyObject::new(circle(-20.0, None)),
+            MetrologyObject::new(circle(20.0, Some((0.0, 0.0)))),
+            MetrologyObject::new(line(center)),
+            MetrologyObject::new(line(Point2f::new(f32::NAN, 32.0))),
+        ];
+        let mut model = MetrologyModel::new();
+        for obj in bad {
+            model.add(obj);
+        }
+        for scale in [0.5, 1.0, 2.0] {
+            let fixture = Similarity2f::from_scaling(scale);
+            for (obj, got) in bad.iter().zip(model.apply(img.as_view(), &fixture)) {
+                assert!(
+                    matches!(got, Err(Error::InvalidConfig(_))),
+                    "{obj:?}: {got:?}"
+                );
+            }
+            assert_eq!(layout(&model, &fixture), []);
+        }
     }
 }

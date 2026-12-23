@@ -165,6 +165,45 @@ impl From<ModelDoc> for ShapeModel {
     }
 }
 
+impl ModelDoc {
+    /// Whether every number is finite, which JSON needs. Destructured, so that a new field
+    /// cannot be forgotten.
+    fn is_finite(&self) -> bool {
+        let Self {
+            levels,
+            origin,
+            angle_range,
+            scale_range,
+            polarity: _,
+            smooth: _,
+            pre_smooth: _,
+            teach_points,
+            reference_angle,
+        } = self;
+        let all = |v: &[f32]| v.iter().all(|x| x.is_finite());
+        let (a, s) = (angle_range, scale_range);
+        all(&[origin.x, origin.y, a.0, a.1, s.0, s.1, *reference_angle])
+            && levels.iter().all(|level| {
+                let LevelDoc {
+                    points,
+                    angle_step,
+                    scale_step,
+                    radius,
+                    bbox: b,
+                } = level;
+                all(&[*angle_step, *scale_step, *radius])
+                    && all(&[b.x, b.y, b.width, b.height])
+                    && points
+                        .iter()
+                        .all(|PointDoc { d, t }| all(&[d.x, d.y, t.x, t.y]))
+            })
+            && teach_points
+                .iter()
+                .flatten()
+                .all(|TeachPointDoc { d, t, strength }| all(&[d.x, d.y, t.x, t.y, *strength]))
+    }
+}
+
 impl ShapeModel {
     /// Serialize the model to an opaque, versioned byte string.
     ///
@@ -174,13 +213,20 @@ impl ShapeModel {
     /// mis-deserializing.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] if serialization fails (non-finite floats;
-    /// models built by this crate contain none).
+    /// [`Error::InvalidConfig`] for a model with an infinite number, which the format cannot
+    /// hold: one built with an infinite end of
+    /// [`angle_range`](crate::matching::ShapeModelConfig::angle_range) or
+    /// [`scale_range`](crate::matching::ShapeModelConfig::scale_range).
     pub fn to_bytes(&self) -> Result<Vec<u8>, Error> {
         let env = Envelope {
             format_version: FORMAT_VERSION,
             model: ModelDoc::from(self),
         };
+        if !env.model.is_finite() {
+            return Err(Error::InvalidConfig(
+                "a shape model with an infinite angle or scale range cannot be stored",
+            ));
+        }
         serde_json::to_vec(&env)
             .map_err(|_| Error::InvalidConfig("shape model serialization failed"))
     }
@@ -188,8 +234,8 @@ impl ShapeModel {
     /// Read back a model written by [`to_bytes`](Self::to_bytes).
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] when the bytes are not a model document or
-    /// carry an unsupported format version.
+    /// [`Error::InvalidConfig`] when the bytes are not a model document,
+    /// carry an unsupported format version, or hold a number beyond the range of `f32`.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         let env: Envelope = serde_json::from_slice(bytes)
             .map_err(|_| Error::InvalidConfig("not a valid shape model document"))?;
@@ -199,13 +245,19 @@ impl ShapeModel {
                 "unsupported shape model format version",
             ));
         }
+        // A number beyond `f32` parses as infinite.
+        if !env.model.is_finite() {
+            return Err(Error::InvalidConfig(
+                "shape model document has a number beyond the range of f32",
+            ));
+        }
         Ok(env.model.into())
     }
 
     /// Write the model to `path`.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] on a serialization or I/O failure.
+    /// [`Error::InvalidConfig`] on an I/O failure, and as [`to_bytes`](Self::to_bytes).
     pub fn save(&self, path: impl AsRef<Path>) -> Result<(), Error> {
         let bytes = self.to_bytes()?;
         std::fs::write(path, bytes)
@@ -215,8 +267,7 @@ impl ShapeModel {
     /// Read a model written by [`save`](Self::save).
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] on an I/O failure, a document that is not a
-    /// model, or an unsupported format version.
+    /// [`Error::InvalidConfig`] on an I/O failure, and as [`from_bytes`](Self::from_bytes).
     pub fn load(path: impl AsRef<Path>) -> Result<Self, Error> {
         let bytes = std::fs::read(path)
             .map_err(|_| Error::InvalidConfig("could not read shape model file"))?;

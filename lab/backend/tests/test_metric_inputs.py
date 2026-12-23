@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import export_contract_fixtures as gen  # noqa: E402
 
 _INF, _NAN = float("inf"), float("nan")
-_CIRCLE = {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0, "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0}
+_CIRCLE = {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0, "n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0}
 
 # Deeper than the JSON reader of any supported Python follows.
 DEEP = 1_000_000

@@ -32,6 +32,7 @@ use std::path::PathBuf;
 use anyhow::{Context, Result, ensure};
 use clap::Parser;
 use ribbon::{Curve, P2, Ribbon, Scene, Step, Stripe, Width};
+use vision_metrology::curve::Curve as Path;
 use vision_metrology::measure::diagnostics::explain_bead;
 use vision_metrology::prelude::*;
 
@@ -101,13 +102,13 @@ fn prior(ribbon: &Ribbon) -> Vec<Point2f> {
 fn main() -> Result<()> {
     let args = Args::parse();
     let (ribbon, img) = scene();
-    let prior = prior(&ribbon);
+    let prior = Path::open(prior(&ribbon))?;
     let cfg = BeadConfig {
         clearance: Some(8.0),
         ..BeadConfig::default()
     };
     let mut tracker = BeadTracker::new(cfg)?;
-    let bead = tracker.track(&img, &prior)?;
+    let bead = tracker.track(&img, &prior, None)?;
 
     // ── the quality summary ──
     let stats = bead.summary.stats.context("no station found the bead")?;
@@ -195,12 +196,12 @@ fn main() -> Result<()> {
     );
 
     // ── the overlay ──
-    let trace = explain_bead(&mut tracker, &img, &prior)?;
+    let trace = explain_bead(&mut tracker, &img, &prior, None)?;
     ensure!(
         trace.result == bead,
         "explain_bead returns what track returns"
     );
-    let canvas = bead_draw::draw(&img, &prior, &trace);
+    let canvas = bead_draw::draw(&img, prior.points(), &trace);
     println!("legend: prior grey, strips faint blue, refined centreline green, edges yellow");
     let mut legend = BTreeMap::new();
     for smp in &bead.samples {

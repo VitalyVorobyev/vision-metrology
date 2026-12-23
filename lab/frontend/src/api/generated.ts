@@ -590,7 +590,7 @@ export interface components {
             /** Model Id */
             model_id: string;
             /** Refinement */
-            refinement?: ("none" | "interpolate" | "least_squares") | null;
+            refinement?: ("none" | "single_fit" | "least_squares") | null;
             /** Scale Range */
             scale_range?: [
                 number,
@@ -849,15 +849,21 @@ export interface components {
         };
         /** DisplacementPairOut */
         DisplacementPairOut: {
-            /** Dx */
-            dx: number;
+            /**
+             * Dx
+             * @description null when `status` is `low_texture`
+             */
+            dx?: number | null;
             /** Dy */
-            dy: number;
+            dy?: number | null;
             /** From Image Id */
             from_image_id: string;
             /** Score */
-            score: number;
-            /** Status */
+            score?: number | null;
+            /**
+             * Status
+             * @description `accepted`, `image_edge`, `low_score`, `search_boundary` or `low_texture`
+             */
             status: string;
             /** To Image Id */
             to_image_id: string;
@@ -1068,7 +1074,7 @@ export interface components {
             /** Model Id */
             model_id: string;
             /** Refinement */
-            refinement?: ("none" | "interpolate" | "least_squares") | null;
+            refinement?: ("none" | "single_fit" | "least_squares") | null;
             /** Roi */
             roi?: [
                 number,
@@ -1379,15 +1385,17 @@ export interface components {
             /** By */
             by?: number | null;
             /**
-             * Caliper Len
+             * Caliper Half Len
+             * @description reach either side of the shape, px
              * @default 20
              */
-            caliper_len: number;
+            caliper_half_len: number;
             /**
-             * Caliper Width
+             * Caliper Half Width
+             * @description averaging either side of the axis, px
              * @default 8
              */
-            caliper_width: number;
+            caliper_half_width: number;
             /** Cx */
             cx?: number | null;
             /** Cy */
@@ -1503,13 +1511,16 @@ export interface components {
             /** Keep Contours */
             keep_contours?: number[] | null;
             /**
+             * Max Levels
+             * @description most pyramid levels; null for the library's own choice
+             */
+            max_levels?: number | null;
+            /**
              * Min Contrast
              * @description fraction of the ROI's grey-value range
              * @default 0.1
              */
             min_contrast: number;
-            /** Num Levels */
-            num_levels?: number | null;
             /** Origin */
             origin?: [
                 number,
@@ -1570,10 +1581,10 @@ export interface components {
             id: string;
             /** Image Id */
             image_id: string;
+            /** Max Levels */
+            max_levels: number | null;
             /** Min Contrast */
             min_contrast: number;
-            /** Num Levels */
-            num_levels: number | null;
             /** Num Levels Built */
             num_levels_built: number;
             /** Origin */
@@ -1894,7 +1905,7 @@ export interface components {
             /** Model Id */
             model_id: string;
             /** Refinement */
-            refinement?: ("none" | "interpolate" | "least_squares") | null;
+            refinement?: ("none" | "single_fit" | "least_squares") | null;
             /** Scale Range */
             scale_range?: [
                 number,

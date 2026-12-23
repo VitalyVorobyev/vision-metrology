@@ -1,8 +1,8 @@
 //! Coarse-to-fine shape search.
 
 use vm_primitives::{
-    AsImageView, DirectionField, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f, TiledField,
-    Vec2f, similarity_from_parts, wrap_angle,
+    AsImageView, DirectionField, Error, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f,
+    TiledField, Vec2f, similarity_from_parts, wrap_angle,
 };
 
 use super::config::{Polarity, Refinement, ShapeSearchConfig};
@@ -16,6 +16,7 @@ use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima}
 
 /// One located instance of a [`ShapeModel`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct ShapeMatch {
     /// Maps reference-image coordinates to scene coordinates.
     ///
@@ -38,6 +39,25 @@ pub struct ShapeMatch {
 }
 
 impl ShapeMatch {
+    /// A match from its stored values, or one made up for a test. The arguments are the
+    /// fields, and nothing is checked: `position` must be where `pose` takes the model's
+    /// [`origin`](ShapeModel::origin).
+    pub fn new(
+        pose: Similarity2f,
+        position: Point2f,
+        score: f32,
+        support: usize,
+        level: usize,
+    ) -> Self {
+        Self {
+            pose,
+            position,
+            score,
+            support,
+            level,
+        }
+    }
+
     /// Rotation in radians, wrapped to `(-π, π]`.
     #[inline]
     pub fn angle(&self) -> f32 {
@@ -87,18 +107,19 @@ impl MapBuffers {
 /// use vision_metrology::Image;
 /// use vision_metrology::matching::{ShapeMatcher, ShapeModel, ShapeSearchConfig};
 ///
-/// # fn run(model: &ShapeModel) {
+/// # fn run(model: &ShapeModel) -> Result<(), vision_metrology::Error> {
 /// let scene: Image<u8> = Image::new_fill(1280, 1024, 0);
 /// let mut matcher = ShapeMatcher::new();
 /// let cfg = ShapeSearchConfig {
-///     min_score: 0.6,
+///     min_score: Some(0.6),
 ///     max_matches: NonZeroUsize::new(4),
 ///     ..Default::default()
 /// };
 ///
-/// for m in matcher.find(&scene.as_view(), model, &cfg) {
+/// for m in matcher.find(&scene.as_view(), model, &cfg)? {
 ///     println!("{:?} at {:.1} deg, score {:.2}", m.position, m.angle().to_degrees(), m.score);
 /// }
+/// # Ok(())
 /// # }
 /// ```
 #[derive(Debug, Default)]
@@ -138,45 +159,43 @@ impl ShapeMatcher {
     /// for `f32`; [`Contrast::FractionOfRange`](super::Contrast::FractionOfRange)
     /// avoids that by measuring the scene.
     ///
-    /// The result is empty when nothing matches, when a number in `cfg` is NaN, and when the
-    /// model's ranges cut by those of `cfg` still have no smallest angle or no largest scale.
+    /// The result is empty when nothing matches, and when a range in `cfg` does not meet that
+    /// of the model.
+    ///
+    /// A NaN or infinite pixel is not an error: it has no edge, so the model points near it
+    /// find nothing and lower the score. An image without a finite pixel gives an empty
+    /// result, like one without the part. Check your image first if that can happen.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] when a setting in `cfg` is NaN or outside the range its
+    /// documentation gives, when a range in `cfg` ends before it starts, and when the model's
+    /// ranges cut by those of `cfg` still have no smallest angle or no largest scale.
     pub fn find<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
         model: &ShapeModel,
         cfg: &ShapeSearchConfig,
-    ) -> Vec<ShapeMatch> {
+    ) -> Result<Vec<ShapeMatch>, Error> {
         self.truncated = false;
-        let t = &cfg.tuning;
-        let numbers = [
-            cfg.min_score,
-            cfg.max_overlap,
-            t.greediness,
-            t.coarse_score_factor,
-        ];
-        let steps = [t.angle_step, t.scale_step];
-        if numbers.iter().any(|v| v.is_nan())
-            || cfg.min_contrast.is_nan()
-            || steps.into_iter().flatten().any(f32::is_nan)
-        {
-            return Vec::new();
-        }
-        if let Some(score) = cfg.tuning.proposal_min_score
-            && !(0.0..=cfg.min_score).contains(&score)
-        {
-            return Vec::new();
-        }
+        check(cfg)?;
         // An empty grid cannot produce candidates. Avoid even scanning for contrast.
         let Some(angles) = intersect(cfg.angle_range, model.angle_range()) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         let Some(scales) = intersect(cfg.scale_range, model.scale_range()) else {
-            return Vec::new();
+            return Ok(Vec::new());
         };
         // An angle sweep covers at most one turn, so it needs only a start. A scale sweep
         // needs both ends.
-        if !(angles.0.is_finite() && scales.1.is_finite()) {
-            return Vec::new();
+        if !angles.0.is_finite() {
+            return Err(Error::InvalidConfig(
+                "the search has no smallest angle: set angle_range",
+            ));
+        }
+        if !scales.1.is_finite() {
+            return Err(Error::InvalidConfig(
+                "the search has no largest scale: set scale_range",
+            ));
         }
         let img = img.as_view();
         let min_contrast = cfg.min_contrast.resolve(img);
@@ -190,7 +209,7 @@ impl ShapeMatcher {
                 pre_smooth: model.pre_smooth(),
             },
         );
-        self.run(model, cfg, min_contrast, angles, scales)
+        Ok(self.run(model, cfg, min_contrast, angles, scales))
     }
 
     fn run(
@@ -202,7 +221,7 @@ impl ShapeMatcher {
         scales: (f32, f32),
     ) -> Vec<ShapeMatch> {
         let n_lv = model.num_levels().min(self.pyr.num_levels());
-        if n_lv == 0 || cfg.min_score > 1.0 {
+        if n_lv == 0 {
             return Vec::new();
         }
 
@@ -210,6 +229,8 @@ impl ShapeMatcher {
             self.fields.resize_with(n_lv, DirectionField::new);
         }
         let top = n_lv - 1;
+        // Scores lie in [0, 1], so no floor is a floor of 0.
+        let min_score = cfg.min_score.unwrap_or(0.0);
 
         let last = cfg.tuning.last_level.min(top);
         let Self {
@@ -249,7 +270,7 @@ impl ShapeMatcher {
         }
         let lvl = model.level(top).expect("top < num_levels");
         // The final pose is scored independently after refinement.
-        let proposal = cfg.tuning.proposal_min_score.unwrap_or(cfg.min_score);
+        let proposal = cfg.tuning.proposal_min_score.unwrap_or(min_score);
         let threshold = |level| {
             if level > last {
                 proposal * cfg.tuning.coarse_score_factor
@@ -351,7 +372,7 @@ impl ShapeMatcher {
                 scale: cand.scale,
             };
             if cfg.refinement != Refinement::None {
-                // `LeastSquares` goes on from here, `Interpolate` ends here.
+                // `LeastSquares` goes on from here, `SingleFit` ends here.
                 let settled_px = match cfg.refinement {
                     Refinement::LeastSquares => 0.5,
                     _ => 0.02,
@@ -389,7 +410,7 @@ impl ShapeMatcher {
                 pose.scale,
                 polarity,
             );
-            if score < cfg.min_score {
+            if score < min_score {
                 continue;
             }
 
@@ -468,6 +489,46 @@ fn step_at(configured: Option<f32>, derived: f32, level: usize) -> f32 {
         Some(step) if step > 0.0 => (step * (1usize << level) as f32).min(WIDEST_STEP),
         _ => derived,
     }
+}
+
+/// The checks of a search's settings that need no model.
+fn check(cfg: &ShapeSearchConfig) -> Result<(), Error> {
+    let t = &cfg.tuning;
+    let ensure = |ok: bool, what| ok.then_some(()).ok_or(Error::InvalidConfig(what));
+    let unit = 0.0..=1.0;
+    ensure(
+        cfg.min_score.is_none_or(|v| unit.contains(&v)),
+        "min_score must be in [0, 1]",
+    )?;
+    let highest = cfg.min_score.unwrap_or(0.0);
+    ensure(
+        t.proposal_min_score
+            .is_none_or(|v| (0.0..=highest).contains(&v)),
+        "proposal_min_score must be in [0, min_score]",
+    )?;
+    ensure(cfg.max_overlap >= 0.0, "max_overlap must not be negative")?;
+    ensure(!cfg.min_contrast.is_nan(), "min_contrast must not be NaN")?;
+    for (start, end) in [cfg.angle_range, cfg.scale_range].into_iter().flatten() {
+        // Also false for NaN.
+        ensure(start <= end, "a search range must not end before it starts")?;
+    }
+    ensure(
+        cfg.scale_range.is_none_or(|(_, end)| end > 0.0),
+        "scale_range must reach above 0",
+    )?;
+    ensure(
+        cfg.roi
+            .is_none_or(|r| !(r.x.is_nan() || r.y.is_nan()) && r.width >= 0.0 && r.height >= 0.0),
+        "roi must not hold NaN, and its width and height must not be negative",
+    )?;
+    ensure(!t.greediness.is_nan(), "greediness must not be NaN")?;
+    for step in [t.angle_step, t.scale_step].into_iter().flatten() {
+        ensure(!step.is_nan(), "a search step must not be NaN")?;
+    }
+    ensure(
+        t.coarse_score_factor.is_finite() && t.coarse_score_factor >= 0.0,
+        "coarse_score_factor must be finite and not negative",
+    )
 }
 
 /// A shared endpoint is one grid value. A gap leaves no value to search.

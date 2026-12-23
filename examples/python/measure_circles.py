@@ -49,16 +49,17 @@ def main():
             print(f"  Circle r={r}: not enough edgels ({len(cluster)})")
             continue
 
-        result = fitter.fit_circle(cluster)
-        if result is not None:
-            print(
-                f"  Circle r={r:.0f}: measured r={result.r:.3f}, "
-                f"center=({result.cx:.2f}, {result.cy:.2f}), "
-                f"rms={result.rms:.3f} max_dev={result.max_dev:.3f}"
-            )
-            results.append((cx, cy, r, result))
-        else:
-            print(f"  Circle r={r}: fit failed")
+        try:
+            result = fitter.fit_circle(cluster)
+        except ValueError as error:
+            print(f"  Circle r={r}: {error}")
+            continue
+        print(
+            f"  Circle r={r:.0f}: measured r={result.r:.3f}, "
+            f"center=({result.cx:.2f}, {result.cy:.2f}), "
+            f"rms={result.rms:.3f} max_dev={result.max_dev:.3f}"
+        )
+        results.append((cx, cy, r, result))
 
     print(f"\nFitted {len(results)} of {len(CIRCLES)} circles")
 

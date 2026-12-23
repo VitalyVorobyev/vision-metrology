@@ -230,7 +230,10 @@ pub fn estimate_scale_logpolar(
             metric: CorrMetric::Zncc,
             ..CorrConfig::default()
         },
-    )?;
+    )?
+    .ok_or(Error::Degenerate(
+        "estimate_scale_logpolar: the scene does not correlate with the model",
+    ))?;
 
     let x0f = m.position.x - 0.5 * (LP_COLS as f32 - 1.0);
     let y0f = m.position.y - 0.5 * (LP_ROWS as f32 - 1.0);

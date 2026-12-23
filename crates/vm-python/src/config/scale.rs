@@ -1,7 +1,8 @@
 //! Python-visible `scale` config mirrors: `MomentScaleConfig`,
 //! `LogPolarScaleConfig`, `ScaleInvariantConfig`.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::ConfigError;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 
 use vision_metrology::scale::{
@@ -12,13 +13,12 @@ use vision_metrology::scale::{
 
 use super::EdgeConfig;
 use super::ShapeSearchConfig;
-use super::optional;
 
 fn parse_polarity(s: &str) -> PyResult<NativeBlobPolarity> {
     match s {
         "dark_on_bright" => Ok(NativeBlobPolarity::DarkOnBright),
         "bright_on_dark" => Ok(NativeBlobPolarity::BrightOnDark),
-        other => Err(PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "polarity must be 'dark_on_bright' or 'bright_on_dark', got '{other}'"
         ))),
     }
@@ -63,12 +63,11 @@ impl MomentScaleConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "MomentScaleConfig(polarity='{}', min_area={})",
-            self.polarity, self.min_area
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(MomentScaleConfig(polarity, min_area));
 
 impl MomentScaleConfig {
     pub fn to_native(&self) -> PyResult<NativeMomentScaleConfig> {
@@ -119,13 +118,11 @@ impl LogPolarScaleConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "LogPolarScaleConfig(scale_search={:?}, angle_margin={})",
-            self.scale_search,
-            optional(self.angle_margin)
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(LogPolarScaleConfig(scale_search, angle_margin, edge));
 
 impl LogPolarScaleConfig {
     pub fn to_native(&self) -> PyResult<NativeLogPolarScaleConfig> {
@@ -164,9 +161,11 @@ impl ScaleInvariantConfig {
     }
 
     fn __repr__(&self) -> String {
-        "ScaleInvariantConfig(...)".to_string()
+        self.py_repr()
     }
 }
+
+class_repr!(ScaleInvariantConfig(moments, logpolar, search));
 
 impl ScaleInvariantConfig {
     pub fn to_native(&self) -> PyResult<NativeScaleInvariantConfig> {

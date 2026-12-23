@@ -287,7 +287,7 @@ export function TeachPage() {
         image_id: selectedImage!.id,
         roi: roi as Roi,
         min_contrast: minContrast,
-        num_levels: numLevels === "" ? null : Number(numLevels),
+        max_levels: numLevels === "" ? null : Number(numLevels),
         reference_angle: angle,
         // Curation fields only when there is a curation to send: without a preview the
         // caller has not chosen anything, and an empty selection would be a model with no

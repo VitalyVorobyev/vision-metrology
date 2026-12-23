@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 
 import vision_metrology as vm
 
+from vm_lab.errors import refusals
 from vm_lab.schemas import (
     BatchFindItemOut,
     BatchFindRequest,
@@ -35,43 +36,43 @@ def run_find(req: FindRequest) -> list[vm.ShapeMatch]:
         raise HTTPException(404, f"no such model: {req.model_id}")
     img = store.load_array(req.image_id)
     model = store.get_model(req.model_id)
-    tuning = None
-    if req.tuning is not None:
-        d = vm.ShapeSearchTuning()
-        tuning = vm.ShapeSearchTuning(
-            greediness=req.tuning.greediness if req.tuning.greediness is not None else d.greediness,
-            angle_step=req.tuning.angle_step,
-            scale_step=req.tuning.scale_step,
-            last_level=req.tuning.last_level if req.tuning.last_level is not None else d.last_level,
-            max_candidates=(
-                req.tuning.max_candidates
-                if req.tuning.max_candidates is not None
-                else d.max_candidates
-            ),
-            proposal_min_score=req.tuning.proposal_min_score,
-            coarse_score_factor=(
-                req.tuning.coarse_score_factor
-                if req.tuning.coarse_score_factor is not None
-                else d.coarse_score_factor
-            ),
+    with refusals():
+        tuning = None
+        if req.tuning is not None:
+            d = vm.ShapeSearchTuning()
+            tuning = vm.ShapeSearchTuning(
+                greediness=req.tuning.greediness if req.tuning.greediness is not None else d.greediness,
+                angle_step=req.tuning.angle_step,
+                scale_step=req.tuning.scale_step,
+                last_level=req.tuning.last_level if req.tuning.last_level is not None else d.last_level,
+                max_candidates=(
+                    req.tuning.max_candidates
+                    if req.tuning.max_candidates is not None
+                    else d.max_candidates
+                ),
+                proposal_min_score=req.tuning.proposal_min_score,
+                coarse_score_factor=(
+                    req.tuning.coarse_score_factor
+                    if req.tuning.coarse_score_factor is not None
+                    else d.coarse_score_factor
+                ),
+            )
+        min_contrast = (
+            vm.Contrast.fraction_of_range(req.min_contrast)
+            if req.min_contrast is not None
+            else None
         )
-    min_contrast = (
-        vm.Contrast.fraction_of_range(req.min_contrast)
-        if req.min_contrast is not None
-        else None
-    )
-    config = vm.ShapeSearchConfig(
-        min_score=req.min_score,
-        max_matches=req.max_matches,
-        roi=req.roi,
-        angle_range=req.angle_range,
-        scale_range=req.scale_range,
-        refinement=req.refinement,
-        min_contrast=min_contrast,
-        tuning=tuning,
-    )
-    matcher = vm.ShapeMatcher(config)
-    return matcher.find(img, model)
+        config = vm.ShapeSearchConfig(
+            min_score=req.min_score,
+            max_matches=req.max_matches,
+            roi=req.roi,
+            angle_range=req.angle_range,
+            scale_range=req.scale_range,
+            refinement=req.refinement,
+            min_contrast=min_contrast,
+            tuning=tuning,
+        )
+        return vm.ShapeMatcher(config).find(img, model)
 
 
 @router.post("", response_model=FindResponse)
@@ -139,25 +140,25 @@ async def find_scale(req: ScaleFindRequest) -> ScaleFindResponse:
     h, w = img.shape
     model = store.get_model(req.model_id)
 
-    moments_cfg = vm.MomentScaleConfig(polarity=req.polarity)
-    angle_margin = (
-        math.radians(req.angle_margin_deg)
-        if req.angle_margin_deg is not None and req.angle_margin_deg > 0.0
-        else None
-    )
-    logpolar_cfg = vm.LogPolarScaleConfig(angle_margin=angle_margin)
-    search_cfg = vm.ShapeSearchConfig(min_score=req.min_score, max_matches=req.max_matches)
-    inv_cfg = vm.ScaleInvariantConfig(
-        moments=moments_cfg,
-        logpolar=logpolar_cfg,
-        search=search_cfg,
-    )
+    with refusals():
+        moments_cfg = vm.MomentScaleConfig(polarity=req.polarity)
+        angle_margin = (
+            math.radians(req.angle_margin_deg)
+            if req.angle_margin_deg is not None and req.angle_margin_deg > 0.0
+            else None
+        )
+        logpolar_cfg = vm.LogPolarScaleConfig(angle_margin=angle_margin)
+        search_cfg = vm.ShapeSearchConfig(min_score=req.min_score, max_matches=req.max_matches)
+        inv_cfg = vm.ScaleInvariantConfig(
+            moments=moments_cfg,
+            logpolar=logpolar_cfg,
+            search=search_cfg,
+        )
 
-    roi = req.roi if req.roi is not None else (0.0, 0.0, float(w), float(h))
-    center = req.center if req.center is not None else (w * 0.5, h * 0.5)
+        roi = req.roi if req.roi is not None else (0.0, 0.0, float(w), float(h))
+        center = req.center if req.center is not None else (w * 0.5, h * 0.5)
 
-    t0 = time.perf_counter()
-    try:
+        t0 = time.perf_counter()
         if req.method == "logpolar":
             est = vm.estimate_scale_logpolar(model, img, center, logpolar_cfg)
             matches = (
@@ -166,8 +167,6 @@ async def find_scale(req: ScaleFindRequest) -> ScaleFindResponse:
         else:
             est = vm.estimate_scale_moments(model, img, roi, moments_cfg)
             matches = vm.find_scale_invariant_roi(model, img, roi, inv_cfg) if req.verify else []
-    except ValueError as exc:
-        raise HTTPException(422, str(exc)) from exc
     if est is None:
         raise HTTPException(422, "found nothing to estimate the scale from")
     elapsed_ms = (time.perf_counter() - t0) * 1000.0

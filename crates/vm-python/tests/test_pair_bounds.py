@@ -12,7 +12,7 @@ def bar_image():
     return image
 
 
-def config(derivative="dog", off_image="reject"):
+def config(derivative="derivative_of_gaussian", off_image="reject"):
     return vm.MeasureConfig(
         threshold=0.01,
         derivative=derivative,
@@ -20,7 +20,12 @@ def config(derivative="dog", off_image="reject"):
     )
 
 
-@pytest.mark.parametrize("derivative", ["dog", "smooth_central", "continuous"])
+def off_image(cal, image):
+    with pytest.raises(vm.MeasureRejected, match="off_image"):
+        cal.measure_pairs(image)
+
+
+@pytest.mark.parametrize("derivative", ["derivative_of_gaussian", "smooth_then_central", "continuous"])
 def test_pairs_clear_on_clipped_scan_and_reuse(derivative):
     image = bar_image()
     cal = vm.Caliper.strip(
@@ -32,9 +37,9 @@ def test_pairs_clear_on_clipped_scan_and_reuse(derivative):
     if derivative == "continuous":
         # Endpoints are inside but the derivative kernel crosses the border.
         cal.move_to_strip((0.0, 24.0), (63.0, 24.0), samples=64, across=1)
-        assert not cal.measure_pairs(image)
+        off_image(cal, image)
     cal.move_to_strip((-5.0, 24.0), (58.0, 24.0), samples=64, across=1)
-    assert cal.measure_pairs(image) == []
+    off_image(cal, image)
     with pytest.raises(vm.MeasureRejected, match="off_image"):
         cal.measure(image)
     assert cal.explain(image).reject == "off_image"
@@ -49,7 +54,7 @@ def test_pairs_reject_when_only_across_width_is_clipped():
         (0.0, 2.0), (63.0, 2.0), half_width=3.0, samples=64, across=7,
         config=config(),
     )
-    assert cal.measure_pairs(image) == []
+    off_image(cal, image)
     assert cal.explain(image).reject == "off_image"
 
 
@@ -73,7 +78,7 @@ def test_oblique_bar_width_across_clipped_strip_reuse(degrees, mode):
     image = (0.5 + 0.4 * np.tanh(5.0 - np.abs(distance))).astype(np.float32)
     start, end = tuple(32 - 19.7 * normal), tuple(32 + 20.3 * normal)
     config = vm.MeasureConfig(
-        sigma=0.5, threshold=0.01, derivative="smooth_central",
+        sigma=0.5, threshold=0.01, derivative="smooth_then_central",
         kernel_radius_px=1.5, off_image=mode,
     )
     cal = vm.Caliper.strip(
@@ -83,7 +88,7 @@ def test_oblique_bar_width_across_clipped_strip_reuse(degrees, mode):
     assert original.width == pytest.approx(10, abs=0.11)
     cal.move_to_strip(tuple(32 - 49.7 * normal), end, samples=141, half_width=1, across=3)
     if mode == "reject":
-        assert cal.measure_pairs(image) == []
+        off_image(cal, image)
         assert cal.explain(image).reject == "off_image"
     else:
         (filled,) = cal.measure_pairs(image)

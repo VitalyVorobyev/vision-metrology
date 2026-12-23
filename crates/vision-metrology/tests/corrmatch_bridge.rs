@@ -83,6 +83,7 @@ fn the_two_matchers_agree_through_the_bridge() {
         .expect("model");
     let m = ShapeMatcher::new()
         .find(scene.as_view(), &model, &ShapeSearchConfig::default())
+        .expect("a valid config")
         .into_iter()
         .next()
         .expect("shape match");
@@ -130,6 +131,7 @@ fn zncc_scores_the_true_pose_high_and_a_wrong_pose_low() {
         .expect("model");
     let m = ShapeMatcher::new()
         .find(scene.as_view(), &model, &ShapeSearchConfig::default())
+        .expect("a valid config")
         .into_iter()
         .next()
         .expect("shape match");

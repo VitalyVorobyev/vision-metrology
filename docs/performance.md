@@ -79,7 +79,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `ShapeMatcher` translation | px | 0.003 | 0.011 | 0.02 / 0.03 |
 | `ShapeMatcher` rotation | deg | 0.000 | 0.001 | 0.05 / 0.05 |
 | `ShapeMatcher` distance to the true position, part covered or cut by the frame | px | 0.022 | 0.009 | 0.034 / 0.014 |
-| the same with `Refinement::Interpolate` | px | 0.022 | 0.017 | 0.036 / 0.024 |
+| the same with `Refinement::SingleFit` | px | 0.022 | 0.017 | 0.036 / 0.024 |
 | `ShapeMatcher` scale, 0.5–2.0× | fraction | 0.0013 | 0.0002 | 0.003 / 0.001 |
 | `ShapeMatcher` position under scale, 0.5–2.0× | px | 0.0191 | 0.0048 | 0.04 / 0.01 |
 | estimate-then-verify scale, 0.5–2.0× | fraction | 0.0013 | 0.0002 | 0.003 / 0.001 |

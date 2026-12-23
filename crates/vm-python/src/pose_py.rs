@@ -1,9 +1,9 @@
 //! Python bindings for `fit::fit_rigid` and `fit::fit_similarity`.
 
 use crate::convert::{Coords, In1};
+use crate::error::value_error;
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
 use vision_metrology::fit::{self, Fit, RigidFit, SimilarityFit};
@@ -37,6 +37,13 @@ impl PoseFit {
                 let t = m.isometry.translation;
                 (m.isometry.rotation.angle(), m.scaling(), t.x, t.y)
             }
+        }
+    }
+
+    fn status_str(&self) -> &'static str {
+        match &self.inner {
+            Inner::Rigid(r) => r.fit.status.as_str(),
+            Inner::Similarity(s) => s.fit.status.as_str(),
         }
     }
 
@@ -101,6 +108,12 @@ impl PoseFit {
         self.stats().2
     }
 
+    /// "converged", or "not_converged" when the fit ran out of iterations.
+    #[getter]
+    fn status(&self) -> &'static str {
+        self.status_str()
+    }
+
     /// Indices of the pairs the fit used, ascending (`uint32`).
     #[getter]
     fn inliers(&self, py: Python<'_>) -> Py<PyArray1<u32>> {
@@ -145,13 +158,10 @@ impl PoseFit {
         let (rms, max_dev, n_used, _) = self.stats();
         format!(
             "PoseFit(angle={angle:.5}, scale={scale:.5}, tx={tx:.3}, ty={ty:.3}, \
-             rms={rms:.4}, max_dev={max_dev:.4}, n_used={n_used})"
+             rms={rms:.4}, max_dev={max_dev:.4}, n_used={n_used}, status='{}')",
+            self.status_str()
         )
     }
-}
-
-fn native_err(e: vm_primitives::Error) -> PyErr {
-    PyValueError::new_err(e.to_string())
 }
 
 type Pairs = (Vec<Point2f>, Vec<Point2f>, Option<Vec<f32>>);
@@ -179,7 +189,7 @@ pub fn fit_rigid(
     let (src, dst, w) = pairs(src, dst, weights)?;
     let fit = py
         .detach(|| fit::fit_rigid(&src, &dst, w.as_deref(), &cfg))
-        .map_err(native_err)?;
+        .map_err(value_error)?;
     Ok(PoseFit {
         inner: Inner::Rigid(fit),
     })
@@ -200,7 +210,7 @@ pub fn fit_similarity(
     let (src, dst, w) = pairs(src, dst, weights)?;
     let fit = py
         .detach(|| fit::fit_similarity(&src, &dst, w.as_deref(), &cfg))
-        .map_err(native_err)?;
+        .map_err(value_error)?;
     Ok(PoseFit {
         inner: Inner::Similarity(fit),
     })

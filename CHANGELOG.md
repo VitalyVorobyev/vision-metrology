@@ -17,15 +17,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `corr::displacement` found the window against an edge of the image. Content that had left the
   image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
   told it from a right one.
+- **`Fit::status` says how a fit ended**, in Rust and Python: `Converged`, `NotConverged` when it
+  ran out of `max_iters`, or `AxisLimit` for an ellipse whose major axis grew to its limit. Such
+  fits looked like any other, although the axes of the last are not a measurement. The
+  [fitting guide](book/src/metrology/fitting.md) says what to do for each.
+- `ShapeMatch::new`, `CorrMatch::new` and `MeasureEdge::new`, for tests and for results that come
+  from elsewhere.
+- **Python: `ConfigError`**, a `ValueError`, for a setting or an argument that no image can be
+  processed with. Only the text told it from a bad image.
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
 
 ### Changed
 
-- **The default `Refinement::Interpolate` fits the pose to the scene's edges**, where it returned
-  the peak of the score unless that lay more than 0.5 px off them. On a visible part the median
-  error falls from 0.11 to 0.009 px in position and from 0.06° to 0.004°, and with noise of 10
+- **A bad config is an error, and nothing found is a result**, in matching, segments,
+  correlation and calipers, where one value could mean both:
+  - `ShapeMatcher::find` and `LsdDetector::detect` returned an empty list for a NaN setting, a
+    `min_score` above 1 or a range that ends before it starts, as if the part were missing.
+    They return `Err(InvalidConfig)` now, and an empty list only when nothing is found.
+  - `corr::find` returned an error when the template was not in the scene. It returns `None`, and
+    `find_topk` an empty list.
+  - `corr::displacement` returned an error when the window was not found, without the score. The
+    result has the status `LowTexture`, `LowScore` or `SearchBoundary`, with the shift and the
+    score there are. The lab's Motion tab shows such a pair and goes on with the next, where the
+    whole sequence failed.
+  - A `Caliper` with a setting or a length that no image can be measured with was accepted, and
+    rejected every image. It cannot be made: the constructors, the `set_*` functions and
+    `set_config` return an error, and `RejectReason::InvalidConfig` is gone. A length of 0 or
+    less counts as one, also in a `MetrologyObject`, where it read as a missing part.
+  - A `min_score` that no score can reach, a search `roi` of negative size and a `scale_range` of
+    0 or less are errors in the same way.
+  - `Caliper::measure_pairs` returned an empty list whatever the reason. It returns the
+    `RejectReason` that `measure` returns.
+- **Python fails as Rust does.** `fit_line`, `fit_circle` and `fit_ellipse` raise `ValueError`, as
+  `fit_rigid` did, where they returned `None` without a reason.
+- `TranslationStatus::LowScore` tells a correlation below `min_score` from a second place that is
+  as good, which stays `Ambiguous`. Both were `Ambiguous`.
+- **Names say what the values are**: `caliper_half_len` and `caliper_half_width` of a
+  `MetrologyObject` reach that far to *each* side, `Refinement::SingleFit` fits the pose, and
+  `max_levels` is the limit of the pyramid levels everywhere. The lab uses the same names. It
+  still lists the models that 0.4 stored. A stored measurement request with an old name is
+  refused with a message that names the new one.
+- `BeadTracker::track` takes a `Curve` and an optional mask, as `EdgeTracker::track` does.
+- **The default `Refinement::SingleFit`, called `Interpolate` in 0.4, fits the pose to the scene's
+  edges**, where it returned the peak of the score unless that lay more than 0.5 px off them. On a
+  visible part the median error falls from 0.11 to 0.009 px in position and from 0.06° to 0.004°, and with noise of 10
   grey levels from 0.11 to 0.017 px, at the same speed. The scale is measured too, as with
   `LeastSquares`: a search with a fixed scale of 1 can return 0.9995.
   In clutter that touches the outline the median error stays at 0.2 px. Where a step runs 2 to 6 px
@@ -72,7 +109,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `find_scale_invariant` then returns no matches.
 - Python: `connectivity` is 4 or 8 everywhere, `adaptive_threshold` has Rust's default offset
   of 0, and `Segmenter` has the defaults of the free functions.
-- Python: a `repr` shows `None` and numbers, where it printed Rust's `Some(8.0)`.
+- Python: the `repr` of every config and result shows `None`, `8.0` and `False`, where many printed
+  Rust's `Some(8.0)` and `false`.
+- Python: the `repr` of a config is a call that builds the same config. Many left fields out or
+  rounded them: `FitConfig(tol=1e-6)` showed `tol=0.00000`.
 - **Python: a `numpy.ma` masked array raises `TypeError`.** Its mask was ignored, so the
   masked values were measured like any other.
 
@@ -97,6 +137,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   5% for a scan of 20 px, 10% for one of 9 px and 15% for one of 6 px, so an edge that just missed
   `threshold` can now pass it. Scans of a whole number of steps keep their results to the bit. In the bead and edge trackers the
   smoothing no longer varies from station to station, which moves edges by up to about 1e-4 px.
+- **`ShapeModel::from_bytes` and `load` accepted a number beyond `f32` as infinite**, and the model
+  could not be loaded again once saved. They refuse such a file, and `to_bytes` and `save`
+  refuse a model with an infinite pose range.
+- **The lab answered some settings that the library refuses with a server error.** Every request
+  that measures, matches or detects now answers 422 with the library's reason. A fixture with a
+  scale of 0, or a crop too large to render, also ended the desktop app's command with a panic.
+- Python: `MetrologyModel.apply`, `explain` and `layout` ended in a Rust panic, which `except
+  Exception` does not catch, for a `scale` of 0. A scale that is not finite and positive is a
+  `ValueError`.
+- **A `CropSpec` with an infinite `px_per_unit` ended in a Rust panic, and one with a slip of the
+  decimal point asked for terabytes of memory.** A resolution that is not finite and positive, a
+  rectangle that is not finite or has a negative size, and a crop of more than 2^28 pixels
+  (16384 × 16384) are errors.
+- The lab's desktop app averaged over 5 px either side of a caliper's axis when a request did not
+  say, and the browser version over 8. Both use 8.
 - **`Edge1DDetector` reported edges where there are none.** At its default thresholds of 0, a
   clean step from 20 to 200 gave 4 edges, three of them of a strength around 1e-6. An edge must
   now exceed the response to a step of 4 `f32` steps of the values around it, for example
@@ -161,8 +216,49 @@ Rows in bold run without an error and give other results.
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
 | **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | nothing |
 | **`RigPoseEstimator` measured the rotation from any two views** | Views that measure it worse than about 0.3 of `rotation_prior_sigma_rad`, 1e-3 rad by default, are averaged with the previous step's rotation. The pose follows a steady rotation, and the reported σ of rotation and pose is larger over such steps. With `RotationHold::Zero` a real rotation is drawn towards none: use `Previous`, the default, where the substrate turns | nothing |
-| **`Refinement::Interpolate`, the default, returned the peak of the score** | It returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
-| `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Add `status`, or `..` in a pattern. Check that it is `Accepted` before using `shift` | the compiler |
+| **`Refinement::Interpolate`, the default, returned the peak of the score** | It is called `SingleFit` and returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
+| `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Not constructible, and `..` in a pattern | the compiler |
+| `displacement(..)?.shift` and `.score` | Both are an `Option`, `None` with `LowTexture`. Check that `status` is `Accepted` before using `shift` | the compiler |
+| **`corr::displacement` returned `Err(Degenerate)` for a score below `min_score` and for a better match outside the search radius** | **`Ok` with the status `LowScore` or `SearchBoundary`, and a shift that is not a measurement. Check `status`** | the compiler, where `shift` is used |
+| **Python: `displacement` raised `ValueError` for these** | **`status` is `"low_texture"`, `"low_score"` or `"search_boundary"`. `dx` and `dy` are then `None` or not a measurement: check `status`** | **nothing** |
+| `corr::find(..)?` | `corr::find(..)?` is an `Option`; `None` when no place reaches `min_score` | the compiler |
+| **`corr::find_topk` returned `Err(Degenerate)` when nothing was found** | **`Ok` with an empty list** | **nothing** |
+| Python: `find` raised `ValueError` when nothing was found | It returns `None` | an `AttributeError` at run time, or `mypy` |
+| **Python: `find_topk` raised `ValueError` when nothing was found** | **It returns an empty list** | **nothing** |
+| **`TranslationStatus::Ambiguous`, Python `"ambiguous"`, for a score below `min_score`** | **`LowScore`, `"low_score"`** | **nothing** |
+| `ShapeMatcher::find(..)`, `LsdDetector::detect(..)` | Add `?`. A NaN, a `min_score` outside [0, 1], a `proposal_min_score` outside [0, `min_score`], a range that ends before it starts and `n_bins: 0` are `InvalidConfig` | the compiler |
+| `ShapeSearchConfig { max_overlap: -0.1, .. }` or a negative `tuning.coarse_score_factor`, also in Python, which found the part | `Error::InvalidConfig`: use 0 | the error, at run time |
+| `ShapeSearchConfig` with a `roi` of negative width or height, or a `scale_range` that ends at 0 or below, which found nothing | `Error::InvalidConfig` | the error, at run time |
+| `corr::find`, `find_topk` and `displacement` with a `min_score` that no score reaches: above 1 or below -1 for `Zncc`, above 0 for `Ssd` | `Error::InvalidConfig`; `None` for no floor | the error, at run time |
+| Python: `ShapeMatcher.find` and `LsdDetector.detect` returned `[]` for such a config | `ValueError` | the exception, at run time |
+| `ShapeSearchConfig { min_score: 0.7, .. }` | `min_score: Some(0.7)`, or `None` for no floor | the compiler |
+| **Python: `ShapeSearchConfig(min_score=None)` meant the default, 0.5** | **It means no floor. Leave the argument out for the default** | **nothing** |
+| **Python: `ShapeModelConfig(max_points=None)` meant the default, 512** | **It means no limit, as the attribute did. Leave the argument out for the default** | **nothing** |
+| `ShapeModelTuning::num_levels`, Python `ShapeModelConfig(num_levels=…)` | `max_levels`. `ShapeModel::num_levels()` keeps its name: it is what the model has | the compiler; an exception in Python |
+| Python: `ShapeModelConfig(num_levels=0)`, which meant automatic | `max_levels=None`; 0 raises `ValueError` | the exception, at run time |
+| `Refinement::Interpolate`, Python and npm `"interpolate"` | `Refinement::SingleFit`, `"single_fit"`; still the default | the compiler; an exception in Python and npm |
+| `ShapeMatch { .. }`, `CorrMatch { .. }`, `MeasureEdge { .. }` as a literal | `ShapeMatch::new(pose, position, score, support, level)`, `CorrMatch::new(position, angle, score)`, `MeasureEdge::new(p, t, amplitude, polarity)` | the compiler |
+| `Fit { .. }`, `RigidFit { .. }`, `SimilarityFit { .. }`, `LineSegment2f { .. }` as a literal | only the library builds them | the compiler |
+| `ShapeMatch`, `CorrMatch`, `Fit`, `RigidFit`, `SimilarityFit`, `LineSegment2f`, `MetrologyResult`, `MeasureEdge`, `MeasurePair`, `CaliperTrace`, `ObjectTrace`, `CaliperDiagnostics`, `CaliperPlacement`, `LaserProfilePoint` and `LaserProfileSample` in an exhaustive pattern | Add `..`: they can gain a field without a break from now on | the compiler |
+| `ShapeModel::from_bytes` or `load` of a file with a number beyond `f32`; `to_bytes` or `save` of a model taught with an infinite `angle_range` or `scale_range` | `Err(InvalidConfig)`: teach with finite ranges | the error, at run time |
+| `Caliper::rect(..)`, `arc`, `radial`, `strip` | Add `?` | the compiler |
+| **`Caliper::set_rect(..)`, `set_arc`, `set_radial`, `set_strip`, `set_config`** | **Add `?`. After an error the caliper is as it was, so without the check it measures at the old place** | the `unused_must_use` warning |
+| `Caliper` with a negative or zero length, radius or arc extent, which gave `ProfileTooShort` for every image | `Error::InvalidConfig` from the constructor and `set_*` | the error, at run time |
+| `MetrologyModel::apply` and `layout` of an object with such a length: `InsufficientData`, or `Degenerate` for a line of zero length | `Error::InvalidConfig` | a `match` on the error |
+| `CropSpec::output_size`, `ShapeMatch::model_frame_map`, `ShapeModel::reference_frame_map` returned the value | a `Result`: add `?` | the compiler |
+| `RejectReason::InvalidConfig` | removed: such a caliper cannot be made | the compiler |
+| Python: `measure` raised `MeasureRejected("invalid_config")` | the constructor and `move_to_*` raise `ValueError` | the exception, at run time |
+| `caliper.measure_pairs(..)` as a slice | `Result<&[MeasurePair], RejectReason>`; `unwrap_or_default()` is the old behaviour | the compiler |
+| Python: `measure_pairs` returned `[]` when there was no edge | `MeasureRejected`; `[]` still when no two edges form a pair | the exception, at run time |
+| `MetrologyObject::{caliper_len, caliper_width}`, also in Python | `caliper_half_len`, `caliper_half_width`; the values stay | the compiler; an exception in Python |
+| `BeadTracker::track(img, &points)` | `track(img, &Curve::open(points)?, None)` | the compiler |
+| `BeadTracker::track_with_mask(img, &points, mask)` | `track(img, &curve, mask)` | the compiler |
+| `diagnostics::explain_bead(tracker, img, &points)`, `explain_bead_with_mask` | `explain_bead(tracker, img, &curve, mask)` | the compiler |
+| Python: `fit_line`, `fit_circle`, `fit_ellipse` and `Fitter.fit_*` returned `None` for points that fix no shape | `ValueError` | the exception, at run time |
+| `fit_*` with a `RansacConfig` of `iters: 0` or a negative or NaN `inlier_tol` returned `Err(Degenerate)` | `Err(InvalidConfig)` | a `match` on the error |
+| Python: `derivative="dog"`, `"smooth_central"` | `"derivative_of_gaussian"`, `"smooth_then_central"`, as in the npm package | the exception, at run time |
+| Lab: `caliper_len`, `caliper_width` and `num_levels` in a request, and `refinement: "interpolate"` | `caliper_half_len`, `caliper_half_width`, `max_levels`, `"single_fit"`. The values stay. A model stored by 0.4 loads as it is | the answer: 422 in the browser version, an error in the desktop app, with the new name |
+| Lab: `/api/displacement` answered 422 when a window was not found | the pair has a `status`, and `dx`, `dy` and `score` can be `null` | the `status` |
 | `segment::CcLabel { label_map, num_labels }` | `LabelMap`: `labels()` or `into_labels()`, and `count()`. `LabelMap::new(image)` wraps your own labels and counts up to the largest | the compiler |
 | `watershed` and `grow_regions` returned `Image<i32>`, regions from 0 and −1 between them | `Result<LabelMap, Error>`, regions from 1 and 0 between them. Marker `i` has label `i + 1` | the compiler |
 | **Comparing those labels with numbers, such as `label >= 0` or `label == i`** | **`label > 0`, `label == i + 1`** | **nothing, once the types fit** |
@@ -175,7 +271,7 @@ Rows in bold run without an error and give other results.
 | `edge::{best_edge_pair, EdgePairConfig, EdgePair1D}` | removed: use `Caliper::measure_pairs`, or `laser::LaserExtractor` for a stripe | the compiler |
 | `DoGKernel1D`, `TiledField`, `DirectionField::begin_tiled_f32` | internal: they still compile, but are not documented and can change in any release. Use `Edge1DDetector` and `DirectionField::compute` | nothing |
 | `Edge2DDetector::{detect, detect_with_gradients}`, `LevelCrossing1D::half_contrast`, `adaptive_threshold`, `build_graph_from_detector_output`, `segment_polyline`, `segment_contour_edge` returned the value | a `Result`: `Error::InvalidConfig` for a NaN or negative setting, add `?` | the compiler |
-| `Caliper` with `Locate::HalfContrast` and a negative distance or contrast, or a far flank nearer than the near one | `RejectReason::InvalidConfig` | the rejection, at run time |
+| `Caliper` with `Locate::HalfContrast` and a negative distance or contrast, or a far flank nearer than the near one | `Error::InvalidConfig` from the constructor and `set_config` | the error, at run time |
 | `estimate_scale_moments`, `estimate_scale_logpolar` returned `Result<ScaleEstimate, Error>` | `Result<Option<ScaleEstimate>, Error>`; in Python `None` in place of a `ValueError` | the compiler; in Python the exception on `None` |
 | **`ScaleEstimate::score` of `estimate_scale_moments`** | **Lower, by a fifth for a disc 9 px wide and by 2% for one of 100 px: check a floor of your own** | **nothing** |
 | `LogPolarScaleConfig { angle_margin: Some(-0.1), .. }`, which meant 0 | `Error::InvalidConfig` | the error, at run time |
@@ -187,7 +283,7 @@ Rows in bold run without an error and give other results.
 | `watershed` with two markers on one pixel, of which one was lost | `Error::InvalidConfig`: remove duplicates | the error, at run time |
 | `ContourSegmentConfig { max_arc_dev: -1.0, .. }` for no arcs | `max_arc_radius: 0.0`; a negative tolerance is `Error::InvalidConfig` | the error, at run time |
 | **Edges and peaks of signals of about 1e-12 and less lay on whole samples** | **They have subpixel positions, up to half a sample away** | **nothing** |
-| Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false` | your parser |
+| Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false`; a config shows every field, unrounded | your parser |
 
 ## [0.4.4] – 2026-12-23
 

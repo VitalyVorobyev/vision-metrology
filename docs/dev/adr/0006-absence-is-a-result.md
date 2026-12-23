@@ -15,6 +15,19 @@ results, so the caller cannot tell which item failed.
 
 - `Caliper::measure` returns `Result<&[MeasureEdge], RejectReason>`. `Ok(&[])` cannot occur:
   an extraction that found nothing always carries a typed `RejectReason`.
+- `Caliper::measure_pairs` returns the same `RejectReason` when there is no edge. Edges of
+  which no two form a pair are `Ok(&[])`: the measurement ran, and there is no bar.
+- **Every operator follows one rule.** `Err(Error::InvalidConfig)` is a request that no image
+  can answer. `Err(Error::Degenerate)` and its neighbours are an input that cannot be
+  processed, such as a NaN pixel or too few points. Nothing found is an empty list
+  (`ShapeMatcher::find`, `LsdDetector::detect`, `corr::find_topk`), a `None` (`corr::find`) or
+  a typed status (`corr::displacement`, `TranslationEstimator`), never an error.
+- **A status keeps the evidence.** A `Displacement` below its score floor or outside its search
+  radius carries the shift and the score it had. A name that two status types share, such as
+  `LowScore`, means the same in both.
+- **A fit that stopped early is a result with a status** (`Fit::status`): converged, out of
+  iterations, or an ellipse whose axis reached its limit. The caller has the numbers and
+  decides.
 - `MetrologyModel::apply` returns one `Result` per object, in `objects()` order. The caliper
   hits travel inside each result rather than in a parallel array.
 - Cheap borrowing accessors (`profile()`, …) stay on the detector. Diagnostic
@@ -33,7 +46,8 @@ results, so the caller cannot tell which item failed.
   measures: every strip is measured through `explain`. Its result is `track`'s to the bit,
   with each station's strip, caliper trace and pair or rejection beside it, in every pass
   and in the final stage.
-- Python raises `MeasureRejected` with the reason as a string.
+- Python raises `MeasureRejected` with the reason as a string, `ConfigError` for
+  `Error::InvalidConfig` and `ValueError` for every other error (`ConfigError` is a subclass), and returns `None`, an empty list or a `status` where Rust does.
 
 ## Alternatives
 

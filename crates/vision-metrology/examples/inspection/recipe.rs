@@ -6,7 +6,7 @@ pub fn teach(image: &Image<u8>, roi: Rect2f) -> Result<ShapeModel> {
     let model_cfg = ShapeModelConfig {
         polarity: Polarity::Match,
         tuning: ShapeModelTuning {
-            num_levels: std::num::NonZeroUsize::new(3),
+            max_levels: std::num::NonZeroUsize::new(3),
             ..Default::default()
         },
         ..Default::default()
@@ -20,7 +20,7 @@ pub fn teach(image: &Image<u8>, roi: Rect2f) -> Result<ShapeModel> {
 
 pub fn search() -> ShapeSearchConfig {
     ShapeSearchConfig {
-        min_score: 0.65,
+        min_score: Some(0.65),
         max_matches: None,
         max_overlap: 0.25,
         min_contrast: Contrast::Raw(18.0),

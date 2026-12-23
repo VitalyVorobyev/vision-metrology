@@ -35,7 +35,7 @@ fn teach(state: &AppState, image_id: &str, min_contrast: f32) -> String {
         image_id: image_id.into(),
         roi: [24.0, 24.0, 80.0, 80.0],
         min_contrast,
-        num_levels: None,
+        max_levels: None,
         keep_contours: None,
         origin: None,
         reference_angle: 0.0,
@@ -164,7 +164,7 @@ fn measure_request(image: &str, model: &str, calibration: &str, camera: usize) -
         "camera_index": camera,
         "plane": {"d": -100.0},
         "objects": [{"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0,
-                     "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0}],
+                     "n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0}],
     }))
     .expect("measure request")
 }
@@ -270,4 +270,68 @@ fn a_calibration_that_cannot_be_read_stays_listed_and_says_why_when_used() {
         commands::calibration::calibration_delete(&state, &calibration).expect("delete");
         assert!(!path.exists());
     }
+}
+
+#[test]
+fn a_model_stored_by_version_0_4_is_still_listed() {
+    let (data, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let open = || {
+        AppState::with_cache_dir(data.path().to_path_buf(), cache.path().to_path_buf())
+            .expect("state")
+    };
+    let state = open();
+    let image = upload_image(&state, "disc.png");
+    let model = teach(&state, &image, 0.15);
+    let path = data.path().join(format!("models/{model}.json"));
+    let mut old: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let fields = old.as_object_mut().unwrap();
+    assert!(fields.remove("max_levels").is_some());
+    fields.insert("num_levels".into(), json!(3));
+    std::fs::write(&path, old.to_string()).unwrap();
+
+    let state = open();
+    state.rehydrate().expect("rehydrate");
+
+    let listed = commands::models::models_list(&state);
+    assert_eq!(listed.len(), 1);
+    assert_eq!((&listed[0].id, listed[0].max_levels), (&model, Some(3)));
+}
+
+#[test]
+fn a_stored_request_with_an_old_name_is_refused_by_name() {
+    let mut circle = json!({"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0});
+    circle["caliper_half_len"] = json!(8.0);
+    circle["caliper_half_width"] = json!(4.0);
+    let measure = |object: &Value| {
+        serde_json::from_value::<MeasureRequest>(
+            json!({"image_id": "img-1", "model_id": "model-1", "objects": [object]}),
+        )
+    };
+    assert_eq!(
+        measure(&circle).expect("today's names").objects[0].caliper_half_len,
+        8.0
+    );
+    for (old, new) in [
+        ("caliper_len", "`caliper_half_len`"),
+        ("caliper_width", "`caliper_half_width`"),
+    ] {
+        let mut stored = circle.clone();
+        stored[old] = json!(8.0);
+        let message = measure(&stored).expect_err("an old name").to_string();
+        assert!(message.contains(old) && message.contains(new), "{message}");
+    }
+    let teach = json!({"image_id": "img-1", "roi": [0.0, 0.0, 9.0, 9.0], "num_levels": 3});
+    let message = serde_json::from_value::<ModelCreateRequest>(teach)
+        .expect_err("an old name")
+        .to_string();
+    assert!(message.contains("`max_levels`"), "{message}");
+
+    let find = serde_json::from_value(
+        json!({"image_id": "img-1", "model_id": "model-1", "refinement": "interpolate"}),
+    )
+    .expect("a request");
+    let message = commands::find::search_config(&find)
+        .expect_err("an old name")
+        .0;
+    assert!(message.contains("single_fit"), "{message}");
 }

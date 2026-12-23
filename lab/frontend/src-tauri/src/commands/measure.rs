@@ -26,13 +26,23 @@ use crate::types::{
 
 /// `Translation(position) ∘ sR ∘ Translation(−origin)`, as a similarity — identical to
 /// `ShapeMatch::pose`'s own construction (mirrors `vm-python`'s `measure_py::pose_from`).
-fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> Similarity2f {
+fn pose_from(
+    position: Point2f,
+    angle: f32,
+    scale: f32,
+    origin: Point2f,
+) -> AppResult<Similarity2f> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(AppError(format!(
+            "scale must be finite and positive, got {scale}"
+        )));
+    }
     let (sn, cs) = wrap_angle(angle).sin_cos();
     let t = Vec2f::new(
         position.x - scale * (cs * origin.x - sn * origin.y),
         position.y - scale * (sn * origin.x + cs * origin.y),
     );
-    similarity_from_parts(t, wrap_angle(angle), scale)
+    Ok(similarity_from_parts(t, wrap_angle(angle), scale))
 }
 
 fn polarity_from(s: Option<&str>) -> PolaritySelect {
@@ -395,7 +405,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
         fixture.angle,
         fixture.scale,
         origin,
-    );
+    )?;
 
     let mut metrology_model = MetrologyModel::new();
     for obj in &req.objects {
@@ -403,8 +413,8 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
         metrology_model.add(MetrologyObject {
             shape,
             n_calipers: obj.n_calipers,
-            caliper_len: obj.caliper_len,
-            caliper_width: obj.caliper_width,
+            caliper_half_len: obj.caliper_half_len,
+            caliper_half_width: obj.caliper_half_width,
             measure: measure_config_from(obj.measure.as_ref()),
             fit: fit_from(obj.fit.as_ref()),
         });
@@ -478,7 +488,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
                         })
                         .collect();
                     let (tmin, tmax) = if ts.is_empty() {
-                        (-obj.caliper_len, obj.caliper_len)
+                        (-obj.caliper_half_len, obj.caliper_half_len)
                     } else {
                         (
                             ts.iter().cloned().fold(f32::INFINITY, f32::min),
@@ -576,6 +586,15 @@ mod tests {
     /// The caliper list comes from the one `explain_model` pass: hits with their edge on
     /// the rim, and rejections, with their reason, on flat ground.
     #[test]
+    fn a_fixture_needs_a_scale() {
+        let at = |scale| pose_from(Point2f::new(1.0, 2.0), 0.1, scale, Point2f::new(3.0, 4.0));
+        assert!(at(1.0).is_ok());
+        for scale in [0.0, -1.0, f32::NAN, f32::INFINITY] {
+            assert!(at(scale).is_err());
+        }
+    }
+
+    #[test]
     fn calipers_are_read_from_the_traces() {
         let mut model = MetrologyModel::new();
         let mut rim = MetrologyObject::new(MetrologyShape::Circle {
@@ -590,7 +609,7 @@ mod tests {
             b: Point2f::new(8.0, 40.0),
         });
         flat.n_calipers = 3;
-        flat.caliper_len = 4.0;
+        flat.caliper_half_len = 4.0;
         model.add(flat);
         let img = disc();
         let traces = explain_model(&model, img.as_view(), &Similarity2f::identity());

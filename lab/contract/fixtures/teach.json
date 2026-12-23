@@ -14,8 +14,8 @@
   "response": {
     "id": "$MODEL_ID",
     "image_id": "$IMAGE_ID",
+    "max_levels": null,
     "min_contrast": 0.15,
-    "num_levels": null,
     "num_levels_built": 2,
     "origin": [
       63.99999237060547,

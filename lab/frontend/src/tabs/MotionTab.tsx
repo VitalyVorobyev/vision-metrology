@@ -262,7 +262,8 @@ export function MotionTab({
                   </span>
                 </span>
                 <span>
-                  dx={p.dx.toFixed(3)} dy={p.dy.toFixed(3)} score={p.score.toFixed(3)}
+                  {p.dx != null && p.dy != null ? `dx=${p.dx.toFixed(3)} dy=${p.dy.toFixed(3)}` : "no shift"}
+                  {p.score != null ? ` score=${p.score.toFixed(3)}` : ""}
                 </span>
               </li>
             ))}

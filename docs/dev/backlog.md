@@ -11,9 +11,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
   part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves
   every threshold. As it does not make a value transfer either, robustness is its only gain.
-- **`Refinement::Interpolate` no longer interpolates.** It fits the edges, and the peak of the
-  score is only its fallback. The API alignment for 0.5 could rename it.
-- **`Refinement::Interpolate` beside a step 2 to 6 px outside the outline** has a median error of
+- **`Refinement::SingleFit` beside a step 2 to 6 px outside the outline** has a median error of
   0.035 px, and 0.033 at a blur of σ 3 px. Its last passes reach 2 px along the normal, where
   `LeastSquares` reaches 1: try a last pass at 1 px.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
@@ -36,14 +34,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   smooth edge at several scales.
 - **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
   7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
-- **A model with an infinite number saves but does not load.** An infinite `angle_range` or
-  `scale_range` does this, and so does a document with a number beyond `f32` range:
-  `ShapeModel::from_bytes` reads it as infinite and `to_bytes` writes `null`. The loader
-  checks no value. The fuzz target asserts the round trip once it does.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
-- **`ShapeMatcher::find` and `LsdDetector::detect` return an empty list for a NaN setting,**
-  because they return no `Result`. An error belongs to the API alignment for 0.5 below.
 
 ## Measurement
 
@@ -223,33 +215,13 @@ moves results or meaning.
   rotation. For 0.5, make one public conversion and use it in both.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
-  - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed
-    rejection, but `measure_pairs` drops it, also for a caliper that can measure nothing
-    (`RejectReason::InvalidConfig`). `ShapeMatcher::find` and `LsdDetector::detect` return an
-    empty list for an invalid config. `corr::find` returns `Err(Degenerate)` when nothing matches.
-    `LaserSample` uses `valid: bool` with a sentinel centre. ADR-0006 gives the rule:
-    absence is a result, a bad config an error.
-  - Configs are validated when set by the trackers, and per call by the detectors and by
-    `Caliper`, whose constructor returns no `Result`.
-  - `ShapeMatch`, `Fit`, `MetrologyResult`, `MeasureEdge`, `CorrMatch` and `LaserLine` are not
-    `#[non_exhaustive]`.
-  - `MetrologyObject::caliper_len` and `caliper_width` are half-lengths.
-  - `EdgeTracker::track` takes a `Curve` and an optional mask; `BeadTracker` takes points and
-    has a second method for the mask.
+  - `LaserSample` uses `valid: bool` with a sentinel centre. ADR-0006 gives the rule: absence
+    is a result, a bad config an error. `LaserLine` is not `#[non_exhaustive]`.
   - `Edge1DDetector` panics on a config that `Edge1DConfig::validate` refuses, and its
     `set_sigma` is overridden by every call. Return a `Result` and drop `set_sigma`; the callers
     in `laser` change with it.
-  - Python reports failure three ways: `fit_circle`, `fit_line` and `fit_ellipse` return
-    `None`, `fit_rigid` raises `ValueError`, and calipers raise `MeasureRejected`.
-  - Python prints Rust's `Some(8)` in the `repr` of the config classes. Print `8`, or `None`.
-  - Derivative names differ: `"dog"` and `"smooth_central"` in Python,
-    `"derivative_of_gaussian"` and `"smooth_then_central"` in the npm package.
   - Python's `LaserExtractor(sigma)` and its `set_sigma` do nothing: `config.sigma` replaces
     them on every call.
-  - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
-    `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
-    It matters for ellipse arcs under about 60° and for robust losses with a small budget.
-    The field breaks struct literals.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points

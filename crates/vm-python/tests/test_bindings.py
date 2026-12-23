@@ -8,7 +8,10 @@ Run with:
     python -m pytest crates/vm-python/tests/test_bindings.py -v
 """
 
+import ast
+import inspect
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -128,15 +131,29 @@ def test_conic_fitter_object_and_function():
     assert obj_fit.n_used == n
 
 
-def test_conic_fitter_too_few_points_returns_none():
+def test_conic_fitter_refuses_too_few_points():
     pts = np.array([[0.0, 0.0], [1.0, 1.0]], dtype=np.float32)
     cfg = vm.FitConfig(ransac_iters=10, inlier_tol=1.0)
-    assert vm.fit_ellipse(pts, cfg) is None
+    for fit in (vm.fit_ellipse, vm.Fitter(cfg).fit_ellipse):
+        with pytest.raises(ValueError):
+            fit(pts)
+
+
+def test_every_fit_says_how_it_ended():
+    t = np.linspace(0, 2 * np.pi, 40, endpoint=False)
+    ring = np.column_stack([70 + 25 * np.cos(t), 55 + 18 * np.sin(t)]).astype(np.float32)
+    assert vm.fit_ellipse(ring).status == "converged"
+    short = vm.fit_ellipse(ring + np.float32(0.4) * np.sin(7 * t)[:, None].astype(np.float32),
+                           vm.FitConfig(max_iters=1, tol=0.0))
+    assert short.status == "not_converged" and "not_converged" in repr(short)
+    line = np.column_stack([np.arange(30), np.full(30, 5)]).astype(np.float32)
+    assert vm.fit_line(line).status == "converged"
+    assert vm.fit_rigid(ring, ring).status == "converged"
 
 
 @pytest.mark.parametrize("ransac_iters", [0, 100])
 @pytest.mark.parametrize("bad", [np.nan, np.inf])
-def test_primitive_fits_return_none_for_a_non_finite_point(bad, ransac_iters):
+def test_primitive_fits_refuse_a_non_finite_point(bad, ransac_iters):
     t = np.linspace(0, 2 * np.pi, 30, endpoint=False)
     ring = np.column_stack([8000 + 20 * np.cos(t), 6000 + 20 * np.sin(t)])
     line = np.column_stack([np.arange(30), np.full(30, 5)])
@@ -145,7 +162,8 @@ def test_primitive_fits_return_none_for_a_non_finite_point(bad, ransac_iters):
         pts = pts.astype(np.float32)
         assert fit(pts, cfg).max_dev < 0.01
         pts[7, 1] = bad
-        assert fit(pts, cfg) is None
+        with pytest.raises(ValueError):
+            fit(pts, cfg)
 
 
 def test_circle_fit_reports_residuals():
@@ -419,7 +437,7 @@ def test_fixed_angle_grid_seeds_local_pose_refinement(degrees):
     model = vm.ShapeModel(make_bracket(), BRACKET_ROI, config)
     scene = make_bracket(cx=115.0, cy=70.0, angle=np.deg2rad(degrees))
 
-    for mode in ("none", "interpolate", "least_squares"):
+    for mode in ("none", "single_fit", "least_squares"):
         matcher = vm.ShapeMatcher(vm.ShapeSearchConfig(min_score=0.6, refinement=mode))
         (match,) = matcher.find(scene, model)
         assert not matcher.truncated
@@ -665,7 +683,8 @@ def test_shape_proposals_keep_the_final_score_gate():
     candidate, = search(None, 0.6)
     assert search(0.6, candidate.score)[0].score == candidate.score
     assert candidate.score < 1.0 and not search(0.6, 1.0)
-    assert not search(0.8, 0.6)
+    with pytest.raises(ValueError):
+        search(0.8, 0.6)
 
 
 def test_shape_model_config_carries_an_edge_config():
@@ -751,7 +770,7 @@ def test_caliper_derivative_and_refinement_options_find_the_same_step():
     """Every operator and refinement must put an ideal step between the two pixels."""
     img = np.zeros((64, 64), dtype=np.uint8)
     img[:, 30:] = 200
-    for derivative in ("dog", "smooth_central", "continuous"):
+    for derivative in ("derivative_of_gaussian", "smooth_then_central", "continuous"):
         for refine in ("parabolic", "gaussian"):
             cfg = vm.MeasureConfig(
                 derivative=derivative,
@@ -828,7 +847,7 @@ def strip_config(spacing: float) -> "vm.MeasureConfig":
     return vm.MeasureConfig(
         sigma=spacing,
         threshold=0.01,
-        derivative="smooth_central",
+        derivative="smooth_then_central",
         kernel_radius_px=3.0 * spacing,
         off_image="reject",
     )
@@ -958,7 +977,7 @@ def test_caliper_in_order_selection_reads_a_bar_and_names_a_missing_edge():
         ("polarity", ["any", "rising", "falling"], ["either", "bright_to_dark", "Rising"]),
         ("select", ["all", "first", "last", "strongest", "in_order"], ["best", ""]),
         ("border_mode", ["clamp", "reflect101", "constant"], ["wrap"]),
-        ("derivative", ["dog", "smooth_central"], ["sobel"]),
+        ("derivative", ["derivative_of_gaussian", "smooth_then_central"], ["dog", "sobel"]),
         ("off_image", ["fill", "reject"], ["clip"]),
     ],
 )
@@ -1027,17 +1046,247 @@ def test_caliper_midpoint_crossing_reads_one_edge_and_names_each_gate():
         vm.Locate.midpoint_crossing(endpoint_samples=0)
 
 
-def test_caliper_that_can_measure_no_image_says_so():
-    bar = make_bar_f32()
+def test_caliper_that_can_measure_no_image_cannot_be_made():
     for bad in (dict(threshold=float("nan")), dict(sigma=float("inf"))):
-        caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=vm.MeasureConfig(**bad))
-        with pytest.raises(vm.MeasureRejected) as exc_info:
-            caliper.measure(bar)
-        assert exc_info.value.args[0] == "invalid_config"
-        assert caliper.measure_pairs(bar) == []
+        with pytest.raises(ValueError):
+            vm.Caliper.strip((0, 4), (63, 4), across=1, config=vm.MeasureConfig(**bad))
     for bad in (-1.0, float("nan")):
-        with pytest.raises(vm.MeasureRejected, match="invalid_config"):
-            vm.Caliper.rect((32, 4), 0.0, 20, bad).measure(bar)
+        with pytest.raises(ValueError):
+            vm.Caliper.rect((32, 4), 0.0, 20, bad)
+        with pytest.raises(ValueError):
+            vm.Caliper.arc((32, 4), 20, 0.0, 1.0, bad)
+        with pytest.raises(ValueError):
+            vm.Caliper.radial((32, 4), 20, 0.0, 5.0, bad)
+
+
+def test_a_move_that_is_refused_leaves_the_caliper_where_it_was():
+    bar = make_bar_f32()
+    caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=strip_config(1.0))
+    before = [(e.t, e.polarity) for e in caliper.measure(bar)]
+    for move in (lambda: caliper.move_to_strip((0, float("nan")), (63, 4)),
+                 lambda: caliper.move_to_rect((32, 4), 0.0, 1e30, 1.0),
+                 lambda: caliper.move_to_radial((32, 4), 20, 0.0, 5.0, -1.0),
+                 lambda: caliper.move_to_arc((32, 4), 20, float("inf"), 1.0, 1.0)):
+        with pytest.raises(ValueError):
+            move()
+        assert [(e.t, e.polarity) for e in caliper.measure(bar)] == before
+
+
+def test_pairs_say_why_there_is_no_edge_and_are_empty_when_nothing_pairs():
+    caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=strip_config(1.0))
+    with pytest.raises(vm.MeasureRejected, match="no_edge"):
+        caliper.measure_pairs(np.zeros((9, 64), dtype=np.float32))
+    step = np.zeros((9, 64), dtype=np.float32)
+    step[:, 30:] = 1.0
+    assert len(caliper.measure(step)) == 1 and caliper.measure_pairs(step) == []
+
+
+def test_a_config_no_search_can_use_is_an_error():
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    for bad in (dict(min_score=float("nan")), dict(min_score=1.5), dict(angle_range=(1.0, -1.0)),
+                dict(max_overlap=float("nan"))):
+        with pytest.raises(ValueError):
+            vm.ShapeMatcher(vm.ShapeSearchConfig(**bad)).find(image, model)
+    assert vm.ShapeMatcher(vm.ShapeSearchConfig(min_score=0.6)).find(np.zeros_like(image), model) == []
+    # No floor keeps poses that the default of 0.5 drops.
+    assert vm.ShapeSearchConfig().min_score == 0.5
+    every = vm.ShapeSearchConfig(min_score=None, max_matches=None)
+    assert every.min_score is None
+    assert min(m.score for m in vm.ShapeMatcher(every).find(image, model)) < 0.5
+    with pytest.raises(ValueError):
+        vm.ShapeModel(image, BRACKET_ROI, vm.ShapeModelConfig(max_levels=0))
+    assert vm.ShapeModel(image, BRACKET_ROI, vm.ShapeModelConfig(max_levels=1)).num_levels == 1
+
+    with pytest.raises(ValueError):
+        vm.LsdDetector(vm.LsdConfig(ang_th=float("nan"))).detect(image)
+    assert vm.LsdDetector().detect(np.zeros_like(image)) == []
+
+
+# Every class of the package by name, for a `repr` to be evaluated with.
+CLASSES = {**dict(inspect.getmembers(vm.experimental, inspect.isclass)),
+           **dict(inspect.getmembers(vm, inspect.isclass))}
+
+
+def config_objects():
+    """One of every class that a caller sets values on, found by its writable fields."""
+    arguments = {
+        "DisplacementConfig": [(0, 0, 9, 9)],
+        "EdgeTrackConfig": ["rising"],
+        "EdgeExpectation": [2.0],
+        "MetrologyObject": [vm.MetrologyShape.circle((0.0, 0.0), 5.0, (0.0, 1.0))],
+        "CropSpec": [(0.1, 0.2, 9.3, 9.0), 1.2345678, False],
+        "PlaneGrid": [(0.0, 0.0), 0.1, 9, 9],
+    }
+    made_by = {"Locate": vm.Locate.half_contrast, "Refine": vm.Refine.lucas_kanade}
+    for name, cls in CLASSES.items():
+        if name in made_by:
+            yield name, made_by[name]()
+        elif name in arguments or re.search("Config$|Tuning$|Coupling$|^(Bead|Edge)Caliper$|Check$|Noise$", name):
+            yield name, cls(*arguments.get(name, []))
+
+
+def test_a_fixture_needs_a_scale():
+    model = vm.MetrologyModel()
+    model.add(vm.MetrologyObject(vm.MetrologyShape.circle((20.0, 20.0), 8.0)))
+    image = np.zeros((40, 40), dtype=np.uint8)
+    for scale in (0.0, -1.0, np.nan, np.inf):
+        for call in (model.apply, model.explain):
+            with pytest.raises(ValueError, match="scale"):
+                call(image, 0.0, 0.0, scale=scale)
+        with pytest.raises(ValueError, match="scale"):
+            model.layout(0.0, 0.0, scale=scale)
+
+
+# A name that some string field of a config accepts.
+NAMES = """none independent smooth_then_central first falling dark bright_on_dark huber previous zero cols max reflect101 constant
+    continuous reject miter ssd aligned least_squares binomial121 gaussian strongest single box
+    nearest_to_expected sobel scharr parabolic tukey""".split()
+
+
+def fields(config):
+    return [f for f in dir(config) if not f.startswith("_") and not callable(getattr(config, f))]
+
+
+def same(a, b):
+    """Whether two values are equal, a config by its fields."""
+    if type(a) is not type(b):
+        return False
+    if type(a) not in CLASSES.values():
+        return a == b
+    return a == b if not fields(a) else all(same(getattr(a, f), getattr(b, f)) for f in fields(a))
+
+
+def other_values(field, value):
+    """Values to put in place of `value`; the first that the class takes is used."""
+    if value is None:
+        return [
+            3, 0.123456789, (0.5, 1.5), (0.0, 1.0, 9.0, 9.0),
+            vm.BeadCapConfig(sigma=0.7), vm.BeadCoupling(bin_px=0.3), vm.EdgeExpectation(2.0),
+        ]
+    if isinstance(value, bool):
+        return [not value]
+    if isinstance(value, int):
+        return [value + 1]
+    if isinstance(value, float):
+        return [value * 0.987654321 + 1.234567e-7]
+    if isinstance(value, str):
+        return [n for n in NAMES if n != value]
+    if isinstance(value, tuple):
+        return [tuple(v + 1 if isinstance(v, int) else v + 0.123456789 for v in value)]
+    if isinstance(value, list):
+        return [["rising", "either"]]
+    if isinstance(value, vm.Contrast):
+        return [vm.Contrast.fraction_of_range(0.123456789)]
+    if isinstance(value, vm.Refine):
+        return [vm.Refine.lucas_kanade(7), vm.Refine.none()]
+    if isinstance(value, vm.Locate):
+        return [vm.Locate.midpoint_crossing(5, 0.123456789), vm.Locate.gradient_peak("centroid", 4)]
+    if isinstance(value, vm.MetrologyShape):
+        return [vm.MetrologyShape.line((0.1, 0.2), (30.3, 0.4))]
+    return [changed(value)[0]]
+
+
+def changed(config):
+    """`config` with every field moved off its value, and the fields that could not be."""
+    stuck = []
+    for field in fields(config):
+        before = getattr(config, field)
+        for value in other_values(field, before):
+            try:
+                setattr(config, field, value)
+                if evaluates(config):
+                    break
+                setattr(config, field, before)
+            except (TypeError, ValueError, AttributeError, OverflowError):
+                continue
+        else:
+            stuck.append(field)
+    return config, stuck
+
+
+def evaluates(config):
+    try:
+        return same(eval(repr(config), dict(CLASSES)), config)
+    except (SyntaxError, NameError, TypeError, ValueError):
+        return False
+
+
+def test_the_repr_of_every_config_builds_the_same_config():
+    seen, wrong = set(), []
+    for name, config in config_objects():
+        seen.add(name)
+        wrong += [] if evaluates(config) else [f"{name}: {config!r}"]
+        config, stuck = changed(config)
+        # These have no setters, and `sequence` belongs to one value of `select`.
+        fixed = name in ("CropSpec", "Locate", "Refine")
+        stuck = [f for f in stuck if not fixed and (name, f) != ("MeasureConfig", "sequence")]
+        wrong += [f"{name}.{f}: {config!r}" for f in stuck]
+        for field in fields(config):
+            try:
+                setattr(config, field, None)
+            except (TypeError, AttributeError):
+                continue
+            wrong += [] if evaluates(config) else [f"{name}.{field}=None: {config!r}"]
+    assert {"ShapeModelConfig", "CorrConfig", "BeadCapConfig", "RigPoseTuning", "MotionNoise",
+            "SimilarityConfig", "LaserExtractConfig"} <= seen
+    assert not wrong, "\n".join(wrong)
+    assert evaluates(vm.MeasureConfig(select="in_order", sequence=["rising", "either"]))
+
+
+def test_a_repr_keeps_a_value_that_is_small_or_not_finite():
+    assert "tol=1e-6" in repr(vm.FitConfig(tol=1e-6))
+    for value in (np.inf, -np.inf, np.nan):
+        text = repr(vm.CorrConfig(min_score=value))
+        assert eval(text, dict(CLASSES)).min_score == pytest.approx(value, nan_ok=True)
+    assert "locate=Locate.half_contrast" in repr(vm.MeasureConfig(locate=vm.Locate.half_contrast()))
+
+
+def test_a_bad_setting_and_a_bad_image_are_different_errors():
+    assert issubclass(vm.ConfigError, ValueError)
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    rect = dict(center=(20.0, 20.0), angle=0.0, half_len=5.0, half_width=2.0)
+    template = vm.CorrTemplate(image, BRACKET_ROI)
+    settings = [
+        lambda: vm.ShapeMatcher(vm.ShapeSearchConfig(roi=(0, 0, -5, 5))).find(image, model),
+        lambda: vm.ShapeMatcher(vm.ShapeSearchConfig(scale_range=(-2.0, -1.0))).find(image, model),
+        lambda: vm.ShapeMatcher(vm.ShapeSearchConfig(refinement="best")).find(image, model),
+        lambda: vm.find(template, image, vm.CorrConfig(min_score=1.5)),
+        lambda: vm.Caliper.rect(**rect, config=vm.MeasureConfig(sigma=float("nan"))),
+        lambda: vm.Caliper.rect(**{**rect, "half_len": -30.0}),
+        lambda: vm.Caliper.rect(**rect).move_to_rect(**{**rect, "half_len": 0.0}),
+        lambda: vm.MeasureConfig(polarity="up"),
+        lambda: vm.detect_edges(image, vm.EdgeConfig(subpix="cubic")),
+        lambda: vm.CropSpec(BRACKET_ROI, np.inf).output_size,
+    ]
+    for call in settings:
+        with pytest.raises(vm.ConfigError):
+            call()
+    images = [
+        lambda: vm.ShapeMatcher().find(image.astype(np.float64), model),
+        lambda: vm.ShapeModel(np.zeros_like(image), BRACKET_ROI),
+        lambda: vm.Caliper.rect(**rect).measure(image[0]),
+    ]
+    for call in images:
+        with pytest.raises(ValueError) as error:
+            call()
+        assert not isinstance(error.value, vm.ConfigError)
+
+
+def test_a_crop_that_cannot_be_rendered_is_a_config_error():
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    (match,) = vm.ShapeMatcher().find(image, model)
+    # The last asks for 800 000 x 800 000 pixels.
+    for rect, px_per_unit in [
+        (BRACKET_ROI, np.inf), (BRACKET_ROI, np.nan), (BRACKET_ROI, 0.0), (BRACKET_ROI, -1.0),
+        ((0.0, 0.0, 400.0, 400.0), 2000.0),
+    ]:
+        spec = vm.CropSpec(rect, px_per_unit)
+        for call in (match.model_frame_map, model.reference_frame_map, lambda s: s.output_size):
+            with pytest.raises(vm.ConfigError, match="crop"):
+                call(spec)
 
 
 def test_simplification_keeps_a_point_that_is_not_finite():
@@ -1059,7 +1308,8 @@ def test_an_open_end_is_no_limit():
     image = make_bracket()
     config = vm.ShapeModelConfig(angle_min=-np.inf, angle_max=np.inf, scale_max=np.inf)
     model = vm.ShapeModel(image, BRACKET_ROI, config)
-    assert vm.ShapeMatcher(vm.ShapeSearchConfig()).find(image, model) == []
+    with pytest.raises(ValueError):
+        vm.ShapeMatcher(vm.ShapeSearchConfig()).find(image, model)
     near = vm.ShapeSearchConfig(angle_range=(-0.1, 0.1), scale_range=(1.0, 1.0))
     assert len(vm.ShapeMatcher(near).find(image, model)) == 1
     with pytest.raises(ValueError):
@@ -1314,7 +1564,7 @@ def test_metrology_model_explain_is_apply_with_every_calipers_trace():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 40.0), n_calipers=16))
     # Two calipers on flat ground: placed and traced, nothing to fit.
-    model.add(vm.MetrologyObject(vm.MetrologyShape.line((-75.0, -70.0), (-75.0, -60.0)), n_calipers=2, caliper_len=3.0))
+    model.add(vm.MetrologyObject(vm.MetrologyShape.line((-75.0, -70.0), (-75.0, -60.0)), n_calipers=2, caliper_half_len=3.0))
 
     traces = model.explain(disc, c[0], c[1])
     applied = model.apply(disc, c[0], c[1])
@@ -2077,9 +2327,18 @@ def test_corr_score_floor_applies_to_the_reported_score():
     assert best.score > 0.99
     matches = vm.find_topk(template, reference, 5, vm.CorrConfig(min_score=0.95))
     assert matches and all(m.score >= 0.95 for m in matches)
-    for floor in (1.5, float("nan")):
-        with pytest.raises(ValueError):
-            vm.find(template, reference, vm.CorrConfig(min_score=floor))
+    # A template that is not there is no match, not an error.
+    elsewhere = _render_corr_frame(_value_noise_sampler(seed=9), shape)
+    assert vm.find(template, elsewhere, vm.CorrConfig(min_score=0.95)) is None
+    assert vm.find_topk(template, elsewhere, 5, vm.CorrConfig(min_score=0.95)) == []
+    # No score reaches these.
+    for floor, metric in [(1.5, "zncc"), (-1.5, "zncc"), (0.1, "ssd"), (float("nan"), "zncc")]:
+        for search in (vm.find, lambda *args: vm.find_topk(*args[:2], 5, args[2])):
+            with pytest.raises(vm.ConfigError):
+                search(template, reference, vm.CorrConfig(metric=metric, min_score=floor))
+    window = (40.0, 40.0, 40.0, 40.0)
+    with pytest.raises(vm.ConfigError):
+        vm.displacement(reference, reference, vm.DisplacementConfig(window, min_score=1.5))
 
 
 def test_corr_rotation_search_without_a_rotated_template_is_an_error():
@@ -2128,8 +2387,14 @@ def test_corr_displacement_ignores_brightness_and_reports_the_search_limit():
     assert abs(d.dy - plain.dy) < 0.03
 
     beyond = _render_corr_frame(sample, shape, dx=7.0, dy=0.0)
-    with pytest.raises(ValueError, match="outside the search radius"):
-        vm.displacement(prev, beyond, vm.DisplacementConfig(window=window, search=(6, 6)))
+    limited = vm.displacement(prev, beyond, vm.DisplacementConfig(window=window, search=(6, 6)))
+    assert limited.status == "search_boundary" and limited.dx == 6.0
+    other = _render_corr_frame(_value_noise_sampler(seed=9), shape)
+    poor = vm.displacement(prev, other, vm.DisplacementConfig(window=window, min_score=0.9))
+    assert poor.status == "low_score" and poor.score < 0.9 and poor.dx is not None
+    flat = vm.displacement(prev, np.full_like(prev, 90), cfg)
+    assert flat.status == "low_texture"
+    assert (flat.dx, flat.dy, flat.score) == (None, None, None)
 
 
 def test_corr_displacement_says_when_the_image_edge_cut_the_window_off():

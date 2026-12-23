@@ -79,7 +79,7 @@ fn bench_caliper_rect_pos(c: &mut Criterion) {
         half_len: 10.0,
         half_width: 5.0,
     };
-    let mut cal = Caliper::rect(rect, MeasureConfig::default());
+    let mut cal = Caliper::rect(rect, MeasureConfig::default()).expect("a valid caliper");
 
     c.bench_function("caliper_rect_pos_1280x1024", |b| {
         b.iter(|| {
@@ -100,8 +100,8 @@ fn bench_metrology_model_apply_96_calipers(c: &mut Criterion) {
     let mut model = MetrologyModel::new();
     model.add(MetrologyObject {
         n_calipers: 96,
-        caliper_len: 10.0,
-        caliper_width: 5.0,
+        caliper_half_len: 10.0,
+        caliper_half_width: 5.0,
         ..MetrologyObject::new(MetrologyShape::Circle {
             center: Point2f::new(0.0, 0.0),
             radius: 300.0,
@@ -168,7 +168,8 @@ fn bench_caliper_strip(c: &mut Criterion) {
     let mut cal = Caliper::strip(
         strip((28.0, 48.3), (68.0, 48.3), 0.0, 81, 1),
         strip_config(0.5),
-    );
+    )
+    .expect("a valid caliper");
     c.bench_function("caliper_strip_40px_81s_parabolic", |b| {
         b.iter(|| {
             let edges = cal.measure(black_box(&small_view)).expect("two edges");
@@ -186,7 +187,8 @@ fn bench_caliper_strip(c: &mut Criterion) {
             min_contrast: 0.0,
         },
         ..strip_config(0.5)
-    });
+    })
+    .expect("a valid config");
     c.bench_function("caliper_strip_40px_81s_half_contrast", |b| {
         b.iter(|| {
             let edges = cal.measure(black_box(&small_view)).expect("two edges");
@@ -206,7 +208,8 @@ fn bench_caliper_strip(c: &mut Criterion) {
             },
             ..strip_config(0.5)
         },
-    );
+    )
+    .expect("a valid caliper");
     c.bench_function("caliper_strip_40px_81s_midpoint", |b| {
         b.iter(|| {
             let edges = cal.measure(black_box(&step_view)).expect("one edge");
@@ -219,7 +222,8 @@ fn bench_caliper_strip(c: &mut Criterion) {
     let large = bar_scene_f32(512, 64, 150, 350);
     let large_view = large.as_view();
     let geom = strip((50.0, 31.6), (450.0, 33.1), 7.0, 801, 15);
-    let mut cal = Caliper::strip(geom, strip_config(geom.length() / 800.0));
+    let mut cal =
+        Caliper::strip(geom, strip_config(geom.length() / 800.0)).expect("a valid caliper");
     c.bench_function("caliper_strip_400px_801s_w15_a15", |b| {
         b.iter(|| {
             let edges = cal.measure(black_box(&large_view)).expect("two edges");
@@ -261,7 +265,7 @@ fn bench_caliper_strip_continuous(c: &mut Criterion) {
             },
             ..MeasureConfig::default()
         };
-        let mut cal = Caliper::strip(geom, cfg);
+        let mut cal = Caliper::strip(geom, cfg).expect("a valid caliper");
         c.bench_function(name, |b| {
             b.iter(|| {
                 let edges = cal.measure(black_box(&view)).expect("two edges");
@@ -290,12 +294,12 @@ fn bench_caliper_strip_jittered(c: &mut Criterion) {
         },
         ..MeasureConfig::default()
     };
-    let mut cal = Caliper::strip(strips[0], cfg);
+    let mut cal = Caliper::strip(strips[0], cfg).expect("a valid caliper");
     let mut which = 0;
     c.bench_function("caliper_strip_40px_81s_jittered", |b| {
         b.iter(|| {
             which ^= 1;
-            cal.set_strip(strips[which]);
+            cal.set_strip(strips[which]).expect("a valid strip");
             let edges = cal.measure(black_box(&view)).expect("two edges");
             black_box(edges.len());
         });

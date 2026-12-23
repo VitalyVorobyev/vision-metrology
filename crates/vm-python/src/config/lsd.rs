@@ -1,5 +1,6 @@
 //! Python-visible [`LsdConfig`](vision_metrology::lsd::LsdConfig) mirror.
 
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::lsd::LsdConfig as NativeLsdConfig;
 
@@ -51,18 +52,19 @@ impl LsdConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "LsdConfig(downscale_levels={}, pre_smooth={:?}, ang_th={:.3}, log_eps={:.3}, density_th={:.3}, n_bins={}, min_length={:.3})",
-            self.downscale_levels,
-            self.pre_smooth,
-            self.ang_th,
-            self.log_eps,
-            self.density_th,
-            self.n_bins,
-            self.min_length
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(LsdConfig(
+    downscale_levels,
+    pre_smooth,
+    ang_th,
+    log_eps,
+    density_th,
+    n_bins,
+    min_length
+));
 
 impl Default for LsdConfig {
     fn default() -> Self {

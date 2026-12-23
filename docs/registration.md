@@ -76,7 +76,8 @@ input shapes are errors; inability to register an image is a typed result:
 |---|---|
 | `InsufficientSupport` | Too few jointly visible pixels |
 | `LowTexture` | Photometry or the translation Hessian cannot constrain the motion |
-| `Ambiguous` | Weak ZNCC or a competing searched peak |
+| `LowScore` | The best ZNCC is below `min_score` |
+| `Ambiguous` | Another searched peak is nearly as good |
 | `SearchBoundary` | The optimum reaches the configured search extent |
 | `RefinementFailed` | Refinement cannot produce a finite converged solution within its budget |
 | `ModelMismatch` | Independently refined regions disagree beyond the configured limit |

@@ -2,6 +2,8 @@
 //! and contour-to-primitive (line/arc) segmentation.
 
 use crate::convert::Coords;
+use crate::error::value_error;
+use crate::repr::{PyRepr, class_repr};
 use numpy::{IntoPyArray, PyArray2, ndarray};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -20,10 +22,6 @@ use crate::config::EdgeConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
 use crate::segment::parse_connectivity;
 use crate::types::{Circle, Edgel, Line};
-
-fn value_error(e: Error) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 fn points_to_pyarray<'py>(py: Python<'py>, pts: &[Point2f]) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let mut flat = Vec::with_capacity(pts.len() * 2);
@@ -103,7 +101,21 @@ impl ContourSegmentConfig {
             min_arc_sweep_rad: min_arc_sweep_rad.unwrap_or(d.min_arc_sweep_rad),
         }
     }
+
+    fn __repr__(&self) -> String {
+        self.py_repr()
+    }
 }
+
+class_repr!(ContourSegmentConfig(
+    max_line_dev,
+    max_arc_dev,
+    smooth_sigma,
+    corner_angle_rad,
+    min_segment_points,
+    max_arc_radius,
+    min_arc_sweep_rad
+));
 
 impl ContourSegmentConfig {
     fn to_native(&self) -> PyResult<NativeSegmentConfig> {
@@ -192,6 +204,7 @@ fn convert_primitive(p: NativePrimitive, n: usize) -> ContourPrimitive {
                     rms: l.rms,
                     max_dev: l.max_dev,
                     n_used,
+                    status: None,
                 }),
                 circle: None,
                 start_angle: None,
@@ -215,6 +228,7 @@ fn convert_primitive(p: NativePrimitive, n: usize) -> ContourPrimitive {
                     rms: a.rms,
                     max_dev: a.max_dev,
                     n_used,
+                    status: None,
                 }),
                 start_angle: Some(a.start_angle),
                 sweep_angle: Some(a.sweep_angle),

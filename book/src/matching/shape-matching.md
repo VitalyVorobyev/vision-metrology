@@ -47,7 +47,7 @@ The search runs from coarse to fine:
    point by about one pixel. Early termination (**greediness**) aborts partial sums once remaining points cannot possibly clear `min_score`.
 2. **Hierarchical descent & greedy NMS:** candidates track down through finer pyramid levels using
    `level_to_base` / `base_to_level`, resolving overlapping detections by `max_overlap`.
-3. **Subpixel pose refinement (`Refinement`):** `Interpolate` (default) aligns up to 256 model points
+3. **Subpixel pose refinement (`Refinement`):** `SingleFit` (default) aligns up to 256 model points
    with the scene edges in one or two passes. `LeastSquares` continues with every model point; it is slower and
    more accurate in clutter. `None` returns the grid pose. The
    [Performance & Accuracy Report](/vision-metrology/performance/) compares their accuracy.

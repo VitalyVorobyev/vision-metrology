@@ -39,6 +39,11 @@ Every entry point that is generic over the pixel type in Rust accepts `uint8`, `
 or `float32` arrays and dispatches on the array's dtype. Any other dtype raises
 `ValueError`.
 
+A setting or an argument that has no meaning for any image, such as a NaN or a range that
+ends before it starts, raises `vm.ConfigError`: correct the call. An image or an array that
+cannot be processed raises a plain `ValueError`. `ConfigError` is a `ValueError`, so
+`except ValueError` catches both.
+
 Locate a part and measure it at the found pose:
 
 ```python
@@ -61,8 +66,8 @@ for m in matches:
 
 A single `Caliper` that finds nothing raises `vm.MeasureRejected`, and `e.args[0]` names
 the reason: `"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
-`"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"` or
-`"invalid_config"`.
+`"off_image"`, `"incomplete_sequence"`, `"low_contrast"` or `"no_crossing"`. A caliper that no
+image could be measured with raises `ConfigError` when you make it or move it.
 `MetrologyModel.apply` reports a failed object as a `MetrologyError` in its slot instead of
 raising, so one bad object does not hide the others.
 
@@ -106,8 +111,8 @@ objects in the child.
 
 Each Rust config is a Python class with keyword arguments, for example
 `vm.ShapeSearchConfig(min_score=0.6)`.
-- **Automatic and unlimited values are `None`.** For example, `num_levels=None` picks the
-  pyramid depth. `vm.ShapeSearchConfig(max_matches=None)` requests unlimited shape
+- **Automatic and unlimited values are `None`.** For example, `max_levels=None` picks the
+  pyramid depth, and `min_score=None` sets no floor. `vm.ShapeSearchConfig(max_matches=None)` requests unlimited shape
   matches. Omit `max_matches` to default to one, or pass a positive integer to set a cap.
 - **Search effort is nested.** `ShapeSearchConfig.tuning` (`ShapeSearchTuning`) holds
   `greediness`, `max_candidates` and the other rarely touched fields.
@@ -122,6 +127,7 @@ Each Rust config is a Python class with keyword arguments, for example
 
 | Rust module | Python |
 |---|---|
+| errors | `ConfigError` (`Error::InvalidConfig`), `ValueError` (every other `Error`) |
 | `edge` (1-D) | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig`, `LevelEdge` |
 | `edge` (2-D) | `EdgeDetector`, `detect_edges`, `EdgeConfig`, `Edgel` |
 | `edge` (profiles) | `ProfileSampler` (`sample` returns value, derivative and validity arrays; `sigma` is its config) |
@@ -149,7 +155,7 @@ Each Rust config is a Python class with keyword arguments, for example
 - a tracking pass's chosen pairs: `BeadPassTrace` carries each pair's offset
   (`observed`), and its `calipers` every edge the pair was chosen from;
 - `Edge1DConfig::validate`: the detectors check their config on every call and raise
-  `ValueError`;
+  `ConfigError`;
 - the other `validate` methods of edge and contour configs, for the same reason;
 - `LabelMap`: labels are an `int32` array and a count, returned and taken as two values;
 - pyramids and direction fields;

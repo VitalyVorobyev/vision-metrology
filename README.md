@@ -45,7 +45,7 @@ In a Rust 1.91+ project, run `cargo add vision-metrology` and put this in `src/m
 ```rust
 use vision_metrology::prelude::*;
 
-fn main() {
+fn main() -> Result<(), Error> {
     let img = Image::from_fn(64, 48, |x, _| if (20..41).contains(&x) { 200u8 } else { 20 });
     let strip = MeasureStrip {
         start: Point2f::new(5.0, 24.0),
@@ -54,10 +54,12 @@ fn main() {
         samples: None,
         across: None,
     };
-    let mut cal = Caliper::strip(strip, MeasureConfig::default());
-    for pair in cal.measure_pairs(&img) {
-        println!("{:.1} px", pair.width);
+    let mut cal = Caliper::strip(strip, MeasureConfig::default())?;
+    match cal.measure_pairs(&img) {
+        Ok(pairs) => pairs.iter().for_each(|pair| println!("{:.1} px", pair.width)),
+        Err(reason) => println!("no edge: {reason:?}"),
     }
+    Ok(())
 }
 ```
 

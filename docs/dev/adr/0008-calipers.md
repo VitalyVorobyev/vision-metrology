@@ -45,8 +45,8 @@ whether the result is unbiased:
   normal, and the two differ by `1/cos θ`.
 - **A rejection is typed** (`RejectReason`, ADR-0006): `ProfileTooShort`, `NoEdge`,
   `WrongPolarity`, `TooOblique`, `OffImage`, `IncompleteSequence`, for the level methods of
-  ADR-0017 `LowContrast` and `NoCrossing`, and `InvalidConfig` for a caliper that can run on
-  no image.
+  ADR-0017 `LowContrast` and `NoCrossing`. A caliper that can run on no image is refused when
+  it is made, moved or configured, so a measurement never has to report it.
 - **The config separates what is looked for from how the profile is built.**
   `MeasureConfig` holds `threshold`, `polarity`, `select`, `locate` (ADR-0017) and the
   obliquity gate. `MeasureConfig::profile` (`ProfileConfig`) holds the smoothing `sigma`,

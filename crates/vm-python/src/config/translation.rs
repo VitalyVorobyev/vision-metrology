@@ -1,5 +1,6 @@
 //! Python configuration for native masked translation.
 
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::corr::{
     RegionCheck as NativeRegionCheck, TranslationConfig as NativeConfig,
@@ -38,7 +39,19 @@ impl TranslationTuning {
             min_texture,
         }
     }
+
+    fn __repr__(&self) -> String {
+        self.py_repr()
+    }
 }
+
+class_repr!(TranslationTuning(
+    max_levels,
+    iterations,
+    tolerance,
+    huber,
+    min_texture
+));
 
 impl Default for TranslationTuning {
     fn default() -> Self {
@@ -86,12 +99,11 @@ impl RegionCheck {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "RegionCheck(max_chi2={}, bias_floor_px={})",
-            self.max_chi2, self.bias_floor_px
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(RegionCheck(max_chi2, bias_floor_px));
 
 impl From<NativeRegionCheck> for RegionCheck {
     fn from(n: NativeRegionCheck) -> Self {
@@ -145,7 +157,20 @@ impl TranslationConfig {
             tuning: tuning.unwrap_or_default(),
         }
     }
+
+    fn __repr__(&self) -> String {
+        self.py_repr()
+    }
 }
+
+class_repr!(TranslationConfig(
+    search_radius,
+    min_support,
+    min_score,
+    min_margin,
+    region_check,
+    tuning
+));
 
 impl Default for TranslationConfig {
     fn default() -> Self {

@@ -9,6 +9,7 @@
 #[path = "support/alloc.rs"]
 mod alloc;
 
+use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     BeadCapConfig, BeadConfig, BeadCoupling, BeadPairing, BeadReject, BeadTracker, TrackedBead,
 };
@@ -16,7 +17,7 @@ use vision_metrology::{Image, Point2f};
 
 /// A light bead 40 px wide along a line that runs off the image's bottom edge, so that its
 /// lower wall leaves the image before its upper one.
-fn scene() -> (Image<u8>, Vec<Point2f>) {
+fn scene() -> (Image<u8>, Curve) {
     let (w, h) = (320usize, 200usize);
     let (a, t) = ((20.0f64, 150.0f64), (0.96f64, 0.28f64));
     let n = (-t.1, t.0);
@@ -37,6 +38,7 @@ fn scene() -> (Image<u8>, Vec<Point2f>) {
             )
         })
         .collect();
+    let prior = Curve::open(prior).expect("a line");
     (Image::from_vec(w, h, data).expect("sized"), prior)
 }
 
@@ -44,8 +46,9 @@ fn scene() -> (Image<u8>, Vec<Point2f>) {
 fn second_call(cfg: BeadConfig) -> (usize, TrackedBead) {
     let (img, prior) = scene();
     let mut tracker = BeadTracker::new(cfg).expect("valid");
-    tracker.track(img.as_view(), &prior).expect("tracked");
-    let (count, bead, _) = alloc::count(|| tracker.track(img.as_view(), &prior).expect("tracked"));
+    tracker.track(img.as_view(), &prior, None).expect("tracked");
+    let (count, bead, _) =
+        alloc::count(|| tracker.track(img.as_view(), &prior, None).expect("tracked"));
     (count, bead)
 }
 

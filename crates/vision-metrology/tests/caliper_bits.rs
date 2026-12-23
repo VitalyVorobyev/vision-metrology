@@ -168,7 +168,7 @@ fn cases() -> Vec<(String, u64)> {
                                     half_len,
                                     half_width,
                                 };
-                                let mut cal = Caliper::rect(rect, cfg);
+                                let mut cal = Caliper::rect(rect, cfg).expect("a valid caliper");
                                 out.push((
                                     format!(
                                         "rect/{name}/a{angle}/l{half_len}/w{half_width}/s{step}/\
@@ -195,8 +195,9 @@ fn cases() -> Vec<(String, u64)> {
                                 threshold: 4.0,
                                 ..MeasureConfig::default()
                             },
-                        );
-                        let pairs = cal.measure_pairs(img.as_view());
+                        )
+                        .expect("a valid caliper");
+                        let pairs = cal.measure_pairs(img.as_view()).unwrap_or_default();
                         let mut h = Fnv::new();
                         h.word(pairs.len() as u32);
                         for p in pairs {
@@ -251,6 +252,7 @@ fn cases() -> Vec<(String, u64)> {
                     ..base
                 },
             )
+            .expect("a valid caliper")
             .measure(img16.as_view()),
         ),
     ));
@@ -264,6 +266,7 @@ fn cases() -> Vec<(String, u64)> {
                     ..base
                 },
             )
+            .expect("a valid caliper")
             .measure(imgf.as_view()),
         ),
     ));
@@ -291,6 +294,7 @@ fn cases() -> Vec<(String, u64)> {
                         ..base
                     },
                 )
+                .expect("a valid caliper")
                 .measure(img8.as_view()),
             ),
         ));
@@ -307,6 +311,7 @@ fn cases() -> Vec<(String, u64)> {
                         ..base
                     },
                 )
+                .expect("a valid caliper")
                 .measure(img8.as_view()),
             ),
         ));
@@ -314,7 +319,11 @@ fn cases() -> Vec<(String, u64)> {
     let flat = Image::from_vec(64, 64, vec![128u8; 64 * 64]).expect("valid");
     out.push((
         "reject/no_edge".into(),
-        hash_result(Caliper::rect(geom, base).measure(flat.as_view())),
+        hash_result(
+            Caliper::rect(geom, base)
+                .expect("a valid caliper")
+                .measure(flat.as_view()),
+        ),
     ));
     out.push((
         "reject/short".into(),
@@ -326,6 +335,7 @@ fn cases() -> Vec<(String, u64)> {
                 },
                 base,
             )
+            .expect("a valid caliper")
             .measure(img8.as_view()),
         ),
     ));
@@ -354,7 +364,11 @@ fn cases() -> Vec<(String, u64)> {
         };
         out.push((
             format!("arc/{extent}/{hw}/{step}"),
-            hash_result(Caliper::arc(arc, cfg).measure(wedge_img.as_view())),
+            hash_result(
+                Caliper::arc(arc, cfg)
+                    .expect("a valid caliper")
+                    .measure(wedge_img.as_view()),
+            ),
         ));
     }
     let disc_img = disc(160, 160, Point2f::new(80.3, 79.6), 40.2);
@@ -376,7 +390,11 @@ fn cases() -> Vec<(String, u64)> {
             };
             out.push((
                 format!("radial/{angle}/{hw}/{step}"),
-                hash_result(Caliper::radial(radial, cfg).measure(disc_img.as_view())),
+                hash_result(
+                    Caliper::radial(radial, cfg)
+                        .expect("a valid caliper")
+                        .measure(disc_img.as_view()),
+                ),
             ));
         }
     }

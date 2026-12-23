@@ -128,7 +128,7 @@ fn setup(state: &AppState) -> Ids {
             image_id: image.clone(),
             roi: [24.0, 24.0, 80.0, 80.0],
             min_contrast: 0.15,
-            num_levels: None,
+            max_levels: None,
             // The parity fixtures predate curated teaching, and must keep
             // describing the plain rectangle-ROI build: `None` here is "keep
             // everything the ROI holds", the behaviour they were generated
@@ -192,6 +192,7 @@ fn find_matches_the_golden() {
     request.model_id = ids.model.clone();
     assert_eq!(
         commands::find::search_config(&request)
+            .expect("a valid search")
             .tuning
             .proposal_min_score,
         Some(0.45)
@@ -219,8 +220,8 @@ fn measure_matches_the_golden() {
         bx: None,
         by: None,
         n_calipers: 12,
-        caliper_len: 8.0,
-        caliper_width: 4.0,
+        caliper_half_len: 8.0,
+        caliper_half_width: 4.0,
         measure: None,
         fit: None,
     }];
@@ -421,10 +422,10 @@ fn a_plane_through_the_camera_centre_gives_no_millimetre_result() {
             "camera_index": 0,
             "objects": [
                 {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0,
-                 "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0,
+                 "n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0,
                  "fit": {"loss": loss}},
                 {"kind": "line", "ax": 40.0, "ay": 52.0, "bx": 40.0, "by": 76.0,
-                 "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0,
+                 "n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0,
                  "fit": {"loss": loss}},
             ],
         }))

@@ -3,12 +3,11 @@
 //!
 //! ## `RejectReason`
 //!
-//! `Caliper::measure` returns `Result<&[MeasureEdge], RejectReason>` on the
+//! `Caliper::measure` and `measure_pairs` return a `Result<_, RejectReason>` on the
 //! Rust side; its docs explain why an empty result is unrepresentable. The Python mirror raises [`MeasureRejected`],
-//! a plain exception whose single argument is one of the nine reason strings
+//! a plain exception whose single argument is one of the eight reason strings
 //! (`"profile_too_short"`, `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`,
-//! `"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"`,
-//! `"invalid_config"`):
+//! `"off_image"`, `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"`):
 //! `except vm.MeasureRejected as e: reason = e.args[0]`. This is the ordinary
 //! Python idiom for "this call has a well-defined failure mode", and it composes
 //! with `try`/`except` instead of asking every caller to unwrap a tagged result
@@ -25,13 +24,11 @@
 
 // Reported residuals and rejections: invariant 21.
 
+use crate::error::ConfigError;
 use std::num::NonZeroUsize;
 
 use pyo3::prelude::*;
-use pyo3::{
-    create_exception,
-    exceptions::{PyException, PyValueError},
-};
+use pyo3::{create_exception, exceptions::PyException};
 use vision_metrology::measure::{MeasureArc, MeasureRadial, MeasureRect, MeasureStrip};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
 
@@ -65,13 +62,20 @@ create_exception!(
 /// crate) — this is `ShapeMatch::pose`'s own construction, so a caller who
 /// hands this binding a `ShapeMatch`'s `(x, y, angle, scale)` plus the taught
 /// model's `origin` gets exactly the fixture `ShapeMatch::pose` would build.
-fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> Similarity2f {
+///
+/// `ConfigError` for a scale that is not finite and positive: no similarity has one.
+fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> PyResult<Similarity2f> {
+    if !(scale.is_finite() && scale > 0.0) {
+        return Err(ConfigError::new_err(format!(
+            "scale must be finite and positive, got {scale}"
+        )));
+    }
     let (sn, cs) = wrap_angle(angle).sin_cos();
     let t = Vec2f::new(
         position.x - scale * (cs * origin.x - sn * origin.y),
         position.y - scale * (sn * origin.x + cs * origin.y),
     );
-    similarity_from_parts(t, wrap_angle(angle), scale)
+    Ok(similarity_from_parts(t, wrap_angle(angle), scale))
 }
 
 fn rect_from(center: (f32, f32), angle: f32, half_len: f32, half_width: f32) -> MeasureRect {
@@ -127,7 +131,7 @@ fn strip_from(
         None => Ok(None),
         Some(n) => NonZeroUsize::new(n)
             .map(Some)
-            .ok_or_else(|| PyValueError::new_err(format!("{name} must be at least 1"))),
+            .ok_or_else(|| ConfigError::new_err(format!("{name} must be at least 1"))),
     };
     Ok(MeasureStrip {
         start: Point2f::new(start.0, start.1),

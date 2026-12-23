@@ -76,7 +76,9 @@ fn segments(i: &Raster, levels: u32) -> Reading {
         downscale_levels: levels,
         ..Default::default()
     };
-    let found = on_any_depth!(i, |v| LsdDetector::new().detect(v, &cfg));
+    let found = on_any_depth!(i, |v| LsdDetector::new()
+        .detect(v, &cfg)
+        .expect("a valid config"));
     Reading::of(
         found.iter().flat_map(|s| {
             [s.p1, s.p2].map(|p: Point2f| Feature::at(p).with(Unit::Length, s.length))
@@ -127,7 +129,9 @@ fn a_segment_points_where_its_angle_says() {
                     downscale_levels: levels,
                     ..Default::default()
                 };
-                let found = LsdDetector::new().detect(&bar, &cfg);
+                let found = LsdDetector::new()
+                    .detect(&bar, &cfg)
+                    .expect("a valid config");
                 // The two long sides, both along the bar.
                 let long: Vec<_> = found.iter().filter(|l| l.length > 60.0).collect();
                 let case = format!("{degrees} degrees, {inside} on {outside}, level {levels}");
@@ -199,7 +203,11 @@ fn segments_with_a_bad_pixel() {
             downscale_levels: levels,
             ..Default::default()
         };
-        let detect = |image: &Image<f32>| LsdDetector::new().detect(image, &cfg);
+        let detect = |image: &Image<f32>| {
+            LsdDetector::new()
+                .detect(image, &cfg)
+                .expect("a valid config")
+        };
         let want = detect(&clean);
         for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX] {
             let with_bad = |(x, y): (usize, usize)| {
@@ -245,12 +253,11 @@ fn tuned(tuning: LaserExtractTuning) -> Reading {
     })
 }
 fn segments_with(cfg: LsdConfig) -> Reading {
-    Reading::of(
-        LsdDetector::new()
-            .detect(PART.render(&STILL, PART.w, PART.h), &cfg)
-            .iter()
-            .map(|s| Feature::at(s.p1).and(s.p2)),
-    )
+    LsdDetector::new()
+        .detect(PART.render(&STILL, PART.w, PART.h), &cfg)
+        .map_or_else(Reading::refused, |found| {
+            Reading::of(found.iter().map(|s| Feature::at(s.p1).and(s.p2)))
+        })
 }
 
 #[rustfmt::skip]

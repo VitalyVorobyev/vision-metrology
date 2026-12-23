@@ -30,7 +30,7 @@
         "dx": 3.999999761581421,
         "dy": 3.000000238418579,
         "from_image_id": "$FRAME_A_ID",
-        "score": 1.0000005960464478,
+        "score": 1.0,
         "status": "accepted",
         "to_image_id": "$FRAME_B_ID"
       }

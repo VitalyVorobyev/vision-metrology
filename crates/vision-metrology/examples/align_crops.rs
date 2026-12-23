@@ -98,14 +98,14 @@ fn main() -> Result<()> {
 
     let mut matcher = ShapeMatcher::new();
     let search = ShapeSearchConfig {
-        min_score: 0.4,
+        min_score: Some(0.4),
         ..Default::default()
     };
 
     // Canonical crop: the taught ROI itself, at native (1x) resolution,
     // rendered at model scale regardless of the found scale.
     let spec = CropSpec::new(roi, 1.0);
-    let (cw, ch) = spec.output_size();
+    let (cw, ch) = spec.output_size()?;
     println!(
         "crop spec: {roi:?} @ {}x -> {cw}x{ch} px\n",
         spec.px_per_unit
@@ -128,13 +128,13 @@ fn main() -> Result<()> {
         let strip = load_strip(path, args.strip, args.strip_height)?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
 
-        let Some(m) = matcher.find(&strip, &model, &search).into_iter().next() else {
+        let Some(m) = matcher.find(&strip, &model, &search)?.into_iter().next() else {
             println!("{name:>12}  not found");
             continue;
         };
         found += 1;
 
-        let map = m.model_frame_map(&spec);
+        let map = m.model_frame_map(&spec)?;
         let mut dst = vec![0u8; cw * ch];
         let mut mask = vec![0u8; cw * ch];
         map.apply_with_mask(

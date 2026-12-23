@@ -1,10 +1,10 @@
 //! Python-visible [`Edge2DConfig`](vm_primitives::edge::Edge2DConfig) mirror.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::{ConfigError, value_error};
 use pyo3::prelude::*;
 use vm_primitives::edge::{Edge2DConfig, Hysteresis, SmoothKind, Subpix2D};
 
-use super::optional;
+use crate::repr::{PyRepr, class_repr};
 
 /// Mirrors `vm_primitives::edge::Edge2DConfig`.
 ///
@@ -47,15 +47,11 @@ impl EdgeConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "EdgeConfig(smooth_kind='{}', low_thresh={}, high_thresh={}, subpix='{}')",
-            self.smooth_kind,
-            optional(self.low_thresh),
-            optional(self.high_thresh),
-            self.subpix
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(EdgeConfig(smooth_kind, low_thresh, high_thresh, subpix));
 
 impl Default for EdgeConfig {
     fn default() -> Self {
@@ -79,7 +75,7 @@ impl EdgeConfig {
             "none" => SmoothKind::None,
             "binomial3" => SmoothKind::Binomial3,
             other => {
-                return Err(PyValueError::new_err(format!(
+                return Err(ConfigError::new_err(format!(
                     "invalid smooth_kind '{other}', expected one of: none, binomial3"
                 )));
             }
@@ -89,7 +85,7 @@ impl EdgeConfig {
             "none" => Subpix2D::None,
             "parabolic_along_normal" | "parabolic" => Subpix2D::ParabolicAlongNormal,
             other => {
-                return Err(PyValueError::new_err(format!(
+                return Err(ConfigError::new_err(format!(
                     "invalid subpix '{other}', expected one of: none, parabolic_along_normal"
                 )));
             }
@@ -108,8 +104,7 @@ impl EdgeConfig {
             hysteresis,
             subpix,
         };
-        cfg.validate()
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        cfg.validate().map_err(value_error)?;
         Ok(cfg)
     }
 }

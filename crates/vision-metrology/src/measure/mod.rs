@@ -43,6 +43,7 @@ mod edge_track;
 mod model;
 mod numeric;
 mod placement;
+mod sampling;
 mod select;
 mod stations;
 mod strip;

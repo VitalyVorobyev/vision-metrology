@@ -26,7 +26,7 @@ use vision_metrology::measure::{
 use vision_metrology::{Image, Point2f};
 
 use super::end_scene::{Distractor, End, EndScene};
-use super::{Measured, mean_std};
+use super::{Measured, mean_std, open};
 
 const HALF: f64 = 10.0;
 const BG: f64 = 40.0;
@@ -254,7 +254,7 @@ pub fn tracked() -> Measured {
             let mut d = Vec::new();
             for trial in 0..trials {
                 let img = sc.image(noise, 0x7E4 + 17 * trial);
-                let bead = tracker.track(&img, &prior).expect("tracked");
+                let bead = tracker.track(&img, &open(&prior), None).expect("tracked");
                 let ends = bead.ends.expect("ends are on");
                 for end in [&ends.start, &ends.end] {
                     let rim = end.cap.as_ref().unwrap_or_else(|r| {

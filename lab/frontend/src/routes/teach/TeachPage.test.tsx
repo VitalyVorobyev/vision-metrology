@@ -131,7 +131,7 @@ describe("TeachPage", () => {
       image_id: IMAGE.id,
       roi: [500, 350, 340, 275],
       min_contrast: 0.1,
-      num_levels: null,
+      max_levels: null,
       num_levels_built: 3,
       origin: [670, 487],
       point_counts: [9, 5, 2],

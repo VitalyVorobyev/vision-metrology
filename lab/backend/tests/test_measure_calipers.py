@@ -29,7 +29,7 @@ def _traces() -> list[vm.ObjectTrace]:
     model.add(vm.MetrologyObject(shape=vm.MetrologyShape.circle((64.0, 64.0), 30.0), n_calipers=8))
     model.add(
         vm.MetrologyObject(
-            shape=vm.MetrologyShape.line((8.0, 10.0), (8.0, 40.0)), n_calipers=3, caliper_len=4.0
+            shape=vm.MetrologyShape.line((8.0, 10.0), (8.0, 40.0)), n_calipers=3, caliper_half_len=4.0
         )
     )
     return model.explain(_disc(), x=0.0, y=0.0)

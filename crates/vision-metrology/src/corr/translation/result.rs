@@ -10,7 +10,11 @@ pub enum TranslationStatus {
     InsufficientSupport,
     /// Intensity or gradient evidence cannot constrain both displacement axes.
     LowTexture,
-    /// Weak correlation or a competing correlation peak.
+    /// The best correlation is below
+    /// [`min_score`](super::TranslationConfig::min_score): the content changed, or it moved
+    /// further than was searched.
+    LowScore,
+    /// Another shift correlates nearly as well.
     Ambiguous,
     /// The optimum reached the configured search boundary.
     SearchBoundary,
@@ -27,6 +31,7 @@ impl TranslationStatus {
             Self::Accepted => "accepted",
             Self::InsufficientSupport => "insufficient_support",
             Self::LowTexture => "low_texture",
+            Self::LowScore => "low_score",
             Self::Ambiguous => "ambiguous",
             Self::SearchBoundary => "search_boundary",
             Self::RefinementFailed => "refinement_failed",

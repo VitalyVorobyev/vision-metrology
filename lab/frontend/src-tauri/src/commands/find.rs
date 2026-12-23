@@ -5,7 +5,7 @@ use vision_metrology::matching::{
 };
 use vm_primitives::Rect2f;
 
-use crate::error::{AppResult, not_found};
+use crate::error::{AppError, AppResult, not_found};
 use crate::state::AppState;
 use crate::types::{FindRequest, FindResponse, MatchOut, SearchTuningIn};
 
@@ -15,7 +15,7 @@ use crate::types::{FindRequest, FindResponse, MatchOut, SearchTuningIn};
 /// here: without a way to narrow the angle sweep, cap the match count, or stop
 /// the descent early, the only search anyone could run would be the most
 /// expensive one, and a slow search would look like a slow *library*.
-pub fn search_config(req: &FindRequest) -> ShapeSearchConfig {
+pub fn search_config(req: &FindRequest) -> AppResult<ShapeSearchConfig> {
     let d = ShapeSearchConfig::default();
     let tuning = req.tuning.as_ref().map_or_else(
         || d.tuning.clone(),
@@ -32,8 +32,8 @@ pub fn search_config(req: &FindRequest) -> ShapeSearchConfig {
         },
     );
 
-    ShapeSearchConfig {
-        min_score: req.min_score,
+    Ok(ShapeSearchConfig {
+        min_score: Some(req.min_score),
         max_matches: req.max_matches,
         roi: req.roi.map(|r| Rect2f {
             x: r[0],
@@ -46,14 +46,19 @@ pub fn search_config(req: &FindRequest) -> ShapeSearchConfig {
         refinement: match req.refinement.as_deref() {
             Some("none") => Refinement::None,
             Some("least_squares") => Refinement::LeastSquares,
-            _ => Refinement::Interpolate,
+            Some("single_fit") | None => Refinement::SingleFit,
+            Some(other) => {
+                return Err(AppError(format!(
+                    "refinement is \"none\", \"single_fit\" or \"least_squares\", not \"{other}\""
+                )));
+            }
         },
         min_contrast: req
             .min_contrast
             .map_or(d.min_contrast, Contrast::FractionOfRange),
         tuning,
         ..ShapeSearchConfig::default()
-    }
+    })
 }
 
 /// Returns the native `ShapeMatch`es — shared by the `find` and
@@ -72,9 +77,11 @@ pub fn run_find(state: &AppState, req: &FindRequest) -> AppResult<Vec<ShapeMatch
     };
     let image = state.decoded(&req.image_id)?;
 
-    let config = search_config(req);
+    let config = search_config(req)?;
     let mut matcher = ShapeMatcher::new();
-    Ok(matcher.find(image.as_view(), &model, &config))
+    matcher
+        .find(image.as_view(), &model, &config)
+        .map_err(|e| AppError(e.to_string()))
 }
 
 pub fn find(state: &AppState, req: FindRequest) -> AppResult<FindResponse> {

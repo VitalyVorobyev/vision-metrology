@@ -5,8 +5,8 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use vision_metrology::corr::{
-    DisplacementConfig, Refine, RegionCheck, TranslationConfig, TranslationEstimator,
-    displacement as native_displacement,
+    DisplacementConfig, DisplacementStatus, Refine, RegionCheck, TranslationConfig,
+    TranslationEstimator, displacement as native_displacement,
 };
 use vm_primitives::{Image, Rect2f};
 
@@ -62,13 +62,19 @@ pub fn displacement(state: &AppState, req: DisplacementRequest) -> AppResult<Dis
         pairs.push(DisplacementPairOut {
             from_image_id: prev_id.clone(),
             to_image_id: curr_id.clone(),
-            dx: d.shift.x,
-            dy: d.shift.y,
+            dx: d.shift.map(|s| s.x),
+            dy: d.shift.map(|s| s.y),
             score: d.score,
             status: d.status.as_str().to_string(),
         });
-        cumulative_x.push(cumulative_x.last().unwrap() + d.shift.x);
-        cumulative_y.push(cumulative_y.last().unwrap() + d.shift.y);
+        // The trajectory holds its last value over a pair whose window was not found.
+        let step = match d.status {
+            DisplacementStatus::Accepted | DisplacementStatus::ImageEdge => d.shift,
+            _ => None,
+        }
+        .unwrap_or_default();
+        cumulative_x.push(cumulative_x.last().unwrap() + step.x);
+        cumulative_y.push(cumulative_y.last().unwrap() + step.y);
     }
 
     Ok(DisplacementResponse {

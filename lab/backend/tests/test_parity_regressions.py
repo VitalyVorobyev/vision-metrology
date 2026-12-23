@@ -123,8 +123,8 @@ def test_measure_fit_losses_and_inlier_tol(tmp_path, monkeypatch) -> None:
                         "cy": 64.0,
                         "r": 28.0,
                         "n_calipers": 12,
-                        "caliper_len": 10.0,
-                        "caliper_width": 4.0,
+                        "caliper_half_len": 10.0,
+                        "caliper_half_width": 4.0,
                         "fit": {"loss": loss, "inlier_tol": tol},
                     }
                 ],

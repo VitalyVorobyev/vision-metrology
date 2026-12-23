@@ -106,20 +106,22 @@ fn refinement_near_grid_limits() {
                 trials += 1;
                 let [grid, interp, fit] = [
                     Refinement::None,
-                    Refinement::Interpolate,
+                    Refinement::SingleFit,
                     Refinement::LeastSquares,
                 ]
                 .map(|refinement| {
-                    let result = matcher.find(
-                        scene,
-                        &model,
-                        &ShapeSearchConfig {
-                            refinement,
-                            max_matches: None,
-                            min_score: 0.6,
-                            ..Default::default()
-                        },
-                    );
+                    let result = matcher
+                        .find(
+                            scene,
+                            &model,
+                            &ShapeSearchConfig {
+                                refinement,
+                                max_matches: None,
+                                min_score: Some(0.6),
+                                ..Default::default()
+                            },
+                        )
+                        .expect("a valid config");
                     assert!(!matcher.truncated());
                     result
                 });
