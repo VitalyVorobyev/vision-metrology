@@ -286,11 +286,10 @@ fn scale(
     median(&mut scratch[..n]).max(1.0)
 }
 
-/// Graduated Tukey reweighting from `(u, θ)`: the radius starts at twice the largest
-/// residual and shrinks geometrically to `c`,
-/// so the start keeps every view and the non-convex loss only bites once the estimate is
-/// close. `None` when fewer than two spread views keep weight, or the normal equations
-/// are singular.
+/// Graduated Tukey reweighting from `(u, θ)`: the radius starts at the largest residual and
+/// shrinks geometrically to `c`. The worst view starts without weight and the others keep
+/// theirs, so the non-convex loss only bites fully once the estimate is close. `None` when
+/// fewer than two spread views keep weight, or the normal equations are singular.
 fn tukey(
     obs: &mut [Obs],
     pivot: Vector2<f64>,
