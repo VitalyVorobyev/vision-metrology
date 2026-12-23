@@ -131,8 +131,8 @@ pub struct ObjectTrace {
     /// why it could not be measured.
     pub result: Result<MetrologyResult, Error>,
     /// Each caliper, in caliper order: where it sat and what it computed. Empty when
-    /// the object cannot be measured on any image: fewer than 2 calipers, a zero-length line,
-    /// or settings that [`Caliper::set_config`] refuses.
+    /// the object cannot be measured on any image: fewer than 2 calipers, a shape or a
+    /// caliper without a length, or settings that [`Caliper::set_config`] refuses.
     pub calipers: Vec<CaliperDiagnostics>,
 }
 
@@ -242,7 +242,7 @@ pub struct CaliperPlacement {
 ///
 /// `fixture` is normally `ShapeMatch::pose` — the same value
 /// [`MetrologyModel::apply`] takes. An object whose placement cannot be
-/// computed (fewer than 2 calipers, or a degenerate zero-length line)
+/// computed (fewer than 2 calipers, or a shape or a caliper without a length)
 /// contributes no entries rather than failing the whole call — same reasoning
 /// as [`MetrologyModel::apply`] reporting per-object results, just without an
 /// error channel here since layout has nothing to attach one to.

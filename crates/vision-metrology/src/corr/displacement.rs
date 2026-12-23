@@ -16,7 +16,7 @@ use nalgebra::{Matrix3, Vector3};
 use vm_primitives::{AsImageView, Error, ImageView, Vec2f};
 
 use super::adapter::{copy_bounds, corr_view, map_corr_err, rect_bounds};
-use super::config::{DisplacementConfig, Refine};
+use super::config::{CorrMetric, DisplacementConfig, Refine};
 
 /// Whether a [`Displacement`] holds a shift to use, or why not.
 ///
@@ -122,7 +122,7 @@ impl Displacement {
 /// [`Error::InvalidConfig`] if `cfg.window` does not overlap `prev`, is
 /// smaller than 2x2, or its bounded search region does not fit inside
 /// `curr`, which includes a negative search radius, or if `cfg.min_score` is
-/// not finite.
+/// outside -1 to 1.
 pub fn displacement(
     prev: impl AsImageView<Pixel = u8>,
     curr: impl AsImageView<Pixel = u8>,
@@ -130,9 +130,12 @@ pub fn displacement(
 ) -> Result<Displacement, Error> {
     let prev = prev.as_view();
     let curr = curr.as_view();
-    if cfg.min_score.is_some_and(|floor| !floor.is_finite()) {
+    if cfg
+        .min_score
+        .is_some_and(|floor| !CorrMetric::Zncc.can_reach(floor))
+    {
         return Err(Error::InvalidConfig(
-            "corr::displacement: min_score must be finite",
+            "corr::displacement: min_score must be in [-1, 1]",
         ));
     }
     let (wx0, wy0, tw, th) = rect_bounds(prev.width(), prev.height(), cfg.window)?;

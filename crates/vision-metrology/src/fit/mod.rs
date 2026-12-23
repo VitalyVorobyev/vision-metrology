@@ -286,7 +286,9 @@ pub enum FitStatus {
     /// [`FitConfig::max_iters`] ran out before that, or the refinement found nothing better
     /// than the algebraic start. The model is usable where its residuals pass, but another
     /// budget gives another model. Raise `max_iters`: robust losses and ellipse arcs under
-    /// about 60° can need several hundred.
+    /// about 60° can need several hundred. If that does not help, the arc is too short for the
+    /// noise: with a Huber loss and 0.3 px of noise, some circle arcs of 12° or less do not
+    /// converge in 5000 iterations. Use a known radius, or measure more of the circle.
     NotConverged,
     /// The major axis of an ellipse stopped at its limit of 100 times the RMS spread of the
     /// points. An open curve fits them at least as well, so neither the axes nor the centre

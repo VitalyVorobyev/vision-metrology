@@ -2,10 +2,10 @@
 
 use crate::config::{ShapeModelConfig, ShapeSearchConfig};
 use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
-use crate::repr::boolean;
+use crate::error::value_error;
+use crate::repr::{PyRepr, class_repr};
 use crate::shared::Shared;
 use crate::types::ShapeMatch;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::matching::{
@@ -72,19 +72,16 @@ impl CropSpec {
 
     /// Output `(width, height)` in pixels — fixed by this spec alone.
     #[getter]
-    pub fn output_size(&self) -> (usize, usize) {
-        self.to_native().output_size()
+    pub fn output_size(&self) -> PyResult<(usize, usize)> {
+        self.to_native().output_size().map_err(value_error)
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "CropSpec(rect={:?}, px_per_unit={:.3}, normalize_scale={})",
-            self.rect,
-            self.px_per_unit,
-            boolean(self.normalize_scale)
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(CropSpec(rect, px_per_unit, normalize_scale));
 
 impl CropSpec {
     pub(crate) fn to_native(self) -> NativeCropSpec {
@@ -131,7 +128,7 @@ impl Teach {
                 &self.config,
             )
         })
-        .map_err(|e| PyValueError::new_err(e.to_string()))
+        .map_err(value_error)
     }
 }
 
@@ -250,9 +247,15 @@ impl ShapeModel {
     /// The `dst -> src` map that rectifies this model's own reference image
     /// into the same canonical crop :meth:`ShapeMatch.model_frame_map`
     /// produces for a found instance — the untouched half of a side-by-side.
-    pub fn reference_frame_map(&self, py: Python<'_>, spec: &CropSpec) -> crate::warp_py::Map {
+    pub fn reference_frame_map(
+        &self,
+        py: Python<'_>,
+        spec: &CropSpec,
+    ) -> PyResult<crate::warp_py::Map> {
         let spec = spec.to_native();
-        crate::warp_py::Map::from_native(py.detach(|| self.inner.reference_frame_map(&spec)))
+        py.detach(|| self.inner.reference_frame_map(&spec))
+            .map(crate::warp_py::Map::from_native)
+            .map_err(value_error)
     }
 
     /// Persist the model to a file.
@@ -260,8 +263,7 @@ impl ShapeModel {
     /// The encoding is opaque and versioned; :meth:`load` refuses a document
     /// written by an incompatible format instead of mis-reading it.
     pub fn save(&self, py: Python<'_>, path: &str) -> PyResult<()> {
-        py.detach(|| self.inner.save(path))
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+        py.detach(|| self.inner.save(path)).map_err(value_error)
     }
 
     /// Load a model previously written by :meth:`save`.
@@ -269,7 +271,7 @@ impl ShapeModel {
     pub fn load(py: Python<'_>, path: &str) -> PyResult<Self> {
         let inner = py
             .detach(|| NativeShapeModel::load(path))
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(value_error)?;
         Ok(Self { inner })
     }
 
@@ -291,7 +293,7 @@ impl ShapeModel {
     pub fn resample_at(&self, py: Python<'_>, s: f32) -> PyResult<Self> {
         let inner = py
             .detach(|| self.inner.resample_at(s))
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(value_error)?;
         Ok(Self { inner })
     }
 
@@ -332,7 +334,7 @@ impl ShapeMatcher {
     }
 
     /// Locate `model` in a `(H, W)` `uint8`/`uint16`/`float32` image; returns
-    /// a list of `ShapeMatch`, empty when nothing is found. Raises `ValueError` for a config
+    /// a list of `ShapeMatch`, empty when nothing is found. Raises `ConfigError` for a config
     /// that no search can use, such as a NaN threshold or a range that ends before it starts.
     pub fn find<'py>(
         &self,
@@ -344,7 +346,7 @@ impl ShapeMatcher {
         let out = self.state.with(py, |(matcher, cfg)| {
             let native = cfg.to_native()?;
             with_any_image!(any, view => matcher.find(view, &model.inner, &native))
-                .map_err(|e| PyValueError::new_err(e.to_string()))
+                .map_err(value_error)
         })?;
         PyList::new(py, out.into_iter().map(ShapeMatch::from))
     }
@@ -391,8 +393,7 @@ pub fn find_shape_model<'py>(
         let model = teach.build(roi)?;
         let search = search?;
         let mut matcher = NativeShapeMatcher::new();
-        with_any_image!(scene, view => matcher.find(view, &model, &search))
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+        with_any_image!(scene, view => matcher.find(view, &model, &search)).map_err(value_error)
     })?;
     PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }

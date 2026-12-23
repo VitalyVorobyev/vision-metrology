@@ -1,6 +1,7 @@
 //! Python-visible [`FitConfig`](vision_metrology::fit::FitConfig) mirror.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::ConfigError;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::fit::{
     FitConfig as NativeFitConfig, RansacConfig as NativeRansacConfig,
@@ -59,21 +60,21 @@ impl FitConfig {
         }
     }
 
-    pub(crate) fn __repr__(&self) -> String {
-        format!(
-            "FitConfig(loss={:?}, loss_scale={:.3}, ransac_iters={}, inlier_tol={:.3}, \
-             min_inliers={}, seed={}, max_iters={}, tol={:.5})",
-            self.loss,
-            self.loss_scale,
-            self.ransac_iters,
-            self.inlier_tol,
-            self.min_inliers,
-            self.seed,
-            self.max_iters,
-            self.tol
-        )
+    fn __repr__(&self) -> String {
+        self.py_repr()
     }
 }
+
+class_repr!(FitConfig(
+    loss,
+    loss_scale,
+    ransac_iters,
+    inlier_tol,
+    min_inliers,
+    seed,
+    max_iters,
+    tol
+));
 
 impl Default for FitConfig {
     fn default() -> Self {
@@ -99,16 +100,16 @@ impl FitConfig {
             "huber" => NativeRobustLoss::Huber { k: self.loss_scale },
             "tukey" => NativeRobustLoss::Tukey { c: self.loss_scale },
             other => {
-                return Err(PyValueError::new_err(format!(
+                return Err(ConfigError::new_err(format!(
                     "loss must be 'none', 'huber' or 'tukey', got {other:?}"
                 )));
             }
         };
         if self.loss != "none" && !(self.loss_scale.is_finite() && self.loss_scale > 0.0) {
-            return Err(PyValueError::new_err("loss_scale must be positive"));
+            return Err(ConfigError::new_err("loss_scale must be positive"));
         }
         if self.tol.is_nan() {
-            return Err(PyValueError::new_err("tol must not be NaN"));
+            return Err(ConfigError::new_err("tol must not be NaN"));
         }
         let ransac = (self.ransac_iters > 0).then_some(NativeRansacConfig {
             iters: self.ransac_iters,

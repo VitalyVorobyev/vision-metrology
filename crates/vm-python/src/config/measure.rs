@@ -1,6 +1,7 @@
 //! Python-visible [`MeasureConfig`](vision_metrology::measure::MeasureConfig) mirror.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::ConfigError;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::measure::{
     Derivative as NativeDerivative, EdgeSelect as NativeEdgeSelect,
@@ -78,7 +79,7 @@ impl Locate {
     ) -> PyResult<Self> {
         positive("max_iter", max_iter)?;
         if !(flank_px.0 >= 0.0 && flank_px.0 <= flank_px.1) {
-            return Err(PyValueError::new_err(format!(
+            return Err(ConfigError::new_err(format!(
                 "flank_px must be (near, far) with 0 <= near <= far, got {flank_px:?}"
             )));
         }
@@ -93,16 +94,30 @@ impl Locate {
     }
 
     fn __repr__(&self) -> String {
+        self.py_repr()
+    }
+}
+
+impl PyRepr for Locate {
+    fn py_repr(&self) -> String {
         match self.kind.as_str() {
             "midpoint_crossing" => format!(
                 "Locate.midpoint_crossing(endpoint_samples={}, min_contrast={})",
-                self.endpoint_samples, self.min_contrast
+                self.endpoint_samples,
+                self.min_contrast.py_repr()
             ),
             "half_contrast" => format!(
-                "Locate.half_contrast(flank_px={:?}, tol_px={}, max_iter={}, min_contrast={})",
-                self.flank_px, self.tol_px, self.max_iter, self.min_contrast
+                "Locate.half_contrast(flank_px={}, tol_px={}, max_iter={}, min_contrast={})",
+                self.flank_px.py_repr(),
+                self.tol_px.py_repr(),
+                self.max_iter,
+                self.min_contrast.py_repr()
             ),
-            _ => format!("Locate.gradient_peak(refine='{}')", self.refine),
+            _ => format!(
+                "Locate.gradient_peak(refine={}, centroid_radius={})",
+                self.refine.py_repr(),
+                self.centroid_radius
+            ),
         }
     }
 }
@@ -244,7 +259,7 @@ fn sequence_to_native(sequence: &[String]) -> PyResult<NativeEdgeSequence> {
             first: polarity_from(first)?,
             second: rest.first().map(|p| polarity_from(p)).transpose()?,
         }),
-        _ => Err(PyValueError::new_err(format!(
+        _ => Err(ConfigError::new_err(format!(
             "select='in_order' needs a sequence of one or two of {SEQUENCE_POLARITIES:?}, \
              got {sequence:?}"
         ))),
@@ -321,7 +336,7 @@ pub(super) fn profile_names(
 /// Mirrors `vision_metrology::measure::MeasureConfig`.
 ///
 /// The string fields accept only their listed names: assigning anything else raises
-/// `ValueError`, as the constructor does.
+/// `ConfigError`, as the constructor does.
 #[pyclass(get_all, from_py_object)]
 #[derive(Debug, Clone)]
 pub struct MeasureConfig {
@@ -418,7 +433,7 @@ impl MeasureConfig {
         if select == "in_order" {
             sequence_to_native(&sequence)?;
         } else if !sequence.is_empty() {
-            return Err(PyValueError::new_err(
+            return Err(ConfigError::new_err(
                 "sequence is only used with select='in_order'",
             ));
         }
@@ -439,16 +454,8 @@ impl MeasureConfig {
         })
     }
 
-    pub(crate) fn __repr__(&self) -> String {
-        let sequence = if self.select == "in_order" {
-            format!(", sequence={:?}", self.sequence)
-        } else {
-            String::new()
-        };
-        format!(
-            "MeasureConfig(sigma={:.3}, threshold={:.3}, polarity='{}', select='{}'{sequence})",
-            self.sigma, self.threshold, self.polarity, self.select
-        )
+    fn __repr__(&self) -> String {
+        self.py_repr()
     }
 
     #[setter]
@@ -471,7 +478,7 @@ impl MeasureConfig {
     #[setter]
     fn set_sequence(&mut self, value: Vec<String>) -> PyResult<()> {
         if !sequence_names_known(&value) {
-            return Err(PyValueError::new_err(format!(
+            return Err(ConfigError::new_err(format!(
                 "sequence must hold at most two of {SEQUENCE_POLARITIES:?}, got {value:?}"
             )));
         }
@@ -500,6 +507,22 @@ impl MeasureConfig {
         Ok(())
     }
 }
+
+class_repr!(MeasureConfig(
+    sigma,
+    threshold,
+    polarity,
+    select,
+    sequence,
+    step,
+    max_obliquity_deg,
+    border_mode,
+    border_constant,
+    derivative,
+    kernel_radius_px,
+    locate,
+    off_image
+));
 
 impl Default for MeasureConfig {
     fn default() -> Self {

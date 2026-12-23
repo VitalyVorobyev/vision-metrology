@@ -198,6 +198,18 @@ pub struct CorrMatch {
     pub score: f32,
 }
 
+impl CorrMatch {
+    /// A match from its stored values, or one made up for a test. The arguments are the
+    /// fields, and nothing is checked.
+    pub fn new(position: Point2f, angle: f32, score: f32) -> Self {
+        Self {
+            position,
+            angle,
+            score,
+        }
+    }
+}
+
 fn reaches_floor(score: f32, cfg: &CorrConfig) -> bool {
     cfg.min_score.is_none_or(|floor| score >= floor)
 }
@@ -212,8 +224,13 @@ fn match_config<P: CorrPixel>(
             "corr: rotation search requires a CorrTemplate compiled with CorrTemplateConfig { rotation: true, .. }",
         ));
     }
-    if cfg.min_score.is_some_and(|floor| !floor.is_finite()) {
-        return Err(Error::InvalidConfig("corr: min_score must be finite"));
+    if cfg
+        .min_score
+        .is_some_and(|floor| !cfg.metric.can_reach(floor))
+    {
+        return Err(Error::InvalidConfig(
+            "corr: min_score must be in [-1, 1] for Zncc, and finite and at most 0 for Ssd",
+        ));
     }
     let mut mc = corrmatch::MatchConfig::default();
     mc.metric = match cfg.metric {
@@ -292,7 +309,7 @@ fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
 ///
 /// # Errors
 /// [`Error::InvalidConfig`] if `cfg.rotation` is set on a template compiled
-/// without rotation support, `cfg.min_score` is not finite, or a
+/// without rotation support, `cfg.min_score` is not a score that its metric can give, or a
 /// [tuning value](super::CorrSearchTuning) is out of its range.
 /// [`Error::Degenerate`] if a pixel of `scene` is NaN or infinite, or if nothing is found and
 /// one is so large that the template's contrast is lost next to it.

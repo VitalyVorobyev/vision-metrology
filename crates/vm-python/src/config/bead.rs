@@ -2,13 +2,13 @@
 //! config, its two stage calipers and its tuning.
 //!
 //! The string fields are checked when the config is used (`BeadTracker(config)` or
-//! assigning `BeadTracker.config`), which raises `ValueError` naming the allowed values;
+//! assigning `BeadTracker.config`), which raises `ConfigError` naming the allowed values;
 //! so do the numeric ranges the native tracker validates.
 
+use crate::error::ConfigError;
 use std::num::NonZeroUsize;
 
-use crate::repr::{nested, opt};
-use pyo3::exceptions::PyValueError;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::fit::RobustLoss as NativeRobustLoss;
 use vision_metrology::measure::{
@@ -111,7 +111,7 @@ impl BeadCaliper {
     }
 
     /// The `MeasureConfig` each strip of this stage measures with: every edge
-    /// (`select="all"`) of either polarity (`polarity="any"`). Raises `ValueError` when a
+    /// (`select="all"`) of either polarity (`polarity="any"`). Raises `ConfigError` when a
     /// string field holds a name it does not accept.
     pub fn to_measure_config(&self) -> PyResult<MeasureConfig> {
         self.to_native()?;
@@ -133,12 +133,24 @@ impl BeadCaliper {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "BeadCaliper(max_offset={}, half_width={}, threshold={}, sigma={}, step={})",
-            self.max_offset, self.half_width, self.threshold, self.sigma, self.step
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(BeadCaliper(
+    max_offset,
+    half_width,
+    threshold,
+    locate,
+    max_obliquity_deg,
+    sigma,
+    step,
+    border_mode,
+    border_constant,
+    derivative,
+    kernel_radius_px,
+    off_image
+));
 
 impl Default for BeadCaliper {
     fn default() -> Self {
@@ -255,13 +267,22 @@ impl BeadTuning {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "BeadTuning(passes={}, tol={}, tension_px={}, bending_px={}, loss='{}', \
-             loss_scale={})",
-            self.passes, self.tol, self.tension_px, self.bending_px, self.loss, self.loss_scale
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(BeadTuning(
+    passes,
+    tol,
+    damping,
+    tension_px,
+    bending_px,
+    loss,
+    loss_scale,
+    irls_iters,
+    tangent_window_px,
+    min_support
+));
 
 impl Default for BeadTuning {
     fn default() -> Self {
@@ -296,7 +317,7 @@ impl BeadTuning {
             usize::try_from(v)
                 .ok()
                 .and_then(NonZeroUsize::new)
-                .ok_or_else(|| PyValueError::new_err(format!("{name} must be at least 1, got {v}")))
+                .ok_or_else(|| ConfigError::new_err(format!("{name} must be at least 1, got {v}")))
         };
         Ok(NativeBeadTuning {
             passes: count("passes", self.passes)?,
@@ -392,20 +413,14 @@ impl BeadConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "BeadConfig(polarity='{}', min_width={}, max_width={}, spacing={}, clearance={}, \
-             min_margin={}, pairing={}, ends={})",
-            self.polarity,
-            self.min_width,
-            self.max_width,
-            self.spacing,
-            opt(&self.clearance),
-            opt(&self.min_margin),
-            nested(self.pairing.as_ref().map(BeadCoupling::__repr__)),
-            nested(self.ends.as_ref().map(BeadCapConfig::__repr__)),
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(BeadConfig(
+    polarity, min_width, max_width, spacing, clearance, min_margin, track, measure, tuning,
+    pairing, ends
+));
 
 impl Default for BeadConfig {
     fn default() -> Self {

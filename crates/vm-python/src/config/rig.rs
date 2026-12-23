@@ -1,7 +1,8 @@
 //! Python configuration for the planar rig pose estimator (`metric::rig`).
 
-use crate::repr::opt;
-use pyo3::{exceptions::PyValueError, prelude::*};
+use crate::error::ConfigError;
+use crate::repr::{PyRepr, class_repr};
+use pyo3::prelude::*;
 use std::num::NonZeroUsize;
 use vision_metrology::metric::rig::{
     MotionNoise as NativeNoise, RigPoseConfig as NativeConfig, RigPoseTuning as NativeTuning,
@@ -27,7 +28,13 @@ impl MotionNoise {
             rotation_rad,
         }
     }
+
+    fn __repr__(&self) -> String {
+        self.py_repr()
+    }
 }
+
+class_repr!(MotionNoise(translation_mm, rotation_rad));
 
 impl Default for MotionNoise {
     fn default() -> Self {
@@ -70,12 +77,15 @@ impl RigPoseTuning {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "RigPoseTuning(iterations={}, tolerance_mm={}, shift_sigma_floor_px={})",
-            self.iterations, self.tolerance_mm, self.shift_sigma_floor_px,
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(RigPoseTuning(
+    iterations,
+    tolerance_mm,
+    shift_sigma_floor_px
+));
 
 impl Default for RigPoseTuning {
     fn default() -> Self {
@@ -132,18 +142,20 @@ impl RigPoseConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "RigPoseConfig(anchor={:?}, huber_k={}, tukey_c={}, max_closure_px={}, rotation_hold={:?}, rotation_prior_sigma_rad={}, tuning={})",
-            self.anchor,
-            self.huber_k,
-            opt(&self.tukey_c),
-            opt(&self.max_closure_px),
-            self.rotation_hold,
-            self.rotation_prior_sigma_rad,
-            self.tuning.__repr__(),
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(RigPoseConfig(
+    anchor,
+    huber_k,
+    tukey_c,
+    max_closure_px,
+    rotation_hold,
+    rotation_prior_sigma_rad,
+    motion_noise,
+    tuning
+));
 
 impl Default for RigPoseConfig {
     fn default() -> Self {
@@ -171,7 +183,7 @@ impl RigPoseConfig {
             "previous" => RotationHold::Previous,
             "zero" => RotationHold::Zero,
             other => {
-                return Err(PyValueError::new_err(format!(
+                return Err(ConfigError::new_err(format!(
                     "rotation_hold must be 'previous' or 'zero', got {other:?}"
                 )));
             }
@@ -187,7 +199,7 @@ impl RigPoseConfig {
             motion_noise: self.motion_noise.to_native(),
             tuning: NativeTuning {
                 iterations: NonZeroUsize::new(self.tuning.iterations)
-                    .ok_or_else(|| PyValueError::new_err("iterations must be positive"))?,
+                    .ok_or_else(|| ConfigError::new_err("iterations must be positive"))?,
                 tolerance_mm: self.tuning.tolerance_mm,
                 shift_sigma_floor_px: self.tuning.shift_sigma_floor_px,
             },
@@ -215,9 +227,11 @@ impl RigSmootherConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!("RigSmootherConfig(gate_sigma={})", opt(&self.gate_sigma),)
+        self.py_repr()
     }
 }
+
+class_repr!(RigSmootherConfig(motion_noise, gate_sigma));
 
 impl Default for RigSmootherConfig {
     fn default() -> Self {

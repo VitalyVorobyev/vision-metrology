@@ -2,13 +2,13 @@
 //! the config, its caliper, expectation, coupling and tuning.
 //!
 //! The string fields are checked when the config is used (`EdgeTracker(config)` or
-//! assigning `EdgeTracker.config`), which raises `ValueError` naming the allowed values;
+//! assigning `EdgeTracker.config`), which raises `ConfigError` naming the allowed values;
 //! so do the numeric ranges the native tracker validates.
 
+use crate::error::ConfigError;
 use std::num::NonZeroUsize;
 
-use crate::repr::opt;
-use pyo3::exceptions::PyValueError;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::fit::RobustLoss as NativeRobustLoss;
 use vision_metrology::measure::{
@@ -94,12 +94,22 @@ impl EdgeCaliper {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "EdgeCaliper(half_width={}, threshold={}, sigma={}, step={}, derivative='{}')",
-            self.half_width, self.threshold, self.sigma, self.step, self.derivative
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(EdgeCaliper(
+    half_width,
+    threshold,
+    max_obliquity_deg,
+    sigma,
+    step,
+    border_mode,
+    border_constant,
+    derivative,
+    kernel_radius_px,
+    off_image
+));
 
 impl EdgeCaliper {
     fn from_native(c: &NativeEdgeCaliper) -> Self {
@@ -166,12 +176,11 @@ impl EdgeExpectation {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "EdgeExpectation(offset={}, width={}, weight={})",
-            self.offset, self.width, self.weight
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(EdgeExpectation(offset, width, weight));
 
 /// The costs of an `EdgeTracker`'s coupled selection — mirrors
 /// `vision_metrology::measure::EdgeCoupling`.
@@ -213,13 +222,17 @@ impl EdgeCoupling {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "EdgeCoupling(absent_level={}, stiffness={}, max_slope={}, switch_cost={}, \
-             bin_px={})",
-            self.absent_level, self.stiffness, self.max_slope, self.switch_cost, self.bin_px
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(EdgeCoupling(
+    absent_level,
+    stiffness,
+    max_slope,
+    switch_cost,
+    bin_px
+));
 
 /// How an `EdgeTracker` smooths and when it rejects a run — mirrors
 /// `vision_metrology::measure::EdgeTrackTuning`.
@@ -280,18 +293,21 @@ impl EdgeTrackTuning {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "EdgeTrackTuning(tension_px={}, bending_px={}, loss='{}', loss_scale={}, \
-             min_support={}, max_gap={})",
-            self.tension_px,
-            self.bending_px,
-            self.loss,
-            self.loss_scale,
-            self.min_support,
-            opt(&self.max_gap)
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(EdgeTrackTuning(
+    tension_px,
+    bending_px,
+    loss,
+    loss_scale,
+    irls_iters,
+    tangent_window_px,
+    min_support,
+    max_gap,
+    margin_tol_px
+));
 
 impl EdgeTrackTuning {
     fn from_native(n: &NativeEdgeTrackTuning) -> Self {
@@ -319,7 +335,7 @@ impl EdgeTrackTuning {
             .ok()
             .and_then(NonZeroUsize::new)
             .ok_or_else(|| {
-                PyValueError::new_err(format!(
+                ConfigError::new_err(format!(
                     "irls_iters must be at least 1, got {}",
                     self.irls_iters
                 ))
@@ -407,17 +423,13 @@ impl EdgeTrackConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "EdgeTrackConfig(polarity='{}', spacing={}, max_offset={}, selection='{}', \
-             expected={})",
-            self.polarity,
-            self.spacing,
-            self.max_offset,
-            self.selection,
-            opt(&self.expected.map(|e| e.offset))
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(EdgeTrackConfig(
+    polarity, spacing, max_offset, caliper, saturation, expected, selection, coupling, tuning
+));
 
 impl EdgeTrackConfig {
     /// The native defaults of every field but the polarity, which has none: the

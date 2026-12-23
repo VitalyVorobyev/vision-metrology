@@ -1,7 +1,7 @@
 //! Python bindings for `LsdDetector` and the `fit` module.
 
 use crate::convert::Coords;
-use pyo3::exceptions::PyValueError;
+use crate::error::value_error;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::fit::{Fit, FitConfig as NativeFitConfig, fit_circle, fit_ellipse, fit_line};
@@ -58,7 +58,7 @@ impl LsdDetector {
     }
 
     /// Detect line segments in a 2-D `uint8`, `uint16` or `float32` numpy array. The list is
-    /// empty when there are none; a config that means nothing raises `ValueError`.
+    /// empty when there are none; a config that means nothing raises `ConfigError`.
     pub fn detect<'py>(
         &self,
         py: Python<'py>,
@@ -173,10 +173,6 @@ impl Fitter {
         let cfg = self.config(py).to_native()?;
         py.detach(|| run(&points, &cfg)).map_err(value_error)
     }
-}
-
-fn value_error(e: Error) -> PyErr {
-    PyValueError::new_err(e.to_string())
 }
 
 pub(crate) fn detect_line_segments_impl<'py>(

@@ -1,9 +1,9 @@
 //! Python bindings for `fit::fit_rigid` and `fit::fit_similarity`.
 
 use crate::convert::{Coords, In1};
+use crate::error::value_error;
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
 use vision_metrology::fit::{self, Fit, RigidFit, SimilarityFit};
@@ -164,10 +164,6 @@ impl PoseFit {
     }
 }
 
-fn native_err(e: vm_primitives::Error) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
-
 type Pairs = (Vec<Point2f>, Vec<Point2f>, Option<Vec<f32>>);
 
 fn pairs(src: Coords<'_>, dst: Coords<'_>, weights: Option<In1<'_, f32>>) -> PyResult<Pairs> {
@@ -193,7 +189,7 @@ pub fn fit_rigid(
     let (src, dst, w) = pairs(src, dst, weights)?;
     let fit = py
         .detach(|| fit::fit_rigid(&src, &dst, w.as_deref(), &cfg))
-        .map_err(native_err)?;
+        .map_err(value_error)?;
     Ok(PoseFit {
         inner: Inner::Rigid(fit),
     })
@@ -214,7 +210,7 @@ pub fn fit_similarity(
     let (src, dst, w) = pairs(src, dst, weights)?;
     let fit = py
         .detach(|| fit::fit_similarity(&src, &dst, w.as_deref(), &cfg))
-        .map_err(native_err)?;
+        .map_err(value_error)?;
     Ok(PoseFit {
         inner: Inner::Similarity(fit),
     })

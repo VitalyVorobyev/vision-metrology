@@ -1,7 +1,7 @@
 //! Python-visible [`ShapeModelConfig`]/[`ShapeSearchConfig`] mirrors.
 
+use crate::error::ConfigError;
 use core::num::NonZeroUsize;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vision_metrology::matching::Contrast as NativeContrast;
 use vision_metrology::matching::Polarity as NativePolarity;
@@ -16,7 +16,7 @@ use vm_primitives::Point2f;
 use super::edge::EdgeConfig;
 use super::{parse_pre_smooth, pre_smooth_to_str};
 use crate::convert::to_rect;
-use crate::repr::opt;
+use crate::repr::{PyRepr, class_repr};
 
 /// Mirrors `vision_metrology::matching::Contrast`.
 ///
@@ -63,9 +63,15 @@ impl Contrast {
     }
 
     fn __repr__(&self) -> String {
+        self.py_repr()
+    }
+}
+
+impl PyRepr for Contrast {
+    fn py_repr(&self) -> String {
         match (self.raw, self.fraction) {
-            (Some(v), _) => format!("Contrast.raw({v:.4})"),
-            (_, Some(f)) => format!("Contrast.fraction_of_range({f:.4})"),
+            (Some(v), _) => format!("Contrast.raw({})", v.py_repr()),
+            (_, Some(f)) => format!("Contrast.fraction_of_range({})", f.py_repr()),
             _ => unreachable!("constructed only via the two static methods"),
         }
     }
@@ -94,7 +100,7 @@ fn parse_polarity(s: &str) -> PyResult<NativePolarity> {
         "match" => Ok(NativePolarity::Match),
         "ignore_global" => Ok(NativePolarity::IgnoreGlobal),
         "ignore_local" => Ok(NativePolarity::IgnoreLocal),
-        other => Err(PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "polarity must be 'match', 'ignore_global' or 'ignore_local', got '{other}'"
         ))),
     }
@@ -159,7 +165,7 @@ impl ShapeModelConfig {
         edge=None,
         pre_smooth=None,
         min_contrast=None,
-        max_points=None,
+        max_points=ShapeModelConfig::default().max_points,
         origin=None,
         reference_angle=None,
         angle_min=None,
@@ -168,7 +174,7 @@ impl ShapeModelConfig {
         scale_max=None,
         polarity=None,
         min_points_per_level=None
-    ))]
+    ), text_signature = "(max_levels=None, edge=None, pre_smooth=None, min_contrast=None, max_points=512, origin=None, reference_angle=None, angle_min=None, angle_max=None, scale_min=None, scale_max=None, polarity=None, min_points_per_level=None)")]
     pub fn new(
         max_levels: Option<usize>,
         edge: Option<EdgeConfig>,
@@ -190,7 +196,7 @@ impl ShapeModelConfig {
             edge: edge.unwrap_or(d.edge),
             pre_smooth: pre_smooth.unwrap_or(d.pre_smooth),
             min_contrast: min_contrast.unwrap_or(d.min_contrast),
-            max_points: max_points.or(d.max_points),
+            max_points,
             origin: origin.or(d.origin),
             reference_angle: reference_angle.unwrap_or(d.reference_angle),
             angle_min: angle_min.unwrap_or(d.angle_min),
@@ -203,28 +209,35 @@ impl ShapeModelConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "ShapeModelConfig(max_levels={}, max_points={}, angle=({:.3},{:.3}), scale=({:.3},{:.3}), polarity='{}')",
-            opt(&self.max_levels),
-            opt(&self.max_points),
-            self.angle_min,
-            self.angle_max,
-            self.scale_min,
-            self.scale_max,
-            self.polarity
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(ShapeModelConfig(
+    max_levels,
+    edge,
+    pre_smooth,
+    min_contrast,
+    max_points,
+    origin,
+    reference_angle,
+    angle_min,
+    angle_max,
+    scale_min,
+    scale_max,
+    polarity,
+    min_points_per_level
+));
 
 impl ShapeModelConfig {
     pub fn to_native(&self) -> PyResult<NativeShapeModelConfig> {
         if self.scale_min <= 0.0 || self.scale_max < self.scale_min {
-            return Err(PyValueError::new_err(
+            return Err(ConfigError::new_err(
                 "scale_min must be > 0 and scale_max >= scale_min",
             ));
         }
         if self.angle_max < self.angle_min {
-            return Err(PyValueError::new_err("angle_max must be >= angle_min"));
+            return Err(ConfigError::new_err("angle_max must be >= angle_min"));
         }
         let pre_smooth = parse_pre_smooth(&self.pre_smooth)?;
         Ok(NativeShapeModelConfig {
@@ -315,12 +328,19 @@ impl ShapeSearchTuning {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "ShapeSearchTuning(greediness={:.2}, last_level={}, max_candidates={})",
-            self.greediness, self.last_level, self.max_candidates
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(ShapeSearchTuning(
+    greediness,
+    angle_step,
+    scale_step,
+    last_level,
+    max_candidates,
+    coarse_score_factor,
+    proposal_min_score
+));
 
 impl ShapeSearchTuning {
     pub fn to_native(&self) -> NativeShapeSearchTuning {
@@ -419,27 +439,33 @@ impl ShapeSearchConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "ShapeSearchConfig(min_score={}, max_matches={}, refinement='{}', tuning={})",
-            opt(&self.min_score),
-            opt(&self.max_matches),
-            self.refinement,
-            self.tuning.__repr__()
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(ShapeSearchConfig(
+    min_score,
+    max_matches,
+    max_overlap,
+    roi,
+    angle_range,
+    scale_range,
+    min_contrast,
+    refinement,
+    tuning
+));
 
 impl ShapeSearchConfig {
     pub fn to_native(&self) -> PyResult<NativeShapeSearchConfig> {
         if !(0.0..=1.0).contains(&self.tuning.greediness) {
-            return Err(PyValueError::new_err("tuning.greediness must be in [0, 1]"));
+            return Err(ConfigError::new_err("tuning.greediness must be in [0, 1]"));
         }
         let refinement = match self.refinement.as_str() {
             "none" => NativeRefinement::None,
             "single_fit" => NativeRefinement::SingleFit,
             "least_squares" => NativeRefinement::LeastSquares,
             other => {
-                return Err(PyValueError::new_err(format!(
+                return Err(ConfigError::new_err(format!(
                     "refinement must be 'none', 'single_fit' or 'least_squares', got '{other}'"
                 )));
             }

@@ -16,7 +16,7 @@ use super::caliper::CaliperTrace;
 use super::pose_from;
 use crate::config::{FitConfig, MeasureConfig};
 use crate::convert::{any_image_from_numpy, with_any_image};
-use crate::repr::{boolean, opt};
+use crate::repr::{PyRepr, boolean, class_repr};
 use crate::shared::Shared;
 use crate::types::{Circle, Line, MeasureEdge};
 
@@ -66,13 +66,23 @@ impl MetrologyShape {
     }
 
     fn __repr__(&self) -> String {
+        self.py_repr()
+    }
+}
+
+impl PyRepr for MetrologyShape {
+    fn py_repr(&self) -> String {
         match self.kind {
-            "line" => format!("MetrologyShape.line({:?}, {:?})", self.a, self.b),
+            "line" => format!(
+                "MetrologyShape.line({}, {})",
+                self.a.py_repr(),
+                self.b.py_repr()
+            ),
             _ => format!(
-                "MetrologyShape.circle({:?}, {:.3}, arc={})",
-                self.center,
-                self.radius,
-                opt(&self.arc)
+                "MetrologyShape.circle({}, {}, arc={})",
+                self.center.py_repr(),
+                self.radius.py_repr(),
+                self.arc.py_repr()
             ),
         }
     }
@@ -138,17 +148,18 @@ impl MetrologyObject {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "MetrologyObject(shape={}, n_calipers={}, caliper_half_len={}, caliper_half_width={}, measure={}, fit={})",
-            self.shape.__repr__(),
-            self.n_calipers,
-            self.caliper_half_len,
-            self.caliper_half_width,
-            self.measure.__repr__(),
-            self.fit.__repr__(),
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(MetrologyObject(
+    shape,
+    n_calipers,
+    caliper_half_len,
+    caliper_half_width,
+    measure,
+    fit
+));
 
 impl MetrologyObject {
     fn to_native(&self) -> PyResult<NativeMetrologyObject> {
@@ -431,7 +442,7 @@ impl MetrologyModel {
     ///
     /// Returns one entry per object, in `add` order: either a `MetrologyResult`
     /// or a `MetrologyError` naming why that object could not be measured, so
-    /// one failed object does not hide the others. Raises `ValueError` for a `scale` that is
+    /// one failed object does not hide the others. Raises `ConfigError` for a `scale` that is
     /// not finite and positive.
     #[pyo3(signature = (image, x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
     #[allow(clippy::too_many_arguments)]

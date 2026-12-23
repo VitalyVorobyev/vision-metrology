@@ -157,8 +157,9 @@ outline: a part with 30% of it covered scores about 0.7. On synthetic shapes wit
 covered, no correct pose scored more than 0.04 below that share. Set `min_score` a little below
 the smallest visible share you want to find. The default, 0.5, admits a part that is almost
 half hidden, and `None` sets no floor. An empty list means that nothing reached the floor: a
-config that no search can use, such as a NaN or a range that ends before it starts, is an
-error.
+config that no search can use, such as a NaN, a range that ends before it starts or a `roi` of
+negative size, is an error. NaN and infinite pixels hold no edge, so an image without a finite
+pixel gives an empty list too.
 
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare

@@ -30,7 +30,7 @@ def crop_spec(rect: tuple[float, float, float, float], px_per_unit: float, norma
     """The crop a request describes, or 422 for one too large to render."""
     with refusals():
         spec = vm.CropSpec(rect, px_per_unit, normalize_scale)
-    width, height = spec.output_size
+        width, height = spec.output_size
     if width * height > _MAX_CROP_PIXELS:
         raise HTTPException(422, f"a crop has at most {_MAX_CROP_PIXELS} pixels, got {width} x {height}")
     return spec

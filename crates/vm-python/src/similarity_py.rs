@@ -2,6 +2,7 @@
 use crate::config::SimilarityConfig;
 use crate::convert::In2;
 use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy};
+use crate::error::{ConfigError, value_error};
 use crate::shared::Shared;
 use pyo3::{exceptions::PyValueError, prelude::*};
 use vision_metrology::corr;
@@ -91,7 +92,7 @@ impl SimilarityEstimator {
         if prediction.is_some_and(|(x, y, angle, scale)| {
             ![x, y, angle, scale].iter().all(|v| v.is_finite()) || scale <= 0.0
         }) {
-            return Err(PyValueError::new_err(
+            return Err(ConfigError::new_err(
                 "similarity prediction must be finite with positive scale",
             ));
         }
@@ -116,8 +117,6 @@ impl SimilarityEstimator {
                 }
             })
         })?;
-        result
-            .map(Into::into)
-            .map_err(|e| PyValueError::new_err(e.to_string()))
+        result.map(Into::into).map_err(value_error)
     }
 }

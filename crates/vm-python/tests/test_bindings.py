@@ -1103,6 +1103,11 @@ def test_a_config_no_search_can_use_is_an_error():
     assert vm.LsdDetector().detect(np.zeros_like(image)) == []
 
 
+# Every class of the package by name, for a `repr` to be evaluated with.
+CLASSES = {**dict(inspect.getmembers(vm.experimental, inspect.isclass)),
+           **dict(inspect.getmembers(vm, inspect.isclass))}
+
+
 def config_objects():
     """One of every class that a caller sets values on, found by its writable fields."""
     arguments = {
@@ -1110,16 +1115,14 @@ def config_objects():
         "EdgeTrackConfig": ["rising"],
         "EdgeExpectation": [2.0],
         "MetrologyObject": [vm.MetrologyShape.circle((0.0, 0.0), 5.0, (0.0, 1.0))],
-        "CropSpec": [(0.0, 0.0, 9.0, 9.0), 1.0],
+        "CropSpec": [(0.1, 0.2, 9.3, 9.0), 1.2345678, False],
         "PlaneGrid": [(0.0, 0.0), 0.1, 9, 9],
     }
     made_by = {"Locate": vm.Locate.half_contrast, "Refine": vm.Refine.lucas_kanade}
-    for name, cls in inspect.getmembers(vm, inspect.isclass):
-        if name == "LaserExtractConfig":
-            continue  # it has no `repr` of its own
+    for name, cls in CLASSES.items():
         if name in made_by:
             yield name, made_by[name]()
-        elif name in arguments or re.search("Config$|Tuning$|Coupling$|^(Bead|Edge)Caliper$|Check$", name):
+        elif name in arguments or re.search("Config$|Tuning$|Coupling$|^(Bead|Edge)Caliper$|Check$|Noise$", name):
             yield name, cls(*arguments.get(name, []))
 
 
@@ -1135,32 +1138,155 @@ def test_a_fixture_needs_a_scale():
             model.layout(0.0, 0.0, scale=scale)
 
 
-def test_the_repr_of_every_config_is_python():
-    seen = {}
-    for name, config in config_objects():
-        seen[name] = [repr(config)]
-        for field in (f for f in dir(config) if not f.startswith("_")):
-            value = getattr(config, field)
-            if value is not None and not isinstance(value, bool):
+# A name that some string field of a config accepts.
+NAMES = """none independent smooth_then_central first falling dark bright_on_dark huber previous zero cols max reflect101 constant
+    continuous reject miter ssd aligned least_squares binomial121 gaussian strongest single box
+    nearest_to_expected sobel scharr parabolic tukey""".split()
+
+
+def fields(config):
+    return [f for f in dir(config) if not f.startswith("_") and not callable(getattr(config, f))]
+
+
+def same(a, b):
+    """Whether two values are equal, a config by its fields."""
+    if type(a) is not type(b):
+        return False
+    if type(a) not in CLASSES.values():
+        return a == b
+    return a == b if not fields(a) else all(same(getattr(a, f), getattr(b, f)) for f in fields(a))
+
+
+def other_values(field, value):
+    """Values to put in place of `value`; the first that the class takes is used."""
+    if value is None:
+        return [
+            3, 0.123456789, (0.5, 1.5), (0.0, 1.0, 9.0, 9.0),
+            vm.BeadCapConfig(sigma=0.7), vm.BeadCoupling(bin_px=0.3), vm.EdgeExpectation(2.0),
+        ]
+    if isinstance(value, bool):
+        return [not value]
+    if isinstance(value, int):
+        return [value + 1]
+    if isinstance(value, float):
+        return [value * 0.987654321 + 1.234567e-7]
+    if isinstance(value, str):
+        return [n for n in NAMES if n != value]
+    if isinstance(value, tuple):
+        return [tuple(v + 1 if isinstance(v, int) else v + 0.123456789 for v in value)]
+    if isinstance(value, list):
+        return [["rising", "either"]]
+    if isinstance(value, vm.Contrast):
+        return [vm.Contrast.fraction_of_range(0.123456789)]
+    if isinstance(value, vm.Refine):
+        return [vm.Refine.lucas_kanade(7), vm.Refine.none()]
+    if isinstance(value, vm.Locate):
+        return [vm.Locate.midpoint_crossing(5, 0.123456789), vm.Locate.gradient_peak("centroid", 4)]
+    if isinstance(value, vm.MetrologyShape):
+        return [vm.MetrologyShape.line((0.1, 0.2), (30.3, 0.4))]
+    return [changed(value)[0]]
+
+
+def changed(config):
+    """`config` with every field moved off its value, and the fields that could not be."""
+    stuck = []
+    for field in fields(config):
+        before = getattr(config, field)
+        for value in other_values(field, before):
+            try:
+                setattr(config, field, value)
+                if evaluates(config):
+                    break
+                setattr(config, field, before)
+            except (TypeError, ValueError, AttributeError, OverflowError):
                 continue
-            # What a default leaves out: set it, by the first value that fits.
-            for candidate in [not value] if isinstance(value, bool) else [3, 0.5, (0.5, 1.5), (0, 0, 9, 9)]:
-                try:
-                    setattr(config, field, candidate)
-                except (TypeError, ValueError, AttributeError):
-                    continue
-                seen[name].append(repr(config))
-                break
-    assert {"ShapeModelConfig", "CorrConfig", "BeadCapConfig", "RigPoseTuning"} <= set(seen)
-    wrong = []
-    for text in (text for texts in seen.values() for text in texts):
-        try:
-            names = {n.id for n in ast.walk(ast.parse(text, mode="eval")) if isinstance(n, ast.Name)}
-        except SyntaxError:
-            names = {"no Python"}
-        # `Some`, `true` and `false` are names to Python; `None`, `True` and `False` are not.
-        wrong += [text] if names - set(dir(vm)) else []
-    assert not wrong
+        else:
+            stuck.append(field)
+    return config, stuck
+
+
+def evaluates(config):
+    try:
+        return same(eval(repr(config), dict(CLASSES)), config)
+    except (SyntaxError, NameError, TypeError, ValueError):
+        return False
+
+
+def test_the_repr_of_every_config_builds_the_same_config():
+    seen, wrong = set(), []
+    for name, config in config_objects():
+        seen.add(name)
+        wrong += [] if evaluates(config) else [f"{name}: {config!r}"]
+        config, stuck = changed(config)
+        # These have no setters, and `sequence` belongs to one value of `select`.
+        fixed = name in ("CropSpec", "Locate", "Refine")
+        stuck = [f for f in stuck if not fixed and (name, f) != ("MeasureConfig", "sequence")]
+        wrong += [f"{name}.{f}: {config!r}" for f in stuck]
+        for field in fields(config):
+            try:
+                setattr(config, field, None)
+            except (TypeError, AttributeError):
+                continue
+            wrong += [] if evaluates(config) else [f"{name}.{field}=None: {config!r}"]
+    assert {"ShapeModelConfig", "CorrConfig", "BeadCapConfig", "RigPoseTuning", "MotionNoise",
+            "SimilarityConfig", "LaserExtractConfig"} <= seen
+    assert not wrong, "\n".join(wrong)
+    assert evaluates(vm.MeasureConfig(select="in_order", sequence=["rising", "either"]))
+
+
+def test_a_repr_keeps_a_value_that_is_small_or_not_finite():
+    assert "tol=1e-6" in repr(vm.FitConfig(tol=1e-6))
+    for value in (np.inf, -np.inf, np.nan):
+        text = repr(vm.CorrConfig(min_score=value))
+        assert eval(text, dict(CLASSES)).min_score == pytest.approx(value, nan_ok=True)
+    assert "locate=Locate.half_contrast" in repr(vm.MeasureConfig(locate=vm.Locate.half_contrast()))
+
+
+def test_a_bad_setting_and_a_bad_image_are_different_errors():
+    assert issubclass(vm.ConfigError, ValueError)
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    rect = dict(center=(20.0, 20.0), angle=0.0, half_len=5.0, half_width=2.0)
+    template = vm.CorrTemplate(image, BRACKET_ROI)
+    settings = [
+        lambda: vm.ShapeMatcher(vm.ShapeSearchConfig(roi=(0, 0, -5, 5))).find(image, model),
+        lambda: vm.ShapeMatcher(vm.ShapeSearchConfig(scale_range=(-2.0, -1.0))).find(image, model),
+        lambda: vm.ShapeMatcher(vm.ShapeSearchConfig(refinement="best")).find(image, model),
+        lambda: vm.find(template, image, vm.CorrConfig(min_score=1.5)),
+        lambda: vm.Caliper.rect(**rect, config=vm.MeasureConfig(sigma=float("nan"))),
+        lambda: vm.Caliper.rect(**{**rect, "half_len": -30.0}),
+        lambda: vm.Caliper.rect(**rect).move_to_rect(**{**rect, "half_len": 0.0}),
+        lambda: vm.MeasureConfig(polarity="up"),
+        lambda: vm.detect_edges(image, vm.EdgeConfig(subpix="cubic")),
+        lambda: vm.CropSpec(BRACKET_ROI, np.inf).output_size,
+    ]
+    for call in settings:
+        with pytest.raises(vm.ConfigError):
+            call()
+    images = [
+        lambda: vm.ShapeMatcher().find(image.astype(np.float64), model),
+        lambda: vm.ShapeModel(np.zeros_like(image), BRACKET_ROI),
+        lambda: vm.Caliper.rect(**rect).measure(image[0]),
+    ]
+    for call in images:
+        with pytest.raises(ValueError) as error:
+            call()
+        assert not isinstance(error.value, vm.ConfigError)
+
+
+def test_a_crop_that_cannot_be_rendered_is_a_config_error():
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    (match,) = vm.ShapeMatcher().find(image, model)
+    # The last asks for 800 000 x 800 000 pixels.
+    for rect, px_per_unit in [
+        (BRACKET_ROI, np.inf), (BRACKET_ROI, np.nan), (BRACKET_ROI, 0.0), (BRACKET_ROI, -1.0),
+        ((0.0, 0.0, 400.0, 400.0), 2000.0),
+    ]:
+        spec = vm.CropSpec(rect, px_per_unit)
+        for call in (match.model_frame_map, model.reference_frame_map, lambda s: s.output_size):
+            with pytest.raises(vm.ConfigError, match="crop"):
+                call(spec)
 
 
 def test_simplification_keeps_a_point_that_is_not_finite():
@@ -2205,9 +2331,14 @@ def test_corr_score_floor_applies_to_the_reported_score():
     elsewhere = _render_corr_frame(_value_noise_sampler(seed=9), shape)
     assert vm.find(template, elsewhere, vm.CorrConfig(min_score=0.95)) is None
     assert vm.find_topk(template, elsewhere, 5, vm.CorrConfig(min_score=0.95)) == []
-    assert vm.find(template, reference, vm.CorrConfig(min_score=1.5)) is None
-    with pytest.raises(ValueError):
-        vm.find(template, reference, vm.CorrConfig(min_score=float("nan")))
+    # No score reaches these.
+    for floor, metric in [(1.5, "zncc"), (-1.5, "zncc"), (0.1, "ssd"), (float("nan"), "zncc")]:
+        for search in (vm.find, lambda *args: vm.find_topk(*args[:2], 5, args[2])):
+            with pytest.raises(vm.ConfigError):
+                search(template, reference, vm.CorrConfig(metric=metric, min_score=floor))
+    window = (40.0, 40.0, 40.0, 40.0)
+    with pytest.raises(vm.ConfigError):
+        vm.displacement(reference, reference, vm.DisplacementConfig(window, min_score=1.5))
 
 
 def test_corr_rotation_search_without_a_rotated_template_is_an_error():

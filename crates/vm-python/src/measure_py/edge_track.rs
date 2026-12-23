@@ -3,9 +3,9 @@
 use crate::convert::{
     In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
 };
+use crate::error::value_error;
 use crate::repr::opt;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyDict;
 use vision_metrology::curve::Curve;
@@ -19,10 +19,6 @@ use super::bead::rows;
 use super::caliper::CaliperTrace;
 use crate::config::EdgeTrackConfig;
 use crate::shared::Shared;
-
-fn value_error(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 /// A tracked edge — mirrors `vision_metrology::measure::TrackedEdge`, as arrays.
 ///
@@ -210,7 +206,7 @@ impl EdgeTrace {
 /// `vision_metrology::measure::EdgeTracker`.
 ///
 /// `EdgeTracker(config)` takes an `EdgeTrackConfig`, which has no default because the
-/// polarity has none, and raises `ValueError` for an invalid one. `track(image, prior,
+/// polarity has none, and raises `ConfigError` for an invalid one. `track(image, prior,
 /// mask=None, closed=False)` takes a `uint8`, `uint16` or `float32` image, an `(N, 2)`
 /// `float32` or `float64` polyline, and optionally a `uint8` mask the image's size whose
 /// zeros carry no evidence. With `closed=True` the prior's last point joins its first

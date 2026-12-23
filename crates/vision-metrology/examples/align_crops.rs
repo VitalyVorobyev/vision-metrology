@@ -105,7 +105,7 @@ fn main() -> Result<()> {
     // Canonical crop: the taught ROI itself, at native (1x) resolution,
     // rendered at model scale regardless of the found scale.
     let spec = CropSpec::new(roi, 1.0);
-    let (cw, ch) = spec.output_size();
+    let (cw, ch) = spec.output_size()?;
     println!(
         "crop spec: {roi:?} @ {}x -> {cw}x{ch} px\n",
         spec.px_per_unit
@@ -134,7 +134,7 @@ fn main() -> Result<()> {
         };
         found += 1;
 
-        let map = m.model_frame_map(&spec);
+        let map = m.model_frame_map(&spec)?;
         let mut dst = vec![0u8; cw * ch];
         let mut mask = vec![0u8; cw * ch];
         map.apply_with_mask(

@@ -188,7 +188,9 @@ for pair in cal.measure_pairs(&img.as_view()).expect("edges") {
 
 Without any edge, `measure_pairs` returns the [`RejectReason`](#rejectreason) that `measure`
 returns, such as `OffImage`. Where there are edges and no two of them form a pair, it returns
-an empty slice. With `OffImage::Fill`, paired measurements use the configured border
+an empty slice. To see why, run `diagnostics::explain` on a caliper with `select: Select::All`
+and `polarity: PolaritySelect::Any`: `candidates` lists every edge found, and `response` is what they were
+found in. With `OffImage::Fill`, paired measurements use the configured border
 sampling and can return pairs from the partly filled profile.
 
 Pairing needs every edge, so `measure_pairs` ignores `select` and `polarity`.
@@ -358,7 +360,7 @@ short":
 
 | Reason | Meaning |
 |---|---|
-| `ProfileTooShort` | fewer than 3 profile samples — the placement is degenerate (near-zero `half_len`) |
+| `ProfileTooShort` | fewer than 3 profile samples — the scan is too short for the `step` (a `half_len` close to 0) |
 | `NoEdge` | no response reached `threshold` anywhere in the window |
 | `WrongPolarity` | edges were found, but none had the polarity `MeasureConfig::polarity` (or the first entry of an `EdgeSequence`) asked for |
 | `TooOblique` | the best edge crossed at more than `max_obliquity_deg` from the scan direction |
@@ -368,8 +370,8 @@ short":
 | `NoCrossing` | a level method found no crossing: none of the midpoint level with the expected polarity, or none near a half-contrast edge |
 
 A caliper that can measure no image is an error instead, and you get it when you make the
-caliper, move it or change its config: a setting is NaN, a length is infinite, or the scan
-needs millions of samples. After such an error the caliper is as it was. For an object of a
+caliper, move it or change its config: a setting is NaN, a length is infinite, 0 or negative,
+or the scan needs millions of samples. It is `Error::InvalidConfig`, `ConfigError` in Python. After such an error the caliper is as it was. For an object of a
 `MetrologyModel`, which is placed only when it is measured, `apply` returns it in the object's
 slot.
 

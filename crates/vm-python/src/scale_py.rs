@@ -12,8 +12,8 @@
 //! site.
 
 use crate::convert::In2;
+use crate::error::value_error;
 use crate::repr::opt;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
 
@@ -81,7 +81,7 @@ pub fn estimate_scale_moments(
     let model = model.native();
     let est = py
         .detach(|| native_estimate_scale_moments(model, img.as_view(), to_rect(roi), &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     Ok(est.map(ScaleEstimate::from))
 }
 
@@ -108,7 +108,7 @@ pub fn estimate_scale_logpolar(
     let center = Point2f::new(approx_center.0, approx_center.1);
     let est = py
         .detach(|| native_estimate_scale_logpolar(model, img.as_view(), center, &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     Ok(est.map(ScaleEstimate::from))
 }
 
@@ -132,7 +132,7 @@ pub fn find_scale_invariant_roi<'py>(
     let model = model.native();
     let out = py
         .detach(|| native_find_scale_invariant(model, img.as_view(), hint, &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }
 
@@ -153,6 +153,6 @@ pub fn find_scale_invariant_center<'py>(
     let model = model.native();
     let out = py
         .detach(|| native_find_scale_invariant(model, img.as_view(), hint, &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     PyList::new(py, out.into_iter().map(ShapeMatch::from))
 }

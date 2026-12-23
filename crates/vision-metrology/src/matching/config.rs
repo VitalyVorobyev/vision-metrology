@@ -308,13 +308,15 @@ pub struct ShapeSearchConfig {
     /// suppressed. Not negative.
     pub max_overlap: f32,
     /// Region, in level-0 image coordinates, the model's reference point may
-    /// lie in. `None` searches the whole image.
+    /// lie in. `None` searches the whole image. Its width and height must not be negative;
+    /// 0 is a single column or row.
     pub roi: Option<Rect2f>,
     /// Unwrapped rotation grid in radians. Intersected with the model range.
     /// `None` uses the model range. Ranges that do not meet yield no matches.
     /// Local refinement can move beyond the grid.
     pub angle_range: Option<(f32, f32)>,
-    /// Scale grid intersected with the model range. `None` uses the model range.
+    /// Scale grid intersected with the model range; it must reach above 0. `None` uses the
+    /// model range.
     /// Ranges that do not meet yield no matches. Local refinement can move beyond the grid.
     pub scale_range: Option<(f32, f32)>,
     /// Scene gradients weaker than this contribute nothing to the score.

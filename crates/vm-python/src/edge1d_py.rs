@@ -2,7 +2,8 @@
 //! locator.
 
 use crate::convert::In1;
-use crate::repr::opt;
+use crate::error::value_error;
+use crate::repr::{PyRepr, class_repr};
 use numpy::{IntoPyArray, PyArray1};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -31,10 +32,9 @@ fn parse_polarity(s: &str) -> PyResult<EdgePolarity> {
     }
 }
 
-/// `ValueError` for a config the native detector would panic on.
+/// `ConfigError` for a config the native detector would panic on.
 pub(crate) fn check_edge_config(cfg: &NativeEdge1DConfig) -> PyResult<()> {
-    cfg.validate()
-        .map_err(|e| PyValueError::new_err(e.to_string()))
+    cfg.validate().map_err(value_error)
 }
 
 /// [`check_edge_config`] for a bare `sigma`.
@@ -148,19 +148,20 @@ impl Edge1DConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "Edge1DConfig(sigma={}, pos_thresh={}, neg_thresh={}, refine={:?}, centroid_radius={}, border={:?}, border_value={}, smooth_radius={})",
-            self.sigma,
-            self.pos_thresh,
-            self.neg_thresh,
-            self.refine,
-            self.centroid_radius,
-            self.border,
-            self.border_value,
-            opt(&self.smooth_radius),
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(Edge1DConfig(
+    sigma,
+    pos_thresh,
+    neg_thresh,
+    refine,
+    centroid_radius,
+    border,
+    border_value,
+    smooth_radius
+));
 
 impl Edge1DConfig {
     fn to_native(&self) -> PyResult<NativeEdge1DConfig> {
@@ -312,12 +313,17 @@ impl HalfContrastConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "HalfContrastConfig(flank_near={}, flank_far={}, tol={}, max_iter={}, min_contrast={})",
-            self.flank_near, self.flank_far, self.tol, self.max_iter, self.min_contrast,
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(HalfContrastConfig(
+    flank_near,
+    flank_far,
+    tol,
+    max_iter,
+    min_contrast
+));
 
 impl HalfContrastConfig {
     fn to_native(&self) -> PyResult<NativeHalfContrastConfig> {
@@ -328,8 +334,7 @@ impl HalfContrastConfig {
             max_iter: positive("max_iter", self.max_iter)?,
             min_contrast: self.min_contrast,
         };
-        cfg.validate()
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        cfg.validate().map_err(value_error)?;
         Ok(cfg)
     }
 }
@@ -398,7 +403,7 @@ impl LevelCrossing1D {
             .with(py, |locator| {
                 locator.half_contrast(&samples, seed, &native_cfg)
             })
-            .map_err(|e| PyValueError::new_err(e.to_string()))?;
+            .map_err(value_error)?;
         Ok(match outcome {
             LevelOutcome::Found(edge) => Some(LevelEdge::from(edge)),
             LevelOutcome::LowContrast { .. } | LevelOutcome::NoCrossing => None,

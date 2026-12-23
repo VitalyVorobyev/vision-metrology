@@ -1077,7 +1077,7 @@ fn rectify_crop_spec() -> CropSpec {
 /// just the pixels the model was built from.
 fn rectify_reference_crop(spec: &CropSpec) -> (Vec<f32>, Vec<u8>) {
     let reference = l_shape_at(160.0, 160.0, 0.0);
-    let (w, h) = spec.output_size();
+    let (w, h) = spec.output_size().expect("a valid spec");
     let (rx, ry) = (spec.rect.x, spec.rect.y);
     let map = Map::from_fn(w, h, move |x, y| (rx + x, ry + y));
     let mut dst = vec![0u8; w * h];
@@ -1096,7 +1096,7 @@ fn rectify_reference_crop(spec: &CropSpec) -> (Vec<f32>, Vec<u8>) {
 fn rectify_repeatability_sweep() -> Measured {
     let model = build_l_shape_model();
     let spec = rectify_crop_spec();
-    let (w, h) = spec.output_size();
+    let (w, h) = spec.output_size().expect("a valid spec");
     let n = w * h;
 
     let (reference, ref_mask) = rectify_reference_crop(&spec);
@@ -1126,7 +1126,7 @@ fn rectify_repeatability_sweep() -> Measured {
             .next()
             .expect("model must be found under subpixel jitter");
 
-        let map = m.model_frame_map(&spec);
+        let map = m.model_frame_map(&spec).expect("a valid spec");
         let mut dst = vec![0u8; n];
         let mut mask = vec![0u8; n];
         map.apply_with_mask(

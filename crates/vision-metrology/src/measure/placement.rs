@@ -15,18 +15,20 @@ use vm_primitives::{Point2f, Vec2f, Vec2fExt};
 /// That last part is the constraint worth remembering: `half_width` may only be
 /// increased while the edge stays parallel to the averaging direction. On a
 /// curved edge a wide caliper smears the very transition it is measuring.
+///
+/// This and every other placement is refused with
+/// [`Error::InvalidConfig`](vm_primitives::Error::InvalidConfig) when it could measure
+/// nothing on any image: see [`Caliper::set_config`](super::Caliper::set_config).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasureRect {
     /// Centre of the rectangle, in image coordinates.
     pub center: Point2f,
     /// Direction of the scan axis, in radians.
     pub angle: f32,
-    /// Half-length along the scan axis, in pixels. The profile is
+    /// Half-length along the scan axis, in pixels; positive. The profile is
     /// `2·half_len + 1` samples long at `step = 1`.
     pub half_len: f32,
-    /// Half-width across the scan axis, in pixels. `0.0` samples a single line; a negative
-    /// value is an [`Error::InvalidConfig`](vm_primitives::Error::InvalidConfig), here and in
-    /// every other placement.
+    /// Half-width across the scan axis, in pixels. `0.0` samples a single line; not negative.
     pub half_width: f32,
 }
 
@@ -41,15 +43,15 @@ pub struct MeasureRect {
 pub struct MeasureArc {
     /// Centre of the arc.
     pub center: Point2f,
-    /// Radius of the scan path, in pixels.
+    /// Radius of the scan path, in pixels; positive.
     pub radius: f32,
     /// Start angle, in radians.
     pub angle_start: f32,
-    /// Signed angular extent, in radians. Positive sweeps from +x towards +y, clockwise
+    /// Signed angular extent, in radians; not 0. Positive sweeps from +x towards +y, clockwise
     /// on screen. An edge's `t` is the arc length travelled from `angle_start`, positive
     /// for either sign.
     pub angle_extent: f32,
-    /// Half-width of the radial averaging band, in pixels.
+    /// Half-width of the radial averaging band, in pixels; not negative.
     pub half_width: f32,
 }
 
@@ -69,13 +71,13 @@ pub struct MeasureArc {
 pub struct MeasureRadial {
     /// Centre of the circle being measured.
     pub center: Point2f,
-    /// Nominal radius the caliper is centred on, in pixels.
+    /// Nominal radius the caliper is centred on, in pixels; positive.
     pub radius: f32,
     /// Angular position of the caliper on the circle, in radians.
     pub angle: f32,
-    /// Half-length of the radial search, in pixels.
+    /// Half-length of the radial search, in pixels; positive.
     pub half_len: f32,
-    /// Half-width of the arc-following average, in pixels of **arc length**.
+    /// Half-width of the arc-following average, in pixels of **arc length**; not negative.
     pub half_width: f32,
 }
 
@@ -123,9 +125,9 @@ pub struct MeasureRadial {
 pub struct MeasureStrip {
     /// First end of the scan, in image coordinates.
     pub start: Point2f,
-    /// Last end of the scan, in image coordinates.
+    /// Last end of the scan, in image coordinates; not `start`.
     pub end: Point2f,
-    /// Half-width across the scan, in pixels.
+    /// Half-width across the scan, in pixels; not negative.
     pub half_width: f32,
     /// Number of samples along the strip, endpoints included.
     pub samples: Option<NonZeroUsize>,
@@ -239,7 +241,8 @@ pub(crate) enum Placement {
 }
 
 impl Placement {
-    /// Whether every number in the placement is finite, and the averaging width not negative.
+    /// Whether the placement is somewhere to measure: every number is finite, the scan has a
+    /// length, a circle a radius, and the averaging width is not negative.
     pub(crate) fn is_valid(&self) -> bool {
         let numbers = match *self {
             Placement::Rect(r) => [
@@ -270,7 +273,13 @@ impl Placement {
                 [s.start.x, s.start.y, s.end.x, s.end.y, s.half_width, 0.0]
             }
         };
-        numbers.iter().all(|v| v.is_finite()) && self.half_width() >= 0.0
+        let has_length = match *self {
+            Placement::Rect(r) => r.half_len > 0.0,
+            Placement::Arc(a) => a.radius > 0.0 && a.angle_extent != 0.0,
+            Placement::Radial(r) => r.radius > 0.0 && r.half_len > 0.0,
+            Placement::Strip(s) => s.geometry.length > 0.0,
+        };
+        numbers.iter().all(|v| v.is_finite()) && has_length && self.half_width() >= 0.0
     }
 
     /// Number of profile samples this placement produces at `step` pixels.

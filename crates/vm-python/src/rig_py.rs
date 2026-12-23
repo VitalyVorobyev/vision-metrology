@@ -4,6 +4,7 @@
 //! `d_px` row holds a NaN is a missing shift. Poses are `(tx, ty, theta)` rows.
 
 use crate::convert::{InDyn, shape_text};
+use crate::error::value_error;
 use crate::shared::Shared;
 
 use numpy::ndarray::{Array, IxDyn};
@@ -57,10 +58,6 @@ fn shaped<T: numpy::Element + Copy>(
 ) -> PyResult<Vec<T>> {
     check_shape(a, name, shape)?;
     a.row_major()
-}
-
-fn native_err(e: vm_primitives::Error) -> PyErr {
-    PyValueError::new_err(e.to_string())
 }
 
 fn path_points(external: &InDyn<'_, f64>, frames: usize) -> PyResult<Vec<Point2f>> {
@@ -260,7 +257,7 @@ impl RigTrajectory {
         let ext = path_points(&external, self.inner.frames.len())?;
         self.inner
             .path_length_ratio(Point2f::new(point.0, point.1), &ext)
-            .map_err(native_err)
+            .map_err(value_error)
     }
 }
 
@@ -349,7 +346,7 @@ impl RigSmoothed {
         let ext = path_points(&external, self.inner.frames.len())?;
         self.inner
             .path_length_ratio(Point2f::new(point.0, point.1), &ext)
-            .map_err(native_err)
+            .map_err(value_error)
     }
 }
 
@@ -443,7 +440,7 @@ impl RigPoseEstimator {
             let cfg = config.to_native()?;
             estimator
                 .estimate(&views, &shifts, &cfg)
-                .map_err(native_err)
+                .map_err(value_error)
         })?;
         Ok(RigTrajectory { inner })
     }
@@ -461,7 +458,7 @@ impl RigPoseEstimator {
         let inner = self
             .state
             .with(py, |(estimator, _)| estimator.smooth(trajectory, &cfg))
-            .map_err(native_err)?;
+            .map_err(value_error)?;
         Ok(RigSmoothed { inner })
     }
 }

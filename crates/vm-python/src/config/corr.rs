@@ -1,8 +1,8 @@
 //! Python-visible `corr` config mirrors: `CorrTemplateConfig`, `CorrConfig`,
 //! `DisplacementConfig`, and their nested tuning/refine types.
 
+use crate::error::ConfigError;
 use core::num::NonZeroUsize;
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use vision_metrology::corr::{
@@ -13,13 +13,13 @@ use vision_metrology::corr::{
 };
 
 use crate::convert::to_rect;
-use crate::repr::{boolean, opt};
+use crate::repr::{PyRepr, class_repr};
 
 fn parse_metric(s: &str) -> PyResult<NativeCorrMetric> {
     match s {
         "zncc" => Ok(NativeCorrMetric::Zncc),
         "ssd" => Ok(NativeCorrMetric::Ssd),
-        other => Err(PyValueError::new_err(format!(
+        other => Err(ConfigError::new_err(format!(
             "metric must be 'zncc' or 'ssd', got '{other}'"
         ))),
     }
@@ -65,8 +65,14 @@ impl Refine {
     }
 
     fn __repr__(&self) -> String {
+        self.py_repr()
+    }
+}
+
+impl PyRepr for Refine {
+    fn py_repr(&self) -> String {
         if self.is_none {
-            "Refine.none()".to_string()
+            "Refine.none()".into()
         } else {
             format!("Refine.lucas_kanade(iters={})", self.iters)
         }
@@ -129,13 +135,14 @@ impl CorrTemplateTuning {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "CorrTemplateTuning(coarse_angle_step_deg={}, min_angle_step_deg={:.3})",
-            opt(&self.coarse_angle_step_deg),
-            self.min_angle_step_deg
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(CorrTemplateTuning(
+    coarse_angle_step_deg,
+    min_angle_step_deg
+));
 
 impl CorrTemplateTuning {
     pub fn to_native(self) -> NativeCorrTemplateTuning {
@@ -185,19 +192,17 @@ impl CorrTemplateConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "CorrTemplateConfig(rotation={}, max_levels={})",
-            boolean(self.rotation),
-            opt(&self.max_levels)
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(CorrTemplateConfig(rotation, max_levels, tuning));
 
 impl CorrTemplateConfig {
     pub fn to_native(&self) -> PyResult<NativeCorrTemplateConfig> {
         let max_levels = self.max_levels.map(|n| {
             NonZeroUsize::new(n).ok_or_else(|| {
-                PyValueError::new_err("max_levels must be at least 1, or None for the default")
+                ConfigError::new_err("max_levels must be at least 1, or None for the default")
             })
         });
         Ok(NativeCorrTemplateConfig {
@@ -253,14 +258,16 @@ impl CorrSearchTuning {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "CorrSearchTuning(beam_width={}, roi_radius={}, min_distance={})",
-            opt(&self.beam_width),
-            self.roi_radius,
-            opt(&self.min_distance)
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(CorrSearchTuning(
+    beam_width,
+    roi_radius,
+    min_distance,
+    min_var_i
+));
 
 impl CorrSearchTuning {
     pub fn to_native(self) -> NativeCorrSearchTuning {
@@ -316,14 +323,11 @@ impl CorrConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "CorrConfig(rotation={}, metric='{}', min_score={})",
-            boolean(self.rotation),
-            self.metric,
-            opt(&self.min_score)
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(CorrConfig(rotation, metric, min_score, tuning));
 
 impl CorrConfig {
     pub fn to_native(&self) -> PyResult<NativeCorrConfig> {
@@ -368,14 +372,11 @@ impl DisplacementConfig {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "DisplacementConfig(window={:?}, search={:?}, min_score={})",
-            self.window,
-            self.search,
-            opt(&self.min_score)
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(DisplacementConfig(window, search, refine, min_score));
 
 impl DisplacementConfig {
     pub fn to_native(&self) -> NativeDisplacementConfig {

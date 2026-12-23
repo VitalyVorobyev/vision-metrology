@@ -115,7 +115,7 @@ fn cropped(i: &Raster, f: &Frame) -> Reading {
         height: 40.0,
     };
     let spec = CropSpec::new(rect, 1.0);
-    let map = still_match(f).model_frame_map(&spec);
+    let map = still_match(f).model_frame_map(&spec).expect("a valid spec");
     let values: Vec<f32> = on_any_depth!(i, |v| {
         let mut dst = vec![Default::default(); map.width() * map.height()];
         let mut mask = vec![0u8; dst.len()];

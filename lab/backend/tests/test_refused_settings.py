@@ -147,3 +147,12 @@ def test_the_reason_is_the_librarys(client, requests_that_work) -> None:
     answer = client.post(url, json={**body, "tuning": {"proposal_min_score": 0.9}})
     assert answer.status_code == 422
     assert "proposal_min_score must be in [0, min_score]" in answer.json()["detail"]
+
+
+@pytest.mark.parametrize("px_per_unit", [300.0, 2000.0, 1e300])
+def test_a_crop_too_large_to_render_says_so(client, requests_that_work, px_per_unit) -> None:
+    # 40 x 40 units: over the lab's limit, over the library's, and infinite as `f32`.
+    url, body = requests_that_work["crop"]
+    answer = client.post(url, json={**body, "px_per_unit": px_per_unit})
+    assert answer.status_code == 422
+    assert "crop" in answer.json()["detail"]

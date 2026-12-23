@@ -1,6 +1,7 @@
 //! Python bindings for region boundaries and iso-contours.
 
 use crate::convert::In2;
+use crate::error::value_error;
 use numpy::{IntoPyArray, PyArray1, PyArray2, PyUntypedArrayMethods};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -149,7 +150,7 @@ pub fn iso_contours<'py>(
     let any = any_image_from_numpy(py, img)?;
     let contours = py
         .detach(|| with_any_image!(any, view => native_iso_contours(view, level)))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     contours
         .into_iter()
         .map(|c| {

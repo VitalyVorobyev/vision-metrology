@@ -450,6 +450,28 @@ fn a_disc_keeps_the_scale_it_was_taught_at() {
     }
 }
 
+/// A pixel that is not finite is no edge, here as in the edge detectors: an image with nothing
+/// else in it holds no part.
+#[test]
+fn an_image_of_nothing_finite_holds_no_part() {
+    let model = build_bracket_model(&ShapeModelConfig::default());
+    for bad in [f32::NAN, f32::INFINITY] {
+        let blind = Image::from_vec(200, 200, vec![bad; 200 * 200]).expect("valid image");
+        for min_contrast in [Contrast::Raw(10.0), Contrast::FractionOfRange(0.01)] {
+            let cfg = ShapeSearchConfig {
+                min_contrast,
+                min_score: None,
+                ..Default::default()
+            };
+            let found = ShapeMatcher::new().find(&blind, &model, &cfg);
+            let found = found.expect("a valid config");
+            assert!(found.iter().all(|m| m.score == 0.0), "{bad}: {found:?}");
+        }
+        let floor = ShapeSearchConfig::default();
+        assert_eq!(ShapeMatcher::new().find(&blind, &model, &floor), Ok(vec![]));
+    }
+}
+
 /// One saturated `f32` pixel costs the points around it, as a NaN pixel does.
 #[test]
 fn an_infinite_pixel_does_no_more_harm_than_a_nan() {
@@ -1137,7 +1159,12 @@ fn a_bad_search_config_is_an_error_and_an_unmet_one_is_not() {
         width: 64.0,
         height: 64.0,
     };
-    let bad: [(&str, ShapeSearchConfig); 13] = [
+    let sized = |width, height| Rect2f {
+        width,
+        height,
+        ..roi(0.0)
+    };
+    let bad: [(&str, ShapeSearchConfig); 17] = [
         ("min_score NaN", with(&|c| c.min_score = Some(nan))),
         ("min_score 1.1", with(&|c| c.min_score = Some(1.1))),
         ("min_score -0.1", with(&|c| c.min_score = Some(-0.1))),
@@ -1156,7 +1183,14 @@ fn a_bad_search_config_is_an_error_and_an_unmet_one_is_not() {
             "scales reversed",
             with(&|c| c.scale_range = Some((1.1, 1.0))),
         ),
+        (
+            "scales below 0",
+            with(&|c| c.scale_range = Some((-2.0, -1.0))),
+        ),
+        ("scale 0", with(&|c| c.scale_range = Some((0.0, 0.0)))),
         ("roi NaN", with(&|c| c.roi = Some(roi(nan)))),
+        ("roi width -1", with(&|c| c.roi = Some(sized(-1.0, 64.0)))),
+        ("roi height -1", with(&|c| c.roi = Some(sized(64.0, -1.0)))),
         ("greediness NaN", with(&|c| c.tuning.greediness = nan)),
         ("angle_step NaN", with(&|c| c.tuning.angle_step = Some(nan))),
         (
@@ -1181,6 +1215,21 @@ fn a_bad_search_config_is_an_error_and_an_unmet_one_is_not() {
     for cfg in &unmet {
         assert_eq!(matcher.find(&flat, &model, cfg), Ok(vec![]), "{cfg:?}");
     }
+
+    // One position is a region, and a range from 0 is cut to the model's.
+    let there = matcher
+        .find(&scene, &model, &ShapeSearchConfig::default())
+        .expect("a valid config");
+    let near = with(&|c| {
+        c.scale_range = Some((0.0, 2.0));
+        c.roi = Some(Rect2f {
+            x: there[0].position.x,
+            y: there[0].position.y,
+            width: 0.0,
+            height: 0.0,
+        });
+    });
+    assert_eq!(matcher.find(&scene, &model, &near).map(|m| m.len()), Ok(1));
 
     // No floor is the floor every score passes.
     let mut free = with(&|c| c.min_score = None);

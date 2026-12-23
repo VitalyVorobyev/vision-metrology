@@ -16,6 +16,9 @@ may be shared between threads; calls on one object run one at a time.
 Coordinate arguments, such as `pts`, `pixels` and `src`, accept float32 or float64,
 and float64 is rounded to float32. A finite value too large for float32 raises
 `ValueError`; NaN is passed on to the operator.
+
+A setting or an argument that has no meaning for any image raises `ConfigError`, a
+`ValueError`; an image or an array that cannot be processed raises a plain `ValueError`.
 """
 
 # Hand-maintained: keep in step with `src/lib.rs`'s `#[pymodule]` registration
@@ -54,7 +57,7 @@ class EdgeConfig:
     "parabolic_along_normal" (default) or "none". `low_thresh` and `high_thresh` are
     hysteresis thresholds in the units of `Edgel.strength`, which scales with the pixel values.
     With both `None` (default) they are 0.1 and 0.2 times the strongest response in the
-    image; with only one set, the other is 0. Raises `ValueError` where it is used when a
+    image; with only one set, the other is 0. Raises `ConfigError` where it is used when a
     threshold is NaN or negative."""
 
     smooth_kind: str
@@ -180,7 +183,7 @@ class ShapeSearchTuning:
 
 @final
 class ShapeModelConfig:
-    """How a `ShapeModel` is taught; `None` means the default.
+    """How a `ShapeModel` is taught; `None` means the default, except for `max_points`.
 
     `min_contrast` (`Contrast.raw(0)`) keeps edges with a weaker gradient out of the
     model. `origin` is the reference point in image coordinates, by default the centroid
@@ -188,12 +191,12 @@ class ShapeModelConfig:
     in the image. `angle_min`, `angle_max` (-pi, pi; not wrapped) and `scale_min`,
     `scale_max` (1, 1) bound the poses the model is searched over; an infinite end sets no
     limit. Without a smallest angle or a largest scale in either the model or the
-    `ShapeSearchConfig`, a search raises `ValueError`. `polarity` is "match"
+    `ShapeSearchConfig`, a search raises `ConfigError`. `polarity` is "match"
     (default), "ignore_global" or "ignore_local".
 
     `max_levels` is the most pyramid levels, 1 to 8; `None` (default) allows 5, and a small
     region gets fewer. `max_points` (512) limits the
-    points per level: set the attribute to `None` for no limit. `min_points_per_level`
+    points per level; `None` is no limit. `min_points_per_level`
     is 8. `pre_smooth` ("none") filters before each pyramid step, for the model and the
     scene alike. `edge` configures the edge detector."""
 
@@ -216,7 +219,7 @@ class ShapeModelConfig:
         edge: Optional[EdgeConfig] = None,
         pre_smooth: Optional[str] = None,
         min_contrast: Optional[Contrast] = None,
-        max_points: Optional[int] = None,
+        max_points: Optional[int] = 512,
         origin: Optional[Tuple[float, float]] = None,
         reference_angle: Optional[float] = None,
         angle_min: Optional[float] = None,
@@ -278,7 +281,9 @@ class CropSpec:
     located match into a canonical, model-frame patch. `rect` is
     `(x, y, width, height)` in model-frame coordinates. Output pixel size
     (`output_size`) depends only on `rect` and `px_per_unit`, never on any
-    particular match."""
+    particular match. A `px_per_unit` that is not finite and positive, a `rect` that is not
+    finite or has a negative size, and a crop of more than 2**28 pixels (16384 x 16384) raise
+    `ConfigError` where the spec is used."""
 
     rect: Tuple[float, float, float, float]
     px_per_unit: float
@@ -360,8 +365,10 @@ class CorrSearchTuning:
 class CorrConfig:
     """Settings of `find` and `find_topk`. `rotation` (default `False`) needs a template
     compiled with rotation. `metric` is "zncc" (default) or "ssd", the negative mean squared
-    difference per pixel. `min_score` is the lowest score to accept, finite, by default none.
-    It applies to the score that is reported, not to the coarse levels of the search."""
+    difference per pixel. `min_score` is the lowest score to accept, by default none: from -1
+    to 1 for "zncc", 0 or less for "ssd". A floor that no score reaches raises `ConfigError`
+    in a search. It applies to the score that is reported, not to the coarse levels of the
+    search."""
 
     rotation: bool
     metric: str
@@ -393,7 +400,9 @@ class DisplacementConfig:
     """Settings of `displacement`. `window` is `(x, y, width, height)` in the previous
     image; `search` the largest shift `(x, y)` accepted, in pixels, where 0 holds that axis
     at a shift of 0; `refine` defaults to `Refine.lucas_kanade(3)`; `min_score` is the
-    lowest correlation accepted, `None` for no floor."""
+    lowest correlation accepted, from -1 to 1, `None` for no floor. A shift outside `search`
+    or a score below `min_score` is a `Displacement.status`; a negative `search` or a
+    `min_score` outside its range raises `ConfigError`."""
 
     window: Tuple[float, float, float, float]
     search: Tuple[int, int]
@@ -422,7 +431,7 @@ class MomentScaleConfig:
 class LogPolarScaleConfig:
     """Settings of `estimate_scale_logpolar`. `scale_search` (0.4, 2.5) is the range of
     scales tried. `angle_margin` in radians also searches rotation, up to half a turn each
-    way; `None` (default) does not. A negative margin raises `ValueError`."""
+    way; `None` (default) does not. A negative margin raises `ConfigError`."""
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
@@ -539,7 +548,7 @@ class MeasureConfig:
         reads 0 and is never evidence). `off_image` is "fill" (default: sample outside the image with
         `border_mode` and measure) or "reject" (raise `MeasureRejected("off_image")`
         whenever any sample lies outside the image). The string fields accept only
-        these names, here and on assignment; anything else raises `ValueError`."""
+        these names, here and on assignment; anything else raises `ConfigError`."""
         ...
 
 @final
@@ -588,7 +597,7 @@ class BeadTuning:
     "none", "huber" (default, `loss_scale` 1 px) or "tukey", applied by `irls_iters`
     reweighted solves after a least-squares one. Corrections shorter than about
     `2*pi*bending_px` are suppressed in one pass and decay over passes. `passes` and
-    `irls_iters` must be at least 1, or the config raises `ValueError` when used.
+    `irls_iters` must be at least 1, or the config raises `ConfigError` when used.
 
     Defaults: `passes` 3, `tol` 0.05 px, `damping` 0, `tension_px` 2, `bending_px` 4,
     `irls_iters` 5, `tangent_window_px` 10, `min_support` 0.2."""
@@ -782,7 +791,9 @@ class Circle:
     and the largest radial distance of the `n_used` points the fit used.
 
     `status` is "converged", or "not_converged" when the fit ran out of
-    `FitConfig.max_iters`: raise it, or check `rms` before using the result. It is `None` on
+    `FitConfig.max_iters`: raise it, or check `rms` before using the result. If more
+    iterations do not help, the arc is too short for the noise: use a known radius, or points
+    from more of the circle. It is `None` on
     a part of a contour (`ContourPrimitive`), which does not say."""
 
     cx: float
@@ -800,7 +811,8 @@ class Ellipse:
     `n_used` points the fit used.
 
     `status` is "converged"; "not_converged" when the fit ran out of `FitConfig.max_iters`:
-    raise it, or check `rms` before using the result; or "axis_limit" when `a` grew to its
+    raise it, or check `rms` before using the result, and if more iterations do not help, use
+    points from more of the outline; or "axis_limit" when `a` grew to its
     limit, because the points are too short or too flat an arc to say how long the ellipse
     is: use a circle or a line, or points from more of the outline."""
 
@@ -1086,7 +1098,9 @@ class MetrologyObject:
 
     `n_calipers` (32) calipers are spread along the shape. Each reaches
     `caliper_half_len` (10) either side of it and averages over `caliper_half_width` (5)
-    either side of its axis, in model units. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
+    either side of its axis, in model units. A length of 0 or less, of a caliper or of the
+    shape, is a mistake in the object: `MetrologyModel.apply` reports it as a `MetrologyError`,
+    and `layout` raises `ConfigError`. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
     `fit` to `FitConfig()`."""
 
     shape: MetrologyShape
@@ -1216,9 +1230,10 @@ class CaliperDiagnostics:
 class Caliper:
     """A reusable caliper. Construct with `rect`, `arc`, `radial` or `strip`;
     `move_to_rect`, `move_to_arc`, `move_to_radial` and `move_to_strip`
-    reposition it, keeping its config and scratch buffers. All of them raise `ValueError` for a
+    reposition it, keeping its config and scratch buffers. All of them raise `ConfigError` for a
     placement and a config that no image can be measured with: a NaN or infinite number, a
-    negative half-width, or a scan of more than 4 million samples. A move that raises leaves
+    length or a radius that is not positive, a negative half-width, or a scan of more than 4
+    million samples. A move that raises leaves
     the caliper where it was."""
 
     @staticmethod
@@ -1310,7 +1325,9 @@ class Caliper:
         there is none."""
     def measure_pairs(self, img: ImageAny) -> List[MeasurePair]:
         """Every bar and gap at the current placement. Raises `MeasureRejected` when there is
-        no edge; empty when there are edges and no two of them form a pair."""
+        no edge; empty when there are edges and no two of them form a pair. To see why, call
+        `explain` on a caliper with `select="all"` and `polarity="any"`: its trace lists
+        every edge found and the response it was found in."""
     def profile(self) -> List[float]:
         """The averaged profile of the last measurement, before smoothing."""
     def levels(self) -> List[LevelEdge]:
@@ -1355,6 +1372,11 @@ class LevelEdge:
     after: float
     level: float
     iterations: int
+
+class ConfigError(ValueError):
+    """A setting or an argument has no meaning, whatever the image: a NaN, a range that ends
+    before it starts, an unknown name. Correct the call. An image or an array that cannot be
+    processed is a plain `ValueError`."""
 
 class MeasureRejected(Exception):
     """Raised by `Caliper.measure` and `measure_pairs`; `args[0]` is one of `"profile_too_short"`,
@@ -1664,7 +1686,7 @@ class EdgeTrace:
 
 @final
 class EdgeTracker:
-    """Follows one edge along a prior curve, open or closed. Raises `ValueError` for
+    """Follows one edge along a prior curve, open or closed. Raises `ConfigError` for
     an invalid config."""
 
     config: EdgeTrackConfig
@@ -1696,7 +1718,7 @@ class EdgeTracker:
 @final
 class BeadTracker:
     """Tracks a bead along a prior curve and measures its position and width along the
-    refined curve. Raises `ValueError` for an invalid config."""
+    refined curve. Raises `ConfigError` for an invalid config."""
 
     config: BeadConfig
     def __new__(cls, config: Optional[BeadConfig] = None) -> BeadTracker: ...
@@ -1728,7 +1750,7 @@ class BeadTracker:
 
 @final
 class BeadCapper:
-    """Measures one end of a bead from its walls' last points. Raises `ValueError` for
+    """Measures one end of a bead from its walls' last points. Raises `ConfigError` for
     an invalid config."""
 
     config: BeadCapConfig
@@ -1883,7 +1905,7 @@ class LsdDetector:
     def __new__(cls, config: Optional[LsdConfig] = None) -> LsdDetector: ...
     def detect(self, img: ImageAny) -> List[LineSegment]:
         """The line segments of `img`, in full-resolution coordinates; empty when there are
-        none. Raises `ValueError` for a NaN setting or no bins."""
+        none. Raises `ConfigError` for a NaN setting or no bins."""
     def config(self) -> LsdConfig:
         """A copy of the current settings."""
     def set_config(self, config: LsdConfig) -> None:
@@ -2019,8 +2041,10 @@ class ShapeMatcher:
     def __new__(cls, config: Optional[ShapeSearchConfig] = None) -> ShapeMatcher: ...
     def find(self, image: ImageAny, model: ShapeModel) -> List[ShapeMatch]:
         """The instances of `model` in `image`, best score first; empty when none reaches
-        `min_score`. Raises `ValueError` for a config that no search can use: a NaN, a score
-        outside [0, 1], or a range that ends before it starts."""
+        `min_score`. Raises `ConfigError` for a config that no search can use: a NaN, a score
+        outside [0, 1], a range that ends before it starts, only scales of 0 or less, or a
+        `roi` of negative size. NaN and infinite pixels hold no edge, so an image without a
+        finite pixel gives an empty list."""
     @property
     def truncated(self) -> bool:
         """Whether the last search dropped candidates at `max_candidates`, and so may have
@@ -2085,7 +2109,7 @@ class Edge1DConfig:
     "clamp", "reflect101" or "constant" with `border_value`. `smooth_radius` selects a
     truncated Gaussian of that radius followed by central differences; `None` uses the
     derivative of the Gaussian. A `sigma` that is not finite and positive, or a kernel that
-    reaches more than 65536 samples, raises `ValueError`."""
+    reaches more than 65536 samples, raises `ConfigError`."""
 
     sigma: float
     pos_thresh: float
@@ -2142,7 +2166,7 @@ class HalfContrastConfig:
     median from `flank_near` to `flank_far` away from the edge. The search repeats until
     the edge moves by `tol` or less, at most `max_iter` times. Levels closer than
     `min_contrast` give no edge. A value that is NaN or negative, or `flank_far` below
-    `flank_near`, raises `ValueError`."""
+    `flank_near`, raises `ConfigError`."""
 
     flank_near: float
     flank_far: float
@@ -2196,7 +2220,7 @@ class LaserExtractConfig:
     in a row found nothing. `smoothing_half_window` above 0 applies a running median, whose
     window shrinks towards the ends of a run, so an outlier in the first or last sample of a
     run stays. A `sigma` that is not finite and positive, or a `prior_weight` that is not
-    finite, raises `ValueError`."""
+    finite, raises `ConfigError`."""
 
     axis: str
     min_score: float
@@ -2258,7 +2282,7 @@ class LaserExtractor:
     def __new__(cls, sigma: Optional[float] = None) -> LaserExtractor: ...
     def set_sigma(self, sigma: float) -> None:
         """Set the smoothing. The next `extract_line` replaces it with `config.sigma`.
-        Raises `ValueError` when `sigma` is not finite and positive."""
+        Raises `ConfigError` when `sigma` is not finite and positive."""
     def extract_line(
         self,
         img: ImageAny,
@@ -2299,7 +2323,7 @@ class ContourSegmentConfig:
     stride set by `smooth_sigma` points, is a corner. `min_segment_points` is the least
     support of a segment. An arc has a radius of at most `max_arc_radius` and sweeps at
     least `min_arc_sweep_rad` (default 10 degrees). A NaN or a negative value raises
-    `ValueError` where the settings are used."""
+    `ConfigError` where the settings are used."""
 
     max_line_dev: float
     max_arc_dev: float
@@ -3010,7 +3034,8 @@ def find(
 ) -> Optional[CorrMatch]:
     """Finds `template`'s best match in a scene of the template's dtype; `None` when no place
     reaches `min_score`, or the scene is flat or smaller than the template. Raises
-    `ValueError` for another dtype, and for a NaN or infinite pixel.
+    `ValueError` for another dtype, and for a NaN or infinite pixel; `ConfigError` for a config
+    that no search can use, such as a `min_score` that no score reaches.
 
     The result is the best place found, not proof that the target is there: a scene without it
     gives some other place. Set `min_score`, and compare the score with the next best place, by
@@ -3048,7 +3073,8 @@ def displacement(
     window does: 60 levels over 24 px moved the shift by 0.17 px rms.
 
     A window that is not found is a result, and its `status` says why. Raises `ValueError`
-    only for a window or a `search` that does not fit the images. Only placements with the whole
+    only for a window or a `search` that does not fit the images, and `ConfigError` for a
+    `min_score` outside -1 to 1 or a negative `search`. Only placements with the whole
     window inside `curr` are searched: if the content moved partly out of the image, a wrong
     shift can come back with a high score. It mostly has the `status` `"image_edge"`, as
     has a right shift, also of 0, that leaves the window against an edge. Content that left by
@@ -3193,7 +3219,7 @@ def adaptive_threshold(
     """255 where a pixel is greater than the mean of the square of side `2 * radius + 1`
     around it minus `offset`, 0 elsewhere. At the border the mean is over the part of the
     square inside the image. With `offset` 0 a flat area is 0; a positive `offset` makes it
-    255. Raises `ValueError` for an `offset` that is NaN."""
+    255. Raises `ConfigError` for an `offset` that is NaN."""
 def watershed(
     relief: npt.NDArray[np.float32], markers: List[Tuple[int, int]]
 ) -> Tuple[npt.NDArray[np.int32], int]:
@@ -3202,14 +3228,14 @@ def watershed(
     split touching parts. Only the order of the values matters and negative ones are fine;
     -inf floods first, +inf after every finite value and NaN last. Returns
     `(labels, n)` as `label_components` does: the region of `markers[i]` is `i + 1`, and the
-    ridge between two regions is 0. Raises `ValueError` for a marker outside the image or
+    ridge between two regions is 0. Raises `ConfigError` for a marker outside the image or
     two on the same pixel."""
 def grow_regions(
     graph: ContourGraph, max_gap: float = 2.0, min_area: int = 50
 ) -> Tuple[npt.NDArray[np.int32], int]:
     """Label the areas between the contours of `graph`. Returns `(labels, n)` as
     `label_components` does. Pixels within `max_gap` of a contour and areas under `min_area`
-    pixels are 0. Raises `ValueError` for a `max_gap` that is NaN or negative."""
+    pixels are 0. Raises `ConfigError` for a `max_gap` that is NaN or negative."""
 def build_contour_graph(
     img: ImageAny,
     edge_config: Optional[EdgeConfig] = None,

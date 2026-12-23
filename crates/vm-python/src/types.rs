@@ -2,6 +2,7 @@
 
 use pyo3::prelude::*;
 
+use crate::error::value_error;
 use crate::repr::opt;
 use vm_primitives::edge::EdgePolarity;
 
@@ -393,10 +394,11 @@ impl ShapeMatch {
         &self,
         py: Python<'_>,
         spec: &crate::match_py::CropSpec,
-    ) -> crate::warp_py::Map {
+    ) -> PyResult<crate::warp_py::Map> {
         let (found, spec) = (self.to_native(), spec.to_native());
-        let map = py.detach(|| found.model_frame_map(&spec));
-        crate::warp_py::Map::from_native(map)
+        py.detach(|| found.model_frame_map(&spec))
+            .map(crate::warp_py::Map::from_native)
+            .map_err(value_error)
     }
 
     /// The `dst -> scene` similarity `model_frame_map` uses for `spec`, as

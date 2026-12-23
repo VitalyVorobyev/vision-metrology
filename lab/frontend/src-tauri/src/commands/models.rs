@@ -151,11 +151,11 @@ pub fn model_crop(state: &AppState, req: &ModelCropRequest) -> AppResult<Vec<u8>
     let image = state.decoded(&image_id)?;
 
     let spec = crop_spec(req.rect, req.px_per_unit, true)?;
-    let (w, h) = spec.output_size();
+    let (w, h) = spec.output_size()?;
     let mut dst = vec![0u8; w * h];
     let mut mask = vec![0u8; w * h];
     model
-        .reference_frame_map(&spec)
+        .reference_frame_map(&spec)?
         .apply_with_mask(
             image.as_view(),
             &mut dst,

@@ -162,6 +162,10 @@ impl ShapeMatcher {
     /// The result is empty when nothing matches, and when a range in `cfg` does not meet that
     /// of the model.
     ///
+    /// A NaN or infinite pixel is not an error: it has no edge, so the model points near it
+    /// find nothing and lower the score. An image without a finite pixel gives an empty
+    /// result, like one without the part. Check your image first if that can happen.
+    ///
     /// # Errors
     /// [`Error::InvalidConfig`] when a setting in `cfg` is NaN or outside the range its
     /// documentation gives, when a range in `cfg` ends before it starts, and when the model's
@@ -509,9 +513,13 @@ fn check(cfg: &ShapeSearchConfig) -> Result<(), Error> {
         ensure(start <= end, "a search range must not end before it starts")?;
     }
     ensure(
+        cfg.scale_range.is_none_or(|(_, end)| end > 0.0),
+        "scale_range must reach above 0",
+    )?;
+    ensure(
         cfg.roi
-            .is_none_or(|r| ![r.x, r.y, r.width, r.height].iter().any(|v| v.is_nan())),
-        "roi must not hold NaN",
+            .is_none_or(|r| !(r.x.is_nan() || r.y.is_nan()) && r.width >= 0.0 && r.height >= 0.0),
+        "roi must not hold NaN, and its width and height must not be negative",
     )?;
     ensure(!t.greediness.is_nan(), "greediness must not be NaN")?;
     for step in [t.angle_step, t.scale_step].into_iter().flatten() {

@@ -34,14 +34,14 @@ seeded deterministic RANSAC consensus.
 
 All three accept `&FitConfig` and return `Fit<M>` (`model`, `rms`, `max_dev`, `n_used`, `inliers`, `status`).
 A NaN or infinite coordinate is an `Error::Degenerate`, with or without RANSAC. In Python every fit
-that fails raises `ValueError`.
+that fails raises `ValueError`, and a setting without a meaning its subclass `ConfigError`.
 
 A returned fit can still have stopped early. `Fit::status` says how it ended:
 
 | `FitStatus` | Meaning | What to do |
 | --- | --- | --- |
 | `Converged` | The last step was smaller than `FitConfig::tol` | Use it |
-| `NotConverged` | `max_iters` ran out first | Raise `max_iters`, or check `rms` and `max_dev` against your tolerance |
+| `NotConverged` | `max_iters` ran out first | Raise `max_iters`, or check `rms` and `max_dev` against your tolerance. If more iterations do not help, the arc is too short for the noise: use a known radius, or measure more of the circle |
 | `AxisLimit` | The major axis of an ellipse grew to its limit | Do not use the axes: the arc is too short or too flat. Fit a circle or a line, or measure more of the outline |
 
 ## Robust Loss Functions (`RobustLoss`)

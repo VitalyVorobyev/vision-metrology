@@ -201,7 +201,9 @@ impl Caliper {
     /// Every constructor and setter checks the config together with the placement, so that
     /// [`measure`](Self::measure) has nothing left to refuse. The error is
     /// [`Error::InvalidConfig`], and the caliper stays as it was, when
-    /// - a number in the placement is NaN or infinite, or its half-width is negative;
+    /// - a number in the placement is NaN or infinite, its scan has no length (a `half_len` or
+    ///   `radius` that is not positive, an `angle_extent` of 0, a strip whose ends are one
+    ///   point), or its half-width is negative;
     /// - a threshold or a distance in the config is NaN, the sampling step is not positive and
     ///   finite, or σ or the smoothing radius is negative or not finite;
     /// - a value of [`Locate::HalfContrast`] is negative, or its far flank is nearer than its
@@ -364,7 +366,12 @@ impl Caliper {
     /// single edge, so it never forms a pair.
     ///
     /// `Err` names the gate that left no edge, as for [`measure`](Self::measure). An empty
-    /// list means that edges were found and no two of them form a pair.
+    /// list means that edges were found and no two of them form a pair: there is one edge, or
+    /// all have the same polarity. To see them, call
+    /// [`diagnostics::explain`](super::diagnostics::explain) with this caliper and
+    /// `select: All` and `polarity: Any` in its config. Its `candidates` are the edges, with
+    /// position, polarity and amplitude, and its `response` shows how far the missing side
+    /// is below `threshold`.
     pub fn measure_pairs<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -690,7 +697,8 @@ fn check(placement: &Placement, cfg: &MeasureConfig) -> Result<(), Error> {
     let p = &cfg.profile;
     ensure(
         placement.is_valid(),
-        "a caliper's placement must be finite, and its half-width not negative",
+        "a caliper's placement must be finite, with a length and a radius above 0 and a \
+         half-width not below 0",
     )?;
     let level = match cfg.locate {
         Locate::GradientPeak { .. } => 0.0,
@@ -1345,11 +1353,11 @@ mod tests {
             assert!(matches!(cal.set_config(bad), Err(Error::InvalidConfig(_))));
         }
 
-        let arc = |radius, half_width| MeasureArc {
+        let arc = |radius, angle_extent, half_width| MeasureArc {
             center: Point2f::new(64.0, 48.0),
             radius,
             angle_start: 0.0,
-            angle_extent: 1.0,
+            angle_extent,
             half_width,
         };
         let radial = |radius, half_len| MeasureRadial {
@@ -1371,29 +1379,42 @@ mod tests {
             rect(64.0, 48.0, 0.0, f32::INFINITY, 10.0),
             rect(64.0, 48.0, 0.0, 50.0, -1.0),
             rect(64.0, 48.0, 0.0, 3e6, 10.0),
+            rect(64.0, 48.0, 0.0, 0.0, 10.0),
+            rect(64.0, 48.0, 0.0, -30.0, 10.0),
         ] {
             assert!(Caliper::rect(bad, cfg).is_err() && cal.set_rect(bad).is_err());
         }
-        for bad in [arc(nan, 2.0), arc(20.0, -1.0)] {
+        for bad in [
+            arc(nan, 1.0, 2.0),
+            arc(20.0, 1.0, -1.0),
+            arc(0.0, 1.0, 2.0),
+            arc(-20.0, 1.0, 2.0),
+            arc(20.0, 0.0, 2.0),
+        ] {
             assert!(Caliper::arc(bad, cfg).is_err() && cal.set_arc(bad).is_err());
         }
-        for bad in [radial(nan, 5.0), radial(20.0, nan)] {
+        for bad in [
+            radial(nan, 5.0),
+            radial(20.0, nan),
+            radial(20.0, 0.0),
+            radial(20.0, -5.0),
+            radial(0.0, 5.0),
+            radial(-20.0, 5.0),
+        ] {
             assert!(Caliper::radial(bad, cfg).is_err() && cal.set_radial(bad).is_err());
         }
-        for bad in [strip(nan), strip(1e30)] {
+        for bad in [strip(nan), strip(1e30), strip(10.0)] {
             assert!(Caliper::strip(bad, cfg).is_err() && cal.set_strip(bad).is_err());
         }
 
         assert_eq!(cal.config(), &cfg);
         assert_eq!(cal.measure(&img), Ok(&want[..]));
-        // No length, no width and a negative length are places: they hold no edge.
-        for poor in [
-            rect(64.0, 48.0, 0.0, 0.0, 0.0),
-            rect(64.0, 48.0, 0.0, -3.0, 0.0),
-        ] {
-            cal.set_rect(poor).expect("a valid placement");
-            assert_eq!(cal.measure(&img), Err(RejectReason::ProfileTooShort));
-        }
+        // Without a width it is one line, and the arc scans either way.
+        cal.set_rect(rect(64.0, 48.0, 0.0, 50.0, 0.0))
+            .expect("a valid placement");
+        assert_eq!(cal.measure(&img).map(<[_]>::len), Ok(2));
+        cal.set_arc(arc(20.0, -1.0, 0.0))
+            .expect("a valid placement");
     }
 
     #[test]
@@ -1748,14 +1769,12 @@ mod tests {
         }
 
         #[test]
-        fn a_zero_length_strip_is_too_short() {
-            let img = bar();
-            let mut cal = Caliper::strip(strip((5.0, 4.0), (5.0, 4.0), 0.0, 16, 1), textbook(1.0))
-                .expect("a valid caliper");
-            assert_eq!(
-                cal.measure(img.as_view()),
-                Err(RejectReason::ProfileTooShort)
-            );
+        fn a_strip_without_a_length_is_refused() {
+            let nowhere = strip((5.0, 4.0), (5.0, 4.0), 0.0, 16, 1);
+            assert!(matches!(
+                Caliper::strip(nowhere, textbook(1.0)),
+                Err(vm_primitives::Error::InvalidConfig(_))
+            ));
         }
     }
 

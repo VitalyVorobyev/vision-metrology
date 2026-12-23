@@ -37,7 +37,7 @@ pub(super) fn crop_spec(
         px_per_unit,
         normalize_scale,
     };
-    let (w, h) = spec.output_size();
+    let (w, h) = spec.output_size()?;
     if w.saturating_mul(h) > MAX_CROP_PIXELS {
         return Err(AppError(format!(
             "a crop has at most {MAX_CROP_PIXELS} pixels, got {w} x {h}"
@@ -90,7 +90,7 @@ pub fn rectify(state: &AppState, req: RectifyRequest) -> AppResult<RectifyRespon
 
     let crop = &req.crop;
     let spec = crop_spec(crop.rect, crop.px_per_unit, crop.normalize_scale)?;
-    let (width, height) = spec.output_size();
+    let (width, height) = spec.output_size()?;
 
     let mut cache_guard = CROP_CACHE.lock().expect("crop cache mutex poisoned");
     let cache = cache_guard.get_or_insert_with(HashMap::new);
@@ -99,7 +99,7 @@ pub fn rectify(state: &AppState, req: RectifyRequest) -> AppResult<RectifyRespon
     let view = image.as_view();
     let mut out = Vec::with_capacity(matches.len());
     for (i, m) in matches.iter().enumerate() {
-        let crop_map = m.model_frame_map(&spec);
+        let crop_map = m.model_frame_map(&spec)?;
         let mut dst = vec![0u8; width * height];
         let mut mask = vec![0u8; width * height];
         crop_map
@@ -165,6 +165,7 @@ mod tests {
         assert!(crop_spec([0.0, 0.0, 100.0, 50.0], 2.0, true).is_ok());
         for (rect, px_per_unit) in [
             ([0.0, 0.0, 1e9, 40.0], 1.0),
+            ([0.0, 0.0, 10000.0, 10000.0], 1.0),
             ([0.0, 0.0, 40.0, 40.0], f32::INFINITY),
         ] {
             assert!(crop_spec(rect, px_per_unit, true).is_err());

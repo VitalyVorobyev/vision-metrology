@@ -1,5 +1,6 @@
 //! Python configuration for local masked similarity registration.
 use super::TranslationConfig;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::corr::SimilarityConfig as NativeConfig;
 
@@ -32,7 +33,13 @@ impl SimilarityConfig {
             max_log_scale,
         }
     }
+
+    fn __repr__(&self) -> String {
+        self.py_repr()
+    }
 }
+
+class_repr!(SimilarityConfig(translation, max_angle, max_log_scale));
 impl SimilarityConfig {
     pub(crate) fn to_native(&self) -> PyResult<NativeConfig> {
         Ok(NativeConfig {

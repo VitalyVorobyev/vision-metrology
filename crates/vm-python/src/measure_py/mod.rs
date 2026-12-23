@@ -24,13 +24,11 @@
 
 // Reported residuals and rejections: invariant 21.
 
+use crate::error::ConfigError;
 use std::num::NonZeroUsize;
 
 use pyo3::prelude::*;
-use pyo3::{
-    create_exception,
-    exceptions::{PyException, PyValueError},
-};
+use pyo3::{create_exception, exceptions::PyException};
 use vision_metrology::measure::{MeasureArc, MeasureRadial, MeasureRect, MeasureStrip};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
 
@@ -65,10 +63,10 @@ create_exception!(
 /// hands this binding a `ShapeMatch`'s `(x, y, angle, scale)` plus the taught
 /// model's `origin` gets exactly the fixture `ShapeMatch::pose` would build.
 ///
-/// `ValueError` for a scale that is not finite and positive: no similarity has one.
+/// `ConfigError` for a scale that is not finite and positive: no similarity has one.
 fn pose_from(position: Point2f, angle: f32, scale: f32, origin: Point2f) -> PyResult<Similarity2f> {
     if !(scale.is_finite() && scale > 0.0) {
-        return Err(PyValueError::new_err(format!(
+        return Err(ConfigError::new_err(format!(
             "scale must be finite and positive, got {scale}"
         )));
     }
@@ -133,7 +131,7 @@ fn strip_from(
         None => Ok(None),
         Some(n) => NonZeroUsize::new(n)
             .map(Some)
-            .ok_or_else(|| PyValueError::new_err(format!("{name} must be at least 1"))),
+            .ok_or_else(|| ConfigError::new_err(format!("{name} must be at least 1"))),
     };
     Ok(MeasureStrip {
         start: Point2f::new(start.0, start.1),

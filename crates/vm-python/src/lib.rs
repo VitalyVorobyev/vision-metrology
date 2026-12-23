@@ -18,6 +18,7 @@ mod corr_py;
 mod curve_py;
 mod detector;
 mod edge1d_py;
+mod error;
 mod filter_py;
 mod functions;
 mod laser_profile_py;
@@ -198,6 +199,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ScaleEstimate>()?;
 
     // Exceptions
+    m.add("ConfigError", m.py().get_type::<error::ConfigError>())?;
     m.add("MeasureRejected", m.py().get_type::<MeasureRejected>())?;
     m.add("BeadCapRejected", m.py().get_type::<BeadCapRejected>())?;
 

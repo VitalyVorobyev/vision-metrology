@@ -75,6 +75,16 @@ pub enum CorrMetric {
     Ssd,
 }
 
+impl CorrMetric {
+    /// Whether `floor` is a score that this metric can give.
+    pub(super) fn can_reach(self, floor: f32) -> bool {
+        match self {
+            Self::Zncc => (-1.0..=1.0).contains(&floor),
+            Self::Ssd => floor.is_finite() && floor <= 0.0,
+        }
+    }
+}
+
 /// Parameters for one [`find`](super::find) / [`find_topk`](super::find_topk) search.
 ///
 /// The default is translation-only (`rotation: false`): enable rotation deliberately once
@@ -86,9 +96,9 @@ pub struct CorrConfig {
     pub rotation: bool,
     /// Matching metric.
     pub metric: CorrMetric,
-    /// Minimum score to accept, in the units of `metric`; finite. `None` = no floor:
-    /// report whatever scores highest. It applies to the score that a match reports, not
-    /// to the coarse levels of the search.
+    /// Minimum score to accept, in the units of `metric`: from -1 to 1 for `Zncc`, and finite
+    /// and at most 0 for `Ssd`. `None` = no floor: report whatever scores highest. It applies
+    /// to the score that a match reports, not to the coarse levels of the search.
     pub min_score: Option<f32>,
     /// Search effort: the knobs a working setup rarely touches.
     pub tuning: CorrSearchTuning,
@@ -180,16 +190,17 @@ pub struct DisplacementConfig {
     pub window: Rect2f,
     /// Search radius `(x, y)` in `curr`, in pixels, around the window's
     /// position in `prev`: the largest shift accepted, rounded to whole
-    /// pixels. A content shift beyond it is an
-    /// [`Error::Degenerate`](vm_primitives::Error::Degenerate). A radius
+    /// pixels. Content that moved further gives the status
+    /// [`SearchBoundary`](super::DisplacementStatus::SearchBoundary) or
+    /// [`LowScore`](super::DisplacementStatus::LowScore). A radius
     /// larger than the image searches the whole image; 0 holds that axis at a
-    /// shift of 0; a negative radius is an error.
+    /// shift of 0; a negative radius is an
+    /// [`Error::InvalidConfig`](vm_primitives::Error::InvalidConfig).
     pub search: (i32, i32),
     /// Subpixel refinement stage.
     pub refine: Refine,
-    /// Minimum stage-1 ZNCC to accept; finite. Below it,
-    /// [`displacement`](super::displacement) returns
-    /// [`Error::Degenerate`](vm_primitives::Error::Degenerate). `None` = no floor.
+    /// Minimum stage-1 ZNCC to accept, from -1 to 1. Below it, the status is
+    /// [`LowScore`](super::DisplacementStatus::LowScore). `None` = no floor.
     pub min_score: Option<f32>,
 }
 

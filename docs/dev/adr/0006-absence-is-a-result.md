@@ -46,8 +46,8 @@ results, so the caller cannot tell which item failed.
   measures: every strip is measured through `explain`. Its result is `track`'s to the bit,
   with each station's strip, caliper trace and pair or rejection beside it, in every pass
   and in the final stage.
-- Python raises `MeasureRejected` with the reason as a string, `ValueError` for every other
-  error, and returns `None`, an empty list or a `status` where Rust does.
+- Python raises `MeasureRejected` with the reason as a string, `ConfigError` for
+  `Error::InvalidConfig` and `ValueError` for every other error (`ConfigError` is a subclass), and returns `None`, an empty list or a `status` where Rust does.
 
 ## Alternatives
 

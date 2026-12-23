@@ -2,7 +2,8 @@
 //! bead's end is measured. `BeadConfig.ends` holds one, or `None` to leave the ends
 //! unmeasured; `BeadCapper(config)` measures one end on its own.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::ConfigError;
+use crate::repr::{PyRepr, class_repr};
 use pyo3::prelude::*;
 use vision_metrology::measure::{
     BeadCapConfig as NativeBeadCapConfig, BeadCapTuning as NativeBeadCapTuning,
@@ -43,12 +44,11 @@ impl BeadCapTuning {
     }
 
     fn __repr__(&self) -> String {
-        format!(
-            "BeadCapTuning(rays={}, step_px={}, stiffness={}, max_slope={})",
-            self.rays, self.step_px, self.stiffness, self.max_slope
-        )
+        self.py_repr()
     }
 }
+
+class_repr!(BeadCapTuning(rays, step_px, stiffness, max_slope));
 
 impl BeadCapTuning {
     fn from_native(n: &NativeBeadCapTuning) -> Self {
@@ -62,7 +62,7 @@ impl BeadCapTuning {
 
     fn to_native(&self) -> PyResult<NativeBeadCapTuning> {
         let rays = usize::try_from(self.rays).map_err(|_| {
-            PyValueError::new_err(format!("rays must be at least 3, got {}", self.rays))
+            ConfigError::new_err(format!("rays must be at least 3, got {}", self.rays))
         })?;
         Ok(NativeBeadCapTuning {
             rays,
@@ -118,19 +118,19 @@ impl BeadCapConfig {
         }
     }
 
-    pub(crate) fn __repr__(&self) -> String {
-        format!(
-            "BeadCapConfig(sigma={}, saturation={}, reach={}, min_evidence={}, \
-             min_coverage={}, rays={})",
-            self.sigma,
-            self.saturation,
-            self.reach,
-            self.min_evidence,
-            self.min_coverage,
-            self.tuning.rays
-        )
+    fn __repr__(&self) -> String {
+        self.py_repr()
     }
 }
+
+class_repr!(BeadCapConfig(
+    sigma,
+    saturation,
+    reach,
+    min_evidence,
+    min_coverage,
+    tuning
+));
 
 impl BeadCapConfig {
     pub(crate) fn from_native(n: &NativeBeadCapConfig) -> Self {

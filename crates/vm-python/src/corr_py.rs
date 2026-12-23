@@ -5,6 +5,7 @@
 //! `displacement` takes `uint8` only.
 
 use crate::convert::In2;
+use crate::error::value_error;
 use crate::repr::{boolean, opt};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -130,7 +131,7 @@ impl CorrTemplate {
                 )));
             }
         };
-        let found = found.map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let found = found.map_err(value_error)?;
         Ok(found.into_iter().map(CorrMatch::from).collect())
     }
 }
@@ -155,7 +156,7 @@ impl CorrTemplate {
                 NativeCorrTemplate::from_image(view, to_rect(rect), &cfg).map(AnyTemplate::from)
             })
         });
-        let inner = inner.map_err(|e| PyValueError::new_err(e.to_string()))?;
+        let inner = inner.map_err(value_error)?;
         Ok(Self { inner })
     }
 
@@ -271,7 +272,7 @@ pub fn displacement(
     let cfg = config.to_native();
     let d = py
         .detach(|| native_displacement(prev_img.as_view(), curr_img.as_view(), &cfg))
-        .map_err(|e| PyValueError::new_err(e.to_string()))?;
+        .map_err(value_error)?;
     Ok(Displacement {
         dx: d.shift.map(|s| s.x),
         dy: d.shift.map(|s| s.y),

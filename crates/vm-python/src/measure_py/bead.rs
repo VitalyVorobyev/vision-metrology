@@ -3,6 +3,7 @@
 use crate::convert::{
     In2, any_image_from_numpy, image_from_numpy, points_from_float_array, with_any_image,
 };
+use crate::error::value_error;
 use crate::repr::opt;
 use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
@@ -20,10 +21,6 @@ use super::bead_cap::BeadEnds;
 use super::bead_trace::BeadTrace;
 use crate::config::BeadConfig;
 use crate::shared::Shared;
-
-fn value_error(e: impl std::fmt::Display) -> PyErr {
-    PyValueError::new_err(e.to_string())
-}
 
 /// A wall side's name: "first" (the −n side) or "second" (the +n side).
 pub(super) fn side_name(s: BeadSide) -> &'static str {
@@ -51,7 +48,8 @@ fn rejects_dict<'py>(py: Python<'py>, rejects: &[(BeadReject, usize)]) -> PyResu
 /// `(N, 2)` rows as a `float32` array.
 pub(super) fn rows(py: Python<'_>, xy: Vec<f32>) -> PyResult<Py<PyArray2<f32>>> {
     let n = xy.len() / 2;
-    let arr = Array2::from_shape_vec((n, 2), xy).map_err(value_error)?;
+    let arr =
+        Array2::from_shape_vec((n, 2), xy).map_err(|e| PyValueError::new_err(e.to_string()))?;
     Ok(arr.into_pyarray(py).unbind())
 }
 
@@ -306,7 +304,7 @@ impl TrackedBead {
 /// Tracks a bead along a prior curve and measures it — mirrors
 /// `vision_metrology::measure::BeadTracker`.
 ///
-/// `BeadTracker(config)` raises `ValueError` for an invalid config. `track(image, prior)`
+/// `BeadTracker(config)` raises `ConfigError` for an invalid config. `track(image, prior)`
 /// takes a `uint8`, `uint16` or `float32` image and an `(N, 2)` `float32` or `float64`
 /// prior, and raises `ValueError` for a prior with fewer than two points, a non-finite
 /// point or no length; a bead that is not there is a `TrackedBead` with every station

@@ -160,6 +160,62 @@ fn rotation_search_without_a_rotated_template_is_an_error() {
     assert!(matches!(err, Error::InvalidConfig(_)));
 }
 
+/// A floor above every score is a mistake, and not a scene without the target.
+#[test]
+fn a_floor_that_no_score_reaches_is_an_error() {
+    let image = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
+    let template =
+        CorrTemplate::from_image(&image, rect(), &tpl_cfg(false)).expect("template compiles");
+    let cfg = |metric, floor| CorrConfig {
+        metric,
+        min_score: Some(floor),
+        ..Default::default()
+    };
+    for (metric, floor) in [
+        (CorrMetric::Zncc, 1.01),
+        (CorrMetric::Zncc, -1.01),
+        (CorrMetric::Zncc, 80.0),
+        (CorrMetric::Ssd, 1e-6),
+        (CorrMetric::Ssd, 0.8),
+        (CorrMetric::Zncc, f32::NAN),
+        (CorrMetric::Zncc, f32::NEG_INFINITY),
+        (CorrMetric::Ssd, f32::NAN),
+        (CorrMetric::Ssd, f32::NEG_INFINITY),
+    ] {
+        let cfg = cfg(metric, floor);
+        let one = find(&template, &image, &cfg);
+        assert!(matches!(one, Err(Error::InvalidConfig(_))), "{cfg:?}");
+        let all = find_topk(&template, &image, 3, &cfg);
+        assert!(matches!(all, Err(Error::InvalidConfig(_))), "{cfg:?}");
+    }
+    for (metric, floor) in [
+        (CorrMetric::Zncc, -1.0),
+        (CorrMetric::Zncc, 0.99),
+        (CorrMetric::Ssd, -5000.0),
+        (CorrMetric::Ssd, 0.0),
+    ] {
+        let cfg = cfg(metric, floor);
+        let found = find(&template, &image, &cfg).expect("a valid config");
+        assert!(found.is_some(), "{cfg:?}");
+    }
+    for (metric, floor) in [(CorrMetric::Zncc, 1.0), (CorrMetric::Ssd, 0.0)] {
+        assert!(find(&template, &image, &cfg(metric, floor)).is_ok());
+    }
+
+    let track = |floor| DisplacementConfig {
+        window: rect(),
+        min_score: Some(floor),
+        ..Default::default()
+    };
+    for floor in [1.01, -1.01, 80.0, f32::NAN, f32::INFINITY] {
+        let moved = displacement(&image, &image, &track(floor));
+        assert!(matches!(moved, Err(Error::InvalidConfig(_))), "{floor}");
+    }
+    for floor in [-1.0, 0.99, 1.0] {
+        assert!(displacement(&image, &image, &track(floor)).is_ok());
+    }
+}
+
 #[test]
 fn find_topk_returns_scores_in_descending_order() {
     let reference = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
@@ -770,39 +826,6 @@ fn find_recalls_a_copy_above_the_score_floor() {
         }
     }
     assert!(lost.is_empty(), "(sigma, side, x, y, floor): {lost:?}");
-}
-
-#[test]
-fn a_floor_above_every_score_finds_nothing_and_a_bad_one_is_an_error() {
-    let image = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
-    let template = CorrTemplate::from_image(&image, rect(), &tpl_cfg(false)).expect("textured");
-    let with = |floor: f32| {
-        let cfg = CorrConfig {
-            min_score: Some(floor),
-            ..Default::default()
-        };
-        (
-            find(&template, &image, &cfg),
-            find_topk(&template, &image, 3, &cfg),
-        )
-    };
-    assert_eq!(with(1.5), (Ok(None), Ok(vec![])));
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let (one, many) = with(bad);
-        assert!(matches!(one, Err(Error::InvalidConfig(_))), "{bad}");
-        assert!(matches!(many, Err(Error::InvalidConfig(_))), "{bad}");
-    }
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let cfg = DisplacementConfig {
-            window: rect(),
-            min_score: Some(bad),
-            ..Default::default()
-        };
-        assert!(matches!(
-            displacement(&image, &image, &cfg),
-            Err(Error::InvalidConfig(_))
-        ));
-    }
 }
 
 // ── Pixel types ───────────────────────────────────────────────────────────

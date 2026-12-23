@@ -1,6 +1,6 @@
 //! `Caliper` and `CaliperTrace`.
 
-use pyo3::exceptions::PyValueError;
+use crate::error::value_error;
 use pyo3::prelude::*;
 use vm_primitives::Error;
 
@@ -23,7 +23,7 @@ use crate::types::{LevelEdge, MeasureEdge, MeasurePair};
 /// Construct with `rect`, `arc`,
 /// `radial` or `strip`; the matching
 /// `move_to_rect`, `move_to_arc`, `move_to_radial` and `move_to_strip` reposition the
-/// caliper, keeping its config and scratch buffers. Each of them raises `ValueError` for a
+/// caliper, keeping its config and scratch buffers. Each of them raises `ConfigError` for a
 /// placement and a config that no image can be measured with, such as a NaN or a negative
 /// width, and leaves the caliper as it was.
 #[pyclass]
@@ -31,13 +31,9 @@ pub struct Caliper {
     inner: Shared<NativeCaliper>,
 }
 
-/// The native caliper, or the `ValueError` for a placement or a config it refused.
+/// The native caliper, or the `ConfigError` for a placement or a config it refuses.
 fn caliper(native: Result<NativeCaliper, Error>) -> PyResult<Shared<NativeCaliper>> {
-    native.map(Shared::new).map_err(refused)
-}
-
-fn refused(e: Error) -> PyErr {
-    PyValueError::new_err(e.to_string())
+    native.map(Shared::new).map_err(value_error)
 }
 
 #[pymethods]
@@ -135,7 +131,7 @@ impl Caliper {
         let rect = rect_from(center, angle, half_len, half_width);
         self.inner
             .with(py, |caliper| caliper.set_rect(rect))
-            .map_err(refused)
+            .map_err(value_error)
     }
 
     /// Move to a new arc, keeping the config and buffers.
@@ -151,7 +147,7 @@ impl Caliper {
         let arc = arc_from(center, radius, angle_start, angle_extent, half_width);
         self.inner
             .with(py, |caliper| caliper.set_arc(arc))
-            .map_err(refused)
+            .map_err(value_error)
     }
 
     /// Move to a new radial placement, keeping the config and buffers.
@@ -167,7 +163,7 @@ impl Caliper {
         let radial = radial_from(center, radius, angle, half_len, half_width);
         self.inner
             .with(py, |caliper| caliper.set_radial(radial))
-            .map_err(refused)
+            .map_err(value_error)
     }
 
     /// Move to a new strip, keeping the config and buffers.
@@ -184,7 +180,7 @@ impl Caliper {
         let strip = strip_from(start, end, half_width, samples, across)?;
         self.inner
             .with(py, |caliper| caliper.set_strip(strip))
-            .map_err(refused)
+            .map_err(value_error)
     }
 
     /// Extract edges under the current placement.
