@@ -46,9 +46,76 @@ mod sealed {
         /// none. Callers must treat `None` as "copy through `Pixel::to_f32`",
         /// never as an error.
         fn as_f32_slice(s: &[Self]) -> Option<&[f32]>;
+
+        /// How many values an integer type has, from 0 up; `None` for `f32`.
+        const LEVELS: Option<usize>;
+
+        /// The value as a table index; 0 for `f32`, which has no table.
+        fn level(self) -> usize;
+
+        /// As [`from_f32_sat`](super::Pixel::from_f32_sat), from an `f64`.
+        fn from_f64_sat(v: f64) -> Self;
+
+        // Pixel arithmetic, saturating at the ends of an integer type. In `f32` a NaN
+        // operand gives NaN, also for the smaller and the larger of two values.
+        fn plus(self, o: Self) -> Self;
+        fn minus(self, o: Self) -> Self;
+        fn times(self, o: Self) -> Self;
+        fn distance(self, o: Self) -> Self;
+        fn smaller(self, o: Self) -> Self;
+        fn larger(self, o: Self) -> Self;
+    }
+
+    /// The arithmetic half of [`Sealed`] for an unsigned integer type.
+    macro_rules! integer_arithmetic {
+        ($t:ty) => {
+            const LEVELS: Option<usize> = Some(<$t>::MAX as usize + 1);
+
+            #[inline]
+            fn level(self) -> usize {
+                usize::from(self)
+            }
+
+            #[inline]
+            fn from_f64_sat(v: f64) -> Self {
+                v.round() as $t
+            }
+
+            #[inline]
+            fn plus(self, o: Self) -> Self {
+                self.saturating_add(o)
+            }
+
+            #[inline]
+            fn minus(self, o: Self) -> Self {
+                self.saturating_sub(o)
+            }
+
+            #[inline]
+            fn times(self, o: Self) -> Self {
+                self.saturating_mul(o)
+            }
+
+            #[inline]
+            fn distance(self, o: Self) -> Self {
+                self.abs_diff(o)
+            }
+
+            #[inline]
+            fn smaller(self, o: Self) -> Self {
+                Ord::min(self, o)
+            }
+
+            #[inline]
+            fn larger(self, o: Self) -> Self {
+                Ord::max(self, o)
+            }
+        };
     }
 
     impl Sealed for u8 {
+        integer_arithmetic!(u8);
+
         type Acc = u32;
 
         #[inline]
@@ -68,6 +135,8 @@ mod sealed {
     }
 
     impl Sealed for u16 {
+        integer_arithmetic!(u16);
+
         type Acc = u32;
 
         #[inline]
@@ -87,6 +156,48 @@ mod sealed {
     }
 
     impl Sealed for f32 {
+        const LEVELS: Option<usize> = None;
+
+        #[inline]
+        fn level(self) -> usize {
+            0
+        }
+
+        #[inline]
+        fn from_f64_sat(v: f64) -> Self {
+            v as f32
+        }
+
+        #[inline]
+        fn plus(self, o: Self) -> Self {
+            self + o
+        }
+
+        #[inline]
+        fn minus(self, o: Self) -> Self {
+            self - o
+        }
+
+        #[inline]
+        fn times(self, o: Self) -> Self {
+            self * o
+        }
+
+        #[inline]
+        fn distance(self, o: Self) -> Self {
+            (self - o).abs()
+        }
+
+        #[inline]
+        fn smaller(self, o: Self) -> Self {
+            if self < o || self.is_nan() { self } else { o }
+        }
+
+        #[inline]
+        fn larger(self, o: Self) -> Self {
+            if self > o || self.is_nan() { self } else { o }
+        }
+
         type Acc = f32;
 
         #[inline]
