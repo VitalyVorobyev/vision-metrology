@@ -35,7 +35,7 @@ from vm_lab.schemas import (
     MosaicRequest,
     MosaicResponse,
 )
-from vm_lab.store import check_camera, store
+from vm_lab.store import store, usable_camera
 
 router = APIRouter(prefix="/api/mosaic", tags=["mosaic"])
 
@@ -85,10 +85,9 @@ def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarra
         if c.image_id not in store.images:
             raise HTTPException(404, f"no such image: {c.image_id}")
         try:
-            check_camera(c.camera_index, *cameras[c.camera_index])
+            resolved.append(usable_camera(cameras, c.camera_index))
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
-        resolved.append(cameras[c.camera_index])
     return resolved
 
 

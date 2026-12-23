@@ -8,6 +8,7 @@ Run with:
     python -m pytest crates/vm-python/tests/test_bindings.py -v
 """
 
+import json
 from pathlib import Path
 
 import numpy as np
@@ -1759,6 +1760,24 @@ def test_load_rig_extrinsics_converts_meters_to_mm():
 def test_load_rig_extrinsics_rejects_garbage():
     with pytest.raises(ValueError):
         vm.load_rig_extrinsics(b"not json")
+
+
+def test_calibration_importers_name_the_camera_they_refuse():
+    rig = json.loads((FIXTURES_DIR / "rig_extrinsics.json").read_text())
+    flat = {"tilt_x": 0.0, "tilt_y": 0.0}
+    vm.load_rig_extrinsics(json.dumps({**rig, "sensors": [flat, flat]}).encode())
+    tilted = {**rig, "sensors": [flat, {"tilt_x": 0.087, "tilt_y": 0.0}]}
+    with pytest.raises(ValueError, match="camera1: .*tilted"):
+        vm.load_rig_extrinsics(json.dumps(tilted).encode())
+    rig["cam_se3_rig"][1]["rotation"] = [0.0, 0.0, 0.0, 0.0]
+    with pytest.raises(ValueError, match="camera1: .*quaternion"):
+        vm.load_rig_extrinsics(json.dumps(rig).encode())
+
+    table = json.loads((FIXTURES_DIR / "table_calibration.json").read_text())
+    k = np.array(table["intrinsic"]["camera1"]["matrix"])
+    table["intrinsic"]["camera1"]["matrix"] = k.T.tolist()
+    with pytest.raises(ValueError, match="camera1: needs a matrix"):
+        vm.load_table_calibration(json.dumps(table).encode())
 
 
 def test_load_table_calibration_reads_the_real_fixture():

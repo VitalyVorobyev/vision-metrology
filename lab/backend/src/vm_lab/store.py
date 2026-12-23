@@ -54,9 +54,9 @@ def detect_calibration_format(doc: dict) -> str:
     `table_calibration`'s `calibration.json` has no such tag, but always
     carries top-level `intrinsic`/`extrinsic` maps.
     """
-    if doc.get("kind") == "rig_extrinsics":
+    if isinstance(doc, dict) and doc.get("kind") == "rig_extrinsics":
         return "rig_extrinsics"
-    if "intrinsic" in doc and "extrinsic" in doc:
+    if isinstance(doc, dict) and "intrinsic" in doc and "extrinsic" in doc:
         return "table_calibration"
     raise ValueError(
         'unrecognized calibration format: expected a RigExtrinsicsExport document '
@@ -115,28 +115,44 @@ def _to_gray8(img: PILImage.Image) -> PILImage.Image:
     return img.convert("L")
 
 
-def check_camera(index: int, camera: vm.CameraModel, pose: np.ndarray) -> None:
-    """`ValueError` for a camera that loads but cannot project: a parameter or pose that is
-    not finite, or a zero focal length. The desktop app checks the same (`state.rs`)."""
-    k, d = camera.intrinsics, camera.distortion
-    values = [k.fx, k.fy, k.cx, k.cy, k.skew, d.k1, d.k2, d.k3, d.p1, d.p2]
-    if not (np.isfinite(values).all() and np.isfinite(pose).all()) or k.fx == 0.0 or k.fy == 0.0:
-        raise ValueError(
-            f"calibration camera {index} needs finite parameters, a finite pose and non-zero focal lengths"
-        )
+Camera = tuple[vm.CameraModel, np.ndarray]
 
 
-def _check_usable(cameras: list[tuple[vm.CameraModel, np.ndarray]]) -> None:
-    """`ValueError` if no camera of the rig can be used. A rig with some bad cameras is
-    kept: each is refused when a request names it."""
-    faults = []
-    for index, (camera, pose) in enumerate(cameras):
+def _one_camera_documents(fmt: str, doc: dict) -> list[dict]:
+    """`doc` split into one document per camera, in the importer's order."""
+    if fmt == "rig_extrinsics":
+        per_camera = [key for key in ("cameras", "cam_se3_rig", "sensors") if doc.get(key) is not None]
+        return [{**doc, **{key: [doc[key][i]] for key in per_camera}} for i in range(len(doc["cameras"]))]
+    names = sorted(doc["intrinsic"], key=lambda name: int(name.removeprefix("camera")))
+    return [{**doc, **{part: {name: doc[part][name]} for part in ("intrinsic", "extrinsic")}} for name in names]
+
+
+def _load_cameras(fmt: str, raw_bytes: bytes) -> list[Camera | str]:
+    """Every camera of a rig, or why that camera cannot be used. The importers refuse a rig
+    with one bad camera; the lab keeps it usable through the others, as the desktop app does
+    (`state/calibration.rs`). `ValueError` when the fault is not in single cameras."""
+    load = vm.load_rig_extrinsics if fmt == "rig_extrinsics" else vm.load_table_calibration
+    try:
+        return list(load(raw_bytes))
+    except ValueError as exc:
+        if not re.search(r"camera\d+: ", str(exc)):
+            raise
+    cameras: list[Camera | str] = []
+    for index, one in enumerate(_one_camera_documents(fmt, json.loads(raw_bytes))):
         try:
-            check_camera(index, camera, pose)
+            cameras += load(json.dumps(one).encode())
         except ValueError as exc:
-            faults.append(str(exc))
-    if cameras and len(faults) == len(cameras):
-        raise ValueError(faults[0])
+            why = re.split(r"camera\d+: ", str(exc), maxsplit=1)[-1]
+            cameras.append(f"calibration camera {index}: {why}")
+    return cameras
+
+
+def usable_camera(cameras: list[Camera | str], index: int) -> Camera:
+    """Camera `index`, which must exist; `ValueError` with the reason if it cannot be used."""
+    camera = cameras[index]
+    if isinstance(camera, str):
+        raise ValueError(camera)
+    return camera
 
 
 def _highest_id(directory: Path, prefix: str) -> int:
@@ -183,7 +199,7 @@ class Store:
         self.calibrations: dict[str, CalibrationRecord] = {}
         self._model_objs: dict[str, vm.ShapeModel] = {}
         # camera/pose pairs, keyed by calibration id: (CameraModel, pose[4,4]).
-        self._calibration_objs: dict[str, list[tuple[vm.CameraModel, np.ndarray]]] = {}
+        self._calibration_objs: dict[str, list[Camera | str]] = {}
         self._next_image = 1
         self._next_model = 1
         self._next_calibration = 1
@@ -259,9 +275,10 @@ class Store:
     def add_calibration(self, filename: str, raw_bytes: bytes) -> CalibrationRecord:
         doc = json.loads(raw_bytes)
         fmt = detect_calibration_format(doc)
-        loader = vm.load_rig_extrinsics if fmt == "rig_extrinsics" else vm.load_table_calibration
-        cameras = loader(raw_bytes)  # raises ValueError on a malformed document
-        _check_usable(cameras)
+        cameras = _load_cameras(fmt, raw_bytes)  # raises ValueError on a malformed document
+        # A rig with some bad cameras is kept: each is refused when a request names it.
+        if cameras and all(isinstance(camera, str) for camera in cameras):
+            raise ValueError(cameras[0])
 
         calibration_id, self._next_calibration = _claim(
             settings.calibrations_dir, "cal", self._next_calibration, (".json", ".meta.json")
@@ -275,15 +292,14 @@ class Store:
         self._calibration_objs[calibration_id] = cameras
         return rec
 
-    def get_calibration(self, calibration_id: str) -> list[tuple[vm.CameraModel, np.ndarray]]:
+    def get_calibration(self, calibration_id: str) -> list[Camera | str]:
         if calibration_id not in self._calibration_objs:
             rec = self.calibrations[calibration_id]
             try:
                 raw_bytes = rec.path.read_bytes()
             except OSError as exc:
                 raise ValueError(f"calibration {calibration_id} cannot be read: {exc.strerror}") from None
-            loader = vm.load_rig_extrinsics if rec.format == "rig_extrinsics" else vm.load_table_calibration
-            self._calibration_objs[calibration_id] = loader(raw_bytes)
+            self._calibration_objs[calibration_id] = _load_cameras(rec.format, raw_bytes)
         return self._calibration_objs[calibration_id]
 
     def delete_calibration(self, calibration_id: str) -> None:

@@ -139,10 +139,15 @@ impl Default for RigPoseConfig {
 /// Configuration of [`RigPoseEstimator::smooth`](super::RigPoseEstimator::smooth).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RigSmootherConfig {
-    /// Random-walk noise of the increment from one step to the next.
+    /// Random-walk noise of the increment from one step to the next. State the acceleration
+    /// that the substrate really has: with a gate, a steady acceleration of more than
+    /// `gate_sigma` times this per step can lose good steps, and a move that comes back less
+    /// often than every ten steps is lost.
     pub motion_noise: MotionNoise,
     /// When set, a step whose increment lies further than this many σ (Mahalanobis, three
-    /// degrees of freedom) from the filter's prediction is treated as unmeasured.
+    /// degrees of freedom) from the filter's prediction is treated as unmeasured, unless
+    /// the steps after it show that the motion has changed: see
+    /// [`RigPoseEstimator::smooth`](super::RigPoseEstimator::smooth).
     pub gate_sigma: Option<f32>,
 }
 
@@ -357,7 +362,8 @@ pub struct SmoothedFrame {
     pub increment: Isometry2f,
     /// Covariance of `increment`, over `(tx, ty, θ)`.
     pub increment_covariance: Matrix3<f32>,
-    /// The step's own increment was rejected by [`RigSmootherConfig::gate_sigma`].
+    /// The step's own increment was rejected by [`RigSmootherConfig::gate_sigma`], and the
+    /// steps after it did not take that back.
     pub gated: bool,
 }
 

@@ -517,8 +517,8 @@ fn cameras_to_py(
         .collect()
 }
 
-/// Load a calibration-rs `RigExtrinsicsExport` JSON document (path or raw
-/// bytes). Returns a list of `(CameraModel, pose)` pairs, one per camera,
+/// Load a rig export of calibration-rs 0.7 to 0.9 (path or raw bytes). Raises
+/// `ValueError` for another layout and for a camera that cannot be used. Returns a list of `(CameraModel, pose)` pairs, one per camera,
 /// `pose` a `(4, 4)` `float64` camera-from-reference transform in
 /// millimetres.
 #[pyfunction]
