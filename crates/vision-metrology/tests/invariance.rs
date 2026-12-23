@@ -34,6 +34,8 @@ mod matching;
 mod measure;
 #[path = "invariance/metric.rs"]
 mod metric;
+#[path = "invariance/relate.rs"]
+mod relate;
 #[path = "invariance/segment.rs"]
 mod segment;
 #[path = "invariance/warp.rs"]
@@ -57,6 +59,7 @@ fn every_operator_has_a_row() {
         fit::TABLE,
         matching::MODELS,
         metric::TABLE,
+        relate::TABLE,
     ];
     let mut rows: Vec<&str> = images.iter().flat_map(|t| t.iter().map(|r| r.0)).collect();
     rows.extend(points.iter().flat_map(|t| t.iter().map(|r| r.0)));

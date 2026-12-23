@@ -2,7 +2,6 @@
 
 use crate::convert::{Coords, In1};
 use crate::error::value_error;
-use numpy::ndarray::Array2;
 use numpy::{IntoPyArray, PyArray1, PyArray2};
 use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
@@ -10,6 +9,7 @@ use vision_metrology::fit::{self, Fit, RigidFit, SimilarityFit};
 use vm_primitives::Point2f;
 
 use crate::config::FitConfig;
+use crate::fit_py::matrix;
 
 enum Inner {
     Rigid(RigidFit),
@@ -56,12 +56,6 @@ impl PoseFit {
             Inner::Similarity(s) => of(&s.fit),
         }
     }
-}
-
-fn matrix<const N: usize>(py: Python<'_>, m: &nalgebra::SMatrix<f64, N, N>) -> Py<PyArray2<f64>> {
-    Array2::from_shape_fn((N, N), |(r, c)| m[(r, c)])
-        .into_pyarray(py)
-        .unbind()
 }
 
 #[pymethods]

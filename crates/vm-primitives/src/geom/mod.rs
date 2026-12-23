@@ -17,7 +17,7 @@
 mod shapes;
 mod transform;
 
-pub use shapes::{Circle2f, Conic2f, Ellipse2f};
+pub use shapes::{Circle2f, Conic2f, Ellipse2f, OrientedRect2f, Slot2f};
 pub use transform::{
     Affine2f, Isometry2f, Isometry3f, Line2f, Point2f, Point3f, Polyline2f, Projective2f, Rect2f,
     Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset, similarity_from_parts,

@@ -38,7 +38,8 @@ curated `prelude`, and crate-root re-exports are explicit lists.
 
 ```
 acquire → [metric: undistort / rectify] → matching: locate → pose as fixture
-        → measure: calipers → fit: primitives + residuals → metric: millimetres → pass / fail
+        → measure: calipers → metric: edge points in millimetres
+        → fit: primitives + residuals + covariance → relate: dimensions → pass / fail
 ```
 
 `warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`,
@@ -173,3 +174,4 @@ update its status and date. Do not append a contradicting one.
 | [0023](adr/0023-linear-filter-module.md) | The `filter` module: exact linear filters built in-house, gated on measured headroom against libblur |
 | [0024](adr/0024-single-edge-tracker.md) | The single-edge tracker: the one-wall case of the coupled extraction, on the shared cores |
 | [0025](adr/0025-the-npm-package.md) | The npm package: a few tools behind JSON config documents |
+| [0026](adr/0026-dimensions-and-their-uncertainty.md) | Dimensions: fits with a covariance, relations between features, and a tolerance check |

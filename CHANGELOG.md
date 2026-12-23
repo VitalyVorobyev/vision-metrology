@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **From an image to a pass or fail in millimetres**, in Rust and Python, with a
+  [guide](docs/dimensions.md) and an example, `part_dimensions`, that checks its own numbers:
+  - `Fit::covariance` of a line, circle or ellipse. It agrees with the spread of the
+    central 68 % of repeated fits to within 11 % for independent noise, with and without a robust
+    loss. It leaves out bias, and it is too small when calipers overlap or when a fit through few
+    points keeps an outlier: [evidence](docs/evidence/dimensions.md). `with_point_sigma` sets the scatter of a
+    point that you know, `Fit::extent` says where the points of a line begin and end, and
+    `Fit::known` makes a datum.
+  - The module `relate` (feature `relate`, on by default): distances, gaps and slot widths, angles,
+    corners, concentricity, parallelism and perpendicularity, each with its standard deviation. It is
+    used by its path: the prelude has only its functions with a specific name.
+  - `Tolerance::check` returns `Pass`, `Fail` or, within `k` standard deviations of a limit,
+    `Uncertain`.
+- **Ellipses, rectangles and slots** as `MetrologyShape`, and `fit_rect` and `fit_slot` for points
+  from elsewhere. A rectangle or a slot is fitted as one shape and each side alone, so a missing side
+  or a corner that is not square shows. With a part missing the status is `FitStatus::Incomplete`.
 - `LaserExtractTuning::min_lead` (Python `LaserExtractConfig.min_lead`, npm `min_lead`): how
   many times as strong as the other pairs of edges on its line a stripe must be. It is 0, off,
   by default, and **lines without a stripe then report one**: about two in three on even noise,
@@ -242,6 +258,7 @@ Rows in bold run without an error and give other results.
 
 | Before | After | Found by |
 |---|---|---|
+| `MetrologyObject { shape, .. }` with every field written out | add `corner_margin: 3.0`, or end with `..MetrologyObject::new(shape)` | the compiler |
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
 | **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
 | **`displacement` with `Refine::None` returned the peak of one parabola along each axis** | the peak of a quadratic surface; shifts move by about 0.1 px, and at most by 0.76 | **nothing** |
@@ -294,7 +311,7 @@ Rows in bold run without an error and give other results.
 | Python: `ShapeModelConfig(num_levels=0)`, which meant automatic | `max_levels=None`; 0 raises `ValueError` | the exception, at run time |
 | `Refinement::Interpolate`, Python and npm `"interpolate"` | `Refinement::SingleFit`, `"single_fit"`; still the default | the compiler; an exception in Python and npm |
 | `ShapeMatch { .. }`, `CorrMatch { .. }`, `MeasureEdge { .. }` as a literal | `ShapeMatch::new(pose, position, score, support, level)`, `CorrMatch::new(position, angle, score)`, `MeasureEdge::new(p, t, amplitude, polarity)` | the compiler |
-| `Fit { .. }`, `RigidFit { .. }`, `SimilarityFit { .. }`, `LineSegment2f { .. }` as a literal | only the library builds them | the compiler |
+| `Fit { .. }`, `RigidFit { .. }`, `SimilarityFit { .. }`, `LineSegment2f { .. }` as a literal | only the library builds them; `Fit::known` makes a line or a circle | the compiler |
 | `ShapeMatch`, `CorrMatch`, `Fit`, `RigidFit`, `SimilarityFit`, `LineSegment2f`, `MetrologyResult`, `MeasureEdge`, `MeasurePair`, `CaliperTrace`, `ObjectTrace`, `CaliperDiagnostics`, `CaliperPlacement`, `LaserProfilePoint` and `LaserProfileSample` in an exhaustive pattern | Add `..`: they can gain a field without a break from now on | the compiler |
 | `ShapeModel::from_bytes` or `load` of a file with a number beyond `f32`; `to_bytes` or `save` of a model taught with an infinite `angle_range` or `scale_range` | `Err(InvalidConfig)`: teach with finite ranges | the error, at run time |
 | `Caliper::rect(..)`, `arc`, `radial`, `strip` | Add `?` | the compiler |

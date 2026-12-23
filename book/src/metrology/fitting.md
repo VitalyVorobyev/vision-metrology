@@ -42,7 +42,23 @@ A returned fit can still have stopped early. `Fit::status` says how it ended:
 | --- | --- | --- |
 | `Converged` | The last step was smaller than `FitConfig::tol` | Use it |
 | `NotConverged` | `max_iters` ran out first | Raise `max_iters`, or check `rms` and `max_dev` against your tolerance. If more iterations do not help, the arc is too short for the noise: use a known radius, or measure more of the circle |
+| `Incomplete` | A side or an end of a rectangle or slot object was not found | Read the parts that were, in `RectFit` or `SlotFit` |
 | `AxisLimit` | The major axis of an ellipse grew to its limit | Do not use the axes: the arc is too short or too flat. Fit a circle or a line, or measure more of the outline |
+
+`fit_rect` and `fit_slot` take the points by side, fit one shape with right angles or parallel sides, and
+fit each side alone beside it.
+
+## Uncertainty of a Fit
+
+`Fit::covariance()` is the parameter covariance of a line `(angle, offset)`, a circle `(cx, cy, r)`, an
+ellipse, a rectangle or a slot. It takes the scatter of one point from the residuals and corrects it for a
+robust loss, and the module `relate` carries it on into distances, gaps and angles:
+
+$$\sigma_{\text{point}}^2 = \frac{n}{n - p}\,K\,\frac{\sum w \sum \psi^2}{\left(\sum \psi'\right)^2}, \qquad \psi = w\,r$$
+
+with $K$ Huber's correction for few points. Without a loss it is $\sum r^2/(n-p)$. **It describes independent
+random errors only.** A biased edge is not in it, and calipers that overlap make it too small. See
+[dimensions and tolerances](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/dimensions.md).
 
 ## Robust Loss Functions (`RobustLoss`)
 

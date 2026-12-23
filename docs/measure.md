@@ -553,8 +553,8 @@ measure or for calipers that found nothing, needs the same geometry `apply`
 measures at. `measure::diagnostics::layout(&model, &fixture)` returns it: one
 [`CaliperPlacement`] per caliper, with its `object_index`, its `caliper_index`
 within the object, and its `shape`, a `CaliperShape::Rect` (`MeasureRect`, for
-line objects) or a `CaliperShape::Radial` (`MeasureRadial`, for circle
-objects). For a radial caliper, `center` is the circle's centre, not the
+straight edges) or a `CaliperShape::Radial` (`MeasureRadial`, for round
+ones). For a radial caliper, `center` is the centre of the circle under it, not the
 caliper's position on it. `layout(&model, &fixture)` works without an
 image even for objects added programmatically.
 
@@ -620,12 +620,13 @@ cargo run --release -p vision-metrology --example inspect_canend -- \
 
 The can-end dataset is not distributed with this repository.
 
-Units are **pixels** throughout `measure`. To report millimetres, convert the
-fitted primitive through a camera calibration with the `metric` module
-(`metric::pixel_to_plane`).
+Units are **pixels** throughout `measure`. To report millimetres, convert the edge points
+through a camera calibration and fit them there: [dimensions and tolerances](dimensions.md).
 
 ## See also
 
+- [Dimensions and tolerances](dimensions.md) — ellipses, rectangles and slots, distances and
+  gaps between fitted features with their standard deviation, and a pass or fail.
 - [Shape-based object detection](shape-matching.md) — how `ShapeMatch::pose`,
   the fixture this module applies, is found in the first place.
 - [Tracking a bead](bead.md) — strip calipers along a prior curve, refined into a

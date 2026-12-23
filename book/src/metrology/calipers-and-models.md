@@ -45,14 +45,14 @@ parallel to the averaging axis; widening across high curvature blurs the transit
 ## Fixturing with `MetrologyModel`
 
 You describe each feature once, as a `MetrologyObject` in model coordinates. Its shape is a
-`MetrologyShape::Line` or a `MetrologyShape::Circle`; a circle can be limited to an arc. The object also
+`MetrologyShape::Line`, `Circle`, `Ellipse`, `Rectangle` or `Slot`; a circle can be limited to an arc. The object also
 sets the number of calipers, their half-length and half-width, and the measuring and fitting configuration.
 
 `model.apply(&scene, &pose)` moves every caliper by the `Similarity2f` pose, finds the edges and fits the
 shapes. It returns one `Result<MetrologyResult, Error>` per object, in the order they were added, so one
 failed feature does not hide the others. A `MetrologyResult` holds:
 
-- `fit`: `MetrologyFit::Line` or `MetrologyFit::Circle` in image coordinates, with `rms()`, `max_dev()`
+- `fit`: a `MetrologyFit` of the same kind in image coordinates, with `rms()`, `max_dev()`
   and `n_used()`.
 - `hits`: the `MeasureEdge` of every caliper that found an edge.
 

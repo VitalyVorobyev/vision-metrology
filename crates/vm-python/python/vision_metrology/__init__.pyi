@@ -26,7 +26,7 @@ A setting or an argument that has no meaning for any image raises `ConfigError`,
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple, Union, final
+from typing import Dict, List, Optional, Sequence, Tuple, Union, final
 
 import numpy as np
 import numpy.typing as npt
@@ -795,15 +795,57 @@ class Circle:
     `FitConfig.max_iters`: raise it, or check `rms` before using the result. If more
     iterations do not help, the arc is too short for the noise: use a known radius, or points
     from more of the circle. It is `None` on
-    a part of a contour (`ContourPrimitive`), which does not say."""
+    a part of a contour (`ContourPrimitive`), which does not say.
 
-    cx: float
-    cy: float
-    r: float
-    rms: float
-    max_dev: float
-    n_used: int
-    status: Optional[str]
+    `covariance` is a (3, 3) array over `(cx, cy, r)`, in squared units of the points. It
+    describes random errors of the points that are independent from point to point, sized by
+    the residuals, or by `with_point_sigma`. **It does not cover bias**, such as an edge that
+    every caliper reads 0.1 px too far out. **It is too small when neighbouring points share
+    pixels**: by a factor of 1.1 when calipers stand side by side, 1.6 when they overlap by
+    half their width, and 2.5 when by three quarters. Leave a gap of a third of the width, or
+    two pixels, between them.
+
+    With outliers among few points a robust fit now and then keeps one of them and lands far
+    off, and nothing in this matrix shows it. It happens to one fit in twenty for a half
+    circle through 10 points of which 2 are outliers. Look at `max_dev` and `n_used`, or use
+    more points.
+
+    It is `None` when the fit did not converge, when it used no more points than it has
+    parameters, when a Tukey radius lies inside the noise, and on a part of a contour.
+
+    `point_sigma` is the standard deviation of one point that `covariance` uses.
+    `with_point_sigma` returns the same fit with that number known instead of estimated, for a
+    fit through few points; it raises `ConfigError` for a negative or non-finite one."""
+
+    @property
+    def cx(self) -> float: ...
+    @property
+    def cy(self) -> float: ...
+    @property
+    def r(self) -> float: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def status(self) -> Optional[str]: ...
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
+    @property
+    def point_sigma(self) -> Optional[float]: ...
+    def with_point_sigma(self, sigma: float) -> Circle: ...
+    @staticmethod
+    def known(
+        center: Tuple[float, float],
+        radius: float,
+        covariance: Optional[ArrayF64] = None,
+    ) -> Circle:
+        """A circle that was not fitted here, such as a nominal one or a result read back from
+        a file. A covariance of zeros says that it is exact. The residuals are 0. Raises
+        `ValueError` for a number that is not finite, a radius that is not positive, or a
+        negative variance."""
 
 @final
 class Ellipse:
@@ -815,32 +857,299 @@ class Ellipse:
     raise it, or check `rms` before using the result, and if more iterations do not help, use
     points from more of the outline; or "axis_limit" when `a` grew to its
     limit, because the points are too short or too flat an arc to say how long the ellipse
-    is: use a circle or a line, or points from more of the outline."""
+    is: use a circle or a line, or points from more of the outline.
 
-    cx: float
-    cy: float
-    a: float
-    b: float
-    angle: float
-    rms: float
-    max_dev: float
-    n_used: int
-    status: str
+    `covariance` is a (5, 5) array over `(cx, cy, a, b, angle)`, and otherwise as for
+    `Circle`. For equal axes the variance of the angle is infinite. When the axes differ by
+    less than about three of their standard deviations, `a` comes out too large and `b` too
+    small, because the longer one is called `a`: fit a circle."""
+
+    @property
+    def cx(self) -> float: ...
+    @property
+    def cy(self) -> float: ...
+    @property
+    def a(self) -> float: ...
+    @property
+    def b(self) -> float: ...
+    @property
+    def angle(self) -> float: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
+    @property
+    def point_sigma(self) -> Optional[float]: ...
+    def with_point_sigma(self, sigma: float) -> Ellipse: ...
 
 @final
 class Line:
     """A fitted line through `(px, py)` along the unit direction `(dx, dy)`. `rms` and
     `max_dev` are the RMS and the largest orthogonal distance of the `n_used` points the
-    fit used. `status` is as for `Circle`."""
+    fit used. `status` is as for `Circle`.
 
-    px: float
-    py: float
-    dx: float
-    dy: float
-    rms: float
-    max_dev: float
-    n_used: int
-    status: Optional[str]
+    `covariance` is a (2, 2) array over `(angle, offset)`: the direction in radians, and the
+    displacement across the line at `(px, py)`, the centroid of the points used. At the
+    distance `t` along the line, the variance across it is `offset + t² · angle`. Otherwise it
+    is as for `Circle`.
+
+    `extent` is where the points used begin and end along the line, from `(px, py)`."""
+
+    @property
+    def px(self) -> float: ...
+    @property
+    def py(self) -> float: ...
+    @property
+    def dx(self) -> float: ...
+    @property
+    def dy(self) -> float: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def status(self) -> Optional[str]: ...
+    @property
+    def extent(self) -> Tuple[float, float]: ...
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
+    @property
+    def point_sigma(self) -> Optional[float]: ...
+    def with_point_sigma(self, sigma: float) -> Line: ...
+    @staticmethod
+    def known(
+        p: Tuple[float, float],
+        direction: Tuple[float, float],
+        extent: Tuple[float, float],
+        covariance: Optional[ArrayF64] = None,
+    ) -> Line:
+        """A line that was not fitted here, such as a datum with a known position or a result
+        read back from a file. `direction` is made unit length. A covariance of zeros says
+        that the line is exact. Raises `ValueError` for a number that is not finite, a
+        direction without a length, an extent that ends before it begins, or a negative
+        variance."""
+
+@final
+class Rectangle:
+    """A fitted rectangle: centre `(cx, cy)`, half the size `hx` along `angle` and `hy`
+    across it, and the `angle` in radians. `corners` are the four corners. Side 0 is the one
+    in the direction of `angle`, and the sides go around from +x to +y; side `k` runs from
+    corner `k - 1` to corner `k`.
+
+    `rms` and `max_dev` are the RMS and the largest distance of the `n_used` points from their
+    side. `status` is "converged" or "not_converged". `covariance` is a (5, 5) array over
+    `(cx, cy, hx, hy, angle)`, and otherwise as for `Circle`."""
+
+    @property
+    def cx(self) -> float: ...
+    @property
+    def cy(self) -> float: ...
+    @property
+    def hx(self) -> float: ...
+    @property
+    def hy(self) -> float: ...
+    @property
+    def angle(self) -> float: ...
+    @property
+    def corners(self) -> List[Tuple[float, float]]: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
+    @property
+    def point_sigma(self) -> Optional[float]: ...
+    def with_point_sigma(self, sigma: float) -> Rectangle: ...
+
+@final
+class Slot:
+    """A fitted slot: two parallel sides closed by two half circles. `half_length` is the
+    distance from the centre `(cx, cy)` to the centre of a round end, in `end_centers`;
+    `radius` is that of the ends and half the width; `angle` is the direction in radians. The
+    slot is `2 * (half_length + radius)` long.
+
+    `rms` and `max_dev` are the RMS and the largest distance of the `n_used` points from their
+    side or end. `status` is "converged" or "not_converged". `covariance` is a (5, 5) array
+    over `(cx, cy, half_length, radius, angle)`, and otherwise as for `Circle`."""
+
+    @property
+    def cx(self) -> float: ...
+    @property
+    def cy(self) -> float: ...
+    @property
+    def half_length(self) -> float: ...
+    @property
+    def radius(self) -> float: ...
+    @property
+    def angle(self) -> float: ...
+    @property
+    def end_centers(self) -> List[Tuple[float, float]]: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
+    @property
+    def point_sigma(self) -> Optional[float]: ...
+    def with_point_sigma(self, sigma: float) -> Slot: ...
+
+@final
+class RectFit:
+    """What `fit_rect` found: the rectangle through all points, and each of the four sides
+    fitted alone. A side at an angle to the rectangle is a corner that is not square.
+
+    `rect` is `None` when a side could not be fitted, or when the points do not run around a
+    rectangle; `rect_error` then says why. `sides[k]` is `None` for a side that could not be
+    fitted, with the reason in `side_errors[k]`."""
+
+    rect: Optional[Rectangle]
+    rect_error: Optional[str]
+    sides: List[Optional[Line]]
+    side_errors: List[Optional[str]]
+
+@final
+class SlotFit:
+    """What `fit_slot` found: the slot through all points, and each side and round end fitted
+    alone. An end that is not a half circle of the slot's width shows there.
+
+    `slot` is `None` when a side or an end could not be fitted, or when the points do not run
+    around a slot; `slot_error` then says why. A part that could not be fitted is `None`, with
+    the reason in `side_errors` or `end_errors`."""
+
+    slot: Optional[Slot]
+    slot_error: Optional[str]
+    sides: List[Optional[Line]]
+    side_errors: List[Optional[str]]
+    ends: List[Optional[Circle]]
+    end_errors: List[Optional[str]]
+
+# ---------------------------------------------------------------------------
+# Dimensions between fitted features
+# ---------------------------------------------------------------------------
+
+@final
+class Measured:
+    """A dimension and its standard deviation, in the units of the features: a length, or an
+    angle in radians. `sigma` is `None` when a feature has no covariance.
+
+    `sigma` is the random error of the points carried through the fit and the dimension, to
+    first order. **It is not a full uncertainty**: a biased edge, a lens or a scale error is not
+    in it, and calipers that overlap make it too small (`Circle.covariance`). It assumes that
+    the features are independent; two that share points vary together.
+
+    First order fails near zero for a value that cannot be negative, such as a distance
+    between points: within about two standard deviations of zero it reads too large on
+    average, by up to 1.25 standard deviations."""
+
+    value: float
+    sigma: Optional[float]
+    def __new__(cls, value: float, sigma: Optional[float] = None) -> Measured: ...
+
+@final
+class MeasuredPoint:
+    """A point and the (2, 2) `covariance` of its coordinates, or `None` when it is not
+    known."""
+
+    def __new__(
+        cls, x: float, y: float, covariance: Optional[ArrayF64] = None
+    ) -> MeasuredPoint: ...
+    @property
+    def x(self) -> float: ...
+    @property
+    def y(self) -> float: ...
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
+
+# A point argument: a shape stands for its centre, and a pair has no covariance.
+PointLike = Union[MeasuredPoint, Circle, Ellipse, Rectangle, Slot, Tuple[float, float]]
+
+@final
+class Concentricity:
+    """How far a circle is off a reference circle. `distance` is between the centres.
+    `zone_diameter` is twice that, the diameter of the smallest zone around the reference
+    centre that holds the other centre: a concentricity on a drawing limits this one."""
+
+    distance: Measured
+    zone_diameter: Measured
+
+@final
+class GapWidth:
+    """The width of a `Gap` over the stretch where both edges have points, which is `length`
+    long: in its `middle`, and the `smallest` and the `largest` at its two ends. `smallest` is
+    negative when the edges cross within the stretch. For edges parallel to within the noise it
+    is below `middle`, and `largest` above it, by chance alone."""
+
+    middle: Measured
+    smallest: Measured
+    largest: Measured
+    length: float
+
+@final
+class Gap:
+    """Two edges measured against each other. `angle` is between them, 0 to π/2, also when
+    there is no width. `width` is `None` when there is none, and `reject` then says why:
+    "no_common_extent" when the edges do not face each other, or "too_oblique" when their
+    angle is above `max_angle`."""
+
+    angle: Measured
+    width: Optional[GapWidth]
+    reject: Optional[str]
+
+@final
+class Orientation:
+    """The orientation of an edge. `zone` is the width of the zone, parallel or square to the
+    reference, that holds a straight edge of the given length at the fitted angle: a drawing
+    limits this one. The form of the edge is not in it. `angle` is the deviation in radians,
+    positive from +x to +y."""
+
+    zone: Measured
+    angle: Measured
+
+@final
+class Tolerance:
+    """The limits of a dimension, in its units. A limit is itself allowed, and `None` is no
+    limit."""
+
+    lower: Optional[float]
+    upper: Optional[float]
+    def __new__(
+        cls, lower: Optional[float] = None, upper: Optional[float] = None
+    ) -> Tolerance: ...
+    def check(self, measured: Measured, k: float) -> str:
+        """Compare `measured` with the limits, and leave out the zone of `k` standard
+        deviations on either side of each limit. Returns "pass", "fail", or "uncertain" inside
+        that zone.
+
+        This is the idea of ISO 14253-1, and not a statement of conformity to it, because
+        `sigma` holds random errors only. With `k = 0` it is a plain comparison, and `sigma` is
+        not read.
+
+        With `k = 2` and many points, about 1 in 40 parts that lie exactly on a limit pass. With
+        few it is more: 1 in 7 for one point more than the fit has parameters, 1 in 17 for four
+        more. Student's t gives the `k` that restores 1 in 40: 12.7, 4.3, 2.8 and 2.2 for 1, 2, 4
+        and 10 points more. A `sigma` of 0, from points without noise, leaves no zone at all.
+
+        Raises `ConfigError` for a negative or non-finite `k`, for limits that are not finite
+        or in the wrong order, and for no limit at all; `ValueError` for a value that is not
+        finite, and with `k` above 0 for a `sigma` that is missing. Neither passes."""
 
 @final
 class PoseFit:
@@ -1073,8 +1382,8 @@ class ScaleEstimate:
 
 @final
 class MetrologyShape:
-    """A nominal line or circle in model coordinates. Construct with `line` or `circle`;
-    `kind` says which, and only that shape's fields have meaning."""
+    """A nominal shape in model coordinates. Construct it with the static method of its kind;
+    `kind` says which, and only that shape's fields have meaning. Angles are in radians."""
 
     kind: str
     a: Tuple[float, float]
@@ -1082,6 +1391,10 @@ class MetrologyShape:
     center: Tuple[float, float]
     radius: float
     arc: Optional[Tuple[float, float]]
+    semi_axes: Tuple[float, float]
+    half_size: Tuple[float, float]
+    half_length: float
+    angle: float
     @staticmethod
     def line(a: Tuple[float, float], b: Tuple[float, float]) -> MetrologyShape:
         """A segment from `a` to `b`; its calipers scan across it."""
@@ -1093,6 +1406,32 @@ class MetrologyShape:
     ) -> MetrologyShape:
         """A circle, or with `arc = (start, extent)` in radians only that part of it; its
         calipers scan radially."""
+    @staticmethod
+    def ellipse(
+        center: Tuple[float, float], semi_axes: Tuple[float, float], angle: float = 0.0
+    ) -> MetrologyShape:
+        """An ellipse with the `semi_axes` along and across `angle`, in either order. Its
+        calipers scan across the outline at equal distances along it. Where the outline is
+        sharply curved, at the tips of a flat ellipse, the averaging half-width is limited to a
+        third of its radius."""
+    @staticmethod
+    def rectangle(
+        center: Tuple[float, float], half_size: Tuple[float, float], angle: float = 0.0
+    ) -> MetrologyShape:
+        """A rectangle with square corners, half its size along and across `angle`. At least 8
+        calipers are shared out evenly over the four sides, scan outwards and keep clear of the
+        corners by `MetrologyObject.corner_margin`."""
+    @staticmethod
+    def slot(
+        center: Tuple[float, float],
+        half_length: float,
+        radius: float,
+        angle: float = 0.0,
+    ) -> MetrologyShape:
+        """Two parallel sides along `angle`, `2 * radius` apart, closed by two half circles whose
+        centres are `half_length` from `center`. At least 12 calipers are shared out over the two
+        sides and the two ends, and keep clear of the points where they meet by
+        `MetrologyObject.corner_margin`."""
 
 @final
 class MetrologyObject:
@@ -1100,10 +1439,16 @@ class MetrologyObject:
 
     `n_calipers` (32) calipers are spread along the shape. Each reaches
     `caliper_half_len` (10) either side of it and averages over `caliper_half_width` (5)
-    either side of its axis, in model units. A length of 0 or less, of a caliper or of the
+    either side of its axis, in model units. `corner_margin` (3) is the clearance between a
+    caliper and the corner of a rectangle, or the point where a side of a slot turns into its
+    end; other shapes ignore it. A length of 0 or less, of a caliper or of the
     shape, is a mistake in the object: `MetrologyModel.apply` reports it as a `MetrologyError`,
     and `layout` raises `ConfigError`. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
-    `fit` to `FitConfig()`."""
+    `fit` to `FitConfig()`.
+
+    The calipers overlap on an outline shorter than 32 × 10 px, and the fit then states too
+    small a covariance (`Circle`). Lower `n_calipers` or `caliper_half_width` when you read
+    it."""
 
     shape: MetrologyShape
     n_calipers: int
@@ -1111,6 +1456,7 @@ class MetrologyObject:
     caliper_half_width: float
     measure: MeasureConfig
     fit: FitConfig
+    corner_margin: float
     def __new__(
         cls,
         shape: MetrologyShape,
@@ -1119,18 +1465,27 @@ class MetrologyObject:
         caliper_half_width: Optional[float] = None,
         measure: Optional[MeasureConfig] = None,
         fit: Optional[FitConfig] = None,
+        corner_margin: Optional[float] = None,
     ) -> MetrologyObject: ...
 
 @final
 class MetrologyResult:
-    """One measured object, in image coordinates. `line` or `circle` holds the fit,
-    according to `kind`; `hits` the edge of every caliper that found one, and `inliers`
-    the indices into `hits` of those the fit used, in ascending order. `rms` and
-    `max_dev` are in pixels. `status` is that of the fit: see `Circle`."""
+    """One measured object, in image coordinates. The field named by `kind` ("line",
+    "circle", "ellipse", "rectangle" or "slot") holds the fit; `hits` the edge of every caliper
+    that found one, and `inliers` the indices into `hits` of those the fit used, in ascending
+    order. `rms` and `max_dev` are in pixels.
+
+    `status` is that of the fit: see `Circle`. It is "incomplete" for a rectangle or slot of
+    which some part was not found: `rectangle.sides`, or `slot.sides` and `slot.ends`, hold the
+    parts that were, and `inliers` is empty. `MetrologyModel.explain` says for each caliper why
+    it found nothing."""
 
     kind: str
     line: Optional[Line]
     circle: Optional[Circle]
+    ellipse: Optional[Ellipse]
+    rectangle: Optional[RectFit]
+    slot: Optional[SlotFit]
     rms: float
     max_dev: float
     n_used: int
@@ -1150,7 +1505,8 @@ class CaliperPlacement:
     """Where one caliper of a `MetrologyModel` sits at a fixture pose, without
     measuring — see `MetrologyModel.layout`. `kind` is `"rect"` or `"radial"`;
     `radius` is set only for `"radial"` placements, where `center` is the
-    *circle's* own centre (not the caliper's position on the circle)."""
+    own centre of the circle under the caliper (not the caliper's position on it): of a
+    circle object, of a slot's end, or the circle of curvature of an ellipse."""
 
     object_index: int
     caliper_index: int
@@ -3170,6 +3526,70 @@ def fit_line(pts: PointsIn, config: Optional[FitConfig] = None) -> Line:
     """Fit a line to `(N, 2)` points by orthogonal distance. Raises `ValueError` when they do
     not determine one, for a coordinate that is not finite, an array of another shape or an
     invalid config. Check `status` for a fit that stopped early."""
+def fit_rect(
+    sides: Sequence[PointsIn], config: Optional[FitConfig] = None
+) -> RectFit:
+    """Fit a rectangle with four right angles to points whose side is known.
+
+    `sides[k]` holds the `(N, 2)` points of side `k`, as `Rectangle` numbers them: starting
+    anywhere, and going around in the sense from +x to +y. All points share one centre, one
+    angle and two sizes, so a short side takes its direction from the long ones. Leave out
+    points near the corners. Each side is also fitted alone, with the same settings.
+
+    Raises `ConfigError` for an invalid config and `ValueError` for other than four sides.
+    Points that give no rectangle are in `RectFit.rect_error`."""
+def fit_slot(
+    sides: Sequence[PointsIn],
+    ends: Sequence[PointsIn],
+    config: Optional[FitConfig] = None,
+) -> SlotFit:
+    """Fit a slot to points whose side or end is known.
+
+    `ends[0]` holds the `(N, 2)` points of the end in the direction of the slot and `ends[1]`
+    those of the opposite one. `sides[0]` is the side at +90° from that direction, at +y for a
+    slot along +x, and `sides[1]` faces it. Each part is also fitted alone.
+
+    Raises `ConfigError` for an invalid config and `ValueError` for other than two sides and two
+    ends. Points that give no slot are in `SlotFit.slot_error`."""
+def point_point_distance(a: PointLike, b: PointLike) -> Measured:
+    """Distance between two points: centres, corners or plain points. A distance of a few
+    standard deviations reads too large on average, see `Measured`."""
+def point_line_distance(point: PointLike, line: Line) -> Measured:
+    """Distance of a point from a line, never negative. The line is infinite, and the error of
+    its angle grows with the distance from the middle of the edge."""
+def line_line_intersection(a: Line, b: Line) -> Optional[MeasuredPoint]:
+    """Where two infinite lines cross, with the covariance of the corner, or `None` for
+    parallel lines."""
+def line_line_angle(a: Line, b: Line) -> Measured:
+    """The smaller angle between two lines, in radians, 0 to π/2. For edges that should be
+    parallel or square use `parallelism` or `perpendicularity`, whose angle has a sign."""
+def line_circle_distance(line: Line, circle: Circle) -> Measured:
+    """Distance from an infinite line to the outline of a circle: that of the centre less the
+    radius. Negative when the line cuts the circle, by how far it reaches in."""
+def circle_circle_distance(a: Circle, b: Circle) -> Measured:
+    """Smallest distance between the outlines of two circles, not between their centres: the
+    clearance when they are apart, the thinnest wall of the ring when one is inside the other,
+    and negative when they cross."""
+def concentricity(feature: Circle, reference: Circle) -> Concentricity:
+    """How far the centre of `feature` is from that of `reference`. Two circles with one
+    centre never measure 0, see `Measured`."""
+def diameter(circle: Circle) -> Measured:
+    """Diameter of a fitted circle."""
+def gap(first: Line, second: Line, reference: str, max_angle: float) -> Gap:
+    """The width between two nearly parallel edges, such as a slot, a tab or a seam.
+
+    It is measured perpendicular to the `reference` direction, "mean" for the mean of the two
+    edges, or "first" or "second" for the edge that a drawing names as the datum, and only over
+    the stretch where both edges have points (`Line.extent`). Edges at more than `max_angle`,
+    in radians, have no width. Raises `ConfigError` for another `reference`, and for a
+    `max_angle` that is not in the range from 0 to below π/2."""
+def parallelism(measured: Line, reference: Line, length: float) -> Orientation:
+    """How far `measured` is from parallel to `reference`, which counts as infinite. `length` is
+    the length over which the drawing asks for the zone, in the units of the fits: the whole
+    side, not the stretch between the outermost calipers (`Line.extent`), which is shorter and
+    lets a bad part pass. Raises `ConfigError` when it is not positive and finite."""
+def perpendicularity(measured: Line, reference: Line, length: float) -> Orientation:
+    """How far `measured` is from square to `reference`. Otherwise as `parallelism`."""
 def fit_rigid(
     src: PointsIn,
     dst: PointsIn,

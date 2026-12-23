@@ -3,7 +3,6 @@
 use pyo3::prelude::*;
 
 use crate::error::value_error;
-use crate::repr::opt;
 use vm_primitives::edge::EdgePolarity;
 
 /// A single 2-D subpixel edge detection result.
@@ -62,109 +61,6 @@ impl LineSegment {
         format!(
             "LineSegment(({:.1},{:.1})->({:.1},{:.1}), len={:.1}, angle={:.3})",
             self.x1, self.y1, self.x2, self.y2, self.length, self.angle
-        )
-    }
-}
-
-/// A fitted ellipse in geometric form.
-#[pyclass(get_all, skip_from_py_object)]
-#[derive(Debug, Clone)]
-pub struct Ellipse {
-    /// X coordinate of the ellipse center (pixel-center convention).
-    pub cx: f32,
-    /// Y coordinate of the ellipse center.
-    pub cy: f32,
-    /// Semi-major axis length in pixels.
-    pub a: f32,
-    /// Semi-minor axis length in pixels.
-    pub b: f32,
-    /// Rotation angle of the major axis in radians.
-    pub angle: f32,
-    /// RMS orthogonal deviation of the fitted points, in pixels.
-    pub rms: f32,
-    /// Largest orthogonal deviation, in pixels. Read this for form tolerance.
-    pub max_dev: f32,
-    /// How many input points the fit used.
-    pub n_used: usize,
-    /// Whether the fit ended at the best one: "converged"; "not_converged" when it ran out of
-    /// iterations; or, for an ellipse, "axis_limit" when the points are too short an arc to
-    /// say how long it is.
-    pub status: &'static str,
-}
-
-/// A fitted circle with the residual statistics that qualify it.
-#[pyclass(get_all, skip_from_py_object)]
-#[derive(Debug, Clone, Copy)]
-pub struct Circle {
-    /// X coordinate of the centre (pixel-centre convention).
-    pub cx: f32,
-    /// Y coordinate of the centre.
-    pub cy: f32,
-    /// Radius in pixels.
-    pub r: f32,
-    /// RMS radial deviation of the fitted points, in pixels.
-    pub rms: f32,
-    /// Largest radial deviation, in pixels. Read this for roundness.
-    pub max_dev: f32,
-    /// How many input points the fit used.
-    pub n_used: usize,
-    /// "converged", or "not_converged" when the fit ran out of iterations. `None` on a part of
-    /// a contour (`ContourPrimitive`), which does not say.
-    pub status: Option<&'static str>,
-}
-
-#[pymethods]
-impl Circle {
-    fn __repr__(&self) -> String {
-        format!(
-            "Circle(cx={:.3}, cy={:.3}, r={:.3}, rms={:.4}, max_dev={:.4}, n_used={}, status={})",
-            self.cx,
-            self.cy,
-            self.r,
-            self.rms,
-            self.max_dev,
-            self.n_used,
-            opt(&self.status)
-        )
-    }
-}
-
-/// A fitted line with the residual statistics that qualify it.
-#[pyclass(get_all, skip_from_py_object)]
-#[derive(Debug, Clone, Copy)]
-pub struct Line {
-    /// X coordinate of a point on the line (pixel-centre convention).
-    pub px: f32,
-    /// Y coordinate of a point on the line.
-    pub py: f32,
-    /// X component of the unit direction vector.
-    pub dx: f32,
-    /// Y component of the unit direction vector.
-    pub dy: f32,
-    /// RMS orthogonal deviation of the fitted points, in pixels.
-    pub rms: f32,
-    /// Largest orthogonal deviation, in pixels.
-    pub max_dev: f32,
-    /// How many input points the fit used.
-    pub n_used: usize,
-    /// "converged", or "not_converged" when the fit ran out of iterations. `None` on a part of
-    /// a contour (`ContourPrimitive`), which does not say.
-    pub status: Option<&'static str>,
-}
-
-#[pymethods]
-impl Line {
-    fn __repr__(&self) -> String {
-        format!(
-            "Line(p=({:.3},{:.3}), dir=({:.4},{:.4}), rms={:.4}, max_dev={:.4}, n_used={}, status={})",
-            self.px,
-            self.py,
-            self.dx,
-            self.dy,
-            self.rms,
-            self.max_dev,
-            self.n_used,
-            opt(&self.status)
         )
     }
 }
@@ -284,24 +180,6 @@ impl MeasurePair {
         format!(
             "MeasurePair(width={:.3}, center=({:.3},{:.3}))",
             self.width, self.cx, self.cy
-        )
-    }
-}
-
-#[pymethods]
-impl Ellipse {
-    fn __repr__(&self) -> String {
-        format!(
-            "Ellipse(cx={:.3}, cy={:.3}, a={:.3}, b={:.3}, angle={:.4}, rms={:.4}, max_dev={:.4}, n_used={}, status='{}')",
-            self.cx,
-            self.cy,
-            self.a,
-            self.b,
-            self.angle,
-            self.rms,
-            self.max_dev,
-            self.n_used,
-            self.status
         )
     }
 }

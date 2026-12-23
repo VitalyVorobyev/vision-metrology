@@ -1,11 +1,15 @@
 //! Metrology model: nominal geometry, calipers, robust fit, at a fixture pose.
 
 use vm_primitives::{
-    AsImageView, Circle2f, Error, ImageView, Line2f, Pixel, Point2f, Similarity2f, Vec2fExt,
+    AsImageView, Circle2f, Ellipse2f, Error, ImageView, Line2f, Pixel, Point2f, Similarity2f, Vec2f,
 };
 
-use crate::fit::{Fit, FitConfig, FitStatus, fit_circle, fit_line};
+use crate::fit::{
+    Fit, FitConfig, FitStatus, RectFit, SlotFit, fit_circle, fit_ellipse, fit_line, fit_rect,
+    fit_slot,
+};
 
+use super::layout::{PARTS, caliper_placements, part_shares};
 use super::placement::Placement;
 use super::{Caliper, EdgeSelect, MeasureConfig, MeasureEdge, MeasureRadial, MeasureRect};
 
@@ -35,6 +39,42 @@ pub enum MetrologyShape {
         /// full circle.
         arc: Option<(f32, f32)>,
     },
+    /// A full ellipse, such as a round hole seen at an angle. Calipers are placed around it at
+    /// equal arc length, each scanning outwards along the normal.
+    ///
+    /// A caliper averages along the circle of curvature under it. Where that circle is small, at
+    /// the tips of a flat ellipse, the averaging half-width is limited to a third of its radius.
+    Ellipse {
+        /// Nominal centre.
+        center: Point2f,
+        /// Nominal semi-axes, in either order: `x` along `angle`, `y` across it.
+        semi_axes: Vec2f,
+        /// Direction of `semi_axes.x`, in radians.
+        angle: f32,
+    },
+    /// A rectangle with square corners. The calipers are shared out evenly over the four sides,
+    /// the first sides taking what is left over, and keep clear of the corners by
+    /// [`MetrologyObject::corner_margin`]. They scan outwards.
+    Rectangle {
+        /// Nominal centre.
+        center: Point2f,
+        /// Half the nominal size: `x` along `angle`, `y` across it.
+        half_size: Vec2f,
+        /// Direction of `half_size.x`, in radians.
+        angle: f32,
+    },
+    /// A slot: two parallel sides closed by two half circles. The calipers are shared out evenly
+    /// over the two sides and the two ends, in this order, as for a rectangle.
+    Slot {
+        /// Nominal centre.
+        center: Point2f,
+        /// Distance from the centre to the centre of either half circle.
+        half_length: f32,
+        /// Radius of the half circles, and half the width of the slot.
+        radius: f32,
+        /// Direction of the length, in radians.
+        angle: f32,
+    },
 }
 
 /// The fitted primitive behind a [`MetrologyResult`].
@@ -45,6 +85,13 @@ pub enum MetrologyFit {
     Line(Fit<Line2f>),
     /// A fitted circle, with residuals.
     Circle(Fit<Circle2f>),
+    /// A fitted ellipse, with residuals.
+    Ellipse(Fit<Ellipse2f>),
+    /// A fitted rectangle and each of its sides alone. Side 0 is the one that faces the nominal
+    /// `angle`.
+    Rectangle(RectFit),
+    /// A fitted slot, and each of its sides and ends alone.
+    Slot(SlotFit),
 }
 
 /// What was measured for one object: the fit, and the caliper edges it came
@@ -67,36 +114,86 @@ pub struct MetrologyResult {
 
 impl MetrologyResult {
     /// RMS deviation of the measured points from the fitted primitive, in pixels.
+    ///
+    /// For a rectangle or a slot with a part missing, from the parts fitted alone.
     pub fn rms(&self) -> f32 {
-        match &self.fit {
-            MetrologyFit::Line(f) => f.rms,
-            MetrologyFit::Circle(f) => f.rms,
-        }
+        self.residuals().rms()
     }
 
     /// Largest deviation, in pixels — the number a form tolerance is checked
-    /// against.
+    /// against. As [`rms`](Self::rms) for a shape with a part missing.
     pub fn max_dev(&self) -> f32 {
-        match &self.fit {
-            MetrologyFit::Line(f) => f.max_dev,
-            MetrologyFit::Circle(f) => f.max_dev,
-        }
+        self.residuals().max_dev
     }
 
     /// Whether the fit ended at the best one: see [`FitStatus`].
+    ///
+    /// [`FitStatus::Incomplete`] for a rectangle or a slot with a part missing.
     pub fn status(&self) -> FitStatus {
-        match &self.fit {
-            MetrologyFit::Line(f) => f.status,
-            MetrologyFit::Circle(f) => f.status,
-        }
+        self.residuals().status
     }
 
     /// How many caliper points the fit used.
     pub fn n_used(&self) -> usize {
+        self.residuals().n_used
+    }
+
+    fn residuals(&self) -> Residuals {
         match &self.fit {
-            MetrologyFit::Line(f) => f.n_used,
-            MetrologyFit::Circle(f) => f.n_used,
+            MetrologyFit::Line(f) => f.into(),
+            MetrologyFit::Circle(f) => f.into(),
+            MetrologyFit::Ellipse(f) => f.into(),
+            MetrologyFit::Rectangle(f) => match &f.rect {
+                Ok(f) => f.into(),
+                Err(_) => Residuals::of_parts(&f.sides, &[] as &[Result<Fit<Line2f>, Error>]),
+            },
+            MetrologyFit::Slot(f) => match &f.slot {
+                Ok(f) => f.into(),
+                Err(_) => Residuals::of_parts(&f.sides, &f.ends),
+            },
         }
+    }
+}
+
+/// What a fit says about its residuals, whatever it fitted.
+struct Residuals {
+    sum_sq: f64,
+    max_dev: f32,
+    n_used: usize,
+    status: FitStatus,
+}
+
+impl<M> From<&Fit<M>> for Residuals {
+    fn from(fit: &Fit<M>) -> Self {
+        Self {
+            sum_sq: f64::from(fit.rms).powi(2) * fit.n_used as f64,
+            max_dev: fit.max_dev,
+            n_used: fit.n_used,
+            status: fit.status,
+        }
+    }
+}
+
+impl Residuals {
+    fn of_parts<A, B>(a: &[Result<Fit<A>, Error>], b: &[Result<Fit<B>, Error>]) -> Self {
+        let a = a.iter().flatten().map(Self::from);
+        let b = b.iter().flatten().map(Self::from);
+        let none = Self {
+            sum_sq: 0.0,
+            max_dev: 0.0,
+            n_used: 0,
+            status: FitStatus::Incomplete,
+        };
+        a.chain(b).fold(none, |all, part| Self {
+            sum_sq: all.sum_sq + part.sum_sq,
+            max_dev: all.max_dev.max(part.max_dev),
+            n_used: all.n_used + part.n_used,
+            ..all
+        })
+    }
+
+    fn rms(&self) -> f32 {
+        (self.sum_sq / self.n_used.max(1) as f64).sqrt() as f32
     }
 }
 
@@ -114,6 +211,13 @@ pub struct MetrologyObject {
     /// Half-width of each caliper across its scan, in pixels of model space: how much to
     /// average along the edge. Not negative.
     pub caliper_half_width: f32,
+    /// Clearance between a caliper and the corner of a rectangle, or the point where a side of a
+    /// slot turns into its end, in pixels of model space. Not negative.
+    ///
+    /// It is counted along the outline from the edge of the averaging width, so the blur of the
+    /// corner stays out of the average: the default of 3 px is enough for an edge blurred by
+    /// up to 1 px. The other shapes have no corners and ignore it.
+    pub corner_margin: f32,
     /// Edge extraction parameters.
     pub measure: MeasureConfig,
     /// Fitting parameters. A robust loss here is what makes a single bad
@@ -122,13 +226,19 @@ pub struct MetrologyObject {
 }
 
 impl MetrologyObject {
-    /// A sensible object for `shape`: 32 calipers, ±10 px search, ±5 px averaging.
+    /// A sensible object for `shape`: 32 calipers, ±10 px search, ±5 px averaging, 3 px clear
+    /// of corners.
+    ///
+    /// The calipers overlap on an outline shorter than 32 × 10 px, and the fit then states too
+    /// small a covariance ([`Fit::covariance`]). Lower `n_calipers` or
+    /// `caliper_half_width` when you read it.
     pub fn new(shape: MetrologyShape) -> Self {
         Self {
             shape,
             n_calipers: 32,
             caliper_half_len: 10.0,
             caliper_half_width: 5.0,
+            corner_margin: 3.0,
             // A caliper on a nominal edge should return that edge, not every
             // edge it crosses; `Strongest` is the sane default for a model
             // whose geometry is already approximately right.
@@ -211,12 +321,19 @@ impl MetrologyModel {
     /// [`objects`](Self::objects) order, so index `i` is always object `i` —
     /// there is no variant that drops the failures and renumbers the rest.
     /// An object that could not be measured names its [`Error`]:
-    /// - [`Error::InvalidConfig`] for fewer than 2 calipers, for a nominal line, circle, arc
-    ///   or caliper without a length, and for a caliper or fit setting that no image can be
+    /// - [`Error::InvalidConfig`] for fewer than 2 calipers (8 for a rectangle, 12 for a slot),
+    ///   for a nominal shape or caliper without a length, for a side or an end that leaves no
+    ///   room between its corner margins, and for a caliper or fit setting that no image can be
     ///   measured with, as [`Caliper::set_config`] and [`fit_line`](crate::fit::fit_line)
     ///   refuse;
     /// - [`Error::Degenerate`] when the edges found do not determine the shape;
     /// - [`Error::InsufficientData`] when too few calipers found an edge.
+    ///
+    /// A rectangle or a slot of which some parts were found is a result, with
+    /// [`FitStatus::Incomplete`] and the error of each missing part in its fit. It is an error
+    /// only when no part was found.
+    /// [`explain_model`](super::diagnostics::explain_model) says for each caliper why it found
+    /// nothing.
     pub fn apply<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -264,34 +381,47 @@ pub(crate) fn measure_placed(
 ) -> Result<MetrologyResult, Error> {
     let mut hits: Vec<MeasureEdge> = Vec::new();
     points.clear();
-    for &placement in placements {
-        cal.place(placement.into(), obj.measure)?;
-        if let Some(e) = probe(cal) {
-            points.push(e.p);
-            hits.push(e);
+    // Where the points of each part end.
+    let shares = part_shares(obj);
+    let mut ends = [0; PARTS];
+    let mut calipers = placements.iter();
+    for (share, end) in shares.into_iter().zip(&mut ends) {
+        for &placement in calipers.by_ref().take(share) {
+            cal.place(placement.into(), obj.measure)?;
+            if let Some(e) = probe(cal) {
+                points.push(e.p);
+                hits.push(e);
+            }
         }
+        *end = points.len();
     }
+    let part = |k: usize| &points[if k == 0 { 0 } else { ends[k - 1] }..ends[k]];
 
-    match obj.shape {
-        MetrologyShape::Line { .. } => {
-            let fit = fit_line(points, &obj.fit)?;
-            Ok(MetrologyResult {
-                fit: MetrologyFit::Line(fit),
-                hits,
-            })
+    let fit = match obj.shape {
+        MetrologyShape::Line { .. } => MetrologyFit::Line(fit_line(points, &obj.fit)?),
+        MetrologyShape::Circle { .. } => MetrologyFit::Circle(fit_circle(points, &obj.fit)?),
+        MetrologyShape::Ellipse { .. } => MetrologyFit::Ellipse(fit_ellipse(points, &obj.fit)?),
+        MetrologyShape::Rectangle { .. } => {
+            let fit = fit_rect([part(0), part(1), part(2), part(3)], &obj.fit)?;
+            if let [Err(e), Err(_), Err(_), Err(_)] = &fit.sides {
+                return Err(e.clone());
+            }
+            MetrologyFit::Rectangle(fit)
         }
-        MetrologyShape::Circle { .. } => {
-            let fit = fit_circle(points, &obj.fit)?;
-            Ok(MetrologyResult {
-                fit: MetrologyFit::Circle(fit),
-                hits,
-            })
+        MetrologyShape::Slot { .. } => {
+            let fit = fit_slot([part(0), part(1)], [part(2), part(3)], &obj.fit)?;
+            if let ([Err(e), Err(_)], [Err(_), Err(_)]) = (&fit.sides, &fit.ends) {
+                return Err(e.clone());
+            }
+            MetrologyFit::Slot(fit)
         }
-    }
+    };
+    Ok(MetrologyResult { fit, hits })
 }
 
 /// Where one caliper of a [`MetrologyObject`] sits, once placed — either a
-/// [`MeasureRect`] (line objects) or a [`MeasureRadial`] (circle objects).
+/// [`MeasureRect`] (lines and straight sides) or a [`MeasureRadial`] (circles, ellipses and
+/// round ends).
 ///
 /// This is exactly what [`MetrologyModel::apply`] hands a [`Caliper`] via
 /// `set_rect`/`set_radial`; [`diagnostics::layout`](super::diagnostics::layout)
@@ -302,7 +432,7 @@ pub enum CaliperShape {
     /// A rectangular caliper — see [`MeasureRect`].
     Rect(MeasureRect),
     /// A radial caliper on a circle — see [`MeasureRadial`]. Note that
-    /// `MeasureRadial::center` is the *circle's* centre, not the caliper's
+    /// `MeasureRadial::center` is the *circle's* centre, on an ellipse the centre of curvature, not the caliper's
     /// own position on the circle — the field name is inherited from the
     /// measurement geometry, not an overlay-box convention.
     Radial(MeasureRadial),
@@ -314,92 +444,6 @@ impl From<CaliperShape> for Placement {
             CaliperShape::Rect(r) => Self::Rect(r),
             CaliperShape::Radial(r) => Self::Radial(r),
         }
-    }
-}
-
-/// Compute every caliper placement for `obj` at `fixture`, without measuring.
-///
-/// The one place this geometry is written — [`MetrologyModel::measure_one`]
-/// and [`diagnostics::layout`](super::diagnostics::layout) both call this
-/// rather than each re-deriving it, so an overlay can never show a caliper
-/// somewhere the actual measurement did not look.
-pub(crate) fn caliper_placements(
-    obj: &MetrologyObject,
-    fixture: &Similarity2f,
-) -> Result<Vec<CaliperShape>, Error> {
-    const NO_LENGTH: Error = Error::InvalidConfig(
-        "a metrology object must be finite, its lengths, radius and arc not 0, and its \
-         caliper_half_width not negative",
-    );
-    if obj.n_calipers < 2 {
-        return Err(Error::InvalidConfig("metrology object needs ≥2 calipers"));
-    }
-    // The fixture may scale, and a caliper's reach must scale with the part
-    // or it will fall short of the edge it is looking for.
-    let scale = fixture.scaling();
-    let mut out = Vec::with_capacity(obj.n_calipers);
-
-    match obj.shape {
-        MetrologyShape::Line { a, b } => {
-            let (a, b) = (fixture * a, fixture * b);
-            let along = (b - a).normalized_or_zero();
-            if along.norm() < 0.5 {
-                return Err(NO_LENGTH);
-            }
-            let normal = along.perp();
-            for i in 0..obj.n_calipers {
-                let f = i as f32 / (obj.n_calipers - 1) as f32;
-                let center = a + (b - a) * f;
-                out.push(CaliperShape::Rect(MeasureRect {
-                    center,
-                    angle: normal.y.atan2(normal.x),
-                    half_len: obj.caliper_half_len * scale,
-                    half_width: obj.caliper_half_width * scale,
-                }));
-            }
-        }
-        MetrologyShape::Circle {
-            center,
-            radius,
-            arc,
-        } => {
-            let center = fixture * center;
-            let radius = radius * scale;
-            let (start, extent) = arc.unwrap_or((0.0, core::f32::consts::TAU));
-            if extent == 0.0 {
-                return Err(NO_LENGTH);
-            }
-            // A rotating fixture rotates the arc with the part.
-            let start = start + fixture.isometry.rotation.angle();
-            // A full circle wraps, so the last caliper would repeat the
-            // first; an arc has two distinct ends worth measuring.
-            let closed = (extent.abs() - core::f32::consts::TAU).abs() < 1e-3;
-            let denom = if closed {
-                obj.n_calipers as f32
-            } else {
-                (obj.n_calipers - 1) as f32
-            };
-            for i in 0..obj.n_calipers {
-                let phi = start + extent * i as f32 / denom;
-                // Radial, not rect: a rect averages along a chord, which on
-                // a curved edge samples the wrong side of the transition
-                // and biases the radius inward (−0.12 px at width 5,
-                // radius 40). `MeasureRadial` averages along the arc, so
-                // every averaged sample sits at the same radius.
-                out.push(CaliperShape::Radial(MeasureRadial {
-                    center,
-                    radius,
-                    angle: phi,
-                    half_len: obj.caliper_half_len * scale,
-                    half_width: obj.caliper_half_width * scale,
-                }));
-            }
-        }
-    }
-    if out.iter().all(|&shape| Placement::from(shape).is_valid()) {
-        Ok(out)
-    } else {
-        Err(NO_LENGTH)
     }
 }
 
