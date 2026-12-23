@@ -9,7 +9,7 @@ use super::config::{Polarity, Refinement, ShapeSearchConfig};
 use super::model::{ModelPoint, ShapeModel};
 use super::nms::{InstanceMask, suppress};
 use super::refine::{
-    CAPTURE_PX, LevelField, Pose, SceneEdges, capture, capture_in_range, interpolate, least_squares,
+    CAPTURE_PX, LevelField, Pose, SceneEdges, capture, interpolate, least_squares,
 };
 use super::score::{Bound, RotPoint, rotate_into, score_pose, score_span};
 use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima};
@@ -351,11 +351,7 @@ impl ShapeMatcher {
                 scale: cand.scale,
             };
             if cfg.refinement != Refinement::None {
-                let on_edges = if cfg.refinement == Refinement::Interpolate {
-                    capture_in_range(&mut edges, &lvl.points, pose, lvl.radius, scales)
-                } else {
-                    capture(&mut edges, &lvl.points, pose, lvl.radius, scales)
-                };
+                let on_edges = capture(&mut edges, &lvl.points, pose, lvl.radius, scales);
                 pose = on_edges.unwrap_or_else(|| {
                     interpolate(
                         edges.field.around(lvl.radius, pose),

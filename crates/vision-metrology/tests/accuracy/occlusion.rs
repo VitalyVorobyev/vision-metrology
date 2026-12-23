@@ -205,12 +205,11 @@ fn neighbouring_edges_do_not_capture_the_pose() {
     }
 }
 
-/// A search at a fixed scale returns that scale, and a position from the edges, for a part of
-/// nearly that size.
+/// The default search has a fixed scale. Its pose comes from the edges, with their scale.
 #[test]
-fn a_fixed_scale_is_kept_and_the_position_comes_from_the_edges() {
+fn the_default_pose_comes_from_the_edges() {
     let model = teach(sdf_l_shape, 0.8);
-    for (size, limit) in [(1.0f32, 0.03), (1.005, 0.15)] {
+    for size in [1.0f32, 1.005, 1.01] {
         for (cx, cy, angle) in places() {
             let (sn, cs) = angle.sin_cos();
             let scene: Image<u8> = Image::from_fn(SM_SIZE, SM_SIZE, |x, y| {
@@ -221,9 +220,15 @@ fn a_fixed_scale_is_kept_and_the_position_comes_from_the_edges() {
             });
             let found = ShapeMatcher::new().find(&scene, &model, &ShapeSearchConfig::default());
             let m = found.first().expect("the part is found");
-            let off = (m.position - expected_position(&model, cx, cy, angle)).norm();
-            assert_eq!(m.scale(), 1.0, "size {size}");
-            assert!(off < limit, "size {size} at ({cx}, {cy}): {off} px");
+            let truth = Similarity2f::new(Vec2f::new(cx, cy), angle, size)
+                * Point2f::new(model.origin().x - 160.0, model.origin().y - 160.0);
+            let off = (m.position - truth).norm();
+            let scale = (m.scale() - size).abs();
+            assert!(off < 0.04, "size {size} at ({cx}, {cy}): {off} px");
+            assert!(
+                scale < 0.001,
+                "size {size} at ({cx}, {cy}): scale off by {scale}"
+            );
         }
     }
 }

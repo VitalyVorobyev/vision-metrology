@@ -12,8 +12,8 @@ Each pad and each detection count at most once. The positions are approximate vi
 
 | Proposal minimum | Final cutoff | Grid only | Interpolated | Least squares |
 |---|---|---:|---:|---:|
-| 0.70 | 0.70 | 42/43 | 38/43 | 39/43 |
-| 0.65 | 0.70 | 42/43 | 38/43 | 40/43 |
+| 0.70 | 0.70 | 42/43 | 40/43 | 39/43 |
+| 0.65 | 0.70 | 42/43 | 40/43 | 40/43 |
 | 0.65 | 0.65 | 43/43 | 43/43 | 43/43 |
 
 The middle row uses a separate proposal threshold. The lower search
@@ -89,13 +89,12 @@ origin. No run truncated or returned extra instances.
 | Policy | Hits | Estimates outside grid | Hits with actual pose outside | Worst position (px) | Worst angle (°) | Worst relative scale (%) |
 |---|---:|---:|---:|---:|---:|---:|
 | Grid only | 28 | 8 | 12 | 0.647 | 1.000 | 3.163 |
-| Interpolation | 28 | 15 | 12 | 0.109 | 0.011 | 0.990 |
+| Interpolation | 28 | 20 | 12 | 0.046 | 0.014 | 0.050 |
 | Least squares | 28 | 20 | 12 | 0.026 | 0.0064 | 0.046 |
 | Reject fits outside | 8 | 0 | 0 | 0.025 | 0.0008 | 0.035 |
 | Fall back to an earlier result | 20 | 0 | 4 | 0.647 | 1.000 | 2.100 |
 
-Errors cover accepted hits only. `Interpolate` keeps the unit scale
-of the second grid for a part 1% larger or smaller, which is its error of 0.99%. Even grid-only search allows local steps
+Errors cover accepted hits only. Even grid-only search allows local steps
 beyond the interval during pyramid descent. Strict rejection loses eight
 valid poses. Choosing the highest-scoring in-range result from separate
 grid and interpolation searches recovers them but also admits four

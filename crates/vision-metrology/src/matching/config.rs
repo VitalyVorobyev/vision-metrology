@@ -43,9 +43,9 @@ pub enum Refinement {
     /// points. Accuracy 0.01–0.05 px on a focused edge, also with a part of the model
     /// covered, and up to 0.3 px in clutter that touches the outline.
     ///
-    /// A fixed scale range keeps its scale, unless the edges put the outline more than
-    /// 0.5 px away from it. Then the scale is measured. Where too few edges are visible
-    /// to fit, a quadratic through the neighbouring scores gives the pose, to 0.1–0.3 px.
+    /// The scale is measured even when the search range fixes it. Where too few edges are
+    /// visible to fit, a quadratic through the neighbouring scores gives the pose, to
+    /// 0.1–0.3 px.
     #[default]
     Interpolate,
     /// Refine the fit to the edges with every model point, over several passes. Accuracy 0.02–0.05 px on a focused

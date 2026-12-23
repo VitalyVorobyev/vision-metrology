@@ -353,9 +353,7 @@ unobservable — a circle has no orientation. The solver leaves out every motion
 that would move the edges by less than 1% of its own size, and solves for the
 rest: a disc keeps the grid's angle and still gets its position and scale.
 
-With a fixed scale range such as `(1, 1)`, `Interpolate` keeps that scale unless the
-edges disagree by more than 0.5 px at the outline. A part 0.5% larger than the model then reads
-a scale of 1, and its position is off by up to 0.14 px on a part 70 px across. `LeastSquares` always measures the scale, so a part that is
+Both modes measure the scale, also with a fixed scale range such as `(1, 1)`: a part that is
 1% larger than the model reads 1.01.
 
 ## Checking poses on your own data
