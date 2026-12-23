@@ -10,7 +10,9 @@
 //! first step. The next measured step decides: when it agrees with the rejected one, and
 //! better than with the prediction, the filter starts again at the rejected step. In a
 //! steady acceleration or a turn no two steps agree, so the gate also gives way at the
-//! [`MAX_REJECTED`]th rejection in a row.
+//! [`MAX_REJECTED`]th rejection in a row. In a stop-and-go motion the steps between the moves
+//! are accepted, so a rejected step is also taken back when it agrees with one rejected in
+//! the last [`HISTORY`] steps.
 
 use nalgebra::{Matrix3, Vector2, Vector3};
 use vm_primitives::Error;
@@ -35,11 +37,17 @@ pub(super) struct FilterStep {
     /// Predicted covariance (the predicted state is the previous filtered one).
     p_pred: Matrix3<f64>,
     gated: bool,
+    /// The gate rejected this step, even if that was taken back since.
+    outlying: bool,
 }
 
 /// The rejection in a row at which the whole run is taken back: wrong steps come alone or in
 /// pairs, so three in a row mean that the substrate moves unlike the random walk.
 const MAX_REJECTED: usize = 3;
+
+/// How many steps back a rejected step is compared with others: a move that repeats belongs
+/// to the motion, while single errors rarely agree within so few steps.
+const HISTORY: usize = 10;
 
 /// A diffuse start: far wider than any plausible increment.
 fn diffuse() -> Matrix3<f64> {
@@ -96,11 +104,26 @@ fn filter_step(
     distance
 }
 
-/// How far apart the measurements of steps `j < k` are, σ², given the motion noise between
-/// them.
-fn disagreement(filt: &[FilterStep], j: usize, k: usize, q: &Matrix3<f64>) -> Option<f64> {
+/// How far apart the measurements of steps `j` and `k` are, σ², given the motion noise of
+/// `steps` steps.
+fn disagreement(
+    filt: &[FilterStep],
+    j: usize,
+    k: usize,
+    q: &Matrix3<f64>,
+    steps: usize,
+) -> Option<f64> {
     let ((a, ra), (b, rb)) = (filt[j].seen?, filt[k].seen?);
-    mahalanobis2(&(b - a), &(ra + rb + q * (k - j) as f64)).map(|(d2, _)| d2)
+    mahalanobis2(&(b - a), &(ra + rb + q * steps as f64)).map(|(d2, _)| d2)
+}
+
+/// The latest step within [`HISTORY`] before `k` that the gate rejected and that agrees with
+/// step `k`. The two are compared like neighbours: the random walk between them says nothing
+/// about a move that repeats.
+fn repeats(filt: &[FilterStep], k: usize, q: &Matrix3<f64>, gate2: f64) -> Option<usize> {
+    (k.saturating_sub(HISTORY)..k)
+        .rev()
+        .find(|&j| filt[j].outlying && disagreement(filt, j, k, q, 1).is_some_and(|d2| d2 <= gate2))
 }
 
 /// Measured steps rejected in a row, with none accepted between them.
@@ -121,9 +144,10 @@ fn filter(filt: &mut [FilterStep], q: &Matrix3<f64>, gate2: f64) {
         if filt[k].seen.is_none() {
             continue;
         }
+        filt[k].outlying = filt[k].gated;
         let before = rejected.take();
         let confirmed = before.as_ref().map(|run| run.last).filter(|&j| {
-            disagreement(filt, j, k, q)
+            disagreement(filt, j, k, q, k - j)
                 .zip(from_prediction)
                 .is_some_and(|(apart, predicted)| apart <= gate2 && apart < predicted)
         });
@@ -134,12 +158,24 @@ fn filter(filt: &mut [FilterStep], q: &Matrix3<f64>, gate2: f64) {
             (filt[j].gated, filt[k].gated) = (false, false);
             match lone.take() {
                 Some(first) => {
-                    filt[first].gated = true;
+                    (filt[first].gated, filt[first].outlying) = (true, true);
                     0
                 }
                 None => j,
             }
-        } else if filt[k].gated {
+        } else if !filt[k].gated {
+            lone = (!started).then_some(k);
+            started = true;
+            continue;
+        } else if let Some(j) = repeats(filt, k, q, gate2) {
+            lone = None;
+            filt[k].gated = false;
+            if std::mem::take(&mut filt[j].gated) {
+                j
+            } else {
+                k
+            }
+        } else {
             let run = Rejected {
                 first: before.as_ref().map_or(k, |run| run.first),
                 last: k,
@@ -152,10 +188,6 @@ fn filter(filt: &mut [FilterStep], q: &Matrix3<f64>, gate2: f64) {
             lone = None;
             filt[run.first..=k].iter_mut().for_each(|s| s.gated = false);
             run.first
-        } else {
-            lone = (!started).then_some(k);
-            started = true;
-            continue;
         };
         for i in restart..=k {
             filter_step(filt, i, i == restart, q, f64::INFINITY);
@@ -179,20 +211,27 @@ impl RigPoseEstimator {
     /// - the next measured step agrees with the rejected one within the same gate, and
     ///   better than with the prediction. A first step that the next two contradict in this
     ///   way is rejected in their place;
-    /// - three measured steps in a row are rejected, as in a steady acceleration or a turn.
+    /// - three measured steps in a row are rejected, as in a steady acceleration or a turn;
+    /// - the rejected step agrees with one rejected at most ten steps before, as in a
+    ///   stop-and-go motion.
     ///
-    /// The run is then used after all, its `gated` marks are cleared, and nothing is smoothed
-    /// across its start. So a single wrong step is rejected wherever it falls, and so are two
-    /// in a row that disagree with each other. Two that agree, or three or more in a row,
-    /// count as motion and pass, as they would without a gate. A change at the last step, or
-    /// one over the last two that does not settle, counts as an error.
+    /// These steps are then used after all, their `gated` marks are cleared, and nothing is
+    /// smoothed across the first of them. So a single wrong step is rejected wherever it
+    /// falls, and so are two that disagree with each other, as long as the motion itself
+    /// stays within the gate. Wrong steps that agree within ten steps, or three or more in a
+    /// row, count as motion and pass, as they would without a gate. A change at the last
+    /// step, or one over the last two that does not settle, counts as an error.
+    ///
+    /// **A move that comes back less often than every ten steps**, like that of a slow
+    /// indexing table, looks like an error each time and is lost: with 3 mm every 20 steps,
+    /// 80 steps ended 12 mm off. Raise [`motion_noise`](RigSmootherConfig::motion_noise) for
+    /// such a motion; 1 mm gave 0.3 mm here, but then errors of a few millimetres pass.
     ///
     /// Under a steady acceleration above the gate, a run that ends before its third step
     /// still loses one or two good steps. With the default settings and 80 simulated steps,
     /// the final position was off by 1.1 mm for a ramp of 0.6 mm per step (0.8 mm
-    /// unsmoothed), 2.5 mm for one of 1.5 mm per step (1.9 mm), and 2.3 mm for an
-    /// oscillation of ±3 mm over 16 steps (0.3 mm). A
-    /// [`motion_noise`](RigSmootherConfig::motion_noise) that matches the motion avoids it.
+    /// unsmoothed), and 2.5 mm for one of 1.5 mm per step (1.8 mm). A `motion_noise` that
+    /// matches the motion avoids it.
     pub fn smooth(
         &mut self,
         trajectory: &RigTrajectory,
@@ -251,6 +290,7 @@ impl RigPoseEstimator {
                 p: Matrix3::zeros(),
                 p_pred: Matrix3::zeros(),
                 gated: false,
+                outlying: false,
             }
         }));
         filter(&mut filt, &q, gate2);

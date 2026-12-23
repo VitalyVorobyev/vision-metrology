@@ -141,7 +141,8 @@ impl Default for RigPoseConfig {
 pub struct RigSmootherConfig {
     /// Random-walk noise of the increment from one step to the next. State the acceleration
     /// that the substrate really has: with a gate, a steady acceleration of more than
-    /// `gate_sigma` times this per step can lose good steps.
+    /// `gate_sigma` times this per step can lose good steps, and a move that comes back less
+    /// often than every ten steps is lost.
     pub motion_noise: MotionNoise,
     /// When set, a step whose increment lies further than this many σ (Mahalanobis, three
     /// degrees of freedom) from the filter's prediction is treated as unmeasured, unless

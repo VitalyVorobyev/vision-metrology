@@ -2644,8 +2644,10 @@ class RigSmootherConfig:
     """Settings of `RigPoseEstimator.smooth`. `motion_noise` defaults to `MotionNoise()`: the
     change of the step from one frame to the next. A step further than `gate_sigma` standard
     deviations from the prediction counts as unmeasured; `None` turns that off. Single wrong
-    steps, and two in a row that disagree, are rejected. Two that agree, or three or more in
-    a row, count as motion: they are used, and their `gated` flags are cleared."""
+    steps, and two that disagree, are rejected. Two that agree within ten steps, or three or
+    more in a row, count as motion: they are used, and their `gated` flags are cleared. A
+    move that comes back less often than every ten steps is lost as an error: raise
+    `motion_noise` for such a stop-and-go motion."""
 
     motion_noise: MotionNoise
     gate_sigma: float | None

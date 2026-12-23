@@ -115,6 +115,7 @@ fn a_calibration_with_a_missing_and_an_unusable_camera_is_refused() {
         ("array document", b"[]".to_vec()),
         ("string document", b"\"kind\"".to_vec()),
         ("not text", b"\xff\xfe\xfa".to_vec()),
+        ("deep array", [vec![b'['; 100_000], vec![b']'; 100_000]].concat()),
     ] {
         let result = commands::calibration::calibration_upload(&state, "bad.json".into(), bytes);
         let error = result.expect_err(name).to_string();

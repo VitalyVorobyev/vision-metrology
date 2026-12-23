@@ -31,6 +31,8 @@ async def upload_calibration(file: UploadFile) -> CalibrationOut:
         json.loads(raw)
     except ValueError as exc:  # not JSON, or not text
         raise HTTPException(400, f"not valid JSON: {exc}") from None
+    except RecursionError:
+        raise HTTPException(400, "not a calibration: the JSON is nested too deeply") from None
     try:
         rec = store.add_calibration(file.filename or "calibration.json", raw)
     except ValueError as exc:

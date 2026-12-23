@@ -14,6 +14,9 @@ import export_contract_fixtures as gen  # noqa: E402
 _INF, _NAN = float("inf"), float("nan")
 _CIRCLE = {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0, "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0}
 
+# Deeper than the JSON reader of any supported Python follows.
+DEEP = 1_000_000
+
 
 @pytest.mark.parametrize(
     "plane",
@@ -112,9 +115,11 @@ def _rename(part: str, camera: str):
         b"[]",
         b"\"kind\"",
         b"\xff\xfe\xfa",
+        b"[" * DEEP + b"]" * DEEP,
+        b'{"kind": "rig_extrinsics", "cameras": ' + b"[" * DEEP + b"]" * DEEP + b"}",
     ],
     ids=["extrinsic-1-is-2", "intrinsic-1-is-2", "extrinsic-0-is-2", "extrinsic-1-gone", "no-extrinsic",
-         "null-extrinsic", "unnumbered", "list", "array-document", "string-document", "not-text"],
+         "null-extrinsic", "unnumbered", "list", "array-document", "string-document", "not-text", "deep-array", "deep-cameras"],
 )
 def test_a_calibration_with_a_missing_and_an_unusable_camera_is_refused(payload):
     client, tmp = gen.isolated_client()

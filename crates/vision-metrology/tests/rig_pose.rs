@@ -20,6 +20,8 @@
 #[path = "rig/fixture.rs"]
 mod fixture;
 
+use std::f64::consts::TAU;
+
 use fixture::{Inc, Rng, increments, poses, shifts, views, views_scaled};
 use vision_metrology::metric::rig::{
     RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigStep, RigTrajectory, RotationHold,
@@ -456,6 +458,58 @@ fn the_gate_gives_way_to_a_steady_acceleration_and_to_a_turn() {
             assert!(s.gated.len() <= 2, "{name}: gated {:?}", s.gated);
             assert!(s.moved < limit, "{name}, noise {noise}: {} mm", s.moved);
         }
+    }
+}
+
+/// An indexing table: the steps between the moves are accepted, so no two moves are
+/// rejected in a row. A move that agrees with an earlier rejected one is motion.
+#[test]
+fn the_gate_follows_a_stop_and_go_motion() {
+    let cycle = |steps: &[f64]| along_x((0..81).map(|k| steps[k % steps.len()]));
+    let swing = along_x((0..80).map(|k| 3.0 * (TAU * k as f64 / 5.0).sin()));
+    let mut rare = [0.0; 10];
+    rare[9] = 3.0;
+    for (name, truth) in [
+        ("0 0 3", cycle(&[0.0, 0.0, 3.0])),
+        ("0 3", cycle(&[0.0, 3.0])),
+        ("3 0 0", cycle(&[3.0, 0.0, 0.0])),
+        ("3 3 0", cycle(&[3.0, 3.0, 0.0])),
+        ("0 0 2 5", cycle(&[0.0, 0.0, 2.0, 5.0])),
+        ("every tenth", cycle(&rare)),
+        ("swing", swing),
+    ] {
+        for noise in [0.0, 0.2, 0.8] {
+            let s = smoothed(&truth, &truth, noise, &[]);
+            assert!(s.gated.is_empty(), "{name}: gated {:?}", s.gated);
+            assert!(s.moved < 0.6, "{name}, noise {noise}: {} mm", s.moved);
+        }
+    }
+    // One wrong step among the moves is still rejected.
+    let truth = cycle(&[0.0, 0.0, 3.0]);
+    let mut shown = truth.clone();
+    shown[39].ty += 3.0;
+    assert_eq!(smoothed(&shown, &truth, 0.2, &[]).gated, [40]);
+}
+
+/// The same error twice is taken for a motion when it comes back within ten steps.
+#[test]
+fn a_wrong_step_that_repeats_passes_only_within_ten_steps() {
+    let steady = along_x([0.5; 60]);
+    for (apart, gated) in [
+        (4, vec![]),
+        (10, vec![]),
+        (11, vec![20, 31]),
+        (25, vec![20, 45]),
+    ] {
+        let mut shown = steady.clone();
+        shown[19].ty += 3.0;
+        shown[19 + apart].ty += 3.0;
+        let s = smoothed(&shown, &steady, 0.2, &[]);
+        assert_eq!(s.gated, gated, "{apart} steps apart");
+        // Two errors that differ are both rejected.
+        shown[19 + apart].ty -= 6.0;
+        let s = smoothed(&shown, &steady, 0.2, &[]);
+        assert_eq!(s.gated, [20, 20 + apart], "{apart} steps apart");
     }
 }
 
