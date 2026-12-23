@@ -617,8 +617,8 @@ def test_config_validation_errors():
     for bad in (
         dict(origin=(nan, 40.0)),
         dict(reference_angle=inf),
-        dict(angle_max=inf),
-        dict(scale_max=inf),
+        dict(angle_max=nan),
+        dict(scale_max=nan),
         dict(min_contrast=vm.Contrast.raw(nan)),
     ):
         with pytest.raises(ValueError):
