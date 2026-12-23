@@ -1911,6 +1911,25 @@ def test_corr_displacement_recovers_a_subpixel_shift_with_lk():
     assert d.score > 0.5
 
 
+def test_corr_displacement_ignores_brightness_and_reports_the_search_limit():
+    shape = (120, 120)
+    sample = _value_noise_sampler(seed=2)
+    prev = _render_corr_frame(sample, shape)
+    window = (40.0, 40.0, 40.0, 40.0)
+
+    moved = _render_corr_frame(sample, shape, dx=2.3, dy=-1.6)
+    cfg = vm.DisplacementConfig(window=window)
+    plain = vm.displacement(prev, moved, cfg)
+    dimmed = np.round(0.5 * moved.astype(np.float64) + 60.0).astype(np.uint8)
+    d = vm.displacement(prev, dimmed, cfg)
+    assert abs(d.dx - plain.dx) < 0.03
+    assert abs(d.dy - plain.dy) < 0.03
+
+    beyond = _render_corr_frame(sample, shape, dx=7.0, dy=0.0)
+    with pytest.raises(ValueError, match="outside the search radius"):
+        vm.displacement(prev, beyond, vm.DisplacementConfig(window=window, search=(6, 6)))
+
+
 def test_corr_config_defaults_and_refine_tag():
     cfg = vm.CorrConfig()
     assert cfg.rotation is False

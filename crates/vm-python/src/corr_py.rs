@@ -170,7 +170,13 @@ impl Displacement {
 /// Two-stage: a bounded ZNCC search (corrmatch, rotation off) around the
 /// window's position in `prev`, then — by default — translation-only
 /// inverse-compositional Lucas-Kanade on top, which removes the quadratic
-/// peak's bias toward integer pixel positions.
+/// peak's bias toward integer pixel positions. Neither stage is moved by one
+/// gain and one offset over the window, unless grey values saturate.
+///
+/// Raises `ValueError` when the correlation stays below `min_score`, or when
+/// the window matches better just outside `search` than inside it. Only
+/// placements with the whole window inside `curr` are searched, so keep the
+/// window `search` pixels from every edge.
 #[pyfunction]
 pub fn displacement(
     py: Python<'_>,
