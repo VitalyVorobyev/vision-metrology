@@ -573,3 +573,38 @@ fn displacement_ignores_stride_and_transposition() {
     let moved = (nalgebra::Vector2::new(t.shift.y, t.shift.x) - whole.shift).amax();
     assert!(moved < 1e-4, "transposing moved the shift by {moved}");
 }
+
+/// A straight bead fixes the shift across it and not along it. With the search radius along
+/// it at 0, the shift across it is measured, up to a few degrees off the axis.
+#[test]
+fn displacement_measures_a_straight_bead_across_its_axis() {
+    let bead = |deg: f32, shift: f32| {
+        let (s, c) = deg.to_radians().sin_cos();
+        Image::from_fn(160, 160, |x, y| {
+            let d = (y as f32 - 80.0 - shift) * c - (x as f32 - 80.0) * s;
+            (60.0 + 120.0 * (-d * d / 18.0).exp()).round() as u8
+        })
+    };
+    for deg in [0.0, 1.0, -1.0, 3.0] {
+        for shift in [-4.3, 0.4, 2.7] {
+            let (prev, curr) = (bead(deg, 0.0), bead(deg, shift));
+            let cfg = DisplacementConfig {
+                window: Rect2f {
+                    x: 48.0,
+                    y: 48.0,
+                    width: 64.0,
+                    height: 64.0,
+                },
+                search: (0, 12),
+                ..DisplacementConfig::default()
+            };
+            let d = displacement(&prev.as_view(), &curr.as_view(), &cfg).unwrap();
+            assert_eq!(d.shift.x, 0.0);
+            assert!(
+                (d.shift.y - shift).abs() < 0.05,
+                "{deg} deg: {} for {shift}",
+                d.shift.y
+            );
+        }
+    }
+}

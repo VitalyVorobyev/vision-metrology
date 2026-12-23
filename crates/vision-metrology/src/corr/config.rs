@@ -157,7 +157,9 @@ pub enum Refine {
     LucasKanade {
         /// Iteration count. After three, the shift is within 0.01 px of the
         /// converged one on texture blurred by 0.5 px or more, in a 32 px
-        /// window. Sharper texture takes a few more. The normal matrix is
+        /// window. Sharper texture takes a few more. Stripes with a period
+        /// under about 3 px may not converge at all: use [`Refine::None`]
+        /// for them. The normal matrix is
         /// built once from the template's own gradient
         /// (inverse-compositional), so each extra iteration costs one
         /// resample of the window, no more.

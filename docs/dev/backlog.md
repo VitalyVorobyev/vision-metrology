@@ -53,8 +53,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   the covariance would make the test noise-independent.
 - **`TranslationEstimator` has a phase bias under noise.** With 3 grey levels of noise in a
   96 px window, the worst bias over the subpixel phase is 0.019 px on texture blurred by
-  sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement` has 0.003 px on the same images. Without
-  noise it is at most 0.005 px. Find the cause before choosing a remedy.
+  sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement`, in a 64 px window on the same
+  images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. Find
+  the cause before choosing a remedy.
+- **`displacement` can be wrong when all contrast lies in the outer 2 px of the window.** On a
+  photo of a circuit board, reduced 4 times, a 32 px window read (−1.14, −0.46) for a true shift
+  of (−0.50, −0.25), with a score of 0.94. Taking the border gradients from the image, or
+  refusing a step that lowers the correlation, did not help overall.
 - **Similarity is not yet promoted.** Its recalibrated check raises coverage on the
   development sequences, but its reciprocal-closure p95 there is worse than translation's (more,
   and harder, pairs accepted), and the held-out evidence is thin. It stays behind

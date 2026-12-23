@@ -16,13 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   offset, and the same cases are within 0.03 px. Each iteration also moved only 1/32 of the
   way: at unchanged brightness the worst bias of the default setting falls from 0.020 to
   0.006 px. Results change with `Refine::LucasKanade`, the default, and the time per call does
-  not. If the refinement would move more than 1 px, the correlation peak is returned. A brightness
-  ramp across the window still moves the shift.
+  not. If the refinement would move more than 1 px, the correlation peak is returned. A steep
+  brightness ramp across the window moves the shift more than before: 60 grey levels over
+  24 px give an rms error of 0.17 px, up from 0.10.
 - **`corr::displacement` returned a shift for content that moved past the search radius.** With
   `search` 12, a true shift of 13 px returned 12.09 px with a score of 0.947. It is now
   `Error::Degenerate` (`ValueError` in Python), as for a low score: raise `search` to the
   largest motion you expect. Shifts within half a pixel of the radius are now measured to
-  subpixel accuracy: 11.6 px used to return 11.96 px.
+  subpixel accuracy: 11.6 px used to return 11.96 px. A window that shows only a straight edge
+  or bead now often fails, because nothing fixes the shift along it. Use a window with texture
+  in both directions, or set the search radius along the edge to 0.
 - `corr::displacement` accepts any search radius: one larger than the image searches the whole
   image. A huge one used to overflow. An axis with radius 0 keeps a shift of exactly 0.
 - The documentation of `corr::displacement` now states that content which leaves the image can

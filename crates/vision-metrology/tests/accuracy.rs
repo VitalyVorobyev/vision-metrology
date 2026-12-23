@@ -1309,7 +1309,7 @@ struct Row {
 /// | estimate_verify_position (px)        | 0.0191              | 0.0048           | 0.04            | 0.01              |
 /// | rectify_repeatability (8-bit units)  | 0.8775              | 1.6883           | 1.30            | 2.50              |
 /// | displacement_quadratic (px)          | 0.0239              | 0.0164           | 0.04            | 0.025             |
-/// | displacement_lk (px, 2026-12-22)     | 0.0061              | 0.0089           | 0.01            | 0.014             |
+/// | displacement_lk (px, 2026-12-23)     | 0.0059              | 0.0088           | 0.01            | 0.014             |
 /// | rig_pose_translation (mm, 2026-10-16) | 0.0002              | 0.0016           | 0.0004          | 0.0025            |
 /// | rig_pose_rotation (deg, 2026-10-16)  | 0.0003              | 0.0029           | 0.0005          | 0.0045            |
 /// | fit_rigid_rotation (deg, 2026-12-02) | 0.0042              | 0.0633           | 0.0065          | 0.095             |
