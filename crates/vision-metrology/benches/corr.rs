@@ -17,7 +17,7 @@
 //! at the coarse level, corrmatch's own cost — this wrapper adds nothing
 //! per candidate). `displacement`'s Lucas-Kanade stage adds ~7% over the
 //! quadratic-only baseline: 3 iterations over a 200x65 window, each one
-//! bilinear sample of `curr` per template pixel plus a 2x2 solve — cheap
+//! resample of `curr` under the window plus a 3x3 product — cheap
 //! next to stage 1's own bounded ZNCC search.
 
 use criterion::{Criterion, criterion_group, criterion_main};

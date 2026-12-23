@@ -563,6 +563,18 @@ fn shifted(
 }
 ```
 
+A uniform change of brightness or contrast between the frames does not move the shift. The
+call fails when the content moved further than `search` (12 px by default): raise `search`
+to the largest motion you expect. Two choices are the caller's:
+
+- **Keep the window at least `search` pixels from every image edge.** If its content leaves
+  the image, the call can return a wrong shift with a high score.
+- **Use a window with texture in both directions.** A window that shows only a straight bead
+  says nothing about motion along the bead. The match then slides along it, and the call
+  often fails because the best match lies outside `search`; a larger radius does not help. If
+  the bead runs within a few degrees of an image axis, set that axis's search radius to 0: the
+  shift along it is then 0.
+
 A prior moved this way is off by a translation or a smooth deformation. When that is
 within the tracking reach, the tracker converges in a few passes. Error in the prior's
 own shape converges more slowly ([When to use it](#when-to-use-it)). Either way,

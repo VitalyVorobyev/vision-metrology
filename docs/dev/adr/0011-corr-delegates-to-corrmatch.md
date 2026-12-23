@@ -1,7 +1,7 @@
 # ADR-0011: Cross-correlation delegates to corrmatch
 
 - Status: Accepted
-- Date: 2026-10-12
+- Date: 2026-12-22
 
 ## Context
 
@@ -27,7 +27,12 @@ That contract is not represented by corrmatch's current high-level matching inte
   - Stage 1 is a bounded corrmatch search around the previous position.
   - Stage 2 is translation-only inverse-compositional Lucas–Kanade on the template's own
     gradient. A parabola fitted to a discrete correlation surface is biased towards integer
-    positions, and only a second, differently biased estimator removes that bias.
+    positions, and only a second, differently biased estimator removes that bias. It fits a
+    gain and an offset along with the shift, so both stages ignore the same photometric
+    change. It resamples with four-point Lagrange weights, because the odd third-order error
+    of bilinear interpolation would lock the result to the pixel grid again. The Scharr
+    gradient weights the equations, and a 7-point derivative predicts their response to a
+    shift. With Scharr for both, the steps overshoot on sharp texture and never settle.
 - **Masked local registration is a narrow native exception.** `TranslationEstimator` accepts
   two image views, independently framed validity masks and an optional displacement
   prediction. Its bounded box-mean pyramid search uses jointly valid ZNCC, followed by
@@ -73,4 +78,4 @@ That contract is not represented by corrmatch's current high-level matching inte
   ([roadmap](../roadmap.md#05-one-breaking-release)).
 - Masked translation and local similarity have their own accuracy rows, allocation gate, benchmarks and Python
   parity. Private sequence evaluation is development tooling and never writes source
-  annotations. The existing `displacement` implementation and semantics are unchanged.
+  annotations.
