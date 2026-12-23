@@ -303,6 +303,7 @@ fn fit_pose(
     weights: Option<&[f32]>,
     cfg: &FitConfig,
 ) -> Result<Solved, Error> {
+    cfg.loss.validate()?;
     let active = validate(src, dst, weights)?;
     let support = match &cfg.ransac {
         Some(rc) => consensus(similarity, src, dst, weights, &active, rc)?,

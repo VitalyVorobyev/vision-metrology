@@ -111,11 +111,9 @@ impl Caliper {
     }
 
     fn new(placement: Placement, cfg: MeasureConfig) -> Self {
-        let mut det = Edge1DDetector::new();
-        det.set_sigma(cfg.profile.sigma.max(1e-3));
         Self {
             placement,
-            det,
+            det: Edge1DDetector::new(),
             levels_finder: LevelCrossing1D::new(),
             cont: ContinuousProfile::default(),
             cfg,
@@ -263,6 +261,11 @@ impl Caliper {
         &mut self,
         input: Input<'_, P>,
     ) -> Result<&[MeasureEdge], RejectReason> {
+        if !self.can_run() {
+            self.profile.clear();
+            self.clear_results();
+            return Err(RejectReason::InvalidConfig);
+        }
         let inside = self.build_profile(input);
         if !inside && self.cfg.profile.off_image == OffImage::Reject {
             self.clear_results();
@@ -284,7 +287,8 @@ impl Caliper {
     /// pairing needs every edge of both polarities to be visible.
     /// [`MeasureConfig::locate`] still applies; [`Locate::MidpointCrossing`] finds a
     /// single edge, so it never forms a pair. With [`OffImage::Reject`], a
-    /// clipped profile returns no pairs. Use [`Self::measure`] for the reason.
+    /// clipped profile returns no pairs, and neither does a caliper that cannot run as
+    /// configured ([`RejectReason::InvalidConfig`]). Use [`Self::measure`] for the reason.
     pub fn measure_pairs<P: Pixel>(&mut self, img: impl AsImageView<Pixel = P>) -> &[MeasurePair] {
         let saved = (self.cfg.select, self.cfg.polarity);
         self.cfg.select = EdgeSelect::All;
@@ -319,6 +323,40 @@ impl Caliper {
     /// Returns `false` when any sample fell outside the image (for `Continuous`, when any
     /// sample's support did), so the caller can report [`RejectReason::OffImage`] rather
     /// than silently measuring border fill.
+    /// Whether the settings and the placement describe a scan of bounded size: see
+    /// [`RejectReason::InvalidConfig`].
+    fn can_run(&self) -> bool {
+        const MAX_SAMPLES: usize = 1 << 22;
+        const MAX_RADIUS: f32 = 65_536.0;
+        let (cfg, p) = (&self.cfg, &self.cfg.profile);
+        let level = match cfg.locate {
+            Locate::GradientPeak { .. } => [0.0; 4],
+            Locate::MidpointCrossing { min_contrast, .. } => [min_contrast, 0.0, 0.0, 0.0],
+            Locate::HalfContrast {
+                flank_near_px,
+                flank_far_px,
+                tol_px,
+                min_contrast,
+                ..
+            } => [flank_near_px, flank_far_px, tol_px, min_contrast],
+        };
+        let gates = [cfg.threshold, cfg.max_obliquity_deg, p.step];
+        if !self.placement.is_finite() || gates.iter().chain(&level).any(|v| v.is_nan()) {
+            return false;
+        }
+        let n = self.placement.profile_len(p.step);
+        let spacing = self.placement.sigma_spacing(p.step, n);
+        let radius_px = match p.derivative {
+            Derivative::SmoothThenCentral { radius_px } => radius_px,
+            _ => 3.0 * p.sigma,
+        };
+        // Too short a scan has no spacing to speak of, and its own reason.
+        let kernel_fits = |r: f32| r.is_finite() && (n < 3 || r / spacing <= MAX_RADIUS);
+        p.sigma.is_finite()
+            && kernel_fits(radius_px)
+            && n.max(self.placement.across_count()) <= MAX_SAMPLES
+    }
+
     fn build_profile<P: Pixel>(&mut self, input: Input<'_, P>) -> bool {
         let img = input.image;
         let n = self.placement.profile_len(self.cfg.profile.step);

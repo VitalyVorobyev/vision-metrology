@@ -123,8 +123,10 @@ impl ShapeModelBuilder {
     /// and scene must suffer identical box-downsample aliasing.
     ///
     /// # Errors
-    /// - [`Error::InvalidConfig`] for a non-positive ROI, a reversed or
-    ///   non-positive `scale_range`, or a reversed `angle_range`.
+    /// - [`Error::InvalidConfig`] for a non-positive ROI, a `scale_range` that is
+    ///   not finite, positive and ordered, an `angle_range` that is not finite and
+    ///   ordered, an `origin` or `reference_angle` that is not finite, or a NaN
+    ///   `min_contrast`.
     /// - [`Error::OutOfBounds`] when the ROI does not lie inside the image.
     /// - [`Error::InsufficientData`] when too few edge points survive.
     pub fn build<P: Pixel>(
@@ -294,7 +296,9 @@ impl ShapeModel {
     ///
     /// # Errors
     /// [`Error::InsufficientData`] when fewer than `min_points_per_level` edgels
-    /// survive, [`Error::InvalidConfig`] for an invalid angle or scale range.
+    /// survive, [`Error::InvalidConfig`] for the settings that
+    /// [`ShapeModelBuilder::build`] refuses, [`Error::Degenerate`] when a position or
+    /// direction is not finite.
     pub fn from_edgels(edgels: &[Edgel], cfg: &ShapeModelConfig) -> Result<Self, Error> {
         // There is no image here to measure a range against, and inventing one
         // from the edgel strengths would make the threshold depend on the very
@@ -302,6 +306,7 @@ impl ShapeModel {
         let min_contrast = cfg.min_contrast.resolve_raw().ok_or(Error::InvalidConfig(
             "min_contrast: FractionOfRange needs an image; use Contrast::Raw with from_edgels",
         ))?;
+        ensure_finite(edgels.iter().flat_map(|e| [e.p.coords, e.n]))?;
         let pts: Vec<RawPoint> = edgels
             .iter()
             .filter(|e| e.strength >= min_contrast)
@@ -320,8 +325,8 @@ impl ShapeModel {
     /// need not be normalised; zero-length directions are dropped.
     ///
     /// # Errors
-    /// [`Error::SizeMismatch`] when the two slices differ in length,
-    /// [`Error::InsufficientData`] when too few points survive.
+    /// [`Error::SizeMismatch`] when the two slices differ in length, and otherwise as
+    /// [`from_edgels`](Self::from_edgels).
     pub fn from_directed_points(
         points: &[Point2f],
         dirs: &[Vec2f],
@@ -333,6 +338,7 @@ impl ShapeModel {
                 actual: dirs.len(),
             });
         }
+        ensure_finite(points.iter().map(|p| p.coords).chain(dirs.iter().copied()))?;
         let pts: Vec<RawPoint> = points
             .iter()
             .zip(dirs)
@@ -368,12 +374,13 @@ impl ShapeModel {
     /// path.
     ///
     /// # Errors
-    /// [`Error::InsufficientData`] when too few points survive.
+    /// As [`from_edgels`](Self::from_edgels).
     pub fn from_polylines(
         polylines: &[Polyline2f],
         orientation: ContourOrientation,
         cfg: &ShapeModelConfig,
     ) -> Result<Self, Error> {
+        ensure_finite(polylines.iter().flat_map(|l| &l.points).map(|p| p.coords))?;
         let mut pts = Vec::new();
         for poly in polylines {
             let p = &poly.points;
@@ -433,7 +440,7 @@ fn validate(
     roi: Rect2f,
     cfg: &ShapeModelConfig,
 ) -> Result<Crop, Error> {
-    check_ranges(cfg)?;
+    check_config(cfg)?;
     if !(roi.width > 0.0 && roi.height > 0.0) {
         return Err(Error::InvalidConfig("roi must have positive extent"));
     }
@@ -469,17 +476,49 @@ fn validate(
     })
 }
 
-fn check_ranges(cfg: &ShapeModelConfig) -> Result<(), Error> {
-    if !(cfg.scale_range.0 > 0.0 && cfg.scale_range.1 >= cfg.scale_range.0) {
+/// Everything in the config that the pose range, the frame and the point filter rest on.
+fn check_config(cfg: &ShapeModelConfig) -> Result<(), Error> {
+    let ((s0, s1), (a0, a1)) = (cfg.scale_range, cfg.angle_range);
+    if !(s0 > 0.0 && s1 >= s0) {
         return Err(Error::InvalidConfig(
             "scale_range must be positive and ordered",
         ));
     }
-    if cfg.angle_range.1 < cfg.angle_range.0 {
+    if a1 < a0 {
         return Err(Error::InvalidConfig("angle_range must be ordered"));
+    }
+    if ![s1, a0, a1].iter().all(|v| v.is_finite()) {
+        return Err(Error::InvalidConfig(
+            "scale_range and angle_range must be finite",
+        ));
+    }
+    if !cfg.origin.is_none_or(|o| is_finite(o.coords)) {
+        return Err(Error::InvalidConfig("origin must be finite"));
+    }
+    if !cfg.reference_angle.is_finite() {
+        return Err(Error::InvalidConfig("reference_angle must be finite"));
+    }
+    if cfg.min_contrast.is_nan() {
+        return Err(Error::InvalidConfig("min_contrast must not be NaN"));
     }
     Ok(())
 }
+
+fn is_finite(v: Vec2f) -> bool {
+    v.x.is_finite() && v.y.is_finite()
+}
+
+/// Reject a NaN or infinite input point or direction. Left in, one of them makes the
+/// centroid NaN, and with it every point of the model.
+fn ensure_finite(mut coordinates: impl Iterator<Item = Vec2f>) -> Result<(), Error> {
+    if coordinates.all(is_finite) {
+        Ok(())
+    } else {
+        Err(NOT_FINITE)
+    }
+}
+
+const NOT_FINITE: Error = Error::Degenerate("shape model: input points must be finite");
 
 /// Is the level-0 position `(x, y)` inside the caller's inclusion mask?
 ///
@@ -516,7 +555,7 @@ fn centroid(pts: &[RawPoint]) -> Option<Point2f> {
 /// a cell whose mean direction is short holds contradictory edges and is
 /// dropped, mirroring what a box downsample does to the scene.
 pub(super) fn from_raw(pts: Vec<RawPoint>, cfg: &ShapeModelConfig) -> Result<ShapeModel, Error> {
-    check_ranges(cfg)?;
+    check_config(cfg)?;
     let origin = match cfg.origin {
         Some(o) => o,
         None => centroid(&pts).ok_or(Error::InsufficientData {
@@ -562,7 +601,7 @@ pub(super) fn assemble(
     cfg: &ShapeModelConfig,
     teach_points: Option<Vec<TeachPoint>>,
 ) -> Result<ShapeModel, Error> {
-    check_ranges(cfg)?;
+    check_config(cfg)?;
     let need = cfg.tuning.min_points_per_level.max(1);
     let mut levels: Vec<ShapeModelLevel> = Vec::with_capacity(raw.len());
 
@@ -605,6 +644,13 @@ pub(super) fn assemble(
             })
             .collect();
 
+        // Finite coordinates can still overflow in the centroid or here.
+        if !points
+            .iter()
+            .all(|p| p.d.norm().is_finite() && is_finite(p.t))
+        {
+            return Err(NOT_FINITE);
+        }
         let radius = points.iter().fold(0.0f32, |m, p| m.max(p.d.norm()));
         if level > 0 && radius < MIN_LEVEL_RADIUS {
             break;

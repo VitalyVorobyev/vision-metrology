@@ -128,7 +128,6 @@ fn the_table_holds() {
 
 /// A copy of the template scores 1, so no floor below 1 may lose it.
 #[test]
-#[ignore = "defect: the floor also applies at the coarse pyramid levels, where a perfect match scores less"]
 fn a_score_floor_keeps_what_scores_above_it() {
     let mut lost = Vec::new();
     for dx in 0..4 {
@@ -213,25 +212,18 @@ fn floored(v: f32) -> Reading {
 const SETTINGS: &[Setting] = &[
     //       setting                            run                                                                                       NaN    +inf   −1
     Setting("DisplacementConfig::window",       |v| tracked(DisplacementConfig { window: Rect2f { width: v, ..window(&STILL, 14.0) }, ..Default::default() }), [Exact, WHOLE_ROW, Exact]),
-    Setting("DisplacementConfig::min_score",    |v| tracked(DisplacementConfig { window: window(&STILL, 14.0), min_score: v, ..Default::default() }), [GATE, Exact, LOWEST]),
+    Setting("DisplacementConfig::min_score",    |v| tracked(DisplacementConfig { window: window(&STILL, 14.0), min_score: v, ..Default::default() }), [Exact, Exact, LOWEST]),
     Setting("CorrConfig::min_score",            floored,                                                                                  [Exact, Exact, LOWEST]),
     Setting("TranslationConfig::min_score",     |v| estimated(TranslationConfig { min_score: v, ..Default::default() }),                  [Exact, Exact, LOWEST]),
     Setting("TranslationConfig::min_margin",    |v| estimated(TranslationConfig { min_margin: v, ..Default::default() }),                 [Exact, Exact, Exact]),
 ];
 const WHOLE_ROW: Claim =
     No("cut to the image, and a window as wide as the image cannot move sideways");
-const GATE: Claim = Defect("a NaN gate lets everything pass");
 const LOWEST: Claim = No("the lowest correlation there is");
 
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
-}
-
-#[test]
-#[ignore = "defect: a NaN gate lets everything pass, without an error"]
-fn a_nan_gate() {
-    setting_defects(SETTINGS);
 }
 
 #[cfg(feature = "corr-experimental")]

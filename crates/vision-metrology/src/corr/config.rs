@@ -94,8 +94,9 @@ pub struct CorrConfig {
     pub rotation: bool,
     /// Matching metric.
     pub metric: CorrMetric,
-    /// Minimum score to accept. `None` = no floor (report whatever scores
-    /// highest).
+    /// Minimum score to accept, in the units of `metric`. `None` = no floor
+    /// (report whatever scores highest). It applies to the score that a match
+    /// reports, not to the coarse levels of the search.
     pub min_score: Option<f32>,
     /// Search effort: the knobs a working setup rarely touches.
     pub tuning: CorrSearchTuning,

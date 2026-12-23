@@ -200,6 +200,11 @@ impl StripGeometry {
     }
 }
 
+/// Samples one apart over `span`, both ends included.
+fn whole(span: f64) -> usize {
+    (span as usize).saturating_add(1)
+}
+
 /// The geometry a caliper is currently placed on.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Placement {
@@ -210,6 +215,38 @@ pub(crate) enum Placement {
 }
 
 impl Placement {
+    /// Whether every number in the placement is finite.
+    pub(crate) fn is_finite(&self) -> bool {
+        let numbers = match *self {
+            Placement::Rect(r) => [
+                r.center.x,
+                r.center.y,
+                r.angle,
+                r.half_len,
+                r.half_width,
+                0.0,
+            ],
+            Placement::Arc(a) => [
+                a.center.x,
+                a.center.y,
+                a.radius,
+                a.angle_start,
+                a.angle_extent,
+                a.half_width,
+            ],
+            Placement::Radial(r) => [
+                r.center.x,
+                r.center.y,
+                r.radius,
+                r.angle,
+                r.half_len,
+                r.half_width,
+            ],
+            Placement::Strip(s) => [s.start.x, s.start.y, s.end.x, s.end.y, s.half_width, 0.0],
+        };
+        numbers.iter().all(|v| v.is_finite())
+    }
+
     /// Number of profile samples this placement produces at `step` pixels.
     pub(crate) fn profile_len(&self, step: f32) -> usize {
         let step = step.max(1e-3);
@@ -220,7 +257,7 @@ impl Placement {
             }
             return s
                 .samples
-                .map_or((length / f64::from(step)) as usize + 1, NonZeroUsize::get);
+                .map_or(whole(length / f64::from(step)), NonZeroUsize::get);
         }
         let span = match *self {
             Placement::Rect(r) => 2.0 * r.half_len,
@@ -231,7 +268,7 @@ impl Placement {
             Placement::Arc(a) => a.angle_extent.abs() * a.radius,
             Placement::Strip(_) => unreachable!("handled above"),
         };
-        (span.max(0.0) / step) as usize + 1
+        whole(f64::from(span.max(0.0) / step))
     }
 
     /// Distance between profile samples, in pixels, for a profile of `n` samples: the
@@ -269,7 +306,7 @@ impl Placement {
             Placement::Strip(MeasureStrip {
                 across: Some(a), ..
             }) => a.get(),
-            _ => (2.0 * self.half_width()).max(0.0) as usize + 1,
+            _ => whole(f64::from((2.0 * self.half_width()).max(0.0))),
         }
     }
 

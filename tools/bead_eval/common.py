@@ -212,6 +212,7 @@ REJECTS = (
     "ambiguous",
     "absent",
     "one_sided",
+    "invalid_config",  # last, so that the codes in stored runs keep their meaning
 )
 
 

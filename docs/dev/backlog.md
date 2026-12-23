@@ -38,9 +38,11 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   smooth edge at several scales.
 - **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
   7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
-- **A model with an infinite `angle_range` saves but does not load.**
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
+
+- **`ShapeMatcher::find` and `LsdDetector::detect` return an empty list for a NaN setting,**
+  because they return no `Result`. An error belongs to the API alignment for 0.5 below.
 
 ## Measurement
 
@@ -164,6 +166,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`Edge2DDetector` with `Hysteresis::Auto` loses every edgel to one infinite pixel.** The
   automatic thresholds become infinite, and only edgels with NaN normals next to the pixel
   remain. With manual thresholds the true edgels stay and the NaN ones are added.
+- **One huge finite pixel changes the segments of `LsdDetector`.** The bins that order the
+  seeds span up to the largest gradient, so with a value of 1e30 in an 8-bit range all others
+  share one bin. A high percentile as the top of the range would hold, but it moves results.
 - **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
   running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
   and one `f32::MAX` pixel ruins distant ones there.
@@ -213,12 +218,13 @@ moves results or meaning.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
   - "Nothing found" and "bad config" have several forms. `Caliper::measure` returns a typed
-    rejection, but `measure_pairs` drops it. `ShapeMatcher::find` returns an empty list for
-    an invalid config. `corr::find` returns `Err(Degenerate)` when nothing matches.
+    rejection, but `measure_pairs` drops it, also for a caliper that can measure nothing
+    (`RejectReason::InvalidConfig`). `ShapeMatcher::find` and `LsdDetector::detect` return an
+    empty list for an invalid config. `corr::find` returns `Err(Degenerate)` when nothing matches.
     `LaserSample` uses `valid: bool` with a sentinel centre. `watershed` panics on a seed
     outside the image. ADR-0006 gives the rule: absence is a result, a bad config an error.
-  - Configs are validated when set by the trackers, per call by the detectors, and not at all
-    by `Caliper`.
+  - Configs are validated when set by the trackers, and per call by the detectors and by
+    `Caliper`, whose constructor returns no `Result`.
   - `CcLabel` is `u32` with background 0; `watershed` and `grow_regions` return `i32` with −1
     and count from 0, so their output does not feed `blob_features` or `boundaries`.
   - `ShapeMatch`, `Fit`, `MetrologyResult`, `MeasureEdge`, `BlobFeatures`, `CorrMatch`,
@@ -282,6 +288,17 @@ moves results or meaning.
   reject true ones, so the result needs a status, as `Translation` has. It breaks
   struct literals of `Displacement`. Until then the rustdoc, the stub and the
   [guide](../bead.md#from-frame-to-frame) state the limit.
+- **`corr::find` still loses small templates without fine texture.** On synthetic texture it
+  returns 95% of the copies that score above the floor. The rest are mostly windows of 16 to
+  32 px on texture blurred by 4 px or more, where many places correlate almost as well.
+- **With `rotation`, `corr::find` loses 16% of such copies.** At a texture blur σ of 1 px or
+  less it finds about 60% for 64 px templates and 10% for 128 px ones, but over 90% for 96 px.
+  The likely cause, not tested, is that the coarsest level averages fine texture away. If so,
+  a finer coarsest level for these sizes, in corrmatch or through `max_levels`, helps and
+  costs time.
+- **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
+  levels.** A coarse level can reject a match that is unique at full resolution. Measure how
+  often before changing it: the check also catches repeated texture.
 - **The pose audit at scale.** corrmatch 0.3 has scale search,
   `u16` and `f32`; the migration is scheduled for 0.5. Afterwards `pose_audit`'s ZNCC
   cross-check can cover scaled poses.

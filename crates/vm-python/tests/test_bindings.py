@@ -612,6 +612,16 @@ def test_config_validation_errors():
         vm.ShapeModel(
             make_bracket(), BRACKET_ROI, vm.ShapeModelConfig(polarity="sideways")
         )
+    nan, inf = float("nan"), float("inf")
+    for bad in (
+        dict(origin=(nan, 40.0)),
+        dict(reference_angle=inf),
+        dict(angle_max=inf),
+        dict(scale_max=inf),
+        dict(min_contrast=vm.Contrast.raw(nan)),
+    ):
+        with pytest.raises(ValueError):
+            vm.ShapeModel(make_bracket(), BRACKET_ROI, vm.ShapeModelConfig(**bad))
 
 
 if __name__ == "__main__":
@@ -1004,6 +1014,16 @@ def test_caliper_midpoint_crossing_reads_one_edge_and_names_each_gate():
     assert reason(np.full((9, 64), 0.5, np.float32), min_contrast=0.0) == "no_crossing"
     with pytest.raises(ValueError):
         vm.Locate.midpoint_crossing(endpoint_samples=0)
+
+
+def test_caliper_that_can_measure_no_image_says_so():
+    bar = make_bar_f32()
+    for bad in (dict(threshold=float("nan")), dict(sigma=float("inf"))):
+        caliper = vm.Caliper.strip((0, 4), (63, 4), across=1, config=vm.MeasureConfig(**bad))
+        with pytest.raises(vm.MeasureRejected) as exc_info:
+            caliper.measure(bar)
+        assert exc_info.value.args[0] == "invalid_config"
+        assert caliper.measure_pairs(bar) == []
 
 
 def test_caliper_half_contrast_refines_gradient_seeds():
@@ -1878,6 +1898,19 @@ def test_corr_find_topk_returns_scores_descending():
     assert len(matches) >= 1
     scores = [m.score for m in matches]
     assert scores == sorted(scores, reverse=True)
+
+
+def test_corr_score_floor_applies_to_the_reported_score():
+    shape = (120, 120)
+    reference = _render_corr_frame(_value_noise_sampler(seed=3), shape)
+    template = vm.CorrTemplate(reference, (40.0, 40.0, 40.0, 40.0))
+    best = vm.find(template, reference, vm.CorrConfig(min_score=0.95))
+    assert best.score > 0.99
+    matches = vm.find_topk(template, reference, 5, vm.CorrConfig(min_score=0.95))
+    assert matches and all(m.score >= 0.95 for m in matches)
+    for floor in (1.5, float("nan")):
+        with pytest.raises(ValueError):
+            vm.find(template, reference, vm.CorrConfig(min_score=floor))
 
 
 def test_corr_rotation_search_without_a_rotated_template_is_an_error():

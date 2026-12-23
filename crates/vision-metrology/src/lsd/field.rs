@@ -32,6 +32,9 @@ const RANGE_SAMPLES: usize = 1 << 14;
 impl LevelField {
     /// Compute the field of the packed `w × h` image `src`. Returns the largest magnitude.
     ///
+    /// A gradient that is not finite, next to an infinite pixel, has no direction. It counts
+    /// as below the floor: as a magnitude it would put every other pixel in one seed bin.
+    ///
     /// The floor is `q / sin(ang_th)`: below it, an error of `q` in the gradient can turn
     /// the level line by more than the tolerance, so its direction says nothing.
     pub(super) fn compute(&mut self, src: &[f32], w: usize, h: usize, ang_th: f32) -> f32 {
@@ -58,7 +61,7 @@ impl LevelField {
                 let gy =
                     3.0 * (down[l] - up[l]) + 10.0 * (down[x] - up[x]) + 3.0 * (down[r] - up[r]);
                 let m = (gx * gx + gy * gy).sqrt();
-                if m > floor {
+                if m > floor && m < f32::INFINITY {
                     dirs[x] = [-gy / m, gx / m];
                     mags[x] = m;
                     max_mag = max_mag.max(m);
@@ -70,13 +73,18 @@ impl LevelField {
 
     /// The spread between the 1st and the 99th intensity percentile, from an even sample.
     /// Percentiles, so that a few hot pixels do not raise the floor for the whole image.
+    /// Pixels that are not finite do not count.
     fn intensity_range(&mut self, src: &[f32]) -> f32 {
         let step = src.len().div_ceil(RANGE_SAMPLES).max(1);
         // An odd stride does not stay on one column of an even-width image.
         let step = step | 1;
         self.sample.clear();
-        self.sample.extend(src.iter().step_by(step).copied());
-        let last = self.sample.len() - 1;
+        let finite = |v: &f32| v.is_finite();
+        self.sample
+            .extend(src.iter().step_by(step).copied().filter(finite));
+        let Some(last) = self.sample.len().checked_sub(1) else {
+            return 0.0;
+        };
         let tail = last / 100;
         let (_, &mut lo, _) = self.sample.select_nth_unstable_by(tail, f32::total_cmp);
         let (_, &mut hi, _) = self

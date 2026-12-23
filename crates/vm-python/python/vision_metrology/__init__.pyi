@@ -71,7 +71,8 @@ class LsdConfig:
     (22.5) is the gradient-angle tolerance in degrees. `log_eps` (0) is the acceptance
     threshold on log10 of the number of false alarms. `density_th` (0.7) is the least
     share of its rectangle a segment's support must fill. `n_bins` (1024) orders the
-    pixels by gradient. `min_length` (3) is in pixels of the input image."""
+    pixels by gradient. `min_length` (3) is in pixels of the input image. A NaN setting
+    gives no segments."""
 
     downscale_levels: int
     pre_smooth: str
@@ -340,7 +341,8 @@ class CorrSearchTuning:
 class CorrConfig:
     """Settings of `find` and `find_topk`. `rotation` (default `False`) needs a template
     compiled with rotation. `metric` is "zncc" (default) or "ssd". `min_score` is the
-    lowest score to accept, by default none."""
+    lowest score to accept, by default none. It applies to the score that is reported,
+    not to the coarse levels of the search."""
 
     rotation: bool
     metric: str
@@ -1254,7 +1256,8 @@ class LevelEdge:
 class MeasureRejected(Exception):
     """Raised by `Caliper.measure`; `args[0]` is one of `"profile_too_short"`,
     `"no_edge"`, `"wrong_polarity"`, `"too_oblique"`, `"off_image"`,
-    `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"`."""
+    `"incomplete_sequence"`, `"low_contrast"`, `"no_crossing"` or `"invalid_config"`, for
+    a caliper with a setting or a length that no image could be measured with."""
 
 class BeadCapRejected(Exception):
     """Raised by `BeadCapper.measure` when the end was not measured; `args[0]` is one

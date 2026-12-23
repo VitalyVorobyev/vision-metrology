@@ -29,7 +29,7 @@
 //!
 //! Both [`CorrTemplate::from_image`] and [`displacement`] take
 //! `ImageView<'_, u8>` only — no `Pixel` generic pretense. corrmatch's
-//! published API (0.2.5) is `u8`-only; `u16`/`f32` support belongs in
+//! published API (0.2.6) is `u8`-only; `u16`/`f32` support belongs in
 //! corrmatch itself, not in a wrapper that would have to quantize its way
 //! around it and misreport the precision.
 //!

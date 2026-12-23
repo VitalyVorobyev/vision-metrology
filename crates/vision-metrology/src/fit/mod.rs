@@ -82,6 +82,10 @@ use vm_primitives::{Error, Point2f};
 /// The tuning constant is in **pixels**, not in units of σ: metrology residuals
 /// have a physical scale, and a fixed pixel threshold is easier to reason about
 /// than one that moves with the data.
+///
+/// Every fitter returns [`Error::InvalidConfig`] for a constant that is NaN or negative,
+/// and for a Tukey radius of 0, which would reject every point. An infinite constant is
+/// plain least squares.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[non_exhaustive]
 pub enum RobustLoss {
@@ -91,19 +95,33 @@ pub enum RobustLoss {
     /// Quadratic within `k` px, linear beyond. Reduces the pull of moderate
     /// outliers without discarding them.
     Huber {
-        /// Transition radius in pixels.
+        /// Transition radius in pixels. At 0, the fit minimises the sum of the distances
+        /// instead of their squares; points within 1e-6 px still count fully.
         k: f32,
     },
     /// Zero weight beyond `c` px. Rejects outliers outright, at the cost of a
     /// non-convex problem — only sound from a good starting guess, which is why
     /// it runs after the algebraic initialisation.
     Tukey {
-        /// Rejection radius in pixels.
+        /// Rejection radius in pixels, above 0.
         c: f32,
     },
 }
 
 impl RobustLoss {
+    /// Whether the constant is one that the fitters accept.
+    pub(crate) fn validate(self) -> Result<(), Error> {
+        match self {
+            Self::Huber { k } if k.is_nan() || k < 0.0 => Err(Error::InvalidConfig(
+                "fit: the Huber constant must not be negative or NaN",
+            )),
+            Self::Tukey { c } if c.is_nan() || c <= 0.0 => Err(Error::InvalidConfig(
+                "fit: the Tukey constant must be positive",
+            )),
+            _ => Ok(()),
+        }
+    }
+
     /// The loss to use on IRLS iteration `iter`, given the largest residual
     /// seen at the start.
     ///
@@ -367,7 +385,57 @@ pub(crate) fn positively_weighted(
 
 #[cfg(test)]
 mod tests {
-    use super::{RobustLoss, residual_stats};
+    use vm_primitives::{Error, Point2f};
+
+    use super::{
+        FitConfig, RobustLoss, fit_circle, fit_ellipse, fit_line, fit_rigid, fit_similarity,
+        residual_stats,
+    };
+
+    /// Every fitter that takes a loss refuses a constant that means nothing, and says so
+    /// before it looks at the points.
+    #[test]
+    fn a_loss_constant_is_checked_by_every_fit() {
+        let pts: Vec<Point2f> = (0..24)
+            .map(|i| {
+                let (sin, cos) = (i as f32 * 0.26).sin_cos();
+                Point2f::new(30.0 + 20.0 * cos, 40.0 + 12.0 * sin)
+            })
+            .collect();
+        let fits = |loss| {
+            let cfg = FitConfig {
+                loss,
+                ..FitConfig::default()
+            };
+            [
+                fit_line(&pts, &cfg).err(),
+                fit_circle(&pts, &cfg).err(),
+                fit_ellipse(&pts, &cfg).err(),
+                fit_rigid(&pts, &pts, None, &cfg).err(),
+                fit_similarity(&pts, &pts, None, &cfg).err(),
+            ]
+        };
+        for v in [f32::NAN, -1.0, -1e-9, f32::NEG_INFINITY] {
+            for loss in [RobustLoss::Huber { k: v }, RobustLoss::Tukey { c: v }] {
+                for (i, e) in fits(loss).iter().enumerate() {
+                    assert!(
+                        matches!(e, Some(Error::InvalidConfig(_))),
+                        "fit {i}, {loss:?}: {e:?}"
+                    );
+                }
+            }
+        }
+        for e in fits(RobustLoss::Tukey { c: 0.0 }) {
+            assert!(matches!(e, Some(Error::InvalidConfig(_))), "{e:?}");
+        }
+        for loss in [
+            RobustLoss::Huber { k: 0.0 },
+            RobustLoss::Huber { k: f32::INFINITY },
+            RobustLoss::Tukey { c: f32::INFINITY },
+        ] {
+            assert_eq!(fits(loss), [None, None, None, None, None], "{loss:?}");
+        }
+    }
 
     /// `f32::max` returns the other operand for a NaN, wherever the NaN stands.
     #[test]

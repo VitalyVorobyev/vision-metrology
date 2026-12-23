@@ -209,7 +209,7 @@ const SETTINGS: &[Setting] = &[
     Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [ALL, ALL, ALL]),
     Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, NONE]),
     Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [NONE, WIDE, NONE]),
-    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [LEAST, OVERFLOW, LEAST]),
+    Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [LEAST, WIDEST, LEAST]),
     Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [CORNERS, CORNERS, CORNERS]),
 ];
 const COPY: Claim =
@@ -220,13 +220,7 @@ const WIDE: Claim = No("an endless tolerance takes every point");
 const NONE: Claim = No("no fit of that kind meets it, so only the other kind is left");
 const LEAST: Claim = No("the smallest stride, as for 0");
 const CORNERS: Claim = No("no corner is that sharp, or every one is");
-const OVERFLOW: Claim = Defect("the stride overflows: a panic in a debug build");
-
-#[test]
-#[ignore = "defect: ContourSegmentConfig::smooth_sigma = inf overflows, a panic in a debug build"]
-fn an_infinite_corner_scale() {
-    setting_defects(SETTINGS);
-}
+const WIDEST: Claim = No("the widest stride that the contour allows, as documented");
 
 #[test]
 #[ignore = "defect: a NaN or infinite point turns smoothing off for every later one; #216 fixes it"]

@@ -19,7 +19,9 @@ pub struct ContourSegmentConfig {
     /// Maximum allowed radial point deviation for a circular arc segment (pixels).
     pub max_arc_dev: f32,
     /// Corner scale in points, rounded to select the stride of the turning-angle estimate.
-    /// Primitive fitting itself always uses the raw unsmoothed points.
+    /// The stride grows with it up to a sixth of a closed contour's points; an infinite value
+    /// gives that widest stride, and NaN or a value below 0 the narrowest. Primitive fitting
+    /// itself always uses the raw unsmoothed points.
     pub smooth_sigma: f32,
     /// Minimum local turning angle (radians) treated as a hard breakpoint corner.
     pub corner_angle_rad: f32,
@@ -251,7 +253,7 @@ fn point_to_segment_dist(p: Point2f, a: Point2f, b: Point2f) -> f32 {
 fn pick_closed_anchor(pts: &[Point2f], cfg: &ContourSegmentConfig) -> usize {
     let n = pts.len();
     let stride = if cfg.smooth_sigma > 0.0 {
-        (cfg.smooth_sigma.round() as usize + 1).clamp(2, (n / 6).max(2))
+        ((cfg.smooth_sigma.round() as usize).saturating_add(1)).clamp(2, (n / 6).max(2))
     } else {
         2
     }
@@ -333,7 +335,7 @@ fn split_at_hard_corners(
     }
 
     let stride = if cfg.smooth_sigma > 0.0 {
-        (cfg.smooth_sigma.round() as usize + 1).clamp(1, 3)
+        ((cfg.smooth_sigma.round() as usize).saturating_add(1)).clamp(1, 3)
     } else {
         1
     };

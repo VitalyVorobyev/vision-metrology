@@ -5,8 +5,8 @@
 use core::num::NonZeroUsize;
 
 use vision_metrology::corr::{
-    CorrConfig, CorrTemplate, CorrTemplateConfig, DisplacementConfig, Refine, displacement, find,
-    find_topk,
+    CorrConfig, CorrMatch, CorrTemplate, CorrTemplateConfig, DisplacementConfig, Refine,
+    displacement, find, find_topk,
 };
 use vision_metrology::{Error, Image, ImageView, Rect2f};
 
@@ -373,6 +373,10 @@ fn displacement_refinement_beats_the_quadratic_peak() {
 /// Random cosines with the spectrum of white noise blurred by `sigma` px, moved
 /// by `(dx, dy)`: detail down to a period of 2 px at a small sigma.
 fn sharp_texture(seed: i32, sigma: f32, dx: f32, dy: f32) -> Image<u8> {
+    sharp_texture_of(56, seed, sigma, dx, dy)
+}
+
+fn sharp_texture_of(size: usize, seed: i32, sigma: f32, dx: f32, dy: f32) -> Image<u8> {
     use core::f32::consts::PI;
     let limit = (3.0 / sigma).min(PI);
     let cosines: Vec<[f32; 4]> = (0..120)
@@ -385,7 +389,6 @@ fn sharp_texture(seed: i32, sigma: f32, dx: f32, dy: f32) -> Image<u8> {
         })
         .collect();
     let power: f32 = cosines.iter().map(|w| 0.5 * w[3] * w[3]).sum();
-    let size = 56usize;
     let data = (0..size * size)
         .map(|i| {
             let (x, y) = ((i % size) as f32 - dx, (i / size) as f32 - dy);
@@ -607,4 +610,84 @@ fn displacement_measures_a_straight_bead_across_its_axis() {
             );
         }
     }
+}
+
+/// A template finds the place it was cut from, whatever its size, the texture's scale and the
+/// floor. A coarse pyramid level scores that place lower, and the floor must not see it.
+#[test]
+fn find_recalls_a_copy_above_the_score_floor() {
+    let mut lost = Vec::new();
+    for sigma in [0.7f32, 1.5, 3.0] {
+        let image = sharp_texture_of(160, 11, sigma, 0.0, 0.0);
+        let (w, h) = (image.width(), image.height());
+        for side in [24usize, 32, 48, 64] {
+            for (fx, fy) in [(0.13, 0.71), (0.52, 0.33), (0.9, 0.08)] {
+                let (x, y) = (
+                    (fx * (w - side) as f32) as usize,
+                    (fy * (h - side) as f32) as usize,
+                );
+                let rect = Rect2f {
+                    x: x as f32,
+                    y: y as f32,
+                    width: side as f32,
+                    height: side as f32,
+                };
+                let cfg = CorrTemplateConfig {
+                    rotation: false,
+                    ..Default::default()
+                };
+                let template = CorrTemplate::from_image(&image, rect, &cfg).expect("textured");
+                let centre = |v: usize| v as f32 + 0.5 * (side - 1) as f32;
+                for floor in [0.5, 0.8, 0.95] {
+                    let cfg = CorrConfig {
+                        min_score: Some(floor),
+                        ..Default::default()
+                    };
+                    let at = |m: &CorrMatch| {
+                        (m.position.x - centre(x)).abs() < 0.5
+                            && (m.position.y - centre(y)).abs() < 0.5
+                    };
+                    let one = find(&template, &image, &cfg).is_ok_and(|m| at(&m));
+                    let many = find_topk(&template, &image, 5, &cfg)
+                        .is_ok_and(|ms| at(&ms[0]) && ms.iter().all(|m| m.score >= floor));
+                    if !(one && many) {
+                        lost.push((sigma, side, x, y, floor));
+                    }
+                }
+            }
+        }
+    }
+    assert!(lost.is_empty(), "(sigma, side, x, y, floor): {lost:?}");
+}
+
+#[test]
+fn a_floor_above_every_score_is_degenerate_and_a_bad_one_is_an_error() {
+    let image = textured(W, H, W as f32 / 2.0, H as f32 / 2.0, 0.0);
+    let template = CorrTemplate::from_image(&image, rect(), &tpl_cfg(false)).expect("textured");
+    let with = |floor: f32| {
+        let cfg = CorrConfig {
+            min_score: Some(floor),
+            ..Default::default()
+        };
+        (
+            find(&template, &image, &cfg).map(|_| ()),
+            find_topk(&template, &image, 3, &cfg).map(|_| ()),
+        )
+    };
+    let (one, many) = with(1.5);
+    assert!(matches!(one, Err(Error::Degenerate(_))) && matches!(many, Err(Error::Degenerate(_))));
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let (one, many) = with(bad);
+        assert!(matches!(one, Err(Error::InvalidConfig(_))), "{bad}");
+        assert!(matches!(many, Err(Error::InvalidConfig(_))), "{bad}");
+    }
+    let cfg = DisplacementConfig {
+        window: rect(),
+        min_score: f32::NAN,
+        ..Default::default()
+    };
+    assert!(matches!(
+        displacement(&image, &image, &cfg),
+        Err(Error::InvalidConfig(_))
+    ));
 }

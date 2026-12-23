@@ -299,6 +299,11 @@ pub enum RejectReason {
     /// A level method found no crossing: the profile never crosses the midpoint level
     /// with the expected polarity, or a half-contrast edge has no crossing near it.
     NoCrossing,
+    /// The caliper cannot run as configured, on any image. A number in the placement is NaN
+    /// or infinite, a setting is NaN, σ or the smoothing radius is infinite, or the scan
+    /// needs more than 4 million samples along or across it, or a smoothing kernel of more
+    /// than 65 536 samples to a side.
+    InvalidConfig,
 }
 
 impl RejectReason {
@@ -313,6 +318,7 @@ impl RejectReason {
             Self::IncompleteSequence => "incomplete_sequence",
             Self::LowContrast => "low_contrast",
             Self::NoCrossing => "no_crossing",
+            Self::InvalidConfig => "invalid_config",
         }
     }
 }

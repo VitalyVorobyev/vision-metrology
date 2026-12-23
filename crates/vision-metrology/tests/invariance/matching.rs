@@ -215,26 +215,17 @@ fn resampled(p: &[Point2f], _unit: f32) -> Reading {
 #[rustfmt::skip]
 pub const MODELS: &[OnPoints] = &[
     //        operator                                       points   run             shift    unit    size    turn     reverse  poison
-    OnPoints("matching::ShapeModel::from_polylines",         outline, from_polylines, [Ulps(2), PIXELS, PIXELS, Ulps(2), Ulps(2), ALL_NAN]),
-    OnPoints("matching::ShapeModel::from_directed_points",   outline, from_points,    [Ulps(2), PIXELS, PIXELS, Ulps(2), Ulps(2), ALL_NAN]),
-    OnPoints("matching::ShapeModel::resample_at",            outline, resampled,      [GRID,    PIXELS, PIXELS, GRID,    GRID,    ALL_NAN]),
+    OnPoints("matching::ShapeModel::from_polylines",         outline, from_polylines, [Ulps(2), PIXELS, PIXELS, Ulps(2), Ulps(2), Exact]),
+    OnPoints("matching::ShapeModel::from_directed_points",   outline, from_points,    [Ulps(2), PIXELS, PIXELS, Ulps(2), Ulps(2), Exact]),
+    OnPoints("matching::ShapeModel::resample_at",            outline, resampled,      [GRID,    PIXELS, PIXELS, GRID,    GRID,    Exact]),
 ];
 const PIXELS: Claim = No("a model is in pixels: how many levels it gets depends on its size");
-const ALL_NAN: Claim = Defect("one point that is not finite makes every point of the model NaN");
 const GRID: Claim = No("resampling keeps one point per cell of a grid about the origin");
 
 #[test]
 fn the_table_holds() {
     image_table(TABLE);
     point_table(MODELS);
-}
-
-#[test]
-#[ignore = "defect: one NaN or infinite point makes every point of the model NaN, and the model is Ok"]
-fn models_of_points_that_are_not_finite() {
-    for op in MODELS {
-        point_defect(MODELS, op.0, P::Poison, Exact);
-    }
 }
 
 /// A disc says nothing about its rotation, and everything about its size.
@@ -331,20 +322,20 @@ fn built_with(cfg: ShapeModelConfig) -> Reading {
 const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                                               NaN    +inf   −1
     Setting("ShapeSearchConfig::min_score",             |v| found_with(ShapeSearchConfig { min_score: v, ..Default::default() }),           [Exact, Exact, FLOOR]),
-    Setting("ShapeSearchConfig::max_overlap",           |v| found_with(ShapeSearchConfig { max_overlap: v, ..Default::default() }),         [ONE, ONE, ONE]),
+    Setting("ShapeSearchConfig::max_overlap",           |v| found_with(ShapeSearchConfig { max_overlap: v, ..Default::default() }),         [Exact, ONE, ONE]),
     Setting("ShapeSearchConfig::min_contrast",          |v| found_with(ShapeSearchConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("ShapeSearchConfig::angle_range",           |v| found_with(ShapeSearchConfig { angle_range: Some((-0.1, v)), ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ShapeSearchConfig::scale_range",           |v| found_with(ShapeSearchConfig { scale_range: Some((1.0, v)), ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ShapeSearchConfig::roi",                   |v| found_with(ShapeSearchConfig { roi: Some(Rect2f { x: 0.0, y: 0.0, width: v, height: 90.0 }), ..Default::default() }), [Exact, WIDE, Exact]),
-    Setting("ShapeSearchTuning::greediness",            |v| tuned(ShapeSearchTuning { greediness: v, ..Default::default() }),               [EFFORT, EFFORT, EFFORT]),
-    Setting("ShapeSearchTuning::angle_step",            |v| tuned(ShapeSearchTuning { angle_step: Some(v), ..Default::default() }),         [EFFORT, Exact, EFFORT]),
-    Setting("ShapeSearchTuning::scale_step",            |v| tuned(ShapeSearchTuning { scale_step: Some(v), ..Default::default() }),         [EFFORT, OVERFLOW, EFFORT]),
+    Setting("ShapeSearchTuning::greediness",            |v| tuned(ShapeSearchTuning { greediness: v, ..Default::default() }),               [Exact, EFFORT, EFFORT]),
+    Setting("ShapeSearchTuning::angle_step",            |v| tuned(ShapeSearchTuning { angle_step: Some(v), ..Default::default() }),         [Exact, Exact, EFFORT]),
+    Setting("ShapeSearchTuning::scale_step",            |v| tuned(ShapeSearchTuning { scale_step: Some(v), ..Default::default() }),         [Exact, Exact, EFFORT]),
     Setting("ShapeSearchTuning::coarse_score_factor",   |v| tuned(ShapeSearchTuning { coarse_score_factor: v, ..Default::default() }),      [Exact, Exact, FLOOR]),
-    Setting("ShapeModelConfig::min_contrast",           |v| built_with(ShapeModelConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [GATE, Exact, FLOOR]),
-    Setting("ShapeModelConfig::origin",                 |v| built_with(ShapeModelConfig { origin: Some(Point2f::new(v, 3.0)), ..Default::default() }), [LOST, LOST, No("a coordinate has a sign")]),
-    Setting("ShapeModelConfig::reference_angle",        |v| built_with(ShapeModelConfig { reference_angle: v, ..Default::default() }),      [LOST, LOST, No("an angle has a sign")]),
-    Setting("ShapeModelConfig::angle_range",            |v| built_with(ShapeModelConfig { angle_range: (0.0, v), ..Default::default() }),   [ENDLESS, ENDLESS, Exact]),
-    Setting("ShapeModelConfig::scale_range",            |v| built_with(ShapeModelConfig { scale_range: (1.0, v), ..Default::default() }),   [Exact, ENDLESS, Exact]),
+    Setting("ShapeModelConfig::min_contrast",           |v| built_with(ShapeModelConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [Exact, Exact, FLOOR]),
+    Setting("ShapeModelConfig::origin",                 |v| built_with(ShapeModelConfig { origin: Some(Point2f::new(v, 3.0)), ..Default::default() }), [Exact, Exact, No("a coordinate has a sign")]),
+    Setting("ShapeModelConfig::reference_angle",        |v| built_with(ShapeModelConfig { reference_angle: v, ..Default::default() }),      [Exact, Exact, No("an angle has a sign")]),
+    Setting("ShapeModelConfig::angle_range",            |v| built_with(ShapeModelConfig { angle_range: (0.0, v), ..Default::default() }),   [Exact, Exact, Exact]),
+    Setting("ShapeModelConfig::scale_range",            |v| built_with(ShapeModelConfig { scale_range: (1.0, v), ..Default::default() }),   [Exact, Exact, Exact]),
     Setting("ShapeModel::resample_at",                  |v| geometry(taught(&STILL, (1.0, 1.0)).0.resample_at(v)),                          [Exact, Exact, Exact]),
     Setting("LogPolarScaleConfig::scale_search",        |v| with_search((0.5, v)),                                                          [Exact, Exact, Exact]),
     Setting("estimate_scale_logpolar centre",           centred,                                                                            [Exact, Exact, No("a coordinate has a sign")]),
@@ -353,10 +344,6 @@ const WIDE: Claim = No("cut to the model's range, or to the image");
 const ONE: Claim = No("one match has nothing to overlap");
 const EFFORT: Claim =
     No("search effort: a value that makes no sense falls back to a slower search");
-const OVERFLOW: Claim = Defect("the number of steps overflows: a panic in a debug build");
-const GATE: Claim = Defect("a NaN gate lets everything pass");
-const LOST: Claim = Defect("the model is built, and all its points are NaN");
-const ENDLESS: Claim = Defect("the model is built with a range that no search can cover");
 const FLOOR: Claim = No("a floor that every edge passes");
 
 fn with_search(scale_search: (f32, f32)) -> Reading {
@@ -385,10 +372,4 @@ fn centred(v: f32) -> Reading {
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
-}
-
-#[test]
-#[ignore = "defect: origins, angles, ranges and steps that are not finite are accepted, or panic"]
-fn settings_that_are_not_finite() {
-    setting_defects(SETTINGS);
 }

@@ -1,7 +1,7 @@
 //! Laser stripes and line segments.
 
 use vision_metrology::laser::*;
-use vision_metrology::lsd::{LsdConfig, LsdDetector};
+use vision_metrology::lsd::{LineSegment2f, LsdConfig, LsdDetector};
 use vision_metrology::{Image, Pixel, Point2f};
 
 use crate::relations::*;
@@ -92,14 +92,14 @@ pub const TABLE: &[OnImage] = &[
     //       operator                                 scene    reach run                         shift    scale   turn     gain   offset   depth  stride tiny   poison
     OnImage("laser::LaserExtractor::extract_line",    &STRIPE, 12, stripe,                       [Ulps(1), KERNEL, Ulps(1), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("laser::LaserExtractor (transposed)",     &STRIPE, 12, stripe_transposed,            [Ulps(1), KERNEL, Ulps(1), Exact, Ulps(8), Exact, Exact, Exact, Exact]),
-    OnImage("lsd::LsdDetector::detect",               &PART,   4,  |i, _| segments(i, 1),        [BLOCK,   KERNEL, SEEDS,   Exact, Exact,   Exact, Exact, Exact, INFINITE]),
-    OnImage("lsd::LsdDetector (full size)",           &PART,   4,  |i, _| segments(i, 0),        [RANGE,   KERNEL, SEEDS,   Exact, Exact,   Exact, Exact, Exact, INFINITE]),
+    OnImage("lsd::LsdDetector::detect",               &PART,   4,  |i, _| segments(i, 1),        [BLOCK,   KERNEL, SEEDS,   Exact, Exact,   Exact, Exact, Exact, Exact]),
+    OnImage("lsd::LsdDetector (full size)",           &PART,   4,  |i, _| segments(i, 0),        [RANGE,   KERNEL, SEEDS,   Exact, Exact,   Exact, Exact, Exact, CUT]),
 ];
 const BLOCK: Claim =
     No("it detects on the image reduced twice, so only even shifts hold: see below");
 const RANGE: Claim =
     No("its gradient floor follows the intensity range, sampled in a large image: see below");
-const INFINITE: Claim = Defect("an infinite pixel far away moves the segments");
+const CUT: Claim = No("a bad pixel on an edge cuts its segment in two: see below");
 const SEEDS: Claim = No("regions grow from seeds taken in scan order");
 
 #[test]
@@ -138,23 +138,45 @@ fn segments_move_with_the_image() {
     }
 }
 
+/// A bad pixel far from the edges changes nothing. On an edge it cuts the segment, and the
+/// pieces lie on the segment that was there.
 #[test]
-#[ignore = "defect: one infinite pixel far away moves the ends by 0.3 px, or changes how many there are"]
-fn segments_with_an_infinite_pixel() {
+fn segments_with_a_bad_pixel() {
     let clean = PART.render(&STILL, PART.w, PART.h);
     for levels in [0, 1] {
-        let want = segments(&Raster::new(&clean, Depth::F32, 0), levels).features;
-        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-            let mut image = clean.clone();
-            image.data_mut()[5 * PART.w + 5] = bad;
-            let got = segments(&Raster::new(&image, Depth::F32, 0), levels).features;
+        let cfg = LsdConfig {
+            downscale_levels: levels,
+            ..Default::default()
+        };
+        let detect = |image: &Image<f32>| LsdDetector::new().detect(image, &cfg);
+        let want = detect(&clean);
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, f32::MAX] {
+            let with_bad = |(x, y): (usize, usize)| {
+                let mut image = clean.clone();
+                image.data_mut()[y * PART.w + x] = bad;
+                detect(&image)
+            };
             assert_eq!(
-                format!("{got:?}"),
+                format!("{:?}", with_bad((5, 5))),
                 format!("{want:?}"),
                 "{bad} at (5, 5), reduced {levels} times"
             );
+            for piece in with_bad(PART.on) {
+                assert!(
+                    want.iter().any(|s| [piece.p1, piece.p2]
+                        .iter()
+                        .all(|&p| distance_to(p, s) < 0.5)),
+                    "{bad} on an edge, reduced {levels} times: {piece:?} is on no segment"
+                );
+            }
         }
     }
+}
+
+fn distance_to(p: Point2f, s: &LineSegment2f) -> f32 {
+    let along = s.p2 - s.p1;
+    let t = ((p - s.p1).dot(&along) / along.norm_squared()).clamp(0.0, 1.0);
+    (p - s.p1 - along * t).norm()
 }
 
 fn stripe_with(cfg: LaserExtractConfig) -> Reading {
@@ -190,8 +212,8 @@ const SETTINGS: &[Setting] = &[
     Setting("LaserExtractTuning::prior_weight",   |v| tuned(LaserExtractTuning { prior_weight: v, ..Default::default() }),    [GATE, ONLY, REWARD]),
     Setting("LsdConfig::ang_th",                  |v| segments_with(LsdConfig { ang_th: v, ..Default::default() }),           [Exact, CLAMPED, CLAMPED]),
     Setting("LsdConfig::log_eps",                 |v| segments_with(LsdConfig { log_eps: v, ..Default::default() }),          [Exact, FLOOR, FLOOR]),
-    Setting("LsdConfig::density_th",              |v| segments_with(LsdConfig { density_th: v, ..Default::default() }),       [GATE, Exact, FLOOR]),
-    Setting("LsdConfig::min_length",              |v| segments_with(LsdConfig { min_length: v, ..Default::default() }),       [GATE, Exact, FLOOR]),
+    Setting("LsdConfig::density_th",              |v| segments_with(LsdConfig { density_th: v, ..Default::default() }),       [Exact, Exact, FLOOR]),
+    Setting("LsdConfig::min_length",              |v| segments_with(LsdConfig { min_length: v, ..Default::default() }),       [Exact, Exact, FLOOR]),
 ];
 const FLOOR: Claim = No("a gate that everything passes");
 const GATE: Claim = Defect("a NaN gate lets everything pass");

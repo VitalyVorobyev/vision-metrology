@@ -46,6 +46,7 @@ use super::{Fit, FitConfig, RobustLoss, ensure_finite, is_line_to_rounding, posi
 /// assert!((fit.model.radius - 60.0).abs() < 0.01, "r = {}", fit.model.radius);
 /// ```
 pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Error> {
+    cfg.loss.validate()?;
     if pts.len() < 3 {
         return Err(Error::InsufficientData {
             need: 3,

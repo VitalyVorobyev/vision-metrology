@@ -123,6 +123,12 @@ impl Contrast {
         }
     }
 
+    pub(crate) fn is_nan(self) -> bool {
+        match self {
+            Contrast::Raw(v) | Contrast::FractionOfRange(v) => v.is_nan(),
+        }
+    }
+
     /// Resolve without an image. `None` when the variant needs one.
     pub(crate) fn resolve_raw(self) -> Option<f32> {
         match self {
@@ -320,9 +326,11 @@ pub struct ShapeSearchTuning {
     /// every step: fastest, but it will miss a match whose first-evaluated
     /// points happen to be the occluded ones.
     pub greediness: f32,
-    /// Level-0 angle step in radians; `None` derives it from the model radius.
+    /// Level-0 angle step in radians; `None`, or a step that is not positive, derives it
+    /// from the model radius.
     pub angle_step: Option<f32>,
-    /// Level-0 relative scale step; `None` derives it from the model radius.
+    /// Level-0 relative scale step; `None`, or a step that is not positive, derives it
+    /// from the model radius.
     pub scale_step: Option<f32>,
     /// Finest pyramid level to descend to. `0` is full resolution.
     pub last_level: usize,
