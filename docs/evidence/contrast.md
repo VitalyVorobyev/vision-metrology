@@ -10,7 +10,8 @@ fixed before the runs, in
 themselves does not. Choose the model's `min_contrast` for each part and light.
 
 **Finding: any low value works.** The default `Raw(10.0)` and `FractionOfRange(0.0025)` both
-work on 98% of held-out images. A relative unit is no better there than `Raw` on 8-bit
+work on 98% of the 317 held-out images on which some value does. Of all 342, `Raw(10.0)` finds
+the part at the right pose on 96%, and on 91% also at a score of 0.9 or more. A relative unit is no better there than `Raw` on 8-bit
 images; it only carries over to other pixel types.
 
 **`FractionOfRange(0.1)` is not a safe setting.** It works on 23% of the images for teaching and
@@ -39,6 +40,9 @@ intervals over conditions (can ends) and sequences (HPatches):
 - **Data.** Private can ends: 8 sets under 2 or 3 lights, 23 conditions, 342 test images. No
   threshold works for teaching on 28 of them and for finding on 25; those are left out of the
   shares. HPatches (MIT): 81 test sequences.
+- **One value for both teaching columns.** It is the best compromise between can ends and
+  HPatches on the development split. Chosen for can ends alone, `Raw` is 755 instead of 320
+  and works on 43% of them.
 - **Choice.** The value and the percentiles were chosen on 149 other can-end images and 35
   other sequences. The test split ran once and is spent for this question.
 - **Why no value works.** The working range depends on the part and the light, and it is
@@ -90,5 +94,10 @@ percentile about 22 times, more than one run of the edge detector.
 - **The truth is a matcher's pose**, accepted when the grey values correlate at 0.8 or more. 59 of
   682 test images fail that, 47 of them in one set, and are not in the table.
 - **HPatches measures whether edges repeat**, not whether a part is found.
+- **The relative units are measured on the upright box around the taught region**, as the
+  library does. The regions here are rotated, so the box holds pixels outside them. Measured
+  inside the region only, on 115 development images, the best values work on more of them: 76%
+  instead of 58% for the range, 83% instead of 75% for p99 − p1, and 90% instead of 85% for the
+  gradient's p95. HPatches, where no unit comes near 90%, is not affected.
 - The regions were not hand-picked: each condition uses the same rectangle in the first frame,
   carried to the other frames by the pose.

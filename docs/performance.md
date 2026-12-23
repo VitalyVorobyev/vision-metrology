@@ -141,7 +141,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 49 of 72 on a reflective solder rim | One photo, probes within 2.5 px |
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.915–0.961 | Six private folders, each with its own model and contrast setting |
 | [Rim measurement on can ends](evidence/matching.md#real-data-the-can-end-chain) | Radius σ 0.28–0.31 px over different cans | Two private folders, 50 frames each |
-| [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends and 81 HPatches sequences |
+| [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends, less the 28 (teaching) and 25 (finding) on which no value works, and 81 HPatches sequences |
 | [Bead tracking on concrete cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
 | [Masked translation on camera strips](evidence/registration.md#real-data-masked-translation) | 6–27% of held-out pairs accepted | Two private held-out sequences; most rejects are real departures from a pure translation |
 

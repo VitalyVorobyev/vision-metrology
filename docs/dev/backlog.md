@@ -290,6 +290,8 @@ moves results or meaning.
   panic is at least to be documented.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
+- **The weekly audit reads only the root lock file.** The lab shell, the playbook and the two
+  tools with their own `Cargo.lock` are not checked for advisories or licences.
 
 ## Cross-correlation
 

@@ -88,9 +88,9 @@ on the input pixel scale (the default), while `Contrast::FractionOfRange(f)` res
 image being processed, so the same `f` transfers between `u8`, `u16` and `f32`
 input unchanged. `ShapeSearchConfig::min_contrast`, which gates the *scene*
 instead of the model, is the same type but needs no such tuning: keep it low. Its
-default, `Raw(10.0)`, found 98% of the parts in a
-[study on 342 images](evidence/contrast.md); use a fraction of 0.0025 to 0.04 for `u16`
-and `f32`.
+default, `Raw(10.0)`, found the part at the right pose on 96% of the 342 images of a
+[study](evidence/contrast.md), with models taught at a suitable floor. Use a fraction of
+0.0025 to 0.04 for `u16` and `f32`.
 
 On a low-relief part — a stamped metal surface, say — the edge detector's
 automatic threshold also admits faint shading gradients. Those do not repeat
@@ -104,11 +104,18 @@ them. Measured on 1280×1024 can-end frames, with everything else at its default
 | `Contrast::Raw(200.0)` | 50 / 50 | 0.863 |
 | `Contrast::Raw(400.0)` | 50 / 50 | **0.998** |
 
-No value suits every part and light. In the same study the best single value for teaching
-worked on 57% of the images as a fraction of the range, and on 36% as `Raw`. So choose it for
-each setup: teach a model, look at the points it keeps, and raise the floor until the faint
-shading edges are gone and the outline is still whole. Use `FractionOfRange` when the pixel
-type may change, and `Raw` otherwise.
+No value suits every part and light: in the same study no single value, in any of five units,
+worked for teaching on 90% of the images. So choose it for each setup:
+
+1. Teach a model and look at the points it keeps.
+2. Raise the floor until the faint shading edges are gone and the outline is still whole.
+   Keep the features that fix the rotation, such as a tab or a rivet.
+3. Search other images of the same part and check the poses, the angle above all.
+
+**A high score does not prove the pose.** On one nearly round part a floor of 300 left too
+little to fix the rotation: 6 of 7 poses were wrong, at scores of 0.98 to 0.99.
+
+Use `FractionOfRange` when the pixel type may change, and `Raw` otherwise.
 
 Three further model knobs:
 

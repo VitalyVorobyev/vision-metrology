@@ -85,7 +85,7 @@ pub enum Contrast {
     /// No value suits every part and light. For a search, `f = 0.0025` is
     /// `Raw(10.0)` on full-range `u8`, and values up to about 0.04 work on most
     /// images. For a model, choose `f` for each setup by looking at the points
-    /// it keeps.
+    /// it keeps, and check the poses it finds on other images.
     ///
     /// Costs one min/max pass over the image per call.
     FractionOfRange(f32),
