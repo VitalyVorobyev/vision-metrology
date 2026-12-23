@@ -12,6 +12,12 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   real edges reach only part of that gain. Sweep it against `Contrast::Raw` on the can-end
   folders and HPatches. If one value transfers, recommend it; if none does, document the
   unit as uncalibrated. Scheduled for 0.5.
+- **One huge pixel hides every part with `Contrast::FractionOfRange`.** The threshold is a share
+  of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
+  part. A high percentile would hold, but it moves every threshold.
+- **For 0.5: `Interpolate` could always return the edge-fitted pose.** It does so only when its
+  peak is more than 0.5 px off the edges. Always doing it lowers the median error on visible
+  parts from 0.045 to 0.007 px at blur σ 0.8 px, but every result of the default mode moves.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
 - **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the
@@ -167,6 +173,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 - **`Edge1DDetector` gives several equal edges on a linear ramp longer than its kernel.** A
   ramp of 16 px gives three, none at its centre.
+- **`Edge2DDetector` with `Hysteresis::Auto` loses every edgel to one infinite pixel.** The
+  automatic thresholds become infinite, and only edgels with NaN normals next to the pixel
+  remain. With manual thresholds the true edgels stay and the NaN ones are added.
 - **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
   running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
   and one `f32::MAX` pixel ruins distant ones there.

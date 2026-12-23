@@ -8,7 +8,9 @@ use vm_primitives::{
 use super::config::{Polarity, Refinement, ShapeSearchConfig};
 use super::model::{ModelPoint, ShapeModel};
 use super::nms::{InstanceMask, suppress};
-use super::refine::{Pose, interpolate, least_squares};
+use super::refine::{
+    CAPTURE_PX, LevelField, Pose, SceneEdges, capture, interpolate, least_squares,
+};
 use super::score::{Bound, RotPoint, rotate_into, score_pose, score_span};
 use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima};
 
@@ -302,14 +304,24 @@ impl ShapeMatcher {
         let up = (1usize << last) as f32;
         let shift = 0.5 * (up - 1.0);
 
+        let mut edges = SceneEdges {
+            field: match final_tiles {
+                Some(tiled) => LevelField::Tiled(tiled),
+                None => LevelField::Full(top_field),
+            },
+            min_contrast,
+            polarity,
+        };
+        let angle_step = step_at(cfg.tuning.angle_step, lvl.angle_step, last);
+        // A fixed scale has no neighbouring step to interpolate over.
+        let scale_step = if scales.1 > scales.0 {
+            step_at(cfg.tuning.scale_step, lvl.scale_step, last)
+        } else {
+            0.0
+        };
+
         refined.clear();
         for cand in cands.iter() {
-            let field: &DirectionField = if let Some(tiled) = final_tiles.as_mut() {
-                ensure_tiles_at(tiled, lvl.radius, cand.x, cand.y, cand.scale);
-                tiled
-            } else {
-                top_field
-            };
             let mut pose = Pose {
                 x: cand.x as f32,
                 y: cand.y as f32,
@@ -317,22 +329,33 @@ impl ShapeMatcher {
                 scale: cand.scale,
             };
             if cfg.refinement != Refinement::None {
-                pose = interpolate(
-                    field,
-                    &lvl.points,
-                    pose,
-                    step_at(cfg.tuning.angle_step, lvl.angle_step, last),
-                    step_at(cfg.tuning.scale_step, lvl.scale_step, last),
-                    polarity,
-                    rot,
-                );
+                let on_edges = capture(&mut edges, &lvl.points, pose, lvl.radius, scales);
+                pose = match on_edges {
+                    Some(on_edges) if cfg.refinement == Refinement::LeastSquares => on_edges,
+                    _ => {
+                        let field = edges.field.around(lvl.radius, pose);
+                        let peak = interpolate(
+                            field,
+                            &lvl.points,
+                            pose,
+                            angle_step,
+                            scale_step,
+                            polarity,
+                            rot,
+                        );
+                        // A peak this far off the edges lies on a tilted plateau.
+                        on_edges
+                            .filter(|p| p.rim_distance(&peak, lvl.radius) > MAX_PEAK_ERROR_PX)
+                            .unwrap_or(peak)
+                    }
+                };
             }
             if cfg.refinement == Refinement::LeastSquares {
-                pose = least_squares(field, &lvl.points, pose, lvl.radius, min_contrast, polarity);
+                pose = least_squares(&mut edges, &lvl.points, pose, lvl.radius);
             }
 
             let (score, support) = score_pose(
-                field,
+                edges.field.around(lvl.radius, pose),
                 &lvl.points,
                 pose.x,
                 pose.y,
@@ -367,15 +390,23 @@ impl ShapeMatcher {
     }
 }
 
-/// Build the lazy tiles a candidate's refinement will read.
+/// Farthest the interpolated score peak may lie from the pose its edges give.
+const MAX_PEAK_ERROR_PX: f32 = 0.5;
+
+/// Build the lazy tiles that scoring or refining a pose reads.
 ///
-/// The window is the model's reach at this candidate's scale plus the
-/// refinement's worst-case wander: ±2 px of grid refinement, up to ~6 px of
-/// least-squares drift (2 outer iterations × `MAX_STEP_PX`), ±1 px sampling
-/// along the normal, and integer rounding. Tiles are 64 px, so the margin
-/// rarely adds tiles — it only guards the boundary case.
-fn ensure_tiles_at(field: &mut TiledField<'_>, radius: f32, cx: i32, cy: i32, scale: f32) {
-    const MARGIN: f32 = 12.0;
+/// The window is the model's reach at this pose's scale plus ±2 px of grid
+/// refinement, or `CAPTURE_PX` of climbing along the normals with the samples
+/// around it. Refinement asks again for every pose it moves to. Tiles are
+/// 64 px, so the margin rarely adds tiles.
+pub(super) fn ensure_tiles_at(
+    field: &mut TiledField<'_>,
+    radius: f32,
+    cx: i32,
+    cy: i32,
+    scale: f32,
+) {
+    const MARGIN: f32 = CAPTURE_PX + 4.0;
     let reach = radius * scale.max(0.1) * 1.1 + MARGIN;
     let r = reach.ceil() as i32;
     field.ensure_rect(cx - r, cy - r, cx + r + 1, cy + r + 1);

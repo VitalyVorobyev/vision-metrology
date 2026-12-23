@@ -22,7 +22,8 @@
 //! `dir[2 * (y * width + x) + 1]` = `ny`, so one 8-byte load serves an inner
 //! loop iteration. Both components are **zero** wherever the gradient magnitude
 //! is below `min_mag`; a scoring loop therefore needs no branch and no compare
-//! to reject low-contrast pixels — they simply contribute nothing.
+//! to reject low-contrast pixels — they simply contribute nothing. The same holds
+//! next to a NaN or infinite pixel, so a direction is always finite.
 //!
 //! Magnitudes are kept in a separate `width × height` plane, used by subpixel
 //! refinement (which interpolates along the normal) but not by scoring.
@@ -138,13 +139,20 @@ pub(super) fn smooth_binomial3_f32(buf: &mut [f32], scratch: &mut [f32], w: usiz
 }
 
 /// Fill one row of a [`DirectionField`]: `mag` ungated, and `dir` the interleaved unit
-/// directions, zero where the magnitude is below `min_mag`.
+/// directions, zero where the magnitude is below `min_mag` or not finite.
 #[inline]
 fn direction_row(src: [&[f32]; 3], x0: usize, dir: &mut [f32], mag: &mut [f32], min_mag: f32) {
+    // Zero magnitudes never pass. `if` and not `max`, so that a NaN gate still blanks the row.
+    let floor = if min_mag <= 0.0 {
+        f32::MIN_POSITIVE
+    } else {
+        min_mag
+    };
     let out = dir.as_chunks_mut::<2>().0.iter_mut().zip(mag);
     scharr_row(src, x0, out, |(dir, mag), gx, gy, m| {
         *mag = m;
-        let keep = (m >= min_mag) & (m > 0.0);
+        // An infinite magnitude has no direction: `gx * inv` would be NaN.
+        let keep = (m >= floor) & (m < f32::INFINITY);
         let inv = 1.0 / m;
         *dir = [gx * inv, gy * inv].map(|d| if keep { d } else { 0.0 });
     });
@@ -744,6 +752,28 @@ mod tests {
                 "{smooth:?}: {}",
                 peak / 255.0
             );
+        }
+    }
+
+    /// A saturated or invalid `f32` pixel blanks the directions around it, whatever its value.
+    #[test]
+    fn a_non_finite_pixel_leaves_no_direction() {
+        for smooth in [SmoothKind::None, SmoothKind::Binomial3] {
+            let mut planes = Vec::new();
+            for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                let mut img = textured(96, 80);
+                img.data_mut()[40 * 96 + 47] = bad;
+                let mut full = DirectionField::new();
+                full.build_image_f32(&img, smooth, 25.0);
+                assert!(full.dir().iter().all(|d| d.is_finite()), "{bad} {smooth:?}");
+                let mut tiled = DirectionField::new();
+                let mut session = tiled.begin_tiled_f32(&img, smooth, 25.0);
+                session.ensure_rect(0, 0, 96, 80);
+                assert_eq!(full.dir(), tiled.dir(), "{bad} {smooth:?}");
+                planes.push(full.dir().to_vec());
+            }
+            assert_eq!(planes[0], planes[1], "{smooth:?}");
+            assert_eq!(planes[0], planes[2], "{smooth:?}");
         }
     }
 
