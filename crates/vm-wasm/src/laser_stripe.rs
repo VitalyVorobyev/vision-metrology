@@ -153,15 +153,14 @@ pub struct SampleDto {
 
 impl From<LaserSample> for SampleDto {
     fn from(s: LaserSample) -> Self {
-        let of = |v: f32| s.valid.then_some(v);
         Self {
             scan: s.scan_i,
-            center: of(s.center),
-            left: of(s.left),
-            right: of(s.right),
-            width: of(s.width),
-            score: of(s.score),
-            valid: s.valid,
+            center: s.stripe.map(|s| s.center),
+            left: s.stripe.map(|s| s.left),
+            right: s.stripe.map(|s| s.right),
+            width: s.stripe.map(|s| s.width),
+            score: s.stripe.map(|s| s.score),
+            valid: s.stripe.is_some(),
         }
     }
 }

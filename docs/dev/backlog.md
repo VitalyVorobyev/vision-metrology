@@ -205,8 +205,7 @@ moves results or meaning.
   rotation. For 0.5, make one public conversion and use it in both.
 - **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
   parity:
-  - `LaserSample` uses `valid: bool` with a sentinel centre. ADR-0006 gives the rule: absence
-    is a result, a bad config an error. `LaserLine` is not `#[non_exhaustive]`.
+  - `LaserLine` is not `#[non_exhaustive]`, and its `points` can disagree with its `samples`.
   - `Edge1DDetector` panics on a config that `Edge1DConfig::validate` refuses, and its
     `set_sigma` is overridden by every call. Return a `Result` and drop `set_sigma`; the callers
     in `laser` change with it.

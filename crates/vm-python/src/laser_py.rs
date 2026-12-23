@@ -10,7 +10,7 @@ use vision_metrology::laser::{
     LaserExtractTuning, LaserExtractor as NativeExtractor, LaserLine as NativeLine,
     LaserSample as NativeSample, ScanAxis,
 };
-use vm_primitives::{BorderMode, Point2f};
+use vm_primitives::BorderMode;
 
 use crate::config::not_one_of;
 use crate::convert::{any_image_from_numpy, with_any_image};
@@ -187,100 +187,57 @@ impl LaserExtractConfig {
     }
 }
 
-/// Per-scan-line detection result for a laser stripe.
+/// What was found on one scan line. The values are `None` when there is no stripe.
 #[pyclass(get_all, skip_from_py_object)]
 #[derive(Debug, Clone)]
 pub struct LaserSample {
     /// Index of the row or column scanned.
     pub scan_i: usize,
     /// Subpixel center of the stripe along the scan axis.
-    pub center: f32,
+    pub center: Option<f32>,
     /// Detected stripe width in pixels.
-    pub width: f32,
+    pub width: Option<f32>,
     /// Detection score (higher is better).
-    pub score: f32,
+    pub score: Option<f32>,
     /// Left or top edge position in subpixel coordinates.
-    pub left: f32,
+    pub left: Option<f32>,
     /// Right or bottom edge position in subpixel coordinates.
-    pub right: f32,
-    /// `True` if a valid stripe pair was found on this scan line.
+    pub right: Option<f32>,
+    /// `True` if a stripe was found on this scan line.
     pub valid: bool,
+}
+
+impl From<&NativeSample> for LaserSample {
+    fn from(s: &NativeSample) -> Self {
+        Self {
+            scan_i: s.scan_i,
+            center: s.stripe.map(|s| s.center),
+            width: s.stripe.map(|s| s.width),
+            score: s.stripe.map(|s| s.score),
+            left: s.stripe.map(|s| s.left),
+            right: s.stripe.map(|s| s.right),
+            valid: s.stripe.is_some(),
+        }
+    }
 }
 
 #[pymethods]
 impl LaserSample {
     fn __repr__(&self) -> String {
-        format!(
-            "LaserSample(scan_i={}, center={:.3}, width={:.2}, valid={})",
-            self.scan_i, self.center, self.width, self.valid
-        )
+        match (self.center, self.width) {
+            (Some(center), Some(width)) => format!(
+                "LaserSample(scan_i={}, center={center:.3}, width={width:.2}, valid=True)",
+                self.scan_i
+            ),
+            _ => format!("LaserSample(scan_i={}, valid=False)", self.scan_i),
+        }
     }
 }
 
 /// Extracted laser stripe across a range of scan lines.
 #[pyclass]
 pub struct LaserLine {
-    axis_name: String,
-    samples_list: Vec<LaserSample>,
-    pts: Vec<[f32; 2]>,
-}
-
-impl From<NativeLine> for LaserLine {
-    fn from(line: NativeLine) -> Self {
-        let axis_name = match line.axis {
-            ScanAxis::Rows => "rows".to_string(),
-            ScanAxis::Cols { .. } => "cols".to_string(),
-        };
-        let samples_list = line
-            .samples
-            .into_iter()
-            .map(|s| LaserSample {
-                scan_i: s.scan_i,
-                center: s.center,
-                width: s.width,
-                score: s.score,
-                left: s.left,
-                right: s.right,
-                valid: s.valid,
-            })
-            .collect();
-        let pts = line.points.into_iter().map(|p| [p.x, p.y]).collect();
-        Self {
-            axis_name,
-            samples_list,
-            pts,
-        }
-    }
-}
-
-impl LaserLine {
-    /// The native line, for `laser_line_to_profile`.
-    pub(crate) fn to_native(&self) -> NativeLine {
-        let axis = if self.axis_name == "cols" {
-            ScanAxis::Cols {
-                access: ColAccess::Gather,
-            }
-        } else {
-            ScanAxis::Rows
-        };
-        NativeLine {
-            axis,
-            samples: self
-                .samples_list
-                .iter()
-                .map(|s| NativeSample {
-                    scan_i: s.scan_i,
-                    center: s.center,
-                    width: s.width,
-                    score: s.score,
-                    left: s.left,
-                    right: s.right,
-                    valid: s.valid,
-                })
-                .collect(),
-            points: self.pts.iter().map(|&[x, y]| Point2f::new(x, y)).collect(),
-        }
-    }
+    pub(crate) inner: NativeLine,
 }
 
 #[pymethods]
@@ -288,23 +245,23 @@ impl LaserLine {
     /// Scan axis string (`"rows"` or `"cols"`).
     #[getter]
     pub fn axis(&self) -> &str {
-        &self.axis_name
+        match self.inner.axis {
+            ScanAxis::Rows => "rows",
+            ScanAxis::Cols { .. } => "cols",
+        }
     }
 
     /// Per-scan-line samples including invalid scan lines.
     #[getter]
     pub fn samples(&self) -> Vec<LaserSample> {
-        self.samples_list.clone()
+        self.inner.samples.iter().map(LaserSample::from).collect()
     }
 
     /// Valid subpixel `(x, y)` center points as an `(N, 2)` float32 array.
     pub fn points<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f32>>> {
-        let mut flat = Vec::with_capacity(self.pts.len() * 2);
-        for [x, y] in &self.pts {
-            flat.push(*x);
-            flat.push(*y);
-        }
-        let arr = ndarray::Array2::from_shape_vec((self.pts.len(), 2), flat)
+        let points = &self.inner.points;
+        let flat = points.iter().flat_map(|p| [p.x, p.y]).collect();
+        let arr = ndarray::Array2::from_shape_vec((points.len(), 2), flat)
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;
         Ok(arr.into_pyarray(py))
     }
@@ -353,7 +310,7 @@ impl LaserExtractor {
                 })
                 .map_err(value_error)?
         });
-        Ok(LaserLine::from(line))
+        Ok(LaserLine { inner: line })
     }
 }
 

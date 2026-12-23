@@ -2266,14 +2266,15 @@ class LaserExtractConfig:
 @final
 class LaserSample:
     """The stripe on scan line `scan_i`: subpixel `center`, `width` and edges `left` and
-    `right` along the scan. Use the values only when `valid` is true."""
+    `right` along the scan, in pixels. They are `None` when there is no stripe on the line,
+    and `valid` is then false."""
 
     scan_i: int
-    center: float
-    width: float
-    score: float
-    left: float
-    right: float
+    center: Optional[float]
+    width: Optional[float]
+    score: Optional[float]
+    left: Optional[float]
+    right: Optional[float]
     valid: bool
 
 @final

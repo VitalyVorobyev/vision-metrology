@@ -6,7 +6,7 @@
 //! centre to it: the smallest eigenvalue of the model's Jacobian must stay positive.
 
 use vision_metrology::curve::Curve;
-use vision_metrology::laser::{LaserLine, LaserSample, ScanAxis};
+use vision_metrology::laser::{LaserLine, LaserSample, LaserStripe, ScanAxis};
 use vision_metrology::metric::{
     BrownConrady5, CameraModel, LaserPlane, LaserProfileConfig, LaserProfileReject,
     PinholeIntrinsics, Plane3, PlaneGrid, Pose3, distort_pixel, io::import_table_calibration,
@@ -301,12 +301,13 @@ fn curves_and_laser_profiles_refuse_a_pixel_beyond_the_rim() {
     let sheet = LaserPlane::new(Vec3f::new(1.0, 0.0, 1.0), -500.0).unwrap();
     let sample = |scan_i, center| LaserSample {
         scan_i,
-        center,
-        width: 3.0,
-        score: 1.0,
-        left: center - 1.5,
-        right: center + 1.5,
-        valid: true,
+        stripe: Some(LaserStripe {
+            center,
+            width: 3.0,
+            score: 1.0,
+            left: center - 1.5,
+            right: center + 1.5,
+        }),
     };
     let line = LaserLine {
         axis: ScanAxis::Rows,

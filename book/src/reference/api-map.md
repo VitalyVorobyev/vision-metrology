@@ -20,7 +20,7 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
 | Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `Caliper.rect`, `Caliper.arc`, `Caliper.radial`, `Caliper.strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig`, `BeadCapper`, `EdgeTracker`, `EdgeTrackConfig` |
 | Planar Curve Geometry | `vision_metrology::curve` | `curve` (+ `metric` for `to_plane`) | `Curve`, `CurveFrames`, `CurvePoint`, `NearestPoint`, `OffsetCurve`, `OffsetDefect` |
-| Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `extract_laser_line` |
+| Laser Stripe Extraction | `vision_metrology::laser` | `laser` | `LaserExtractor`, `LaserExtractConfig`, `LaserLine`, `LaserSample`, `LaserStripe`, `extract_laser_line` |
 | Image Warping | `vision_metrology::warp` | `warp` | `Map` |
 | Camera Calibration & Undistortion | `vision_metrology::metric` | `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `RigPoseEstimator` |
 | Laser Profiles in Millimetres | `vision_metrology::metric` | `metric` + `laser` | `LaserPlane`, `laser_line_to_profile`, `LaserProfile` |

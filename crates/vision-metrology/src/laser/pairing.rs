@@ -2,7 +2,7 @@
 
 use vm_primitives::{EdgePeak, EdgePolarity};
 
-use super::types::{LaserExtractConfig, LaserSample};
+use super::types::{LaserExtractConfig, LaserStripe};
 
 /// Where a stripe is expected on a scan line, and how far from there it may be.
 #[derive(Debug, Clone, Copy)]
@@ -55,15 +55,13 @@ pub(super) struct Pair {
 }
 
 impl Pair {
-    pub(super) fn sample(&self, scan_i: usize) -> LaserSample {
-        LaserSample {
-            scan_i,
+    pub(super) fn stripe(&self) -> LaserStripe {
+        LaserStripe {
             center: self.center,
             width: self.right - self.left,
             score: self.score,
             left: self.left,
             right: self.right,
-            valid: true,
         }
     }
 }

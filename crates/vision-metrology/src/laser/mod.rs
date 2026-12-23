@@ -37,5 +37,5 @@ mod tests;
 pub use extractor::LaserExtractor;
 pub use types::{
     CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig, LaserExtractTuning, LaserLine,
-    LaserSample, ScanAxis,
+    LaserSample, LaserStripe, ScanAxis,
 };

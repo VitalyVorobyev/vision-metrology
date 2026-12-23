@@ -113,10 +113,10 @@ fn count<P: Pixel>(scene: &Scene, grey: &[f64], gain: f64, min_lead: f32) -> Cou
     let line = LaserExtractor::new().extract_line(&img, 0..LINES, &cfg, None);
     let mut n = Count::default();
     for s in line.expect("a valid config").samples {
-        if !s.valid || scene.bad.contains(&s.scan_i) {
+        let Some(stripe) = s.stripe.filter(|_| !scene.bad.contains(&s.scan_i)) else {
             continue;
-        }
-        if scene.is_right(s.scan_i, s.center) {
+        };
+        if scene.is_right(s.scan_i, stripe.center) {
             n.right += 1;
         } else {
             n.wrong += 1;

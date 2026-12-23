@@ -25,12 +25,19 @@ pub enum ColAccess {
     Transposed,
 }
 
-/// Per-scan-line detection result for a laser stripe.
-#[derive(Debug, Clone, PartialEq)]
+/// What was found on one scan line.
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LaserSample {
-    /// Index of the row (or column) this sample was extracted from.
+    /// Index of the scanned row (or column).
     pub scan_i: usize,
-    /// Subpixel center of the stripe along the scan axis.
+    /// The stripe, or `None` when there is none on this line.
+    pub stripe: Option<LaserStripe>,
+}
+
+/// The laser stripe on one scan line. Positions are in image pixels along the scan axis.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LaserStripe {
+    /// Subpixel center of the stripe.
     pub center: f32,
     /// Stripe width in pixels (distance between opposite-polarity edge peaks).
     pub width: f32,
@@ -42,8 +49,6 @@ pub struct LaserSample {
     pub left: f32,
     /// Right (or bottom) edge position in subpixel coordinates.
     pub right: f32,
-    /// `false` when no valid stripe was found on this scan line.
-    pub valid: bool,
 }
 
 /// Extracted laser line composed of per-scan-line samples and 2-D point list.
@@ -51,7 +56,7 @@ pub struct LaserSample {
 pub struct LaserLine {
     /// Scan axis used during extraction.
     pub axis: ScanAxis,
-    /// One entry per scanned row or column, including invalid samples.
+    /// One entry per scanned row or column, including those without a stripe.
     pub samples: Vec<LaserSample>,
     /// Valid subpixel stripe centres in image pixel coordinates.
     pub points: Vec<Point2f>,
@@ -108,7 +113,7 @@ pub enum CenterSmoothing {
 pub struct LaserExtractConfig {
     /// Which image axis to scan along (rows or columns).
     pub axis: ScanAxis,
-    /// Minimum [`LaserSample::score`] to accept a sample as valid, in the
+    /// Minimum [`LaserStripe::score`] to accept a sample as valid, in the
     /// image's intensity units. `0.0`, or less, accepts every pair of edges
     /// that [`min_lead`](LaserExtractTuning::min_lead) does.
     pub min_score: f32,

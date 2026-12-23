@@ -42,8 +42,8 @@ print(round(float(line.points()[10, 0]), 1))  # 40.3
 The centre is the midpoint between the stripe's rising and falling edge. It stays usable
 when the stripe saturates, where the position of the brightest pixel means nothing.
 
-- `line.samples` has one entry per scan line. An entry with `valid == false` found no
-  stripe, and its other values mean nothing.
+- `line.samples` has one entry per scan line. Where no stripe was found, `stripe` is `None` in
+  Rust. In Python `valid` is false, and `center` and the other values are `None`.
 - `line.points` has the valid centres only, as image points.
 
 Reuse one extractor over a sequence: it keeps its buffers.

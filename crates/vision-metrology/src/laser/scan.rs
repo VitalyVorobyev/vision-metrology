@@ -8,11 +8,10 @@ use std::ops::Range;
 
 use vm_primitives::{Edge1DDetector, ImageView, Pixel};
 
-use super::coarse::{coarse_center_in_range, roi_bounds};
+use super::coarse::roi_bounds;
 use super::gate;
 use super::gather::gather_col_segment;
 use super::pairing::Expected;
-use super::postprocess::invalid_sample;
 use super::types::{LaserExtractConfig, LaserSample};
 
 /// Random access to the scan lines of an image.
@@ -195,7 +194,7 @@ pub(super) fn extract_samples<P: Pixel>(
 
     for scan_i in scan_range {
         let followed = tr.expected(scan_i, cfg);
-        let (found, around) = if let Some(expected) = followed {
+        let found = if let Some(expected) = followed {
             let mut follow = |expected| {
                 let window = window(expected, cfg, n);
                 gate::follow(detector, lines, scan_i, window, expected, cfg)
@@ -203,24 +202,21 @@ pub(super) fn extract_samples<P: Pixel>(
             let near = follow(expected);
             // No slope yet: a steep stripe may be further away.
             let reach = cfg.tuning.roi_half_width as f32;
-            let found = if near.is_none() && tr.known == 0 && reach > expected.reach {
+            if near.is_none() && tr.known == 0 && reach > expected.reach {
                 follow(Expected { reach, ..expected })
             } else {
                 near
-            };
-            (found, Some(0.5 * (expected.lo + expected.hi)))
-        } else {
-            let line = lines.segment(scan_i, 0, n);
-            let spot = coarse_center_in_range(line, &cfg.tuning.coarse, 0, n);
-            (gate::find(detector, line, cfg), spot)
-        };
-        match found {
-            Some(pair) => {
-                tr.accept(scan_i, pair.center, followed.is_some());
-                samples.push(pair.sample(scan_i));
             }
-            None => samples.push(invalid_sample(scan_i, around)),
+        } else {
+            gate::find(detector, lines.segment(scan_i, 0, n), cfg)
+        };
+        if let Some(pair) = &found {
+            tr.accept(scan_i, pair.center, followed.is_some());
         }
+        samples.push(LaserSample {
+            scan_i,
+            stripe: found.map(|pair| pair.stripe()),
+        });
     }
 
     samples

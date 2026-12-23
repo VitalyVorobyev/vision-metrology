@@ -73,7 +73,7 @@ fn a_line_does_not_depend_on_the_order_of_the_others() {
     let up = extract(&Image::from_fn(200, LINES, |x, y| value(x, LINES - 1 - y)));
     assert_eq!(right_and_wrong(&down, |_| 61.5), (12, 0));
     for (a, b) in down.iter().zip(up.iter().rev()) {
-        let edges = |s: &LaserSample| s.valid.then_some((s.left, s.right));
+        let edges = |s: &LaserSample| s.stripe.map(|s| (s.left, s.right));
         assert_eq!(edges(a), edges(b));
     }
 }

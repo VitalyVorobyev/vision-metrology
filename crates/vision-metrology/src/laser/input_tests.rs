@@ -8,7 +8,7 @@ use vm_primitives::{BorderMode, Derivative1D, Edge1DConfig, Image, ImageView, Pi
 use crate::Error;
 use crate::laser::{
     CenterSmoothing, CoarseMethod, ColAccess, LaserExtractConfig, LaserExtractTuning,
-    LaserExtractor, LaserSample, ScanAxis,
+    LaserExtractor, LaserSample, LaserStripe, ScanAxis,
 };
 
 const W: usize = 200;
@@ -94,8 +94,8 @@ fn every_mode<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> [Vec<LaserS
 fn extract<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> Vec<LaserSample> {
     let [rows, others @ ..] = every_mode(img, cfg);
     let bits = |s: &LaserSample| {
-        let v = [s.center, s.width, s.score, s.left, s.right];
-        (s.scan_i, s.valid, v.map(f32::to_bits))
+        let bits = |s: LaserStripe| numbers(&s).map(f32::to_bits);
+        (s.scan_i, s.stripe.map(bits))
     };
     for (mode, other) in others.iter().enumerate() {
         for (a, b) in rows.iter().zip(other) {
@@ -105,17 +105,21 @@ fn extract<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> Vec<LaserSampl
     rows
 }
 
+fn numbers(s: &LaserStripe) -> [f32; 5] {
+    [s.center, s.width, s.score, s.left, s.right]
+}
+
 /// Lines whose sample is within 1 px of `truth`, and lines with a valid one that is not.
 pub(super) fn right_and_wrong(
     samples: &[LaserSample],
     truth: impl Fn(usize) -> f64,
 ) -> (usize, usize) {
-    let valid = samples.iter().filter(|s| s.valid);
-    let right = valid
+    let found = samples.iter().filter_map(|s| Some((s.scan_i, s.stripe?)));
+    let right = found
         .clone()
-        .filter(|s| (f64::from(s.center) - truth(s.scan_i)).abs() < 1.0)
+        .filter(|&(y, s)| (f64::from(s.center) - truth(y)).abs() < 1.0)
         .count();
-    (right, valid.count() - right)
+    (right, found.count() - right)
 }
 
 /// The samples of a scene in 8-bit grey levels as `u8`, as `u16` with 200 levels to each
@@ -149,7 +153,7 @@ fn the_settings_suit_every_pixel_type() {
                     assert!(right >= H - 1 && wrong == 0, "{case}: {right}, {wrong}");
                 }
                 for (kind, samples) in extract_with_lead(&empty, min_lead).iter().enumerate() {
-                    let found = samples.iter().filter(|s| s.valid).count();
+                    let found = samples.iter().filter(|s| s.stripe.is_some()).count();
                     let case = format!("type {kind}, noise {sigma}, lead {min_lead}");
                     if min_lead > 0.0 {
                         assert!(found <= 5, "{case}: {found} of {H}");
@@ -173,7 +177,7 @@ fn a_gain_changes_nothing() {
         let samples = extract(&map::<f32>(&img, gain), &cfg);
         samples
             .iter()
-            .map(|s| (s.valid, s.center.to_bits()))
+            .map(|s| s.stripe.map(|s| s.center.to_bits()))
             .collect::<Vec<_>>()
     };
     for gain in [2f32.powi(-20), 0.125, 1024.0] {
@@ -222,7 +226,7 @@ fn a_steep_stripe_is_followed() {
     let samples = extract(&img, &LaserExtractConfig::default());
     let gap: Vec<usize> = samples
         .iter()
-        .filter(|s| !s.valid)
+        .filter(|s| s.stripe.is_none())
         .map(|s| s.scan_i)
         .collect();
     assert_eq!(gap, (60..66).collect::<Vec<_>>());
@@ -389,9 +393,13 @@ fn the_median_does_not_shift_the_ends_of_a_run() {
         });
         for half_window in [1, 5, 1000, usize::MAX] {
             let samples = extract(&img, &smoothed(half_window));
-            assert_eq!(samples.iter().filter(|s| s.valid).count(), H - 11);
-            for s in samples.iter().filter(|s| s.valid) {
-                let err = f64::from(s.center) - truth(s.scan_i);
+            assert_eq!(
+                samples.iter().filter(|s| s.stripe.is_some()).count(),
+                H - 11
+            );
+            for s in &samples {
+                let Some(stripe) = s.stripe else { continue };
+                let err = f64::from(stripe.center) - truth(s.scan_i);
                 assert!(
                     err.abs() < 0.03,
                     "slope {slope}, half window {half_window}, line {}: {err}",
@@ -410,7 +418,7 @@ fn the_median_removes_an_outlier() {
         (20.0 + stripe(x, center, 200.0)) as f32
     });
     let raw = extract(&img, &LaserExtractConfig::default());
-    assert!((raw[40].center - 66.0).abs() < 0.03);
+    assert!((raw[40].stripe.expect("found").center - 66.0).abs() < 0.03);
     let samples = extract(&img, &smoothed(2));
     assert_eq!(right_and_wrong(&samples, |_| 60.0), (H, 0));
 }
@@ -494,8 +502,8 @@ fn an_unusable_setting_is_an_error() {
             match LaserExtractor::new().extract_line(&img, 0..H, &cfg, None) {
                 Ok(line) => {
                     assert!(allowed, "{name} = {value} is accepted");
-                    let finite = |s: &LaserSample| s.score.is_finite() && s.center.is_finite();
-                    assert!(line.samples.iter().all(|s| !s.valid || finite(s)));
+                    let finite = |s: LaserStripe| s.score.is_finite() && s.center.is_finite();
+                    assert!(line.samples.iter().all(|s| s.stripe.is_none_or(finite)));
                 }
                 Err(e) => {
                     assert!(!allowed, "{name} = {value}: {e}");
@@ -547,11 +555,10 @@ fn non_finite_pixels_stay_on_their_own_lines() {
                 let mut cfg = smoothed(3);
                 cfg.tuning.edge_cfg.border = border;
                 for s in extract(&img, &cfg) {
-                    let right = s.valid && (s.center - 60.0).abs() < 0.2;
+                    let right = s.stripe.is_some_and(|s| (s.center - 60.0).abs() < 0.2);
                     assert!(right || excused(s.scan_i), "{bad} at {at}: {s:?}");
-                    let numbers = [s.center, s.width, s.score, s.left, s.right];
-                    let finite = numbers.iter().all(|v| v.is_finite());
-                    assert!(finite || !s.valid, "{bad} at {at}: {s:?}");
+                    let finite = |s: LaserStripe| numbers(&s).iter().all(|v| v.is_finite());
+                    assert!(s.stripe.is_none_or(finite), "{bad} at {at}: {s:?}");
                 }
             }
         }

@@ -31,7 +31,7 @@ fn config(axis: ScanAxis) -> LaserExtractConfig {
 
 fn line(out: Result<LaserLine, vision_metrology::Error>) -> Reading {
     out.map_or_else(Reading::refused, |l| {
-        let widths = l.samples.iter().filter(|s| s.valid).map(|s| s.width);
+        let widths = l.samples.iter().filter_map(|s| Some(s.stripe?.width));
         Reading::of(
             l.points
                 .iter()

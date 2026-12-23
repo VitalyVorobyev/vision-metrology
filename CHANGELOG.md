@@ -238,6 +238,8 @@ Rows in bold run without an error and give other results.
 | **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`, and 8 times that for a faint stripe that is being followed. It no longer counts when the whole line is searched: the strongest pair wins. Remove a value that you scaled to the pixel type | nothing |
 | **The laser's `min_score` of 0 rejected faint pairs far from the bright spot through the penalty** | It rejects none. Set `min_lead` to 3 where lines without a stripe must stay empty | nothing |
 | **The laser's score was the sum of the two edge strengths** | It is twice the weaker one, so it falls where the edges differ. Lower a `min_score` that barely passes such a stripe | nothing |
+| `LaserSample::{center, width, score, left, right, valid}`, with a guessed centre where `valid` was false | `LaserSample::stripe`, an `Option<LaserStripe>` with the first five | the compiler |
+| Python: `LaserSample.center` and the other values of a line without a stripe were a guess, 0 or NaN | They are `None`. Check `valid` first | nothing until they are used |
 | **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | nothing |
 | Python: `LaserExtractor(sigma)` and `LaserExtractor.set_sigma(sigma)`, which every call replaced by `config.sigma` | `LaserExtractor()` and `LaserExtractConfig(sigma=…)` | the exception, at run time |
 | `LaserExtractTuning { … }` with every field named | Add `min_lead`, or end with `..Default::default()` | the compiler |

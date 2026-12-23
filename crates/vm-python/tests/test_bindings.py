@@ -3378,6 +3378,17 @@ def test_the_laser_extractor_takes_its_smoothing_from_the_config_only():
     assert not hasattr(vm.LaserExtractor(), "set_sigma")
 
 
+def test_a_line_without_a_stripe_has_no_centre():
+    img = np.zeros((2, 64), np.uint8)
+    img[0, 30:34] = 200
+    found, missing = vm.extract_laser_line(img, vm.LaserExtractConfig()).samples
+    assert found.valid and abs(found.center - 31.5) < 0.05
+    assert not missing.valid and missing.scan_i == 1
+    values = [missing.center, missing.width, missing.score, missing.left, missing.right]
+    assert values == [None] * 5
+    assert repr(missing) == "LaserSample(scan_i=1, valid=False)"
+
+
 def test_the_laser_settings_suit_every_pixel_type():
     rng = np.random.default_rng(1)
     x = np.arange(200)
