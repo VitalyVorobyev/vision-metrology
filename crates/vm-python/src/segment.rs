@@ -137,7 +137,7 @@ pub(crate) fn parse_connectivity(connectivity: u8) -> PyResult<Connectivity> {
 }
 
 /// The labels of the map that `run` makes, as an `int32` array, and their number.
-fn labels_to_py(
+pub(crate) fn labels_to_py(
     py: Python<'_>,
     run: impl FnOnce() -> Result<LabelMap, Error> + Send,
 ) -> PyResult<LabelsAndCount<'_>> {

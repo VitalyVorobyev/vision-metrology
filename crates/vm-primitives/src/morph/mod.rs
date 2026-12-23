@@ -79,7 +79,8 @@ pub fn open_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -
 /// border stays open.
 ///
 /// The dilation is kept past the border, on a scratch image larger than the
-/// source by the element's radius on every side.
+/// source by the element's radius on every side. So with a radius near the size of
+/// the image, a closing takes several times the memory and time of a small one.
 ///
 /// ```
 /// use vm_primitives::{Image, StructuringElement, close_binary};
@@ -96,6 +97,13 @@ pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) 
     }
     // The erosion looks one radius past the frame. Cropping the dilation to the frame first
     // would show it background there and remove foreground at the border.
+    let se = &match *se {
+        // A wider square changes nothing more. A disk flattens for ever.
+        StructuringElement::Square(r) => {
+            StructuringElement::Square(r.min(src.width().max(src.height())))
+        }
+        StructuringElement::Disk(r) => StructuringElement::Disk(r),
+    };
     let pad = se.radius();
     let (w, h) = (src.width() + 2 * pad, src.height() + 2 * pad);
     let dilated = image(w, h, flat::dilate(src, se, pad));
@@ -271,6 +279,12 @@ mod tests {
         ] {
             assert!(dilate_binary(&mask, &se).data().iter().all(|&v| v == 255));
             assert!(erode_binary(&mask, &se).data().iter().all(|&v| v == 0));
+        }
+        for mask in masks() {
+            let wide = |r| close_binary(&mask, &StructuringElement::Square(r));
+            let size = mask.width().max(mask.height());
+            assert_eq!(wide(usize::MAX), wide(size));
+            assert_eq!(wide(2 * size + 9), wide(size));
         }
     }
 

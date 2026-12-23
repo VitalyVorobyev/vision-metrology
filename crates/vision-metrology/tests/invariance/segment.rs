@@ -20,6 +20,17 @@ pub const TABLE: &[OnImage] = &[
     OnImage("segment::otsu_threshold",                &PART,    0, otsu,             [CROWD,  CROWD, Exact,   Exact, Exact,  U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::threshold_binary",              &PART,    0, fixed,            [Exact,  DRAWN, Exact,   Exact, Exact,  U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::adaptive_threshold",            &PART,    5, adaptive,         [Exact,  DRAWN, Exact,   Exact, Exact,  U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::threshold_band",                &PART,    0, band,             [Exact,  DRAWN, Exact,   Exact, Exact,  Exact,   Exact, Exact, Exact]),
+    OnImage("segment::threshold_hysteresis",          &PART,    1, hysteresis,       [Exact,  DRAWN, Exact,   Exact, Exact,  Exact,   Exact, Exact, BRIDGE]),
+    OnImage("segment::threshold_local_contrast",      &PART,    5, local_contrast,   [Exact,  DRAWN, Exact,   Exact, Exact,  Exact,   Exact, Exact, FINITE]),
+    OnImage("segment::combine_masks",                 &REGIONS, 0, joined,           [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::invert_mask",                   &REGIONS, 0, inverted,         [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::fill_holes",                    &REGIONS, 1, filled,           [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::keep_regions",                  &REGIONS, 1, kept,             [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::remove_border_regions",         &REGIONS, 1, inner,            [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::gray_features",                 &PART,    6, gray,             [Ulps(4), DRAWN, Ulps(4), Ulps(4), WEIGHTS, Ulps(4), Exact, Exact, FINITE]),
+    OnImage("segment::inscribed_circles",             &REGIONS, 1, inscribed,        [Exact,  DRAWN, FIRST,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::inscribed_circles (radius)",    &REGIONS, 1, inscribed_radius, [Ulps(1), DRAWN, Ulps(1), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::label_connected_components",    &REGIONS, 1, labels,           [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::component_stats",               &REGIONS, 1, stats,            [Ulps(1), DRAWN, Ulps(1), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::blob_features",                 &REGIONS, 1, features,         [Ulps(4), DRAWN, Ulps(4), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
@@ -30,6 +41,11 @@ pub const TABLE: &[OnImage] = &[
     OnImage("segment::watershed",                     &PART,    1, basins,           [Exact,  DRAWN, TIES,    Exact, Exact,  Exact,   Exact, NO_SEED, LABELLED]),
     OnImage("segment::grow_regions",                  &PART,    3, grown,            [Exact,  DRAWN, THINNED, Exact, Exact,  Exact,   Exact, Exact, GAP]),
 ];
+const BRIDGE: Claim = No("f32::MAX is above every level, and may join two regions: see below");
+const FINITE: Claim =
+    No("f32::MAX is a grey value like any other, and what is not finite is refused");
+const WEIGHTS: Claim = No("an offset draws the weighted centroid to the middle, as documented");
+const FIRST: Claim = No("of several deepest pixels it takes the first in raster order");
 const VERTICES: Claim = No("a vertex per pixel crossed: another number at another size");
 const HEIGHT: Claim =
     No("f32::MAX is a height like any other; NaN and infinities are refused: see below");
@@ -56,6 +72,85 @@ fn adaptive(i: &Raster, f: &Frame) -> Reading {
     };
     adaptive_threshold(i.u8(), &cfg)
         .map_or_else(Reading::refused, |mask| Reading::field(&mask, Unit::Plain))
+}
+fn mask(found: Result<Image<u8>, vision_metrology::Error>) -> Reading {
+    found.map_or_else(Reading::refused, |mask| Reading::field(&mask, Unit::Plain))
+}
+fn band(i: &Raster, f: &Frame) -> Reading {
+    let [low, high] = [50.0, 90.0].map(|v| (v * f.gain + f.offset) as f32);
+    on_any_depth!(i, |v| mask(threshold_band(v, low, high)))
+}
+fn hysteresis(i: &Raster, f: &Frame) -> Reading {
+    let [low, high] = [50.0, 90.0].map(|v| (v * f.gain + f.offset) as f32);
+    on_any_depth!(i, |v| mask(threshold_hysteresis(
+        v,
+        low,
+        high,
+        Connectivity::C4
+    )))
+}
+fn local_contrast(i: &Raster, f: &Frame) -> Reading {
+    let cfg = LocalContrastConfig {
+        radius: 5,
+        min_contrast: f.contrast(3.3),
+        ..Default::default()
+    };
+    on_any_depth!(i, |v| mask(threshold_local_contrast(v, &cfg)))
+}
+/// The holes alone: the filled mask without the mask.
+fn joined(i: &Raster, _: &Frame) -> Reading {
+    let filled = fill_holes(i.u8(), None, Connectivity::C8);
+    mask(combine_masks(&filled, MaskOp::Subtract, i.u8()))
+}
+fn inverted(i: &Raster, _: &Frame) -> Reading {
+    mask(Ok(invert_mask(i.u8())))
+}
+fn filled(i: &Raster, _: &Frame) -> Reading {
+    mask(Ok(fill_holes(i.u8(), Some(60), Connectivity::C8)))
+}
+fn kept(i: &Raster, _: &Frame) -> Reading {
+    let all = label_connected_components(i.u8(), Connectivity::C4);
+    let large = component_stats(&all, 30).into_iter().map(|s| s.label);
+    regions(Ok(keep_regions(&all, large)))
+}
+fn inner(i: &Raster, _: &Frame) -> Reading {
+    let all = label_connected_components(i.u8(), Connectivity::C4);
+    regions(Ok(remove_border_regions(&all)))
+}
+fn gray(i: &Raster, f: &Frame) -> Reading {
+    let level = (69.5 * f.gain + f.offset) as f32;
+    on_any_depth!(i, |v| {
+        let part = threshold_band(v, level, f32::INFINITY).expect("an ordered band");
+        let map = label_connected_components(&part, Connectivity::C8);
+        gray_features(&map, v, &GrayFeatureConfig::default()).map_or_else(Reading::refused, |all| {
+            Reading::of(all.iter().map(|g| {
+                Feature::at(g.weighted_centroid.expect("a bright region"))
+                    .with(Unit::Level, g.mean)
+                    .with(Unit::Level, g.min)
+                    .with(Unit::Level, g.max)
+                    .with(Unit::Contrast, g.deviation)
+                    .with(Unit::Contrast, g.contrast.unwrap_or(0.0))
+            }))
+        })
+    })
+}
+fn inscribed(i: &Raster, _: &Frame) -> Reading {
+    let map = label_connected_components(i.u8(), Connectivity::C8);
+    let found = inscribed_circles(&map, 1);
+    let circles = found
+        .iter()
+        .map(|c| Feature::at(c.circle.center).with(Unit::Length, c.circle.radius));
+    Reading::of(circles)
+}
+/// The radius at the centroid of the region: every deepest pixel has the same.
+fn inscribed_radius(i: &Raster, _: &Frame) -> Reading {
+    let map = label_connected_components(i.u8(), Connectivity::C8);
+    let (found, places) = (inscribed_circles(&map, 1), component_stats(&map, 1));
+    let radii = found
+        .iter()
+        .zip(&places)
+        .map(|(c, s)| Feature::at(s.centroid).with(Unit::Length, c.circle.radius));
+    Reading::of(radii)
 }
 fn regions(found: Result<LabelMap, vision_metrology::Error>) -> Reading {
     found.map_or_else(Reading::refused, |map| {
@@ -195,6 +290,24 @@ fn regions_with_a_bad_pixel_elsewhere() {
     }
 }
 
+/// A bad pixel away from the part changes the region it lies in at most.
+#[test]
+fn hysteresis_with_a_bad_pixel_elsewhere() {
+    let clean = PART.render(&STILL, PART.w, PART.h);
+    let part = |image: &Image<f32>| {
+        let mask = threshold_hysteresis(image, 50.0, 90.0, Connectivity::C8);
+        mask.expect("ordered levels")
+    };
+    let want = part(&clean);
+    for (bad, own) in [(f32::NAN, 0), (f32::NEG_INFINITY, 0), (f32::INFINITY, 255)] {
+        let mut image = clean.clone();
+        image.data_mut()[5 * PART.w + 5] = bad;
+        let mut want = want.clone();
+        want.data_mut()[5 * PART.w + 5] = own;
+        assert_eq!(part(&image), want, "{bad}");
+    }
+}
+
 /// Every number of a region is that of its pixels, also for a large one far from the origin.
 /// The relations above cannot tell a width from a height that is swapped with it everywhere.
 #[test]
@@ -263,6 +376,8 @@ fn a_region_is_its_pixels() {
 
 const ALL: Claim = No("no pixel is that far under the mean, so all are foreground");
 const STRICTER: Claim = No("a negative offset raises the threshold, as documented");
+const EMPTY_BAND: Claim = No("no pixel is above infinity: an empty mask, as documented");
+const WIDER: Claim = No("every pixel is above -1, as documented");
 const NONE_LEFT: Claim = No("every pixel is that near to an edge, so no region is left");
 
 fn adaptive_offset(offset: f32) -> Reading {
@@ -270,6 +385,12 @@ fn adaptive_offset(offset: f32) -> Reading {
     let image = Raster::new(&PART.render(&STILL, PART.w, PART.h), Depth::U8, 0);
     adaptive_threshold(image.u8(), &cfg)
         .map_or_else(Reading::refused, |mask| Reading::field(&mask, Unit::Plain))
+}
+fn local(cfg: LocalContrastConfig) -> Reading {
+    mask(threshold_local_contrast(
+        PART.render(&STILL, PART.w, PART.h),
+        &cfg,
+    ))
 }
 fn gap(max_gap: f32) -> Reading {
     let image = PART.render(&STILL, PART.w, PART.h);
@@ -292,6 +413,10 @@ const SETTINGS: &[Setting] = &[
     Setting("iso_contours level",             |v| iso_contours(PART.render(&STILL, PART.w, PART.h), v).map_or_else(Reading::refused, |c| Reading::of(c.iter().map(|c| Feature::at(c.points[0])))), [Exact, Exact, Exact]),
     Setting("AdaptiveThreshConfig::offset",   adaptive_offset,                                                       [Exact, ALL, STRICTER]),
     Setting("RegionGrowConfig::max_gap",      gap,                                                                   [Exact, NONE_LEFT, Exact]),
+    Setting("threshold_band low",             |v| mask(threshold_band(PART.render(&STILL, PART.w, PART.h), v, f32::INFINITY)), [Exact, EMPTY_BAND, WIDER]),
+    Setting("threshold_hysteresis low",       |v| mask(threshold_hysteresis(PART.render(&STILL, PART.w, PART.h), v, 90.0, Connectivity::C8)), [Exact, Exact, WIDER]),
+    Setting("LocalContrastConfig::deviations", |v| local(LocalContrastConfig { deviations: v, ..Default::default() }), [Exact, Exact, Exact]),
+    Setting("LocalContrastConfig::min_contrast", |v| local(LocalContrastConfig { min_contrast: v, ..Default::default() }), [Exact, Exact, Exact]),
 ];
 
 #[test]

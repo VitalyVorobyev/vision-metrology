@@ -98,6 +98,8 @@ and [Python bindings](crates/vm-python).
 - [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed
   prior curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
+- [Regions](docs/regions.md): from an image to measured blobs, and which operator for what:
+  checking and evening out the image, thresholds, masks, selection and features.
 - [Laser stripes and profiles](docs/laser.md): stripe centres per row or column, and
   3-D points in millimetres from a calibrated light sheet.
 - [Metric measurement](docs/metric.md): pixels to millimetres on a plane, poses,

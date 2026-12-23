@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Regions, from an image to measured blobs**, in Rust and Python, with a
+  [guide](docs/regions.md):
+  - thresholds for `u8`, `u16` and `f32`: `threshold_band` between two values,
+    `threshold_hysteresis` with two levels, and `threshold_local_contrast` against the mean and
+    the deviation of the neighbourhood;
+  - masks: `combine_masks`, `invert_mask`, and `fill_holes` for all holes or up to an area;
+  - selection: `keep_regions` keeps the regions that any measurement chose and numbers them
+    without gaps, and `remove_border_regions` drops those that the image cuts off;
+  - measurement: `gray_features` (mean, deviation, range, weighted centroid, contrast to a ring
+    around the region) and `inscribed_circles`;
+  - `euclidean_distance`, exact, beside `chamfer_distance`.
+- **Preparing an image**, the new module `vm_primitives::prep` and Python: `combine_images` and
+  `linear_map`, which keep an integer result in its range; `histogram` with percentiles,
+  `apply_lut` and `stretch_contrast`; `ShadingCorrection` from a flat image, with or without a
+  dark one, or from the image itself; `ColorView` for the planes and the luma of an RGB or BGR
+  buffer; and `check_image`, which reports clipping, level and sharpness before a measurement.
+  Python has no `histogram`, `apply_lut` and colour planes, which numpy has.
+- **Bicubic sampling**: `sample_bicubic`, and `Interp::Bicubic` (`interp="bicubic"`) for a warp.
+  It reproduces cubic polynomials and overshoots beside steps, by up to 13%.
 - `LaserExtractTuning::min_lead` (Python `LaserExtractConfig.min_lead`, npm `min_lead`): how
   many times as strong as the other pairs of edges on its line a stripe must be. It is 0, off,
   by default, and **lines without a stripe then report one**: about two in three on even noise,
@@ -42,6 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Binary morphology takes the same time at every radius.** `erode_binary`, `dilate_binary`,
+  `open_binary` and `close_binary` return the same masks as before. The larger the radius was,
+  the more is saved: a dilation by a disk of radius 5 takes a thirtieth of the instructions.
 - **A bad config is an error, and nothing found is a result**, in matching, segments,
   correlation and calipers, where one value could mean both:
   - `ShapeMatcher::find` and `LsdDetector::detect` returned an empty list for a NaN setting, a

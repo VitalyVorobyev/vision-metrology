@@ -17,16 +17,21 @@ For binary masks (`u8`, non-zero treated as foreground), `StructuringElement::Sq
 - `close_binary = erode(dilate(img))` fills small dark pinholes and narrow cracks.
 - `thin_binary(&view)` applies Zhang–Suen morphological skeletonization until an 8-connected
   1-pixel-wide skeleton remains (used automatically inside contour-graph construction).
+- `euclidean_distance(&view)` is the exact distance of each pixel to the nearest foreground pixel, and infinite
+  in a mask without one.
 - `chamfer_distance(&view)` computes a dense 2-D Euclidean-approximate distance map (to foreground
   edges or seeds), powering region growing and proximity queries. Values are exact along rows and
   columns, and otherwise between 5.7 % below and 5.4 % above the true distance.
+
+The time of erosion, dilation, opening and closing does not depend on the radius. A closing works on an
+image larger by the radius on every side.
 
 Erosion, dilation, opening and closing treat everything outside the image as background. Erosion
 therefore also eats into a region from the image border, while opening never adds foreground and closing never removes
 any, up to the border.
 
-In Python, call `vm.erode`, `vm.dilate`, `vm.open`, `vm.close`, `vm.thin`, and `vm.chamfer_distance`
-with `shape="square" | "disk"` and `radius`.
+In Python, call `vm.erode`, `vm.dilate`, `vm.open` and `vm.close` with `shape="square" | "disk"` and
+`radius`, and `vm.thin`, `vm.euclidean_distance` and `vm.chamfer_distance`.
 
 ## Grayscale Morphology in $O(1)$ per Radius (van Herk–Gil-Werman)
 

@@ -108,10 +108,13 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, IsoContour, LabelMap,
-        LoopKind, MinAreaRect, RegionGrowConfig, adaptive_threshold, blob_features, boundaries,
-        boundaries_of_mask, component_stats, grow_regions, iso_contours,
-        label_connected_components, otsu_threshold, threshold_binary, watershed,
+        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, Foreground,
+        GrayFeatureConfig, GrayFeatures, InscribedCircle, IsoContour, LabelMap,
+        LocalContrastConfig, LoopKind, MaskOp, MinAreaRect, RegionGrowConfig, adaptive_threshold,
+        blob_features, boundaries, boundaries_of_mask, combine_masks, component_stats, fill_holes,
+        gray_features, grow_regions, inscribed_circles, invert_mask, iso_contours, keep_regions,
+        label_connected_components, otsu_threshold, remove_border_regions, threshold_band,
+        threshold_binary, threshold_hysteresis, threshold_local_contrast, watershed,
     };
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};

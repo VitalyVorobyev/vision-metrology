@@ -156,6 +156,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::boundary_py::register(m)?;
     crate::contour_py::register(m)?;
     crate::morph_py::register(m)?;
+    crate::prep_py::register(m)?;
+    crate::regions_py::register(m)?;
     crate::filter_py::register(m)?;
     crate::edge1d_py::register(m)?;
     crate::laser_py::register(m)?;
