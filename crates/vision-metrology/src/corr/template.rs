@@ -207,6 +207,9 @@ fn coarse_angle_step_deg(width: usize, height: usize, levels: usize) -> f32 {
 /// One match: the template's **centre** in scene coordinates, its rotation,
 /// and a correlation score.
 ///
+/// The pose is measured to a fraction of a pixel, and the score belongs to the search before
+/// that: see [`find`].
+///
 /// Not [`ShapeMatch`](crate::matching::ShapeMatch): `score` is a raw
 /// correlation coefficient (or negative squared difference), not an occlusion-robust
 /// `1 - occluded_fraction`, and there is no scale: the search assumes the
@@ -221,7 +224,8 @@ pub struct CorrMatch {
     /// [`ShapeMatch::angle`](crate::matching::ShapeMatch::angle).
     pub angle: f32,
     /// Correlation score: ZNCC in `[-1, 1]` (higher is better), or the
-    /// negative mean squared difference per pixel (0 is perfect).
+    /// negative mean squared difference per pixel (0 is perfect). It is that of the template on
+    /// the best whole pixel, at the best angle that the search tried, and not at `position`.
     pub score: f32,
 }
 
@@ -306,6 +310,20 @@ fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
 /// This does not check the angle. A template that differs from its turned self only in a small
 /// detail can come back at the right place with the wrong angle, such as half a turn, at a
 /// high score. Check the detail itself, for example with a caliper.
+///
+/// # The pose
+/// The position and, with a rotation search, the angle are refined from the best whole pixel by
+/// a fit of the template's grey values, together with one gain and one offset, also with
+/// [`CorrMetric::Ssd`]. For a 64 px template on synthetic texture with 1 grey level of
+/// noise the bias is at most 0.012 px and 0.006 degrees.
+///
+/// Texture in one direction only, such as a straight edge or parallel lines, fixes the
+/// position across it and not along it. The score is as high, and the position along the
+/// texture is arbitrary.
+///
+/// The score is the one of the search: that of the whole pixel and not of the refined pose. A
+/// copy that lies half a pixel off scores a little lower than one on a whole pixel, most on fine
+/// texture.
 ///
 /// # A match can be lost
 /// The search starts on a coarse level of the pyramid and follows only the best places down.

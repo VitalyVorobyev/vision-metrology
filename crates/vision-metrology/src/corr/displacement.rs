@@ -6,10 +6,8 @@
 //! translation-only inverse-compositional Lucas-Kanade: a least-squares fit
 //! of the shift together with a gain and an offset, on
 //! the window's own Scharr gradient, resampling `curr` each iteration.
-//! Stage 1 alone is what a plain correlation tracker reports; stage 2
-//! removes its bias toward integer pixel positions ("pixel-locking") — see
-//! `tests/accuracy.rs`'s `displacement_quadratic` vs `displacement_lk` rows
-//! for the measured difference. Both stages ignore a change of gain and
+//! Without stage 2 the surface is fitted once more around its own peak, which
+//! takes off most of the pull to the pixel grid. Both stages ignore a change of gain and
 //! offset between the images, and both subpixel steps are those of `find`
 //! (`subpixel.rs`).
 
@@ -65,9 +63,8 @@ pub struct Displacement {
     /// [`DisplacementStatus::LowTexture`]. With `LowScore` and `SearchBoundary` it is the best
     /// place inside the search radius, without the refinement: evidence, not a measurement.
     pub shift: Option<Vec2f>,
-    /// Stage-1 (corrmatch ZNCC) score of the match, `None` where `shift` is. Stage 2
-    /// (Lucas-Kanade) only refines `shift` — it has no score of its own, so
-    /// this is unchanged by which [`Refine`] mode ran.
+    /// ZNCC of the window on the best whole pixel, `None` where `shift` is. The refinement has
+    /// no score of its own, so this does not depend on the [`Refine`] mode.
     pub score: Option<f32>,
     /// Check it before using `shift`: only [`Accepted`](DisplacementStatus::Accepted) is a
     /// measurement.

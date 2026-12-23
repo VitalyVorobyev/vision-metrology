@@ -207,14 +207,29 @@ impl Refiner {
         let (w, h) = self.size;
         // One pixel more on every side holds all nine windows.
         patch.sample(from, angle, (w + 2, h + 2), sampled);
+        // The sum and the sum of squares of each row, for the three windows along it, which share
+        // all but their ends.
+        let rows: Vec<[(f64, f64); 3]> = sampled
+            .chunks_exact(w + 2)
+            .map(|row| {
+                let next = |(sum, squares): (f64, f64), x: usize| {
+                    let (old, new) = (f64::from(row[x]), f64::from(row[x + w]));
+                    (sum + new - old, squares + new * new - old * old)
+                };
+                let first = (total(&row[..w]), dot(&row[..w], &row[..w]));
+                let second = next(first, 0);
+                [first, second, next(second, 1)]
+            })
+            .collect();
         let score = |x: usize, y: usize| {
-            let (mut sum, mut squares, mut product) = (0.0, 0.0, 0.0);
-            for (row, t) in self.regressors[0].chunks_exact(w).enumerate() {
-                let s = &sampled[(y + row) * (w + 2) + x..][..w];
-                sum += total(s);
-                squares += dot(s, s);
-                product += dot(s, t);
-            }
+            let (sum, squares) = rows[y..y + h]
+                .iter()
+                .fold((0.0, 0.0), |a, r| (a.0 + r[x].0, a.1 + r[x].1));
+            let product: f64 = self.regressors[0]
+                .chunks_exact(w)
+                .zip(sampled.chunks_exact(w + 2).skip(y))
+                .map(|(t, s)| dot(&s[x..x + w], t))
+                .sum();
             product / (squares - sum * sum / (w * h) as f64).sqrt()
         };
         let s: [[f64; 3]; 3] = std::array::from_fn(|y| std::array::from_fn(|x| score(x, y)));
@@ -370,11 +385,11 @@ fn blend(w: [f32; 4], v: [f32; 4]) -> f32 {
 fn dot(a: &[f32], b: &[f32]) -> f64 {
     const LANES: usize = 8;
     let mut sums = [0.0f64; LANES];
-    let (a, b) = (a.chunks_exact(LANES), b.chunks_exact(LANES));
-    let rest: f64 = (a.remainder().iter().zip(b.remainder()))
+    let ((a, a_rest), (b, b_rest)) = (a.as_chunks::<LANES>(), b.as_chunks::<LANES>());
+    let rest: f64 = (a_rest.iter().zip(b_rest))
         .map(|(&a, &b)| f64::from(a) * f64::from(b))
         .sum();
-    for (a, b) in a.zip(b) {
+    for (a, b) in a.iter().zip(b) {
         for k in 0..LANES {
             sums[k] += f64::from(a[k]) * f64::from(b[k]);
         }
