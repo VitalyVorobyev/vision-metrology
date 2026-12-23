@@ -2835,7 +2835,10 @@ def find(
     A match can be lost: the search starts on a coarse pyramid level and follows only the
     best places down. In scenes that repeat the template's own pattern, 36 of 120 exact
     copies were found, for templates of 32 to 128 px. `CorrSearchTuning(max_image_levels=1)`
-    found all 120, at 0.1 to 2 s per call.
+    found all 120, at 0.1 to 2 s per call. With rotation, copies are lost in other scenes too,
+    where the template is only about 8 px on the coarsest level: 18 to 29 of 32 were found for
+    templates of 64 and 128 px, all for 96 px. `max_image_levels=3` for 64 px and `4` for
+    128 px found all, at 10 to 20 and 2 to 3 times the time.
 
     A small template is slow in a large image, above all with rotation: 31 px in 3 megapixels
     takes seconds. Pass a crop of the scene, or teach a template of 64 px or more."""

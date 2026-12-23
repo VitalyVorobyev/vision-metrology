@@ -321,10 +321,12 @@ moves results or meaning.
   unrelated texture it finds 95% of the copies above the floor; the rest are mostly windows of
   16 to 32 px on texture blurred by 4 px or more. The coarse level decides: many places
   correlate there almost as well, and only `beam_width` of them go on.
-- **With `rotation`, `corr::find` loses 16% of the copies on unrelated texture.** At a texture
-  blur σ of 1 px or less it finds about 60% for 64 px templates and 10% for 128 px ones, but
-  over 90% for 96 px. The likely cause, not tested, is that the coarsest level averages fine
-  texture away. If so, a finer coarsest level for these sizes helps and costs time.
+- **With `rotation`, `corr::find` loses copies on unrelated texture.** With four turned copies in a
+  900×700 scene at a texture blur σ of 0.7 to 2 px, it finds 21 to 29 of 32 for 64 px templates,
+  18 to 22 for 128 px and all for 96 px. The coarsest level is 8 px for the first two and 12 px
+  for the third. One level less finds all, at 10 to 20 times the time for 64 px and 2 to 3 times
+  for 128 px. So a coarsest level of 12 px or more with rotation is the candidate for the
+  default. Decide it with the speed of small templates below.
 - **Small templates with rotation are slow, for corrmatch 0.3 in 0.5.** The coarsest level keeps
   8 px, so a 31 px template is swept over all angles at half resolution: about 7 s in a
   2048×1536 image. Measure also an engine floor of 0 for ZNCC: it kept the recall at 10 to 20%

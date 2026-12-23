@@ -56,8 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     64 px template 30 times.
   - Rotated templates of some sizes, such as 24 and 48 px, were refused as degenerate and now
     work.
-  - Matches can still be lost where the scene resembles the template. The documentation of
-    `find` says when, and how to search without a loss.
+  - Matches can still be lost: where the scene resembles the template, and with rotation for
+    sizes such as 64 and 128 px, whose coarsest level is only 8 px. The documentation of `find`
+    says when, and which `max_image_levels` finds them.
 - **`corr::displacement` changed slightly**, because its search uses the same engine: by up to
   0.011 px with `Refine::None` and 0.00002 px with Lucas-Kanade, and its scores by up to 0.03.
   Some windows that used to fail now give a shift.
