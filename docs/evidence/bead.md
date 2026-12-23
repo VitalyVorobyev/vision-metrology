@@ -355,7 +355,11 @@ A rule had to meet two conditions with both pairings:
   curves are within a quarter of the scatter of the tenth, and 41% of the coupled ones. In
   40% of the coupled calls the eighth curve is nearer the tenth than the ninth is: the
   curve moves back and forth. So the first condition is strict, above all for coupled
-  pairing.
+  pairing, and the library's own rule does not meet it either.
+- **The bar decides the result.** At half the scatter instead of a quarter, `tol_px` 0.01
+  with `tol_rel` 0.1 would qualify: 96% within it with both pairings, no locks lost, and the
+  synthetic basins whole. Within the default 3 passes that rule stops 3% of the calls per
+  station and none coupled.
 - **The lock rate does not limit the rule.** It falls as passes are added, from 85.3%
   after 3 to 81.5% after 10 per station and from 88.9% to 88.1% coupled, so stopping early
   costs no locks on average.

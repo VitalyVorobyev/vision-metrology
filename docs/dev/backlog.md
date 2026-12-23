@@ -141,7 +141,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   almost never holds at the default three passes, and `PassLimit` is the honest answer there:
   the curve keeps moving by a fraction of the stations' scatter and reaches no fixed point in
   10 passes. A looser rule, an rms correction below `max(tol_px, tol_rel · residual rms)`,
-  would report `Converged` for curves that still move, and hides a local error. Numbers:
+  either reports `Converged` for curves that still move, or (`tol_px` 0.01, `tol_rel` 0.1)
+  stops about 3% of the per-station calls and no coupled one within three passes. At
+  `tol_px` 0.05 it also hides a local error. Numbers:
   [when the loop stops](../evidence/bead.md#when-the-tracking-loop-stops). **Open:** in 40% of
   the coupled calls the curve moves back and forth between passes. The cause is untested.
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
