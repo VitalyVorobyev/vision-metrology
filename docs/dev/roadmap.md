@@ -94,7 +94,6 @@ All breaking changes land together, with a migration table and binding parity.
 - **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of
   failure, one label-map type, names that say what they hold, results that can gain a
   field, configs validated when they are set.
-- **Bindings.** Generate the config conversions ([#171]).
 - **corrmatch 0.3**, which brings `u16`, `f32` and scale search to `corr`. With it, decide the
   coarsest level of a rotated search, for recall and for speed
   ([backlog](backlog.md#cross-correlation)).
@@ -208,4 +207,3 @@ Each waits for its trigger. What stays outside the library is in
 [#158]: https://github.com/VitalyVorobyev/vision-metrology/issues/158
 [#159]: https://github.com/VitalyVorobyev/vision-metrology/issues/159
 [#170]: https://github.com/VitalyVorobyev/vision-metrology/issues/170
-[#171]: https://github.com/VitalyVorobyev/vision-metrology/issues/171

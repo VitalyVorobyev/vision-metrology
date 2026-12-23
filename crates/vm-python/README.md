@@ -98,6 +98,10 @@ its arrays before that, so changing one during the call does not change the resu
 object such as a detector or a tracker may be shared between threads; calls on one object
 run one at a time, so give each thread its own to run them in parallel.
 
+Do not fork while another thread is inside a call: in the child process, that object can wait
+for ever. With `multiprocessing`, use the `spawn` or `forkserver` start method, or create the
+objects in the child.
+
 ## Configs
 
 Each Rust config is a Python class with keyword arguments, for example

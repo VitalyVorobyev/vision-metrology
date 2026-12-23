@@ -8,6 +8,9 @@
 //! The lock is taken only with the GIL released, and it is let go before the GIL is taken
 //! back: a thread that holds it never waits for the GIL, so the two cannot deadlock. The
 //! closure cannot touch a Python object, which `Python::detach` enforces.
+//!
+//! A fork copies the lock as it is: if another thread holds it at that moment, nobody in the
+//! child lets it go. The README tells users how to avoid that.
 
 use std::sync::{Mutex, PoisonError};
 
@@ -23,8 +26,8 @@ impl<T: Send> Shared<T> {
 
     /// Run `f` on the state with the GIL released, after any call that holds it.
     pub fn with<R: Send>(&self, py: Python<'_>, f: impl FnOnce(&mut T) -> R + Send) -> R {
-        // A panic in an earlier call poisons the lock. The state is scratch and settings,
-        // which every call writes before it reads, so it stays usable.
+        // A panic in an earlier call poisons the lock. The object stays usable: the state is
+        // plain data, so at worst its last results come from the call that failed.
         py.detach(|| f(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner)))
     }
 }
