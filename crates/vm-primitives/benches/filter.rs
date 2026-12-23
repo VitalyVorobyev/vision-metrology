@@ -1,6 +1,6 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
-use vm_primitives::{FilterWorkspace, Image};
+use vm_primitives::{BorderMode, FilterWorkspace, Image, LocalStats};
 
 fn deterministic_u8(w: usize, h: usize) -> Image<u8> {
     Image::from_fn(w, h, |x, y| ((x * 13 + y * 7 + (x ^ y)) % 256) as u8)
@@ -100,6 +100,36 @@ fn bench_filter(c: &mut Criterion) {
             black_box(&dst_u8);
         });
     });
+
+    let src_u16 = Image::from_fn(w, h, |x, y| 16 * u16::from(src_u8.data()[y * w + x]));
+    let mask = Image::from_fn(w, h, |x, y| u8::from((x ^ y) % 16 != 0));
+    let mut stats = LocalStats::default();
+    macro_rules! local_stats {
+        ($name:expr, $src:expr, $mask:expr, $r:expr) => {
+            c.bench_function(
+                &format!("filter_local_stats_{}_r{}_1280x1024", $name, $r),
+                |b| {
+                    b.iter(|| {
+                        ws.local_stats_into(
+                            black_box(&$src),
+                            $mask,
+                            $r,
+                            BorderMode::Clamp,
+                            &mut stats,
+                        )
+                        .unwrap();
+                        black_box(&stats);
+                    });
+                },
+            );
+        };
+    }
+    for r in [3usize, 15, 63] {
+        local_stats!("u8", src_u8, None, r);
+        local_stats!("u16", src_u16, None, r);
+        local_stats!("f32", src_f32, None, r);
+        local_stats!("f32_masked", src_f32, Some(mask.as_view()), r);
+    }
 }
 
 criterion_group!(benches, bench_filter);

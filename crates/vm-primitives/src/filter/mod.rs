@@ -8,6 +8,8 @@
 //! - [`erode_gray`], [`dilate_gray`], [`open_gray`], [`close_gray`], [`morph_gradient`],
 //!   [`top_hat`], [`black_hat`]: van Herk–Gil-Werman `O(1)`-per-radius `(2r+1)²` grayscale
 //!   morphology on `u8`.
+//! - [`local_stats`]: mean, standard deviation and count of valid pixels over a `(2r+1)²` window on
+//!   any [`Pixel`], under an optional mask, at a cost that does not depend on the radius.
 //!
 //! Primary free functions default to [`BorderMode::Clamp`]; use `*_with_border` for an explicit
 //! [`BorderMode`]. Reuse a [`FilterWorkspace`] with `*_into` (auto-resizing `dst: &mut Image`) or
@@ -20,14 +22,16 @@ mod gaussian;
 mod gray_morph;
 mod integer;
 mod kernel;
+mod local_stats;
 mod median;
 mod workspace;
 
-use crate::raster::{AsImageView, BorderMode, Error, Image, Pixel};
+use crate::raster::{AsImageView, BorderMode, Error, Image, ImageView, Pixel};
 
 // Crate-internal building blocks for other modules (the pyramid pre-smooth uses the FIR).
 pub(crate) use fir::{FirScratch, separable_fir_f32};
 pub(crate) use kernel::Kernel1D;
+pub use local_stats::LocalStats;
 pub use workspace::FilterWorkspace;
 
 /// Box mean of width `2·radius + 1` on `u8` with default [`BorderMode::Clamp`], rounded half up.
@@ -269,6 +273,65 @@ pub fn black_hat_with_border(
     border: BorderMode<u8>,
 ) -> Result<Image<u8>, Error> {
     FilterWorkspace::new().black_hat_with_border(src, radius, border)
+}
+
+/// Mean, standard deviation and count of the valid pixels in a window of `(2·radius + 1)²` pixels
+/// around each pixel, on any [`Pixel`] with default [`BorderMode::Clamp`].
+///
+/// With a `mask` of the size of `src`, only pixels where it is not 0 count. A NaN or infinite pixel
+/// never does. The time does not depend on `radius`.
+///
+/// On `u8` and `u16` the sums are exact and only the last step rounds to `f32`. On `f32` the
+/// result differs from the exact one by less than the spacing of `f32` at the brightest pixel in
+/// the window, and a flat window has a spread of exactly 0.
+///
+/// # Errors
+/// - [`Error::InvalidConfig`] when `radius > 1023`.
+/// - [`Error::SizeMismatch`] when `mask` has another size than `src`.
+///
+/// # Example
+/// ```
+/// use vm_primitives::{Image, filter::local_stats};
+///
+/// // Stripes one pixel wide, 90 and 110, with a flat area on the right.
+/// let img = Image::from_fn(40, 20, |x, _| if x >= 20 || x % 2 == 0 { 90u8 } else { 110 });
+/// let s = local_stats(&img, None, 2)?;
+/// let at = |x: usize| 10 * 40 + x;
+/// assert_eq!(s.std.data()[at(30)], 0.0);
+/// assert!((s.std.data()[at(10)] - 9.8).abs() < 0.01);
+/// assert_eq!(s.count.data()[at(10)], 25);
+/// # Ok::<(), vm_primitives::Error>(())
+/// ```
+pub fn local_stats<V: AsImageView>(
+    src: V,
+    mask: Option<ImageView<'_, u8>>,
+    radius: usize,
+) -> Result<LocalStats, Error>
+where
+    V::Pixel: Pixel,
+{
+    local_stats_with_border(src, mask, radius, BorderMode::Clamp)
+}
+
+/// [`local_stats`] with explicit `border`.
+///
+/// A pixel that [`BorderMode::Clamp`] or [`BorderMode::Reflect101`] repeats outside the image keeps
+/// its mask. The pixels of [`BorderMode::Constant`] are valid.
+///
+/// # Errors
+/// As [`local_stats`].
+pub fn local_stats_with_border<V: AsImageView>(
+    src: V,
+    mask: Option<ImageView<'_, u8>>,
+    radius: usize,
+    border: BorderMode<V::Pixel>,
+) -> Result<LocalStats, Error>
+where
+    V::Pixel: Pixel,
+{
+    let mut out = LocalStats::default();
+    FilterWorkspace::new().local_stats_into(src, mask, radius, border, &mut out)?;
+    Ok(out)
 }
 
 #[cfg(test)]
