@@ -11,8 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `LaserExtractTuning::noise_gate` (Python `LaserExtractConfig.noise_gate`, npm `noise_gate`):
   how far a stripe must stand out from the noise of its scan line, which is estimated on every
-  line. At the default of 7 standard deviations, lines without a stripe give a false one on
-  about 1% of lines, where 60 to 80% of 8-bit lines did.
+  line. At the default of 7.5 standard deviations, fewer than 1% of the lines without a stripe
+  give a false one, where 60 to 80% of 8-bit lines did, and 20 to 30% beside a brightness step.
+  **Faint stripes that were found are gaps now**: at a contrast of 6 times the noise 8% of the
+  lines, at 5 times 30%, and at 4 times two thirds. So are lines where the stripe touches a
+  brightness step, stripes with one flank over twice as wide as the other, and stripes on strong
+  texture with a period of 7 to 15 px. [The laser guide](docs/laser.md#noise-and-reflections)
+  says what to set for them.
 - `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
   `corr::displacement` found the window against an edge of the image. Content that had left the
   image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
@@ -33,7 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
   in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every
-  line. Centres that were right stay where they were.
+  line. Centres that were right stay where they were, or become gaps at the new `noise_gate`.
+- **The laser's score is twice the strength of the weaker edge**, where it was the sum of both.
+  It is the same for a symmetric stripe. One edge of a bright area with a peak of noise beside it
+  outscored a stripe: beside a step of 80 grey levels, a stripe with a contrast of 40 was found
+  on no line and is now found on all.
 - **`max_jump_px` counts from where the stripe is expected**, the last centre moved on by the
   slope of the last lines, as documented. It counted from the brightest spot of the current
   line, so a brighter reflection up to 32 px away took the place of the stripe. Stripes that move
@@ -90,7 +99,8 @@ Rows in bold run without an error and give other results.
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | nothing |
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | nothing |
 | **`LaserExtractTuning::prior_weight` in grey levels per pixel, default 0.2** (Python and Rust) | A fraction per pixel, default 0.02: `score = strength / (1 + prior_weight · distance)`. Remove a value that you scaled to the pixel type | nothing |
-| **The laser's `min_score` of 0 rejected faint stripes through the penalty** | `noise_gate` does it. Set it to 0 to keep every pair; a `min_score` chosen to reject noise can go | nothing |
+| **The laser's `min_score` of 0 rejected faint stripes through the penalty** | `noise_gate` does it, and rejects more: stripes with a contrast under about 6 times the noise get gaps, and stripes on strong fine texture are lost. Count the valid samples. Set it to 0 to keep every pair; a `min_score` chosen to reject noise can go | nothing |
+| **The laser's score was the sum of the two edge strengths** | It is twice the weaker one, so it falls where the edges differ. Lower a `min_score` that barely passes such a stripe | nothing |
 | `LaserExtractTuning { … }` with every field named | Add `noise_gate`, or end with `..Default::default()` | the compiler |
 | **A laser stripe that steps by more than `max_jump_px` within `roi_half_width` was followed** | Raise `max_jump_px` to the largest step | nothing |
 | `LaserExtractConfig` with a NaN `min_score`, width or `max_jump_px`, or a negative width, `max_jump_px` or `prior_weight` | `Error::InvalidConfig` (Python `ValueError`) | the error, at run time |

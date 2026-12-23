@@ -84,7 +84,7 @@ impl LaserExtractConfig {
         max_gap_scans=5,
         prior_weight=0.02,
         smoothing_half_window=0,
-        noise_gate=7.0
+        noise_gate=7.5
     ))]
     #[allow(clippy::too_many_arguments)]
     fn new(

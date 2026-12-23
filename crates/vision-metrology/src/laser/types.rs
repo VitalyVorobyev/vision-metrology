@@ -158,7 +158,7 @@ pub struct LaserExtractTuning {
     pub max_gap_scans: usize,
     /// How much an edge pair loses for lying away from the expected centre, as
     /// a fraction per pixel:
-    /// `score = (left strength + right strength) / (1 + prior_weight * distance)`.
+    /// `score = 2 * (strength of the weaker edge) / (1 + prior_weight * distance)`.
     /// At the default 0.02 a pair 50 px away counts half. `0.0` turns it off. A
     /// value that is negative or not finite is an error.
     ///
@@ -167,15 +167,22 @@ pub struct LaserExtractTuning {
     pub prior_weight: f32,
     /// How far an edge pair must stand out from the noise of its scan line: the
     /// least sum of its two edge strengths, in standard deviations of the edge
-    /// detector's response to that noise.
+    /// detector's response to that noise. The weaker edge must reach 85 % of
+    /// half of it, and the stronger one at most 1.7 times the weaker, or the
+    /// pair is a brightness step with a peak of noise beside it. Strengths count
+    /// from the slope of the background.
     ///
     /// The noise is estimated on every scan line from the response outside the
     /// pair, and is at least that of rounding for integer images. So the gate
     /// needs no change for the pixel type, the contrast or the exposure. At the
-    /// default 7 and the default `edge_cfg`, noise alone passes on about one
-    /// line of 100, and a stripe of σ 1.5 px needs a contrast of about 4 times
-    /// the noise. `0.0` turns the gate off. A value that is negative or not
-    /// finite is an error.
+    /// default 7.5 and the default `edge_cfg`, fewer than one line of 100 without
+    /// a stripe gives one, and a stripe of σ 1.5 px is found on 9 lines of 10 at
+    /// a contrast of 6 times the noise, on a third of them at 4 times. Lines
+    /// shorter than about 40 px borrow the estimate from the lines before them,
+    /// and need twice that contrast.
+    ///
+    /// `0.0` turns the gate off, with both conditions on the edges. A value that
+    /// is negative or not finite is an error.
     pub noise_gate: f32,
     /// Configuration forwarded to the 1-D DoG edge detector.
     pub edge_cfg: Edge1DConfig,
@@ -239,7 +246,7 @@ impl Default for LaserExtractTuning {
             max_jump_px: 8.0,
             max_gap_scans: 5,
             prior_weight: 0.02,
-            noise_gate: 7.0,
+            noise_gate: 7.5,
             edge_cfg: Edge1DConfig {
                 sigma: 1.2,
                 border: BorderMode::Clamp,

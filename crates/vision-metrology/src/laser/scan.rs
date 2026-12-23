@@ -222,7 +222,7 @@ pub(super) fn extract_samples<P: Pixel>(
                     reach: f32::INFINITY,
                 };
                 detect_pair(detector, line, 0, anywhere, cfg)
-                    .filter(|p| check.stands_out::<P>(detector, p, cfg))
+                    .filter(|p| check.stands_out::<P>(detector, line, p, cfg))
             });
             (found, spot)
         };

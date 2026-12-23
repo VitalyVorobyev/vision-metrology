@@ -32,9 +32,12 @@ pub(super) struct Pair {
     pub left: f32,
     pub right: f32,
     pub center: f32,
-    /// Sum of the two edge strengths.
+    /// Twice the strength of the weaker edge.
     pub strength: f32,
     pub score: f32,
+    /// Strengths of the two edges.
+    pub rise: f32,
+    pub fall: f32,
 }
 
 impl Pair {
@@ -101,7 +104,7 @@ pub(super) fn best_pair(
             }
 
             let center = 0.5 * (left + right);
-            let strength = l.strength + r.strength;
+            let strength = 2.0 * l.strength.min(r.strength);
             let Some(score) = score(center, strength) else {
                 continue;
             };
@@ -112,6 +115,8 @@ pub(super) fn best_pair(
                     center,
                     strength,
                     score,
+                    rise: l.strength,
+                    fall: r.strength,
                 });
             }
         }

@@ -27,12 +27,13 @@ pub struct LaserStripeConfig {
     /// Scan direction.
     pub axis: LaserAxis,
     /// Lowest detection score of a valid sample, in grey levels. The score is the
-    /// sum of the two edge strengths, reduced by 2% per pixel between the stripe
+    /// strength of the weaker edge, doubled, reduced by 2% per pixel between the stripe
     /// and where the last scans lead to expect it.
     pub min_score: f32,
     /// How far a stripe must stand out from the noise of its scan: the least sum of
     /// the two edge strengths, in standard deviations of the edge detector's response
-    /// to that noise, `[0, 1000]`; 0 accepts noise as well.
+    /// to that noise, `[0, 1000]`, with both edges about equally strong; 0 accepts
+    /// noise as well.
     #[schemars(range(min = 0.0, max = 1000.0))]
     pub noise_gate: f32,
     /// Smallest stripe width, pixels.

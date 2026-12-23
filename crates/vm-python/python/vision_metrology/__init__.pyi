@@ -2156,11 +2156,12 @@ class LaserExtractConfig:
     `max_gap_scans` lines in a row without a stripe the whole line is searched, around the
     place that `coarse` ("center_of_mass" or "max") finds.
 
-    The score is the sum of the two edge strengths, in the image's intensity units, divided
+    The score is twice the strength of the weaker edge, in the image's intensity units, divided
     by `1 + prior_weight * distance`, with the distance in pixels from the expected centre.
     `noise_gate` is the least sum of the two edge strengths in standard deviations of the
-    edge detector's response to the line's noise, which is estimated on every line. It needs
-    no change for the pixel type; 0 turns it off.
+    edge detector's response to the line's noise, which is estimated on every line. The
+    weaker edge must reach 85% of half of it, and the stronger one at most 1.7 times the
+    weaker. The gate needs no change for the pixel type; 0 turns it off.
 
     `smoothing_half_window` above 0 applies a running median, whose window shrinks towards
     the ends of a run, so an outlier in the first or last sample of a run stays.
@@ -2194,7 +2195,7 @@ class LaserExtractConfig:
         max_gap_scans: int = 5,
         prior_weight: float = 0.02,
         smoothing_half_window: int = 0,
-        noise_gate: float = 7.0,
+        noise_gate: float = 7.5,
     ) -> LaserExtractConfig: ...
 
 @final

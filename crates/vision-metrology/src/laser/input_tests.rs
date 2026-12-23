@@ -15,7 +15,7 @@ const W: usize = 200;
 const H: usize = 120;
 
 /// Standard normal noise from a fixed seed (splitmix64 and Box-Muller).
-struct Noise(u64);
+pub(super) struct Noise(pub(super) u64);
 
 impl Noise {
     fn uniform(&mut self) -> f64 {
@@ -26,7 +26,7 @@ impl Noise {
         ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64
     }
 
-    fn normal(&mut self) -> f64 {
+    pub(super) fn normal(&mut self) -> f64 {
         (-2.0 * (1.0 - self.uniform()).ln()).sqrt()
             * (2.0 * std::f64::consts::PI * self.uniform()).cos()
     }
@@ -106,7 +106,10 @@ fn extract<P: Pixel>(img: &Image<P>, cfg: &LaserExtractConfig) -> Vec<LaserSampl
 }
 
 /// Lines whose sample is within 1 px of `truth`, and lines with a valid one that is not.
-fn right_and_wrong(samples: &[LaserSample], truth: impl Fn(usize) -> f64) -> (usize, usize) {
+pub(super) fn right_and_wrong(
+    samples: &[LaserSample],
+    truth: impl Fn(usize) -> f64,
+) -> (usize, usize) {
     let valid = samples.iter().filter(|s| s.valid);
     let right = valid
         .clone()
