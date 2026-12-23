@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   points within three `sigma` on both sides together, it left out the ones at the far end: at 20,000 points
   on 60 px and `sigma` 5, the middle point moved by 10.7 px. All points in the window now
   count, so such a call takes longer.
+- **`GraphEdge::curvatures` was half the true value at both ends of a contour**, and 0.75 of
+  it one point further in. On an arc it is now the same up to the ends. Uneven spacing of the
+  points no longer biases it either: a spacing between 0.5 and 1.3 steps used to put it up to
+  about 20 % off. On the contours of real images it therefore changes in the interior too: by
+  2.5 % at half of the points and by up to 16 % at 95 % of them.
 
 ## [0.4.3] – 2026-12-23
 
