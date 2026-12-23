@@ -108,8 +108,8 @@ impl Map {
     }
 
     /// Build from a `dst -> src` homography: a `(3, 3)` `float32` array.
-    /// A pixel exactly on its horizon is reported invalid; pixels on both
-    /// sides of it are mapped.
+    /// Pixels where its divisor `h20 x + h21 y + h22` is not positive lie on the
+    /// horizon or beyond it, and are reported invalid.
     #[staticmethod]
     pub fn projective(w: usize, h: usize, matrix: In2<'_, f32>) -> PyResult<Self> {
         let m3 = matrix3_from_numpy(&matrix)?;

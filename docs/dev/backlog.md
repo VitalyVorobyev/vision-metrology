@@ -92,11 +92,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   the window takes the stripe (55 wrong lines of 200 with one 15 to 28 px away). Measuring
   from the last centre cures that, but at the default of 8 px it loses steep slopes: at 12 px
   per line the right lines fall from 160 to 29 of 200. It needs a prediction of the slope.
-- **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
-  sides of the horizon, because a homography's sign is arbitrary, so a destination that
-  crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
-  sign. A caller with an estimated homography, usually normalised to `h33 = 1`, must orient
-  it, which goes into the migration table.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as

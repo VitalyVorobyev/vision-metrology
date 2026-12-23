@@ -1556,6 +1556,17 @@ def test_warp_map_affine_rejects_a_non_affine_bottom_row():
     assert (m.width, m.height) == (4, 4)
 
 
+def test_warp_map_projective_shows_one_side_of_the_horizon():
+    src = np.full((64, 64), 7, np.uint8)
+    # The divisor is 1 - x / 4, positive on columns 0 to 3, and its negative.
+    for side, seen in [(1, range(0, 4)), (-1, range(5, 9))]:
+        matrix = np.array(
+            [[1, 0, 1], [0, 1, 1], [-0.25 * side, 0, side]], dtype=np.float32
+        )
+        _, mask = vm.Map.projective(9, 3, matrix).apply_with_mask(src)
+        np.testing.assert_array_equal(np.flatnonzero(mask.any(axis=0)), list(seen))
+
+
 def test_warp_map_polar_places_a_bump_at_its_expected_bin():
     """A sharp intensity bump at a known (r, phi) must land at the matching
     bin-center column/row of the unwrapped strip — the binding-level check

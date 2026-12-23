@@ -2235,9 +2235,10 @@ class Map:
         """From a `dst -> src` affine matrix, `(3, 3)` with a last row of `[0, 0, 1]`."""
     @staticmethod
     def projective(w: int, h: int, matrix: Matrix3x3) -> Map:
-        """From a `dst -> src` homography, `(3, 3)`. A pixel exactly on its horizon is
-        reported invalid; pixels on both sides of it are mapped, because a homography's
-        sign does not say which side a camera sees. Use `plane_grid_map` for that."""
+        """From a `dst -> src` homography, `(3, 3)`. Its visible side is where
+        `h20 * x + h21 * y + h22` is positive; other pixels are reported invalid. A matrix
+        estimated from points may have either sign: negate it when that sum is negative at a
+        pixel that you know is visible. With a calibrated camera use `plane_grid_map`."""
     @staticmethod
     def polar(
         center: Tuple[float, float],

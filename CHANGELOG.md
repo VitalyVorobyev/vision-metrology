@@ -16,6 +16,7 @@ Rows in bold compile without a change and give other numbers.
 | **`ProfileConfig::sigma` of a rect, arc or radial caliper was multiplied by the real sample spacing over `step`** | It is in pixels. Edges move only when the scan's length is not a whole number of steps | No |
 | **`EdgeSelect::Strongest` took the last of equally strong edges** | It takes the first along the scan, as `StrongestInOrder` does | No |
 | **`Edge1DDetector` with thresholds of 0 reported rounding as edges** | It reports none; positions and strengths of real edges stay | No |
+| **`Map::projective` mapped both sides of the homography's horizon** | It maps the side where `h20·x + h21·y + h22` is positive. Negate an estimated matrix whose sum is negative at a visible pixel, or the map is empty there | No |
 
 ### Fixed
 
@@ -32,6 +33,9 @@ Rows in bold compile without a change and give other numbers.
   now exceed the response to a step of 4 `f32` steps of the values around it, for example
   1e-4 grey levels at a level of 200. This also holds for calipers with a threshold of 0 and
   for the laser extractor.
+- **`Map::projective` showed mirrored content beyond the horizon** when the destination crossed
+  it. Those pixels now have no source and are masked, as `plane_grid_map` does it. The sign of
+  the matrix therefore counts: the migration table says what to do with an estimated one.
 
 ## [0.4.4] – 2026-12-23
 
