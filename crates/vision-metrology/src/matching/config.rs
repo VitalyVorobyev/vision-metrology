@@ -39,14 +39,20 @@ pub enum Polarity {
 pub enum Refinement {
     /// Report the level-0 grid maximum: ±0.5 px, ±half an angle step.
     None,
-    /// Fit a quadratic to the score surface. ~8 extra score evaluations,
+    /// Fit a quadratic to the score surface. ~14 extra score evaluations,
     /// accuracy 0.1–0.3 px depending on edge blur.
+    ///
+    /// The peak of the score is checked against the scene's edges. Where it lies more than
+    /// 0.5 px off them, as on a partly covered part, the pose is fitted to the edges
+    /// instead. A fixed scale range keeps its scale unless that happens.
     #[default]
     Interpolate,
     /// Locate each model edge to subpixel along its normal and solve a weighted
     /// similarity least-squares problem. Accuracy 0.02–0.05 px on a focused
-    /// edge; degrades gracefully to fewer degrees of freedom on symmetric
-    /// shapes, where rotation or scale is genuinely unobservable.
+    /// edge, also with a part of the model covered or outside the frame; degrades
+    /// gracefully to fewer degrees of freedom on symmetric shapes, where rotation
+    /// or scale is genuinely unobservable. The scale is measured even when the
+    /// search range fixes it.
     LeastSquares,
 }
 
@@ -126,14 +132,17 @@ impl Contrast {
     }
 }
 
-/// `max − min` over the whole view, in the pixel type's own `f32` units.
+/// `max − min` over the finite pixels of the view, in the pixel type's own `f32` units.
 fn dynamic_range<P: Pixel>(img: &ImageView<'_, P>) -> f32 {
     let (mut lo, mut hi) = (f32::INFINITY, f32::NEG_INFINITY);
     for y in 0..img.height() {
         for &v in img.row(y) {
             let v = v.to_f32();
-            lo = lo.min(v);
-            hi = hi.max(v);
+            // `min` and `max` drop a NaN by themselves.
+            if v.abs() != f32::INFINITY {
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
         }
     }
     if hi > lo { hi - lo } else { 0.0 }
@@ -269,6 +278,9 @@ impl Default for ShapeModelTuning {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ShapeSearchConfig {
     /// Minimum score in `[0, 1]` for a match to be reported.
+    ///
+    /// A correct pose of a partly hidden part scores close to the visible share of its outline,
+    /// so set this a little below the smallest share that should still be found.
     pub min_score: f32,
     /// Maximum number of instances to report. `None` = unlimited.
     pub max_matches: Option<NonZeroUsize>,

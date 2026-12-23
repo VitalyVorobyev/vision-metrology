@@ -141,6 +141,12 @@ The default reports one match. To request all instances, set `max_matches: None`
 Rust or use `ShapeSearchConfig(max_matches=None)` in Python.
 Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
 
+**Hidden parts and `min_score`.** A correct pose scores close to the visible share of the
+outline: a part with 30% of it covered scores about 0.7. On synthetic shapes with 15% and 30%
+covered, no correct pose scored more than 0.04 below that share. Set `min_score` a little below
+the smallest visible share you want to find. The default, 0.5, admits a part that is almost
+half hidden.
+
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
 `Refinement::None` with the refined output and check distractors before lowering
@@ -301,19 +307,43 @@ in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
 | Mode | Cost | Accuracy |
 |------|------|----------|
 | `None` | free | ±0.5 px, ±½ angle step |
-| `Interpolate` (default) | ~8 score evaluations | 0.1–0.3 px |
-| `LeastSquares` | one pass per iteration over the model | 0.02–0.05 px |
+| `Interpolate` (default) | ~14 score evaluations and one or two passes over at most 256 model points | 0.1–0.3 px |
+| `LeastSquares` | seven or eight passes over the model | 0.02–0.05 px |
 
 `LeastSquares` is correspondence-free: it samples the gradient magnitude at
 `p − n`, `p` and `p + n` for each model point and fits a parabola to get the
 signed distance to the true edge. There is no nearest-neighbour search and no
 per-iteration allocation.
 
+**A covered part, or one that leaves the frame.** The score reads only gradient directions,
+so it hardly changes while the pose moves over the slope of an edge, 3 px or more to each
+side. When a part of the model is hidden, the best-scoring grid pose can lie several pixels
+from the edges. Both modes therefore first let each model point climb the gradient along its
+normal, up to 8 px, to the nearest edge, and fit the pose to those edges. `LeastSquares`
+continues from that pose with a reach of 1 px, so points on hidden edges drop out.
+`Interpolate` returns that pose only when the interpolated peak is more than 0.5 px away from
+it. The pose on the edges can score lower than the one the search found, by up to 0.3 with 30%
+of the outline hidden: see [`min_score`](#when-instances-are-missing).
+
+A long thin bar with one end covered stays ambiguous. Its sides do not show where it is along
+its length, and the end of the cover can pass for the end of a shorter bar. The position can
+then be off by several pixels along the bar and the scale by up to 10%, at a score above 0.95.
+Refinement does not start from a scale further than 10% outside the search range. Teach such a
+part with a feature near its middle, or check its length after the match.
+
+Edges closer than about 3 px to the frame are not used to fit the pose, because the gradient there
+is computed partly from pixels outside the image. If two similar edges run a few pixels apart, the
+search may settle on either one, and refinement keeps the one it is closer to.
+
 Rank deficiency is expected, not exceptional. A circular part has radial
 normals, so `cross(vᵢ, nᵢ) = 0` everywhere and its rotation is genuinely
-unobservable — a circle has no orientation. The solver falls back from 4 to 3 to
-2 degrees of freedom rather than inverting a singular matrix, and returns the
-unrefined pose if even that fails.
+unobservable — a circle has no orientation. The solver leaves out every motion
+that would move the edges by less than 1% of its own size, and solves for the
+rest: a disc keeps the grid's angle and still gets its position and scale.
+
+With a fixed scale range such as `(1, 1)`, `Interpolate` keeps that scale unless the
+edges disagree by more than 0.5 px. `LeastSquares` always measures the scale, so a part that is
+1% larger than the model reads 1.01.
 
 ## Checking poses on your own data
 

@@ -216,7 +216,8 @@ class ShapeSearchConfig:
     """What a `ShapeMatcher` looks for. `None` means the default, except that
     `max_matches=None` reports every instance.
 
-    `min_score` (0.5) is in [0, 1]. `max_overlap` (0.5) is the largest share of a match's
+    `min_score` (0.5) is in [0, 1]. A partly hidden part scores close to the visible
+    share of its outline. `max_overlap` (0.5) is the largest share of a match's
     points that may lie on a better match. `roi` is `(x, y, width, height)` for the
     position of the model's origin, by default the whole image. `angle_range` (radians,
     not wrapped) and `scale_range` narrow the model's own ranges. `min_contrast`

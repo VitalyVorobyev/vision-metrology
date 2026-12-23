@@ -88,8 +88,6 @@ that fail under a plain change of input. Each fix starts from a failing test.
 
 - **Displacement.** A change of brightness moves the default Lucas–Kanade stage; a shift past
   the search range is returned as a measurement.
-- **Matching.** A partly hidden part is located pixels off with a good score; the scale of a
-  round part is wrong; one infinite pixel loses a part.
 - **Curves and arcs.** The side of a curve is wrong near a corner; `MeasureArc` with a
   negative extent gives negative widths; curvature is halved at open ends; stiff smoothing
   pulls towards the prior; a short arc alone becomes a line; `smooth_polyline` shifts densely
