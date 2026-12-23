@@ -4,10 +4,11 @@
 use core::num::NonZeroUsize;
 use std::sync::Arc;
 
-use vm_primitives::{AsImageView, Error, Pixel, Point2f, Rect2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Rect2f, wrap_angle};
 
 use super::adapter::{CorrPixel, contiguous, copy_bounds, corr_view, map_corr_err, rect_bounds};
 use super::config::{CorrConfig, CorrMetric, CorrTemplateConfig};
+use super::subpixel::{Free, Placement, Refiner};
 
 /// Upper bound on pyramid levels. The matcher stops earlier for all but very large templates.
 const MAX_LEVELS: usize = 6;
@@ -25,6 +26,11 @@ const MIN_LEAD: f32 = 0.05;
 /// 1/10000 of its contrast are skipped.
 const MIN_VARIANCE_RATIO: f64 = 1e-8;
 
+/// Steps of Lucas-Kanade for every match, as in `displacement`'s default. On reduced photographs
+/// 9 of 10 matches were then within 0.001 px of the converged pose, and more steps gave no smaller
+/// error.
+const REFINE_ITERS: u32 = 3;
+
 /// One reference patch, prepared for matching: its pyramid and, with
 /// [`CorrTemplateConfig::rotation`], its renderings at every angle.
 ///
@@ -32,6 +38,7 @@ const MIN_VARIANCE_RATIO: f64 = 1e-8;
 /// [`find`]/[`find_topk`] calls. Its pixel type is that of the scenes it can be searched in.
 pub struct CorrTemplate<P: CorrPixel = u8> {
     compiled: Arc<corrmatch::CompiledTemplate<P>>,
+    refiner: Refiner,
     rotation: bool,
     /// Of the patch's pixels, in squared grey levels.
     variance: f64,
@@ -64,6 +71,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
         let (x0, y0, width, height) = rect_bounds(img.width(), img.height(), rect)?;
         let pixels = copy_bounds(&img, x0, y0, width, height);
         let variance = variance(&pixels);
+        let refiner = Refiner::new(&pixels, (width, height), variance);
         let template = corrmatch::Template::new(pixels, width, height).map_err(map_corr_err)?;
         let max_levels = cfg.max_levels.map_or(MAX_LEVELS, NonZeroUsize::get);
         let mut compile = corrmatch::CompileConfig::default().with_max_levels(max_levels);
@@ -83,6 +91,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
         }
         Ok(Self {
             compiled: Arc::new(compiled),
+            refiner,
             rotation: cfg.rotation,
             variance,
         })
@@ -156,10 +165,28 @@ impl<P: CorrPixel> CorrTemplate<P> {
         reaches_floor(last.score, cfg) && lead >= MIN_LEAD
     }
 
-    fn to_match(m: &corrmatch::Match) -> CorrMatch {
+    /// The match at its subpixel pose. The engine's own is a parabola along each axis. That
+    /// places a peak wrongly that is elongated obliquely, so only its pixel is used.
+    fn refined(&self, scene: &ImageView<'_, P>, m: &corrmatch::Match, turn: bool) -> CorrMatch {
+        let at = Placement {
+            origin: (m.x.round() as i64, m.y.round() as i64),
+            angle: f64::from(m.angle_deg).to_radians(),
+        };
+        let free = Free {
+            x: true,
+            y: true,
+            angle: turn,
+        };
+        let offset = self.refiner.refine(scene, at, free, REFINE_ITERS);
+        let centre = |first: i64, size: usize, offset: f64| {
+            (first as f64 + 0.5 * (size as f64 - 1.0) + offset) as f32
+        };
         CorrMatch {
-            position: Point2f::new(m.center_x, m.center_y),
-            angle: m.angle_deg.to_radians(),
+            position: Point2f::new(
+                centre(at.origin.0, self.width(), offset.x),
+                centre(at.origin.1, self.height(), offset.y),
+            ),
+            angle: wrap_angle((at.angle + offset.angle) as f32),
             score: m.score,
         }
     }
@@ -180,6 +207,9 @@ fn coarse_angle_step_deg(width: usize, height: usize, levels: usize) -> f32 {
 /// One match: the template's **centre** in scene coordinates, its rotation,
 /// and a correlation score.
 ///
+/// The pose is measured to a fraction of a pixel, and the score belongs to the search before
+/// that: see [`find`].
+///
 /// Not [`ShapeMatch`](crate::matching::ShapeMatch): `score` is a raw
 /// correlation coefficient (or negative squared difference), not an occlusion-robust
 /// `1 - occluded_fraction`, and there is no scale: the search assumes the
@@ -194,7 +224,8 @@ pub struct CorrMatch {
     /// [`ShapeMatch::angle`](crate::matching::ShapeMatch::angle).
     pub angle: f32,
     /// Correlation score: ZNCC in `[-1, 1]` (higher is better), or the
-    /// negative mean squared difference per pixel (0 is perfect).
+    /// negative mean squared difference per pixel (0 is perfect). It is that of the template on
+    /// the best whole pixel, at the best angle that the search tried, and not at `position`.
     pub score: f32,
 }
 
@@ -250,7 +281,7 @@ fn match_config<P: CorrPixel>(
 }
 
 /// Population variance, in two passes: small contrast on a large offset keeps its digits.
-fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
+pub(super) fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
     let values = || pixels.iter().map(|v| f64::from(Pixel::to_f32(*v)));
     let n = pixels.len() as f64;
     let mean = values().sum::<f64>() / n;
@@ -279,6 +310,24 @@ fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
 /// This does not check the angle. A template that differs from its turned self only in a small
 /// detail can come back at the right place with the wrong angle, such as half a turn, at a
 /// high score. Check the detail itself, for example with a caliper.
+///
+/// # The pose
+/// The position and, with a rotation search, the angle are refined from the best whole pixel by
+/// a fit of the template's grey values, together with one gain and one offset, also with
+/// [`CorrMetric::Ssd`]. For a 64 px template on synthetic texture with 1 grey level of
+/// noise the bias is at most 0.012 px and 0.006 degrees.
+///
+/// Two things make it less accurate. Light that changes unevenly over the template, such as a
+/// ramp as strong as its texture, moves the position, by up to half a pixel on slanted texture.
+/// Texture that is all finer than a period of about 3 px gives errors of 0.1 to 0.2 px.
+///
+/// Texture in one direction only, such as a straight edge or parallel lines, fixes the
+/// position across it and not along it. The score is as high, and the position along the
+/// texture is arbitrary.
+///
+/// The score is the one of the search: that of the whole pixel and not of the refined pose. A
+/// copy that lies half a pixel off scores a little lower than one on a whole pixel, most on fine
+/// texture.
 ///
 /// # A match can be lost
 /// The search starts on a coarse level of the pyramid and follows only the best places down.
@@ -351,5 +400,8 @@ pub fn find_topk<P: CorrPixel>(
             "corr: a pixel of the scene is too large next to the template's contrast",
         ));
     }
-    Ok(matches.iter().map(CorrTemplate::<P>::to_match).collect())
+    Ok(matches
+        .iter()
+        .map(|m| template.refined(&scene, m, cfg.rotation))
+        .collect())
 }

@@ -9,9 +9,12 @@ those primitives.
 - **`CorrTemplate` / `corr::find` / `corr::find_topk`:** pyramidal zero-mean normalized cross-correlation
   (ZNCC) and SSD template matching with optional rotation search (`corrmatch` backend), for `u8`, `u16` and
   `f32` images. Best suited for textured surfaces lacking crisp geometric contours. It has no scale search.
-  `find` returns `None`, and `find_topk` an empty list, when no place reaches `min_score`.
+  `find` returns `None`, and `find_topk` an empty list, when no place reaches `min_score`. The
+  position and the angle are refined to a fraction of a pixel. Texture in one direction only, such
+  as a straight edge, fixes the position across it and not along it.
 - **`corr::displacement`:** the shift of one window between two `u8` frames. An integer correlation search
-  finds the peak, a parabola refines it, and Lucas–Kanade iterations polish it by default.
+  finds the best pixel, a quadratic surface through the scores around it gives the peak, and
+  Lucas–Kanade iterations refine that by default.
   Use the shift only when `status` is `DisplacementStatus::Accepted`.
 
 ## Masked Translation Registration (`TranslationEstimator`)

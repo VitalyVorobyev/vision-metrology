@@ -389,7 +389,8 @@ class Refine:
 
     @staticmethod
     def none() -> Refine:
-        """Keep the subpixel peak of the correlation search."""
+        """The peak of a quadratic surface through the correlation scores. It is for
+        texture with a period under about 3 px, and less accurate on coarse texture."""
     @staticmethod
     def lucas_kanade(iters: int = 3) -> Refine:
         """Polish the shift with `iters` Lucas-Kanade iterations, which fit a gain and an
@@ -1024,7 +1025,8 @@ class MeasurePair:
 class CorrMatch:
     """One `corr.find`/`find_topk` match. Not `ShapeMatch`: `score` is a raw
     correlation coefficient, not `1 - occluded_fraction`, and there is no
-    scale."""
+    scale. `(x, y)` is the template's centre, and `angle` is in radians. Both are refined to a
+    fraction of a pixel, and `score` is that of the best whole pixel before it."""
 
     x: float
     y: float
@@ -3054,6 +3056,12 @@ def find(
     gives some other place. Set `min_score`, and compare the score with the next best place, by
     asking `find_topk` for one match more than you expect. If the two are close, the scene holds
     several places like the template, or the target is missing.
+
+    The position and, with `rotation`, the angle are refined from the best whole pixel by a
+    fit of the grey values with one gain and one offset. For a 64 px template on synthetic
+    texture with 1 grey level of noise the bias is at most 0.012 px and 0.006 degrees. Texture
+    in one direction only, such as a straight edge, fixes the position across it and not along
+    it, at a score that is as high.
 
     A match can be lost: the search starts on a coarse pyramid level and follows only the
     best places down. By default it is repeated with more places when the result is in doubt

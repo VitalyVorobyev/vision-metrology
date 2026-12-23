@@ -14,6 +14,7 @@ what a real lens and sensor add.
 ```bash
 pip install numpy scipy pillow scikit-image pytest      # and the bindings, from crates/vm-python
 python3 tools/datasets/fetch.py commons-parts           # 62 MB, 4 minutes: it waits between files
+python3 tools/datasets/fetch.py commons-parts-2         # 31 MB, to confirm a change
 python3 tools/datasets/fetch.py hrf                     # 76 MB
 python tools/decimation_eval/run.py --split test --out /tmp/test.json
 python tools/decimation_eval/run.py --dataset synthetic --out /tmp/synthetic.json
@@ -25,6 +26,10 @@ python -m pytest tools/decimation_eval                  # the self-test, without
 
 A photograph takes about a minute per job, and `--jobs` is 4 by default. `--split dev` is for
 choosing settings. The test split is run once per frozen configuration.
+`--dataset commons-parts-2 --split test` runs 16 other photographs, all test.
+
+The published tables were run when `corr` still took one parabola per axis. A new run of the
+correlation rows gives the smaller numbers of the section on correlation before and after.
 
 ## Method
 
