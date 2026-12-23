@@ -25,12 +25,13 @@ vision-metrology = "0.4"
 | `contour` | `ContourGraph`: junction-aware topology (T/Y junctions, loops) built from edgels, with per-edge tangent, curvature, arc-length parameterization, Gaussian polyline smoothing, RDP simplification, and line/arc primitive segmentation (`segment_polyline`, `segment_contour_edge`) |
 | `corr` | Cross-correlation matching over `corrmatch` (`CorrTemplate`, `find`, `find_topk`), inter-frame `displacement`, and reusable two-mask `TranslationEstimator` with photometry and motion diagnostics; the experimental local `SimilarityEstimator` is behind `corr-experimental` |
 | `curve` | `Curve`: an open or closed polyline in pixels or millimetres, with cumulative arc length, uniform resampling, per-vertex tangent / normal / signed curvature over a stated window (`frames`), the point and frame at an arc length (`at`), the nearest point with its distance, side and an ambiguity flag (`nearest`), signed area and reversal, and signed offsets with round or miter joins whose folds and self-intersections are reported, not repaired (`offset`); with `metric`, `to_plane` maps a pixel curve onto a calibrated plane |
-| `fit` | `fit_line` / `fit_circle` / `fit_ellipse`: algebraic start then geometric refinement, optional `RobustLoss` (Huber/Tukey) and `RansacConfig`; every `Fit<M>` reports `rms` / `max_dev` / `n_used`. `fit_rigid` / `fit_similarity`: the transform `dst ≈ T · src` from supplied point pairs, with optional weights, the same robust options and a parameter covariance |
+| `fit` | `fit_line` / `fit_circle` / `fit_ellipse`: algebraic start then geometric refinement, optional `RobustLoss` (Huber/Tukey) and `RansacConfig`; every `Fit<M>` reports `rms` / `max_dev` / `n_used` and states its covariance. `fit_rect` / `fit_slot`: one shape through the points of its sides, with each side alone beside it. `fit_rigid` / `fit_similarity`: the transform `dst ≈ T · src` from supplied point pairs, with optional weights, the same robust options and a parameter covariance |
 | `laser` | `LaserExtractor`: laser stripe centrelines from opposite-polarity 1-D edge pairs, scanning rows or columns, with ROI and prior tracking |
 | `lsd` | `LsdDetector`: line-segment detection with NFA validation |
 | `matching` | `ShapeModel` + `ShapeMatcher`: gradient-orientation similarity, coarse-to-fine search over translation / rotation / uniform scale, subpixel pose refinement, masked teaching, and canonical-pose crops (`matching::crop`) |
 | `measure` | `Caliper` (rect / arc / radial / strip placements; gradient-peak, midpoint or half-contrast edge location; profiles interpolated bilinearly or sampled from a continuous derivative of Gaussian) and `MetrologyModel`: measure a located part and fit the result, with a typed `RejectReason` when a caliper finds nothing, `diagnostics::explain` to trace one measurement, `diagnostics::explain_model` to trace a whole model in one pass, and `diagnostics::layout` for caliper placement; `BeadTracker`: a bead or stripe tracked along a prior curve and measured station by station, with `diagnostics::explain_bead` to trace every station of a run, and optionally each open end measured as a rim (`BeadCapper` on its own); `EdgeTracker`: one edge followed along an open or closed prior curve, with a coupled selection, a validity mask, an expected offset, and observations reported apart from the refined curve |
 | `metric` | `CameraModel` / `Pose3` / `Plane3` / `PlaneGrid`, exact `pixel_to_plane`, `plane_grid_map` / `undistort_map` for whole images, importers for calibration-rs and `table_calibration` JSON; `LaserPlane` and `laser_line_to_profile` (with `laser`): a laser stripe lifted onto its calibrated light sheet in millimetres, per sample a point with a mm-per-pixel conditioning figure or a typed rejection; `rig::RigPoseEstimator`: one rigid SE(2) substrate pose per frame from per-view translations, with provenance, bridging and an RTS smoother |
+| `relate` | Dimensions between fits, each with its standard deviation: distances, `gap`, angles and corners, `concentricity`, `parallelism` and `perpendicularity`; `Tolerance::check` for pass, fail or uncertain |
 | `scale` | Scale estimation for `matching` (moments / log-polar) and `find_scale_invariant`: estimate once, resample the model, verify in a narrow band |
 | `segment` | Global binary (`threshold_binary`), Otsu, adaptive, band, hysteresis and local-contrast thresholding; mask operations and hole filling; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); grey-value features and inscribed circles; selection of regions by any measurement (`keep_regions`, `remove_border_regions`); watershed; edgel region growing; one `LabelMap` for the results of all three labellings; ordered region boundaries (`boundaries`: outer loops and holes on pixel-cell boundaries, exact area) and marching-squares `iso_contours`, both priors for a measurement |
 | `warp` | `Map`: a precomputed `dst → src` coordinate table (affine / projective / polar / log-polar / `from_fn`) with `apply` / `apply_with_mask` and a validity mask |
@@ -56,6 +57,7 @@ vision-metrology = { version = "0.4", default-features = false, features = ["mat
 | `matching` | `matching` | `warp` (rectified crops build a `warp::Map`) |
 | `measure` | `measure` | `fit` (measured points are fitted), `curve` (the bead tracker's stations) |
 | `metric` | `metric`; with `laser` also on, `metric::laser_line_to_profile` | `warp` (whole-image maps are `warp::Map`s); pulls in `serde_json` for the importers |
+| `relate` | `relate` | `fit` |
 | `scale` | `scale` | `corr`, `matching`, `segment`, `warp` |
 | `segment` | `segment` | `contour` (region growing consumes a `ContourGraph`) |
 | `warp` | `warp` | — |
@@ -99,6 +101,7 @@ for c in stats {
 
 - [Shape-based object detection](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/shape-matching.md)
 - [Measuring a located part](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/measure.md)
+- [Dimensions and tolerances](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/dimensions.md)
 - [Tracking a bead](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/bead.md)
 - [Tracking an edge](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/edge-tracker.md)
 - [Regions](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/regions.md)
@@ -122,6 +125,7 @@ Runnable programs are in
 | `mask_boundaries` | A mask's outer loop and hole as ordered geometry, simplified into a prior; iso-contours of the grey image |
 | `shape_matching` | Building a shape model and locating it, rotated, in a scene |
 | `measure_circles` | Circle metrology: 2-D edges → contour graph → RANSAC circle fit, `rms` / `max_dev` gating |
+| `part_dimensions` | An image to a pass or fail in millimetres: locate, calipers, plane map, `fit_rect`, `relate`, tolerances |
 | `bead_track` | Tracking a bead from a perturbed prior past a gap and a distractor; rejected stations by reason |
 | `edge_tracker` | One edge followed from a perturbed prior past a gap beside a parallel stripe: coupled against independent selection |
 | `curve` | A contour mapped onto a calibrated plane: perimeter, area, curvature, nearest points and offsets in millimetres |

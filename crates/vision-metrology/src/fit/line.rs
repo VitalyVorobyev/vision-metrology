@@ -2,10 +2,12 @@
 
 use std::borrow::Cow;
 
+use nalgebra::Matrix2;
 use vm_primitives::{Error, Line2f, Point2f, Vec2f, Vec2fExt};
 
 use super::ransac::Lcg;
-use super::{Fit, FitConfig, FitStatus, RobustLoss, ensure_finite, positively_weighted};
+use super::uncertainty::{PACKED, Used, extent};
+use super::{Fit, FitConfig, FitStatus, NOT_FINITE, RobustLoss, ensure_finite};
 
 /// Orthogonal distance from `p` to the line, signed by which side it falls on.
 #[inline]
@@ -57,7 +59,10 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
             got: pts.len(),
         });
     }
-    ensure_finite(pts)?;
+    // RANSAC would drop a point that is not finite. Without it the first solve notices.
+    if cfg.ransac.is_some() {
+        ensure_finite(pts)?;
+    }
 
     // A single gross outlier can flip the principal axis outright: 30 points
     // on y = 10 plus one at (15, 60) makes the y-spread exceed the x-spread, so
@@ -74,13 +79,15 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
         None => Cow::Borrowed(pts),
     };
 
-    let mut line = solve_weighted(subset.iter().map(|&p| (p, 1.0)))?;
+    let (mut line, mut normal) = solve_weighted(subset.iter().map(|&p| (p, 1.0)))?;
     // Contour segmentation fits every candidate span this way, so the plain fit
     // allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
         let used = consensus.unwrap_or_default();
         // The closed form is the best fit.
-        return Fit::summarize(line, FitStatus::Converged, pts, used, line_distance);
+        let status = FitStatus::Converged;
+        let fit = Fit::summarize(line, status, pts, used, (packed(normal), 2), line_distance)?;
+        return Ok(fit.with_extent(extent(&line, &subset)));
     }
 
     let max_resid = subset
@@ -97,7 +104,8 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
         for (w, &p) in weights.iter_mut().zip(subset.iter()) {
             *w = loss.weight(line_distance(&line, p));
         }
-        let next = solve_weighted(subset.iter().copied().zip(weights.iter().copied()))?;
+        let next;
+        (next, normal) = solve_weighted(subset.iter().copied().zip(weights.iter().copied()))?;
         // Converged when the direction and the anchor both stop moving — and
         // only once annealing has reached the configured radius.
         let moved = (next.p - line.p).norm() + (next.dir - line.dir).norm();
@@ -111,22 +119,43 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
         }
     }
 
-    for (w, &p) in weights.iter_mut().zip(subset.iter()) {
-        *w = cfg.loss.weight(line_distance(&line, p));
-    }
+    // At the configured radius. A zero-weight point took no part in the fit.
+    let residuals = subset.iter().map(|&p| line_distance(&line, p));
+    let used = Used::collect(cfg.loss, consensus.as_deref(), residuals, 2)?;
+    let span = if used.inliers.len() == subset.len() {
+        extent(&line, &subset)
+    } else {
+        let kept: Vec<Point2f> = used.inliers.iter().map(|&i| pts[i as usize]).collect();
+        extent(&line, &kept)
+    };
+    let fit = Fit::robust(line, status, used, (packed(normal), 2), normal[3])?;
+    Ok(fit.with_extent(span))
+}
 
-    // A zero-weight point took no part in the fit and must not count towards
-    // the reported residuals either. Indices are into the *original* slice.
-    let used = positively_weighted(consensus, &weights, 2)?;
-    Fit::summarize(line, status, pts, used, line_distance)
+fn packed([xx, xy, yy, weight]: [f64; 4]) -> [f64; PACKED] {
+    let mut out = [0.0; PACKED];
+    (out[0], out[1], out[2], out[3]) = (xx, xy, yy, weight);
+    out
+}
+
+/// The covariance of `(angle, offset)` for a point variance of 1, from what
+/// [`packed`] holds.
+pub(super) fn inverse(_: &Line2f, normal: &[f64; PACKED]) -> Option<Matrix2<f64>> {
+    let [xx, xy, yy, weight, ..] = *normal;
+    // The scatter along the line is the larger eigenvalue. At the centroid the two parameters
+    // are independent.
+    let along = 0.5 * (xx + yy + (xx - yy).hypot(2.0 * xy));
+    Some(Matrix2::new(1.0 / along, 0.0, 0.0, 1.0 / weight))
 }
 
 /// One weighted total-least-squares solve.
 ///
 /// The scatter matrix is accumulated in `f64`: for a 2000 px image the raw
 /// second moments reach 4·10⁶ per point, and `f32` loses the variation that
-/// carries the direction.
-fn solve_weighted(pts: impl Iterator<Item = (Point2f, f64)> + Clone) -> Result<Line2f, Error> {
+/// carries the direction. It is returned beside the line, as `[xx, xy, yy, Σw]`.
+fn solve_weighted(
+    pts: impl Iterator<Item = (Point2f, f64)> + Clone,
+) -> Result<(Line2f, [f64; 4]), Error> {
     let (mut sw, mut sx, mut sy) = (0.0f64, 0.0f64, 0.0f64);
     for (p, wi) in pts.clone() {
         sw += wi;
@@ -135,6 +164,10 @@ fn solve_weighted(pts: impl Iterator<Item = (Point2f, f64)> + Clone) -> Result<L
     }
     if sw <= 0.0 {
         return Err(Error::Degenerate("line fit: all points were down-weighted"));
+    }
+    // A sum of finite `f32` cannot overflow, and one NaN or infinity spreads to it.
+    if !(sx.is_finite() && sy.is_finite()) {
+        return Err(NOT_FINITE);
     }
     let (cx, cy) = (sx / sw, sy / sw);
 
@@ -156,10 +189,11 @@ fn solve_weighted(pts: impl Iterator<Item = (Point2f, f64)> + Clone) -> Result<L
     let theta = 0.5 * (2.0 * sxy).atan2(sxx - syy);
     let dir = Vec2f::new(theta.cos() as f32, theta.sin() as f32);
 
-    Ok(Line2f {
+    let line = Line2f {
         p: Point2f::new(cx as f32, cy as f32),
         dir,
-    })
+    };
+    Ok((line, [sxx, sxy, syy, sw]))
 }
 
 /// RANSAC over lines through two points, returning the consensus indices.

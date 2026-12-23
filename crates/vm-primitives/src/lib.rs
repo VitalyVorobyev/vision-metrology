@@ -19,7 +19,8 @@ pub mod prelude {
     };
     pub use crate::filter::FilterWorkspace;
     pub use crate::geom::{
-        Circle2f, Conic2f, Ellipse2f, Line2f, Point2f, Rect2f, Similarity2f, Vec2f, Vec2fExt,
+        Circle2f, Conic2f, Ellipse2f, Line2f, OrientedRect2f, Point2f, Rect2f, Similarity2f,
+        Slot2f, Vec2f, Vec2fExt,
     };
     pub use crate::pyr::{PreSmooth, Pyramid, PyramidConfig};
     pub use crate::raster::{
@@ -48,10 +49,10 @@ pub use filter::{
     top_hat_with_border,
 };
 pub use geom::{
-    Affine2f, Circle2f, Conic2f, Ellipse2f, Isometry2f, Isometry3f, Line2f, Point2f, Point3f,
-    Polyline2f, Projective2f, Rect2f, Similarity2f, Vec2f, Vec2fExt, Vec3f, parabolic_peak_offset,
-    sample_bilinear_at, similarity_from_parts, similarity_parts, transform_point, transform_vec,
-    wrap_angle,
+    Affine2f, Circle2f, Conic2f, Ellipse2f, Isometry2f, Isometry3f, Line2f, OrientedRect2f,
+    Point2f, Point3f, Polyline2f, Projective2f, Rect2f, Similarity2f, Slot2f, Vec2f, Vec2fExt,
+    Vec3f, parabolic_peak_offset, sample_bilinear_at, similarity_from_parts, similarity_parts,
+    transform_point, transform_vec, wrap_angle,
 };
 pub use morph::{
     StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary,

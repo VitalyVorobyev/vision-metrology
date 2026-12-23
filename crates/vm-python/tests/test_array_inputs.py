@@ -553,6 +553,38 @@ for _name in ["fit_line", "fit_circle", "fit_ellipse"]:
          pts=arc_points())
 
 
+
+
+def _side(start, end, n=6):
+    """Points from `start` to `end`, unevenly spread and off the line by up to 0.1."""
+    t = np.linspace(0.1, 0.9, n)[:, None] ** 1.2
+    off = np.random.default_rng(11).uniform(-0.1, 0.1, (n, 2))
+    return (np.array(start) + t * (np.array(end) - start) + off).astype(np.float32)
+
+
+def _end(cx, sign, n=7):
+    a = np.linspace(-1.2, 1.3, n)
+    return np.stack([cx + sign * 15 * np.cos(a), 40 + 15 * np.sin(a)], axis=1).astype(np.float32)
+
+
+# The array under test is the first part; the others stay as they are.
+case("fit_rect",
+     lambda sides: vm.fit_rect([sides, _side((90, 60), (10, 60)), _side((10, 60), (10, 20)),
+                                _side((10, 20), (90, 20))]),
+     sides=_side((90, 20), (90, 60)))
+case("fit_slot",
+     lambda sides, ends: vm.fit_slot([sides, _side((30, 25), (80, 25))], [ends, _end(30, -1)]),
+     sides=_side((80, 55), (30, 55)), ends=_end(80, 1))
+
+# Covariances: not symmetric, so that a transposed reading shows.
+case("Line.known", lambda covariance: vm.Line.known((1, 2), (1, 0), (0, 5), covariance),
+     covariance=np.array([[0.1, 0.02], [0.03, 0.4]]))
+case("Circle.known", lambda covariance: vm.Circle.known((1, 2), 3, covariance),
+     covariance=np.arange(1.0, 10.0).reshape(3, 3))
+case("MeasuredPoint.__init__", lambda covariance: vm.MeasuredPoint(1, 2, covariance),
+     covariance=np.array([[0.1, 0.02], [0.03, 0.4]]))
+
+
 def fit_data(fit):
     return [fit.matrix(), fit.rms, fit.max_dev, fit.inliers]
 

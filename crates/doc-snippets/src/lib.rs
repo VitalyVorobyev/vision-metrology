@@ -31,6 +31,7 @@ pages! {
     book_fitting => "book/src/metrology/fitting.md",
     guide_bead => "docs/bead.md",
     guide_curve => "docs/curve.md",
+    guide_dimensions => "docs/dimensions.md",
     guide_edge_tracker => "docs/edge-tracker.md",
     guide_laser => "docs/laser.md",
     guide_measure => "docs/measure.md",

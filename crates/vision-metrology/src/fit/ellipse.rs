@@ -8,7 +8,8 @@ use vm_primitives::{Ellipse2f, Error, Point2f};
 use super::conic::{ellipse_of, fit_fitzgibbon, normalise_params};
 use super::ellipse_geom::EllipseF64;
 use super::ransac::ransac_fit_ellipse;
-use super::{Fit, FitConfig, FitStatus, RobustLoss, ensure_finite, positively_weighted};
+use super::uncertainty::{Evidence, PACKED, Used, pack, unpack};
+use super::{Fit, FitConfig, FitStatus, RobustLoss, ensure_finite};
 
 /// Fit an ellipse, minimising orthogonal distance.
 ///
@@ -90,22 +91,41 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
         None => Cow::Borrowed(pts),
     };
 
-    let (ellipse, rows, status) = refine(&subset, cfg, fit_fitzgibbon(&subset)?);
-    let used = if cfg.loss == RobustLoss::None {
-        consensus.unwrap_or_default()
+    let (ellipse, rows, normal, status) = refine(&subset, cfg, fit_fitzgibbon(&subset)?);
+    let (used, mean_sq) = if cfg.loss == RobustLoss::None {
+        (consensus.unwrap_or_default(), None)
     } else {
         // At the configured radius, whatever the last annealing step used.
-        let weights: Vec<f64> = rows
-            .iter()
-            .map(|r| cfg.loss.weight(r.dist as f32))
-            .collect();
-        positively_weighted(consensus, &weights, 5)?
+        let residuals = rows.iter().map(|r| r.dist as f32);
+        let used = Used::collect(cfg.loss, consensus.as_deref(), residuals, 5)?;
+        let weight = rows.iter().map(|r| cfg.loss.weight(r.dist as f32)).sum();
+        let mean_sq = used.mean_sq(weight, 5);
+        (used.inliers, Some(mean_sq))
     };
 
     // The residuals of the model as returned, after its rounding to `f32`.
     let model = ellipse.to_f32();
     let rounded = EllipseF64::from(&model);
-    Fit::summarize(model, status, pts, used, |_, p| rounded.distance(p) as f32)
+    let dist = |_: &Ellipse2f, p| rounded.distance(p) as f32;
+    let mut fit = Fit::summarize(model, status, pts, used, (normal, 5), dist)?;
+    if let Some(mean_sq) = mean_sq {
+        fit.evidence = Evidence::new(status, normal, (fit.n_used, 5), mean_sq);
+    }
+    Ok(fit)
+}
+
+/// The covariance of `(cx, cy, a, b, angle)` for a point variance of 1.
+///
+/// The normal equations are over `(a − b)·angle`, which stays regular as the axes become equal.
+pub(super) fn inverse(model: &Ellipse2f, normal: &[f64; PACKED]) -> Option<SMatrix<f64, 5, 5>> {
+    let mut unit = unpack::<5>(normal).cholesky()?.inverse();
+    let gap = f64::from(model.semi_axes.x) - f64::from(model.semi_axes.y);
+    for i in 0..4 {
+        let v = if gap > 0.0 { unit[(i, 4)] / gap } else { 0.0 };
+        (unit[(i, 4)], unit[(4, i)]) = (v, v);
+    }
+    unit[(4, 4)] /= gap * gap;
+    Some(unit)
 }
 
 /// The longest semi-major axis a refinement step may reach, in RMS spreads of the points.
@@ -141,6 +161,11 @@ struct Frame {
 impl Frame {
     /// The coefficients `[A, B, C, D, E, F]` of `e` as a unit vector, positive outside.
     fn conic(&self, e: &EllipseF64) -> SVector<f64, 6> {
+        self.unscaled_conic(e).normalize()
+    }
+
+    /// The coefficients of `(x − c)ᵀ q (x − c) − 1`.
+    fn unscaled_conic(&self, e: &EllipseF64) -> SVector<f64, 6> {
         let c = (e.center - self.origin) / self.scale;
         let inv_sq = (e.axes / self.scale).map(|v| (v * v).recip());
         // R diag(1/a², 1/b²) Rᵀ.
@@ -155,7 +180,38 @@ impl Frame {
             -2.0 * g.y,
             c.dot(&g) - 1.0,
         )
-        .normalize()
+    }
+
+    /// The normal equations `conic`, over the coefficients of [`conic`](Self::conic) at `e`, in
+    /// terms of `(cx, cy, a, b, (a − b)·angle)`.
+    fn over_axes(&self, e: &EllipseF64, conic: &SMatrix<f64, 6, 6>) -> SMatrix<f64, 5, 5> {
+        let c = (e.center - self.origin) / self.scale;
+        let (a, b) = (e.axes.x / self.scale, e.axes.y / self.scale);
+        let (u, v) = (e.major, Vector2::new(-e.major.y, e.major.x));
+        let (uu, vv) = (u * u.transpose(), v * v.transpose());
+        let uv = u * v.transpose();
+        let q = uu / (a * a) + vv / (b * b);
+        let g = q * c;
+        // How the coefficients change with the matrix `q` and with the centre.
+        let column = |dq: Matrix2<f64>, dc: Vector2<f64>| {
+            let dg = dq * c + q * dc;
+            let constant = c.dot(&(dq * c)) + 2.0 * g.dot(&dc);
+            let (gx, gy) = (-2.0 * dg.x, -2.0 * dg.y);
+            SVector::<f64, 6>::new(dq[(0, 0)], 2.0 * dq[(0, 1)], dq[(1, 1)], gx, gy, constant)
+        };
+        let still = Vector2::zeros();
+        let turn = (a + b) / (a * a * b * b);
+        let j = SMatrix::<f64, 6, 5>::from_columns(&[
+            column(Matrix2::zeros(), Vector2::x()),
+            column(Matrix2::zeros(), Vector2::y()),
+            column(uu * (-2.0 / (a * a * a)), still),
+            column(vv * (-2.0 / (b * b * b)), still),
+            column((uv + uv.transpose()) * -turn, still),
+        ]);
+        // The rows are over the unit vector of coefficients. A change of their common factor
+        // moves no foot, so only its length matters.
+        let norm_sq = self.unscaled_conic(e).norm_squared();
+        j.transpose() * conic * j / (norm_sq * self.scale * self.scale)
     }
 
     fn linearize(&self, e: &EllipseF64, pts: &[Point2f], rows: &mut Vec<Row>) {
@@ -178,7 +234,8 @@ impl Frame {
     }
 }
 
-/// Levenberg–Marquardt on `Σ wᵢ dᵢ²`, returning the ellipse, its rows and how it ended.
+/// Levenberg–Marquardt on `Σ wᵢ dᵢ²`, returning the ellipse, its rows, the packed normal
+/// equations over its axes, and how it ended.
 ///
 /// Each of the `cfg.max_iters` iterations tries one step. With its weights fixed, the sum
 /// majorises the robust loss, so a step that lowers the one lowers the other.
@@ -186,7 +243,7 @@ fn refine(
     pts: &[Point2f],
     cfg: &FitConfig,
     start: EllipseF64,
-) -> (EllipseF64, Vec<Row>, FitStatus) {
+) -> (EllipseF64, Vec<Row>, [f64; PACKED], FitStatus) {
     let (origin, scale) = normalise_params(pts);
     let frame = Frame { origin, scale };
     let max_axis = start.axes.x.max(MAX_AXIS_SPREADS * scale);
@@ -201,6 +258,7 @@ fn refine(
     let mut damping = 0.0f64;
     let mut status = FitStatus::NotConverged;
     let mut held_back = false;
+    let mut undamped = SMatrix::<f64, 6, 6>::zeros();
     for iter in 0..cfg.max_iters {
         // Annealed as in the other fitters: a small Tukey radius on a contaminated start
         // would reject the inliers.
@@ -219,6 +277,7 @@ fn refine(
             }
             cost += w * r.dist * r.dist;
         }
+        undamped = a;
         // The common factor of the coefficients changes no distance, so the matrix is
         // singular along `k`. The term in `k kᵀ` holds the factor and affects nothing else.
         let k = frame.conic(&e);
@@ -266,6 +325,9 @@ fn refine(
         damping = (damping * 10.0).max(1e-4);
     }
 
+    undamped.fill_upper_triangle_with_lower_triangle();
+    let normal = |e: &EllipseF64| pack(&frame.over_axes(e, &undamped));
+
     // Annealing can leave the basin of a good start; the configured loss decides.
     if loss_of(&rows) > start_loss {
         let apart = (start.center - e.center).norm() + (start.shape() - e.shape()).norm();
@@ -273,12 +335,12 @@ fn refine(
             status = FitStatus::NotConverged;
         }
         frame.linearize(&start, pts, &mut rows);
-        return (start, rows, status);
+        return (start, rows, normal(&start), status);
     }
     if held_back && e.axes.x >= AT_LIMIT * max_axis {
         status = FitStatus::AxisLimit;
     }
-    (e, rows, status)
+    (e, rows, normal(&e), status)
 }
 
 #[cfg(test)]
