@@ -7,14 +7,13 @@ definition of every number are in the [tool's README](../../tools/decimation_eva
 
 ## What it shows
 
-- **Two correlation readings are biased on real texture.** `corr::find` and the quadratic mode of
-  `corr::displacement` have a bias amplitude of 0.05–0.06 px on photographs of parts and 0.10 px
-  on the fundus, and 1–6% of their shifts are more than 0.5 px off. On synthetic texture the
-  quadratic mode's worst bias is 0.024 px. They fit one parabola along x and one along y, which
-  misplaces a correlation peak that is elongated obliquely.
-- **Fitting one surface to the 3×3 scores instead** (the *prototype* rows, not in the library)
-  leaves 0.025–0.028 px and no gross error on either set of photographs.
-- **The default Lucas–Kanade mode of `displacement` does not have the bias:** 0.007 px on parts and
+- **A parabola along each axis misplaces a correlation peak that is elongated obliquely.** With
+  it, matches have a bias amplitude of 0.05–0.06 px on photographs of parts and 0.10 px on the
+  fundus, and 1–6% of them are more than 0.5 px off.
+- **`corr::find` and `displacement` fit the grey values instead, and have 0.005 px** or less on 16
+  new photographs of parts, upright and turned. The gross errors that are left are
+  [other places that the search took](#correlation-before-and-after).
+- **The default Lucas–Kanade mode of `displacement` never had the bias:** 0.007 px on parts and
   0.003 px on the fundus. On parts 2.3% (0.0–5.6) of its shifts are gross errors, from 3 of 17
   photographs.
 - **Calipers behave as on synthetic edges.** The default has an amplitude of 0.005 px on clean
@@ -52,17 +51,66 @@ differences mean something. *Drawn* scenes go through the same code as the photo
 |---|---:|---:|---:|---:|
 | `Caliper`, default, clean edge | 0.026 | 0.005 | 0.005 (0.028) | 0.001 |
 | `displacement`, Lucas–Kanade | 0.006 | 0.002 | 0.007 (0.011) | 0.003 |
-| `displacement`, quadratic | **0.024** | 0.030 | **0.063** (0.153) | **0.102** |
-| `corr::find` | not in the suite | 0.028 | **0.050** (0.124) | **0.101** |
+| `displacement`, `Refine::None` | 0.006, oblique texture 0.24 | 0.002 | 0.005 (0.022) * | 0.005 * |
+| `corr::find` | 0.011 | 0.001 | 0.005 (0.007) * | 0.002 * |
 | `ShapeMatcher`, position | **0.003** | 0.000 | **0.013** (0.024) | **0.007** |
 | `TranslationEstimator` | 0.001 clean, 0.087 at 5 grey levels | 0.024 | 0.009 (0.015) | 0.054 |
 
+\* Parts from the 16 new photographs, the fundus from the 12 of its development split.
+
 Some drawn patches hold little but smooth texture, on which `ShapeMatcher` has 15% gross errors.
+
+## Correlation before and after
+
+*Before* is one parabola per axis, which corrmatch returns. *After* is what the library does:
+`corr::find` takes the peak of a quadratic surface through the 3×3 scores and then three steps of
+Lucas–Kanade, with the angle when it is searched. `Refine::None` fits the surface twice. Reduced 4
+times, `lens`, noise of 1 grey level.
+
+The method was chosen on the development photographs. The new ones are
+`commons-parts-2`, registered before anything was measured on them, and run once. Amplitudes
+compare the places that are usable in both states.
+
+| New photographs: 16 of parts, 96 patches | Before | After | Usable patches |
+|---|---:|---:|---:|
+| `corr::find`: amplitude, px | 0.062 (0.047–0.091) | 0.005 (0.004–0.005) | 92 → 94 |
+| p90 | 0.145 | 0.007 | |
+| gross % | 1.9 (0.3–4.0) | 0.8 (0.0–2.3) | |
+| `corr::find`, turned: distance, px | 0.101 (0.083–0.131) | 0.004 (0.003–0.005) | 384 searches |
+| angle, degrees | 0.142 (0.117–0.181) | 0.005 (0.004–0.007) | |
+| gross % | 4.4 (1.8–7.6) | 1.8 (0.3–3.6) | |
+| `displacement`, `Refine::None`: amplitude, px | 0.075 (0.068–0.089) | 0.004 (0.003–0.006) | 85 → 93 |
+| gross % | 4.9 (2.2–8.1) | 1.7 (0.0–4.7) | |
+| `displacement`, Lucas–Kanade: amplitude, px | 0.005 (0.004–0.006) | 0.005 (0.004–0.006) | 92 → 93 |
+| gross % | 2.0 (0.0–4.9) | 1.7 (0.0–4.7) | |
+
+| Development photographs, `corr::find` | Before | After | Usable patches |
+|---|---:|---:|---:|
+| 7 of parts, 42 patches: amplitude, px | 0.048 (0.034–0.062) | 0.006 (0.006–0.008) | 42 → 42 |
+| gross %, upright and turned | 0.6 and 4.2 | 0.0 and 0.0 | |
+| 12 of the fundus, 70 patches: amplitude, px | 0.077 (0.044–0.117) | 0.002 (0.000–0.005) | 61 → 70 |
+| gross %, upright and turned | 5.0 and 4.3 | 0.0 and 0.0 | |
+
+- **What is left are places that the search took wrongly.** All 11 gross errors of the upright
+  search are on two patches of one photograph, a lens barrel with ribs, and lie one rib away. The 7
+  of the turned search are 1.7 to 11.7 px off, and were wrong before. The refinement moves a match
+  by about 1 px at most and cannot repair these. In the tables above no patch of `corr::find` has
+  more gross errors than before. At a noise of 3 grey levels one development patch and one drawn
+  patch have one, and had none.
+- **`displacement` got a few gross errors** on one patch of a typewriter, reduced 8 times: 6 before
+  and 8 after with Lucas–Kanade, 10 and 14 without. Its texture has a contrast of 4 grey levels
+  and hardly any along x, so noise decides where it is found.
+- **Texture in one direction** fixes the pose across it only. On drawn stripes and edges the
+  error across is at most 0.03 px, against 0.33 before. Along them the position was arbitrary
+  before and still is, at a high score.
+- **Without a lens blur** the amplitude of `corr::find` is 0.008 px, and was 0.098.
 
 ## Tables
 
 - The README defines [the numbers](../../tools/decimation_eval/README.md#numbers). Brackets hold the
   95% interval over photographs. 0.000 means that no amplitude was detectable.
+- **The rows *one parabola per axis* are not the library any more**: see
+  [above](#correlation-before-and-after). The test photographs were run once, with it.
 - The amplitude needs 12 good readings of a place. On the fundus 27 of 198 patches have too few for
   `corr.find`, and 116 for `TranslationEstimator`.
 - **Finding**: `bias` is an amplitude above 0.02 px, `gross` a share above 1%, at `lens` and a noise
@@ -103,10 +151,9 @@ measured 16 times, and the shift operators compare 15 reductions with the first.
 | EdgeTracker, circle | 0.003 (0.000–0.006) | 0.017 | 0.2 (0.0–0.4) | – | – | 0.003 | 0.0 |  |
 | BeadTracker, centre | – | – | – | 0.000 (0.000–0.000) | 0.0 (0.0–0.1) | – | – |  |
 | BeadTracker, width | – | – | – | 0.002 (0.000–0.011) | 0.1 (0.0–0.2) | – | – |  |
-| corr.find | 0.050 (0.045–0.070) | 0.124 | 1.2 (0.4–2.0) | 0.101 (0.080–0.116) | 5.3 (4.1–6.6) | 0.028 | 3.7 | parts: bias, gross?; fundus: bias, gross |
-| prototype: corr.find, joint parabola | 0.025 (0.023–0.030) | 0.046 | 0.0 (0.0–0.0) | 0.028 (0.020–0.031) | 0.0 (0.0–0.0) | 0.004 | 2.4 | parts: bias; fundus: bias |
+| corr.find, one parabola per axis | 0.050 (0.045–0.070) | 0.124 | 1.2 (0.4–2.0) | 0.101 (0.080–0.116) | 5.3 (4.1–6.6) | 0.028 | 3.7 | parts: bias, gross?; fundus: bias, gross |
 | corr.displacement, Lucas-Kanade (default) | 0.007 (0.006–0.008) | 0.011 | 2.3 (0.0–5.6) | 0.003 (0.002–0.004) | 0.0 (0.0–0.0) | 0.002 | 2.8 | parts: gross? |
-| corr.displacement, quadratic | 0.063 (0.055–0.082) | 0.153 | 3.9 (1.2–7.2) | 0.102 (0.083–0.117) | 6.4 (5.1–7.9) | 0.030 | 5.4 | parts: bias, gross; fundus: bias, gross |
+| corr.displacement, one parabola per axis | 0.063 (0.055–0.082) | 0.153 | 3.9 (1.2–7.2) | 0.102 (0.083–0.117) | 6.4 (5.1–7.9) | 0.030 | 5.4 | parts: bias, gross; fundus: bias, gross |
 | TranslationEstimator | 0.009 (0.007–0.011) | 0.015 | 0.0 (0.0–0.0) | 0.054 (0.050–0.058) | 0.1 (0.0–0.2) | 0.024 | 0.0 | fundus: bias |
 | baseline: phase correlation | 0.094 (0.091–0.097) | 0.107 | 0.1 (0.0–0.3) | 0.058 (0.051–0.063) | 0.2 (0.1–0.4) | 0.126 | 68.9 | parts: bias; fundus: bias |
 | ShapeMatcher, SingleFit (default) | 0.013 (0.011–0.014) | 0.024 | 0.8 (0.0–2.4) | 0.007 (0.005–0.010) | 9.2 (5.7–13.5) | 0.000 | 14.8 | fundus: gross |
@@ -147,10 +194,9 @@ times, `lens`, noise of 1 grey level.
 | EdgeTracker, circle | 0.018 | 0.002 | 0.004 | – | 0.003 | 0.011 | – | 0.1 | – |
 | BeadTracker, centre | – | – | – | – | – | – | – | – | 0.3 |
 | BeadTracker, width | – | – | – | – | – | – | – | – | 0.3 |
-| corr.find | 0.117 | 0.036 | 0.046 | 0.090 | 0.038 | 0.038 | 0.043 | 0.0 | 0.0 |
-| prototype: corr.find, joint parabola | 0.084 | 0.010 | 0.022 | 0.026 | 0.011 | 0.013 | 0.013 | 0.0 | 0.0 |
+| corr.find, one parabola per axis | 0.117 | 0.036 | 0.046 | 0.090 | 0.038 | 0.038 | 0.043 | 0.0 | 0.0 |
 | corr.displacement, Lucas-Kanade (default) | 0.010 | 0.001 | 0.006 | 0.004 | 0.001 | 0.003 | 0.008 | 0.0 | 0.0 |
-| corr.displacement, quadratic | 0.119 | 0.044 | 0.045 | 0.102 | 0.056 | 0.053 | 0.057 | 0.0 | 0.0 |
+| corr.displacement, one parabola per axis | 0.119 | 0.044 | 0.045 | 0.102 | 0.056 | 0.053 | 0.057 | 0.0 | 0.0 |
 | TranslationEstimator | 0.057 | 0.002 | 0.010 | 0.026 | 0.003 | 0.004 | 0.016 | 33.5 | 49.7 |
 | baseline: phase correlation | 0.155 | 0.174 | 0.095 | 0.071 | 0.027 | 0.031 | 0.050 | 0.0 | 0.0 |
 | ShapeMatcher, SingleFit (default) | 0.019 | 0.011 | 0.013 | 0.010 | 0.006 | 0.008 | 0.018 | 1.0 | 1.5 |
@@ -165,7 +211,7 @@ Reduced 4 times, `lens`, noise of 1 grey level. Distance in px, angle in degrees
 
 | Operator | Parts: distance | Parts: angle | Parts: gross % | Fundus: distance | Fundus: angle | Fundus: gross % | Drawn: distance | Drawn: angle | Drawn: gross % | Finding |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| corr.find, with rotation | 0.082 (0.067–0.109) | 0.121 (0.090–0.149) | 3.4 (1.5–5.6) | 0.133 (0.113–0.145) | 0.116 (0.098–0.135) | 4.4 (2.9–6.1) | 0.054 | 0.133 | 9.7 | parts: gross; fundus: gross |
+| corr.find, with rotation, one parabola per axis | 0.082 (0.067–0.109) | 0.121 (0.090–0.149) | 3.4 (1.5–5.6) | 0.133 (0.113–0.145) | 0.116 (0.098–0.135) | 4.4 (2.9–6.1) | 0.054 | 0.133 | 9.7 | parts: gross; fundus: gross |
 | ShapeMatcher, SingleFit (default) | 0.032 (0.026–0.036) | 0.034 (0.028–0.040) | 1.7 (0.0–3.9) | 0.064 (0.054–0.079) | 0.036 (0.031–0.046) | 10.6 (6.1–15.9) | 0.111 | 0.098 | 18.1 | parts: gross?; fundus: gross |
 | ShapeMatcher, LeastSquares | 0.024 (0.020–0.032) | 0.026 (0.021–0.031) | 1.5 (0.0–3.7) | 0.066 (0.055–0.077) | 0.036 (0.030–0.042) | 10.7 (6.3–15.8) | 0.097 | 0.083 | 16.7 | parts: gross?; fundus: gross |
 
