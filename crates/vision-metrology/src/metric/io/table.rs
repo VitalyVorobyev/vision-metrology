@@ -26,7 +26,8 @@ use std::collections::BTreeMap;
 use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, UnitQuaternion, Vector3};
 use vm_primitives::Error;
 
-use crate::metric::types::{BrownConrady5, CameraModel, PinholeIntrinsics, Pose3};
+use super::{RIGID_TOLERANCE, camera_model};
+use crate::metric::types::{CameraModel, Pose3};
 
 #[derive(serde::Deserialize)]
 struct WireIntrinsicEntry {
@@ -54,46 +55,22 @@ fn camera_index(key: &str) -> Option<u32> {
     key.strip_prefix("camera")?.parse().ok()
 }
 
-fn convert_intrinsics(e: &WireIntrinsicEntry) -> CameraModel {
-    let m = e.matrix;
-    let [k1, k2, p1, p2, k3] = e.distortion;
-    CameraModel {
-        intrinsics: PinholeIntrinsics {
-            fx: m[0][0] as f32,
-            fy: m[1][1] as f32,
-            cx: m[0][2] as f32,
-            cy: m[1][2] as f32,
-            skew: m[0][1] as f32,
-        },
-        distortion: BrownConrady5 {
-            k1: k1 as f32,
-            k2: k2 as f32,
-            k3: k3 as f32,
-            p1: p1 as f32,
-            p2: p2 as f32,
-        },
-    }
-}
-
-/// How far an entry of `R^T R` or of the bottom row may be from its exact value.
+/// Camera `index`'s intrinsics and distortion.
 ///
-/// Rounding a rotation to three decimals moves each entry by at most `d = 5e-4`, and so an
-/// entry of `R^T R` by at most `2 sqrt(3) d + 3 d^2 = 1.74e-3`: a column of a rotation has a
-/// 1-norm of at most `sqrt(3)`. A scale or a shear of 1 % moves one by 0.01 or more.
-const RIGID_TOLERANCE: f64 = 2e-3;
-
-/// [`Error::InvalidConfig`] carries a `&'static str`, so the messages that name a camera
-/// are written out.
-macro_rules! not_rigid {
-    ($index:expr, $($n:literal)*) => {
-        match $index {
-            $($n => concat!(
-                "table_calibration: camera", $n, ": sensor2camera is not a rigid transform"
-            ),)*
-            _ => "table_calibration: a camera above camera15: \
-                  sensor2camera is not a rigid transform",
-        }
-    };
+/// The entries that a camera matrix fixes must hold their value, up to the rounding noise of
+/// a matrix product. That tells apart a transposed matrix, whose principal point is below.
+fn convert_intrinsics(index: u32, e: &WireIntrinsicEntry) -> Result<CameraModel, Error> {
+    let [[fx, skew, cx], [m10, fy, cy], [m20, m21, m22]] = e.matrix;
+    let [k1, k2, p1, p2, k3] = e.distortion;
+    let shaped = [m10, m20, m21, m22 - 1.0].iter().all(|v| v.abs() <= 1e-9);
+    camera_model([fx, fy, cx, cy, skew], [k1, k2, k3, p1, p2])
+        .filter(|_| shaped)
+        .ok_or(Error::InvalidConfig(camera_message!(
+            index,
+            "table_calibration",
+            "needs a matrix [[fx, skew, cx], [0, fy, cy], [0, 0, 1]] with non-zero focal \
+             lengths, and finite values"
+        )))
 }
 
 /// Camera `index`'s `sensor2camera` as a pose.
@@ -102,7 +79,11 @@ macro_rules! not_rigid {
 /// that starts at the identity, such as `UnitQuaternion::from_matrix`, stays there for many
 /// half turns.
 fn convert_pose(index: u32, e: &WireExtrinsicEntry) -> Result<Pose3, Error> {
-    let error = Error::InvalidConfig(not_rigid!(index, 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15));
+    let error = Error::InvalidConfig(camera_message!(
+        index,
+        "table_calibration",
+        "sensor2camera is not a rigid transform"
+    ));
     let m = Matrix4::from_fn(|i, j| e.sensor2camera[i][j]);
     let rot64: Matrix3<f64> = m.fixed_view::<3, 3>(0, 0).into_owned();
     let translation = Vector3::new(m[(0, 3)] as f32, m[(1, 3)] as f32, m[(2, 3)] as f32);
@@ -140,15 +121,19 @@ fn convert_pose(index: u32, e: &WireExtrinsicEntry) -> Result<Pose3, Error> {
 /// # Errors
 /// [`Error::InvalidConfig`] if `bytes` is not valid JSON matching the
 /// expected shape, if `intrinsic` and `extrinsic` don't carry the same set
-/// of camera keys, if there are no cameras at all, or if a `sensor2camera` is
-/// not a rigid transform (the message names the camera): a rotation and a
-/// translation, with `[0, 0, 0, 1]` below them, to within 0.002, which
-/// admits a transform printed with three decimals.
+/// of camera keys, or if there are no cameras at all. Also, with a message that
+/// names the camera:
+/// - a `matrix` that is not `[[fx, skew, cx], [0, fy, cy], [0, 0, 1]]`, such as
+///   a transposed one, a zero focal length, or a value too large for an `f32`;
+/// - a `sensor2camera` that is not a rigid transform: a rotation and a
+///   translation, with `[0, 0, 0, 1]` below them, to within 0.002, which admits
+///   a transform printed with three decimals.
 pub fn import_table_calibration(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)>, Error> {
     let doc: WireCalibration = serde_json::from_slice(bytes)
         .map_err(|_| Error::InvalidConfig("not a valid table_calibration document"))?;
 
-    if doc.intrinsic.is_empty() || doc.intrinsic.len() != doc.extrinsic.len() {
+    // Before any camera is read, so that a message that names one means a complete file.
+    if doc.intrinsic.is_empty() || !doc.intrinsic.keys().eq(doc.extrinsic.keys()) {
         return Err(Error::InvalidConfig(
             "table_calibration: intrinsic/extrinsic camera sets are empty or mismatched",
         ));
@@ -168,13 +153,9 @@ pub fn import_table_calibration(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)
     indexed
         .into_iter()
         .map(|(index, key)| {
-            let extrinsic = doc.extrinsic.get(key).ok_or(Error::InvalidConfig(
-                "table_calibration: camera present in intrinsic but not extrinsic",
-            ))?;
-            let intrinsic = &doc.intrinsic[key];
             Ok((
-                convert_intrinsics(intrinsic),
-                convert_pose(index, extrinsic)?,
+                convert_intrinsics(index, &doc.intrinsic[key])?,
+                convert_pose(index, &doc.extrinsic[key])?,
             ))
         })
         .collect()
@@ -376,6 +357,62 @@ mod tests {
                     assert!(message.contains("camera1:"), "{name}: {message}");
                 }
                 other => panic!("{name}: {other:?}"),
+            }
+        }
+    }
+
+    #[test]
+    fn refuses_a_matrix_that_is_not_a_camera_matrix_and_names_the_camera() {
+        let good = "[[800,0,320],[0,800,240],[0,0,1]]";
+        let lens = "\"distortion\":[0,0,0,0,0]";
+        let import = |matrix: &str, distortion: &str| {
+            let text = String::from_utf8(document(&Matrix4::identity(), None)).unwrap();
+            // The last camera's own lens.
+            let at = text.rfind(&format!("{lens},\"matrix\":{good}")).unwrap();
+            let (head, tail) = text.split_at(at);
+            let tail = tail.replacen(good, matrix, 1).replacen(lens, distortion, 1);
+            import_table_calibration(format!("{head}{tail}").as_bytes())
+        };
+        assert!(import(good, lens).is_ok());
+        // Skew, and a zero written with rounding noise.
+        assert!(import("[[800,2,320],[1e-14,790,240],[0,-1e-17,1]]", lens).is_ok());
+        let cases = [
+            ("zero", "[[0,0,0],[0,0,0],[0,0,0]]", lens),
+            ("transposed", "[[800,0,0],[0,800,0],[320,240,1]]", lens),
+            ("identity scale", "[[800,0,320],[0,800,240],[0,0,2]]", lens),
+            ("fx = 0", "[[0,0,320],[0,800,240],[0,0,1]]", lens),
+            ("fy = 0", "[[800,0,320],[0,0,240],[0,0,1]]", lens),
+            ("shear below", "[[800,0,320],[5,800,240],[0,0,1]]", lens),
+            ("fx too large", "[[1e40,0,320],[0,800,240],[0,0,1]]", lens),
+            ("k1 too large", good, "\"distortion\":[1e40,0,0,0,0]"),
+        ];
+        for (name, matrix, distortion) in cases {
+            match import(matrix, distortion) {
+                Err(Error::InvalidConfig(message)) => {
+                    assert!(message.contains("camera1:"), "{name}: {message}");
+                }
+                other => panic!("{name}: {other:?}"),
+            }
+        }
+    }
+
+    /// A camera missing from one of the two sets is reported before what is wrong with
+    /// another camera.
+    #[test]
+    fn refuses_mismatched_camera_sets_before_it_reads_a_camera() {
+        for (from, to) in [("intrinsic", "extrinsic"), ("extrinsic", "intrinsic")] {
+            let mut doc: serde_json::Value = serde_json::from_slice(FIXTURE).unwrap();
+            doc["intrinsic"]["camera0"]["matrix"][0][0] = 0.0.into();
+            let moved = doc[from]
+                .as_object_mut()
+                .unwrap()
+                .remove("camera1")
+                .unwrap();
+            doc[from]["camera2"] = moved;
+            assert!(doc[to].get("camera2").is_none());
+            match import_table_calibration(&serde_json::to_vec(&doc).unwrap()) {
+                Err(Error::InvalidConfig(m)) => assert!(m.contains("camera sets"), "{m}"),
+                other => panic!("{other:?}"),
             }
         }
     }

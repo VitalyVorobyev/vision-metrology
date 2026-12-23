@@ -14,6 +14,9 @@ import export_contract_fixtures as gen  # noqa: E402
 _INF, _NAN = float("inf"), float("nan")
 _CIRCLE = {"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0, "n_calipers": 12, "caliper_len": 8.0, "caliper_width": 4.0}
 
+# Deeper than the JSON reader of any supported Python follows.
+DEEP = 1_000_000
+
 
 @pytest.mark.parametrize(
     "plane",
@@ -84,6 +87,48 @@ def test_a_calibration_no_camera_can_be_built_from_is_refused(payload):
 
     assert response.status_code == 400, response.text
     assert "calibration" in response.json()["detail"]
+    assert listed == []
+
+
+def _table(edit) -> bytes:
+    doc = json.loads((Path(gen._FIXTURES_DIR) / "calibration.json").read_text())
+    doc["intrinsic"]["camera0"]["matrix"][0][0] = 0.0
+    edit(doc)
+    return json.dumps(doc).encode()
+
+
+def _rename(part: str, camera: str):
+    return lambda doc: doc[part].update({"camera2": doc[part].pop(camera)})
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        _table(_rename("extrinsic", "camera1")),
+        _table(_rename("intrinsic", "camera1")),
+        _table(_rename("extrinsic", "camera0")),
+        _table(lambda doc: doc["extrinsic"].pop("camera1")),
+        _table(lambda doc: doc["extrinsic"].clear()),
+        _table(lambda doc: doc["extrinsic"].update(camera1=None)),
+        _table(lambda doc: doc["intrinsic"].update(left=doc["intrinsic"].pop("camera1"))),
+        _table(lambda doc: doc.update(extrinsic=[])),
+        b"[]",
+        b"\"kind\"",
+        b"\xff\xfe\xfa",
+        b"[" * DEEP + b"]" * DEEP,
+        b'{"kind": "rig_extrinsics", "cameras": ' + b"[" * DEEP + b"]" * DEEP + b"}",
+    ],
+    ids=["extrinsic-1-is-2", "intrinsic-1-is-2", "extrinsic-0-is-2", "extrinsic-1-gone", "no-extrinsic",
+         "null-extrinsic", "unnumbered", "list", "array-document", "string-document", "not-text", "deep-array", "deep-cameras"],
+)
+def test_a_calibration_with_a_missing_and_an_unusable_camera_is_refused(payload):
+    client, tmp = gen.isolated_client()
+    with tmp:
+        response = client.post("/api/calibration", files={"file": ("bad.json", payload, "application/json")})
+        listed = client.get("/api/calibration").json()
+
+    assert response.status_code == 400, response.text
+    assert response.json()["detail"]
     assert listed == []
 
 

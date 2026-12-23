@@ -12,15 +12,17 @@
 //!   weight by the graduated biweight.
 //! - **A single-view step** holds the rotation at the prior, `Previous` or `Zero`.
 //! - **Provenance** per step and view: outcomes, weights, lift points, residuals.
-//! - **Smoothing** lowers the increment error, interpolates a bridged gap, and gates a
-//!   spike.
+//! - **Smoothing** lowers the increment error, interpolates a bridged gap, gates a spike
+//!   anywhere in the sequence, and follows a change of speed.
 //! - **Scale.** A plane-height error leaves the views agreeing, and only the path-length
 //!   ratio sees it.
 
 #[path = "rig/fixture.rs"]
 mod fixture;
 
-use fixture::{Inc, increments, poses, shifts, views, views_scaled};
+use std::f64::consts::TAU;
+
+use fixture::{Inc, Rng, increments, poses, shifts, views, views_scaled};
 use vision_metrology::metric::rig::{
     RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigStep, RigTrajectory, RotationHold,
     ViewOutcome, ViewShift,
@@ -306,6 +308,240 @@ fn smoothing_lowers_the_error_fills_a_gap_and_gates_a_spike() {
         let i = s.frames[k].increment.translation;
         let e = (i.x as f64 - truth[k - 1].tx).hypot(i.y as f64 - truth[k - 1].ty);
         assert!(e < 0.02, "smoothed step {k} error {e} mm");
+    }
+}
+
+/// Straight motion along x, one entry of `mm` per step.
+fn along_x(mm: impl IntoIterator<Item = f64>) -> Vec<Inc> {
+    mm.into_iter()
+        .map(|tx| Inc {
+            tx,
+            ty: 0.0,
+            theta: 0.0,
+        })
+        .collect()
+}
+
+/// `shown`, as three views measure it with `noise` px, smoothed with the defaults.
+struct Smoothed {
+    /// The frames whose step was gated.
+    gated: Vec<usize>,
+    /// The largest error of a smoothed position against the truth, mm.
+    worst: f64,
+    /// The largest distance of a smoothed position from the raw one, mm.
+    moved: f64,
+}
+
+fn smoothed(shown: &[Inc], truth: &[Inc], noise: f64, holes: &[usize]) -> Smoothed {
+    let mut sh = shifts(N, shown, noise, 5);
+    for &k in holes {
+        sh[(k - 1) * N..k * N].fill(None);
+    }
+    let mut est = RigPoseEstimator::new();
+    let t = est
+        .estimate(&views(N), &sh, &RigPoseConfig::default())
+        .unwrap();
+    let s = est.smooth(&t, &RigSmootherConfig::default()).unwrap();
+    let gated: Vec<usize> = (0..s.frames.len()).filter(|&k| s.frames[k].gated).collect();
+    assert_eq!(s.gated, gated.len());
+    let mut out = Smoothed {
+        gated,
+        worst: 0.0,
+        moved: 0.0,
+    };
+    for ((f, raw), p) in s.frames.iter().zip(&t.frames).zip(poses(truth)) {
+        let at = f.pose.translation;
+        let from = |x: f64, y: f64| (at.x as f64 - x).hypot(at.y as f64 - y);
+        let raw = raw.pose.translation;
+        out.worst = out.worst.max(from(p.0, p.1));
+        out.moved = out.moved.max(from(raw.x as f64, raw.y as f64));
+    }
+    out
+}
+
+/// A substrate that stops, starts or reverses at once is measured well on every step. The
+/// prediction is wrong, so the gate gives way and the smoothed path stays on the truth.
+#[test]
+fn the_gate_recovers_after_a_change_of_speed() {
+    for (from, to) in [
+        (0.3, 0.0),
+        (0.5, 0.0),
+        (1.0, 0.0),
+        (3.0, 0.0),
+        (0.0, 3.0),
+        (2.0, -2.0),
+        (3.0, 1.0),
+    ] {
+        for noise in [0.0, 0.2] {
+            let truth = along_x((0..80).map(|k| if k < 40 { from } else { to }));
+            let s = smoothed(&truth, &truth, noise, &[]);
+            assert!(s.gated.is_empty(), "{from} -> {to}: gated {:?}", s.gated);
+            // The noise of the steps adds up in the raw positions as well.
+            assert!(
+                s.moved < 0.05,
+                "{from} -> {to}, noise {noise}: {} mm",
+                s.moved
+            );
+        }
+    }
+    // The first steps after the change are missing: the bridge carries the old speed on, and
+    // no more than that is lost.
+    let truth = along_x((0..80).map(|k| if k < 40 { 3.0 } else { 0.0 }));
+    let s = smoothed(&truth, &truth, 0.0, &[41, 43]);
+    assert!(s.gated.is_empty(), "gated {:?}", s.gated);
+    assert!(s.worst < 3.1, "{} mm", s.worst);
+}
+
+/// One wrong step stays rejected wherever it falls, also where nothing before or after it
+/// says so on its own.
+#[test]
+fn a_single_wrong_step_is_gated_wherever_it_falls() {
+    let steady = along_x([0.5; 30]);
+    for wrong in [1usize, 2, 3, 15, 29, 30] {
+        for by in [3.0, -3.0, 20.0] {
+            for noise in [0.0, 0.2] {
+                let mut shown = steady.clone();
+                shown[wrong - 1].tx += by;
+                let s = smoothed(&shown, &steady, noise, &[]);
+                assert_eq!(s.gated, [wrong], "step {wrong} by {by}, noise {noise}");
+                assert!(s.worst < 0.1, "step {wrong} by {by}: {} mm", s.worst);
+            }
+        }
+    }
+    // Two wrong steps in a row that contradict each other.
+    let mut shown = steady.clone();
+    shown[14].tx += 3.0;
+    shown[15].ty -= 3.0;
+    let s = smoothed(&shown, &steady, 0.2, &[]);
+    assert_eq!(s.gated, [15, 16]);
+    assert!(s.worst < 0.1, "{} mm", s.worst);
+    // A wrong step just before the speed changes.
+    let truth = along_x((0..40).map(|k| if k < 20 { 3.0 } else { 0.0 }));
+    let mut shown = truth.clone();
+    shown[19].tx += 8.0;
+    assert_eq!(smoothed(&shown, &truth, 0.0, &[]).gated, [20]);
+    // And with a gap after a wrong first one.
+    let mut shown = steady.clone();
+    shown[0].tx += 3.0;
+    let s = smoothed(&shown, &steady, 0.0, &[2, 3]);
+    assert_eq!(s.gated, [1]);
+    assert!(s.worst < 0.01, "{} mm", s.worst);
+}
+
+/// A steady acceleration above the gate, and a turn at constant speed: no two steps agree
+/// within the gate, yet every one is measured well. The third rejection in a row gives way.
+#[test]
+fn the_gate_gives_way_to_a_steady_acceleration_and_to_a_turn() {
+    let ramp = |by: f64| along_x((0..80).map(|k| by * (k as f64 - 19.0).clamp(0.0, 20.0)));
+    let turn = |degrees: f64| -> Vec<Inc> {
+        (0..80)
+            .map(|k| {
+                let heading = (degrees * (k as f64 - 30.0).clamp(0.0, 12.0)).to_radians();
+                Inc {
+                    tx: 3.0 * heading.cos(),
+                    ty: 3.0 * heading.sin(),
+                    theta: 0.0,
+                }
+            })
+            .collect()
+    };
+    let cases = [
+        ("ramp 0.6", ramp(0.6), 2.5),
+        ("ramp 1.5", ramp(1.5), 5.5),
+        ("turn 15 deg", turn(15.0), 1.0),
+        ("turn 30 deg", turn(30.0), 2.5),
+    ];
+    for (name, truth, limit) in cases {
+        for noise in [0.0, 0.2] {
+            let s = smoothed(&truth, &truth, noise, &[]);
+            // At most the steps of a run that ended before the limit.
+            assert!(s.gated.len() <= 2, "{name}: gated {:?}", s.gated);
+            assert!(s.moved < limit, "{name}, noise {noise}: {} mm", s.moved);
+        }
+    }
+}
+
+/// An indexing table: the steps between the moves are accepted, so no two moves are
+/// rejected in a row. A move that agrees with an earlier rejected one is motion.
+#[test]
+fn the_gate_follows_a_stop_and_go_motion() {
+    let cycle = |steps: &[f64]| along_x((0..81).map(|k| steps[k % steps.len()]));
+    let swing = along_x((0..80).map(|k| 3.0 * (TAU * k as f64 / 5.0).sin()));
+    let mut rare = [0.0; 10];
+    rare[9] = 3.0;
+    for (name, truth) in [
+        ("0 0 3", cycle(&[0.0, 0.0, 3.0])),
+        ("0 3", cycle(&[0.0, 3.0])),
+        ("3 0 0", cycle(&[3.0, 0.0, 0.0])),
+        ("3 3 0", cycle(&[3.0, 3.0, 0.0])),
+        ("0 0 2 5", cycle(&[0.0, 0.0, 2.0, 5.0])),
+        ("every tenth", cycle(&rare)),
+        ("swing", swing),
+    ] {
+        for noise in [0.0, 0.2, 0.8] {
+            let s = smoothed(&truth, &truth, noise, &[]);
+            assert!(s.gated.is_empty(), "{name}: gated {:?}", s.gated);
+            assert!(s.moved < 0.6, "{name}, noise {noise}: {} mm", s.moved);
+        }
+    }
+    // One wrong step among the moves is still rejected.
+    let truth = cycle(&[0.0, 0.0, 3.0]);
+    let mut shown = truth.clone();
+    shown[39].ty += 3.0;
+    assert_eq!(smoothed(&shown, &truth, 0.2, &[]).gated, [40]);
+}
+
+/// The same error twice is taken for a motion when it comes back within ten steps.
+#[test]
+fn a_wrong_step_that_repeats_passes_only_within_ten_steps() {
+    let steady = along_x([0.5; 60]);
+    for (apart, gated) in [
+        (4, vec![]),
+        (10, vec![]),
+        (11, vec![20, 31]),
+        (25, vec![20, 45]),
+    ] {
+        let mut shown = steady.clone();
+        shown[19].ty += 3.0;
+        shown[19 + apart].ty += 3.0;
+        let s = smoothed(&shown, &steady, 0.2, &[]);
+        assert_eq!(s.gated, gated, "{apart} steps apart");
+        // Two errors that differ are both rejected.
+        shown[19 + apart].ty -= 6.0;
+        let s = smoothed(&shown, &steady, 0.2, &[]);
+        assert_eq!(s.gated, [20, 20 + apart], "{apart} steps apart");
+    }
+}
+
+/// Two wrong steps in a row, in random directions, are both rejected unless they happen to
+/// agree with each other. Then they pass, and the result is the unsmoothed one. The pairs
+/// start at step 3: right after the first step, a pair that agrees rejects that one instead.
+#[test]
+fn a_random_pair_of_wrong_steps_is_gated_unless_it_agrees() {
+    let steady = along_x([0.5; 40]);
+    let mut rng = Rng::new(3);
+    for _ in 0..200 {
+        let at = 2 + (rng.normal().abs() * 1e6) as usize % 37;
+        let mut wrong = || {
+            let (x, y) = (rng.normal(), rng.normal());
+            let size = 1.5 + rng.normal().abs();
+            (size * x / x.hypot(y), size * y / x.hypot(y))
+        };
+        let (a, b) = (wrong(), wrong());
+        let mut shown = steady.clone();
+        for (inc, by) in shown[at..].iter_mut().zip([a, b]) {
+            inc.tx += by.0;
+            inc.ty += by.1;
+        }
+        let apart = (a.0 - b.0).hypot(a.1 - b.1);
+        let s = smoothed(&shown, &steady, 0.1, &[]);
+        if apart > 0.8 {
+            assert_eq!(s.gated, [at + 1, at + 2], "{a:?} {b:?}");
+            assert!(s.worst < 0.1, "{a:?} {b:?}: {} mm", s.worst);
+        } else if apart < 0.4 {
+            assert!(s.gated.is_empty(), "{a:?} {b:?}: gated {:?}", s.gated);
+            assert!(s.moved < 0.4, "{a:?} {b:?}: {} mm", s.moved);
+        }
     }
 }
 
