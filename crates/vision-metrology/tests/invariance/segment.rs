@@ -1,0 +1,212 @@
+//! Thresholds, regions, their boundaries and features, iso-contours and watersheds.
+
+use vision_metrology::contour::{Connectivity, ContourBuildConfig, build_graph_from_edgels};
+use vision_metrology::segment::*;
+use vision_metrology::{Edge2DConfig, Edge2DDetector, Image};
+
+use crate::relations::*;
+use crate::scenes::{PART, REGIONS};
+
+const DRAWN: Claim = No("it counts pixels, and the scene is drawn anew at each size");
+const MASKED: Claim = No("it takes a mask, and an offset leaves no background");
+
+/// Centroids and moments are summed in `f64` and rounded once. A hull is made of integers,
+/// and its perimeter and smallest rectangle take three or four more `f32` operations. An
+/// iso-contour's vertex is a pixel plus a fraction, taken from the other side after a turn.
+/// At half and twice the size it is drawn on other pixels, each a sample of the same edge.
+#[rustfmt::skip]
+pub const TABLE: &[OnImage] = &[
+    //       operator                                 scene     reach run            shift    scale  turn     gain   offset  depth    stride tiny   poison
+    OnImage("segment::otsu_threshold",                &PART,    0, otsu,             [CROWD,  CROWD, Exact,   Exact, Exact,  U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::threshold_binary",              &PART,    0, fixed,            [Exact,  DRAWN, Exact,   Exact, Exact,  U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::adaptive_threshold",            &PART,    5, adaptive,         [Exact,  DRAWN, Exact,   Exact, Exact,  U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::label_connected_components",    &REGIONS, 1, labels,           [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::component_stats",               &REGIONS, 1, stats,            [Ulps(1), DRAWN, Ulps(1), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::blob_features",                 &REGIONS, 1, features,         [Ulps(4), DRAWN, Ulps(4), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::boundaries",                    &REGIONS, 1, outlines,         [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::boundaries_of_mask",            &REGIONS, 1, mask_outlines,    [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::iso_contours",                  &PART,    1, iso,              [Ulps(1), VERTICES, Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
+    OnImage("segment::iso_contours (extent)",         &PART,    1, iso_extent,       [Ulps(1), Px(0.5), Ulps(2), Exact, Exact, Exact,  Exact, Exact, HEIGHT]),
+    OnImage("segment::watershed",                     &PART,    1, basins,           [Exact,  DRAWN, TIES,    Exact, Exact,  Exact,   Exact, NO_SEED, LABELLED]),
+    OnImage("segment::grow_regions",                  &PART,    3, grown,            [Exact,  DRAWN, THINNED, Exact, Exact,  Exact,   Exact, Exact, INFINITE]),
+];
+const VERTICES: Claim = No("a vertex per pixel crossed: another number at another size");
+const HEIGHT: Claim =
+    No("f32::MAX is a height like any other; NaN and infinities are refused: see below");
+const CROWD: Claim = No("it weighs the background, and a larger image has more of it");
+const TIES: Claim = No("equal heights flood in scan order, and the ridge between them moves");
+const THINNED: Claim =
+    No("thinning peels the south-east side first, so a tie leaves another pixel");
+const NO_SEED: Claim = No("a seed outside the image panics, as documented");
+const LABELLED: Claim = No("infinities flood last or first and NaN last of all, as documented");
+const INFINITE: Claim =
+    Defect("an infinite pixel replaces the edgels: `edge::Edge2DDetector` in vm-primitives");
+
+fn otsu(i: &Raster, _: &Frame) -> Reading {
+    Reading::of([Feature::default().with(Unit::Level, otsu_threshold(i.u8()))])
+}
+fn fixed(i: &Raster, f: &Frame) -> Reading {
+    let level = (60.0 * f.gain + f.offset) as u8;
+    Reading::field(&threshold_binary(i.u8(), level), Unit::Plain)
+}
+fn adaptive(i: &Raster, f: &Frame) -> Reading {
+    let cfg = AdaptiveThreshConfig {
+        radius: 5,
+        offset: f.contrast(2.0),
+    };
+    Reading::field(&adaptive_threshold(i.u8(), &cfg), Unit::Plain)
+}
+fn labels(i: &Raster, _: &Frame) -> Reading {
+    Reading::field(
+        &label_connected_components(i.u8(), Connectivity::C4).label_map,
+        Unit::Label,
+    )
+}
+fn stats(i: &Raster, _: &Frame) -> Reading {
+    let all = component_stats(&label_connected_components(i.u8(), Connectivity::C4), 1);
+    Reading::of(
+        all.iter()
+            .map(|s| Feature::at(s.centroid).with(Unit::Plain, s.pixel_count)),
+    )
+}
+
+/// Of every region the centroid, the hull and the smallest rectangle, and the ends of the
+/// long axis of those that have one: an axis has no direction, so the ends are two features.
+fn features(i: &Raster, _: &Frame) -> Reading {
+    let all = blob_features(&label_connected_components(i.u8(), Connectivity::C8), 1);
+    Reading::of(all.iter().flat_map(|b| {
+        let r = &b.min_area_rect;
+        let whole = Feature::at(b.centroid)
+            .with(Unit::Length, b.semi_major)
+            .with(Unit::Length, b.semi_minor)
+            .with(Unit::Length, b.perimeter)
+            .with(Unit::Length, r.width)
+            .with(Unit::Length, r.height);
+        let axis =
+            vision_metrology::Vec2f::new(b.orientation.cos(), b.orientation.sin()) * b.semi_major;
+        let ends = [b.centroid + axis, b.centroid - axis]
+            .into_iter()
+            .filter(|_| b.elongation > 1.01);
+        let points = ends.chain(b.convex_hull.iter().copied()).map(Feature::at);
+        points.chain([whole]).collect::<Vec<_>>()
+    }))
+}
+/// Every vertex with the signed root of its loop's area: a boundary's direction is fixed on
+/// screen, so a mirror image does not change the sign.
+fn loops(all: &[BoundaryLoop]) -> Reading {
+    Reading::of(all.iter().flat_map(|l| {
+        let area = l.signed_area();
+        l.points
+            .iter()
+            .map(move |&p| Feature::at(p).with(Unit::Length, area.abs().sqrt().copysign(area)))
+    }))
+}
+fn outlines(i: &Raster, _: &Frame) -> Reading {
+    loops(&boundaries(
+        &label_connected_components(i.u8(), Connectivity::C8),
+        Connectivity::C8,
+    ))
+}
+fn mask_outlines(i: &Raster, _: &Frame) -> Reading {
+    loops(&boundaries_of_mask(i.u8(), Connectivity::C4))
+}
+fn iso(i: &Raster, f: &Frame) -> Reading {
+    let level = (69.5 * f.gain + f.offset) as f32;
+    let found = on_any_depth!(i, |v| iso_contours(v, level));
+    found.map_or_else(Reading::refused, |all| {
+        Reading::of(
+            all.iter()
+                .flat_map(|c| c.points.iter().map(|&p| Feature::at(p))),
+        )
+    })
+}
+/// The corners of the contours' bounding box: their vertices change with the resolution.
+fn iso_extent(i: &Raster, f: &Frame) -> Reading {
+    let points: Vec<[f64; 2]> = iso(i, f).features.iter().map(|p| p.points[0]).collect();
+    let range = |k: usize| {
+        let values = points.iter().map(|p| p[k]);
+        Some([values.clone().reduce(f64::min)?, values.reduce(f64::max)?])
+    };
+    let corners = range(0)
+        .zip(range(1))
+        .map(|(x, y)| [[x[0], y[0]], [x[1], y[0]], [x[0], y[1]], [x[1], y[1]]]);
+    Reading::of(corners.into_iter().flatten().map(|p| Feature {
+        points: vec![p],
+        numbers: vec![],
+    }))
+}
+fn basins(i: &Raster, f: &Frame) -> Reading {
+    // The part, its hole and the background.
+    let seeds = [(42.0, 56.0), (61.0, 62.0), (22.0, 22.0)].map(|(x, y)| {
+        let p = f.at(x, y);
+        (p.x as usize, p.y as usize)
+    });
+    let relief = on_any_depth!(i, |v| Image::from_fn(v.width(), v.height(), |x, y| {
+        vision_metrology::Pixel::to_f32(*v.get(x, y).expect("inside"))
+    }));
+    Reading::field(&watershed(&relief, &seeds), Unit::Plain)
+}
+fn grown(i: &Raster, _: &Frame) -> Reading {
+    let edgels = on_any_depth!(i, |v| Edge2DDetector::new()
+        .detect(v, &Edge2DConfig::default()));
+    let graph = build_graph_from_edgels(i.w, i.h, &edgels, &ContourBuildConfig::default());
+    Reading::field(
+        &grow_regions(&graph, &RegionGrowConfig::default()),
+        Unit::Label,
+    )
+}
+
+#[test]
+fn the_table_holds() {
+    image_table(TABLE);
+}
+
+#[rustfmt::skip]
+const SETTINGS: &[Setting] = &[
+    //       setting                          run                                                                    NaN    +inf   −1
+    Setting("iso_contours level",             |v| iso_contours(PART.render(&STILL, PART.w, PART.h), v).map_or_else(Reading::refused, |c| Reading::of(c.iter().map(|c| Feature::at(c.points[0])))), [Exact, Exact, Exact]),
+];
+
+#[test]
+fn bad_settings() {
+    settings(SETTINGS);
+}
+
+#[test]
+fn an_iso_contour_refuses_what_is_not_a_height() {
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut image = PART.render(&STILL, PART.w, PART.h);
+        image.data_mut()[3] = bad;
+        assert!(iso_contours(&image, 70.0).is_err(), "{bad}");
+    }
+}
+
+/// Every pixel of the mask is in the boundary's area and in one component, and on both
+/// sides of every image border.
+#[test]
+fn areas_add_up_for_any_mask() {
+    for (w, h) in [(1, 1), (1, 9), (9, 1), (2, 2), (23, 17)] {
+        for seed in 0..6usize {
+            let mask = Image::from_fn(w, h, |x, y| {
+                u8::from((x * 7 + y * 13 + x * y * seed + seed) % 5 < 3)
+            });
+            let pixels: usize = mask.data().iter().filter(|&&v| v > 0).count();
+            for connectivity in [Connectivity::C4, Connectivity::C8] {
+                let area: f64 = boundaries_of_mask(&mask, connectivity)
+                    .iter()
+                    .map(BoundaryLoop::signed_area)
+                    .sum();
+                let counted: u32 =
+                    component_stats(&label_connected_components(&mask, connectivity), 1)
+                        .iter()
+                        .map(|s| s.pixel_count)
+                        .sum();
+                assert_eq!(
+                    (area, counted as usize),
+                    (pixels as f64, pixels),
+                    "{w}x{h}, seed {seed}, {connectivity:?}"
+                );
+            }
+        }
+    }
+}

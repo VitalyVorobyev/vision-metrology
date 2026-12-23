@@ -1,0 +1,266 @@
+//! Correlation matching, and the shift between two images.
+
+use vision_metrology::corr::*;
+use vision_metrology::{ImageView, Pixel, Rect2f, Vec2f};
+
+use crate::relations::*;
+use crate::scenes::TEXTURE;
+
+const FIXED: Claim = No("it has no scale search");
+
+/// The window the operators look for, and how far the content moved since `before`.
+const CENTRE: (f32, f32) = (48.0, 44.0);
+const MOVED: (f32, f32) = (2.25, -1.5);
+
+/// A window of `2r + 1` pixels about the content's centre.
+fn window(f: &Frame, r: f32) -> Rect2f {
+    let c = f.at(CENTRE.0, CENTRE.1);
+    Rect2f {
+        x: c.x - r,
+        y: c.y - r,
+        width: 2.0 * r + 1.0,
+        height: 2.0 * r + 1.0,
+    }
+}
+
+/// The image before the content moved, under the base light, in the pixels of `i`.
+fn before(i: &Raster, f: &Frame) -> Raster {
+    let d = f.dir(MOVED.0, MOVED.1);
+    let still = Frame {
+        shift: [f.shift[0] - f64::from(d.x), f.shift[1] - f64::from(d.y)],
+        ..f.unlit()
+    };
+    let depth = match i.pixels {
+        Pixels::U8(_) => Depth::U8,
+        Pixels::U16(_) => Depth::U16,
+        Pixels::F32(_) => Depth::F32,
+    };
+    Raster::new(&TEXTURE.render(&still, i.w, i.h), depth, 0)
+}
+
+fn moved_by(f: &Frame, d: Vec2f) -> Feature {
+    let c = f.at(CENTRE.0, CENTRE.1);
+    Feature::at(c + d)
+}
+
+fn shift_of(i: &Raster, f: &Frame, refine: Refine) -> Reading {
+    let cfg = DisplacementConfig {
+        window: window(f, 14.0),
+        search: (6, 6),
+        refine,
+        ..Default::default()
+    };
+    match displacement(before(i, f).u8(), i.u8(), &cfg) {
+        Err(e) => Reading::refused(e),
+        Ok(d) => Reading::of([moved_by(f, d.shift)]),
+    }
+}
+
+fn matches(i: &Raster, f: &Frame, k: Option<usize>) -> Reading {
+    let taught = Raster::new(&TEXTURE.render(&f.unlit(), i.w, i.h), Depth::U8, 0);
+    let cfg = CorrTemplateConfig {
+        rotation: false,
+        ..Default::default()
+    };
+    let template = match CorrTemplate::from_image(taught.u8(), window(f, 14.0), &cfg) {
+        Err(e) => return Reading::refused(e),
+        Ok(t) => t,
+    };
+    let found = match k {
+        None => find(&template, i.u8(), &CorrConfig::default()).map(|m| vec![m]),
+        Some(k) => find_topk(
+            &template,
+            i.u8(),
+            k,
+            &CorrConfig {
+                min_score: Some(0.5),
+                ..Default::default()
+            },
+        ),
+    };
+    found.map_or_else(Reading::refused, |all| {
+        Reading::of(all.iter().map(|m| Feature::at(m.position)))
+    })
+}
+
+fn registered<P: Pixel>(before: ImageView<'_, P>, now: ImageView<'_, P>, f: &Frame) -> Reading {
+    match TranslationEstimator::new().estimate(
+        before,
+        now,
+        None,
+        None,
+        None,
+        &TranslationConfig::default(),
+    ) {
+        Err(e) => Reading::refused(e),
+        Ok(t) if t.status != TranslationStatus::Accepted => Reading::refused(t.status),
+        Ok(t) => Reading::of(t.shift.map(|d| moved_by(f, d))),
+    }
+}
+
+fn translation(i: &Raster, f: &Frame) -> Reading {
+    let p = before(i, f);
+    match (&p.pixels, &i.pixels) {
+        (Pixels::U8(a), Pixels::U8(b)) => registered(p.view(a), i.view(b), f),
+        (Pixels::U16(a), Pixels::U16(b)) => registered(p.view(a), i.view(b), f),
+        (Pixels::F32(a), Pixels::F32(b)) => registered(p.view(a), i.view(b), f),
+        _ => unreachable!("both have one type"),
+    }
+}
+
+/// The shift is the same to the bit, and placing it at the window rounds it once. The
+/// estimator stops at an update of 0.005 px, wherever its last step came from.
+#[rustfmt::skip]
+pub const TABLE: &[OnImage] = &[
+    //       operator                              scene     reach run                                                              shift    scale  turn     gain     offset   depth    stride tiny   poison
+    OnImage("corr::displacement",                  &TEXTURE, 18, |i, f| shift_of(i, f, Refine::default()),                          [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("corr::displacement (peak)",           &TEXTURE, 18, |i, f| shift_of(i, f, Refine::None),                               [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("corr::find",                          &TEXTURE, 18, |i, f| matches(i, f, None),                                        [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("corr::find_topk",                     &TEXTURE, 18, |i, f| matches(i, f, Some(1)),                                     [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("corr::TranslationEstimator",          &TEXTURE, 18, translation,                                                       [WHOLE,   FIXED, Px(0.005), Ulps(1), Ulps(1), Exact,   Exact, Exact, Exact]),
+];
+const WHOLE: Claim = No("it registers whole images, so a larger one brings other evidence");
+
+#[test]
+fn the_table_holds() {
+    image_table(TABLE);
+}
+
+/// A copy of the template scores 1, so no floor below 1 may lose it.
+#[test]
+#[ignore = "defect: the floor also applies at the coarse pyramid levels, where a perfect match scores less"]
+fn a_score_floor_keeps_what_scores_above_it() {
+    let mut lost = Vec::new();
+    for dx in 0..4 {
+        let f = Frame {
+            shift: [f64::from(dx), 0.0],
+            ..STILL
+        };
+        let image = Raster::new(&TEXTURE.render(&f, TEXTURE.w + 4, TEXTURE.h), Depth::U8, 0);
+        let cfg = CorrTemplateConfig {
+            rotation: false,
+            ..Default::default()
+        };
+        let template =
+            CorrTemplate::from_image(image.u8(), window(&f, 14.0), &cfg).expect("textured");
+        let score = find(&template, image.u8(), &CorrConfig::default())
+            .expect("a copy")
+            .score;
+        for floor in [0.5, 0.7, 0.8, 0.9, 0.99] {
+            assert!(score > floor);
+            if find(
+                &template,
+                image.u8(),
+                &CorrConfig {
+                    min_score: Some(floor),
+                    ..Default::default()
+                },
+            )
+            .is_err()
+            {
+                lost.push((dx, floor));
+            }
+        }
+    }
+    assert!(
+        lost.is_empty(),
+        "a match of score 1 is lost at (shift, floor) {lost:?}"
+    );
+}
+
+fn tracked(cfg: DisplacementConfig) -> Reading {
+    let now = Raster::new(&TEXTURE.render(&STILL, TEXTURE.w, TEXTURE.h), Depth::U8, 0);
+    displacement(before(&now, &STILL).u8(), now.u8(), &cfg).map_or_else(Reading::refused, |d| {
+        Reading::of([moved_by(&STILL, d.shift)])
+    })
+}
+fn estimated(cfg: TranslationConfig) -> Reading {
+    let now = Raster::new(&TEXTURE.render(&STILL, TEXTURE.w, TEXTURE.h), Depth::U8, 0);
+    match TranslationEstimator::new().estimate(
+        before(&now, &STILL).u8(),
+        now.u8(),
+        None,
+        None,
+        None,
+        &cfg,
+    ) {
+        Ok(t) if t.status == TranslationStatus::Accepted => {
+            Reading::of(t.shift.map(|d| moved_by(&STILL, d)))
+        }
+        other => Reading::refused(other),
+    }
+}
+fn floored(v: f32) -> Reading {
+    let image = Raster::new(&TEXTURE.render(&STILL, TEXTURE.w, TEXTURE.h), Depth::U8, 0);
+    let cfg = CorrTemplateConfig {
+        rotation: false,
+        ..Default::default()
+    };
+    let template =
+        CorrTemplate::from_image(image.u8(), window(&STILL, 14.0), &cfg).expect("textured");
+    find(
+        &template,
+        image.u8(),
+        &CorrConfig {
+            min_score: Some(v),
+            ..Default::default()
+        },
+    )
+    .map_or_else(Reading::refused, |m| Reading::of([Feature::at(m.position)]))
+}
+
+#[rustfmt::skip]
+const SETTINGS: &[Setting] = &[
+    //       setting                            run                                                                                       NaN    +inf   −1
+    Setting("DisplacementConfig::window",       |v| tracked(DisplacementConfig { window: Rect2f { width: v, ..window(&STILL, 14.0) }, ..Default::default() }), [Exact, WHOLE_ROW, Exact]),
+    Setting("DisplacementConfig::min_score",    |v| tracked(DisplacementConfig { window: window(&STILL, 14.0), min_score: v, ..Default::default() }), [GATE, Exact, LOWEST]),
+    Setting("CorrConfig::min_score",            floored,                                                                                  [Exact, Exact, LOWEST]),
+    Setting("TranslationConfig::min_score",     |v| estimated(TranslationConfig { min_score: v, ..Default::default() }),                  [Exact, Exact, LOWEST]),
+    Setting("TranslationConfig::min_margin",    |v| estimated(TranslationConfig { min_margin: v, ..Default::default() }),                 [Exact, Exact, Exact]),
+];
+const WHOLE_ROW: Claim =
+    No("cut to the image, and a window as wide as the image cannot move sideways");
+const GATE: Claim = Defect("a NaN gate lets everything pass");
+const LOWEST: Claim = No("the lowest correlation there is");
+
+#[test]
+fn bad_settings() {
+    settings(SETTINGS);
+}
+
+#[test]
+#[ignore = "defect: a NaN gate lets everything pass, without an error"]
+fn a_nan_gate() {
+    setting_defects(SETTINGS);
+}
+
+#[cfg(feature = "corr-experimental")]
+#[rustfmt::skip]
+const EXPERIMENTAL: &[OnImage] = &[
+    //       operator                              scene     reach run                shift  scale  turn       gain     offset   depth    stride tiny   poison
+    OnImage("corr::SimilarityEstimator",           &TEXTURE, 18, similarity,          [WHOLE, FIXED, Px(0.005), U8_ONLY, U8_ONLY, U8_ONLY, Exact, Exact, U8_ONLY]),
+];
+
+#[cfg(feature = "corr-experimental")]
+fn similarity(i: &Raster, f: &Frame) -> Reading {
+    match SimilarityEstimator::new().estimate(
+        before(i, f).u8(),
+        i.u8(),
+        None,
+        None,
+        None,
+        &SimilarityConfig::default(),
+    ) {
+        Ok(s) if s.status == TranslationStatus::Accepted => Reading::of(s.transform.map(|t| {
+            let c = f.at(CENTRE.0, CENTRE.1);
+            Feature::at(t * c)
+        })),
+        other => Reading::refused(other),
+    }
+}
+
+#[cfg(feature = "corr-experimental")]
+#[test]
+fn the_experimental_table_holds() {
+    image_table(EXPERIMENTAL);
+}
