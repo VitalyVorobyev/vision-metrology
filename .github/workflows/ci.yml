@@ -255,6 +255,32 @@ jobs:
       - name: Check vm-primitives features
         run: cargo hack clippy -p vm-primitives --feature-powerset --all-targets -- -D warnings
 
+  # What a change to the Rust API does to users of the last release on crates.io.
+  semver:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    name: Public API against crates.io (ubuntu)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: Install cargo-semver-checks
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-semver-checks
+
+      - name: Compare with the last release
+        run: tools/check-semver.sh
+
   msrv:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -449,6 +475,15 @@ jobs:
 
       - name: Test
         run: pytest crates/vm-python/tests -q
+
+      # The stubs are written by hand: `stubtest` compares their names, arguments and
+      # defaults with the extension, and `mypy` checks the examples against them.
+      - name: Check the type stubs
+        run: |
+          pip install mypy==2.5.0
+          python -m mypy.stubtest vision_metrology --ignore-disjoint-bases \
+            --allowlist crates/vm-python/stubtest-allowlist.txt
+          mypy examples/python/*.py
 
       - name: Run Python Playbook examples
         run: |

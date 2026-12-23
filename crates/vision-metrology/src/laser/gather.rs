@@ -54,3 +54,28 @@ pub(super) fn gather_col_segment<'a, P: Pixel>(
     }
     &out[..len]
 }
+
+#[cfg(test)]
+mod tests {
+    use vm_primitives::ImageView;
+
+    use super::gather_col_segment;
+
+    /// Both unchecked paths, on every column and over the whole height.
+    #[test]
+    fn every_column_is_gathered_from_contiguous_and_strided_views() {
+        let data: Vec<u16> = (0..15).collect();
+        // 4 x 3: rows of 4 pixels, either packed or 5 apart.
+        for stride in [4usize, 5] {
+            let pixels = &data[..3 * stride];
+            let img = ImageView::from_slice(4, 3, stride, pixels).expect("valid view");
+            assert_eq!(img.is_contiguous(), stride == 4);
+            let mut out = Vec::new();
+            for x in 0..4 {
+                let want: Vec<u16> = (0..3).map(|y| (y * stride + x) as u16).collect();
+                assert_eq!(gather_col_segment(&img, x, 0, 3, &mut out), want);
+                assert!(gather_col_segment(&img, x, 1, 1, &mut out).is_empty());
+            }
+        }
+    }
+}
