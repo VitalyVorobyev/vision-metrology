@@ -355,20 +355,22 @@ impl SceneEdges<'_> {
 /// climbs its flank, up to [`CAPTURE_PX`]. Returns the pose that puts the points on their
 /// edges to a fraction of a pixel, or `None` when they do not lead to one. A scale more than
 /// [`MAX_SCALE_EXCESS`] outside the search range `scales` is not believed: the pose is then
-/// captured with the scale of `start`.
+/// captured with the scale of `start`. The fit ends with a step that moves the outline by less
+/// than `settled_px`.
 pub(crate) fn capture(
     edges: &mut SceneEdges<'_>,
     points: &[ModelPoint],
     start: Pose,
     radius: f32,
     scales: (f32, f32),
+    settled_px: f32,
 ) -> Option<Pose> {
-    let pose = climb(edges, points, start, radius, false)?;
+    let pose = climb(edges, points, start, radius, settled_px, false)?;
     let believed = scales.0 * (1.0 - MAX_SCALE_EXCESS)..=scales.1 * (1.0 + MAX_SCALE_EXCESS);
     if believed.contains(&pose.scale) {
         Some(pose)
     } else {
-        climb(edges, points, start, radius, true)
+        climb(edges, points, start, radius, settled_px, true)
     }
 }
 
@@ -378,6 +380,7 @@ fn climb(
     points: &[ModelPoint],
     start: Pose,
     radius: f32,
+    settled_px: f32,
     hold_scale: bool,
 ) -> Option<Pose> {
     let r0 = radius.max(1.0);
@@ -393,7 +396,7 @@ fn climb(
         }
         step.apply(&mut pose, r0);
         let motion = step.rim_motion();
-        if motion < 0.5 {
+        if motion < settled_px {
             break;
         }
         // Points still far away once the pose settles are on covered edges.
@@ -572,7 +575,7 @@ mod tests {
             angle: 0.0,
             scale: 1.0,
         };
-        capture(&mut edges, &points, start, 25.0, (1.0, 1.0))
+        capture(&mut edges, &points, start, 25.0, (1.0, 1.0), 0.5)
     }
 
     #[test]

@@ -351,7 +351,19 @@ impl ShapeMatcher {
                 scale: cand.scale,
             };
             if cfg.refinement != Refinement::None {
-                let on_edges = capture(&mut edges, &lvl.points, pose, lvl.radius, scales);
+                // `LeastSquares` goes on from here, `Interpolate` ends here.
+                let settled_px = match cfg.refinement {
+                    Refinement::LeastSquares => 0.5,
+                    _ => 0.02,
+                };
+                let on_edges = capture(
+                    &mut edges,
+                    &lvl.points,
+                    pose,
+                    lvl.radius,
+                    scales,
+                    settled_px,
+                );
                 pose = on_edges.unwrap_or_else(|| {
                     interpolate(
                         edges.field.around(lvl.radius, pose),

@@ -300,6 +300,16 @@ So a fiducial or a measurement-ROI corner measured on the reference image maps
 into the scene with `pose * p`, no offset arithmetic. `position` is separately
 available as the place the model's own reference point landed.
 
+**Do not take `pose.isometry` alone**, without the scale. The refinement measures the scale even
+where the search range is fixed at 1, and the scale acts about the image origin. Leaving it out
+moves the part by `(1 − s)` times its distance from the origin of the reference image, about
+0.25 px for a scale of 0.9997 at 800 px. For a rigid transform, build it from `position` and
+`angle()` about the model's origin:
+
+```text
+rigid = Translation(position) ∘ Rotation(angle()) ∘ Translation(−model.origin())
+```
+
 Positions are level-0 pixel centres, as everywhere in this library.
 
 ## Angle ranges are not wrapped
@@ -318,7 +328,7 @@ in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
 | Mode | Cost | Accuracy |
 |------|------|----------|
 | `None` | free | ±0.5 px, ±½ angle step |
-| `Interpolate` (default) | one or two passes over at most 256 model points | 0.01–0.05 px; up to 0.3 px in clutter |
+| `Interpolate` (default) | two to six passes over at most 256 model points | 0.01–0.05 px; up to 0.3 px in clutter |
 | `LeastSquares` | seven or eight passes over the model | 0.02–0.05 px |
 
 Both fit the pose to the scene's edges. The fit is correspondence-free: it samples the gradient magnitude at
@@ -333,7 +343,8 @@ from the edges. Both modes therefore first let each model point climb the gradie
 normal, up to 8 px, to the nearest edge, and fit the pose to those edges. `LeastSquares`
 continues from that pose with a reach of 1 px, so points on hidden edges drop out.
 `Interpolate` returns the pose it reached there, so clutter that touches the outline can pull it
-by up to 0.3 px. When too few edges are visible to fit a pose, it interpolates the peak of the
+by up to 0.3 px. Where a brightness step runs 2 to 6 px outside the outline, or the image is
+blurred by σ 3 px, its median error is about 0.035 px. Use `LeastSquares` where that matters. When too few edges are visible to fit a pose, it interpolates the peak of the
 score instead, to 0.1–0.3 px. The pose on the edges can score lower than the one the search found, by up to 0.3 with 30%
 of the outline hidden: see [`min_score`](#when-instances-are-missing).
 
