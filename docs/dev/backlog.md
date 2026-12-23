@@ -90,6 +90,19 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   without the gate, none of 26,920 samples of the existing fixtures moved. On synthetic 8-bit
   scenes with noise and a rival reflection about 10% of samples moved at contrast 10–20, under
   1% from 40 up, and 24% on lines with no stripe.
+- **Use the laser's noise estimate for that gate.** `laser/rival.rs` estimates the noise of a
+  scan line, but only to judge a followed pair against a stronger one elsewhere. A step is
+  found again from a contrast of about 6 times the noise. What remains wrong is a very dim
+  stretch beside a reflection more than 32 times as strong, and lines without any stripe,
+  where noise still passes at `min_score = 0`. A wide bright area beside a faint stripe makes
+  every line be searched whole: 512 columns of 1280 px take 3.8 ms instead of 0.4.
+- **For 0.5: measure the laser's `max_jump_px` from the last centre.** It is measured from the
+  bright spot of the current line, unlike its documentation, so a brighter reflection inside
+  the window takes the stripe (55 wrong lines of 200 with one 15 to 28 px away). Measuring
+  from the last centre cures that, but at the default of 8 px it loses steep slopes: at 12 px
+  per line the right lines fall from 160 to 29 of 200. It needs a prediction of the slope.
+- **`Caliper` panics on a `sigma` of infinity or 1e30,** in Python too
+  (`Caliper::new` in `measure/caliper.rs`). `Edge1DConfig::validate` gives the check.
 - **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
   sides of the horizon, because a homography's sign is arbitrary, so a destination that
   crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
@@ -161,9 +174,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 - **`Edge1DDetector` gives several equal edges on a linear ramp longer than its kernel.** A
   ramp of 16 px gives three, none at its centre.
-- **`Edge2DDetector` with `Hysteresis::Auto` loses every edgel to one infinite pixel.** The
-  automatic thresholds become infinite, and only edgels with NaN normals next to the pixel
-  remain. With manual thresholds the true edgels stay and the NaN ones are added.
 - **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
   running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
   and one `f32::MAX` pixel ruins distant ones there.
@@ -248,8 +258,6 @@ moves results or meaning.
   - Python ignores the mask of a `numpy.ma` masked array. Refuse such an array, or read its
     mask.
   - `watershed` names its input `gradient`, but any relief works.
-  - `LaserExtractor` gives different lines for `ColAccess::Gather` and `Transposed` on one
-    image: with a brighter reflection 70 px away, 120 of 120 against 31 stay on the stripe.
   - `Fit` has no status. It should tell apart a fit that converged, one that ran out of
     `max_iters` and an ellipse whose major axis stopped at its limit of 100 point spreads.
     It matters for ellipse arcs under about 60° and for robust losses with a small budget.
