@@ -88,6 +88,7 @@ fn reject_str(r: LaserProfileReject) -> &'static str {
         LaserProfileReject::InvalidSample => "invalid_sample",
         LaserProfileReject::GrazingRay => "grazing_ray",
         LaserProfileReject::BehindCamera => "behind_camera",
+        LaserProfileReject::OutsideLensView => "outside_lens_view",
         _ => "other",
     }
 }
@@ -169,8 +170,8 @@ impl LaserProfile {
         self.column(py, |h| h.mm_per_px)
     }
 
-    /// Per sample: `None` for a lifted point, else `"invalid_sample"`, `"grazing_ray"` or
-    /// `"behind_camera"`.
+    /// Per sample: `None` for a lifted point, else `"invalid_sample"`, `"grazing_ray"`,
+    /// `"behind_camera"` or `"outside_lens_view"`.
     #[getter]
     fn reject(&self) -> Vec<Option<&'static str>> {
         self.inner

@@ -2,9 +2,10 @@
 
 Offline scripts that run `BeadTracker`, through the `vision_metrology` Python bindings, on
 real curvilinear structures: the cracks of the DamSegment dataset, and the vessels of HRF.
-They answer five questions:
+They answer six questions:
 - does the tracker lock onto a real crack and follow it from a perturbed prior?
 - do its own quality signals tell a call that locked from one that did not?
+- when should the tracking loop stop, and does `Converged` go with a correct lock?
 - without a prior, can a ridge detector find candidate centrelines good enough to seed
   it ([acquisition](#acquisition-without-a-prior))?
 - does choosing both walls together along the whole curve lock more often and wrongly
@@ -85,6 +86,7 @@ The steps hand over through files there, so any step can be re-run alone:
 | `runs/active_contour/…` | `baselines.py` | the same, for the baseline |
 | `report.md`, `report.json`, `overlays/*.png` | `report.py` | the metrics, and a few overlays for a look |
 | `signals_report.md`, `signals_report.json` | `signals.py` | whether the tracker's own signals separate locked calls, and how close they come to `Converged` |
+| `stop_rule.md`, `stop_rule.json`, `stop_rule_<pairing>.npz` | `stop_rule.py` | what stopping the tracking loop early costs, per stopping rule, and whether `Converged` goes with a lock |
 | `acquire_report.md`, `acquire_report.json`, `acquire_overlays/*.png` | `acquire_eval.py` | acquisition without a prior, and tracking from what it found |
 | `coupled_report.md`, `coupled_report.json`, `coupled_report_rows.json` | `coupled_eval.py` | the coupled extraction against the tracker, and every call's row |
 
@@ -162,6 +164,18 @@ Never commit anything from the output directory.
   ```bash
   python -I tools/bead_eval/signals.py --data-dir $D   # about 1 min; after priors.py
   python -I tools/bead_eval/signals.py --data-dir $D --passes 10 --name signals_10pass
+  ```
+- **`stop_rule.py`: when the loop should stop.** On up to 300 seeded paths per difficulty,
+  every perturbed prior is tracked with 1 to 10 passes and no early stop, per station and
+  coupled. A run capped at `k` passes is the first `k` passes of a longer one, so every
+  stopping rule is read from the same calls. For the rule "rms correction below
+  `max(tol_px, tol_rel · residual rms)`", at each pair of tolerances, it reports how often
+  the loop ends as `Converged`, how far the curve then is from the same call's after 10
+  passes, the lock rate, and how often a `Converged` call locked. Its docstring holds the
+  decision rule. `--report-only` rebuilds the report from the saved arrays.
+
+  ```bash
+  python -I tools/bead_eval/stop_rule.py --data-dir $D --split dev --tol-px 0.01 0.02 0.03 0.05   # about 4 min
   ```
 
 ## Acquisition without a prior

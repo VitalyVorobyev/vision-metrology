@@ -53,7 +53,7 @@ vertices are projected to `f32` pixels and mapped back with `Curve::to_plane`:
 | 0.5 mm | 0.023 ± 0.010 | −0.0014 ± 0.0009 | 0.00002 ± 0.0004 |
 | 1 mm | 0.023 ± 0.010 | −0.0054 ± 0.0030 | 0.00007 ± 0.0001 |
 
-The position error is the round trip through `f32` pixels and the iterative undistortion.
+The position error is the round trip through `f32` pixels.
 The frames are taken in the plane, where the spiral is a spiral: their biases are the
 pixel table's at the same number of vertices, and their spread is the rounding of the
 mapped points.

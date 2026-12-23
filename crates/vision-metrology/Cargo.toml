@@ -186,6 +186,11 @@ harness = false
 required-features = ["fit"]
 
 [[bench]]
+name = "lens"
+harness = false
+required-features = ["metric"]
+
+[[bench]]
 name = "laser_profile"
 harness = false
 required-features = ["laser", "metric"]
@@ -362,12 +367,20 @@ name = "accuracy"
 required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metric", "segment"]
 
 [[test]]
+name = "invariance"
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
+
+[[test]]
 name = "segment_boundaries"
 required-features = ["segment"]
 
 [[test]]
 name = "laser_profile"
 required-features = ["laser", "metric"]
+
+[[test]]
+name = "lens_model"
+required-features = ["curve", "laser", "metric"]
 
 [[test]]
 name = "metric_rectify"

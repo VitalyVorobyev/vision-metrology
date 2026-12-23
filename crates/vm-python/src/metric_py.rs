@@ -384,7 +384,7 @@ pub(crate) fn plane_from_py(plane: Plane3) -> PyResult<NativePlane3> {
 /// `pixels` is an `(N, 2)` `float32` or `float64` array of `(x, y)` pixel coordinates.
 /// Returns an `(N, 2)` `float64` array of plane-frame `(x_mm, y_mm)`
 /// coordinates; a pixel whose ray misses the plane (parallel, or behind the
-/// camera) gets a `NaN` row rather than raising, so a batch never fails as a
+/// camera), or that the lens model cannot place, gets a `NaN` row rather than raising, so a batch never fails as a
 /// whole for one bad point.
 #[pyfunction]
 pub fn pixel_to_plane<'py>(
@@ -457,7 +457,8 @@ pub fn undistort_map(camera: CameraModel, w: usize, h: usize) -> PyResult<Map> {
 ///
 /// `points_mm` is an `(N, 2)` `float32` or `float64` array of `(x_mm, y_mm)` reference-
 /// frame plane coordinates. Returns an `(N, 2)` `float64` array of raw
-/// pixel coordinates; a point behind the camera (`z <= 0`) gets a `NaN` row.
+/// pixel coordinates; a point behind the camera (`z <= 0`), or past the first
+/// fold of the lens model, gets a `NaN` row.
 #[pyfunction]
 pub fn project_plane_points<'py>(
     py: Python<'py>,

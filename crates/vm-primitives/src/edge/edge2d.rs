@@ -189,6 +189,9 @@ impl Edge2DDetector {
     /// own numeric range (`0..=255`, `0..=65535`), so the gradient and the thresholds in
     /// [`Edge2DConfig`] scale with it (see [`Edgel::strength`]).
     ///
+    /// Around a pixel that is NaN or infinite there are no edgels: an edge through it has a
+    /// gap there. Edges elsewhere do not change.
+    ///
     /// # Example
     /// ```
     /// use vm_primitives::{Edge2DConfig, Edge2DDetector, Image};

@@ -24,7 +24,7 @@ impl Curve {
     ///
     /// # Errors
     /// [`Error::Degenerate`] when a vertex does not map (its ray is parallel to the
-    /// plane or meets it behind the camera), when a mapped vertex is not finite, or when
+    /// plane or meets it behind the camera, or the lens model cannot place the pixel), when a mapped vertex is not finite, or when
     /// the mapped curve has no length. No vertex is dropped.
     pub fn to_plane(
         &self,

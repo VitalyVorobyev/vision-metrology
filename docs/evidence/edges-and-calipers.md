@@ -22,8 +22,8 @@ with a central difference of an independent `f64` lift.
 | position, cylinder | mm | 0.0023 | 0.0159 | 0.0035 / 0.024 |
 | `mm_per_px` against a finite difference | relative | 2.1·10⁻⁸ | 3.1·10⁻⁸ | 10⁻⁶ / 10⁻⁶ |
 
-The conditioning envelope is held at the `f32` undistortion's resolution rather than
-1.5× the measurement.
+The conditioning envelope is held at the resolution of the `f32` undistorted point rather
+than 1.5× the measurement.
 
 ## Strips and calipers on CaliperBench's image model
 

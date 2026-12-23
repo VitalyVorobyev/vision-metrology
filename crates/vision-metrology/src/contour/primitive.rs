@@ -166,7 +166,8 @@ pub fn segment_contour_edge(edge: &GraphEdge, cfg: &ContourSegmentConfig) -> Vec
 ///   367 px over 10.5° give one arc of radius 666 px. With 0.5 px for both deviations and 5° for
 ///   `min_arc_sweep_rad` they come back as a line and an arc of 367 px.
 ///
-/// Unsupported spans are omitted. Inspect the inclusive index ranges to locate gaps.
+/// Unsupported spans are omitted, and so is a span with a point that is not finite. Inspect
+/// the inclusive index ranges to locate gaps.
 /// A repeated closing point counts once.
 pub fn segment_polyline(
     points: &[Point2f],

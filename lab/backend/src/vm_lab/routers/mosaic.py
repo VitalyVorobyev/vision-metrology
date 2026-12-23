@@ -91,12 +91,36 @@ def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarra
     return resolved
 
 
+def _covered(camera: vm.CameraModel, size: tuple[int, int], border: np.ndarray) -> np.ndarray:
+    """The border pixels, each one that the lens model does not cover moved straight towards
+    the principal point until it does. Only the lens counts here, not the horizon: samples
+    from inside the image would lie anywhere up to infinity on a plane seen across it."""
+    facing = np.eye(4)
+    facing[2, 3] = 1.0
+    k = camera.intrinsics
+    centre = np.clip([k.cx, k.cy], 0.0, np.array(size) - 1.0)
+
+    def at(t: np.ndarray) -> np.ndarray:
+        return (centre + t[:, None] * (border - centre)).astype(np.float32)
+
+    def seen(t: np.ndarray) -> np.ndarray:
+        return np.isfinite(vm.pixel_to_plane(camera, facing, vm.Plane3.xy(), at(t))).all(axis=1)
+
+    hi = np.ones(len(border))
+    lo = np.where(seen(hi), 1.0, 0.0)
+    for _ in range(20):
+        mid = 0.5 * (lo + hi)
+        ok = seen(mid)
+        lo, hi = np.where(ok, mid, lo), np.where(ok, hi, mid)
+    return at(lo)
+
+
 def _auto_fit_grid(
     cams: list[tuple[vm.CameraModel, np.ndarray]], shapes: list[tuple[int, int]]
 ) -> tuple[tuple[float, float], float, int, int]:
     """`(origin_mm, mm_per_px, width, height)` covering the union of every camera's own
-    image-border projection onto the plane, plus a small margin. `pixel_to_plane` already
-    handles distortion and camera pose correctly; this needs no new binding."""
+    image-border projection onto the plane, plus a small margin. Where the lens model does
+    not reach the border, as with a strong barrel lens, the edge of what it covers counts."""
     plane = vm.Plane3.xy()
     xs: list[np.ndarray] = []
     ys: list[np.ndarray] = []
@@ -106,8 +130,8 @@ def _auto_fit_grid(
         bottom = np.stack([np.linspace(0, w - 1, n), np.full(n, h - 1)], axis=1)
         left = np.stack([np.zeros(n), np.linspace(0, h - 1, n)], axis=1)
         right = np.stack([np.full(n, w - 1), np.linspace(0, h - 1, n)], axis=1)
-        pixels = np.concatenate([top, bottom, left, right], axis=0).astype(np.float32)
-        mm = vm.pixel_to_plane(camera, pose, plane, pixels)
+        pixels = np.concatenate([top, bottom, left, right], axis=0)
+        mm = vm.pixel_to_plane(camera, pose, plane, _covered(camera, (w, h), pixels))
         valid = np.isfinite(mm).all(axis=1)
         if valid.any():
             xs.append(mm[valid, 0])
@@ -115,8 +139,8 @@ def _auto_fit_grid(
     if not xs:
         raise HTTPException(
             422,
-            "none of the requested cameras' image borders project onto the calibration's "
-            "z=0 plane -- pass an explicit grid, or check the calibration/plane",
+            "none of the requested cameras sees the calibration's z=0 plane -- check the "
+            "calibration, or pass a full grid: origin_mm, mm_per_px, width and height",
         )
     all_x, all_y = np.concatenate(xs), np.concatenate(ys)
     x0, x1 = float(all_x.min()), float(all_x.max())
@@ -134,9 +158,11 @@ def _auto_fit_grid(
 
 
 def _resolve_grid(req: MosaicRequest, cams: list[tuple[vm.CameraModel, np.ndarray]], images: list[np.ndarray]) -> vm.PlaneGrid:
+    g = req.grid
+    if None not in (g.origin_mm, g.mm_per_px, g.width, g.height):
+        return vm.PlaneGrid(g.origin_mm, g.mm_per_px, g.width, g.height)
     shapes = [(img.shape[1], img.shape[0]) for img in images]  # (w, h)
     auto_origin, auto_mm_per_px, auto_w, auto_h = _auto_fit_grid(cams, shapes)
-    g = req.grid
     origin = g.origin_mm if g.origin_mm is not None else auto_origin
     mm_per_px = g.mm_per_px if g.mm_per_px is not None else auto_mm_per_px
     w = g.width if g.width is not None else auto_w
