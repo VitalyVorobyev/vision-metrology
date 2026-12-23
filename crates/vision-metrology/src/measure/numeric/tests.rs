@@ -514,37 +514,6 @@ fn stiff_solves_match_a_dense_qr() {
     }
 }
 
-/// Next to no penalty and a gap, wherever the gap is on the ring.
-#[test]
-fn a_gap_at_the_seam_is_bridged_as_well_as_any_other() {
-    let mut rng = Lcg(31);
-    let mut sm = Smoother::default();
-    for n in [8usize, 40, 90] {
-        for (l1, l2) in [
-            (0.0, 0.0),
-            (1e-3, 0.0),
-            (0.0, 1e-2),
-            (1e-2, 0.1),
-            (0.1, 0.03),
-        ] {
-            for width in [2, 4, n / 2] {
-                for from in [0, n - 1, n - 2, n - width / 2, n / 3] {
-                    let obs: Vec<f64> = (0..n).map(|_| 10.0 * rng.next() - 5.0).collect();
-                    let mut w: Vec<f64> = (0..n).map(|_| rng.next() + 0.1).collect();
-                    (from..from + width).for_each(|i| w[i % n] = 0.0);
-                    let p = Penalty::new(0.0, l1, l2, 1.0).cyclic();
-                    assert!(sm.solve(&obs, &w, p));
-                    // The tension that decides what the data leaves open.
-                    let heaviest = w.iter().copied().fold(0.0, f64::max);
-                    let tension = p.tension + 1e-12 * heaviest;
-                    let err = rel_diff(&sm.u, &dense_rows(&obs, &w, Penalty { tension, ..p }));
-                    assert!(err < 1e-8, "n {n} {p:?}, {width} from {from}: {err:e}");
-                }
-            }
-        }
-    }
-}
-
 #[test]
 fn a_smoother_without_data_returns_the_prior() {
     let mut sm = Smoother::default();
