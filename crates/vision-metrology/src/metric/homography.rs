@@ -130,7 +130,7 @@ pub fn homography_plane_to_image(
 pub fn plane_grid_map(camera: &CameraModel, pose: &Pose3, grid: &PlaneGrid) -> Map {
     let m = plane_to_camera_matrix(pose, grid);
     let min_depth = grid_min_depth(pose, grid);
-    let lens = Lens::new(camera);
+    let lens = Lens::for_many(camera);
     Map::from_fn(grid.w, grid.h, move |x, y| {
         project_grid_pixel(&m, min_depth, x, y)
             .and_then(|normalized| lens.distort(normalized))

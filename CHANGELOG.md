@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `undistort_map` returned real pixels for points no camera sees, and a mosaic could prefer
   them to the camera that does see the point. Such points are now not visible: `None`, NaN or
   an empty map pixel. Projections before the fold are unchanged, to the bit.
+- **The lab could not make a mosaic from a camera whose lens model covers none of the image
+  border**, such as a strong barrel lens, not even with an explicit grid. A full grid is now
+  used as given, and without one such a camera is fitted by the part of its image that the
+  model covers. The message for a plane that no camera sees names the grid fields to set.
 - **`corr::displacement` was moved by a change of brightness between the frames.** Its default
   refinement compared raw grey values. A shift of (2.3, −1.6) px in a 24 px window came out
   0.44 px off after 10 grey levels were added and 0.89 px off after a gain of 1.2, more

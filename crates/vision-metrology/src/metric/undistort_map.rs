@@ -30,7 +30,7 @@ use crate::warp::{Map, NOWHERE};
 /// destination pixel whose ray lies past the first fold of the lens model has
 /// no source, and [`Map::apply_with_mask`] reports it invalid.
 pub fn undistort_map(camera: &CameraModel, w: usize, h: usize) -> Map {
-    let lens = Lens::new(camera);
+    let lens = Lens::for_many(camera);
     let intrinsics = camera.intrinsics;
     Map::from_fn(w, h, move |x, y| {
         let normalized = pixel_to_normalized_linear(&intrinsics, Point2f::new(x, y));

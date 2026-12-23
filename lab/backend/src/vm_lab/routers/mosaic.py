@@ -96,8 +96,9 @@ def _auto_fit_grid(
     cams: list[tuple[vm.CameraModel, np.ndarray]], shapes: list[tuple[int, int]]
 ) -> tuple[tuple[float, float], float, int, int]:
     """`(origin_mm, mm_per_px, width, height)` covering the union of every camera's own
-    image-border projection onto the plane, plus a small margin. `pixel_to_plane` already
-    handles distortion and camera pose correctly; this needs no new binding."""
+    image-border projection onto the plane, plus a small margin. A camera whose lens model
+    places no border pixel, such as a strong barrel lens, is fitted by a grid of samples
+    over its whole image."""
     plane = vm.Plane3.xy()
     xs: list[np.ndarray] = []
     ys: list[np.ndarray] = []
@@ -110,14 +111,19 @@ def _auto_fit_grid(
         pixels = np.concatenate([top, bottom, left, right], axis=0).astype(np.float32)
         mm = vm.pixel_to_plane(camera, pose, plane, pixels)
         valid = np.isfinite(mm).all(axis=1)
+        if not valid.any():
+            us, vs = np.meshgrid(np.linspace(0, w - 1, n), np.linspace(0, h - 1, n))
+            pixels = np.stack([us.ravel(), vs.ravel()], axis=1).astype(np.float32)
+            mm = vm.pixel_to_plane(camera, pose, plane, pixels)
+            valid = np.isfinite(mm).all(axis=1)
         if valid.any():
             xs.append(mm[valid, 0])
             ys.append(mm[valid, 1])
     if not xs:
         raise HTTPException(
             422,
-            "none of the requested cameras' image borders project onto the calibration's "
-            "z=0 plane -- pass an explicit grid, or check the calibration/plane",
+            "none of the requested cameras sees the calibration's z=0 plane -- check the "
+            "calibration, or pass a full grid: origin_mm, mm_per_px, width and height",
         )
     all_x, all_y = np.concatenate(xs), np.concatenate(ys)
     x0, x1 = float(all_x.min()), float(all_x.max())
@@ -135,9 +141,11 @@ def _auto_fit_grid(
 
 
 def _resolve_grid(req: MosaicRequest, cams: list[tuple[vm.CameraModel, np.ndarray]], images: list[np.ndarray]) -> vm.PlaneGrid:
+    g = req.grid
+    if None not in (g.origin_mm, g.mm_per_px, g.width, g.height):
+        return vm.PlaneGrid(g.origin_mm, g.mm_per_px, g.width, g.height)
     shapes = [(img.shape[1], img.shape[0]) for img in images]  # (w, h)
     auto_origin, auto_mm_per_px, auto_w, auto_h = _auto_fit_grid(cams, shapes)
-    g = req.grid
     origin = g.origin_mm if g.origin_mm is not None else auto_origin
     mm_per_px = g.mm_per_px if g.mm_per_px is not None else auto_mm_per_px
     w = g.width if g.width is not None else auto_w

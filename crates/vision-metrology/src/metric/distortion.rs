@@ -9,7 +9,7 @@
 //! iterative solve — reserve it for point-wise measurements (a caliper hit, a
 //! detected feature), never for building a per-pixel map.
 //!
-//! Both stop at the first fold of the model, which [`Lens`] finds.
+//! Both stop at the first fold of the model, see [`Lens`].
 
 use vm_primitives::Point2f;
 
@@ -56,9 +56,11 @@ fn distort_normalized(dist: &BrownConrady5, x: f32, y: f32) -> (f32, f32) {
 /// A distortion that is not monotonic folds: from some angle on, directions
 /// further out come back towards the image centre, onto pixels that show
 /// something nearer the axis. A calibration says nothing about the lens out
-/// there, so a direction past the first fold has no pixel. The limit follows
-/// from the coefficients alone, tangential ones included, and a lens without
-/// a fold has none.
+/// there, so a direction past the first fold has no pixel. The limit is one
+/// angle for all directions: that of the first fold in any of them. It follows
+/// from the coefficients alone, tangential ones included, and a lens without a
+/// fold has none. Over 20,000 random lenses it was the first fold found
+/// numerically to 1 part in 10⁹, so nothing before the fold is lost.
 ///
 /// Analytic and cheap — this is the function to build a `dst → src`
 /// undistortion [`warp::Map`](crate::warp::Map) with (see
@@ -120,70 +122,128 @@ pub(super) fn distort_with_jacobian(
     ((xd, yd), [a, b, c])
 }
 
+/// `r²` at the first fold of `dist`: infinite when it never folds, NaN when a coefficient is
+/// not finite.
+///
+/// The distortion is the gradient of a function whose Hessian is its Jacobian `J`. On a disc
+/// about the axis where `J` is positive definite that function is strictly convex, so no two
+/// directions in the disc share a pixel. The first fold is the radius where `J` first loses
+/// that in some direction.
+///
+/// With `q = |(p1, p2)|`, the radial part of `J` has the eigenvalues
+/// `g = 1 + 3 k1 r² + 5 k2 r⁴ + 7 k3 r⁶` along the radius and `a = 1 + k1 r² + k2 r⁴ + k3 r⁶`
+/// across it. At an angle whose cosine to `(p2, p1)` is `−u`, the tangential part subtracts
+/// `6 q r u` and `2 q r u` from them and couples them by `2 q r √(1 − u²)`:
+///
+/// - At `u = 1`, `J` folds where `g = 6 q r`.
+/// - Before that, `a > 10/3 q r` is enough for every other `u`: then `det J` exceeds
+///   `q² r² [(6 − 6u)(10/3 − 2u) − 4(1 − u²)] = 16 q² r² (1 − u)² ≥ 0`.
+///
+/// So the first zero of `g − 6 q r` is the fold itself, unless `a − 10/3 q r` has an earlier
+/// one, which then ends the disc a little before the fold.
+fn first_fold2(dist: &BrownConrady5) -> f64 {
+    let [k1, k2, k3, p1, p2] = [dist.k1, dist.k2, dist.k3, dist.p1, dist.p2].map(f64::from);
+    if ![k1, k2, k3, p1, p2].iter().all(|v| v.is_finite()) {
+        return f64::NAN;
+    }
+    let q = p1.hypot(p2);
+    let mut r = first_zero([1.0, -6.0 * q, 3.0 * k1, 0.0, 5.0 * k2, 0.0, 7.0 * k3]);
+    if q > 0.0 {
+        let across = [1.0, -10.0 / 3.0 * q, k1, 0.0, k2, 0.0, k3];
+        r = r.min(first_zero(across));
+    }
+    r * r
+}
+
+/// The first zero at `r > 0` of the polynomial `c` (constant term first, positive), or
+/// infinity when it stays positive. Never past the zero, up to rounding.
+///
+/// Each step expands the polynomial about the current `r` and drops the terms that raise it.
+/// What is left cannot reach zero within the step.
+fn first_zero(mut c: [f64; 7]) -> f64 {
+    const MAX_STEPS: usize = 200;
+
+    let (mut r, mut reach) = (0.0, 1.0);
+    for _ in 0..MAX_STEPS {
+        if c[1..].iter().all(|&v| v >= 0.0) {
+            return f64::INFINITY;
+        }
+        // The polynomial falls by at most `fall · t` for any `t` up to `reach`.
+        let fall = c[1..]
+            .iter()
+            .rev()
+            .fold(0.0, |f, &v| f * reach - v.min(0.0));
+        let step = reach.min(c[0] / fall);
+        // Also ends on a constant term that rounding took to zero or below.
+        if step.is_nan() || step <= 1e-13 * r {
+            break;
+        }
+        r += step;
+        reach = 2.0 * step;
+        for i in 0..c.len() - 1 {
+            for j in (i..c.len() - 1).rev() {
+                c[j] += step * c[j + 1];
+            }
+        }
+    }
+    r
+}
+
 /// A camera with the limit of its lens model: the one test of what is visible.
-///
-/// The distortion is the gradient of a function whose Hessian is its Jacobian
-/// `J`. On a disc about the axis where `J` is positive definite that function
-/// is strictly convex, so no two directions in the disc share a pixel.
-///
-/// With `s = r²` and `q = |(p1, p2)|`, the radial part has the eigenvalues
-/// `g(s) = 1 + 3 k1 s + 5 k2 s² + 7 k3 s³` along the radius and `a(s)`, the
-/// mean of `g` over `[0, r]`, across it. The tangential part takes away at most
-/// `6 q r` and `2 q r` from them, and couples the two. The disc is where
-///
-/// ```text
-/// m(s) = g(s) − 3 q (1 + s)
-/// ```
-///
-/// has been positive all the way from the axis. It gives `g > 6 q r` and
-/// `a > q (3 + s)`, which make `det J` positive in every direction. Without
-/// tangential terms the disc ends exactly at the first fold; with them, just
-/// before it.
 #[derive(Debug, Clone, Copy)]
 pub(super) struct Lens {
     camera: CameraModel,
-    /// Coefficients of `m(s)`, constant term first.
-    margin: [f64; 4],
-    /// Below this `s`, the sign of `m` tells which side of the first fold a
-    /// point is on. Nothing past it is visible, whatever `m` says there.
-    end: f64,
+    /// Coefficients of [`near`](Self::near)'s bound.
+    near: [f64; 4],
+    /// [`first_fold2`], once it is known.
+    fold2: Option<f64>,
 }
 
 impl Lens {
+    /// For one point: finds the fold only if the point needs it.
+    ///
+    /// A lens that never folds is mostly recognised here: with `k3 ≥ 0`, the lower bound
+    /// `1 − 3q + (3 k1 − 3q) s + 5 k2 s²` of `g − 6 q r` has no zero when its discriminant is
+    /// negative.
     #[inline]
     pub(super) fn new(camera: &CameraModel) -> Self {
         let d = &camera.distortion;
-        let q3 = 3.0 * (d.p1 as f64).hypot(d.p2 as f64);
-        let margin = [
-            1.0 - q3,
-            3.0 * d.k1 as f64 - q3,
-            5.0 * d.k2 as f64,
-            7.0 * d.k3 as f64,
-        ];
-        // The local minimum of the cubic, when it has one at `s > 0`. If `m`
-        // is negative there, it recovers beyond, but the fold came first.
-        let [_, c1, c2, c3] = margin;
-        let root = (c2 * c2 - 3.0 * c1 * c3).sqrt();
-        let dip = if c2 >= 0.0 {
-            -c1 / (c2 + root)
-        } else {
-            (root - c2) / (3.0 * c3)
-        };
-        let mut lens = Self {
+        let q3 = 3.0 * (d.p1.abs() as f64 + d.p2.abs() as f64);
+        let [k1, k2, k3] = [d.k1, d.k2, d.k3].map(f64::from);
+        let slope = 3.0 * k1 - q3;
+        // 19.9 for 20: a lens this close to folding is left to the search for the fold.
+        let never = slope * slope < 19.9 * k2 * (1.0 - q3) && q3 < 1.0;
+        let never = never && (0.0..f64::INFINITY).contains(&k3) && k2 < f64::INFINITY;
+        Self {
             camera: *camera,
-            margin,
-            end: f64::INFINITY,
-        };
-        if dip > 0.0 && lens.margin_at(dip) <= 0.0 {
-            lens.end = dip;
+            near: [
+                1.0 - q3,
+                q3 + 3.0 * k1.abs(),
+                5.0 * k2.abs(),
+                7.0 * k3.abs(),
+            ],
+            fold2: never.then_some(f64::INFINITY),
         }
-        lens
     }
 
+    /// For many points: finds the fold once.
+    pub(super) fn for_many(camera: &CameraModel) -> Self {
+        Self::new(camera).with_fold()
+    }
+
+    fn with_fold(mut self) -> Self {
+        self.fold2
+            .get_or_insert_with(|| first_fold2(&self.camera.distortion));
+        self
+    }
+
+    /// Whether `s = r²` is before the first fold by a bound that needs no root, which holds
+    /// for most images. It is below `g − 6 q r` and `a − 10/3 q r` of [`first_fold2`], since
+    /// `6 q r ≤ 3 q (1 + s)`, and falls all the way from the axis.
     #[inline]
-    fn margin_at(&self, s: f64) -> f64 {
-        let [c0, c1, c2, c3] = self.margin;
-        c0 + s * (c1 + s * (c2 + s * c3))
+    fn near(&self, s: f64) -> bool {
+        let [c0, c1, c2, c3] = self.near;
+        c0 - s * (c1 + s * (c2 + s * c3)) > 1e-3
     }
 
     /// Whether the direction `(x, y)` lies before the first fold. False for a
@@ -191,7 +251,10 @@ impl Lens {
     #[inline]
     fn sees(&self, x: f64, y: f64) -> bool {
         let s = x * x + y * y;
-        s < self.end && self.margin_at(s) > 0.0
+        match self.fold2 {
+            Some(fold2) => s < fold2,
+            None => self.near(s) || s < first_fold2(&self.camera.distortion),
+        }
     }
 
     /// [`distort_pixel`], `None` when the direction is not visible.
@@ -217,9 +280,11 @@ impl Lens {
         let v = (pixel.y as f64 - intr.cy as f64) / intr.fy as f64;
         let u = (pixel.x as f64 - intr.cx as f64 - intr.skew as f64 * v) / intr.fx as f64;
         let size = u.hypot(v);
-        if !size.is_finite() {
+        let focal = intr.fx.is_finite() && intr.fy.is_finite();
+        if !(size.is_finite() && focal && self.sees(0.0, 0.0)) {
             return None;
         }
+        let mut lens = *self;
 
         let (mut x, mut y) = (0.0, 0.0);
         let (mut at, mut jac) = distort_with_jacobian(&self.camera.distortion, x, y);
@@ -235,7 +300,10 @@ impl Lens {
             let mut t = 1.0;
             loop {
                 let (nx, ny) = (x + t * dx, y + t * dy);
-                if self.sees(nx, ny) {
+                if !lens.near(nx * nx + ny * ny) {
+                    lens = lens.with_fold();
+                }
+                if lens.sees(nx, ny) {
                     let (nat, njac) = distort_with_jacobian(&self.camera.distortion, nx, ny);
                     let noff = (u - nat.0).hypot(v - nat.1);
                     if noff <= (1.0 - 0.25 * t) * off {
@@ -294,56 +362,94 @@ mod tests {
         assert!(max_err < 1e-6, "round-trip max error {max_err}");
     }
 
-    /// The claim in [`Lens`]'s docs: the Jacobian is positive definite in every
-    /// direction inside the limit, and the limit is close to the first place
-    /// where it is not.
-    #[test]
-    fn the_limit_is_just_inside_the_first_fold() {
-        // The nearest `r` up to 3 with a direction where `J` is not definite.
-        let first_fold = |d: &BrownConrady5| {
-            (1..=6000).map(|i| i as f64 * 5e-4).find(|r| {
-                (0..180).any(|a| {
-                    let (sn, cs) = (a as f64 * 2.0).to_radians().sin_cos();
-                    let (_, [a, b, c]) = distort_with_jacobian(d, r * cs, r * sn);
-                    !(a > 0.0 && a * c - b * b > 0.0)
-                })
-            })
+    /// Random lenses: strong and weak, with and without tangential terms.
+    fn random_lenses(count: usize) -> impl Iterator<Item = BrownConrady5> {
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let mut uniform = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f64 / (1u64 << 53) as f64
         };
-        let mut folds = 0;
-        for k1 in [-1.0f32, -0.35, -0.1, 0.0, 0.3] {
-            for k2 in [-0.5f32, 0.0, 0.12, 0.6] {
-                for k3 in [-0.2f32, 0.0, 0.05] {
-                    for (p1, p2) in [
-                        (0.0f32, 0.0f32),
-                        (0.001, -0.0005),
-                        (0.0, 0.01),
-                        (0.03, 0.04),
-                    ] {
-                        let distortion = BrownConrady5 { k1, k2, k3, p1, p2 };
-                        let lens = Lens::new(&CameraModel {
-                            distortion,
-                            ..Default::default()
-                        });
-                        let limit = (1..=6000)
-                            .map(|i| i as f64 * 5e-4)
-                            .find(|&r| !lens.sees(r, 0.0));
-                        let q = (p1 as f64).hypot(p2 as f64);
-                        let (limit, fold) = (limit.unwrap_or(3.0), first_fold(&distortion));
-                        folds += fold.is_some() as usize;
-                        let fold = fold.unwrap_or(3.0);
-                        assert!(limit <= fold + 1e-9, "{distortion:?}: {limit} past {fold}");
-                        // A pure decentring term folds far out, where the bound is coarse.
-                        if fold < 1.5 && q <= 0.01 {
-                            assert!(limit > 0.97 * fold, "{distortion:?}: {limit} vs {fold}");
-                        }
-                        if q == 0.0 {
-                            assert!((limit - fold).abs() < 1.1e-3, "{distortion:?}");
-                        }
-                    }
-                }
+        (0..count).map(move |i| {
+            let q = match i % 4 {
+                0 => 0.0,
+                _ => 10f64.powf(-4.0 + 3.7 * uniform()),
+            };
+            let (sn, cs) = (std::f64::consts::TAU * uniform()).sin_cos();
+            BrownConrady5 {
+                k1: (-1.0 + 1.6 * uniform()) as f32,
+                k2: ((-0.6 + 1.2 * uniform()) * uniform().powi(2)) as f32,
+                k3: ((-0.2 + 0.4 * uniform()) * uniform().powi(3)) as f32,
+                p1: (q * cs) as f32,
+                p2: (q * sn) as f32,
+            }
+        })
+    }
+
+    /// The Jacobian is positive definite at radius `r` in every direction. The direction
+    /// opposite to `(p2, p1)` is where the tangential terms take most away.
+    fn definite(d: &BrownConrady5, r: f64) -> bool {
+        let worst = (-d.p1 as f64).atan2(-d.p2 as f64);
+        (0..24).all(|i| {
+            let (sn, cs) = (worst + i as f64 / 24.0 * std::f64::consts::TAU).sin_cos();
+            let (_, [a, b, c]) = distort_with_jacobian(d, r * cs, r * sn);
+            a > 0.0 && a * c - b * b > 0.0
+        })
+    }
+
+    #[test]
+    fn the_limit_is_the_first_fold() {
+        const REACH: f64 = 6.0;
+        let (mut folds, mut far, mut never) = (0, 0, 0);
+        for d in random_lenses(20_000) {
+            let fold = first_fold2(&d).sqrt();
+            let camera = CameraModel {
+                distortion: d,
+                ..camera_with_distortion()
+            };
+            if Lens::new(&camera).fold2.is_some() {
+                assert_eq!(fold, f64::INFINITY, "{d:?}");
+                never += 1;
+            }
+            for i in 1..60 {
+                let r = i as f64 / 60.0 * fold.min(REACH);
+                assert!(definite(&d, r), "{d:?}: folds at {r}, limit {fold}");
+            }
+            if fold.is_finite() {
+                assert!(definite(&d, fold * (1.0 - 1e-9)), "{d:?} before {fold}");
+                assert!(!definite(&d, fold * (1.0 + 1e-9)), "{d:?} past {fold}");
+                folds += 1;
+                far += (fold > 1.5) as usize;
             }
         }
-        assert!(folds > 100, "{folds} lenses fold");
+        assert!(folds > 10_000 && far > 1_000, "{folds} fold, {far} far out");
+        assert!(never > 1_000, "{never} are known not to fold");
+    }
+
+    /// The shortcut for one point decides nothing: the results are those of the fold itself.
+    #[test]
+    fn one_point_and_many_give_the_same_bits() {
+        let bits = |p: Option<Point2f>| p.map(|p| (p.x.to_bits(), p.y.to_bits()));
+        for (i, distortion) in random_lenses(5_000).enumerate() {
+            let camera = CameraModel {
+                distortion,
+                ..camera_with_distortion()
+            };
+            let (one, many) = (Lens::new(&camera), Lens::for_many(&camera));
+            let fold = first_fold2(&distortion).sqrt().min(4.0);
+            for k in 0..60 {
+                let r = k as f64 / 50.0 * fold;
+                let (sn, cs) = (i as f64 + 2.4 * k as f64).sin_cos();
+                assert_eq!(one.sees(r * cs, r * sn), many.sees(r * cs, r * sn));
+                let n = Point2f::new((r * cs) as f32, (r * sn) as f32);
+                let pixel = one.distort(n);
+                assert_eq!(bits(pixel), bits(many.distort(n)), "{distortion:?} at {n}");
+                let pixel = pixel.unwrap_or(Point2f::new(20.0 * k as f32, 100.0));
+                let (a, b) = (one.undistort(pixel), many.undistort(pixel));
+                assert_eq!(bits(a), bits(b), "{distortion:?} at pixel {pixel}");
+            }
+        }
     }
 
     #[test]

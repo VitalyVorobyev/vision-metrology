@@ -198,6 +198,61 @@ def test_mosaic_explicit_grid_overrides_auto_fit(tmp_path, monkeypatch) -> None:
     assert body["origin_mm"] == [-20.0, -20.0]
 
 
+_GRID = {"origin_mm": [-60.0, -40.0], "mm_per_px": 1.0, "width": 120, "height": 80}
+
+
+def _mosaic_of(client: TestClient, edit, grid: dict):
+    """A mosaic of two flat images under the synthetic rig, each camera changed by `edit`."""
+    doc = json.loads(_table_calibration_bytes())
+    for name in ("camera0", "camera1"):
+        edit(doc["intrinsic"][name], doc["extrinsic"][name])
+    files = {"file": ("calibration.json", json.dumps(doc).encode(), "application/json")}
+    calibration = client.post("/api/calibration", files=files).json()["id"]
+    buf = io.BytesIO()
+    PILImage.fromarray(np.full((RAW_H, RAW_W), 160, np.uint8)).save(buf, "PNG")
+    image = client.post("/api/images", files={"file": ("raw.png", buf.getvalue(), "image/png")}).json()["id"]
+    cameras = [{"camera_index": i, "image_id": image} for i in (0, 1)]
+    return client.post("/api/mosaic", json={"calibration_id": calibration, "cameras": cameras, "grid": grid})
+
+
+def _strong_barrel(intrinsic: dict, _extrinsic: dict) -> None:
+    """The lens model ends 98 px from the centre, inside every border of the image."""
+    intrinsic["matrix"] = [[150.0, 0.0, CX], [0.0, 150.0, CY], [0.0, 0.0, 1.0]]
+    intrinsic["distortion"] = [-0.35, 0.0, 0.0, 0.0, 0.0]
+
+
+def _facing_away(_intrinsic: dict, extrinsic: dict) -> None:
+    extrinsic["sensor2camera"][2][3] = -STANDOFF_MM
+
+
+def test_mosaic_of_a_lens_that_sees_no_image_border(tmp_path, monkeypatch) -> None:
+    _isolate_store(tmp_path, monkeypatch)
+    client = TestClient(create_app())
+    explicit = _mosaic_of(client, _strong_barrel, _GRID)
+    assert explicit.status_code == 200, explicit.text
+    assert explicit.json()["union_coverage_fraction"] == 1.0
+    assert explicit.json()["origin_mm"] == _GRID["origin_mm"]
+
+    fitted = _mosaic_of(client, _strong_barrel, {})
+    assert fitted.status_code == 200, fitted.text
+    # Each view is a disc of 488 mm radius, and the discs are 160 mm apart.
+    span = fitted.json()["width"] * fitted.json()["mm_per_px"]
+    assert 850.0 < span < 1180.0
+    assert fitted.json()["union_coverage_fraction"] > 0.6
+
+
+def test_mosaic_that_no_camera_sees_needs_an_explicit_grid(tmp_path, monkeypatch) -> None:
+    _isolate_store(tmp_path, monkeypatch)
+    client = TestClient(create_app())
+    for grid in ({}, {k: v for k, v in _GRID.items() if k != "height"}):
+        response = _mosaic_of(client, _facing_away, grid)
+        assert response.status_code == 422
+        assert "pass a full grid" in response.json()["detail"]
+    explicit = _mosaic_of(client, _facing_away, _GRID)
+    assert explicit.status_code == 200, explicit.text
+    assert explicit.json()["union_coverage_fraction"] == 0.0
+
+
 def test_mosaic_rejects_unknown_calibration(tmp_path, monkeypatch) -> None:
     _isolate_store(tmp_path, monkeypatch)
     client = TestClient(create_app())

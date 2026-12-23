@@ -236,6 +236,21 @@ fn a_degenerate_pixel_or_lens_has_no_answer_and_returns() {
             .x
             .is_nan()
     );
+    // Also at the principal point, where a finite lens needs no step.
+    let centre = Point2f::new(639.5, 511.5);
+    for bad in [f32::NAN, f32::INFINITY] {
+        for i in 0..5 {
+            let mut c = [0.0; 5];
+            c[i] = bad;
+            let cam = camera(600.0, [c[0], c[1], c[2]], [c[3], c[4]]);
+            assert!(undistort_pixel(&cam, centre).x.is_nan(), "{bad} in {i}");
+        }
+        let cam = camera(bad, [0.0; 3], [0.0; 2]);
+        assert!(
+            undistort_pixel(&cam, centre).x.is_nan(),
+            "focal length {bad}"
+        );
+    }
     // Absurd but finite numbers end too.
     for k in [1e30f32, -1e30, f32::MAX, f32::MIN] {
         for p in [0.0, k] {
@@ -309,6 +324,15 @@ fn curves_and_laser_profiles_refuse_a_pixel_beyond_the_rim() {
 
 /// Lenses that fold at a direction the tests below reach, some with tangential terms and
 /// some unfolding again further out.
+/// A lens with tangential terms whose first fold is at r = 4.88.
+fn far_fold() -> CameraModel {
+    camera(
+        600.0,
+        [-0.4999103, 0.12847516, -0.003479971],
+        [0.009747626, -0.006921391],
+    )
+}
+
 fn folding() -> Vec<CameraModel> {
     let table = include_bytes!("fixtures/table_calibration.json");
     let mut cams = vec![import_table_calibration(table).unwrap()[0].0];
@@ -317,6 +341,9 @@ fn folding() -> Vec<CameraModel> {
             cams.push(camera(600.0, k, p));
         }
     }
+    // Tangential terms with a fold far from r = 1.
+    cams.push(far_fold());
+    cams.push(camera(600.0, [0.0; 3], [0.35, 0.0]));
     cams
 }
 
@@ -345,8 +372,7 @@ fn a_direction_past_the_fold_is_not_visible() {
                 let r = step as f64 * 0.02 * fold;
                 let at = Point2f::new((276.0 * r * cs) as f32, (276.0 * r * sn) as f32);
                 let got = plane_to_pixel(&cam, &pose, at);
-                // The model's limit stops just short of a fold with tangential terms.
-                if r < 0.98 * fold {
+                if r < 0.9998 * fold {
                     let want = to_pixel(&cam, model(&cam, r * cs, r * sn).0);
                     let px = got.expect("visible");
                     let err = (px.x as f64 - want.0).hypot(px.y as f64 - want.1);
@@ -401,16 +427,16 @@ fn whole_image_maps_leave_directions_past_the_fold_empty() {
                 let (x, y) = direction(i % n, i / n);
                 let r = x.hypot(y);
                 let lands = inside(to_pixel(&cam, model(&cam, x, y).0));
-                if r < 0.98 * fold && lands {
+                if r < 0.999 * fold && lands {
                     seen += 1;
                     assert_eq!(m, 255, "{:?} at r = {r}", cam.distortion);
-                } else if r > 1.05 * fold && lands {
+                } else if r > 1.001 * fold && lands {
                     hidden += 1;
                     assert_eq!(m, 0, "{:?} at r = {r}", cam.distortion);
                 }
             }
             assert!(
-                seen > 20 && hidden > 20,
+                seen > 20 && hidden > 10,
                 "{:?}: {seen}, {hidden}",
                 cam.distortion
             );
@@ -442,12 +468,36 @@ fn whole_image_maps_leave_directions_past_the_fold_empty() {
         let mask = mask_of(&undistort_map(&small, n, n), n, n);
         for (i, &m) in mask.iter().enumerate() {
             let at = |v: usize| (v as f64 - (n - 1) as f64 / 2.0) / small.intrinsics.fx as f64;
-            if at(i % n).hypot(at(i / n)) > 1.05 * fold {
+            if at(i % n).hypot(at(i / n)) > 1.001 * fold {
                 assert_eq!(m, 0, "{:?} at {i}", cam.distortion);
             }
         }
         assert_eq!(mask[n * n / 2], 255);
     }
+}
+
+/// Tangential terms do not cost any of the image: a lens that folds far outside answers at
+/// every pixel, and a purely tangential one at its centre.
+#[test]
+fn tangential_terms_leave_the_image_before_the_fold_whole() {
+    let cam = far_fold();
+    let refused = (0..H)
+        .step_by(8)
+        .flat_map(|y| (0..W).step_by(8).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let px = Point2f::new(x as f32, y as f32);
+            let n = undistort_pixel(&cam, px);
+            let back = distort_pixel(&cam, n);
+            let off = (back - px).norm();
+            off.is_nan() || off > 1e-2
+        })
+        .count();
+    assert_eq!(refused, 0);
+
+    let cam = camera(100_000.0, [0.0; 3], [0.35, 0.0]);
+    let centre = undistort_pixel(&cam, Point2f::new(639.5, 511.5));
+    assert_eq!((centre.x, centre.y), (0.0, 0.0));
+    assert!(undistort_pixel(&cam, Point2f::new(0.0, 0.0)).x.is_finite());
 }
 
 /// Without a fold nothing moves: the forward model gives the bits of its `f32` formula.
