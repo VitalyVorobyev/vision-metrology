@@ -96,7 +96,8 @@ impl PartialOrd for Entry {
 /// Only the order of the values matters, so any finite values work, negative ones included,
 /// and `-0.0` equals `0.0`. Negative infinity floods before every finite value, positive
 /// infinity after them, and NaN last of all. Such pixels are still labelled: exclude pixels by
-/// masking the result.
+/// masking the result. Equal values flood in the order in which they are reached, so on a
+/// plateau the boundary may lie elsewhere in a turned or mirrored image.
 ///
 /// `markers` is a list of seed pixel coordinates `(x, y)` in pixel-center convention.
 /// Each seed defines a distinct region; its label equals its index in the slice.

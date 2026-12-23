@@ -367,6 +367,10 @@ name = "accuracy"
 required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metric", "segment"]
 
 [[test]]
+name = "invariance"
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "scale", "segment", "warp"]
+
+[[test]]
 name = "segment_boundaries"
 required-features = ["segment"]
 

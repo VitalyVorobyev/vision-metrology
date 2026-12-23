@@ -10,7 +10,7 @@ use super::map::Map;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Interp {
-    /// Round to the nearest source pixel. One tap.
+    /// Round to the nearest source pixel, a tie away from zero. One tap.
     Nearest,
     /// Bilinear blend of the four surrounding source pixels.
     Bilinear,

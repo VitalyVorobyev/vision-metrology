@@ -161,6 +161,8 @@ node tools/smoke-npm.mjs
 - **The accuracy suite pins envelopes** at about 1.5× the measured worst case. A new
   operator adds a row, and its numbers go into
   [`docs/performance.md`](docs/performance.md).
+- **The invariance tables** (`crates/*/tests/invariance/`) say how each operator answers a
+  shifted, scaled, turned, brighter or damaged input, and a new operator adds its row.
 - **The CaliperBench golden fixture** (`tests/fixtures/caliperbench_golden.json`) holds
   what CaliperBench's own baselines return on small inline images, and
   `tests/caliperbench_protocol.rs` checks `examples/caliperbench_run.rs` against it. It is

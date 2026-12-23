@@ -4,7 +4,7 @@ use super::pixel::Pixel;
 
 /// Sample image `img` at continuous position `(x, y)` using nearest-neighbor interpolation.
 ///
-/// Rounds `(x, y)` to the nearest integer index and applies `border` for
+/// Rounds `(x, y)` to the nearest integer index, a tie away from zero, and applies `border` for
 /// out-of-bounds coordinates.
 ///
 /// # Panics
