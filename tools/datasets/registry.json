@@ -177,7 +177,7 @@
       ],
       "split": "splits/hrf.json",
       "annotations": {"path": "annotations/hrf/annotations.json", "licence": "CC-BY-4.0", "what": "our own two-pass cross-section annotations of vessel walls, at stations derived from the dataset's vessel masks"},
-      "used_by": ["tools/bead_eval/crosssections.py", "tools/bead_eval/crosssection_eval.py"],
+      "used_by": ["tools/bead_eval/crosssections.py", "tools/bead_eval/crosssection_eval.py", "tools/decimation_eval"],
       "notes": "45 fundus images, 3504x2336, 15 each of healthy, diabetic retinopathy and glaucoma, with one binary vessel segmentation and a field-of-view mask each. It has no width or paired-edge annotations, so this project annotates cross-sections itself (annotations/hrf/)."
     },
     {
@@ -230,6 +230,290 @@
       "split": null,
       "used_by": ["tools/bead_eval/adhesive.py"],
       "notes": "Real 1024x1024 images of adhesive beads with defects, without centrelines."
+    },
+    {
+      "id": "commons-parts",
+      "name": "Commons photographs of parts and structures",
+      "aliases": ["Commons parts"],
+      "status": "verified",
+      "source": "https://commons.wikimedia.org/",
+      "licence": {"text": "per photograph, as stated on its page and named in `files`: CC0-1.0, CC-BY-2.0, CC-BY-3.0 or CC-BY-4.0", "url": "https://commons.wikimedia.org/wiki/Commons:Licensing"},
+      "aggregates": "yes, with attribution: every photograph is its uploader's own work under a licence that allows any use",
+      "citation": "24 photographs from Wikimedia Commons; the title, author, licence and page of each are in `files`",
+      "route": "direct download from Wikimedia Commons, no sign-up; the 3840 px renditions, because Wikimedia asks automated clients to take its standard sizes and not the originals",
+      "size_bytes": 62080678,
+      "local_path": "data/commons-parts",
+      "pause_s": 10,
+      "files": [
+        {
+          "name": "brickworks-gear.jpg",
+          "group": "parts",
+          "title": "Brickworks Don Valley 06.jpg",
+          "author": "ImagePerson",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Brickworks_Don_Valley_06.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/82/Brickworks_Don_Valley_06.jpg/3840px-Brickworks_Don_Valley_06.jpg",
+          "size": 1751738,
+          "sha256": "8d069ca512a02dced59cf8082a114271a0842a54226048cb7aa3ce934529f08c"
+        },
+        {
+          "name": "graphics-card.jpg",
+          "group": "parts",
+          "title": "Gigabyte GeForce RTX 3090 Eagle OC 24G, 24576 MiB GDDR6X Front 20201114 DSC5880.jpg",
+          "author": "PantheraLeo1359531",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Gigabyte_GeForce_RTX_3090_Eagle_OC_24G,_24576_MiB_GDDR6X_Front_20201114_DSC5880.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/91/Gigabyte_GeForce_RTX_3090_Eagle_OC_24G%2C_24576_MiB_GDDR6X_Front_20201114_DSC5880.jpg/3840px-Gigabyte_GeForce_RTX_3090_Eagle_OC_24G%2C_24576_MiB_GDDR6X_Front_20201114_DSC5880.jpg",
+          "size": 1478416,
+          "sha256": "864aaaad0e43c02ec3f22910e6d58226f7a17218bd956df2583026c093cf3ac1"
+        },
+        {
+          "name": "mainboard.jpg",
+          "group": "parts",
+          "title": "MacBook 2008 1.jpg",
+          "author": "Perituss",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:MacBook_2008_1.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/93/MacBook_2008_1.jpg/3840px-MacBook_2008_1.jpg",
+          "size": 2343676,
+          "sha256": "02b9ff13f96eafdaf9260b32a2a3d5f583e285990f2e191c07dbd2e9426e5923"
+        },
+        {
+          "name": "differential.jpg",
+          "group": "parts",
+          "title": "Subaru Crosstrek S-HEV rear differential.jpg",
+          "author": "TTTNIS",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Subaru_Crosstrek_S-HEV_rear_differential.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Subaru_Crosstrek_S-HEV_rear_differential.jpg/3840px-Subaru_Crosstrek_S-HEV_rear_differential.jpg",
+          "size": 1855531,
+          "sha256": "e0cb9c7fb77e2220c4e31e926b69e0ecab1856c28a66f9d157f5241e2a620078"
+        },
+        {
+          "name": "propeller.jpg",
+          "group": "parts",
+          "title": "Propeller of the USS Blessman at the New Taipei City Weapon Park.jpg",
+          "author": "Mosbatho",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Propeller_of_the_USS_Blessman_at_the_New_Taipei_City_Weapon_Park.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/09/Propeller_of_the_USS_Blessman_at_the_New_Taipei_City_Weapon_Park.jpg/3840px-Propeller_of_the_USS_Blessman_at_the_New_Taipei_City_Weapon_Park.jpg",
+          "size": 2414042,
+          "sha256": "ac7c17563ed30fd797ae0abd02b723a24adbdb4bd250c6e7e0e867e5c46a1f5a"
+        },
+        {
+          "name": "tools.jpg",
+          "group": "parts",
+          "title": "Tools 66.jpg",
+          "author": "Wilfredo Rodríguez (Wilfredor)",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Tools_66.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/ce/Tools_66.jpg/3840px-Tools_66.jpg",
+          "size": 1658587,
+          "sha256": "7ebba97d7583e1caf294d4ef6119350dc897c6fc2e714ac32347fe1cf3062573"
+        },
+        {
+          "name": "aeroplane.jpg",
+          "group": "parts",
+          "title": "Commonwealth Aircraft Corporation CA-18 Mustang Mk.21 Jersey Jerk 44-15152 Duxford 2024 02.jpg",
+          "author": "Julian Herzog",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Commonwealth_Aircraft_Corporation_CA-18_Mustang_Mk.21_Jersey_Jerk_44-15152_Duxford_2024_02.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Commonwealth_Aircraft_Corporation_CA-18_Mustang_Mk.21_Jersey_Jerk_44-15152_Duxford_2024_02.jpg/3840px-Commonwealth_Aircraft_Corporation_CA-18_Mustang_Mk.21_Jersey_Jerk_44-15152_Duxford_2024_02.jpg",
+          "size": 1759820,
+          "sha256": "6e85ddc594da4c1cc4766d568ea4c1abe7c2d7e5f4064a14070aa216b23d97bc"
+        },
+        {
+          "name": "wrenches.jpg",
+          "group": "parts",
+          "title": "Monkey wrench Mexico 1900.jpg",
+          "author": "Carlos Valenzuela Montuy",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Monkey_wrench_Mexico_1900.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/70/Monkey_wrench_Mexico_1900.jpg/3840px-Monkey_wrench_Mexico_1900.jpg",
+          "size": 772310,
+          "sha256": "4403807e6b37a28e1ce4c73c5d293c80de9cc7798cb8de8f6905c60757352f43"
+        },
+        {
+          "name": "armoured-car.jpg",
+          "group": "parts",
+          "title": "DSC06008 Achleitner PMV Survivor II, WEGA, Front, 2023-10.jpg",
+          "author": "Aciarium",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:DSC06008_Achleitner_PMV_Survivor_II,_WEGA,_Front,_2023-10.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/DSC06008_Achleitner_PMV_Survivor_II%2C_WEGA%2C_Front%2C_2023-10.jpg/3840px-DSC06008_Achleitner_PMV_Survivor_II%2C_WEGA%2C_Front%2C_2023-10.jpg",
+          "size": 2943945,
+          "sha256": "85675e668f83ee24c342f69a4af6eb2daf1fb5af27bdab5d2956d5bef5b517f5"
+        },
+        {
+          "name": "pulley.jpg",
+          "group": "parts",
+          "title": "Pulley wheel, Téléski du Cloudit, Villard-Reculas, 2026.jpg",
+          "author": "DimiTalen",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Pulley_wheel,_T%C3%A9l%C3%A9ski_du_Cloudit,_Villard-Reculas,_2026.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2d/Pulley_wheel%2C_T%C3%A9l%C3%A9ski_du_Cloudit%2C_Villard-Reculas%2C_2026.jpg/3840px-Pulley_wheel%2C_T%C3%A9l%C3%A9ski_du_Cloudit%2C_Villard-Reculas%2C_2026.jpg",
+          "size": 1419756,
+          "sha256": "2c96f853b0c33da07fc33302e2c9c070d6fb310ee0682de1e935030c7545a0b4"
+        },
+        {
+          "name": "ball-valve.jpg",
+          "group": "parts",
+          "title": "Close-up view of a red valve on a metallic pipe system with a pressure gauge in an industrial setting.jpg",
+          "author": "Shixart1985",
+          "licence": "CC-BY-2.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Close-up_view_of_a_red_valve_on_a_metallic_pipe_system_with_a_pressure_gauge_in_an_industrial_setting.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/cf/Close-up_view_of_a_red_valve_on_a_metallic_pipe_system_with_a_pressure_gauge_in_an_industrial_setting.jpg/3840px-Close-up_view_of_a_red_valve_on_a_metallic_pipe_system_with_a_pressure_gauge_in_an_industrial_setting.jpg",
+          "size": 1700310,
+          "sha256": "0b85b45fbd5898d5288d906fa766687ce6f8018b0d6db86b07ffe242da2aceba"
+        },
+        {
+          "name": "leather-tools.jpg",
+          "group": "parts",
+          "title": "Leather working tools (DSC08329).jpg",
+          "author": "Trougnouf (Benoit Brummer), Les cuirs d'Agathe",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Leather_working_tools_(DSC08329).jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/Leather_working_tools_%28DSC08329%29.jpg/3840px-Leather_working_tools_%28DSC08329%29.jpg",
+          "size": 2729120,
+          "sha256": "016a102fcf113be04ea5f49aa7e1e442770770311c37a804e2f2628964703d3e"
+        },
+        {
+          "name": "fire-pump.jpg",
+          "group": "parts",
+          "title": "Hydrophor - Heinrich Kurtz - 1890.jpg",
+          "author": "H. Zell",
+          "licence": "CC-BY-3.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Hydrophor_-_Heinrich_Kurtz_-_1890.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Hydrophor_-_Heinrich_Kurtz_-_1890.jpg/3840px-Hydrophor_-_Heinrich_Kurtz_-_1890.jpg",
+          "size": 2768633,
+          "sha256": "7a87a18221d701019ee1ceecf98468737876611b353b25e4fef6566a5d03a724"
+        },
+        {
+          "name": "hand-pump.jpg",
+          "group": "parts",
+          "title": "Pompe à bras Briau A.jpg",
+          "author": "Renhour48",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Pompe_%C3%A0_bras_Briau_A.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/49/Pompe_%C3%A0_bras_Briau_A.jpg/3840px-Pompe_%C3%A0_bras_Briau_A.jpg",
+          "size": 1863583,
+          "sha256": "2f2f0c9f85188536bfef41a1eea95366fb8483e827d891a4d1a6900eb31d2d46"
+        },
+        {
+          "name": "mill-gears.jpg",
+          "group": "parts",
+          "title": "Différentes engrenages de grande taille.jpg",
+          "author": "Parchaco",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Diff%C3%A9rentes_engrenages_de_grande_taille.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dc/Diff%C3%A9rentes_engrenages_de_grande_taille.jpg/3840px-Diff%C3%A9rentes_engrenages_de_grande_taille.jpg",
+          "size": 3066192,
+          "sha256": "7f714c8188ea6697908c13aafa430546cc20b5b34cc63dc9837a4b5df9b46a13"
+        },
+        {
+          "name": "school-facade.jpg",
+          "group": "structures",
+          "title": "20250412 Berufliche Schulen Bergsonstraße 01.jpg",
+          "author": "Flocci Nivis",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:20250412_Berufliche_Schulen_Bergsonstra%C3%9Fe_01.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c0/20250412_Berufliche_Schulen_Bergsonstra%C3%9Fe_01.jpg/3840px-20250412_Berufliche_Schulen_Bergsonstra%C3%9Fe_01.jpg",
+          "size": 3544330,
+          "sha256": "15d5c47e1d0d96ce07fe796b4ddc730d8729590c3665d65480b6c7ed734ded14"
+        },
+        {
+          "name": "workshop.jpg",
+          "group": "structures",
+          "title": "Coolah Auto Smash and Mechanical 001.JPG",
+          "author": "Mattinbgn",
+          "licence": "CC-BY-3.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Coolah_Auto_Smash_and_Mechanical_001.JPG",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Coolah_Auto_Smash_and_Mechanical_001.JPG/3840px-Coolah_Auto_Smash_and_Mechanical_001.JPG",
+          "size": 2220209,
+          "sha256": "5b1ac889a00d28c991c4f7944e490c2ff2505aad158c5afe97e223e024300916"
+        },
+        {
+          "name": "clock-tower.jpg",
+          "group": "structures",
+          "title": "Big Ben Elizabeth Tower London 2023 01.jpg",
+          "author": "Julian Herzog",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Big_Ben_Elizabeth_Tower_London_2023_01.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f7/Big_Ben_Elizabeth_Tower_London_2023_01.jpg/3840px-Big_Ben_Elizabeth_Tower_London_2023_01.jpg",
+          "size": 4604201,
+          "sha256": "559285af28f3e28c5508bdaa89f5ecd978a9488ef8f368575951cf2c1a5c5f48"
+        },
+        {
+          "name": "waterfront.jpg",
+          "group": "structures",
+          "title": "Fraumünster, Münsterbrücke and St. Peter, Zürich, 20250330 1243 7934.jpg",
+          "author": "Jakub Hałun",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Fraum%C3%BCnster,_M%C3%BCnsterbr%C3%BCcke_and_St._Peter,_Z%C3%BCrich,_20250330_1243_7934.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Fraum%C3%BCnster%2C_M%C3%BCnsterbr%C3%BCcke_and_St._Peter%2C_Z%C3%BCrich%2C_20250330_1243_7934.jpg/3840px-Fraum%C3%BCnster%2C_M%C3%BCnsterbr%C3%BCcke_and_St._Peter%2C_Z%C3%BCrich%2C_20250330_1243_7934.jpg",
+          "size": 2061913,
+          "sha256": "e48183ade8445604701b6fdd6db01565b025ee776ae51f302309209d7684fc97"
+        },
+        {
+          "name": "cover-rectangular.jpg",
+          "group": "structures",
+          "title": "Ej lightower Made in USA street hole cover - Beacon Hill - Boston, MA - DSC02352.jpg",
+          "author": "Daderot",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Ej_lightower_Made_in_USA_street_hole_cover_-_Beacon_Hill_-_Boston,_MA_-_DSC02352.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6e/Ej_lightower_Made_in_USA_street_hole_cover_-_Beacon_Hill_-_Boston%2C_MA_-_DSC02352.jpg/3840px-Ej_lightower_Made_in_USA_street_hole_cover_-_Beacon_Hill_-_Boston%2C_MA_-_DSC02352.jpg",
+          "size": 3506884,
+          "sha256": "bf85f8a45a0fcdd3c2bc10f5e0a7e3bfb9e0fdff682ae6e1e2fe0c1cce87423b"
+        },
+        {
+          "name": "cover-munich.jpg",
+          "group": "structures",
+          "title": "Manhole cover in Munchen.jpg",
+          "author": "AuHaidhausen",
+          "licence": "CC-BY-4.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Manhole_cover_in_Munchen.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Manhole_cover_in_Munchen.jpg/3840px-Manhole_cover_in_Munchen.jpg",
+          "size": 6580288,
+          "sha256": "ef956afa44a570352d16a3a6da2b232e63505ffe839e62cf03c1a5c7614a7486"
+        },
+        {
+          "name": "clock-wall.jpg",
+          "group": "structures",
+          "title": "Moscow, 1st Kazachy 8 fence ornaments June 2022 04.jpg",
+          "author": "Retired electrician",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Moscow,_1st_Kazachy_8_fence_ornaments_June_2022_04.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Moscow%2C_1st_Kazachy_8_fence_ornaments_June_2022_04.jpg/3840px-Moscow%2C_1st_Kazachy_8_fence_ornaments_June_2022_04.jpg",
+          "size": 3157118,
+          "sha256": "16223008de3b5331efe8fbebba8035e90b9b607ebf9eb766bced21a5e3b6a84b"
+        },
+        {
+          "name": "cover-water.jpg",
+          "group": "structures",
+          "title": "BPF WATER - water valve cover - Cambridge, MA - DSC02495.jpg",
+          "author": "Daderot",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:BPF_WATER_-_water_valve_cover_-_Cambridge,_MA_-_DSC02495.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d0/BPF_WATER_-_water_valve_cover_-_Cambridge%2C_MA_-_DSC02495.jpg/3840px-BPF_WATER_-_water_valve_cover_-_Cambridge%2C_MA_-_DSC02495.jpg",
+          "size": 4069684,
+          "sha256": "fc769b4f533810e2e1bcbf46811373785fc54a0e8601a5c8224435c49a15a9c4"
+        },
+        {
+          "name": "bus.jpg",
+          "group": "structures",
+          "title": "Bus de la SOTRA à San-Pédro en 2024 05.jpg",
+          "author": "Dadrik",
+          "licence": "CC0-1.0",
+          "page": "https://commons.wikimedia.org/wiki/File:Bus_de_la_SOTRA_%C3%A0_San-P%C3%A9dro_en_2024_05.jpg",
+          "url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/40/Bus_de_la_SOTRA_%C3%A0_San-P%C3%A9dro_en_2024_05.jpg/3840px-Bus_de_la_SOTRA_%C3%A0_San-P%C3%A9dro_en_2024_05.jpg",
+          "size": 1810392,
+          "sha256": "d6b3495b76b6b6e14ae0e3fdd8ecc5568b95edcc605e70d58df9a8966ae7c545"
+        }
+      ],
+      "split": "splits/commons-parts.json",
+      "annotations": {"path": "annotations/commons-parts/annotations.json", "licence": "CC-BY-4.0", "what": "our own list of circles seen nearly face on, read by eye in the photographs"},
+      "used_by": ["tools/decimation_eval"],
+      "notes": "15 photographs of machines, tools and electronics and 9 of buildings, street furniture and clocks, chosen by content from searches of Commons before anything was measured on them: focus, straight and round edges, one photograph per scene. A rendition is made by Wikimedia and can be made again with other bytes; then the checksum fails and the entry needs a new revision."
     }
   ]
 }

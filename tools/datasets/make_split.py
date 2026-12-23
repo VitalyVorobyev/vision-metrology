@@ -7,7 +7,7 @@
 A split holds IDs only, never data. The rule is fixed and stated in the file, so anyone
 with the data reproduces it:
 - the IDs are grouped into strata (DamSegment: its difficulty; HPatches: illumination
-  or viewpoint; HRF: the subject group);
+  or viewpoint; HRF: the subject group; Commons parts: parts or structures);
 - within a stratum, IDs are ranked by `sha256("<seed>|<id>")`, and the first
   `round(dev_fraction * n)` are dev, the rest test.
 
@@ -70,7 +70,19 @@ def hrf_ids(folder: pathlib.Path) -> dict[str, list[str]]:
     }
 
 
+def commons_ids(folder: pathlib.Path) -> dict[str, list[str]]:
+    """Photographs, by stem, per the group that the registry gives each. Every place measured
+    in one photograph stays on one side."""
+    entries = json.loads((HERE / "registry.json").read_text(encoding="utf-8"))["datasets"]
+    files = next(e for e in entries if e["id"] == "commons-parts")["files"]
+    return {
+        group: sorted(pathlib.Path(f["name"]).stem for f in files if f["group"] == group)
+        for group in ("parts", "structures")
+    }
+
+
 LISTERS = {
+    "commons-parts": (commons_ids, "image"),
     "damsegment": (damsegment_ids, "image"),
     "hrf": (hrf_ids, "image"),
     "hpatches": (hpatches_ids, "sequence"),

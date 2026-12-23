@@ -36,6 +36,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
   a gate on the support and the path evidence together and its false-accept rate, measured on
   cracks in concrete. The lab shows the path evidence beside the support.
+- **Accuracy on photographs.** [The operators on reduced photographs](docs/evidence/reduced-photographs.md)
+  are measured against shifts that are known exactly: calipers, fits, trackers, shape matching,
+  correlation and translation, with their bias over the subpixel phase and their gross errors.
 
 ### Changed
 

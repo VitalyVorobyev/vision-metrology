@@ -1,0 +1,43 @@
+{
+ "dataset": "commons-parts",
+ "unit": "image",
+ "rule": "per stratum, rank IDs by sha256('vision-metrology-split-v1|<id>'); the first round(0.3 * n) are dev, the rest test",
+ "strata": {
+  "parts": {
+   "dev": 4,
+   "test": 11
+  },
+  "structures": {
+   "dev": 3,
+   "test": 6
+  }
+ },
+ "dev": [
+  "armoured-car",
+  "ball-valve",
+  "mainboard",
+  "mill-gears",
+  "school-facade",
+  "waterfront",
+  "workshop"
+ ],
+ "test": [
+  "aeroplane",
+  "brickworks-gear",
+  "differential",
+  "fire-pump",
+  "graphics-card",
+  "hand-pump",
+  "leather-tools",
+  "propeller",
+  "pulley",
+  "tools",
+  "wrenches",
+  "bus",
+  "clock-tower",
+  "clock-wall",
+  "cover-munich",
+  "cover-rectangular",
+  "cover-water"
+ ]
+}

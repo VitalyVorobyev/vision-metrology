@@ -1,0 +1,38 @@
+{
+ "version": 1,
+ "protocol": {
+  "dataset": "commons-parts",
+  "licence": "CC-BY-4.0",
+  "convention": "pixel centres, in the 3840 px rendition",
+  "rule": "circles seen nearly face on, read by eye on a grid over the photograph; centre and radius then refined by a robust circle through the strongest radial gradient at 96 angles, after a Gaussian of 4 px, and kept when the drawn circle lies on the edge. No operator of the library was used."
+ },
+ "annotations": [
+  {"image": "cover-munich", "x": 1919.8, "y": 775.2, "r": 79.7},
+  {"image": "cover-munich", "x": 1497.0, "y": 855.0, "r": 80.1},
+  {"image": "cover-munich", "x": 2341.1, "y": 851.3, "r": 79.0},
+  {"image": "cover-munich", "x": 2707.1, "y": 1073.0, "r": 79.4},
+  {"image": "cover-munich", "x": 2965.9, "y": 1416.4, "r": 80.9},
+  {"image": "cover-munich", "x": 3074.5, "y": 1837.6, "r": 84.2},
+  {"image": "cover-munich", "x": 3010.2, "y": 2273.6, "r": 85.9},
+  {"image": "cover-munich", "x": 2395.3, "y": 2923.9, "r": 90.6},
+  {"image": "cover-munich", "x": 1936.9, "y": 3021.9, "r": 90.8},
+  {"image": "cover-munich", "x": 1476.7, "y": 2932.7, "r": 90.3},
+  {"image": "cover-munich", "x": 1091.8, "y": 2674.1, "r": 88.7},
+  {"image": "cover-munich", "x": 846.9, "y": 2292.8, "r": 87.8},
+  {"image": "cover-munich", "x": 774.8, "y": 1854.8, "r": 85.9},
+  {"image": "cover-munich", "x": 879.2, "y": 1432.3, "r": 83.6},
+  {"image": "clock-wall", "x": 1865.6, "y": 1259.2, "r": 467.2},
+  {"image": "cover-water", "x": 1884.9, "y": 1243.0, "r": 397.4},
+  {"image": "tools", "x": 1203.9, "y": 267.5, "r": 184.2},
+  {"image": "tools", "x": 1206.2, "y": 267.5, "r": 108.8},
+  {"image": "graphics-card", "x": 1949.5, "y": 1289.5, "r": 498.3},
+  {"image": "graphics-card", "x": 1951.3, "y": 1291.1, "r": 170.1},
+  {"image": "graphics-card", "x": 907.2, "y": 1229.8, "r": 173.8},
+  {"image": "graphics-card", "x": 3011.4, "y": 1384.0, "r": 167.7},
+  {"image": "armoured-car", "x": 692.3, "y": 1451.0, "r": 70.6},
+  {"image": "armoured-car", "x": 3175.8, "y": 1463.7, "r": 72.9},
+  {"image": "armoured-car", "x": 3359.2, "y": 1414.9, "r": 67.2},
+  {"image": "mainboard", "x": 2446.7, "y": 577.4, "r": 46.0},
+  {"image": "mainboard", "x": 1428.7, "y": 1411.8, "r": 61.5}
+ ]
+}

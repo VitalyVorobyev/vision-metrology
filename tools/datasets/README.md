@@ -16,6 +16,7 @@ only its source, licence, checksums and split of IDs are tracked.
 python3 tools/datasets/fetch.py --list
 python3 tools/datasets/fetch.py damsegment                  # 110 MB
 python3 tools/datasets/fetch.py hpatches                    # 1.2 GB
+python3 tools/datasets/fetch.py commons-parts               # 62 MB, 24 files with a pause after each
 python3 tools/datasets/fetch.py hpatches --check            # verify only
 python3 tools/datasets/make_split.py hpatches --check       # the split reproduces
 ```
@@ -78,6 +79,7 @@ A new dataset is registered before anything is evaluated on it:
   which predate the split and pool all 1500 images.
 - **HRF**, by image, within each subject group (healthy, diabetic retinopathy,
   glaucoma): 4 dev and 11 test images in each. One image yields many cross-sections.
+- **Commons parts**, by photograph, within parts and structures: 4 and 3 dev, 11 and 6 test.
 - **HPatches**, by sequence, within illumination (`i_`) and viewpoint (`v_`): 17 and 18
   dev sequences, 40 and 41 test. Every frame pair is drawn within one sequence.
 
@@ -90,10 +92,12 @@ dataset ourselves. The annotations are our work, so they are committed, under
 - a pointer from the registry entry, `annotations.path`;
 - `protocol.dataset` set to the entry's id inside each file.
 
-They hold geometry only, such as station positions and wall offsets, never pixels.
+They hold geometry only, such as station positions, wall offsets and circles, never pixels.
 Synthetic stand-ins for testing are never committed. `tools/check-invariants.py` enforces
 all of this.
 
 - **`hrf/`, `damsegment/`**: cross-sections with two walls each, for the
   [two-boundary benchmark](../bead_eval/README.md#hand-annotated-cross-sections). The
   stations are frozen, 120 per dataset, split by image as above. Annotation is pending.
+- **`commons-parts/`**: circles seen nearly face on, read by eye, for the
+  [reduced photographs](../decimation_eval/README.md).
