@@ -4,9 +4,7 @@
     python3 tools/check-ci-green.py [SHA]        # default: HEAD
 
 Reads the newest CI run of the commit's push to `main` through the `gh` CLI, waits for it to
-finish, and checks every job. GitHub sometimes assigns no macOS runner and cancels the job
-before its first step; such a job is reported as a warning, because the release checklist
-covers macOS by hand. A macOS job that ran and failed still blocks.
+finish, and checks every job. macOS is not in that run: `tools/test-mac.sh` covers it by hand.
 
 Exit status: 0 when the commit may be published, 1 otherwise.
 """
@@ -19,8 +17,7 @@ import sys
 import time
 
 WORKFLOW = "ci.yml"
-#: A macOS job can wait 100 minutes for a runner before GitHub cancels it.
-WAIT_S = 200 * 60
+WAIT_S = 90 * 60
 #: How long a run may take to appear after a push of `main` and the tag together.
 APPEAR_S = 10 * 60
 POLL_S = 60
@@ -38,30 +35,19 @@ REQUIRED = (
     "Examples",
     "Python bindings",
     "Cross-platform Build/Test (windows",
-    "Cross-platform Build/Test (macos",
     "Release-profile tests (ubuntu",
     "Release-profile tests (windows",
-    "Release-profile tests (macos",
     "Lab",
 )
 
 
-def verdict(jobs: list[dict]) -> tuple[list[str], list[str]]:
-    """The reasons a finished run blocks a release, and its warnings."""
-    blocking, warnings = [], []
-    for job in jobs:
-        name, conclusion = job["name"], job["conclusion"]
-        if conclusion == "success":
-            continue
-        never_ran = conclusion == "cancelled" and not job.get("steps")
-        if never_ran and "macos" in name.lower():
-            warnings.append(f"{name}: no runner was assigned; test it on a Mac")
-        else:
-            blocking.append(f"{name}: {conclusion}")
+def verdict(jobs: list[dict]) -> list[str]:
+    """The reasons a finished run blocks a release."""
+    blocking = [f"{j['name']}: {j['conclusion']}" for j in jobs if j["conclusion"] != "success"]
     for prefix in REQUIRED:
         if not any(job["name"].startswith(prefix) for job in jobs):
             blocking.append(f"{prefix}: not in the run")
-    return blocking, warnings
+    return blocking
 
 
 def gh_json(*args: str):
@@ -109,9 +95,7 @@ def main() -> int:
         time.sleep(POLL_S)
 
     jobs = gh_json("run", "view", str(run["databaseId"]), "--json", "jobs")["jobs"]
-    blocking, warnings = verdict(jobs)
-    for w in warnings:
-        print(f"::warning::{w}")
+    blocking = verdict(jobs)
     for b in blocking:
         print(f"::error::{b}")
     if blocking:

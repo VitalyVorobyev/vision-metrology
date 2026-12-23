@@ -102,8 +102,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   the window takes the stripe (55 wrong lines of 200 with one 15 to 28 px away). Measuring
   from the last centre cures that, but at the default of 8 px it loses steep slopes: at 12 px
   per line the right lines fall from 160 to 29 of 200. It needs a prediction of the slope.
-- **`Caliper` panics on a `sigma` of infinity or 1e30,** in Python too
-  (`Caliper::new` in `measure/caliper.rs`). `Edge1DConfig::validate` gives the check.
 - **Decided for 0.5: `Map::projective` takes `w > 0` as the visible side.** Today it maps both
   sides of the horizon, because a homography's sign is arbitrary, so a destination that
   crosses it shows mirrored content. `homography_plane_to_image` already keeps the depth's
@@ -298,6 +296,10 @@ moves results or meaning.
   panic is at least to be documented.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
+- **Rows are missing from the [speed page](../evidence/speed.md#speed),** because their
+  operators changed and an idle machine is needed to time them: `fit_ellipse`, `corr::find`,
+  `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
+  `Curve::frames`, and the smoother of the bead and edge trackers. The benches exist.
 - **The weekly audit reads only the root lock file.** The lab shell, the playbook and the two
   tools with their own `Cargo.lock` are not checked for advisories or licences.
 
@@ -320,7 +322,7 @@ moves results or meaning.
   16 to 32 px on texture blurred by 4 px or more. The coarse level decides: many places
   correlate there almost as well, and only `beam_width` of them go on.
 - **With `rotation`, `corr::find` loses copies on unrelated texture.** With four turned copies in a
-  900×700 scene at a texture blur σ of 0.7 to 2 px, it finds 21 to 29 of 32 for 64 px templates,
+  900×700 scene at a texture blur σ of 0.7 or 1 px, it finds 21 to 25 of 32 for 64 px templates,
   18 to 22 for 128 px and all for 96 px. The coarsest level is 8 px for the first two and 12 px
   for the third. One level less finds all, at 10 to 20 times the time for 64 px and 2 to 3 times
   for 128 px. So a coarsest level of 12 px or more with rotation is the candidate for the

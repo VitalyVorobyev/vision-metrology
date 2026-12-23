@@ -7,9 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.4] – 2026-12-23
+
+This release corrects results that were wrong without an error. Results change where an entry
+says so; no signature changes.
+
 ### Added
 
 - `Edge1DConfig::validate` reports a smoothing that no kernel can be built for.
+- Python: coordinate arguments accept `float64` as well as `float32`, so the output of
+  `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
+  `float32`; a finite value too large for that raises `ValueError`.
+- Python: `MetrologyResult.inliers` lists the caliper edges that the fit used, as indices into
+  `hits`.
 
 ### Changed
 
@@ -26,7 +36,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   | `ShapeModelConfig`: `angle_range`, `scale_range`, `min_contrast` | NaN | `Error::InvalidConfig` |
   | Points of a shape model | NaN or infinite | `Error::Degenerate` |
   | `Caliper` geometry | NaN or infinite; a negative `half_width`; more than 4 million samples | `RejectReason::InvalidConfig` |
-  | `ProfileConfig`: `sigma`, `radius_px` | NaN or infinite; a kernel of more than 65 536 samples | `RejectReason::InvalidConfig` |
+  | `ProfileConfig`: `sigma`, `radius_px` | NaN or infinite; a kernel that reaches more than 65 536 samples to a side | `RejectReason::InvalidConfig` |
+  | `LaserExtractConfig`: `sigma`, `prior_weight` | NaN or infinite; a `sigma` that is not positive | `Error::InvalidConfig` |
   | `Caliper` thresholds, `step` and `Locate` settings | NaN | `RejectReason::InvalidConfig` |
   | `ShapeSearchConfig`, `LsdConfig` | NaN | no matches, no segments |
 
@@ -107,8 +118,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The lab's browser server failed with an internal error on some damaged calibration files, such
   as one that lists different cameras under `intrinsic` and `extrinsic`. It now refuses them
   with a message, as the desktop app does.
-- The lab measured with a tilted sensor as if it were flat, and with a camera whose rotation or
-  camera matrix is not one. Both apps now refuse such a camera with the reason; the rig stays
+- The lab measured with a tilted sensor as if it were flat, on a plane without a direction, and
+  with a camera whose rotation or camera matrix is not one, whose focal length is zero or that
+  holds a value that is not finite. Both apps now refuse them with the reason; a rig stays
   usable through its other cameras.
 - **`ShapeMatcher` misplaced a part that was partly covered or cut by the frame**, by 1 to 5 px
   at scores above 0.8. It hit the default `Refinement::Interpolate` almost always and
@@ -137,8 +149,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   iterations made it worse, and `score` stayed at 0.996. The refinement now fits a gain and an
   offset, and the same cases are within 0.03 px. Each iteration also moved only 1/32 of the
   way: at unchanged brightness the worst bias of the default setting falls from 0.020 to
-  0.006 px. Results change with `Refine::LucasKanade`, the default, and the time per call does
-  not. If the refinement would move more than 1 px, the correlation peak is returned. A steep
+  0.006 px. Results change with `Refine::LucasKanade`, the default. If the refinement would move more than 1 px, the correlation peak is returned. A steep
   brightness ramp across the window moves the shift more than before: 60 grey levels over
   24 px give an rms error of 0.17 px, up from 0.10.
 - **`corr::displacement` returned a shift for content that moved past the search radius.** With
@@ -273,22 +284,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   points no longer biases it either: a spacing between 0.5 and 1.3 steps used to put it up to
   about 20 % off. On the contours of real images it therefore changes in the interior too: by
   2.5 % at half of the points and by up to 16 % at 95 % of them.
-
-## [0.4.3] – 2026-12-23
-
-This release corrects results that were wrong without an error. Results change where an entry
-says so; no signature changes.
-
-### Added
-
-- Python: coordinate arguments accept `float64` as well as `float32`, so the output of
-  `pixel_to_plane` goes straight into `fit_circle` and the other fits. It is rounded to
-  `float32`; a finite value too large for that raises `ValueError`.
-- Python: `MetrologyResult.inliers` lists the caliper edges that the fit used, as indices into
-  `hits`.
-
-### Fixed
-
 - **`estimate_scale_logpolar` read about 20% low for models under 31 px in radius**, at the
   default search range, and `find_scale_invariant` with a centre hint then searched the
   wrong scale. Parts over about 250 px in radius, and some small ones near the top of the
@@ -322,9 +317,6 @@ says so; no signature changes.
   it had not loaded gave up its name to the next upload. Ids now continue from every stored
   file. A calibration that cannot be used stays listed and says why when used, and a damaged
   file no longer stops the browser server from starting.
-- The lab measured on a plane without a direction, and with a camera that has a zero focal
-  length or a value that is not finite. Both apps now refuse them with a message; a rig
-  stays usable through its other cameras.
 - **`import_table_calibration` (`load_table_calibration` in Python) read some half-turned
   cameras as not rotated**, so every result through such a camera was wrong without an error.
   This happened to a `sensor2camera` rotation of exactly half a turn about the y axis and
@@ -373,7 +365,7 @@ says so; no signature changes.
   take about ten times as long as before, because the border is now computed.
 - `dilate_binary`, `open_binary` and `close_binary` are faster on typical masks: an opening
   or a closing of a 1280×1024 mask takes about 25–45 % fewer cycles.
-- The documentation was wrong in these places; the results are unchanged:
+- These corrections change the documentation only:
   - `chamfer_distance` is within −5.7 % and +5.4 % of the true distance. It claimed 0.07 px at
     any distance.
   - `GraphEdge::curvatures` is positive where the arc turns clockwise on screen. The opposite

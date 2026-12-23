@@ -36,14 +36,17 @@ the rules they share. Each role's own instructions are in
 
 The principal architect squash-merges a PR when:
 1. the [gates](../../CONTRIBUTING.md#quality-gates) and every required CI job are green. If
-   the change can move a number, the workspace tests also pass on a local Mac, debug and
-   release: pull requests run on Linux only;
+   the change can move a number, `tools/test-mac.sh` also passes on a local Mac: pull requests
+   run on Linux only;
 2. the reviewer's verdict is `merge` and no blocking finding is open;
 3. parity, docs and `CHANGELOG.md` moved with the code.
 
-Windows and macOS run on `main`. The principal architect watches that run after each merge, and
-a failure there is fixed or reverted before the next merge. A macOS job that never got a
-runner is replaced by the same tests on a local Mac.
+Windows runs on `main`. The principal architect watches that run after each merge, and a
+failure there is fixed or reverted before the next merge. No CI job runs on macOS.
+
+**CI time is scarce.** Batch work into few PRs, one per theme, with its docs and evidence in it.
+Push when the local gates pass and the review is settled, not after each edit. Milestones are
+work packages, not releases: propose a release when the planned work is done.
 
 ## What goes to the maintainer
 

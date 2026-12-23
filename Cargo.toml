@@ -10,7 +10,7 @@ members = [
 resolver = "3"
 
 [workspace.package]
-version = "0.4.3"
+version = "0.4.4"
 edition = "2024"
 rust-version = "1.91"
 license = "MIT OR Apache-2.0"
@@ -26,6 +26,11 @@ unsafe_op_in_unsafe_fn = "deny"
 [workspace.lints.clippy]
 dbg_macro = "deny"
 todo = "deny"
+
+# Tests do heavy image maths: unoptimised they take ten times as long. The overflow checks and
+# debug assertions of `dev` stay on.
+[profile.test]
+opt-level = 2
 
 # Detection runs inside a ~30 ms budget for a whole multi-stage frame analysis,
 # so release builds are tuned for run time rather than compile time. Measured on

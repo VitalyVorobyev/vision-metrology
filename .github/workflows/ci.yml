@@ -1,7 +1,8 @@
 name: CI
 
-# Pull requests run on Linux. Windows and macOS run on every push to main and on a
-# manual run, which also works on a branch: `gh workflow run ci.yml --ref <branch>`.
+# Pull requests run on Linux. Windows runs on every push to main and on a manual run, which
+# also works on a branch: `gh workflow run ci.yml --ref <branch>`. No job runs on a GitHub
+# macOS machine, because they are often unavailable for hours: `tools/test-mac.sh` covers it.
 on:
   push:
     branches: [main]
@@ -16,7 +17,8 @@ env:
   CARGO_TERM_COLOR: always
 
 # Rust caches: pull requests restore main's and do not save their own, which only that
-# pull request could read and which would push main's out of the repository's 10 GB.
+# pull request could read and which would push main's out of the repository's 10 GB. The
+# release-profile tests are the exception: a pull request builds them with other settings.
 
 jobs:
   # A pull request that changes only these files runs the invariant check and the book,
@@ -185,6 +187,10 @@ jobs:
     if: needs.changes.outputs.code == 'true'
     name: Rust Quality (ubuntu)
     runs-on: ubuntu-latest
+    env:
+      # Less to compile and to cache. As part of the cache key it also keeps this job's
+      # optimised dependencies apart from the unoptimised ones of other jobs.
+      CARGO_PROFILE_TEST_DEBUG: 0
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -313,10 +319,13 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       # Clippy above compiles every target against this version. The tests and the docs
-      # repeat `rust-quality` on it, so they run on main only.
+      # repeat `rust-quality` on it, so they run on main only. This is also the one run of the
+      # tests without optimisation.
       - name: Test
         if: github.event_name != 'pull_request'
         run: cargo test --workspace --all-features
+        env:
+          CARGO_PROFILE_TEST_OPT_LEVEL: 0
 
       - name: Docs
         if: github.event_name != 'pull_request'
@@ -469,15 +478,15 @@ jobs:
           pip install . httpx
           pytest
 
-  # Pushes to main only. A pull request gets Windows and macOS through the
-  # manual run described at the top; hosted macOS runners are few and shared.
+  # Pushes to main only. A pull request gets Windows through the manual run described at
+  # the top.
   cross-build:
     name: Cross-platform Build/Test
     if: github.event_name != 'pull_request'
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
@@ -500,10 +509,10 @@ jobs:
       - name: Test
         run: cargo test --workspace --all-features
 
-  # The tests above run unoptimised. An optimised build can move floating-point
-  # results by an ulp (a sin/cos pair becomes one sincos call), so bit pins and
-  # tight tolerances must also hold under the profile users ship. Pull requests run it
-  # on Linux only, so a pin that only macOS asserts (caliper_bits) is checked on main.
+  # The tests above keep overflow checks and debug assertions. These run the build that users
+  # get: bit pins and tight tolerances must hold there too. A pull request leaves out
+  # link-time optimisation, which triples the compile time; main has it. A pin that only macOS
+  # asserts (caliper_bits) is checked by tools/test-mac.sh.
   release-tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -511,8 +520,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest"]' || '["ubuntu-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
+    env:
+      CARGO_PROFILE_RELEASE_LTO: ${{ github.event_name == 'pull_request' && 'off' || 'thin' }}
+      CARGO_PROFILE_RELEASE_CODEGEN_UNITS: ${{ github.event_name == 'pull_request' && '16' || '1' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7

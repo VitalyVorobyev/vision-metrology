@@ -27,41 +27,32 @@ def run(**changed):
 
 
 def test_a_green_run_passes():
-    assert gate.verdict(run()) == ([], [])
+    assert gate.verdict(run()) == []
 
 
-def test_a_macos_job_without_a_runner_only_warns():
-    blocking, warnings = gate.verdict(run(macos=("cancelled", [])))
-    assert blocking == []
-    assert len(warnings) == 1
-
-
-def test_a_macos_job_that_ran_and_did_not_pass_blocks():
+def test_a_job_that_did_not_pass_blocks():
     for conclusion in ("failure", "cancelled", "timed_out"):
-        assert gate.verdict(run(macos=(conclusion, STEP)))[0], conclusion
-
-
-def test_a_windows_job_without_a_runner_blocks():
-    assert gate.verdict(run(windows=("cancelled", [])))[0]
+        assert gate.verdict(run(windows=(conclusion, STEP))), conclusion
+    assert gate.verdict(run(windows=("cancelled", [])))
 
 
 def test_a_skipped_job_blocks():
-    assert gate.verdict(run(python=("skipped", [])))[0]
+    assert gate.verdict(run(python=("skipped", [])))
 
 
 def test_a_missing_job_blocks():
     for i in range(len(gate.REQUIRED)):
         jobs = run()
         del jobs[i]
-        assert gate.verdict(jobs)[0], gate.REQUIRED[i]
+        assert gate.verdict(jobs), gate.REQUIRED[i]
 
 
 def test_a_superseded_run_blocks():
-    assert gate.verdict([job(p, "cancelled", []) for p in gate.REQUIRED])[0]
+    assert gate.verdict([job(p, "cancelled", []) for p in gate.REQUIRED])
 
 
 def test_a_run_without_jobs_blocks():
-    assert gate.verdict([])[0]
+    assert gate.verdict([])
 
 
 def test_the_required_jobs_are_those_of_the_workflow():

@@ -25,7 +25,8 @@ labelled as such. A quality gate counts only if a deliberately bad prediction fa
 1. An issue with the use case and a synthetic acceptance case.
 2. A Python prototype in `tools/` when the algorithm is uncertain, with a decision gate.
 3. An ADR.
-4. Rust, Python parity (invariant 15), accuracy rows, a bench and a public report.
+4. Rust, Python parity (invariant 15), accuracy and invariance rows, a bench and a public
+   report.
 5. Evidence on real images, or adoption by a consumer whose own gate gets no worse. Until
    then, a new operator is marked experimental.
 
@@ -55,7 +56,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
-| Correlation and registration | Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
+| Correlation and registration | Template search loses rotated copies at some template sizes. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
 | Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. Real stitching is illustrative | Measure independent physical distances across the seam with known plane height |
 | Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. Gallery stripe is simulated | Real saturated and reflective scans with verified heights across pixel types |
 
@@ -79,27 +80,8 @@ conditions. *Limited* means that a specific missing check matters to real use.
 
 ## Releases
 
-Each release is proposed to the maintainer, who tags it.
-
-### 0.4.4: correct at any input
-
-The accuracy suites test friendly positions and sizes. An audit of the source found operators
-that fail under a plain change of input. Each fix starts from a failing test.
-
-- **Displacement.** A change of brightness moves the default Lucas–Kanade stage; a shift past
-  the search range is returned as a measurement.
-- **Curves and arcs.** The side of a curve is wrong near a corner; `MeasureArc` with a
-  negative extent gives negative widths; curvature is halved at open ends; stiff smoothing
-  pulls towards the prior; a short arc alone becomes a line; `smooth_polyline` shifts densely
-  sampled curves; the covariance of `fit_similarity` is wrong far from the origin.
-- **Distortion and rigs.** The inverse distortion does not converge for some wide lenses;
-  points past the fold of the distortion land in the image; the rig importer accepts values it
-  cannot represent; the rig smoother rejects good steps.
-- **An invariance suite.** Every operator under shift, scale, transpose, intensity gain,
-  strides, tiny images and non-finite input. It becomes a gate for new operators.
-
-**Accept:** every fix has a test that fails without it; accuracy envelopes hold or tighten;
-the invariance suite runs in CI.
+The versions below are work packages and their order, not one release each: a release is
+proposed when the planned work is done, and the maintainer tags it.
 
 ### 0.5: one breaking release
 
@@ -113,7 +95,9 @@ All breaking changes land together, with a migration table and binding parity.
   failure, one label-map type, names that say what they hold, results that can gain a
   field, configs validated when they are set.
 - **Bindings.** Release the GIL during a call; generate the config conversions ([#171]).
-- **corrmatch 0.3**, which brings `u16`, `f32` and scale search to `corr`.
+- **corrmatch 0.3**, which brings `u16`, `f32` and scale search to `corr`. With it, decide the
+  coarsest level of a rotated search, for recall and for speed
+  ([backlog](backlog.md#cross-correlation)).
 - **Gates.** `cargo-semver-checks`, a type check of the stubs, a weekly miri job over every
   `unsafe` block, and fuzzing of model loading and the calibration importers.
 
