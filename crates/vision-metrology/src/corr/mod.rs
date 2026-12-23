@@ -1,43 +1,30 @@
 //! Cross-correlation matching and inter-frame subpixel displacement.
 //!
-//! `corr` is a thin wrapper over [`corrmatch`], the project's standard
-//! cross-correlation engine. It does **not** reimplement corrmatch's
-//! pyramid, angle bank, beam search, or subpixel refinement: [`CorrTemplate`]
-//! adapts this crate's [`ImageView`](crate::ImageView) into corrmatch's own,
-//! and [`find`] /
-//! [`find_topk`] map its `Match` back into this crate's coordinate and angle
-//! conventions (pixel-centre coordinates, radians — the same conventions
-//! `tests/corrmatch_bridge.rs` pins for the `matching` module).
+//! [`CorrTemplate`] prepares a patch of an image once, and [`find`] and [`find_topk`] search it
+//! in others with the `corrmatch` engine. Positions are pixel-centre coordinates and angles
+//! radians, as in [`crate::matching`].
 //!
 //! # `corr` vs `matching`
 //!
-//! [`crate::matching`]'s `ShapeMatcher` is a gradient-orientation similarity
-//! measure: illumination-invariant, occlusion-robust
-//! (`score ≈ 1 - occluded_fraction`), and searches translation + rotation +
-//! **uniform scale**. `corr`'s [`CorrMatch`] is a raw intensity correlation:
-//! cheaper, but sensitive to illumination change ([`CorrMetric::Zncc`]
-//! tolerates one gain and one offset over the whole window, not a gradient or
-//! a shadow across it; [`CorrMetric::Ssd`] tolerates neither) and has **no
-//! scale search at all** — corrmatch's published API does not offer one.
-//! [`displacement`] correlates with ZNCC and tolerates the same gain and
-//! offset in its subpixel refinement. Use `corr` for a known, roughly
-//! constant-scale target (tracking, small inter-frame motion, template
-//! confirmation at a pose another stage already found) and `matching` for
-//! teach-and-find under unknown pose.
+//! [`crate::matching`]'s `ShapeMatcher` compares edge directions. It ignores illumination,
+//! tolerates occlusion (`score ≈ 1 - occluded_fraction`), and searches translation, rotation
+//! and **uniform scale**. `corr` compares grey levels: it works on texture without clear
+//! edges, but [`CorrMetric::Zncc`] tolerates only one gain and one offset over the whole
+//! window, not a gradient or a shadow across it, and [`CorrMetric::Ssd`] neither. It has **no
+//! scale search**. [`displacement`] tolerates the same gain and offset in its subpixel
+//! refinement. Use `corr` for a target of known scale (tracking, small motion between
+//! frames, confirming a pose that another stage found) and `matching` for teach-and-find.
 //!
 //! # Pixel types
 //!
-//! Both [`CorrTemplate::from_image`] and [`displacement`] take
-//! `ImageView<'_, u8>` only — no `Pixel` generic pretense. corrmatch's
-//! published API (0.2.6) is `u8`-only; `u16`/`f32` support belongs in
-//! corrmatch itself, not in a wrapper that would have to quantize its way
-//! around it and misreport the precision.
+//! [`CorrTemplate`] takes `u8`, `u16` and `f32` images and searches scenes of its own type at
+//! full precision. A NaN or infinite pixel anywhere in the patch or the scene is an error.
+//! [`displacement`] takes `u8` only.
 //!
-//! [`TranslationEstimator`] is a specialized native two-mask registration operator,
-//! generic over `u8`, `u16` and `f32`. It reports typed acceptance, photometry,
-//! covariance and regional consistency. The experimental `SimilarityEstimator`
-//! (feature `corr-experimental`) shares that narrow native exception for local
-//! prediction-guided rotation/scale; neither changes the ordinary matcher.
+//! [`TranslationEstimator`] registers the content of two frames under one mask each, for
+//! `u8`, `u16` and `f32`. It reports a typed status, photometry, covariance and regional
+//! consistency. The experimental `SimilarityEstimator` (feature `corr-experimental`) adds
+//! rotation and scale near a prediction.
 //!
 //! # Quick start
 //!
@@ -68,6 +55,7 @@ mod similarity;
 mod template;
 mod translation;
 
+pub use adapter::CorrPixel;
 pub use config::{
     CorrConfig, CorrMetric, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning,
     DisplacementConfig, Refine,

@@ -12,7 +12,7 @@
 mod corr;
 
 use corrmatch::{
-    CompileConfig, MatchConfig as CorrMatchConfig, Matcher as CorrMatcher, RotationMode,
+    CompileConfig, MatchConfig as CorrMatchConfig, Matcher as CorrMatcher, RotationSearch,
     Template as CorrTemplate,
 };
 use vision_metrology::matching::{
@@ -57,13 +57,13 @@ const ROI: Rect2f = Rect2f {
 fn corr_search(scene: &Image<u8>, reference: &Image<u8>) -> corrmatch::Match {
     let (tpl, tw, th) = corr::roi_patch(reference, ROI);
     let template = CorrTemplate::new(tpl, tw, th).expect("template");
-    let compiled = template.compile(CompileConfig::default()).expect("compile");
-    let mut cfg = CorrMatchConfig::default();
-    cfg.rotation = RotationMode::Enabled;
-    let matcher = CorrMatcher::new(compiled).with_config(cfg);
+    let poses = CompileConfig::default().with_rotation(RotationSearch::default());
+    let compiled = template.compile(&poses).expect("compile");
+    let matcher = CorrMatcher::new(compiled, CorrMatchConfig::default()).expect("valid config");
     let view = corrmatch::ImageView::from_slice(scene.data(), scene.width(), scene.height())
         .expect("scene view");
-    matcher.match_image(view).expect("corrmatch finds")
+    let found = matcher.best_match(view).expect("valid image");
+    found.expect("corrmatch finds")
 }
 
 #[test]

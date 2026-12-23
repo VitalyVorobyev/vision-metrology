@@ -724,7 +724,7 @@ fn sweep_score(grid: &PlaneGrid, rect: &[Image<u8>], masks: &[Vec<u8>]) -> (Opti
                 // Subpixel refinement is wasted here: the sweep only reads the
                 // stage-1 score, never the shift.
                 refine: Refine::None,
-                min_score: f32::NEG_INFINITY,
+                min_score: None,
             };
             match displacement(rect[0].as_view(), rect[1].as_view(), &cfg) {
                 Ok(d) => scores.push(d.score),
@@ -792,7 +792,7 @@ fn collect_correspondences(
                 },
                 search: (search, search),
                 refine: Refine::LucasKanade { iters: 5 },
-                min_score: MIN_WINDOW_SCORE,
+                min_score: Some(MIN_WINDOW_SCORE),
             };
             let Ok(d) = displacement(rect[0].as_view(), rect[1].as_view(), &cfg) else {
                 continue;

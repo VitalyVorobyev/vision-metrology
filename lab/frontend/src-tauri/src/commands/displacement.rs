@@ -44,7 +44,7 @@ pub fn displacement(state: &AppState, req: DisplacementRequest) -> AppResult<Dis
         },
         search: (req.search_x, req.search_y),
         refine: refine_from(&req),
-        min_score: req.min_score,
+        min_score: Some(req.min_score),
     };
 
     let mut pairs = Vec::with_capacity(req.image_ids.len().saturating_sub(1));
@@ -173,7 +173,7 @@ pub fn displacement_masked(
     let cfg = TranslationConfig {
         search_radius,
         min_support,
-        min_score: req.min_score,
+        min_score: Some(req.min_score),
         min_margin: req.min_margin,
         region_check: req.region_check.then(RegionCheck::default),
         ..TranslationConfig::default()

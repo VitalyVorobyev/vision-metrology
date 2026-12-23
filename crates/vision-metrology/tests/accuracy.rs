@@ -1243,7 +1243,7 @@ fn displacement_sweep(refine: Refine) -> Measured {
         window: corr_window(),
         search: (4, 4),
         refine,
-        min_score: 0.0,
+        min_score: None,
     };
 
     let mut cells = Vec::new();

@@ -12,12 +12,10 @@
 //! for the measured difference. Both stages ignore a change of gain and
 //! offset between the images.
 
-use std::sync::Arc;
-
 use nalgebra::{Matrix3, Vector3};
 use vm_primitives::{AsImageView, Error, ImageView, Vec2f};
 
-use super::adapter::{copy_bounds_u8, corr_view, map_corr_err, rect_bounds};
+use super::adapter::{copy_bounds, corr_view, map_corr_err, rect_bounds};
 use super::config::{DisplacementConfig, Refine};
 
 /// Result of [`displacement`]: subpixel shift from `prev` to `curr`.
@@ -63,7 +61,7 @@ pub struct Displacement {
 /// [`Error::InvalidConfig`] if `cfg.window` does not overlap `prev`, is
 /// smaller than 2x2, or its bounded search region does not fit inside
 /// `curr`, which includes a negative search radius, or if `cfg.min_score` is
-/// NaN. [`Error::Degenerate`] if
+/// not finite. [`Error::Degenerate`] if
 /// the stage-1 score is below `cfg.min_score`, or if the window matches
 /// better just outside the search radius than inside it; raise `cfg.search`
 /// to the largest motion you expect. An equal match outside is no error.
@@ -74,9 +72,9 @@ pub fn displacement(
 ) -> Result<Displacement, Error> {
     let prev = prev.as_view();
     let curr = curr.as_view();
-    if cfg.min_score.is_nan() {
+    if cfg.min_score.is_some_and(|floor| !floor.is_finite()) {
         return Err(Error::InvalidConfig(
-            "corr::displacement: min_score must be a number",
+            "corr::displacement: min_score must be finite",
         ));
     }
     let (wx0, wy0, tw, th) = rect_bounds(prev.width(), prev.height(), cfg.window)?;
@@ -85,15 +83,10 @@ pub fn displacement(
             "corr::displacement: window must be at least 2x2",
         ));
     }
-    let tpl_data = copy_bounds_u8(&prev, wx0, wy0, tw, th);
+    let tpl_data = copy_bounds(&prev, wx0, wy0, tw, th);
     let template = corrmatch::Template::new(tpl_data.clone(), tw, th).map_err(map_corr_err)?;
-    let compiled = corrmatch::CompiledTemplate::compile_unrotated(
-        &template,
-        corrmatch::CompileConfigNoRot::default(),
-    )
-    .map_err(map_corr_err)?;
     let window = Window {
-        compiled: Arc::new(compiled),
+        template,
         origin: (wx0 as i64, wy0 as i64),
         size: (tw, th),
     };
@@ -129,7 +122,7 @@ pub fn displacement(
         }
     }
 
-    if m.score < cfg.min_score {
+    if cfg.min_score.is_some_and(|floor| m.score < floor) {
         return Err(Error::Degenerate(
             "corr::displacement: stage-1 score below min_score",
         ));
@@ -154,9 +147,9 @@ pub fn displacement(
     })
 }
 
-/// The compiled window and where it sat in `prev`.
+/// The window and where it sat in `prev`.
 struct Window {
-    compiled: Arc<corrmatch::CompiledTemplate>,
+    template: corrmatch::Template,
     origin: (i64, i64),
     size: (usize, usize),
 }
@@ -185,19 +178,22 @@ impl Window {
             ));
         }
         let (w, h) = ((x1 - x0) as usize, (y1 - y0) as usize);
-        let scene_data = copy_bounds_u8(curr, x0 as usize, y0 as usize, w, h);
+        let scene_data = copy_bounds(curr, x0 as usize, y0 as usize, w, h);
         let view = corr_view(&scene_data, w, h)?;
 
-        let mut cfg = corrmatch::MatchConfig::default();
-        cfg.rotation = corrmatch::RotationMode::Disabled;
-        cfg.metric = corrmatch::Metric::Zncc;
+        let mut cfg = corrmatch::CompileConfig::default();
         if let Some(levels) = max_levels {
-            cfg.max_image_levels = levels;
+            cfg.max_levels = levels;
         }
-        let m = corrmatch::Matcher::from_arc(Arc::clone(&self.compiled))
-            .with_config(cfg)
-            .match_image(view)
-            .map_err(map_corr_err)?;
+        let m = self
+            .template
+            .compile(&cfg)
+            .and_then(|t| corrmatch::Matcher::new(t, corrmatch::MatchConfig::default()))
+            .and_then(|matcher| matcher.best_match(view))
+            .map_err(map_corr_err)?
+            .ok_or(Error::Degenerate(
+                "corr::displacement: the search region has no contrast",
+            ))?;
         Ok(Displacement {
             shift: Vec2f::new(
                 (x0 - self.origin.0) as f32 + m.x,

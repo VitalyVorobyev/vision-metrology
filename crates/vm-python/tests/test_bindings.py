@@ -1066,8 +1066,8 @@ def test_an_open_end_is_no_limit():
         vm.ShapeModel(image, BRACKET_ROI, vm.ShapeModelConfig(angle_max=np.nan))
 
     template = vm.CorrTemplate(image, BRACKET_ROI, vm.CorrTemplateConfig(rotation=False))
-    assert vm.find(template, image, vm.CorrConfig(min_score=-np.inf)).score > 0.99
-    for bad in (np.nan, np.inf):
+    assert vm.find(template, image, vm.CorrConfig(min_score=None)).score > 0.99
+    for bad in (np.nan, np.inf, -np.inf):
         with pytest.raises(ValueError):
             vm.find(template, image, vm.CorrConfig(min_score=bad))
 
@@ -1962,12 +1962,7 @@ def test_corr_template_find_recovers_a_translation():
     reference = _render_corr_frame(sample, shape)
 
     rect = (40.0, 40.0, 48.0, 48.0)
-    # A shallow pyramid: enough for a 48x48 template searched near identity
-    # shift, and avoids a coarse level (a handful of pixels after several
-    # 2x2 box-downsamples) where this fixture's texture can alias down to
-    # near-zero variance and corrmatch's own degenerate-template check trips
-    # (same reasoning as `tests/corr.rs::tpl_cfg` on the Rust side).
-    template = vm.CorrTemplate(reference, rect, vm.CorrTemplateConfig(max_levels=3))
+    template = vm.CorrTemplate(reference, rect)
     assert template.width == 48
     assert template.height == 48
     assert template.is_rotated  # default CorrTemplateConfig has rotation=True
@@ -2066,6 +2061,11 @@ def test_corr_config_defaults_and_refine_tag():
     assert cfg.metric == "zncc"
     assert cfg.min_score is None
     assert cfg.tuning.beam_width == 8
+    assert cfg.tuning.min_distance is None
+    assert vm.DisplacementConfig(window=(0, 0, 9, 9)).min_score == 0.5
+    assert vm.DisplacementConfig(window=(0, 0, 9, 9), min_score=None).min_score is None
+    assert vm.TranslationConfig().min_score == 0.5
+    assert vm.TranslationConfig(min_score=None).min_score is None
 
     none_refine = vm.Refine.none()
     lk_refine = vm.Refine.lucas_kanade(iters=4)
@@ -2078,7 +2078,49 @@ def test_corr_template_config_has_nested_tuning():
     cfg = vm.CorrTemplateConfig()
     assert cfg.rotation is True
     assert cfg.max_levels is None
-    assert cfg.tuning.coarse_angle_step_deg == pytest.approx(10.0)
+    assert cfg.tuning.coarse_angle_step_deg is None
+    assert cfg.tuning.min_angle_step_deg == 0.5
+
+    reference = _render_corr_frame(_value_noise_sampler(seed=1), (120, 120))
+    rect = (40.0, 40.0, 40.0, 40.0)
+    with pytest.raises(ValueError, match="max_levels"):
+        vm.CorrTemplate(reference, rect, vm.CorrTemplateConfig(max_levels=0))
+    steps = vm.CorrTemplateTuning(coarse_angle_step_deg=0.1)
+    with pytest.raises(ValueError, match="min_step_deg"):
+        vm.CorrTemplate(reference, rect, vm.CorrTemplateConfig(tuning=steps))
+
+
+@pytest.mark.parametrize("dtype, base, span", [
+    (np.uint8, 128.0, 100.0),
+    # A contrast that 8 bits would reduce to one level.
+    (np.uint16, 30000.0, 260.0),
+    (np.float32, 0.5, 0.004),
+])
+def test_corr_searches_the_template_dtype(dtype, base, span):
+    sample = _value_noise_sampler(seed=5)
+    ys, xs = np.mgrid[0:120, 0:120].astype(np.float32)
+
+    def frame(dx, dy):
+        v = base + span * (sample(xs - dx, ys - dy) - 0.5)
+        return (np.round(v) if dtype != np.float32 else v).astype(dtype)
+
+    template = vm.CorrTemplate(frame(0, 0), (40.0, 40.0, 41.0, 41.0))
+    assert np.dtype(dtype).name in repr(template)
+    config = vm.CorrConfig(rotation=True, min_score=0.9)
+    m = vm.find(template, frame(5, -3), config)
+    assert (m.x, m.y, m.angle) == pytest.approx((65.0, 57.0, 0.0), abs=0.1)
+    assert [n.x for n in vm.find_topk(template, frame(5, -3), 3, config)][0] == m.x
+    for other in {np.uint8, np.uint16, np.float32} - {dtype}:
+        with pytest.raises(ValueError, match=f"template, which is {np.dtype(dtype).name}"):
+            vm.find(template, frame(5, -3).astype(other))
+
+
+def test_corr_refuses_a_nan_pixel():
+    scene = _render_corr_frame(_value_noise_sampler(seed=5), (120, 120)).astype(np.float32)
+    template = vm.CorrTemplate(scene, (40.0, 40.0, 40.0, 40.0))
+    scene[3, 7] = np.nan
+    with pytest.raises(ValueError, match="NaN"):
+        vm.find(template, scene)
 
 
 # ---------------------------------------------------------------------------

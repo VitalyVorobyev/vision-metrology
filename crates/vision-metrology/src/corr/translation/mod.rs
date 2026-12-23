@@ -170,7 +170,10 @@ impl TranslationEstimator {
         out.score = Some(peak.score as f32);
         out.margin = Some(margin as f32);
         out.support = peak.support;
-        if peak.score < cfg.min_score as f64 || margin < cfg.min_margin as f64 {
+        let too_low = cfg
+            .min_score
+            .is_some_and(|floor| peak.score < f64::from(floor));
+        if too_low || margin < cfg.min_margin as f64 {
             out.status = TranslationStatus::Ambiguous;
             return Ok((out, stats));
         }

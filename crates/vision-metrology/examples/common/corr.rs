@@ -13,15 +13,15 @@
 //!   classic silent bug in cross-library comparison, so the round trip is
 //!   pinned by `tests/corrmatch_bridge.rs`.
 //!
-//! Validity note: corrmatch has no scale search and the plans below rasterise
+//! Validity note: the template below is
 //! the reference at scale 1, so the ZNCC is meaningful at `scale ≈ 1` only.
 
 // `#[path]`-included from the pose_audit example and tests/corrmatch_bridge;
 // each root uses a subset, so per-root dead-code analysis is meaningless.
 #![allow(dead_code)]
 
-use corrmatch::ImageView as CorrView;
-use corrmatch::lowlevel::{MaskedTemplatePlan, rotate_u8_bilinear_masked, score_masked_zncc_at};
+use corrmatch::lowlevel::{MaskedTemplate, rotate_bilinear_masked};
+use corrmatch::{ImageView as CorrView, Metric};
 use vision_metrology::{Image, Point2f, Rect2f};
 
 /// Where corrmatch would report a match, for an object whose *centre of the
@@ -72,31 +72,20 @@ pub fn zncc_at_pose(
     angle_deg: f32,
 ) -> Option<f32> {
     let (tpl, tw, th) = roi_patch(reference, roi);
-    let tpl_view = CorrView::new(&tpl, tw, th, tw).ok()?;
+    let tpl_view = CorrView::from_slice(&tpl, tw, th).ok()?;
 
     // Rotate the reference patch about its centre; pixels whose bilinear
     // support falls outside the patch are masked out of the ZNCC statistics.
-    let (rotated, mask) = rotate_u8_bilinear_masked(tpl_view, angle_deg, 0);
-    let plan = MaskedTemplatePlan::from_rotated_u8(rotated.view(), mask, angle_deg).ok()?;
+    let (rotated, mask) = rotate_bilinear_masked(tpl_view, angle_deg, 0);
+    let template = MaskedTemplate::new(rotated.view(), &mask).ok()?;
 
     // The rotated raster keeps the template dimensions; its centre stays the
     // template centre, so the placement is centre-anchored.
-    let (pw, ph) = (rotated.width(), rotated.height());
-    let top_left = Point2f::new(
-        roi_center_in_scene.x - 0.5 * (pw as f32 - 1.0),
-        roi_center_in_scene.y - 0.5 * (ph as f32 - 1.0),
-    );
-    let x = top_left.x.round();
-    let y = top_left.y.round();
+    let top_left = center_to_corr_topleft(roi_center_in_scene, tw, th);
+    let (x, y) = (top_left.x.round(), top_left.y.round());
     if x < 0.0 || y < 0.0 {
         return None;
     }
-    let (x, y) = (x as usize, y as usize);
-    if x + pw > scene.width() || y + ph > scene.height() {
-        return None;
-    }
-
-    let data = scene.data();
-    let scene_view = CorrView::new(data, scene.width(), scene.height(), scene.width()).ok()?;
-    Some(score_masked_zncc_at(scene_view, &plan, x, y, 1e-8))
+    let scene = CorrView::from_slice(scene.data(), scene.width(), scene.height()).ok()?;
+    template.score_at(scene, Metric::Zncc, x as usize, y as usize, 1e-8)
 }

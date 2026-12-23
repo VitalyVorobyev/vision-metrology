@@ -30,12 +30,15 @@ fn before(i: &Raster, f: &Frame) -> Raster {
         shift: [f.shift[0] - f64::from(d.x), f.shift[1] - f64::from(d.y)],
         ..f.unlit()
     };
-    let depth = match i.pixels {
+    Raster::new(&TEXTURE.render(&still, i.w, i.h), depth_of(i), 0)
+}
+
+fn depth_of(i: &Raster) -> Depth {
+    match i.pixels {
         Pixels::U8(_) => Depth::U8,
         Pixels::U16(_) => Depth::U16,
         Pixels::F32(_) => Depth::F32,
-    };
-    Raster::new(&TEXTURE.render(&still, i.w, i.h), depth, 0)
+    }
 }
 
 fn moved_by(f: &Frame, d: Vec2f) -> Feature {
@@ -56,21 +59,40 @@ fn shift_of(i: &Raster, f: &Frame, refine: Refine) -> Reading {
     }
 }
 
+/// The scene content without the scene's light, in the pixels of `i`.
+fn unlit(i: &Raster, f: &Frame) -> Raster {
+    Raster::new(&TEXTURE.render(&f.unlit(), i.w, i.h), depth_of(i), 0)
+}
+
 fn matches(i: &Raster, f: &Frame, k: Option<usize>) -> Reading {
-    let taught = Raster::new(&TEXTURE.render(&f.unlit(), i.w, i.h), Depth::U8, 0);
+    let taught = unlit(i, f);
+    match (&taught.pixels, &i.pixels) {
+        (Pixels::U8(a), Pixels::U8(b)) => matched(taught.view(a), i.view(b), f, k),
+        (Pixels::U16(a), Pixels::U16(b)) => matched(taught.view(a), i.view(b), f, k),
+        (Pixels::F32(a), Pixels::F32(b)) => matched(taught.view(a), i.view(b), f, k),
+        _ => unreachable!("both have one type"),
+    }
+}
+
+fn matched<P: CorrPixel>(
+    taught: ImageView<'_, P>,
+    scene: ImageView<'_, P>,
+    f: &Frame,
+    k: Option<usize>,
+) -> Reading {
     let cfg = CorrTemplateConfig {
         rotation: false,
         ..Default::default()
     };
-    let template = match CorrTemplate::from_image(taught.u8(), window(f, 14.0), &cfg) {
+    let template = match CorrTemplate::from_image(taught, window(f, 14.0), &cfg) {
         Err(e) => return Reading::refused(e),
         Ok(t) => t,
     };
     let found = match k {
-        None => find(&template, i.u8(), &CorrConfig::default()).map(|m| vec![m]),
+        None => find(&template, scene, &CorrConfig::default()).map(|m| vec![m]),
         Some(k) => find_topk(
             &template,
-            i.u8(),
+            scene,
             k,
             &CorrConfig {
                 min_score: Some(0.5),
@@ -115,8 +137,8 @@ pub const TABLE: &[OnImage] = &[
     //       operator                              scene     reach run                                                              shift    scale  turn     gain     offset   depth    stride tiny   poison
     OnImage("corr::displacement",                  &TEXTURE, 18, |i, f| shift_of(i, f, Refine::default()),                          [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("corr::displacement (peak)",           &TEXTURE, 18, |i, f| shift_of(i, f, Refine::None),                               [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
-    OnImage("corr::find",                          &TEXTURE, 18, |i, f| matches(i, f, None),                                        [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
-    OnImage("corr::find_topk",                     &TEXTURE, 18, |i, f| matches(i, f, Some(1)),                                     [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("corr::find",                          &TEXTURE, 18, |i, f| matches(i, f, None),                                        [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), Exact,   Exact, Exact, Exact]),
+    OnImage("corr::find_topk",                     &TEXTURE, 18, |i, f| matches(i, f, Some(1)),                                     [Ulps(1), FIXED, Ulps(1), Ulps(1), Ulps(1), Exact,   Exact, Exact, Exact]),
     OnImage("corr::TranslationEstimator",          &TEXTURE, 18, translation,                                                       [WHOLE,   FIXED, Px(0.005), Ulps(1), Ulps(1), Exact,   Exact, Exact, Exact]),
 ];
 const WHOLE: Claim = No("it registers whole images, so a larger one brings other evidence");
@@ -240,9 +262,9 @@ fn floored(v: f32) -> Reading {
 const SETTINGS: &[Setting] = &[
     //       setting                            run                                                                                       NaN    +inf   −1
     Setting("DisplacementConfig::window",       |v| tracked(DisplacementConfig { window: Rect2f { width: v, ..window(&STILL, 14.0) }, ..Default::default() }), [Exact, WHOLE_ROW, Exact]),
-    Setting("DisplacementConfig::min_score",    |v| tracked(DisplacementConfig { window: window(&STILL, 14.0), min_score: v, ..Default::default() }), [Exact, Exact, LOWEST]),
+    Setting("DisplacementConfig::min_score",    |v| tracked(DisplacementConfig { window: window(&STILL, 14.0), min_score: Some(v), ..Default::default() }), [Exact, Exact, LOWEST]),
     Setting("CorrConfig::min_score",            floored,                                                                                  [Exact, Exact, LOWEST]),
-    Setting("TranslationConfig::min_score",     |v| estimated(TranslationConfig { min_score: v, ..Default::default() }),                  [Exact, Exact, LOWEST]),
+    Setting("TranslationConfig::min_score",     |v| estimated(TranslationConfig { min_score: Some(v), ..Default::default() }),                  [Exact, Exact, LOWEST]),
     Setting("TranslationConfig::min_margin",    |v| estimated(TranslationConfig { min_margin: v, ..Default::default() }),                 [Exact, Exact, Exact]),
 ];
 const WHOLE_ROW: Claim =

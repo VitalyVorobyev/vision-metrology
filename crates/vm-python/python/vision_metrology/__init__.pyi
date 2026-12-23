@@ -279,29 +279,26 @@ class CropSpec:
         """`(width, height)` of the crop, in pixels."""
 
 class CorrTemplateTuning:
-    """The angle bank of a rotated `CorrTemplate`; `None` means the default.
+    """The angles tried by a rotated `CorrTemplate`.
 
-    `coarse_angle_step_deg` (10) is the step at the coarsest level, `min_angle_step_deg`
-    (0.5) the finest step at any level. `fill_value` (0) fills the corners a rotation
-    exposes. `precompute_coarsest` (`True`) builds the coarsest level at once instead of
-    on first use."""
+    `coarse_angle_step_deg` is the step at the coarsest pyramid level, halved at each finer
+    one; `None`, the default, chooses it from the template's size there.
+    `min_angle_step_deg` (0.5) is the smallest step; the result is interpolated between
+    steps."""
 
-    coarse_angle_step_deg: float
+    coarse_angle_step_deg: Optional[float]
     min_angle_step_deg: float
-    fill_value: int
-    precompute_coarsest: bool
     def __init__(
         self,
         coarse_angle_step_deg: Optional[float] = None,
         min_angle_step_deg: Optional[float] = None,
-        fill_value: Optional[int] = None,
-        precompute_coarsest: Optional[bool] = None,
     ) -> None: ...
 
 class CorrTemplateConfig:
-    """How a `CorrTemplate` is compiled. `rotation` (default `True`) builds the angle
-    bank that `CorrConfig(rotation=True)` needs. `max_levels` is the number of pyramid
-    levels, by default at most 6."""
+    """How a `CorrTemplate` is compiled. `rotation` (default `True`) prepares it at every
+    angle, which `CorrConfig(rotation=True)` needs. `max_levels` is the largest number of
+    pyramid levels: by default as many as keep the shorter side at 12 px or more and the
+    contrast visible, up to 6. Fewer lose fewer matches and take much longer."""
 
     rotation: bool
     max_levels: Optional[int]
@@ -316,36 +313,30 @@ class CorrTemplateConfig:
 class CorrSearchTuning:
     """How hard a correlation search works; `None` means the default.
 
-    `max_image_levels` is at most 6 by default. `beam_width` (8) candidates are kept per
-    level, and `per_angle_topk` (3) peaks per angle in each region searched, also without
-    rotation: more lose fewer matches and take longer. `nms_radius` (6) and
-    `roi_radius` (8) are in pixels of the current level. `angle_half_range_steps` (1) is
-    in steps of the angle bank. Patches with a variance below `min_var_i` (1e-8) are
-    skipped by "zncc"."""
+    `beam_width` (8) candidates are followed from one pyramid level to the next, and four
+    times as many from the coarsest: more lose fewer matches. `roi_radius` (4) is how far
+    around a candidate each finer level searches, in pixels of that level. Two matches no
+    farther apart than `min_distance` pixels along both axes are one object; by default a
+    quarter of the template's shorter side. Patches with a variance not above `min_var_i`
+    (1e-8), in squared grey levels, are skipped by "zncc"."""
 
-    max_image_levels: Optional[int]
     beam_width: int
-    per_angle_topk: int
-    nms_radius: int
     roi_radius: int
-    angle_half_range_steps: int
+    min_distance: Optional[int]
     min_var_i: float
     def __init__(
         self,
-        max_image_levels: Optional[int] = None,
         beam_width: Optional[int] = None,
-        per_angle_topk: Optional[int] = None,
-        nms_radius: Optional[int] = None,
         roi_radius: Optional[int] = None,
-        angle_half_range_steps: Optional[int] = None,
+        min_distance: Optional[int] = None,
         min_var_i: Optional[float] = None,
     ) -> None: ...
 
 class CorrConfig:
     """Settings of `find` and `find_topk`. `rotation` (default `False`) needs a template
-    compiled with rotation. `metric` is "zncc" (default) or "ssd". `min_score` is the
-    lowest score to accept, by default none, as with `-inf`. It applies to the score that is reported,
-    not to the coarse levels of the search."""
+    compiled with rotation. `metric` is "zncc" (default) or "ssd", the negative mean squared
+    difference per pixel. `min_score` is the lowest score to accept, finite, by default none.
+    It applies to the score that is reported, not to the coarse levels of the search."""
 
     rotation: bool
     metric: str
@@ -375,18 +366,18 @@ class DisplacementConfig:
     """Settings of `displacement`. `window` is `(x, y, width, height)` in the previous
     image; `search` the largest shift `(x, y)` accepted, in pixels, where 0 holds that axis
     at a shift of 0; `refine` defaults to `Refine.lucas_kanade(3)`; `min_score` is the
-    lowest correlation accepted."""
+    lowest correlation accepted, `None` for no floor."""
 
     window: Tuple[float, float, float, float]
     search: Tuple[int, int]
     refine: Refine
-    min_score: float
+    min_score: Optional[float]
     def __init__(
         self,
         window: Tuple[float, float, float, float],
         search: Tuple[int, int] = (12, 12),
         refine: Optional[Refine] = None,
-        min_score: float = 0.5,
+        min_score: Optional[float] = 0.5,
     ) -> None: ...
 
 class MomentScaleConfig:
@@ -2128,13 +2119,13 @@ class LaserExtractor:
         all of them. Raises `ValueError` for a range outside the image."""
 
 class CorrTemplate:
-    """Compiled `corr` matching assets for one reference patch (corrmatch's
-    pyramid, plus an angle bank when `rotation=True`). `image` must be
-    `uint8` — see the `corr` module docs for why."""
+    """One reference patch of a `uint8`, `uint16` or `float32` image, prepared for `find` and
+    `find_topk`. It searches scenes of the same dtype, without reducing them to 8 bits. A NaN
+    or infinite pixel in the patch or the scene raises `ValueError`."""
 
     def __init__(
         self,
-        image: ImageU8,
+        image: ImageAny,
         rect: Tuple[float, float, float, float],
         config: Optional[CorrTemplateConfig] = None,
     ) -> None: ...
@@ -2783,18 +2774,18 @@ class TranslationConfig:
     """Search and acceptance limits of `TranslationEstimator`.
 
     `search_radius` is in pixels around the prediction. `min_support` is the least number
-    of pixels valid in both images, `min_score` the least correlation and `min_margin` its
+    of pixels valid in both images, `min_score` the least correlation (`None` for no floor) and `min_margin` its
     least lead over a competing shift. `region_check=None` turns off the comparison of the
     image quadrants."""
 
     search_radius: int
     min_support: int
-    min_score: float
+    min_score: float | None
     min_margin: float
     region_check: RegionCheck | None
     tuning: TranslationTuning
     def __init__(self, *, search_radius: int = 12, min_support: int = 400,
-                 min_score: float = 0.5, min_margin: float = 0.02,
+                 min_score: float | None = 0.5, min_margin: float = 0.02,
                  region_check: RegionCheck | None = RegionCheck(),
                  tuning: TranslationTuning | None = None) -> None: ...
 
@@ -2827,7 +2818,7 @@ class TranslationEstimator:
 # ---------------------------------------------------------------------------
 
 def find(
-    template: CorrTemplate, scene: ImageU8, config: Optional[CorrConfig] = None
+    template: CorrTemplate, scene: ImageAny, config: Optional[CorrConfig] = None
 ) -> CorrMatch:
     """Finds `template`'s best match in a `uint8` scene. Raises `ValueError` when no
     candidate reaches `min_score`.
@@ -2845,7 +2836,7 @@ def find(
 
 def find_topk(
     template: CorrTemplate,
-    scene: ImageU8,
+    scene: ImageAny,
     k: int,
     config: Optional[CorrConfig] = None,
 ) -> List[CorrMatch]:

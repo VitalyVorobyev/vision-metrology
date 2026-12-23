@@ -5,8 +5,9 @@
 use core::num::NonZeroUsize;
 
 use vision_metrology::corr::{
-    CorrConfig, CorrMatch, CorrTemplate, CorrTemplateConfig, DisplacementConfig, Refine,
-    displacement, find, find_topk,
+    CorrConfig, CorrMatch, CorrMetric, CorrPixel, CorrSearchTuning, CorrTemplate,
+    CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig, Refine, displacement, find,
+    find_topk,
 };
 use vision_metrology::{Error, Image, ImageView, Rect2f};
 
@@ -179,7 +180,7 @@ fn displacement_recovers_a_subpixel_shift_with_lk() {
         },
         search: (8, 8),
         refine: Refine::LucasKanade { iters: 5 },
-        min_score: 0.5,
+        min_score: Some(0.5),
     };
     let d = displacement(prev.as_view(), curr.as_view(), &cfg).expect("displacement succeeds");
     assert!(
@@ -224,7 +225,7 @@ fn displacement_below_min_score_is_degenerate() {
 
     let cfg = DisplacementConfig {
         window: rect(),
-        min_score: 0.9,
+        min_score: Some(0.9),
         ..Default::default()
     };
     let err = displacement(prev.as_view(), curr.as_view(), &cfg).unwrap_err();
@@ -676,20 +677,263 @@ fn a_floor_above_every_score_is_degenerate_and_a_bad_one_is_an_error() {
     };
     let (one, many) = with(1.5);
     assert!(matches!(one, Err(Error::Degenerate(_))) && matches!(many, Err(Error::Degenerate(_))));
-    let (one, many) = with(f32::NEG_INFINITY);
-    assert!(one.is_ok() && many.is_ok(), "no floor");
-    for bad in [f32::NAN, f32::INFINITY] {
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
         let (one, many) = with(bad);
         assert!(matches!(one, Err(Error::InvalidConfig(_))), "{bad}");
         assert!(matches!(many, Err(Error::InvalidConfig(_))), "{bad}");
     }
-    let cfg = DisplacementConfig {
-        window: rect(),
-        min_score: f32::NAN,
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let cfg = DisplacementConfig {
+            window: rect(),
+            min_score: Some(bad),
+            ..Default::default()
+        };
+        assert!(matches!(
+            displacement(&image, &image, &cfg),
+            Err(Error::InvalidConfig(_))
+        ));
+    }
+}
+
+// ── Pixel types ───────────────────────────────────────────────────────────
+
+/// The texture of `textured` with a peak-to-peak contrast of `span` on `base`, turned by
+/// 25 degrees and moved. `store` turns a value into the pixel type.
+fn scene_in<P: CorrPixel>(turn: f32, base: f32, span: f32, store: fn(f32) -> P) -> Image<P> {
+    let (sin, cos) = turn.sin_cos();
+    Image::from_fn(W, H, |x, y| {
+        let (dx, dy) = (x as f32 - 150.0, y as f32 - 110.0);
+        let (u, v) = (cos * dx + sin * dy, -sin * dx + cos * dy);
+        let texture = 0.7 * value_noise(u, v, 9.0) + 0.3 * value_noise(u, v, 4.0) - 0.5;
+        store(base + span * texture)
+    })
+}
+
+/// Teaches 49 px about the content's centre and finds it turned, with the values given.
+fn found_in<P: CorrPixel>(
+    base: f32,
+    span: f32,
+    store: fn(f32) -> P,
+    metric: CorrMetric,
+) -> CorrMatch {
+    let window = Rect2f {
+        x: 126.0,
+        y: 86.0,
+        width: 49.0,
+        height: 49.0,
+    };
+    let taught = scene_in(0.0, base, span, store);
+    let template = CorrTemplate::from_image(&taught, window, &CorrTemplateConfig::default())
+        .expect("textured");
+    let cfg = CorrConfig {
+        rotation: true,
+        metric,
         ..Default::default()
     };
-    assert!(matches!(
-        displacement(&image, &image, &cfg),
-        Err(Error::InvalidConfig(_))
-    ));
+    let scene = scene_in(25f32.to_radians(), base, span, store);
+    let m = find(&template, &scene, &cfg).expect("in the scene");
+    let all = find_topk(&template, &scene, 3, &cfg).expect("in the scene");
+    assert_eq!(all[0], m);
+    m
+}
+
+fn is_the_turned_copy(m: &CorrMatch) -> bool {
+    (m.position.x - 150.0).abs() < 0.2
+        && (m.position.y - 110.0).abs() < 0.2
+        && (m.angle - 25f32.to_radians()).abs() < 0.02
+}
+
+/// A contrast of 0.4 % of the range is 1 level in 8 bits, so a search that reduced the image
+/// to 8 bits would see almost nothing.
+#[test]
+fn find_uses_every_bit_of_u16() {
+    let m = found_in(30_000.0, 260.0, |v| v.round() as u16, CorrMetric::Zncc);
+    assert!(is_the_turned_copy(&m) && m.score > 0.98, "{m:?}");
+    let eight = found_in(117.0, 260.0 / 257.0, |v| v.round() as u8, CorrMetric::Zncc);
+    assert!(
+        !is_the_turned_copy(&eight),
+        "the fixture is easy in 8 bits: {eight:?}"
+    );
+}
+
+#[test]
+fn find_takes_f32_of_any_range() {
+    // In 0..1, of either sign, and far beyond 16 bits.
+    for (base, span) in [(0.5, 0.4), (0.5, 0.004), (0.0, 2.0), (-1.0e6, 1.0e5)] {
+        let m = found_in(base, span, |v| v, CorrMetric::Zncc);
+        assert!(
+            is_the_turned_copy(&m) && m.score > 0.98,
+            "{base} {span}: {m:?}"
+        );
+    }
+}
+
+#[test]
+fn find_agrees_across_pixel_types() {
+    let stored = |v: f32| v.round();
+    for metric in [CorrMetric::Zncc, CorrMetric::Ssd] {
+        let a = found_in(120.0, 200.0, |v| v.round() as u8, metric);
+        let b = found_in(120.0, 200.0, |v| v.round() as u16, metric);
+        let c = found_in(120.0, 200.0, stored, metric);
+        assert!(is_the_turned_copy(&a), "{metric:?}: {a:?}");
+        // The turned template is rounded to the pixel type, so `f32` differs a little.
+        assert_eq!(a, b, "{metric:?}");
+        assert!(
+            (a.position - c.position).norm() < 0.02,
+            "{metric:?}: {a:?} {c:?}"
+        );
+        assert!((a.angle - c.angle).abs() < 0.002, "{metric:?}: {a:?} {c:?}");
+    }
+}
+
+/// SSD is the mean over the template, so a floor does not depend on its size or angle.
+#[test]
+fn ssd_is_the_mean_squared_difference() {
+    let taught = scene_in(0.0, 120.0, 100.0, |v| v);
+    let scene = scene_in(0.0, 123.0, 100.0, |v| v);
+    for side in [31.0, 64.0] {
+        let window = Rect2f {
+            x: 100.0,
+            y: 80.0,
+            width: side,
+            height: side,
+        };
+        let template = CorrTemplate::from_image(&taught, window, &CorrTemplateConfig::default())
+            .expect("textured");
+        let cfg = CorrConfig {
+            metric: CorrMetric::Ssd,
+            ..Default::default()
+        };
+        let m = find(&template, &scene, &cfg).expect("in the scene");
+        assert!((m.score + 9.0).abs() < 0.01, "3 levels off is 9: {m:?}");
+        let centre = 0.5 * (side - 1.0);
+        let off = m.position - nalgebra::Point2::new(100.0 + centre, 80.0 + centre);
+        // The offset itself pulls the minimum along the texture's slope.
+        assert!(off.norm() < 0.3, "{m:?}");
+    }
+}
+
+#[test]
+fn a_nan_or_infinite_pixel_is_refused() {
+    let clean = scene_in(0.0, 0.5, 0.4, |v| v);
+    let whole = CorrTemplateConfig::default();
+    let template = CorrTemplate::from_image(&clean, rect(), &whole).expect("textured");
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        let mut scene = clean.clone();
+        scene.data_mut()[H / 2 * W + W / 2] = bad;
+        let got = find(&template, &scene, &CorrConfig::default());
+        assert!(matches!(got, Err(Error::Degenerate(_))), "{bad}: {got:?}");
+        let covers = Rect2f {
+            x: 140.0,
+            y: 100.0,
+            ..rect()
+        };
+        let got = CorrTemplate::from_image(&scene, covers, &whole);
+        assert!(matches!(got, Err(Error::Degenerate(_))), "{bad}: {got:?}");
+    }
+}
+
+// ── Template and search settings ──────────────────────────────────────────
+
+/// `rotation: false` in the search gives what a template without rotation gives.
+#[test]
+fn a_rotated_template_can_be_searched_upright() {
+    let image = textured(W, H, 160.0, 120.0, 0.0);
+    let turned = textured(W, H, 160.0, 120.0, 0.05);
+    for scene in [&image, &turned] {
+        let [with, without] = [true, false].map(|rotation| {
+            let cfg = CorrTemplateConfig {
+                rotation,
+                ..Default::default()
+            };
+            let template = CorrTemplate::from_image(&image, rect(), &cfg).expect("textured");
+            find(&template, scene, &CorrConfig::default()).expect("textured")
+        });
+        assert_eq!(with, without);
+        assert_eq!(with.angle, 0.0);
+    }
+}
+
+#[test]
+fn bad_settings_are_errors() {
+    let image = textured(W, H, 160.0, 120.0, 0.0);
+    for (coarse, min) in [
+        (Some(0.0), 0.5),
+        (Some(-10.0), 0.5),
+        (Some(f32::NAN), 0.5),
+        (Some(f32::INFINITY), 0.5),
+        (Some(0.1), 0.5),
+        (None, 0.0),
+        (None, -1.0),
+        (None, f32::NAN),
+        (None, f32::INFINITY),
+    ] {
+        let cfg = CorrTemplateConfig {
+            tuning: CorrTemplateTuning {
+                coarse_angle_step_deg: coarse,
+                min_angle_step_deg: min,
+            },
+            ..Default::default()
+        };
+        let got = CorrTemplate::from_image(&image, rect(), &cfg);
+        assert!(
+            matches!(got, Err(Error::InvalidConfig(_))),
+            "{coarse:?}, {min}: {got:?}"
+        );
+    }
+    let template = CorrTemplate::from_image(&image, rect(), &tpl_cfg(false)).expect("textured");
+    for (beam_width, roi_radius, min_var_i) in
+        [(0, 4, 0.0), (8, 0, 0.0), (8, 4, f32::NAN), (8, 4, -1.0)]
+    {
+        let cfg = CorrConfig {
+            tuning: CorrSearchTuning {
+                beam_width,
+                roi_radius,
+                min_var_i,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let got = find(&template, &image, &cfg);
+        assert!(
+            matches!(got, Err(Error::InvalidConfig(_))),
+            "{cfg:?}: {got:?}"
+        );
+    }
+}
+
+/// Templates and scenes of any small size give a result or an error, and never a panic.
+#[test]
+fn small_and_narrow_inputs() {
+    let image = textured(W, H, 160.0, 120.0, 0.0);
+    for (width, height) in [(1, 1), (2, 1), (1, 40), (40, 1), (2, 2), (3, 60), (60, 5)] {
+        let window = Rect2f {
+            x: 90.0,
+            y: 60.0,
+            width: width as f32,
+            height: height as f32,
+        };
+        for rotation in [false, true] {
+            let cfg = CorrTemplateConfig {
+                rotation,
+                ..Default::default()
+            };
+            let Ok(template) = CorrTemplate::from_image(&image, window, &cfg) else {
+                assert_eq!((width, height), (1, 1), "only one pixel has no contrast");
+                continue;
+            };
+            let cfg = CorrConfig {
+                rotation,
+                ..Default::default()
+            };
+            let m = find(&template, &image, &cfg).expect("in the scene");
+            assert!(m.score > 0.99, "{width}x{height}, {rotation}: {m:?}");
+            for (w, h) in [(1, 1), (1, 9), (9, 1), (3, 3)] {
+                let tiny = image.as_view().subview(0, 0, w, h).expect("inside");
+                if let Ok(m) = find(&template, tiny, &cfg) {
+                    assert!(m.score.is_finite() && width.min(height) <= w.max(h));
+                }
+            }
+        }
+    }
 }
