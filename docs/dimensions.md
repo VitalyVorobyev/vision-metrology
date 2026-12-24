@@ -116,8 +116,9 @@ A diameter takes twice the allowance and a gap √2 times: 0.15 px for each edge
 drawn, at 0.2 mm per pixel, so they use 0.04 px = 0.008 mm.
 
 **Better, measure it.** Photograph about 30 parts twice, with the light changed in between, and take off the
-median difference. The standard deviation of what is left, over √2, is the error of the dimension. Two photographs of an untouched part under one light show only the noise, and a part that is turned or shifted
-adds little: on these parts, moved by calculation, 0.01 to 0.06 px, against 0.1 to 0.8 px from the light.
+median difference. The standard deviation of what is left, over √2, is the error of the dimension. Two
+photographs of an untouched part under one light show only the noise. Turning or shifting it adds little: on these
+parts, moved by calculation, 0.01 to 0.06 px, against 0.1 to 0.8 px from the light.
 
 **Check the fit before the tolerance.** [Two wrong edges](evidence/dimensions.md#wrong-and-sure-of-it) came
 out `Converged`, with a `max_dev` under 0.04 px and a `sigma` under 0.01 px: a cover 0.6 px outside half a

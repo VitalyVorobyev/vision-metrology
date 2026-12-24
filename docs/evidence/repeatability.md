@@ -5,10 +5,10 @@ it](../dimensions.md#what-the-standard-deviation-covers).
 
 **Data.** Private images of can ends, each part once under three lights (bright field, dark field, dome), not turned in between. Of
 the 50 parts of group 1, 15 chose the settings and 35 are in the tables. Group 2, in brackets, is 42 defective parts. The [method
-and the plan](../../tools/repeatability/README.md) were fixed before these parts were measured, once. A part is 730 px across.
+and the plan](../../tools/repeatability/README.md) were fixed before these parts were measured, once.
 
-**The model** is `value = light + part + error`. Between lights a diameter changes by 3 to 37 px on all parts alike, because each
-shows another line of a bevel: calibrate a gauge under its own light. What still differs for one part is the error.
+**The model** is `value = light + part + error`. Between lights a diameter changes by 3 to 37 px on all parts alike: calibrate a
+gauge under its own light. What still differs for one part is the error. The rim is 730 px across.
 
 | Dimension | Error between lights, 95 % interval | Parts differ by | Stated `sigma` | Stated / error | Known motion | Noise alone |
 |---|---:|---:|---:|---:|---:|---:|
