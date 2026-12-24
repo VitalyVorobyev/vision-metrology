@@ -132,7 +132,7 @@ def test_gray_features_of_a_spot():
     values = img[labels > 0].astype(float)
     assert (spot.label, spot.pixel_count, spot.min, spot.max) == (1, 24, 1000, 2000)
     assert spot.mean == pytest.approx(values.mean())
-    assert spot.deviation == pytest.approx(values.std())
+    assert spot.std == pytest.approx(values.std())
     assert spot.contrast == pytest.approx(values.mean() - 40)
     want = (values * x[labels > 0]).sum() / values.sum()
     assert spot.weighted_centroid == pytest.approx((want, 11.5))

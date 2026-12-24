@@ -195,8 +195,13 @@ fn holds_line(
 /// its camera is taken for one in millimetres. A rig's planes must be the same in the camera
 /// and the rig frame. Where the export holds its laser lines
 /// (`diagnostics.per_feature_residuals.laser_lines`), the plane must pass through them on the
-/// target, to within 1% of their distance: a wrong sign, unit or frame fails that. Without
-/// these lines, a single camera's plane with a wrong sign of `distance` goes unnoticed.
+/// target, to within 1% of their distance and twice the thickness of the target's cover: a
+/// wrong sign, unit or frame fails that. Without these lines, a single camera's plane with a
+/// wrong sign of `distance` goes unnoticed.
+///
+/// The order of a rig's lists is not checked by itself: an export whose cameras stand in
+/// another order than its poses and planes can pass, and then each plane comes with the lens
+/// of another camera.
 ///
 /// # Errors
 /// [`Error::InvalidConfig`] if `bytes` is not one of these exports: another `kind`, another

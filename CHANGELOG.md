@@ -52,7 +52,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - masks: `combine_masks`, `invert_mask`, and `fill_holes` for all holes or up to an area;
   - selection: `keep_regions` keeps the regions that any measurement chose and numbers them
     without gaps, and `remove_border_regions` drops those that the image cuts off;
-  - measurement: `gray_features` (mean, deviation, range, weighted centroid, contrast to a ring
+  - measurement: `gray_features` (mean, standard deviation, range, weighted centroid, contrast to a ring
     around the region) and `inscribed_circles`;
   - `euclidean_distance`, exact, beside `chamfer_distance`.
 - **Preparing an image**, the new module `vm_primitives::prep` and Python: `combine_images` and
@@ -120,7 +120,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   17,280. The rest are on repeated ribs, which it does not catch. Two more kinds can
   still pass: an edge that no lens blurred (a Gaussian of less than 0.3 px), and some 8-bit
   stripes drawn without noise. A square is fixed at each of its four turns.
-  `displacement` takes 22 to 33% longer for it, and `find` 2 to 10%.
 - `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
   `corr::displacement` found the window against an edge of the image. Content that had left the
   image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
@@ -247,6 +246,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the sum, so they no longer depend on the size of the template. Divide an old floor by the
   number of template pixels.
 - `CorrSearchTuning::roi_radius` is 4 by default, and was 8. The recall below was measured with it.
+- **Two matches of `corr::find_topk` closer than a quarter of the template's shorter side are one by
+  default.** The distance was 6 px whatever the size, so a pattern with a shorter period now gives
+  fewer matches. Set `CorrSearchTuning::min_distance`.
 - The variance floor `CorrSearchTuning::min_var_i` follows the template's contrast by default.
   It was a fixed 1e-8, which hides everything in an `f32` image with a contrast under 1e-4,
   such as a height map in metres.
@@ -254,6 +256,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   fits with a Tukey loss on real parts, 45 were `NotConverged` after 20 iterations, and none is
   after 100. A fit that had converged keeps its result: [evidence](docs/evidence/dimensions.md#iterations).
 - `corr::displacement` uses the same engine. Its published errors with Lucas–Kanade stay the same to 0.0001 px.
+  With a small search radius it takes longer than in 0.4.4: 1.5 to 2 times for a window of 200×65 px and a
+  radius of 4 px. With a radius of 12 or 24 px it takes less time.
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
   in 0 to 1 lost most of a stripe with a contrast of 20 grey levels, which is now found on every
@@ -281,9 +285,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the tolerances of `ContourSegmentConfig`, `HalfContrastConfig` and `RegionGrowConfig`, and the
   offset of `AdaptiveThreshConfig`. A NaN threshold used to give no edges, and a NaN offset an
   empty mask. `Edge2DConfig`, `ContourSegmentConfig` and `HalfContrastConfig` have a `validate`.
-- **`estimate_scale_moments` and `estimate_scale_logpolar` return `None` when the scene holds
-  nothing to measure.** That was an error, as if the call had been wrong.
-  `find_scale_invariant` then returns no matches.
+- **`estimate_scale_moments` returns `None` for a scene without foreground, and
+  `estimate_scale_logpolar` for one without an edge.** That was an error, as if the call had been
+  wrong. `find_scale_invariant` then returns no matches. An estimate is no proof of a part: with the
+  default polarity a black scene is all foreground and gives one with a score of 1. Verify it with
+  a search, as `find_scale_invariant` does.
 - Python: `connectivity` is 4 or 8 everywhere, `adaptive_threshold` has Rust's default offset
   of 0, and `Segmenter` has the defaults of the free functions.
 - Python: the `repr` of every config and result shows `None`, `8.0` and `False`, where many printed
@@ -360,10 +366,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     they can move by over 2 px. Turned copies move by up to 1.3 px and their angles by 0.13° and
     0.11° in the median, at most by 1.3°.
   - Scores, the order of the matches and what `min_score` accepts stay the same.
-  - It takes longer. For 64×64 px in a crop of 104×104 px `find` takes 1.4 times as long, and 1.05
-    times with rotation. For 200×200 px upright it is about twice as long, and `find_topk` with 50
-    matches takes up to 1.9 times the instructions. `displacement` of a window of 200×65 px takes 1.3 times as long, and with
-    `Refine::None` 1.7 times.
 - **`corr::find` and `find_topk` lost exact copies of the template, and returned another place in
   their stead with a good score.** This happened in two cases:
   - With rotation, for templates of 32, 64, 128 and 256 px: of 576 turned copies per size on
@@ -463,16 +465,22 @@ Rows in bold run without an error and give other results.
 | **`FitConfig::max_iters` was 20 by default** | 100. A fit that was `NotConverged` moves and can take up to 5 times as long. Set `max_iters: 20` for the old result | **nothing** |
 | **A Tukey fit through up to 32 points could end beside its sound points** | The better of two starts is returned: fits with outliers can move by pixels, and cost up to 13 calipers each. Check a limit that was tuned on such fits | **nothing** |
 | **RANSAC in `fit_line`, `fit_circle` and `fit_ellipse` kept the model with the most inliers** | The one with the smallest squared distances, cut off at `inlier_tol`; for few points over every choice of them, whatever `iters` and `seed` say | **nothing** |
+| `RigidFit::cov`, `SimilarityFit::cov` | `covariance`, as in Python | the compiler |
 | `RigidFit::cov` and `RigidFit::point_covariance(..)` | An `Option`, as for a similarity: `None` when the fit did not converge or a Tukey radius lies inside the noise | the compiler |
 | Python: `PoseFit.covariance` of a rigid fit was always an array | `None` in these cases | an exception where it is used, or `mypy` |
 | **`RigidFit::cov`, `SimilarityFit::cov` and Python `PoseFit.covariance` with a robust loss** | **Right in both directions: up to about 2 times as large where the loss cuts into the noise, and smaller with a Huber loss and outliers, down to 0.06 times** | **nothing** |
 | `fit_similarity` with RANSAC when all matches end within `inlier_tol` of one point | `Error::Degenerate` (Python `ValueError`) | the error, at run time |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |
+| **`corr::find_topk`, also in Python, kept two matches more than 6 px apart by default** | **Matches closer than a quarter of the template's shorter side are one, so a repeated pattern gives fewer: of 159 matches of a 96 px template on a pattern with a period of 12 px, 22 are left. Set `min_distance` to 6 for the old distance** | **nothing** |
 | `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | the compiler |
 | `CorrSearchTuning { beam_width: 8, .. }` | `beam_width: Some(8)`; the default `None` repeats a doubtful search with a wider beam | the compiler |
 | `CorrSearchTuning { min_var_i: 1e-8, .. }` | `min_var_i: Some(1e-8)`; the default `None` follows the template's contrast | the compiler |
 | `CorrTemplateTuning { coarse_angle_step_deg: 10.0, .. }` | `coarse_angle_step_deg: Some(10.0)`; the default `None` chooses it from the template's size | the compiler |
+| **`CorrSearchTuning::roi_radius` was 8 by default** (Python and Rust) | **4: each finer level searches a smaller square around a candidate. Set it to 8 for the old one** | **nothing** |
+| **`CorrSearchTuning::beam_width` was 8 by default** (Python and Rust) | **A result in doubt is searched again with 256. Matches that were missed can appear, and a scene without the target takes up to 5.7 times as long. Set it to 8 for one search** | **nothing** |
+| **`CorrTemplateTuning::coarse_angle_step_deg` was 10 by default** (Python and Rust) | **It follows from the template's size, so other turned copies are found than before, mostly more, and the time changes. Set it to 10 for the old step** | **nothing** |
+| `CorrSearchTuning::min_var_i` was 1e-8 by default (Python and Rust) | It follows from the template's contrast. In the `u8` images that 0.4.4 took, both skip only windows that are uniform or nearly so | nothing |
 | `DisplacementConfig { min_score: 0.5, .. }`, `TranslationConfig { min_score: 0.5, .. }` | `min_score: Some(0.5)`, or `None` for no floor | the compiler |
 | `min_score: f32::NEG_INFINITY` for no floor in `CorrConfig` and `DisplacementConfig` | `None`; an infinite floor is `Error::InvalidConfig` | the compiler, for `DisplacementConfig`; else the error |
 | **`min_score` with `CorrMetric::Ssd`** | **divide it by the number of template pixels** | **nothing** |
@@ -498,7 +506,7 @@ Rows in bold run without an error and give other results.
 | `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Not constructible, and `..` in a pattern | the compiler |
 | **`corr::displacement` accepted a shift along a straight edge, or on texture too weak for the noise** | **the status is `NotFixed`, `"not_fixed"` in Python. To measure across an edge parallel to an axis, set the search radius along it to 0** | **nothing** |
 | `displacement(..)?.shift` and `.score` | Both are an `Option`, `None` with `LowTexture`. Check that `status` is `Accepted` before using `shift` | the compiler |
-| **`corr::displacement` returned `Err(Degenerate)` for a score below `min_score` and for a better match outside the search radius** | **`Ok` with the status `LowScore` or `SearchBoundary`, and a shift that is not a measurement. Check `status`** | the compiler, where `shift` is used |
+| `corr::displacement` returned `Err(Degenerate)` for a score below `min_score` and for a better match outside the search radius | `Ok` with the status `LowScore` or `SearchBoundary`, and a shift that is not a measurement. Check `status` | the compiler, where `shift` is used |
 | **Python: `displacement` raised `ValueError` for these** | **`status` is `"low_texture"`, `"low_score"` or `"search_boundary"`. `dx` and `dy` are then `None` or not a measurement: check `status`** | **nothing** |
 | `corr::find(..)?` | `corr::find(..)?` is an `Option`; `None` when no place reaches `min_score` | the compiler |
 | **`corr::find_topk` returned `Err(Degenerate)` when nothing was found** | **`Ok` with an empty list** | **nothing** |
@@ -538,6 +546,9 @@ Rows in bold run without an error and give other results.
 | Python: `derivative="dog"`, `"smooth_central"` | `"derivative_of_gaussian"`, `"smooth_then_central"`, as in the npm package | the exception, at run time |
 | Lab: `caliper_len`, `caliper_width` and `num_levels` in a request, and `refinement: "interpolate"` | `caliper_half_len`, `caliper_half_width`, `max_levels`, `"single_fit"`. The values stay. A model stored by 0.4 loads as it is | the answer: 422 in the browser version, an error in the desktop app, with the new name |
 | **Lab, desktop app: values measured on colour files** | **They move: the grey is now the library's luma, as in the browser version** | **nothing** |
+| **Lab, desktop app: a request that names no caliper width averaged over 5 px to each side** | **8 px, as in the browser version. Name `caliper_half_width` to keep 5** | **nothing** |
+| **Lab: millimetres on a plane whose normal had not the length 1** | **They change: with a normal of length 2, a radius of 40 mm read 64.4 mm** | **nothing** |
+| **Lab, desktop app: a file that was overwritten and opened again was measured on its old pixels** | **It is measured as it is now** | **nothing** |
 | Lab: an unknown field in `plane`, `tuning`, `measure` or `fit` of a request, which was ignored | remove it or correct its name | the answer: 422 in the browser version, an error in the desktop app |
 | Lab: `/api/displacement` answered 422 when a window was not found | the pair has a `status`, and `dx`, `dy` and `score` can be `null` | the `status` |
 | `segment::CcLabel { label_map, num_labels }` | `LabelMap`: `labels()` or `into_labels()`, and `count()`. `LabelMap::new(image)` wraps your own labels and counts up to the largest | the compiler |

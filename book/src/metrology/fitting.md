@@ -132,12 +132,12 @@ fitters, and `RansacConfig` first finds a consensus from two-pair hypotheses. Tw
 and collinear points are a valid support.
 
 **Result.** `fit` is a `Fit<Isometry2f>` or `Fit<Similarity2f>`: the model, `rms`, `max_dev`,
-`n_used` and the indices of the pairs used. `cov` is the parameter covariance:
+`n_used` and the indices of the pairs used. `covariance` is the parameter covariance:
 
 | Fit | Parameters, in order | Notes |
 | --- | --- | --- |
-| `RigidFit::cov` | $(\theta, t_x, t_y)$ | 3 × 3; radians and the points' unit. `None` when the fit did not converge or a Tukey radius lies inside the noise |
-| `SimilarityFit::cov` | $(\theta, t_x, t_y, \ln s)$ | 4 × 4; the standard deviation of $\ln s$ is the relative error of the scale. `None` also for a fit on two pairs, which leave no residual |
+| `RigidFit::covariance` | $(\theta, t_x, t_y)$ | 3 × 3; radians and the points' unit. `None` when the fit did not converge or a Tukey radius lies inside the noise |
+| `SimilarityFit::covariance` | $(\theta, t_x, t_y, \ln s)$ | 4 × 4; the standard deviation of $\ln s$ is the relative error of the scale. `None` also for a fit on two pairs, which leave no residual |
 
 The covariance is the inverse of the normal equations at the final weights, scaled by the residual
 variance, which is corrected for a robust loss as above. $\mathbf{t}$ is where the origin of `src` lands, so its variance includes the rotation

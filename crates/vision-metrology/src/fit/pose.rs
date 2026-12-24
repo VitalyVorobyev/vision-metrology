@@ -70,18 +70,18 @@ pub struct RigidFit {
     /// accurate for a support far from the origin as for one at it.
     ///
     /// `None` when the fit did not converge, or when a Tukey radius lies inside the noise.
-    pub cov: Option<Matrix3<f64>>,
+    pub covariance: Option<Matrix3<f64>>,
 }
 
 impl RigidFit {
-    /// Covariance of the mapped point `model · p`, from [`cov`](Self::cov).
-    /// `None` when `cov` is.
+    /// Covariance of the mapped point `model · p`, from [`covariance`](Self::covariance).
+    /// `None` when `covariance` is.
     ///
     /// The translation's own variance grows with the distance from the support
     /// to the origin of `src`, because a rotation error swings it. This gives
     /// the uncertainty where it is needed.
     pub fn point_covariance(&self, p: Point2f) -> Option<Matrix2<f64>> {
-        let cov = self.cov?;
+        let cov = self.covariance?;
         let u = (self.fit.model * p).coords - self.fit.model.translation.vector;
         let (ux, uy) = (u.x as f64, u.y as f64);
         let j = SMatrix::<f64, 2, 3>::new(-uy, 1.0, 0.0, ux, 0.0, 1.0);
@@ -107,14 +107,14 @@ pub struct SimilarityFit {
     /// used two pairs: they determine a similarity exactly and leave no
     /// residual to estimate a variance from. Also `None` when the fit did not converge, or when
     /// a Tukey radius lies inside the noise.
-    pub cov: Option<Matrix4<f64>>,
+    pub covariance: Option<Matrix4<f64>>,
 }
 
 impl SimilarityFit {
-    /// Covariance of the mapped point `model · p`, from [`cov`](Self::cov).
-    /// `None` when `cov` is.
+    /// Covariance of the mapped point `model · p`, from [`covariance`](Self::covariance).
+    /// `None` when `covariance` is.
     pub fn point_covariance(&self, p: Point2f) -> Option<Matrix2<f64>> {
-        let cov = self.cov?;
+        let cov = self.covariance?;
         let u = (self.fit.model * p).coords - self.fit.model.isometry.translation.vector;
         let (ux, uy) = (u.x as f64, u.y as f64);
         let j = SMatrix::<f64, 2, 4>::new(-uy, 1.0, 0.0, ux, ux, 0.0, 1.0, uy);
@@ -179,7 +179,7 @@ pub fn fit_rigid(
     let model = Isometry2f::new(s.pose.translation(), s.pose.theta() as f32);
     Ok(RigidFit {
         fit: s.into_fit(model),
-        cov,
+        covariance: cov,
     })
 }
 
@@ -229,7 +229,7 @@ pub fn fit_similarity(
     );
     Ok(SimilarityFit {
         fit: s.into_fit(model),
-        cov,
+        covariance: cov,
     })
 }
 

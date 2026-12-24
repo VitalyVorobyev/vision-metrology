@@ -811,7 +811,7 @@ class Circle:
     the residuals, or by `with_point_sigma`. **It does not cover bias**, such as an edge that
     every caliper reads 0.1 px too far out. **It is too small when neighbouring points share
     pixels**: by a factor of 1.1 when calipers stand side by side, 1.6 when they overlap by
-    half their width, and 2.5 when by three quarters. Leave a gap of a third of the width, or
+    half their width, and up to 2.6 when by three quarters. Leave a gap of a third of the width, or
     two pixels, between them.
 
     With outliers among few points a robust fit now and then keeps one of them and lands far
@@ -1253,7 +1253,9 @@ class ComponentStats:
 
     The bounding box is made of whole pixels, so it can be used as a region of interest:
     `bbox_x` and `bbox_y` are its first column and row, and `bbox_w` and `bbox_h` its numbers
-    of columns and rows. `img[y : y + h, x : x + w]` holds the component."""
+    of columns and rows. They are whole numbers of type `float`: with
+    `x, y, w, h = (int(v) for v in (s.bbox_x, s.bbox_y, s.bbox_w, s.bbox_h))` for the stats
+    `s`, `img[y : y + h, x : x + w]` holds the component."""
 
     label: int
     pixel_count: int
@@ -1311,7 +1313,7 @@ class IsoContour:
 class GrayFeatures:
     """Grey values of one labelled region, from `gray_features`.
 
-    `mean`, `deviation` (over all its pixels), `min` and `max` are in grey levels.
+    `mean`, the standard deviation `std` (over all its pixels), `min` and `max` are in grey levels.
     `weighted_centroid` is the mean position `(x, y)` weighted with the grey values, or `None`
     when one is negative or all are 0; subtract a bright background first, which draws it to
     the middle of the region. `contrast` is the region's mean less that of the ring around it,
@@ -1320,7 +1322,7 @@ class GrayFeatures:
     label: int
     pixel_count: int
     mean: float
-    deviation: float
+    std: float
     min: float
     max: float
     weighted_centroid: Optional[Tuple[float, float]]
@@ -1589,8 +1591,8 @@ class MetrologyObject:
     either side of its axis, in model units. `corner_margin` (3) is the clearance between a
     caliper and the corner of a rectangle, or the point where a side of a slot turns into its
     end; other shapes ignore it. A length of 0 or less, of a caliper or of the
-    shape, is a mistake in the object: `MetrologyModel.apply` reports it as a `MetrologyError`,
-    and `layout` raises `ConfigError`. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
+    shape, is a mistake in the object: `MetrologyModel.apply` and `layout` report it as a
+    `MetrologyError` in the object's place. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
     `fit` to `FitConfig()`.
 
     The calipers overlap on an outline shorter than 32 × 10 px, and the fit then states too
@@ -3563,7 +3565,7 @@ class Profile:
         """The "highest" or the "lowest" point over the line `datum`, or over the first axis without
         one. It is that of the profile smoothed by a parabola over `width`: the highest single
         sample would be the one with the largest error. Choose `width` below the size of the crown
-        and so that it holds 13 points or more, and a `range` that reaches down on both sides.
+        and so that it holds 11 points or more, and a `range` that reaches down on both sides.
 
         For round shapes only. The profile has to fall clearly on both sides before the range ends,
         a hole of more than a quarter of `width` comes, or the parabola does not fit: see
@@ -3571,10 +3573,10 @@ class Profile:
         0.1 mm with a flat top, at a scatter of 0.01 mm and a `width` of 1 mm, passed in one of
         8 cases and read 0.02 mm too high, and a ridge with flanks of 17° in 4 of 10 and read
         0.03 mm too low. A larger `width` lets more of them pass."""
-    def area(self, range: Tuple[float, float], datum: Line, max_hole: float) -> Area:
+    def area(self, range: Tuple[float, float], datum: Line, max_gap: float) -> Area:
         """The area between the profile and `datum`. Let the range begin and end where the profile lies
-        on it. Points further apart than `max_hole` are not joined: the stretch counts as
-        `missing`."""
+        on it. Points further apart than `max_gap`, a length in the unit of the profile, are not
+        joined: the stretch counts as `missing`."""
     def end_of_face(self, face: Line, end: str, drop: float) -> Optional[MeasuredPoint]:
         """Where a face ends at a sharp edge, on its line; `end` is "left" or "right". It is where the
         stripe falls to half of its brightness. Beside a floor or another sheet it is where the

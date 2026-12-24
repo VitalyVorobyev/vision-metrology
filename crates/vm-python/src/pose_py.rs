@@ -121,8 +121,8 @@ impl PoseFit {
     #[getter]
     fn covariance(&self, py: Python<'_>) -> Option<Py<PyArray2<f64>>> {
         match &self.inner {
-            Inner::Rigid(r) => r.cov.as_ref().map(|c| matrix(py, c)),
-            Inner::Similarity(s) => s.cov.as_ref().map(|c| matrix(py, c)),
+            Inner::Rigid(r) => r.covariance.as_ref().map(|c| matrix(py, c)),
+            Inner::Similarity(s) => s.covariance.as_ref().map(|c| matrix(py, c)),
         }
     }
 

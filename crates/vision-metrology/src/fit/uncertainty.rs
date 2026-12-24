@@ -237,8 +237,8 @@ macro_rules! with_covariance {
             /// **It does not cover bias**: an edge that every caliper reads 0.1 px too far out, or
             /// a part that does not have this shape. **It is too small when neighbouring points
             /// share pixels**: by a factor of 1.1 when calipers stand side by side, 1.6 when they
-            /// overlap by half their width, and 2.5 when by three quarters. Leave a gap of a
-            /// third of the width, or two pixels, between them.
+            /// overlap by half their width, and up to 2.6 when by three quarters. Leave a gap of
+            /// a third of the width, or two pixels, between them.
             ///
             /// With outliers among few points a robust fit now and then keeps one of them and lands
             /// far off, and nothing in this matrix shows it. It happens to one fit in sixty for a

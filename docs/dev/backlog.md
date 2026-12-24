@@ -132,6 +132,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
+- **`pixel_to_plane` returns wrongly scaled lengths, without an error, for a plane whose normal has not
+  the length 1.** Refuse such a plane, or normalise it.
 - **`Curve::nearest` is a linear scan** of every segment, twice. Trigger: a consumer that
   queries a dense curve many times; it needs a spatial index or a start from the previous
   answer.
@@ -228,6 +230,13 @@ moves results or meaning.
   operators changed and an idle machine is needed to time them: `fit_line`, `fit_circle`,
   `fit_ellipse`, `corr::find`, `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
   `Curve::frames`, and the smoother of the bead and edge trackers. The benches exist.
+- **`mask` has two types in Rust**: `Option<ImageView>` in `surface`, `HeightMap` and `local_stats`,
+  `Option<&ImageView>` in `prep`, the trackers and `corr`.
+- **`PlaneStep::angle` and `Volume::above`, `below` are `f64` without a standard deviation**, where
+  `Step::angle` and `Area::above`, `below` are `Measured`. The rustdoc gives no reason.
+- **Python: a rectangle has `hx` and `hy`**, but `half_size` in `MetrologyShape`, as in Rust.
+- **Python: a missing file is `ConfigError` from `ReferenceModel.load`** and `OSError` from
+  `load_laser_plane`.
 - **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook
   and the two tools with their own `Cargo.lock` are not checked.
 
@@ -272,6 +281,8 @@ moves results or meaning.
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.
 - **`ContourOut` drops free data:** per-point strengths and the junction node ids. Add them
   if a question needs them.
+- **The frame of a plane and the masked ZNCC of two images are computed in the lab**, twice, for the
+  mosaic. They belong in the library.
 - **A recipe accepts a nominal outside its own limits.**
 - **Grey of some files differs by one level between the two apps:** 16-bit colour, and JPEG with
   subsampled colour.
