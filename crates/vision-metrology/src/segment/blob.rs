@@ -435,161 +435,86 @@ mod tests {
     use crate::segment::label_components;
     use vm_primitives::{Connectivity, Image};
 
-    fn angle_diff_half_turn(a: f32, b: f32) -> f32 {
-        let mut d = (a - b) as f64;
-        while d > FRAC_PI_2 {
-            d -= PI;
-        }
-        while d <= -FRAC_PI_2 {
-            d += PI;
-        }
-        d.abs() as f32
+    /// The features of the one blob that covers the pixel centres which are `inside`.
+    fn blob(inside: impl Fn(f64, f64) -> bool) -> BlobFeatures {
+        let img = Image::from_fn(160, 130, |x, y| u8::from(inside(x as f64, y as f64)));
+        let blobs = blob_features(&label_components(&img, Connectivity::C8), 1);
+        assert_eq!(blobs.len(), 1);
+        blobs[0].clone()
+    }
+
+    /// `(x, y)` in a frame at `(80, 60)` that is turned by `angle`.
+    fn turned(x: f64, y: f64, angle: f64) -> (f64, f64) {
+        let ((s, c), dx, dy) = (angle.sin_cos(), x - 80.0, y - 60.0);
+        (dx * c + dy * s, dy * c - dx * s)
     }
 
     #[test]
-    fn analytic_circle_recovers_axes_circularity_and_solidity() {
-        let (w, h) = (120usize, 120usize);
-        let (cx, cy, r) = (60.0f64, 58.0f64, 35.0f64);
-        let mut data = vec![0u8; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                if (x as f64 - cx).hypot(y as f64 - cy) <= r {
-                    data[y * w + x] = 255;
-                }
-            }
-        }
-        let img = Image::from_vec(w, h, data).unwrap();
-        let cl = label_components(img.as_view(), Connectivity::C8);
-        let blobs = blob_features(&cl, 1);
-        assert_eq!(blobs.len(), 1);
-        let b = &blobs[0];
-        assert!((b.centroid.x - cx as f32).abs() < 0.05);
-        assert!((b.centroid.y - cy as f32).abs() < 0.05);
-        assert!((b.semi_major - r as f32).abs() < 0.5);
-        assert!((b.semi_minor - r as f32).abs() < 0.5);
-        assert!((b.elongation - 1.0).abs() < 0.02);
-        assert!((b.circularity - 1.0).abs() < 0.02);
+    fn a_disc_and_an_ellipse_have_their_axes() {
+        let b = blob(|x, y| (x - 60.0).hypot(y - 58.0) <= 35.0);
+        assert!((b.centroid - Point2f::new(60.0, 58.0)).norm() < 0.05);
+        assert!((b.semi_major - 35.0).abs() < 0.5 && (b.semi_minor - 35.0).abs() < 0.5);
+        assert!((b.elongation - 1.0).abs() < 0.02 && (b.circularity - 1.0).abs() < 0.02);
         assert!(b.solidity > 0.98);
+
+        let angle = (-28.0f64).to_radians();
+        let b = blob(|x, y| {
+            let (u, v) = turned(x, y, angle);
+            (u / 45.0).hypot(v / 18.0) <= 1.0
+        });
+        assert!((b.semi_major - 45.0).abs() < 0.6 && (b.semi_minor - 18.0).abs() < 0.6);
+        assert!((b.elongation - 2.5).abs() < 0.06);
+        // The orientation is in (-90, 90] degrees.
+        assert!((b.orientation - angle as f32).abs() < 0.02);
     }
 
     #[test]
-    fn analytic_rotated_ellipse_recovers_axes_and_orientation() {
-        let (w, h) = (160usize, 160usize);
-        let (cx, cy) = (80.0f64, 78.0f64);
-        let (a, b_ax) = (45.0f64, 18.0f64);
-        let theta = (-28.0f64).to_radians();
-        let (st, ct) = theta.sin_cos();
-
-        let mut data = vec![0u8; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                let dx = x as f64 - cx;
-                let dy = y as f64 - cy;
-                let xr = dx * ct + dy * st;
-                let yr = -dx * st + dy * ct;
-                if (xr / a).powi(2) + (yr / b_ax).powi(2) <= 1.0 {
-                    data[y * w + x] = 255;
-                }
-            }
-        }
-        let img = Image::from_vec(w, h, data).unwrap();
-        let cl = label_components(img.as_view(), Connectivity::C8);
-        let blobs = blob_features(&cl, 1);
-        assert_eq!(blobs.len(), 1);
-        let blob = &blobs[0];
-        assert!((blob.semi_major - a as f32).abs() < 0.6);
-        assert!((blob.semi_minor - b_ax as f32).abs() < 0.6);
-        assert!((blob.elongation - (a / b_ax) as f32).abs() < 0.06);
-        assert!(angle_diff_half_turn(blob.orientation, theta as f32) < 0.02);
-    }
-
-    #[test]
-    fn axis_aligned_and_rotated_rectangles_recover_min_area_rect() {
-        let (w, h) = (160usize, 160usize);
-        let mut aligned = vec![0u8; w * h];
-        for y in 30..50 {
-            for x in 20..60 {
-                aligned[y * w + x] = 255;
-            }
-        }
-        let cl = label_components(
-            Image::from_vec(w, h, aligned).unwrap().as_view(),
-            Connectivity::C8,
-        );
-        let b = &blob_features(&cl, 1)[0];
-        assert!((b.min_area_rect.width - 40.0).abs() < 1e-4);
-        assert!((b.min_area_rect.height - 20.0).abs() < 1e-4);
-        // The same pixels, named: columns 20 to 59 and rows 30 to 49.
+    fn a_rectangle_is_its_min_area_rect() {
+        // Columns 20 to 59 and rows 30 to 49.
+        let b = blob(|x, y| (20.0..60.0).contains(&x) && (30.0..50.0).contains(&y));
         let (r, m) = (b.bbox, &b.min_area_rect);
         assert_eq!((r.x, r.y, r.width, r.height), (20.0, 30.0, 40.0, 20.0));
         assert_eq!(m.center, r.center() - Vec2f::new(0.5, 0.5));
-        assert!((b.rectangularity - 1.0).abs() < 1e-4);
-        assert!((b.solidity - 1.0).abs() < 1e-4);
+        assert!((m.width - 40.0).abs() < 1e-4 && (m.height - 20.0).abs() < 1e-4);
+        assert!((b.rectangularity - 1.0).abs() < 1e-4 && (b.solidity - 1.0).abs() < 1e-4);
 
-        let (cx, cy, rw, rh) = (80.0f64, 80.0f64, 60.0f64, 20.0f64);
-        let theta = 33.0f64.to_radians();
-        let (st, ct) = theta.sin_cos();
-        let mut rotated = vec![0u8; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                let dx = x as f64 - cx;
-                let dy = y as f64 - cy;
-                let xr = dx * ct + dy * st;
-                let yr = -dx * st + dy * ct;
-                if xr.abs() <= 0.5 * rw && yr.abs() <= 0.5 * rh {
-                    rotated[y * w + x] = 255;
-                }
-            }
+        let angle = 33.0f64.to_radians();
+        let b = blob(|x, y| {
+            let (u, v) = turned(x, y, angle);
+            u.abs() <= 30.0 && v.abs() <= 10.0
+        });
+        let m = &b.min_area_rect;
+        assert!((m.width - 60.0).abs() < 1.0 && (m.height - 20.0).abs() < 1.0);
+        assert!((m.angle - angle as f32).abs() < 0.025 && b.rectangularity > 0.94);
+        // Each corner of the part is one of the rectangle's, to the pixel.
+        for (u, v) in [(-30.0, -10.0), (30.0, -10.0), (30.0, 10.0), (-30.0, 10.0)] {
+            let ((s, c), centre) = (angle.sin_cos(), (80.0, 60.0));
+            let at = Point2f::new(
+                (centre.0 + u * c - v * s) as f32,
+                (centre.1 + u * s + v * c) as f32,
+            );
+            let off = m.corners.iter().map(|q| (q - at).norm());
+            assert!(off.fold(f32::MAX, f32::min) < 1.0, "{at}: {m:?}");
         }
-        let cl_rot = label_components(
-            Image::from_vec(w, h, rotated).unwrap().as_view(),
-            Connectivity::C8,
-        );
-        let br = &blob_features(&cl_rot, 1)[0];
-        assert!((br.min_area_rect.width - rw as f32).abs() < 1.0);
-        assert!((br.min_area_rect.height - rh as f32).abs() < 1.0);
-        assert!(angle_diff_half_turn(br.min_area_rect.angle, theta as f32) < 0.025);
-        assert!(br.rectangularity > 0.94);
     }
 
     #[test]
-    fn degenerate_concave_and_filtering_cases() {
-        let (w, h) = (32usize, 32usize);
-        let mut data = vec![0u8; w * h];
-        // Single isolated pixel.
-        data[2 * w + 3] = 255;
-        // 1x10 horizontal bar.
-        for x in 10..20 {
-            data[5 * w + x] = 255;
-        }
-        // Concave L-shape.
-        for y in 12..24 {
-            for x in 4..8 {
-                data[y * w + x] = 255;
-            }
-        }
-        for y in 20..24 {
-            for x in 4..18 {
-                data[y * w + x] = 255;
-            }
-        }
-        let cl = label_components(
-            Image::from_vec(w, h, data).unwrap().as_view(),
-            Connectivity::C4,
-        );
-        let all = blob_features(&cl, 1);
-        assert_eq!(all.len(), 3);
-        assert_eq!(all[0].pixel_count, 1);
+    fn a_pixel_a_bar_and_a_concave_part() {
+        let img = Image::from_fn(32, 32, |x, y| {
+            let bar = y == 5 && (10..20).contains(&x);
+            let long = (12..24).contains(&y) && (4..8).contains(&x);
+            let short = (20..24).contains(&y) && (4..18).contains(&x);
+            u8::from((x, y) == (3, 2) || bar || long || short)
+        });
+        let map = label_components(&img, Connectivity::C4);
+        let all = blob_features(&map, 1);
+        let counts: Vec<_> = all.iter().map(|b| b.pixel_count).collect();
+        assert_eq!(counts, [1, 10, 88]);
         assert!((all[0].solidity - 1.0).abs() < 1e-4);
-        assert_eq!(all[1].pixel_count, 10);
         assert!((all[1].min_area_rect.width - 10.0).abs() < 1e-4);
         assert!(all[2].solidity < 0.8);
-
-        let filtered = blob_features(&cl, 5);
-        assert_eq!(filtered.len(), 2);
-        assert_eq!(filtered[0].pixel_count, 10);
-
-        let empty = label_components(Image::new_fill(8, 8, 0u8).as_view(), Connectivity::C8);
-        assert!(blob_features(&empty, 1).is_empty());
+        for (min_area, left) in [(10, 2), (11, 1), (89, 0)] {
+            assert_eq!(blob_features(&map, min_area).len(), left, "{min_area}");
+        }
     }
 }

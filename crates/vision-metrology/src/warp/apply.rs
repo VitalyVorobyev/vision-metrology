@@ -320,6 +320,8 @@ mod tests {
 
             map.apply_with_mask(&src, &mut dst, &mut mask, interp, BorderMode::Clamp)
                 .expect("clamp border handles non-finite coords");
+            // The nearest pixel, and the first one where there is no number.
+            assert_eq!(dst, [20, 10, 10, 20]);
             assert_eq!(mask, [0, 0, 0, 0]);
         }
     }

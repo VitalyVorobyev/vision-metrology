@@ -743,6 +743,53 @@ mod tests {
         }
     }
 
+    /// A run that is one line, arc or circle says where it starts and ends, which points it
+    /// holds, and which way it turns.
+    #[test]
+    fn a_whole_primitive_has_its_ends_its_range_and_its_sweep() {
+        let cfg = ContourSegmentConfig::default();
+        let near = |a: Point2f, b: Point2f| (a - b).norm() < 0.01;
+        let line: Vec<_> = (0..20).map(|i| Point2f::new(3.0 * i as f32, 7.0)).collect();
+        let found = segment_polyline(&line, false, &cfg).unwrap();
+        let [ContourPrimitive::Line(l)] = &found[..] else {
+            panic!("{found:?}");
+        };
+        assert!(l.range == (0, 19) && near(l.start, line[0]) && near(l.end, line[19]));
+
+        for (sweep, closed) in [(2.0f32, false), (-2.0, false), (TAU, true), (-TAU, true)] {
+            let n = 60;
+            let steps = if closed { n } else { n - 1 };
+            let on = |i: usize| 0.3 + sweep * i as f32 / steps as f32;
+            let at = |a: f32| Point2f::new(50.0 + 25.0 * a.cos(), 40.0 + 25.0 * a.sin());
+            let pts: Vec<_> = (0..n).map(|i| at(on(i))).collect();
+            let found = segment_polyline(&pts, closed, &cfg).unwrap();
+            let [ContourPrimitive::Arc(a)] = &found[..] else {
+                panic!("{sweep}: {found:?}");
+            };
+            assert_eq!(a.range, (0, n - 1), "{sweep}");
+            assert!((a.sweep_angle - sweep).abs() < 1e-3, "{sweep}: {a:?}");
+            assert!((a.start_angle - 0.3).abs() < 1e-3, "{sweep}: {a:?}");
+            assert!(
+                near(a.start, pts[0]) && near(a.end, at(0.3 + sweep)),
+                "{a:?}"
+            );
+        }
+    }
+
+    /// The distance is that to the segment: a point past its end is not on it.
+    #[test]
+    fn rdp_keeps_what_is_farther_from_the_segment_than_epsilon() {
+        for (middle, distance) in [((5.0, 2.0), 2.0), ((14.0, 0.0), 4.0), ((-3.0, 4.0), 5.0)] {
+            let pts = [(0.0, 0.0), middle, (10.0, 0.0)].map(|(x, y)| Point2f::new(x, y));
+            let kept = |epsilon| simplify_polyline_rdp(&pts, epsilon).unwrap().len();
+            assert_eq!(
+                (kept(0.99 * distance), kept(1.01 * distance)),
+                (3, 2),
+                "{middle:?}"
+            );
+        }
+    }
+
     #[test]
     fn short_spans_and_out_of_tolerance_fallbacks_are_omitted() {
         let cfg = ContourSegmentConfig {
@@ -750,26 +797,12 @@ mod tests {
             max_line_dev: 0.01,
             ..Default::default()
         };
-        let pts = [
-            Point2f::new(0., 0.),
-            Point2f::new(1., 0.1),
-            Point2f::new(2., 0.),
-            Point2f::new(3., 0.),
-        ];
-        assert!(segment_polyline(&pts, false, &cfg).unwrap().is_empty());
-        let mut straight = pts;
-        straight[1].y = 0.;
-        assert_eq!(segment_polyline(&straight, false, &cfg).unwrap().len(), 1);
-        assert!(
-            segment_polyline(&straight[..3], false, &cfg)
-                .unwrap()
-                .is_empty()
-        );
-        assert!(
-            segment_polyline(&[pts[0]; 4], false, &cfg)
-                .unwrap()
-                .is_empty()
-        );
+        let row = |y: [f32; 4]| [0, 1, 2, 3].map(|i| Point2f::new(i as f32, y[i]));
+        let count = |pts: &[Point2f]| segment_polyline(pts, false, &cfg).unwrap().len();
+        assert_eq!(count(&row([0.0, 0.1, 0.0, 0.0])), 0);
+        let straight = row([0.0; 4]);
+        assert_eq!((count(&straight), count(&straight[..3])), (1, 0));
+        assert_eq!(count(&[straight[0]; 4]), 0);
     }
 
     #[test]
