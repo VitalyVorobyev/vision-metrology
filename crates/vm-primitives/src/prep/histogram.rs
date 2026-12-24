@@ -160,7 +160,8 @@ impl Histogram {
     }
 
     /// The smallest value that at least `percent` % of the pixels do not exceed, for `percent`
-    /// from 0 (the smallest) to 100 (the largest).
+    /// from 0 (the smallest) to 100 (the largest). `percent` counts as the decimal that you write:
+    /// 99.9 leaves out the largest of 1000 values.
     ///
     /// It is a value of the image and never lies between two, as the median of an even number
     /// of values often does. It is exact for [`HistogramBins::Levels`]`(1)`, and otherwise
@@ -191,9 +192,15 @@ fn rank(percent: f32, total: u64) -> Result<u64, Error> {
     if !(0.0..=100.0).contains(&percent) {
         return Err(Error::InvalidConfig("a percentile must be from 0 to 100"));
     }
-    // Multiplied first, so that whole percentages of whole numbers stay exact.
-    let rank = (f64::from(percent) * total as f64 / 100.0).ceil() as u64;
-    Ok(rank.max(1))
+    // The shortest decimal that reads back as this `f32` is the one that the caller wrote: the
+    // stored 99.9 is 99.9000015, which would reach one rank too far. The rest is exact.
+    let decimal = percent.abs().to_string();
+    let (whole, fraction) = decimal.split_once('.').unwrap_or((&decimal, ""));
+    let digits: u128 = format!("{whole}{fraction}").parse().expect("only digits");
+    // Without a unit, the percentage is so small that no `total` lifts it over the first rank.
+    let unit = 10u128.checked_pow(fraction.len() as u32 + 2);
+    let rank = unit.map_or(0, |unit| (digits * u128::from(total)).div_ceil(unit));
+    Ok((rank as u64).max(1))
 }
 
 /// The selected pixels in a form that gives exact percentiles and sums: how often each grey
@@ -353,6 +360,86 @@ mod tests {
                 assert_eq!(float.percentile(p), Ok(want), "{p} %, f32");
             }
         }
+    }
+
+    /// A percentage counts as the decimal that the caller wrote, not as the `f32` beside it.
+    #[test]
+    fn a_decimal_percentage_takes_its_exact_rank() {
+        for (percent, total, want) in [
+            (99.9, 1000, 999),
+            (99.9, 10_000, 9990),
+            (99.9, 1001, 1000),
+            (99.9, 3_000_000_000, 2_997_000_000),
+            (0.1, 1000, 1),
+            (0.1, 1001, 2),
+            (0.1, 10_000, 10),
+            (0.1, 20_000_000, 20_000),
+            (33.3, 1000, 333),
+            (33.3, 1001, 334),
+            (33.3, 10_000, 3330),
+            (0.07, 10_000, 7),
+            (99.99, 10_000, 9999),
+            (99.9999, 1_000_000, 999_999),
+            (50.0, 1000, 500),
+            (50.0, 1001, 501),
+            (50.0, 1, 1),
+            (100.0, 1000, 1000),
+            (100.0, 1, 1),
+            (100.0, u64::MAX, u64::MAX),
+            (0.0, 1000, 1),
+            (-0.0, 1000, 1),
+            (f32::MIN_POSITIVE, 1000, 1),
+            (f32::from_bits(1), u64::MAX, 1),
+        ] {
+            assert_eq!(rank(percent, total), Ok(want), "{percent} % of {total}");
+        }
+        // Every tenth, hundredth and thousandth of a percent, against integers.
+        for (parts, total) in [
+            (10u64, 1000u64),
+            (100, 10_000),
+            (1000, 100_000),
+            (1000, 777),
+        ] {
+            for k in 0..=100 * parts {
+                let percent = (k as f64 / parts as f64) as f32;
+                let want = (k * total).div_ceil(100 * parts).max(1);
+                assert_eq!(rank(percent, total), Ok(want), "{percent} % of {total}");
+            }
+        }
+    }
+
+    /// The next `f32` over a percentage that ends at a rank is a larger percentage.
+    #[test]
+    fn a_percentage_just_over_a_rank_takes_the_next() {
+        for (percent, total, at) in [
+            (50.0f32, 1000, 500),
+            (99.9, 1000, 999),
+            (33.3, 1000, 333),
+            (0.1, 1000, 1),
+            (25.0, 4, 1),
+        ] {
+            assert_eq!(rank(percent, total), Ok(at), "{percent} %");
+            assert_eq!(
+                rank(percent.next_up(), total),
+                Ok(at + 1),
+                "over {percent} %"
+            );
+            assert_eq!(
+                rank(percent.next_down(), total),
+                Ok(at),
+                "under {percent} %"
+            );
+        }
+    }
+
+    /// Both ways to a percentile, from levels and from the values themselves.
+    #[test]
+    fn the_last_thousandth_is_left_out() {
+        let img = Image::from_fn(100, 10, |x, y| (y * 100 + x) as u16);
+        let h = histogram(&img, HistogramBins::Levels(1), None).unwrap();
+        assert_eq!(h.percentile(99.9), Ok(Some(998.0)));
+        let mut float = Values::of(&img.to_f32().as_view(), None).unwrap();
+        assert_eq!(float.percentile(99.9), Ok(998.0));
     }
 
     /// Whatever the bins, each pixel is in one and the bin's value is within half a bin of it.
