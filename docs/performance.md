@@ -61,9 +61,9 @@ On synthetic data, with known truth. Each row is the worst of its conditions, so
 | `corr::find` position, oblique texture | px | 0.0107 | 0.0046 | 0.016 / 0.007 |
 
 - **One edge point:** a straight edge at 0 to 45°, without blur up to a blur of σ 1 px, without noise and with a noise
-  of σ 2 grey levels. The settings are the defaults, with a σ of 1 px for `Edge1DDetector`. The error depends on where the edge lies between pixels, and the bias is
-  that of the worst place. For a caliper it falls to 0.044 px at a blur of σ 1 px
-  ([phase sweep](evidence/edges-and-calipers.md#sub-pixel-phase-sweep-and-the-locking-index)).
+  of σ 2 grey levels. The settings are the defaults, with a σ of 1 px for `Edge1DDetector`. The error depends on where
+  the edge lies between pixels, and the bias is that of the worst place. For a caliper it falls to 0.044 px at a blur
+  of σ 1 px ([phase sweep](evidence/edges-and-calipers.md#sub-pixel-phase-sweep-and-the-locking-index)).
 - **`fit_circle`:** 40 points with a uniform noise of up to 0.15 px, and up to 10% of them outliers.
 - **`ShapeMatcher`:** images without noise and `Refinement::LeastSquares`. The bias is the mean over the places or angles.
 - **`LsdDetector`:** a blur of up to σ 2 px and a uniform noise of up to 5 grey levels. **`corr::find`:** up to 1
