@@ -1,7 +1,69 @@
 # Bead tracking
 
-Accuracy on synthetic beads, how far a prior may be off, and what happens on real cracks.
+How the tracker works, its accuracy on synthetic beads, how far a prior may be off, and what
+happens on real cracks.
 The headline numbers are in the [performance guide](../performance.md).
+
+## How the tracker works
+
+```text
+prior ─► stations ─► strips along the normals ─► edge pairs ─► robust, regularised solve
+            ▲                                                         │
+            └──────────── move along the normals, resample ◄──────────┘   (tracking passes)
+
+refined stations ─► stricter strips ─► one hit or reason per station + statistics   (final stage)
+```
+
+**Stations.** A prior of length `L` gets `round(L / spacing) + 1` stations, at least 2, uniform in arc
+length. The number is fixed for the call. A station's tangent is the chord over
+`±tangent_window_px` of arc length, which shrinks near the ends. A strip reaches
+`max_offset + max_width/2 + clearance + 3σ + step` to each side.
+
+**Choosing the pair.** Per station, a pair of edges passes these checks in order: the polarity
+(`NoPair`), the width (`Width`), the offset of its midpoint (`Offset`) and the clearance
+(`Clearance`). A rejected station names the check that removed the last pair. Edges between the two
+walls are allowed, so a highlight inside the bead does not break its pair. On a bend of curvature `κ` the offset
+window stops at `0.9 / |κ|` on the concave side. The best score wins, for the edge amplitudes `a₁`
+and `a₂`:
+
+```text
+s = min(a₁, a₂) / (1 + (offset / max_offset)²)
+```
+
+The margin that `min_margin` limits (`Ambiguous`) is `1 − s₂/s₁`, against the best other pair.
+`BeadHit::confidence` is that margin times `min(a₁, a₂) / max(a₁, a₂)`. No check reads it.
+
+**Correcting the curve.** A pass observes an offset `d̂ᵢ` at each station with a pair, and solves for the
+corrections `dᵢ` that minimise
+
+```text
+Σ wᵢ ρ(dᵢ − d̂ᵢ)  +  λ0 Σ dᵢ²  +  (ℓ1/h)² Σ (Δd)ᵢ²  +  (ℓ2/h)⁴ Σ (Δ²d)ᵢ²
+```
+
+with `damping` `λ0`, `tension_px` `ℓ1`, `bending_px` `ℓ2`, the station spacing `h`, and weight 0 at a
+station without a pair.
+- **What passes.** A correction with the angular frequency `ω` along the curve passes at
+  `1 / (1 + λ0 + ℓ1²ω² + ℓ2⁴ω⁴)`. The penalties are lengths, so the result does not depend on the
+  spacing.
+- **What is penalised** is the correction and not the curve, so the tracker prefers no shape. Station
+  noise is held back in every pass.
+- **Tension** keeps a long gap or a bare end from tilting the curve. The default of 2 px costs a
+  fraction of a percent of the correction of a rotated prior.
+- **Without any penalty** a gap is bridged by a straight line between the corrections at its two sides,
+  and a bare end takes the correction of the last station with a pair.
+- **The loss `ρ`** is Huber with a constant of 1 px. A least-squares solve is followed by up to
+  `irls_iters` reweighted ones. Tukey anneals over them from the largest residual to its constant. A
+  robust loss also holds back a large local error of the prior.
+- **The step is shortened** where it would fold the curve. No station moves more than 0.9 of the way to
+  its centre of curvature, and each segment keeps at least a tenth of its length along its old
+  direction.
+
+**Measuring an end.** The end station comes from the walls: the outermost hit whose weaker edge is at
+least half the median and whose neighbour is one too, moved in by a quarter of the bead's width. It
+never passes the middle between the two ends. Rays fan out from the middle of its chord over the half
+turn that the end faces, and one exact path chooses a radius on each. The walls alone would look like
+a strong rim to the rays near the chord. So the front rays, the middle third by default, must find
+the end themselves.
 
 ## The bead tracker
 

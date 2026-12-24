@@ -95,8 +95,8 @@ and [Python bindings](crates/vm-python).
   metrology model, reading `RejectReason`, and tracing a failure with `explain`.
 - [Dimensions and tolerances](docs/dimensions.md): slot widths, diameters and squareness in
   millimetres, each with its standard deviation, and a pass or fail.
-- [Tracking a bead](docs/bead.md): a prior curve refined by strip calipers, the pair gates,
-  the regulariser, reading the quality statistics, and moving a prior from frame to frame.
+- [Tracking a bead](docs/bead.md): the width and centre of a band along a rough path, when to
+  trust them, the settings, the ends, and following the bead from frame to frame.
 - [Tracking an edge](docs/edge-tracker.md): one boundary followed along an open or closed
   prior curve, the coupled selection, the mask and the expected offset, and reading the
   observations and the quality summary.
