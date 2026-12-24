@@ -146,7 +146,7 @@ fn overlap(a: (&[u8], &[u8]), b: (&[u8], &[u8])) -> (usize, Option<f64>) {
         bb += y * y;
     }
     let spread = (aa * bb).sqrt();
-    (n, (spread > 0.0).then(|| ab / spread))
+    (n, (spread > 0.0).then_some(ab / spread))
 }
 
 /// The border pixel, or, where the lens model does not cover it, the last covered pixel on the
