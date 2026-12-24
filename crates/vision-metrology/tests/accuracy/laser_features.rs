@@ -743,3 +743,23 @@ fn a_wrong_range_widens_the_sigma() {
         cell.sigma()
     );
 }
+
+/// A wall beside the middle of the lit band hides the band from the camera, though the surface is
+/// level in the plane of the sheet itself.
+#[test]
+fn the_scanner_sees_an_obstacle_beside_the_sheet() {
+    let head = Scanner {
+        shadows: true,
+        noise: 0.0,
+        speckle: 0.0,
+        ..small(0.0)
+    };
+    let lit = |wall: f64| {
+        let img = head.render(&|_, y| Some(if y < -0.02 { wall } else { 0.0 }), 1);
+        // The row of the level surface.
+        let row = img.as_view().row(head.h / 2).to_vec();
+        row.iter().map(|&v| f64::from(v)).sum::<f64>() / row.len() as f64
+    };
+    let (open, hidden) = (lit(0.0), lit(3.0));
+    assert!(open > 100.0 && hidden < 0.5 * open, "{open} {hidden}");
+}
