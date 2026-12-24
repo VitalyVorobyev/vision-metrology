@@ -35,13 +35,17 @@ from test_array_inputs import (
     disc,
     fit_data,
     graph_data,
+    grid,
     keep_mask,
     line_data,
     model_data,
+    pad_mask,
     pixels,
     pose,
     reference_data,
+    relief,
     rig_inputs,
+    section,
     step_image,
     stripe,
     texture,
@@ -792,6 +796,70 @@ def laser_to_profile(_):
     cam, m = camera(), pose()
     return dict(call=lambda: vm.laser_line_to_profile(cam, plane, line, pose=m), arrays=[m],
                 read=lambda p: p.points())
+
+
+@gil("Profile.__init__", "Profile.from_points", "fit_plane")
+def on_points_in_space(name):
+    points = section(200_000)
+    if name == "fit_plane":
+        points = points[8:].copy()
+        points[:, 1] = np.random.default_rng(2).normal(size=len(points))
+        return dict(call=lambda: vm.fit_plane(points), arrays=[points])
+    if name.endswith("from_points"):
+        return dict(call=lambda: vm.Profile.from_points(points, vm.ProfileFrame.xz()), arrays=[points],
+                    read=lambda p: p.points)
+    points = points[:, :2].copy()
+    return dict(call=lambda: vm.Profile(points), arrays=[points], read=lambda p: p.points)
+
+
+@gil("Profile.line", "Profile.circle", "Profile.extremum", "Profile.area",
+     "Profile.end_of_face")
+def on_a_profile(name):
+    points = section(200_000)
+    points[:, 2] = np.sqrt(1e8 - (points[:, 0] - 1e4) ** 2)
+    frame = vm.ProfileFrame.xz()
+    profile = vm.Profile.from_points(points, frame)
+    face = vm.Profile.from_points(section(200_000), frame).line((3.0, 2e4)).fit
+    piece = lambda p: [p.fit, p.n_points, p.correlation]  # noqa: E731
+    method = name.split(".")[1]
+    args, read = {
+        "line": (((3.0, 2e4),), piece),
+        "circle": (((3.0, 2e4),), piece),
+        "extremum": (((3.0, 2e4), "highest", 10.0, face), lambda e: e),
+        "area": (((3.0, 2e4), face, 0.5), lambda a: a),
+        "end_of_face": ((face, "left", 0.5), lambda e: e),
+    }[method]
+    function = getattr(profile, method)
+    return dict(call=lambda: function(*args), read=read, intrude=lambda: len(profile))
+
+
+@gil("HeightMap.__init__", "HeightMap.from_image", "HeightMap.add", "HeightMap.add_at", "HeightMap.plane",
+     "HeightMap.flatness", "HeightMap.volume", "HeightMap.over", "HeightMap.fill_holes")
+def on_a_map(name):
+    size = 600, 400
+    method = name.split(".")[1]
+    if method == "__init__":
+        return dict(call=lambda: vm.HeightMap(grid(4000, 4000)), read=lambda m: m.get(3, 4))
+    if method == "from_image":
+        heights = relief(*size)
+        return dict(call=lambda: vm.HeightMap.from_image(grid(*size), heights),
+                    arrays=[heights], read=lambda m: m.image)
+    if method.startswith("add"):
+        # One map for all calls, since making one releases the GIL too. Level points leave its
+        # heights as they are, however often they are added.
+        points, m, made = section(200_000), np.eye(4), vm.HeightMap(grid(*size))
+        points[:, 2] = 1.0
+        args = (points, m) if method == "add" else (points, (0.0, 0.2, 0.0), 3.0)
+        return dict(call=lambda: [getattr(made, method)(*args), made.image], arrays=[points, m])
+    made = vm.HeightMap.from_image(grid(*size), relief(*size))
+    plane, mask = made.plane(), pad_mask(*size)
+    if method in ("over", "fill_holes"):
+        argument = plane if method == "over" else 4
+        return dict(call=lambda: getattr(made, method)(argument), read=lambda m: m.image,
+                    intrude=lambda: made.mask)
+    args = (mask,) if method == "plane" else (plane, mask)
+    return dict(call=lambda: getattr(made, method)(*args), arrays=[mask],
+                intrude=lambda: made.get(3, 4))
 
 
 @gil("load_rig_extrinsics", "load_table_calibration")

@@ -24,14 +24,14 @@ use crate::metric_py::{CameraModel, Plane3, camera_from_py, plane_from_py, pose_
 #[pyclass(from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct LaserPlane {
-    inner: NativeLaserPlane,
+    pub(crate) inner: NativeLaserPlane,
 }
 
-fn tuple3(v: Vec3f) -> (f32, f32, f32) {
+pub(crate) fn tuple3(v: Vec3f) -> (f32, f32, f32) {
     (v.x, v.y, v.z)
 }
 
-fn vec3(t: (f32, f32, f32)) -> Vec3f {
+pub(crate) fn vec3(t: (f32, f32, f32)) -> Vec3f {
     Vec3f::new(t.0, t.1, t.2)
 }
 
@@ -81,7 +81,7 @@ impl LaserPlane {
 /// A laser stripe in millimetres: one row per `LaserLine` sample, in sample order.
 #[pyclass]
 pub struct LaserProfile {
-    inner: NativeProfile,
+    pub(crate) inner: NativeProfile,
 }
 
 fn reject_str(r: LaserProfileReject) -> &'static str {

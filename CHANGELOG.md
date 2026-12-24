@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **From a laser scan to a step, a gap or a volume in millimetres**, in Rust and Python, with a
+  [guide](docs/profiles.md) and an example, `profile_dimensions`, that checks its own numbers.
+  **Experimental**: tested on rendered scans only.
+  - The module `profile` (feature `profile`, on by default). `Profile` takes a lifted stripe, or
+    your own points, into a frame that you state, and fits pieces in ranges that you name. Between
+    them: `step`, `seam` for the gap and flush of two sheets with sharp or rounded edges, `corner`,
+    a bend radius, the crown or bottom, and the section of a bead. A piece that cannot be measured
+    says why.
+  - `HeightMap` collects profiles by an encoder or by poses. `plane`, `flatness`, `volume` and
+    `plane_step` measure on it under a mask. A cell without a sample stays missing, and each result
+    says how much is.
+  - The standard deviation allows for the speckle and pixels that neighbouring samples share. On
+    rendered scans it is 0.9 to 1.3 times that of repeated measurements for most features
+    ([evidence](docs/evidence/profiles.md)). It does not hold a wrong calibration, or a reflection
+    over a whole piece.
+  - `fit_plane` for points in space, with a covariance and the robust losses.
 - **Surface inspection: `surface::ReferenceModel` learns from images of good parts, and
   `SurfaceInspector` marks what differs from them**, in Rust and Python, for `u8`, `u16` and `f32`.
   The [surface guide](docs/surface.md) goes from good images to a list of defects. On held-out parts

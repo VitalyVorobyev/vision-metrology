@@ -23,6 +23,7 @@ include = [
   "/examples/common/corr.rs",
   "/examples/common/ribbon.rs",
   "/examples/common/laser_scene.rs",
+  "/examples/common/scanner.rs",
   "!/tests/caliperbench_protocol.rs",
   # The PCB tests and benches use repository-only photos and showcase helpers.
   "!/tests/real_images.rs",
@@ -46,7 +47,7 @@ serde_json = { version = "1", optional = true }
 corrmatch = { version = "0.3.1", features = ["simd"], optional = true }
 
 [features]
-default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "relate", "scale", "segment", "surface", "warp"]
+default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "surface", "warp"]
 
 ## Junction-aware contour graph from 2-D edgels.
 contour = []
@@ -84,6 +85,10 @@ matching = ["warp"]
 ## Dimensions between fitted features (distances, gaps, angles, orientation), each with
 ## its standard deviation, and their check against a tolerance.
 relate = ["fit"]
+## Measuring on laser profiles in millimetres (step, gap and flush, corner, area) and height
+## maps made of them (plane, flatness, volume). Its features are fits and `relate` dimensions,
+## so this implies `relate`.
+profile = ["relate"]
 ## Scale estimation for `matching` ("estimate-then-verify"):
 ## `estimate_scale_moments` (segment a blob, compare its size to the taught
 ## model) and `estimate_scale_logpolar` (log-polar ZNCC correlation over
@@ -210,6 +215,11 @@ name = "laser_profile"
 harness = false
 required-features = ["laser", "metric"]
 
+[[bench]]
+name = "profile"
+harness = false
+required-features = ["profile"]
+
 
 # Examples and integration tests are auto-discovered, so the gated ones need an
 # explicit target entry declaring which module they exercise. Without this,
@@ -242,6 +252,10 @@ required-features = ["contour", "fit"]
 [[example]]
 name = "part_dimensions"
 required-features = ["matching", "measure", "metric", "relate"]
+
+[[example]]
+name = "profile_dimensions"
+required-features = ["laser", "metric", "profile"]
 
 [[example]]
 name = "segmentation"
@@ -281,7 +295,7 @@ required-features = ["matching", "warp"]
 
 [[example]]
 name = "gen_showcase"
-required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "relate", "scale", "segment", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "warp"]
 
 [[example]]
 name = "birdseye_mosaic"
@@ -419,11 +433,11 @@ required-features = ["measure"]
 
 [[test]]
 name = "accuracy"
-required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metric", "relate", "segment"]
+required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metric", "profile", "relate", "segment"]
 
 [[test]]
 name = "invariance"
-required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "relate", "scale", "segment", "surface", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "surface", "warp"]
 
 [[test]]
 name = "segment_boundaries"
@@ -432,6 +446,14 @@ required-features = ["segment"]
 [[test]]
 name = "laser_profile"
 required-features = ["laser", "metric"]
+
+[[test]]
+name = "profile"
+required-features = ["laser", "metric", "profile"]
+
+[[test]]
+name = "height_map"
+required-features = ["corr", "profile", "segment"]
 
 [[test]]
 name = "lens_model"

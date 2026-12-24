@@ -42,15 +42,15 @@ acquire → [metric: undistort / rectify] → matching: locate → pose as fixtu
         → fit: primitives + residuals + covariance → relate: dimensions → pass / fail
 ```
 
-`warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`,
-`lsd` and `laser` are standalone extractors. `surface` compares a rectified part with a
-reference learned from good ones, and hands its masks to `segment`. `curve` is the geometry of what they and the
-bead tracker return: one polyline type with arc length, frames, nearest-point queries and
-signed offsets. Its `f64` station kernels are the bead tracker's too, and it maps onto a
-plane through `metric`, point by point, so derivatives and offsets are taken in
-millimetres. An offset reports its folds and self-intersections and repairs none.
-`examples/inspect_canend.rs` runs the chain end to end on real frames; its reference
-numbers are in [`docs/performance.md`](../performance.md).
+`warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`, `lsd` and
+`laser` are standalone extractors. `surface` compares a rectified part with a reference learned from
+good ones, and hands its masks to `segment`. `profile` measures on lifted stripes with `fit` and
+`relate`, and collects them into height maps. `curve` is the geometry of what they and the bead
+tracker return: one polyline type with arc length, frames, nearest-point queries and signed offsets.
+Its `f64` station kernels are the bead tracker's too, and it maps onto a plane through `metric`,
+point by point, so derivatives and offsets are taken in millimetres. An offset reports its folds and
+self-intersections and repairs none. `examples/inspect_canend.rs` runs the chain end to end on real
+frames; its reference numbers are in [`docs/performance.md`](../performance.md).
 
 `corr::TranslationEstimator` and `corr::SimilarityEstimator` register masked image content
 with explicit support, photometric residuals, uncertainty and motion-model diagnostics.
@@ -177,3 +177,4 @@ update its status and date. Do not append a contradicting one.
 | [0025](adr/0025-the-npm-package.md) | The npm package: a few tools behind JSON config documents |
 | [0026](adr/0026-dimensions-and-their-uncertainty.md) | Dimensions: fits with a covariance, relations between features, and a tolerance check |
 | [0028](adr/0028-surface-inspection.md) | Surface inspection compares with a mean and a spread learned per pixel |
+| [0029](adr/0029-laser-profiles-and-height-maps.md) | Laser profiles and height maps: what a step, a gap, an area, a flatness and a volume are, and what correlated samples do to their `sigma` |

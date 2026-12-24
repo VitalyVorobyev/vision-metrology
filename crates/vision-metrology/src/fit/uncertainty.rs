@@ -227,10 +227,10 @@ macro_rules! with_covariance {
             /// overlap by half their width, and 2.5 when by three quarters. Leave a gap of a
             /// third of the width, or two pixels, between them.
             ///
-            /// With outliers among few points a robust fit now and then keeps one of them and
-            /// lands far off, and nothing in this matrix shows it. It happens to one fit in
-            /// twenty for a half circle through 10 points of which 2 are outliers, and to fewer
-            /// than one in a thousand through 32 points. Look at `max_dev` and `n_used`, or use more points.
+            /// With outliers among few points a robust fit now and then keeps one of them and lands
+            /// far off, and nothing in this matrix shows it. It happens to one fit in twenty for a
+            /// half circle through 10 points of which 2 are outliers, and to fewer than one in a
+            /// thousand through 32 points. Look at `max_dev` and `n_used`, or use more points.
             ///
             /// `None` when the fit did not converge, when it used no more points than it has
             /// parameters, or when a Tukey radius lies inside the noise.
@@ -393,6 +393,20 @@ pub(crate) fn is_covariance<const P: usize>(c: &SMatrix<f64, P, P>) -> bool {
 }
 
 impl<M> Fit<M> {
+    /// The fit of points of which `factor` neighbours count as one independent one. Without a
+    /// covariance when they are then no more than the `params` parameters and one.
+    #[cfg(feature = "profile")]
+    pub(crate) fn correlated(mut self, factor: f64, params: usize) -> Self {
+        let independent = self.n_used as f64 / factor;
+        let enough = independent > params as f64 + 1.0;
+        self.evidence.variance = self
+            .evidence
+            .variance
+            .filter(|_| enough)
+            .map(|v| v * factor);
+        self
+    }
+
     /// `model` as given, with no points behind it.
     fn stated<const P: usize>(
         model: M,

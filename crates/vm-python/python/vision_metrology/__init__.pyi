@@ -3300,6 +3300,403 @@ def load_table_calibration(source: Union[str, bytes]) -> List[Tuple[CameraModel,
     that is not a rigid transform."""
 
 # ---------------------------------------------------------------------------
+# profile: features of laser profiles, and height maps
+# ---------------------------------------------------------------------------
+
+@final
+class PieceConfig:
+    """How `Profile.line` and `Profile.circle` fit a piece, and when they refuse.
+
+    - `fit`: the fit. Without a robust loss, the default, a reflection inside the range pulls
+      the piece. A "tukey" `loss_scale` of 5 times the scatter of the points, in their unit,
+      drops it.
+    - `min_points`: smallest number of points in the range (default 10).
+    - `max_hole`: longest stretch of the range without a point, at its ends too, as a share of
+      the length of the range, in (0, 1] (default 0.2).
+    - `min_used`: smallest share of the points in the range that the fit has to use, in [0, 1]
+      (default 0.8).
+    - `correlation`: how many neighbouring points count as one independent one, at least 1. The
+      residuals show it too, and the larger of the two counts. A short piece shows too little of
+      it by chance, so with `None` (default) it is at least 4 up to 250 points, and `1000 / n`
+      for `n` points from there to 1000. Points without correlation then state twice their
+      error: give 1 for them, or the `correlation` of a longer piece of the same profile."""
+
+    fit: FitConfig
+    min_points: int
+    max_hole: float
+    min_used: float
+    correlation: Optional[float]
+    def __new__(
+        cls,
+        fit: Optional[FitConfig] = None,
+        min_points: Optional[int] = None,
+        max_hole: Optional[float] = None,
+        min_used: Optional[float] = None,
+        correlation: Optional[float] = None,
+    ) -> PieceConfig: ...
+
+@final
+class ProfileFrame:
+    """The 2-D frame that a `Profile` lies in: an origin, the direction `across`, its first
+    coordinate, and the direction `up`, its second one. `up` is kept, and `across` is turned
+    square to it. It has the units and the frame of the points that it is applied to. Raises
+    `ValueError` for directions that are not finite, have no length, or are less than 5° apart."""
+
+    def __new__(
+        cls,
+        origin: Tuple[float, float, float],
+        across: Tuple[float, float, float],
+        up: Tuple[float, float, float],
+    ) -> ProfileFrame: ...
+    @staticmethod
+    def xz() -> ProfileFrame:
+        """The x and z axes of the frame of the points, as for profiles in the frame of a table
+        with z up and the feed along y."""
+    @staticmethod
+    def of_sheet(sheet: LaserPlane) -> ProfileFrame:
+        """The frame of a light sheet, for profiles in the camera frame. `up` points towards
+        the camera, and the origin is the point of the sheet nearest to it, so heights are
+        negative and as large as the working distance. Raises `ValueError` when the sheet is
+        less than 5° from square to the optical axis."""
+    @property
+    def origin(self) -> Tuple[float, float, float]: ...
+    @property
+    def across(self) -> Tuple[float, float, float]: ...
+    @property
+    def up(self) -> Tuple[float, float, float]: ...
+
+@final
+class LinePiece:
+    """A straight piece of a profile. `fit` is `None` when there is none, and `reject` then
+    says why: "too_few_points", "hole" (a stretch without points, longer than `max_hole`),
+    "other_shape" (the robust loss dropped more than `min_used` allows) or "undetermined".
+
+    `n_points` counts the points in the range, `longest_hole` is the longest stretch without
+    one, and `correlation` how many neighbouring points count as one independent one, as the
+    covariance of `fit` takes it."""
+
+    @property
+    def fit(self) -> Optional[Line]: ...
+    @property
+    def reject(self) -> Optional[str]: ...
+    @property
+    def n_points(self) -> int: ...
+    @property
+    def longest_hole(self) -> float: ...
+    @property
+    def correlation(self) -> Optional[float]: ...
+
+@final
+class CirclePiece:
+    """A round piece of a profile. As `LinePiece`, with a `Circle`."""
+
+    @property
+    def fit(self) -> Optional[Circle]: ...
+    @property
+    def reject(self) -> Optional[str]: ...
+    @property
+    def n_points(self) -> int: ...
+    @property
+    def longest_hole(self) -> float: ...
+    @property
+    def correlation(self) -> Optional[float]: ...
+
+@final
+class Step:
+    """The step from one straight piece to another. `height` is positive when the other piece
+    is above the datum. It is `None` when there is none, and `reject` then says why:
+    "too_oblique" or "overlap". `angle` is from the datum to the other piece in radians,
+    positive when the other one rises more."""
+
+    height: Optional[Measured]
+    angle: Measured
+    reject: Optional[str]
+
+@final
+class Corner:
+    """Where two straight pieces cross, and their angle in radians, 0 to π. A flat sheet has π."""
+
+    point: MeasuredPoint
+    angle: Measured
+
+@final
+class Sheet:
+    """One side of a `seam`: the flat `face` beside the gap and its `edge`, a fitted `Circle` for a
+    rounded one, or a point such as that of `Profile.end_of_face`."""
+
+    def __new__(cls, face: Line, edge: Union[Circle, MeasuredPoint]) -> Sheet: ...
+
+@final
+class Seam:
+    """`gap` is the distance of the two edges along the face of the datum sheet. It is `None`
+    when there is none, and `reject` then says why: "too_oblique" or "closed". `flush` is the
+    step from the face of the datum sheet to that of the other one."""
+
+    gap: Optional[Measured]
+    flush: Step
+    reject: Optional[str]
+
+@final
+class Extremum:
+    """An extreme point: its place in the frame of the profile, and its height over the datum.
+    Both are `None` when there is none, and `reject` then says why. "too_few_points": no window has
+    5 points on each side of its middle. The others say what the profile comes to before it has
+    fallen clearly: "at_end" of the range, a "hole", or an edge or a ridge, "other_shape"."""
+
+    point: Optional[Tuple[float, float]]
+    height: Optional[Measured]
+    reject: Optional[str]
+
+@final
+class Area:
+    """The area between a profile and a line, in squared units. `above` and `below` the line
+    are never negative, and noise adds to both; `net` is their difference. `length` is the
+    stretch that the area covers, and `missing` the stretch without samples, whose area is
+    not in the result."""
+
+    above: Measured
+    below: Measured
+    net: Measured
+    length: float
+    missing: float
+
+@final
+class Profile:
+    """A laser profile in two dimensions, `x` along it and `y` up: an `(N, 2)` array with one
+    row per scan line, in order, and NaN where a scan line has no point. Every `range` is
+    `(from, to)` in `x`, and raises `ConfigError` when it is empty or not finite.
+
+    Experimental: the definitions and the numbers were tested on rendered images of a synthetic
+    scanner only, not on parts of known size."""
+
+    def __new__(cls, points: PointsIn) -> Profile: ...
+    @staticmethod
+    def from_laser(laser: LaserProfile, frame: ProfileFrame) -> Profile:
+        """The profile of a lifted stripe. The points of a profile without a pose are in the frame of
+        the camera, whose z axis points away from it: take `ProfileFrame.of_sheet` for them, and
+        `ProfileFrame.xz()` for a frame that has z upwards and x along the profile.
+
+        It keeps the scores of the samples, which `end_of_face` needs to find a sharp edge."""
+    @staticmethod
+    def from_points(points: RaysIn, frame: ProfileFrame) -> Profile:
+        """The profile of `(N, 3)` points, one row per scan line and NaN where there is none."""
+    def __len__(self) -> int: ...
+    @property
+    def points(self) -> PointsF32:
+        """`(N, 2)` points, NaN rows where a scan line has none."""
+    def line(self, range: Tuple[float, float], config: Optional[PieceConfig] = None) -> LinePiece:
+        """The straight piece in the range."""
+    def circle(self, range: Tuple[float, float], config: Optional[PieceConfig] = None) -> CirclePiece:
+        """The round piece in the range, such as a bend or a rounded edge. The radius of a short arc is
+        badly known, and its sigma says so: on rendered bends it was 0.97 to 1.32 times the real
+        scatter."""
+    def extremum(
+        self,
+        range: Tuple[float, float],
+        extreme: str,
+        width: float,
+        datum: Optional[Line] = None,
+    ) -> Extremum:
+        """The "highest" or the "lowest" point over the line `datum`, or over the first axis without
+        one. It is that of the profile smoothed by a parabola over `width`: the highest single
+        sample would be the one with the largest error. Choose `width` below the size of the crown
+        and so that it holds 13 points or more, and a `range` that reaches down on both sides.
+
+        For round shapes only. The profile has to fall clearly on both sides before the range ends,
+        a hole of more than a quarter of `width` comes, or the parabola does not fit: see
+        `Extremum.reject`. An edge or a ridge within a few times the noise can pass: a rib of
+        0.1 mm with a flat top, at a scatter of 0.01 mm and a `width` of 1 mm, passed in one of
+        8 cases and read 0.02 mm too high, and a ridge with flanks of 17° in 4 of 10 and read
+        0.03 mm too low. A larger `width` lets more of them pass."""
+    def area(self, range: Tuple[float, float], datum: Line, max_hole: float) -> Area:
+        """The area between the profile and `datum`. Let the range begin and end where the profile lies
+        on it. Points further apart than `max_hole` are not joined: the stretch counts as
+        `missing`."""
+    def end_of_face(self, face: Line, end: str, drop: float) -> Optional[MeasuredPoint]:
+        """Where a face ends at a sharp edge, on its line; `end` is "left" or "right". It is where the
+        stripe falls to half of its brightness. Beside a floor or another sheet it is where the
+        profile crosses the middle between the two levels, and down a slope where it leaves the line
+        by more than `drop`. `None` when the profile stops with the last scan line, and with fewer
+        than 5 points on the face."""
+
+def step(datum: Line, other: Line, max_angle: float) -> Step:
+    """The step from the piece `datum` to the piece `other` beside it. It is measured square to
+    `datum`, midway between the ends that face each other. Pieces at more than `max_angle`, in
+    radians, have none. Raises `ConfigError` for a `max_angle` that is not in the range from 0
+    to below π/2."""
+
+def corner(a: Line, b: Line) -> Optional[Corner]:
+    """The corner of two straight pieces, or `None` when they are parallel."""
+
+def seam(datum: Sheet, other: Sheet, max_angle: float) -> Seam:
+    """Gap and flush between two sheets side by side. The gap is measured along the face of
+    `datum`, between the outermost points of the two edges. `max_angle` is as for `step`."""
+
+@final
+class PlaneFit:
+    """A plane as a height over `x` and `y`: `height` at `center`, the mean `(x, y)` of the points
+    used, and the change of the height along the two axes, `slope`. `rms` and `max_dev` are
+    distances square to the plane. `status` is as for `Circle`.
+
+    `covariance` is a (3, 3) array over `(height, slope x, slope y)`, or `None` when the fit did
+    not converge or has no more points than parameters. `point_sigma` is the standard deviation
+    of one point that it uses."""
+
+    @property
+    def center(self) -> Tuple[float, float]: ...
+    @property
+    def height(self) -> float: ...
+    @property
+    def slope(self) -> Tuple[float, float]: ...
+    @property
+    def status(self) -> str: ...
+    @property
+    def rms(self) -> float: ...
+    @property
+    def max_dev(self) -> float: ...
+    @property
+    def n_used(self) -> int: ...
+    @property
+    def normal(self) -> Tuple[float, float, float]:
+        """Unit normal, upwards."""
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
+    @property
+    def point_sigma(self) -> Optional[float]: ...
+    def at(self, x: float, y: float) -> float:
+        """Height of the plane at `(x, y)`."""
+    def sigma_at(self, x: float, y: float) -> Optional[float]:
+        """Standard deviation of the height of the plane at `(x, y)`."""
+
+def fit_plane(pts: RaysIn, config: Optional[FitConfig] = None) -> PlaneFit:
+    """Fit a plane to `(N, 3)` points by the distance along `z`: for a surface that a scanner sees
+    from above. RANSAC is not supported (`ConfigError`). Raises `ValueError` with fewer than 3
+    points, for a point that is not finite, and for points in line."""
+
+@final
+class HeightGrid:
+    """The cells of a `HeightMap`. `origin` is the centre of the cell in column 0 and row 0, and
+    `step` the distance between columns and between rows, both in the unit of the points.
+    `width` columns lie along `x` and `height` rows along `y`; a map has at most 2^28 cells."""
+
+    origin: Tuple[float, float]
+    step: Tuple[float, float]
+    width: int
+    height: int
+    def __new__(
+        cls, origin: Tuple[float, float], step: Tuple[float, float], width: int, height: int
+    ) -> HeightGrid: ...
+
+@final
+class Flatness:
+    """How flat a surface is. `zone` is the width of the zone between two planes parallel to the
+    fitted one that holds the cells: a drawing limits this one. It lies from `lowest` to
+    `highest` over the fitted plane. Noise only makes it wider, by 6 to 8 times the scatter of a
+    cell. `n_missing` cells under the mask had no height, and may hide a dent."""
+
+    zone: float
+    highest: float
+    lowest: float
+    n_cells: int
+    n_missing: int
+
+@final
+class Volume:
+    """A volume over and under a plane, in cubed units. `above` and `below` are never negative,
+    and noise adds to both; `net` is their difference. `area` is that of the cells with a
+    height, and `missing_area` that of the cells without one, whose volume is not in the
+    result."""
+
+    above: float
+    below: float
+    net: Measured
+    area: float
+    missing_area: float
+
+@final
+class PlaneStep:
+    """`height` is the distance of the middle of the other region from the plane of the datum,
+    positive above it. `angle` is between the planes in radians, 0 or more."""
+
+    height: Measured
+    angle: float
+
+@final
+class HeightMap:
+    """Heights `z` over a grid in `x` and `y`, from any number of profiles.
+
+    A cell holds the mean of the samples whose `(x, y)` lies nearest to its centre. A cell
+    without a sample is missing: it is NaN in `image` and 0 in `mask`, and nothing fills it but
+    `fill_holes`.
+
+    A `mask` argument has the shape of the map and is non-zero inside; `None` takes all cells.
+    One of another shape raises `ValueError`.
+
+    Experimental, as `Profile`."""
+
+    def __new__(cls, grid: HeightGrid) -> HeightMap: ...
+    @staticmethod
+    def from_image(grid: HeightGrid, heights: npt.NDArray[np.float32]) -> HeightMap:
+        """A map from heights that exist already, such as those of a scanner's own software. A
+        value that is not finite is a missing cell."""
+    def add(self, points: RaysIn, map_from_points: Pose3) -> int:
+        """Add samples, mapped by the pose into the frame of the map (`np.eye(4)` for points that are
+        in it), and return how many lie in the grid. Those outside, and NaN rows, are left out."""
+    def add_at(
+        self, points: RaysIn, feed: Tuple[float, float, float], position: float
+    ) -> int:
+        """Add one profile at the reading `position` of an encoder. `feed` is the way of the head
+        over the part for one unit of the encoder, in the frame of the map. For a constant feed
+        `position` is the number of the profile."""
+    @property
+    def grid(self) -> HeightGrid: ...
+    @property
+    def image(self) -> npt.NDArray[np.float32]:
+        """A copy of the heights, NaN where a cell is missing. No function measures over a missing cell.
+        `threshold_binary`, `threshold_band` and `threshold_hysteresis` make it background, and
+        `otsu_threshold` leaves it out. `threshold_local_contrast`, `gray_features`,
+        `iso_contours` and `find` raise `ValueError`. `Edge2DDetector` and a `Caliper` find no
+        edge at it. Fill small holes first (`fill_holes`), or use `between` for a uint8 mask."""
+    @property
+    def counts(self) -> npt.NDArray[np.uint32]:
+        """Samples in each cell: 0 for a missing cell, or one that was filled."""
+    @property
+    def mask(self) -> ImageU8:
+        """255 where a cell has a height, 0 where it is missing."""
+    def between(self, low: float, high: float) -> ImageU8:
+        """255 where the height lies from `low` to `high`, both included, 0 elsewhere and where it
+        is missing: for `label_components`, the morphology or a `mask`."""
+    def get(self, col: int, row: int) -> Optional[float]:
+        """Height of a cell, `None` where it is missing or outside the grid."""
+    def center(self, col: int, row: int) -> Tuple[float, float]:
+        """Centre of a cell in the frame of the map."""
+    def over(self, plane: PlaneFit) -> HeightMap:
+        """The map of the distances from `plane`, square to it and positive above."""
+    def fill_holes(self, max_cells: int) -> HeightMap:
+        """The map with its holes of up to `max_cells` filled with the plane through the cells around
+        them, except at the border. The filled heights are not measured, so call `plane`,
+        `flatness` and `volume` before."""
+    def plane(self, mask: Optional[ImageU8] = None, config: Optional[FitConfig] = None) -> PlaneFit:
+        """The plane through the cells under the mask. Its covariance allows for the correlation of
+        neighbouring cells. Errors are those of `fit_plane`."""
+    def flatness(
+        self, plane: PlaneFit, mask: Optional[ImageU8] = None, share: float = 1.0
+    ) -> Flatness:
+        """The narrowest zone parallel to `plane` that holds the `share` of the cells, above 0 and at
+        most 1. With 1, one lost sample makes it wide; 0.999 leaves out one cell in a thousand."""
+    def volume(self, plane: PlaneFit, mask: Optional[ImageU8] = None) -> Volume:
+        """The volume between the surface and `plane`. Missing cells are not guessed.
+
+        The sigma of `net` holds the error of the plane and the noise of the cells under the mask, which
+        is larger on a slope. On rendered scans it was 0.9 of the real scatter for a level plate,
+        1.1 for a dome of 0.5 mm and 1.2 for one of 1.5 mm. The border of the mask, half a cell times
+        the height there, is not in it, nor is an error that all cells share."""
+
+def plane_step(datum: PlaneFit, other: PlaneFit) -> PlaneStep:
+    """The step between two regions of a height map: the distance of the middle of the region of
+    `other` from the plane `datum`, square to it."""
+
+# ---------------------------------------------------------------------------
 # curve: planar curve geometry
 # ---------------------------------------------------------------------------
 

@@ -28,6 +28,10 @@
 //! [`fit_rect`] and [`fit_slot`] fit one shape to points whose side is known, and report
 //! each side alone beside it.
 //!
+//! # Planes
+//!
+//! [`fit_plane`] fits a height `z(x, y)` to points in space, such as the surface that a laser scanner sees.
+//!
 //! # Transforms from point pairs
 //!
 //! [`fit_rigid`] and [`fit_similarity`] fit the transform `dst ≈ T · src` to
@@ -69,6 +73,7 @@ mod ellipse;
 mod ellipse_geom;
 mod joint;
 mod line;
+mod plane;
 mod pose;
 mod ransac;
 mod rect;
@@ -78,6 +83,7 @@ pub(crate) mod uncertainty;
 pub use circle::fit_circle;
 pub use ellipse::fit_ellipse;
 pub use line::fit_line;
+pub use plane::{PlaneFit, fit_plane};
 pub use pose::{RigidFit, SimilarityFit, fit_rigid, fit_similarity};
 pub use rect::{RectFit, fit_rect};
 pub use slot::{SlotFit, fit_slot};

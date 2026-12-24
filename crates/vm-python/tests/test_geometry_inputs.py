@@ -76,6 +76,8 @@ POSE_CALLS = {
     "Curve.to_plane": lambda m: vm.Curve(PIXELS).to_plane(camera(), m, vm.Plane3.xy()),
     "laser_line_to_profile": lambda m: vm.laser_line_to_profile(
         camera(), vm.LaserPlane(*LASER_PLANE), laser_line(), pose=m),
+    "HeightMap.add": lambda m: vm.HeightMap(vm.HeightGrid((0.0, 0.0), (1.0, 1.0), 8, 6)).add(
+        np.ones((2, 3), np.float32), m),
 }
 CAMERA_CALLS = {
     "pixel_to_ray": lambda c: vm.pixel_to_ray(c, PIXELS),
