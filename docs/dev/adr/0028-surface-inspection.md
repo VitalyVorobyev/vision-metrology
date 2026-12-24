@@ -42,11 +42,12 @@ change a result to be kept ([evidence](../../evidence/surface.md),
   images of real parts under four of six lights. Shading correction and constant light come first.
 - **Learning from shifted copies of each image.** It gives what the range of the mean gives, at five
   times the work of learning, and fixes the tolerance in the model.
-- **A ridge detector for scratches** (Steger). The rule set before the comparison was a higher AUC than
-  a local threshold in two of three classes of public textures. It was met as written, and the detector is
-  left out all the same: both leads are within the noise and near chance, and in the third class it
-  loses clearly. This overrides the rule after the result was seen. A detector enters when its lead is
-  clear of zero.
+- **A detector of thin lines** for scratches: a ridge detector (Steger), and one that weighs each direction by
+  the texture's own spread in it. The second beat the local mean and the black-hat on public textures and on
+  photographs of cracks in nine of ten comparisons. It is left out because the rule asked for all
+  ten. The rule was written before anything was scored for it, and changed twice before the test images were
+  ([evidence](../../evidence/surface.md#thin-lines-not-in-the-library)). The guide says how far
+  `local_stats` goes. Reopening it takes data that no choice has seen: scratches on real parts.
 
 ## Consequences
 

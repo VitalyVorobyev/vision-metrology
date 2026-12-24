@@ -507,7 +507,9 @@ jobs:
 
       # Its score and its intervals, against their definitions. A run of its own as well.
       - name: Test the surface-inspection evaluator
-        run: pytest tools/surface_eval -q
+        run: |
+          pip install scipy opencv-python-headless
+          pytest tools/surface_eval -q
 
       # The same: drawn parts of known size.
       - name: Test the repeatability tool
