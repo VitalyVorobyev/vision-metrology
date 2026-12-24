@@ -44,8 +44,8 @@ change a result to be kept ([evidence](../../evidence/surface.md),
   times the work of learning, and fixes the tolerance in the model.
 - **A detector of thin lines** for scratches: a ridge detector (Steger), and one that weighs each direction by
   the texture's own spread in it. The second beat the local mean and the black-hat on public textures and on
-  photographs of cracks in nine of ten comparisons. It is left out because the rule, fixed before
-  the test, asked for all ten
+  photographs of cracks in nine of ten comparisons. It is left out because the rule asked for all
+  ten. The rule was written before anything was scored for it, and changed twice before the test images were
   ([evidence](../../evidence/surface.md#thin-lines-not-in-the-library)). The guide says how far
   `local_stats` goes. Reopening it takes data that no choice has seen: scratches on real parts.
 

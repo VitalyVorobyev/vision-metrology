@@ -36,7 +36,7 @@ class Item:
 
 
 def items(root: pathlib.Path, dataset: str, side: str) -> list[Item]:
-    """`dataset` is dagm2, dagm4, dagm6, damsegment or specurend; `side` is dev or test."""
+    """`dataset` is dagm2, dagm4, dagm6 or damsegment; `side` is dev or test."""
     key = "dagm-2007" if dataset.startswith("dagm") else dataset
     names = json.loads((SPLITS / f"{key}.json").read_text(encoding="utf-8"))[side]
     out = []
@@ -47,17 +47,12 @@ def items(root: pathlib.Path, dataset: str, side: str) -> list[Item]:
             mark = image.parent / "Label" / f"{image.stem}_label.PNG"
             bad = mark.is_file()
             out.append(Item(n, n, not bad, image, mark if bad else None))
-    elif key == "damsegment":
+    else:
         base = root / key / "extracted" / "Damage Segmentaion"
         for n in names:
             d, stem = n.split("/")
             mark = base / d / "Labels" / "Mask" / f"{stem}_mask.png"
             out.append(Item(n, n, False, base / d / "Images" / f"{stem}.jpg", mark))
-    else:
-        base = root / key / "extracted" / "scratch"
-        for unit in names:
-            for p in sorted((base / "images").glob(f"specurend_scratch_{unit}_*.png")):
-                out.append(Item(p.stem, unit, False, p, base / "masks" / p.name))
     return out
 
 

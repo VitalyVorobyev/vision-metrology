@@ -197,6 +197,8 @@ before. All values are the best of their settings, so they are optimistic:
 - Two of the sets are generated, and each shows one kind of line on one kind of texture. DamSegment is
   concrete. No photograph of a scratch on a machined part was scored: no registered set has any.
 - Position and width of the finds were not measured, nor bright lines, nor widths below 4 px.
+- 6 of the 1050 test images of DamSegment are near-identical to development images. Without them the shares are
+  0.496, 0.334 and 0.320.
 - The test images of DAGM and DamSegment are spent for this question. A detector can come back only with new
   data, such as scratches on real parts next to good parts, and a rule of its own.
 
@@ -254,12 +256,12 @@ If one fails, it does not.
 
 **Changed after the development images were scored, and before the test images were:**
 - A fourth condition is gone: not clearly worse on rendered scratches on plain metal, a set that was to be
-  registered for this. The work was limited to sets registered before. On a fifth of its development images the
-  candidate without the path found 0.91 of the length and the best baseline setting tried 0.75, so the change does
-  not help the candidate.
-- The first version kept the test images unscored if the best candidate failed on the development images. In
-  class 4 a baseline misses only 2 of 45 lines there, so that no lead in the share found can be clear of zero.
-  That is a limit of 45 images, so the test images decide, with the other conditions unchanged.
+  registered for this. The work was limited to sets registered before.
+- The first version also said: if the best candidate fails on the development images, the test images stay
+  unscored and the answer is no. **The candidate did fail there**: in class 4 its lead over the local mean in the
+  share found was +0.044 (0.000 to 0.178), which is not clear of zero. The test images were scored all the same,
+  because the local mean misses only 2 of the 45 lines, too few for any lead to be clear. Both readings
+  give no detector.
 - All methods leave out the outer 4 px of an image: those of class 4 have a dark frame of one pixel.
 
 ## Cost

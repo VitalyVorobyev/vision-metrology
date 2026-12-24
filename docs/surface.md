@@ -206,14 +206,22 @@ def dark_lines(image, radius=31, deviations=2.5, sigma=2.0, smallest=8):
     return [d for d in vm.blob_features(labels, n) if d.pixel_count >= smallest]
 ```
 
-Choose the limit on good images, as [above](#the-limits). How much it finds depends on the surface.
-With a find on one good image in 20 allowed, or about one false find per photograph of concrete, this and other
-settings found on [public images](evidence/surface.md#thin-lines-not-in-the-library):
+Choose `deviations` on good images, as [above](#the-limits). It trades missed lines for false alarms. On
+[generated images](evidence/surface.md#thin-lines-not-in-the-library) of a pattern of rays, with a faint line
+about 4 px wide in the bad ones:
 
-- 97 of 105 faint lines about 4 px wide in a pattern of rays;
-- a third of the lines across a texture of dense lines, where the limit is better a fixed grey value: the
-  scratches there were darker than the texture, and a black-hat with a large square found 92 of 105;
-- a third of the length of cracks in concrete, keeping only regions 96 px long or more.
+| `deviations` | Lines found | Good images marked |
+|---|---|---|
+| 2.5 | 78 of 105 | 0 of 700 |
+| 2.3 | 97 of 105 | 45 of 700 |
+
+Other surfaces need other settings, or another method:
+
+- **Generated lines across a dense texture of lines.** They were darker than nearly all of the texture, so a
+  fixed grey value finds most: a black-hat with a square of 127 px found 92 of 105, with 5% of the good images
+  marked.
+- **Photographs of cracks in concrete.** With `sigma` 1, a limit of 0.9 and only regions 96 px long or more, a
+  third of the length of the cracks was found, with about one false find per image.
 
 ## What it does not do
 
