@@ -148,8 +148,9 @@ number when the profile does not fall clearly on both sides before
 
 For **a flat top**, such as a rib, fit a `line` to it and take the `step`. For a ridge take the
 `corner` of its flanks. **An edge or a ridge within a few times the noise passes the test now and
-then**: at a scatter of 0.01 mm, one of 8 ribs of 0.1 mm did, and
-read 0.02 mm too high ([evidence](evidence/profiles.md#what-has-no-crown)).
+then**. At a scatter of 0.01 mm and a `width` of 1 mm, one of 8 ribs of 0.1 mm did, and read
+0.02 mm too high; at 2 mm it was two of three. Of ridges with flanks of 17°, 4 of 10 did, and read
+0.03 mm too low ([evidence](evidence/profiles.md#what-has-no-crown)).
 
 ### Edges of a gap
 

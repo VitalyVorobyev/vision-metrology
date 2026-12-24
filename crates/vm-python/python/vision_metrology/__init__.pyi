@@ -3459,13 +3459,14 @@ class Profile:
         """The "highest" or the "lowest" point over the line `datum`, or over the first axis without
         one. It is that of the profile smoothed by a parabola over `width`: the highest single
         sample would be the one with the largest error. Choose `width` below the size of the crown
-        and so that it holds 11 points or more, and a `range` that reaches down on both sides.
+        and so that it holds 13 points or more, and a `range` that reaches down on both sides.
 
         For round shapes only. The profile has to fall clearly on both sides before the range ends,
         a hole of more than a quarter of `width` comes, or the parabola does not fit: see
         `Extremum.reject`. An edge or a ridge within a few times the noise can pass: a rib of
-        0.1 mm with a flat top, at a scatter of 0.01 mm, passed in one of 8 cases and read
-        0.02 mm too high."""
+        0.1 mm with a flat top, at a scatter of 0.01 mm and a `width` of 1 mm, passed in one of
+        8 cases and read 0.02 mm too high, and a ridge with flanks of 17° in 4 of 10 and read
+        0.03 mm too low. A larger `width` lets more of them pass."""
     def area(self, range: Tuple[float, float], datum: Line, max_hole: float) -> Area:
         """The area between the profile and `datum`. Let the range begin and end where the profile lies
         on it. Points further apart than `max_hole` are not joined: the stretch counts as

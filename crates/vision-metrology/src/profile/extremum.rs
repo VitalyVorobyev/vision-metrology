@@ -78,7 +78,7 @@ impl Profile {
     ///
     /// It is that of the profile smoothed by a parabola over `width`, in the units of the profile:
     /// the highest single sample would be the one with the largest error. Choose `width` below the
-    /// size of the crown and so that it holds 11 points or more, and a `range` that reaches down on
+    /// size of the crown and so that it holds 13 points or more, and a `range` that reaches down on
     /// both sides. The noise is the larger of that around the parabola and that of the points of
     /// `datum`.
     ///
@@ -90,9 +90,9 @@ impl Profile {
     /// [`ExtremumReject`].
     ///
     /// **An edge or a ridge within a few times the noise can pass.** On rendered scans with a scatter
-    /// of 0.01 mm, a rib of 0.1 mm with a flat top passed in one of 8 cases and read 0.02 mm too
-    /// high, and a ridge with flanks of 17° in 4 of 10, 0.03 mm too low. A hole elsewhere in the
-    /// range may hide a higher point.
+    /// of 0.01 mm and a `width` of 1 mm, a rib of 0.1 mm with a flat top passed in one of 8 cases and
+    /// read 0.02 mm too high, and a ridge with flanks of 17° in 4 of 10, 0.03 mm too low. A larger
+    /// `width` lets more of them pass. A hole elsewhere in the range may hide a higher point.
     ///
     /// The time grows with the number of points in `range` times that in `width`.
     ///

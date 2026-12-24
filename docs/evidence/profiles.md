@@ -236,7 +236,8 @@ Lengths in mm, a width of 1 mm, and 2 for the widest bead. The range reaches 0.5
 A hole up to a quarter of the width is allowed. A flat top reads high because the parabola
 overshoots at its edges, and a ridge reads low because it is cut. **A shape that leaves the parabola
 by only a few times the scatter of 0.01 mm cannot be told from a round one**: one of 8 low ribs and
-4 of 10 flat ridges pass. The limits were chosen on other scans than these.
+4 of 10 flat ridges pass. That is with a width of 1 mm. At 2 mm, 68% of ribs 0.1 mm high passed in a separate check,
+0.012 mm too high. The limits were chosen on other scans than these.
 
 ## Height maps
 
