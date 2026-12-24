@@ -2,7 +2,9 @@
 
 use vision_metrology::curve::Curve;
 use vision_metrology::laser::{LaserLine, LaserSample, LaserStripe, ScanAxis};
-use vision_metrology::metric::io::{import_rig_extrinsics, import_table_calibration};
+use vision_metrology::metric::io::{
+    import_laser_plane, import_rig_extrinsics, import_table_calibration,
+};
 use vision_metrology::metric::*;
 use vision_metrology::warp::{Interp, Map};
 use vision_metrology::{BorderMode, Isometry3f, Pixel, Point2f, Point3f, Vec3f};
@@ -282,6 +284,10 @@ pub const NOT_IN_A_TABLE: &[(&str, &str)] = &[
     ),
     (
         "metric::io::import_rig_extrinsics",
+        "reads a document: `importers_refuse_unusable_cameras`",
+    ),
+    (
+        "metric::io::import_laser_plane",
         "reads a document: `importers_refuse_unusable_cameras`",
     ),
     (
@@ -715,7 +721,22 @@ fn importers_refuse_unusable_cameras() {
         import_rig_extrinsics(rig.as_bytes()).is_ok()
             && import_table_calibration(table.as_bytes()).is_ok()
     );
+    let laser = include_str!("../fixtures/rig_laserline_device.json");
+    assert!(import_laser_plane(laser.as_bytes()).is_ok());
     let mut taken = Vec::new();
+    for (path, value) in [
+        ("/cameras/1/intrinsics/fx", 0.0),
+        ("/cameras/1/intrinsics/fx", 1e300),
+        ("/cam_se3_rig/1/rotation/3", 0.0),
+        ("/cam_se3_rig/1/rotation/3", 5.0),
+        ("/laser_planes_cam/1/distance", 0.0),
+        ("/laser_planes_cam/1/distance", 1e300),
+        ("/laser_planes_cam/1/normal/2", 1e300),
+    ] {
+        if import_laser_plane(&with_value(laser, path, value.into())).is_ok() {
+            taken.push(format!("laser {path} = {value}"));
+        }
+    }
     for value in [0.0, 1e300] {
         if import_rig_extrinsics(&with_value(rig, "/cameras/0/k/fx", value.into())).is_ok() {
             taken.push(format!("rig fx = {value}"));

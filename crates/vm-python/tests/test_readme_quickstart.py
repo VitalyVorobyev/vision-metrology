@@ -21,6 +21,7 @@ import contextlib
 import importlib.metadata
 import io
 import math
+import os
 import re
 import sys
 from pathlib import Path
@@ -53,8 +54,14 @@ def snippets() -> list[tuple[str, str]]:
 
 def run_snippet(label: str, code: str) -> None:
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
-        exec(compile(code, label, "exec"), {"__name__": "__readme__"})
+    # Where cargo runs the Rust snippets, so that both name a file the same way.
+    before = os.getcwd()
+    os.chdir(REPO / "crates" / "doc-snippets")
+    try:
+        with contextlib.redirect_stdout(buf):
+            exec(compile(code, label, "exec"), {"__name__": "__readme__"})
+    finally:
+        os.chdir(before)
     printed = buf.getvalue().splitlines()
     prints = [ln for ln in code.splitlines() if ln.lstrip().startswith("print(")]
     expected = [(i, _EXPECTED.match(ln)) for i, ln in enumerate(prints)]

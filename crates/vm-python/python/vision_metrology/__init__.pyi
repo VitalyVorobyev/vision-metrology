@@ -3293,6 +3293,15 @@ def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Po
     a rotation that is not a unit quaternion, a value too large for `float32`, a tilted
     (Scheimpflug) sensor, or a projection or distortion that `CameraModel` does not have."""
 
+def load_laser_plane(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3, LaserPlane]]:
+    """Load a laser calibration of calibration-rs 1.0 to 1.6 (file path or raw bytes), of
+    kind `laserline_device`, `rig_laserline_device` or `rig_handeye_laserline`. One
+    `(CameraModel, pose, LaserPlane)` per camera, in millimetres. The plane is in the frame of
+    its own camera. `pose` is camera from rig, and the identity for a single camera.
+    Raises `ValueError` for another document, and, naming the camera, for what
+    `load_rig_extrinsics` refuses, such as a tilted sensor, and for a plane in another unit
+    or frame or of another sign than the rest of the export shows."""
+
 def load_table_calibration(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a `table_calibration` `calibration.json` document (file path or
     raw bytes). One `(CameraModel, pose)` pair per camera, sorted by index. Raises
