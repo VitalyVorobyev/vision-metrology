@@ -171,7 +171,7 @@ match is in a wrong place when it is more than 1.5 px off.
   one in 95% of the pairs, and the lower number of points in 87%. **The score tells nothing.** The
   wrong matches score higher than the right ones in 77% of the pairs.
 - **There is no limit that is right for every part**, so a loose model is reported and not refused. Bars of
-  300 to 1800 × 3 px count about 3 and were found to 0.3 px. Three slots of unlike length, taught by their sides
+  300 to 1800 × 3 px with all their points count 3 and were found to 0.3 px. Three slots of unlike length, taught by their sides
   alone, count 0, and all 40 poses were within 1 px.
 - **A corner is loose only when the scale is searched.** With arms of 60 to 250 px and scales of 0.9 to 1.1 it
   counts 0.22 or less, and 120 of 160 noisy poses were more than 1.5 px off. Of one size it counts 32 or more,
