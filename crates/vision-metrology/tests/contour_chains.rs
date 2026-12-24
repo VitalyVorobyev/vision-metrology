@@ -129,7 +129,7 @@ fn chains(edgels: &[Edgel]) -> Vec<ContourChain> {
 
 #[test]
 fn a_gap_is_bridged_up_to_the_limit() {
-    for (missing, joined) in [(1.0, true), (3.0, true), (8.0, false)] {
+    for (missing, joined) in [(1.0, true), (3.0, true), (5.2, false)] {
         let mut e = Vec::new();
         line(&mut e, (10.0, 20.2), (40.0, 26.2));
         line(&mut e, (41.0 + missing, 26.4 + 0.2 * missing), (80.0, 34.2));

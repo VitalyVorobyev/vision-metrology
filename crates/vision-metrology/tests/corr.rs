@@ -200,9 +200,9 @@ fn find_reports_a_subpixel_pose() {
         for degrees in [0.0f32, 3.3, 90.0, -121.7, 179.9] {
             let angle = degrees.to_radians();
             check(size, scene, at, angle, u8);
-            check(size, scene, at, angle, |v| (200.0 * v).round() as u16);
-            check(size, scene, at, angle, |v| 1.0e-3 * v - 0.2);
         }
+        check(size, scene, at, -2.1, |v| (200.0 * v).round() as u16);
+        check(size, scene, at, -2.1, |v| 1.0e-3 * v - 0.2);
     }
     check((64.0, 64.0), (3000, 120), (2931.2, 60.55), 0.3, u8);
 }

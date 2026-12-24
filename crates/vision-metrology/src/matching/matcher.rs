@@ -700,7 +700,7 @@ fn refine_candidate(
 
 #[cfg(test)]
 mod tests {
-    use super::{intersect, step_at};
+    use super::{Limits, ShapeSearchConfig, intersect, step_at};
 
     #[test]
     fn step_scaling_follows_the_halving_radius() {
@@ -708,6 +708,28 @@ mod tests {
         assert!((step_at(Some(0.01), 9.9, 3) - 0.08).abs() < 1e-9);
         // Zero means "use the model's own derived step".
         assert!((step_at(None, 9.9, 3) - 9.9).abs() < 1e-9);
+    }
+
+    #[test]
+    fn only_the_levels_above_the_finest_have_a_lower_threshold() {
+        let limits = Limits {
+            levels: (3, 1),
+            min_contrast: 0.0,
+            min_score: 0.8,
+            angles: (0.0, 0.0),
+            scales: (1.0, 1.0),
+        };
+        let mut cfg = ShapeSearchConfig::default();
+        cfg.tuning.coarse_score_factor = 0.5;
+        assert_eq!(
+            [1, 2, 3].map(|l| limits.threshold(&cfg, l)),
+            [0.8, 0.4, 0.4]
+        );
+        cfg.tuning.proposal_min_score = Some(0.6);
+        assert_eq!(
+            [1, 2, 3].map(|l| limits.threshold(&cfg, l)),
+            [0.6, 0.3, 0.3]
+        );
     }
 
     #[test]

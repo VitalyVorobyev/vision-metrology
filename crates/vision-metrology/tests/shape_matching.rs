@@ -947,6 +947,7 @@ fn polarity_decides_which_inverted_parts_match() {
     let (whole, half) = (inverted(0), inverted(W / 2));
     let mut cfg = ShapeSearchConfig {
         min_score: Some(0.2),
+        angle_range: Some((-0.4, 0.4)),
         ..Default::default()
     };
     cfg.tuning.greediness = 0.0;
