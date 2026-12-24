@@ -24,7 +24,8 @@ static LIGHT: Scene = Scene {
 };
 
 /// The sharpness is a `Size` only to be rounded at its own size: it is a sum over the pixels in
-/// scan order. The corrected image takes three `f32` operations after the gain's own rounding.
+/// scan order. The corrected image takes three `f32` operations after the gain's own rounding,
+/// and luma is a sum of three rounded products.
 #[rustfmt::skip]
 pub const TABLE: &[OnImage] = &[
     //       operator                              scene     reach run         shift    scale  turn     gain     offset   depth    stride tiny   poison
@@ -32,6 +33,7 @@ pub const TABLE: &[OnImage] = &[
     OnImage("prep::combine_with_value",            &TEXTURE, 0, with_value,   [Exact,   DRAWN, Exact,   Exact,   Exact,   Exact,   Exact, Exact, Exact]),
     OnImage("prep::linear_map",                    &TEXTURE, 0, linear,       [Exact,   DRAWN, Exact,   Exact,   Exact,   Exact,   Exact, Exact, Exact]),
     OnImage("prep::apply_lut",                     &TEXTURE, 0, table,        [Exact,   DRAWN, Exact,   TABLED,  TABLED,  U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("prep::ColorView",                     &TEXTURE, 0, coloured,     [Exact,   DRAWN, Exact,   Ulps(2), Ulps(2), Exact,   Exact, Exact, Exact]),
     OnImage("prep::histogram",                     &PART,    0, median,       [CROWD,   CROWD, Exact,   Ulps(1), Ulps(1), Ulps(1), Exact, Exact, Exact]),
     OnImage("prep::stretch_contrast",              &PART,    0, stretched,    [CROWD,   CROWD, Exact,   Exact,   Exact,   Exact,   Exact, Exact, Exact]),
     OnImage("prep::check_image",                   &PART,    0, checked,      [CROWD,   CROWD, Ulps(1), Ulps(1), Ulps(1), Ulps(1), Exact, Exact, WHOLE]),
@@ -66,6 +68,40 @@ fn linear(i: &Raster, f: &Frame) -> Reading {
         linear_map::<_, f32>(v, 0.5, offset),
         Unit::Contrast
     ))
+}
+/// The image as red beside two even planes, in both orders and with padded rows. The weights
+/// add up to 1 and keep integers whole.
+fn coloured(i: &Raster, f: &Frame) -> Reading {
+    fn run<P: Pixel + Into<f64>>(red: ImageView<'_, P>, f: &Frame) -> Reading {
+        let [green, blue] = [60.0, 80.0].map(|v| P::from_f32_sat((v * f.gain + f.offset) as f32));
+        let (w, h) = (red.width(), red.height());
+        let luma = [ChannelOrder::Rgb, ChannelOrder::Bgr].map(|order| {
+            let mut data = Vec::new();
+            for y in 0..h {
+                for &red in red.row(y) {
+                    data.extend(match order {
+                        ChannelOrder::Bgr => [blue, green, red],
+                        _ => [red, green, blue],
+                    });
+                }
+                data.extend([P::from_f32_sat(9.0); 2]);
+            }
+            let img = ColorView::from_slice(w, h, 3 * w + 2, &data, order).expect("a padded image");
+            for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+                let at = |c| img.plane(c).data()[y * w + x];
+                if (x * 7 + y) % 101 == 0 {
+                    let same = |a: P, b: P| a == b || a.to_f32().is_nan() && b.to_f32().is_nan();
+                    assert!(same(at(Channel::Red), red.row(y)[x]));
+                    assert!(at(Channel::Green) == green && at(Channel::Blue) == blue);
+                }
+            }
+            field(img.luma([1.0, -1.0, 1.0]), Unit::Level)
+        });
+        let [rgb, bgr] = luma;
+        assert_eq!(format!("{rgb:?}"), format!("{bgr:?}"));
+        rgb
+    }
+    on_any_depth!(i, |v| run(v, f))
 }
 fn table(i: &Raster, _: &Frame) -> Reading {
     let negative: Vec<u8> = (0..=255).rev().collect();
@@ -131,7 +167,7 @@ fn by_flat(i: &Raster, f: &Frame) -> Reading {
 fn by_quadric(i: &Raster, _: &Frame) -> Reading {
     on_any_depth!(i, |v| even(
         v,
-        ShadingCorrection::from_image(v, Background::Quadric, None, 4.0)
+        ShadingCorrection::from_image(v, ShadingModel::Quadric, None, 4.0)
     ))
 }
 
@@ -158,7 +194,7 @@ const SETTINGS: &[Setting] = &[
     Setting("linear_map gain",                 |v| field(linear_map::<_, f32>(part(), v, 0.0), Unit::Level),             [Exact, Exact, ANY   ]),
     Setting("stretch_contrast low_percent",    |v| field(stretch_contrast(part(), v, 99.0, None), Unit::Plain),          [Exact, Exact, Exact]),
     Setting("ShadingCorrection max_gain",      |v| corrected(ShadingCorrection::from_flat(part(), None, v)),             [Exact, Exact, Exact]),
-    Setting("Background::Gaussian sigma",      |sigma| corrected(ShadingCorrection::from_image(part(), Background::Gaussian { sigma }, None, 4.0)), [Exact, Exact, Exact]),
+    Setting("ShadingModel::Gaussian sigma",      |sigma| corrected(ShadingCorrection::from_image(part(), ShadingModel::Gaussian { sigma }, None, 4.0)), [Exact, Exact, Exact]),
 ];
 
 #[test]
@@ -177,7 +213,7 @@ fn a_bad_pixel_is_refused_or_masked() {
         let mask = Some(mask.as_view());
         for (mask, fine) in [(None, false), (mask.as_ref(), true)] {
             let check = check_image(&img, [0.0, 255.0], mask);
-            let light = ShadingCorrection::from_image(&img, Background::Quadric, mask, 4.0);
+            let light = ShadingCorrection::from_image(&img, ShadingModel::Plane, mask, 4.0);
             assert_eq!((check.is_ok(), light.is_ok()), (fine, fine), "{bad}");
         }
     }

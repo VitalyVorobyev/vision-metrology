@@ -5,7 +5,7 @@
 //! nearest foreground pixel in each column, then, along each row, the smallest
 //! `(x − u)² + g(u)²` over all columns `u`.
 
-use crate::raster::{AsImageView, Image};
+use crate::raster::{AsImageView, Image, ImageView};
 
 /// Exact Euclidean distance transform.
 ///
@@ -30,44 +30,65 @@ use crate::raster::{AsImageView, Image};
 /// ```
 pub fn euclidean_distance(src: impl AsImageView<Pixel = u8>) -> Image<f32> {
     let src = src.as_view();
-    let (w, h) = (src.width(), src.height());
-    let mut out = Image::new_fill(w, h, f32::INFINITY);
-    let found: Vec<bool> = (0..h).fold(vec![false; w], |mut found, y| {
-        for (f, &v) in found.iter_mut().zip(src.row(y)) {
-            *f |= v > 0;
-        }
-        found
-    });
-    // Columns without foreground take no part.
-    let columns: Vec<usize> = (0..w).filter(|&x| found[x]).collect();
-    if columns.is_empty() {
-        return out;
-    }
+    let mut scratch = DistanceScratch::default();
+    scratch.transform(src);
+    Image::from_vec(src.width(), src.height(), scratch.distances).expect("one value per pixel")
+}
 
-    // Rows to the nearest foreground above, then below. `far` is more than any distance.
-    let far = (w + h) as u32;
-    let mut gaps = vec![0u32; w * h];
-    let mut last = vec![far; w];
-    for (y, gaps) in gaps.chunks_exact_mut(w).enumerate() {
-        for ((last, g), &v) in last.iter_mut().zip(gaps).zip(src.row(y)) {
-            *last = if v > 0 { 0 } else { (*last + 1).min(far) };
-            *g = *last;
+/// [`euclidean_distance`] for many small images, without new memory for each.
+#[doc(hidden)]
+#[derive(Default)]
+pub struct DistanceScratch {
+    distances: Vec<f32>,
+    /// Rows to the nearest foreground above each pixel.
+    gaps: Vec<u32>,
+    last: Vec<u32>,
+    /// Columns without foreground take no part.
+    columns: Vec<usize>,
+    envelope: Envelope,
+}
+
+impl DistanceScratch {
+    /// The distances of `src`, row by row.
+    pub fn transform(&mut self, src: ImageView<'_, u8>) -> &[f32] {
+        let (w, h) = (src.width(), src.height());
+        refill(&mut self.distances, w * h, f32::INFINITY);
+        if w * h == 0 {
+            return &self.distances;
         }
-    }
-    last.fill(far);
-    let mut envelope = Envelope::default();
-    for (gaps, out) in gaps
-        .chunks_exact(w)
-        .zip(out.data_mut().chunks_exact_mut(w))
-        .rev()
-    {
-        for (last, &g) in last.iter_mut().zip(gaps) {
-            *last = (*last + 1).min(g);
+        // `far` is more than any distance.
+        let far = (w + h) as u32;
+        refill(&mut self.gaps, w * h, 0);
+        refill(&mut self.last, w, far);
+        let last = &mut self.last;
+        for (y, gaps) in self.gaps.chunks_exact_mut(w).enumerate() {
+            for ((last, g), &v) in last.iter_mut().zip(gaps).zip(src.row(y)) {
+                *last = if v > 0 { 0 } else { (*last + 1).min(far) };
+                *g = *last;
+            }
         }
-        envelope.build(&columns, &last, w);
-        envelope.read(out);
+        // In a column with foreground, the last row is nearer to it than `far`.
+        self.columns.clear();
+        self.columns.extend((0..w).filter(|&x| last[x] < far));
+        if self.columns.is_empty() {
+            return &self.distances;
+        }
+        last.fill(far);
+        let rows = self.gaps.chunks_exact(w);
+        for (gaps, out) in rows.zip(self.distances.chunks_exact_mut(w)).rev() {
+            for (last, &g) in last.iter_mut().zip(gaps) {
+                *last = (*last + 1).min(g);
+            }
+            self.envelope.build(&self.columns, last, w);
+            self.envelope.read(out);
+        }
+        &self.distances
     }
-    out
+}
+
+fn refill<T: Copy>(v: &mut Vec<T>, n: usize, value: T) {
+    v.clear();
+    v.resize(n, value);
 }
 
 /// The parabolas `(x − u)² + g(u)²` that are smallest somewhere along a row, from left to

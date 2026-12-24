@@ -57,21 +57,27 @@ pub(super) fn dilate(src: ImageView<'_, u8>, se: &StructuringElement, pad: usize
 
 /// Erosion of the foreground of `src`, with background outside the image.
 pub(super) fn erode(src: ImageView<'_, u8>, se: &StructuringElement) -> Vec<u8> {
-    let w = src.width();
-    let mut out = Vec::with_capacity(w * src.height());
+    let mut out = Vec::with_capacity(src.width() * src.height());
     for y in 0..src.height() {
-        out.extend(src.row(y).iter().map(|&v| u8::from(v == 0)));
+        out.extend_from_slice(src.row(y));
     }
-    // What the background does not reach is left.
-    spread(&mut out, w, se, Outside::Seeds);
-    out.iter_mut().for_each(|v| *v = v.wrapping_sub(1));
+    erode_in_place(&mut out, src.width(), se);
     out
+}
+
+/// [`erode`] of an image without a stride, `w` pixels wide.
+pub(super) fn erode_in_place(image: &mut Vec<u8>, w: usize, se: &StructuringElement) {
+    image.iter_mut().for_each(|v| *v = u8::from(*v == 0));
+    // What the background does not reach is left.
+    spread(image, w, se, Outside::Seeds);
+    image.iter_mut().for_each(|v| *v = v.wrapping_sub(1));
 }
 
 /// Replace the seeds in `image`, the pixels that hold 1, by their dilation, 1 inside and 0
 /// outside.
 fn spread(image: &mut Vec<u8>, w: usize, se: &StructuringElement, outside: Outside) {
-    if image.is_empty() {
+    // Seeds everywhere stay so, as in the erosion of an empty mask.
+    if !image.contains(&0) {
         return;
     }
     let h = image.len() / w;

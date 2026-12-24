@@ -7,10 +7,12 @@ use crate::raster::{AsImageView, BorderMode, Error, Image, ImageView, Pixel};
 
 use super::check_same_size;
 
-/// How [`ShadingCorrection::from_image`] tells the lighting from the content of an image.
+/// What [`ShadingCorrection::from_image`] takes for the lighting in an image.
+///
+/// Start with [`Plane`](Self::Plane): a part that no mask hides bends a quadric far more.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
-pub enum Background {
+pub enum ShadingModel {
     /// The image under a Gaussian of standard deviation `sigma` pixels. It follows lighting of
     /// any shape, and also any part that is not much smaller than `sigma`, which then fades:
     /// take `sigma` at least as large as the largest part, or mask the parts out. Nearer to the
@@ -20,10 +22,18 @@ pub enum Background {
         sigma: f32,
     },
     /// A plane fitted to the grey values by least squares: lighting that falls off to one side.
+    /// It leaves lighting that is brightest in the middle as it is.
     Plane,
     /// A quadratic surface fitted by least squares: also lighting that is brightest in the
-    /// middle.
+    /// middle. The parts have to be masked out: a bright one in the middle looks the same.
     Quadric,
+}
+
+impl ShadingModel {
+    /// A surface fitted to all pixels at once, which may fall below them.
+    fn is_fitted(self) -> bool {
+        matches!(self, Self::Plane | Self::Quadric)
+    }
 }
 
 /// A correction for uneven lighting: made once, then applied to every frame.
@@ -34,7 +44,7 @@ pub enum Background {
 ///
 /// The gain is at most `max_gain`. Where the flat image is darker than `level / max_gain`, such
 /// as in a corner that the lens does not light, a larger one would show noise as if it were
-/// content: such pixels stay too dark, and [`limited`](Self::limited) counts them.
+/// content. Such pixels are corrected only in part, and [`limited`](Self::limited) counts them.
 ///
 /// # Example
 /// ```
@@ -101,20 +111,27 @@ impl ShadingCorrection {
     /// A correction estimated from the image itself, for when no image of an even surface can
     /// be taken.
     ///
-    /// Only the pixels that `mask` selects are used: leave the parts out, or they are taken for
-    /// lighting. The black level is taken as 0. Where the Gaussian reaches no selected pixel
-    /// nothing is known, and the gain is 1.
+    /// **Mask the parts out.** Only the pixels that `mask` selects are used, and every one of
+    /// them is taken for evenly bright background: a part among them counts as lighting, and
+    /// the correction then makes the background less even than it was. It is meant for a
+    /// background that fills most of the image. Without a mask only small parts, spread over
+    /// the image, do little harm.
+    ///
+    /// The black level is taken as 0. Where the Gaussian reaches no selected pixel nothing is
+    /// known, and the gain is 1.
     ///
     /// # Errors
     /// - [`Error::InvalidConfig`] when `max_gain` is not finite or is under 1, or `sigma` is
     ///   not finite and positive.
     /// - [`Error::SizeMismatch`] when the mask has another size.
     /// - [`Error::InsufficientData`] when no pixel is selected.
-    /// - [`Error::Degenerate`] when a selected pixel is not finite, or the background is on
-    ///   average not above 0.
+    /// - [`Error::Degenerate`] when a selected pixel is not finite, when the background is on
+    ///   average not above 0, when a fitted plane or quadric is not above 0 in the whole image,
+    ///   which is the sign of a part that the mask does not hide, and when too few pixels are
+    ///   selected for a Gaussian of this width.
     pub fn from_image<P: Pixel>(
         img: impl AsImageView<Pixel = P>,
-        background: Background,
+        model: ShadingModel,
         mask: Option<&ImageView<'_, u8>>,
         max_gain: f32,
     ) -> Result<Self, Error> {
@@ -137,11 +154,17 @@ impl ShadingCorrection {
         if !weight.data().contains(&1.0) {
             return Err(Error::InsufficientData { need: 1, got: 0 });
         }
-        let light = match background {
-            Background::Gaussian { sigma } => smooth_selected(&light, &weight, sigma)?,
-            Background::Plane => fit_surface(&light, &weight, 3)?,
-            Background::Quadric => fit_surface(&light, &weight, 6)?,
+        let light = match model {
+            ShadingModel::Gaussian { sigma } => smooth_selected(&light, &weight, sigma)?,
+            ShadingModel::Plane => fit_surface(&light, &weight, 3)?,
+            ShadingModel::Quadric => fit_surface(&light, &weight, 6)?,
         };
+        // A NaN of the Gaussian is a pixel without light known, and no failure.
+        if model.is_fitted() && light.data().iter().any(|&l| l <= 0.0) {
+            return Err(Error::Degenerate(
+                "the fitted lighting is not above 0 in the whole image: leave the parts out with the mask",
+            ));
+        }
         Self::from_light(light, None, max_gain)
     }
 
@@ -186,7 +209,7 @@ impl ShadingCorrection {
         self.level
     }
 
-    /// How many pixels would need more than `max_gain`, and so stay too dark.
+    /// How many pixels would need more than `max_gain`, and so are corrected only in part.
     pub fn limited(&self) -> usize {
         self.limited
     }
@@ -253,6 +276,11 @@ fn smooth_selected(
     for (s, &t) in sum.data_mut().iter_mut().zip(total.data()) {
         // Far above the rounding of the running sums of a wide Gaussian.
         *s = if t > 1e-3 { *s / t } else { f32::NAN };
+    }
+    if sum.data().iter().all(|v| v.is_nan()) {
+        return Err(Error::Degenerate(
+            "too few pixels are selected for a Gaussian this wide: lower sigma",
+        ));
     }
     Ok(sum)
 }
@@ -346,8 +374,8 @@ mod tests {
         let mask = Image::from_fn(W, H, |x, y| u8::from(!part(x, y)));
         let plane = |x: usize, y: usize| 100.0 + x as f32 - 0.5 * y as f32;
         type Light = fn(usize, usize) -> f32;
-        let cases: [(Background, Light); 2] =
-            [(Background::Plane, plane), (Background::Quadric, light)];
+        let cases: [(ShadingModel, Light); 2] =
+            [(ShadingModel::Plane, plane), (ShadingModel::Quadric, light)];
         for (background, light) in cases {
             let img = Image::from_fn(W, H, |x, y| if part(x, y) { f32::NAN } else { light(x, y) });
             let c = ShadingCorrection::from_image(&img, background, Some(&mask.as_view()), 9.0);
@@ -365,8 +393,9 @@ mod tests {
     #[test]
     fn a_gaussian_background_flattens_slow_changes() {
         let img = Image::from_fn(W, H, light);
-        let c = ShadingCorrection::from_image(&img, Background::Gaussian { sigma: 3.0 }, None, 9.0)
-            .unwrap();
+        let c =
+            ShadingCorrection::from_image(&img, ShadingModel::Gaussian { sigma: 3.0 }, None, 9.0)
+                .unwrap();
         // At the border the Gaussian sees one side of a pixel only: its mean lies 0.8 sigma
         // inwards on each axis, 2.4 px at up to 2.8 levels a pixel, of a light of at least 60.
         for (i, v) in c.apply(&img).unwrap().data().iter().enumerate() {
@@ -384,7 +413,7 @@ mod tests {
         // Far from the only selected pixel nothing is known, so nothing is changed.
         let mut mask = Image::<u8>::zeros(W, H);
         mask.data_mut()[0] = 1;
-        let sigma = Background::Gaussian { sigma: 2.0 };
+        let sigma = ShadingModel::Gaussian { sigma: 2.0 };
         let c = ShadingCorrection::from_image(&img, sigma, Some(&mask.as_view()), 9.0).unwrap();
         assert_eq!(c.gain().data()[W * H - 1], 1.0);
         assert!((c.level() - light(0, 0)).abs() < 1e-3);
@@ -403,19 +432,50 @@ mod tests {
         assert_eq!((out.data()[0], out.data()[50]), (255, 98));
     }
 
+    /// A bright part in the middle that no mask hides pulls a quadric below 0 in the corners.
+    #[test]
+    fn a_part_taken_for_lighting_is_refused() {
+        let part = |x: usize, y: usize| (x as f32 - 31.5).hypot(y as f32 - 23.5) < 15.0;
+        let img = Image::from_fn(W, H, |x, y| if part(x, y) { 160u8 } else { 40 });
+        let mask = Image::from_fn(W, H, |x, y| u8::from(!part(x, y)));
+        let correct =
+            |model, mask: Option<_>| ShadingCorrection::from_image(&img, model, mask, 10.0);
+        let got = correct(ShadingModel::Quadric, None);
+        assert!(
+            matches!(got, Err(Error::Degenerate(why)) if why.contains("mask")),
+            "{got:?}"
+        );
+        for (model, mask) in [
+            (ShadingModel::Plane, None),
+            (ShadingModel::Plane, Some(&mask.as_view())),
+            (ShadingModel::Quadric, Some(&mask.as_view())),
+        ] {
+            let c = correct(model, mask).unwrap();
+            assert!(c.gain().data().iter().all(|g| (g - 1.0).abs() < 1e-4));
+        }
+    }
+
+    #[test]
+    fn a_gaussian_far_wider_than_the_image_is_refused() {
+        let img = Image::new_fill(20, 20, 100u8);
+        let wide = ShadingModel::Gaussian { sigma: 1000.0 };
+        let got = ShadingCorrection::from_image(&img, wide, None, 4.0);
+        assert!(matches!(got, Err(Error::Degenerate(why)) if why.contains("sigma")));
+    }
+
     #[test]
     fn small_images_are_corrected() {
         for (w, h) in [(1, 1), (1, 9), (9, 1), (2, 2)] {
             let img = Image::from_fn(w, h, |x, y| 50.0 + x as f32 + 2.0 * y as f32);
             for background in [
-                Background::Plane,
-                Background::Quadric,
-                Background::Gaussian { sigma: 1.0 },
+                ShadingModel::Plane,
+                ShadingModel::Quadric,
+                ShadingModel::Gaussian { sigma: 1.0 },
             ] {
                 let c = ShadingCorrection::from_image(&img, background, None, 4.0).unwrap();
                 let out = c.apply(&img).unwrap();
                 assert!(out.data().iter().all(|v| v.is_finite()), "{w}x{h}");
-                if background != (Background::Gaussian { sigma: 1.0 }) {
+                if background != (ShadingModel::Gaussian { sigma: 1.0 }) {
                     assert!(out.data().iter().all(|v| (v - c.level()).abs() < 1e-3));
                 }
             }
@@ -431,7 +491,7 @@ mod tests {
             assert!(matches!(got, Err(Error::InvalidConfig(_))));
         }
         for sigma in [0.0, -1.0, f32::NAN] {
-            let background = Background::Gaussian { sigma };
+            let background = ShadingModel::Gaussian { sigma };
             let got = ShadingCorrection::from_image(&flat, background, None, 4.0);
             assert!(matches!(got, Err(Error::InvalidConfig(_))));
         }
@@ -441,12 +501,12 @@ mod tests {
             ShadingCorrection::from_flat(&bad, None, 4.0),
             ShadingCorrection::from_flat(&none, None, 4.0),
             ShadingCorrection::from_flat(&flat, Some(&flat.as_view()), 4.0),
-            ShadingCorrection::from_image(&bad, Background::Plane, None, 4.0),
+            ShadingCorrection::from_image(&bad, ShadingModel::Plane, None, 4.0),
         ] {
             assert!(matches!(got, Err(Error::Degenerate(_))), "{got:?}");
         }
         let got =
-            ShadingCorrection::from_image(&flat, Background::Plane, Some(&none.as_view()), 4.0);
+            ShadingCorrection::from_image(&flat, ShadingModel::Plane, Some(&none.as_view()), 4.0);
         assert_eq!(got, Err(Error::InsufficientData { need: 1, got: 0 }));
         let c = ShadingCorrection::from_flat(&flat, None, 4.0).unwrap();
         assert!(c.apply(Image::<u8>::zeros(4, 5)).is_err());

@@ -24,7 +24,7 @@ pub use arith::{ImageOp, apply_lut, combine_images, combine_with_value, linear_m
 pub use check::{ImageCheck, check_image};
 pub use color::{Channel, ChannelOrder, ColorView, LUMA_BT601, LUMA_BT709};
 pub use histogram::{Histogram, HistogramBins, histogram, stretch_contrast};
-pub use shading::{Background, ShadingCorrection};
+pub use shading::{ShadingCorrection, ShadingModel};
 
 use crate::raster::{Error, ImageView};
 

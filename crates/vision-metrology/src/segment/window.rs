@@ -37,17 +37,31 @@ impl Window {
 
     /// 255 where `test` holds for the label, with label 0 outside the image.
     pub(super) fn mask(&self, labels: &LabelMap, test: impl Fn(u32) -> bool) -> Image<u8> {
+        let mut out = Vec::new();
+        self.mask_into(labels, test, &mut out);
+        Image::from_vec(self.w, self.h, out).expect("one value per pixel")
+    }
+
+    /// [`mask`](Self::mask) into a buffer that is used again.
+    pub(super) fn mask_into(
+        &self,
+        labels: &LabelMap,
+        test: impl Fn(u32) -> bool,
+        out: &mut Vec<u8>,
+    ) {
         let (w, h) = (labels.width() as isize, labels.height() as isize);
         let data = labels.labels().data();
-        Image::from_fn(self.w, self.h, |x, y| {
-            let (x, y) = (self.x + x as isize, self.y + y as isize);
-            let inside = (0..w).contains(&x) && (0..h).contains(&y);
-            let label = if inside {
-                data[(y * w + x) as usize]
-            } else {
-                0
-            };
-            if test(label) { 255 } else { 0 }
-        })
+        out.clear();
+        for y in self.y..self.y + self.h as isize {
+            out.extend((self.x..self.x + self.w as isize).map(|x| {
+                let inside = (0..w).contains(&x) && (0..h).contains(&y);
+                let label = if inside {
+                    data[(y * w + x) as usize]
+                } else {
+                    0
+                };
+                if test(label) { 255 } else { 0 }
+            }));
+        }
     }
 }

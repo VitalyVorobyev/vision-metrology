@@ -72,7 +72,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Edges and contours | 1-D and 2-D edges, contour graph, line and arc segments, LSD | Topology measured on reflective parts |
 | Location | Shape matching, scale, cross-correlation, registration | Parallel search |
 | Dimensions | Calipers; line, circle, ellipse, rectangle and slot objects; fits with a covariance; distance, angle, gap, orientation and concentricity between them, and a tolerance check; bead and edge trackers | Errors that dimensions from one edge have in common; bias in the stated uncertainty |
-| Regions | Otsu, adaptive, band, hysteresis and local-contrast thresholds, binary morphology, distance transforms, mask operations and hole filling, labelling and selection, shape and grey-value features, inscribed circles, boundaries, watershed | Otsu beyond `u8` |
+| Regions | Otsu, adaptive (`u8`), band, hysteresis and local-contrast thresholds, binary morphology, distance transforms, mask operations and hole filling, labelling and selection, shape and grey-value features, inscribed circles, boundaries, watershed | — |
 | Surface | Top-hat, black-hat, median, box mean (`u8`) | Local deviation, local mean beyond `u8`, comparison with a reference, detection of thin lines such as scratches at a chosen scale |
 | Preparation | Filters, warp, undistortion, bicubic sampling, arithmetic, lookup tables, histograms, shading correction, colour planes and luma, exposure and sharpness checks | — |
 | Laser 3-D | Stripe centres, profile in millimetres | Step, gap, flush and angle on a profile; height map, plane fit, volume |

@@ -927,10 +927,10 @@ def test_boundaries_states_no_upper_limit_on_labels():
 
 
 @pytest.mark.parametrize("call, parameter", [
-    (lambda: vm.threshold_binary(RGB, 1), "img"),
+    (lambda: vm.adaptive_threshold(RGB), "img"),
     (lambda: vm.box_mean(RGB, 1), "img"),
     (lambda: vm.displacement(RGB, bracket(), vm.DisplacementConfig(window=RECT)), "prev"),
-], ids=["threshold_binary", "box_mean", "displacement"])
+], ids=["adaptive_threshold", "box_mean", "displacement"])
 def test_a_colour_image_is_refused_by_a_uint8_function(call, parameter):
     with pytest.raises(TypeError) as error:
         call()
@@ -941,7 +941,7 @@ def test_a_colour_image_is_refused_by_a_uint8_function(call, parameter):
 
 def test_wrong_dtype_of_a_typed_array_names_both_dtypes():
     with pytest.raises(TypeError, match=r"expected a 2-D uint8 array, got dtype float64 and shape"):
-        vm.otsu_threshold(np.zeros((4, 4)))
+        vm.adaptive_threshold(np.zeros((4, 4)))
     with pytest.raises(TypeError, match=r"expected a 2-D float32 array, got dtype float64 and shape"):
         vm.Map.affine(4, 4, np.eye(3))
 

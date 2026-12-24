@@ -1,6 +1,6 @@
 //! The largest circle inside a region.
 
-use vm_primitives::{Circle2f, Point2f, euclidean_distance};
+use vm_primitives::{Circle2f, DistanceScratch, ImageView, Point2f};
 
 use super::window::Window;
 use super::{LabelMap, component_stats};
@@ -48,12 +48,15 @@ pub struct InscribedCircle {
 /// ```
 pub fn inscribed_circles(labels: &LabelMap, min_area: u32) -> Vec<InscribedCircle> {
     let regions = component_stats(labels, min_area);
+    let (mut mask, mut scratch) = (Vec::new(), DistanceScratch::default());
     let circles = regions.iter().map(|region| {
         // One pixel more on each side holds the nearest pixels outside.
         let window = Window::around(&region.bbox, 1);
-        let depth = euclidean_distance(window.mask(labels, |l| l != region.label));
+        window.mask_into(labels, |l| l != region.label, &mut mask);
+        let outside = ImageView::from_slice(window.w, window.h, window.w, &mask);
+        let depth = scratch.transform(outside.expect("one value per pixel"));
         let mut best = (0, 0.0);
-        for (i, &d) in depth.data().iter().enumerate() {
+        for (i, &d) in depth.iter().enumerate() {
             if d > best.1 {
                 best = (i, d);
             }

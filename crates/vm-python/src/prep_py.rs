@@ -7,7 +7,7 @@ use numpy::{PyArray2, PyUntypedArray, PyUntypedArrayMethods, ndarray::Ix3};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::prep::{
-    self, Background, ChannelOrder, ColorView, ImageOp, ShadingCorrection as NativeCorrection,
+    self, ChannelOrder, ColorView, ImageOp, ShadingCorrection as NativeCorrection, ShadingModel,
 };
 use vm_primitives::{Error, Image, ImageView, Pixel};
 
@@ -277,9 +277,9 @@ impl ShadingCorrection {
         Ok(Self { inner })
     }
 
-    /// From the image itself, whose slow changes are taken for the lighting.
+    /// From the image itself: all pixels that `mask` keeps are taken for even background.
     #[staticmethod]
-    #[pyo3(signature = (img, background="quadric", *, sigma=None, mask=None, max_gain=10.0))]
+    #[pyo3(signature = (img, background="plane", *, sigma=None, mask=None, max_gain=10.0))]
     pub fn from_image<'py>(
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
@@ -289,9 +289,9 @@ impl ShadingCorrection {
         max_gain: f32,
     ) -> PyResult<Self> {
         let background = match (background, sigma) {
-            ("plane", None) => Background::Plane,
-            ("quadric", None) => Background::Quadric,
-            ("gaussian", Some(sigma)) => Background::Gaussian { sigma },
+            ("plane", None) => ShadingModel::Plane,
+            ("quadric", None) => ShadingModel::Quadric,
+            ("gaussian", Some(sigma)) => ShadingModel::Gaussian { sigma },
             ("gaussian", None) => {
                 return Err(ConfigError::new_err("background 'gaussian' needs a sigma"));
             }

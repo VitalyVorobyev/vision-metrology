@@ -71,6 +71,22 @@ def test_thresholds_take_every_dtype(dtype):
             call()
 
 
+@pytest.mark.parametrize("dtype, scale", [(np.uint8, 1), (np.uint16, 257), (np.float32, 0.25)])
+def test_otsu_at_every_depth(dtype, scale):
+    img = np.random.default_rng(2).integers(0, 40, (20, 30))
+    img[:, 12:] += 150
+    level = int(img[:, :12].max())
+    img = (img * scale).astype(dtype)
+    threshold = vm.otsu_threshold(img)
+    assert type(threshold) is (float if dtype is np.float32 else int)
+    assert threshold == level * scale
+    mask = vm.threshold_binary(img, threshold)
+    np.testing.assert_array_equal(mask, np.where(img > threshold, 255, 0))
+    if dtype is not np.float32:
+        with pytest.raises(OverflowError):
+            vm.threshold_binary(img, 70_000)
+
+
 def test_print_on_unevenly_lit_paper():
     x = np.arange(60, dtype=np.float32)
     row = 220 - 2 * x - np.float32(30) * (x // 3 % 10 == 4)

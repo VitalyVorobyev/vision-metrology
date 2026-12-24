@@ -27,7 +27,7 @@ mod se;
 mod thin;
 
 pub use distance::chamfer_distance;
-pub use euclidean::euclidean_distance;
+pub use euclidean::{DistanceScratch, euclidean_distance};
 pub use se::StructuringElement;
 pub use thin::thin_binary;
 
@@ -80,7 +80,8 @@ pub fn open_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -
 ///
 /// The dilation is kept past the border, on a scratch image larger than the
 /// source by the element's radius on every side. So with a radius near the size of
-/// the image, a closing takes several times the memory and time of a small one.
+/// the image, a closing takes several times the memory and time of a small one: a disk needs
+/// 5 bytes for each pixel of the larger image, 50 MB for 1280 × 1024 at radius 1000.
 ///
 /// ```
 /// use vm_primitives::{Image, StructuringElement, close_binary};
@@ -105,9 +106,9 @@ pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) 
         StructuringElement::Disk(r) => StructuringElement::Disk(r),
     };
     let pad = se.radius();
-    let (w, h) = (src.width() + 2 * pad, src.height() + 2 * pad);
-    let dilated = image(w, h, flat::dilate(src, se, pad));
-    let closed = flat::erode(dilated.as_view(), se);
+    let w = src.width() + 2 * pad;
+    let mut closed = flat::dilate(src, se, pad);
+    flat::erode_in_place(&mut closed, w, se);
     Image::from_fn(src.width(), src.height(), |x, y| {
         closed[(y + pad) * w + x + pad]
     })

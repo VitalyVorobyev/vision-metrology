@@ -26,7 +26,7 @@ A setting or an argument that has no meaning for any image raises `ConfigError`,
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Sequence, Tuple, Union, final
+from typing import Dict, List, Optional, Sequence, Tuple, Union, final, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -1332,8 +1332,8 @@ class ShadingCorrection:
 
     It keeps the mean level: an even surface becomes `level` everywhere, the mean of
     `flat - dark`. The gain is at most `max_gain`, so a pixel that got no light is not
-    amplified without limit; `limited` counts the pixels that would need more and stay too
-    dark. Build it once and `apply` it to every frame."""
+    amplified without limit; `limited` counts the pixels that would need more and are
+    corrected only in part. Build it once and `apply` it to every frame."""
 
     @staticmethod
     def from_flat(
@@ -1344,15 +1344,18 @@ class ShadingCorrection:
     @staticmethod
     def from_image(
         img: ImageAny,
-        background: str = "quadric",
+        background: str = "plane",
         *,
         sigma: Optional[float] = None,
         mask: Optional[ImageU8] = None,
         max_gain: float = 10.0,
     ) -> ShadingCorrection:
-        """From the image itself. `background` is "plane" or "quadric", fitted to the grey
-        values, or "gaussian" with `sigma` pixels, which must be larger than the parts.
-        Pixels where `mask` is 0 are left out: mask the parts, or they count as shading."""
+        """From the image itself. Mask the parts out: every pixel where `mask` is not 0 is
+        taken for evenly bright background, and a part among them makes the result less even
+        than the image was. It is meant for a background that fills most of the image.
+        `background` is "plane", "quadric" for light that is brightest in the middle, or
+        "gaussian" with `sigma` pixels, which must be larger than the parts. Raises
+        `ValueError` when a fitted plane or quadric is not above 0 in the whole image."""
     @property
     def level(self) -> float:
         """The grey level that an even surface gets."""
@@ -2510,9 +2513,9 @@ class Segmenter:
     """The segmentation functions as methods; each does what the function of its name does."""
 
     def __new__(cls) -> Segmenter: ...
-    def otsu_threshold(self, img: ImageU8) -> int:
+    def otsu_threshold(self, img: ImageAny) -> float:
         """Same as the function `otsu_threshold`."""
-    def threshold_binary(self, img: ImageU8, threshold: int) -> ImageU8:
+    def threshold_binary(self, img: ImageAny, threshold: float) -> ImageU8:
         """Same as the function `threshold_binary`."""
     def label_components(
         self, img: ImageU8, connectivity: int = 8
@@ -3713,11 +3716,17 @@ def find_shape_model(
 ) -> List[ShapeMatch]:
     """Teach a `ShapeModel` from `roi` of one image and find it in another, in one call.
     Build the model once and use `ShapeMatcher` when there are several scenes."""
-def otsu_threshold(img: ImageU8) -> int:
-    """The threshold that best separates the histogram into two classes. Use it with
-    `threshold_binary`."""
-def threshold_binary(img: ImageU8, threshold: int) -> ImageU8:
-    """255 where a pixel is greater than `threshold`, 0 elsewhere."""
+@overload
+def otsu_threshold(img: Union[ImageU8, npt.NDArray[np.uint16]]) -> int: ...
+@overload
+def otsu_threshold(img: npt.NDArray[np.float32]) -> float:
+    """The grey value that best splits the pixels into two classes: the largest of the darker
+    one. Use it with `threshold_binary`. An `int` for an integer image. A float32 image is
+    tried at 4096 steps between its smallest and largest value; NaN and infinite pixels do
+    not count. 0 when all pixels are equal."""
+def threshold_binary(img: ImageAny, threshold: float) -> ImageU8:
+    """255 where a pixel is greater than `threshold`, 0 elsewhere and for NaN. For an integer
+    image `threshold` must be an `int` within the range of its dtype."""
 def threshold_band(img: ImageAny, low: float, high: float) -> ImageU8:
     """255 where `low <= pixel <= high`, 0 elsewhere. An infinite limit leaves that side open,
     and a NaN pixel is 0. Raises `ConfigError` for a NaN limit or `low > high`."""
@@ -3952,7 +3961,8 @@ def stretch_contrast(
     mask: Optional[ImageU8] = None,
 ) -> ImageU8:
     """An 8-bit image in which the values between two percentiles run from 0 to 255, for
-    looking at. The levels change with the content, so do not measure grey values in it. The
+    looking at or for an operator that takes 8 bits only. The levels change with the content,
+    so a fixed threshold means nothing in it; `linear_map` with fixed numbers keeps it. The
     percentiles are over the pixels where `mask` is not 0."""
 def to_luma(
     img: ImageAny,

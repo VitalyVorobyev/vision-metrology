@@ -29,7 +29,7 @@ noise = np.random.default_rng(1).normal(0, 3, paint.shape)
 image = (paint * light + noise).round().astype(np.uint8)
 flat = (200 * light).round().astype(np.uint8)
 
-# 1. Is the image usable? Little of it may be black or white.
+# 1. Is the image usable? Little of a front-lit scene may be black or white.
 check = vm.check_image(image, (0, 255))
 print(check.clipped_dark + check.clipped_bright < 0.01)  # True
 
@@ -45,7 +45,9 @@ print(n)  # 3
 
 # 5. Measure, choose, and number the chosen ones again.
 gray = vm.gray_features(labels, n, even)
-clean, count = vm.keep_regions(labels, [g.label for g in gray if g.contrast > 60])
+clean, count = vm.keep_regions(labels, [
+    g.label for g in gray if g.contrast is not None and g.contrast > 60
+])
 print(count)  # 2
 
 blobs = vm.blob_features(clean, count)
@@ -70,7 +72,7 @@ let image = Image::from_fn(320, 240, |x, y| {
 });
 let flat = Image::from_fn(320, 240, |x, _| (200.0 * light(x)).round() as u8);
 
-// 1. Is the image usable? Little of it may be black or white.
+// 1. Is the image usable? Little of a front-lit scene may be black or white.
 let check = check_image(&image, [0.0, 255.0], None)?;
 assert!(check.clipped_dark + check.clipped_bright < 0.01);
 
@@ -115,11 +117,14 @@ Three things are the same in every step:
 |---|---|---|
 | Is this frame fit to measure? | `check_image` | Shares of black and white pixels, mean, percentiles, sharpness |
 | Uneven light or lens shading, camera and light fixed | `ShadingCorrection.from_flat` | Take the flat image once, of an even surface. Add a dark image if the camera's black is not 0 |
-| Uneven light, no flat image | `ShadingCorrection.from_image` | A plane or quadric follows a smooth fall-off. Mask the parts out |
+| Uneven light, no flat image | `ShadingCorrection.from_image` | **Mask the parts out.** Only for a background that fills most of the image |
 | Colour image | `to_luma`; in Rust `ColorView` | The channel in which part and background differ most often beats luma |
-| 10 to 16 bits to look at | `stretch_contrast` | For the screen only: the levels change with the content |
+| 10 to 16 bits, to look at or for an 8-bit operator | `stretch_contrast` | The levels change with the content. `linear_map` with fixed numbers keeps a fixed threshold valid |
 | Two images, or an image and a number | `combine_images`, `linear_map` | An integer result stays within its range and does not wrap round |
 | Noise | `median`, `gaussian` | A median keeps edges in place |
+
+Judge clipping where grey values matter. Behind a backlit part the background is white on
+purpose, over most of the image: pass a `mask` of the places you measure, and leave the rest out.
 
 `sharpness` compares frames of one scene: note its value for a sharp frame and refuse one that
 falls well below. It says nothing about two different scenes, and noise raises it.
@@ -128,13 +133,13 @@ falls well below. It says nothing about two different scenes, and noise raises i
 
 | The object is | Operator |
 |---|---|
-| brighter or darker than everything else | `otsu_threshold` and `threshold_binary` (8 bits) |
+| brighter or darker than everything else | `otsu_threshold`, which finds the level, and `threshold_binary` |
 | between two grey values | `threshold_band` |
 | bright in its core and faint towards its end, like a scratch | `threshold_hysteresis` |
 | small, with light that changes across the image | `threshold_local_contrast` |
 | the same, with a fixed offset to the local mean | `adaptive_threshold` (8 bits) |
 
-All but the two marked ones take 8-bit, 16-bit and `float32` images.
+All but the marked one take 8-bit, 16-bit and `float32` images.
 
 `threshold_local_contrast` has three numbers. `radius` must make the window wider than the
 object: in the middle of an object that fills its window nothing stands out. `min_contrast` is in
@@ -150,7 +155,7 @@ varies more.
 | Pinholes and cracks | `close` |
 | Holes, all or up to an area | `fill_holes` |
 | Two masks together, one without the other | `combine_masks`, `invert_mask` |
-| Touching parts | `watershed` on the negated `euclidean_distance` to the background |
+| Touching parts | `watershed` on the negated `euclidean_distance` to the background. Its markers are one pixel in each part: `erode` until the parts separate, and take the centres of `inscribed_circles` |
 
 Opening and closing cost the same at every radius. A closing works on an image that is larger
 by the radius on every side, so a radius as large as the image takes several times the memory.
@@ -162,6 +167,8 @@ by the radius on every side, so a radius as large as the image takes several tim
 | Which pixels belong together? | `label_components` |
 | Which regions does the image cut? | `remove_border_regions` |
 | How large, where, what shape? | `component_stats`, `blob_features` |
+| Which way does it point? | `orientation` of `blob_features`: the long axis, in radians from x towards y, the same after half a turn. It means little when `elongation` is near 1 |
+| How many holes, and how large? | `boundaries`: loops of kind `"hole"`, whose `signed_area` is minus the area |
 | How bright, how even, how different from around it? | `gray_features` |
 | How thick at most, and where? | `inscribed_circles` |
 | Only those that pass | `keep_regions` with their labels |
@@ -187,8 +194,10 @@ then no contrast.
   background draws it to the middle of the region. Subtract the background first.
 - **A shading correction keeps the mean level, not the light.** After it a grey value can be
   compared across the image, and across images only if the lamp itself is steady. Pixels that
-  would need a gain above `max_gain` stay too dark, and `limited` counts them.
-- **A correction from the image itself** cannot tell a large stain from shading.
+  would need a gain above `max_gain` are corrected only in part, and `limited` counts them.
+- **A correction from the image itself** takes every pixel that it is given for background. A
+  part or a large stain that is not masked out makes the background less even than before.
+  When the fitted light falls to 0 there is an error, but a smaller mistake goes unnoticed.
 - **Not finite pixels.** In `float32` a NaN is background for `threshold_band` and
   `threshold_hysteresis`. The operators that average refuse it with an error.
 

@@ -55,6 +55,17 @@ def test_linear_map_changes_the_dtype():
         vm.linear_map(raw, 1.0, dtype=float)
 
 
+def test_parts_have_to_be_masked_out():
+    y, x = np.mgrid[0:120, 0:160]
+    part = np.hypot(x - 80, y - 60) < 38
+    img = np.where(part, 160, 40).astype(np.uint8)
+    with pytest.raises(ValueError, match="mask"):
+        vm.ShadingCorrection.from_image(img, "quadric")
+    for background in ("plane", "quadric"):
+        c = vm.ShadingCorrection.from_image(img, background, mask=(~part).astype(np.uint8))
+        np.testing.assert_array_equal(c.apply(img), img)
+
+
 def test_percentiles_are_those_of_numpy():
     img = np.random.default_rng(2).integers(0, 4096, (31, 47), np.uint16)
     check = vm.check_image(img, (0, 4095))

@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [guide](docs/regions.md):
   - thresholds for `u8`, `u16` and `f32`: `threshold_band` between two values,
     `threshold_hysteresis` with two levels, and `threshold_local_contrast` against the mean and
-    the deviation of the neighbourhood;
+    the deviation of the neighbourhood; `otsu_threshold` and `threshold_binary` now take `u16`
+    and `f32` too;
   - masks: `combine_masks`, `invert_mask`, and `fill_holes` for all holes or up to an area;
   - selection: `keep_regions` keeps the regions that any measurement chose and numbers them
     without gaps, and `remove_border_regions` drops those that the image cuts off;
@@ -83,6 +84,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Binary morphology takes the same time at every radius.** `erode_binary`, `dilate_binary`,
   `open_binary` and `close_binary` return the same masks as before. The larger the radius was,
   the more is saved: a dilation by a disk of radius 5 takes a thirtieth of the instructions.
+- `otsu_threshold` and `threshold_binary` are generic over the pixel type. In Rust an image whose
+  type only these calls fixed, such as `Image::from_vec(2, 1, vec![0, 200])`, now needs it written
+  out. In Python they raise `ValueError` for another dtype, as the other functions of any image
+  do, and no longer `TypeError`.
 - **A bad config is an error, and nothing found is a result**, in matching, segments,
   correlation and calipers, where one value could mean both:
   - `ShapeMatcher::find` and `LsdDetector::detect` returned an empty list for a NaN setting, a
