@@ -132,6 +132,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `edge` (2-D) | `EdgeDetector`, `detect_edges`, `EdgeConfig`, `Edgel` |
 | `edge` (profiles) | `ProfileSampler` (`sample` returns value, derivative and validity arrays; `sigma` is its config) |
 | `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median`, `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
+| `prep` | `combine_images` (with an array or a number), `linear_map`, `stretch_contrast`, `ShadingCorrection`, `to_luma`, `check_image`, `ImageCheck` |
 | `laser` | `LaserExtractor`, `extract_laser_line`, `LaserExtractConfig`, `LaserLine`, `LaserSample` |
 | `lsd` | `LsdDetector`, `detect_line_segments`, `LsdConfig`, `LineSegment` |
 | `fit` | `Fitter` (`fit_line`, `fit_circle`, `fit_ellipse`), `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rect`, `fit_slot`, `fit_rigid`, `fit_similarity`, `FitConfig`, `Line`, `Circle` (each with `known`), `Ellipse`, `Rectangle`, `Slot`, `RectFit`, `SlotFit`, `PoseFit`; `covariance`, `point_sigma` and `with_point_sigma` on each shape |
@@ -146,9 +147,9 @@ Each Rust config is a Python class with keyword arguments, for example
 | `metric::rig` | `RigPoseEstimator` (`estimate` over `(S, V, …)` arrays, `smooth`), `RigTrajectory` (per-frame and per-view arrays, step and outcome strings, statistics, `path_length_ratio`), `RigSmoothed`, `RigPoseConfig` (`rotation_hold` as a string), `RigPoseTuning`, `RigSmootherConfig`, `MotionNoise` |
 | `corr` | `CorrTemplate`, `find`, `find_topk`, `CorrMatch`, `displacement`, `Displacement`, `CorrConfig`, `CorrSearchTuning`, `CorrTemplateConfig`, `CorrTemplateTuning`, `DisplacementConfig`, `Refine`; generic masked `TranslationEstimator`, `TranslationConfig`, `TranslationTuning`, `Translation` (`TranslationStatus` is the result's string `status`); experimental local `SimilarityEstimator`, `SimilarityConfig`, `Similarity` under `vision_metrology.experimental`, outside the compatibility promise (transform is tx/ty/radians/scale) |
 | `scale` | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
-| `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
+| `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `gray_features`, `GrayFeatures`, `inscribed_circles`, `InscribedCircle`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
 | `contour` | `build_contour_graph`, `build_graph_from_edgels`, `ContourGraph` (`segment_primitives`), `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourSegmentConfig`, `ContourPrimitive` |
-| `morph` | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance` |
+| `morph` | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance`, `euclidean_distance` |
 
 **Not bound:**
 - `BeadSample` and `BeadHit` as objects: `TrackedBead` flattens them into arrays, which
@@ -160,6 +161,9 @@ Each Rust config is a Python class with keyword arguments, for example
 - the other `validate` methods of edge and contour configs, for the same reason;
 - `LabelMap`: labels are an `int32` array and a count, returned and taken as two values;
 - pyramids and direction fields;
+- `histogram`, `apply_lut` and the planes of `ColorView`, which numpy has: `np.histogram`,
+  `np.percentile(img, p, method="inverted_cdf")`, `lut[img]` and `img[..., 0]`;
+- `sample_bicubic`: use `Map.apply(img, interp="bicubic")`;
 - `RigPoseEstimator`'s streaming `begin`/`step`: Python passes the whole sequence.
 
 Runnable scripts are in

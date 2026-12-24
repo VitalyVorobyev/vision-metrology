@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Regions, from an image to measured blobs**, in Rust and Python, with a
+  [guide](docs/regions.md):
+  - thresholds for `u8`, `u16` and `f32`: `threshold_band` between two values,
+    `threshold_hysteresis` with two levels, and `threshold_local_contrast` against the mean and
+    the deviation of the neighbourhood; `otsu_threshold` and `threshold_binary` now take `u16`
+    and `f32` too;
+  - masks: `combine_masks`, `invert_mask`, and `fill_holes` for all holes or up to an area;
+  - selection: `keep_regions` keeps the regions that any measurement chose and numbers them
+    without gaps, and `remove_border_regions` drops those that the image cuts off;
+  - measurement: `gray_features` (mean, deviation, range, weighted centroid, contrast to a ring
+    around the region) and `inscribed_circles`;
+  - `euclidean_distance`, exact, beside `chamfer_distance`.
+- **Preparing an image**, the new module `vm_primitives::prep` and Python: `combine_images` and
+  `linear_map`, which keep an integer result in its range; `histogram` with percentiles,
+  `apply_lut` and `stretch_contrast`; `ShadingCorrection` from a flat image, with or without a
+  dark one, or from the image itself; `ColorView` for the planes and the luma of an RGB or BGR
+  buffer; and `check_image`, which reports clipping, level and sharpness before a measurement.
+  Python has no `histogram`, `apply_lut` and colour planes, which numpy has.
+- **Bicubic sampling**: `sample_bicubic`, and `Interp::Bicubic` (`interp="bicubic"`) for a warp.
+  It reproduces cubic polynomials and overshoots beside steps, by up to 13%.
 - **From an image to a pass or fail in millimetres**, in Rust and Python, with a
   [guide](docs/dimensions.md) and an example, `part_dimensions`, that checks its own numbers:
   - `Fit::covariance` of a line, circle or ellipse. It agrees with the spread of the
@@ -66,6 +86,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Binary morphology takes the same time at every radius.** `erode_binary`, `dilate_binary`,
+  `open_binary` and `close_binary` return the same masks as before. The larger the radius was,
+  the more is saved: a dilation by a disk of radius 5 takes a thirtieth of the instructions.
+- `otsu_threshold` and `threshold_binary` are generic over the pixel type. In Rust an image whose
+  type only these calls fixed, such as `Image::from_vec(2, 1, vec![0, 200])`, now needs it written
+  out. In Python they raise `ValueError` for another dtype, as the other functions of any image
+  do, and no longer `TypeError`.
 - **A bad config is an error, and nothing found is a result**, in matching, segments,
   correlation and calipers, where one value could mean both:
   - `ShapeMatcher::find` and `LsdDetector::detect` returned an empty list for a NaN setting, a

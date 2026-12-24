@@ -25,7 +25,8 @@
 //! ## Sampling coordinates
 //! Sampling uses pixel-center coordinates where integer coordinates refer to
 //! pixel centers. Nearest-neighbor uses round-to-nearest integer indices;
-//! bilinear uses the standard floor-based 2×2 interpolation neighborhood.
+//! bilinear uses the standard floor-based 2×2 interpolation neighborhood, and bicubic the 4×4
+//! one around it.
 
 mod border;
 mod connectivity;
@@ -40,4 +41,4 @@ pub use connectivity::Connectivity;
 pub use error::Error;
 pub use image::{AsImageView, Image, ImageView, ImageViewMut};
 pub use pixel::Pixel;
-pub use sample::{sample_bilinear, sample_nearest};
+pub use sample::{sample_bicubic, sample_bilinear, sample_nearest};

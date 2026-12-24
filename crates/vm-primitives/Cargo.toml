@@ -51,6 +51,10 @@ harness = false
 name = "profile"
 harness = false
 
+[[bench]]
+name = "prep"
+harness = false
+
 
 [package.metadata.docs.rs]
 all-features = true

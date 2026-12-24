@@ -45,14 +45,14 @@ conditions. *Limited* means that a specific missing check matters to real use.
 
 | Family | Assessment and basis | Missing acceptance case |
 |---|---|---|
-| Raster, sampling, pyramids | Validated for tested pixel centres, strides, borders and level mapping | Combine odd-size ROIs, extreme coordinates and mixed dtypes through the full chain |
+| Raster, sampling, pyramids, preparation | Validated for tested pixel centres, strides, borders and level mapping. Shading correction and sharpness on synthetic images only | Combine odd-size ROIs, extreme coordinates and mixed dtypes through the full chain |
 | Filters and morphology | Validated against integer and floating references. Large-sigma Gaussian is approximate | Compare cascade error on measured edge positions near the crossover |
 | 1-D and 2-D edges | Validated for synthetic phase, blur and noise sweeps, and calipers for the phase on reduced photographs. Precision depends on estimator | Absolute position on real edges, with a calibrated stage |
 | Calipers and models | Limited by placement-dependent spacing. Strip and phase suites provide analytic truth | Verify repeatability under clipping and obliquity |
 | Shape matching and scale | Limited. Synthetic pose sweeps and the pad checks separate localization from recall. Models of few points match wrongly on reduced photographs | Independent labelled poses, occlusion and score inflation at reduced scale |
 | Contour graph and primitives | Limited. Connectivity fixtures and synthetic fillets cannot certify topology on reflections | Label true junctions, breaks and loops separately from raw intensity edges |
 | LSD | Limited. Synthetic edges across angle, blur and noise, plus hand-placed probes on one board photo | Endpoints and orientation on independent images, split and merge rates, false alarms on texture |
-| Threshold, CCL, watershed, boundaries | Validated for tested synthetic shapes and boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
+| Thresholds, masks, CCL, watershed, boundaries, grey features | Validated against their definitions on synthetic masks and images, and for boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
 | Dimensions and their σ | Validated on synthetic points and images: propagation against 3000 repeated fits. Limited to independent random errors: on [real parts](../evidence/repeatability.md) σ is 0.35 to 1.7 times the error | A part of certified size, to compare the stated σ with the real error |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
@@ -72,9 +72,9 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Edges and contours | 1-D and 2-D edges, contour graph, line and arc segments, LSD | Topology measured on reflective parts |
 | Location | Shape matching, scale, cross-correlation, registration | Parallel search |
 | Dimensions | Calipers; line, circle, ellipse, rectangle and slot objects; fits with a covariance; distance, angle, gap, orientation and concentricity between them, and a tolerance check; bead and edge trackers | Errors that dimensions from one edge have in common; bias in the stated uncertainty |
-| Regions | Otsu and adaptive thresholds, binary morphology, chamfer distance, labelling, shape features, boundaries, watershed | Hole filling, region set operations and selection, grey-value features, hysteresis and local-contrast thresholds, exact distance transform |
-| Surface | Top-hat, black-hat, median, box mean (`u8`) | Local deviation, local mean beyond `u8`, shading correction, comparison with a reference, detection of thin lines such as scratches at a chosen scale |
-| Preparation | Filters, warp, undistortion | Image arithmetic, lookup tables and histograms, colour input to planes, bicubic sampling, exposure and sharpness checks |
+| Regions | Otsu, adaptive (`u8`), band, hysteresis and local-contrast thresholds, binary morphology, distance transforms, mask operations and hole filling, labelling and selection, shape and grey-value features, inscribed circles, boundaries, watershed | — |
+| Surface | Top-hat, black-hat, median, box mean (`u8`) | Local deviation, local mean beyond `u8`, comparison with a reference, detection of thin lines such as scratches at a chosen scale |
+| Preparation | Filters, warp, undistortion, bicubic sampling, arithmetic, lookup tables, histograms, shading correction, colour planes and luma, exposure and sharpness checks | — |
 | Laser 3-D | Stripe centres, profile in millimetres | Step, gap, flush and angle on a profile; height map, plane fit, volume |
 
 ---
@@ -107,10 +107,6 @@ are green; can-end reference numbers are re-baselined once, with the shift expla
 
 ### 0.7: regions and surface inspection
 
-- **Preparation:** image arithmetic, lookup tables, histograms, shading correction, colour
-  input to planes, bicubic sampling, exposure and sharpness checks.
-- **Regions:** the missing operations of the [coverage table](#coverage), and binary
-  morphology whose cost does not grow with the radius.
 - **Surface:** local statistics, comparison with a reference learned from several good
   parts, and a line detector with a real scale space for scratches.
 

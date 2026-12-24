@@ -4,17 +4,19 @@
 //! Border behavior for adaptive threshold: the window is cut off at the image, so no value
 //! outside it is assumed.
 
-use vm_primitives::{AsImageView, Error, Image};
+use vm_primitives::{AsImageView, Error, Image, Pixel};
 
 // ---------------------------------------------------------------------------
 // Otsu global threshold
 // ---------------------------------------------------------------------------
 
-/// Compute the Otsu optimal global threshold for an 8-bit image.
+/// The Otsu threshold: the grey value that best splits the pixels into two classes, by the
+/// largest variance between them.
 ///
-/// Uses a histogram scan over 256 bins followed by an exhaustive between-class
-/// variance maximisation (O(256) scan). Allocation-free; no heap is touched
-/// beyond the fixed 256-entry histogram on the stack.
+/// The threshold is a value of the image, the largest one of the darker class, so that
+/// [`threshold_binary`] keeps the brighter class. For `u8` and `u16` every grey level is
+/// tried. An `f32` image is tried at 4096 even steps between its smallest and its largest
+/// value, so one pixel far out makes the steps coarse; pixels that are not finite do not count.
 ///
 /// Returns 0 when the image is empty or all pixels have the same value.
 ///
@@ -22,75 +24,85 @@ use vm_primitives::{AsImageView, Error, Image};
 /// ```
 /// use vision_metrology::prelude::*;
 ///
-/// // Bimodal image: half dark (50), half bright (200).
-/// let img = Image::from_fn(8, 8, |_x, y| if y < 4 { 50u8 } else { 200u8 });
+/// // Half dark, half bright, in 12 bits.
+/// let img = Image::from_fn(8, 8, |_x, y| if y < 4 { 800u16 } else { 3200 });
 /// let t = otsu_threshold(&img);
-/// // Threshold lies at or between the two peaks: 50 ≤ t < 200.
-/// assert!(t >= 50 && t < 200, "threshold {t} should separate 50 and 200");
+/// assert_eq!(t, 800);
+/// assert_eq!(threshold_binary(&img, t).data()[7 * 8], 255);
 /// ```
-pub fn otsu_threshold(img: impl AsImageView<Pixel = u8>) -> u8 {
+pub fn otsu_threshold<P: Pixel>(img: impl AsImageView<Pixel = P>) -> P {
     let img = img.as_view();
-    let w = img.width();
-    let h = img.height();
-    let n = w * h;
-    if n == 0 {
-        return 0;
-    }
-
-    // Build histogram.
-    let mut hist = [0u64; 256];
-    for y in 0..h {
-        let row = img.row(y);
-        for &px in row {
-            hist[px as usize] += 1;
+    let Some(levels) = P::LEVELS else {
+        return P::from_f32_sat(otsu_of_floats(&Image::from_fn(
+            img.width(),
+            img.height(),
+            |x, y| img.row(y)[x].to_f32(),
+        )));
+    };
+    let mut counts = vec![0u64; levels];
+    for y in 0..img.height() {
+        for &v in img.row(y) {
+            counts[v.level()] += 1;
         }
     }
+    P::from_f32_sat(best_cut(&counts) as f32)
+}
 
-    // Total intensity sum.
-    let total = n as f64;
-    let mut sum_total = 0.0f64;
-    for (i, &cnt) in hist.iter().enumerate() {
-        sum_total += i as f64 * cnt as f64;
+/// Otsu over even steps between the smallest and the largest finite value.
+fn otsu_of_floats(img: &Image<f32>) -> f32 {
+    const STEPS: usize = 4096;
+    let finite = || img.data().iter().copied().filter(|v| v.is_finite());
+    let min = finite().fold(f32::INFINITY, f32::min);
+    let max = finite().fold(f32::NEG_INFINITY, f32::max);
+    if min >= max {
+        return 0.0;
     }
+    let scale = STEPS as f64 / (f64::from(max) - f64::from(min));
+    let (mut counts, mut largest) = (vec![0u64; STEPS], vec![min; STEPS]);
+    for v in finite() {
+        let step = ((f64::from(v) - f64::from(min)) * scale) as usize;
+        let step = step.min(STEPS - 1);
+        counts[step] += 1;
+        largest[step] = largest[step].max(v);
+    }
+    largest[best_cut(&counts)]
+}
 
-    let mut sum_bg = 0.0f64;
-    let mut weight_bg = 0u64;
-    let mut best_var = 0.0f64;
-    let mut best_t = 0u8;
-
-    for (t, &cnt) in hist.iter().enumerate() {
-        weight_bg += cnt;
+/// The last bin of the lower class, where the variance between the classes is largest. 0 when
+/// one bin holds all.
+fn best_cut(counts: &[u64]) -> usize {
+    let n: u64 = counts.iter().sum();
+    let total = n as f64;
+    let sum_total: f64 = (counts.iter().enumerate())
+        .map(|(i, &count)| i as f64 * count as f64)
+        .sum();
+    let (mut sum_bg, mut weight_bg) = (0.0f64, 0u64);
+    let (mut best_var, mut best) = (0.0f64, 0);
+    for (i, &count) in counts.iter().enumerate() {
+        weight_bg += count;
+        let weight_fg = n - weight_bg;
         if weight_bg == 0 {
             continue;
         }
-        let weight_fg = n as u64 - weight_bg;
         if weight_fg == 0 {
             break;
         }
-
-        sum_bg += t as f64 * cnt as f64;
-        let mean_bg = sum_bg / weight_bg as f64;
-        let mean_fg = (sum_total - sum_bg) / weight_fg as f64;
-
-        let between = weight_bg as f64 / total * weight_fg as f64 / total
-            * (mean_bg - mean_fg)
-            * (mean_bg - mean_fg);
-
+        sum_bg += i as f64 * count as f64;
+        let apart = sum_bg / weight_bg as f64 - (sum_total - sum_bg) / weight_fg as f64;
+        let between = weight_bg as f64 / total * weight_fg as f64 / total * apart * apart;
         if between > best_var {
-            best_var = between;
-            best_t = t as u8;
+            (best_var, best) = (between, i);
         }
     }
-
-    best_t
+    best
 }
 
 // ---------------------------------------------------------------------------
 // Global binary threshold
 // ---------------------------------------------------------------------------
 
-/// Binarize an 8-bit image with a fixed threshold: pixels strictly greater
-/// than `threshold` become `255`, else `0`.
+/// Binarize an image with a fixed threshold: pixels strictly greater than
+/// `threshold` become `255`, else `0`. A NaN pixel or threshold gives `0`.
 ///
 /// Matches the cut semantics of [`otsu_threshold`], where dark pixels at or
 /// below the threshold map to background (`0`) and bright pixels above it map
@@ -106,7 +118,7 @@ pub fn otsu_threshold(img: impl AsImageView<Pixel = u8>) -> u8 {
 /// assert_eq!(mask.data()[0], 0);
 /// assert_eq!(mask.data()[7 * 8], 255);
 /// ```
-pub fn threshold_binary(img: impl AsImageView<Pixel = u8>, threshold: u8) -> Image<u8> {
+pub fn threshold_binary<P: Pixel>(img: impl AsImageView<Pixel = P>, threshold: P) -> Image<u8> {
     let img = img.as_view();
     let w = img.width();
     let h = img.height();
@@ -333,9 +345,45 @@ mod tests {
     #[test]
     fn otsu_empty_image_returns_zero() {
         // Width 0 × height 0: n=0, must return 0 without panicking.
-        let img = Image::from_vec(0, 0, vec![]).unwrap();
+        let img = Image::<u8>::zeros(0, 0);
         let t = otsu_threshold(img.as_view());
         assert_eq!(t, 0);
+    }
+
+    /// One threshold for one image, whatever its type holds.
+    #[test]
+    fn otsu_is_the_same_at_every_depth() {
+        let mut state = 7u32;
+        for (low, high) in [(40, 200), (0, 255), (100, 103)] {
+            let img = Image::from_fn(33, 20, |x, _| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let middle = if x < 12 { low } else { high };
+                (middle + (state >> 16) % 25).min(255) as u8
+            });
+            let t = otsu_threshold(&img);
+            assert!(img.data().contains(&t));
+            let wide = Image::from_fn(33, 20, |x, y| u16::from(img.data()[y * 33 + x]) * 257);
+            let mut float = Image::from_fn(33, 20, |x, y| {
+                f32::from(img.data()[y * 33 + x]) * 0.25 - 60.0
+            });
+            assert_eq!(otsu_threshold(&wide), u16::from(t) * 257);
+            let want = f32::from(t) * 0.25 - 60.0;
+            assert_eq!(otsu_threshold(&float), want);
+            assert_eq!(threshold_binary(&float, want), threshold_binary(&img, t));
+            // Pixels that are no number do not count.
+            float.data_mut()[33 * 20 - 1] = f32::NAN;
+            assert!(otsu_threshold(&float).is_finite());
+        }
+        for img in [
+            Image::<f32>::zeros(0, 3),
+            Image::new_fill(3, 3, 7.0),
+            Image::new_fill(3, 3, f32::NAN),
+        ] {
+            assert_eq!(otsu_threshold(&img), 0.0);
+        }
+        // The whole range of the type.
+        let ends = Image::from_vec(2, 1, vec![f32::MIN, f32::MAX]).unwrap();
+        assert_eq!(otsu_threshold(&ends), f32::MIN);
     }
 
     // ---------------------------------------------------------------------------
@@ -445,7 +493,7 @@ mod tests {
     #[test]
     fn threshold_binary_strictly_greater() {
         let img = Image::from_fn(4, 2, |x, _y| match x {
-            0 => 0,
+            0 => 0u8,
             1 => 100,
             2 => 101,
             _ => 255,

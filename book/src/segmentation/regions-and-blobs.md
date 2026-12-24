@@ -20,6 +20,18 @@ $$\text{fg}(x, y) \iff I(x, y) > \mu_{r}(x, y) - \text{offset}$$
   A positive `offset` admits more foreground; a negative one demands pixels brighter than their
   surroundings.
 
+- **`threshold_band`**, **`threshold_hysteresis`** and **`threshold_local_contrast`** take `u8`, `u16` and
+  `f32`. The last compares each pixel $v$ with the mean $\mu$ and the standard deviation $\sigma$ of its
+  window:
+
+$$\text{fg} \iff v - \mu > \max(k\,\sigma,\; c)$$
+
+  `min_contrast` $c$ keeps noise out where the window holds no object, and `deviations` $k$ follows the
+  contrast of the image. For dark objects the left side is $\mu - v$.
+
+The [regions guide](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/regions.md) says which to
+use when, and goes from an image to measured blobs.
+
 ## Label Maps
 
 Labelling, the watershed and region growing all return a `LabelMap`: a `u32` label per pixel
