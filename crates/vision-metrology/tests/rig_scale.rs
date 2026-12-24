@@ -8,7 +8,10 @@
 #[path = "rig/fixture.rs"]
 mod fixture;
 
-use fixture::{Inc, Rng, increments, shifts, views};
+use std::f64::consts::TAU;
+use std::ops::Range;
+
+use fixture::{Inc, Rng, increments, shifts, views, views_scaled};
 use vision_metrology::metric::rig::{
     RigPoseConfig, RigPoseEstimator, RigPoseTuning, RigTrajectory, RigView, ViewShift,
 };
@@ -259,8 +262,10 @@ fn noise_does_not_lengthen_the_path() {
             "{mean} {sd}"
         );
         assert!(plain - 1.0 > plain_bias, "the plain ratio reads {plain}");
-        // The residual scale, never below 1, makes the stated covariance about 1.2 times as large.
-        assert!((0.9..1.6).contains(&(sigma / sd)), "{sigma} {sd}");
+        // `sigma` is the spread, about 1.2 times too large because the residual scale is never
+        // below 1, with what the steps add up to beyond the chords, evenly distributed.
+        let expected = (1.2 * sd).hypot((plain - mean) / 3f64.sqrt());
+        assert!((sigma / expected - 1.0).abs() < 0.2, "{sigma} {expected}");
     }
 }
 
@@ -317,9 +322,279 @@ fn nothing_to_compare_is_none_and_a_bad_length_an_error() {
             );
         }
     }
+    // So small that the ratio overflows.
+    for tiny in [
+        exact(1e-310),
+        Measured {
+            value: 1e-310,
+            sigma: None,
+        },
+        Measured {
+            value: 1e-200,
+            sigma: Some(1.0),
+        },
+    ] {
+        let r = t.scale_ratio(origin, tiny);
+        assert!(matches!(r, Err(Error::Degenerate(_))), "{tiny:?}: {r:?}");
+    }
     let far = Point2f::new(f32::NAN, 0.0);
     assert!(matches!(
         t.scale_ratio(far, exact(8.0)),
         Err(Error::Degenerate(_))
     ));
+}
+
+/// Increments without rotation along `points`, in units of [`STEP_SIGMA`].
+fn along(points: impl IntoIterator<Item = (f64, f64)>) -> Vec<Inc> {
+    let points: Vec<_> = points.into_iter().collect();
+    points
+        .windows(2)
+        .map(|w| Inc {
+            tx: (w[1].0 - w[0].0) * STEP_SIGMA,
+            ty: (w[1].1 - w[0].1) * STEP_SIGMA,
+            theta: 0.0,
+        })
+        .collect()
+}
+
+/// `n` steps to and fro along x, `turn` steps each way.
+fn to_and_fro(step: f64, turn: usize, n: usize) -> Vec<(f64, f64)> {
+    let wave = |k: usize| turn.abs_diff(k % (2 * turn)) as f64;
+    (0..=n).map(|k| (step * wave(k), 0.0)).collect()
+}
+
+/// Points at every `step` of the way along the corners `via`: a part at a steady speed, which turns
+/// between two frames.
+fn paced(via: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
+    let mut out = vec![via[0]];
+    let mut ahead = step;
+    for w in via.windows(2) {
+        let (dx, dy) = (w[1].0 - w[0].0, w[1].1 - w[0].1);
+        let side = dx.hypot(dy);
+        while ahead <= side {
+            out.push((w[0].0 + dx * ahead / side, w[0].1 + dy * ahead / side));
+            ahead += step;
+        }
+        ahead -= side;
+    }
+    out
+}
+
+/// Points at every `step` of arc on a circle, `turns` times round.
+fn circle(radius: f64, step: f64, turns: f64) -> Vec<(f64, f64)> {
+    let n = (TAU * radius * turns / step).round() as usize;
+    (0..=n)
+        .map(|k| {
+            let (s, c) = (TAU * turns * k as f64 / n as f64).sin_cos();
+            (radius * c, radius * s)
+        })
+        .collect()
+}
+
+/// A path by name, its increments, and its length where the frames do not see all of it.
+type Path = (&'static str, Vec<Inc>, Option<f64>);
+
+/// Lengths in standard deviations of one step along one axis.
+fn paths() -> Vec<Path> {
+    let line = |step: f64, n: usize| (0..=n).map(|k| (step * k as f64, 0.0)).collect::<Vec<_>>();
+    // Real motion of the size of the noise, not noise: the part does move.
+    let mut rng = Rng::new(99);
+    let mut jitter = |step: f64, n: usize, size: f64| -> Vec<_> {
+        (0..=n)
+            .map(|k| (step * k as f64 + size * rng.normal(), size * rng.normal()))
+            .collect()
+    };
+    let then = |mut a: Vec<(f64, f64)>, step: (f64, f64), n: usize| {
+        for _ in 0..n {
+            let p = a[a.len() - 1];
+            a.push((p.0 + step.0, p.1 + step.1));
+        }
+        a
+    };
+    let mm = 1.0 / STEP_SIGMA;
+    let mut all = vec![
+        ("straight, 100", line(100.0, 100), None),
+        ("straight, 30", line(30.0, 400), None),
+        ("straight, 20", line(20.0, 400), None),
+        ("straight, 5", line(5.0, 400), None),
+        ("straight, 2", line(2.0, 400), None),
+        ("straight, 1", line(1.0, 1000), None),
+        ("straight, 1, short", line(1.0, 800), None),
+        ("jitter 1 on 5", jitter(5.0, 400, 1.0), None),
+        ("jitter 3 on 2", jitter(2.0, 400, 3.0), None),
+        ("jitter 10 in place", jitter(0.0, 300, 10.0), None),
+        ("jitter 40 in place", jitter(0.0, 300, 40.0), None),
+        (
+            "zigzag, 5 by 5",
+            (0..=400)
+                .map(|k| (5.0 * k as f64, 5.0 * (k % 2) as f64))
+                .collect(),
+            None,
+        ),
+        (
+            "zigzag, 30 by 30",
+            (0..=400)
+                .map(|k| (30.0 * k as f64, 30.0 * (k % 2) as f64))
+                .collect(),
+            None,
+        ),
+        (
+            "4 of 100, 5 of 9 back",
+            then(line(100.0, 4), (-9.0, 0.0), 5),
+            None,
+        ),
+        (
+            "20 of 100, 150 of 2 across",
+            then(line(100.0, 20), (0.0, 2.0), 150),
+            None,
+        ),
+        ("to and fro 300 by 30", to_and_fro(30.0, 10, 400), None),
+        ("to and fro 200 by 10", to_and_fro(10.0, 20, 400), None),
+        ("to and fro 100 by 2", to_and_fro(2.0, 50, 800), None),
+        ("circle 1 mm by 2", circle(mm, 2.0, 1.0), None),
+        ("circle 1 mm by 2, arc", circle(mm, 2.0, 1.0), Some(TAU)),
+        (
+            "circle 5 mm by 100, arc",
+            circle(5.0 * mm, 100.0, 3.0),
+            Some(3.0 * TAU * 5.0),
+        ),
+        (
+            "square 2000 by 50",
+            then(
+                then(then(line(50.0, 40), (0.0, 50.0), 40), (-50.0, 0.0), 40),
+                (0.0, -50.0),
+                40,
+            ),
+            None,
+        ),
+    ]
+    .into_iter()
+    .map(|(name, points, length)| (name, along(points), length))
+    .collect::<Vec<_>>();
+    let swings = |reach: f64, n: usize| -> Vec<_> {
+        (0..=n).map(|k| (reach * (k % 2) as f64, 0.0)).collect()
+    };
+    let square = |side: f64| {
+        [
+            (0.0, 0.0),
+            (side, 0.0),
+            (side, side),
+            (0.0, side),
+            (0.0, 0.0),
+        ]
+    };
+    for (name, via, step) in [
+        ("turns between frames, 1030", swings(1030.0, 20), 100.0),
+        ("turns between frames, 250", swings(250.0, 60), 100.0),
+        ("turns between frames, 340", swings(340.0, 60), 30.0),
+        ("corners between, 2050", square(2050.0).to_vec(), 100.0),
+        ("corners between, 1050", square(1050.0).to_vec(), 60.0),
+    ] {
+        let points = paced(&via, step);
+        let arc = (points.len() - 1) as f64 * step * STEP_SIGMA;
+        all.push((name, along(points), Some(arc)));
+    }
+    let mut dwell = line(100.0, 20);
+    dwell = then(then(dwell, (0.0, 0.0), 30), (-100.0, 0.0), 20);
+    all.push(("out, 30 at rest, back", along(dwell), None));
+    all.push((
+        "circle 0.7 mm by 100, arc",
+        along(circle(0.7 * mm, 100.0, 5.0)),
+        Some(5.0 * TAU * 0.7),
+    ));
+    all.push(("stop and go, 0.4 mm", stop_and_go(400), None));
+    all.push(("0.1 mm, turning", steady(0.1, 400, 0.005), None));
+    all
+}
+
+/// Of `seeds`: how many gave no ratio, how many a ratio over 3 `sigma` from 1, and the mean ratio
+/// and `sigma`. With the default configuration, and views that are `scale` times too large.
+fn verdicts(incs: &[Inc], arc: Option<f64>, scale: f64, seeds: Range<u64>) -> [f64; 4] {
+    let external = exact(arc.unwrap_or_else(|| length(incs, (0.0, 0.0))));
+    let (mut none, mut beyond, mut value, mut sigma) = (0.0, 0.0, 0.0, 0.0);
+    let n = seeds.clone().count() as f64;
+    for seed in seeds {
+        let t = RigPoseEstimator::new()
+            .estimate(
+                &views_scaled(3, 1.0 / scale),
+                &shifts(3, incs, 0.05, seed),
+                &RigPoseConfig::default(),
+            )
+            .unwrap();
+        match t.scale_ratio(Point2f::origin(), external).unwrap() {
+            None => none += 1.0,
+            Some(r) => {
+                let s = r.sigma.unwrap();
+                beyond += f64::from(u8::from((r.value - 1.0).abs() > 3.0 * s));
+                value += r.value;
+                sigma += s;
+            }
+        }
+    }
+    let got = f64::max(n - none, 1.0);
+    [none / n, beyond / n, value / got, sigma / got]
+}
+
+/// The rule was written for seeds 1 to 100. These are others, and they give the evidence table.
+const FRESH: Range<u64> = 10_001..10_501;
+
+/// The ratio must not accuse a calibration that is right: on every path it is `None` or within
+/// 3 `sigma` of 1.
+#[test]
+fn a_right_plane_is_not_blamed_on_any_path() {
+    let mut measured = 0;
+    for (name, incs, arc) in paths() {
+        let [none, beyond, value, sigma] = verdicts(&incs, arc, 1.0, 20_001..20_061);
+        assert_eq!(beyond, 0.0, "{name}: {value} +- {sigma}, none {none}");
+        measured += usize::from(none < 0.5);
+    }
+    assert!(measured > 20, "only {measured} paths have a ratio");
+}
+
+/// The paths that a sum of chords gets most wrong, by name.
+#[test]
+fn a_reversal_a_turn_and_a_circle_widen_sigma() {
+    let all = paths();
+    let of = |name: &str| {
+        let (_, incs, arc) = all.iter().find(|p| p.0 == name).unwrap();
+        verdicts(incs, *arc, 1.0, 1..21)
+    };
+    for (name, short) in [
+        ("4 of 100, 5 of 9 back", 0.101),
+        ("20 of 100, 150 of 2 across", 0.13),
+        ("circle 1 mm by 2, arc", 0.20),
+        ("corners between, 2050", 0.0073),
+    ] {
+        let [none, beyond, value, sigma] = of(name);
+        assert!(none < 0.1 && beyond == 0.0, "{name}");
+        // The chords do miss length. `sigma` says so.
+        assert!((1.0 - value - short).abs() < 0.03, "{name}: {value}");
+        assert!(sigma > (1.0 - value) / 2.0, "{name}: {value} +- {sigma}");
+    }
+    // To and fro in less than a chord: nothing to compare.
+    assert_eq!(of("to and fro 200 by 10")[0], 1.0);
+}
+
+/// Long straight steps find 1%.
+#[test]
+fn one_percent_shows_on_a_straight_path() {
+    let incs = along((0..=100).map(|k| (100.0 * f64::from(k), 0.0)));
+    for scale in [0.99, 1.01] {
+        let [none, beyond, value, sigma] = verdicts(&incs, None, scale, 20_001..20_061);
+        assert_eq!([none, beyond], [0.0, 1.0], "{value} +- {sigma}");
+        assert!((value - scale).abs() < sigma, "{value}");
+    }
+}
+
+#[test]
+#[ignore = "prints the evidence table"]
+fn path_table() {
+    for (name, incs, arc) in paths() {
+        let [none, beyond, value, sigma] = verdicts(&incs, arc, 1.0, FRESH);
+        let [_, found, ..] = verdicts(&incs, arc, 1.01, FRESH);
+        println!(
+            "{name:28} {value:.4} +- {sigma:.4}  none {none:.3} beyond {beyond:.3}  1% found {found:.3}"
+        );
+        assert!(beyond <= 0.01, "{name}");
+    }
 }

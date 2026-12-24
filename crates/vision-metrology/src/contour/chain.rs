@@ -237,9 +237,11 @@ impl ContourGraph {
     /// is in exactly one chain, loops and edges under 4 px alone in theirs. The chains are
     /// ordered by their lowest edge, and each begins so that this edge runs forwards.
     ///
-    /// **A chain is a proposal.** Where another edge leaves a boundary at a small angle, it can
-    /// follow the wrong one, more often with a larger `max_gap`. [`ChainEdge::gap`] says what was
-    /// bridged. A chain ends at a corner, and where the bright side changes.
+    /// **A chain is a proposal.** It can leave its boundary where another edge leaves at a small
+    /// angle, above all where texture touches the boundary, and more often with a larger
+    /// `max_gap`. Nothing in the chain marks such a join: its gap is often small and its turn
+    /// slight. Check the shape instead, for example the residuals of a line or circle fitted to
+    /// the points. A chain ends at a corner, and where the bright side changes.
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] when `cfg` fails [`ChainConfig::validate`].

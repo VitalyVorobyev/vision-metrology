@@ -45,14 +45,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A wrong scale of a rig shows.** `RigTrajectory::scale_ratio` (feature `relate`, and in Python)
   compares the length of the measured path with that of an encoder, a robot or a gauge, and gives the
   ratio with its standard deviation. Views that share a wrong plane height agree with each other, so
-  their residuals do not show it. `path_length_ratio` stays as it was: noise makes it too large, by
-  2% where a step is five times its noise, and much more where the part rests. `scale_ratio` takes
-  that out. The [guide](docs/metric.md#check-the-scale) says what else moves the ratio.
+  their residuals do not show it. An error of 1% shows on a straight stretch with steps of 30 of their
+  standard deviations or more. Length that slow or winding motion hides goes into the standard
+  deviation, or there is no ratio, so a calibration that is right is not blamed.
+  `path_length_ratio` stays as it was, and its documentation now says how much noise adds to it.
+  The [guide](docs/metric.md#check-the-scale) says what else moves the ratio.
 - **`ContourGraph::chains` follows a boundary past its breaks**, in Rust and Python. An outline comes
   as several edges, because each junction and each missing pixel ends one. `chains` joins those that
   continue each other along a line or an arc with the same side bright, and says which gaps it
-  bridged and what closes. On rendered scenes the longest piece of a boundary grows from 74% to 90%
-  of it, and about 1 join in 75 is wrong, nearly all where texture touches a rim. On a [board
+  bridged and what closes. A chain is a proposal, to be checked by its shape. On rendered scenes the longest piece of a boundary grows from 74% to 90%
+  of it, and about 1 scored join in 75 is wrong, nearly all where texture touches a rim. On a [board
   photo](docs/evidence/pcb.md#contour-continuity) one chain follows 65 to 72 of 72 positions on
   every mounting hole, where a single edge followed 30 to 37 on three of them.
 - `ContourChain::to_curve` and `GraphEdge::to_curve` (Python `edge_curve`) give a `Curve`, for arc

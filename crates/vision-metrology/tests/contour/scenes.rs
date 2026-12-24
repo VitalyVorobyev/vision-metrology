@@ -123,6 +123,8 @@ pub struct Score {
     pub right: usize,
     /// Joins that leave a boundary.
     pub wrong: usize,
+    /// Joins with neither end on a known boundary, within the texture: neither right nor wrong.
+    pub unknown: usize,
     /// Samples of the boundaries near the graph, near their best edge, and near their best chain.
     pub graph: usize,
     pub edge: usize,
@@ -136,6 +138,7 @@ impl Score {
     pub fn add(&mut self, o: Score) {
         self.right += o.right;
         self.wrong += o.wrong;
+        self.unknown += o.unknown;
         self.graph += o.graph;
         self.edge += o.edge;
         self.chain += o.chain;
@@ -185,7 +188,7 @@ pub fn score(scene: &Scene, chains: &[(Vec<(usize, bool)>, bool)]) -> Score {
             };
             // `a` is left at its end, `b` entered at its start.
             match (end(a, ra), end(b, !rb)) {
-                (None, None) => {}
+                (None, None) => s.unknown += 1,
                 (x, y) if x == y => s.right += 1,
                 _ => s.wrong += 1,
             }

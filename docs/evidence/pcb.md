@@ -82,26 +82,22 @@ chain closes, at 68/72. The solder joint stays in pieces: its reflections have n
 
 ### Chains on rendered scenes
 
-The settings were chosen on rendered scenes with known boundaries (`tests/contour/scenes.rs`), and
-the rules below ran once more on 100 other scenes for each of ten kinds, five gap widths and two noise levels
+The settings were chosen on rendered scenes with known boundaries (`tests/contour/scenes.rs`),
+seeds 0 to 19. The table is from seeds 1000 to 1099, for each of ten kinds, five gap widths and two noise levels
 (σ 2 and 8 grey levels). The photo above was looked at once, after that. A join is wrong when the
 two ends do not lie on the same boundary. The share is how much of a boundary its best piece covers,
 of what the graph has of it.
 
-| Rule | Largest gap | Right joins | Wrong joins | Best piece, σ 2 / 8 |
+| Largest gap | Right joins | Wrong joins | Not scored | Best piece, σ 2 / 8 |
 |---|---:|---:|---:|---:|
 | Single edges | | | | 74.1 / 72.7% |
-| Each the best continuation of the other | 0 | 3085 | 80 (2.5%) | 77.9 / 76.5% |
-| The same, the default | 6 px | 11,225 | 154 (1.4%) | 90.1 / 89.4% |
-| The same | 12 px | 15,092 | 236 (1.5%) | 95.9 / 95.2% |
-| Shortest path between the ends of edges over 12 px | 6 px | 10,566 | 118 (1.1%) | 90.0 / 89.1% |
-| The same | 12 px | 14,517 | 187 (1.3%) | 95.8 / 95.0% |
-| Best continuation, either side bright | 12 px | 15,020 | 364 (2.4%) | 95.8 / 95.2% |
-| Best continuation, strengths within a factor of 3 | 12 px | 14,888 | 234 (1.5%) | 95.7 / 95.1% |
+| 0 | 3085 | 80 (2.5%) | 3834 | 77.9 / 76.5% |
+| 6 px, the default | 11,225 | 154 (1.4%) | 6268 | 90.1 / 89.4% |
+| 12 px | 15,092 | 236 (1.5%) | 6463 | 95.9 / 95.2% |
 
-The path rule makes a few wrong joins less and leaves more pieces: on the photo it follows 71, 66,
-72 and 61 positions. `chains` uses the best continuation. The strength of the edges does not help,
-because the background along one rim changes.
+A join with neither end on a known boundary is not scored. Nearly all of these lie within the texture
+of two of the scenes, where nothing says what is right: 6238 joins, beside 4370 that are scored. The wrong
+joins are a share of the scored ones, so they say nothing about chains within texture.
 
 By scene, with the default and σ 2. The gaps are 1, 2, 4, 7 and 10 px wide, and the default bridges the first three:
 
@@ -119,7 +115,7 @@ By scene, with the default and σ 2. The gaps are 1, 2, 4, 7 and 10 px wide, and
 | Rim that crosses an edge, with gaps | 615 | 0 | 85.1% | 97.9% |
 
 Nearly all wrong joins are where texture touches a rim and leaves it at a small angle: there about
-1 join in 20 to 40 is wrong. `cargo test --release -p vision-metrology --all-features --test
+1 scored join in 20 to 40 is wrong. Look at the shape of such a chain, not at its gaps. `cargo test --release -p vision-metrology --all-features --test
 contour_chains -- --ignored --nocapture` prints the scenes.
 
 ### Pose limits

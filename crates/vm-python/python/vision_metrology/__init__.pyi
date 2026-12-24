@@ -2865,8 +2865,13 @@ class ContourGraph:
 
         `max_gap` is the largest distance between two ends that are joined, in pixels, and
         `min_radius` the tightest curve that a join may follow. Every polyline is in exactly one
-        chain. A chain is a proposal: where another edge leaves a boundary at a small angle, it can
-        follow the wrong one. A setting that is negative or not finite, or a `min_radius` of 0,
+        chain.
+
+        A chain is a proposal. It can leave its boundary where another edge leaves at a small
+        angle, above all where texture touches the boundary. `gaps` does not show such a join:
+        check the shape of the chain, for example the residuals of `fit_circle` on its points.
+
+        A setting that is negative or not finite, or a `min_radius` of 0,
         raises `ConfigError`."""
     def edge_curve(self, index: int) -> Curve:
         """Polyline `index` as a `Curve`, closed when it is a loop. Raises `IndexError` for an
@@ -3428,12 +3433,16 @@ class RigTrajectory:
     def scale_ratio(self, point: tuple[float, float], external: Measured) -> Measured | None:
         """The path length of the substrate point `point` divided by `external`, the length of
         the same path from an encoder, a robot or a gauge, in mm. 1 where the scale is right,
-        1.01 where lengths are 1% too long. `None` when the point does not move measurably or
-        `external` is 0.
+        1.01 where lengths are 1% too long. Compare it with 1 at 3 `sigma`.
 
-        The bias of the noise is taken out. `sigma` is the random error of the steps and of
-        `external`, `None` when `external` has none. A length that is negative or not finite
-        raises `ValueError`."""
+        Steps are joined until they stand out of the noise. A path that turns, jitters or comes
+        back in between is longer than that, so the ratio can be too small. `sigma` covers it,
+        with the random error of the steps and of `external`; it is `None` when `external` has
+        none. `None` instead of a ratio when less than half of the motion stands out of the
+        noise, or `external` is 0.
+
+        An `external` that is negative, not finite or so small that the ratio overflows raises
+        `ValueError`."""
 
 @final
 class RigSmoothed:

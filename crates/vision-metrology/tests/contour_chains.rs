@@ -43,9 +43,10 @@ fn run(cfg: &ChainConfig, kind: usize, noise: f32, seeds: std::ops::Range<u64>) 
 fn show(name: &str, s: Score) {
     let pct = |a: usize| 100.0 * a as f32 / s.graph.max(1) as f32;
     println!(
-        "{name:20} right {:5} wrong {:4} edge {:5.1}% chain {:5.1}% closed {}/{}",
+        "{name:20} right {:5} wrong {:4} unknown {:4} edge {:5.1}% chain {:5.1}% closed {}/{}",
         s.right,
         s.wrong,
+        s.unknown,
         pct(s.edge),
         pct(s.chain),
         s.closed,
@@ -75,7 +76,8 @@ fn table() {
 }
 
 /// The joins lie on the boundaries, and the best chain covers more of each than the best edge.
-/// Over 100 other seeds per kind and gap: 74% to 90%, with 67 wrong joins in 5203, 65 of them
+/// The settings were chosen on seeds 0 to 19, and these are of them. Over seeds 1000 to 1099, which
+/// were not, for each kind and gap: 74% to 90%, with 67 wrong joins in 5203, 65 of them
 /// where the texture touches a rim.
 #[test]
 fn chains_follow_the_rendered_boundaries() {

@@ -73,7 +73,11 @@ but does not register images.
   `RigTrajectory::scale_ratio` compares the path of a substrate point with an external length, both
   with their σ, as a `relate::Measured`, so it needs the feature `relate`. Noise lengthens a path
   by `σ²/2d` per step, without limit at rest. Steps are therefore joined into chords of at least
-  20 σ, and the rest of the bias is subtracted. The σ propagates the position, the open chord and
+  20 σ. The function exists to accuse a calibration, so a false accusation is its worst result:
+  what the chords may miss goes into the σ, and never off the length. That is bounded from above by
+  the sum of the single steps, which noise only lengthens, so the bound does not rest on the
+  stated covariances. A turn between two frames is bounded by the directions around it and by the
+  pace. The random part of the σ propagates the position, the open chord and
   the length together, because an error of the position turns with the substrate. Smoothed
   increments are correlated, so a smoothed trajectory has only `path_length_ratio`, the plain ratio
   to an external path.

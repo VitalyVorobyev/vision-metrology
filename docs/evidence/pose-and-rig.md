@@ -116,27 +116,54 @@ the plane where the calibration has it, and 4 mm (1%) nearer:
 | As calibrated | 1.0006 | 0.0007 | 2.1 µm |
 | 4 mm nearer | 1.0106 | 0.0007 | 2.1 µm |
 
-Noise lengthens a path. The ratio to the true length on the three affine views, 400 steps and 200
-seeds, by the length of a step in standard deviations of one axis (1.4 µm):
+A false accusation of a calibration that is right is the worst result here. On each of these
+paths the plane is right, with the default configuration and three affine views. Lengths are in standard deviations of
+one step along one axis (1.4 µm). The seeds are 10,001 to 10,500; the rule was written on seeds 1 to 100. No
+path had a ratio more than 3 σ from 1 in any seed. The last column is how often a plane height that
+is wrong by 1% is more than 3 σ off.
 
-| Motion | `path_length_ratio`, error | `scale_ratio`, error | Spread | Reported σ |
+| Path | Mean ratio | Mean σ | No ratio | 1% found |
 |---|---:|---:|---:|---:|
-| 2 σ per step | +14.5% | +0.09% | 2.5% | 2.9% |
-| 3 σ | +6.2% | +0.06% | 1.7% | 2.0% |
-| 5 σ | +2.2% | +0.03% | 0.99% | 1.2% |
-| 10 σ | +0.58% | +0.01% | 0.50% | 0.59% |
-| 30 σ | +0.08% | 0.00% | 0.17% | 0.20% |
-| 100 σ | +0.02% | 0.00% | 0.05% | 0.06% |
-| 0.4 mm at every 20th step, at rest between | +8.9% | +0.01% | 0.36% | 0.42% |
-| 0.1 mm per step, turning by 5 mrad | +0.02% | −0.01% | 0.13% | 0.16% |
+| Straight, 100 steps of 100 | 1.000 | 0.0015 | 0 | 100% |
+| Straight, 400 steps of 30 | 1.000 | 0.0026 | 0 | 88% |
+| Straight, 400 steps of 20 | 1.000 | 0.0039 | 0 | 23% |
+| Straight, 400 steps of 5 | 1.000 | 0.019 | 0 | 0 |
+| Straight, 400 steps of 2 | 1.055 | 0.086 | 97% | 0 |
+| 400 steps of 5 with a jitter of 1 | 0.962 | 0.038 | 0 | 0 |
+| Jitter of 10 or 40 in place | | | 100% | 0 |
+| Zigzag, 30 forward and 30 across | 0.847 | 0.110 | 0 | 0 |
+| 4 steps of 100, then 5 of 9 back | 0.899 | 0.059 | 0 | 0 |
+| 20 steps of 100, then 150 of 2 across | 0.872 | 0.085 | 0 | 0 |
+| To and fro over 300, steps of 30 | 0.869 | 0.095 | 0 | 0 |
+| To and fro over 200, steps of 10 | | | 100% | 0 |
+| To and fro over 1030, steps of 100 | 0.941 | 0.035 | 0 | 0 |
+| Circle of 1 mm, steps of 2 | 0.801 | 0.199 | 0.4% | 0 |
+| Circle of 5 mm, steps of 100 | 1.000 | 0.0006 | 0 | 100% |
+| Closed square of 2000, steps of 50 | 0.999 | 0.0028 | 0 | 78% |
+| Closed square of 2050, steps of 100 | 0.993 | 0.0052 | 0 | 0 |
+| 0.4 mm at every 20th step, at rest between | 1.000 | 0.051 | 0 | 0 |
 
-The reported σ is about 1.2 times the spread, because the residual scale is never below 1. It
-does not hold a bias of the shifts, which made the path of the
-[sequence benchmark](#synthetic-sequence-benchmark) 1.2% short. A path that is only just longer
-than 20 σ reads up to two of its own σ too long. A focal length that is
+In the to-and-fro of 1030 and the square of 2050 the part turns between two frames. A straight
+stretch with long steps finds a small error, and other motion says that it cannot.
+
+Noise lengthens a path. On straight paths of 400 steps with shift covariances that are exact, over 200 seeds:
+
+| Step | `path_length_ratio`, error | `scale_ratio`, error | Spread | Reported σ |
+|---|---:|---:|---:|---:|
+| 2 | +14.5% | +0.09% | 2.5% | 8.9% |
+| 3 | +6.2% | +0.06% | 1.7% | 4.1% |
+| 5 | +2.2% | +0.03% | 0.99% | 1.8% |
+| 10 | +0.58% | +0.01% | 0.50% | 0.69% |
+| 30 | +0.08% | 0.00% | 0.17% | 0.21% |
+| 100 | +0.02% | 0.00% | 0.05% | 0.06% |
+
+The σ is above the spread because it holds the length that the chords may miss, which on a straight
+path is none, and because the residual scale is never below 1. It does not hold a bias of the
+shifts, which made the path of the
+[sequence benchmark](#synthetic-sequence-benchmark) 1.2% short. A focal length that is
 1% too long gives 0.990. A plane tilted by 5° gives 0.996, and there the views disagree, by 3.5 µm.
 `cargo test --release -p vision-metrology --all-features --test rig_scale -- --ignored --nocapture`
-prints the second table.
+prints the last two tables, and more paths.
 
 ### The smoother's gate under motion
 

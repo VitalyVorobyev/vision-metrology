@@ -108,8 +108,11 @@
 //!
 //! A **tilted plane** is at another height in each view. The ratio is then about the mean of the
 //! views, and they do disagree, but by little: at 5° and steps of 0.4 mm by a few micrometres.
-//! On a **curved path** the frames cut the corners: with steps `d` on a radius `r` the path is
-//! short of an encoder's by `d² / 24 r²`.
+//!
+//! A path that is **not straight** reads too short. `scale_ratio` joins slow steps into chords of
+//! at least 20 of their standard deviations, and a chord cuts the corners: one of length `D` on a
+//! radius `r` is short of the arc by `D² / 24 r²`. Its `sigma` covers that. The path of
+//! `path_length_ratio` has the single steps as its chords.
 //!
 //! ## Units
 //!

@@ -196,7 +196,7 @@ is the path of the part, from an encoder or a robot:
 ```python
 encoder = vm.Measured(1250.0, 0.6)  # mm, and its standard deviation
 ratio = trajectory.scale_ratio((0.0, 0.0), encoder)  # a Measured, 1 where the scale is right
-ok = vm.Tolerance(0.995, 1.005).check(ratio, k=2.0)
+ok = vm.Tolerance(0.995, 1.005).check(ratio, k=3.0)
 ```
 
 `RigTrajectory::scale_ratio` takes the point of the part that the encoder follows. At 1.01 the
@@ -204,10 +204,15 @@ lengths are 1% too long, as from a plane 4 mm nearer than calibrated at 400 mm.
 
 - **It does not say which is wrong.** A focal length does the same as a height, and so does an
   encoder that slips.
-- **The path of a noisy point is too long.** `scale_ratio` corrects that, and a part at rest adds
-  nothing. `path_length_ratio` does not correct it: use it only where each step is ten times its
-  own standard deviation or more, where it reads 0.6% too much.
-- **Motion back and forth within 20 standard deviations of a step is not counted.**
+- **Compare the ratio with 1 at 3 `sigma`.** `Tolerance.check` with `k=3` does that.
+- **Use a straight stretch at speed.** 1% shows where each step is 30 of its own standard
+  deviations or longer, without stops and sharp turns.
+- **Slow or winding motion makes `sigma` large.** Noise lengthens a path, so `scale_ratio` joins
+  steps into chords until each is 20 times as long as its own standard deviation: about `800 / k²`
+  steps of `k` standard deviations. A turn, a jitter or a way back within a chord is missing from the
+  length. `sigma` holds what may be missing, and there is no ratio where that is over half.
+- `path_length_ratio` adds up the single steps, noise and all, and has no `sigma`. Where a step is ten
+  times its standard deviation it reads 0.6% too much.
 - A bias of the measured shifts is in the ratio and not in `sigma`.
 
 [Bias and standard deviation](evidence/pose-and-rig.md#scale-against-an-external-length).
