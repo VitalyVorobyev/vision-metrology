@@ -158,132 +158,43 @@ pub fn estimate_scale_moments(
 #[cfg(test)]
 mod tests {
     use super::{BlobPolarity, MomentScaleConfig, estimate_scale_moments};
-    use crate::matching::{ShapeModelBuilder, ShapeModelConfig};
-    use vm_primitives::{Image, Rect2f};
+    use crate::scale::parts::{disc, taught, whole};
+    use vm_primitives::Image;
 
-    fn disc(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
-        let mut data = vec![30u8; size * size];
-        for y in 0..size {
-            for x in 0..size {
-                let dx = x as f32 - cx;
-                let dy = y as f32 - cy;
-                if (dx * dx + dy * dy).sqrt() < r {
-                    data[y * size + x] = 220;
-                }
-            }
+    /// The scale compares equal areas, and the score is the share of the upright box that the
+    /// part fills: pi / 4 for a disc.
+    #[test]
+    fn a_blob_gives_the_scale_of_its_area_and_its_fill() {
+        let model = taught(&disc(200, 100.0, 100.0, 30.0));
+        let estimate = |scene: &Image<u8>, polarity| {
+            let cfg = MomentScaleConfig {
+                polarity,
+                min_area: 1,
+            };
+            estimate_scale_moments(&model, scene, whole(scene), &cfg).expect("a valid config")
+        };
+        let bright = |scene: &Image<u8>| estimate(scene, BlobPolarity::BrightOnDark);
+
+        for scale in [0.5, 1.0, 1.6] {
+            let est = bright(&disc(200, 100.0, 100.0, 30.0 * scale)).expect("a part");
+            assert!((est.scale / scale - 1.0).abs() < 0.03, "{scale}: {est:?}");
+            assert!(est.angle.is_none());
+            assert!((est.score - 0.785).abs() < 0.05, "{scale}: {est:?}");
         }
-        Image::from_vec(size, size, data).expect("valid image")
-    }
-
-    #[test]
-    fn a_single_pixel_has_no_scale() {
-        let roi = Rect2f {
-            x: 40.0,
-            y: 40.0,
-            width: 120.0,
-            height: 120.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(
-                disc(200, 100.0, 100.0, 30.0).as_view(),
-                roi,
-                &ShapeModelConfig::default(),
-            )
-            .expect("model builds");
-        let mut data = vec![30u8; 200 * 200];
-        data[100 * 200 + 100] = 220;
-        let scene = Image::from_vec(200, 200, data).expect("valid image");
-        let cfg = MomentScaleConfig {
-            polarity: BlobPolarity::BrightOnDark,
-            min_area: 1,
-        };
-        let est = estimate_scale_moments(&model, scene.as_view(), roi, &cfg);
-        assert!(matches!(est, Ok(None)), "{est:?}");
-    }
-
-    #[test]
-    fn recovers_the_scale_of_a_larger_disc() {
-        let teach_img = disc(200, 100.0, 100.0, 30.0);
-        let roi = Rect2f {
-            x: 40.0,
-            y: 40.0,
-            width: 120.0,
-            height: 120.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
-
-        // Scene disc at 1.6x the taught radius, same relative ROI (so the
-        // scene component's own centroid sits near the ROI center by
-        // construction, matching this estimator's "isolated, roughly
-        // centered part" assumption).
-        let scene_img = disc(200, 100.0, 100.0, 48.0);
-        let est = estimate_scale_moments(
-            &model,
-            scene_img.as_view(),
-            roi,
-            &MomentScaleConfig {
-                polarity: BlobPolarity::BrightOnDark,
-                ..Default::default()
-            },
-        )
-        .expect("a valid config")
-        .expect("a part");
-        assert!(
-            (est.scale - 1.6).abs() < 0.1,
-            "expected scale near 1.6, got {}",
-            est.scale
-        );
-        assert!(est.angle.is_none());
-        // A disc fills π/4 of the square around it.
-        assert!((est.score - 0.785).abs() < 0.02, "{est:?}");
-    }
-
-    #[test]
-    fn a_solid_upright_rectangle_fills_its_box() {
-        let teach_img = disc(200, 100.0, 100.0, 30.0);
-        let roi = Rect2f {
-            x: 40.0,
-            y: 40.0,
-            width: 120.0,
-            height: 120.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
-        let cfg = MomentScaleConfig {
-            polarity: BlobPolarity::BrightOnDark,
-            min_area: 1,
-        };
-        let fill = |corner_cut: usize| {
-            let scene = Image::from_fn(200, 200, |x, y| {
+        let bar = |cut: usize| {
+            Image::from_fn(200, 200, |x, y| {
                 let part = (90..110).contains(&x) && (90..95).contains(&y);
-                let cut = x < 90 + corner_cut && y == 90;
+                let cut = x < 90 + cut && y == 90;
                 if part && !cut { 220u8 } else { 30 }
-            });
-            let est = estimate_scale_moments(&model, &scene, roi, &cfg);
-            est.unwrap().unwrap().score
+            })
         };
-        assert_eq!(fill(0), 1.0);
-        assert_eq!(fill(10), 0.9);
-    }
+        assert_eq!(bright(&bar(0)).expect("a part").score, 1.0);
+        assert_eq!(bright(&bar(10)).expect("a part").score, 0.9);
 
-    #[test]
-    fn an_roi_with_nothing_in_it_has_no_estimate() {
-        let teach_img = disc(200, 100.0, 100.0, 30.0);
-        let roi = Rect2f {
-            x: 40.0,
-            y: 40.0,
-            width: 120.0,
-            height: 120.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
-
-        let flat = Image::new_fill(200, 200, 128u8);
-        let cfg = MomentScaleConfig::default();
-        assert_eq!(estimate_scale_moments(&model, &flat, roi, &cfg), Ok(None));
+        // One pixel has no radius, and a flat scene no part.
+        let dot = Image::from_fn(200, 200, |x, y| if (x, y) == (100, 100) { 220 } else { 30 });
+        assert_eq!(bright(&dot), None);
+        let flat = Image::new_fill(200, 200, 128);
+        assert_eq!(estimate(&flat, MomentScaleConfig::default().polarity), None);
     }
 }

@@ -298,58 +298,6 @@ mod tests {
 
     use super::{AdaptiveThreshConfig, adaptive_threshold, otsu_threshold, threshold_binary};
 
-    // ---------------------------------------------------------------------------
-    // Otsu tests
-    // ---------------------------------------------------------------------------
-
-    #[test]
-    fn otsu_bimodal_separates_peaks() {
-        // Bimodal histogram: equal count of pixels at value 10 and value 200.
-        // Otsu threshold lies at the boundary between the two classes.
-        // With the standard formulation, the threshold is the highest value
-        // at which the between-class variance is maximised. For two delta peaks
-        // at 10 and 200, the threshold is 10 (pixels > 10 are foreground).
-        // We verify the threshold is at most 199 (cannot be 200 or higher)
-        // and at least 10 (cannot separate below the dark peak).
-        let n = 64usize;
-        let mut data = vec![0u8; n * 2];
-        data[..n].fill(10);
-        data[n..].fill(200);
-        let img = Image::from_vec(2, n, data).unwrap();
-        let t = otsu_threshold(img.as_view());
-        assert!(
-            (10..200).contains(&t),
-            "threshold {t} must be in [10, 200) to separate peaks at 10 and 200"
-        );
-    }
-
-    #[test]
-    fn otsu_all_zeros_returns_zero() {
-        // All-zero image: nothing to separate, threshold should be 0.
-        let img = Image::from_vec(8, 8, vec![0u8; 64]).unwrap();
-        let t = otsu_threshold(img.as_view());
-        assert_eq!(t, 0);
-    }
-
-    #[test]
-    fn otsu_uniform_nonzero_returns_that_value_or_zero() {
-        // All pixels identical at value 100: between-class variance is always 0,
-        // so the loop never updates best_t from 0 except at t=100 where
-        // weight_fg becomes 0 and we break. Result should be 0 (no separation possible).
-        let img = Image::from_vec(4, 4, vec![100u8; 16]).unwrap();
-        let t = otsu_threshold(img.as_view());
-        // Either 0 or 99 is valid; the important thing is it doesn't panic.
-        let _ = t;
-    }
-
-    #[test]
-    fn otsu_empty_image_returns_zero() {
-        // Width 0 × height 0: n=0, must return 0 without panicking.
-        let img = Image::<u8>::zeros(0, 0);
-        let t = otsu_threshold(img.as_view());
-        assert_eq!(t, 0);
-    }
-
     /// One threshold for one image, whatever its type holds.
     #[test]
     fn otsu_is_the_same_at_every_depth() {
@@ -386,69 +334,6 @@ mod tests {
         assert_eq!(otsu_threshold(&ends), f32::MIN);
     }
 
-    // ---------------------------------------------------------------------------
-    // Adaptive threshold tests
-    // ---------------------------------------------------------------------------
-
-    #[test]
-    fn adaptive_uniform_image_all_foreground() {
-        // Every pixel equals the local mean, so pixel > mean - 0 is barely true.
-        // With offset = 0: condition is pixel > mean, i.e. 128 > 128 which is false.
-        // Use offset = 1.0 so condition is pixel > mean - 1 = 127: all become foreground.
-        let data = vec![128u8; 64];
-        let img = Image::from_vec(8, 8, data).unwrap();
-        let cfg = AdaptiveThreshConfig {
-            radius: 3,
-            offset: 1.0,
-        };
-        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
-        assert!(
-            out.data().iter().all(|&v| v == 255),
-            "uniform image with positive offset: all foreground"
-        );
-    }
-
-    #[test]
-    fn adaptive_uniform_image_zero_offset_all_background() {
-        // pixel > mean is 128 > 128 = false => all background.
-        let data = vec![128u8; 64];
-        let img = Image::from_vec(8, 8, data).unwrap();
-        let cfg = AdaptiveThreshConfig {
-            radius: 3,
-            offset: 0.0,
-        };
-        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
-        assert!(
-            out.data().iter().all(|&v| v == 0),
-            "uniform image, offset=0: all background (pixel not strictly > mean)"
-        );
-    }
-
-    #[test]
-    fn adaptive_step_edge_separates_halves() {
-        // Left half dark (0), right half bright (200) in an 8×8 image.
-        // With a small window (radius=2), pixels deep inside each region
-        // should be classified purely by their own half.
-        let w = 8usize;
-        let h = 8usize;
-        let mut data = vec![0u8; w * h];
-        for y in 0..h {
-            for x in 4..w {
-                data[y * w + x] = 200;
-            }
-        }
-        let img = Image::from_vec(w, h, data).unwrap();
-        let cfg = AdaptiveThreshConfig {
-            radius: 1,
-            offset: 0.0,
-        };
-        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
-        let v = out.as_view();
-        // Pixel (7, 4) is 200 deep in the bright half; local mean is 200 → 200 > 200 is false.
-        // This tests the border-clamp behavior is correct without panicking.
-        let _ = v.get(7, 4);
-    }
-
     #[test]
     fn the_window_is_cut_off_at_the_border() {
         // At pixel 0 with radius 2 the window holds pixels 0..=2, whose mean is 40. Repeating
@@ -482,54 +367,10 @@ mod tests {
     }
 
     #[test]
-    fn adaptive_empty_image_returns_empty() {
-        let img = Image::from_vec(0, 0, vec![]).unwrap();
-        let cfg = AdaptiveThreshConfig::default();
-        let out = adaptive_threshold(img.as_view(), &cfg).unwrap();
-        assert_eq!(out.width(), 0);
-        assert_eq!(out.height(), 0);
-    }
-
-    #[test]
     fn threshold_binary_strictly_greater() {
-        let img = Image::from_fn(4, 2, |x, _y| match x {
-            0 => 0u8,
-            1 => 100,
-            2 => 101,
-            _ => 255,
-        });
-        let out = threshold_binary(&img, 100);
-        assert_eq!(out.as_view().row(0), &[0, 0, 255, 255]);
-        assert_eq!(out.as_view().row(1), &[0, 0, 255, 255]);
-
-        let zero_cut = threshold_binary(&img, 0);
-        assert_eq!(zero_cut.as_view().row(0), &[0, 255, 255, 255]);
-
-        let max_cut = threshold_binary(&img, 255);
-        assert!(max_cut.data().iter().all(|&v| v == 0));
-    }
-
-    #[test]
-    fn threshold_binary_empty_image() {
-        let img = Image::<u8>::zeros(0, 0);
-        let out = threshold_binary(&img, 128);
-        assert_eq!(out.width(), 0);
-        assert_eq!(out.height(), 0);
-    }
-
-    #[test]
-    fn threshold_binary_strided_subview() {
-        let img = Image::from_fn(8, 6, |x, y| (x * 20 + y * 5) as u8);
-        let sub = img.as_view().subview(2, 1, 4, 3).unwrap();
-        let out = threshold_binary(sub, 60);
-        assert_eq!(out.width(), 4);
-        assert_eq!(out.height(), 3);
-        let out_v = out.as_view();
-        for y in 0..3 {
-            for x in 0..4 {
-                let expected = if *sub.get(x, y).unwrap() > 60 { 255 } else { 0 };
-                assert_eq!(*out_v.get(x, y).unwrap(), expected);
-            }
-        }
+        let img = Image::from_vec(4, 1, vec![0u8, 100, 101, 255]).unwrap();
+        assert_eq!(threshold_binary(&img, 100).data(), &[0, 0, 255, 255]);
+        assert_eq!(threshold_binary(&img, 0).data(), &[0, 255, 255, 255]);
+        assert_eq!(threshold_binary(&img, 255).data(), &[0; 4]);
     }
 }

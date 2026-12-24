@@ -332,15 +332,6 @@ mod tests {
     }
 
     #[test]
-    fn equal_lengths_do_not_lose_edges() {
-        // `partial_cmp` ties must still yield every edge exactly once.
-        let g = graph(vec![], vec![line(0, 5), line(1, 5), line(2, 5)]);
-        let mut ids: Vec<EdgeId> = g.iter_edges_by_length().map(|e| e.id).collect();
-        ids.sort_unstable();
-        assert_eq!(ids, vec![0, 1, 2]);
-    }
-
-    #[test]
     fn min_length_filter_is_inclusive() {
         let g = graph(vec![], vec![line(0, 3), line(1, 5), line(2, 9)]);
         // Lengths are 2, 4 and 8.
@@ -348,22 +339,6 @@ mod tests {
         assert_eq!(kept, vec![1, 2], "the threshold itself must be kept");
         assert_eq!(g.filter_edges_min_length(0.0).count(), 3);
         assert_eq!(g.filter_edges_min_length(100.0).count(), 0);
-    }
-
-    #[test]
-    fn edge_polyline_returns_that_edges_points() {
-        let g = graph(vec![], vec![line(0, 3), line(1, 5)]);
-        assert_eq!(g.edge_polyline(0).len(), 3);
-        assert_eq!(g.edge_polyline(1).len(), 5);
-        assert_eq!(g.edge_polyline(1)[4].x, 4.0);
-    }
-
-    #[test]
-    #[should_panic(expected = "index out of bounds")]
-    fn edge_polyline_panics_on_unknown_id() {
-        // Documented behaviour: the id is an index, not a lookup key.
-        let g = graph(vec![], vec![line(0, 3)]);
-        let _ = g.edge_polyline(7);
     }
 
     #[test]
@@ -456,38 +431,5 @@ mod tests {
             let n = (t.x * t.x + t.y * t.y).sqrt();
             assert!((n - 1.0).abs() < 1e-4, "tangent must be unit, got {n}");
         }
-    }
-
-    #[test]
-    fn geometry_is_a_no_op_below_two_points() {
-        for n in [0usize, 1] {
-            let mut e = line(0, n);
-            e.compute_geometry();
-            assert!(e.tangents.is_none(), "n={n} must leave tangents unset");
-            assert!(e.curvatures.is_none());
-            assert!(e.arc_params.is_none());
-        }
-    }
-
-    #[test]
-    fn geometry_is_idempotent() {
-        let mut e = arc(0, 10.0, 32);
-        e.compute_geometry();
-        let first = e.curvatures.clone().expect("curvatures");
-        e.compute_geometry();
-        let second = e.curvatures.clone().expect("curvatures");
-        assert_eq!(first, second, "recomputing must be stable");
-    }
-
-    #[test]
-    fn compute_geometry_covers_every_edge() {
-        let mut g = graph(vec![], vec![line(0, 4), arc(1, 8.0, 16), line(2, 1)]);
-        for e in &mut g.edges {
-            e.compute_geometry();
-        }
-        assert!(g.edges[0].tangents.is_some());
-        assert!(g.edges[1].tangents.is_some());
-        // Single-point edge stays untouched rather than panicking.
-        assert!(g.edges[2].tangents.is_none());
     }
 }

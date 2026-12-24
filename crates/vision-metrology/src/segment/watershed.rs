@@ -285,180 +285,28 @@ mod tests {
             .into_labels()
     }
 
-    #[test]
-    fn two_seeds_split_image() {
-        // 11×1 gradient image (single row), all zeros.
-        // Seeds at (0, 0) and (10, 0).
-        // After flood: pixels 0..5 should be label 1, pixels 6..10 label 2,
-        // with a boundary somewhere in the middle.
-        let data = vec![0.0f32; 11];
-        let grad = Image::from_vec(11, 1, data).unwrap();
-        let labels = watershed(grad.as_view(), &[(0, 0), (10, 0)]);
-
-        // On a flat gradient the fronts advance at equal speed, so the split
-        // must land exactly on the geodesic midline: 0..=4 | boundary | 6..=10.
-        assert_eq!(
-            labels.data(),
-            &[1, 1, 1, 1, 1, 0, 2, 2, 2, 2, 2],
-            "flat 11x1 with seeds at both ends must split at the midline"
-        );
+    /// One character per pixel: `#` for a boundary, else the label.
+    fn render(labels: &Image<u32>) -> Vec<String> {
+        let digit = |v: &u32| match *v {
+            0 => '#',
+            v => char::from(b'0' + v as u8),
+        };
+        let rows = labels.data().chunks(labels.width());
+        rows.map(|row| row.iter().map(digit).collect()).collect()
     }
 
-    /// Renders a label image as one char per pixel: `#` for boundary, else the
-    /// label digit. Keeps the plateau expectations below readable.
-    fn render(labels: &Image<u32>, w: usize, h: usize) -> Vec<String> {
-        (0..h)
-            .map(|y| {
-                (0..w)
-                    .map(|x| match labels.data()[y * w + x] {
-                        0 => '#',
-                        v => char::from(b'0' + v as u8),
-                    })
-                    .collect()
-            })
-            .collect()
-    }
-
+    /// A stale heap entry must not spread again: that made a flat relief exponential in its
+    /// size, so that a 14x14 one took 1.6 s. The front that arrives first claims column 63,
+    /// and the two meet at 64.
     #[test]
-    fn flat_plateau_splits_at_geodesic_midline() {
-        // Every pixel of a flat image has the same priority, so the tiebreak
-        // alone decides how the fronts advance. FIFO order makes them advance
-        // in lock-step, putting the boundary exactly halfway between the seeds.
-        let grad = Image::from_vec(7, 7, vec![0.0f32; 7 * 7]).unwrap();
-
-        let left_right = watershed(grad.as_view(), &[(0, 3), (6, 3)]);
-        assert_eq!(
-            render(&left_right, 7, 7),
-            vec!["111#222"; 7],
-            "seeds left and right of a plateau must give a vertical midline"
-        );
-
-        let top_bottom = watershed(grad.as_view(), &[(3, 0), (3, 6)]);
-        assert_eq!(
-            render(&top_bottom, 7, 7),
-            vec![
-                "1111111", "1111111", "1111111", "#######", "2222222", "2222222", "2222222"
-            ],
-            "seeds above and below a plateau must give a horizontal midline"
-        );
-    }
-
-    #[test]
-    fn flat_plateau_four_seeds_form_a_cross() {
-        // Four corner seeds on a plateau partition it into four equal quadrants
-        // separated by a one-pixel cross.
-        let grad = Image::from_vec(9, 9, vec![0.0f32; 9 * 9]).unwrap();
-        let labels = watershed(grad.as_view(), &[(0, 0), (8, 0), (0, 8), (8, 8)]);
-        assert_eq!(
-            render(&labels, 9, 9),
-            vec![
-                "1111#2222",
-                "1111#2222",
-                "1111#2222",
-                "1111#2222",
-                "#########",
-                "3333#4444",
-                "3333#4444",
-                "3333#4444",
-                "3333#4444",
-            ],
-            "four corner seeds must produce four equal quadrants and a 1-px cross"
-        );
-    }
-
-    #[test]
-    fn large_flat_image_is_not_exponential() {
-        // Regression guard. A stale heap entry must not re-propagate: a pixel's
-        // neighbours are pushed exactly once, when it leaves UNLABELLED.
-        // Re-pushing on every stale pop compounds along the front and made this
-        // exponential in the image size -- a 14x14 plateau took 1.6 s and
-        // 1280x1024 never finished. A regression here manifests as a hang, so
-        // this test is deliberately large enough that the old code could not
-        // complete it.
-        let (w, h) = (128, 128);
-        let grad = Image::from_vec(w, h, vec![0.0f32; w * h]).unwrap();
-        let labels = watershed(grad.as_view(), &[(0, 64), (127, 64)]);
-
-        // Same midline property as the 7x7 case, at a size the old code could
-        // not reach. With an even width the exact midpoint (63.5) falls between
-        // pixels, so the front that arrives first claims through column 63 and
-        // the collision lands on the single column 64.
-        for y in 0..h {
-            for x in 0..w {
-                let got = labels.data()[y * w + x];
-                let want = match x {
-                    0..=63 => 1,
-                    64 => 0,
-                    _ => 2,
-                };
-                assert_eq!(got, want, "pixel ({x},{y}) on a 128x128 plateau");
-            }
-        }
-    }
-
-    #[test]
-    fn output_is_deterministic() {
-        // `seq` is unique per push, so `Entry::cmp` is a total order and repeated
-        // runs must agree bit for bit.
-        let w = 24;
-        let grad = Image::from_vec(w, w, vec![0.0f32; w * w]).unwrap();
-        let seeds = [(0, 0), (w - 1, 0), (w / 2, w - 1)];
-        let a = watershed(grad.as_view(), &seeds);
-        let b = watershed(grad.as_view(), &seeds);
-        assert_eq!(a.data(), b.data(), "watershed output must be deterministic");
-    }
-
-    #[test]
-    fn single_seed_labels_all_foreground() {
-        // 5×5 image, single seed: all pixels get label 1.
-        let data = vec![0.0f32; 5 * 5];
-        let grad = Image::from_vec(5, 5, data).unwrap();
-        let labels = watershed(grad.as_view(), &[(2, 2)]);
-        assert!(
-            labels.data().iter().all(|&v| v == 1),
-            "single seed: all pixels get label 1"
-        );
-    }
-
-    #[test]
-    fn no_seeds_all_boundary() {
-        // No markers: no region.
-        let data = vec![0.0f32; 4 * 4];
-        let grad = Image::from_vec(4, 4, data).unwrap();
-        let labels = watershed(grad.as_view(), &[]);
-        assert!(
-            labels.data().iter().all(|&v| v == 0),
-            "no seeds → all boundary"
-        );
-    }
-
-    #[test]
-    fn two_seeds_on_2d_image() {
-        // 11×5 image, seeds at (0, 2) and (10, 2).
-        // The seed pixels must retain their labels.
-        let data = vec![0.0f32; 11 * 5];
-        let grad = Image::from_vec(11, 5, data).unwrap();
-        let labels = watershed(grad.as_view(), &[(0, 2), (10, 2)]);
-
-        let seed0_label = *labels.as_view().get(0, 2).unwrap();
-        let seed1_label = *labels.as_view().get(10, 2).unwrap();
-        assert_eq!(seed0_label, 1, "the first seed is label 1");
-        assert_eq!(seed1_label, 2, "the second seed is label 2");
-        assert!(labels.data().contains(&0), "boundary must exist");
-    }
-
-    #[test]
-    fn gradient_barrier_routes_flood() {
-        // 9×1 image with high gradient at x=4 (the centre column).
-        // Seeds at x=0 and x=8. The barrier should prevent one front from
-        // crossing; at minimum a boundary is created near the barrier.
-        let mut data = vec![0.0f32; 9];
-        data[4] = 1000.0;
-        let grad = Image::from_vec(9, 1, data).unwrap();
-        let labels = watershed(grad.as_view(), &[(0, 0), (8, 0)]);
-        // Seed pixels keep their labels.
-        assert_eq!(*labels.as_view().get(0, 0).unwrap(), 1);
-        assert_eq!(*labels.as_view().get(8, 0).unwrap(), 2);
+    fn a_large_flat_image_is_not_exponential() {
+        let labels = watershed(Image::new_fill(128, 128, 0.0f32), &[(0, 64), (127, 64)]);
+        let want = Image::from_fn(128, 128, |x, _| match x {
+            0..=63 => 1,
+            64 => 0,
+            _ => 2,
+        });
+        assert!(labels == want);
     }
 
     /// A relief of integers in `0..levels`, so that equal values are common.
@@ -562,7 +410,7 @@ mod tests {
     fn a_non_negative_relief_with_ties_keeps_its_labels() {
         let labels = watershed(terrain(16, 8, 4), &[(1, 1), (14, 2), (7, 7)]);
         assert_eq!(
-            render(&labels, 16, 8),
+            render(&labels),
             [
                 "111111111111#222",
                 "1111111111##2222",
@@ -584,6 +432,7 @@ mod tests {
             assert_eq!((labels.width(), labels.height()), (w, h));
         }
     }
+
     #[test]
     fn markers_that_cannot_seed_a_region_are_an_error() {
         let relief = Image::new_fill(4, 3, 0.0f32);

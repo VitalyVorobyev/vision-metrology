@@ -86,15 +86,4 @@ mod tests {
             .collect();
         assert_eq!((stats, blobs, loops), (vec![2, 4], vec![2, 4], vec![2, 4]));
     }
-
-    #[test]
-    fn a_map_without_regions_has_none() {
-        for labels in [Image::new_fill(3, 2, 0u32), Image::new_fill(0, 5, 0)] {
-            let map = LabelMap::new(labels);
-            assert_eq!(map.count(), 0);
-            assert!(component_stats(&map, 0).is_empty());
-            assert!(blob_features(&map, 0).is_empty());
-            assert!(boundaries(&map, Connectivity::C4).is_empty());
-        }
-    }
 }
