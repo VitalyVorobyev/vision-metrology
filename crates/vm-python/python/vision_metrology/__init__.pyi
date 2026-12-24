@@ -3001,6 +3001,47 @@ class ContourGraph:
         self, config: Optional[ContourSegmentConfig] = None
     ) -> List[List[ContourPrimitive]]:
         """Every chain split into lines and arcs, one list per chain."""
+    def chains(self, max_gap: float = 6.0, min_radius: float = 16.0) -> List[ContourChain]:
+        """Join the polylines through junctions and small gaps where each continues the other
+        best: along one line or arc, with the same side bright.
+
+        `max_gap` is the largest distance between two ends that are joined, in pixels, and
+        `min_radius` the tightest curve that a join may follow. Every polyline is in exactly one
+        chain.
+
+        A chain is a proposal. It can leave its boundary where another edge leaves at a small
+        angle, above all where texture touches the boundary. `gaps` does not show such a join:
+        check the shape of the chain, for example the residuals of `fit_circle` on its points.
+
+        A setting that is negative or not finite, or a `min_radius` of 0,
+        raises `ConfigError`."""
+    def edge_curve(self, index: int) -> Curve:
+        """Polyline `index` as a `Curve`, closed when it is a loop. Raises `IndexError` for an
+        index that is not there."""
+
+@final
+class ContourChain:
+    """Polylines of a `ContourGraph` that follow each other along one boundary.
+
+    `edges` are their indices in order. For each of them, `reversed` says whether the chain runs
+    through it backwards, `starts` where it begins in `points`, and `gaps` how far it is from the
+    end of the one before, in pixels: 0 where they meet. For the first polyline of a closed chain
+    that is the gap which closes it. `points` is `(N, 2)`; nothing is put into a gap."""
+
+    @property
+    def edges(self) -> List[int]: ...
+    @property
+    def reversed(self) -> List[bool]: ...
+    @property
+    def starts(self) -> List[int]: ...
+    @property
+    def gaps(self) -> List[float]: ...
+    @property
+    def points(self) -> PointsF32: ...
+    @property
+    def closed(self) -> bool: ...
+    def to_curve(self) -> Curve:
+        """The chain as a `Curve`. Gaps are crossed by straight segments."""
 
 # A (3, 3) float32 homogeneous matrix, row-major (numpy's default layout).
 Matrix3x3 = npt.NDArray[np.float32]
@@ -3530,7 +3571,28 @@ class RigTrajectory:
     def path_length_ratio(self, point: tuple[float, float],
                           external: ArrayF64) -> float | None:
         """The path length of the substrate point `point` divided by that of `external`, `(F, 2)`;
-        `None` when the external path has no length."""
+        `None` when the external path has no length. Noise makes it too large: see `scale_ratio`."""
+    def scale_ratio(self, point: tuple[float, float], external: Measured) -> Measured | None:
+        """The path length of the substrate point `point` divided by `external`, the length of
+        the same path from an encoder, a robot or a gauge, in mm. 1 where the scale is right,
+        1.01 where lengths are 1% too long. Compare it with 1 at 3 `sigma`.
+
+        Steps are joined until they stand out of the noise. A path that turns, jitters or comes
+        back in between is longer than that, so the ratio can be too small. `sigma` covers it,
+        with the random error of the steps and of `external`; it is `None` when `external` has
+        none. An error of 1% shows on a straight path with steps of 30 of their own standard
+        deviations (`increment_covariances`) or more.
+
+        A step that is "bridged" or "single_view" may be wrong by as much as the longest measured
+        step, and `sigma` covers that too. One in a hundred hides an error of 1%.
+
+        `None` instead of a ratio when less than half of the motion stands out of the noise, when
+        more than three steps in a row are bridged, when more than one step in ten is bridged or
+        "single_view", or when `external` is 0. `None` or a wide `sigma` means that the scale was
+        not checked, not that it is right.
+
+        An `external` that is negative, not finite or so small that the ratio overflows raises
+        `ValueError`."""
 
 @final
 class RigSmoothed:

@@ -682,6 +682,12 @@ def segment_primitives(_):
     return dict(call=graph.segment_primitives)
 
 
+@gil("ContourGraph.chains")
+def chains(_):
+    graph = vm.build_contour_graph(u8_noise())
+    return dict(call=graph.chains, read=lambda found: [(c.edges, c.closed) for c in found])
+
+
 @gil("Map.affine", "Map.projective")
 def map_from_matrix(name):
     matrix = (AFFINE if name == "Map.affine" else HOMOGRAPHY).copy()

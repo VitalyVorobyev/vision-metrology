@@ -85,16 +85,6 @@ conditions. *Limited* means that a specific missing check matters to real use.
 The versions below are work packages and their order, not one release each: a release is
 proposed when the planned work is done, and the maintainer tags it.
 
-### 0.6: dimensional measurement, complete
-
-- **Scale diagnostics** ([#90]). A synthetic plane-height error is caught by the ratio of a
-  path's length to an external path's, and not by agreement between views.
-- **Contour topology.** Fragmentation falls on the
-  [ordered probes](../../tools/inspection/README.md#ordered-boundary-probes) without
-  bridging a labelled gap ([fragmented rims](../evidence/pcb.md#contour-continuity)).
-
-**Accept:** the two cases above.
-
 ### 0.7: regions and surface inspection
 
 - **Surface:** a line detector for scratches, if its lead over a local threshold is clear of zero. A
@@ -168,7 +158,6 @@ Each waits for its trigger. What stays outside the library is in
 [#85]: https://github.com/VitalyVorobyev/vision-metrology/issues/85
 [#86]: https://github.com/VitalyVorobyev/vision-metrology/issues/86
 [#89]: https://github.com/VitalyVorobyev/vision-metrology/issues/89
-[#90]: https://github.com/VitalyVorobyev/vision-metrology/issues/90
 [#91]: https://github.com/VitalyVorobyev/vision-metrology/issues/91
 [#92]: https://github.com/VitalyVorobyev/vision-metrology/issues/92
 [#157]: https://github.com/VitalyVorobyev/vision-metrology/issues/157

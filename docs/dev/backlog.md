@@ -241,8 +241,6 @@ moves results or meaning.
 
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
-- **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points
-  to get arc length, frames or offsets.
 - **`solve3` in `fit/circle.rs`** is a 3×3 solve that nalgebra provides (ADR-0002). nalgebra
   may change the last bits, so replacing it needs an equivalence test.
 - **Allocation per call.** `segment`, binary `morph`, `chamfer_distance` and

@@ -68,9 +68,22 @@ but does not register images.
     through the prior, and the pose covariance carries the correlation. Composed as if
     independent it read 20 mrad for a pose that was 470 off (views 10 px apart).
   - A step is marked `SingleView` when the prior has more than half of the weight.
-- **Scale is a separate diagnostic.** `path_length_ratio` compares the path of a substrate
-  point with an external one. Cross-view agreement cannot check scale: a common
+- **Scale is a separate diagnostic.** Cross-view agreement cannot check it: a common
   plane-height error scales every view's lift alike and cancels between views.
+  `RigTrajectory::scale_ratio` compares the path of a substrate point with an external length, both
+  with their σ, as a `relate::Measured`, so it needs the feature `relate`. Noise lengthens a path
+  by `σ²/2d` per step, without limit at rest. Steps are therefore joined into chords of at least
+  20 σ. The function exists to accuse a calibration, so a false accusation is its worst result:
+  what the chords may miss goes into the σ, and never off the length. That is bounded from above by
+  the sum of the single steps, which noise only lengthens, so the bound does not rest on the
+  stated covariances. A turn between two frames is bounded by the directions around it and by the
+  pace. A bridged step, or one with a held rotation, repeats the error of the step before, which no
+  covariance holds: it counts as one longest measured step that may be missing. After more than three
+  bridged steps in a row there is no ratio, because the part can have been faster in the gap than
+  anywhere else, and none when one step in ten was not measured in full. The random part of the σ propagates the position, the open chord and
+  the length together, because an error of the position turns with the substrate. Smoothed
+  increments are correlated, so a smoothed trajectory has only `path_length_ratio`, the plain ratio
+  to an external path.
 - **Smoother.** `RigPoseEstimator::smooth` is a Rauch–Tung–Striebel smoother over the
   increments at the sequence's lever centre, a random walk with the configured motion
   noise. It has a Mahalanobis gate, and bridged steps are unobserved. When the measured step

@@ -1,5 +1,7 @@
 use vm_primitives::{Point2f, Vec2f};
 
+use super::chain::EdgeEnd;
+
 /// Index of a node in [`ContourGraph::nodes`].
 pub type NodeId = usize;
 /// Index of an edge in [`ContourGraph::edges`].
@@ -74,6 +76,8 @@ pub struct GraphEdge {
     /// Cumulative arc-length parameter in `[0, 1]` at each point.
     /// `arc_params[0] == 0.0`, `arc_params[last] == 1.0`.
     pub arc_params: Option<Vec<f32>>,
+    /// Where the edge is going at `a` and at `b`. `None` on a loop and on a very short edge.
+    pub(crate) ends: [Option<EdgeEnd>; 2],
 }
 
 impl GraphEdge {
@@ -258,6 +262,7 @@ mod tests {
             tangents: None,
             curvatures: None,
             arc_params: None,
+            ends: [None; 2],
         }
     }
 
