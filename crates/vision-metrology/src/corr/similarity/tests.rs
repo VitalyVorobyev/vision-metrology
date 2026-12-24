@@ -1,33 +1,42 @@
 use super::*;
-use vm_primitives::{Image, Point2f, transform_point};
+use crate::corr::fixtures::{bandpass, speckle};
+use vm_primitives::{Image, Point2f};
 
-fn texture(x: f64, y: f64) -> f32 {
-    (100.
-        + 25. * (x * 0.17 + y * 0.13).sin()
-        + 20. * (x * 0.08 - y * 0.21).cos()
-        + 15. * (x * 0.31 + y * 0.07).sin()
-        + 10. * (x * 0.03 + y * 0.39).cos()) as f32
-}
+/// The texture as `map` moves it.
 fn render(w: usize, h: usize, map: Similarity2f, gain: f32, offset: f32) -> Image<f32> {
     let inverse = map.inverse();
-    Image::from_vec(
-        w,
-        h,
-        (0..w * h)
-            .map(|i| {
-                let p = transform_point(&inverse, Point2f::new((i % w) as f32, (i / w) as f32));
-                gain * texture(p.x as f64, p.y as f64) + offset
-            })
-            .collect(),
-    )
-    .unwrap()
+    Image::from_fn(w, h, |x, y| {
+        let p = inverse * Point2f::new(x as f32, y as f32);
+        gain * texture(p.x.into(), p.y.into()) + offset
+    })
 }
+
+fn texture(x: f64, y: f64) -> f32 {
+    (100.0
+        + 25.0 * (x * 0.17 + y * 0.13).sin()
+        + 20.0 * (x * 0.08 - y * 0.21).cos()
+        + 15.0 * (x * 0.31 + y * 0.07).sin()
+        + 10.0 * (x * 0.03 + y * 0.39).cos()) as f32
+}
+
+type Masks<'a> = (Option<&'a Image<u8>>, Option<&'a Image<u8>>);
+
+fn estimate(a: &Image<f32>, b: &Image<f32>, masks: Masks, cfg: &SimilarityConfig) -> Similarity {
+    let views = (masks.0.map(Image::as_view), masks.1.map(Image::as_view));
+    SimilarityEstimator::new()
+        .estimate(a, b, views.0.as_ref(), views.1.as_ref(), None, cfg)
+        .unwrap()
+}
+
+/// A turn and a scale about the centre of the image, and a shift.
 fn centered(w: usize, h: usize, t: [f32; 2], angle: f32, scale: f32) -> Similarity2f {
     let c = Point2f::new((w - 1) as f32 * 0.5, (h - 1) as f32 * 0.5);
     let linear = Similarity2f::new(Vec2f::zeros(), angle, scale);
-    let q = transform_point(&linear, c);
+    let q = linear * c;
     Similarity2f::new(c - q + Vec2f::new(t[0], t[1]), angle, scale)
 }
+
+/// The largest distance between what `a` and `b` make of a corner.
 fn error(a: Similarity2f, b: Similarity2f, w: usize, h: usize) -> f32 {
     [
         (0., 0.),
@@ -38,42 +47,24 @@ fn error(a: Similarity2f, b: Similarity2f, w: usize, h: usize) -> f32 {
     .into_iter()
     .map(|(x, y)| {
         let p = Point2f::new(x, y);
-        (transform_point(&a, p) - transform_point(&b, p)).norm()
+        (a * p - b * p).norm()
     })
     .fold(0., f32::max)
 }
+
 #[test]
 fn known_similarity_photometry_and_inverse_closure() {
     let (w, h) = (161, 97);
     let a = render(w, h, Similarity2f::identity(), 1., 0.);
-    let mut estimator = SimilarityEstimator::new();
     for (angle, scale) in [(-0.02, 0.985), (0.01, 1.01), (0.03, 1.02)] {
         let map = centered(w, h, [0.7, -0.3], angle, scale);
         let b = render(w, h, map, 1.3, 17.);
-        let f = estimator
-            .estimate(
-                a.as_view(),
-                b.as_view(),
-                None,
-                None,
-                None,
-                &SimilarityConfig::default(),
-            )
-            .unwrap();
+        let f = estimate(&a, &b, (None, None), &SimilarityConfig::default());
         assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
         assert!(error(f.transform.unwrap(), map, w, h) < 0.1, "{f:?}");
         assert!((f.gain.unwrap() - 1. / 1.3).abs() < 0.02);
         assert!((f.offset.unwrap() + 17. / 1.3).abs() < 1.);
-        let reverse = estimator
-            .estimate(
-                b.as_view(),
-                a.as_view(),
-                None,
-                None,
-                None,
-                &SimilarityConfig::default(),
-            )
-            .unwrap();
+        let reverse = estimate(&b, &a, (None, None), &SimilarityConfig::default());
         assert_eq!(reverse.status, TranslationStatus::Accepted, "{reverse:?}");
         assert!(
             error(
@@ -92,8 +83,9 @@ fn known_similarity_photometry_and_inverse_closure() {
         }
     }
 }
+
 #[test]
-fn bounds_rank_and_regional_unavailability() {
+fn a_bound_a_rank_and_no_regional_check() {
     let (w, h) = (161, 97);
     let a = render(w, h, Similarity2f::identity(), 1., 0.);
     let b = render(w, h, centered(w, h, [0.7, -0.3], 0.02, 1.01), 1., 0.);
@@ -101,33 +93,19 @@ fn bounds_rank_and_regional_unavailability() {
         max_angle: 0.005,
         ..Default::default()
     };
-    let mut e = SimilarityEstimator::new();
-    assert_eq!(
-        e.estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-            .unwrap()
-            .status,
-        TranslationStatus::SearchBoundary
-    );
+    let f = estimate(&a, &b, (None, None), &cfg);
+    assert_eq!(f.status, TranslationStatus::SearchBoundary);
     cfg = SimilarityConfig::default();
     cfg.translation.region_check = None;
-    let f = e
-        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-        .unwrap();
+    let f = estimate(&a, &b, (None, None), &cfg);
     assert_eq!(f.status, TranslationStatus::Accepted);
-    assert_eq!(f.region_error, None);
-    assert_eq!(f.regions, 0);
-    let line = Image::from_vec(w, h, (0..w * h).map(|i| (i % w) as f32).collect()).unwrap();
-    assert_ne!(
-        e.estimate(line.as_view(), line.as_view(), None, None, None, &cfg)
-            .unwrap()
-            .status,
-        TranslationStatus::Accepted
-    );
+    assert_eq!((f.region_error, f.regions), (None, 0));
+    let line = Image::from_fn(w, h, |x, _| x as f32);
+    let f = estimate(&line, &line, (None, None), &cfg);
+    assert_ne!(f.status, TranslationStatus::Accepted);
     cfg.max_log_scale = f32::NAN;
-    assert!(
-        e.estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-            .is_err()
-    );
+    let got = SimilarityEstimator::new().estimate(&a, &b, None, None, None, &cfg);
+    assert!(got.is_err());
 }
 
 #[test]
@@ -153,40 +131,25 @@ fn a_mild_affine_is_rejected_and_the_similarity_is_not() {
     let truth = centered(w, h, [0.7, -0.3], 0.002, 1.001);
     let b = render(w, h, truth, 1., 0.);
     let cfg = SimilarityConfig::default();
-    let mut e = SimilarityEstimator::new();
-    let f = e
-        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-        .unwrap();
+    let f = estimate(&a, &b, (None, None), &cfg);
     assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
     assert!(f.region_chi2.unwrap() <= cfg.translation.region_check.unwrap().max_chi2);
     // ±0.5% anisotropic scale about the centre: no similarity represents it.
     let c = [(w - 1) as f64 * 0.5, (h - 1) as f64 * 0.5];
-    let stretched = Image::from_vec(
-        w,
-        h,
-        (0..w * h)
-            .map(|i| {
-                let (x, y) = ((i % w) as f64 - 0.7, (i / w) as f64 + 0.3);
-                texture(c[0] + (x - c[0]) / 1.005, c[1] + (y - c[1]) / 0.995)
-            })
-            .collect(),
-    )
-    .unwrap();
-    let f = e
-        .estimate(a.as_view(), stretched.as_view(), None, None, None, &cfg)
-        .unwrap();
+    let stretched = Image::from_fn(w, h, |x, y| {
+        let (x, y) = (x as f64 - 0.7, y as f64 + 0.3);
+        texture(c[0] + (x - c[0]) / 1.005, c[1] + (y - c[1]) / 0.995)
+    });
+    let f = estimate(&a, &stretched, (None, None), &cfg);
     assert_eq!(f.status, TranslationStatus::ModelMismatch, "{f:?}");
 }
 
 #[test]
 fn speckled_masks_converge() {
-    use crate::corr::fixtures::{bandpass, speckle};
     let (w, h) = (320, 97);
     let a = render(w, h, Similarity2f::identity(), 1., 0.);
-    let mut e = SimilarityEstimator::new();
     let mut cfg = SimilarityConfig::default();
     cfg.translation.region_check = None;
-    let mut outcomes = Vec::new();
     for k in 0..6u64 {
         let truth = centered(
             w,
@@ -195,28 +158,16 @@ fn speckled_masks_converge() {
             0.0005 * (k as f32 - 2.5),
             1. + 0.0002 * (k as f32 - 2.5),
         );
-        let (ma, mb) = (
-            speckle(w, h, 0.1, 40 + 2 * k),
-            speckle(w, h, 0.1, 41 + 2 * k),
+        let [ma, mb] = [40, 41].map(|seed| speckle(w, h, 0.1, seed + 2 * k));
+        let (pa, pb) = (
+            bandpass(&a, &ma),
+            bandpass(&render(w, h, truth, 1., 0.), &mb),
         );
-        let pa = bandpass(&a, &ma);
-        let pb = bandpass(&render(w, h, truth, 1., 0.), &mb);
-        let f = e
-            .estimate(
-                pa.as_view(),
-                pb.as_view(),
-                Some(&ma.as_view()),
-                Some(&mb.as_view()),
-                None,
-                &cfg,
-            )
-            .unwrap();
-        outcomes.push((f.status, f.transform.map(|t| error(t, truth, w, h))));
+        let f = estimate(&pa, &pb, (Some(&ma), Some(&mb)), &cfg);
+        assert_eq!(f.status, TranslationStatus::Accepted, "{k}: {f:?}");
+        assert!(
+            error(f.transform.unwrap(), truth, w, h) < 0.15,
+            "{k}: {f:?}"
+        );
     }
-    assert!(
-        outcomes
-            .iter()
-            .all(|(s, e)| *s == TranslationStatus::Accepted && e.unwrap() < 0.15),
-        "{outcomes:?}"
-    );
 }
