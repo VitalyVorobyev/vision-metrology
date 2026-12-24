@@ -95,9 +95,21 @@
 //! Views that agree with each other do not prove the scale right. A plane-height error
 //! common to the calibration scales every view's lift by about the same factor, and that
 //! factor cancels in the comparison between views: the residuals stay small while every
-//! increment is too long or too short. [`RigTrajectory::path_length_ratio`] compares the
-//! estimated path with an external one (an encoder, a stage), which is the scale check;
-//! it is a separate diagnostic.
+//! increment is too long or too short. A length known from outside (an encoder, a robot, a gauge)
+//! shows it: with the `relate` feature, `RigTrajectory::scale_ratio` is the length of a point's
+//! path over that length, with its standard deviation. [`RigTrajectory::path_length_ratio`]
+//! compares with an external path of one position per frame, without either.
+//!
+//! The ratio does not say what is wrong. It moves by the same relative amount as
+//! - **the height of the plane**: a plane that lies `h` nearer to a camera at the distance `Z` than
+//!   the calibration has it makes lengths too long by `h / Z`, 1% for 4 mm of 400;
+//! - **the focal length**: one that is 1% too long makes lengths 1% too short;
+//! - **the external length**: slip of an encoder, a worn wheel, or a path beside the point's own.
+//!
+//! A **tilted plane** is at another height in each view. The ratio is then about the mean of the
+//! views, and they do disagree, but by little: at 5° and steps of 0.4 mm by a few micrometres.
+//! On a **curved path** the frames cut the corners: with steps `d` on a radius `r` the path is
+//! short of an encoder's by `d² / 24 r²`.
 //!
 //! ## Units
 //!
@@ -110,6 +122,8 @@
 
 mod estimator;
 mod lift;
+#[cfg(feature = "relate")]
+mod scale;
 mod smooth;
 mod solve;
 mod types;

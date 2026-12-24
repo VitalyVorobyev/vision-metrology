@@ -442,6 +442,10 @@ rustdoc-args = ["--cfg", "docsrs"]
 workspace = true
 
 [[test]]
+name = "rig_scale"
+required-features = ["metric", "relate"]
+
+[[test]]
 name = "rig_pose"
 required-features = ["metric"]
 

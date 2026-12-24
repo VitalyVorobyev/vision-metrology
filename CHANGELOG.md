@@ -42,6 +42,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     used by its path: the prelude has only its functions with a specific name.
   - `Tolerance::check` returns `Pass`, `Fail` or, within `k` standard deviations of a limit,
     `Uncertain`.
+- **A wrong scale of a rig shows.** `RigTrajectory::scale_ratio` (feature `relate`, and in Python)
+  compares the length of the measured path with that of an encoder, a robot or a gauge, and gives the
+  ratio with its standard deviation. Views that share a wrong plane height agree with each other, so
+  their residuals do not show it. `path_length_ratio` stays as it was: noise makes it too large, by
+  2% where a step is five times its noise, and much more where the part rests. `scale_ratio` takes
+  that out. The [guide](docs/metric.md#check-the-scale) says what else moves the ratio.
 - **Ellipses, rectangles and slots** as `MetrologyShape`, and `fit_rect` and `fit_slot` for points
   from elsewhere. A rectangle or a slot is fitted as one shape and each side alone, so a missing side
   or a corner that is not square shows. With a part missing the status is `FitStatus::Incomplete`.

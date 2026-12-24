@@ -72,6 +72,54 @@ one, and fit in millimetres. [Dimensions and tolerances](dimensions.md) goes on 
 plane at its base, distances come out too long by about `h / Z`, where `Z` is the distance
 from the camera to the base. For a part 5 mm high seen from 400 mm that is about 1.3%.
 
+## A traced curve in millimetres
+
+`Curve::to_plane` maps a whole curve: a tracked edge, the centreline of a bead or an edge of a
+contour graph. Lengths, curvature and offsets of the result are in millimetres.
+
+```rust
+use vision_metrology::curve::Curve;
+use vision_metrology::measure::{EdgeTrackConfig, EdgeTracker, PolaritySelect};
+use vision_metrology::metric::{CameraModel, PinholeIntrinsics, Plane3, Pose3};
+use vision_metrology::{Image, Point2f, Vec3f};
+
+let camera = CameraModel {
+    intrinsics: PinholeIntrinsics { fx: 800.0, fy: 800.0, cx: 99.5, cy: 79.5, skew: 0.0 },
+    ..Default::default()
+};
+let pose = Pose3::new(Vec3f::new(0.0, 0.0, 400.0), Vec3f::zeros());
+
+// A vertical edge, tracked over 120 px from a prior 4 px off.
+let data = (0..200 * 160).map(|i| if i % 200 >= 100 { 200u8 } else { 40 }).collect();
+let image = Image::from_vec(200, 160, data).unwrap();
+let prior = Curve::open(vec![Point2f::new(96.0, 20.0), Point2f::new(96.0, 140.0)]).unwrap();
+let mut tracker = EdgeTracker::new(EdgeTrackConfig::new(PolaritySelect::Falling)).unwrap();
+let edge = tracker.track(&image, &prior, None).unwrap();
+
+let mm = edge.curve.to_plane(&camera, &pose, &Plane3::xy()).unwrap();
+assert!((mm.length() - 60.0).abs() < 0.01); // 0.5 mm per px
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+camera = vm.CameraModel(vm.PinholeIntrinsics(800, 800, 99.5, 79.5), vm.BrownConrady5())
+pose = np.eye(4)
+pose[:3, 3] = [0, 0, 400]
+
+image = np.full((160, 200), 40, np.uint8)
+image[:, 100:] = 200
+prior = np.array([[96, 20], [96, 140]], np.float32)
+edge = vm.EdgeTracker(vm.EdgeTrackConfig("falling")).track(image, prior)
+
+mm = vm.Curve(edge.curve, closed=edge.closed).to_plane(camera, pose, vm.Plane3.xy())
+print(round(mm.length, 2))  # 60.0
+```
+
+Track and measure in the image, and map the result: a distance along the normal in pixels is not
+one in millimetres under perspective.
+
 ## Poses
 
 A `Pose3` is always **camera from reference**: `pose * p` takes a point in the reference
@@ -134,6 +182,32 @@ Both return one `(CameraModel, Pose3)` per camera, in millimetres. A camera that
 used is an error that names it, for example `camera1`: a zero focal length, a rotation that is
 not one, a transposed camera matrix, or a tilted (Scheimpflug) sensor, which `CameraModel` does
 not represent. `calibration-rs` 0.10 writes a different layout, which is not read.
+
+## Check the scale
+
+Several cameras that agree do not prove the scale right. A plane height that is wrong for all of
+them makes every length wrong by the same factor, and their residuals stay small. Compare a length
+with one that you know from outside. For a single view that is a gauge on the plane. For a rig it
+is the path of the part, from an encoder or a robot:
+
+```python
+encoder = vm.Measured(1250.0, 0.6)  # mm, and its standard deviation
+ratio = trajectory.scale_ratio((0.0, 0.0), encoder)  # a Measured, 1 where the scale is right
+ok = vm.Tolerance(0.995, 1.005).check(ratio, k=2.0)
+```
+
+`RigTrajectory::scale_ratio` takes the point of the part that the encoder follows. At 1.01 the
+lengths are 1% too long, as from a plane 4 mm nearer than calibrated at 400 mm.
+
+- **It does not say which is wrong.** A focal length does the same as a height, and so does an
+  encoder that slips.
+- **The path of a noisy point is too long.** `scale_ratio` corrects that, and a part at rest adds
+  nothing. `path_length_ratio` does not correct it: use it only where each step is ten times its
+  own standard deviation or more, where it reads 0.6% too much.
+- **Motion back and forth within 20 standard deviations of a step is not counted.**
+- A bias of the measured shifts is in the ratio and not in `sigma`.
+
+[Bias and standard deviation](evidence/pose-and-rig.md#scale-against-an-external-length).
 
 ## Laser profiles and rigs
 

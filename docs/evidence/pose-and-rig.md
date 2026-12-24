@@ -105,8 +105,38 @@ The accuracy suite pins the worst seed: translation |bias| 0.0002 mm and σ 0.00
   30, first and last included, and two that disagree. When the speed changes at once
   by up to 4 mm per step, it rejects no good step, and the smoothed positions stay within
   0.05 mm of the unsmoothed ones.
-- **A 1% plane-height error** leaves the views agreeing to 10⁻³ mm while the path-length
-  ratio reads 0.990.
+
+### Scale against an external length
+
+Three cameras 400 mm from the plane, tilted by up to 8°, 0.05 px of noise, 100 steps of 0.4 mm. With
+the plane where the calibration has it, and 4 mm (1%) nearer:
+
+| Plane | `scale_ratio` | σ | Median residual between views |
+|---|---:|---:|---:|
+| As calibrated | 1.0006 | 0.0007 | 2.1 µm |
+| 4 mm nearer | 1.0106 | 0.0007 | 2.1 µm |
+
+Noise lengthens a path. The ratio to the true length on the three affine views, 400 steps and 200
+seeds, by the length of a step in standard deviations of one axis (1.4 µm):
+
+| Motion | `path_length_ratio`, error | `scale_ratio`, error | Spread | Reported σ |
+|---|---:|---:|---:|---:|
+| 2 σ per step | +14.5% | +0.09% | 2.5% | 2.9% |
+| 3 σ | +6.2% | +0.06% | 1.7% | 2.0% |
+| 5 σ | +2.2% | +0.03% | 0.99% | 1.2% |
+| 10 σ | +0.58% | +0.01% | 0.50% | 0.59% |
+| 30 σ | +0.08% | 0.00% | 0.17% | 0.20% |
+| 100 σ | +0.02% | 0.00% | 0.05% | 0.06% |
+| 0.4 mm at every 20th step, at rest between | +8.9% | +0.01% | 0.36% | 0.42% |
+| 0.1 mm per step, turning by 5 mrad | +0.02% | −0.01% | 0.13% | 0.16% |
+
+The reported σ is about 1.2 times the spread, because the residual scale is never below 1. It
+does not hold a bias of the shifts, which made the path of the
+[sequence benchmark](#synthetic-sequence-benchmark) 1.2% short. A path that is only just longer
+than 20 σ reads up to two of its own σ too long. A focal length that is
+1% too long gives 0.990. A plane tilted by 5° gives 0.996, and there the views disagree, by 3.5 µm.
+`cargo test --release -p vision-metrology --all-features --test rig_scale -- --ignored --nocapture`
+prints the second table.
 
 ### The smoother's gate under motion
 

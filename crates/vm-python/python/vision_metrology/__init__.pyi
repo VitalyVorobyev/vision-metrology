@@ -3384,7 +3384,16 @@ class RigTrajectory:
     def path_length_ratio(self, point: tuple[float, float],
                           external: ArrayF64) -> float | None:
         """The path length of the substrate point `point` divided by that of `external`, `(F, 2)`;
-        `None` when the external path has no length."""
+        `None` when the external path has no length. Noise makes it too large: see `scale_ratio`."""
+    def scale_ratio(self, point: tuple[float, float], external: Measured) -> Measured | None:
+        """The path length of the substrate point `point` divided by `external`, the length of
+        the same path from an encoder, a robot or a gauge, in mm. 1 where the scale is right,
+        1.01 where lengths are 1% too long. `None` when the point does not move measurably or
+        `external` is 0.
+
+        The bias of the noise is taken out. `sigma` is the random error of the steps and of
+        `external`, `None` when `external` has none. A length that is negative or not finite
+        raises `ValueError`."""
 
 @final
 class RigSmoothed:

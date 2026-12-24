@@ -68,9 +68,15 @@ but does not register images.
     through the prior, and the pose covariance carries the correlation. Composed as if
     independent it read 20 mrad for a pose that was 470 off (views 10 px apart).
   - A step is marked `SingleView` when the prior has more than half of the weight.
-- **Scale is a separate diagnostic.** `path_length_ratio` compares the path of a substrate
-  point with an external one. Cross-view agreement cannot check scale: a common
+- **Scale is a separate diagnostic.** Cross-view agreement cannot check it: a common
   plane-height error scales every view's lift alike and cancels between views.
+  `RigTrajectory::scale_ratio` compares the path of a substrate point with an external length, both
+  with their σ, as a `relate::Measured`, so it needs the feature `relate`. Noise lengthens a path
+  by `σ²/2d` per step, without limit at rest. Steps are therefore joined into chords of at least
+  20 σ, and the rest of the bias is subtracted. The σ propagates the position, the open chord and
+  the length together, because an error of the position turns with the substrate. Smoothed
+  increments are correlated, so a smoothed trajectory has only `path_length_ratio`, the plain ratio
+  to an external path.
 - **Smoother.** `RigPoseEstimator::smooth` is a Rauch–Tung–Striebel smoother over the
   increments at the sequence's lever centre, a random walk with the configured motion
   noise. It has a Mahalanobis gate, and bridged steps are unobserved. When the measured step
