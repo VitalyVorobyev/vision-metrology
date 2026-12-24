@@ -112,6 +112,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   evidence, accepts 32% of the calls that left the crack on DamSegment
   ([numbers](../../tools/bead_eval/README.md#the-librarys-operator)). A check against the
   previous frame's contrast and width waits for a consumer with sequences.
+- **`BeadCapTuning::rays` has no upper limit that keeps an end fast.** 10,000 rays take 0.8 s
+  and 100,000 take 52 s, where the default is 61. Refuse a count that means nothing on any end.
 - **Decided: per-station pairing and three passes stay the bead tracker's defaults.** The
   evidence is split. On DamSegment's test split, coupled pairing with one pass locks more
   often and accepts fewer wrong locks

@@ -558,7 +558,7 @@ jobs:
         run: cargo test --workspace --all-features
 
   # The tests above keep overflow checks and debug assertions. These run the build that users
-  # get: bit pins and tight tolerances must hold there too. A pull request leaves out
+  # get: tight tolerances must hold there too. A pull request leaves out
   # link-time optimisation, which triples the compile time; main has it.
   release-tests:
     needs: changes

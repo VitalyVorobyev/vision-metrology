@@ -164,6 +164,11 @@ node tools/smoke-npm.mjs
 - **Placement.** Unit tests are inline (`#[cfg(test)] mod tests`). Integration tests live
   in `crates/*/tests/`, including the accuracy suite (`tests/accuracy.rs`) and the
   cross-algorithm checks.
+- **One behaviour, one test.** Look for a test to sharpen before you add one. Settings that are
+  refused, and cases that differ only in numbers, are rows of one table. A test must fail when
+  the behaviour is wrong: try it, by breaking the code. Python tests hold what the binding adds
+  (names, units, types, errors, threads), and lab tests what the lab adds; Rust holds the
+  algorithm. Do not test a derive, a getter or a test helper that is easy to read.
 - **Fixtures are deterministic synthetic images with known geometry**, anti-aliased when
   subpixel accuracy is asserted. There is no unseeded RNG.
 - **Assertions state the expected geometry and the tolerance:**
@@ -200,9 +205,8 @@ node tools/smoke-npm.mjs
   ground truth, in CI, deterministic. *Public real*: a registered dataset with a frozen
   split, reported with bootstrap intervals. *Private*: application sequences under opaque
   labels, aggregates only. Tracked files never name private data beyond those labels.
-- **Private datasets.** Tests that need one skip with a message when it is absent. The
-  datasets are not distributed:
-  - the can-end frames used by `inspect_canend`, `pose_audit`, `pose_truth` and the lab's folder test;
+- **Private datasets** are not distributed, and no test needs one:
+  - the can-end frames, which the examples `inspect_canend`, `pose_audit` and `pose_truth` read;
   - the glue-rig sequence in `data/glue-rig`, which the example `align_crops` reads.
 
 ## Benchmarks
