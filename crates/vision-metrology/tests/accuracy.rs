@@ -21,8 +21,7 @@
 use vision_metrology::corr::{DisplacementConfig, Refine, displacement};
 use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_circle};
 use vision_metrology::matching::{
-    CropSpec, Refinement, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig,
-    ShapeSearchConfig,
+    CropSpec, Refinement, ShapeModel, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
 };
 use vision_metrology::measure::{
     Caliper, MeasureConfig, MeasureRect, PolaritySelect, ProfileConfig,
@@ -45,6 +44,9 @@ fn open(points: &[Point2f]) -> vision_metrology::curve::Curve {
 #[path = "support/shapes.rs"]
 mod shapes;
 use shapes::{sdf_box, smoothstep};
+#[path = "support/thread_counts.rs"]
+mod thread_counts;
+use thread_counts::ShapeMatcher;
 
 // Strip and caliper rows on CaliperBench's pixel-integrated image model.
 #[path = "accuracy/strip.rs"]
@@ -1023,7 +1025,7 @@ fn scale_estimate_vs_scan_cost() {
     };
 
     // Warm up (pyramid/scratch-buffer allocation should not count).
-    let _ = ShapeMatcher::new()
+    let _ = vision_metrology::matching::ShapeMatcher::new()
         .find(scene.as_view(), &scan_model, &scan_cfg)
         .expect("a valid config");
     let _ = find_scale_invariant(&narrow_model, scene.as_view(), ScaleHint::Roi(roi), &ev_cfg);
@@ -1031,7 +1033,7 @@ fn scale_estimate_vs_scan_cost() {
     const TRIALS: u32 = 5;
     let t0 = std::time::Instant::now();
     for _ in 0..TRIALS {
-        let mut matcher = ShapeMatcher::new();
+        let mut matcher = vision_metrology::matching::ShapeMatcher::new();
         let m = matcher
             .find(scene.as_view(), &scan_model, &scan_cfg)
             .expect("a valid config");

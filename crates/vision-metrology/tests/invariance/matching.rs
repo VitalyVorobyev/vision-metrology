@@ -7,6 +7,7 @@ use vision_metrology::{Edgel, Image, Point2f, Polyline2f, Rect2f, Similarity2f, 
 
 use crate::relations::*;
 use crate::scenes::PART;
+use crate::thread_counts::ShapeMatcher;
 
 /// The reference point: the scene's turning centre.
 const ORIGIN: (f32, f32) = (52.0, 48.0);

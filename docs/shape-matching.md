@@ -261,6 +261,22 @@ as many others, at most 32, which `truncated()` does not count. **An image witho
 models with few points on the coarsest level and 2% for others with the default cap, and
 [at most 63%](evidence/matching.md#few-points-on-the-coarsest-level).
 
+### Several threads
+
+A search runs on the thread that calls it. With the Cargo feature `rayon`, off by default,
+`ShapeMatcher::with_threads(n)` makes a matcher with `n` threads of its own; in Python it is
+`ShapeMatcher(config, threads=n)`, and the wheel has the feature. The npm package has no threads.
+**The result is the same to the last bit for any number of threads.**
+
+- **The slower the search, the more it helps.** On a circuit board with 43 pads four threads took
+  64% off the time, on a cluttered scene 39%, on a clean one 30%, and a search around a known
+  pose got 3% slower ([all scenes](evidence/speed.md#shape-matching-on-several-threads)). Beyond four
+  threads, searches of a few milliseconds gain nothing more.
+- **For many images, run one matcher without threads on each of your own threads.** Every core then
+  works on an image of its own, and nothing waits.
+- The threads belong to the matcher and sleep between searches. The matcher starts exactly as many as
+  you ask for, so several such matchers, or one in each worker of a pool, add up to more threads than cores.
+
 ## Persisting a model
 
 With the `serde` feature, a model built offline ships to the machine as an

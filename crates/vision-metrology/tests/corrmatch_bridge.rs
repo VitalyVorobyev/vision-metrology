@@ -15,14 +15,15 @@ use corrmatch::{
     CompileConfig, MatchConfig as CorrMatchConfig, Matcher as CorrMatcher, RotationSearch,
     Template as CorrTemplate,
 };
-use vision_metrology::matching::{
-    ShapeMatcher, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
-};
+use vision_metrology::matching::{ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig};
 use vision_metrology::{Image, Point2f, Rect2f};
 
 #[path = "support/shapes.rs"]
 mod shapes;
 use shapes::{sdf_box, smoothstep};
+#[path = "support/thread_counts.rs"]
+mod thread_counts;
+use thread_counts::ShapeMatcher;
 
 const W: usize = 480;
 const H: usize = 360;

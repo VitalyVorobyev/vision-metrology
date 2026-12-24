@@ -109,6 +109,7 @@ the list is contiguous and that every citation resolves.
 12. **Determinism.** No unseeded RNG in library code: a sampler such as RANSAC takes its seed
     from the config. Tests use synthetic fixtures, seeded if
     randomness is unavoidable. f32 sort ties are broken explicitly, e.g. `(−score, x, y)`.
+    A result does not depend on the number of threads, to the last bit.
 13. **Toolchain.** Edition 2024; the MSRV is `rust-version` in the root `Cargo.toml`;
     nalgebra is `>=0.34, <0.36`, so a downstream crate can share one nalgebra with
     calibration-rs. `Cargo.lock` stays on the newest version, and CI tests both ends of

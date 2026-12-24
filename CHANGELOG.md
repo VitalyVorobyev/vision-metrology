@@ -165,9 +165,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The lab's mosaic takes the plane to composite on, and returns the ZNCC of each pair of cameras over
   their overlap. It used `z = 0` of the calibration: for a rig whose reference is a camera, that plane
   goes through the camera, and the mosaic was empty.
+- **One shape search on several threads**: `ShapeMatcher::with_threads` with the new Cargo feature `rayon`,
+  off by default, and `ShapeMatcher(threads=...)` in Python. The result is the same to the last bit. Four
+  threads took 64% off the time on a circuit board with 43 pads, 39% in clutter and 30% on a clean frame; a
+  search around a known pose gains nothing. [The guide](docs/shape-matching.md#several-threads) says when to
+  use one matcher per thread instead.
 
 ### Changed
 
+- **Shape matching takes less time, with identical results**: 27% fewer instructions on a synthetic frame, clean
+  or cluttered, 40% fewer on a circuit board, 35 to 39% fewer over a range of scales and about 10% fewer around a known pose.
 - **Binary morphology takes the same time at every radius.** `erode_binary`, `dilate_binary`,
   `open_binary` and `close_binary` return the same masks as before. The larger the radius was,
   the more is saved: a dilation by a disk of radius 5 takes a thirtieth of the instructions.
@@ -301,6 +308,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`ShapeMatcher` could score a match too low, or lose it, with a wide `scale_step`** and a wide scale range. A
+  candidate was scored past the area whose gradients had been prepared, so what was found depended on where other
+  candidates lay. With a step of 0.4 it returned 250 poses in twelve test images, and now 262. The default step was
+  not affected up to 5 times the taught size.
 - **`ShapeSearchConfig::angle_range` was cut at ±180° with a default model.** A search over 0° to
   360° covered only 0° to 180°, and one over 160° to 200° ended at 180°. Parts at the other angles
   were not found, without a sign. A model of a full turn can now be searched over any

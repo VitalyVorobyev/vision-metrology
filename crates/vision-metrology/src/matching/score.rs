@@ -206,18 +206,19 @@ pub(crate) fn score_span(
     }
 }
 
-/// Positions per block in the blocked span scorer.
+/// Score a run of positions block by block.
 ///
 /// Inside a block the loop runs point-major: one model point is applied to all
-/// `BLOCK` consecutive positions before the next point. For an in-bounds run
+/// `N` consecutive positions before the next point. For an in-bounds run
 /// the reads are `dir[2k], dir[2k+1], dir[2k+2], …` — a contiguous
-/// interleaved pattern the autovectorizer turns into deinterleaving loads and
-/// FMAs. Per-lane sums accumulate in the identical order as the scalar
+/// interleaved pattern the autovectorizer turns into deinterleaving loads.
+/// Per-lane sums accumulate in the identical order as the scalar
 /// `score_impl` (point 0, 1, 2, …), and the greedy bound is checked at the
 /// same 8-point boundaries, so the output is **bit-identical** to the scalar
 /// path — the blocking changes only how much work aborted positions cost.
-const BLOCK: usize = 32;
-
+///
+/// The widths are constants, so that the compiler unrolls the loops over a block: 32 and 8 for
+/// the rows of the sweep, 5 for those of the descent.
 fn span_impl<const POL: u8>(
     field: &DirectionField,
     rot: &[RotPoint],
@@ -234,25 +235,24 @@ fn span_impl<const POL: u8>(
     let (w, h) = (field.width(), field.height());
     let dir = field.dir();
 
-    let mut i = 0usize;
-    while i < out.len() {
-        let bw = (out.len() - i).min(BLOCK);
-        span_block::<POL>(
-            dir,
-            w,
-            h,
-            rot,
-            x0 + i as i32,
-            qy,
-            bound,
-            &mut out[i..i + bw],
-        );
-        i += bw;
+    let mut x = x0;
+    let mut rest = out;
+    macro_rules! blocks {
+        ($($width:literal)*) => {$(
+            let (blocks, after) = rest.as_chunks_mut::<$width>();
+            for block in blocks {
+                span_block::<POL, $width>(dir, w, h, rot, x, qy, bound, block);
+                x += $width;
+            }
+            rest = after;
+        )*};
     }
+    blocks!(32 8 5 1);
+    debug_assert!(rest.is_empty());
 }
 
 #[allow(clippy::too_many_arguments)]
-fn span_block<const POL: u8>(
+fn span_block<const POL: u8, const N: usize>(
     dir: &[f32],
     w: usize,
     h: usize,
@@ -260,13 +260,12 @@ fn span_block<const POL: u8>(
     bx: i32,
     qy: i32,
     bound: Bound,
-    out: &mut [f32],
+    out: &mut [f32; N],
 ) {
-    let bw = out.len();
     let n = rot.len();
-    let mut sums = [0.0f32; BLOCK];
-    let mut dead = [false; BLOCK];
-    let mut alive = bw;
+    let mut sums = [0.0f32; N];
+    // As wide as a sum, so that the check below is a vector operation.
+    let mut dead = [0u32; N];
 
     let mut j = 0usize;
     while j < n {
@@ -275,15 +274,15 @@ fn span_block<const POL: u8>(
             let py = qy + p.oy;
             let xs = bx + p.ox;
             // Fast path: the whole block row is inside the image.
-            if (py as usize) < h && xs >= 0 && xs as usize + bw <= w {
+            if (py as usize) < h && xs >= 0 && xs as usize + N <= w {
                 let base = 2 * (py as usize * w + xs as usize);
-                let row = &dir[base..base + 2 * bw];
-                for (l, s) in sums[..bw].iter_mut().enumerate() {
+                let row = &dir[base..base + 2 * N];
+                for (l, s) in sums.iter_mut().enumerate() {
                     let c = p.tx * row[2 * l] + p.ty * row[2 * l + 1];
                     *s += if POL == POL_LOCAL { c.abs() } else { c };
                 }
             } else {
-                for (l, s) in sums[..bw].iter_mut().enumerate() {
+                for (l, s) in sums.iter_mut().enumerate() {
                     *s += accumulate::<POL>(dir, w, h, bx + l as i32, qy, *p);
                 }
             }
@@ -291,18 +290,11 @@ fn span_block<const POL: u8>(
         j = end;
 
         let thr = bound.a + bound.b * j as f32;
-        for l in 0..bw {
-            if !dead[l] {
-                let partial = if POL == POL_GLOBAL {
-                    sums[l].abs()
-                } else {
-                    sums[l]
-                };
-                if partial < thr {
-                    dead[l] = true;
-                    alive -= 1;
-                }
-            }
+        let mut alive = N as u32;
+        for (dead, sum) in dead.iter_mut().zip(&sums) {
+            let partial = if POL == POL_GLOBAL { sum.abs() } else { *sum };
+            *dead |= u32::from(partial < thr);
+            alive -= *dead;
         }
         if alive == 0 {
             break;
@@ -311,35 +303,22 @@ fn span_block<const POL: u8>(
         // more than it saves: one deep survivor would drag all lanes to the
         // end. Finish the survivors lane by lane instead — same chunk
         // boundaries, same order, same results.
-        if alive <= bw / 2 && j < n {
-            for l in 0..bw {
-                if !dead[l] {
-                    dead[l] = !finish_lane::<POL>(
-                        dir,
-                        w,
-                        h,
-                        bx + l as i32,
-                        qy,
-                        rot,
-                        j,
-                        bound,
-                        &mut sums[l],
-                    );
+        if alive as usize <= N / 2 && j < n {
+            for (l, (dead, sum)) in dead.iter_mut().zip(&mut sums).enumerate() {
+                if *dead == 0 {
+                    let qx = bx + l as i32;
+                    *dead = u32::from(!finish_lane::<POL>(dir, w, h, qx, qy, rot, j, bound, sum));
                 }
             }
             break;
         }
     }
 
-    for (l, slot) in out.iter_mut().enumerate() {
-        *slot = if dead[l] {
+    for ((slot, dead), sum) in out.iter_mut().zip(dead).zip(sums) {
+        *slot = if dead != 0 {
             f32::NEG_INFINITY
         } else {
-            let total = if POL == POL_GLOBAL {
-                sums[l].abs()
-            } else {
-                sums[l]
-            };
+            let total = if POL == POL_GLOBAL { sum.abs() } else { sum };
             total / n as f32
         };
     }
@@ -455,7 +434,7 @@ pub(crate) fn score_pose(
 
 #[cfg(test)]
 mod tests {
-    use super::{Bound, RotPoint, rotate_into, score_at, score_pose};
+    use super::{Bound, RotPoint, rotate_into, score_at, score_pose, score_span};
     use crate::matching::config::Polarity;
     use crate::matching::model::ModelPoint;
     use vm_primitives::{DirectionField, Image, SmoothKind, Vec2f, Vec2fExt};
@@ -740,5 +719,69 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A span of any width, inside the image and across its borders, holds the bits that scoring
+    /// each of its positions alone gives.
+    #[test]
+    fn a_span_holds_the_scores_of_its_positions() {
+        let mut state = 11u64;
+        let mut random = move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1);
+            (state >> 33) as f32 / (1u64 << 31) as f32
+        };
+        let (w, h) = (90usize, 24usize);
+        // Smooth texture beside noise, so that some positions survive the bound.
+        let image = Image::from_fn(w, h, |x, y| {
+            100.0 * (x as f32 * 0.2 + y as f32 * 0.1).sin() + 60.0 * random()
+        });
+        let mut field = DirectionField::new();
+        field
+            .build(image.as_view(), SmoothKind::Binomial3, 60.0)
+            .expect("a valid gate");
+        let points: Vec<RotPoint> = (0..37)
+            .map(|_| RotPoint {
+                ox: (random() * 24.0) as i32 - 12,
+                oy: (random() * 12.0) as i32 - 6,
+                tx: 0.9 + 0.1 * random(),
+                ty: 0.4 * random(),
+            })
+            .collect();
+        let (mut kept, mut ended) = (0, 0);
+        for polarity in [
+            Polarity::Match,
+            Polarity::IgnoreGlobal,
+            Polarity::IgnoreLocal,
+        ] {
+            for bound in [
+                Bound::never(),
+                Bound::new(points.len(), 0.0, 0.3),
+                Bound::new(points.len(), 0.9, 0.2),
+            ] {
+                for width in 0..=75 {
+                    for (x0, y) in [(-15, 3), (0, -2), (7, 12), (40, 22)] {
+                        let mut span = vec![f32::NAN; width];
+                        score_span(&field, &points, y, x0, polarity, bound, &mut span);
+                        for (i, got) in span.iter().enumerate() {
+                            let x = x0 + i as i32;
+                            let alone = score_at(&field, &points, x, y, polarity, bound);
+                            if alone.is_some() {
+                                kept += 1;
+                            } else {
+                                ended += 1;
+                            }
+                            assert_eq!(
+                                got.to_bits(),
+                                alone.unwrap_or(f32::NEG_INFINITY).to_bits(),
+                                "{polarity:?}, {width} from {x0}, position {i}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(kept > 1000 && ended > 1000, "{kept} kept, {ended} ended");
     }
 }
