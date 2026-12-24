@@ -23,10 +23,6 @@ fn bench_surface(c: &mut Criterion) {
     let wide = Image::from_fn(W, H, |x, y| f32::from(img.data()[y * W + x]));
     let mask = Image::from_fn(W, H, |x, _| u8::from(x > 100));
     let plain = InspectConfig::default();
-    let lit = InspectConfig {
-        fit_light: true,
-        ..Default::default()
-    };
     let tolerant = InspectConfig {
         shift_tolerance: 1.0,
         ..Default::default()
@@ -37,7 +33,7 @@ fn bench_surface(c: &mut Criterion) {
     c.bench_function("surface_inspector_new_tolerance_1_1280x1024", |b| {
         b.iter(|| SurfaceInspector::new(black_box(&model), &tolerant).unwrap())
     });
-    let mut inspector = SurfaceInspector::new(&model, &plain).unwrap();
+    let inspector = SurfaceInspector::new(&model, &plain).unwrap();
     c.bench_function("surface_inspect_u8_1280x1024", |b| {
         b.iter(|| inspector.inspect(black_box(&img), None).unwrap())
     });
@@ -50,10 +46,6 @@ fn bench_surface(c: &mut Criterion) {
                 .inspect(black_box(&img), Some(mask.as_view()))
                 .unwrap()
         })
-    });
-    let mut inspector = SurfaceInspector::new(&model, &lit).unwrap();
-    c.bench_function("surface_inspect_u8_light_1280x1024", |b| {
-        b.iter(|| inspector.inspect(black_box(&img), None).unwrap())
     });
 }
 

@@ -66,7 +66,7 @@ def test_a_defect_is_marked_and_a_good_part_is_not(model):
     cfg = vm.InspectConfig(bright=vm.Limit(10, 5), dark=vm.Limit(10, 5))
     inspector = vm.SurfaceInspector(model, cfg)
     good = inspector.inspect(part(100))
-    assert not good.mask.any() and good.judged == 64 * 48 and good.light is None
+    assert not good.mask.any() and good.judged == 64 * 48
     bad = part(100)
     bad[20:23, 10:18] -= 25
     bad[5, 50] += 40
@@ -101,20 +101,12 @@ def test_a_model_survives_a_file(model, tmp_path):
         vm.ReferenceModel.load(path)
 
 
-def test_changed_light_is_fitted(model):
-    cfg = vm.InspectConfig(bright=vm.Limit(10, 5), dark=vm.Limit(10, 5), fit_light=True)
-    out = vm.SurfaceInspector(model, cfg).inspect(1.4 * part(50) + 11)
-    assert out.light.gain == pytest.approx(1.4, abs=0.02)
-    assert out.light.offset == pytest.approx(11, abs=2.5)
-    assert not out.mask.any()
-
-
 def test_configs(model):
     cfg = vm.InspectConfig()
     assert cfg.bright == cfg.dark == vm.Limit(0.0, 5.0)
     assert repr(cfg) == (
         "InspectConfig(bright=Limit(absolute=0.0, relative=5.0), "
-        "dark=Limit(absolute=0.0, relative=5.0), shift_tolerance=0.0, fit_light=False, "
+        "dark=Limit(absolute=0.0, relative=5.0), shift_tolerance=0.0, "
         "min_images=3)"
     )
     kept = vm.SurfaceInspector(model, vm.InspectConfig(dark=None, shift_tolerance=1.0)).config
@@ -153,9 +145,10 @@ def photo(seed, x0, y0, angle, defects=False):
 
 
 def test_the_guide_finds_the_defects_of_a_bad_part():
-    flow, uneven = re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
+    flow, choose, uneven = re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
     names: dict = {}
     exec(flow, names)
+    exec(choose, names)
     rng = np.random.default_rng(1)
 
     def pose():
@@ -168,6 +161,10 @@ def test_the_guide_finds_the_defects_of_a_bad_part():
     # The scratch and the stain, where they were drawn.
     places = np.array(sorted((d.cx, d.cy) for d in found))
     assert np.abs(places - [(70, 85), (145, 40)]).max() < 2
+    # The lowest limit that new good parts allow finds a fainter defect than the example's.
+    limit = names["choose_limit"]([photo(k, *pose()) for k in range(60, 70)], *learned)
+    assert limit.relative < 5 and limit.absolute == 2 * limit.relative
+    assert len(names["defects"](photo(51, *pose(), defects=True), *learned, limit)) == 2
     printed = io.StringIO()
     with contextlib.redirect_stdout(printed):
         exec(uneven, {})

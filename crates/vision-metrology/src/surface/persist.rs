@@ -37,7 +37,8 @@ impl ReferenceModel {
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] when the bytes are not such a model, were cut short, come from an
-    /// unknown version, or hold a number that no images can give, such as a NaN.
+    /// unknown version, or hold a number that no images can give, such as a NaN. There is no
+    /// checksum: a changed byte that leaves a possible number is not noticed.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Error> {
         const FOREIGN: Error = Error::InvalidConfig("not a valid reference model");
         let (header, body) = bytes.split_at_checked(HEADER).ok_or(FOREIGN)?;

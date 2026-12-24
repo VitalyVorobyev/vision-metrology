@@ -101,12 +101,12 @@ class Condition:
         return model
 
 
-def learned_score(reference: vm.ReferenceModel, aligned, fit_light: bool = False) -> float:
+def learned_score(reference: vm.ReferenceModel, aligned) -> float:
     if aligned is None:
         return np.inf
     everything = vm.Limit(0.0, 0.0)
     inspector = vm.SurfaceInspector(reference, vm.InspectConfig(
-        bright=everything, dark=everything, min_images=2, fit_light=fit_light))
+        bright=everything, dark=everything, min_images=2))
     image, mask = aligned
     found = inspector.inspect(image, mask)
     unit = np.maximum(FLOOR, np.nan_to_num(reference.spread(), nan=np.inf))
@@ -157,16 +157,7 @@ def evaluate(c: Condition, which: str) -> dict:
                                        for a in images], taught)
             return np.array(list(rows))
 
-    refused = {}
-
-    def light_fitted(reference, aligned) -> float:
-        """An image whose light cannot be told is an alarm."""
-        try:
-            return learned_score(reference, aligned, fit_light=True)
-        except ValueError:
-            return np.inf
-
-    against = {"learned": learned_score, "level": level_score, "light fitted": light_fitted}
+    against = {"learned": learned_score, "level": level_score}
     folded = {m: np.zeros(len(c.learn)) for m in against}
     for f in range(FOLDS):
         rest = c.reference([p for i, p in enumerate(c.learn) if i % FOLDS != f])
@@ -187,16 +178,12 @@ def evaluate(c: Condition, which: str) -> dict:
             few = c.reference(c.learn[:n])
             s[f"first {n}"] = [learned_score(few, a) for a in images]
         scores[label] = {"one": one(images), **{k: np.array(v) for k, v in s.items()}}
-        found = np.array([a is not None for a in images])
-        scores[label]["found"] = found
-        refused[label] = int((np.isinf(scores[label]["light fitted"]) & found).sum())
+        scores[label]["found"] = np.array([a is not None for a in images])
     if which == "dev":  # a good part is never scored against a reference that saw it
         scores["good"].update(folded)
-        refused["good"] = int(np.isinf(folded["light fitted"]).sum())
         for n in FEW:
             scores["good"][f"first {n}"][:n] = np.nan
-    return {"name": c.name, "product": c.product, "limits": limits, "scores": scores,
-            "refused": refused}
+    return {"name": c.name, "product": c.product, "limits": limits, "scores": scores}
 
 
 def drop_nan(v: np.ndarray) -> np.ndarray:
@@ -269,17 +256,16 @@ def report(results: list[dict], which: str, confounded: set[str]) -> str:
              "good part, the mean over every good development part as that one.", "",
              "| Conditions | Method | Difference |", "|---|---|---|"]
     for text, group, methods in [
-            ("the others", alike, ["learned", "light fitted", *(f"first {n}" for n in FEW)]),
-            ("all", results, ["learned", "light fitted"])]:
+            ("the others", alike, ["learned", *(f"first {n}" for n in FEW)]),
+            ("all", results, ["learned"])]:
         for m in methods:
             d, low, high = difference(group, m)
             lines.append(f"| {text} | {m} | {d:+.3f} ({low:+.3f} to {high:+.3f}) |")
     for r in results:
-        for m in ("learned", "light fitted"):
-            d, low, high = difference([r], m)
-            lines.append(f"| {r['name']} | {m} | {d:+.3f} ({low:+.3f} to {high:+.3f}) |")
+        d, low, high = difference([r], "learned")
+        lines.append(f"| {r['name']} | learned | {d:+.3f} ({low:+.3f} to {high:+.3f}) |")
     lines += ["", "| Condition | Method | Missed | False alarms | AUC | Limit |", "|---" * 6 + "|"]
-    for method in ("one", "learned", "light fitted", "level"):
+    for method in ("one", "learned", "level"):
         for r in results:
             bad, good = (alarms(r, k, method) for k in ("defective", "good"))
             score_of = Auc(r, method)
@@ -297,7 +283,7 @@ def report(results: list[dict], which: str, confounded: set[str]) -> str:
               "| Product | Method | Missed | False alarms |", "|---|---|---|---|"]
     for product in sorted({r["product"] for r in results}):
         group = [r for r in results if r["product"] == product]
-        for method in ("one", "learned", "light fitted"):
+        for method in ("one", "learned"):
             bad, good = (np.any([alarms(r, k, method) for r in group], 0)
                          for k in ("defective", "good"))
             cells = ([spread((~bad).sum(1), bad.shape[1]), spread(good.sum(1), good.shape[1])]
@@ -305,10 +291,7 @@ def report(results: list[dict], which: str, confounded: set[str]) -> str:
                      [rate(int((~bad).sum()), len(bad)), rate(int(good.sum()), len(good))])
             lines.append(f"| {product} | {method} | " + " | ".join(cells) + " |")
     lost = sum(int((~r["scores"][k]["found"]).sum()) for r in results for k in r["scores"])
-    refused = ", ".join(f"{r['name']} {r['refused']['good']} good and "
-                        f"{r['refused']['defective']} defective" for r in results)
-    lines += ["", f"Images in which the part was not found: {lost}.",
-              f"Images without one light that fits them: {refused}."]
+    lines += ["", f"Images in which the part was not found: {lost}."]
     return "\n".join(lines) + "\n"
 
 

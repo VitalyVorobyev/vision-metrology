@@ -14,10 +14,9 @@ fuzz_target!(|bytes: &[u8]| {
     assert_eq!(model.to_bytes(), bytes, "a load and a save change nothing");
     let config = InspectConfig {
         shift_tolerance: 1.5,
-        fit_light: true,
         ..Default::default()
     };
-    if let Ok(mut inspector) = SurfaceInspector::new(&model, &config) {
+    if let Ok(inspector) = SurfaceInspector::new(&model, &config) {
         let image = Image::new_fill(model.width(), model.height(), 7u8);
         if let Ok(found) = inspector.inspect(&image, None) {
             assert!(found.judged > 0);

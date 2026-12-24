@@ -22,7 +22,7 @@
 //!
 //! let limit = Limit { absolute: 10.0, relative: 4.0 };
 //! let cfg = InspectConfig { bright: Some(limit), dark: Some(limit), ..Default::default() };
-//! let mut inspector = SurfaceInspector::new(&reference, &cfg)?;
+//! let inspector = SurfaceInspector::new(&reference, &cfg)?;
 //!
 //! let mut bad = part(2);
 //! bad.data_mut()[15 * 40 + 30] = 120; // a dark spot
@@ -34,12 +34,10 @@
 //! ```
 
 mod inspect;
-mod light;
 mod persist;
 mod reference;
 
 pub use inspect::{InspectConfig, Inspection, Limit, SurfaceInspector};
-pub use light::LightFit;
 pub use reference::ReferenceModel;
 
 use vm_primitives::{Error, ImageView, Pixel};

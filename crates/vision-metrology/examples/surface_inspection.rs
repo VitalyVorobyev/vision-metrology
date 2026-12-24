@@ -114,7 +114,7 @@ fn main() -> Result<()> {
         dark: limit,
         ..Default::default()
     };
-    let mut inspector = SurfaceInspector::new(&reference, &config)?;
+    let inspector = SurfaceInspector::new(&reference, &config)?;
 
     for (name, seed, defects, want) in
         [("a good part", 101, false, 0), ("a bad part", 102, true, 2)]

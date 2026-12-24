@@ -1,6 +1,5 @@
 use vm_primitives::{AsImageView, Error, Image, ImageView, Pixel};
 
-use super::light::{self, LightFit};
 use super::{ReferenceModel, check_input, is_integer};
 
 /// By how much a pixel must deviate from the reference to be marked: by more than **both** values.
@@ -13,6 +12,9 @@ pub struct Limit {
     /// image. It keeps pixels quiet that happened to vary very little over the good images.
     pub absolute: f32,
     /// Smallest deviation as a multiple of the pixel's spread over the good images. Default: 5.
+    ///
+    /// In a `u8` or `u16` image the spread counts as at least 0.29 grey levels, the error of rounding to
+    /// whole levels: a pixel that had one value in all good images is not marked for a step of 1.
     pub relative: f32,
 }
 
@@ -41,12 +43,6 @@ pub struct InspectConfig {
     /// less well. Leave it at 0 when the good images already lie as far off as the inspected ones will: the
     /// spread then allows for it.
     pub shift_tolerance: f32,
-    /// Fit a gain and an offset to each image before the comparison, for light that changes from image
-    /// to image. Default: false.
-    ///
-    /// Pixels that disagree, such as those of a defect, are left out of the fit. It fails when they
-    /// are the larger part of the region, and it hides a change of the whole surface.
-    pub fit_light: bool,
     /// Pixels learned from fewer images are not judged. Default: 3, at least 2.
     pub min_images: u32,
 }
@@ -57,7 +53,6 @@ impl Default for InspectConfig {
             bright: Some(Limit::default()),
             dark: Some(Limit::default()),
             shift_tolerance: 0.0,
-            fit_light: false,
             min_images: 3,
         }
     }
@@ -103,8 +98,6 @@ pub struct Inspection {
     /// Number of pixels judged. Compare it with the size of your part: a pixel outside the mask, or
     /// one that too few good images covered, is never marked.
     pub judged: usize,
-    /// The light that was taken out, with [`fit_light`](InspectConfig::fit_light).
-    pub light: Option<LightFit>,
 }
 
 impl Inspection {
@@ -126,13 +119,10 @@ pub struct SurfaceInspector {
     config: InspectConfig,
     /// 255 where the reference knows enough to judge.
     judged: Image<u8>,
-    /// Mean of the reference, 0 where it does not judge.
-    mean: Vec<f32>,
     /// Range of the reference within the shift tolerance, and beyond it by the limits. Infinite where
     /// it does not judge.
     range: Vec<[f32; 2]>,
     limits: Vec<[f32; 2]>,
-    light: light::Scratch,
 }
 
 impl SurfaceInspector {
@@ -168,22 +158,13 @@ impl SurfaceInspector {
                 (hi + reach(config.bright, s)) as f32,
             ];
         }
-        let mean = |i: usize| {
-            if known(i) {
-                reference.mean[i] as f32
-            } else {
-                0.0
-            }
-        };
         Ok(Self {
             width: w,
             height: h,
             config: config.clone(),
             judged,
-            mean: (0..w * h).map(mean).collect(),
             range,
             limits,
-            light: light::Scratch::default(),
         })
     }
 
@@ -205,11 +186,9 @@ impl SurfaceInspector {
     ///
     /// # Errors
     /// - [`Error::SizeMismatch`] when the image or the mask has another size than the reference.
-    /// - [`Error::Degenerate`] for a NaN or infinite pixel that the mask does not leave out. With
-    ///   [`fit_light`](InspectConfig::fit_light), also when no light turns the reference into the
-    ///   image, and [`Error::InsufficientData`] for fewer than 8 pixels to fit it to.
+    /// - [`Error::Degenerate`] for a NaN or infinite pixel that the mask does not leave out.
     pub fn inspect<V: AsImageView>(
-        &mut self,
+        &self,
         image: V,
         mask: Option<ImageView<'_, u8>>,
     ) -> Result<Inspection, Error>
@@ -219,32 +198,15 @@ impl SurfaceInspector {
         let image = image.as_view();
         let (w, h) = (self.width, self.height);
         check_input(&image, mask.as_ref(), (w, h))?;
-        let light = if self.config.fit_light {
-            Some(light::fit(
-                &image,
-                mask.as_ref(),
-                &self.mean,
-                self.judged.data(),
-                &mut self.light,
-            )?)
-        } else {
-            None
-        };
         let mut out = Inspection {
             deviation: Image::zeros(w, h),
             bright: Image::zeros(w, h),
             dark: Image::zeros(w, h),
             judged: 0,
-            light,
         };
-        // Back to the light of the reference: `(v − offset) / gain`.
-        let (a, b) = light.map_or((1.0, 0.0), |l| {
-            let inverse = 1.0 / f64::from(l.gain);
-            (inverse as f32, (-f64::from(l.offset) * inverse) as f32)
-        });
         // Good images that round to one value have no spread, so an integer image is given that of its own rounding.
         let floor = if is_integer::<V::Pixel>() {
-            ROUNDING * a
+            ROUNDING
         } else {
             0.0
         };
@@ -268,9 +230,9 @@ impl SurfaceInspector {
                     .count(),
             };
             match mask {
-                None => rows.compare(image.row(y).iter().map(|v| (a * v.to_f32() + b, true))),
+                None => rows.compare(image.row(y).iter().map(|v| (v.to_f32(), true))),
                 Some(m) => rows.compare(
-                    (image.row(y).iter().zip(m.row(y))).map(|(v, &m)| (a * v.to_f32() + b, m != 0)),
+                    (image.row(y).iter().zip(m.row(y))).map(|(v, &m)| (v.to_f32(), m != 0)),
                 ),
             }
         }

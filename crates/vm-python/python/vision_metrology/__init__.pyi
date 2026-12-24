@@ -2440,14 +2440,11 @@ class InspectConfig:
       was learned at; 0 to 4. A pixel then deviates only by what lies outside the range of the reference
       within that distance. Leave it at 0 when the good images already lie as far off as the
       inspected ones will.
-    - `fit_light`: fit a gain and an offset to each image first, for light that changes from
-      image to image. It hides a change of the whole surface.
     - `min_images`: pixels learned from fewer images are not judged; at least 2."""
 
     bright: Optional[Limit]
     dark: Optional[Limit]
     shift_tolerance: float
-    fit_light: bool
     min_images: int
     def __new__(
         cls,
@@ -2455,7 +2452,6 @@ class InspectConfig:
         bright: Optional[Limit] = Limit(0.0, 5.0),
         dark: Optional[Limit] = Limit(0.0, 5.0),
         shift_tolerance: float = 0.0,
-        fit_light: bool = False,
         min_images: int = 3,
     ) -> InspectConfig: ...
 
@@ -2514,8 +2510,7 @@ class SurfaceInspector:
     def inspect(self, image: ImageAny, mask: Optional[ImageU8] = None) -> Inspection:
         """Compare `image` with the reference; with a `mask`, only where it is not 0. A part
         without a defect gives empty masks. Raises `ValueError` for another size, for a NaN or
-        infinite pixel that the mask does not leave out, and, with `fit_light`, when no light turns the
-        reference into the image."""
+        infinite pixel that the mask does not leave out."""
 
 @final
 class Inspection:
@@ -2538,28 +2533,6 @@ class Inspection:
     def judged(self) -> int:
         """Number of pixels judged. A pixel outside the mask, or one that too few good images
         covered, is never marked."""
-    @property
-    def light(self) -> Optional[LightFit]:
-        """The light that was taken out, with `fit_light`."""
-
-@final
-class LightFit:
-    """How the light of an image differs from that of the reference:
-    `image = gain * reference + offset`."""
-
-    @property
-    def gain(self) -> float:
-        """Factor of the grey levels; 1 where the reference is too even to tell a gain from
-        an offset."""
-    @property
-    def offset(self) -> float:
-        """Offset in grey levels of the image."""
-    @property
-    def rms(self) -> float:
-        """Root mean square of what the fit leaves, in grey levels of the image."""
-    @property
-    def used(self) -> int:
-        """Pixels used: those of an even grid of up to about 16 000 that agree with the fit."""
 
 @final
 class ShapeMatcher:

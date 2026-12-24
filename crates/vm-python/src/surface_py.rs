@@ -4,8 +4,8 @@
 use numpy::PyArray2;
 use pyo3::prelude::*;
 use vision_metrology::surface::{
-    InspectConfig as NativeConfig, Inspection as NativeInspection, LightFit as NativeLight,
-    Limit as NativeLimit, ReferenceModel as NativeModel, SurfaceInspector as NativeInspector,
+    InspectConfig as NativeConfig, Inspection as NativeInspection, Limit as NativeLimit,
+    ReferenceModel as NativeModel, SurfaceInspector as NativeInspector,
 };
 use vm_primitives::{Image, ImageView};
 
@@ -63,7 +63,6 @@ pub struct InspectConfig {
     pub bright: Option<Limit>,
     pub dark: Option<Limit>,
     pub shift_tolerance: f32,
-    pub fit_light: bool,
     pub min_images: u32,
 }
 
@@ -75,21 +74,18 @@ impl InspectConfig {
         bright = Some(NativeLimit::default().into()),
         dark = Some(NativeLimit::default().into()),
         shift_tolerance = 0.0,
-        fit_light = false,
         min_images = 3,
     ))]
     fn new(
         bright: Option<Limit>,
         dark: Option<Limit>,
         shift_tolerance: f32,
-        fit_light: bool,
         min_images: u32,
     ) -> Self {
         Self {
             bright,
             dark,
             shift_tolerance,
-            fit_light,
             min_images,
         }
     }
@@ -99,13 +95,7 @@ impl InspectConfig {
     }
 }
 
-class_repr!(InspectConfig(
-    bright,
-    dark,
-    shift_tolerance,
-    fit_light,
-    min_images
-));
+class_repr!(InspectConfig(bright, dark, shift_tolerance, min_images));
 
 impl From<&InspectConfig> for NativeConfig {
     fn from(c: &InspectConfig) -> Self {
@@ -113,7 +103,6 @@ impl From<&InspectConfig> for NativeConfig {
             bright: c.bright.map(Into::into),
             dark: c.dark.map(Into::into),
             shift_tolerance: c.shift_tolerance,
-            fit_light: c.fit_light,
             min_images: c.min_images,
         }
     }
@@ -125,7 +114,6 @@ impl From<&NativeConfig> for InspectConfig {
             bright: c.bright.map(Into::into),
             dark: c.dark.map(Into::into),
             shift_tolerance: c.shift_tolerance,
-            fit_light: c.fit_light,
             min_images: c.min_images,
         }
     }
@@ -240,36 +228,6 @@ impl ReferenceModel {
     }
 }
 
-/// How the light of an image differs from that of the reference.
-#[pyclass(get_all, frozen, skip_from_py_object)]
-#[derive(Debug, Clone, Copy)]
-pub struct LightFit {
-    pub gain: f32,
-    pub offset: f32,
-    pub rms: f32,
-    pub used: usize,
-}
-
-#[pymethods]
-impl LightFit {
-    fn __repr__(&self) -> String {
-        self.py_repr()
-    }
-}
-
-class_repr!(LightFit(gain, offset, rms, used));
-
-impl From<NativeLight> for LightFit {
-    fn from(l: NativeLight) -> Self {
-        Self {
-            gain: l.gain,
-            offset: l.offset,
-            rms: l.rms,
-            used: l.used,
-        }
-    }
-}
-
 /// What a :class:`SurfaceInspector` found in one image.
 #[pyclass(get_all, frozen, skip_from_py_object)]
 pub struct Inspection {
@@ -278,17 +236,12 @@ pub struct Inspection {
     pub dark: Py<PyArray2<u8>>,
     pub mask: Py<PyArray2<u8>>,
     pub judged: usize,
-    pub light: Option<LightFit>,
 }
 
 #[pymethods]
 impl Inspection {
     fn __repr__(&self) -> String {
-        format!(
-            "Inspection(judged={}, light={})",
-            self.judged,
-            self.light.py_repr()
-        )
+        format!("Inspection(judged={})", self.judged)
     }
 }
 
@@ -352,7 +305,6 @@ impl SurfaceInspector {
             bright,
             dark,
             judged,
-            light,
             ..
         } = out;
         Ok(Inspection {
@@ -361,7 +313,6 @@ impl SurfaceInspector {
             dark: image_to_array(py, dark)?.unbind(),
             mask: image_to_array(py, both)?.unbind(),
             judged,
-            light: light.map(Into::into),
         })
     }
 }
@@ -371,6 +322,5 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<InspectConfig>()?;
     m.add_class::<ReferenceModel>()?;
     m.add_class::<SurfaceInspector>()?;
-    m.add_class::<Inspection>()?;
-    m.add_class::<LightFit>()
+    m.add_class::<Inspection>()
 }

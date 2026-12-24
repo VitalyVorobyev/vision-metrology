@@ -52,9 +52,6 @@ JSON, `{"conditions": [...]}`, one entry per product and light:
 - **Brightness.** `level` scores the median brightness of the whole part, which finds no defect. Where it
   tells good from defective development parts with an AUC above 0.8, the two groups were recorded
   differently. The conditions without this lead the report, and the others come after them, marked.
-- **Light.** The comparison is repeated with the light fitted, against the same baseline. An image
-  whose light cannot be told is an alarm. `fit_light` stays in the library only if at most 1 in 20
-  good development images is refused.
 - `parts.py` refuses to score the test parts twice into the same folder. They were scored twice in all: the
   first run compared with a single good part of each product, and the second averages over all of
   them. Settings, split and learned reference were the same.

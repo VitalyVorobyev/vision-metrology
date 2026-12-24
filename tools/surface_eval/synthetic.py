@@ -58,14 +58,14 @@ def photograph(rng, shift: float, defect=None, gain=1.0, offset=0.0) -> np.ndarr
 
 
 def table(title: str, learn_shift: float, test_shift: float, tolerance: float,
-          images: int = 20, fit_light: bool = False, relit: bool = False) -> None:
+          images: int = 20, relit: bool = False) -> None:
     rng = np.random.default_rng(1)
     reference = vm.ReferenceModel(SIDE, SIDE)
     for _ in range(images):
         reference.add(photograph(rng, learn_shift))
     any_ = vm.Limit(0.0, 0.0)
     inspector = vm.SurfaceInspector(reference, vm.InspectConfig(
-        bright=any_, dark=any_, shift_tolerance=tolerance, fit_light=fit_light))
+        bright=any_, dark=any_, shift_tolerance=tolerance))
     unit = np.maximum(2.0, reference.spread())
 
     def measure(defect=None) -> float:
@@ -83,14 +83,59 @@ def table(title: str, learn_shift: float, test_shift: float, tolerance: float,
         print(f"| {c} | " + " | ".join(f"{100 * v:.0f}%" for v in cells) + " |", flush=True)
 
 
+def largest(mask: np.ndarray) -> int:
+    """Pixels of the largest region."""
+    labels, n = vm.label_components(mask, 8)
+    return max((s.pixel_count for s in vm.component_stats(labels, n)), default=0) if n else 0
+
+
+def limits() -> None:
+    """What fixed limits find of a defect of 3 times the noise, and mark on good images."""
+    rng = np.random.default_rng(1)
+    reference = vm.ReferenceModel(SIDE, SIDE)
+    for _ in range(20):
+        reference.add(photograph(rng, 0.25))
+    sizes = SIZES[1:]
+    bad = [[photograph(rng, 0.25, (3, s)) for _ in range(16)] for s in sizes]
+    good = [photograph(rng, 0.25) for _ in range(GOOD)]
+    print("\nFixed limits, 20 good images, contrast 3 times the noise, regions of 8 px or more.\n")
+    print("| absolute / relative | " + " | ".join(f"{s} px" for s in sizes) + " | Good images |")
+    print("|---" * (len(sizes) + 2) + "|")
+    for relative in (5, 4, 3, 2.5, 2):
+        limit = vm.Limit(2 * relative, relative)
+        inspector = vm.SurfaceInspector(reference, vm.InspectConfig(bright=limit, dark=limit))
+        cells = [f"{sum(largest(inspector.inspect(i).mask) >= 8 for i in group)}/{len(group)}"
+                 for group in (*bad, good)]
+        print(f"| {2 * relative:g} / {relative:g} | " + " | ".join(cells) + " |", flush=True)
+
+
+def chance() -> None:
+    """What the default limits mark on good images."""
+    print("\n| Good images | Pixels marked | Largest region |\n|---|---|---|")
+    for images in (5, 10, 20):
+        shares, size = [], 0
+        for seed in range(10):
+            rng = np.random.default_rng(seed)
+            reference = vm.ReferenceModel(SIDE, SIDE)
+            for _ in range(images):
+                reference.add(photograph(rng, 0.25))
+            inspector = vm.SurfaceInspector(reference)
+            for _ in range(10):
+                mask = inspector.inspect(photograph(rng, 0.25)).mask
+                shares.append((mask > 0).mean())
+                size = max(size, largest(mask))
+        print(f"| {images} | {100 * np.mean(shares):.3f}% | {size} px |", flush=True)
+
+
 def main() -> int:
     table("Good and inspected images within 0.25 px", 0.25, 0.25, 0.0)
     table("Good and inspected images within 1 px", 1.0, 1.0, 0.0)
     table("Good images within 0.25 px, inspected ones within 1 px", 0.25, 1.0, 0.0)
     table("The same, with a shift tolerance of 1 px", 0.25, 1.0, 1.0)
     table("Light changing by 15% and 10 levels", 0.25, 0.25, 0.0, relit=True)
-    table("The same, with the light fitted", 0.25, 0.25, 0.0, relit=True, fit_light=True)
     table("5 good images within 0.25 px", 0.25, 0.25, 0.0, images=5)
+    limits()
+    chance()
     return 0
 
 

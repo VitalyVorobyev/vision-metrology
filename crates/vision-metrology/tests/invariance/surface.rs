@@ -43,7 +43,7 @@ fn inspect(i: &Raster, f: &Frame) -> Result<vision_metrology::surface::Inspectio
         shift_tolerance: 1.0,
         ..Default::default()
     };
-    let mut inspector = SurfaceInspector::new(&learn(i, f)?, &cfg)?;
+    let inspector = SurfaceInspector::new(&learn(i, f)?, &cfg)?;
     let (level, step) = ((60.0 * f.gain + f.offset) as f32, 30.0 * f.gain as f32);
     on_any_depth!(i, |v| {
         let lit = Image::from_fn(i.w, i.h, |x, y| {
