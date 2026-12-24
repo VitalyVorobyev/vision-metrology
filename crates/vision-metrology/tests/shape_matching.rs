@@ -209,6 +209,84 @@ fn t21_an_angle_range_may_straddle_pi() {
     assert!(err < 1.0, "angle error {err:.2} deg, got {}", m.angle());
 }
 
+/// A model of a full turn allows every angle, however the search writes its range.
+#[test]
+fn a_search_range_may_reach_past_the_ends_of_a_full_turn() {
+    let model = build_bracket_model(&ShapeModelConfig::default());
+    let found = |truth: f32, from: f32, to: f32| {
+        let cfg = ShapeSearchConfig {
+            angle_range: Some((from.to_radians(), to.to_radians())),
+            ..Default::default()
+        };
+        let truth = truth.to_radians();
+        let m = find_one(&bracket_at(256.0, 256.0, truth, 1.0), &model, &cfg);
+        m.is_some_and(|m| wrap_angle(m.angle() - truth).abs() < 0.02)
+    };
+    for (truth, from, to) in [
+        (190.0, 160.0, 200.0),
+        (-170.0, 160.0, 200.0),
+        (170.0, -200.0, -160.0),
+        (270.0, 0.0, 360.0),
+        (100.0, 0.0, 360.0),
+        (300.0, 0.0, f32::INFINITY),
+        (100.0, -1e7, 1e7),
+        (100.0, f32::NEG_INFINITY, -4.0),
+        (45.0, 3640.0, 3650.0),
+    ] {
+        assert!(found(truth, from, to), "{truth} in {from}..{to}");
+    }
+    // The range still limits the search, also where one coarse step covers it.
+    assert!(!found(120.0, 160.0, 200.0));
+    let mut cfg = ShapeSearchConfig {
+        angle_range: Some((0.0, 0.0)),
+        min_score: Some(0.2),
+        refinement: Refinement::None,
+        ..Default::default()
+    };
+    cfg.tuning.angle_step = Some(0.8);
+    let turned = bracket_at(256.0, 256.0, 110f32.to_radians(), 1.0);
+    if let Some(m) = find_one(&turned, &model, &cfg) {
+        assert!(m.angle().abs() <= 0.8, "{}", m.angle());
+    }
+}
+
+/// A full turn has no ends, so where its grid begins must not decide whether a part is found.
+/// A partly hidden part can win its best coarse pose a step off, across that beginning.
+#[test]
+fn a_part_is_found_wherever_a_full_turn_begins() {
+    use std::f32::consts::{PI, TAU};
+    let model_from = |start: f32| {
+        build_bracket_model(&ShapeModelConfig {
+            angle_range: (start, start + TAU),
+            ..Default::default()
+        })
+    };
+    let (near, far) = (model_from(-PI), model_from(0.0));
+    let cfg = ShapeSearchConfig::default();
+    let mut lost = Vec::new();
+    for half_degrees in 4..16 {
+        let truth = PI - (0.5 * half_degrees as f32).to_radians();
+        for side in 0..16 {
+            let (sn, cs) = (side as f32 * TAU / 16.0).sin_cos();
+            let mut scene = bracket_at(256.0, 256.0, truth, 1.0);
+            let cover = Rect2f {
+                x: 232.0 + 50.0 * cs,
+                y: 232.0 + 50.0 * sn,
+                width: 48.0,
+                height: 48.0,
+            };
+            occlude(&mut scene, cover);
+            let score = |model| find_one(&scene, model, &cfg).map_or(0.0, |m| m.score);
+            let (here, there) = (score(&near), score(&far));
+            assert!(there > 0.7, "{truth} {side}: {there}");
+            if here < there - 0.1 {
+                lost.push((truth.to_degrees(), side, there, here));
+            }
+        }
+    }
+    assert!(lost.is_empty(), "(deg, cover, there, here) {lost:?}");
+}
+
 #[test]
 fn t19_a_uniform_scene_yields_nothing() {
     let model = build_bracket_model(&ShapeModelConfig::default());
