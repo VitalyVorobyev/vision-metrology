@@ -25,7 +25,7 @@ pub struct FitConfig {
     pub seed: u64,
     /// Maximum refinement iterations.
     pub max_iters: usize,
-    /// Convergence threshold in pixels.
+    /// Convergence threshold in the unit of the points. The default, 1e-4, suits pixels.
     pub tol: f32,
 }
 

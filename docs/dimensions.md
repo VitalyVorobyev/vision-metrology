@@ -76,7 +76,8 @@ each with `pixel_to_plane`, and fit the results. Converting a fitted shape is wr
 tilted camera, where a circle is an ellipse, and it loses the covariance.
 
 - **Lengths in `FitConfig` are in the unit of the points.** A Tukey radius of 0.3 px is 0.06 at
-  0.2 mm per pixel.
+  0.2 mm per pixel. Scale `tol` too: its default of 1e-4 suits pixels, and becomes 2e-5 in millimetres
+  or 2e-8 in metres. Too large a `tol` stops a fit early, and it still says `Converged`.
 - **Choose the robust radius from the scatter of the edge points**, at 4 to 6 times. With
   a larger one, points that are off by less than the radius stay in the fit and shift it. With one
   below 3 times the scatter, good points are lost. Take the scatter over several parts.

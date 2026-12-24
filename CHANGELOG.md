@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A percentile takes the percentage as you write it**, in `Histogram::percentile` and `stretch_contrast`, and in
   Python's `stretch_contrast`. 99.9 is stored as 99.9000015, so the 99.9th percentile of 1000 values was the
   largest of them, and one hot pixel set the white level. It is now the 999th.
+- The documentation of `FitConfig::tol` said that it is in pixels. It is in the unit of the points, and the
+  documentation says what to set for points in millimetres or metres.
 
 ### Migration
 

@@ -269,7 +269,14 @@ pub struct FitConfig {
     /// Maximum refinement iterations, 100 by default. `0` returns the algebraic solution. When
     /// they run out, [`Fit::status`] is [`FitStatus::NotConverged`].
     pub max_iters: usize,
-    /// Stop when the parameter update falls below this, in pixels, wherever the points lie. At 0
+    /// Stop when the parameter update falls below this, in the unit of the points, wherever they lie.
+    ///
+    /// The default, 1e-4, suits points in pixels. For points in another unit, multiply it by the
+    /// size of a pixel in that unit: at 0.05 mm per pixel, 5e-6 for points in millimetres and 5e-9 for
+    /// points in metres. A fit in metres with the default stops at an update of 0.1 mm and still says
+    /// [`FitStatus::Converged`].
+    ///
+    /// At 0
     /// or a negative value every one of the `max_iters` iterations runs, and the fit has
     /// converged if the last update was within the rounding of `f32`. At infinity one runs. Every
     /// fitter returns [`Error::InvalidConfig`] for NaN.
