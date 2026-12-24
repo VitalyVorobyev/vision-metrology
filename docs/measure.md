@@ -330,8 +330,14 @@ The fields, with their defaults, are in rustdoc.
   continuous one does not, at several times the cost. Its profile is the smoothed
   intensity, which the level methods read as it is. A sample whose support leaves the
   image reads 0 and is never evidence: `border` is not used, gradient peaks are found on
-  the rest of the profile, and a level method rejects it with `OffImage`. The phase sweep
-  in [`performance.md`](performance.md) gives the bias and locking per σ.
+  the rest of the profile, and a level method rejects it with `OffImage`. The
+  [phase sweep](evidence/edges-and-calipers.md#sub-pixel-phase-sweep-and-the-locking-index) gives the bias and
+  locking per σ.
+
+  ![Error over the shift of a sharp edge within a pixel: up to 0.04 px for the default caliper at 15°](assets/chart-phase-bias.svg)
+
+  A lens blurs every edge a little, and that helps: with a blur of σ 0.5 px the worst error of the continuous profile at
+  σ 1.5 px falls from 0.032 to 0.010 px.
 - **`profile.step`** — profile sampling step along the scan axis, in pixels.
   `1.0` is one entry per pixel; oversampling (`0.5`) buys resolution on a
   sharp edge at proportional cost. A caliper spreads its samples evenly over its full

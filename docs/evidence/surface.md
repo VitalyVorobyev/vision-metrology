@@ -121,6 +121,8 @@ find nothing, and the lowest mark most good images:
 | 5 / 2.5 | 15/16 | 16/16 | 16/16 | 16/16 | 1/100 |
 | 4 / 2 | 16/16 | 16/16 | 16/16 | 16/16 | 63/100 |
 
+![The share found over the diameter, for the first three rows](../assets/chart-defects-found.svg)
+
 **Chance.** The default limits, 0 and 5, on good images of the same part:
 
 | Good images learned | Pixels marked | Largest region in 100 images |

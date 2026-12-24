@@ -8,11 +8,13 @@
 //! ```
 
 mod bench;
+mod charts;
 mod draw;
 mod pcb;
 mod photo;
 mod scenes_a;
 mod scenes_b;
+mod scenes_c;
 
 use anyhow::Result;
 
@@ -33,6 +35,13 @@ fn main() -> Result<()> {
     ];
 
     scenes_a::pyramid_levels()?;
+    scenes_c::dimensions()?;
+    scenes_c::regions()?;
+    scenes_c::surface()?;
+    scenes_c::profiles()?;
+    charts::phase_bias()?;
+    charts::stated_sigma()?;
+    charts::defects_found()?;
 
     let sample_photo = photo::load_source("arduino_uno.png")?;
     let scaling = bench::run_scaling_sweep(&sample_photo.luma)?;

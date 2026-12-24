@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   results say that they count the random error only. Recipes of 0.5.0 load with an allowance of 0.
 - **Lab: the results show how well each fit is supported**, as the calipers used and the RMS, in the
   table and in the CSV file. Teaching a model shows how many points hold its pose, and warns below 4.
+- **The guides are on the website**, as the first part of the [book](https://vitalyvorobyev.github.io/vision-metrology/book/),
+  with a figure in each guide of 0.5.0 and three charts: the error of a caliper within a pixel, the stated standard
+  deviation on real parts, and the size of the defects that are found. The lab README has a screenshot.
+- The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions.
 
 ### Changed
 
@@ -30,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
   often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
   3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
+- The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
+  [evidence page](docs/evidence/bead.md#how-the-tracker-works).
+
 
 ### Fixed
 

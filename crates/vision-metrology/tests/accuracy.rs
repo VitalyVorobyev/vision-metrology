@@ -1345,7 +1345,7 @@ struct Row {
 /// | edge1d_position (px)                 | 0.042               | 0.095            | 0.07            | 0.15              |
 /// | edge2d_position (px)                 | 0.097               | 1.608            | 0.15            | 2.40              |
 /// | caliper_rect_position (px)           | 0.026               | 0.062            | 0.05            | 0.12              |
-/// | fit_circle_radius_and_centre (px)    | 0.325               | 1.135            | 0.50            | 1.75              |
+/// | fit_circle_radius_and_centre (px)    | 0.400               | 1.038            | 0.50            | 1.75              |
 /// | fit_circle_ordinary (px, 2026-12-24) | 0.0332              | 0.1349           | 0.05            | 0.21              |
 /// | lsd_ends_ordinary (px, 2026-12-24)   | 1.5892              | 1.0331           | 2.4             | 1.55              |
 /// | shape_matcher_translation (px)       | 0.003               | 0.011            | 0.02            | 0.03              |

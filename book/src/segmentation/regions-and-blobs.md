@@ -31,7 +31,7 @@ $$\text{fg} \iff v - \mu > \max(k\,\sigma,\; c)$$
   `min_contrast` $c$ keeps noise out where the window holds no object, and `deviations` $k$ follows the
   contrast of the image. For dark objects the left side is $\mu - v$.
 
-The [regions guide](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/regions.md) says which to
+The [regions guide](../guides/regions.md) says which to
 use when, and goes from an image to measured blobs.
 
 ## Label Maps

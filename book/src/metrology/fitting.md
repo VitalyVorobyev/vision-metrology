@@ -58,7 +58,7 @@ $$\sigma_{\text{point}}^2 = \frac{n}{n - p}\,K\,\frac{\sum w \sum \psi^2}{\left(
 
 with $K$ Huber's correction for few points. Without a loss it is $\sum r^2/(n-p)$. **It describes independent
 random errors only.** A biased edge is not in it, and calipers that overlap make it too small. See
-[dimensions and tolerances](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/dimensions.md).
+[dimensions and tolerances](../guides/dimensions.md).
 
 ## Robust Loss Functions (`RobustLoss`)
 

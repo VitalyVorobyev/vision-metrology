@@ -15,5 +15,8 @@ reproducible local generation by `cargo run --release --example gen_showcase --a
 
 - `showcase-laser.png` adds a simulated laser stripe, with speckle and a gap, to a darkened
   crop of `bearing.png` (CC-BY-4.0).
+- `showcase-dimensions.png`, `showcase-regions.png`, `showcase-surface.png` and `showcase-profiles.png` show drawn
+  scenes, not photographs. The charts `chart-*.svg` are drawn from measurements of this library.
+- `lab-inspect.png` is a screenshot of the lab with drawn plates.
 - `birdseye-mosaic.png` is rendered directly from a two-camera calibration fixture via
   `examples/birdseye_mosaic.rs`.

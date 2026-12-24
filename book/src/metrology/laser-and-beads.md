@@ -46,7 +46,7 @@ model cannot place, gets a reason instead of a point. Each point carries its **c
 $\lVert \partial P / \partial c \rVert$: the millimetres it moves per pixel of stripe-centre
 error, lens distortion included. It grows as $1/\sin$ of the angle between ray and sheet.
 
-The [laser guide](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/laser.md)
+The [laser guide](../guides/laser.md)
 has runnable code, the settings to choose, the frames and the usual failures.
 
 ## Curve-Prior Bead Tracking (`BeadTracker`)

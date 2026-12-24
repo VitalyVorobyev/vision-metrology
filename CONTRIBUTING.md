@@ -269,8 +269,8 @@ run, never absolute times across runs.
 
 ### Illustrations
 
-`docs/assets/showcase-*.png` and `pyramid-levels.png` are generated from the open-licensed
-photographs in `docs/assets/sources/`:
+`docs/assets/showcase-*.png`, `pyramid-levels.png` and `chart-*.svg` are generated from the open-licensed
+photographs in `docs/assets/sources/`, from drawn scenes and from tables in `docs/evidence/`:
 
 ```bash
 cargo run --release -p vision-metrology --example gen_showcase --all-features
@@ -279,7 +279,7 @@ cargo run --release -p vision-metrology --example gen_showcase --all-features
 Re-run it and commit the results when a change alters what a figure shows. Each scene
 asserts what its caption says, so a behaviour change fails the run instead of quietly
 changing a picture. Figures share one size and colour code and carry no text; see
-`gen_showcase/draw.rs`.
+`gen_showcase/draw.rs`. Charts hold their own text; see `gen_showcase/charts.rs`.
 
 Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.json`.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).

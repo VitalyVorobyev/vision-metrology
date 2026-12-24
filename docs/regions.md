@@ -9,6 +9,12 @@ region is made of whole pixels, so its outline is only as good as the threshold 
 When the question is *how wide, to a tenth of a pixel*, use the region to find the place and
 measure the edges there with [calipers](measure.md).
 
+![Washers in uneven light, the same with even light, the mask, and the chosen washers](assets/showcase-regions.png)
+
+The example below. Top: the image, and the same with the light taken out. Bottom: the mask, and the
+result. Green outlines the two washers that are measured, amber is the largest circle that fits into the ring, and
+red crosses mark the washers left out: one is stained, one is cut by the border.
+
 ## One example
 
 Four washers lie on a belt that is lit from the left. One reaches out of the image, and one is

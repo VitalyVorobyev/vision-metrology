@@ -8,6 +8,11 @@ image → matching: locate → measure: calipers at the pose → metric: edge po
       → fit: lines, circles, rectangles → relate: dimensions → Tolerance::check
 ```
 
+![A plate with a hole: its outline, length and height in green, the hole and its diameter in red](assets/showcase-dimensions.png)
+
+The plate of the example, found at a new place and angle. Cyan are the calipers, amber the edge points. The
+length and the height are within their limits, green. The hole is 12.092 mm, more than its limit of 12.05, red.
+
 `part_dimensions` runs the whole chain on a drawn plate of known size, and checks its own
 numbers: [in Rust](../crates/vision-metrology/examples/part_dimensions.rs) and
 [in Python](../examples/python/part_dimensions.py). How calipers find an edge is in
@@ -93,6 +98,8 @@ fits, to within 12 % in the [cases tested](evidence/dimensions.md#fits), with an
 **On real parts it is often too small.** On [pressed parts under three lights](evidence/repeatability.md) it was
 0.35 to 1.7 times the error, and below 0.8 for half of the dimensions. There the residuals are mostly the shape of
 the edge, not noise.
+
+![Stated standard deviation over the observed error for twelve dimensions, from 0.35 to 1.7 times](assets/chart-stated-sigma.svg)
 
 | Error | In `sigma`? | What to do |
 |---|---|---|

@@ -6,6 +6,11 @@ evidence behind every number: per-caliper hits and rejection reasons, intensity 
 residuals. Teach a part once, give its dimensions limits, and inspect a set of frames with a
 verdict for each part ([below](#inspect-parts)).
 
+![The Inspect page: a plate whose corner is 2° off, its calipers and fits, and the table of verdicts](../docs/assets/lab-inspect.png)
+
+Eight drawn plates after a run. The selected one fails: its corner is 92°, and the smaller angle there
+is 88°. The frame with two parts is uncertain, because the recipe expects one.
+
 It runs two ways with the same interface and full algorithm parity:
 - **Desktop app (Tauri).** Calls the Rust library directly, plus opens local folders lazily by path.
 - **Browser.** Talks to a local FastAPI server over the Python bindings (`uv run uvicorn vm_lab.app:app --reload`).

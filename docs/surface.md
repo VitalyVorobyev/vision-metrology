@@ -10,6 +10,11 @@ of good parts, the library learns what they look like, and it marks where the ne
 3. **Inspect.** A `SurfaceInspector` marks the pixels that differ from the mean by more than the good
    parts do. Connected pixels are one defect.
 
+![A good part, the spread learned from 20 parts, a part with a scratch and a stain, and both marked](assets/showcase-surface.png)
+
+Drawn parts. Top left: a good part. Top right: the spread learned from 20 good parts, brightest along the
+edges. Bottom: a part with a scratch and a faint stain, and the two regions found on it.
+
 ## From good images to a list of defects
 
 `part` is the rectangle around the part in the first good image: x, y, width and height in pixels.
@@ -37,7 +42,7 @@ def learn(good_images, part):
     return model, crop, reference
 
 
-def defects(image, model, crop, reference, limit=vm.Limit(absolute=10, relative=5), smallest=8):
+def defects(image, model, crop, reference, limit=vm.Limit(absolute=6, relative=3), smallest=8):
     inspector = vm.SurfaceInspector(reference, vm.InspectConfig(bright=limit, dark=limit))
     found = inspector.inspect(*cut_out(image, model, crop))
     labels, n = vm.label_components(found.mask)
@@ -80,7 +85,7 @@ fn defects(good: &[Image<u8>], image: &Image<u8>, part: Rect2f) -> Result<Vec<Bl
         }
     }
 
-    let limit = Some(Limit { absolute: 10.0, relative: 5.0 });
+    let limit = Some(Limit { absolute: 6.0, relative: 3.0 });
     let config = InspectConfig { bright: limit, dark: limit, ..Default::default() };
     let inspector = SurfaceInspector::new(&reference, &config)?;
     let (cut, valid) = cut_out(image, &model, &crop)?.expect("a part in the image");
@@ -123,10 +128,13 @@ A pixel is marked when it differs by more than **both** limits. `bright` and `da
 alone, 1% of the pixels of a good part after 5 good images, 0.1% after 10 and 0.01% after 20. They
 seldom touch: the largest region was 4 px.
 
-**Do not keep the limits of the example. Find the lowest that your good parts allow.** They are safe and
-blind: on a drawn part with 20 good images, a defect of three times the noise was never found
-with 10 and 5, at any size up to 40 px. With 6 and 3 it was found in 56 of 64 images, and no good image
-had a region of 8 px. To choose:
+**Find the lowest limits that your good parts allow.** The 6 and 3 of the example suited a drawn part with 20 good
+images. Higher ones look safe and are blind: with 10 and 5, a defect of three times the noise was never found.
+
+![Share of defects found over their diameter: all from 10 px with limits 6 and 3, none of any size with 10 and 5](assets/chart-defects-found.svg)
+
+The numbers are in [known defects on a drawn part](evidence/surface.md#known-defects-on-a-drawn-part). Your light
+and surface need other limits. To choose:
 
 1. Decide on the smallest region that matters, in pixels.
 2. Photograph good parts that the reference did **not** learn from. On the images that it learned from, it

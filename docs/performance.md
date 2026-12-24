@@ -45,7 +45,37 @@ Edge detection costs more on a textured photo than on a clean frame, because its
 with the number of edges. All operators are in [speed](evidence/speed.md), and the filters are
 compared with libblur in [filters](evidence/filters.md).
 
+## Accuracy in ordinary conditions
+
+On synthetic data, with known truth. Each row is the worst of its conditions, so most are better.
+
+| Operator | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) |
+|---|---|---:|---:|---|
+| `Edge2DDetector`, one edge point | px | 0.031 | 0.029 | 0.046 / 0.043 |
+| `Edge1DDetector`, one edge point | px | 0.032 | 0.057 | 0.048 / 0.086 |
+| `Caliper` (rect), one edge point | px | 0.070 | 0.019 | 0.105 / 0.029 |
+| `fit_circle` radius and centre, arcs of 90° and more | px | 0.0332 | 0.1349 | 0.05 / 0.21 |
+| `ShapeMatcher` translation | px | 0.003 | 0.011 | 0.02 / 0.03 |
+| `ShapeMatcher` rotation | deg | 0.000 | 0.001 | 0.05 / 0.05 |
+| `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
+| `corr::find` position, oblique texture | px | 0.0107 | 0.0046 | 0.016 / 0.007 |
+
+- **One edge point:** a straight edge at 0 to 45°, without blur up to a blur of σ 1 px, without noise and with a noise
+  of σ 2 grey levels. The settings are the defaults, with a σ of 1 px for `Edge1DDetector`. The error depends on where
+  the edge lies between pixels, and the bias is that of the worst place. For a caliper it falls to 0.044 px at a blur
+  of σ 1 px ([phase sweep](evidence/edges-and-calipers.md#sub-pixel-phase-sweep-and-the-locking-index)).
+- **`fit_circle`:** 40 points with a uniform noise of up to 0.15 px, and up to 10% of them outliers.
+- **`ShapeMatcher`:** images without noise and `Refinement::LeastSquares`. The bias is the mean over the places or angles.
+- **`LsdDetector`:** a blur of up to σ 2 px and a uniform noise of up to 5 grey levels. **`corr::find`:** up to 1
+  grey level.
+- **A real part adds its own errors.** The light on a rounded edge moved one edge by 0.03 to 0.19 px on
+  [pressed parts](evidence/repeatability.md#how-much-one-edge-is-off).
+
 ## Accuracy envelopes
+
+The same operators and more, up to conditions in which they are hard to use, such as a blur of σ 3 px with 5 grey
+levels of noise. **These are the limits, not what to expect.** The rows of `Edge1DDetector`, `Edge2DDetector` and
+`Caliper` do not look for the worst place within a pixel, so without much blur the bias above is the larger one.
 
 Masked translation: analytic f32 texture at nine subpixel shifts,
 independent masks excluding a central rectangle, gain 1.3 and offset 17, and five

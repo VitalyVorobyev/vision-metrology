@@ -3,6 +3,22 @@
 [Introduction](introduction.md)
 [Quickstart](quickstart.md)
 
+# Guides
+
+- [Locate a part](guides/shape-matching.md)
+- [Measure it with calipers](guides/measure.md)
+- [Dimensions and tolerances](guides/dimensions.md)
+- [Millimetres from a calibrated camera](guides/metric.md)
+- [Regions](guides/regions.md)
+- [Surface inspection](guides/surface.md)
+- [Laser stripes](guides/laser.md)
+- [Laser profiles](guides/profiles.md)
+- [Beads](guides/bead.md)
+- [Tracking an edge](guides/edge-tracker.md)
+- [Curves](guides/curve.md)
+- [Registration](guides/registration.md)
+- [Performance and accuracy](guides/performance.md)
+
 # Part I — Foundations
 
 - [Coordinates, Buffers & Conventions](foundations/coordinates.md)
