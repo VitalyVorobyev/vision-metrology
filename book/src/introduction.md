@@ -29,7 +29,7 @@ The library ships as two Rust crates, a Python package and an npm package:
 | Package | Purpose | Surface |
 | --- | --- | --- |
 | `vm-primitives` | Contiguous strided `Image` buffers, interpolation, pyramids, linear filters, exact median, binary/grayscale morphology, 1-D/2-D subpixel edges | Rust |
-| `vision-metrology` | High-level metrology algorithms (`contour`, `corr`, `curve`, `fit`, `laser`, `lsd`, `matching`, `measure`, `metric`, `scale`, `segment`, `warp`) and a `prelude` that also covers `vm-primitives` | Rust, one Cargo feature per module |
+| `vision-metrology` | High-level metrology algorithms (`contour`, `corr`, `curve`, `fit`, `laser`, `lsd`, `matching`, `measure`, `metric`, `profile`, `relate`, `scale`, `segment`, `surface`, `warp`) and a `prelude` that also covers `vm-primitives` | Rust, one Cargo feature per module |
 | `vision-metrology` on PyPI | Bindings over NumPy arrays (`uint8`, `uint16`, `float32`), matching the Rust configuration and result types | Python `>= 3.10` |
 | `@vitavision/vision-metrology` on npm | Shape matching, calipers, laser stripes and contour primitives as WebAssembly | JavaScript / TypeScript |
 

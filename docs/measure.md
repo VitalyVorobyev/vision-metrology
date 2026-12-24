@@ -188,7 +188,7 @@ for pair in cal.measure_pairs(&img.as_view()).expect("edges") {
 
 Without any edge, `measure_pairs` returns the [`RejectReason`](#rejectreason) that `measure`
 returns, such as `OffImage`. Where there are edges and no two of them form a pair, it returns
-an empty slice. To see why, run `diagnostics::explain` on a caliper with `select: Select::All`
+an empty slice. To see why, run `diagnostics::explain` on a caliper with `select: EdgeSelect::All`
 and `polarity: PolaritySelect::Any`: `candidates` lists every edge found, and `response` is what they were
 found in. With `OffImage::Fill`, paired measurements use the configured border
 sampling and can return pairs from the partly filled profile.

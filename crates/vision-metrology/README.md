@@ -41,8 +41,8 @@ vision-metrology = "0.4"
 
 ## Features
 
-Each module is a Cargo feature, and all are on by default; `corr-experimental` is the one
-feature that is off. Build only what you use:
+Each module is a Cargo feature, and all are on by default. Two features are off: `serde` and
+`corr-experimental`. Build only what you use:
 
 ```toml
 vision-metrology = { version = "0.4", default-features = false, features = ["matching", "measure"] }
