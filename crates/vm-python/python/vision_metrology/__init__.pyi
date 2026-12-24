@@ -109,10 +109,15 @@ class FitConfig:
 
     `loss` is "none" (default, least squares), "huber" or "tukey", with the constant
     `loss_scale` (2). `ransac_iters` (0) greater than 0 first draws that many random
-    samples, seeded by `seed` (42), and fits the largest set of at least `min_inliers`
-    (5) points within `inlier_tol` (1) of a sample's model. Refinement stops after
+    samples, seeded by `seed` (42), and fits the points within `inlier_tol` (1) of the
+    sample's model that agrees best, if there are at least `min_inliers` (5). For few points
+    a line, circle or ellipse tries every sample instead of random ones. Refinement stops after
     `max_iters` (100) or when the update falls below `tol` (1e-4; 0 or less runs them
-    all, and NaN is an error). Lengths are in the units of the points."""
+    all, and NaN is an error). Lengths are in the units of the points.
+
+    With "tukey", a line, circle or ellipse through up to 32 points finds its own way past
+    outliers, when a few more points are sound than the 2, 3 or 5 that determine the curve.
+    With more points and many outliers, set `ransac_iters`."""
 
     loss: str
     loss_scale: float
@@ -810,9 +815,9 @@ class Circle:
     two pixels, between them.
 
     With outliers among few points a robust fit now and then keeps one of them and lands far
-    off, and nothing in this matrix shows it. It happens to one fit in twenty for a half
-    circle through 10 points of which 2 are outliers. Look at `max_dev` and `n_used`, or use
-    more points.
+    off, and nothing in this matrix shows it. It happens to one fit in sixty for a half
+    circle through 10 points of which 2 are outliers, and to one in seven for an ellipse
+    through 12 points on two thirds of it. Look at `max_dev` and `n_used`, or use more points.
 
     It is `None` when the fit did not converge, when it used no more points than it has
     parameters, when a Tukey radius lies inside the noise, and on a part of a contour.
@@ -1163,8 +1168,9 @@ class PoseFit:
 
     `tx`, `ty`, `rms` and `max_dev` are in the units of the points. `scale` is 1.0
     for a rigid fit. `covariance` is (3, 3) over `(angle, tx, ty)` for a rigid fit
-    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` for
-    a similarity fitted to two pairs."""
+    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` when
+    the fit did not converge, when a Tukey radius lies inside the noise, and for a
+    similarity fitted to two pairs."""
 
     @property
     def angle(self) -> float:

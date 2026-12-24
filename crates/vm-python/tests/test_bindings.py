@@ -242,6 +242,16 @@ def test_fit_rigid_recovers_a_pose_and_reports_its_covariance():
     assert np.trace(at_centre) < cov[1, 1] + cov[2, 2]
 
 
+def test_a_pose_fit_that_did_not_converge_has_no_covariance():
+    src, dst = _pose_pairs(0.4, 1.0, [12.0, -7.0])
+    dst = dst + np.random.default_rng(1).normal(0.0, 0.1, dst.shape).astype(np.float32)
+    cfg = vm.FitConfig(loss="huber", loss_scale=0.05, max_iters=1)
+    for fit in (vm.fit_rigid, vm.fit_similarity):
+        pose = fit(src, dst, config=cfg)
+        assert pose.status == "not_converged"
+        assert pose.covariance is None and pose.point_covariance(0.0, 0.0) is None
+
+
 def test_fit_similarity_with_weights_and_ransac():
     src, dst = _pose_pairs(-0.9, 1.5, [3.0, 40.0], n=40, seed=2)
     dst[::4] = (np.random.default_rng(3).random((10, 2)) * 150.0).astype(np.float32)

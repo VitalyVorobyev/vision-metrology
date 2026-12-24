@@ -105,7 +105,7 @@ fn rigid_reading(p: &[Point2f], cfg: &FitConfig) -> Reading {
     let (src, dst) = p.split_at(p.len() / 2);
     fit_rigid(src, dst, None, cfg).map_or_else(Reading::refused, |r| {
         Reading::of([src[0], src[src.len() - 1]].map(|q| {
-            let sigma = r.point_covariance(q).trace().sqrt();
+            let sigma = r.point_covariance(q).expect("spare pairs").trace().sqrt();
             quality(Feature::at(r.fit.model * q), &r.fit).with(Unit::Length, sigma)
         }))
     })
@@ -331,7 +331,8 @@ fn a_pose_is_known_as_well_far_from_the_origin() {
         let cfg = FitConfig::default();
         let rigid = fit_rigid(src, dst, None, &cfg)
             .expect("a pose")
-            .point_covariance(src[0]);
+            .point_covariance(src[0])
+            .expect("spare pairs");
         let similar = fit_similarity(src, dst, None, &cfg)
             .expect("a pose")
             .point_covariance(src[0])

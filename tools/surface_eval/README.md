@@ -1,23 +1,28 @@
-# Does a learned reference find surface defects?
+# Do the surface methods find defects?
 
-Scores `surface::ReferenceModel` with `SurfaceInspector` against simpler methods. Development
+Scores `surface::ReferenceModel` with `SurfaceInspector`, and detectors of thin lines, against simpler methods. Development
 tooling, not library code. The results are in [the evidence](../../docs/evidence/surface.md), and
 [the decisions](../../docs/dev/adr/0028-surface-inspection.md) in an ADR.
 
 ```bash
-pip install numpy opencv-python-headless   # and the bindings of this checkout
+pip install numpy scipy scikit-image opencv-python-headless   # and the bindings of this checkout
 python -I tools/surface_eval/parts.py --manifest M --out-dir O --split dev    # about 5 min
 python -I tools/surface_eval/parts.py --manifest M --out-dir O --split test   # once
 python -I tools/surface_eval/synthetic.py                                     # about 2 min
-python tools/datasets/fetch.py dagm-2007
-python -I tools/surface_eval/lines.py --data-root data                        # about 30 min
+python tools/datasets/fetch.py dagm-2007 && python tools/datasets/fetch.py damsegment
+python -I tools/surface_eval/thin_lines_eval.py tune --data-root data         # about 1 h
+python -I tools/surface_eval/thin_lines_eval.py score --split dev --data-root data   # about 10 min
 ```
 
 - **`parts.py`**: photographs of good and defective parts under several lights. The images are
   private, so the manifest and the output stay outside the repository.
 - **`synthetic.py`**: a drawn part with defects of known contrast and size, moved and relit.
-- **`lines.py`**: a ridge detector against a local threshold on public textures, development images
-  only.
+- **`thin_lines_eval.py`**: detectors of thin lines against the library's operators, on public textures and
+  cracks. `tune` finds the settings on development images, and `score` compares the chosen ones. The test
+  images were scored once, with `--split test`, and are spent. The rule, the metrics and the result are in
+  [the evidence](../../docs/evidence/surface.md#thin-lines-not-in-the-library).
+- `thin_lines.py`: the data, the metrics' parts and the detectors of that study, tested by
+  `test_thin_lines.py`.
 - `common.py`: the split of the parts, the score of an image, the AUC and the intervals, tested by
   `test_common.py`, and those of `parts.py` by `test_parts.py`.
 

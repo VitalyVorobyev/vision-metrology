@@ -5,9 +5,9 @@ use std::borrow::Cow;
 use nalgebra::{Matrix2, SMatrix, SVector, Vector2};
 use vm_primitives::{Ellipse2f, Error, Point2f};
 
-use super::conic::{ellipse_of, fit_fitzgibbon, normalise_params};
+use super::conic::{ellipse_of, ellipse_through, fit_fitzgibbon, normalise_params};
 use super::ellipse_geom::EllipseF64;
-use super::ransac::ransac_fit_ellipse;
+use super::ransac::{Refined, agreement, best_start, better, consensus};
 use super::uncertainty::{Evidence, PACKED, Used, pack, unpack};
 use super::{Fit, FitConfig, FitStatus, RobustLoss, ensure_finite};
 
@@ -70,9 +70,13 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
     }
     ensure_finite(pts)?;
 
-    let consensus = match cfg.ransac {
+    let agreed = match cfg.ransac {
         Some(rc) => {
-            let e = ransac_fit_ellipse(pts, rc.iters, rc.inlier_tol, rc.min_inliers, rc.seed)?;
+            let none = Error::Degenerate("ellipse fit: RANSAC found no consensus");
+            let near = consensus(pts, &rc, ellipse_through, EllipseF64::first_order).ok_or(none)?;
+            let near: Vec<Point2f> = near.iter().map(|&i| pts[i as usize]).collect();
+            // By the distance itself, from the ellipse through all of them.
+            let e = fit_fitzgibbon(&near)?;
             let idx: Vec<u32> = pts
                 .iter()
                 .enumerate()
@@ -86,27 +90,36 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
         }
         None => None,
     };
-    let subset: Cow<'_, [Point2f]> = match &consensus {
+    let subset: Cow<'_, [Point2f]> = match &agreed {
         Some(idx) => idx.iter().map(|&i| pts[i as usize]).collect(),
         None => Cow::Borrowed(pts),
     };
 
-    let (ellipse, rows, normal, status) = refine(&subset, cfg, fit_fitzgibbon(&subset)?);
+    let mut found = refine(&subset, cfg, fit_fitzgibbon(&subset)?, true);
+    if cfg.max_iters > 0
+        && let Some(start) = best_start(&subset, cfg.loss, ellipse_through, EllipseF64::first_order)
+    {
+        found = better::<5, _>(Ok(found), Ok(refine(&subset, cfg, start, false)), cfg.loss)?;
+    }
+    let Refined {
+        model: ellipse,
+        status,
+        normal,
+        ..
+    } = found;
     let (used, mean_sq) = if cfg.loss == RobustLoss::None {
-        (consensus.unwrap_or_default(), None)
+        (agreed.unwrap_or_default(), None)
     } else {
         // At the configured radius, whatever the last annealing step used.
-        let residuals = rows.iter().map(|r| r.dist as f32);
-        let used = Used::collect(cfg.loss, consensus.as_deref(), residuals, 5)?;
-        let weight = rows.iter().map(|r| cfg.loss.weight(r.dist as f32)).sum();
+        let dist: Vec<f32> = subset.iter().map(|&p| ellipse.distance(p) as f32).collect();
+        let used = Used::collect(cfg.loss, agreed.as_deref(), dist.iter().copied(), 5)?;
+        let weight = dist.iter().map(|&d| cfg.loss.weight(d)).sum();
         let mean_sq = used.mean_sq(weight, 5);
         (used.inliers, Some(mean_sq))
     };
 
-    // The residuals of the model as returned, after its rounding to `f32`.
     let model = ellipse.to_f32();
-    let rounded = EllipseF64::from(&model);
-    let dist = |_: &Ellipse2f, p| rounded.distance(p) as f32;
+    let dist = |p| ellipse.distance(p);
     let mut fit = Fit::summarize(model, status, pts, used, (normal, 5), dist)?;
     if let Some(mean_sq) = mean_sq {
         fit.evidence = Evidence::new(status, normal, (fit.n_used, 5), mean_sq);
@@ -234,8 +247,9 @@ impl Frame {
     }
 }
 
-/// Levenberg–Marquardt on `Σ wᵢ dᵢ²`, returning the ellipse, its rows, the packed normal
-/// equations over its axes, and how it ended.
+/// Levenberg–Marquardt on `Σ wᵢ dᵢ²`. The normal equations are those over the axes.
+///
+/// With `anneal`, a Tukey radius shrinks from the largest residual to the configured one.
 ///
 /// Each of the `cfg.max_iters` iterations tries one step. With its weights fixed, the sum
 /// majorises the robust loss, so a step that lowers the one lowers the other.
@@ -243,15 +257,20 @@ fn refine(
     pts: &[Point2f],
     cfg: &FitConfig,
     start: EllipseF64,
-) -> (EllipseF64, Vec<Row>, [f64; PACKED], FitStatus) {
+    anneal: bool,
+) -> Refined<EllipseF64> {
     let (origin, scale) = normalise_params(pts);
     let frame = Frame { origin, scale };
     let max_axis = start.axes.x.max(MAX_AXIS_SPREADS * scale);
     let mut rows = Vec::with_capacity(pts.len());
     frame.linearize(&start, pts, &mut rows);
-    let max_resid = rows.iter().fold(0.0f64, |m, r| m.max(r.dist.abs())) as f32;
-    let loss_of = |rows: &[Row]| rows.iter().map(|r| cfg.loss.rho(r.dist)).sum::<f64>();
-    let start_loss = loss_of(&rows);
+    let max_resid = if anneal {
+        rows.iter().fold(0.0f64, |m, r| m.max(r.dist.abs())) as f32
+    } else {
+        0.0
+    };
+    let agreed = |rows: &[Row]| agreement(cfg.loss, rows.iter().map(|r| r.dist));
+    let start_loss = agreed(&rows);
 
     let mut e = start;
     let mut trial = Vec::with_capacity(pts.len());
@@ -296,8 +315,7 @@ fn refine(
         if let Some(next) = next.filter(|_| !too_long) {
             let moved = (next.center - e.center).norm() + (next.shape() - e.shape()).norm();
             let settled = moved < cfg.tol as f64 && loss == cfg.loss;
-            let magnitude = next.center.x.abs() + next.center.y.abs() + next.axes.x;
-            let after = FitStatus::after(moved, cfg.tol, magnitude);
+            let after = FitStatus::after(moved, cfg.tol, next.axes.x);
             // A step that damping has shortened does not show a minimum by itself.
             if loss == cfg.loss && damping <= FREE_DAMPING || after == FitStatus::NotConverged {
                 status = after;
@@ -326,21 +344,27 @@ fn refine(
     }
 
     undamped.fill_upper_triangle_with_lower_triangle();
-    let normal = |e: &EllipseF64| pack(&frame.over_axes(e, &undamped));
+    let end = |model: EllipseF64, status, (loss, used)| Refined {
+        normal: pack(&frame.over_axes(&model, &undamped)),
+        model,
+        status,
+        loss,
+        used,
+    };
 
     // Annealing can leave the basin of a good start; the configured loss decides.
-    if loss_of(&rows) > start_loss {
+    let end_loss = agreed(&rows);
+    if end_loss.0 > start_loss.0 {
         let apart = (start.center - e.center).norm() + (start.shape() - e.shape()).norm();
         if apart >= f64::from(cfg.tol) {
             status = FitStatus::NotConverged;
         }
-        frame.linearize(&start, pts, &mut rows);
-        return (start, rows, normal(&start), status);
+        return end(start, status, start_loss);
     }
     if held_back && e.axes.x >= AT_LIMIT * max_axis {
         status = FitStatus::AxisLimit;
     }
-    (e, rows, normal(&e), status)
+    end(e, status, end_loss)
 }
 
 #[cfg(test)]

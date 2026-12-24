@@ -7,7 +7,9 @@
 mod fixture;
 
 use fixture::Truth;
-use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_rigid, fit_similarity};
+use vision_metrology::fit::{
+    FitConfig, FitStatus, RansacConfig, RobustLoss, fit_rigid, fit_similarity,
+};
 use vision_metrology::{Error, Point2f};
 use vm_primitives::wrap_angle;
 
@@ -156,7 +158,7 @@ fn weights_decide_which_pairs_count() {
     assert!(
         (scaled.fit.model.translation.vector - light.fit.model.translation.vector).norm() < 1e-5
     );
-    for (a, b) in scaled.cov.iter().zip(light.cov.iter()) {
+    for (a, b) in scaled.cov.unwrap().iter().zip(light.cov.unwrap().iter()) {
         assert!((a - b).abs() <= 1e-4 * b.abs() + 1e-12, "{a} vs {b}");
     }
 }
@@ -189,6 +191,57 @@ fn ransac_and_a_robust_loss_survive_wrong_matches() {
     let rigid = fit_rigid(&src, &dst, None, &robust(20)).expect("consensus");
     assert_eq!(rigid.fit.inliers, expected);
     assert!((rigid.fit.model.rotation.angle() - 0.8).abs() < 1e-3);
+}
+
+/// Many model points matched to one scene point, as a texture gives them, agree with a similarity
+/// that shrinks the model onto that point.
+#[test]
+fn a_consensus_on_one_scene_point_is_no_pose() {
+    let src = fixture::scatter(30, 100.0, 80.0, (20.0, 10.0), 3);
+    let truth = Truth::rigid(0.4, 30.0, -5.0);
+    for shift in [0.0f32, 5000.0] {
+        for spread in [0.0f32, 0.2] {
+            let mut dst = truth.map(&src);
+            for (i, q) in dst.iter_mut().enumerate() {
+                if i < 18 {
+                    let k = i as f32;
+                    *q = Point2f::new(70.0 + spread * k.sin(), 60.0 + spread * k.cos());
+                }
+                q.x += shift;
+            }
+            let found = fit_similarity(&src, &dst, None, &robust(5)).expect("twelve true pairs");
+            let scale = found.fit.model.scaling();
+            assert!((scale - 1.0).abs() < 1e-3, "{shift}, {spread}: {scale}");
+            let all: Vec<u32> = (18..30).collect();
+            assert!(all.iter().all(|i| found.fit.inliers.contains(i)));
+            let rigid = fit_rigid(&src, &dst, None, &robust(5)).expect("twelve true pairs");
+            assert!((rigid.fit.model.rotation.angle() - 0.4).abs() < 1e-3);
+            // Nothing else to agree on.
+            let lost = fit_similarity(&src[..18], &dst[..18], None, &robust(5));
+            assert!(matches!(lost, Err(Error::Degenerate(_))), "{lost:?}");
+        }
+    }
+    // A small part, a few tolerances wide, is still a part.
+    let small = fixture::grid(4, 3, 0.5, (0.0, 0.0));
+    let found = fit_similarity(&small, &truth.map(&small), None, &robust(8)).expect("a part");
+    assert!((found.fit.model.scaling() - 1.0).abs() < 1e-4);
+}
+
+/// Without a covariance rather than with one that means nothing.
+#[test]
+fn a_pose_states_no_covariance_it_cannot_support() {
+    let src = fixture::scatter(12, 100.0, 80.0, (0.0, 0.0), 3);
+    let (dst, _) = fixture::scene(&Truth::rigid(0.4, 30.0, -5.0), &src, 0.1, 0.0, 4);
+    let cfg = FitConfig {
+        loss: RobustLoss::Huber { k: 0.05 },
+        max_iters: 1,
+        ..FitConfig::default()
+    };
+    let cut = fit_rigid(&src, &dst, None, &cfg).expect("a pose");
+    assert_eq!(cut.fit.status, FitStatus::NotConverged);
+    assert_eq!((cut.cov, cut.point_covariance(src[0])), (None, None));
+    let cut = fit_similarity(&src, &dst, None, &cfg).expect("a pose");
+    assert_eq!((cut.cov, cut.point_covariance(src[0])), (None, None));
 }
 
 /// A robust loss without RANSAC handles a few strays from a start that is still close.
@@ -317,15 +370,16 @@ fn a_clustered_support_reports_what_it_cannot_fix() {
     let (w, t) = (fit_of(&wide), fit_of(&tight));
 
     let sd = |v: f64| v.sqrt();
+    let (w, t_cov) = (w.cov.expect("redundant"), t.cov.expect("redundant"));
     assert!(
-        sd(t.cov[(0, 0)]) > 15.0 * sd(w.cov[(0, 0)]),
+        sd(t_cov[(0, 0)]) > 15.0 * sd(w[(0, 0)]),
         "rotation: tight {} vs wide {}",
-        sd(t.cov[(0, 0)]),
-        sd(w.cov[(0, 0)])
+        sd(t_cov[(0, 0)]),
+        sd(w[(0, 0)])
     );
     let centre = Point2f::new(500.0, 500.0);
-    let at_centre = sd(t.point_covariance(centre).trace());
-    let at_origin = sd(t.cov[(1, 1)] + t.cov[(2, 2)]);
+    let at_centre = sd(t.point_covariance(centre).expect("redundant").trace());
+    let at_origin = sd(t_cov[(1, 1)] + t_cov[(2, 2)]);
     assert!(at_centre < 0.02, "the cluster's own position: {at_centre}");
     assert!(
         at_origin > 50.0 * at_centre,
@@ -486,10 +540,14 @@ fn the_covariance_does_not_depend_on_the_distance_from_the_origin() {
         let similar = fit_similarity(&src, &dst, None, &cfg).expect("similarity");
         let c = Point2f::new(o.0 as f32, o.1 as f32);
         let mapped = [
-            rigid.point_covariance(c),
+            rigid.point_covariance(c).expect("redundant"),
             similar.point_covariance(c).expect("redundant"),
         ];
-        (rigid.cov, similar.cov.expect("redundant"), mapped)
+        (
+            rigid.cov.expect("redundant"),
+            similar.cov.expect("redundant"),
+            mapped,
+        )
     };
     let (rigid0, similar0, mapped0) = fits((0.0, 0.0));
     let close = |a: f64, b: f64, scale: f64| (a - b).abs() <= 1e-5 * scale;

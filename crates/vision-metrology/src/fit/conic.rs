@@ -38,6 +38,39 @@ pub(super) fn normalise_params(pts: &[Point2f]) -> (Vector2<f64>, f64) {
     (c, var.sqrt())
 }
 
+/// The ellipse through five points, or `None` when their conic is another one.
+///
+/// The conics through the first four are the mixtures of two pairs of lines through them, and
+/// the fifth fixes the mixture.
+pub(super) fn ellipse_through(p: [Point2f; 5]) -> Option<EllipseF64> {
+    let (origin, scale) = normalise_params(&p);
+    let q = p.map(|p| (wide(p) - origin) / scale);
+    let line = |i: usize, j: usize| {
+        let (a, b) = (q[i], q[j]);
+        Vector3::new(a.y - b.y, b.x - a.x, a.perp(&b))
+    };
+    let at = |l: &Vector3<f64>| l.x * q[4].x + l.y * q[4].y + l.z;
+    let ((a, b), (c, d)) = ((line(0, 1), line(2, 3)), (line(0, 2), line(1, 3)));
+    let (ab, cd) = (at(&c) * at(&d), -at(&a) * at(&b));
+    let pair = |l: Vector3<f64>, m: Vector3<f64>| {
+        [
+            l.x * m.x,
+            l.x * m.y + l.y * m.x,
+            l.y * m.y,
+            l.x * m.z + l.z * m.x,
+            l.y * m.z + l.z * m.y,
+            l.z * m.z,
+        ]
+    };
+    let (u, v) = (pair(a, b), pair(c, d));
+    let conic: [f64; 6] = std::array::from_fn(|i| ab * u[i] + cd * v[i]);
+    let discriminant = 4.0 * conic[0] * conic[2] - conic[1] * conic[1];
+    if discriminant.is_nan() || discriminant <= 0.0 {
+        return None;
+    }
+    ellipse_of(&conic, origin, scale)
+}
+
 // ---------------------------------------------------------------------------
 // Design matrix helpers
 // ---------------------------------------------------------------------------

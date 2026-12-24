@@ -117,9 +117,15 @@ pub enum RobustLoss {
         /// instead of their squares; points within 1e-6 px still count fully.
         k: f32,
     },
-    /// Zero weight beyond `c` px. Rejects outliers outright, at the cost of a
-    /// non-convex problem — only sound from a good starting guess, which is why
-    /// it runs after the algebraic initialisation.
+    /// Zero weight beyond `c` px. Rejects outliers outright.
+    ///
+    /// The fit to all the points is a poor start among few points, where one outlier pulls it
+    /// far. So a line, a circle or an ellipse through up to 32 points is also refined from the
+    /// best curve through as few of them as determine one. That result is returned where it fits
+    /// clearly better and uses at least as many points.
+    /// That needs a few more sound points than the 2, 3 or 5 parameters call for: ten points of
+    /// which two are outliers are enough for a circle, and not for an ellipse. With more
+    /// than 32 points and many outliers, set [`FitConfig::ransac`].
     Tukey {
         /// Rejection radius in pixels, above 0.
         c: f32,
@@ -188,6 +194,20 @@ impl RobustLoss {
         }
     }
 
+    /// The slope `ψ′` of the influence `ψ(r) = r·weight(r)`, at a residual of this weight.
+    #[inline]
+    pub(crate) fn slope(self, weight: f64) -> f64 {
+        match self {
+            Self::None => 1.0,
+            Self::Huber { .. } => f64::from(weight >= 1.0),
+            // `(1 − u)(1 − 5u)` with `u = (r/c)²`, and the weight is `(1 − u)²`.
+            Self::Tukey { .. } => {
+                let s = weight.sqrt();
+                s * (5.0 * s - 4.0)
+            }
+        }
+    }
+
     /// The loss itself: `ρ(r)` with `ρ'(r) = 2·r·weight(r)` and `ρ(0) = 0`.
     pub(crate) fn rho(self, r: f64) -> f64 {
         match self {
@@ -214,7 +234,9 @@ impl RobustLoss {
 /// Optional RANSAC pre-stage for grossly contaminated point sets.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct RansacConfig {
-    /// Hypotheses to draw, at least 1.
+    /// Hypotheses to draw, at least 1. A line, a circle or an ellipse through few points tries
+    /// every choice of 2, 3 or 5 points instead where there are at most this many, or 250:
+    /// up to 22 points for a line, 12 for a circle and 9 for an ellipse.
     pub iters: usize,
     /// Orthogonal distance, in pixels, within which a point is an inlier. Not negative.
     pub inlier_tol: f32,
@@ -245,14 +267,12 @@ pub struct FitConfig {
     /// RANSAC consensus stage before refinement. `None` fits all points.
     pub ransac: Option<RansacConfig>,
     /// Maximum refinement iterations, 100 by default. `0` returns the algebraic solution. When
-    /// they run out, [`Fit::status`] is [`FitStatus::NotConverged`], unless the last update was
-    /// within the rounding of `f32`.
+    /// they run out, [`Fit::status`] is [`FitStatus::NotConverged`].
     pub max_iters: usize,
-    /// Stop when the parameter update falls below this, in pixels. Rounding can keep the updates
-    /// above the default of 1e-4 when the coordinates are over about 600: such a fit takes all
-    /// `max_iters` iterations. At 0 or a negative value
-    /// every one of the `max_iters` iterations runs, at infinity one. Every fitter returns
-    /// [`Error::InvalidConfig`] for NaN.
+    /// Stop when the parameter update falls below this, in pixels, wherever the points lie. At 0
+    /// or a negative value every one of the `max_iters` iterations runs, and the fit has
+    /// converged if the last update was within the rounding of `f32`. At infinity one runs. Every
+    /// fitter returns [`Error::InvalidConfig`] for NaN.
     pub tol: f32,
 }
 
@@ -334,12 +354,13 @@ impl FitStatus {
     }
 
     /// The status after a last update by `moved` under the configured loss, in the unit of the
-    /// points, of a model whose `f32` numbers reach `magnitude`.
+    /// points, of a shape of about `size` in that unit.
     ///
-    /// Far from the origin one step of `f32` is longer than a small tolerance, so an update of
-    /// a few steps is as settled as the model can be.
-    pub(crate) fn after(moved: f64, tol: f32, magnitude: f64) -> Self {
-        if moved < f64::from(tol) || moved <= 8.0 * HALF_STEP * magnitude {
+    /// The tolerance decides. A caller who gave none, by 0 or a negative one, has every iteration
+    /// run, and then a model that holds still to a few steps of `f32` has settled.
+    pub(crate) fn after(moved: f64, tol: f32, size: f64) -> Self {
+        let tol = f64::from(tol);
+        if moved < tol || (tol <= 0.0 && moved <= 8.0 * HALF_STEP * size) {
             Self::Converged
         } else {
             Self::NotConverged
@@ -373,7 +394,9 @@ pub struct Fit<M> {
 }
 
 impl<M> Fit<M> {
-    /// Build the residual summary for `model` over `pts`, given a distance fn.
+    /// Build the residual summary for `model` over `pts`, given the distance of a point from it.
+    /// Distances come from the solution before it is rounded to `f32`, so that they do not
+    /// depend on where the points lie.
     ///
     /// `inliers` lists the points used; empty here means all of them, which
     /// the result spells out. `normal` holds the normal equations of the fit over
@@ -387,14 +410,14 @@ impl<M> Fit<M> {
         pts: &[Point2f],
         inliers: Vec<u32>,
         (normal, params): ([f64; PACKED], usize),
-        dist: impl Fn(&M, Point2f) -> f32,
+        dist: impl Fn(Point2f) -> f64,
     ) -> Result<Self, Error> {
         let (mean_sq, max_dev, inliers) = if inliers.is_empty() {
-            let (mean_sq, max_dev) = residual_stats(pts.iter().map(|&p| dist(&model, p)));
+            let (mean_sq, max_dev) = residual_stats(pts.iter().map(|&p| dist(p)));
             (mean_sq, max_dev, (0..pts.len() as u32).collect())
         } else {
             let used = inliers.iter().map(|&i| pts[i as usize]);
-            let (mean_sq, max_dev) = residual_stats(used.map(|p| dist(&model, p)));
+            let (mean_sq, max_dev) = residual_stats(used.map(dist));
             (mean_sq, max_dev, inliers)
         };
         let evidence = Evidence::new(status, normal, (inliers.len(), params), mean_sq);
@@ -443,20 +466,20 @@ impl<M> Fit<M> {
 
 /// `(mean square, largest magnitude)` of `residuals`; zeros when there are none, and both NaN
 /// when any residual is.
-fn residual_stats(residuals: impl ExactSizeIterator<Item = f32>) -> (f64, f32) {
+fn residual_stats(residuals: impl ExactSizeIterator<Item = f64>) -> (f64, f32) {
     let n = residuals.len().max(1);
     let mut sum_sq = 0.0f64;
-    let mut max_dev = 0.0f32;
+    let mut max_dev = 0.0f64;
     for r in residuals {
         let d = r.abs();
-        sum_sq += (d as f64) * (d as f64);
-        max_dev = max_dev.max(d);
+        sum_sq += d * d;
+        max_dev = if d > max_dev { d } else { max_dev };
     }
-    // `f32::max` drops a NaN; the sum keeps it.
+    // The comparison drops a NaN; the sum keeps it.
     if sum_sq.is_nan() {
-        max_dev = f32::NAN;
+        max_dev = f64::NAN;
     }
-    (sum_sq / n as f64, max_dev)
+    (sum_sq / n as f64, max_dev as f32)
 }
 
 const NOT_FINITE: Error = Error::Degenerate("fit: input points must be finite");
@@ -578,15 +601,15 @@ mod tests {
     #[test]
     fn residual_stats_cannot_hide_a_nan() {
         for at in 0..3 {
-            let mut r = [1.0f32, -3.0, 2.0];
-            r[at] = f32::NAN;
+            let mut r = [1.0, -3.0, 2.0];
+            r[at] = f64::NAN;
             let (mean_sq, max_dev) = residual_stats(r.into_iter());
             assert!(
                 mean_sq.is_nan() && max_dev.is_nan(),
                 "NaN at {at}: {mean_sq}, {max_dev}"
             );
         }
-        assert_eq!(residual_stats([1.0f32, -3.0].into_iter()).1, 3.0);
+        assert_eq!(residual_stats([1.0, -3.0].into_iter()).1, 3.0);
     }
 
     /// The weight is the derivative of the loss over `2r`, and the loss is continuous.

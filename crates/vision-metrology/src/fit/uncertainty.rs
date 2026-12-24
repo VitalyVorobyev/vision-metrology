@@ -101,8 +101,35 @@ pub(super) struct Used {
     pub(super) inliers: Vec<u32>,
     pub(super) sum_sq: f64,
     pub(super) max_dev: f32,
-    /// `Σψ²`, `Σψ′` and `Σψ′²` with the influence `ψ = w·r`.
-    influence: [f64; 3],
+    influence: Influence,
+}
+
+/// `Σψ²`, `Σψ′` and `Σψ′²` over residuals, with the influence `ψ = w·r` of a loss.
+#[derive(Default)]
+pub(super) struct Influence {
+    pub(super) square: f64,
+    pub(super) slope: f64,
+    pub(super) slope_sq: f64,
+}
+
+impl Influence {
+    /// The mean squared residual that turns the inverse of the weighted normal equations
+    /// `N = Σ w J Jᵀ` into the covariance of an M-estimator: `K · Σw · Σψ² / (Σψ′)²`, with
+    /// Huber's factor `K = 1 + p/n · var(ψ′) / mean(ψ′)²` for few residuals. The weighted
+    /// residuals would ignore that the loss made them smaller.
+    ///
+    /// `weight` is the `Σw` of those equations, `n` the number of residuals and `params` the size
+    /// `p` of the equations. NaN when the loss cuts so deep into the noise that there is none.
+    pub(super) fn mean_sq(&self, weight: f64, n: usize, params: usize) -> f64 {
+        let (n, slope) = (n as f64, self.slope);
+        if slope > 0.0 {
+            let spread = n * self.slope_sq / (slope * slope) - 1.0;
+            let k = 1.0 + params as f64 / n * spread;
+            k * weight * self.square / (slope * slope)
+        } else {
+            f64::NAN
+        }
+    }
 }
 
 impl Used {
@@ -115,18 +142,14 @@ impl Used {
         need: usize,
     ) -> Result<Self, Error> {
         // One loop per loss: its match and its constant leave the loop.
+        let influence = |r| {
+            let w = loss.weight(r);
+            (w, loss.slope(w))
+        };
         let mut used = match loss {
-            RobustLoss::None => Self::sum(residuals, |_| (1.0, 1.0)),
-            RobustLoss::Huber { .. } => Self::sum(residuals, |r| {
-                let w = loss.weight(r);
-                (w, if w >= 1.0 { 1.0 } else { 0.0 })
-            }),
-            RobustLoss::Tukey { .. } => Self::sum(residuals, |r| {
-                let w = loss.weight(r);
-                // `(1 − u)(1 − 5u)` with `u = (r/c)²`, and the weight is `(1 − u)²`.
-                let s = w.sqrt();
-                (w, s * (5.0 * s - 4.0))
-            }),
+            RobustLoss::None => Self::sum(residuals, influence),
+            RobustLoss::Huber { .. } => Self::sum(residuals, influence),
+            RobustLoss::Tukey { .. } => Self::sum(residuals, influence),
         };
         if used.inliers.len() < need {
             return Err(Error::Degenerate(
@@ -173,27 +196,17 @@ impl Used {
             sum_sq,
             // Exact: the square of an `f32` fits an `f64`.
             max_dev: max_sq.sqrt() as f32,
-            influence: [square, slope, slope_sq],
+            influence: Influence {
+                square,
+                slope,
+                slope_sq,
+            },
         }
     }
 
-    /// The mean squared residual that turns the inverse of the weighted normal equations
-    /// `N = Σ w J Jᵀ` into the covariance of an M-estimator: `K · Σw · Σψ² / (Σψ′)²`, with
-    /// Huber's factor `K = 1 + p/n · var(ψ′) / mean(ψ′)²` for few points. The weighted
-    /// residuals would ignore that the loss made them smaller.
-    ///
-    /// `weight` is the `Σw` of those equations, and `params` their size `p`. NaN when the loss
-    /// cuts so deep into the noise that there is none.
+    /// [`Influence::mean_sq`] over the points used.
     pub(super) fn mean_sq(&self, weight: f64, params: usize) -> f64 {
-        let [square, slope, slope_sq] = self.influence;
-        if slope > 0.0 {
-            let n = self.inliers.len() as f64;
-            let spread = n * slope_sq / (slope * slope) - 1.0;
-            let k = 1.0 + params as f64 / n * spread;
-            k * weight * square / (slope * slope)
-        } else {
-            f64::NAN
-        }
+        self.influence.mean_sq(weight, self.inliers.len(), params)
     }
 }
 
@@ -228,9 +241,10 @@ macro_rules! with_covariance {
             /// third of the width, or two pixels, between them.
             ///
             /// With outliers among few points a robust fit now and then keeps one of them and lands
-            /// far off, and nothing in this matrix shows it. It happens to one fit in twenty for a
-            /// half circle through 10 points of which 2 are outliers, and to fewer than one in a
-            /// thousand through 32 points. Look at `max_dev` and `n_used`, or use more points.
+            /// far off, and nothing in this matrix shows it. It happens to one fit in sixty for a
+            /// half circle through 10 points of which 2 are outliers, and to one in seven for an
+            /// ellipse through 12 points on two thirds of it. Look at `max_dev` and `n_used`,
+            /// or use more points.
             ///
             /// `None` when the fit did not converge, when it used no more points than it has
             /// parameters, or when a Tukey radius lies inside the noise.

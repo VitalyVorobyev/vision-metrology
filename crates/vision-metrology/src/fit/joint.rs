@@ -106,10 +106,8 @@ impl Parts {
             let lever = x[2].abs() + x[3].abs();
             let moved =
                 step[0].hypot(step[1]) + step[2].abs() + step[3].abs() + step[4].abs() * lever;
-            let center = self.center(&x);
-            let magnitude = center.x.abs() + center.y.abs();
             status = if loss == cfg.loss {
-                FitStatus::after(moved, cfg.tol, f64::from(magnitude) + lever)
+                FitStatus::after(moved, cfg.tol, lever)
             } else {
                 FitStatus::NotConverged
             };
