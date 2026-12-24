@@ -286,10 +286,13 @@ impl Window {
         let m = corrmatch::Matcher::new(compiled, corrmatch::MatchConfig::default())
             .and_then(|matcher| matcher.best_match(view))
             .map_err(map_corr_err)?;
+        // The engine fits the position to the grey values, which can lead past the places that
+        // were searched, also along an axis that is held.
+        let inside = |v: f32, places: i64| v.clamp(0.0, places as f32);
         Ok(m.map(|m| Found {
             shift: Vec2f::new(
-                (x0 - self.origin.0) as f32 + m.x,
-                (y0 - self.origin.1) as f32 + m.y,
+                (x0 - self.origin.0) as f32 + inside(m.x, x1 - x0 - tw),
+                (y0 - self.origin.1) as f32 + inside(m.y, y1 - y0 - th),
             ),
             score: m.score,
         }))

@@ -5,7 +5,7 @@
 //! inverse-compositional Lucas-Kanade from there, because the peak of a sampled correlation is
 //! pulled to the pixel grid. Both ignore a gain and an offset of the scene.
 //!
-//! How the two compare with the engine's parabolas is in `docs/evidence/reduced-photographs.md`.
+//! How the two compare with a parabola per axis is in `docs/evidence/reduced-photographs.md`.
 
 use nalgebra::{Matrix2, Matrix4, Vector2, Vector4};
 use vm_primitives::{ImageView, Pixel};

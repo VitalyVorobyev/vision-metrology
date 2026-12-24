@@ -165,8 +165,8 @@ impl<P: CorrPixel> CorrTemplate<P> {
         reaches_floor(last.score, cfg) && lead >= MIN_LEAD
     }
 
-    /// The match at its subpixel pose. The engine's own is a parabola along each axis. That
-    /// places a peak wrongly that is elongated obliquely, so only its pixel is used.
+    /// The match at its subpixel pose. The engine's own is pulled towards half pixels where the
+    /// contrast is low, so only its pixel is used.
     fn refined(&self, scene: &ImageView<'_, P>, m: &corrmatch::Match, turn: bool) -> CorrMatch {
         let at = Placement {
             origin: (m.x.round() as i64, m.y.round() as i64),

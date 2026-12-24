@@ -39,9 +39,12 @@ That contract is not represented by corrmatch's current high-level matching inte
 - **The number of levels is a property of the template** (`CorrTemplateConfig::max_levels`),
   as in corrmatch. A search has no limit of its own.
 - **The subpixel pose is measured in this crate**, by one refiner for `find`, `find_topk` and
-  `displacement`, from the best whole pixel. corrmatch fits one parabola per axis, which
-  misplaces a peak that is elongated obliquely: on photographs by 0.05 to 0.10 px, and by more
-  than 0.5 px in 1 to 5% of the matches ([evidence](../../evidence/reduced-photographs.md)).
+  `displacement`, from the pixel nearest to corrmatch's position. Up to 0.3, corrmatch fitted one
+  parabola per axis, which misplaces a peak that is elongated obliquely: on photographs by 0.05 to
+  0.10 px, and by more than 0.5 px in 1 to 5% of the matches
+  ([evidence](../../evidence/reduced-photographs.md)). Since 0.4 it fits the grey values. On the
+  development photographs of the fundus that is still pulled towards half pixels, by 0.05 px at a
+  shift of a quarter, where this crate's refiner has 0.003 px or less.
   - First the peak of a quadratic surface through the 3×3 scores, with its cross term. A step
     is at most 1 px along each axis of that surface, because texture in one direction leaves the
     peak along it undetermined.

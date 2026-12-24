@@ -273,6 +273,9 @@ moves results or meaning.
 - **A search in doubt scans the coarsest level twice**, because corrmatch cannot widen a search
   that it has done. With rotation that scan is most of the time for small templates. It needs a way in corrmatch to
   go on with more candidates.
+- **The subpixel pose is fitted twice**, by corrmatch 0.4 and then by this crate, which costs 10 to
+  30% of the time and gains nothing. It needs a way in corrmatch to stop at the whole pixel, or a
+  fit there that is as accurate as ours ([ADR-0011](adr/0011-corr-delegates-to-corrmatch.md)).
 - **corrmatch's scale search is not exposed.** `corr` would need a range in
   `CorrTemplateConfig`, a switch in `CorrConfig` as for rotation, a `scale` in `CorrMatch`, and
   default steps with a measured recall, error and time. Decide first when it is better than
