@@ -54,7 +54,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | LSD | Limited. Synthetic edges across angle, blur and noise, plus hand-placed probes on one board photo | Endpoints and orientation on independent images, split and merge rates, false alarms on texture |
 | Threshold, CCL, watershed, boundaries | Validated for tested synthetic shapes and boundary geometry. Gallery regions include connectors | Instance masks for touching parts, holes and uneven illumination |
 | Line, circle, ellipse and pose fits | Validated on synthetic noise, contamination, partial arcs, eccentric ellipses and pose trials, at 5–3000 px and up to 8000 px from the origin | Compare with calibrated targets |
-| Dimensions and their σ | Validated on synthetic points and images: propagation against 3000 repeated fits. Limited to independent random errors | A part of certified size, to compare the stated σ with the real error |
+| Dimensions and their σ | Validated on synthetic points and images: propagation against 3000 repeated fits. Limited to independent random errors: on [real parts](../evidence/repeatability.md) σ is 0.35 to 1.7 times the error | A part of certified size, to compare the stated σ with the real error |
 | Curves and offsets | Validated for tested analytic geometry and invalid spans. Folds remain in the output | Verify downstream rejection at self-crossings and ambiguous nearest points |
 | Bead and single-edge tracking | Limited. Phase and rival tests, public crack results and prior-dependent capture range | Score wrong locks at fixed coverage with independently paired walls. Support alone cannot certify a lock |
 | Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
@@ -97,15 +97,13 @@ are green; can-end reference numbers are re-baselined once, with the shift expla
 
 ### 0.6: dimensional measurement, complete
 
-- **Repeatability on can ends.** The same parts under three lights separate measurement
-  error from the variation between parts. Private, aggregates only.
 - **Scale diagnostics** ([#90]). A synthetic plane-height error is caught by the ratio of a
   path's length to an external path's, and not by agreement between views.
 - **Contour topology.** Fragmentation falls on the
   [ordered probes](../../tools/inspection/README.md#ordered-boundary-probes) without
   bridging a labelled gap ([fragmented rims](../evidence/pcb.md#contour-continuity)).
 
-**Accept:** the repeatability reported in `docs/evidence/`.
+**Accept:** the two cases above.
 
 ### 0.7: regions and surface inspection
 
