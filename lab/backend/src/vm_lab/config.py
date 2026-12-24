@@ -39,6 +39,10 @@ class Settings:
     def calibrations_dir(self) -> Path:
         return self.data_dir / "calibrations"
 
+    @property
+    def recipes_dir(self) -> Path:
+        return self.data_dir / "recipes"
+
     def ensure(self) -> None:
         for d in (
             self.images_dir,
@@ -46,6 +50,7 @@ class Settings:
             self.thumbnails_dir / "preview",
             self.models_dir,
             self.calibrations_dir,
+            self.recipes_dir,
         ):
             d.mkdir(parents=True, exist_ok=True)
 

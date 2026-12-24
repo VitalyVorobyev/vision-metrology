@@ -102,8 +102,13 @@ class ModelRecord:
         return settings.models_dir / f"{self.id}.json"
 
 
+#: Pillow's modes without colour. Their one channel is the grey value.
+_GREY_MODES = ("1", "L", "LA", "La", "F")
+
+
 def _to_gray8(img: PILImage.Image) -> PILImage.Image:
-    """`img` as 8-bit grayscale. A 16-bit grayscale file is scaled by its full range,
+    """`img` as 8-bit grayscale, a colour file with the library's BT.601 weights, as in the
+    desktop app (`state.rs`, `to_grey`). A 16-bit grayscale file is scaled by its full range,
     rounding, as the desktop app does (`image`'s `to_luma8`); Pillow's own conversion
     clips it at 255. Pillow opens such a file in an "I;16" mode, or "I" for a PGM. A TIFF
     in mode "I" holds signed or 32-bit integers, which the desktop app refuses too."""
@@ -112,7 +117,9 @@ def _to_gray8(img: PILImage.Image) -> PILImage.Image:
     if img.mode == "I" or img.mode.startswith("I;16"):
         values = np.clip(np.asarray(img, dtype=np.int64), 0, 65535)
         return PILImage.fromarray(((values + 128) // 257).astype(np.uint8))
-    return img.convert("L")
+    if img.mode in _GREY_MODES:
+        return img.convert("L")
+    return PILImage.fromarray(vm.to_luma(np.asarray(img.convert("RGB"))))
 
 
 Camera = tuple[vm.CameraModel, np.ndarray]
@@ -161,7 +168,7 @@ def _highest_id(directory: Path, prefix: str) -> int:
     return max((int(m[1]) for m in matches if m), default=0)
 
 
-def _claim(directory: Path, prefix: str, number: int, suffixes: tuple[str, str]) -> tuple[str, int]:
+def _claim(directory: Path, prefix: str, number: int, suffixes: tuple[str, ...]) -> tuple[str, int]:
     """Create the empty files of the first free id from `number` up, and return that id and
     the next number to try. An existing file is never opened for writing."""
     directory.mkdir(parents=True, exist_ok=True)

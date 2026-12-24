@@ -19,6 +19,7 @@ from vm_lab.routers import (
     models,
     mosaic,
     preprocess,
+    recipes,
     rectify,
     samples,
 )
@@ -50,6 +51,7 @@ def create_app() -> FastAPI:
     app.include_router(rectify.router)
     app.include_router(displacement.router)
     app.include_router(mosaic.router)
+    app.include_router(recipes.router)
     app.include_router(samples.router)
 
     @app.get("/api/health")
