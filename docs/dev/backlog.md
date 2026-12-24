@@ -36,8 +36,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   enough from a radius of 8 px, with the same accuracy: a prototype fell from 1.15–1.7 times
   the 0.4.2 time to 1.03–1.25 in clutter.
 - **`find_scale_invariant` can verify at the wrong scale.** A 10 px disc at scale 0.7, with
-  an estimate of 0.706, comes back at 0.794 with a score of 0.999: the rebuilt model fits a
-  smooth edge at several scales.
+  an estimate of 0.706, comes back at 0.794 with a score of 0.999. The refinement turns the disc,
+  whose normals pass for a small rotation, and a good fit counts as diverged. In a trial that took such
+  a fit again without the rotation, the errors on discs of 4 to 7 px fell from 15 of 432 to 0.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 
@@ -63,8 +64,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`TranslationEstimator` has a phase bias under noise.** With 3 grey levels of noise in a
   96 px window, the worst bias over the subpixel phase is 0.019 px on texture blurred by
   sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement`, in a 64 px window on the same
-  images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. Find
-  the cause before choosing a remedy. The
+  images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. The
+  bilinear samples and slopes are the likely cause: in a trial, four-point weights and Scharr slopes brought 0.15 px
+  to 0.004. Untested are photographs, masks and the cost in time. The
   [reduced photographs](../evidence/reduced-photographs.md) show it too, a smaller one without
   noise, and wrong answers on the fundus at 3 grey levels.
 - **`displacement` can be wrong when all contrast lies in the outer 2 px of the window.** On a

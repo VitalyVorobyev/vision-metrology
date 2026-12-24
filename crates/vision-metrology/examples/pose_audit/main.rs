@@ -9,7 +9,9 @@
 //!   (pose / checkerboard registration / per-point contributions) for the
 //!   first frames and every miss. With `--rim-radius`, also measures
 //!   **repeatability** by fitting the can rim with the RANSAC ellipse fitter
-//!   and expressing the tab pose in rim-centred coordinates.
+//!   and expressing the tab pose in rim-centred coordinates. The spread of
+//!   the angle there is not the error of the pose's angle: it also holds
+//!   the scatter of the position over its distance from the rim's centre.
 //!
 //! - `xcheck` — run corrmatch's own full rotation search next to the shape
 //!   matcher on the same frames and report position/angle disagreement
@@ -304,8 +306,8 @@ fn audit(args: AuditArgs) -> Result<()> {
 ///
 /// Returns `(|position − rim_center|, atan2(position − rim_center) − angle)`,
 /// both invariant to where the can sits in the frame. Their spread across
-/// frames of one folder is a real repeatability number for the combined
-/// rim + tab measurement.
+/// frames of one folder is that of the rim, the tab and the parts together. The
+/// nearer the position lies to the rim's centre, the more the second one spreads.
 fn rim_relative(
     det: &mut Edge2DDetector,
     scene: &Image<u8>,
