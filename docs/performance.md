@@ -76,7 +76,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `Edge1DDetector` position | px | 0.042 | 0.095 | 0.07 / 0.15 |
 | `Edge2DDetector` position | px | 0.097 | 1.608 | 0.15 / 2.40 |
 | `Caliper` (rect) position | px | 0.026 | 0.062 | 0.05 / 0.12 |
-| `fit_circle` radius and centre | px | 0.325 | 1.135 | 0.50 / 1.75 |
+| `fit_circle` radius and centre | px | 0.400 | 1.038 | 0.50 / 1.75 |
 | `ShapeMatcher` translation | px | 0.003 | 0.011 | 0.02 / 0.03 |
 | `ShapeMatcher` rotation | deg | 0.000 | 0.001 | 0.05 / 0.05 |
 | `ShapeMatcher` distance to the true position, part covered or cut by the frame | px | 0.022 | 0.009 | 0.034 / 0.014 |
@@ -92,7 +92,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `corr::displacement`, `Refine::None` | px | 0.0059 | 0.0077 | 0.01 / 0.012 |
 | the same on oblique texture | px | 0.2376 | 0.1013 | 0.36 / 0.15 |
 | `corr::displacement`, Lucas–Kanade | px | 0.0059 | 0.0088 | 0.01 / 0.014 |
-| `fit_ellipse` axes and centre | px | 0.4546 | 1.4082 | 0.67 / 1.95 |
+| `fit_ellipse` axes and centre | px | 0.1555 | 0.4420 | 0.24 / 0.67 |
 | Ellipse object of a `MetrologyModel`, part of it covered | px | 0.0261 | 0.0498 | 0.04 / 0.075 |
 | Rectangle object, half a side covered | px | 0.0198 | 0.0316 | 0.03 / 0.048 |
 | Slot object, half a side covered | px | 0.0119 | 0.0487 | 0.018 / 0.073 |
@@ -135,7 +135,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 - **`fit_circle`.** The worst cell is a 30° arc (nearly a chord) with 10% gross outliers.
   At arcs of 90° or more it is well inside 0.05 px.
 - **The stated standard deviation** of a fit and of a dimension agrees with the spread of the
-  central 68 % of repeated fits to within 11 %, for independent noise. It leaves out bias, and it is
+  central 68 % of repeated fits to within 12 %, for independent noise. It leaves out bias, and it is
   too small when calipers overlap or when a fit through few points keeps an outlier:
   [evidence](evidence/dimensions.md).
 - **`profile`.** Rendered laser scans at 0.05 mm per pixel, where one pixel is 0.07 to 0.19 mm of

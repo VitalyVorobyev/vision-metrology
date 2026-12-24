@@ -250,6 +250,12 @@ impl ProfileSampler {
         p: (f64, f64),
         n: (f64, f64),
     ) -> Option<ProfileSample> {
+        // A support around a point this far outside holds a pixel that the image does not.
+        // Farther still, the box below would not fit its integers.
+        let (w, h) = (img.width() as f64, img.height() as f64);
+        if !((-1.0..=w).contains(&p.0) && (-1.0..=h).contains(&p.1)) {
+            return None;
+        }
         // The support's bounding box: integers strictly within r of p on each axis.
         let x0 = (p.0 - k.r).floor() as i64 + 1;
         let x1 = (p.0 + k.r).ceil() as i64 - 1;
@@ -332,6 +338,37 @@ mod tests {
     use super::{Kernel, ProfileSample, ProfileSampler, ProfileSamplerConfig, ProfileStation};
     use crate::geom::{Point2f, Vec2f};
     use crate::raster::{Error, Image};
+
+    #[test]
+    fn a_station_anywhere_outside_has_no_sample() {
+        let img = image(20, 16, |x, y| x + y);
+        let mut sampler = ProfileSampler::new();
+        for sigma in [0.1f32, 1.0, 5.0] {
+            for far in [1.5f32, 40.0, 1e7, 1e10, 1e17, 1e19, 1e30, f32::MAX] {
+                for (x, y) in [
+                    (-far, 8.0),
+                    (20.0 + far, 8.0),
+                    (10.0, -far),
+                    (10.0, 16.0 + far),
+                ] {
+                    // By the point, and by an offset from a point inside.
+                    let by_point = (station(x, y, 1.0, 0.0), 0.0);
+                    let by_offset = (station(10.0, 8.0, x - 10.0, y - 8.0), far + 20.0);
+                    for (s, offset) in [by_point, by_offset] {
+                        let mut out = [Some(ProfileSample {
+                            value: 1.0,
+                            derivative: 1.0,
+                        }); 1];
+                        let cfg = ProfileSamplerConfig { sigma };
+                        sampler
+                            .sample(&img, None, &[s], &[offset], &cfg, &mut out)
+                            .unwrap();
+                        assert_eq!(out, [None], "sigma {sigma}, ({x}, {y}), offset {offset}");
+                    }
+                }
+            }
+        }
+    }
 
     fn station(x: f32, y: f32, nx: f32, ny: f32) -> ProfileStation {
         ProfileStation {

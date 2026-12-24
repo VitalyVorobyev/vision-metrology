@@ -5,14 +5,46 @@
 
 use std::borrow::Cow;
 
-use nalgebra::Matrix3;
+use nalgebra::{Matrix3, Vector3};
 use vm_primitives::{Circle2f, Error, Point2f};
 
-use super::ransac::Lcg;
+use super::ransac::{Refined, agreement, best_start, better, consensus};
 use super::uncertainty::{PACKED, Used, unpack};
 use super::{
     Fit, FitConfig, FitStatus, NOT_FINITE, RobustLoss, ensure_finite, is_line_to_rounding,
 };
+
+/// A circle between two solves. In `f32` the rounding of a centre far from the origin is longer
+/// than the last steps of a fit.
+#[derive(Debug, Clone, Copy)]
+struct CircleF64 {
+    x: f64,
+    y: f64,
+    r: f64,
+}
+
+impl CircleF64 {
+    /// Distance from `p` to the outline, positive outside.
+    #[inline]
+    fn distance(&self, p: Point2f) -> f64 {
+        let (dx, dy) = (f64::from(p.x) - self.x, f64::from(p.y) - self.y);
+        (dx * dx + dy * dy).sqrt() - self.r
+    }
+
+    fn to_f32(self) -> Circle2f {
+        Circle2f {
+            center: Point2f::new(self.x as f32, self.y as f32),
+            radius: self.r as f32,
+        }
+    }
+
+    /// Whether [`to_f32`](Self::to_f32) can hold it.
+    fn is_finite(&self) -> bool {
+        [self.x, self.y, self.r]
+            .iter()
+            .all(|&v| (v as f32).is_finite())
+    }
+}
 
 /// Fit a circle, minimising orthogonal distance.
 ///
@@ -57,54 +89,86 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
             got: pts.len(),
         });
     }
-    // RANSAC would drop a point that is not finite. Without it the algebraic fit notices.
-    if cfg.ransac.is_some() {
+    // RANSAC and a loss that rejects would drop a point that is not finite. The algebraic fit
+    // notices it by itself.
+    if cfg.ransac.is_some() || cfg.loss != RobustLoss::None {
         ensure_finite(pts)?;
     }
 
-    let consensus = match cfg.ransac {
-        Some(rc) => Some(ransac_consensus(pts, &rc)?),
+    let agreed = match cfg.ransac {
+        Some(rc) => {
+            let found = consensus(pts, &rc, circle_through, CircleF64::distance);
+            let none = Error::Degenerate("circle fit: RANSAC found no consensus");
+            Some(found.ok_or(none)?)
+        }
         None => None,
     };
-    let subset: Cow<'_, [Point2f]> = match &consensus {
+    let subset: Cow<'_, [Point2f]> = match &agreed {
         Some(idx) => idx.iter().map(|&i| pts[i as usize]).collect(),
         None => Cow::Borrowed(pts),
     };
 
-    let mut circle = taubin(&subset)?;
-    let mut status = FitStatus::NotConverged;
-    let mut normal = [0.0f64; PACKED];
     // Contour segmentation fits every candidate span this way, so the plain fit
     // allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
+        let mut circle = taubin(&subset)?;
+        let mut status = FitStatus::NotConverged;
+        let mut normal = [0.0f64; PACKED];
         for _ in 0..cfg.max_iters {
             let ones = subset.iter().map(|&p| (p, 1.0));
             let step = gauss_newton_step(ones, circle, &mut normal)?;
             let moved;
             (circle, moved, status) = step.apply(circle, cfg.tol);
-            if moved < cfg.tol {
+            if moved < f64::from(cfg.tol) {
                 break;
             }
         }
-        let used = consensus.unwrap_or_default();
-        let dist = Circle2f::signed_distance;
-        return Fit::summarize(circle, status, pts, used, (normal, 3), dist);
+        let used = agreed.unwrap_or_default();
+        let dist = |p| circle.distance(p);
+        return Fit::summarize(circle.to_f32(), status, pts, used, (normal, 3), dist);
     }
 
     // Largest residual of the algebraic fit — the starting radius for Tukey's
     // annealing, so the first iteration cannot reject the inliers.
-    let max_resid = subset
-        .iter()
-        .map(|&p| circle.signed_distance(p).abs())
-        .fold(0.0f32, f32::max);
-    let mut weights = vec![1.0f64; subset.len()];
+    let start = taubin(&subset)?;
+    let reach = (subset.iter()).fold(0.0f64, |m, &p| m.max(start.distance(p).abs()));
+    let mut found = reweighted(&subset, cfg, start, reach as f32);
+    if cfg.max_iters > 0
+        && let Some(start) = best_start(&subset, cfg.loss, circle_through, CircleF64::distance)
+    {
+        found = better::<3, _>(found, reweighted(&subset, cfg, start, 0.0), cfg.loss);
+    }
+    let found = found?;
 
+    // At the configured radius, so `n_used` reflects the loss the caller asked for rather than
+    // whatever the last annealing step used. Points it zeroed out did not shape the fit and
+    // must not shape its reported residuals either.
+    let circle = found.model;
+    let residuals = subset.iter().map(|&p| circle.distance(p) as f32);
+    let used = Used::collect(cfg.loss, agreed.as_deref(), residuals, 3)?;
+    // The radius moves every residual alike: its diagonal entry is the sum of the weights.
+    let normal = found.normal;
+    Fit::robust(circle.to_f32(), found.status, used, (normal, 3), normal[5])
+}
+
+/// Iteratively reweighted Gauss-Newton from `start`, with a Tukey radius that shrinks from
+/// `reach` to the configured one.
+fn reweighted(
+    pts: &[Point2f],
+    cfg: &FitConfig,
+    start: CircleF64,
+    reach: f32,
+) -> Result<Refined<CircleF64>, Error> {
+    let mut circle = start;
+    let mut status = FitStatus::NotConverged;
+    let mut normal = [0.0f64; PACKED];
+    let mut weights = vec![1.0f64; pts.len()];
     for iter in 0..cfg.max_iters {
-        let loss = cfg.loss.annealed(iter, max_resid);
-        for (w, &p) in weights.iter_mut().zip(subset.iter()) {
-            *w = loss.weight(circle.signed_distance(p));
+        let loss = cfg.loss.annealed(iter, reach);
+        for (w, &p) in weights.iter_mut().zip(pts) {
+            *w = loss.weight(circle.distance(p) as f32);
         }
-        let weighted = subset.iter().copied().zip(weights.iter().copied());
+        let weighted = pts.iter().copied().zip(weights.iter().copied());
         let step = gauss_newton_step(weighted, circle, &mut normal)?;
         let moved;
         (circle, moved, status) = step.apply(circle, cfg.tol);
@@ -113,18 +177,18 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
         }
         // Only stop once the annealing has reached the configured radius,
         // otherwise a converged *intermediate* problem ends the loop early.
-        if moved < cfg.tol && loss == cfg.loss {
+        if moved < f64::from(cfg.tol) && loss == cfg.loss {
             break;
         }
     }
-
-    // At the configured radius, so `n_used` reflects the loss the caller asked for rather than
-    // whatever the last annealing step used. Points it zeroed out did not shape the fit and
-    // must not shape its reported residuals either.
-    let residuals = subset.iter().map(|&p| circle.signed_distance(p));
-    let used = Used::collect(cfg.loss, consensus.as_deref(), residuals, 3)?;
-    // The radius moves every residual alike: its diagonal entry is the sum of the weights.
-    Fit::robust(circle, status, used, (normal, 3), normal[5])
+    let (loss, used) = agreement(cfg.loss, pts.iter().map(|&p| circle.distance(p)));
+    Ok(Refined {
+        model: circle,
+        status,
+        normal,
+        loss,
+        used,
+    })
 }
 
 /// The covariance of `(cx, cy, r)` for a point variance of 1.
@@ -134,7 +198,7 @@ pub(super) fn inverse(_: &Circle2f, normal: &[f64; PACKED]) -> Option<Matrix3<f6
 
 /// The outcome of one refinement step.
 enum Step {
-    To(Circle2f),
+    To(CircleF64),
     /// The normal equations have no solution, or it is no circle.
     Stuck,
 }
@@ -142,14 +206,12 @@ enum Step {
 impl Step {
     /// The circle after the step, how far that is from `from` (centre shift plus radius change,
     /// in px), and the status if it was the last one.
-    fn apply(self, from: Circle2f, tol: f32) -> (Circle2f, f32, FitStatus) {
+    fn apply(self, from: CircleF64, tol: f32) -> (CircleF64, f64, FitStatus) {
         let Self::To(to) = self else {
             return (from, 0.0, FitStatus::NotConverged);
         };
-        let moved = (to.center - from.center).norm() + (to.radius - from.radius).abs();
-        let magnitude = to.center.x.abs() + to.center.y.abs() + to.radius;
-        let status = FitStatus::after(f64::from(moved), tol, f64::from(magnitude));
-        (to, moved, status)
+        let moved = (to.x - from.x).hypot(to.y - from.y) + (to.r - from.r).abs();
+        (to, moved, FitStatus::after(moved, tol, to.r))
     }
 }
 
@@ -159,7 +221,7 @@ impl Step {
 /// scale-invariant; the practical effect is a fit that stays centred on short
 /// arcs where the Kåsa fit is badly biased. Everything accumulates in `f64`,
 /// and coordinates are centred first so the fourth moments stay conditioned.
-fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
+fn taubin(pts: &[Point2f]) -> Result<CircleF64, Error> {
     let n = pts.len() as f64;
     let (mut mx, mut my) = (0.0f64, 0.0f64);
     let (mut max_x, mut max_y) = (0.0f32, 0.0f32);
@@ -236,11 +298,12 @@ fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
     let cy = (myz * (mxx - x) - mxz * mxy) / det;
     let r = (cx * cx + cy * cy + cov_xy - x - x).max(0.0).sqrt();
 
-    let circle = Circle2f {
-        center: Point2f::new((cx + mx) as f32, (cy + my) as f32),
-        radius: r as f32,
+    let circle = CircleF64 {
+        x: cx + mx,
+        y: cy + my,
+        r,
     };
-    if !circle.center.x.is_finite() || !circle.center.y.is_finite() || !circle.radius.is_finite() {
+    if !circle.is_finite() {
         return Err(Error::Degenerate(
             "circle fit: non-finite algebraic solution",
         ));
@@ -252,17 +315,16 @@ fn taubin(pts: &[Point2f]) -> Result<Circle2f, Error> {
 ///
 /// The Jacobian of the residual w.r.t. `(cx, cy, r)` is `(−ux, −uy, −1)` where
 /// `u` is the unit vector from the centre to the point, which makes the normal
-/// equations a well-conditioned 3×3 that is worth solving in closed form. They are left in
-/// `normal`.
+/// equations a well-conditioned 3×3. They are left in `normal`.
 fn gauss_newton_step(
     pts: impl Iterator<Item = (Point2f, f64)>,
-    c: Circle2f,
+    c: CircleF64,
     normal: &mut [f64; PACKED],
 ) -> Result<Step, Error> {
-    let (cx, cy, r) = (c.center.x as f64, c.center.y as f64, c.radius as f64);
-    // Symmetric 3x3 normal matrix, upper triangle, plus the rhs.
-    let mut a = [[0.0f64; 3]; 3];
-    let mut b = [0.0f64; 3];
+    let CircleF64 { x: cx, y: cy, r } = c;
+    // The upper triangle of the normal matrix, row by row, and the right-hand side.
+    let mut a = [0.0f64; 6];
+    let mut b = Vector3::zeros();
 
     for (p, wi) in pts {
         if wi <= 0.0 {
@@ -278,139 +340,62 @@ fn gauss_newton_step(
         }
         let (ux, uy) = (dx / d, dy / d);
         let res = d - r;
-        // J = (-ux, -uy, -1)
-        let j = [-ux, -uy, -1.0];
-        for i in 0..3 {
-            for k in i..3 {
-                a[i][k] += wi * j[i] * j[k];
-            }
-            b[i] -= wi * j[i] * res;
+        for (sum, v) in a.iter_mut().zip([ux * ux, ux * uy, ux, uy * uy, uy, 1.0]) {
+            *sum += wi * v;
         }
+        b += Vector3::new(ux, uy, 1.0) * (wi * res);
     }
     // The sum of the weights.
-    if a[2][2] <= 0.0 {
+    if a[5] <= 0.0 {
         return Err(Error::Degenerate(
             "circle fit: all points were down-weighted",
         ));
     }
-    normal[..6].copy_from_slice(&[a[0][0], a[0][1], a[0][2], a[1][1], a[1][2], a[2][2]]);
-    // Mirror the upper triangle into the lower one.
-    a[1][0] = a[0][1];
-    a[2][0] = a[0][2];
-    a[2][1] = a[1][2];
+    normal[..6].copy_from_slice(&a);
 
-    let Some(delta) = solve3(a, b) else {
+    let Some(delta) = unpack::<3>(normal).cholesky().map(|c| c.solve(&b)) else {
         // Singular normal equations mean the step is unobservable; keeping the
         // current estimate is the right answer, not an error.
         return Ok(Step::Stuck);
     };
 
-    let next = Circle2f {
-        center: Point2f::new((cx + delta[0]) as f32, (cy + delta[1]) as f32),
-        radius: (r + delta[2]) as f32,
+    let next = CircleF64 {
+        x: cx + delta[0],
+        y: cy + delta[1],
+        r: r + delta[2],
     };
-    if !next.radius.is_finite() || next.radius <= 0.0 || !next.center.x.is_finite() {
+    if !next.is_finite() || next.r <= 0.0 {
         return Ok(Step::Stuck);
     }
     Ok(Step::To(next))
 }
 
-/// Solve a symmetric positive-definite 3×3 by Gaussian elimination with partial
-/// pivoting. Returns `None` when singular.
-fn solve3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> Option<[f64; 3]> {
-    for col in 0..3 {
-        let mut piv = col;
-        for r in col + 1..3 {
-            if a[r][col].abs() > a[piv][col].abs() {
-                piv = r;
-            }
-        }
-        if a[piv][col].abs() < 1e-14 {
-            return None;
-        }
-        a.swap(col, piv);
-        b.swap(col, piv);
-        for r in col + 1..3 {
-            let f = a[r][col] / a[col][col];
-            let (done, rest) = a.split_at_mut(r);
-            let pivot_row = &done[col];
-            for (dst, &src) in rest[0][col..].iter_mut().zip(&pivot_row[col..]) {
-                *dst -= f * src;
-            }
-            b[r] -= f * b[col];
-        }
-    }
-    let mut x = [0.0f64; 3];
-    for i in (0..3).rev() {
-        let mut s = b[i];
-        for k in i + 1..3 {
-            s -= a[i][k] * x[k];
-        }
-        x[i] = s / a[i][i];
-    }
-    if x.iter().all(|v| v.is_finite()) {
-        Some(x)
-    } else {
-        None
-    }
-}
-
-/// RANSAC over circles through 3 points, returning the consensus indices.
-fn ransac_consensus(pts: &[Point2f], rc: &super::RansacConfig) -> Result<Vec<u32>, Error> {
-    let n = pts.len();
-    let mut rng = Lcg::new(rc.seed);
-    let mut best: Vec<u32> = Vec::new();
-
-    for _ in 0..rc.iters {
-        let (i, j, k) = (rng.next_mod(n), rng.next_mod(n), rng.next_mod(n));
-        if i == j || j == k || i == k {
-            continue;
-        }
-        let Some(c) = circle_through(pts[i], pts[j], pts[k]) else {
-            continue;
-        };
-        let inl: Vec<u32> = pts
-            .iter()
-            .enumerate()
-            .filter(|&(_, &p)| c.signed_distance(p).abs() <= rc.inlier_tol)
-            .map(|(idx, _)| idx as u32)
-            .collect();
-        if inl.len() > best.len() {
-            best = inl;
-        }
-    }
-
-    if best.len() < rc.min_inliers.max(3) {
-        return Err(Error::Degenerate("circle fit: RANSAC found no consensus"));
-    }
-    Ok(best)
-}
-
 /// The unique circle through three points, or `None` when they are collinear.
-fn circle_through(a: Point2f, b: Point2f, c: Point2f) -> Option<Circle2f> {
-    let (ax, ay) = (a.x as f64, a.y as f64);
-    let (bx, by) = (b.x as f64, b.y as f64);
-    let (cx, cy) = (c.x as f64, c.y as f64);
-    let terms = [ax * (by - cy), bx * (cy - ay), cx * (ay - by)];
-    let d = 2.0 * (terms[0] + terms[1] + terms[2]);
-    // Zero to the rounding of the sum. Whether `f32` points are a line is decided on the
+fn circle_through([a, b, c]: [Point2f; 3]) -> Option<CircleF64> {
+    // From `a`, so that distant points lose no digits.
+    let from_a = |p: Point2f| {
+        let (dx, dy) = (
+            f64::from(p.x) - f64::from(a.x),
+            f64::from(p.y) - f64::from(a.y),
+        );
+        (dx, dy, dx * dx + dy * dy)
+    };
+    let ((bx, by, b2), (cx, cy, c2)) = (from_a(b), from_a(c));
+    let terms = [bx * cy, by * cx];
+    let d = 2.0 * (terms[0] - terms[1]);
+    // Zero to the rounding of the difference. Whether `f32` points are a line is decided on the
     // consensus, in `taubin`: three neighbours on a real arc often look like one.
-    if d.abs() <= 4.0 * f64::EPSILON * terms.iter().map(|t| t.abs()).sum::<f64>() {
+    if d.abs() <= 4.0 * f64::EPSILON * (terms[0].abs() + terms[1].abs()) {
         return None;
     }
-    let a2 = ax * ax + ay * ay;
-    let b2 = bx * bx + by * by;
-    let c2 = cx * cx + cy * cy;
-    let ux = (a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d;
-    let uy = (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d;
-    let r = ((ax - ux).powi(2) + (ay - uy).powi(2)).sqrt();
-    if !r.is_finite() {
-        return None;
-    }
-    Some(Circle2f {
-        center: Point2f::new(ux as f32, uy as f32),
-        radius: r as f32,
-    })
+    let ux = (b2 * cy - c2 * by) / d;
+    let uy = (c2 * bx - b2 * cx) / d;
+    let circle = CircleF64 {
+        x: f64::from(a.x) + ux,
+        y: f64::from(a.y) + uy,
+        r: ux.hypot(uy),
+    };
+    circle.is_finite().then_some(circle)
 }
 
 #[cfg(test)]
@@ -570,22 +555,15 @@ mod tests {
 
     #[test]
     fn three_point_circle_is_exact_and_rejects_collinear() {
-        let c = circle_through(
-            Point2f::new(0.0, 0.0),
-            Point2f::new(10.0, 0.0),
-            Point2f::new(5.0, 5.0),
-        )
-        .expect("valid");
-        assert!((c.center.x - 5.0).abs() < 1e-4);
-        assert!((c.radius - 5.0).abs() < 1e-4);
-
-        assert!(
-            circle_through(
-                Point2f::new(0.0, 0.0),
-                Point2f::new(1.0, 0.0),
-                Point2f::new(2.0, 0.0)
-            )
-            .is_none()
-        );
+        let at = |x, y| Point2f::new(x, y);
+        // Far from the origin as near it.
+        for d in [0.0f32, 65536.0] {
+            let c = circle_through([at(d, -d), at(d + 10.0, -d), at(d + 5.0, 5.0 - d)]);
+            let c = c.expect("a circle");
+            let far = f64::from(d);
+            assert!((c.x - far - 5.0).abs() < 1e-9 && (c.y + far).abs() < 1e-9);
+            assert!((c.r - 5.0).abs() < 1e-12);
+            assert!(circle_through([at(d, 0.0), at(d + 1.0, 0.0), at(d + 2.0, 0.0)]).is_none());
+        }
     }
 }

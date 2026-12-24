@@ -155,83 +155,145 @@ fn a_fit_at_its_rounding_has_converged() {
     }
 }
 
-/// A fit goes on until an update falls below `tol` or `max_iters` runs out, wherever the points
-/// lie. Between budgets that differ by one iteration lies one update, so the test can follow it.
+/// `Converged` is where a far larger budget ends too, wherever the points lie. A Tukey loss can
+/// drop or take a point after many small steps, so a fit that merely moves slowly is not there.
 #[test]
-fn a_fit_stops_only_below_its_tolerance() {
-    for seed in 1..=6 {
-        let mut rng = Lcg(seed);
-        for case in 0..80 {
-            let reach = [0.0f32, 600.0, 2500.0, 2e4][case % 4];
-            let loss = [
-                RobustLoss::Tukey { c: 0.4 },
-                RobustLoss::Huber { k: 0.15 },
-                RobustLoss::None,
-            ][case / 4 % 3];
-            let circle = Circle2f {
-                center: Point2f::new(300.0 + reach, 200.0 - reach * rng.signed()),
-                radius: 150.0 + 130.0 * rng.signed(),
+fn a_converged_fit_stays_where_it_is() {
+    let mut rng = Lcg(1);
+    let mut unit = move || 0.5 + 0.5 * rng.signed();
+    let mut converged = [0usize; 3];
+    const CASES: usize = 30_000;
+    for case in 0..CASES {
+        let n = 8 + (41.0 * unit()) as usize;
+        let size = 20.0 * 15.0f32.powf(unit());
+        let noise = 0.01 * 50.0f32.powf(unit());
+        let far = [0.0f32, 600.0, 3000.0, 20_000.0][case % 4];
+        let center = Point2f::new(far * (2.0 * unit() - 1.0), far * (2.0 * unit() - 1.0));
+        let k = noise * (1.0 + 4.0 * unit());
+        let loss = if case / 4 % 2 == 0 {
+            RobustLoss::Tukey { c: 1.2 * k }
+        } else {
+            RobustLoss::Huber { k }
+        };
+        let (from, arc) = (6.3 * unit(), (72.0 + 288.0 * unit()).to_radians());
+        let share = 0.25 * unit();
+        let off: Vec<f32> = (0..n)
+            .map(|_| {
+                let blunder = if unit() < share {
+                    6.0 * unit() - 3.0
+                } else {
+                    0.0
+                };
+                // Nearly normal.
+                noise * ((0..6).map(|_| unit()).sum::<f32>() - 3.0) * 1.4 + blunder
+            })
+            .collect();
+        let along = Vec2f::new(from.cos(), from.sin());
+        let on_line: Vec<Point2f> = (off.iter().enumerate())
+            .map(|(i, d)| {
+                let t = size * i as f32 / n as f32;
+                center + along * t + Vec2f::new(-along.y, along.x) * *d
+            })
+            .collect();
+        let round = |b: f32| -> Vec<Point2f> {
+            let at = |(i, d): (usize, &f32)| {
+                let (s, c) = (from + arc * i as f32 / n as f32).sin_cos();
+                center + Vec2f::new((size + d) * c, (b * size + d) * s)
             };
-            let (from, turn) = (3.2 * rng.signed(), 3.5 + 2.5 * rng.signed());
-            let along = Vec2f::new(from.cos(), from.sin());
-            let mut off = |i: usize| (if i % 5 == 1 { 3.0 } else { 0.15 }) * rng.signed();
-            let on_line: Vec<Point2f> = (0..16)
-                .map(|i| {
-                    let across = Vec2f::new(-along.y, along.x) * off(i);
-                    circle.center + along * (6.0 * i as f32) + across
-                })
-                .collect();
-            let on_circle: Vec<Point2f> = (0..16)
-                .map(|i| {
-                    let radius = circle.radius + off(i);
-                    Circle2f { radius, ..circle }.point_at(from + turn * i as f32 / 16.0)
-                })
-                .collect();
-
-            let case = format!("seed {seed}, case {case}");
-            follow(&on_line, loss, fit_line, &case, |a, b| {
-                (b.p - a.p).norm() + (b.dir - a.dir).norm()
-            });
-            follow(&on_circle, loss, fit_circle, &case, |a, b| {
-                (b.center - a.center).norm() + (b.radius - a.radius).abs()
-            });
+            off.iter().enumerate().map(at).collect()
+        };
+        let what = format!("case {case}, {loss:?}");
+        let (short, long) = (budget(100, loss), budget(5000, loss));
+        let (a, b) = (fit_line(&on_line, &short), fit_line(&on_line, &long));
+        if let (Ok(a), Ok(b)) = (a, b)
+            && a.status == FitStatus::Converged
+        {
+            let turn = (b.model.dir - a.model.dir).norm() * size;
+            assert!(turn + (b.model.p - a.model.p).norm() < 0.02, "{what}: line");
+            converged[0] += 1;
+        }
+        let pts = round(1.0);
+        if let (Ok(a), Ok(b)) = (fit_circle(&pts, &short), fit_circle(&pts, &long))
+            && a.status == FitStatus::Converged
+        {
+            let (a, b) = (a.model, b.model);
+            let moved = (b.center - a.center).norm() + (b.radius - a.radius).abs();
+            assert!(moved < 0.02, "{what}: circle by {moved}");
+            converged[1] += 1;
+        }
+        let pts = round(0.6);
+        if let (Ok(a), Ok(b)) = (fit_ellipse(&pts, &short), fit_ellipse(&pts, &long))
+            && a.status == FitStatus::Converged
+        {
+            assert!(apart(&a, &b) < 0.02, "{what}: ellipse by {}", apart(&a, &b));
+            converged[2] += 1;
         }
     }
+    println!("converged of {CASES}: {converged:?}");
+    assert!(
+        converged.iter().all(|&n| n > CASES * 97 / 100),
+        "{converged:?}"
+    );
 }
 
-/// Compare the default fit with the first iteration that moves the model by less than `tol`.
-fn follow<M: Copy + PartialEq + std::fmt::Debug>(
-    pts: &[Point2f],
-    loss: RobustLoss,
-    fit: fn(&[Point2f], &FitConfig) -> Result<Fit<M>, Error>,
-    case: &str,
-    moved: impl Fn(&M, &M) -> f32,
-) {
-    let cfg = FitConfig {
-        loss,
-        ..Default::default()
+/// The points lie on a grid that `f32` holds at every distance, so nothing but the place changes.
+#[test]
+fn a_fit_does_not_feel_how_far_its_points_are_from_the_origin() {
+    let grid = |v: f32| (v * 64.0).round() / 64.0;
+    let bump = |i: usize| {
+        if i % 7 == 3 {
+            0.4
+        } else {
+            (i as f32 * 2.4).sin() * 0.06
+        }
     };
-    let after = |max_iters| {
-        // Without a tolerance no update ends the fit.
-        let cfg = FitConfig {
-            max_iters,
-            tol: -1.0,
-            ..cfg
-        };
-        fit(pts, &cfg).expect(case)
-    };
-    let mut last = after(0);
-    for n in 1..=100 {
-        let next = after(n);
-        // While the loss still anneals, the status is `NotConverged`.
-        let settled =
-            next.status == FitStatus::Converged && moved(&last.model, &next.model) < cfg.tol;
-        last = next;
-        if settled {
-            break;
+    let round: Vec<Point2f> = (0..24)
+        .map(|i| {
+            let (s, c) = (i as f32 * 0.2).sin_cos();
+            Point2f::new(grid((50.0 + bump(i)) * c), grid((50.0 + bump(i)) * s))
+        })
+        .collect();
+    let straight: Vec<Point2f> = (0..24)
+        .map(|i| Point2f::new(4.0 * i as f32, grid(2.0 * i as f32 + bump(i))))
+        .collect();
+    for loss in [
+        RobustLoss::None,
+        RobustLoss::Huber { k: 0.1 },
+        RobustLoss::Tukey { c: 0.3 },
+    ] {
+        for ransac in [None, Some(RansacConfig::default())] {
+            let cfg = FitConfig {
+                ransac,
+                ..budget(100, loss)
+            };
+            let at = |shift: f32| {
+                let moved = |pts: &[Point2f]| -> Vec<Point2f> {
+                    let by = Vec2f::new(shift, -shift);
+                    pts.iter().map(|p| p + by).collect()
+                };
+                let line = fit_line(&moved(&straight), &cfg).expect("a line");
+                let circle = fit_circle(&moved(&round), &cfg).expect("a circle");
+                let ellipse = fit_ellipse(&moved(&round), &cfg).expect("an ellipse");
+                let same = [
+                    [line.rms, line.max_dev, line.model.dir.x],
+                    [circle.rms, circle.max_dev, circle.model.radius],
+                    [ellipse.rms, ellipse.max_dev, ellipse.model.semi_axes.x],
+                ];
+                (same, [line.inliers, circle.inliers, ellipse.inliers])
+            };
+            let near = at(0.0);
+            for shift in [3000.0f32, 65_536.0] {
+                let far = at(shift);
+                assert_eq!(near.1, far.1, "{cfg:?} at {shift}");
+                for (a, b) in near.0.iter().flatten().zip(far.0.iter().flatten()) {
+                    assert!(
+                        (a - b).abs() <= 1e-6 * a.abs(),
+                        "{cfg:?} at {shift}: {a}, {b}"
+                    );
+                }
+            }
         }
     }
-    assert_eq!(fit(pts, &cfg).expect(case), last, "{case}, {loss:?}");
 }
 
 /// Two fits whose updates are within the rounding of the coordinates after 20 iterations, and

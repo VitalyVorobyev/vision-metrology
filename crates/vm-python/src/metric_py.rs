@@ -25,6 +25,7 @@ use vision_metrology::metric::{
 };
 use vision_metrology::{Point2f, Vec3f};
 
+use crate::laser_profile_py::LaserPlane;
 use crate::warp_py::Map;
 
 // ── Pose3 <-> numpy ─────────────────────────────────────────────────────
@@ -478,6 +479,26 @@ pub fn load_rig_extrinsics(
         .detach(|| io::import_rig_extrinsics(&bytes))
         .map_err(|e| value_error_in("load_rig_extrinsics", e))?;
     Ok(cameras_to_py(py, pairs))
+}
+
+/// A camera, its pose and its light sheet.
+type LaserCamera = (CameraModel, Py<PyArray2<f64>>, LaserPlane);
+
+/// Load a laser calibration of calibration-rs 1.0 to 1.6 (path or raw bytes): one camera or a
+/// rig. Returns one `(CameraModel, pose, LaserPlane)` per camera. `pose` is a `(4, 4)`
+/// `float64` camera-from-rig transform in millimetres, the identity for a single camera; the
+/// plane is in its own camera's frame. Raises `ValueError` for another kind of document, and
+/// for a camera or a plane that cannot be used.
+#[pyfunction]
+pub fn load_laser_plane(py: Python<'_>, source: &Bound<'_, PyAny>) -> PyResult<Vec<LaserCamera>> {
+    let bytes = bytes_arg(py, source)?;
+    let cameras = py
+        .detach(|| io::import_laser_plane(&bytes))
+        .map_err(|e| value_error_in("load_laser_plane", e))?;
+    Ok(cameras
+        .into_iter()
+        .map(|(cam, pose, inner)| (cam.into(), pose_to_numpy(py, &pose), LaserPlane { inner }))
+        .collect())
 }
 
 /// Load a `table_calibration` `calibration.json` document (path or raw
