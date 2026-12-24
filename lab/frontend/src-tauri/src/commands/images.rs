@@ -6,7 +6,7 @@
 //! ## Tiers are cached on disk, and served as files
 //!
 //! The three tiers (`thumb` long edge 256, `preview` 1024, `full` native) are
-//! PNG-encoded **once** into `{app_cache}/tiers/{sha256}/{tier}.png` and from
+//! PNG-encoded **once** into `{app_cache}/grey-tiers/{sha256}/{tier}.png` and from
 //! then on handed to the webview as a path it loads through Tauri's asset
 //! protocol. The previous design re-ran a Lanczos3 resize and a full PNG
 //! encode on *every* request, with no cache anywhere, and shipped the bytes
@@ -231,7 +231,7 @@ pub fn image_tier_path(state: &AppState, image_id: &str, tier: &str) -> AppResul
 
 fn tier_path(cache_dir: &Path, sha: &str, tier: &str) -> PathBuf {
     cache_dir
-        .join("tiers")
+        .join("grey-tiers")
         .join(sha)
         .join(format!("{tier}.png"))
 }

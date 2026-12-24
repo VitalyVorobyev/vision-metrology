@@ -25,12 +25,15 @@ use std::sync::{Arc, Mutex};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use vision_metrology::matching::ShapeModel;
-use vm_primitives::Image;
+use vm_primitives::{ChannelOrder, ColorView, Image, LUMA_BT601};
 
 use crate::error::{AppError, AppResult};
 
 mod calibration;
+mod recipes;
 pub use calibration::CalibrationEntry;
+use recipes::recipes_dir;
+pub use recipes::{RecipeListOut, RecipeOut, UnreadableRecipeOut};
 
 pub struct ImageEntry {
     pub id: String,
@@ -102,6 +105,8 @@ pub struct AppState {
     pub images: Mutex<HashMap<String, ImageEntry>>,
     pub models: Mutex<HashMap<String, ModelEntry>>,
     pub calibrations: Mutex<HashMap<String, CalibrationEntry>>,
+    /// Recipes are read from their files each time; this orders the changes to them.
+    recipes: Mutex<()>,
     counters: Mutex<Counters>,
     /// Decoded pixels, most-recently-used last. `Arc` so a caller can hold a
     /// frame across a long operation without holding this lock.
@@ -116,6 +121,17 @@ fn models_dir(root: &Path) -> PathBuf {
 }
 fn calibrations_dir(root: &Path) -> PathBuf {
     root.join("calibrations")
+}
+
+/// A file's pixels as 8-bit grey: a colour one with the library's BT.601 weights, as in the
+/// browser server (`store.py`, `_to_gray8`), and a 16-bit one scaled by its full range.
+fn to_grey(file: image::DynamicImage) -> AppResult<Image<u8>> {
+    let (w, h) = (file.width() as usize, file.height() as usize);
+    if !file.color().has_color() {
+        return Ok(Image::from_vec(w, h, file.into_luma8().into_raw())?);
+    }
+    let rgb = file.into_rgb8();
+    Ok(ColorView::from_slice(w, h, 3 * w, rgb.as_raw(), ChannelOrder::Rgb)?.to_luma(LUMA_BT601)?)
 }
 
 /// Read and parse a JSON sidecar. Errors are per-file and recoverable — see [`skip`].
@@ -175,10 +191,13 @@ impl AppState {
             images_dir(&data_dir),
             models_dir(&data_dir),
             calibrations_dir(&data_dir),
+            recipes_dir(&data_dir),
             cache_dir.clone(),
         ] {
             std::fs::create_dir_all(dir)?;
         }
+        // Tiers of a version that turned colour into grey with other weights.
+        let _ = std::fs::remove_dir_all(cache_dir.join("tiers"));
         let counters = Counters {
             next_image: highest_id(&images_dir(&data_dir), "img")?,
             next_model: highest_id(&models_dir(&data_dir), "model")?,
@@ -190,6 +209,7 @@ impl AppState {
             images: Mutex::new(HashMap::new()),
             models: Mutex::new(HashMap::new()),
             calibrations: Mutex::new(HashMap::new()),
+            recipes: Mutex::new(()),
             counters: Mutex::new(counters),
             decoded: Mutex::new(Vec::new()),
         })
@@ -218,10 +238,8 @@ impl AppState {
         };
 
         let decoded = image::open(&source)
-            .map_err(|e| AppError(format!("decoding {}: {e}", source.display())))?
-            .to_luma8();
-        let (w, h) = (decoded.width() as usize, decoded.height() as usize);
-        let img = Arc::new(Image::from_vec(w, h, decoded.into_raw())?);
+            .map_err(|e| AppError(format!("decoding {}: {e}", source.display())))?;
+        let img = Arc::new(to_grey(decoded)?);
 
         let mut cache = self.decoded.lock().expect("decoded mutex poisoned");
         cache.retain(|(id, _)| id != image_id);
@@ -346,15 +364,22 @@ impl AppState {
         filename: String,
         raw: &[u8],
     ) -> AppResult<crate::types::ImageOut> {
-        let decoded = image::load_from_memory(raw)?.to_luma8();
-        let (w, h) = (decoded.width() as usize, decoded.height() as usize);
-        let sha256 = format!("{:x}", Sha256::digest(decoded.as_raw()));
+        let grey = to_grey(image::load_from_memory(raw)?)?;
+        let (w, h) = (grey.width(), grey.height());
+        let sha256 = format!("{:x}", Sha256::digest(grey.data()));
         let id = self.next_image_id();
 
         let dir = images_dir(&self.data_dir);
         let own_copy = dir.join(format!("{id}.png"));
         let mut png = Cursor::new(Vec::new());
-        decoded.write_to(&mut png, image::ImageFormat::Png)?;
+        image::write_buffer_with_format(
+            &mut png,
+            grey.data(),
+            w as u32,
+            h as u32,
+            image::ExtendedColorType::L8,
+            image::ImageFormat::Png,
+        )?;
         write_new(&own_copy, png.get_ref())?;
         self.register_image(id, filename, sha256, w, h, None, own_copy)
     }
