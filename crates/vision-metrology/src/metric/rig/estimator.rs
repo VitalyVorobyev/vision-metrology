@@ -459,5 +459,5 @@ pub(super) fn path_length_ratio(
         .windows(2)
         .map(|w| ((w[1].x - w[0].x) as f64).hypot((w[1].y - w[0].y) as f64))
         .sum();
-    Ok((ext > 0.0).then(|| (own / ext) as f32))
+    Ok((ext > 0.0).then_some((own / ext) as f32))
 }
