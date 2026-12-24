@@ -43,7 +43,7 @@ let from_edge = point_line_distance(&hole, &lower);
 println!("width    {:.3} ± {:.4}", width.middle.value, width.middle.sigma.unwrap());
 println!("diameter {:.3} ± {:.4}", diameter(&hole).value, diameter(&hole).sigma.unwrap());
 
-// Random error, and an allowance of 0.008 mm for what the fit cannot know.
+// Random error, and an allowance of 0.008 mm for the edge of the side.
 let sigma = from_edge.sigma.map(|s| s.hypot(0.008));
 let limits = Tolerance { lower: Some(14.95), upper: Some(15.05) };
 assert_eq!(limits.check(Measured { sigma, ..from_edge }, 2.0)?, Verdict::Pass);
@@ -63,8 +63,8 @@ upper = vm.fit_line(np.stack([3.0 * i, 40.0 + off], axis=1))
 width = vm.gap(lower, upper, "mean", max_angle=0.05).width.middle
 print(round(width.value, 3), round(width.sigma, 4))  # 40.0 0.0013
 
-# Random error, and an allowance of 0.008 mm for what the fit cannot know.
-total = vm.Measured(width.value, math.hypot(width.sigma, 0.008))
+# Random error, and an allowance of 0.008 mm for each of the two edges.
+total = vm.Measured(width.value, math.hypot(width.sigma, 0.008 * math.sqrt(2)))
 print(vm.Tolerance(39.95, 40.05).check(total, k=2))  # pass
 print(vm.Tolerance(40.005, 40.05).check(total, k=2))  # uncertain
 ```
@@ -77,9 +77,10 @@ tilted camera, where a circle is an ellipse, and it loses the covariance.
 
 - **Lengths in `FitConfig` are in the unit of the points.** A Tukey radius of 0.3 px is 0.06 at
   0.2 mm per pixel.
-- **Choose the robust radius from the noise**, at 4 to 6 times the scatter of the edge points. With
+- **Choose the robust radius from the scatter of the edge points**, at 4 to 6 times. With
   a larger one, points that are off by less than the radius stay in the fit and shift it. With one
-  below 3 times the scatter, good points are lost.
+  below 3 times the scatter, good points are lost. Take the scatter over several parts: at 5 times the
+  median one, 2 of 44 fits of a line did not converge in the default 20 iterations. With `max_iters` = 100 all did.
 - **The plane must be the surface that carries the edge.** See
   [metric measurement](metric.md#measure-on-a-plane).
 
@@ -89,28 +90,52 @@ tilted camera, where a circle is an ellipse, and it loses the covariance.
 `Measured::sigma`. On generated points it agrees with the spread of the central 68 % of repeated
 fits, to within 11 % in the [cases tested](evidence/dimensions.md#fits), with and without a robust loss.
 
+**On real parts it is often too small.** On [pressed parts under three lights](evidence/repeatability.md) it was
+0.35 to 1.7 times the error, and below 0.8 for half of the dimensions. There the residuals are mostly the shape of
+the edge, not noise.
+
 | Error | In `sigma`? | What to do |
 |---|---|---|
 | Noise of the image, independent from caliper to caliper | Yes | |
 | Calipers that share pixels | **No: `sigma` is too small**, by 1.1 side by side, 1.6 at half overlap, up to 2.6 at three quarters | Leave a gap of a third of the caliper's width, or two pixels |
 | A tilted camera: equal noise in pixels is unequal in millimetres | In part: along the tilt `sigma` is 0.96, 0.86 and 0.79 of the spread at 20, 45 and 60° | Look at the plane squarely |
-| An edge that every caliper reads too far to one side | No | Add an allowance |
+| An edge that every caliper reads too far to one side: the light on a rounded or bevelled edge | No | Add an allowance |
 | Blur, shading, a bevel, the camera calibration, the height of the plane | No | Measure a part of known size |
 | An outlier that the fit kept, or a wrong edge | No | Check the fit first |
 
-**Add an allowance: `sigma.hypot(0.008)`.** With a good image, what `sigma` leaves out is the larger
-part, and points without noise state a `sigma` of 0 and leave no guard at all. A default caliper reads an
-edge up to [0.07 px off](evidence/edges-and-calipers.md), depending on where the edge lies between two
-pixels. That is 0.014 mm at 0.2 mm per pixel, and as a standard deviation 0.014 / √3 = 0.008 mm. The
-example uses this number, and its own errors stay under 0.01 mm. Edges along the pixel grid have all
-their calipers off the same way: allow it for each edge.
+**Add an allowance for each edge.** What `sigma` leaves out is often the larger part, and points without
+noise state a `sigma` of 0 and leave no guard at all. How much it is depends on the edge:
+
+| Edges | Allowance for one edge, as a standard deviation |
+|---|---|
+| Sharp, flat and lit evenly, as in a drawn image | 0.04 px: a default caliper reads an edge up to [0.07 px off](evidence/edges-and-calipers.md), depending on where it lies between two pixels, and 0.07 / √3 = 0.04 |
+| Round outlines of a [pressed part](evidence/repeatability.md#how-much-one-edge-is-off) | 0.03 to 0.12 px |
+| Its embossed and bevelled edges | 0.10 to 0.19 px |
+| An edge that is a double line under some light | 0.3 to 0.5 px: measure another edge, or under another light |
+
+The last three rows come from one kind of part and one camera, and were found on the parts that they describe.
+Take them as a first guess.
+
+A diameter takes twice the allowance and a gap √2 times: 0.15 px for each edge is 0.3 px for a diameter. The examples are
+drawn, at 0.2 mm per pixel, so they use 0.04 px = 0.008 mm for each edge.
+
+**Better, measure it.** Photograph about 30 parts twice, with the light changed in between, check that the calipers
+found the same line of the part both times, and take off the median difference. The standard deviation of what is
+left, over √2, says how much the dimension depends on the light. It is an upper estimate for a light that never changes,
+and an error common to both lights is not in it: for that, measure a part of known size. Two photographs of an untouched part under one light show only the noise. Turning or shifting it adds little: on these
+parts, moved by calculation, 0.01 to 0.06 px, against 0.1 to 0.8 px from the light.
 
 **Check the fit before the tolerance.** [Two wrong edges](evidence/dimensions.md#wrong-and-sure-of-it) came
 out `Converged`, with a `max_dev` under 0.04 px and a `sigma` under 0.01 px: a cover 0.6 px outside half a
 side, and a stronger edge 6 px beside the right one.
-- Compare `n_used` with the number of calipers. The cover left 21 of 24, the stronger edge all 24.
+- Compare `n_used` with the number of calipers. The cover left 21 of 24, the stronger edge all 24. On real
+  parts a limit of 75 % found 5 of 5 rivets that were measured on the wrong ring.
 - Compare the value with the nominal size. Further off than the part can be made is a wrong edge, not a
   bad part.
+- Check once that the shape fits the part. A slot fitted to a hole with flatter ends was [over 1 px
+  off](evidence/repeatability.md#what-fails) on half of the parts under one light, and no check of the single part
+  showed it. A hint is a dimension that changes by over 0.3 px on many parts when the nominal shape is moved by
+  2 px. It does not tell which parts are wrong.
 - Use more than 10 points where outliers are likely. A robust fit through few points can keep one and land
   far off with a small `sigma`, and a RANSAC start does not help. With 2 outliers among 10 points on a half
   circle, 1.4 % of the parts far outside a limit [pass, and 2.7 % of good ones

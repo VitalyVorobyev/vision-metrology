@@ -1122,7 +1122,7 @@ def config_objects():
     for name, cls in CLASSES.items():
         if name in made_by:
             yield name, made_by[name]()
-        elif name in arguments or re.search("Config$|Tuning$|Coupling$|^(Bead|Edge)Caliper$|Check$|Noise$", name):
+        elif name in arguments or re.search("Config$|Tuning$|Coupling$|^(Bead|Edge)Caliper$|^RegionCheck$|Noise$", name):
             yield name, cls(*arguments.get(name, []))
 
 

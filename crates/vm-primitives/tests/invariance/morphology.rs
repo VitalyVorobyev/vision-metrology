@@ -24,16 +24,22 @@ pub const TABLE: &[OnImage] = &[
     OnImage("morph::close_binary",       &MASK, 6, |i, _| mask(close_binary(i.u8(), &DISK)),  [Exact, SIZE, Exact, Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("morph::thin_binary",        &MASK, 1, |i, _| mask(thin_binary(i.u8())),          [Exact, SIZE, THIN,  Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("morph::chamfer_distance",   &MASK, 1, distance,                                  [Exact, GRID, Exact, Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("morph::euclidean_distance", &MASK, 1, exact,                                     [Exact, GRID2, Exact, Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("pyr::Pyramid",              &TEXTURE, 6, pyramid,                                [BLOCK, SIZE, Exact, Exact, Exact,  Exact,   Exact, Exact, HOLDS]),
 ];
 const THIN: Claim = No("each pass peels the south-east side before the north-west one");
 const GRID: Claim = No("steps of 1 and 4/3 px are not the straight line");
+const GRID2: Claim = No("the mask is drawn anew, on other pixels, at each size");
 const BLOCK: Claim = No("a level averages blocks of 2x2, so only even shifts hold: see below");
 const HOLDS: Claim = No("a block that holds a bad pixel is bad, and no other: see below");
 
 fn distance(i: &Raster, _: &Frame) -> Reading {
     // Outside the largest true distance in the scene lies only the "no foreground" value.
     Reading::field(&chamfer_distance(i.u8()), Unit::Plain)
+}
+
+fn exact(i: &Raster, _: &Frame) -> Reading {
+    Reading::field(&euclidean_distance(i.u8()), Unit::Plain)
 }
 
 /// Level 1, read at the blocks that hold given base pixels.

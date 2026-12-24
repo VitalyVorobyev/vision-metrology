@@ -27,7 +27,7 @@ A setting or an argument that has no meaning for any image raises `ConfigError`,
 from __future__ import annotations
 
 import os
-from typing import Dict, List, Optional, Sequence, Tuple, Union, final
+from typing import Dict, List, Optional, Sequence, Tuple, Union, final, overload
 
 import numpy as np
 import numpy.typing as npt
@@ -1275,6 +1275,100 @@ class IsoContour:
 
     points: PointsF32
     closed: bool
+
+@final
+class GrayFeatures:
+    """Grey values of one labelled region, from `gray_features`.
+
+    `mean`, `deviation` (over all its pixels), `min` and `max` are in grey levels.
+    `weighted_centroid` is the mean position `(x, y)` weighted with the grey values, or `None`
+    when one is negative or all are 0; subtract a bright background first, which draws it to
+    the middle of the region. `contrast` is the region's mean less that of the ring around it,
+    or `None` when the ring has no pixel."""
+
+    label: int
+    pixel_count: int
+    mean: float
+    deviation: float
+    min: float
+    max: float
+    weighted_centroid: Optional[Tuple[float, float]]
+    contrast: Optional[float]
+
+@final
+class InscribedCircle:
+    """The largest circle inside one labelled region: centre `(cx, cy)` on a pixel, and radius
+    `r`, the distance to the nearest pixel outside less half a pixel."""
+
+    label: int
+    cx: float
+    cy: float
+    r: float
+
+@final
+class ImageCheck:
+    """Exposure and sharpness of an image, from `check_image`.
+
+    `clipped_dark` and `clipped_bright` are the shares, 0 to 1, of the `pixels` looked at that
+    are at or beyond the black and the white level. A percentile is a value of the image that
+    so many percent of the pixels do not exceed.
+
+    `sharpness` is the root mean square of the gradient divided by the standard deviation of
+    the grey values, in 1/px. It does not depend on exposure, but on the content and the noise:
+    compare it with that of a sharp image of the same scene. `None` for an image of one value,
+    or without a pixel whose four neighbours count too."""
+
+    pixels: int
+    clipped_dark: float
+    clipped_bright: float
+    mean: float
+    percentile_1: float
+    median: float
+    percentile_99: float
+    sharpness: Optional[float]
+
+@final
+class ShadingCorrection:
+    """Takes the unevenness of lighting and lens out of images: `(pixel - dark) * gain`.
+
+    It keeps the mean level: an even surface becomes `level` everywhere, the mean of
+    `flat - dark`. The gain is at most `max_gain`, so a pixel that got no light is not
+    amplified without limit; `limited` counts the pixels that would need more and are
+    corrected only in part. Build it once and `apply` it to every frame."""
+
+    @staticmethod
+    def from_flat(
+        flat: ImageAny, dark: Optional[ImageAny] = None, *, max_gain: float = 10.0
+    ) -> ShadingCorrection:
+        """From an image of an even surface and, if the camera has a black level, one with the
+        light off, of the same dtype. Average several frames to keep their noise out."""
+    @staticmethod
+    def from_image(
+        img: ImageAny,
+        background: str = "plane",
+        *,
+        sigma: Optional[float] = None,
+        mask: Optional[ImageU8] = None,
+        max_gain: float = 10.0,
+    ) -> ShadingCorrection:
+        """From the image itself. Mask the parts out: every pixel where `mask` is not 0 is
+        taken for evenly bright background, and a part among them makes the result less even
+        than the image was. It is meant for a background that fills most of the image.
+        `background` is "plane", "quadric" for light that is brightest in the middle, or
+        "gaussian" with `sigma` pixels, which must be larger than the parts. Raises
+        `ValueError` when a fitted plane or quadric is not above 0 in the whole image."""
+    @property
+    def level(self) -> float:
+        """The grey level that an even surface gets."""
+    @property
+    def limited(self) -> int:
+        """The number of pixels that would need more than `max_gain`."""
+    @property
+    def gain(self) -> npt.NDArray[np.float32]:
+        """The gain of every pixel. A new array at each access."""
+    def apply(self, img: ImageAny) -> ImageAny:
+        """The corrected image, in the dtype of `img`. An integer result is rounded and kept
+        within its range."""
 
 @final
 class BlobFeatures:
@@ -2560,9 +2654,9 @@ class Segmenter:
     """The segmentation functions as methods; each does what the function of its name does."""
 
     def __new__(cls) -> Segmenter: ...
-    def otsu_threshold(self, img: ImageU8) -> int:
+    def otsu_threshold(self, img: ImageAny) -> float:
         """Same as the function `otsu_threshold`."""
-    def threshold_binary(self, img: ImageU8, threshold: int) -> ImageU8:
+    def threshold_binary(self, img: ImageAny, threshold: float) -> ImageU8:
         """Same as the function `threshold_binary`."""
     def label_components(
         self, img: ImageU8, connectivity: int = 8
@@ -2960,7 +3054,8 @@ class Map:
         border_constant: float = 0.0,
     ) -> ImageAny:
         """Resample `img` into a `(height, width)` array of the same dtype. `interp` is
-        "bilinear" or "nearest". Outside the image, `border_mode` is "clamp",
+        "bilinear", "nearest" or "bicubic", which keeps fine texture sharper and overshoots
+        beside steps by up to 13 %. Outside the image, `border_mode` is "clamp",
         "reflect101" or "constant" with `border_constant`."""
     def apply_with_mask(
         self,
@@ -3762,11 +3857,51 @@ def find_shape_model(
 ) -> List[ShapeMatch]:
     """Teach a `ShapeModel` from `roi` of one image and find it in another, in one call.
     Build the model once and use `ShapeMatcher` when there are several scenes."""
-def otsu_threshold(img: ImageU8) -> int:
-    """The threshold that best separates the histogram into two classes. Use it with
-    `threshold_binary`."""
-def threshold_binary(img: ImageU8, threshold: int) -> ImageU8:
-    """255 where a pixel is greater than `threshold`, 0 elsewhere."""
+@overload
+def otsu_threshold(img: Union[ImageU8, npt.NDArray[np.uint16]]) -> int: ...
+@overload
+def otsu_threshold(img: npt.NDArray[np.float32]) -> float:
+    """The grey value that best splits the pixels into two classes: the largest of the darker
+    one. Use it with `threshold_binary`. An `int` for an integer image. A float32 image is
+    tried at 4096 steps between its smallest and largest value; NaN and infinite pixels do
+    not count. 0 when all pixels are equal."""
+def threshold_binary(img: ImageAny, threshold: float) -> ImageU8:
+    """255 where a pixel is greater than `threshold`, 0 elsewhere and for NaN. For an integer
+    image `threshold` must be an `int` within the range of its dtype."""
+def threshold_band(img: ImageAny, low: float, high: float) -> ImageU8:
+    """255 where `low <= pixel <= high`, 0 elsewhere. An infinite limit leaves that side open,
+    and a NaN pixel is 0. Raises `ConfigError` for a NaN limit or `low > high`."""
+def threshold_hysteresis(
+    img: ImageAny, low: float, high: float, connectivity: int = 8
+) -> ImageU8:
+    """255 where a pixel is greater than `low` and connected, through such pixels, to one
+    greater than `high`; 0 elsewhere. `high` decides which objects count, `low` how far they
+    reach. Raises `ConfigError` for a NaN level or `low > high`."""
+def threshold_local_contrast(
+    img: ImageAny,
+    radius: int = 15,
+    deviations: float = 0.2,
+    min_contrast: float = 10.0,
+    foreground: str = "bright",
+) -> ImageU8:
+    """255 where a pixel is above the mean of the square of side `2 * radius + 1` around it by
+    more than `deviations` standard deviations of that square and by more than `min_contrast`
+    grey levels; 0 elsewhere. With `foreground` "dark", below it.
+
+    Make the square larger than the widest object. `min_contrast` keeps noise out of empty
+    areas: three or four times the noise. Its default suits 8 bits. Raises `ConfigError` for a
+    setting out of range, and `ValueError` for a pixel that is not finite."""
+def combine_masks(a: ImageU8, op: str, b: ImageU8) -> ImageU8:
+    """Join two masks of one shape. `op` is "intersect", "union", "subtract" (in `a` and not in
+    `b`) or "xor". Any value but 0 is in a mask; the result holds 0 and 255."""
+def invert_mask(mask: ImageU8) -> ImageU8:
+    """255 where `mask` is 0, and 0 elsewhere."""
+def fill_holes(
+    mask: ImageU8, max_area: Optional[int] = None, connectivity: int = 8
+) -> ImageU8:
+    """Fill the background that the regions of `mask` enclose, or only holes of at most
+    `max_area` pixels. Background that touches the image border is no hole. `connectivity` is
+    that of the regions, 4 or 8. The result holds 0 and 255."""
 def label_components(
     img: ImageU8, connectivity: int = 8
 ) -> Tuple[npt.NDArray[np.int32], int]:
@@ -3784,6 +3919,37 @@ def blob_features(
     """Shape measurements of each component with at least `min_area` pixels. `label_img` and
     `n_labels` are what `label_components`, `watershed` or `grow_regions` returned: 0 is
     background and the regions are 1 to `n_labels`. Raises `ValueError` for a label outside that range."""
+def gray_features(
+    label_img: npt.NDArray[np.int32],
+    n_labels: int,
+    img: ImageAny,
+    min_area: int = 1,
+    ring_gap: int = 2,
+    ring_width: int = 3,
+) -> List[GrayFeatures]:
+    """Grey values of `img` under each region with at least `min_area` pixels, sorted by label.
+
+    A region's `contrast` is to a ring: the pixels at most `ring_gap + ring_width` px from it
+    and more than `ring_gap` px from every region. With `ring_width` 0 there is none. Raises
+    `ValueError` when the shapes differ, or a pixel of a region or its ring is not finite."""
+def inscribed_circles(
+    label_img: npt.NDArray[np.int32], n_labels: int, min_area: int = 1
+) -> List[InscribedCircle]:
+    """The largest circle inside each region with at least `min_area` pixels, sorted by label:
+    where it is thickest, and how thick. The radius is up to 1.2 px too small and 0.5 px too
+    large. Of several places the first in raster order is taken. Other regions and everything
+    outside the image are outside."""
+def keep_regions(
+    label_img: npt.NDArray[np.int32], keep: List[int]
+) -> Tuple[npt.NDArray[np.int32], int]:
+    """Keep the regions whose labels are in `keep` and number them from 1 without gaps, in the
+    order of their old labels. The rest becomes 0. Labels that no pixel has are ignored.
+    Returns `(labels, n)`."""
+def remove_border_regions(
+    label_img: npt.NDArray[np.int32],
+) -> Tuple[npt.NDArray[np.int32], int]:
+    """Remove the regions that touch the image border, whose true size is not known, and
+    number the rest from 1 without gaps. Returns `(labels, n)`."""
 def boundaries(
     label_img: npt.NDArray[np.int32], n_labels: int, connectivity: int = 8
 ) -> List[BoundaryLoop]:
@@ -3928,3 +4094,42 @@ def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]:
     `float32`; 0 on the non-zero pixels. The others are 5.7 % below to 5.4 % above the true
     distance, and exact along a row or a column. In a mask without non-zero pixels every
     value is above 1e37."""
+def euclidean_distance(img: ImageU8) -> npt.NDArray[np.float32]:
+    """Exact Euclidean distance of each pixel to the nearest non-zero pixel, as `float32`; 0 on
+    the non-zero pixels. What lies outside the image does not count. In a mask without
+    non-zero pixels every value is inf."""
+def combine_images(a: ImageAny, op: str, b: Union[ImageAny, float]) -> ImageAny:
+    """Combine two images of one shape and dtype, or an image and a number, pixel by pixel.
+
+    `op` is "add", "subtract", "abs_diff", "multiply", "min" or "max". An integer result is
+    rounded and kept within the range of its dtype, where numpy's own operators wrap round."""
+def linear_map(
+    img: ImageAny, gain: float, offset: float = 0.0, dtype: Optional[npt.DTypeLike] = None
+) -> ImageAny:
+    """`gain * pixel + offset`, in the dtype of `img` or in `dtype`: uint8, uint16 or float32.
+    An integer result is rounded, halves away from zero, and kept within its range."""
+def stretch_contrast(
+    img: ImageAny,
+    low_percent: float = 1.0,
+    high_percent: float = 99.0,
+    mask: Optional[ImageU8] = None,
+) -> ImageU8:
+    """An 8-bit image in which the values between two percentiles run from 0 to 255, for
+    looking at or for an operator that takes 8 bits only. The levels change with the content,
+    so a fixed threshold means nothing in it; `linear_map` with fixed numbers keeps it. The
+    percentiles are over the pixels where `mask` is not 0."""
+def to_luma(
+    img: ImageAny,
+    order: str = "rgb",
+    weights: Optional[Tuple[float, float, float]] = None,
+) -> ImageAny:
+    """One grey value per pixel from an `(H, W, 3)` image: the sum of its channels times
+    `weights`, given as (red, green, blue) whatever the `order`, "rgb" or "bgr". `None`
+    takes those of BT.601, (0.299, 0.587, 0.114). For one channel, use `img[..., 0]`."""
+def check_image(
+    img: ImageAny, levels: Tuple[float, float], mask: Optional[ImageU8] = None
+) -> ImageCheck:
+    """Clipping, level and sharpness of an image, to check before measuring in it. `levels` are
+    the black and the white level: (0, 255) in 8 bits, (0, 4095) for 12 bits in a uint16. With
+    a `mask`, only where it is not 0. Raises `ValueError` when no pixel is left or one is not
+    finite."""

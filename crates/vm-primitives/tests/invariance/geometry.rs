@@ -1,7 +1,7 @@
 //! Sampling, and the shapes that have an operator of their own.
 
 use vm_primitives::geom::*;
-use vm_primitives::{BorderMode, sample_bilinear, sample_nearest};
+use vm_primitives::{BorderMode, sample_bicubic, sample_bilinear, sample_nearest};
 
 use crate::relations::*;
 use crate::scenes::TEXTURE;
@@ -28,6 +28,7 @@ pub const SAMPLING: &[OnImage] = &[
     //       operator                     scene     reach run        shift  scale  turn   gain   offset depth  stride tiny   poison
     OnImage("raster::sample_nearest",     &TEXTURE, 1, nearest,      [Exact, DRAWN, TIES,  Exact, Exact, Exact, Exact, EMPTY, Exact]),
     OnImage("raster::sample_bilinear",    &TEXTURE, 1, bilinear,     [Exact, DRAWN, Exact, Exact, Exact, Exact, Exact, EMPTY, Exact]),
+    OnImage("raster::sample_bicubic",     &TEXTURE, 2, bicubic,      [Exact, DRAWN, Ulps(4), Exact, Ulps(4), Exact, Exact, EMPTY, Exact]),
     OnImage("geom::sample_bilinear_at",   &TEXTURE, 1, bilinear_at,  [Exact, DRAWN, Exact, Exact, Exact, Exact, Exact, EMPTY, Exact]),
 ];
 const DRAWN: Claim = No("it reads pixels, and the scene is drawn anew at each size");
@@ -38,6 +39,14 @@ const EMPTY: Claim =
 fn nearest(i: &Raster, f: &Frame) -> Reading {
     on_any_depth!(i, |v| sampled(f, |p| vm_primitives::Pixel::to_f32(
         sample_nearest(&v, p.x, p.y, BorderMode::Clamp)
+    )))
+}
+fn bicubic(i: &Raster, f: &Frame) -> Reading {
+    on_any_depth!(i, |v| sampled(f, |p| sample_bicubic(
+        &v,
+        p.x,
+        p.y,
+        BorderMode::Clamp
     )))
 }
 fn bilinear(i: &Raster, f: &Frame) -> Reading {

@@ -36,6 +36,7 @@ pages! {
     guide_laser => "docs/laser.md",
     guide_measure => "docs/measure.md",
     guide_metric => "docs/metric.md",
+    guide_regions => "docs/regions.md",
     guide_registration => "docs/registration.md",
     guide_shape_matching => "docs/shape-matching.md",
     guide_surface => "docs/surface.md",

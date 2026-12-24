@@ -80,6 +80,10 @@ fn affine(i: &Raster, f: &Frame) -> Reading {
         source,
     )
 }
+fn bicubic(i: &Raster, f: &Frame) -> Reading {
+    let map = Map::affine(W, H, &Affine2f::from_matrix_unchecked(matrix(f)));
+    apply(i, f, &map, Interp::Bicubic, source)
+}
 fn projective(i: &Raster, f: &Frame) -> Reading {
     apply(
         i,
@@ -121,6 +125,7 @@ fn log_polar(i: &Raster, f: &Frame) -> Reading {
 pub const TABLE: &[OnImage] = &[
     //       operator                  scene     reach run         shift     scale  turn   gain   offset  depth  stride tiny   poison
     OnImage("warp::Map::affine",       &TEXTURE, 5, affine,        [Exact,    DRAWN, Exact, Exact, Exact,  WHOLE, Exact, Exact, BLENDED]),
+    OnImage("warp::Map (bicubic)",     &TEXTURE, 6, bicubic,       [Exact,    DRAWN, Ulps(4), Exact, Ulps(4), WHOLE, Exact, Exact, BLENDED]),
     OnImage("warp::Map::projective",   &TEXTURE, 5, projective,    [Exact,    DRAWN, Exact, Exact, Exact,  WHOLE, Exact, Exact, BLENDED]),
     OnImage("warp::Map::from_fn",      &TEXTURE, 5, from_fn,       [Exact,    DRAWN, TIES,  Exact, Exact,  Exact, Exact, Exact, BLENDED]),
     OnImage("warp::Map::polar",        &TEXTURE, 5, polar,         [Ulps(1), DRAWN, SWEEP, Exact, Ulps(2), WHOLE, Exact, Exact, BLENDED]),
@@ -194,7 +199,7 @@ fn a_homography_shows_one_side_of_its_horizon() {
                 assert_eq!(map(s), map(1.0), "{row:?} times {s}");
             }
             let (mut dst, mut mask) = (vec![0u8; 108], vec![0u8; 108]);
-            for interp in [Interp::Nearest, Interp::Bilinear] {
+            for interp in [Interp::Nearest, Interp::Bilinear, Interp::Bicubic] {
                 map(1.0)
                     .apply_with_mask(&image, &mut dst, &mut mask, interp, BorderMode::Constant(1))
                     .expect("its size");

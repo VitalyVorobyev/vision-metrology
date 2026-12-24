@@ -154,6 +154,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | [Calipers on reduced photographs](evidence/reduced-photographs.md) | 0.005 px with the phase on clean edges, as on synthetic ones | The same photographs of parts, 199 edges |
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.913–0.971 | Six private folders, each with its own model and contrast setting |
 | [Rim measurement on can ends](evidence/matching.md#real-data-the-can-end-chain) | Radius σ 0.28–0.31 px over different cans | Two private folders, 50 frames each |
+| [Dimensions on can ends under three lights](evidence/repeatability.md) | Error 0.11–0.21 px on 8 of 10 lengths, 0.44 and 0.77 px where an edge is double or the shape does not fit; the stated `sigma` is 0.36–1.38 times the error | 35 held-out private parts; 42 defective ones agree |
 | [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends, less the 28 (teaching) and 25 (finding) on which no value works, and 81 HPatches sequences |
 | [Defective parts by a learned reference](evidence/surface.md) | AUC 0.88 to 1.00 per light, 0.113 (0.068–0.164) above the difference to one good part. 0.056 of that remains without what the recording explains | 107 held-out private parts of two products under three lights; labels per part, none per defect |
 | [Bead tracking on concrete cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
@@ -187,6 +188,7 @@ not distributed.
 | [pcb](evidence/pcb.md) | Matching and contours on board photos: scores, pose limits, stage timings, allocations |
 | [edges-and-calipers](evidence/edges-and-calipers.md) | 1-D and 2-D edges, calipers, subpixel bias, laser profiles |
 | [dimensions](evidence/dimensions.md) | The stated standard deviation of fits and dimensions, overlapping calipers, ellipse, rectangle and slot objects |
+| [repeatability](evidence/repeatability.md) | Dimensions on real parts: error between lights, variation of the parts, stated `sigma`, what fails |
 | [bead](evidence/bead.md) | Bead tracking: accuracy, ends, convergence, concrete cracks |
 | [edge-tracker](evidence/edge-tracker.md) | Single-edge tracking on open and closed curves |
 | [curve](evidence/curve.md) | Curve length, frames, projection, offsets |

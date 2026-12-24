@@ -4,6 +4,7 @@ pub mod edge;
 pub mod filter;
 pub mod geom;
 pub mod morph;
+pub mod prep;
 pub mod pyr;
 pub mod raster;
 
@@ -53,12 +54,19 @@ pub use geom::{
     Vec3f, parabolic_peak_offset, sample_bilinear_at, similarity_from_parts, similarity_parts,
     transform_point, transform_vec, wrap_angle,
 };
+#[doc(hidden)]
+pub use morph::DistanceScratch;
 pub use morph::{
-    StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary, open_binary,
-    thin_binary,
+    StructuringElement, chamfer_distance, close_binary, dilate_binary, erode_binary,
+    euclidean_distance, open_binary, thin_binary,
+};
+pub use prep::{
+    Channel, ChannelOrder, ColorView, Histogram, HistogramBins, ImageCheck, ImageOp, LUMA_BT601,
+    LUMA_BT709, ShadingCorrection, ShadingModel, apply_lut, check_image, combine_images,
+    combine_with_value, histogram, linear_map, stretch_contrast,
 };
 pub use pyr::{PreSmooth, Pyramid, PyramidConfig, base_to_level, level_to_base};
 pub use raster::{
     AsImageView, BorderMode, Connectivity, Error, Image, ImageView, ImageViewMut, Pixel,
-    sample_bilinear, sample_nearest,
+    sample_bicubic, sample_bilinear, sample_nearest,
 };

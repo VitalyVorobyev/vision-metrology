@@ -13,6 +13,8 @@
 //! cargo run --release -p vision-metrology --example part_dimensions
 //! ```
 
+use std::f64::consts::SQRT_2;
+
 use vision_metrology::fit::fit_rect;
 use vision_metrology::metric::plane_to_pixel;
 use vision_metrology::prelude::*;
@@ -24,7 +26,7 @@ use vision_metrology::{Error, Vec3f};
 const W: usize = 640;
 const H: usize = 480;
 
-/// What the standard deviation of a fit does not cover, as a standard deviation in mm. A caliper
+/// What the standard deviation of a fit does not cover, for each edge in mm. A caliper
 /// reads an edge up to 0.07 px off, 0.014 mm at 0.2 mm per pixel, and any error up to that is as
 /// likely as another: 0.014 / √3. The random error of the points is about 0.001 mm.
 const ALLOWANCE: f64 = 0.008;
@@ -206,7 +208,8 @@ fn main() -> Result<(), Error> {
     let [right, top, left, bottom] = plate.sides;
     let (right, top, left, bottom) = (right?, top?, left?, bottom?);
 
-    // 5. Relate, and check. `true` where the plate that was made is within the tolerance.
+    // 5. Relate, and check. The number says how far the dimension moves with its edges, where a gap
+    // has two independent ones. `true` where the plate that was made is within the tolerance.
     let width = |a: &Fit<Line2f>, b: &Fit<Line2f>| {
         gap(a, b, GapReference::Mean, 0.05).map(|g| g.width.expect("opposite sides").middle)
     };
@@ -226,6 +229,7 @@ fn main() -> Result<(), Error> {
             width(&right, &left)?,
             70.02,
             within(70.0, 0.05),
+            SQRT_2,
             true,
         ),
         (
@@ -233,6 +237,7 @@ fn main() -> Result<(), Error> {
             width(&top, &bottom)?,
             43.98,
             within(44.0, 0.05),
+            SQRT_2,
             true,
         ),
         (
@@ -240,6 +245,7 @@ fn main() -> Result<(), Error> {
             diameter(&hole),
             12.1,
             within(12.0, 0.05),
+            2.0,
             false,
         ),
         (
@@ -247,6 +253,7 @@ fn main() -> Result<(), Error> {
             point_line_distance(&hole, &left),
             20.0,
             within(20.0, 0.05),
+            1.0,
             true,
         ),
         (
@@ -254,6 +261,7 @@ fn main() -> Result<(), Error> {
             point_line_distance(&hole, &top),
             16.99,
             within(17.0, 0.05),
+            1.0,
             true,
         ),
         (
@@ -261,6 +269,7 @@ fn main() -> Result<(), Error> {
             perpendicularity(&right, &bottom, side)?.zone,
             0.0,
             at_most(0.05),
+            SQRT_2,
             true,
         ),
     ];
@@ -268,8 +277,8 @@ fn main() -> Result<(), Error> {
         "\n{:<18} {:>9} {:>8}  {:<9} error, all in mm",
         "", "measured", "sigma", "verdict"
     );
-    for (name, value, truth, tolerance, good) in report {
-        let sigma = value.sigma.expect("enough points").hypot(ALLOWANCE);
+    for (name, value, truth, tolerance, edges, good) in report {
+        let sigma = value.sigma.expect("enough points").hypot(edges * ALLOWANCE);
         let value = Measured {
             sigma: Some(sigma),
             ..value
