@@ -56,6 +56,7 @@ mod homography;
 pub mod io;
 #[cfg(feature = "laser")]
 mod laser_profile;
+mod pose;
 mod project;
 pub mod rig;
 mod types;
@@ -68,6 +69,7 @@ pub use laser_profile::{
     LaserProfile, LaserProfileConfig, LaserProfilePoint, LaserProfileReject, LaserProfileSample,
     laser_line_to_profile,
 };
+pub use pose::pose_from_matrix;
 pub use project::{pixel_to_plane, pixel_to_ray, plane_to_pixel, ray_plane_intersect};
 pub use types::{
     BrownConrady5, CameraModel, LaserPlane, PinholeIntrinsics, Plane3, PlaneGrid, Pose3,

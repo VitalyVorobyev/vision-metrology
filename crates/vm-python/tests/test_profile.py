@@ -128,6 +128,27 @@ def test_frames():
         vm.ProfileFrame((0, 0, 0), (0, 0, 1), (0, 0, 1))
 
 
+def test_the_frame_has_no_default():
+    points = np.zeros((3, 3), np.float32)
+    grid = vm.HeightGrid((0.0, 0.0), (1.0, 1.0), 4, 4)
+    for call in (vm.Profile.from_points, vm.Profile.from_laser, vm.HeightMap(grid).add):
+        with pytest.raises(TypeError, match="missing 1 required positional argument"):
+            call(points)
+    # A camera looks along its z axis, so a rise towards it lowers z.
+    assert vm.ProfileFrame.of_sheet(vm.LaserPlane((0.0, 1.0, 0.0), 0.0)).up[2] == -1.0
+
+
+def test_what_has_no_crown():
+    x = 0.05 * np.arange(-200, 201)
+    y = np.clip(1.0 - (x / 2) ** 2, 0, None)
+    y[np.abs(x) < 0.6] = np.nan
+    crown = lambda y: vm.Profile(sheet(x, y)).extremum((-3.0, 3.0), "highest", 1.0)  # noqa: E731
+    assert crown(y).reject == "hole"
+    assert crown(np.where(np.abs(x) < 2, 1.0, 0.0)).reject == "other_shape"
+    with pytest.raises(vm.ConfigError, match="2\\^28"):
+        vm.HeightMap(vm.HeightGrid((0.0, 0.0), (1.0, 1.0), 1 << 16, 1 << 16))
+
+
 def pad_map():
     grid = vm.HeightGrid((0.0, 0.0), (0.1, 0.5), 80, 40)
     row, col = np.mgrid[:40, :80]
@@ -149,7 +170,7 @@ def test_a_map_from_profiles_with_a_feed():
     assert np.array_equal(np.delete(m.image, 5, 0), np.delete(z, 5, 0))
     assert m.get(3, 5) is None and m.get(3, 6) == z[6, 3] and m.get(80, 0) is None
     assert m.center(3, 6) == pytest.approx((0.3, 3.0))
-    assert m.add(np.array([[1e6, 0, 0]])) == 0
+    assert m.add(np.array([[1e6, 0, 0]]), np.eye(4)) == 0
     pose = np.eye(4)
     pose[:3, 3] = 0.3, 2.5, 1.0
     assert m.add(np.zeros((1, 3)), pose) == 1 and m.get(3, 5) == 1.0

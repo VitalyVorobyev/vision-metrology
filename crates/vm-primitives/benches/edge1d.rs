@@ -33,7 +33,9 @@ fn bench_edge1d(c: &mut Criterion) {
 
     c.bench_function("edge1d_detect_u8_row1280", |b| {
         b.iter(|| {
-            let peaks = det.detect_in_ref(black_box(&row), black_box(&cfg));
+            let peaks = det
+                .detect_ref(black_box(&row), black_box(&cfg))
+                .expect("a valid config");
             black_box(peaks.len());
         });
     });
@@ -46,7 +48,9 @@ fn bench_edge1d(c: &mut Criterion) {
     };
     c.bench_function("edge1d_detect_smooth_central_u8_row1280", |b| {
         b.iter(|| {
-            let peaks = det.detect_in_ref(black_box(&row), black_box(&central));
+            let peaks = det
+                .detect_ref(black_box(&row), black_box(&central))
+                .expect("a valid config");
             black_box(peaks.len());
         });
     });
@@ -57,7 +61,9 @@ fn bench_edge1d(c: &mut Criterion) {
     };
     c.bench_function("edge1d_detect_gaussian3_u8_row1280", |b| {
         b.iter(|| {
-            let peaks = det.detect_in_ref(black_box(&row), black_box(&gaussian));
+            let peaks = det
+                .detect_ref(black_box(&row), black_box(&gaussian))
+                .expect("a valid config");
             black_box(peaks.len());
         });
     });

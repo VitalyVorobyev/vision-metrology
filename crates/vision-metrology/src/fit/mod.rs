@@ -78,7 +78,7 @@ mod pose;
 mod ransac;
 mod rect;
 mod slot;
-mod uncertainty;
+pub(crate) mod uncertainty;
 
 pub use circle::fit_circle;
 pub use ellipse::fit_ellipse;

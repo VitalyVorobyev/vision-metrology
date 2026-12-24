@@ -257,7 +257,7 @@ fn edge1d_sweep() -> Measured {
                         refine: SubpixRefine::Parabolic3,
                         ..Edge1DConfig::default()
                     };
-                    let peaks = det.detect_in(&signal, &cfg);
+                    let peaks = det.detect(&signal, &cfg).expect("a valid config");
                     let peak = peaks
                         .iter()
                         .filter(|p| p.polarity == EdgePolarity::Rising)

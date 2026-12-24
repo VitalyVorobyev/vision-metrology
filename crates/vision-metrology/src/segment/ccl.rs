@@ -73,16 +73,16 @@ impl UnionFind {
 /// # Example
 /// ```
 /// use vision_metrology::{Connectivity, Image};
-/// use vision_metrology::segment::label_connected_components;
+/// use vision_metrology::segment::label_components;
 ///
 /// // 5×5 image: single 3×3 white rectangle in the center.
 /// let mut data = vec![0u8; 5 * 5];
 /// for dy in 0..3 { for dx in 0..3 { data[(1 + dy) * 5 + (1 + dx)] = 255; } }
 /// let img = Image::from_vec(5, 5, data).unwrap();
-/// let ccl = label_connected_components(&img.as_view(), Connectivity::C4);
+/// let ccl = label_components(&img.as_view(), Connectivity::C4);
 /// assert_eq!(ccl.count(), 1, "single rectangle → one component");
 /// ```
-pub fn label_connected_components(
+pub fn label_components(
     binary: impl AsImageView<Pixel = u8>,
     connectivity: Connectivity,
 ) -> LabelMap {
@@ -287,7 +287,7 @@ pub(super) fn pixel_box(columns: [u32; 2], rows: [u32; 2]) -> Rect2f {
 mod tests {
     use vm_primitives::{Connectivity, Image};
 
-    use super::{component_stats, label_connected_components};
+    use super::{component_stats, label_components};
     use crate::segment::LabelMap;
 
     fn rect_image(w: usize, h: usize, rx: usize, ry: usize, rw: usize, rh: usize) -> Image<u8> {
@@ -305,7 +305,7 @@ mod tests {
         // 10×10 image with a 4×4 white rectangle at (3, 3).
         // Expected: exactly 1 foreground component.
         let img = rect_image(10, 10, 3, 3, 4, 4);
-        let ccl = label_connected_components(img.as_view(), Connectivity::C4);
+        let ccl = label_components(img.as_view(), Connectivity::C4);
         assert_eq!(ccl.count(), 1, "single rectangle → 1 component");
         let positives = ccl.labels().data().iter().filter(|&&v| v == 1).count();
         assert_eq!(positives, 16, "4×4 rectangle has 16 foreground pixels");
@@ -323,7 +323,7 @@ mod tests {
             }
         }
         let img = Image::from_vec(12, 6, data).unwrap();
-        let ccl = label_connected_components(img.as_view(), Connectivity::C4);
+        let ccl = label_components(img.as_view(), Connectivity::C4);
         assert_eq!(ccl.count(), 2, "two separated squares → 2 components");
     }
 
@@ -337,8 +337,8 @@ mod tests {
         data[4] = 255; // (1,1)
         let img = Image::from_vec(3, 3, data).unwrap();
 
-        let ccl_c4 = label_connected_components(img.as_view(), Connectivity::C4);
-        let ccl_c8 = label_connected_components(img.as_view(), Connectivity::C8);
+        let ccl_c4 = label_components(img.as_view(), Connectivity::C4);
+        let ccl_c8 = label_components(img.as_view(), Connectivity::C8);
 
         assert_eq!(
             ccl_c4.count(),
@@ -356,14 +356,14 @@ mod tests {
     fn all_background_zero_components() {
         // All-zero image: no foreground → no components.
         let img = Image::from_vec(5, 5, vec![0u8; 25]).unwrap();
-        let ccl = label_connected_components(img.as_view(), Connectivity::C4);
+        let ccl = label_components(img.as_view(), Connectivity::C4);
         assert_eq!(ccl.count(), 0);
     }
 
     #[test]
     fn empty_image_no_panic() {
         let img = Image::from_vec(0, 0, vec![]).unwrap();
-        let ccl = label_connected_components(img.as_view(), Connectivity::C4);
+        let ccl = label_components(img.as_view(), Connectivity::C4);
         assert_eq!(ccl.count(), 0);
     }
 
@@ -376,7 +376,7 @@ mod tests {
         // 10×8 image: 4×4 rectangle at (2, 2).
         // Expected: pixel_count = 16, centroid ≈ (3.5, 3.5), bbox width = height = 4.
         let img = rect_image(10, 8, 2, 2, 4, 4);
-        let ccl = label_connected_components(img.as_view(), Connectivity::C4);
+        let ccl = label_components(img.as_view(), Connectivity::C4);
         assert_eq!(ccl.count(), 1);
 
         let stats = component_stats(&ccl, 1);
@@ -415,7 +415,7 @@ mod tests {
         // Single pixel at (10, 1)
         data[12 + 10] = 255;
         let img = Image::from_vec(12, 6, data).unwrap();
-        let ccl = label_connected_components(img.as_view(), Connectivity::C4);
+        let ccl = label_components(img.as_view(), Connectivity::C4);
         assert_eq!(ccl.count(), 2);
 
         let stats_all = component_stats(&ccl, 1);
@@ -434,7 +434,7 @@ mod tests {
         // One pixel wide, one pixel, at the border, and far from the origin.
         for (rx, ry, rw, rh) in [(3, 2, 1, 7), (0, 0, 1, 1), (57, 38, 3, 2), (40, 5, 12, 4)] {
             let img = rect_image(60, 40, rx, ry, rw, rh);
-            let map = label_connected_components(&img, Connectivity::C8);
+            let map = label_components(&img, Connectivity::C8);
             let b = component_stats(&map, 1)[0].bbox;
             let [x, y, w, h] = [b.x, b.y, b.width, b.height].map(|v| v as usize);
             let view = img.as_view();

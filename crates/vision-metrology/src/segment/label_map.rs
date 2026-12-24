@@ -7,7 +7,7 @@ use vm_primitives::Image;
 /// Pixel value 0 is the background, or the ridge between two regions of a
 /// [`watershed`](super::watershed). The regions are numbered from 1 to [`count`](Self::count).
 ///
-/// [`label_connected_components`](super::label_connected_components),
+/// [`label_components`](super::label_components),
 /// [`watershed`](super::watershed) and [`grow_regions`](super::grow_regions) return one;
 /// [`component_stats`](super::component_stats), [`blob_features`](super::blob_features) and
 /// [`boundaries`](super::boundaries) take one. Labels from elsewhere, such as the instance

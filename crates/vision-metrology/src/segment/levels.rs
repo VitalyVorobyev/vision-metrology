@@ -124,7 +124,7 @@ fn rows(image: &mut Image<u8>) -> impl Iterator<Item = (usize, &mut [u8])> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::segment::{label_connected_components, threshold_binary};
+    use crate::segment::{label_components, threshold_binary};
 
     fn noise(w: usize, h: usize, seed: u32) -> Image<u8> {
         let mut state = seed;
@@ -164,7 +164,7 @@ mod tests {
         for (w, h) in [(0, 0), (0, 4), (1, 1), (1, 30), (30, 1), (41, 33)] {
             for connectivity in [Connectivity::C4, Connectivity::C8] {
                 let img = noise(w, h, 5);
-                let map = label_connected_components(threshold_binary(&img, 120), connectivity);
+                let map = label_components(threshold_binary(&img, 120), connectivity);
                 let labels = map.labels().data();
                 let strong: Vec<u32> = (0..w * h)
                     .filter(|&i| img.data()[i] > 230)

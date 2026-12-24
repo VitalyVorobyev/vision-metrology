@@ -91,7 +91,7 @@ def main() -> None:
         line = vm.extract_laser_line(draw(FEED * k, rng), settings)
         lifted = vm.laser_line_to_profile(CAMERA, SHEET, line, pose=POSE)
         height_map.add_at(lifted.points(), feed=(0.0, FEED, 0.0), position=k)
-        seams.append(measure_seam(vm.Profile.from_laser(lifted)))
+        seams.append(measure_seam(vm.Profile.from_laser(lifted, vm.ProfileFrame.xz())))
 
     gaps = [s.gap for s in seams if s.gap is not None]
     steps = [s.flush.height for s in seams if s.flush.height is not None]

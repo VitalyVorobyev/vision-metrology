@@ -302,8 +302,8 @@ impl Caliper {
             return (self.profile.clone(), self.cont.resp.clone());
         }
         let det_cfg = self.detector_config(self.spacing_f64(), SubpixRefine::Parabolic3);
-        let smoothed = self.det.smooth_in_ref(&self.profile, &det_cfg).to_vec();
-        let _ = self.det.detect_in_ref(&self.profile, &det_cfg);
+        let smoothed = self.det.smooth_validated(&self.profile, &det_cfg).to_vec();
+        let _ = self.det.detect_validated(&self.profile, &det_cfg);
         (smoothed, self.det.response().to_vec())
     }
 
@@ -549,7 +549,7 @@ impl Caliper {
             self.cont.find_peaks(input, scan, threshold);
             &self.cont.peaks
         } else {
-            self.det.detect_in_ref(&self.profile, &det_cfg)
+            self.det.detect_validated(&self.profile, &det_cfg)
         };
         self.fresh = true;
         let mut any_peak = false;
@@ -587,7 +587,10 @@ impl Caliper {
         let n = self.profile.len();
         let continuous = self.continuous();
         let smooth = smoothed(&mut self.det, &self.profile, &det_cfg, continuous);
-        let (before, after) = self.levels_finder.end_levels(smooth, endpoint_samples);
+        let (before, after) = self
+            .levels_finder
+            .end_levels(smooth, endpoint_samples)
+            .map_err(|_| RejectReason::ProfileTooShort)?;
         let contrast = (f64::from(after) - f64::from(before)).abs();
         if contrast < f64::from(min_contrast) {
             return Err(RejectReason::LowContrast);
@@ -781,7 +784,7 @@ fn smoothed<'a>(
     if continuous {
         profile
     } else {
-        det.smooth_in_ref(profile, cfg)
+        det.smooth_validated(profile, cfg)
     }
 }
 

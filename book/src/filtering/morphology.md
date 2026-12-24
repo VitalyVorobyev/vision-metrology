@@ -30,8 +30,8 @@ Erosion, dilation, opening and closing treat everything outside the image as bac
 therefore also eats into a region from the image border, while opening never adds foreground and closing never removes
 any, up to the border.
 
-In Python, call `vm.erode`, `vm.dilate`, `vm.open` and `vm.close` with `shape="square" | "disk"` and
-`radius`, and `vm.thin`, `vm.euclidean_distance` and `vm.chamfer_distance`.
+In Python, call `vm.erode_binary`, `vm.dilate_binary`, `vm.open_binary` and `vm.close_binary` with
+`shape="square" | "disk"` and `radius`, and `vm.thin_binary`, `vm.euclidean_distance` and `vm.chamfer_distance`.
 
 ## Grayscale Morphology in $O(1)$ per Radius (van Herk–Gil-Werman)
 

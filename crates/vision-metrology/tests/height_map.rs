@@ -7,8 +7,8 @@ use vision_metrology::measure::{Caliper, MeasureConfig, MeasureRect, RejectReaso
 use vision_metrology::profile::*;
 use vision_metrology::segment::{
     GrayFeatureConfig, LocalContrastConfig, component_stats, gray_features, iso_contours,
-    label_connected_components, otsu_threshold, threshold_band, threshold_binary,
-    threshold_hysteresis, threshold_local_contrast,
+    label_components, otsu_threshold, threshold_band, threshold_binary, threshold_hysteresis,
+    threshold_local_contrast,
 };
 use vision_metrology::vm_primitives::edge::Hysteresis;
 use vision_metrology::vm_primitives::filter::gaussian;
@@ -328,7 +328,7 @@ fn a_map_goes_into_the_operators_of_images() {
         (!lost(x, y)).then_some(if pad(x, y) { 0.8 } else { 0.0 })
     });
     let regions = map.between(0.4, f32::INFINITY);
-    let labels = label_connected_components(&regions, Connectivity::C8);
+    let labels = label_components(&regions, Connectivity::C8);
     let stats = component_stats(&labels, 1);
     assert_eq!(stats.len(), 1);
     assert_eq!(stats[0].pixel_count, 20 * 15 - 1);
@@ -394,7 +394,7 @@ fn threshold_local_contrast_refuses_a_missing_cell() {
 #[test]
 fn gray_features_refuse_a_region_with_a_missing_cell() {
     let all = Image::from_fn(80, 40, |_, _| 1u8);
-    let labels = label_connected_components(&all, Connectivity::C8);
+    let labels = label_components(&all, Connectivity::C8);
     assert!(matches!(
         gray_features(&labels, holed().image(), &GrayFeatureConfig::default()),
         Err(Error::Degenerate(_))

@@ -265,7 +265,8 @@ fn metrology_explained(i: &Raster, f: &Frame) -> Reading {
 /// The centres of the calipers: they do not depend on the image.
 fn placements(_: &Raster, f: &Frame) -> Reading {
     let (m, pose) = model(f);
-    Reading::of(layout(&m, &pose).iter().map(|p| match p.shape {
+    let placed = layout(&m, &pose).into_iter().flatten().flatten();
+    Reading::of(placed.map(|p| match p.shape {
         CaliperShape::Rect(r) => Feature::at(r.center),
         CaliperShape::Radial(r) => {
             Feature::at(r.center + Vec2f::new(r.angle.cos(), r.angle.sin()) * r.radius)

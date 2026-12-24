@@ -61,8 +61,8 @@ def test_parts_have_to_be_masked_out():
     img = np.where(part, 160, 40).astype(np.uint8)
     with pytest.raises(ValueError, match="mask"):
         vm.ShadingCorrection.from_image(img, "quadric")
-    for background in ("plane", "quadric"):
-        c = vm.ShadingCorrection.from_image(img, background, mask=(~part).astype(np.uint8))
+    for model in ("plane", "quadric"):
+        c = vm.ShadingCorrection.from_image(img, model, mask=(~part).astype(np.uint8))
         np.testing.assert_array_equal(c.apply(img), img)
 
 

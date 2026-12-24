@@ -65,8 +65,8 @@ fn primitives(p: &[Point2f], cfg: &ContourSegmentConfig) -> Reading {
 #[rustfmt::skip]
 pub const TABLE: &[OnPoints] = &[
     //        operator                            points   run                                                                 shift    unit   size     turn     reverse  poison
-    OnPoints("contour::smooth_polyline",          outline, |p, u| points(smooth_polyline(p, 3.0 * u)),                         [Ulps(12), Exact, SCALED, Ulps(12), Ulps(12), SMOOTHED]),
-    OnPoints("contour::simplify_polyline_rdp",    outline, |p, u| points(simplify_polyline_rdp(p, 0.7 * u).iter().map(|&i| p[i])), [Exact, Exact, SCALED, Exact, Exact, KEPT]),
+    OnPoints("contour::smooth_polyline",          outline, |p, u| points(smooth_polyline(p, 3.0 * u).expect("a valid sigma")),                         [Ulps(12), Exact, SCALED, Ulps(12), Ulps(12), SMOOTHED]),
+    OnPoints("contour::simplify_polyline_rdp",    outline, |p, u| points(simplify_polyline_rdp(p, 0.7 * u).expect("a valid epsilon").iter().map(|&i| p[i])), [Exact, Exact, SCALED, Exact, Exact, KEPT]),
     OnPoints("contour::segment_polyline",         outline, |p, u| primitives(p, &config(u)),                                   [Ulps(4), PIXELS, SCALED, Ulps(4), Ulps(4), OMITTED]),
 ];
 const SCALED: Claim = No("its lengths must grow with the points: `unit`");
@@ -163,7 +163,7 @@ fn a_straight_polyline_smooths_to_itself() {
         let line: Vec<Point2f> = (0..count)
             .map(|i| Point2f::new(60.0 * i as f32 / (count - 1) as f32, 5.0))
             .collect();
-        let out = smooth_polyline(&line, 5.0);
+        let out = smooth_polyline(&line, 5.0).expect("a valid sigma");
         let worst = line
             .iter()
             .zip(&out)
@@ -211,17 +211,14 @@ fn an_arc_alone_is_the_arc_after_a_line() {
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                                    run                                                             NaN    +inf   −1
-    Setting("smooth_polyline sigma",                    |v| points(smooth_polyline(&outline(), v)),                      [COPY, CHORD, COPY]),
-    Setting("simplify_polyline_rdp epsilon",            |v| points(simplify_polyline_rdp(&outline(), v).iter().map(|&i| outline()[i])), [EVERY, EVERY, EVERY]),
+    Setting("smooth_polyline sigma",                    |v| smooth_polyline(&outline(), v).map_or_else(Reading::refused, points), [Exact, CHORD, Exact]),
+    Setting("simplify_polyline_rdp epsilon",            |v| simplify_polyline_rdp(&outline(), v).map_or_else(Reading::refused, |kept| points(kept.iter().map(|&i| outline()[i]))), [Exact, Exact, Exact]),
     Setting("ContourSegmentConfig::max_line_dev",       |v| primitives(&outline(), &ContourSegmentConfig { max_line_dev: v, ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ContourSegmentConfig::max_arc_dev",        |v| primitives(&outline(), &ContourSegmentConfig { max_arc_dev: v, ..Default::default() }), [Exact, WIDE, Exact]),
     Setting("ContourSegmentConfig::smooth_sigma",       |v| primitives(&outline(), &ContourSegmentConfig { smooth_sigma: v, ..Default::default() }), [Exact, WIDEST, Exact]),
     Setting("ContourSegmentConfig::corner_angle_rad",   |v| primitives(&outline(), &ContourSegmentConfig { corner_angle_rad: v, ..Default::default() }), [Exact, CORNERS, Exact]),
 ];
-const COPY: Claim =
-    No("no smoothing: a copy of the input, as documented for a sigma that is not positive");
 const CHORD: Claim = No("only the chord between the ends is left, as documented");
-const EVERY: Claim = No("every vertex is kept, as documented");
 const WIDE: Claim = No("an endless tolerance takes every point");
 const CORNERS: Claim = No("no corner is that sharp");
 const WIDEST: Claim = No("the widest stride that the contour allows, as documented");
@@ -231,7 +228,9 @@ fn smoothing_with_a_bad_point() {
     let clean = outline();
     let mut dirty = clean.clone();
     dirty[50].y = f32::NAN;
-    let (want, got) = (smooth_polyline(&clean, 3.0), smooth_polyline(&dirty, 3.0));
+    let (want, got) = ([&clean, &dirty])
+        .map(|p| smooth_polyline(p, 3.0).expect("a valid sigma"))
+        .into();
     // Either nothing is smoothed, or everything but the neighbours of the bad point: 9 px of
     // arc length are 7 points.
     let kept = got
@@ -256,12 +255,12 @@ fn thinning_out_with_a_bad_point() {
             let mut dirty = points.clone();
             dirty[at].y = bad;
             let thin = |from: usize, run: &[Point2f]| -> Vec<usize> {
-                let kept = simplify_polyline_rdp(run, 0.7);
+                let kept = simplify_polyline_rdp(run, 0.7).expect("a valid epsilon");
                 kept.into_iter().map(|i| i + from).collect()
             };
             let (before, after) = (thin(0, &points[..at]), thin(at + 1, &points[at + 1..]));
             assert_eq!(
-                simplify_polyline_rdp(&dirty, 0.7),
+                simplify_polyline_rdp(&dirty, 0.7).expect("a valid epsilon"),
                 [before, vec![at], after].concat(),
                 "{bad} in point {at}"
             );

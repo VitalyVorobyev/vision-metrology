@@ -302,28 +302,20 @@ impl Profile {
         Ok(Self { inner })
     }
 
-    /// The profile of a lifted stripe, in `frame`, the x and z axes by default.
+    /// The profile of a lifted stripe, in `frame`.
     #[staticmethod]
-    #[pyo3(signature = (laser, frame=None))]
-    fn from_laser(laser: PyRef<'_, LaserProfile>, frame: Option<ProfileFrame>) -> Self {
-        let frame = frame.map_or_else(native::ProfileFrame::xz, |f| f.inner);
+    fn from_laser(laser: PyRef<'_, LaserProfile>, frame: ProfileFrame) -> Self {
         Self {
-            inner: native::Profile::from_laser(&laser.inner, &frame),
+            inner: native::Profile::from_laser(&laser.inner, &frame.inner),
         }
     }
 
     /// The profile of points in space, one row per scan line, NaN where there is none.
     #[staticmethod]
-    #[pyo3(signature = (points, frame=None))]
-    fn from_points(
-        py: Python<'_>,
-        points: Coords<'_>,
-        frame: Option<ProfileFrame>,
-    ) -> PyResult<Self> {
+    fn from_points(py: Python<'_>, points: Coords<'_>, frame: ProfileFrame) -> PyResult<Self> {
         let points = points3(&points, "points")?;
-        let frame = frame.map_or_else(native::ProfileFrame::xz, |f| f.inner);
         let inner =
-            py.detach(|| native::Profile::from_points(points.into_iter().map(Some), &frame));
+            py.detach(|| native::Profile::from_points(points.into_iter().map(Some), &frame.inner));
         Ok(Self { inner })
     }
 

@@ -194,8 +194,8 @@ _ON_IMAGE = {
 for _name in ["erode_gray", "dilate_gray", "open_gray", "close_gray", "morph_gradient",
               "top_hat", "black_hat"]:
     _ON_IMAGE[_name] = (lambda i, f=getattr(vm, _name): f(i, 2), u8_noise)
-for _name in ["erode", "dilate", "open", "close", "thin", "chamfer_distance",
-              "euclidean_distance", "invert_mask", "fill_holes"]:
+for _name in ["erode_binary", "dilate_binary", "open_binary", "close_binary", "thin_binary",
+              "chamfer_distance", "euclidean_distance", "invert_mask", "fill_holes"]:
     _ON_IMAGE[_name] = (getattr(vm, _name), mask_u8)
 
 
@@ -229,7 +229,7 @@ def resolve_for(_):
     return dict(call=lambda: contrast.resolve_for(img), arrays=[img])
 
 
-@gil("EdgeDetector.detect", "LsdDetector.detect")
+@gil("Edge2DDetector.detect", "LsdDetector.detect")
 def detector(name):
     img = big(bracket(), (2, 2))
     det = getattr(vm, name.split(".")[0])()
@@ -677,13 +677,13 @@ def many_pixels():
     return np.tile(pixels(), (4000, 1))
 
 
-@gil("pixel_to_plane", "project_plane_points")
+@gil("pixel_to_plane", "plane_to_pixel")
 def plane_points(name):
     cam, m, pts = camera(), pose(), many_pixels()
     if name == "pixel_to_plane":
         call = lambda: vm.pixel_to_plane(cam, m, vm.Plane3.xy(), pts)  # noqa: E731
     else:
-        call = lambda: vm.project_plane_points(cam, m, pts)  # noqa: E731
+        call = lambda: vm.plane_to_pixel(cam, m, pts)  # noqa: E731
     return dict(call=call, arrays=[m, pts])
 
 
@@ -763,7 +763,7 @@ def on_points_in_space(name):
         points[:, 1] = np.random.default_rng(2).normal(size=len(points))
         return dict(call=lambda: vm.fit_plane(points), arrays=[points])
     if name.endswith("from_points"):
-        return dict(call=lambda: vm.Profile.from_points(points), arrays=[points],
+        return dict(call=lambda: vm.Profile.from_points(points, vm.ProfileFrame.xz()), arrays=[points],
                     read=lambda p: p.points)
     points = points[:, :2].copy()
     return dict(call=lambda: vm.Profile(points), arrays=[points], read=lambda p: p.points)
@@ -774,8 +774,9 @@ def on_points_in_space(name):
 def on_a_profile(name):
     points = section(200_000)
     points[:, 2] = np.sqrt(1e8 - (points[:, 0] - 1e4) ** 2)
-    profile = vm.Profile.from_points(points)
-    face = vm.Profile.from_points(section(200_000)).line((3.0, 2e4)).fit
+    frame = vm.ProfileFrame.xz()
+    profile = vm.Profile.from_points(points, frame)
+    face = vm.Profile.from_points(section(200_000), frame).line((3.0, 2e4)).fit
     piece = lambda p: [p.fit, p.n_points, p.correlation]  # noqa: E731
     method = name.split(".")[1]
     args, read = {
@@ -789,11 +790,13 @@ def on_a_profile(name):
     return dict(call=lambda: function(*args), read=read, intrude=lambda: len(profile))
 
 
-@gil("HeightMap.from_image", "HeightMap.add", "HeightMap.add_at", "HeightMap.plane",
+@gil("HeightMap.__init__", "HeightMap.from_image", "HeightMap.add", "HeightMap.add_at", "HeightMap.plane",
      "HeightMap.flatness", "HeightMap.volume", "HeightMap.over", "HeightMap.fill_holes")
 def on_a_map(name):
     size = 600, 400
     method = name.split(".")[1]
+    if method == "__init__":
+        return dict(call=lambda: vm.HeightMap(grid(4000, 4000)), read=lambda m: m.get(3, 4))
     if method == "from_image":
         heights = relief(*size)
         return dict(call=lambda: vm.HeightMap.from_image(grid(*size), heights),
@@ -871,7 +874,7 @@ def test_the_call_releases_the_gil(name):
 
 def test_two_threads_sharing_one_detector_get_the_same_result():
     img = big(bracket(), (2, 2))
-    det = vm.EdgeDetector()
+    det = vm.Edge2DDetector()
     expected = canon(det.detect(img))
     results, errors = [], []
 

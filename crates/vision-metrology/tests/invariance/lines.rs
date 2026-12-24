@@ -33,10 +33,10 @@ fn line(out: Result<LaserLine, vision_metrology::Error>) -> Reading {
     out.map_or_else(Reading::refused, |l| {
         let widths = l.samples.iter().filter_map(|s| Some(s.stripe?.width));
         Reading::of(
-            l.points
-                .iter()
+            l.points()
+                .into_iter()
                 .zip(widths)
-                .map(|(&p, w)| Feature::at(p).with(Unit::Length, w)),
+                .map(|(p, w)| Feature::at(p).with(Unit::Length, w)),
         )
     })
 }

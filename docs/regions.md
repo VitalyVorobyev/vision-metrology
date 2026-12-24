@@ -37,7 +37,7 @@ print(check.clipped_dark + check.clipped_bright < 0.01)  # True
 even = vm.ShadingCorrection.from_flat(flat).apply(image)
 
 # 3. Mark the washers. The opening removes specks up to 4 px wide.
-mask = vm.open(vm.threshold_hysteresis(even, 65, 75), "disk", 2)
+mask = vm.open_binary(vm.threshold_hysteresis(even, 65, 75), "disk", 2)
 
 # 4. Number the regions, and leave out the one that the image cuts.
 labels, n = vm.remove_border_regions(vm.label_components(mask)[0])
@@ -84,7 +84,7 @@ let mask = threshold_hysteresis(&even, 65.0, 75.0, Connectivity::C8)?;
 let mask = open_binary(&mask, &StructuringElement::Disk(2));
 
 // 4. Number the regions, and leave out the one that the image cuts.
-let labels = remove_border_regions(&label_connected_components(&mask, Connectivity::C8));
+let labels = remove_border_regions(&label_components(&mask, Connectivity::C8));
 assert_eq!(labels.count(), 3);
 
 // 5. Measure, choose, and number the chosen ones again.
@@ -118,7 +118,7 @@ Three things are the same in every step:
 | Is this frame fit to measure? | `check_image` | Shares of black and white pixels, mean, percentiles, sharpness |
 | Uneven light or lens shading, camera and light fixed | `ShadingCorrection.from_flat` | Take the flat image once, of an even surface. Add a dark image if the camera's black is not 0 |
 | Uneven light, no flat image | `ShadingCorrection.from_image` | **Mask the parts out.** Only for a background that fills most of the image |
-| Colour image | `to_luma`; in Rust `ColorView` | The channel in which part and background differ most often beats luma |
+| Colour image | `to_luma`, in Rust a method of `ColorView` | The channel in which part and background differ most often beats luma |
 | 10 to 16 bits, to look at or for an 8-bit operator | `stretch_contrast` | The levels change with the content. `linear_map` with fixed numbers keeps a fixed threshold valid |
 | Two images, or an image and a number | `combine_images`, `linear_map` | An integer result stays within its range and does not wrap round |
 | Noise | `median`, `gaussian` | A median keeps edges in place |
@@ -151,11 +151,11 @@ varies more.
 
 | Problem | Operator |
 |---|---|
-| Specks and thin bridges | `open` |
-| Pinholes and cracks | `close` |
+| Specks and thin bridges | `open_binary` |
+| Pinholes and cracks | `close_binary` |
 | Holes, all or up to an area | `fill_holes` |
 | Two masks together, one without the other | `combine_masks`, `invert_mask` |
-| Touching parts | `watershed` on the negated `euclidean_distance` to the background. Its markers are one pixel in each part: `erode` until the parts separate, and take the centres of `inscribed_circles` |
+| Touching parts | `watershed` on the negated `euclidean_distance` to the background. Its markers are one pixel in each part: `erode_binary` until the parts separate, and take the centres of `inscribed_circles` |
 
 Opening and closing cost the same at every radius. A closing works on an image that is larger
 by the radius on every side, so a radius as large as the image takes several times the memory.

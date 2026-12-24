@@ -27,8 +27,8 @@ def main():
     print(f"Generating {w}x{h} synthetic image with 3 circles (r=40, 60, 80)...")
     img = generate_image(w, h)
 
-    print("Running EdgeDetector...")
-    edgels = vm.detect_edges(img, vm.EdgeConfig())
+    print("Running Edge2DDetector...")
+    edgels = vm.detect_edges(img, vm.Edge2DConfig())
     print(f"  Detected {len(edgels)} edgels")
 
     if not edgels:

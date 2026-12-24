@@ -37,7 +37,7 @@ fn bench_rows(c: &mut Criterion) {
             let line = ext
                 .extract_line(black_box(&view), 0..512, black_box(&cfg), None)
                 .expect("valid extractor arguments");
-            black_box(line.points.len());
+            black_box(line.points().len());
         });
     });
 }
@@ -58,7 +58,7 @@ fn bench_cols_gather(c: &mut Criterion) {
             let line = ext
                 .extract_line(black_box(&view), 0..512, black_box(&cfg), None)
                 .expect("valid extractor arguments");
-            black_box(line.points.len());
+            black_box(line.points().len());
         });
     });
 }

@@ -250,8 +250,8 @@ impl HeightMap {
 #[pymethods]
 impl HeightMap {
     #[new]
-    fn new(grid: HeightGrid) -> PyResult<Self> {
-        native::HeightMap::new(grid.native())
+    fn new(py: Python<'_>, grid: HeightGrid) -> PyResult<Self> {
+        py.detach(|| native::HeightMap::new(grid.native()))
             .map(Self::of)
             .map_err(value_error)
     }
@@ -265,16 +265,14 @@ impl HeightMap {
             .map_err(value_error)
     }
 
-    #[pyo3(signature = (points, map_from_points=None))]
     fn add(
         &self,
         py: Python<'_>,
         points: Coords<'_>,
-        map_from_points: Option<In2<'_, f64>>,
+        map_from_points: In2<'_, f64>,
     ) -> PyResult<usize> {
         let points = points3(&points, "points")?;
-        let pose = map_from_points.as_ref().map(pose_from_numpy).transpose()?;
-        let pose = pose.unwrap_or_else(Isometry3f::identity);
+        let pose = pose_from_numpy(&map_from_points)?;
         Ok(self.inner.with(py, |map| map.add(&points, &pose)))
     }
 

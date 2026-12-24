@@ -15,7 +15,7 @@ def main() -> None:
     d_slot = np.hypot(dx, dy) - 24.0
     img = np.clip(115.0 - 170.0 * d_slot, 30.0, 200.0).astype(np.uint8)
 
-    edgels = vm.detect_edges(img, vm.EdgeConfig(low_thresh=15.0, high_thresh=40.0))
+    edgels = vm.detect_edges(img, vm.Edge2DConfig(low_thresh=15.0, high_thresh=40.0))
     graph = vm.build_graph_from_edgels(w, h, edgels, connectivity=8, min_component_size=20)
     print(f"Graph: {graph.num_nodes} nodes, {graph.num_edges} edges, {graph.num_junctions} junctions")
 

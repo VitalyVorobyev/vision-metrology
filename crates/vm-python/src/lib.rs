@@ -54,13 +54,13 @@ use crate::config::{MotionNoise, RigPoseConfig, RigPoseTuning, RigSmootherConfig
 use config::{
     BeadCaliper, BeadCapConfig, BeadCapTuning, BeadConfig, BeadCoupling, BeadTuning, Contrast,
     CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig,
-    EdgeConfig, FitConfig, Locate, LogPolarScaleConfig, LsdConfig, MeasureConfig,
+    Edge2DConfig, FitConfig, Locate, LogPolarScaleConfig, LsdConfig, MeasureConfig,
     MomentScaleConfig, Refine, RegionCheck, ScaleInvariantConfig, ShapeModelConfig,
     ShapeSearchConfig, ShapeSearchTuning, TranslationConfig, TranslationTuning,
 };
 use corr_py::{CorrMatch, CorrTemplate, Displacement, displacement, find, find_topk};
 use curve_py::{Curve, CurveFrames, CurvePoint, NearestPoint, OffsetCurve, OffsetDefect};
-use detector::EdgeDetector;
+use detector::Edge2DDetector;
 use match_py::{CropSpec, LevelInfo, ShapeMatcher, ShapeModel};
 use measure_py::{
     BeadCap, BeadCapRejected, BeadCapTrace, BeadCapper, BeadEnd, BeadEnds, BeadPass, BeadPassTrace,
@@ -70,7 +70,7 @@ use measure_py::{
 };
 use metric_py::{
     BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, load_rig_extrinsics,
-    load_table_calibration, pixel_to_plane, plane_grid_map, project_plane_points, undistort_map,
+    load_table_calibration, pixel_to_plane, plane_grid_map, plane_to_pixel, undistort_map,
 };
 use profile_py::ProfileSampler;
 use rig_py::{RigPoseEstimator, RigSmoothed, RigTrajectory};
@@ -89,7 +89,7 @@ use warp_py::Map;
 #[pymodule]
 fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Config types
-    m.add_class::<EdgeConfig>()?;
+    m.add_class::<Edge2DConfig>()?;
     m.add_class::<LsdConfig>()?;
     m.add_class::<FitConfig>()?;
     m.add_class::<Contrast>()?;
@@ -121,7 +121,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ScaleInvariantConfig>()?;
 
     // Stateful classes
-    m.add_class::<EdgeDetector>()?;
+    m.add_class::<Edge2DDetector>()?;
     m.add_class::<ProfileSampler>()?;
     m.add_class::<LsdDetector>()?;
     m.add_class::<Fitter>()?;
@@ -207,7 +207,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(pixel_to_plane, m)?)?;
     m.add_function(wrap_pyfunction!(plane_grid_map, m)?)?;
     m.add_function(wrap_pyfunction!(undistort_map, m)?)?;
-    m.add_function(wrap_pyfunction!(project_plane_points, m)?)?;
+    m.add_function(wrap_pyfunction!(plane_to_pixel, m)?)?;
     m.add_function(wrap_pyfunction!(load_rig_extrinsics, m)?)?;
     m.add_function(wrap_pyfunction!(load_table_calibration, m)?)?;
     laser_profile_py::register(m)?;

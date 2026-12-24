@@ -13,7 +13,7 @@ use vision_metrology::matching::{
 };
 use vm_primitives::Point2f;
 
-use super::edge::EdgeConfig;
+use super::edge::Edge2DConfig;
 use super::{parse_pre_smooth, pre_smooth_to_str};
 use crate::convert::to_rect;
 use crate::repr::{PyRepr, class_repr};
@@ -115,7 +115,7 @@ pub struct ShapeModelConfig {
     /// The most pyramid levels, up to 8; `None` allows 5. A small ROI gets fewer.
     pub max_levels: Option<usize>,
     /// Edge detector configuration used at every pyramid level.
-    pub edge: EdgeConfig,
+    pub edge: Edge2DConfig,
     /// "none" or "binomial121".
     pub pre_smooth: String,
     pub min_contrast: Contrast,
@@ -140,7 +140,7 @@ impl Default for ShapeModelConfig {
         let n = NativeShapeModelConfig::default();
         Self {
             max_levels: n.tuning.max_levels.map(NonZeroUsize::get),
-            edge: EdgeConfig::default(),
+            edge: Edge2DConfig::default(),
             pre_smooth: pre_smooth_to_str(n.tuning.pre_smooth),
             min_contrast: Contrast::from_native(n.min_contrast),
             max_points: n.tuning.max_points.map(NonZeroUsize::get),
@@ -177,7 +177,7 @@ impl ShapeModelConfig {
     ), text_signature = "(max_levels=None, edge=None, pre_smooth=None, min_contrast=None, max_points=512, origin=None, reference_angle=None, angle_min=None, angle_max=None, scale_min=None, scale_max=None, polarity=None, min_points_per_level=None)")]
     pub fn new(
         max_levels: Option<usize>,
-        edge: Option<EdgeConfig>,
+        edge: Option<Edge2DConfig>,
         pre_smooth: Option<String>,
         min_contrast: Option<Contrast>,
         max_points: Option<usize>,

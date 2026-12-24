@@ -4,7 +4,7 @@
 use vision_metrology::fit::{Fit, FitConfig, RobustLoss};
 use vision_metrology::metric::LaserPlane;
 use vision_metrology::profile::*;
-use vision_metrology::relate::{Measured, MeasuredPoint};
+use vision_metrology::relate::{Measured, MeasuredPoint, point_line_distance};
 use vision_metrology::{Error, Line2f, Point2f, Point3f, Vec2f, Vec3f};
 
 const PITCH: f64 = 0.05;
@@ -666,4 +666,24 @@ fn the_sigma_of_a_piece_has_no_jump() {
     let factors: Vec<f64> = (240..=400).map(factor).collect();
     assert!(factors.windows(2).all(|w| (w[1] - w[0]).abs() < 0.05));
     assert!((factors[160] - 2.5).abs() < 1e-9, "{}", factors[160]);
+}
+
+/// The corner and the end of a face state covariances that a distance takes.
+#[test]
+fn a_found_point_goes_into_a_distance_with_its_sigma() {
+    let p = Profile::new(sample(
+        |x| Some(if x < 0.0 { 0.3 * x } else { -0.7 * x }),
+        0.01,
+        3,
+    ));
+    let cfg = PieceConfig::default();
+    let fit = |a: f32, b: f32| p.line(a..b, &cfg).unwrap().fit.unwrap();
+    let (left, right) = (fit(-6.0, -0.2), fit(0.2, 6.0));
+    let end = p.end_of_face(&left, FaceEnd::Right, 0.1).unwrap().unwrap();
+    for point in [corner(&left, &right).unwrap().point, end] {
+        for line in [&left, &right] {
+            let sigma = point_line_distance(point, line).sigma;
+            assert!(sigma.is_some_and(|s| s.is_finite() && s > 0.0), "{sigma:?}");
+        }
+    }
 }

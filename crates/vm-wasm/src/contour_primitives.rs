@@ -198,12 +198,13 @@ pub fn run_with_edgels(
     let mut polylines = Vec::with_capacity(graph.edges.len());
     let mut primitives = Vec::new();
     for (polyline, edge) in graph.edges.iter().enumerate() {
-        polylines.push(
+        let kept = if cfg.polyline_tolerance == 0.0 {
+            (0..edge.points.len()).collect()
+        } else {
             simplify_polyline_rdp(&edge.points, cfg.polyline_tolerance)
-                .into_iter()
-                .map(|i| xy(edge.points[i]))
-                .collect(),
-        );
+                .map_err(|e| e.to_string())?
+        };
+        polylines.push(kept.into_iter().map(|i| xy(edge.points[i])).collect());
         for primitive in segment_contour_edge(edge, &segment).map_err(|e| e.to_string())? {
             match primitive {
                 ContourPrimitive::Line(l) => primitives.push(PrimitiveDto::Line {

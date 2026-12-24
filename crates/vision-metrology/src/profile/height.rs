@@ -71,8 +71,8 @@ impl HeightMap {
     /// As [`new`](Self::new), and [`Error::SizeMismatch`] when the image does not have the size of
     /// the grid.
     pub fn from_image(grid: HeightGrid, heights: &Image<f32>) -> Result<Self, Error> {
-        let mut map = Self::new(grid)?;
         check_size(&grid, heights.width(), heights.height())?;
+        let mut map = Self::new(grid)?;
         let cells = map.z.data_mut().iter_mut().zip(map.counts.data_mut());
         for ((z, n), &v) in cells.zip(heights.data()) {
             if v.is_finite() {
@@ -157,7 +157,7 @@ impl HeightMap {
     }
 
     /// 255 where the height lies from `low` to `high`, both included, and 0 elsewhere and where it
-    /// is missing: a region for `segment::label_connected_components`, `morph` or a mask here.
+    /// is missing: a region for `segment::label_components`, `morph` or a mask here.
     pub fn between(&self, low: f32, high: f32) -> Image<u8> {
         let data = self.z.data().iter();
         let data = data.map(|z| if *z >= low && *z <= high { 255 } else { 0 });

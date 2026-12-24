@@ -16,10 +16,13 @@ use vision_metrology::contour::{
     smooth_polyline as native_smooth_polyline,
 };
 use vision_metrology::fit::Fit;
-use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel as NativeEdgel};
+use vm_primitives::edge::{
+    Edge2DConfig as NativeEdge2DConfig, Edge2DDetector as NativeEdge2DDetector,
+    Edgel as NativeEdgel,
+};
 use vm_primitives::{Circle2f, Error, Line2f, Point2f, Vec2f};
 
-use crate::config::EdgeConfig;
+use crate::config::Edge2DConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
 use crate::fit_py::{Circle, Line};
 use crate::segment::parse_connectivity;
@@ -330,7 +333,7 @@ impl ContourGraph {
 pub fn build_contour_graph(
     py: Python<'_>,
     img: &Bound<'_, PyAny>,
-    edge_config: Option<EdgeConfig>,
+    edge_config: Option<Edge2DConfig>,
     connectivity: u8,
     min_component_size: Option<usize>,
     record_geometry: Option<bool>,
@@ -338,7 +341,7 @@ pub fn build_contour_graph(
     record_strengths: Option<bool>,
 ) -> PyResult<ContourGraph> {
     let any = any_image_from_numpy(py, img)?;
-    let edge_cfg: Edge2DConfig = edge_config.unwrap_or_default().to_native()?;
+    let edge_cfg: NativeEdge2DConfig = edge_config.unwrap_or_default().to_native()?;
     let contour_cfg = parse_contour_config(
         connectivity,
         min_component_size,
@@ -348,7 +351,7 @@ pub fn build_contour_graph(
     )?;
     let inner = py
         .detach(|| {
-            let mut detector = Edge2DDetector::new();
+            let mut detector = NativeEdge2DDetector::new();
             with_any_image!(any, view => {
                 build_graph_from_detector_output(view, &mut detector, &edge_cfg, &contour_cfg)
             })
@@ -365,7 +368,9 @@ pub fn smooth_polyline<'py>(
     sigma: f32,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let pts = points.points("points")?;
-    let smoothed = py.detach(|| native_smooth_polyline(&pts, sigma));
+    let smoothed = py
+        .detach(|| native_smooth_polyline(&pts, sigma))
+        .map_err(value_error)?;
     points_to_pyarray(py, &smoothed)
 }
 
@@ -377,7 +382,8 @@ pub fn simplify_polyline_rdp(
     epsilon: f32,
 ) -> PyResult<Vec<usize>> {
     let pts = points.points("points")?;
-    Ok(py.detach(|| native_simplify_polyline_rdp(&pts, epsilon)))
+    py.detach(|| native_simplify_polyline_rdp(&pts, epsilon))
+        .map_err(value_error)
 }
 
 /// Segment an `(N, 2)` float polyline into straight lines and circular arcs.

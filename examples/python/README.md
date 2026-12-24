@@ -9,7 +9,7 @@ subpixel accuracy:
 | Script | Workflow Covered |
 | --- | --- |
 | [`filtering_and_morphology.py`](filtering_and_morphology.py) | `FilterWorkspace`, exact `median`, van Herk `black_hat` background flattening, `otsu_threshold`, CCL |
-| [`edge_detection.py`](edge_detection.py) | 2-D subpixel edgels (`EdgeDetector` object & `detect_edges` free API) |
+| [`edge_detection.py`](edge_detection.py) | 2-D subpixel edgels (`Edge2DDetector` object & `detect_edges` free API) |
 | [`contour_primitives_and_blobs.py`](contour_primitives_and_blobs.py) | `build_graph_from_edgels`, `simplify_polyline_rdp`, `segment_primitives` (lines & arcs), `blob_features` (`MinAreaRect`, solidity) |
 | [`segmentation.py`](segmentation.py) | Global `otsu_threshold`, binary threshold, `label_components`, `component_stats` |
 | [`fit_ellipse.py`](fit_ellipse.py) | Ellipse fitting (Fitzgibbon start, orthogonal-distance refinement) on clean and noisy contours |

@@ -550,8 +550,9 @@ println!("y = {:.2}, rms = {:.3}", fit.model.p.y, fit.rms); // y = 39.50, rms = 
 
 An overlay that shows where the calipers will sit, before there is an image to
 measure or for calipers that found nothing, needs the same geometry `apply`
-measures at. `measure::diagnostics::layout(&model, &fixture)` returns it: one
-[`CaliperPlacement`] per caliper, with its `object_index`, its `caliper_index`
+measures at. `measure::diagnostics::layout(&model, &fixture)` returns it, one entry per
+object: an error that says why the object has no place, such as a circle without a radius, or
+one [`CaliperPlacement`] per caliper, with its `object_index`, its `caliper_index`
 within the object, and its `shape`, a `CaliperShape::Rect` (`MeasureRect`, for
 straight edges) or a `CaliperShape::Radial` (`MeasureRadial`, for round
 ones). For a radial caliper, `center` is the centre of the circle under it, not the
@@ -573,7 +574,7 @@ model.add(edge);
 
 // The part, found 5 px right of where it was taught and turned by 10°.
 let fixture = Similarity2f::new(Vec2f::new(5.0, 0.0), 10f32.to_radians(), 1.0);
-for p in layout(&model, &fixture) {
+for p in layout(&model, &fixture).into_iter().flatten().flatten() {
     if let CaliperShape::Rect(r) = p.shape {
         println!("caliper {}: centre ({:.1}, {:.1}), angle {:.3} rad",
                  p.caliper_index, r.center.x, r.center.y, r.angle);
@@ -583,9 +584,9 @@ for p in layout(&model, &fixture) {
 // ...
 ```
 
-In Python, `MetrologyModel.layout(x, y, angle=..., scale=..., origin=...)` returns
-`CaliperPlacement`s with the shape flattened into `kind`, `center`, `angle`,
-`half_len`, `half_width` and `radius`.
+In Python, `MetrologyModel.layout(x, y, angle=..., scale=..., origin=...)` returns a list of
+`CaliperPlacement`s for each object, or a `MetrologyError` in its place. The shape is
+flattened into `kind`, `center`, `angle`, `half_len`, `half_width` and `radius`.
 
 ## Worked example: `inspect_canend`
 
