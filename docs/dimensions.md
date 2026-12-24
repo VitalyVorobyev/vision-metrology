@@ -137,8 +137,9 @@ side, and a stronger edge 6 px beside the right one.
   2 px. It does not tell which parts are wrong.
 - Use more than 10 points where outliers are likely. A robust fit through few points can keep one and land
   far off with a small `sigma`, and a RANSAC start does not help. With 2 outliers among 10 points on a half
-  circle, 1.4 % of the parts far outside a limit [pass, and 2.7 % of good ones
-  fail](evidence/dimensions.md#wrong-verdicts); with 6 among 32, none of 6000.
+  circle, 0.1 % of the parts far outside a limit [pass, and 0.4 % of good ones
+  fail](evidence/dimensions.md#wrong-verdicts); with 6 among 32, none of 6000. **An ellipse needs more**: with
+  2 outliers among 12 points on two thirds of it, one fit in ten keeps an outlier.
 
 The covariance is `None` when a fit did not converge or has no more points than parameters. If
 you know the scatter of one point, set it: `fit.with_point_sigma(0.004)`.

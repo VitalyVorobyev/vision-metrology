@@ -372,7 +372,7 @@ fn an_ellipse_states_its_spread() {
     let mut worst = Worst::new("ellipse");
     for noise in NOISES {
         for n in [12, 32, 200] {
-            // Ten sound points for five parameters: one fit in fourteen keeps an outlier.
+            // Ten sound points for five parameters: one fit in ten keeps an outlier.
             if n < 32 && matches!(noise, Noise::Tukey(_, 0.2) | Noise::RansacTukey(..)) {
                 continue;
             }

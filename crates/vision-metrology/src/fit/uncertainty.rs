@@ -241,9 +241,10 @@ macro_rules! with_covariance {
             /// third of the width, or two pixels, between them.
             ///
             /// With outliers among few points a robust fit now and then keeps one of them and lands
-            /// far off, and nothing in this matrix shows it. It happens to one fit in twenty for a
-            /// half circle through 10 points of which 2 are outliers, and to fewer than one in a
-            /// thousand through 32 points. Look at `max_dev` and `n_used`, or use more points.
+            /// far off, and nothing in this matrix shows it. It happens to fewer than one fit in a
+            /// hundred for a half circle through 10 points of which 2 are outliers, but to one in ten
+            /// for an ellipse through 12 points on two thirds of it. Look at `max_dev` and `n_used`,
+            /// or use more points.
             ///
             /// `None` when the fit did not converge, when it used no more points than it has
             /// parameters, or when a Tukey radius lies inside the noise.
