@@ -4,8 +4,8 @@ use super::check_input;
 
 /// What good parts look like: the mean and the spread of every pixel over the images it learned from.
 ///
-/// It takes one image at a time and keeps none, in 20 bytes a pixel. Add 10 or more images, of
-/// different parts, that hold every variation a good part may show; more is better. The
+/// It takes one image at a time and keeps none, in 20 bytes a pixel. Add 20 or more images, of
+/// different parts, that hold every variation a good part may show. The
 /// [`SurfaceInspector`](super::SurfaceInspector) compares an image with it.
 ///
 /// Models learned apart can be [merged](Self::merge), and a model can be [saved](Self::save).

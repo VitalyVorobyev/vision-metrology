@@ -2518,7 +2518,8 @@ class Limit:
 
     `absolute` is in grey levels of the image. Set it to a difference that would not matter
     anywhere on the part, about 10 for an 8-bit image. `relative` is a multiple of the pixel's
-    spread over the good images."""
+    spread over the good images, which counts as at least 0.29 grey levels, the error of rounding, in a
+    `uint8` or `uint16` image."""
 
     absolute: float
     relative: float
@@ -2554,7 +2555,7 @@ class ReferenceModel:
     """What good parts look like: the mean and the spread of every pixel over the images it
     learned from.
 
-    It takes one image at a time and keeps none. Add 10 or more images, of different parts, that
+    It takes one image at a time and keeps none. Add 20 or more images, of different parts, that
     hold every variation a good part may show; more is better. Every image must show the part
     in the same place to a fraction of a pixel."""
 

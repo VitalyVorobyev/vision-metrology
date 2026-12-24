@@ -6,57 +6,65 @@ good part. The headline numbers are in the [performance guide](../performance.md
 
 ## Good and defective parts
 
-**The learned reference beats the difference to one good part on held-out parts: the mean AUC is
-higher by 0.113 (95% interval 0.068 to 0.164).** Part of that lead on product Q comes from how its good
-and defective parts were recorded, not from defects. With the two affected conditions left out *and* the light
-fitted, 0.056 remains (0.004 to 0.114).
+**The numbers show that good and defective parts are told apart, not that a defect was found:** a part is
+labelled as a whole, and no label says where the defect is or under which light it shows. On held-out parts,
+in the four conditions without a known difference in recording, a reference learned from 26 good parts has an
+AUC 0.099 above that of the difference to one good part (95% interval 0.062 to 0.135).
 
-Two private products, P and Q, each under three lights: L1 bright field, L2 dome, L3 dark field. A
-part is labelled good or defective; no label says where the defect is, or under which light it shows.
-The split is by part, by a hash of its name. 26 good and 14 (P) or 16 (Q) defective parts chose the
-settings; the numbers below are from one run on the others, 24 good and 28 defective (P), 22 and 33
-(Q). The method, the split and the controls are in [the tool](../../tools/surface_eval/README.md).
-Images and part names are not distributed.
+Two private products, P and Q, each under a bright field, a dome and a dark field. The split is by part, by
+a hash of its name. 26 good and 14 (P) or 16 (Q) defective parts chose the settings and the limits; the
+tables are from the others, 24 good and 28 defective (P), 22 and 33 (Q). The method is in
+[the tool](../../tools/surface_eval/README.md). Images and part names are not distributed.
 
-Each threshold is the one that at most one good development part exceeds. In brackets are 95% intervals.
+| Condition | AUC, one part | AUC, learned | Difference | AUC, brightness alone |
+|---|---|---|---|---|
+| P, bright field | 0.742 (0.595 to 0.874) | 0.879 | +0.137 (0.038 to 0.237) | 0.598 (0.443 to 0.744) |
+| P, dome | 0.892 (0.836 to 0.923) | 0.926 | +0.034 (−0.016 to 0.085) | 0.664 (0.510 to 0.801) |
+| P, dark field | 0.838 (0.774 to 0.923) | 0.988 | +0.150 (0.088 to 0.221) | 0.732 (0.588 to 0.866) |
+| Q, bright field | 0.865 (0.727 to 0.920) | 0.941 | +0.076 (0.014 to 0.131) | 0.590 (0.420 to 0.745) |
+| *Q, dome: recording differs* | 0.846 (0.742 to 0.895) | 0.946 | +0.100 (0.045 to 0.161) | 0.722 (0.583 to 0.848) |
+| *Q, dark field: recording differs* | 0.763 (0.612 to 0.879) | 1.000 | +0.237 (0.167 to 0.312) | 0.950 (0.880 to 0.999) |
 
-| Condition | Missed, one part | Missed, learned | False alarms, one part | False alarms, learned | AUC, one part | AUC, learned |
-|---|---|---|---|---|---|---|
-| P L1 | 17/28 (42–76%) | 15/28 (36–70%) | 1/24 (1–20%) | 0/24 (0–14%) | 0.732 (0.588–0.857) | 0.882 (0.771–0.969) |
-| P L2 | 9/28 (18–51%) | 3/28 (4–27%) | 2/24 (2–26%) | 3/24 (4–31%) | 0.891 (0.796–0.964) | 0.923 (0.832–0.988) |
-| P L3 | 8/28 (15–47%) | 0/28 (0–12%) | 1/24 (1–20%) | 2/24 (2–26%) | 0.876 (0.771–0.958) | 0.982 (0.946–1.000) |
-| Q L1 | 5/33 (7–31%) | 9/33 (15–44%) | 1/22 (1–22%) | 0/22 (0–15%) | 0.948 (0.886–0.988) | 0.967 (0.920–0.997) |
-| Q L2 | 11/33 (20–50%) | 6/33 (9–34%) | 3/22 (5–33%) | 1/22 (1–22%) | 0.809 (0.690–0.912) | 0.963 (0.910–0.999) |
-| Q L3 | 22/33 (50–80%) | 0/33 (0–10%) | 3/22 (5–33%) | 1/22 (1–22%) | 0.782 (0.645–0.898) | 1.000 (1.000–1.000) |
-| P, any light | 2/28 (2–23%) | 0/28 (0–12%) | 4/24 (7–36%) | 4/24 (7–36%) | | |
-| Q, any light | 3/33 (3–24%) | 0/33 (0–10%) | 6/22 (13–48%) | 2/22 (3–28%) | | |
+- **One part:** each of the 26 good development parts in turn; the mean, and in brackets the lowest and
+  the highest of them. The choice of that part matters as much as the method.
+- **Difference:** learned less one part, with its 95% interval over test parts and over the choice of the one.
+- **Brightness alone** is the median of the whole part, which finds no defect. Where it separated the
+  *development* parts with an AUC above 0.8, good and defective parts were recorded differently: under Q's dark
+  field the defective ones are about 8 grey levels darker. Those two conditions are no evidence for defects.
+  Brightness is not at chance in the other four either, least so under P's dark field, and nothing but the
+  median brightness was tested, so other differences in recording cannot be excluded.
 
-Under Q L1 the learned reference missed more parts than the single one at these thresholds. No part
-was lost by the shape matcher.
+| Condition | Missed, one part | Missed, learned | False alarms, one part | False alarms, learned | Relative limit |
+|---|---|---|---|---|---|
+| P, bright field | 16.5/28 (9 to 24) | 15/28 (36–70%) | 2.3/24 (0 to 7) | 0/24 (0–14%) | 8.1 |
+| P, dome | 8.8/28 (7 to 10) | 3/28 (4–27%) | 1.3/24 (0 to 4) | 3/24 (4–31%) | 5.8 |
+| P, dark field | 11.7/28 (6 to 19) | 1/28 (1–18%) | 1.5/24 (0 to 4) | 2/24 (2–26%) | 5.5 |
+| Q, bright field | 12.5/33 (5 to 19) | 12/33 (22–53%) | 1.8/22 (0 to 5) | 0/22 (0–15%) | 6.2 |
+| *Q, dome* | 11.6/33 (9 to 14) | 6/33 (9–34%) | 1.4/22 (0 to 3) | 1/22 (1–22%) | 5.7 |
+| *Q, dark field* | 18.2/33 (13 to 24) | 1/33 (1–15%) | 2.1/22 (0 to 5) | 0/22 (0–15%) | 5.1 |
 
-**The recording is a confounder on Q.** The median brightness of the whole part, which finds no
-defect, tells good from defective development parts of Q with an AUC of 0.88 under L2 and 0.96 under
-L3: under L3 the defective ones are about 8 grey levels darker. An AUC of 1.000 there is not a defect
-detector's. Two controls were added after the development run and before the test run:
+The limit is the one that at most one good development part exceeds, with a region of 16 px or more. The absolute
+limit is twice the relative one, in grey levels. The percentages are 95% intervals.
 
-| AUC, learned minus one part | Test parts |
-|---|---|
-| All conditions (planned) | +0.113 (0.068 to 0.164) |
-| All conditions, light fitted | +0.093 (0.046 to 0.145) |
-| Without Q L2 and Q L3 | +0.077 (0.032 to 0.126) |
-| Without Q L2 and Q L3, light fitted | +0.056 (0.004 to 0.114) |
-
-**What is visible.** One observer looked at the defective development parts, reduced in size and beside
-their deviation maps. A local defect showed on about half of P under L1 and L3 and three quarters
-under L2, and on a third to a half of Q. On 3 of 14 parts of P and 8 of 16 of Q none showed under any
-light. An alarm on such a part cannot be checked, so the rates above say which *parts* differ, not that
-the defect was found.
-
-**How many good parts.** AUC on the test parts, less that of the difference to one good part:
+**How many good parts.** The difference in AUC over the four conditions without a known difference in recording:
 
 | Good parts | 3 | 5 | 10 | 26 |
 |---|---|---|---|---|
-| Difference | +0.005 (−0.043 to 0.056) | +0.027 (−0.027 to 0.080) | +0.072 (0.023 to 0.127) | +0.113 (0.068 to 0.164) |
+| Learned less one part | −0.038 (−0.111 to 0.028) | +0.005 (−0.059 to 0.063) | +0.036 (−0.016 to 0.083) | +0.099 (0.062 to 0.135) |
+
+Up to 10 parts, no gain is certain.
+
+**The test parts were scored twice.** The first run compared with a single good part of each product, which
+is one draw from the wide ranges above. The second averages over all of them. By mistake it also
+aligned the parts with other edge thresholds of the shape model (600, 250 and 400 for the three lights, in place of
+the 800, 150 and 600 chosen on development parts). Both methods and all limits of a run share its alignment.
+The learned reference scored an AUC of 0.882, 0.923, 0.982 and 0.967 in the four conditions in the first
+run, and 0.879, 0.926, 0.988 and 0.941 in the second; it missed 9 and then 12 of 33 under Q's bright field.
+
+**What is visible.** One observer looked at the defective development parts, reduced in size and beside
+their deviation maps. A local defect showed on about half of P under bright and dark field and three quarters
+under the dome, and on a third to a half of Q. On 3 of 14 parts of P and 8 of 16 of Q none showed under
+any light.
 
 **Settings, on development parts** (a prototype with the same definitions; mean AUC over the six
 conditions, five folds, about 21 good parts):
@@ -73,36 +81,60 @@ conditions, five folds, about 21 good parts):
 | One defective part among 10 good ones, against 10 good ones | 0.889, 0.919 |
 | The same with the extremes of each pixel dropped | 0.869 |
 
-Smoothing changed nothing. Dropping the extremes helps with 20 parts and hurts with 10, and needs
+The AUC is that of the first run's alignment. Smoothing changed nothing. Dropping the extremes helps with 20 parts and hurts with 10, and needs
 the images again or more memory, so there is no robust variant.
 
 ## Known defects on a drawn part
 
-Texture, bars and disks with sharp edges, noise of 3 grey levels, 20 good images. Disks of known contrast,
-as a multiple of the noise, at random places. A region of 4 or more pixels is a find, at the limit that 5 of 100 good images
-exceed. Each cell is 24 images, so it is uncertain by up to 20%, and about 5% is chance.
+Texture, bars and disks with sharp edges, noise of 3 grey levels, 20 good images. The defects are disks at random
+places, their contrast a multiple of the noise. Found means a region of 4 px or more above the limit that
+5 of 100 good images exceed; the absolute limit is twice the relative one. Each cell is 24 images, so it is
+uncertain by up to 20%, and about 5% is chance.
 
-| Contrast / noise | 2 px | 5 px | 10 px | 20 px | 40 px |
+| Images | Relative limit | Contrast / noise | 2 px | 5 px | 10 px | 20 px | 40 px |
+|---|---|---|---|---|---|---|---|
+| Within 0.25 px of their place | 3.0 | 2 | 4% | 12% | 75% | 100% | 100% |
+| | | 3 | 4% | 92% | 100% | 100% | 100% |
+| | | 5 | 17% | 100% | 100% | 100% | 100% |
+| | | 10 | 71% | 100% | 100% | 100% | 100% |
+| Within 1 px, good ones too | 3.5 | 3 | 12% | 46% | 96% | 100% | 100% |
+| | | 5 | 0% | 92% | 100% | 100% | 100% |
+| Good ones within 0.25 px, inspected within 1 px | 8.4 | 5 | 4% | 12% | 0% | 8% | 21% |
+| | | 10 | 4% | 100% | 100% | 100% | 100% |
+| The same with `shift_tolerance` 1 | 2.3 | 3 | 12% | 67% | 100% | 100% | 100% |
+| | | 5 | 8% | 92% | 100% | 100% | 100% |
+| Light changing by 15% and 10 levels | 15.0 | 5 | 4% | 4% | 8% | 12% | 8% |
+| | | 10 | 4% | 21% | 29% | 33% | 50% |
+| 5 good images, within 0.25 px | 4.8 | 3 | 0% | 21% | 54% | 96% | 100% |
+| | | 5 | 8% | 96% | 100% | 100% | 100% |
+
+A contrast equal to the noise is seldom found at any of these sizes.
+
+**Fixed limits.** 20 good images, a contrast of 3 times the noise, regions of 8 px or more. The highest limits
+find nothing, and the lowest mark most good images:
+
+| Absolute / relative | 5 px | 10 px | 20 px | 40 px | Good images marked |
 |---|---|---|---|---|---|
-| **Within 0.25 px of its place:** 2 | 4% | 12% | 75% | 100% | 100% |
-| 3 | 4% | 92% | 100% | 100% | 100% |
-| 5 | 17% | 100% | 100% | 100% | 100% |
-| 10 | 71% | 100% | 100% | 100% | 100% |
-| **Within 1 px, good images too:** 3 | 12% | 46% | 96% | 100% | 100% |
-| 5 | 0% | 92% | 100% | 100% | 100% |
-| **Good images within 0.25 px, inspected within 1 px:** 5 | 4% | 12% | 0% | 8% | 21% |
-| 10 | 4% | 100% | 100% | 100% | 100% |
-| **The same with `shift_tolerance` 1:** 3 | 12% | 67% | 100% | 100% | 100% |
-| 5 | 8% | 92% | 100% | 100% | 100% |
-| **Light changing by 15% and 10 levels:** 5 | 4% | 4% | 8% | 12% | 8% |
-| 10 | 4% | 21% | 29% | 33% | 50% |
-| **The same with `fit_light`:** 3 | 8% | 96% | 100% | 100% | 100% |
-| 5 | 21% | 100% | 100% | 100% | 100% |
-| **5 good images, within 0.25 px:** 3 | 0% | 21% | 54% | 96% | 100% |
-| 5 | 8% | 96% | 100% | 100% | 100% |
+| 10 / 5 | 0/16 | 0/16 | 0/16 | 0/16 | 0/100 |
+| 8 / 4 | 0/16 | 4/16 | 14/16 | 16/16 | 0/100 |
+| 6 / 3 | 8/16 | 16/16 | 16/16 | 16/16 | 0/100 |
+| 5 / 2.5 | 15/16 | 16/16 | 16/16 | 16/16 | 1/100 |
+| 4 / 2 | 16/16 | 16/16 | 16/16 | 16/16 | 63/100 |
 
-A contrast equal to the noise is seldom found at any of these sizes. The two options matter when the inspected parts lie, or are lit, as
-no good image was; the real parts above were not such a case.
+**Chance.** The default limits, 0 and 5, on good images of the same part:
+
+| Good images learned | Pixels marked | Largest region in 100 images |
+|---|---|---|
+| 5 | 0.97% | 4 px |
+| 10 | 0.10% | 2 px |
+| 20 | 0.01% | 1 px |
+
+## A correction of the light: not in the library
+
+A gain and an offset fitted to each image take a change of light out of the drawn part. But a stain on half of a
+small bright area looks like a lower gain. A fit that refuses such an image, when more than a quarter of the
+contrast on the dark or the bright side disagrees, also refused 98 of 156 good development images. The fit
+that refused nothing lowered the mean AUC on the real parts, by 0.02 on the test parts of the first run.
 
 ## Thin lines: not in the library
 
@@ -136,7 +168,6 @@ Instructions per pixel on arm64, 1280×1024:
 | `local_stats`, radius 3, 15, 63 | 41, 42, 47 | 141, 141, 150 |
 | `local_stats` with a mask, radius 15 | | 167 |
 | `ReferenceModel::add` | 10 | |
-| `SurfaceInspector::inspect` | 8 | 13 |
-| with a mask | 28 | |
-| with `fit_light` | 25 | |
-| `SurfaceInspector::new`, without and with a shift tolerance of 1 px | 78, 1559 | |
+| `SurfaceInspector::inspect` | 8 | 14 |
+| with a mask | 30 | |
+| `SurfaceInspector::new`, without and with a shift tolerance of 1 px | 63, 1534 | |

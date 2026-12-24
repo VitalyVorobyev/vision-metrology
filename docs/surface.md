@@ -37,12 +37,11 @@ def learn(good_images, part):
     return model, crop, reference
 
 
-def defects(image, model, crop, reference):
-    limit = vm.Limit(absolute=10, relative=5)
+def defects(image, model, crop, reference, limit=vm.Limit(absolute=10, relative=5), smallest=8):
     inspector = vm.SurfaceInspector(reference, vm.InspectConfig(bright=limit, dark=limit))
     found = inspector.inspect(*cut_out(image, model, crop))
     labels, n = vm.label_components(found.mask)
-    return [d for d in vm.blob_features(labels, n) if d.pixel_count >= 8]
+    return [d for d in vm.blob_features(labels, n) if d.pixel_count >= smallest]
 ```
 
 Each defect has its size (`pixel_count`), its place (`cx`, `cy`, in the cut-out) and its shape
@@ -83,7 +82,7 @@ fn defects(good: &[Image<u8>], image: &Image<u8>, part: Rect2f) -> Result<Vec<Bl
 
     let limit = Some(Limit { absolute: 10.0, relative: 5.0 });
     let config = InspectConfig { bright: limit, dark: limit, ..Default::default() };
-    let mut inspector = SurfaceInspector::new(&reference, &config)?;
+    let inspector = SurfaceInspector::new(&reference, &config)?;
     let (cut, valid) = cut_out(image, &model, &crop)?.expect("a part in the image");
     let found = inspector.inspect(&cut, Some(valid.as_view()))?;
     let regions = label_connected_components(&found.mask(), Connectivity::C8);
@@ -100,9 +99,8 @@ cargo run --release -p vision-metrology --example surface_inspection
 
 ## The good images
 
-- **Take 20 or more, of different parts.** Ten is the least to start with. From three to five
-  images the spread is a guess: on our test parts such a reference was no better than the plain
-  difference to one good part.
+- **Take 20 or more, of different parts.** On our test parts, a reference learned from 3, 5 or 10 was not
+  certainly better than the plain difference to one good part; one learned from 26 was.
 - **They must hold every variation that is allowed:** other batches, the light at another time of
   day, the usual play of the alignment. What they do not hold is marked as a defect.
 - **Look at each of them first.** One defective part among ten hides its own defect and weakens
@@ -116,26 +114,46 @@ cargo run --release -p vision-metrology --example surface_inspection
 
 A pixel is marked when it differs by more than **both** limits. `bright` and `dark` have their own.
 
-- `relative` is in units of the pixel's spread. Start with 5. Six conditions on our test parts needed 5 to 8.
+- `relative` is in units of the pixel's spread. In a `u8` or `u16` image the spread counts as at least
+  0.29 grey levels, the error of rounding.
 - `absolute` is in grey levels of the image. It keeps a pixel quiet that happened to vary very
-  little. For an 8-bit image, start with 10, and scale it for other pixel types.
+  little. Twice the relative limit suits an 8-bit image. Scale it for other pixel types.
 
-Then ignore regions of a few pixels: noise exceeds a limit in single pixels, a defect in many
-together.
+**Always drop small regions.** Single pixels exceed any useful limit by chance: with a relative limit of 5
+alone, 1% of the pixels of a good part after 5 good images, 0.1% after 10 and 0.01% after 20. They
+seldom touch: the largest region was 4 px.
 
-To choose the limits, inspect good parts **that the reference did not learn from**, for example by
-leaving out one part in five in turn. Raise the limits until as many of them pass as your process
-needs, then check how many defective parts are still found. On the images that it learned from, a
-reference looks better than it is.
+**Do not keep the limits of the example. Find the lowest that your good parts allow.** They are safe and
+blind: on a drawn part with 20 good images, a defect of three times the noise was never found
+with 10 and 5, at any size up to 40 px. With 6 and 3 it was found in 56 of 64 images, and no good image
+had a region of 8 px. To choose:
+
+1. Decide on the smallest region that matters, in pixels.
+2. Photograph good parts that the reference did **not** learn from. On the images that it learned from, it
+   looks better than it is.
+3. Lower the limits until the first of these parts shows such a region, and go back one step.
+
+```python
+def choose_limit(good_images, model, crop, reference, smallest=8):
+    """The lowest limit at which good parts that `reference` did not learn from stay clean."""
+    chosen = None
+    for relative in (10, 8, 6, 5, 4, 3.5, 3, 2.5, 2):
+        limit = vm.Limit(absolute=2 * relative, relative=relative)
+        if any(defects(i, model, crop, reference, limit, smallest) for i in good_images):
+            break
+        chosen = limit
+    return chosen
+```
+
+The more parts you check, the surer the limit: 30 clean parts still allow a false alarm on one
+part in ten. `None` means that even the highest limit marks a good part: look at what it marks. Then
+check on defective parts what is still found.
 
 ## Options
 
 - **`shift_tolerance`**, in pixels, for parts that lie further off than the good images did. A pixel
   is then compared with all values of the reference within that distance. Defects on an edge are seen
   less well. It is not needed when the good images went through the same alignment.
-- **`fit_light`** fits a gain and an offset to each image, for a lamp that ages or an exposure that
-  varies. `light` in the result says what was taken out. It hides a part that is too bright or too
-  dark as a whole, so leave it off if that is a defect.
 - **`mask`** in `add` and `inspect` leaves pixels out. Mask what may move on the part, such as a
   tab or a printed date.
 - **`min_images`**: pixels learned from fewer images are not judged.
@@ -148,15 +166,15 @@ reference looks better than it is.
 | `mask` | both together: a scratch is often bright on one side and dark on the other |
 | `deviation` | the difference to the reference, in grey levels, with its sign |
 | `judged` | the number of pixels that were compared |
-| `light` | the gain and offset that were taken out |
 
 Check `judged`. A pixel outside the mask, or one that too few good images covered, is never marked, so
 a wrong mask looks like a perfect part.
 
 ## Saving a reference
 
-`save` and `load` write and read a file of 20 bytes a pixel. A file that is damaged, or of an unknown
-version, is an error.
+`save` and `load` write and read a file of 20 bytes a pixel. A file that was cut short, holds impossible
+numbers or is of an unknown version is an error. There is no checksum: a changed byte that leaves a
+possible number is not noticed, so keep a checksum of your own where files can be damaged.
 
 ## Uneven light without a reference
 
@@ -181,8 +199,15 @@ print(dark.sum())  # 12
   exposure, differs everywhere and is marked. Record good and defective parts in the same
   way, or a test of your settings measures the recording.
 - **It misses defects.** On our test parts, with limits at which about one good part in 20 raised an
-  alarm, it missed from none to 15 in 28 of the defective parts, depending on the light.
+  alarm, it missed from 1 to 15 of 28 defective parts of one product, depending on the light.
   [The measurements](evidence/surface.md) are listed for each light. Which light shows a defect matters more than any setting.
+- **It is not better in every light.** Under the bright field, on one of our two products, it missed 12 of 33
+  defective parts. The difference to one good part missed as many on average, and only 5 with the
+  luckiest choice of that part, though with more false alarms.
+- **It was tested on whole parts.** We know that it tells good from defective parts, not that what it marks is
+  the defect. Look at the marks.
+- **It does not follow the light.** An exposure or a lamp that changes marks the whole part. Keep both
+  constant. [Shading correction](regions.md) takes a fixed unevenness out of all images, good ones too.
 - **It cannot see what varies among good parts.** Reflections and brushed texture that change
   from part to part have a large spread, and a scratch in them needs a strong contrast.
 - **It does not find thin, faint lines in a texture of lines**, and has no detector for them.
