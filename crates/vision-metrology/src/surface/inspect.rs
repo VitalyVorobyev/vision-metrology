@@ -43,7 +43,14 @@ pub struct InspectConfig {
     /// less well. Leave it at 0 when the good images already lie as far off as the inspected ones will: the
     /// spread then allows for it.
     pub shift_tolerance: f32,
-    /// Pixels learned from fewer images are not judged. Default: 3, at least 2.
+    /// Pixels learned from fewer images are not judged, and so never marked:
+    /// [`Inspection::judged`] counts those that were, and [`SurfaceInspector::region`] shows them.
+    /// Default: 10, at least 2.
+    ///
+    /// The spread of a few images is often far too small by chance, and nothing corrects for it. On good
+    /// parts with normally distributed noise, a [`relative`](Limit::relative) limit of 5 alone marks 4.9%
+    /// of the pixels learned from 3 images, 1.0% from 5, 0.10% from 10 and 0.01% from 20. With a smaller
+    /// value, raise the limits or expect these marks.
     pub min_images: u32,
 }
 
@@ -53,7 +60,7 @@ impl Default for InspectConfig {
             bright: Some(Limit::default()),
             dark: Some(Limit::default()),
             shift_tolerance: 0.0,
-            min_images: 3,
+            min_images: 10,
         }
     }
 }

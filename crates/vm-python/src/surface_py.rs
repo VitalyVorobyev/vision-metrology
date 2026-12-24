@@ -74,7 +74,7 @@ impl InspectConfig {
         bright = Some(NativeLimit::default().into()),
         dark = Some(NativeLimit::default().into()),
         shift_tolerance = 0.0,
-        min_images = 3,
+        min_images = 10,
     ))]
     fn new(
         bright: Option<Limit>,

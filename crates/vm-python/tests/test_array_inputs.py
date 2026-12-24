@@ -340,8 +340,8 @@ case("ReferenceModel.add", lambda image, mask: reference_data(learned(image, mas
      image=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
 case("ReferenceModel.add[u16]", lambda image, mask: reference_data(learned(image, mask)),
      image=noise().astype(np.uint16) * 9, mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
-case("SurfaceInspector.inspect", lambda image, mask: vm.SurfaceInspector(learned()).inspect(
-    image, mask), image=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("SurfaceInspector.inspect", lambda image, mask: vm.SurfaceInspector(
+    learned(), vm.InspectConfig(min_images=3)).inspect(image, mask), image=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
 case("FilterWorkspace.box_mean", lambda img: vm.FilterWorkspace().box_mean(img, 2),
      img=noise())
 case("FilterWorkspace.binomial", lambda img: vm.FilterWorkspace().binomial(img, 4),

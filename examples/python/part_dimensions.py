@@ -109,12 +109,12 @@ def main():
         image, part.x, part.y, part.angle, part.scale, origin=shape.origin
     )
 
-    # 4. Convert them to millimetres, and fit there. The radius of the loss is a length too.
+    # 4. Convert them to millimetres, and fit there. The radius of the loss and `tol` are lengths too.
     points = []
     for m in measured:
         assert isinstance(m, vm.MetrologyResult), m
         points.append(to_mm(np.array([(e.x, e.y) for e in m.hits])))
-    cfg = vm.FitConfig(loss="tukey", loss_scale=0.06)
+    cfg = vm.FitConfig(loss="tukey", loss_scale=0.06, tol=2e-5)
     hole = vm.fit_circle(points[4], cfg)
     right, top, left, bottom = vm.fit_rect(points[:4], cfg).sides
     assert right and top and left and bottom, "every side has enough points"

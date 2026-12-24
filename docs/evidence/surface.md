@@ -125,9 +125,13 @@ find nothing, and the lowest mark most good images:
 
 | Good images learned | Pixels marked | Largest region in 100 images |
 |---|---|---|
+| 3 | 4.34% | 11 px |
 | 5 | 0.97% | 4 px |
 | 10 | 0.10% | 2 px |
 | 20 | 0.01% | 1 px |
+
+On an even surface with normally distributed noise it is 4.9% after 3 images, as the distribution of the
+spread says; `surface/tests.rs` checks that.
 
 ## A correction of the light: not in the library
 

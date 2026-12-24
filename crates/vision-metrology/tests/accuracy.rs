@@ -480,7 +480,15 @@ fn circle_points(
 }
 
 fn fit_circle_sweep() -> Measured {
-    let extents_deg = [30.0f32, 90.0, 180.0, 360.0];
+    fit_circle_over(&[30.0, 90.0, 180.0, 360.0])
+}
+
+/// The same without the 30 deg arc.
+fn fit_circle_ordinary_sweep() -> Measured {
+    fit_circle_over(&[90.0, 180.0, 360.0])
+}
+
+fn fit_circle_over(extents_deg: &[f32]) -> Measured {
     let noises_px = [0.0f32, 0.05, 0.15];
     let outlier_fracs = [0.0f32, 0.10];
     const TRIALS: u64 = 20;
@@ -517,7 +525,7 @@ fn fit_circle_sweep() -> Measured {
     };
 
     let mut cells = Vec::new();
-    for &extent in &extents_deg {
+    for &extent in extents_deg {
         for &noise in &noises_px {
             for &outlier_frac in &outlier_fracs {
                 let trials = if noise > 0.0 || outlier_frac > 0.0 {
@@ -1338,6 +1346,8 @@ struct Row {
 /// | edge2d_position (px)                 | 0.097               | 1.608            | 0.15            | 2.40              |
 /// | caliper_rect_position (px)           | 0.026               | 0.062            | 0.05            | 0.12              |
 /// | fit_circle_radius_and_centre (px)    | 0.325               | 1.135            | 0.50            | 1.75              |
+/// | fit_circle_ordinary (px, 2026-12-24) | 0.0332              | 0.1349           | 0.05            | 0.21              |
+/// | lsd_ends_ordinary (px, 2026-12-24)   | 1.5892              | 1.0331           | 2.4             | 1.55              |
 /// | shape_matcher_translation (px)       | 0.003               | 0.011            | 0.02            | 0.03              |
 /// | shape_matcher_rotation (deg)         | 0.000               | 0.001            | 0.05            | 0.05              |
 /// | shape_matcher_hidden_part (px)       | 0.022               | 0.009            | 0.034           | 0.014             |
@@ -1651,10 +1661,17 @@ const ROWS: &[Row] = &[
         // Loose relative to the other rows: the worst cell in this grid is
         // extent=30 deg combined with 10% outliers, a near-degenerate arc
         // where RANSAC's own consensus metric is ambiguous (see the comment
-        // on `fit_circle_sweep`). At extent >= 90 deg this operator is well
-        // inside 0.05 px per B1's noise-free finding.
+        // on `fit_circle_sweep`). `fit_circle_ordinary` holds the longer arcs.
         bias_envelope: 0.50,
         sigma_envelope: 1.75,
+    },
+    Row {
+        // Arcs of 90 deg and more of the sweep above, which its 30 deg arc hides. Worst at 90 deg
+        // with 0.15 px of noise. Measured: |bias| 0.0332, sigma 0.1349. ~1.5x, rounded.
+        name: "fit_circle_ordinary",
+        measure: fit_circle_ordinary_sweep,
+        bias_envelope: 0.05,
+        sigma_envelope: 0.21,
     },
     Row {
         name: "shape_matcher_translation",
@@ -1809,8 +1826,16 @@ const ROWS: &[Row] = &[
         sigma_envelope: 6.2,
     },
     Row {
+        // The sweep above without its cells of sigma 2 with 5 LSB noise, where sides split. Worst at
+        // 7 deg and sigma 1. Measured: |bias| 1.5892, sigma 1.0331. ~1.5x, rounded.
+        name: "lsd_ends_ordinary",
+        measure: lsd::ends_ordinary,
+        bias_envelope: 2.4,
+        sigma_envelope: 1.55,
+    },
+    Row {
         // Worst cell: 150 deg arc with 10% gross outliers (40 points); above 240 deg it is
-        // inside ~0.05 px. Measured: |bias| 0.4546, sigma 1.4082. ~1.5x, rounded.
+        // inside ~0.05 px. Measured: |bias| 0.1555, sigma 0.4420. ~1.5x, rounded.
         name: "fit_ellipse",
         measure: shapes_and_laser::fit_ellipse_sweep,
         bias_envelope: 0.24,

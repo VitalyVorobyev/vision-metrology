@@ -27,6 +27,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Lab: the CSV file has new columns:** `run`, `allowance`, `a_used`, `a_calipers`, `a_rms`, `b_used`,
   `b_calipers` and `b_rms`. The file of an unfinished run says so in its name and in `run`.
 - Lab: a recipe marks the objects that no dimension uses, and the image no longer draws them as passed.
+- **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
+  often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
+  3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
+
+### Fixed
+
+- **A percentile takes the percentage as you write it**, in `Histogram::percentile` and `stretch_contrast`, and in
+  Python's `stretch_contrast`. 99.9 is stored as 99.9000015, so the 99.9th percentile of 1000 values was the
+  largest of them, and one hot pixel set the white level. It is now the 999th.
+- The documentation of `FitConfig::tol` said that it is in pixels. It is in the unit of the points, and the
+  documentation says what to set for points in millimetres or metres.
+
+### Migration
+
+Rows in bold run without an error and give other results.
+
+| Before | After | Found by |
+|---|---|---|
+| **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
+| `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
+| **`Histogram::percentile` and `stretch_contrast` could take a neighbouring value for a percentage such as 99.9, too high or too low** | **The value at the exact rank. Percentages that `f32` holds exactly, such as 1, 50 and 99, give the same as before** | **nothing** |
 
 ## [0.5.0] – 2026-12-24
 

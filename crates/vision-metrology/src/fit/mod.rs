@@ -2,7 +2,7 @@
 //!
 //! Every fit returns a [`Fit<M>`] carrying not just the model but the
 //! **residual statistics** a metrology user actually gates on: `rms` and
-//! `max_dev` in pixels, and which input points were used. A measurement without
+//! `max_dev` in the unit of the points, and which input points were used. A measurement without
 //! a residual is not a measurement — it is a number.
 //!
 //! # What separates these from an algebraic fit
@@ -97,9 +97,9 @@ use vm_primitives::{Error, Point2f};
 
 /// Down-weighting applied to large residuals during refinement.
 ///
-/// The tuning constant is in **pixels**, not in units of σ: metrology residuals
-/// have a physical scale, and a fixed pixel threshold is easier to reason about
-/// than one that moves with the data.
+/// The tuning constant is in the **unit of the points**, not in units of σ: metrology residuals
+/// have a physical scale, and a fixed threshold is easier to reason about than one that moves
+/// with the data. For points in millimetres, 0.3 px at 0.05 mm per pixel is 0.015.
 ///
 /// Every fitter returns [`Error::InvalidConfig`] for a constant that is NaN or negative,
 /// and for a Tukey radius of 0, which would reject every point. An infinite constant is
@@ -110,14 +110,14 @@ pub enum RobustLoss {
     /// Plain least squares. Every point counts fully.
     #[default]
     None,
-    /// Quadratic within `k` px, linear beyond. Reduces the pull of moderate
+    /// Quadratic within `k`, linear beyond. Reduces the pull of moderate
     /// outliers without discarding them.
     Huber {
-        /// Transition radius in pixels. At 0, the fit minimises the sum of the distances
+        /// Transition radius, in the unit of the points. At 0, the fit minimises the sum of the distances
         /// instead of their squares; points within 1e-6 px still count fully.
         k: f32,
     },
-    /// Zero weight beyond `c` px. Rejects outliers outright.
+    /// Zero weight beyond `c`. Rejects outliers outright.
     ///
     /// The fit to all the points is a poor start among few points, where one outlier pulls it
     /// far. So a line, a circle or an ellipse through up to 32 points is also refined from the
@@ -127,7 +127,7 @@ pub enum RobustLoss {
     /// which two are outliers are enough for a circle, and not for an ellipse. With more
     /// than 32 points and many outliers, set [`FitConfig::ransac`].
     Tukey {
-        /// Rejection radius in pixels, above 0.
+        /// Rejection radius, in the unit of the points, above 0.
         c: f32,
     },
 }
@@ -238,7 +238,7 @@ pub struct RansacConfig {
     /// every choice of 2, 3 or 5 points instead where there are at most this many, or 250:
     /// up to 22 points for a line, 12 for a circle and 9 for an ellipse.
     pub iters: usize,
-    /// Orthogonal distance, in pixels, within which a point is an inlier. Not negative.
+    /// Orthogonal distance, in the unit of the points, within which a point is an inlier. Not negative.
     pub inlier_tol: f32,
     /// Reject the fit unless at least this many points agree.
     pub min_inliers: usize,
@@ -269,8 +269,14 @@ pub struct FitConfig {
     /// Maximum refinement iterations, 100 by default. `0` returns the algebraic solution. When
     /// they run out, [`Fit::status`] is [`FitStatus::NotConverged`].
     pub max_iters: usize,
-    /// Stop when the parameter update falls below this, in pixels, wherever the points lie. At 0
-    /// or a negative value every one of the `max_iters` iterations runs, and the fit has
+    /// Stop when the parameter update falls below this, in the unit of the points, wherever they lie.
+    ///
+    /// The default, 1e-4, suits points in pixels. For points in another unit, multiply it by the
+    /// size of a pixel in that unit: at 0.05 mm per pixel, 5e-6 for points in millimetres and 5e-9 for
+    /// points in metres. A fit in metres with the default stops at an update of 0.1 mm and still says
+    /// [`FitStatus::Converged`].
+    ///
+    /// At 0 or a negative value every one of the `max_iters` iterations runs, and the fit has
     /// converged if the last update was within the rounding of `f32`. At infinity one runs. Every
     /// fitter returns [`Error::InvalidConfig`] for NaN.
     pub tol: f32,
@@ -376,9 +382,9 @@ pub struct Fit<M> {
     pub model: M,
     /// Whether the refinement ended at the best fit. Check it before the residuals.
     pub status: FitStatus,
-    /// Root-mean-square orthogonal distance over the points used, in pixels.
+    /// Root-mean-square orthogonal distance over the points used, in their unit.
     pub rms: f32,
-    /// Largest orthogonal distance over the points used, in pixels.
+    /// Largest orthogonal distance over the points used, in their unit.
     ///
     /// A form-tolerance check reads this, not `rms`: roundness is a worst-case
     /// property.
