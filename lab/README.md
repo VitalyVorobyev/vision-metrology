@@ -3,7 +3,8 @@
 An interactive workbench over `vision-metrology`. Open captures, teach a shape model, find
 it across a set, rectify, measure with calipers in pixels or millimetres, and see the
 evidence behind every number: per-caliper hits and rejection reasons, intensity profiles,
-residuals.
+residuals. Teach a part once, give its dimensions limits, and inspect a set of frames with a
+verdict for each part ([below](#inspect-parts)).
 
 It runs two ways with the same interface and full algorithm parity:
 - **Desktop app (Tauri).** Calls the Rust library directly, plus opens local folders lazily by path.
@@ -35,7 +36,7 @@ cd lab/backend && uv sync && uv run uvicorn vm_lab.app:app --reload   # API on :
 cd lab/frontend && bun install && bun run dev                         # UI on :5174
 ```
 
-Then open http://localhost:5174. Browser data (images, saved models, calibrations) is kept
+Then open http://localhost:5174. Browser data (images, saved models, calibrations, recipes) is kept
 under `lab/backend/data/`; delete it to reset. The desktop app keeps its data in the
 platform's app-data directory.
 
@@ -55,8 +56,10 @@ platform's app-data directory.
 | | Verify | Compare the model with a found instance, both rectified into the same frame (checker, wipe, difference) |
 | Gauge | Measure | Calipers and fits at the found pose, in pixels or, with a calibration loaded, millimetres; a caliper list linked to the canvas (hit or rejection reason, edge position, residual against the fit, amplitude) and the selected caliper's profile |
 | | Align | Rectify each found part into a fixed-size, canonically oriented crop |
+| Inspect | Recipe | Write what is measured on a part and the limits: a model, objects, dimensions, optionally a calibration |
+| | Run | Run a recipe over the frames, and work through the verdicts: a table linked to the canvas, a summary of each dimension, a CSV file |
 | Camera | Motion | Track a window between consecutive frames (subpixel displacement) |
-| | Mosaic | Composite calibrated cameras onto their shared `z = 0` plane |
+| | Mosaic | Composite calibrated cameras onto one plane, and see how well they agree on it |
 
 The header shows the frames as a strip of thumbnails on every screen: click one, or step
 with `[` / `]`. The menu beside it lists every frame by name. After a search across every
@@ -98,6 +101,83 @@ its own matches.
 extraction. If you move the region or change the contrast after curating, the panel marks
 the preview stale and asks you to re-extract before building.
 
+## Inspect parts
+
+A recipe holds all that an inspection needs. This one uses the built-in sample frames.
+
+1. **Teach the part.** In Library, press **Samples** and select `sample_flange_ref.png`. In
+   Recognize, drag a box around the whole flange and press **Build model**.
+2. **Start a recipe.** In Inspect, press **New**. The recipe takes the model you taught.
+3. **Place the objects.** Drag a box closely around the large hole and press **Add circle from the
+   box**. Name it `bore`. Do the same for the holes to its left and right, `left hole` and
+   `right hole`. Calipers that reach a neighbouring edge measure that one instead: shorten
+   `caliper_half_len` then.
+4. **Add the dimensions.** Press **Add dimension** for each:
+
+   | Name | Kind | Between | Nominal | Lower | Upper |
+   |---|---|---|---|---|---|
+   | bore diameter | Diameter | bore | 52 | 51.8 | 52.2 |
+   | hole distance | Distance, centre to centre | left hole, right hole | 100 | 99.8 | 100.2 |
+
+5. **Save** it under the name `Flange`.
+6. **Run it.** In the Run step, press **Run all 8 frames**. The flanges in
+   `sample_flange_ref.png` and `sample_flange_scene.png` pass. The part is not found in the other
+   six frames: `sample_flange_scaled.png` shows it 1.25 times as large, and the lab teaches a model
+   at one scale.
+7. **See a part fail.** Back in Recipe, set the upper limit of the bore to 51.9 and save it as
+   version 2. Run it again: both flanges fail. Click a row to see its frame, with the calipers of
+   that dimension. `↑` / `↓` step through the rows, `F` frames the object and `Esc` clears.
+8. Press **CSV** to save the results.
+
+### Verdicts
+
+| Verdict | Of a dimension | Of a part |
+|---|---|---|
+| Pass | inside the limits, by more than `k` standard deviations | every dimension passed |
+| Fail | outside by more than that | at least one dimension failed |
+| Uncertain | too close to a limit to say | none failed, and one is uncertain or was not measured |
+| Not measured | with the reason, such as a fit that used too few calipers | |
+| Not found | | the search did not find it. A recipe states how many parts a frame holds, and each missing one is listed |
+| Error | | the frame could not be read or searched |
+
+The standard deviation covers the scatter of the edges, not the bias of the light, the focus or
+the calibration, and it is too small when calipers overlap. The guide says
+[how much to allow](../docs/dimensions.md#what-the-standard-deviation-covers).
+
+A frame that is clipped, too dark or blurred gets a **warning**, by limits that the recipe sets
+under Image checks. So does one with more parts than expected. A warning does not change a verdict.
+
+### Recipes
+
+- Saving a changed recipe makes its next version. A name can change without one.
+- Export writes the recipe as a JSON file, and Import reads it in either app. The file names its
+  model and calibration but does not hold them. Where they are missing, or are not the ones it was
+  made with, the recipe says so and does not run.
+- With a calibration, the limits are in millimetres on the measuring plane. Angles are in degrees.
+- A recipe holds circles and lines.
+- The desktop app can also run a folder: its images are opened in the Library as they are
+  inspected. A file that cannot be opened is listed as an error.
+
+### The CSV file
+
+One line per part and dimension, for every row whatever the table shows. UTF-8, comma-separated,
+with a dot as the decimal mark. A field without a value is empty.
+
+| Column | Content |
+|---|---|
+| `recipe`, `recipe_version` | name and version |
+| `frame`, `frame_id` | file name, and the lab's id of the image |
+| `part`, `part_verdict` | from 1, left to right; `pass`, `fail`, `uncertain`, `not_found` or `error` |
+| `x_px`, `y_px`, `angle_deg`, `scale`, `score` | where the part was found |
+| `dimension`, `kind`, `unit` | name; kind, such as `diameter`; `px`, `mm` or `deg` |
+| `nominal`, `lower`, `upper`, `k` | from the recipe |
+| `value`, `sigma`, `deviation` | measured value, its standard deviation, and value less nominal |
+| `verdict`, `reason` | `pass`, `fail`, `uncertain` or `not_measured`, and why it was not measured |
+| `warnings` | of the frame, separated by spaces: `clipped_dark`, `clipped_bright`, `too_dark`, `blurred`, `more_parts` |
+
+A text that a spreadsheet would run as a formula, such as a name that begins with `=` or `-`, gets
+an apostrophe in front.
+
 ## Calibration and millimetres
 
 Load a calibration-rs rig export or a `table_calibration` JSON file. Measure then adds
@@ -119,4 +199,4 @@ millimetre values alongside the pixel values:
 
 - **Single user.** It is a local workbench with no accounts and no database.
 - **Desktop filesystem shortcuts.** Opening a whole folder lazily from local disk paths is desktop-only; a browser page uploads files instead.
-- **Mosaic plane.** Composites on the calibration's reference plane (`z = 0`), which is meaningful only when that plane lies near the target.
+- **Mosaic plane.** A mosaic is right only for what lies on its plane, which is `z = 0` of the calibration unless you give another. Where two cameras overlap, their ZNCC shows it: near 1 on the right plane, lower off it.
