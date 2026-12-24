@@ -138,26 +138,131 @@ that refused nothing lowered the mean AUC on the real parts, by 0.02 on the test
 
 ## Thin lines: not in the library
 
-**The rule set beforehand would have let a ridge detector in, and it was overridden after the result was
-seen.** The rule: a higher AUC than the absolute difference to a local mean in at least two of three
-classes. A ridge detector (Steger), as a prototype in numpy, met it in classes 2 and 4 of
-[DAGM 2007](https://doi.org/10.5281/zenodo.12750201) (M. Wieler, T. Hahn and F. A. Hamprecht,
-CC BY 4.0), whose defects look like lines. The development images were scored, 300 good and 45 defective
-in each class. Every method chose its settings on the same images, so all AUCs are optimistic. In
-brackets are 95% intervals.
+Does a detector of thin lines, such as scratches and cracks, at a width that the user chooses find what the
+library's operators miss? The [rule](#the-rule) was committed before anything was scored for it, changed twice
+before the test images were, and says no: of its ten leads, nine are clear of zero and one is not. In class 4 the candidate found 7 lines that the local mean
+missed and missed 2 that it found, which leaves +0.048 (−0.010 to 0.105). With five other seeds of the
+bootstrap the lower end is −0.010 or 0.000.
 
-| Class | Ridge | Local, absolute | Ridge minus it | Local, one side | Ridge minus it |
-|---|---|---|---|---|---|
-| 2 | 0.596 | 0.564 | +0.032 (−0.078 to 0.142) | 0.672 | −0.076 (−0.187 to 0.036) |
-| 4 | 0.559 | 0.490 | +0.069 (−0.034 to 0.175) | 0.527 | +0.031 (−0.093 to 0.153) |
-| 6 | 0.646 | 0.947 | −0.300 (−0.378 to −0.224) | 0.947 | −0.300 (−0.378 to −0.224) |
+**The answer rests on that one lead, not on a detector that does no better.** The test images, scored once:
 
-It is left out because both leads are within the noise and near chance, where neither method is of use, and
-the one clear difference, in class 6, is against it. "One side" lets the threshold mark only bright or only
-dark regions, a choice that the ridge detector has too. It was added after a first look at the results.
+| Set | Metric | Candidate | Local mean | Candidate less it | Black-hat | Candidate less it |
+|---|---|---|---|---|---|---|
+| Class 2: line across a texture of lines | AUC | 1.000 | 0.795 | +0.205 (0.159 to 0.255) | 0.939 | +0.061 (0.029 to 0.099) |
+| | found | 105/105 | 34/105 | +0.676 (0.581 to 0.771) | 92/105 | +0.124 (0.066 to 0.190) |
+| Class 4: line in a star | AUC | 0.992 | 0.971 | +0.021 (0.002 to 0.043) | 0.516 | +0.476 (0.418 to 0.530) |
+| | **found** | 102/105 | 97/105 | **+0.048 (−0.010 to 0.105)** | 4/105 | +0.933 (0.886 to 0.981) |
+| DamSegment: cracks in concrete | found | 0.498 | 0.335 | +0.163 (0.146 to 0.181) | 0.321 | +0.176 (0.161 to 0.195) |
+| *Class 6: band 50 px wide, not in the rule* | AUC | 0.457 | 0.979 | −0.522 (−0.584 to −0.458) | 1.000 | −0.543 (−0.604 to −0.480) |
+| | found | 1/105 | 98/105 | −0.924 (−0.971 to −0.867) | 105/105 | −0.990 (−1.000 to −0.971) |
 
-The test images were not scored, and neither was the place of the finds or the accuracy of position and
-width. A stronger detector can still be judged on them.
+The sets are [DAGM 2007](https://doi.org/10.5281/zenodo.12750201) (M. Wieler, T. Hahn and F. A. Hamprecht,
+CC BY 4.0) and [DamSegment](https://doi.org/10.17632/z5z6gtt5t4.1) (V. Gharehbaghi, C. R. Bennett, R. Lequesne,
+H. Zhao and J. Li, CC BY 4.0). "Found" allows a find on 5% of the good images. On DamSegment it is the share of
+the length of the cracks, with about one false find per image.
+
+**What to use instead.** The difference to the local mean *in units of the local standard deviation*
+(`local_stats`, or `threshold_local_contrast`), on an image smoothed a little, found 97 of 105 faint lines in
+class 4. The same difference in grey levels found at most 18% of the development lines there. In class 2 the
+lines are darker than nearly all of the texture, so that a plain threshold finds most: the black-hat had a square
+of 127 px and marked what is within 3 grey levels of black. On concrete each of them finds a third of the length.
+
+| Set | Local mean: radius, smoothing, unit, smallest find | Limit | Black-hat: radius, smoothing, smallest find | Limit |
+|---|---|---|---|---|
+| Class 2 | 63 px, σ 1, grey levels, 8 px | 92 | 63 px, none, 16 px | 252 |
+| Class 4 | 31 px, σ 2, standard deviations, 8 px | 2.3 | 8 px, σ 3, 256 px long (AUC: 2 px, σ 2) | 14 |
+| DamSegment | 31 px, σ 1, standard deviations, 96 px long | 0.91 | 4 px, σ 3, 96 px long | 7.2 |
+| Class 6 | 63 px, σ 1, standard deviations, 128 px long | 0.76 | 127 px, none, 8 px | 252 |
+
+**The candidate.** The image is filtered in 24 directions, with a second derivative of a Gaussian across
+the line (σ = width/√12) and a Gaussian of σ 5 px along it. Each response is divided by its own root mean
+square in a square of radius 40 px, so that a texture of lines in one direction raises the limit in that direction
+only. The strength of a pixel is the largest mean response along a path of 8 steps of 4 px to each side, that
+turns by at most 7.5° a step and whose weight falls to 0.8 with each. The settings per set are the width and the shortest length: 6 and 16 px in class 2,
+6 and 48 in class 4, 8 and 128 on DamSegment, 8 and 96 in class 6; the thresholds were 2.8, 3.5, 2.3 and 2.0. As a
+prototype on one thread it takes about 100 times as long as the local mean.
+
+**On the development images** two candidates were compared, and the detector that was turned down
+before. All values are the best of their settings, so they are optimistic:
+
+| | Class 2, AUC, found | Class 4, AUC, found | DamSegment, found |
+|---|---|---|---|
+| Directions and path (the candidate) | 1.000, 1.000 | 1.000, 1.000 | 0.530 |
+| Directions without the path | 1.000, 1.000 | 0.998, 1.000 | 0.448 |
+| Ridge strength (Steger), a single limit for the image | 0.659, 0.200 | 0.663, 0.067 | 0.276 |
+| Local mean | 0.762, 0.311 | 0.988, 0.956 | 0.344 |
+| Black-hat | 0.952, 0.911 | 0.627, 0.044 | 0.327 |
+
+**What this cannot show.**
+- Two of the sets are generated, and each shows one kind of line on one kind of texture. DamSegment is
+  concrete. No photograph of a scratch on a machined part was scored: no registered set has any.
+- Position and width of the finds were not measured, nor bright lines, nor widths below 4 px.
+- 6 of the 1050 test images of DamSegment are near-identical to development images. Without them the shares are
+  0.496, 0.334 and 0.320.
+- The test images of DAGM and DamSegment are spent for this question. A detector can come back only with new
+  data, such as scratches on real parts next to good parts, and a rule of its own.
+
+### The rule
+
+The question: does a detector of thin lines, such as scratches and cracks, at a width that the user chooses
+find what the library's operators miss? This rule was written, and committed, before a candidate or a
+baseline was scored for it. It is binding: the result decides, whatever it is.
+
+**Data.** All settings come from development images. The test images are scored once, with one frozen
+candidate.
+
+| Set | What it shows | Development | Test |
+|---|---|---|---|
+| DAGM 2007, class 2 | A dark line about 4 px wide across a texture of lines in another direction; generated | 300 good, 45 defective | 700, 105 |
+| DAGM 2007, class 4 | A faint dark line between the rays of a star; generated | 300, 45 | 700, 105 |
+| DamSegment | Photographs of cracks in concrete, 640×640 | 450 images | 1050 |
+| DAGM 2007, class 6 | A dark band about 50 px wide. That is no thin line, and a ridge detector is known to lose on it: reported, and not part of the rule | 300, 45 | 700, 105 |
+
+The DAGM test images had not been scored before. Those of DamSegment had: a study of
+[bead tracking](bead.md#real-data-bead-tracking-on-damsegment-cracks) used the whole set, and one of ridge filters
+[as seeds](../../tools/bead_eval/README.md#acquisition-without-a-prior) too. No setting is taken from them.
+
+**A find** is an 8-connected region of pixels above a threshold that is large or long enough; its length
+is the diagonal of its bounding box. It hits when at least half of it lies in the mark, widened by 3 px.
+
+**Metrics.**
+- *AUC per image*, for DAGM only: DamSegment has no image without a defect. The score of an image is the
+  largest threshold at which it still has a find.
+- *Found at a fixed false-alarm rate.* DAGM: the share of defective images with a hit, at the threshold
+  that 5% of the good images exceed. DamSegment: the share of the centre line of the marks that
+  lies within 3 px of a hit, averaged over images, at the threshold that gives one false find per
+  400,000 pixels, which is about one per image. Finds on spalling, which DamSegment marks too, count
+  neither way.
+
+**Baselines**, from what the library has: the difference to a local mean, in grey levels or in units of the
+local standard deviation; and a top-hat or black-hat. Both on one side, bright or dark, on the smoothed image,
+with regions selected by area or by length. Every one of their settings is chosen for each set and each metric.
+`ReferenceModel` is no baseline here: no two images show the same surface in the same place, so
+there is nothing to learn pixel by pixel.
+
+**The candidate** may adapt to a set only by what a user states: the width, the side and the shortest length.
+All else has one value for all sets.
+
+**The interval** is the 95% percentile interval of the paired difference, candidate less baseline, over 4000
+bootstrap draws of the images (DAGM: good and defective apart). Every draw finds its own threshold. A lead is
+**clear of zero** when the whole interval is above zero.
+
+**The detector enters the library when all of this holds on the test images:**
+1. In classes 2 and 4, its lead over both baselines is clear of zero, in AUC and in the share found.
+2. In classes 2 and 4, it finds at least half of the lines.
+3. On DamSegment, the only photographs, its lead over both baselines in the share found is clear of zero.
+
+If one fails, it does not.
+
+**Changed after the development images were scored, and before the test images were:**
+- A fourth condition is gone: not clearly worse on rendered scratches on plain metal, a set that was to be
+  registered for this. The work was limited to sets registered before.
+- The first version also said: if the best candidate fails on the development images, the test images stay
+  unscored and the answer is no. **The candidate did fail there**: in class 4 its lead over the local mean in the
+  share found was +0.044 (0.000 to 0.178), which is not clear of zero. The test images were scored all the same,
+  because the local mean misses only 2 of the 45 lines, too few for any lead to be clear. Both readings
+  give no detector.
+- All methods leave out the outer 4 px of an image: those of class 4 have a dark frame of one pixel.
 
 ## Cost
 

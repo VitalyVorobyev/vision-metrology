@@ -34,7 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measurements](docs/evidence/surface.md) say what else limits it.
 - **`filter::local_stats`**: mean, standard deviation and number of valid pixels in a square around
   each pixel, for `u8`, `u16` and `f32`, with an optional mask and at a cost that does not grow
-  with the radius. In Rust and Python.
+  with the radius. In Rust and Python. The [surface guide](docs/surface.md#thin-lines-without-a-reference)
+  finds faint lines with it and says how many it misses; there is no detector for thin lines.
 - **Regions, from an image to measured blobs**, in Rust and Python, with a
   [guide](docs/regions.md):
   - thresholds for `u8`, `u16` and `f32`: `threshold_band` between two values,
@@ -112,6 +113,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   17,280. The rest are on repeated ribs, which it does not catch. Two more kinds can
   still pass: an edge that no lens blurred (a Gaussian of less than 0.3 px), and some 8-bit
   stripes drawn without noise. A square is fixed at each of its four turns.
+  `displacement` takes 22 to 33% longer for it, and `find` 2 to 10%.
 - `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
   `corr::displacement` found the window against an edge of the image. Content that had left the
   image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
