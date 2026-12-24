@@ -547,9 +547,12 @@ fn explaining_is_tracking_with_every_station_of_every_pass() {
     let mut tracker = BeadTracker::new(cfg).expect("valid");
     let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
     // To the bit, signed zeros included: `Debug` prints each float's shortest round-trip form.
-    // The tracker that explained tracks as before, and explains the same again.
+    // The tracker that explained tracks as before, after a shorter prior too, and explains the
+    // same again.
     let text = |b: &TrackedBead| format!("{b:?}");
     assert_eq!(text(&trace.result), text(&track(cfg, &img, &prior)));
+    let short = tracker.track(img.as_view(), &open(&prior[..prior.len() / 2]), None);
+    assert!(short.expect("tracked").samples.len() < trace.result.samples.len());
     let after = tracker.track(img.as_view(), &open(&prior), None);
     assert_eq!(text(&trace.result), text(&after.expect("tracked")));
     let again = explain_bead(&mut tracker, img.as_view(), &open(&prior), None);
@@ -656,4 +659,20 @@ fn explaining_is_tracking_with_every_station_of_every_pass() {
             );
         }
     }
+}
+
+/// The names and shapes that a caller reads from a serialized trace.
+#[cfg(feature = "serde")]
+#[test]
+fn a_bead_trace_serializes() {
+    let (img, prior, cfg) = troubled();
+    let mut tracker = BeadTracker::new(cfg).expect("valid");
+    let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
+    let v = serde_json::to_value(&trace).expect("serializable");
+    let n = trace.result.samples.len();
+    assert_eq!(v["measure"].as_array().map(Vec::len), Some(n));
+    assert_eq!(v["passes"][0]["weights"].as_array().map(Vec::len), Some(n));
+    let st = &v["passes"][0]["stations"][0];
+    assert!(st["strip"]["start"].is_array() && st["caliper"]["profile"].is_array());
+    assert!(st["hit"].get("Ok").is_some() || st["hit"].get("Err").is_some());
 }

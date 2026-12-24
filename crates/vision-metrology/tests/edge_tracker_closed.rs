@@ -106,6 +106,13 @@ fn a_closed_prior_lands_on_the_outline() {
         let img = part(shape).render().to_u8();
         let prior = prior(&shape, 0.0);
         let edge = track(rising(), &img, &prior);
+        // To the bit after an open prior on the same tracker.
+        let mut reused = EdgeTracker::new(rising()).expect("valid");
+        let open = Curve::open(prior.points()[..40].to_vec()).expect("open");
+        let arc = reused.track(img.as_view(), &open, None).expect("tracked");
+        assert!(!arc.curve.is_closed(), "{name}");
+        let again = reused.track(img.as_view(), &prior, None);
+        assert_eq!(again.expect("tracked"), edge, "{name}");
 
         // One station per interval, none repeated at the seam.
         let n = edge.stations.len();

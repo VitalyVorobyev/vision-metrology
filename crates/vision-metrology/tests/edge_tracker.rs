@@ -613,7 +613,10 @@ fn explaining_returns_what_track_returns() {
         let trace =
             explain_edge(&mut tracker, img.as_view(), &prior, mask.as_ref()).expect("tracked");
         assert_eq!(trace.result, before);
-        // Explaining leaves the tracker as it was.
+        // Neither explaining nor a shorter prior, whose buffers are smaller, changes the next run.
+        let short = Prior::open(prior.points()[..20].to_vec()).expect("a prior");
+        let part = tracker.track(img.as_view(), &short, None).expect("tracked");
+        assert!(part.stations.len() < before.stations.len());
         let after = tracker
             .track(img.as_view(), &prior, mask.as_ref())
             .expect("tracked");
@@ -650,4 +653,22 @@ fn explaining_returns_what_track_returns() {
             assert!(kinds[3] >= 1, "the path's absent stations: {}", kinds[3]);
         }
     }
+}
+
+/// The names and shapes that a caller reads from a serialized trace.
+#[cfg(feature = "serde")]
+#[test]
+fn an_edge_trace_serializes() {
+    let (img, mask, prior) = troubled();
+    let mut tracker = EdgeTracker::new(falling()).expect("valid");
+    let trace =
+        explain_edge(&mut tracker, img.as_view(), &prior, Some(&mask.as_view())).expect("tracked");
+    let v = serde_json::to_value(&trace).expect("serializable");
+    let n = trace.result.stations.len();
+    assert_eq!(v["stations"].as_array().map(Vec::len), Some(n));
+    assert_eq!(v["result"]["curve"].as_array().map(Vec::len), Some(n));
+    assert_eq!(v["result"]["stations"].as_array().map(Vec::len), Some(n));
+    let st = &v["result"]["stations"][0];
+    assert!(st["hit"].get("Ok").is_some() || st["hit"].get("Err").is_some());
+    assert!(v["stations"][0]["caliper"]["profile"].is_array());
 }
