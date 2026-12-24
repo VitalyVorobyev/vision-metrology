@@ -748,61 +748,6 @@
       "split": "splits/dagm-2007.json",
       "used_by": ["tools/surface_eval"],
       "notes": "Artificial 512x512 textures, one texture and defect model per class; a defective image holds one defect, marked roughly by an ellipse. Only classes 2, 4 and 6 are registered: of the authors' six development classes, those whose published example shows a line-like defect. The authors ask not to look at classes 7 to 10 before a development is complete."
-    },
-    {
-      "id": "cr7-det",
-      "name": "CR7-DET",
-      "aliases": [],
-      "status": "verified",
-      "source": "https://doi.org/10.5281/zenodo.14264153",
-      "licence": {
-        "spdx": "CC-BY-4.0",
-        "url": "https://creativecommons.org/licenses/by/4.0/"
-      },
-      "aggregates": "yes, with attribution (CC BY 4.0, as set by the authors on Zenodo)",
-      "citation": "S. Jiang and X. Wang, CR7-DET, Zenodo, 2024, doi:10.5281/zenodo.14264153",
-      "route": "direct download from Zenodo, no sign-up",
-      "size_bytes": 53049441,
-      "local_path": "data/cr7-det",
-      "files": [
-        {
-          "name": "CR7-DET.zip",
-          "url": "https://zenodo.org/api/records/14264153/files/CR7-DET.zip/content",
-          "size": 53049441,
-          "sha256": "8cb7bf241cf180b77d3aba9093afa815cd81a667f21c3642d76deed07a0923fb",
-          "extract_to": "extracted"
-        }
-      ],
-      "used_by": [],
-      "notes": "4140 photographs of cold-rolled steel plate, 400x400, seven classes of defect marked by boxes; 600 of them show roller scratches. Not used: it cannot give a held-out test. The same sheets appear again and again, shifted and mirrored, and chains of repeats join a third or more of the scratch images. It has no image without a defect, and many visible scratches carry no box."
-    },
-    {
-      "id": "specurend",
-      "name": "SpecuRend",
-      "aliases": [],
-      "status": "verified",
-      "source": "https://doi.org/10.5281/zenodo.25555162",
-      "licence": {
-        "spdx": "CC-BY-4.0",
-        "url": "https://creativecommons.org/licenses/by/4.0/"
-      },
-      "aggregates": "yes, with attribution (CC BY 4.0, as set by the authors on Zenodo)",
-      "citation": "S. Ilyas, M. A. N. Oz and C. Oz, SpecuRend, Zenodo, 2026, doi:10.5281/zenodo.25555162",
-      "route": "direct download from Zenodo, no sign-up",
-      "size_bytes": 50507056,
-      "local_path": "data/specurend",
-      "files": [
-        {
-          "name": "scratch.zip",
-          "url": "https://zenodo.org/api/records/25555162/files/scratch.zip/content",
-          "size": 50507056,
-          "sha256": "8a7b1509a3c9306b01da68f1509d699123d14e9a859d420c8d6edcb3f63e079b",
-          "extract_to": "extracted"
-        }
-      ],
-      "split": "splits/specurend.json",
-      "used_by": ["tools/surface_eval"],
-      "notes": "Rendered, not photographed: scratches on painted metal, 5000 patches of 256x256 cut from 541 images in five paint tones, with masks from the difference to a render without the scratch. Only the scratches are registered; bumps and dents are further archives of the same record. Every patch holds a defect."
     }
   ]
 }

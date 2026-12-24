@@ -19,7 +19,6 @@ python3 tools/datasets/fetch.py hpatches                    # 1.2 GB
 python3 tools/datasets/fetch.py commons-parts               # 62 MB, 24 files with a pause after each
 python3 tools/datasets/fetch.py commons-parts-2             # 31 MB, 16 files, the same
 python3 tools/datasets/fetch.py dagm-2007                   # 690 MB
-python3 tools/datasets/fetch.py specurend                   # 51 MB
 python3 tools/datasets/fetch.py hpatches --check            # verify only
 python3 tools/datasets/make_split.py hpatches --check       # the split reproduces
 ```
@@ -87,8 +86,6 @@ A new dataset is registered before anything is evaluated on it:
   chosen on the dev split of the first set, whose test split is spent.
 - **DAGM 2007**, by image, within each class and label: 300 good and 45 defective dev images in
   each of classes 2, 4 and 6, and 700 and 105 test.
-- **SpecuRend**, by the rendered image that the patches were cut from, within each paint tone: 162 dev
-  and 379 test images, 1512 and 3488 patches.
 - **HPatches**, by sequence, within illumination (`i_`) and viewpoint (`v_`): 17 and 18
   dev sequences, 40 and 41 test. Every frame pair is drawn within one sequence.
 

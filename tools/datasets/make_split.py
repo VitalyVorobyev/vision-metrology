@@ -8,7 +8,7 @@ A split holds IDs only, never data. The rule is fixed and stated in the file, so
 with the data reproduces it:
 - the IDs are grouped into strata (DamSegment: its difficulty; HPatches: illumination
   or viewpoint; HRF: the subject group; Commons parts: parts or structures; DAGM 2007: the
-  class, and good or defective; SpecuRend: the paint tone);
+  class, and good or defective);
 - within a stratum, IDs are ranked by `sha256("<seed>|<id>")`, and the first
   `round(dev_fraction * n)` are dev, the rest test. The fraction is 0.3, and 0 for a dataset
   that only confirms what was chosen on another.
@@ -99,16 +99,6 @@ def dagm_ids(folder: pathlib.Path) -> dict[str, list[str]]:
     return out
 
 
-def specurend_ids(folder: pathlib.Path) -> dict[str, list[str]]:
-    """The images that the patches were cut from, as `dark_0005`, per paint tone. A scratch can
-    cross into the next patch of its image, so the split is by image."""
-    out: dict[str, set[str]] = {}
-    for p in (folder / "extracted" / "scratch" / "images").glob("*.png"):
-        _, _, tone, image, _ = p.stem.split("_")
-        out.setdefault(tone, set()).add(f"{tone}_{image}")
-    return {tone: sorted(out[tone]) for tone in ("deep", "dark", "medium", "soft", "light")}
-
-
 # How each dataset is listed, its unit, and its dev fraction.
 LISTERS = {
     "commons-parts": (commons_ids, "image", DEV_FRACTION),
@@ -117,7 +107,6 @@ LISTERS = {
     "damsegment": (damsegment_ids, "image", DEV_FRACTION),
     "hrf": (hrf_ids, "image", DEV_FRACTION),
     "hpatches": (hpatches_ids, "sequence", DEV_FRACTION),
-    "specurend": (specurend_ids, "image", DEV_FRACTION),
 }
 
 
