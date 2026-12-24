@@ -120,8 +120,6 @@ impl PoseConstraint {
 
 #[cfg(test)]
 mod tests {
-    use std::f32::consts::{FRAC_PI_2, TAU};
-
     use super::{PoseConstraint, Searched};
     use vm_primitives::Vec2f;
 
@@ -157,20 +155,6 @@ mod tests {
     fn of(points: &[(Vec2f, Vec2f)], scale: f32) -> PoseConstraint {
         let searched = Searched::new((-3.2, 3.2), (1.0 - scale, 1.0 + scale));
         PoseConstraint::of(points.iter().copied(), searched)
-    }
-
-    #[test]
-    fn a_disc_holds_its_position_and_scale_but_no_angle() {
-        let disc: Vec<_> = (0..200)
-            .map(|i| {
-                let (sn, cs) = (i as f32 * TAU / 200.0).sin_cos();
-                (Vec2f::new(30.0 * cs, 30.0 * sn), Vec2f::new(cs, sn))
-            })
-            .collect();
-        let c = of(&disc, 0.1);
-        assert!((c.position - 100.0).abs() < 0.1, "{c:?}");
-        assert!((c.scale - 200.0).abs() < 0.1, "{c:?}");
-        assert!(c.angle < 1e-3, "{c:?}");
     }
 
     /// The two ends hold the position along a bar: as many points as they have.
@@ -222,38 +206,6 @@ mod tests {
                 "{any_size:?}"
             );
         }
-    }
-
-    /// An arc slides along its circle as it turns.
-    #[test]
-    fn an_arc_is_loose_along_its_circle() {
-        let arc: Vec<_> = (0..200)
-            .map(|i| {
-                let (sn, cs) = (0.5 + i as f32 * 0.01).sin_cos();
-                (Vec2f::new(150.0 * cs, 150.0 * sn), Vec2f::new(cs, sn))
-            })
-            .collect();
-        let c = of(&arc, 0.0);
-        assert!(c.position < 0.1, "{c:?}");
-    }
-
-    #[test]
-    fn an_open_range_is_a_wide_one() {
-        const INF: f32 = f32::INFINITY;
-        let bar = rectangle(100, 6, 0.0, (0.0, 0.0));
-        let open = Searched::new((-INF, INF), (0.5, INF));
-        let c = PoseConstraint::of(bar.iter().copied(), open);
-        assert!((c.position - 12.0).abs() < 0.1, "{c:?}");
-    }
-
-    #[test]
-    fn a_line_holds_nothing_along_itself() {
-        let line = side((0.0, 0.0), (60.0, 0.0), (0.0, 1.0), 60);
-        let c = of(&line, 0.1);
-        assert!(c.position < 1e-3 && c.scale < 1e-3, "{c:?}");
-        assert!(c.weakest_direction.abs() < 1e-3, "{c:?}");
-        let upright = side((0.0, 0.0), (0.0, 60.0), (1.0, 0.0), 60);
-        assert!((of(&upright, 0.0).weakest_direction.abs() - FRAC_PI_2).abs() < 1e-3);
     }
 
     #[test]

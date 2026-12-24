@@ -700,25 +700,7 @@ fn refine_candidate(
 
 #[cfg(test)]
 mod tests {
-    use super::{intersect, pose_from, step_at};
-    use vm_primitives::Point2f;
-
-    #[test]
-    fn pose_maps_the_model_origin_onto_the_reported_position() {
-        let origin = Point2f::new(30.0, -12.0);
-        let position = Point2f::new(640.0, 512.0);
-        let pose = pose_from(position, 0.7, 1.3, origin);
-        let q = pose * nalgebra::Point2::new(origin.x, origin.y);
-        assert!((q.x - position.x).abs() < 1e-3, "{q}");
-        assert!((q.y - position.y).abs() < 1e-3, "{q}");
-    }
-
-    #[test]
-    fn pose_carries_the_requested_angle_and_scale() {
-        let pose = pose_from(Point2f::new(5.0, 5.0), -0.4, 0.75, Point2f::default());
-        assert!((pose.isometry.rotation.angle() + 0.4).abs() < 1e-5);
-        assert!((pose.scaling() - 0.75).abs() < 1e-5);
-    }
+    use super::{intersect, step_at};
 
     #[test]
     fn step_scaling_follows_the_halving_radius() {

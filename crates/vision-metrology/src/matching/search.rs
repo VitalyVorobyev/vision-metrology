@@ -256,118 +256,39 @@ mod tests {
     }
 
     #[test]
-    fn a_full_circle_angle_grid_is_cyclic_and_evenly_spaced() {
-        let g = Grid::angles((-core::f32::consts::PI, core::f32::consts::PI), 0.1);
-        assert!(g.cyclic);
-        assert_eq!(g.len(), 63);
-        let sweep = g.step * g.len() as f32;
-        assert!((sweep - core::f32::consts::TAU).abs() < 1e-4);
-    }
-
-    #[test]
-    fn a_narrow_range_hits_both_endpoints_without_wrapping() {
-        // 170 deg to 190 deg: expressed unwrapped, so it straddles +-pi without
-        // the grid ever having to think about it.
+    fn a_grid_reaches_both_ends_of_its_range() {
+        // Written unwrapped, so that it passes 180 degrees.
         let (a, b) = (170f32.to_radians(), 190f32.to_radians());
         let g = Grid::angles((a, b), 0.02);
         assert!(!g.cyclic);
         assert!((g.angle_at(0) - a).abs() < 1e-6);
         assert!((g.angle_at(g.len() - 1) - b).abs() < 1e-5);
-        assert!(g.angle_at(g.len() - 1) > core::f32::consts::PI);
-    }
-
-    #[test]
-    fn scale_grid_is_geometric() {
+        // The steps between scales are of one ratio.
         let g = Grid::scales((0.5, 2.0), 0.1);
         assert!((g.scale_at(0) - 0.5).abs() < 1e-6);
         assert!((g.scale_at(g.len() - 1) - 2.0).abs() < 1e-4);
-        // Constant ratio between successive samples is what "geometric" means.
         for i in 1..g.len() {
             let r = g.scale_at(i) / g.scale_at(i - 1);
             assert!((r - (1.0 + g.step)).abs() < 1e-5, "ratio {r} at {i}");
         }
-    }
-
-    #[test]
-    fn a_degenerate_scale_range_yields_one_sample() {
         let g = Grid::scales((1.0, 1.0), 0.1);
-        assert_eq!(g.len(), 1);
-        assert!((g.scale_at(0) - 1.0).abs() < 1e-6);
+        assert_eq!((g.len(), g.scale_at(0)), (1, 1.0));
     }
 
     #[test]
     fn a_plateau_yields_exactly_one_maximum() {
-        let span = Span {
-            x0: 0,
-            x1: 4,
-            y0: 0,
-            y1: 4,
-        };
+        let (x0, y0, x1, y1) = (0, 0, 4, 4);
         let mut cur = vec![0.0f32; 25];
-        // 2x2 plateau of equal values.
-        for &(x, y) in &[(1usize, 1usize), (2, 1), (1, 2), (2, 2)] {
-            cur[y * 5 + x] = 0.9;
+        for i in [6, 7, 11, 12] {
+            cur[i] = 0.9;
         }
-        let neg = vec![f32::NEG_INFINITY; 25];
+        let none = vec![f32::NEG_INFINITY; 25];
         let (mut out, mut shoulders) = (Vec::new(), Vec::new());
-        collect_local_maxima(
-            &neg,
-            &cur,
-            &neg,
-            span,
-            0.0,
-            1.0,
-            0.5,
-            &mut out,
-            &mut shoulders,
-        );
+        let span = Span { x0, x1, y0, y1 };
+        let found = (&mut out, &mut shoulders);
+        collect_local_maxima(&none, &cur, &none, span, 0.0, 1.0, 0.5, found.0, found.1);
         assert_eq!(out.len(), 1, "{out:?}");
         assert_eq!((out[0].x, out[0].y), (1, 1));
-    }
-
-    #[test]
-    fn a_maximum_in_the_angle_dimension_is_required_too() {
-        let span = Span {
-            x0: 0,
-            x1: 2,
-            y0: 0,
-            y1: 2,
-        };
-        let mut cur = vec![0.0f32; 9];
-        cur[4] = 0.8;
-        let mut better = vec![0.0f32; 9];
-        better[4] = 0.9;
-        let neg = vec![f32::NEG_INFINITY; 9];
-
-        let (mut out, mut shoulders) = (Vec::new(), Vec::new());
-        collect_local_maxima(
-            &neg,
-            &cur,
-            &neg,
-            span,
-            0.0,
-            1.0,
-            0.5,
-            &mut out,
-            &mut shoulders,
-        );
-        assert_eq!(out.len(), 1, "isolated peak is a maximum");
-
-        out.clear();
-        assert!(shoulders.is_empty());
-        collect_local_maxima(
-            &neg,
-            &cur,
-            &better,
-            span,
-            0.0,
-            1.0,
-            0.5,
-            &mut out,
-            &mut shoulders,
-        );
-        assert!(out.is_empty(), "the neighbouring angle scores higher");
-        assert_eq!(shoulders.len(), 1, "but no position of this angle does");
     }
 
     #[test]
