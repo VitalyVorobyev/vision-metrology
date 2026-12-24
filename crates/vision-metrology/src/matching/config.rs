@@ -313,9 +313,12 @@ pub struct ShapeSearchConfig {
     /// lie in. `None` searches the whole image. Its width and height must not be negative;
     /// 0 is a single column or row.
     pub roi: Option<Rect2f>,
-    /// Unwrapped rotation grid in radians. Intersected with the model range.
-    /// `None` uses the model range. Ranges that do not meet yield no matches.
-    /// Local refinement can move beyond the grid.
+    /// Rotation grid in radians, such as `(2.8, 3.5)` for 160° to 200°. `None` uses the range of
+    /// the model.
+    ///
+    /// A model of a full turn, which is the default, can be searched over any range, and a range of
+    /// a turn or more is every angle. The range of a narrower model is intersected with this one,
+    /// without wrapping, and ranges that do not meet yield no matches. Local refinement can move beyond the grid.
     pub angle_range: Option<(f32, f32)>,
     /// Scale grid intersected with the model range; it must reach above 0. `None` uses the
     /// model range.
