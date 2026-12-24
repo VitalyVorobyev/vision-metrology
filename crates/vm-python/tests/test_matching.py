@@ -315,6 +315,7 @@ def test_registration(dtype):
     covariance = np.asarray(guess.covariance)
     assert covariance.shape == (4, 4) and np.linalg.eigvalsh(covariance).min() > -1e-9
     assert guess.support > 400 and guess.regions >= 2 and guess.region_error < 0.5
+    assert 0 <= guess.region_chi2 <= vm.RegionCheck().max_chi2
     assert guess.score > 0.9 > guess.margin > 0.02 and 0 < guess.residual_rms < guess.residual_max
 
 

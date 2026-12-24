@@ -611,8 +611,6 @@ mod tests {
         Image::from_vec(128, 128, data).expect("valid image")
     }
 
-    /// The caliper list comes from the one `explain_model` pass: hits with their edge on
-    /// the rim, and rejections, with their reason, on flat ground.
     #[test]
     fn a_fixture_needs_a_scale() {
         let at = |scale| pose_from(Point2f::new(1.0, 2.0), 0.1, scale, Point2f::new(3.0, 4.0));

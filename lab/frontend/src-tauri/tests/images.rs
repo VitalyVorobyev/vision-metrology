@@ -158,6 +158,11 @@ fn a_folder_is_opened_where_it_is() {
     };
     let first = written();
     assert_eq!((tier(), written()), (path.clone(), first));
+
+    // The lab forgets an image; the file is the user's.
+    images::images_delete(&state, &opened[0].id).expect("delete");
+    assert_eq!(images::images_list(&state).len(), 2);
+    assert!(Path::new(&entries[0].path).exists());
 }
 
 #[test]

@@ -374,7 +374,8 @@ def refusals(name, field):
 
 @pytest.mark.parametrize("name", sorted(USED_BY))
 def test_a_bad_setting_is_refused_by_its_name(name):
-    """This also shows that each field reaches the library's field of the same name."""
+    """Where a field has a message of its own, this also shows that it reaches the library's field
+    of the same name; `WORDS` lists those that share one."""
     config = dict(config_objects())[name]
     silent = set()
     for field in fields(config):

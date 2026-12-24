@@ -6,12 +6,15 @@ from __future__ import annotations
 
 import copy
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from helpers import FIXTURES, calibrate, ok, scenes, teach, upload
 
 import vm_lab.store as store_mod
+from vm_lab.inspection import NotMeasured, _feature
+from vm_lab.schemas import MeasureObjectIn
 
 RULES = json.loads((FIXTURES / "recipe_rules.json").read_text())
 
@@ -257,6 +260,14 @@ def test_parts_are_numbered_from_left_to_right_and_more_than_expected_are_named(
     frame = _run(client, small, scenes.plates_px(poses[1:]))
     assert [p["pose"]["x"] for p in frame["parts"]] == pytest.approx([58.0, 122.0], abs=0.2)
     assert frame["warnings"] == []
+    # The left one is lower in the image, and with a part of its rim covered it scores less.
+    pixels = scenes.plates_px([(90.0, 60.0, -20.0)])
+    first, second = _run(client, small | {"name": "turned"}, pixels)["parts"]
+    x, y = first["pose"]["x"], first["pose"]["y"]
+    assert x < second["pose"]["x"] and y > second["pose"]["y"]
+    pixels[int(y) - 14 : int(y) - 6, int(x) - 6 : int(x) + 6] = 128
+    first, second = _run(client, small | {"name": "covered"}, pixels)["parts"]
+    assert first["pose"]["x"] < second["pose"]["x"]
     frame = _run(client, small | {"name": "crowded"}, scenes.plates_px(poses))
     assert len(frame["parts"]) == 2 and frame["warnings"] == ["more_parts"]
     # Which two of the three were measured is not certain, so neither of them passes.
@@ -287,6 +298,48 @@ def test_an_allowance_widens_the_band_of_uncertain_values(client, recipe):
     recipe = _two(recipe, above | {"allowance": 0.1}, above | {"allowance": 0.2}) | {"name": "above"}
     (part,) = _run(client, recipe, pixels)["parts"]
     assert [d["verdict"] for d in part["dimensions"]] == ["fail", "uncertain"]
+
+
+def test_an_allowance_adds_in_quadrature(client, recipe):
+    """As large as the deviation, it widens the band from 2 to 2.8 deviations, not to 4."""
+    pixels = scenes.plates_px([scenes.GOOD_POSE])
+    bore = _run(client, _two(recipe, PASS, PASS), pixels)["parts"][0]["dimensions"][0]
+    limit = {"lower": 23.0, "allowance": bore["sigma"], "k": 2.0}
+    near, far = ({"upper": bore["value"] + n * bore["sigma"]} | limit for n in (2.6, 3.0))
+    (part,) = _run(client, _two(recipe, near, far) | {"name": "close"}, pixels)["parts"]
+    assert [d["verdict"] for d in part["dimensions"]] == ["uncertain", "pass"]
+
+
+def test_a_fit_that_did_not_converge_is_not_measured():
+    obj = MeasureObjectIn(kind="circle", label="bore", n_calipers=12)
+    fit = SimpleNamespace(n_used=12, status="converged")
+    trace = SimpleNamespace(result=SimpleNamespace(kind="circle", circle=fit))
+    assert _feature(obj, trace, None, 0.5) is fit
+    fit.status = "not_converged"
+    with pytest.raises(NotMeasured, match="bore: the fit did not converge"):
+        _feature(obj, trace, None, 0.5)
+
+
+def test_a_recipe_measures_with_its_own_camera(client):
+    """The first camera of the rig sees half the scale of the second, which took the picture."""
+    rig = json.loads(scenes.plate_calibration_json())
+    one, both = json.dumps(rig), copy.deepcopy(rig)
+    for part in ("intrinsic", "extrinsic"):
+        both[part] = {"camera0": copy.deepcopy(rig[part]["camera0"]), "camera1": rig[part]["camera0"]}
+    for axis in (0, 1):
+        both["intrinsic"]["camera0"]["matrix"][axis][axis] *= 2
+    recipe = json.loads((FIXTURES / "recipe_mm.json").read_text())["request"]["recipe"]
+    pixels = scenes.plate_mm((0.0, 0.0, 0.0))
+    recipe |= {"model": {"id": _teach(client, _upload(client, "plate.png", pixels))}}
+
+    def value(calibration: str, camera: int) -> float:
+        cal = recipe["calibration"] | {"id": calibrate(client, calibration.encode()), "camera_index": camera}
+        frame = _run(client, recipe | {"name": f"{len(calibration)} {camera}", "calibration": cal}, pixels)
+        return frame["parts"][0]["dimensions"][0]["value"]
+
+    want = value(one, 0)
+    assert value(json.dumps(both), 1) == pytest.approx(want)
+    assert value(json.dumps(both), 0) < 0.6 * want
 
 
 def test_a_recipe_without_an_allowance_is_read_as_one_of_zero(client, recipe):

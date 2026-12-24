@@ -187,6 +187,18 @@ def test_asymmetric_walls_are_found_subpixel(method, polarity):
 
 
 @pytest.mark.parametrize("method", ["sparse", "dense"])
+def test_a_parallel_line_lowers_the_whole_call_margin(method):
+    # Two identical bars 14 px apart; a prior on one of them, then one midway.
+    img = bars([(52.0, 60.0), (66.0, 74.0)])
+    cfg = coupled.CoupledConfig(min_width=2.0, max_width=12.0, threshold=5.0)
+    _, on, first_on = coupled.extract(img, np.array([[20.0, 56.0], [220.0, 56.0]]), cfg, method)
+    _, mid, first_mid = coupled.extract(img, np.array([[20.0, 63.0], [220.0, 63.0]]), cfg, method)
+    assert on.support == mid.support == 1.0
+    clear, ambiguous = first_on.ambiguity(0.25, 5.0), first_mid.ambiguity(0.25, 5.0)
+    assert ambiguous < 0.25 * clear, f"ambiguity midway {ambiguous} vs on the bar {clear}"
+
+
+@pytest.mark.parametrize("method", ["sparse", "dense"])
 def test_a_gap_is_absent_and_bridged(method):
     img = bars([(56.0, 64.0)], gap=(100, 140))
     cfg = coupled.CoupledConfig(min_width=2.0, max_width=12.0, threshold=5.0)
