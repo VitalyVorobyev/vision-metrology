@@ -7,7 +7,7 @@ use std::hint::black_box;
 use criterion::{Criterion, criterion_group, criterion_main};
 use vision_metrology::fit::{FitConfig, RobustLoss};
 use vision_metrology::profile::{HeightGrid, HeightMap, PieceConfig, Profile, step};
-use vision_metrology::{Point2f, Point3f, Vec2f, Vec3f};
+use vision_metrology::{Image, Point2f, Point3f, Vec2f, Vec3f};
 
 /// A step of 0.5 mm in the middle of 64 mm, each point up to 0.01 mm off.
 fn section(k: usize) -> Vec<Point3f> {
@@ -21,8 +21,13 @@ fn section(k: usize) -> Vec<Point3f> {
 }
 
 fn bench(c: &mut Criterion) {
-    let points = section(0).iter().map(|p| Some(Point2f::new(p.x, p.z)));
-    let profile = Profile::new(points.collect());
+    let points = section(0);
+    let profile = Profile::new(
+        points
+            .iter()
+            .map(|p| Some(Point2f::new(p.x, p.z)))
+            .collect(),
+    );
     let robust = PieceConfig {
         fit: FitConfig {
             loss: RobustLoss::Tukey { c: 0.05 },
@@ -56,10 +61,11 @@ fn bench(c: &mut Criterion) {
     c.bench_function("height_map_add_256k", |b| b.iter(|| black_box(scan())));
     let map = scan();
     let cfg = FitConfig::default();
-    c.bench_function("height_map_plane_256k", |b| {
-        b.iter(|| black_box(&map).plane(None, &cfg).unwrap())
-    });
-    let plane = map.plane(None, &cfg).unwrap();
+    // The lower level.
+    let plate = Image::from_fn(1280, 200, |x, _| if x < 630 { 255 } else { 0 });
+    let plane = || map.plane(Some(plate.as_view()), &cfg).unwrap();
+    c.bench_function("height_map_plane_126k", |b| b.iter(|| black_box(plane())));
+    let plane = plane();
     c.bench_function("height_map_volume_256k", |b| {
         b.iter(|| black_box(&map).volume(&plane, None).unwrap())
     });

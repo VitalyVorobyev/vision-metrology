@@ -123,12 +123,13 @@ surface-defect dataset is registered and evaluated the same way.
 
 ### 0.8: laser 3-D profiles
 
-- **Scans of parts with known heights.** The features of `profile` and the height maps were tested on rendered images
-  only, and no public set of laser scans has heights that were measured in another way. They need a gauge block step, a gap and a
-  volume on a real head, over several exposures and surfaces.
+- **Scans of parts with known heights.** The features of `profile` and the height maps were tested
+  on rendered images only, and no public set of laser scans has heights that were measured in
+  another way. They need a gauge block step, a gap and a volume on a real head, over several
+  exposures and surfaces.
 
-**Accept:** bias and stated over observed standard deviation on those parts, in `docs/evidence/`. Then the operators are no longer
-experimental.
+**Accept:** bias and stated over observed standard deviation on those parts, in `docs/evidence/`.
+Then the operators are no longer experimental.
 
 ### 0.9 to 1.0: hardening
 

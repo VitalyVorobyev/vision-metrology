@@ -179,7 +179,8 @@ themselves do not measure over missing cells:
 Neighbouring samples share speckle and pixels, so 200 samples count as about 50. The covariance of a
 piece and of a plane allows for the correlation that the residuals show. On rendered scans it agrees
 with the spread of repeated measurements to within 10 % for most features
-([evidence](evidence/profiles.md)).
+([evidence](evidence/profiles.md)). The exceptions: it is a third too small for a volume and a fifth
+for a bend radius, and up to 1.7 times too large for a gap between rounded edges.
 
 | Error | In `sigma`? | What to do |
 |---|---|---|
@@ -187,7 +188,7 @@ with the spread of repeated measurements to within 10 % for most features
 | A ripple of the surface, or a range that reaches over an edge | Yes, as noise. The value is still shifted | Shorten the range |
 | **The place of a level stripe between two pixel rows**, common to all its samples | **No** | Add 0.04 px in height, below |
 | The end of a sharp edge | In part | Add 0.02 mm, or 0.4 px, to a gap |
-| An overexposed stripe at a sharp edge: a gap comes out 0.055 mm too small at 4 times the full range | No | Lower the exposure |
+| An overexposed stripe at a sharp edge: a gap comes out 0.055 mm too small at 2.4 times the full range | No | Lower the exposure |
 | A stain at a sharp edge, darker than a quarter of the face, ends it there | No | Compare gaps of neighbouring profiles |
 | A reflection over the whole piece | **No, and nothing shows it** | Compare with the nominal size |
 | A wrong calibration of the sheet, the camera or the pose | No | Below |

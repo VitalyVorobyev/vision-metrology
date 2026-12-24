@@ -42,14 +42,14 @@ acquire → [metric: undistort / rectify] → matching: locate → pose as fixtu
         → fit: primitives + residuals + covariance → relate: dimensions → pass / fail
 ```
 
-`warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`,
-`lsd` and `laser` are standalone extractors. `profile` measures on lifted stripes with `fit` and `relate`, and collects them into height maps. `curve` is the geometry of what they and the
-bead tracker return: one polyline type with arc length, frames, nearest-point queries and
-signed offsets. Its `f64` station kernels are the bead tracker's too, and it maps onto a
-plane through `metric`, point by point, so derivatives and offsets are taken in
-millimetres. An offset reports its folds and self-intersections and repairs none.
-`examples/inspect_canend.rs` runs the chain end to end on real frames; its reference
-numbers are in [`docs/performance.md`](../performance.md).
+`warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`, `lsd` and
+`laser` are standalone extractors. `profile` measures on lifted stripes with `fit` and `relate`, and
+collects them into height maps. `curve` is the geometry of what they and the bead tracker return:
+one polyline type with arc length, frames, nearest-point queries and signed offsets. Its `f64`
+station kernels are the bead tracker's too, and it maps onto a plane through `metric`, point by
+point, so derivatives and offsets are taken in millimetres. An offset reports its folds and
+self-intersections and repairs none. `examples/inspect_canend.rs` runs the chain end to end on real
+frames; its reference numbers are in [`docs/performance.md`](../performance.md).
 
 `corr::TranslationEstimator` and `corr::SimilarityEstimator` register masked image content
 with explicit support, photometric residuals, uncertainty and motion-model diagnostics.

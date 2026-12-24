@@ -179,7 +179,7 @@ fn features_turn_with_the_part() {
         // Ranges on the turned faces.
         let [a, b] = pieces(
             &p,
-            -8.0 * c..-1.0 * c,
+            -8.0 * c..-c,
             turn(Point2f::new(1.0, 1.0)).x..turn(Point2f::new(8.0, 1.0)).x,
         );
         close(step(&a, &b, 0.01).unwrap().height.unwrap(), 1.0, 1e-4);
@@ -454,11 +454,7 @@ fn b_of(p: &Profile) -> Sheet {
 #[test]
 fn the_end_of_a_face() {
     let p = Profile::new(sample(
-        |x| {
-            (x.abs() < 3.0)
-                .then_some(0.0)
-                .or(Some(-1.0).filter(|_| x > 5.0))
-        },
+        |x| (x.abs() < 3.0).then_some(0.0).or((x > 5.0).then_some(-1.0)),
         0.0,
         1,
     ));

@@ -138,9 +138,10 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
   central 68 % of repeated fits to within 11 %, for independent noise. It leaves out bias, and it is
   too small when calipers overlap or when a fit through few points keeps an outlier:
   [evidence](evidence/dimensions.md).
-- **`profile`.** Rendered laser scans at 0.05 mm per pixel, where one pixel is 0.07 to 0.19 mm of height, with speckle and
-  noise. The stated standard deviation agrees with the spread to within 10 % for most features. It does not show
-  points that are wrong together, such as a reflection over a whole piece:
+- **`profile`.** Rendered laser scans at 0.05 mm per pixel, where one pixel is 0.07 to 0.19 mm of
+  height, with speckle and noise. The stated standard deviation agrees with the spread to within 10
+  % for most features. It is a third too small for a volume and a fifth for a bend radius. It does
+  not show points that are wrong together, such as a reflection over a whole piece:
   [evidence](evidence/profiles.md#wrong-and-sure-of-it).
 - **Scale rows.** Every scale in the sweep found every rotation.
 - **`boundaries`.** The masks are binary, rasterised by the pixel-centre rule with no
