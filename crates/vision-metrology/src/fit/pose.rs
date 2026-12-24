@@ -187,12 +187,14 @@ pub fn fit_rigid(
 /// `dst ≈ T · src`.
 ///
 /// The arguments, the support it accepts and the errors are those of
-/// [`fit_rigid`]. With RANSAC, the destinations of the consensus must also spread by more than
-/// `inlier_tol` (their RMS distance from their mean): a similarity can shrink every source onto one
-/// point, so pairs that all end there do not tell a pose. Use it when the scale between the two point sets is not
+/// [`fit_rigid`]. Use it when the scale between the two point sets is not
 /// known, for example reference coordinates in millimetres against uncalibrated
 /// pixels. When the scale is known, [`fit_rigid`] on points brought to one unit
 /// is the tighter fit.
+///
+/// With RANSAC, pairs that all end near one point are no consensus, because a similarity
+/// can shrink every source onto it: the RMS distance of the destinations from their mean
+/// must exceed `inlier_tol`.
 ///
 /// # Errors
 /// As [`fit_rigid`].
