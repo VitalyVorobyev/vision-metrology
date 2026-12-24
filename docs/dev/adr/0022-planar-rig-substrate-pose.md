@@ -77,7 +77,10 @@ but does not register images.
   what the chords may miss goes into the σ, and never off the length. That is bounded from above by
   the sum of the single steps, which noise only lengthens, so the bound does not rest on the
   stated covariances. A turn between two frames is bounded by the directions around it and by the
-  pace. The random part of the σ propagates the position, the open chord and
+  pace. A bridged step, or one with a held rotation, repeats the error of the step before, which no
+  covariance holds: it counts as one longest measured step that may be missing. After more than three
+  bridged steps in a row there is no ratio, because the part can have been faster in the gap than
+  anywhere else, and none when one step in ten was not measured in full. The random part of the σ propagates the position, the open chord and
   the length together, because an error of the position turns with the substrate. Smoothed
   increments are correlated, so a smoothed trajectory has only `path_length_ratio`, the plain ratio
   to an external path.

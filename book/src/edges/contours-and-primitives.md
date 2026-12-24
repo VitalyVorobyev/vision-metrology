@@ -67,7 +67,8 @@ In Python, `graph.chains()` returns the same, and `chain.to_curve()` a `vm.Curve
 - **What ends a chain.** A corner, a change of the bright side, a gap wider than `max_gap`.
 - **A chain is a proposal.** Where another edge leaves the boundary at a small angle, the chain can
   follow it. On [rendered scenes](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/evidence/pcb.md#chains-on-rendered-scenes)
-  about 1 join in 75 was wrong, and with texture against a rim 1 in 20. Raise `max_gap` only as far
+  about 1 scored join in 75 was wrong, and with texture against a rim 1 in 20. Joins inside texture have
+  no known answer and are not scored. Raise `max_gap` only as far
   as the gaps are wide, and check a chain that matters against the shape you expect, for example
   with `fit_circle`.
 

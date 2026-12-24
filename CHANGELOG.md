@@ -57,7 +57,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ratio with its standard deviation. Views that share a wrong plane height agree with each other, so
   their residuals do not show it. An error of 1% shows on a straight stretch with steps of 30 of their
   standard deviations or more. Length that slow or winding motion hides goes into the standard
-  deviation, or there is no ratio, so a calibration that is right is not blamed.
+  deviation, or there is no ratio, so a calibration that is right is not blamed. Lost frames do the
+  same: one in a hundred hides an error of 1%, and a rig with a single view gets no ratio.
   `path_length_ratio` stays as it was, and its documentation now says how much noise adds to it.
   The [guide](docs/metric.md#check-the-scale) says what else moves the ratio.
 - **`ContourGraph::chains` follows a boundary past its breaks**, in Rust and Python. An outline comes

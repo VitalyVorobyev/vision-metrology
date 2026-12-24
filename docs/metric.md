@@ -196,7 +196,10 @@ is the path of the part, from an encoder or a robot:
 ```python
 encoder = vm.Measured(1250.0, 0.6)  # mm, and its standard deviation
 ratio = trajectory.scale_ratio((0.0, 0.0), encoder)  # a Measured, 1 where the scale is right
-ok = vm.Tolerance(0.995, 1.005).check(ratio, k=3.0)
+if ratio is None:
+    print("not checked")  # too little of the path was measured
+else:
+    print(vm.Tolerance(0.995, 1.005).check(ratio, k=3.0))  # "uncertain" is not checked either
 ```
 
 `RigTrajectory::scale_ratio` takes the point of the part that the encoder follows. At 1.01 the
@@ -205,8 +208,22 @@ lengths are 1% too long, as from a plane 4 mm nearer than calibrated at 400 mm.
 - **It does not say which is wrong.** A focal length does the same as a height, and so does an
   encoder that slips.
 - **Compare the ratio with 1 at 3 `sigma`.** `Tolerance.check` with `k=3` does that.
-- **Use a straight stretch at speed.** 1% shows where each step is 30 of its own standard
-  deviations or longer, without stops and sharp turns.
+- **`None`, or a wide `sigma`, means "not checked".** It does not mean that the scale is right.
+- **Use a straight stretch at speed, and lose no frame.** 1% shows where each step is 30 of its own
+  standard deviations or longer, without stops and sharp turns. The covariance of a step is in
+  `RigFrame::increment_covariance`, in Python for all frames at once. For a part that hardly turns:
+
+  ```python
+  step = np.hypot(*trajectory.increments[1:, :2].T)
+  variance = trajectory.increment_covariances[1:, [0, 1], [0, 1]].mean(axis=1)
+  print(np.median(step / np.sqrt(variance)))  # 30 or more
+  ```
+- **A step that was not measured widens `sigma`.** A bridged step carries on the motion before it, and a
+  single view the rotation, and each may be wrong by a whole step. One lost frame in a hundred adds
+  0.6% to `sigma`, which hides an error of 1%: repeat the scan. After more than three bridged steps in
+  a row, or one step in ten that was not measured in full, there is no ratio. A rig with one view has
+  none at all. A burst of up to three steps, much faster than all others and lost in full, makes the path too
+  short, and nothing shows it.
 - **Slow or winding motion makes `sigma` large.** Noise lengthens a path, so `scale_ratio` joins
   steps into chords until each is 20 times as long as its own standard deviation: about `800 / k²`
   steps of `k` standard deviations. A turn, a jitter or a way back within a chord is missing from the

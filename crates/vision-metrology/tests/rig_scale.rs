@@ -510,18 +510,28 @@ fn paths() -> Vec<Path> {
 /// Of `seeds`: how many gave no ratio, how many a ratio over 3 `sigma` from 1, and the mean ratio
 /// and `sigma`. With the default configuration, and views that are `scale` times too large.
 fn verdicts(incs: &[Inc], arc: Option<f64>, scale: f64, seeds: Range<u64>) -> [f64; 4] {
-    let external = exact(arc.unwrap_or_else(|| length(incs, (0.0, 0.0))));
+    let external = arc.unwrap_or_else(|| length(incs, (0.0, 0.0)));
+    judge(external, (0.0, 0.0), seeds, |seed| {
+        (views_scaled(3, 1.0 / scale), shifts(3, incs, 0.05, seed))
+    })
+}
+
+/// The counts of [`verdicts`] over the scans that `make` gives for each seed.
+fn judge(
+    external: f64,
+    point: (f64, f64),
+    seeds: Range<u64>,
+    make: impl Fn(u64) -> (Vec<RigView>, Vec<Option<ViewShift>>),
+) -> [f64; 4] {
+    let point = Point2f::new(point.0 as f32, point.1 as f32);
     let (mut none, mut beyond, mut value, mut sigma) = (0.0, 0.0, 0.0, 0.0);
     let n = seeds.clone().count() as f64;
     for seed in seeds {
+        let (views, shifts) = make(seed);
         let t = RigPoseEstimator::new()
-            .estimate(
-                &views_scaled(3, 1.0 / scale),
-                &shifts(3, incs, 0.05, seed),
-                &RigPoseConfig::default(),
-            )
+            .estimate(&views, &shifts, &RigPoseConfig::default())
             .unwrap();
-        match t.scale_ratio(Point2f::origin(), external).unwrap() {
+        match t.scale_ratio(point, exact(external)).unwrap() {
             None => none += 1.0,
             Some(r) => {
                 let s = r.sigma.unwrap();
@@ -533,6 +543,174 @@ fn verdicts(incs: &[Inc], arc: Option<f64>, scale: f64, seeds: Range<u64>) -> [f
     }
     let got = f64::max(n - none, 1.0);
     [none / n, beyond / n, value / got, sigma / got]
+}
+
+/// What the views see of a step.
+#[derive(Clone, Copy, PartialEq)]
+enum Lost {
+    /// No view: the step is bridged.
+    Bridged,
+    /// All but one view: the rotation is held.
+    Held,
+}
+
+/// 300 steps of which a share is lost, by name, with the point whose path it is.
+struct Scan {
+    name: &'static str,
+    kind: Lost,
+    /// Lost steps lie in one run in the middle, not at random.
+    run: bool,
+    point: (f64, f64),
+    step: fn(usize) -> Inc,
+}
+
+const STEPS: usize = 300;
+
+/// Speeds in mm per step.
+fn scans() -> Vec<Scan> {
+    fn go(tx: f64, theta: f64) -> Inc {
+        Inc { tx, ty: 0.0, theta }
+    }
+    let origin = (0.0, 0.0);
+    let scan = |name, kind, run, point, step| Scan {
+        name,
+        kind,
+        run,
+        point,
+        step,
+    };
+    vec![
+        scan("random, straight", Lost::Bridged, false, origin, |_| {
+            go(3.0, 0.0)
+        }),
+        scan("random, turning", Lost::Bridged, false, origin, |_| {
+            go(3.0, 0.01)
+        }),
+        scan("random, 20 on, 20 off", Lost::Bridged, false, origin, |k| {
+            go(if k / 20 % 2 == 0 { 3.0 } else { 0.0 }, 0.0)
+        }),
+        scan("run, 20 on, 20 off", Lost::Bridged, true, origin, |k| {
+            go(if k / 20 % 2 == 0 { 3.0 } else { 0.0 }, 0.0)
+        }),
+        scan("run, speed +-30%", Lost::Bridged, true, origin, |k| {
+            go(3.0 * (1.0 + 0.3 * (TAU * k as f64 / 90.0).sin()), 0.0)
+        }),
+        scan(
+            "run, 0.5 mm, speed +-30%",
+            Lost::Bridged,
+            true,
+            origin,
+            |k| go(0.5 * (1.0 + 0.3 * (TAU * k as f64 / 90.0).sin()), 0.0),
+        ),
+        scan(
+            "run at the peak of a sine",
+            Lost::Bridged,
+            true,
+            origin,
+            |k| {
+                go(
+                    3.0 * (TAU / 2.0 * (k as f64 + 0.5) / STEPS as f64).sin(),
+                    0.0,
+                )
+            },
+        ),
+        scan(
+            "run at the peak of a ramp",
+            Lost::Bridged,
+            true,
+            origin,
+            |k| go(3.0 * (1.0 - (k as f64 + 0.5 - 150.0).abs() / 150.0), 0.0),
+        ),
+        // The part creeps, and is fast in the 15 steps in the middle.
+        scan("run at a burst", Lost::Bridged, true, origin, |k| {
+            go(if (143..158).contains(&k) { 3.0 } else { 0.5 }, 0.0)
+        }),
+        scan("held run, +-4 mrad", Lost::Held, true, (40.0, 0.0), |k| {
+            go(3.0, 0.004 * (TAU * k as f64 / 90.0).sin())
+        }),
+        scan(
+            "held at random, +-4 mrad",
+            Lost::Held,
+            false,
+            (40.0, 0.0),
+            |k| go(3.0, 0.004 * (TAU * k as f64 / 90.0).sin()),
+        ),
+    ]
+}
+
+/// As [`verdicts`], with `share` of the steps lost.
+fn lost_verdicts(scan: &Scan, share: f64, scale: f64, seeds: Range<u64>) -> [f64; 4] {
+    let incs: Vec<Inc> = (0..STEPS).map(scan.step).collect();
+    let count = (share * STEPS as f64).round() as usize;
+    let first = (STEPS - count) / 2;
+    judge(length(&incs, scan.point), scan.point, seeds, |seed| {
+        let mut rng = Rng::new(seed ^ 0xABCD_EF00);
+        let mut all = shifts(3, &incs, 0.05, seed);
+        for k in 0..STEPS {
+            let lost = if scan.run {
+                (first..first + count).contains(&k)
+            } else {
+                rng.unit() < share
+            };
+            let from = if scan.kind == Lost::Bridged { 0 } else { 1 };
+            if lost {
+                all[3 * k + from..3 * (k + 1)].fill(None);
+            }
+        }
+        (views_scaled(3, 1.0 / scale), all)
+    })
+}
+
+/// Steps that were not measured widen `sigma`, or there is no ratio: a right plane is not blamed.
+#[test]
+fn lost_steps_do_not_blame_a_right_plane() {
+    for scan in scans() {
+        for share in [0.01, 0.05, 0.2] {
+            let [none, beyond, value, sigma] = lost_verdicts(&scan, share, 1.0, 20_001..20_041);
+            let what = format!("{} {share}: {value} +- {sigma}, none {none}", scan.name);
+            assert!(beyond <= 0.01, "{what}");
+            // One lost frame in a hundred leaves a ratio, and it cannot find 1%.
+            if share == 0.01 && scan.run {
+                assert!(none == 0.0 && 3.0 * sigma > 0.01, "{what}");
+            }
+            // More than three bridged in a row, or a fifth of all: not checked.
+            if share == 0.2 || (share == 0.05 && scan.run && scan.kind == Lost::Bridged) {
+                assert!(none > 0.95, "{what}");
+            }
+            if scan.name.starts_with("held") && share == 0.05 {
+                assert!(none < 0.05 && sigma > 0.02, "{what}");
+            }
+        }
+    }
+}
+
+/// One view alone holds the rotation at every step.
+#[test]
+fn a_single_view_does_not_check_the_scale() {
+    let incs = increments(60);
+    let t = estimate(&views(1), &shifts(1, &incs, 0.05, 1));
+    let external = exact(length(&incs, (0.0, 0.0)));
+    assert_eq!(t.scale_ratio(Point2f::origin(), external).unwrap(), None);
+}
+
+#[test]
+#[ignore = "prints the evidence table"]
+fn lost_table() {
+    let seeds = if std::env::var("DEV").is_ok() {
+        1..101
+    } else {
+        30_001..30_501
+    };
+    for scan in scans() {
+        for share in [0.01, 0.05, 0.1, 0.2] {
+            let [none, beyond, value, sigma] = lost_verdicts(&scan, share, 1.0, seeds.clone());
+            println!(
+                "{:26} {share:4} {value:.4} +- {sigma:.4}  none {none:.3} beyond {beyond:.3}",
+                scan.name
+            );
+            assert!(beyond <= 0.01);
+        }
+    }
 }
 
 /// The rule was written for seeds 1 to 100. These are others, and they give the evidence table.

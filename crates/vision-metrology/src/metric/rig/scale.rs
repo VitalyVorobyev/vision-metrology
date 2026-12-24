@@ -3,7 +3,7 @@
 use nalgebra::{Matrix2, SMatrix, Vector2};
 use vm_primitives::{Error, Point2f};
 
-use super::types::RigTrajectory;
+use super::types::{RigStep, RigTrajectory};
 use crate::relate::Measured;
 
 /// A chord joins the path once it is this many times as long as its standard deviation. The
@@ -12,6 +12,14 @@ const GATE: f64 = 20.0;
 
 /// The path is measured only when the chords hold at least this share of what the steps add up to.
 const RESOLVED: f64 = 0.5;
+
+/// There is no ratio when more than this share of the steps was not measured in full.
+const UNMEASURED: f64 = 0.1;
+
+/// Nor after more bridged steps in a row than this. The steps around a short gap say how fast the
+/// part was in it. In a longer one it can have been faster than anywhere else, and a share of the
+/// steps does not catch that: the error and `sigma` grow with it alike.
+const LONGEST_GAP: usize = 3;
 
 /// Covariance of the errors of the point, of the open chord and of the length.
 type Cov = SMatrix<f64, 5, 5>;
@@ -46,13 +54,24 @@ impl RigTrajectory {
     /// 1% shows on a straight stretch with steps of 30 standard deviations or more**, without
     /// stops and sharp turns.
     ///
-    /// The errors of the steps count as independent, so `sigma` is too small where steps are
-    /// [`Bridged`](super::RigStep::Bridged) or their rotation is
-    /// [held](super::RigStep::SingleView). A part that goes and comes back between two frames
-    /// everywhere, or stops and turns only there, looks slower than it is, and nothing shows it.
+    /// **Steps that were not measured widen `sigma` too.** A [`Bridged`](super::RigStep::Bridged)
+    /// step carries on the motion before it, and a [`SingleView`](super::RigStep::SingleView) step
+    /// the rotation. Each may be wrong by as much as the longest measured step. One in a hundred
+    /// adds 0.6% to `sigma`, which hides an error of 1%: repeat the scan. This assumes that the
+    /// part was not much faster in a lost step than in its longest measured one. A burst of one to
+    /// three steps that is lost in full makes the path too short, and nothing shows it.
     ///
-    /// `Ok(None)` when the chords hold less than half of what the steps add up to, as at rest, and
-    /// when `external` is 0.
+    /// Nothing shows either that a part goes and comes back between two frames everywhere, or
+    /// stops and turns only there.
+    ///
+    /// `Ok(None)`
+    /// - when the chords hold less than half of what the steps add up to, as at rest;
+    /// - when more than three steps in a row are bridged;
+    /// - when more than one step in ten is bridged or has a held rotation, as with a single view;
+    /// - when `external` is 0.
+    ///
+    /// **No ratio, or one with a large `sigma`, means that the scale was not checked.** It does not
+    /// mean that it is right.
     ///
     /// # Errors
     /// [`Error::Degenerate`] for a point that is not finite, for an `external` with a value or a
@@ -99,6 +118,9 @@ impl RigTrajectory {
         // The steps one by one. Noise only makes a step longer on average, so this is not below
         // the path, whatever the covariances claim.
         let mut walked = 0.0;
+        // Steps that carry the motion or the rotation of the one before, and the longest other.
+        let mut unmeasured = 0.0;
+        let mut longest = 0.0_f64;
         let mut open = Chord::default();
         let mut chords = Vec::new();
         for w in self.frames.windows(2) {
@@ -114,6 +136,10 @@ impl RigTrajectory {
             open.walked += step.norm();
             open.longest = open.longest.max(step.norm());
             open.steps += 1.0;
+            match w[1].step {
+                RigStep::Bridged | RigStep::SingleView => unmeasured += 1.0,
+                RigStep::Anchor | RigStep::Measured => longest = longest.max(step.norm()),
+            }
 
             // Errors: p' = R p + t, chord' = chord + (R − 1) p + t.
             let mut a = Cov::identity();
@@ -146,6 +172,11 @@ impl RigTrajectory {
                 chord = Vector2::zeros();
             }
         }
+        if unmeasured > UNMEASURED * (self.frames.len() - 1) as f64
+            || self.stats.longest_bridge > LONGEST_GAP
+        {
+            return None;
+        }
         let u = chords.last()?.u;
         // What is left is too short to have a direction of its own. It counts along the last, and
         // never takes length away.
@@ -157,11 +188,13 @@ impl RigTrajectory {
         if length < RESOLVED * walked {
             return None;
         }
-        // Uniform from 0 to the length that may be missing.
+        // Uniform from 0 to the length that may be missing. A step that was not measured may miss
+        // as much as the longest that was, or have it too much: its error is that of the step
+        // before, repeated, and no covariance holds it.
         let hidden: f64 = (0..chords.len())
             .map(|k| chords[k].hidden(k.checked_sub(1).map(|b| &chords[b]), chords.get(k + 1)))
             .sum();
-        let missing = (walked - length).max(0.0) + hidden;
+        let missing = (walked - length).max(0.0) + hidden + unmeasured * longest;
         Some((length, cov[(4, 4)].max(0.0) + missing * missing / 3.0))
     }
 }

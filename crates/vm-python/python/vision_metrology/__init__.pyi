@@ -3580,8 +3580,16 @@ class RigTrajectory:
         Steps are joined until they stand out of the noise. A path that turns, jitters or comes
         back in between is longer than that, so the ratio can be too small. `sigma` covers it,
         with the random error of the steps and of `external`; it is `None` when `external` has
-        none. `None` instead of a ratio when less than half of the motion stands out of the
-        noise, or `external` is 0.
+        none. An error of 1% shows on a straight path with steps of 30 of their own standard
+        deviations (`increment_covariances`) or more.
+
+        A step that is "bridged" or "single_view" may be wrong by as much as the longest measured
+        step, and `sigma` covers that too. One in a hundred hides an error of 1%.
+
+        `None` instead of a ratio when less than half of the motion stands out of the noise, when
+        more than three steps in a row are bridged, when more than one step in ten is bridged or
+        "single_view", or when `external` is 0. `None` or a wide `sigma` means that the scale was
+        not checked, not that it is right.
 
         An `external` that is negative, not finite or so small that the ratio overflows raises
         `ValueError`."""

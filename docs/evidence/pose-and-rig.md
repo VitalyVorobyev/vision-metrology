@@ -146,6 +146,21 @@ is wrong by 1% is more than 3 σ off.
 In the to-and-fro of 1030 and the square of 2050 the part turns between two frames. A straight
 stretch with long steps finds a small error, and other motion says that it cannot.
 
+Lost frames widen σ. Scans of 300 steps of 3 mm, seeds 30,001 to 30,500, with 1%, 5% or 20% of the steps
+lost at random or in one run in the middle. No scan had a ratio more than 3 σ from 1 in any seed:
+
+| Scan | σ at 1% lost | σ at 5% | 20% |
+|---|---:|---:|---|
+| Bridged at random, straight | 0.006 | 0.029 | no ratio |
+| Bridged at random, turning by 10 mrad per step | 0.006 | 0.030 | no ratio |
+| Bridged at random, 20 steps on and 20 at rest | 0.013 | 0.056 | no ratio |
+| Bridged in one run, the speed changing by ±30% | 0.007 | no ratio | no ratio |
+| Bridged in one run at the peak of a ramp of speed | 0.012 | no ratio | no ratio |
+| One view in one run, turning by up to ±4 mrad, a point 40 mm off | 0.009 | 0.042 | no ratio |
+
+Without the limit on the length of a run, a scan that creeps at 0.5 mm per step and loses a burst of 15
+steps of 3 mm reads 20% short at a σ of 5%. A burst of up to three steps that is lost in full is still not seen.
+
 Noise lengthens a path. On straight paths of 400 steps with shift covariances that are exact, over 200 seeds:
 
 | Step | `path_length_ratio`, error | `scale_ratio`, error | Spread | Reported σ |
@@ -163,7 +178,7 @@ shifts, which made the path of the
 [sequence benchmark](#synthetic-sequence-benchmark) 1.2% short. A focal length that is
 1% too long gives 0.990. A plane tilted by 5° gives 0.996, and there the views disagree, by 3.5 µm.
 `cargo test --release -p vision-metrology --all-features --test rig_scale -- --ignored --nocapture`
-prints the last two tables, and more paths.
+prints the last three tables, and more paths.
 
 ### The smoother's gate under motion
 
