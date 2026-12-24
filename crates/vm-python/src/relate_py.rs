@@ -46,7 +46,7 @@ impl From<native::Measured> for Measured {
 #[pyclass(skip_from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct MeasuredPoint {
-    inner: native::MeasuredPoint,
+    pub(crate) inner: native::MeasuredPoint,
 }
 
 #[pymethods]
@@ -76,6 +76,12 @@ impl MeasuredPoint {
     }
 
     fn __repr__(&self) -> String {
+        self.py_repr()
+    }
+}
+
+impl PyRepr for MeasuredPoint {
+    fn py_repr(&self) -> String {
         let covariance = self.inner.covariance.map_or("None".into(), |c| {
             format!(
                 "array([[{:?}, {:?}], [{:?}, {:?}]])",

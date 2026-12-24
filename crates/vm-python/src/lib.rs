@@ -19,9 +19,11 @@ mod curve_py;
 mod detector;
 mod edge1d_py;
 mod error;
+mod features_py;
 mod filter_py;
 mod fit_py;
 mod functions;
+mod height_py;
 mod laser_profile_py;
 mod laser_py;
 mod match_py;
@@ -207,6 +209,8 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(load_rig_extrinsics, m)?)?;
     m.add_function(wrap_pyfunction!(load_table_calibration, m)?)?;
     laser_profile_py::register(m)?;
+    features_py::register(m)?;
+    height_py::register(m)?;
 
     // corr: cross-correlation matching + displacement
     m.add_function(wrap_pyfunction!(find, m)?)?;
