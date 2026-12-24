@@ -199,7 +199,7 @@ fn halfway(
     let middle = run[0].1 + 0.5 * fall;
     run.windows(2).find_map(|w| {
         let ((s0, h0), (s1, h1)) = (w[0], w[1]);
-        ((h1 - middle) * fall >= 0.0).then(|| s0 + (s1 - s0) * (middle - h0) / (h1 - h0))
+        ((h1 - middle) * fall >= 0.0).then_some(s0 + (s1 - s0) * (middle - h0) / (h1 - h0))
     })
 }
 
@@ -305,7 +305,7 @@ impl Profile {
         let mut off = 0;
         while off < CONFIRM {
             index = index.checked_add_signed(step)?;
-            let next = self.points.get(index)?.map(&place);
+            let next = self.points.get(index)?.map(place);
             let on_face = next.filter(|(_, h)| h.abs() <= drop);
             match on_face {
                 Some((s, _)) if light(index) >= 0.5 => {

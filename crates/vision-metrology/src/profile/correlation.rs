@@ -22,7 +22,7 @@ pub(super) fn correlation(rows: &[Vec<Option<f64>>], fitted: f64) -> f64 {
                 }
             }
         }
-        (n > 0).then(|| sum / n as f64)
+        (n > 0).then_some(sum / n as f64)
     };
     let Some(variance) = product(0).filter(|v| *v > 0.0) else {
         return 1.0;
