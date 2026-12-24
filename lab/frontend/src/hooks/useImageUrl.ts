@@ -15,7 +15,10 @@
 import { useEffect, useState } from "react";
 
 import { getBackend } from "../api/backend";
-import type { ImageTier } from "../api/backend";
+import type { ImageOut, ImageTier } from "../api/backend";
+
+/** An image as the lab lists it. The file behind an id may be overwritten; the hash tells. */
+export type ImageRef = Pick<ImageOut, "id" | "sha256">;
 
 export interface ImageUrlState {
   url: string | null;
@@ -23,8 +26,8 @@ export interface ImageUrlState {
   error: string | null;
 }
 
-export function useImageUrl(imageId: string | null, tier: ImageTier): ImageUrlState {
-  return useResolvedUrl(imageId, tier, true);
+export function useImageUrl(image: ImageRef | null, tier: ImageTier): ImageUrlState {
+  return useResolvedUrl(image, tier, true);
 }
 
 /**
@@ -37,18 +40,20 @@ export function useImageUrl(imageId: string | null, tier: ImageTier): ImageUrlSt
  * the cost proportional to what is actually on screen.
  */
 export function useLazyImageUrl(
-  imageId: string | null,
+  image: ImageRef | null,
   tier: ImageTier,
   enabled: boolean,
 ): ImageUrlState {
-  return useResolvedUrl(imageId, tier, enabled);
+  return useResolvedUrl(image, tier, enabled);
 }
 
 function useResolvedUrl(
-  imageId: string | null,
+  image: ImageRef | null,
   tier: ImageTier,
   enabled: boolean,
 ): ImageUrlState {
+  const imageId = image?.id ?? null;
+  const sha256 = image?.sha256;
   const [state, setState] = useState<ImageUrlState>({
     url: null,
     loading: imageId !== null && enabled,
@@ -82,7 +87,7 @@ function useResolvedUrl(
     return () => {
       cancelled = true;
     };
-  }, [imageId, tier, enabled]);
+  }, [imageId, sha256, tier, enabled]);
 
   return state;
 }

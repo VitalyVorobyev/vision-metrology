@@ -468,8 +468,8 @@ function Photograph({ image }: { image: ImageOut }) {
   const [fullFor, setFullFor] = useState<string | null>(null);
   if (magnified && fullFor !== image.id) setFullFor(image.id);
 
-  const preview = useImageUrl(image.id, "preview");
-  const full = useLazyImageUrl(image.id, "full", fullFor === image.id);
+  const preview = useImageUrl(image, "preview");
+  const full = useLazyImageUrl(image, "full", fullFor === image.id);
   const error = preview.error ?? full.error;
 
   if (previewUrl !== null) {
@@ -487,7 +487,7 @@ function Photograph({ image }: { image: ImageOut }) {
     <>
       {preview.url !== null && (
         <ImageLayer
-          key={image.id}
+          key={`${image.id} ${image.sha256}`}
           // Until the full tier's URL exists, the preview stands in for it.
           src={full.url ?? preview.url}
           preview={{ src: preview.url, width: previewWidth }}

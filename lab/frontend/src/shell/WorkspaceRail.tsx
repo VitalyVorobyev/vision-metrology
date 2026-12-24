@@ -13,7 +13,7 @@
  */
 
 import { cn, focusRing } from "@vitavision/ui";
-import { Boxes, Crosshair, Images, Ruler, ScanSearch, SlidersHorizontal } from "lucide-react";
+import { Boxes, ClipboardCheck, Crosshair, Images, Ruler, ScanSearch, SlidersHorizontal } from "lucide-react";
 import { NavLink } from "react-router";
 
 const WORKSPACES = [
@@ -22,6 +22,7 @@ const WORKSPACES = [
   { to: "/features", icon: ScanSearch, label: "Features", hint: "Edges, lines, blobs, laser" },
   { to: "/recognize", icon: Crosshair, label: "Recognize", hint: "Teach, find, verify" },
   { to: "/gauge", icon: Ruler, label: "Gauge", hint: "Measure and align" },
+  { to: "/inspect", icon: ClipboardCheck, label: "Inspect", hint: "Recipes, limits and verdicts" },
   { to: "/camera", icon: Boxes, label: "Camera", hint: "Motion and mosaic" },
 ] as const;
 

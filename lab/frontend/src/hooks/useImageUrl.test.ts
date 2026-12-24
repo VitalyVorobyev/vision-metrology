@@ -9,10 +9,12 @@ vi.mock("../api/backend", () => ({
 const { renderHook, waitFor } = await import("@testing-library/react");
 const { useImageUrl, useLazyImageUrl } = await import("./useImageUrl");
 
+const IMAGE = { id: "img-1", sha256: "a" };
+
 describe("useImageUrl", () => {
   it("reports the URL once it resolves, which is what makes its arrival a render", async () => {
     imageUrlMock.mockResolvedValueOnce("asset://tier.png");
-    const { result } = renderHook(() => useImageUrl("img-1", "preview"));
+    const { result } = renderHook(() => useImageUrl(IMAGE, "preview"));
 
     // The point of the hook: there is no placeholder to mistake for the image.
     expect(result.current.url).toBeNull();
@@ -24,10 +26,22 @@ describe("useImageUrl", () => {
 
   it("surfaces a failure instead of leaving the frame blank forever", async () => {
     imageUrlMock.mockRejectedValueOnce(new Error("no such tier"));
-    const { result } = renderHook(() => useImageUrl("img-1", "full"));
+    const { result } = renderHook(() => useImageUrl(IMAGE, "full"));
 
     await waitFor(() => expect(result.current.error).toBe("no such tier"));
     expect(result.current.loading).toBe(false);
+  });
+
+  it("asks again when the file of the image holds another picture", async () => {
+    imageUrlMock.mockResolvedValueOnce("asset://a.png").mockResolvedValueOnce("asset://b.png");
+    const { result, rerender } = renderHook(({ image }) => useImageUrl(image, "preview"), { initialProps: { image: IMAGE } });
+    await waitFor(() => expect(result.current.url).toBe("asset://a.png"));
+    rerender({ image: { ...IMAGE, sha256: "b" } });
+    await waitFor(() => expect(result.current.url).toBe("asset://b.png"));
+    // A list that was fetched again has new objects of the same images.
+    imageUrlMock.mockClear();
+    rerender({ image: { ...IMAGE, sha256: "b" } });
+    expect(imageUrlMock).not.toHaveBeenCalled();
   });
 
   it("asks for nothing when there is no image", () => {
@@ -44,7 +58,7 @@ describe("useLazyImageUrl", () => {
     imageUrlMock.mockResolvedValue("asset://thumb.png");
 
     const { result, rerender } = renderHook(
-      ({ on }: { on: boolean }) => useLazyImageUrl("img-1", "thumb", on),
+      ({ on }: { on: boolean }) => useLazyImageUrl(IMAGE, "thumb", on),
       { initialProps: { on: false } },
     );
     expect(imageUrlMock).not.toHaveBeenCalled();

@@ -1,6 +1,6 @@
 """Generate `lab/contract/fixtures/`: golden request/response pairs for the core
 operations — teach, find, measure (with and without calibration/mm, and of a circle
-under a tilted camera), rectify, displacement — captured from small, deterministic
+under a tilted camera), rectify, displacement, mosaic, recipe runs — captured from small, deterministic
 synthetic PNGs.
 
 ## Why these exist
@@ -23,7 +23,8 @@ not reproducible across separate runs of the two backends (the Tauri store has i
 counters) and would make every diff noise. Each id-shaped string is replaced, everywhere
 it appears (including embedded in a URL like `crop_url`), by a fixed placeholder:
 `$IMAGE_ID`, `$FRAME_A_ID`, `$FRAME_B_ID`, `$MODEL_ID`, `$CALIBRATION_ID`,
-`$TILTED_IMAGE_ID`, `$TILTED_CALIBRATION_ID`. Nothing else is
+`$TILTED_IMAGE_ID`, `$TILTED_CALIBRATION_ID`, and those of the mosaic and the recipes
+(`inspection_fixtures.py`). Nothing else is
 normalized — this API has no timestamps, and every other field (geometry, scores, pixel
 values) is deterministic given the same synthetic input.
 
@@ -49,7 +50,9 @@ from PIL import Image as PILImage
 
 _BACKEND_SRC = Path(__file__).resolve().parents[1] / "src"
 sys.path.insert(0, str(_BACKEND_SRC))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import inspection_fixtures as scenes  # noqa: E402
 import vm_lab.media as media_mod  # noqa: E402
 import vm_lab.store as store_mod  # noqa: E402
 from vm_lab.app import create_app  # noqa: E402
@@ -208,7 +211,8 @@ def _tilted_calibration_json() -> bytes:
 def _normalize(value: Any, mapping: dict[str, str]) -> Any:
     if isinstance(value, str):
         out = value
-        for real, placeholder in mapping.items():
+        # The longest first: `img-1` is also the beginning of `img-10`.
+        for real, placeholder in sorted(mapping.items(), key=lambda item: -len(item[0])):
             out = out.replace(real, placeholder)
         return out
     if isinstance(value, list):
@@ -401,6 +405,32 @@ class Run:
         )
 
 
+        # -- mosaic of a tilted plane ------------------------------------------------------
+        calibration, views, files = scenes.upload_mosaic(client)
+        self.images |= files
+        mapping |= {calibration: "$MOSAIC_CALIBRATION_ID", views[0]: "$MOSAIC_0_ID", views[1]: "$MOSAIC_1_ID"}
+        mosaic_req = {
+            "calibration_id": calibration,
+            "cameras": [{"camera_index": i, "image_id": image} for i, image in enumerate(views)],
+            "plane": scenes.mosaic_plane(),
+            "grid": scenes.MOSAIC_GRID,
+        }
+        mosaic_resp = client.post("/api/mosaic", json=mosaic_req).json()
+        self.images["mosaic.png"] = client.get(mosaic_resp["image_url"]).content
+        mapping[mosaic_resp["id"]] = "$MOSAIC_ID"
+        self.fixtures["mosaic"] = _fixture(
+            "mosaic",
+            "POST /api/mosaic of two cameras on a tilted plane, given in the frame of camera 0.",
+            mosaic_req,
+            mosaic_resp,
+            mapping,
+        )
+
+        # -- inspection recipes ------------------------------------------------------------
+        for name, (description, request, response) in scenes.run_recipes(client, self.images, mapping).items():
+            self.fixtures[name] = _fixture(name, description, request, response, mapping)
+
+
 def isolated_client() -> tuple[TestClient, tempfile.TemporaryDirectory]:
     """A fresh `TestClient` over an isolated `data_dir` with reset store counters —
     what both the generator and the replay test need before calling `Run`."""
@@ -425,6 +455,11 @@ def main() -> None:
             path = _FIXTURES_DIR / f"{name}.json"
             path.write_text(json.dumps(fixture, indent=2, sort_keys=True) + "\n")
             print(f"wrote {path}")
+
+    client, tmp = isolated_client()
+    with tmp:
+        document = scenes.recipe_document(client)
+        (_FIXTURES_DIR / "recipe_document.json").write_text(json.dumps(document, indent=2) + "\n")
 
     print(f"\nFixtures written to {_FIXTURES_DIR}")
 

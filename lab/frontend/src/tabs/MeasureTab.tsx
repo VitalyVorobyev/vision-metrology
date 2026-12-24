@@ -9,7 +9,6 @@
  */
 
 import {
-  Badge,
   Button,
   ErrorBox,
   Field,
@@ -45,19 +44,14 @@ import { stepThrough } from "../state/contourInventory";
 import { isTypingTarget } from "../state/keyboard";
 import { useLab } from "../state/LabContext";
 import { atLeast } from "../state/rotatedBox";
+import { emptyObject, type ObjectKind } from "../state/recipeDraft";
 import { CaliperProfilePanel, CaliperSection } from "./CaliperSection";
+import { ObjectList } from "./ObjectList";
 
 /** Framing a caliper shows at least this much image around it, in image pixels. */
 const CALIPER_CONTEXT = 64;
 /** Margin around a framed caliper, as a fraction of the framed box. */
 const FRAME_PAD = 0.15;
-
-type Kind = "circle" | "line";
-
-function emptyObject(kind: Kind): MeasureObjectIn {
-  const base = { n_calipers: 16, caliper_half_len: 15, caliper_half_width: 6, label: kind };
-  return kind === "circle" ? { kind, ...base, cx: 0, cy: 0, r: 30 } : { kind, ...base, ax: 0, ay: 0, bx: 50, by: 0 };
-}
 
 export function MeasureTab({
   image,
@@ -73,7 +67,7 @@ export function MeasureTab({
   const effectiveModelId = models.some((m) => m.id === modelId) ? modelId : (models[0]?.id ?? "");
   const [minScore, setMinScore] = useState(0.7);
   const [objects, setObjects] = useState<MeasureObjectIn[]>([]);
-  const [draftKind, setDraftKind] = useState<Kind>("circle");
+  const [draftKind, setDraftKind] = useState<ObjectKind>("circle");
   const [selected, setSelected] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const [filter, setFilter] = useState<CaliperFilter>("all");
@@ -111,10 +105,6 @@ export function MeasureTab({
   });
 
   const addObject = () => setObjects((prev) => [...prev, emptyObject(draftKind)]);
-  const removeObject = (i: number) => setObjects((prev) => prev.filter((_, idx) => idx !== i));
-  const patchObject = (i: number, patch: Partial<MeasureObjectIn>) =>
-    setObjects((prev) => prev.map((o, idx) => (idx === i ? { ...o, ...patch } : o)));
-
   /* A measurement is about the frame it ran on. Stepping to another frame leaves the objects
    * set up, and the result behind: drawing it over the new frame would look like a result
    * about that one. */
@@ -257,7 +247,7 @@ export function MeasureTab({
             <div className="flex items-center gap-2">
               <Select
                 value={draftKind}
-                onValueChange={(v) => setDraftKind(v as Kind)}
+                onValueChange={(v) => setDraftKind(v as ObjectKind)}
                 options={[
                   { value: "circle", label: "circle" },
                   { value: "line", label: "line" },
@@ -268,51 +258,7 @@ export function MeasureTab({
               </Button>
             </div>
 
-            <ul className="mt-3 flex flex-col gap-3">
-              {objects.map((obj, i) => (
-                <li key={i} className="rounded-control border border-line p-2.5">
-                  <div className="mb-2 flex items-center justify-between">
-                    <Badge tone="neutral">
-                      {i}: {obj.kind}
-                    </Badge>
-                    <Button size="sm" variant="ghost" onClick={() => removeObject(i)}>
-                      Remove
-                    </Button>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2">
-                    {obj.kind === "circle" ? (
-                      <>
-                        <NumberField label="cx" value={obj.cx} onChange={(v) => patchObject(i, { cx: v })} />
-                        <NumberField label="cy" value={obj.cy} onChange={(v) => patchObject(i, { cy: v })} />
-                        <NumberField label="r" value={obj.r} onChange={(v) => patchObject(i, { r: v })} />
-                      </>
-                    ) : (
-                      <>
-                        <NumberField label="ax" value={obj.ax} onChange={(v) => patchObject(i, { ax: v })} />
-                        <NumberField label="ay" value={obj.ay} onChange={(v) => patchObject(i, { ay: v })} />
-                        <NumberField label="bx" value={obj.bx} onChange={(v) => patchObject(i, { bx: v })} />
-                        <NumberField label="by" value={obj.by} onChange={(v) => patchObject(i, { by: v })} />
-                      </>
-                    )}
-                    <NumberField
-                      label="n_calipers"
-                      value={obj.n_calipers}
-                      onChange={(v) => patchObject(i, { n_calipers: v })}
-                    />
-                    <NumberField
-                      label="caliper_half_len"
-                      value={obj.caliper_half_len}
-                      onChange={(v) => patchObject(i, { caliper_half_len: v })}
-                    />
-                    <NumberField
-                      label="caliper_half_width"
-                      value={obj.caliper_half_width}
-                      onChange={(v) => patchObject(i, { caliper_half_width: v })}
-                    />
-                  </div>
-                </li>
-              ))}
-            </ul>
+            <ObjectList objects={objects} onChange={setObjects} />
           </Section>
 
           <Button
@@ -408,21 +354,5 @@ export function MeasureTab({
 
       {active && <CaliperProfilePanel row={active} mm={activeMm} />}
     </div>
-  );
-}
-
-function NumberField({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: number | null | undefined;
-  onChange: (v: number) => void;
-}) {
-  return (
-    <Field label={label} className="gap-1">
-      <NumberInput value={value ?? 0} onValueChange={onChange} />
-    </Field>
   );
 }

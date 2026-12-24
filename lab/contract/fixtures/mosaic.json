@@ -1,0 +1,68 @@
+{
+  "description": "POST /api/mosaic of two cameras on a tilted plane, given in the frame of camera 0.",
+  "operation": "mosaic",
+  "request": {
+    "calibration_id": "$MOSAIC_CALIBRATION_ID",
+    "cameras": [
+      {
+        "camera_index": 0,
+        "image_id": "$MOSAIC_0_ID"
+      },
+      {
+        "camera_index": 1,
+        "image_id": "$MOSAIC_1_ID"
+      }
+    ],
+    "grid": {
+      "height": 120,
+      "mm_per_px": 1.5,
+      "origin_mm": [
+        -240.0,
+        -90.0
+      ],
+      "width": 240
+    },
+    "plane": {
+      "d": -492.403876506104,
+      "nx": 0.17364817766693033,
+      "ny": 0.0,
+      "nz": 0.984807753012208
+    }
+  },
+  "response": {
+    "cameras": [
+      {
+        "camera_index": 0,
+        "coverage_fraction": 0.9,
+        "image_id": "$MOSAIC_0_ID"
+      },
+      {
+        "camera_index": 1,
+        "coverage_fraction": 0.75,
+        "image_id": "$MOSAIC_1_ID"
+      }
+    ],
+    "height": 120,
+    "id": "$MOSAIC_ID",
+    "image_url": "/api/mosaic/$MOSAIC_ID/image",
+    "mm_per_px": 1.5,
+    "origin_mm": [
+      -240.0,
+      -90.0
+    ],
+    "overlap_fraction": 0.65,
+    "overlaps": [
+      {
+        "camera_a": 0,
+        "camera_b": 1,
+        "pixels": 18720,
+        "zncc": 0.9999447685895717
+      }
+    ],
+    "seam_disparity_p50": 0.0,
+    "seam_disparity_p95": 1.0,
+    "source_id_url": "/api/mosaic/$MOSAIC_ID/source_id",
+    "union_coverage_fraction": 1.0,
+    "width": 240
+  }
+}
