@@ -1,7 +1,7 @@
 use vm_primitives::{AsImageView, Error, Image, ImageView, Pixel};
 
 use super::light::{self, LightFit};
-use super::{ReferenceModel, check_input};
+use super::{ReferenceModel, check_input, is_integer};
 
 /// By how much a pixel must deviate from the reference to be marked: by more than **both** values.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -242,9 +242,18 @@ impl SurfaceInspector {
             let inverse = 1.0 / f64::from(l.gain);
             (inverse as f32, (-f64::from(l.offset) * inverse) as f32)
         });
+        // Good images that round to one value have no spread, so an integer image is given that of its own rounding.
+        let floor = if is_integer::<V::Pixel>() {
+            ROUNDING * a
+        } else {
+            0.0
+        };
+        let floors = [self.config.dark, self.config.bright]
+            .map(|limit| limit.map_or(0.0, |l| l.relative * floor));
         for y in 0..h {
             let at = y * w..(y + 1) * w;
             let rows = Rows {
+                floors,
                 range: &self.range[at.clone()],
                 limits: &self.limits[at.clone()],
                 deviation: &mut out.deviation.data_mut()[at.clone()],
@@ -269,7 +278,12 @@ impl SurfaceInspector {
     }
 }
 
+/// Standard deviation of the rounding to whole grey levels, 1/√12.
+const ROUNDING: f32 = 0.288_675_13;
+
 struct Rows<'a> {
+    /// Smallest distance of the dark and the bright limit from the range.
+    floors: [f32; 2],
     range: &'a [[f32; 2]],
     limits: &'a [[f32; 2]],
     deviation: &'a mut [f32],
@@ -289,8 +303,16 @@ impl Rows<'_> {
             let near = if v < lo { lo } else { v };
             let near = if near > hi { hi } else { near };
             *d = if on { v - near } else { 0.0 };
-            *b = if on && v > bright { 255 } else { 0 };
-            *k = if on && v < dark { 255 } else { 0 };
+            *b = if on && v > bright && v > hi + self.floors[1] {
+                255
+            } else {
+                0
+            };
+            *k = if on && v < dark && v < lo - self.floors[0] {
+                255
+            } else {
+                0
+            };
         }
     }
 }

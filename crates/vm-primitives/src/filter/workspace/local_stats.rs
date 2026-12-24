@@ -14,8 +14,8 @@ impl FilterWorkspace {
     pub fn local_stats_into<V: AsImageView>(
         &mut self,
         src: V,
-        mask: Option<ImageView<'_, u8>>,
         radius: usize,
+        mask: Option<ImageView<'_, u8>>,
         border: BorderMode<V::Pixel>,
         dst: &mut LocalStats,
     ) -> Result<(), Error>

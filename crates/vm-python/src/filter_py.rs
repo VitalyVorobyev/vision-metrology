@@ -283,7 +283,7 @@ fn run_local_stats(
             _ => BorderMode::Clamp,
         };
         let mut out = NativeLocalStats::default();
-        ws.local_stats_into(image, mask, radius, border, &mut out)?;
+        ws.local_stats_into(image, radius, mask, border, &mut out)?;
         Ok(out)
     }
     let mask = mask.map(Image::as_view);

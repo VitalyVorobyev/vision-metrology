@@ -112,8 +112,8 @@ fn bench_filter(c: &mut Criterion) {
                     b.iter(|| {
                         ws.local_stats_into(
                             black_box(&$src),
-                            $mask,
                             $r,
+                            $mask,
                             BorderMode::Clamp,
                             &mut stats,
                         )

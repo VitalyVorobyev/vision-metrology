@@ -295,7 +295,7 @@ pub fn black_hat_with_border(
 ///
 /// // Stripes one pixel wide, 90 and 110, with a flat area on the right.
 /// let img = Image::from_fn(40, 20, |x, _| if x >= 20 || x % 2 == 0 { 90u8 } else { 110 });
-/// let s = local_stats(&img, None, 2)?;
+/// let s = local_stats(&img, 2, None)?;
 /// let at = |x: usize| 10 * 40 + x;
 /// assert_eq!(s.std.data()[at(30)], 0.0);
 /// assert!((s.std.data()[at(10)] - 9.8).abs() < 0.01);
@@ -304,13 +304,13 @@ pub fn black_hat_with_border(
 /// ```
 pub fn local_stats<V: AsImageView>(
     src: V,
-    mask: Option<ImageView<'_, u8>>,
     radius: usize,
+    mask: Option<ImageView<'_, u8>>,
 ) -> Result<LocalStats, Error>
 where
     V::Pixel: Pixel,
 {
-    local_stats_with_border(src, mask, radius, BorderMode::Clamp)
+    local_stats_with_border(src, radius, mask, BorderMode::Clamp)
 }
 
 /// [`local_stats`] with explicit `border`.
@@ -322,15 +322,15 @@ where
 /// As [`local_stats`].
 pub fn local_stats_with_border<V: AsImageView>(
     src: V,
-    mask: Option<ImageView<'_, u8>>,
     radius: usize,
+    mask: Option<ImageView<'_, u8>>,
     border: BorderMode<V::Pixel>,
 ) -> Result<LocalStats, Error>
 where
     V::Pixel: Pixel,
 {
     let mut out = LocalStats::default();
-    FilterWorkspace::new().local_stats_into(src, mask, radius, border, &mut out)?;
+    FilterWorkspace::new().local_stats_into(src, radius, mask, border, &mut out)?;
     Ok(out)
 }
 

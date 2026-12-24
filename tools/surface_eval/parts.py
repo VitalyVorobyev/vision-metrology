@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Good and defective parts under several lights: does a reference learned from good parts beat
-the difference to one good part?
+the difference to one good part, averaged over every choice of that part?
 
     python -I tools/surface_eval/parts.py --manifest M --out-dir O --split dev
     python -I tools/surface_eval/parts.py --manifest M --out-dir O --split test    # once
@@ -14,6 +14,7 @@ import argparse
 import json
 import pathlib
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -144,9 +145,28 @@ def threshold(scores: np.ndarray) -> float:
 
 
 def evaluate(c: Condition, which: str) -> dict:
-    taught = c.aligned("good", c.learn[0])
-    against = {"learned": learned_score, "level": level_score,
-               "light fitted": lambda r, a: learned_score(r, a, fit_light=True)}
+    """Scores per method, one per part. The baseline `one` has a row per good development part that
+    the others were compared with, NaN where that is the part itself."""
+    taught = [c.aligned("good", p) for p in c.learn]
+    if any(a is None for a in taught):
+        sys.exit("a part to compare with was not found")
+
+    def one(images: list) -> np.ndarray:
+        with ThreadPoolExecutor(4) as pool:
+            rows = pool.map(lambda t: [np.nan if t is a else difference_score(t, a)
+                                       for a in images], taught)
+            return np.array(list(rows))
+
+    refused = {}
+
+    def light_fitted(reference, aligned) -> float:
+        """An image whose light cannot be told is an alarm."""
+        try:
+            return learned_score(reference, aligned, fit_light=True)
+        except ValueError:
+            return np.inf
+
+    against = {"learned": learned_score, "level": level_score, "light fitted": light_fitted}
     folded = {m: np.zeros(len(c.learn)) for m in against}
     for f in range(FOLDS):
         rest = c.reference([p for i, p in enumerate(c.learn) if i % FOLDS != f])
@@ -154,59 +174,75 @@ def evaluate(c: Condition, which: str) -> dict:
             if i % FOLDS == f:
                 for m, method in against.items():
                     folded[m][i] = method(rest, c.aligned("good", part))
-    # The taught part is no test of itself.
-    one = np.array([np.nan, *(difference_score(taught, c.aligned("good", p)) for p in c.learn[1:])])
-    limits = {"one": threshold(one), **{m: threshold(v) for m, v in folded.items()}}
+    one_dev = one(taught)
+    limits = {"one": np.array([threshold(row) for row in one_dev]),
+              **{m: threshold(v) for m, v in folded.items()}}
     full = c.reference(c.learn)
     scores: dict = {}
     for label, names in c.names.items():
         images = [c.aligned(label, p) for p in names]
-        s = {"one": [difference_score(taught, a) for a in images],
-             **{m: [method(full, a) for a in images] for m, method in against.items()}}
+        s = {m: [method(full, a) for a in images] for m, method in against.items()}
         check_inspector(full, images[0], s["learned"][0])
         for n in FEW:
             few = c.reference(c.learn[:n])
             s[f"first {n}"] = [learned_score(few, a) for a in images]
-        scores[label] = {k: np.array(v) for k, v in s.items()}
-        scores[label]["found"] = np.array([a is not None for a in images])
+        scores[label] = {"one": one(images), **{k: np.array(v) for k, v in s.items()}}
+        found = np.array([a is not None for a in images])
+        scores[label]["found"] = found
+        refused[label] = int((np.isinf(scores[label]["light fitted"]) & found).sum())
     if which == "dev":  # a good part is never scored against a reference that saw it
-        scores["good"].update(folded, one=one)
+        scores["good"].update(folded)
+        refused["good"] = int(np.isinf(folded["light fitted"]).sum())
         for n in FEW:
             scores["good"][f"first {n}"][:n] = np.nan
-    return {"name": c.name, "product": c.product, "limits": limits, "scores": scores}
+    return {"name": c.name, "product": c.product, "limits": limits, "scores": scores,
+            "refused": refused}
 
 
 def drop_nan(v: np.ndarray) -> np.ndarray:
     return v[~np.isnan(v)]
 
 
-def difference(results: list[dict], a: str, b: str) -> tuple[float, float, float]:
-    """The mean difference in AUC over the conditions and its 95% interval over parts, a
-    part's lights drawn together."""
+class Auc:
+    """The AUC of a method in one condition, for any weights of the parts; the mean over the
+    rows of the baseline."""
 
-    def mean(pick) -> float:
-        out = []
-        for r in results:
-            g, d = (r["scores"][k] for k in ("good", "defective"))
-            i, j = pick[r["product"]]
-            out.append(auc(drop_nan(g[a][i]), d[a][j]) - auc(drop_nan(g[b][i]), d[b][j]))
-        return float(np.mean(out))
+    def __init__(self, result: dict, method: str):
+        g, d = (np.atleast_2d(result["scores"][k][method]) for k in ("good", "defective"))
+        self.known = (~np.isnan(g)).astype(float)
+        with np.errstate(invalid="ignore"):
+            self.wins = (d[:, None] > g[:, :, None]) + 0.5 * (d[:, None] == g[:, :, None])
 
-    sizes = {r["product"]: [len(r["scores"][k]["one"]) for k in ("good", "defective")]
-             for r in results}
+    def rows(self, good: np.ndarray, bad: np.ndarray) -> np.ndarray:
+        weight = self.known * good
+        return ((self.wins @ bad) * weight).sum(1) / (weight.sum(1) * bad.sum())
+
+    def mean(self, good: np.ndarray, bad: np.ndarray, taught: np.ndarray) -> float:
+        rows = self.rows(good, bad)
+        return float(rows[0] if len(rows) == 1 else rows @ taught / taught.sum())
+
+
+def resampled(results: list[dict], value) -> tuple[float, float, float]:
+    """`value(weights)` and its 95% interval over good parts, defective parts and the parts of the
+    baseline, drawn per product, so that a part's lights stay together."""
+    sizes = {r["product"]: (*(len(r["scores"][k]["learned"]) for k in ("good", "defective")),
+                            len(r["limits"]["one"])) for r in results}
     rng = np.random.default_rng(0)
-    whole = mean({p: [np.arange(n) for n in s] for p, s in sizes.items()})
-    draws = [mean({p: [rng.integers(0, n, n) for n in s] for p, s in sizes.items()})
+
+    def draw(n: int) -> np.ndarray:
+        return np.bincount(rng.integers(0, n, n), minlength=n).astype(float)
+
+    whole = value({p: [np.ones(n) for n in s] for p, s in sizes.items()})
+    draws = [value({p: [draw(n) for n in s] for p, s in sizes.items()})
              for _ in range(BOOTSTRAP)]
     return whole, *np.percentile(draws, [2.5, 97.5])
 
 
-def auc_interval(g: np.ndarray, d: np.ndarray) -> tuple[float, float, float]:
-    rng = np.random.default_rng(0)
-    g = drop_nan(g)
-    draws = [auc(g[rng.integers(0, len(g), len(g))], d[rng.integers(0, len(d), len(d))])
-             for _ in range(BOOTSTRAP)]
-    return auc(g, d), *np.percentile(draws, [2.5, 97.5])
+def difference(results: list[dict], a: str, b: str = "one") -> tuple[float, float, float]:
+    """The difference in AUC, averaged over the conditions, and its interval."""
+    pairs = [(r["product"], Auc(r, a), Auc(r, b)) for r in results]
+    return resampled(results, lambda w: float(np.mean(
+        [x.mean(*w[p]) - y.mean(*w[p]) for p, x, y in pairs])))
 
 
 def rate(k: int, n: int) -> str:
@@ -214,48 +250,65 @@ def rate(k: int, n: int) -> str:
     return f"{k}/{n} ({100 * low:.0f}–{100 * high:.0f}%)"
 
 
+def spread(counts: np.ndarray, n: int) -> str:
+    return f"{counts.mean():.1f}/{n} ({counts.min()} to {counts.max()})"
+
+
+def alarms(r: dict, label: str, method: str) -> np.ndarray:
+    """Alarm per part; for the baseline a row per part compared with, False for the part itself."""
+    limit = r["limits"][method]
+    return r["scores"][label][method] > (limit[:, None] if method == "one" else limit)
+
+
 def report(results: list[dict], which: str, confounded: set[str]) -> str:
-    lines = [f"# Surface inspection of parts: {which}", ""]
-    for a, b in [("learned", "one"), *((f"first {n}", "one") for n in FEW)]:
-        d, low, high = difference(results, a, b)
-        lines.append(f"- AUC, {a} minus {b}: {d:+.3f} ({low:+.3f} to {high:+.3f})")
     alike = [r for r in results if r["name"] not in confounded]
-    lines += ["", "Controls for good and defective parts that were recorded differently. "
-              f"Brightness alone separates them in: {', '.join(sorted(confounded)) or 'none'}."]
-    for text, group, a in [("all conditions, light fitted", results, "light fitted"),
-                           ("without those", alike, "learned"),
-                           ("without those, light fitted", alike, "light fitted")]:
-        d, low, high = difference(group, a, "one")
-        lines.append(f"- AUC, learned minus one, {text}: {d:+.3f} ({low:+.3f} to {high:+.3f})")
-    lines += ["", "| Condition | Method | Missed | False alarms | AUC |", "|---|---|---|---|---|"]
+    results = alike + [r for r in results if r["name"] in confounded]
+    lines = [f"# Surface inspection of parts: {which}", "",
+             "Brightness alone tells good from defective development parts in: "
+             f"{', '.join(sorted(confounded)) or 'none'}. AUC less that of the difference to one "
+             "good part, the mean over every good development part as that one.", "",
+             "| Conditions | Method | Difference |", "|---|---|---|"]
+    for text, group, methods in [
+            ("the others", alike, ["learned", "light fitted", *(f"first {n}" for n in FEW)]),
+            ("all", results, ["learned", "light fitted"])]:
+        for m in methods:
+            d, low, high = difference(group, m)
+            lines.append(f"| {text} | {m} | {d:+.3f} ({low:+.3f} to {high:+.3f}) |")
+    for r in results:
+        for m in ("learned", "light fitted"):
+            d, low, high = difference([r], m)
+            lines.append(f"| {r['name']} | {m} | {d:+.3f} ({low:+.3f} to {high:+.3f}) |")
+    lines += ["", "| Condition | Method | Missed | False alarms | AUC | Limit |", "|---" * 6 + "|"]
     for method in ("one", "learned", "light fitted", "level"):
         for r in results:
-            g, d = r["scores"]["good"], r["scores"]["defective"]
-            t, g_all = r["limits"][method], drop_nan(g[method])
-            a, low, high = auc_interval(g[method], d[method])
-            lines.append(
-                f"| {r['name']} | {method} | {rate(int((d[method] <= t).sum()), len(d[method]))} "
-                f"| {rate(int((g_all > t).sum()), len(g_all))} "
-                f"| {a:.3f} ({low:.3f}–{high:.3f}) |")
+            bad, good = (alarms(r, k, method) for k in ("defective", "good"))
+            score_of = Auc(r, method)
+            if method == "one":
+                each = score_of.rows(*(np.ones(b.shape[1]) for b in (good, bad)))
+                cells = [spread((~bad).sum(1), bad.shape[1]), spread(good.sum(1), good.shape[1]),
+                         f"{each.mean():.3f} ({each.min():.3f} to {each.max():.3f})",
+                         f"{np.median(r['limits'][method]):.1f}"]
+            else:
+                a, low, high = resampled([r], lambda w, r=r, q=score_of: q.mean(*w[r["product"]]))
+                cells = [rate(int((~bad).sum()), len(bad)), rate(int(good.sum()), len(good)),
+                         f"{a:.3f} ({low:.3f}–{high:.3f})", f"{r['limits'][method]:.1f}"]
+            lines.append(f"| {r['name']} | {method} | " + " | ".join(cells) + " |")
     lines += ["", "An alarm under any light of the product:", "",
               "| Product | Method | Missed | False alarms |", "|---|---|---|---|"]
     for product in sorted({r["product"] for r in results}):
         group = [r for r in results if r["product"] == product]
         for method in ("one", "learned", "light fitted"):
-            alarm = {k: np.any([r["scores"][k][method] > r["limits"][method] for r in group], 0)
-                     for k in ("good", "defective")}
-            lines.append(
-                f"| {product} | {method} "
-                f"| {rate(int((~alarm['defective']).sum()), len(alarm['defective']))} "
-                f"| {rate(int(alarm['good'].sum()), len(alarm['good']))} |")
-    lines += ["", "AUC with the first good parts:", "",
-              "| Condition | " + " | ".join(str(n) for n in FEW) + " |", "|---" * 4 + "|"]
-    for r in results:
-        g, d = r["scores"]["good"], r["scores"]["defective"]
-        cells = [f"{auc(drop_nan(g[f'first {n}']), d[f'first {n}']):.3f}" for n in FEW]
-        lines.append(f"| {r['name']} | " + " | ".join(cells) + " |")
+            bad, good = (np.any([alarms(r, k, method) for r in group], 0)
+                         for k in ("defective", "good"))
+            cells = ([spread((~bad).sum(1), bad.shape[1]), spread(good.sum(1), good.shape[1])]
+                     if method == "one" else
+                     [rate(int((~bad).sum()), len(bad)), rate(int(good.sum()), len(good))])
+            lines.append(f"| {product} | {method} | " + " | ".join(cells) + " |")
     lost = sum(int((~r["scores"][k]["found"]).sum()) for r in results for k in r["scores"])
-    lines += ["", f"Images in which the part was not found: {lost}."]
+    refused = ", ".join(f"{r['name']} {r['refused']['good']} good and "
+                        f"{r['refused']['defective']} defective" for r in results)
+    lines += ["", f"Images in which the part was not found: {lost}.",
+              f"Images without one light that fits them: {refused}."]
     return "\n".join(lines) + "\n"
 
 
@@ -281,7 +334,9 @@ def main() -> int:
     text = report(results, args.split, set(json.loads(kept.read_text())))
     target.write_text(text)
     dump = [{**r, "scores": {k: {m: v.tolist() for m, v in s.items()}
-                             for k, s in r["scores"].items()}} for r in results]
+                             for k, s in r["scores"].items()},
+             "limits": {m: np.asarray(v).tolist() for m, v in r["limits"].items()}}
+            for r in results]
     (args.out_dir / f"parts_{args.split}.json").write_text(json.dumps(dump))
     print(text)
     return 0

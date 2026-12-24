@@ -44,6 +44,10 @@ pub use reference::ReferenceModel;
 
 use vm_primitives::{Error, ImageView, Pixel};
 
+fn is_integer<P: Pixel>() -> bool {
+    P::as_f32_slice(&[]).is_none()
+}
+
 /// Checks that `image` and `mask` have `width` by `height` pixels and that every pixel under the
 /// mask is finite.
 fn check_input<P: Pixel>(
@@ -63,7 +67,7 @@ fn check_input<P: Pixel>(
             });
         }
     }
-    if P::as_f32_slice(&[]).is_none() {
+    if is_integer::<P>() {
         return Ok(());
     }
     for y in 0..height {

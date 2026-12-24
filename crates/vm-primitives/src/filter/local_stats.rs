@@ -478,9 +478,9 @@ mod tests {
                 for border in borders(c) {
                     let what = format!("{w}x{h} r={r} {border:?}");
                     let (src, mask) = (src.as_view(), mask.as_view());
-                    let got = local_stats_with_border(src, None, r, border).unwrap();
+                    let got = local_stats_with_border(src, r, None, border).unwrap();
                     assert_close(&got, &brute(&src, None, r, border), tol, &what);
-                    let got = local_stats_with_border(src, Some(mask), r, border).unwrap();
+                    let got = local_stats_with_border(src, r, Some(mask), border).unwrap();
                     assert_close(&got, &brute(&src, Some(&mask), r, border), tol, &what);
                 }
             }
@@ -500,7 +500,7 @@ mod tests {
             let mut img = Image::new_fill(90, 70, level);
             // One pixel far above the rest must leave no trace outside its window.
             img.data_mut()[10 * 90 + 10] = level * 1e6;
-            let s = local_stats(&img, None, 6).unwrap();
+            let s = local_stats(&img, 6, None).unwrap();
             for (i, (&m, &d)) in s.mean.data().iter().zip(s.std.data()).enumerate() {
                 let (x, y) = (i % 90, i / 90);
                 if x.abs_diff(10) > 6 || y.abs_diff(10) > 6 {
@@ -510,7 +510,7 @@ mod tests {
                 }
             }
         }
-        let s = local_stats(Image::new_fill(300, 280, u16::MAX), None, 130).unwrap();
+        let s = local_stats(Image::new_fill(300, 280, u16::MAX), 130, None).unwrap();
         assert!(s.std.data().iter().all(|&d| d == 0.0));
         assert!(s.mean.data().iter().all(|&m| m == 65_535.0));
     }
@@ -521,7 +521,7 @@ mod tests {
         let img = Image::from_fn(64, 64, |x, y| {
             4e6 + if (x + y) % 2 == 0 { 1.0 } else { -1.0 }
         });
-        let s = local_stats(&img, None, 4).unwrap();
+        let s = local_stats(&img, 4, None).unwrap();
         for y in 4..60 {
             for x in 4..60 {
                 let d = s.std.data()[y * 64 + x];
@@ -534,7 +534,7 @@ mod tests {
     fn u16_windows_beyond_64_bits_stay_exact() {
         // Half 0, half 65535 over a window of 257² pixels: the spread is known in closed form.
         let img = Image::from_fn(300, 300, |x, _| if x % 2 == 0 { 0u16 } else { u16::MAX });
-        let s = local_stats(&img, None, 128).unwrap();
+        let s = local_stats(&img, 128, None).unwrap();
         let p = 128.0f64 / 257.0; // the share of odd columns around an even one
         let want = 65_535.0 * (p * (1.0 - p)).sqrt();
         let got = f64::from(s.std.data()[150 * 300 + 150]);
@@ -548,9 +548,9 @@ mod tests {
         let view = ImageView::from_slice(w, h, stride, &buf).unwrap();
         let packed = Image::from_fn(w, h, |x, y| view.row(y)[x]);
         let turned = Image::from_fn(h, w, |x, y| view.row(x)[y]);
-        let a = local_stats(view, None, 3).unwrap();
-        assert_eq!(a, local_stats(&packed, None, 3).unwrap());
-        let t = local_stats(&turned, None, 3).unwrap();
+        let a = local_stats(view, 3, None).unwrap();
+        assert_eq!(a, local_stats(&packed, 3, None).unwrap());
+        let t = local_stats(&turned, 3, None).unwrap();
         for y in 0..h {
             for x in 0..w {
                 assert_eq!(a.std.data()[y * w + x], t.std.data()[x * h + y]);
@@ -558,7 +558,7 @@ mod tests {
             }
         }
         // The two paths agree, whatever they compute with.
-        let f = local_stats(packed.to_f32(), None, 3).unwrap();
+        let f = local_stats(packed.to_f32(), 3, None).unwrap();
         assert_close(&f, &a, 1e-3, "f32 against u16");
     }
 
@@ -575,8 +575,8 @@ mod tests {
             mask.data_mut()[at] = 0;
         }
         let clean = Image::from_fn(20, 20, |x, y| (x * y) as f32);
-        let a = local_stats(&img, None, 2).unwrap();
-        assert_eq!(a, local_stats(&clean, Some(mask.as_view()), 2).unwrap());
+        let a = local_stats(&img, 2, None).unwrap();
+        assert_eq!(a, local_stats(&clean, 2, Some(mask.as_view())).unwrap());
         assert_eq!(a.count.data()[105], 24);
     }
 
@@ -585,7 +585,7 @@ mod tests {
         fn check(src: impl AsImageView<Pixel = impl Pixel>) {
             let mut mask = Image::new_fill(12, 9, 0u8);
             mask.data_mut()[0] = 1;
-            let s = local_stats(src, Some(mask.as_view()), 1).unwrap();
+            let s = local_stats(src, 1, Some(mask.as_view())).unwrap();
             assert_eq!(s.count.data()[0], 4);
             assert!(s.mean.data()[0].is_finite() && s.std.data()[0] == 0.0);
             assert_eq!(s.count.data()[50], 0);
@@ -599,7 +599,7 @@ mod tests {
     fn the_mean_agrees_with_box_mean() {
         let img = Image::from_fn(50, 33, |x, y| (noise(y * 50 + x) % 256) as u8);
         let (s, m) = (
-            local_stats(&img, None, 4).unwrap(),
+            local_stats(&img, 4, None).unwrap(),
             box_mean(&img, 4).unwrap(),
         );
         for (a, &b) in s.mean.data().iter().zip(m.data()) {
@@ -611,25 +611,25 @@ mod tests {
     fn bad_input_is_an_error_and_an_empty_image_an_empty_result() {
         let img = Image::new_fill(8, 8, 1u8);
         assert!(matches!(
-            local_stats(&img, None, 1024),
+            local_stats(&img, 1024, None),
             Err(Error::InvalidConfig(_))
         ));
         let small = Image::new_fill(8, 7, 1u8);
         assert!(matches!(
-            local_stats(&img, Some(small.as_view()), 1),
+            local_stats(&img, 1, Some(small.as_view())),
             Err(Error::SizeMismatch { .. })
         ));
-        let none = local_stats(Image::<f32>::empty(), None, 2).unwrap();
+        let none = local_stats(Image::<f32>::empty(), 2, None).unwrap();
         assert_eq!((none.mean.width(), none.count.height()), (0, 0));
         // The scratch of a large call does not leak into a small one.
         let mut ws = FilterWorkspace::new();
         let mut out = LocalStats::default();
         let big = Image::from_fn(64, 64, |x, y| (x * y) as f32);
-        ws.local_stats_into(&big, None, 9, BorderMode::Clamp, &mut out)
+        ws.local_stats_into(&big, 9, None, BorderMode::Clamp, &mut out)
             .unwrap();
         let small = Image::from_fn(5, 4, |x, y| (x + y) as f32);
-        ws.local_stats_into(&small, None, 1, BorderMode::Clamp, &mut out)
+        ws.local_stats_into(&small, 1, None, BorderMode::Clamp, &mut out)
             .unwrap();
-        assert_eq!(out, local_stats(&small, None, 1).unwrap());
+        assert_eq!(out, local_stats(&small, 1, None).unwrap());
     }
 }

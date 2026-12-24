@@ -168,6 +168,8 @@ mod tests {
             b[at..at + new.len()].copy_from_slice(new);
             ReferenceModel::from_bytes(&b)
         };
+        assert!(ReferenceModel::from_bytes(&[&good[..], &[0]].concat()).is_err());
+        assert!(ReferenceModel::from_bytes(&[&good[..], &[0; PIXEL]].concat()).is_err());
         assert!(with(0, b"X").is_err(), "a foreign file");
         assert!(with(8, &[2]).is_err(), "a newer version");
         assert!(

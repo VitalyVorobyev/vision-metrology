@@ -350,3 +350,86 @@ fn bad_settings_and_sizes_are_errors() {
         Error::InsufficientData { need: 8, got: 7 }
     );
 }
+
+/// A dark part whose brighter area takes `bright` of it, stained on `stain` of that area.
+fn stained(seed: usize, bright: f64, stain: f64, by: f64) -> Image<f32> {
+    let edge = (H as f64 * bright).round() as usize;
+    Image::from_fn(W, H, |x, y| {
+        let level = if y < edge { 180.0 } else { 60.0 };
+        let hit = y < edge && (x as f64) < stain * W as f64;
+        let n = 6.0 * noise((seed << 20) | (y * W + x));
+        (level + n + if hit { by } else { 0.0 }) as f32
+    })
+}
+
+#[test]
+fn a_stain_is_not_taken_for_light() {
+    let mut refused = 0;
+    for bright in [0.1, 0.2, 0.35, 0.5, 0.7] {
+        let mut model = ReferenceModel::new(W, H).unwrap();
+        for k in 0..12 {
+            model.add(stained(k, bright, 0.0, 0.0), None).unwrap();
+        }
+        let cfg = InspectConfig {
+            fit_light: true,
+            ..both(12.0, 6.0)
+        };
+        let mut inspector = SurfaceInspector::new(&model, &cfg).unwrap();
+        for stain in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7] {
+            for by in [-100.0, -65.0, -30.0, 40.0] {
+                for gain in [0.8f32, 1.0, 1.25] {
+                    let img = stained(40, bright, stain, by);
+                    let img = Image::from_fn(W, H, |x, y| gain * img.data()[y * W + x] + 5.0);
+                    let what = format!("bright {bright}, stained {stain} by {by}, gain {gain}");
+                    match inspector.inspect(&img, None) {
+                        Ok(out) => {
+                            let light = out.light.unwrap();
+                            assert!((light.gain / gain - 1.0).abs() < 0.03, "{what}: {light:?}");
+                        }
+                        Err(Error::Degenerate(_)) if stain > 0.2 => refused += 1,
+                        Err(e) => panic!("{what}: {e}"),
+                    }
+                }
+            }
+        }
+    }
+    assert!(refused > 100, "{refused}");
+}
+
+#[test]
+fn an_unseen_neighbour_does_not_widen_the_tolerance() {
+    let mut model = ReferenceModel::new(W, H).unwrap();
+    let right = Image::from_fn(W, H, |x, _| u8::from(x >= 24));
+    for k in 0..6 {
+        (model.add(part(k, W, H, (0.0, 0.0)), Some(right.as_view()))).unwrap();
+    }
+    let cfg = InspectConfig {
+        shift_tolerance: 1.0,
+        ..both(20.0, 0.0)
+    };
+    let mut inspector = SurfaceInspector::new(&model, &cfg).unwrap();
+    let mut img = part(50, W, H, (0.0, 0.0));
+    // Unseen pixels have a mean of 0, which would hide a dark spot beside them.
+    img.data_mut()[24 * W + 24] = 40.0;
+    let out = inspector.inspect(&img, None).unwrap();
+    assert_eq!((marked(&out.dark), marked(&out.bright)), (1, 0));
+}
+
+#[test]
+fn rounding_alone_does_not_mark_an_integer_image() {
+    // Nearly black: most pixels are 0 in every good image, a few are 1 now and then.
+    let dark = |seed: usize| {
+        Image::from_fn(W, H, |x, y| {
+            u8::from(noise((seed << 20) | (y * W + x)) > 0.47)
+        })
+    };
+    let mut model = ReferenceModel::new(W, H).unwrap();
+    for k in 0..10 {
+        model.add(dark(k), None).unwrap();
+    }
+    let mut inspector = SurfaceInspector::new(&model, &InspectConfig::default()).unwrap();
+    let mut img = dark(50);
+    assert_eq!(marked(&inspector.inspect(&img, None).unwrap().mask()), 0);
+    img.data_mut()[700] = 9;
+    assert_eq!(marked(&inspector.inspect(&img, None).unwrap().bright), 1);
+}

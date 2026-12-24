@@ -59,9 +59,9 @@ pub const TABLE: &[OnImage] = &[
     OnImage("filter::top_hat_with_border",      &TEXTURE,  6, |i, f| contrast(top_hat_with_border(i.u8(), 3, plane(f))),      [Exact,    SIZE, Exact,    Exact,   Exact,    U8_ONLY,  Exact, Exact, U8_ONLY]),
     OnImage("filter::black_hat",                &TEXTURE,  6, |i, _| contrast(black_hat(i.u8(), 3)),                          [Exact,    SIZE, Exact,    Exact,   Exact,    U8_ONLY,  Exact, Exact, U8_ONLY]),
     OnImage("filter::black_hat_with_border",    &TEXTURE,  6, |i, f| contrast(black_hat_with_border(i.u8(), 3, plane(f))),    [Exact,    SIZE, Exact,    Exact,   Exact,    U8_ONLY,  Exact, Exact, U8_ONLY]),
-    OnImage("filter::local_stats (mean)",       &TEXTURE,  3, |i, _| on_any_depth!(i, |v| level(local_stats(v, None, 3).map(|s| s.mean))), [Exact, SIZE, Exact, Exact, Ulps(1), Exact, Exact, Exact, Exact]),
-    OnImage("filter::local_stats (std)",        &TEXTURE,  3, |i, _| on_any_depth!(i, |v| spread(local_stats(v, None, 3).map(|s| s.std))), [Exact, SIZE, Exact, Exact, Exact, Exact, Exact, Exact, Exact]),
-    OnImage("filter::local_stats_with_border",  &TEXTURE,  3, |i, _| on_any_depth!(i, |v| level(local_stats_with_border(v, None, 3, BorderMode::Reflect101).map(|s| s.mean))), [Exact, SIZE, Exact, Exact, Ulps(1), Exact, Exact, Exact, Exact]),
+    OnImage("filter::local_stats (mean)",       &TEXTURE,  3, |i, _| on_any_depth!(i, |v| level(local_stats(v, 3, None).map(|s| s.mean))), [Exact, SIZE, Exact, Exact, Ulps(1), Exact, Exact, Exact, Exact]),
+    OnImage("filter::local_stats (std)",        &TEXTURE,  3, |i, _| on_any_depth!(i, |v| spread(local_stats(v, 3, None).map(|s| s.std))), [Exact, SIZE, Exact, Exact, Exact, Exact, Exact, Exact, Exact]),
+    OnImage("filter::local_stats_with_border",  &TEXTURE,  3, |i, _| on_any_depth!(i, |v| level(local_stats_with_border(v, 3, None, BorderMode::Reflect101).map(|s| s.mean))), [Exact, SIZE, Exact, Exact, Ulps(1), Exact, Exact, Exact, Exact]),
     OnImage("filter::FilterWorkspace",          &TEXTURE,  6, reused,                                                         [Exact,    SIZE, Ulps(26), Exact,   Ulps(26), Exact,    Exact, Exact, Exact]),
 ];
 

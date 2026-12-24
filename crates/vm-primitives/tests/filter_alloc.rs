@@ -109,25 +109,25 @@ fn warmed_filter_workspace_into_allocates_nothing() {
     )
     .unwrap();
     let mut stats = LocalStats::default();
-    ws.local_stats_into(&src_u8, None, 9, BorderMode::Clamp, &mut stats)
+    ws.local_stats_into(&src_u8, 9, None, BorderMode::Clamp, &mut stats)
         .unwrap();
-    ws.local_stats_into(&src_f32, None, 9, BorderMode::Clamp, &mut stats)
+    ws.local_stats_into(&src_f32, 9, None, BorderMode::Clamp, &mut stats)
         .unwrap();
 
     let n = allocations(|| {
         for r in [9, 0, 4] {
             ws.local_stats_into(
                 strided_src_f32,
-                Some(strided_src_u8),
                 r,
+                Some(strided_src_u8),
                 BorderMode::Constant(1.0),
                 &mut stats,
             )
             .unwrap();
             ws.local_stats_into(
                 &src_u8,
-                Some(strided_src_u8),
                 r,
+                Some(strided_src_u8),
                 BorderMode::Reflect101,
                 &mut stats,
             )

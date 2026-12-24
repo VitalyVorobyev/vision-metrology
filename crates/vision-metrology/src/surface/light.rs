@@ -22,6 +22,9 @@ const CUT: f64 = 2.5;
 /// The reference tells a gain where its own contrast is this many times the noise.
 const CONTRAST: f64 = 3.0;
 
+/// More of the contrast than this in disagreement, on the dark or the bright side, is no matter of light.
+const DISAGREE: f64 = 0.25;
+
 /// Reused from image to image.
 #[derive(Debug, Clone, Default)]
 pub(super) struct Scratch {
@@ -79,12 +82,13 @@ pub(super) fn fit<P: Pixel>(
     let mut offset = median(residuals);
     // Refit to what agrees until the choice stands still.
     let mut fit = (0.0, 0);
+    let mut limit = 0.0;
     for _ in 0..30 {
         residuals.clear();
         residuals.extend(points.iter().map(|&(m, v)| (v - gain * m - offset).abs()));
         let sigma = 1.4826 * median(residuals);
         // Half the pixels fit exactly on noise-free images.
-        let limit = (CUT * sigma).max(1e-6 * (gain * points[0].0).abs());
+        limit = (CUT * sigma).max(1e-6 * (gain * points[0].0).abs());
         let mut sums = Sums::default();
         for &(m, v) in points.iter() {
             if (v - gain * m - offset).abs() <= limit {
@@ -104,6 +108,11 @@ pub(super) fn fit<P: Pixel>(
             "the image does not brighten where the reference does, so no light fits it",
         ));
     }
+    if disagreement(points, |&(m, v)| (v - gain * m - offset).abs() > limit) > DISAGREE {
+        return Err(Error::Degenerate(
+            "more than a quarter of the dark or of the bright side of the part does not fit one light",
+        ));
+    }
     Ok(LightFit {
         gain: gain as f32,
         offset: offset as f32,
@@ -112,9 +121,32 @@ pub(super) fn fit<P: Pixel>(
     })
 }
 
-/// A gain that a defect over up to a quarter of the pixels cannot carry away: the median slope between
-/// each dark pixel of the reference and one brighter by half the ranks (Theil), weighted by their
-/// distance. Sorts `points`.
+/// The share of the pixels that `off` picks, in the darker or in the brighter half of the reference,
+/// whichever is larger. A pixel weighs as much as it lies from the middle grey level: where a
+/// small bright area alone tells the gain, a stain on half of it is half of the evidence. Takes `points`
+/// sorted by the reference.
+fn disagreement(points: &[(f64, f64)], off: impl Fn(&(f64, f64)) -> bool) -> f64 {
+    let half = points.len() / 2;
+    let middle = points[half].0;
+    let share = |side: &[(f64, f64)]| {
+        let (mut picked, mut all) = (0.0, 0.0);
+        for p in side {
+            let weight = (p.0 - middle).abs();
+            all += weight;
+            picked += if off(p) { weight } else { 0.0 };
+        }
+        if all > 0.0 {
+            return picked / all;
+        }
+        side.iter().filter(|p| off(p)).count() as f64 / side.len() as f64
+    };
+    let (dark, bright) = points.split_at(half);
+    share(dark).max(share(bright))
+}
+
+/// The median slope between each dark pixel of the reference and one brighter by half the ranks
+/// (Theil), weighted by their distance. It holds while the pairs that a defect touches carry less than
+/// half of the weight, which [`disagreement`] checks afterwards. Sorts `points`.
 fn first_gain(points: &mut [(f64, f64)], slopes: &mut Vec<(f64, f64)>) -> f64 {
     points.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.total_cmp(&b.1)));
     let (dark, bright) = points.split_at(points.len() / 2);

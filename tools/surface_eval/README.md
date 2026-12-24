@@ -19,7 +19,7 @@ python -I tools/surface_eval/lines.py --data-root data                        # 
 - **`lines.py`**: a ridge detector against a local threshold on public textures, development images
   only.
 - `common.py`: the split of the parts, the score of an image, the AUC and the intervals, tested by
-  `test_common.py`.
+  `test_common.py`, and those of `parts.py` by `test_parts.py`.
 
 ## The manifest
 
@@ -42,11 +42,19 @@ JSON, `{"conditions": [...]}`, one entry per product and light:
   rectified into its place. A part that is not found is an alarm.
 - **Score** of an image: the largest threshold at which it still raises an alarm. An alarm is a region
   of `A` or more pixels, 8-connected, that deviates by more than the threshold.
+- **Baseline.** The difference to one good part. Every good development part is that one in turn, with
+  its own threshold from the others, and the results are averaged. The interval resamples these
+  parts together with the test parts.
 - **Threshold**, per product, light and method: at most one good development part exceeds it. Good
   development parts are scored against a reference that did not see them, in five folds.
 - **Settings** were chosen on development parts by the mean AUC over the conditions, for all methods.
   They are constants in `parts.py`.
-- **Controls.** `level` scores the brightness of the whole part, which finds no defect. Where it tells
-  good from defective parts on development data with an AUC above 0.8, the two groups were recorded differently.
-  The comparison is repeated without those conditions, and with the light fitted.
-- The test parts are scored once: `parts.py` refuses a second run into the same folder.
+- **Brightness.** `level` scores the median brightness of the whole part, which finds no defect. Where it
+  tells good from defective development parts with an AUC above 0.8, the two groups were recorded
+  differently. The conditions without this lead the report, and the others come after them, marked.
+- **Light.** The comparison is repeated with the light fitted, against the same baseline. An image
+  whose light cannot be told is an alarm. `fit_light` stays in the library only if at most 1 in 20
+  good development images is refused.
+- `parts.py` refuses to score the test parts twice into the same folder. They were scored twice in all: the
+  first run compared with a single good part of each product, and the second averages over all of
+  them. Settings, split and learned reference were the same.
