@@ -112,7 +112,7 @@ def limits() -> None:
 def chance() -> None:
     """What the default limits mark on good images, with as few images as asked."""
     print("\n| Good images | Pixels marked | Largest region |\n|---|---|---|")
-    for images in (5, 10, 20):
+    for images in (3, 5, 10, 20):
         shares, size = [], 0
         for seed in range(10):
             rng = np.random.default_rng(seed)

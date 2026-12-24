@@ -2665,7 +2665,8 @@ class SurfaceInspector:
 
     def __new__(
         cls, reference: ReferenceModel, config: Optional[InspectConfig] = None
-    ) -> SurfaceInspector: ...
+    ) -> SurfaceInspector:
+        """Raises `ValueError` when no pixel has `InspectConfig.min_images` images."""
     @property
     def config(self) -> InspectConfig:
         """A copy of the settings it was built with."""
