@@ -309,22 +309,16 @@ mod tests {
     }
 
     #[test]
-    fn rejects_wrong_kind() {
-        let bad = br#"{"kind":"planar_intrinsics","cameras":[],"cam_se3_rig":[]}"#;
-        assert!(import_rig_extrinsics(bad).is_err());
-    }
-
-    #[test]
-    fn rejects_length_mismatch() {
-        let bad = br#"{"kind":"rig_extrinsics","cameras":[],"cam_se3_rig":[
-            {"rotation":[0,0,0,1],"translation":[0,0,0]}
-        ]}"#;
-        assert!(import_rig_extrinsics(bad).is_err());
-    }
-
-    #[test]
-    fn rejects_garbage() {
+    fn another_document_is_refused() {
         assert!(import_rig_extrinsics(b"not json").is_err());
+        assert_eq!(message(|d| d["schema_version"] = 1.into()), None);
+        for v in [0, 2] {
+            let got = message(|d| d["schema_version"] = v.into()).expect("refused");
+            assert!(got.contains("schema_version"), "{got}");
+        }
+        assert!(message(|d| d["kind"] = "planar_intrinsics".into()).is_some());
+        // One pose for two cameras.
+        assert!(message(|d| d["cam_se3_rig"].as_array_mut().unwrap().truncate(1)).is_some());
     }
 
     /// Two cameras; `edit` changes the second one's JSON or the document's.
@@ -479,14 +473,5 @@ mod tests {
         }
         // A block that is not there is another layout.
         assert!(with("intrinsics", json!(null)).is_err());
-    }
-
-    #[test]
-    fn another_schema_version_is_refused() {
-        assert_eq!(message(|d| d["schema_version"] = 1.into()), None);
-        for v in [0, 2] {
-            let got = message(|d| d["schema_version"] = v.into()).expect("refused");
-            assert!(got.contains("schema_version"), "{got}");
-        }
     }
 }

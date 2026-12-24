@@ -208,7 +208,7 @@ node tools/smoke-npm.mjs
 - **Private datasets.** Tests that need one skip with a message when it is absent. The
   datasets are not distributed:
   - the can-end frames used by `inspect_canend`, `pose_audit`, `pose_truth` and the lab's folder test;
-  - the glue-rig sequence, read from `data/glue-rig` or from `VM_GLUE_RIG_DATA`.
+  - the glue-rig sequence in `data/glue-rig`, which the example `align_crops` reads.
 
 ## Benchmarks
 

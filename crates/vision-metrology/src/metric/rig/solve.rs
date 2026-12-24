@@ -556,53 +556,148 @@ mod tests {
         }
     }
 
-    /// Displacements generated from an exact rigid increment are recovered to rounding,
-    /// for a rotation large enough that the small-angle form alone would be visibly off.
-    #[test]
-    fn exact_rigid_increment_is_recovered() {
-        let (theta, t) = (0.05f64, Vector2::new(0.7, -0.3));
-        let levers = [(30.0, 0.0), (-15.0, 26.0), (-15.0, -26.0)];
-        let mut o: Vec<Obs> = levers
-            .iter()
-            .map(|&(x, y)| {
-                let a = Vector2::new(x, y);
-                obs((x, y), rot_minus_identity(theta, a) + t, 0.01)
-            })
-            .collect();
-        let s = solve(&mut o, &params(), &mut [0.0; 3]).unwrap();
-        assert!(!s.held);
-        assert!((s.inc.theta - theta).abs() < 1e-12, "θ {}", s.inc.theta);
-        assert!((s.inc.t - t).norm() < 1e-10, "t {:?}", s.inc.t);
-        assert!(o.iter().all(|o| (o.weight - 1.0).abs() < 1e-12));
+    /// The weighted residuals pull at the views like forces: their sum, and their moment about the
+    /// plane origin.
+    fn pulls(obs: &[Obs], inc: &Increment) -> (Vector2<f64>, f64) {
+        let (mut force, mut moment) = (Vector2::zeros(), 0.0);
+        for o in obs {
+            let moved = o.lift.lever + rot_minus_identity(inc.theta, o.lift.lever);
+            let r = o.lift.lever + o.lift.d - moved - inc.t;
+            let f = o.weight * o.lift.info * r;
+            force += f;
+            moment += moved.perp(&f);
+        }
+        (force, moment)
     }
 
-    /// One view 50σ off: Huber leaves it a small weight, and the biweight none.
-    #[test]
-    fn a_gross_view_is_bounded_by_huber_and_removed_by_the_biweight() {
-        let t = Vector2::new(0.5, 0.2);
-        let mut o = vec![
-            obs((30.0, 0.0), t, 0.01),
-            obs((-15.0, 26.0), t + Vector2::new(0.5, 0.0), 0.01),
-            obs((-15.0, -26.0), t, 0.01),
-        ];
-        let s = solve(&mut o, &params(), &mut [0.0; 3]).unwrap();
-        assert!(o[1].weight < 0.1, "gross weight {}", o[1].weight);
-        // Huber bounds the gross view's pull, it does not remove it: with rotation free
-        // to absorb part of it, a few σ remain (measured 3.4σ here).
-        assert!((s.inc.t - t).norm() < 0.05, "Huber pull {:?}", s.inc.t - t);
+    /// Five views, one of them far off and the others by a few σ, each with its own covariance.
+    fn five() -> Vec<Obs> {
+        let truth = |a| rot_minus_identity(0.05, a) + Vector2::new(0.7, -0.3);
+        [
+            ((30.0, 5.0), (0.02, -0.01)),
+            ((-15.0, 26.0), (-0.03, 0.01)),
+            ((-15.0, -26.0), (0.01, 0.04)),
+            ((8.0, 31.0), (0.5, 0.3)),
+            ((22.0, -19.0), (-0.01, -0.02)),
+        ]
+        .map(|(a, e)| {
+            let d = truth(Vector2::new(a.0, a.1)) + Vector2::new(e.0, e.1);
+            let mut o = obs(a, d, 0.01);
+            o.lift.info = Matrix2::new(1e4, 3e3, 3e3, 5e3);
+            o
+        })
+        .to_vec()
+    }
 
+    /// The pulls of the views cancel at the solution, with the weights that belong to it.
+    #[test]
+    fn the_weighted_residuals_balance() {
+        for tukey_c in [None, Some(6.0)] {
+            let mut o = five();
+            let p = SolveParams {
+                tukey_c,
+                iterations: 200,
+                // The views are left alone.
+                prior_var: 1.0,
+                ..params()
+            };
+            let s = solve(&mut o, &p, &mut [0.0; 5]).unwrap();
+            let (force, moment) = pulls(&o, &s.inc);
+            assert!(force.norm() < 1e-5, "{tukey_c:?}: {force}");
+            assert!(moment.abs() < 1e-4, "{tukey_c:?}: {moment}");
+            for o in &o {
+                let m = mahalanobis(
+                    residual(&o.lift, Vector2::zeros(), s.inc.t, s.inc.theta),
+                    &o.lift.info,
+                );
+                let want = match tukey_c {
+                    None => (2.0 / m).min(1.0),
+                    Some(c) => (1.0 - (m / c).powi(2)).max(0.0).powi(2),
+                };
+                assert!((o.weight - want).abs() < 1e-6, "{}, not {want}", o.weight);
+            }
+            let used = o.iter().filter(|o| o.weight > 0.0).count();
+            assert_eq!(used, if tukey_c.is_some() { 4 } else { 5 });
+        }
+    }
+
+    /// A prior that is far from what the views see, and as good as they are, pulls with its Huber
+    /// limit of 2 σ and no more.
+    #[test]
+    fn a_wrong_prior_pulls_with_its_limit() {
+        let d = |x: f64| rot_minus_identity(0.3, Vector2::new(x, 0.0));
+        let mut o = [35.0, -35.0].map(|x| obs((x, 0.0), d(x), 0.05));
         let p = SolveParams {
-            tukey_c: Some(6.0),
+            iterations: 500,
             ..params()
         };
-        let s = solve(&mut o, &p, &mut [0.0; 3]).unwrap();
-        assert!(o[1].rejected && o[1].weight == 0.0);
-        assert!(
-            o[0].weight > 0.99 && o[2].weight > 0.99,
-            "{:?}",
-            [o[0].weight, o[2].weight]
-        );
-        assert!((s.inc.t - t).norm() < 1e-9, "biweight {:?}", s.inc.t - t);
+        let s = solve(&mut o, &p, &mut [0.0; 2]).unwrap();
+        let (_, moment) = pulls(&o, &s.inc);
+        assert!((moment * 1e-3 - 2.0).abs() < 1e-6, "{moment}");
+        assert!((s.inc.theta - 0.298).abs() < 1e-4, "{}", s.inc.theta);
+    }
+
+    /// One view is turned aside so that it fits either of the others with a rotation. Rejecting
+    /// it or its rival costs the same, and the predicted motion tells which.
+    #[test]
+    fn the_predicted_motion_chooses_between_two_minima() {
+        let levers = [(30.0, 0.0), (-15.0, 26.0), (-15.0, -26.0)];
+        let aside = 0.5 * Vector2::new(26.0, 45.0).normalize();
+        for (rejected, theta) in [(1, 0.0), (2, 0.5 / 45f64.hypot(26.0))] {
+            let mut o = levers.map(|a| obs(a, Vector2::zeros(), 0.01));
+            o[1].lift.d = aside;
+            // The rotation about the first view that takes the second one aside.
+            let a = Vector2::new(30.0, 0.0);
+            let p = SolveParams {
+                tukey_c: Some(6.0),
+                predicted: Some(Increment {
+                    t: rot_minus_identity(-theta, -a),
+                    theta: -theta,
+                    cov: Matrix3::from_diagonal(&Vector3::new(0.01, 0.01, 1e-6)),
+                }),
+                ..params()
+            };
+            let s = solve(&mut o, &p, &mut [0.0; 3]).unwrap();
+            let gone: Vec<_> = (0..3).filter(|&i| o[i].rejected).collect();
+            assert_eq!(gone, [rejected], "{}", s.inc.theta);
+            assert!((s.inc.theta + theta).abs() < 1e-3, "{}", s.inc.theta);
+        }
+    }
+
+    /// The cost of a view is the integral of its weighted residual, and that of the prediction
+    /// half its squared distance.
+    #[test]
+    fn costs_are_those_of_the_weights_and_the_prediction() {
+        let pivot = Vector2::new(10.0, -5.0);
+        let at = |u: Vector2<f64>, theta| Stage {
+            u,
+            theta,
+            cov: Matrix3::zeros(),
+            scale: 1.0,
+            prior_gain: Vector3::zeros(),
+        };
+        let cost = |m: f64| {
+            let o = obs((10.0, -5.0), Vector2::new(0.6 * m, 0.8 * m), 1.0);
+            tukey_cost(&[o], pivot, &at(Vector2::zeros(), 0.0), 6.0)
+        };
+        assert_eq!(cost(0.0), 0.0);
+        for m in [0.5, 2.0, 4.0, 5.9, 7.0] {
+            let slope = (cost(m + 1e-4) - cost(m - 1e-4)) / 2e-4;
+            assert!((slope - m * biweight(m, 6.0)).abs() < 1e-5, "{m}: {slope}");
+        }
+        let (t, theta) = (Vector2::new(0.5, 0.2), 0.3);
+        let p = SolveParams {
+            predicted: Some(Increment {
+                t,
+                theta,
+                cov: Matrix3::from_diagonal(&Vector3::new(1.0, 4.0, 0.01)),
+            }),
+            ..params()
+        };
+        // Two σ, one σ and one σ away.
+        let theta = theta + 0.1;
+        let u = t + Vector2::new(2.0, -2.0) + rot_minus_identity(theta, pivot);
+        assert!((prior_cost(&at(u, theta), pivot, &p) - 3.0).abs() < 1e-9);
     }
 
     /// The prior shares the rotation with views as good as it, and has no say beside views

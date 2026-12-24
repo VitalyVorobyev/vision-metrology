@@ -214,9 +214,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Testing
 
-- **Laser extractor over u16/f32.** The generic scan loop makes the full matrix cheap. The
-  u16 and f32 agreement checks are one combined test (`laser/tests.rs`); split them when the
-  matrix is extended.
 - **No measurement has been compared with a part of certified size**, and no laser scan with known
   heights exists. The next evidence should come from there, not from more drawn scenes.
 - **`import_laser_plane` is not fuzzed**, unlike the other importers.

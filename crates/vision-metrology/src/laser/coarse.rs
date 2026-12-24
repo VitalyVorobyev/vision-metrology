@@ -72,3 +72,40 @@ pub(super) fn roi_bounds(center: f32, half_width: usize, len: usize) -> (usize, 
     let end = c.saturating_add(half_width).saturating_add(1).min(len);
     (c.saturating_sub(half_width), end)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_centroid_is_that_of_the_bright_pixels_near_the_maximum() {
+        let line = [9.0f32, 0.0, 4.0, 12.0, 20.0, 16.0, 0.0, 0.0, 15.0, 20.0];
+        let of = |half_width, threshold_frac, start| {
+            let method = CoarseMethod::CenterOfMass {
+                half_width,
+                threshold_frac,
+            };
+            coarse_center_in_range(&line, &method, start, 9).unwrap()
+        };
+        // 12, 20 and 16 at 3, 4 and 5; then with the 4 at 2, with the 15 at 8, and without the 12.
+        assert_eq!(of(2, 0.5, 0), 196.0 / 48.0);
+        assert_eq!(of(2, 0.0, 0), 204.0 / 52.0);
+        assert_eq!(of(4, 0.5, 0), 316.0 / 63.0);
+        assert_eq!(of(2, 0.5, 4), 160.0 / 36.0);
+        // Without a centroid, and without the method, it is the first brightest pixel.
+        let com = CoarseMethod::CenterOfMass {
+            half_width: 2,
+            threshold_frac: 0.5,
+        };
+        for (line, method) in [
+            (vec![0.0; 9], &com),
+            (vec![f32::INFINITY, 1.0, 2.0], &com),
+            (vec![3.0, 1.0, 3.0], &CoarseMethod::Max),
+        ] {
+            assert_eq!(
+                coarse_center_in_range(&line, method, 0, line.len()),
+                Some(0.0)
+            );
+        }
+    }
+}

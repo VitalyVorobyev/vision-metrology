@@ -10,7 +10,8 @@
 //! strong stripes only, then, and the third of none. [`LOST_BY_DEFAULT`] and [`WRONG_BY_DEFAULT`]
 //! fail as well.
 //!
-//! `the_scenes` checks them on few lines with a margin for sampling. The ignored test has
+//! `the_scenes` checks them on few lines, each scene in one pixel type, with a margin for
+//! sampling. The ignored test has
 //! none but the reference's own, on the 10,000 lines per scene and pixel type that the
 //! reference is from. `tools/laser-reference` writes the reference.
 
@@ -161,12 +162,17 @@ fn check(min_lead: f32, images: u64, sigmas: f64) {
     let next = AtomicUsize::new(0);
     let failures = Mutex::new(Vec::new());
     let work = || {
-        while let Some(scene) = scenes.get(next.fetch_add(1, Ordering::Relaxed)) {
+        loop {
+            let i = next.fetch_add(1, Ordering::Relaxed);
+            let Some(scene) = scenes.get(i) else { break };
             let name = scene.name.as_str();
             if LOST.contains(&name) || min_lead == 0.0 && LOST_BY_DEFAULT.contains(&name) {
                 continue;
             }
-            for (kind, old) in reference[name].iter().enumerate() {
+            // `input_tests.rs` compares the pixel types, so the short run draws each scene in one.
+            let all = images as usize * LINES >= REFERENCE_LINES as usize;
+            let kinds = reference[name].iter().enumerate();
+            for (kind, old) in kinds.filter(|(kind, _)| all || kind % 3 == i % 3) {
                 let mut new = Count::default();
                 for seed in 1..=images {
                     let n = run(scene, kind, seed, min_lead);

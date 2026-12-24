@@ -1,22 +1,6 @@
-//! `metric::rig::RigPoseEstimator` on a synthetic three-view rig with known truth.
-//!
-//! The fixture (`rig/fixture.rs`): three affine views 120° apart around the plane origin,
-//! 30 mm out, at 20 px/mm, and a known per-step `(tx, ty, θ)` with a slow rotation.
-//!
-//! - **Recovery.** Noise-free shifts give the increments to rounding; under 0.05 px of
-//!   shift noise the increment errors have the bias and σ the accuracy row pins, and the
-//!   final pose error stays inside its reported covariance.
-//! - **A bridged step.** A step with no usable view carries the previous increment, says
-//!   `Bridged`, grows the covariance, and the chain continues.
-//! - **A gross view** is down-weighted by the median start and Huber, and given zero
-//!   weight by the graduated biweight.
-//! - **A single-view step** holds the rotation at the prior, `Previous` or `Zero`, and so
-//!   does one whose views lie too close together to measure it.
-//! - **Provenance** per step and view: outcomes, weights, lift points, residuals.
-//! - **Smoothing** lowers the increment error, interpolates a bridged gap, gates a spike
-//!   anywhere in the sequence, and follows a change of speed.
-//! - **Scale.** A plane-height error leaves the views agreeing, and only the path-length
-//!   ratio sees it. `rig_scale.rs` has the ratio with its uncertainty.
+//! `metric::rig::RigPoseEstimator` on a synthetic three-view rig with known truth
+//! (`rig/fixture.rs`). The errors of an increment are in `accuracy/rig.rs`, and the length of the
+//! path in `rig_scale.rs`.
 
 #[path = "rig/fixture.rs"]
 mod fixture;
@@ -51,7 +35,14 @@ fn inc_error(t: &RigTrajectory, truth: &[Inc], frame: usize) -> (f64, f64, f64) 
 #[test]
 fn noise_free_shifts_recover_the_increments() {
     let truth = increments(200);
-    let t = run(&shifts(N, &truth, 0.0, 1), &RigPoseConfig::default());
+    // An estimator that has done another sequence, with more views.
+    let mut est = RigPoseEstimator::new();
+    let cfg = RigPoseConfig::default();
+    est.estimate(&views(4), &shifts(4, &truth, 0.1, 1), &cfg)
+        .unwrap();
+    let sh = shifts(N, &truth, 0.0, 1);
+    let t = est.estimate(&views(N), &sh, &cfg).unwrap();
+    assert_eq!(t, run(&sh, &cfg));
     assert_eq!(t.frames.len(), 201);
     assert_eq!(t.stats.measured, 200);
     for k in 1..=200 {
@@ -202,7 +193,7 @@ fn a_single_view_step_holds_rotation_at_the_prior() {
         );
         let (prev, single) = (t.frames[15], t.frames[16]);
         assert_eq!(single.step, RigStep::SingleView);
-        assert_eq!(single.views_used, 1);
+        assert_eq!((single.views_used, t.stats.single_view), (1, 1));
         assert_eq!(single.residual_rms_mm, None, "no redundancy");
         let theta = single.increment.rotation.angle();
         let want = expect.unwrap_or(prev.increment.rotation.angle());
@@ -680,97 +671,29 @@ fn a_wrong_step_that_repeats_passes_only_within_ten_steps() {
     }
 }
 
-/// Two wrong steps in a row, in random directions, are both rejected unless they happen to
-/// agree with each other. Then they pass, and the result is the unsmoothed one. The pairs
-/// start at step 3: right after the first step, a pair that agrees rejects that one instead.
 #[test]
-fn a_random_pair_of_wrong_steps_is_gated_unless_it_agrees() {
-    let steady = along_x([0.5; 40]);
-    let mut rng = Rng::new(3);
-    for _ in 0..200 {
-        let at = 2 + (rng.normal().abs() * 1e6) as usize % 37;
-        let mut wrong = || {
-            let (x, y) = (rng.normal(), rng.normal());
-            let size = 1.5 + rng.normal().abs();
-            (size * x / x.hypot(y), size * y / x.hypot(y))
-        };
-        let (a, b) = (wrong(), wrong());
-        let mut shown = steady.clone();
-        for (inc, by) in shown[at..].iter_mut().zip([a, b]) {
-            inc.tx += by.0;
-            inc.ty += by.1;
-        }
-        let apart = (a.0 - b.0).hypot(a.1 - b.1);
-        let s = smoothed(&shown, &steady, 0.1, &[]);
-        if apart > 0.8 {
-            assert_eq!(s.gated, [at + 1, at + 2], "{a:?} {b:?}");
-            assert!(s.worst < 0.1, "{a:?} {b:?}: {} mm", s.worst);
-        } else if apart < 0.4 {
-            assert!(s.gated.is_empty(), "{a:?} {b:?}: gated {:?}", s.gated);
-            assert!(s.moved < 0.4, "{a:?} {b:?}: {} mm", s.moved);
-        }
-    }
-}
-
-#[test]
-fn a_plane_height_error_passes_agreement_and_fails_the_path_ratio() {
+fn the_path_ratio_reads_the_scale_of_the_plane() {
     let truth = increments(100);
     let sh = shifts(N, &truth, 0.0, 13);
-    // The estimator believes the plane is 1% further away than it is.
-    let t = RigPoseEstimator::new()
-        .estimate(&views_scaled(N, 1.01), &sh, &RigPoseConfig::default())
-        .unwrap();
-    assert!(
-        t.stats.residual_max_mm.unwrap() < 1e-3,
-        "the views still agree: {:?}",
-        t.stats.residual_max_mm
-    );
     let external: Vec<Point2f> = poses(&truth)
         .iter()
         .map(|p| Point2f::new(p.0 as f32, p.1 as f32))
         .collect();
-    let ratio = t
-        .path_length_ratio(Point2f::origin(), &external)
-        .unwrap()
-        .unwrap();
-    assert!((ratio - 1.0 / 1.01).abs() < 1e-4, "ratio {ratio}");
-    let good = run(&sh, &RigPoseConfig::default());
-    let ratio = good
-        .path_length_ratio(Point2f::origin(), &external)
-        .unwrap()
-        .unwrap();
-    assert!((ratio - 1.0).abs() < 1e-4, "ratio {ratio}");
+    let of = |t: &RigTrajectory, path: &[Point2f]| t.path_length_ratio(Point2f::origin(), path);
+    // The estimator believes the plane is 1% further away than it is.
+    for (scale, want) in [(1.0, 1.0), (1.01, 1.0 / 1.01)] {
+        let t = RigPoseEstimator::new()
+            .estimate(&views_scaled(N, scale), &sh, &RigPoseConfig::default())
+            .unwrap();
+        let ratio = of(&t, &external).unwrap().unwrap();
+        assert!((ratio - want).abs() < 1e-4, "ratio {ratio}, not {want}");
+    }
+    let t = run(&sh, &RigPoseConfig::default());
     assert!(matches!(
-        good.path_length_ratio(Point2f::origin(), &external[1..]),
+        of(&t, &external[1..]),
         Err(Error::SizeMismatch { .. })
     ));
-    assert_eq!(
-        good.path_length_ratio(Point2f::origin(), &vec![Point2f::origin(); 101])
-            .unwrap(),
-        None
-    );
-}
-
-#[test]
-fn estimation_is_deterministic_and_the_estimator_reusable() {
-    let truth = increments(50);
-    let sh = shifts(N, &truth, 0.1, 17);
-    let mut est = RigPoseEstimator::new();
-    let a = est
-        .estimate(&views(N), &sh, &RigPoseConfig::default())
-        .unwrap();
-    let _ = est
-        .estimate(
-            &views(4),
-            &shifts(4, &truth, 0.1, 1),
-            &RigPoseConfig::default(),
-        )
-        .unwrap();
-    let b = est
-        .estimate(&views(N), &sh, &RigPoseConfig::default())
-        .unwrap();
-    assert_eq!(a, b);
-    assert_eq!(a, run(&sh, &RigPoseConfig::default()));
+    assert_eq!(of(&t, &[Point2f::origin(); 101]).unwrap(), None);
 }
 
 #[test]
@@ -807,54 +730,4 @@ fn bad_input_is_an_error() {
         est.begin(&v, &RigPoseConfig::default()),
         Err(Error::Degenerate(_))
     ));
-}
-
-/// The per-component numbers behind the accuracy rows (`accuracy/rig.rs`): bias and σ of
-/// the per-step increment error over 300 steps and eight seeds at 0.05 px.
-#[test]
-fn increment_error_per_component() {
-    let truth = increments(300);
-    let mut est = RigPoseEstimator::new();
-    let mut err: [Vec<f64>; 3] = Default::default();
-    for seed in 1..=8 {
-        let t = est
-            .estimate(
-                &views(N),
-                &shifts(N, &truth, 0.05, seed),
-                &RigPoseConfig::default(),
-            )
-            .unwrap();
-        for k in 1..=300 {
-            let (ex, ey, et) = inc_error(&t, &truth, k);
-            err[0].push(ex);
-            err[1].push(ey);
-            err[2].push(et.to_degrees());
-        }
-    }
-    let stats: Vec<(f64, f64)> = err
-        .iter()
-        .map(|e| {
-            let n = e.len() as f64;
-            let m = e.iter().sum::<f64>() / n;
-            (
-                m,
-                (e.iter().map(|x| (x - m).powi(2)).sum::<f64>() / n).sqrt(),
-            )
-        })
-        .collect();
-    eprintln!(
-        "tx {:.5}±{:.5} mm, ty {:.5}±{:.5} mm, θ {:.5}±{:.5}°",
-        stats[0].0, stats[0].1, stats[1].0, stats[1].1, stats[2].0, stats[2].1
-    );
-    for (i, (bias, sigma)) in stats.iter().enumerate() {
-        let (b, s) = if i < 2 {
-            (3e-4, 2.5e-3)
-        } else {
-            (3e-4, 4.5e-3)
-        };
-        assert!(
-            bias.abs() < b && *sigma < s,
-            "component {i}: {bias} ± {sigma}"
-        );
-    }
 }

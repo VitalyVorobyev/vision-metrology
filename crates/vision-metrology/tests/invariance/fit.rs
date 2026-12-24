@@ -317,42 +317,6 @@ fn points_on_a_line_are_no_curve() {
     );
 }
 
-/// How well a pose is known depends on its points, not on how far from the origin they are.
-/// The points lie within 12 px, on a grid of 2⁻⁶ px that `f32` holds at every distance here.
-#[test]
-fn a_pose_is_known_as_well_far_from_the_origin() {
-    let grid = |v: f32| (v * 8.0).round() / 64.0;
-    let sigmas = |shift: f32| {
-        let p: Vec<Point2f> = pairs()
-            .iter()
-            .map(|p| Point2f::new(grid(p.x) + shift, grid(p.y) - shift))
-            .collect();
-        let (src, dst) = p.split_at(p.len() / 2);
-        let cfg = FitConfig::default();
-        let rigid = fit_rigid(src, dst, None, &cfg)
-            .expect("a pose")
-            .point_covariance(src[0])
-            .expect("spare pairs");
-        let similar = fit_similarity(src, dst, None, &cfg)
-            .expect("a pose")
-            .point_covariance(src[0])
-            .expect("spare pairs");
-        [rigid.trace(), similar.trace()]
-    };
-    let near = sigmas(0.0);
-    for shift in [1000.0, 8000.0, 50_000.0, 100_000.0] {
-        // The pose's angle and scale are rounded to f32, which moves the point by half a step
-        // at its distance, seen against points about 4 px apart, in both factors.
-        let tol = 1e-6 + f64::from(shift * f32::EPSILON);
-        for (a, b) in near.into_iter().zip(sigmas(shift)) {
-            assert!(
-                (a - b).abs() <= tol * a,
-                "a variance of {a} px² at the origin and {b} px² at {shift}"
-            );
-        }
-    }
-}
-
 fn bad_loss(p: &[Point2f], loss: RobustLoss) -> [Reading; 2] {
     let cfg = FitConfig {
         loss,

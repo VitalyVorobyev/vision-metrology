@@ -105,23 +105,31 @@ mod tests {
         }
     }
 
-    /// An affine view at 20 px/mm: the lift divides by the scale, and the covariance by
-    /// its square.
+    /// Under perspective the point and its displacement are mapped one by one, and the covariance
+    /// goes through the derivatives halfway between them.
     #[test]
-    fn affine_lift_divides_by_the_scale() {
-        let h = Projective2f::from_matrix_unchecked(nalgebra::Matrix3::new(
-            20.0, 0.0, 320.0, 0.0, 20.0, 240.0, 0.0, 0.0, 1.0,
-        ));
-        let g = image_to_plane(&h).unwrap();
-        let l = lift(&g, &shift((340.0, 260.0), (4.0, -2.0), 0.04), 0.0).unwrap();
+    fn a_perspective_lift_agrees_with_differences() {
+        let g = Matrix3::new(0.05, 0.004, -16.0, -0.003, 0.06, -12.0, 2e-4, -3e-4, 1.0);
+        let on = |x: f64, y: f64| {
+            let p = g * Vector3::new(x, y, 1.0);
+            Vector2::new(p.x / p.z, p.y / p.z)
+        };
+        let mut seen = shift((340.0, 260.0), (4.0, -2.0), 0.0);
+        seen.covariance = [0.04, 0.01, 0.09];
+        let l = lift(&g, &seen, 0.3).unwrap();
+        assert!((l.lever - on(340.0, 260.0)).norm() < 1e-12);
+        assert!((l.d - (on(344.0, 258.0) - on(340.0, 260.0))).norm() < 1e-12);
+        let h = 1e-3;
+        let dx = (on(342.0 + h, 259.0) - on(342.0 - h, 259.0)) / (2.0 * h);
+        let dy = (on(342.0, 259.0 + h) - on(342.0, 259.0 - h)) / (2.0 * h);
+        let j = Matrix2::from_columns(&[dx, dy]);
+        // The floor adds to both variances.
+        let cov = j * Matrix2::new(0.13, 0.01, 0.01, 0.18) * j.transpose();
         assert!(
-            (l.lever - Vector2::new(1.0, 1.0)).norm() < 1e-12,
-            "{:?}",
-            l.lever
+            (l.info * cov - Matrix2::identity()).norm() < 1e-5,
+            "{}",
+            l.info
         );
-        assert!((l.d - Vector2::new(0.2, -0.1)).norm() < 1e-12, "{:?}", l.d);
-        // σ = 0.2 px → 0.01 mm, information 1e4 / mm².
-        assert!((l.info[(0, 0)] / 1e4 - 1.0).abs() < 1e-6, "{}", l.info);
     }
 
     #[test]
@@ -140,8 +148,8 @@ mod tests {
     /// the homography's scale has.
     #[test]
     fn a_shift_across_the_horizon_does_not_lift() {
-        for sign in [1.0, -1.0] {
-            let g = sign * Matrix3::new(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.01, 0.0, 1.0);
+        for scale in [1.0, -1.0, 512.0, -0.03125] {
+            let g = scale * Matrix3::new(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, -0.01, 0.0, 1.0);
             assert!(lift(&g, &shift((95.0, 0.0), (2.0, 0.0), 0.01), 0.01).is_some());
             assert!(lift(&g, &shift((99.0, 0.0), (3.0, 0.0), 0.01), 0.01).is_none());
         }

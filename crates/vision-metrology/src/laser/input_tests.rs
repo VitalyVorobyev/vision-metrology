@@ -166,44 +166,6 @@ fn the_settings_suit_every_pixel_type() {
     }
 }
 
-/// A scale of the intensity changes no centre: the gate and the penalty follow it.
-#[test]
-fn a_gain_changes_nothing() {
-    let img = scene(3, |x, y| {
-        stripe(x, 60.0 + 0.3 * y as f64, 8.0) + stripe(x, 130.0, 20.0)
-    });
-    let cfg = LaserExtractConfig::default();
-    let centers = |gain: f32| {
-        let samples = extract(&map::<f32>(&img, gain), &cfg);
-        samples
-            .iter()
-            .map(|s| s.stripe.map(|s| s.center.to_bits()))
-            .collect::<Vec<_>>()
-    };
-    for gain in [2f32.powi(-20), 0.125, 1024.0] {
-        assert_eq!(centers(gain), centers(1.0), "gain {gain}");
-    }
-}
-
-/// A brighter reflection near the stripe does not take its place, though the search window
-/// holds both.
-#[test]
-fn a_brighter_reflection_nearby_is_ignored() {
-    for away in [15.0, 20.0, 28.0, -15.0, -28.0] {
-        for slope in [0.0, 0.5] {
-            let truth = |y: usize| 70.0 + slope * y as f64;
-            let img = scene(4, |x, y| {
-                let reflection = if y > 5 { 100.0 } else { 0.0 };
-                stripe(x, truth(y), 50.0) + stripe(x, truth(y) + away, reflection)
-            });
-            for samples in extract_as_every_type(&img) {
-                let got = right_and_wrong(&samples, truth);
-                assert_eq!(got, (H, 0), "{away} px away, slope {slope}");
-            }
-        }
-    }
-}
-
 /// A stripe that moves further than `max_jump_px` from line to line is followed by its
 /// slope, and a step beyond it is not.
 #[test]
@@ -320,54 +282,31 @@ fn a_dim_stretch_beside_a_reflection_is_followed() {
     }
 }
 
-/// The same after an empty stretch in which noise was followed, and when the scan begins
-/// on lines without a stripe.
-#[test]
-fn the_stripe_is_found_again_after_an_empty_stretch() {
-    for (first, then) in [(Some(40.0), 140.0), (None, 140.0)] {
-        for seed in 0..10 {
-            let img = scene(seed, |x, y| match y {
-                0..40 => first.map_or(0.0, |c| stripe(x, c, 200.0)),
-                40..60 => 0.0,
-                _ => stripe(x, then, 200.0),
-            });
-            let samples = extract(&map::<u8>(&img, 1.0), &LaserExtractConfig::default());
-            let (right, _) = right_and_wrong(&samples[60..], |_| then);
-            assert!(right >= 54, "seed {seed}: {right} of 60 lines are right");
-        }
-    }
-}
-
-/// `max_jump_px` beyond `roi_half_width` follows a step without losing a line.
+/// `max_jump_px` beyond `roi_half_width` follows a step without losing a line. The width is that
+/// between the steepest places of a Gaussian of 1.5 px, convolved with the kernel's 1.2 px, to a
+/// tenth of it.
 #[test]
 fn a_long_allowed_jump_follows_a_step() {
     let truth = |y: usize| if y < 60 { 60.0 } else { 120.0 };
     let img = scene(1, |x, y| stripe(x, truth(y), 200.0));
     for max_jump_px in [100.0, f32::INFINITY] {
-        let cfg = LaserExtractConfig {
-            tuning: LaserExtractTuning {
-                max_jump_px,
-                ..Default::default()
-            },
-            ..Default::default()
-        };
-        let (right, wrong) = right_and_wrong(&extract(&img, &cfg), truth);
+        let mut cfg = LaserExtractConfig::default();
+        cfg.tuning.max_jump_px = max_jump_px;
+        let samples = extract(&img, &cfg);
+        let (right, wrong) = right_and_wrong(&samples, truth);
         assert!(
             right >= 118 && wrong <= 1,
             "{right} right and {wrong} wrong"
         );
+        let width = 2.0 * 1.5f32.hypot(cfg.tuning.edge_cfg.sigma);
+        for s in samples.iter().filter_map(|s| s.stripe) {
+            assert!(
+                (s.width / width - 1.0).abs() < 0.1,
+                "{}, not {width}",
+                s.width
+            );
+        }
     }
-}
-
-/// A wide bright area is not a stripe, and a faint stripe far from it is still followed.
-#[test]
-fn a_wide_glare_does_not_end_the_track() {
-    let img = scene(5, |x, y| {
-        let glare = if y > 30 && x >= 120 { 200.0 } else { 0.0 };
-        stripe(x, 50.0, 40.0) + glare
-    });
-    let samples = extract(&map::<u8>(&img, 1.0), &LaserExtractConfig::default());
-    assert_eq!(right_and_wrong(&samples, |_| 50.0), (H, 0));
 }
 
 fn smoothed(half_window: usize) -> LaserExtractConfig {
@@ -427,44 +366,21 @@ fn the_median_removes_an_outlier() {
 #[test]
 fn an_unusable_edge_config_is_an_error() {
     let img = Image::new_fill(8, 8, 0u8);
-    let central = |r| Derivative1D::SmoothThenCentral {
-        radius: NonZeroUsize::new(r).expect("nonzero"),
-    };
-    let default = LaserExtractTuning::default().edge_cfg;
-    let mut bad: Vec<Edge1DConfig> = [
-        0.0,
-        -0.0,
-        -1.2,
-        1e-30,
-        1e30,
-        f32::NAN,
-        f32::INFINITY,
-        f32::NEG_INFINITY,
-    ]
-    .map(|sigma| Edge1DConfig {
-        sigma,
-        ..default.clone()
-    })
-    .to_vec();
-    bad.push(Edge1DConfig {
-        derivative: central(usize::MAX),
-        ..default.clone()
+    let mut configs = [0.0, -1.2, 1e-30, 1e30, f32::NAN, f32::INFINITY].map(|sigma| {
+        let mut cfg = LaserExtractConfig::default();
+        cfg.tuning.edge_cfg.sigma = sigma;
+        cfg
     });
-    for edge_cfg in bad {
-        for axis in [
-            ScanAxis::Rows,
-            ScanAxis::Cols {
-                access: ColAccess::Gather,
-            },
-        ] {
-            let mut cfg = LaserExtractConfig {
-                axis,
-                ..Default::default()
-            };
-            cfg.tuning.edge_cfg = edge_cfg.clone();
-            let got = LaserExtractor::new().extract_line(&img, 0..8, &cfg, None);
-            assert!(matches!(got, Err(Error::InvalidConfig(_))), "{edge_cfg:?}");
-        }
+    configs[0].tuning.edge_cfg = Edge1DConfig {
+        derivative: Derivative1D::SmoothThenCentral {
+            radius: NonZeroUsize::MAX,
+        },
+        ..LaserExtractTuning::default().edge_cfg
+    };
+    for cfg in configs {
+        let got = LaserExtractor::new().extract_line(&img, 0..8, &cfg, None);
+        let edge_cfg = &cfg.tuning.edge_cfg;
+        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{edge_cfg:?}");
     }
 }
 

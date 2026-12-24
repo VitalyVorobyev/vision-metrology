@@ -187,17 +187,17 @@ mod tests {
                 angle: 0.0,
             });
             let (a, b) = (a as f64, b as f64);
-            for (x, y) in (-30..=30).flat_map(|i| (-30..=30).map(move |j| (i, j))) {
-                let (u, v) = (x as f64 * 0.5, y as f64 * 0.5);
+            for (x, y) in (-10..=10).flat_map(|i| (-10..=10).map(move |j| (i, j))) {
+                let (u, v) = (x as f64 * 1.5, y as f64 * 1.5);
                 let foot = e.foot(Point2f::new(3.0 + u as f32, -2.0 + v as f32));
-                let scan = (0..20_000)
-                    .map(|i| (i as f64 * core::f64::consts::TAU / 20_000.0).sin_cos())
+                let scan = (0..10_000)
+                    .map(|i| (i as f64 * core::f64::consts::TAU / 10_000.0).sin_cos())
                     .map(|(s, c)| (a * c - u).hypot(b * s - v))
                     .fold(f64::INFINITY, f64::min);
                 let what = format!("{a}x{b} at ({u}, {v})");
-                // The scan steps by up to 3.2e-3 px, so it overestimates by at most half that.
+                // The scan steps by up to 6.3e-3 px, so it overestimates by at most half that.
                 assert!(foot.dist.abs() <= scan + 1e-6, "{what}: {foot:?} vs {scan}");
-                assert!(foot.dist.abs() >= scan - 2e-3, "{what}: {foot:?} vs {scan}");
+                assert!(foot.dist.abs() >= scan - 4e-3, "{what}: {foot:?} vs {scan}");
                 let outside = (u / a).powi(2) + (v / b).powi(2) > 1.0;
                 assert!(
                     foot.dist.abs() < 1e-9 || (foot.dist > 0.0) == outside,

@@ -44,13 +44,23 @@ fn close(m: Measured, want: f64, tol: f64) {
     assert!((m.value - want).abs() < tol, "{} for {want}", m.value);
 }
 
+/// A part turned in the frame of its profile. The step is square to the datum, and signed by up.
 #[test]
-fn a_step_is_square_to_its_datum_and_signed_by_up() {
-    let p = Profile::new(sample(two_levels(1.5, 0.1), 0.0, 1));
-    let [a, b] = pieces(&p, -9.0..-1.0, 1.0..9.0);
-    let want = 1.5 * 0.1f64.atan().cos();
-    close(step(&a, &b, 0.01).unwrap().height.unwrap(), want, 1e-5);
-    close(step(&b, &a, 0.01).unwrap().height.unwrap(), -want, 1e-5);
+fn a_step_turns_with_the_part() {
+    let points = sample(two_levels(1.0, 0.0), 0.0, 3);
+    for deg in [-30.0f32, -5.0, 0.0, 10.0, 40.0] {
+        let (s, c) = deg.to_radians().sin_cos();
+        let turn = |p: Point2f| Point2f::new(c * p.x - s * p.y, s * p.x + c * p.y);
+        let p = Profile::new(points.iter().map(|p| p.map(turn)).collect());
+        // Ranges on the turned faces.
+        let [a, b] = pieces(
+            &p,
+            -8.0 * c..-c,
+            turn(Point2f::new(1.0, 1.0)).x..turn(Point2f::new(8.0, 1.0)).x,
+        );
+        close(step(&a, &b, 0.01).unwrap().height.unwrap(), 1.0, 1e-4);
+        close(step(&b, &a, 0.01).unwrap().height.unwrap(), -1.0, 1e-4);
+    }
 }
 
 /// The pieces are not parallel: the step is taken midway between their facing ends.
@@ -168,21 +178,81 @@ fn features_do_not_depend_on_order_side_place_or_unit() {
     compare("micrometres", all(map(&|p| p * 1e3), 1e3, false), 1e3);
 }
 
-/// A profile turned in its frame: what is measured against a datum of the part stays.
+/// The stated standard deviation of each dimension against its spread over 600 profiles, for noise
+/// that is independent from sample to sample. A piece this short is taken to be correlated four
+/// times, so each states twice its spread.
 #[test]
-fn features_turn_with_the_part() {
-    let points = sample(two_levels(1.0, 0.0), 0.0, 3);
-    for deg in [-30.0f32, -5.0, 10.0, 40.0] {
-        let (s, c) = deg.to_radians().sin_cos();
-        let turn = |p: Point2f| Point2f::new(c * p.x - s * p.y, s * p.x + c * p.y);
-        let p = Profile::new(points.iter().map(|p| p.map(turn)).collect());
-        // Ranges on the turned faces.
-        let [a, b] = pieces(
-            &p,
-            -8.0 * c..-c,
-            turn(Point2f::new(1.0, 1.0)).x..turn(Point2f::new(8.0, 1.0)).x,
-        );
-        close(step(&a, &b, 0.01).unwrap().height.unwrap(), 1.0, 1e-4);
+fn every_dimension_states_its_spread() {
+    const NAMES: [&str; 13] = [
+        "corner",
+        "diameter",
+        "net",
+        "above",
+        "crown",
+        "step",
+        "oblique step",
+        "its angle",
+        "gap",
+        "corner x",
+        "corner y",
+        "end",
+        "below",
+    ];
+    let exact = |x: f32, y: f32| {
+        let line = Line2f {
+            p: Point2f::new(-20.0, -20.0),
+            dir: Vec2f::new(x, y),
+        };
+        Fit::<Line2f>::known(line, (-1.0, 1.0), Some(nalgebra::Matrix2::zeros())).unwrap()
+    };
+    let cfg = PieceConfig::default();
+    let once = |seed: u64| -> Vec<Measured> {
+        let points = sample(part, 0.01, seed);
+        let mut all = all(points.clone(), 1.0, false);
+        let p = Profile::new(points);
+        let line = |a: f32, b: f32| p.line(a..b, &cfg).unwrap().fit.unwrap();
+        let (left, flank) = (line(-9.5, -6.5), line(-5.5, -3.5));
+        let oblique = step(&left, &flank, 1.0).unwrap();
+        all.extend([oblique.height.unwrap(), oblique.angle]);
+        // A turn of the first face moves a point far below it along the seam.
+        let round = Sheet {
+            face: left.clone(),
+            edge: SheetEdge::Round(p.circle(1.5..4.5, &cfg).unwrap().fit.unwrap()),
+        };
+        let far = Sheet {
+            face: line(6.5, 9.5),
+            edge: SheetEdge::Point(MeasuredPoint {
+                x: 9.0,
+                y: -20.0,
+                covariance: Some(nalgebra::Matrix2::zeros()),
+            }),
+        };
+        all.push(seam(&round, &far, 0.2).unwrap().gap.unwrap());
+        let at = corner(&left, &flank).unwrap().point;
+        let end = p.end_of_face(&left, FaceEnd::Right, 0.1).unwrap().unwrap();
+        all.push(point_line_distance(at, &exact(0.0, 1.0)));
+        all.push(point_line_distance(at, &exact(1.0, 0.0)));
+        all.push(point_line_distance(end, &exact(1.0, 0.0)));
+        // Below a level at the height of the first face.
+        all.push(p.area(0.9..5.1, &left, 0.3).unwrap().below);
+        all
+    };
+    let trials: Vec<Vec<Measured>> = (1..=600).map(once).collect();
+    let n = trials.len() as f64;
+    for (i, name) in NAMES.iter().enumerate() {
+        let mean = trials.iter().map(|t| t[i].value).sum::<f64>() / n;
+        let seen = trials
+            .iter()
+            .map(|t| (t[i].value - mean).powi(2))
+            .sum::<f64>()
+            / n;
+        let stated = trials
+            .iter()
+            .map(|t| t[i].sigma.unwrap().powi(2))
+            .sum::<f64>()
+            / n;
+        let ratio = (stated / seen).sqrt();
+        assert!((1.85..2.35).contains(&ratio), "{name}: {ratio}");
     }
 }
 
@@ -348,31 +418,9 @@ fn an_area_reports_what_is_missing_and_cuts_at_the_range() {
     let a = groove.area(-3.0..3.0, &sheet(&groove), 0.2).unwrap();
     close(a.below, 1.0, 1e-3);
     close(a.net, -1.0, 1e-3);
-    // Its sharp bottom is no parabola. A round one is found.
-    let low = groove.extremum(-3.0..3.0, Extreme::Lowest, None, 0.6);
-    assert_eq!(low.unwrap().unwrap_err(), ExtremumReject::OtherShape);
-    let round = Profile::new(sample(|x| Some(-(1.0 - x * x).max(0.0)), 0.0, 1));
-    let low = round.extremum(-3.0..3.0, Extreme::Lowest, None, 0.6);
-    let low = low.unwrap().unwrap();
-    assert!(
-        (low.height.value + 1.0).abs() < 1e-5 && low.point.x.abs() < 1e-3,
-        "{low:?}"
-    );
     // Past the end of the profile.
     let a = p.area(9.0..12.0, &sheet(&p), 0.2).unwrap();
     assert!((a.missing - 2.0).abs() < 1e-3 && (a.length - 1.0).abs() < 1e-3);
-}
-
-#[test]
-fn an_extreme_point_at_the_end_of_the_range_is_none() {
-    let p = Profile::new(sample(|x| Some(-0.1 * x * x + 0.3 * x), 0.0, 1));
-    let top = |r| p.extremum(r, Extreme::Highest, None, 1.0).unwrap();
-    let found = top(-3.0..5.0).unwrap();
-    assert!(
-        (found.point.x - 1.5).abs() < 1e-3 && (found.height.value - 0.225).abs() < 1e-5,
-        "{found:?}"
-    );
-    assert_eq!(top(2.0..5.0).unwrap_err(), ExtremumReject::AtEnd);
 }
 
 #[test]
@@ -569,64 +617,86 @@ fn bead(x: f64) -> f64 {
     }
 }
 
-fn crown(
-    z: impl Fn(f64) -> Option<f64>,
-    seed: u64,
-    range: std::ops::Range<f32>,
-) -> Result<Extremum, ExtremumReject> {
-    let p = Profile::new(sample(z, 0.01, seed));
-    p.extremum(range, Extreme::Highest, None, 1.0).unwrap()
+#[test]
+fn the_top_of_a_parabola_is_between_the_samples() {
+    let hill = |x: f64| -0.1 * x * x + 0.3 * x;
+    for (sign, extreme) in [(1.0, Extreme::Highest), (-1.0, Extreme::Lowest)] {
+        let p = Profile::new(sample(|x| Some(sign * hill(x)), 0.0, 1));
+        let top = |r| p.extremum(r, extreme, None, 1.0).unwrap();
+        let found = top(-3.0..5.0).unwrap();
+        close(found.height, sign * 0.225, 1e-5);
+        assert!((found.point.x - 1.5).abs() < 1e-3, "{found:?}");
+        assert_eq!(top(2.0..5.0).unwrap_err(), ExtremumReject::AtEnd);
+    }
 }
 
-/// The samples on the crown are missing. The highest of the others is not the crown.
+/// What is no crown, under noise: the parabola of a window over an edge stands above the surface, the
+/// highest sample of a slope lies inside the range now and then, and the highest sample beside a hole
+/// is not the crown that is missing.
 #[test]
-fn a_crown_in_a_hole_is_refused() {
-    for hole in [0.3, 0.8, 2.0] {
+fn a_crown_that_is_not_there_says_why() {
+    type Shape = fn(f64) -> Option<f64>;
+    let cases: [(&str, Shape, Option<ExtremumReject>); 8] = [
+        ("a bead", |x| Some(bead(x)), None),
+        (
+            "without one sample, and a hole elsewhere",
+            |x| ((x - 0.1).abs() > 0.01 && (x - 2.4).abs() > 0.4).then(|| bead(x)),
+            None,
+        ),
+        (
+            "a rib",
+            |x| Some(if x.abs() < 2.0 { 1.0 } else { 0.0 }),
+            Some(ExtremumReject::OtherShape),
+        ),
+        (
+            "a ridge",
+            |x| Some((3.0 - x.abs()).max(0.0)),
+            Some(ExtremumReject::OtherShape),
+        ),
+        ("a ramp", |x| Some(0.02 * x), Some(ExtremumReject::AtEnd)),
+        (
+            "a small hole",
+            |x| (x.abs() > 0.3).then(|| bead(x)),
+            Some(ExtremumReject::Hole),
+        ),
+        (
+            "a hole",
+            |x| (x.abs() > 0.8).then(|| bead(x)),
+            Some(ExtremumReject::Hole),
+        ),
+        (
+            "a wide hole",
+            |x| (x.abs() > 2.0).then(|| bead(x)),
+            Some(ExtremumReject::Hole),
+        ),
+    ];
+    for (name, shape, reject) in cases {
         for seed in 1..=50 {
-            let top = crown(|x| (x.abs() > hole).then(|| bead(x)), seed, -4.0..4.0);
-            assert_eq!(top.unwrap_err(), ExtremumReject::Hole, "{hole}, {seed}");
+            let p = Profile::new(sample(shape, 0.01, seed));
+            let top = p.extremum(-4.0..4.0, Extreme::Highest, None, 1.0).unwrap();
+            assert_eq!(top.err(), reject, "{name}, {seed}");
+            if let Ok(top) = top {
+                assert!(
+                    (top.height.value - 1.0).abs() < 0.02,
+                    "{name}, {seed}: {top:?}"
+                );
+            }
         }
     }
-    // One sample in the crown, and a hole that is not near it.
-    for seed in 1..=50 {
-        let one = |x: f64| ((x - 0.1).abs() > 0.01 && (x - 2.4).abs() > 0.4).then(|| bead(x));
-        let top = crown(one, seed, -4.0..4.0).unwrap();
-        assert!((top.height.value - 1.0).abs() < 0.02, "{top:?}");
-    }
 }
 
-/// The parabola of a window that reaches over an edge stands above the surface.
-#[test]
-fn a_flat_top_and_a_ridge_have_no_crown() {
-    let rib = |x: f64| Some(if x.abs() < 2.0 { 1.0 } else { 0.0 });
-    let ridge = |x: f64| Some((3.0 - x.abs()).max(0.0));
-    for seed in 1..=50 {
-        for top in [crown(rib, seed, -4.0..4.0), crown(ridge, seed, -4.0..4.0)] {
-            assert_eq!(top.unwrap_err(), ExtremumReject::OtherShape, "{seed}");
-        }
-        assert!(crown(|x| Some(bead(x)), seed, -4.0..4.0).is_ok(), "{seed}");
-    }
-}
-
-/// The highest of many noisy samples of a slope lies inside the range now and then.
-#[test]
-fn a_ramp_has_no_crown() {
-    for seed in 1..=200 {
-        let top = crown(|x| Some(0.02 * x), seed, -3.0..3.0);
-        assert_eq!(top.unwrap_err(), ExtremumReject::AtEnd, "{seed}");
-    }
-}
-
-/// Five samples on each side of the point, as documented.
+/// Five samples on each side of the point: 0.5 mm hold 11 of 0.05 mm, wherever the range begins.
 #[test]
 fn a_crown_needs_five_samples_on_each_side() {
     let p = Profile::new(sample(|x| Some(bead(x)), 0.0, 1));
-    let top = |width| {
-        p.extremum(-4.0..4.0, Extreme::Highest, None, width)
+    let top = |from: f32, width| {
+        p.extremum(from..4.0, Extreme::Highest, None, width)
             .unwrap()
     };
-    assert_eq!(top(0.42).unwrap_err(), ExtremumReject::TooFewPoints);
-    assert!(top(0.52).is_ok());
+    assert_eq!(top(-4.0, 0.42).unwrap_err(), ExtremumReject::TooFewPoints);
+    for from in [-1.8, -1.6, -0.7] {
+        assert!(top(from, 0.5).is_ok(), "{from}");
+    }
 }
 
 /// The edge lies anywhere between the last sample of the face and the first one of the floor.
@@ -650,6 +720,12 @@ fn a_face_ends_halfway_to_the_floor_beside_it() {
     let face = p.line(-9.0..1.5, &PieceConfig::default()).unwrap();
     let e = p.end_of_face(&face.fit.unwrap(), FaceEnd::Right, 0.12);
     assert!((e.unwrap().unwrap().x - 2.12).abs() < 1e-3);
+    // The last sample of the face lies off its line: the middle is that between it and the floor.
+    let low = |x: f64| Some([0.0, -0.08, -0.3][usize::from(x > 1.98) + usize::from(x > 2.02)]);
+    let p = Profile::new(sample(low, 0.0, 1));
+    let face = p.line(-9.0..1.5, &PieceConfig::default()).unwrap();
+    let e = p.end_of_face(&face.fit.unwrap(), FaceEnd::Right, 0.1);
+    assert!((e.unwrap().unwrap().x - 2.025).abs() < 1e-3);
 }
 
 /// What a piece takes for its correlation does not jump with its length.
@@ -666,39 +742,4 @@ fn the_sigma_of_a_piece_has_no_jump() {
     let factors: Vec<f64> = (240..=400).map(factor).collect();
     assert!(factors.windows(2).all(|w| (w[1] - w[0]).abs() < 0.05));
     assert!((factors[160] - 2.5).abs() < 1e-9, "{}", factors[160]);
-}
-
-/// 0.5 mm hold 11 samples of 0.05 mm, wherever the range begins.
-#[test]
-fn a_sample_at_the_end_of_a_window_counts() {
-    let p = Profile::new(sample(|x| Some((1.0 - x * x / 4.0).max(0.0)), 0.0, 1));
-    let line = Line2f {
-        p: Point2f::origin(),
-        dir: Vec2f::new(1.0, 0.0),
-    };
-    let base = Fit::<Line2f>::known(line, (-10.0, 10.0), None).unwrap();
-    for from in [-1.8, -1.6, 0.7] {
-        let top = p.extremum(from..from + 1.0, Extreme::Highest, Some(&base), 0.5);
-        assert_eq!(top.unwrap().unwrap_err(), ExtremumReject::AtEnd, "{from}");
-    }
-}
-
-/// The corner and the end of a face state covariances that a distance takes.
-#[test]
-fn a_found_point_goes_into_a_distance_with_its_sigma() {
-    let p = Profile::new(sample(
-        |x| Some(if x < 0.0 { 0.3 * x } else { -0.7 * x }),
-        0.01,
-        3,
-    ));
-    let cfg = PieceConfig::default();
-    let fit = |a: f32, b: f32| p.line(a..b, &cfg).unwrap().fit.unwrap();
-    let (left, right) = (fit(-6.0, -0.2), fit(0.2, 6.0));
-    let end = p.end_of_face(&left, FaceEnd::Right, 0.1).unwrap().unwrap();
-    for point in [corner(&left, &right).unwrap().point, end] {
-        for line in [&left, &right] {
-            let sigma = point_line_distance(point, line).sigma;
-            assert!(sigma.is_some_and(|s| s.is_finite() && s > 0.0), "{sigma:?}");
-        }
-    }
 }

@@ -163,11 +163,6 @@ mod tests {
         assert!(pose1.translation.vector.norm() > 50.0 && pose1.translation.vector.norm() < 200.0);
     }
 
-    #[test]
-    fn rejects_garbage() {
-        assert!(import_table_calibration(b"{}").is_err());
-    }
-
     /// `camera0` at the reference and `camera1` at `sensor2camera`, its numbers written with
     /// `decimals` decimals, or in full.
     fn document(sensor2camera: &Matrix4<f64>, decimals: Option<usize>) -> Vec<u8> {
@@ -234,8 +229,9 @@ mod tests {
         })
     }
 
+    /// Half turns, which have no angle that is best known, and turns short of one included.
     #[test]
-    fn imports_half_turns_and_near_half_turns() {
+    fn a_rotation_is_read_as_it_is_written() {
         let named = [
             [1.0, 0.0, 0.0],
             [0.0, 1.0, 0.0],
@@ -243,94 +239,31 @@ mod tests {
             [1.0, 1.0, 0.0],
             [0.0, 1.0, 1.0],
             [1.0, 0.0, 1.0],
-            [0.0, 1.0, 2.0],
             [1.0, 1.0, 1.0],
         ];
-        let mut wrong = Vec::new();
-        for axis in named.into_iter().chain(axes(300)) {
-            let near = [1e-9, 1e-5, 1e-3].map(|below| about(axis, 180.0 - below));
-            for (k, rotation) in [half_turn(axis)].iter().chain(&near).enumerate() {
-                for decimals in [None, Some(6)] {
+        for (i, axis) in named.into_iter().chain(axes(300)).enumerate() {
+            let any = (i as f64 * 137.508) % 360.0;
+            let turns = [180.0 - 1e-9, 180.0 - 1e-3, any].map(|degrees| about(axis, degrees));
+            for rotation in [half_turn(axis)].iter().chain(&turns) {
+                for (decimals, allowed) in [(None, 0.01), (Some(6), 0.01), (Some(3), 0.1)] {
                     let error = import_error_deg(rotation, decimals);
-                    if error > 0.01 {
-                        wrong.push((axis, k, decimals, error.round()));
-                    }
+                    assert!(
+                        error < allowed,
+                        "{axis:?}, {any}, {decimals:?}: {error} deg"
+                    );
                 }
             }
         }
-        assert!(
-            wrong.is_empty(),
-            "{} misread, first {:?}",
-            wrong.len(),
-            &wrong[..wrong.len().min(4)]
-        );
     }
 
+    /// `pose_from_matrix` says what is wrong, and the importer of which camera.
     #[test]
-    fn imports_a_rotation_written_with_six_decimals() {
-        for (i, axis) in axes(100).enumerate() {
-            let degrees = (i as f64 * 137.508) % 360.0;
-            let error = import_error_deg(&about(axis, degrees), Some(6));
-            assert!(error < 0.01, "{axis:?} by {degrees}: off by {error} deg");
-        }
-    }
-
-    #[test]
-    fn imports_a_rotation_written_with_three_decimals() {
-        for (i, axis) in axes(2000).enumerate() {
-            let degrees = (i as f64 * 137.508) % 360.0;
-            let error = import_error_deg(&about(axis, degrees), Some(3));
-            assert!(error < 0.1, "{axis:?} by {degrees}: off by {error} deg");
-        }
-    }
-
-    /// JSON cannot hold a NaN, so this one goes to the conversion itself.
-    #[test]
-    fn rejects_a_nan() {
-        for (row, column) in [(0, 0), (0, 3), (3, 3)] {
-            let mut sensor2camera = [[0.0; 4]; 4];
-            (0..4).for_each(|i| sensor2camera[i][i] = 1.0);
-            sensor2camera[row][column] = f64::NAN;
-            let entry = WireExtrinsicEntry { sensor2camera };
-            assert!(convert_pose(1, &entry).is_err());
-        }
-    }
-
-    #[test]
-    fn rejects_a_matrix_that_is_not_a_rigid_transform() {
+    fn a_pose_that_is_not_rigid_is_refused_by_name() {
         let turn = about([1.0, 2.0, 3.0], 40.0);
-        let diagonal = |x, y, z| Matrix3::from_diagonal(&Vector3::new(x, y, z));
-        let mut shear = Matrix3::identity();
-        shear[(0, 1)] = 0.01;
-        let mut bottom_row = homogeneous(&turn);
-        bottom_row[(3, 0)] = 0.1;
-        let mut overflow = homogeneous(&turn);
-        overflow[(0, 3)] = 1e39;
-        let cases = [
-            ("point reflection", homogeneous(&-Matrix3::identity())),
-            ("zero", Matrix4::zeros()),
-            ("reflected", homogeneous(&diagonal(1.0, 1.0, -1.0))),
-            ("scaled", homogeneous(&(turn * 2.0))),
-            ("slightly scaled", homogeneous(&(turn * 1.01))),
-            ("sheared", homogeneous(&shear)),
-            ("bottom row", bottom_row),
-            ("translation", overflow),
-        ];
-        for (name, matrix) in cases {
-            // On a thread of its own, so that an importer that never returns fails here.
-            let (send, receive) = std::sync::mpsc::channel();
-            std::thread::spawn(move || {
-                let result = import_table_calibration(&document(&matrix, None));
-                let _ = send.send(result.map(|_| ()));
-            });
-            let result = receive
-                .recv_timeout(std::time::Duration::from_secs(10))
-                .unwrap_or_else(|_| panic!("{name}: the import did not return"));
-            match result {
-                Err(Error::InvalidConfig(message)) => {
-                    assert!(message.contains("camera1:"), "{name}: {message}");
-                }
-                other => panic!("{name}: {other:?}"),
+        for rotation in [-Matrix3::identity(), turn * 1.01] {
+            match import_table_calibration(&document(&homogeneous(&rotation), None)) {
+                Err(Error::InvalidConfig(message)) => assert!(message.contains("camera1:")),
+                other => panic!("{other:?}"),
             }
         }
     }

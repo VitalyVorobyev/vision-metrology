@@ -345,3 +345,154 @@ impl RigPoseEstimator {
         Ok(RigSmoothed { frames: out, gated })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use nalgebra::{DMatrix, DVector, Isometry2};
+    use vm_primitives::{Point2f, Vec2f};
+
+    use super::super::types::{MotionNoise, RigFrame, RigStats, ViewUse};
+    use super::*;
+
+    const STEPS: usize = 7;
+
+    /// Seven steps with covariances of their own, the fifth of them bridged, all seen from one
+    /// lift point.
+    fn trajectory(lever: Vector2<f64>) -> RigTrajectory {
+        let frame = |k: usize| {
+            let x = k as f32;
+            RigFrame {
+                frame: k,
+                step: match k {
+                    0 => RigStep::Anchor,
+                    5 => RigStep::Bridged,
+                    _ => RigStep::Measured,
+                },
+                pose: Isometry2::new(Vec2f::new(3.0, -2.0), 0.4),
+                covariance: Matrix3::zeros(),
+                increment: Isometry2::new(
+                    Vec2f::new(0.4 + 0.05 * (2.0 * x).sin(), 0.1 * (3.0 * x).cos()),
+                    0.02 + 0.01 * (5.0 * x).sin(),
+                ),
+                increment_covariance: Matrix3::new(
+                    4e-4, 1e-4, 2e-6, 1e-4, 9e-4, -3e-6, 2e-6, -3e-6, 1e-6,
+                ) * (1.0 + 0.3 * x),
+                views_used: 1,
+                residual_rms_mm: None,
+                residual_max_mm: None,
+                residual_scale: 1.0,
+            }
+        };
+        let seen = ViewUse {
+            outcome: ViewOutcome::Used,
+            lever_mm: Some(Point2f::new(lever.x as f32, lever.y as f32)),
+            ..ViewUse::MISSING
+        };
+        RigTrajectory {
+            frames: (0..=STEPS).map(frame).collect(),
+            stats: RigStats {
+                frames: STEPS + 1,
+                measured: STEPS - 1,
+                single_view: 0,
+                bridged: 1,
+                longest_bridge: 1,
+                residual_median_mm: None,
+                residual_max_mm: None,
+            },
+            views: 1,
+            uses: vec![seen; STEPS],
+        }
+    }
+
+    /// Without a gate the smoother is the least squares over all steps at once: every measured step
+    /// against its covariance, and every change between steps against the motion noise.
+    #[test]
+    fn smoothing_is_the_least_squares_over_the_whole_sequence() {
+        let c = Vector2::new(30.0, -12.0);
+        let t = trajectory(c);
+        let cfg = RigSmootherConfig {
+            motion_noise: MotionNoise {
+                translation_mm: 0.02,
+                rotation_rad: 1e-3,
+            },
+            gate_sigma: None,
+        };
+        let got = RigPoseEstimator::new().smooth(&t, &cfg).unwrap();
+
+        // The state is the motion of the lift point and the rotation.
+        let moved = |theta: f64| nalgebra::Rotation2::new(theta) * c - c;
+        let to_state = |theta: f64| {
+            let slope = (moved(theta + 1e-5) - moved(theta - 1e-5)) / 2e-5;
+            Matrix3::new(1.0, 0.0, slope.x, 0.0, 1.0, slope.y, 0.0, 0.0, 1.0)
+        };
+        let (mut h, mut g) = (
+            DMatrix::zeros(3 * STEPS, 3 * STEPS),
+            DVector::zeros(3 * STEPS),
+        );
+        for (k, f) in t.frames[1..].iter().enumerate() {
+            if f.step == RigStep::Measured {
+                let theta = f64::from(f.increment.rotation.angle());
+                let at = f.increment.translation.vector.cast::<f64>() + moved(theta);
+                let j = to_state(theta);
+                let cov = j * f.increment_covariance.cast::<f64>() * j.transpose();
+                let info = cov.try_inverse().unwrap();
+                let mut here = h.fixed_view_mut::<3, 3>(3 * k, 3 * k);
+                here += info;
+                let mut here = g.fixed_rows_mut::<3>(3 * k);
+                here += info * Vector3::new(at.x, at.y, theta);
+            }
+            if k > 0 {
+                for (i, sigma) in [0.02f64, 0.02, 1e-3].into_iter().enumerate() {
+                    let (a, b, w) = (3 * k - 3 + i, 3 * k + i, f64::from(sigma as f32).powi(-2));
+                    h[(a, a)] += w;
+                    h[(b, b)] += w;
+                    h[(a, b)] -= w;
+                    h[(b, a)] -= w;
+                }
+            }
+        }
+        let cov = h.try_inverse().unwrap();
+        let x = &cov * g;
+        let mut pose = t.frames[0].pose.cast::<f64>();
+        for (k, f) in got.frames[1..].iter().enumerate() {
+            let s = x.fixed_rows::<3>(3 * k);
+            let at = Vector2::new(s[0], s[1]) - moved(s[2]);
+            let off = f.increment.translation.vector.cast::<f64>() - at;
+            assert!(off.norm() < 1e-6, "step {k}: {off}");
+            assert!((f64::from(f.increment.rotation.angle()) - s[2]).abs() < 1e-7);
+            let back = to_state(s[2]).try_inverse().unwrap();
+            let want = back * cov.fixed_view::<3, 3>(3 * k, 3 * k) * back.transpose();
+            let off = (f.increment_covariance.cast::<f64>() - want).abs();
+            let sd = want.diagonal().map(f64::sqrt);
+            assert!(
+                off.component_div(&(sd * sd.transpose())).max() < 1e-5,
+                "step {k}: {off}"
+            );
+            pose = Isometry2::new(at, s[2]) * pose;
+            assert!(
+                (f.pose.translation.vector.cast::<f64>() - pose.translation.vector).norm() < 1e-5
+            );
+        }
+    }
+
+    /// Two steps differ by their own errors and by the motion noise of the steps between them.
+    #[test]
+    fn two_steps_agree_within_their_errors_and_the_motion() {
+        let step = |x: f64, var: f64| FilterStep {
+            seen: Some((Vector3::new(x, 0.0, 0.0), Matrix3::identity() * var)),
+            x: Vector3::zeros(),
+            p: Matrix3::zeros(),
+            p_pred: Matrix3::zeros(),
+            gated: false,
+            outlying: false,
+        };
+        let apart = disagreement(
+            &[step(1.0, 1.0), step(7.0, 2.0)],
+            0,
+            1,
+            &Matrix3::identity(),
+            3,
+        );
+        assert!((apart.unwrap() - 6.0).abs() < 1e-12);
+    }
+}

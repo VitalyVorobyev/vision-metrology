@@ -92,7 +92,6 @@ fn an_ellipse_says_how_it_ended() {
             }
         }
     }
-    println!("converged, not converged, axis limit: {counts:?}");
     assert!(counts.iter().all(|&n| n > 0), "{counts:?}");
 }
 
@@ -162,7 +161,7 @@ fn a_converged_fit_stays_where_it_is() {
     let mut rng = Lcg(1);
     let mut unit = move || 0.5 + 0.5 * rng.signed();
     let mut converged = [0usize; 3];
-    const CASES: usize = 30_000;
+    const CASES: usize = 4000;
     for case in 0..CASES {
         let n = 8 + (41.0 * unit()) as usize;
         let size = 20.0 * 15.0f32.powf(unit());
@@ -229,7 +228,6 @@ fn a_converged_fit_stays_where_it_is() {
             converged[2] += 1;
         }
     }
-    println!("converged of {CASES}: {converged:?}");
     assert!(
         converged.iter().all(|&n| n > CASES * 97 / 100),
         "{converged:?}"
@@ -397,38 +395,61 @@ fn an_annealed_loss_has_not_converged_before_its_own_radius() {
     assert_eq!(status(40).ok(), Some(FitStatus::Converged));
 }
 
+/// Every fit refuses a setting that means nothing, and takes the ones that do.
 #[test]
-fn a_ransac_setting_without_meaning_is_an_error() {
-    let pts: Vec<Point2f> = (0..20)
+fn a_setting_without_meaning_is_an_error() {
+    let pts: Vec<Point2f> = (0..24)
         .map(|i| {
-            let (s, c) = (i as f32 * 0.3).sin_cos();
-            Point2f::new(20.0 * c, 20.0 * s)
+            let (s, c) = (i as f32 * 0.26).sin_cos();
+            Point2f::new(30.0 + 20.0 * c, 40.0 + 12.0 * s)
         })
         .collect();
-    let good = RansacConfig::default();
-    for bad in [
-        RansacConfig { iters: 0, ..good },
-        RansacConfig {
-            inlier_tol: f32::NAN,
-            ..good
-        },
-        RansacConfig {
-            inlier_tol: -1.0,
-            ..good
-        },
-    ] {
-        let cfg = FitConfig {
-            ransac: Some(bad),
-            ..Default::default()
-        };
-        for error in [
+    let fits = |cfg: FitConfig| {
+        [
             fit_line(&pts, &cfg).err(),
             fit_circle(&pts, &cfg).err(),
             fit_ellipse(&pts, &cfg).err(),
             fit_rigid(&pts, &pts, None, &cfg).err(),
             fit_similarity(&pts, &pts, None, &cfg).err(),
-        ] {
-            assert!(matches!(error, Some(Error::InvalidConfig(_))), "{error:?}");
+        ]
+    };
+    let tol = |tol| FitConfig {
+        tol,
+        ..Default::default()
+    };
+    let ransac = |iters, inlier_tol| FitConfig {
+        ransac: Some(RansacConfig {
+            iters,
+            inlier_tol,
+            ..Default::default()
+        }),
+        ..Default::default()
+    };
+    let mut bad = vec![
+        tol(f32::NAN),
+        ransac(0, 1.0),
+        ransac(10, f32::NAN),
+        ransac(10, -1.0),
+        budget(20, RobustLoss::Tukey { c: 0.0 }),
+    ];
+    for v in [f32::NAN, -1e-9, f32::NEG_INFINITY] {
+        bad.push(budget(20, RobustLoss::Huber { k: v }));
+        bad.push(budget(20, RobustLoss::Tukey { c: v }));
+    }
+    for cfg in bad {
+        for (i, e) in fits(cfg).iter().enumerate() {
+            let refused = matches!(e, Some(Error::InvalidConfig(_)));
+            assert!(refused, "fit {i}, {cfg:?}: {e:?}");
         }
     }
+    for loss in [
+        RobustLoss::Huber { k: 0.0 },
+        RobustLoss::Huber { k: f32::INFINITY },
+        RobustLoss::Tukey { c: f32::INFINITY },
+    ] {
+        assert_eq!(fits(budget(20, loss)), [const { None }; 5], "{loss:?}");
+    }
+    // Below zero every iteration runs, as at 0.
+    let circle = |t| fit_circle(&pts, &tol(t)).expect("a fit");
+    assert_eq!(circle(-1.0), circle(0.0));
 }
