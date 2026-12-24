@@ -234,19 +234,26 @@ impl HeightMap {
     /// differences of four cells in a row, which are 0 on any parabola. The larger of the two
     /// directions, because cells that share their noise differ by less. `None` for a few cells.
     fn scatter(&self, mask: Option<ImageView<'_, u8>>) -> Option<f64> {
-        let (w, h) = (self.grid.width, self.grid.height);
-        let cell = |col: usize, row: usize| {
-            let z = self.z.as_view().row(row)[col];
-            let inside = mask.as_ref().is_none_or(|m| m.row(row)[col] != 0);
-            (inside && z.is_finite()).then_some(f64::from(z))
-        };
+        let h = self.grid.height;
+        let z = self.z.as_view();
         let along = |right: usize, down: usize| {
             let mut squares = Vec::new();
             for row in 0..h.saturating_sub(3 * down) {
-                for col in 0..w.saturating_sub(3 * right) {
-                    let z = |k: usize| cell(col + k * right, row + k * down);
-                    if let (Some(a), Some(b), Some(c), Some(d)) = (z(0), z(1), z(2), z(3)) {
-                        squares.push((a - d + 3.0 * (c - b)).powi(2));
+                // The four cells of every place in this row. NaN is a missing one.
+                let four = |k: usize| z.row(row + k * down).get(k * right..).unwrap_or(&[]);
+                let (a, b, c, d) = (four(0), four(1), four(2), four(3));
+                let cells = a.iter().zip(b).zip(c).zip(d);
+                let inside = |col: usize| {
+                    let on = |k: usize| {
+                        mask.as_ref()
+                            .is_none_or(|m| m.row(row + k * down)[col + k * right] != 0)
+                    };
+                    mask.is_none() || (0..4).all(on)
+                };
+                for (col, (((a, b), c), d)) in cells.enumerate() {
+                    let v = f64::from(a - d) + 3.0 * f64::from(c - b);
+                    if v.is_finite() && inside(col) {
+                        squares.push(v * v);
                     }
                 }
             }
@@ -276,7 +283,7 @@ impl HeightMap {
     /// mask**, with the shape taken out: on a slope the cells scatter more than on the plate. As many
     /// of them count as one as on the plane.
     ///
-    /// On rendered scans it was 0.9 of the real scatter for a level plate, 1.0 for a dome of 0.5 mm
+    /// On rendered scans it was 0.9 of the real scatter for a level plate, 1.1 for a dome of 0.5 mm
     /// and 1.2 for one of 1.5 mm. The error at the border of the mask, of half a cell times the
     /// height there, is not in it, nor is an error that all cells share.
     ///

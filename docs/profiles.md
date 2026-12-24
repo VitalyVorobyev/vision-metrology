@@ -226,7 +226,7 @@ it over several profiles before you compare it with a tolerance.
 **Add an allowance.** One pixel of the image is `mm_per_px / sin(angle)` of height, with the angle
 between the light sheet and the optical axis: 0.1 mm at 0.05 mm per pixel and 30°. So 0.04 px are
 0.004 mm. Without it, a step measured on a fine, bright stripe without speckle is off by more than 3
-`sigma` in one of four cases; with it in none of 300. For a volume the allowance counts over the
+`sigma` in one of 7 cases; with it in none of 300. For a volume the allowance counts over the
 whole area.
 
 This number comes from rendered images. On real parts the allowance for a clear edge in a photograph

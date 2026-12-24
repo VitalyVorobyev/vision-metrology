@@ -182,7 +182,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   a model that shrinks every point to one place fits them all. A bound on the scale, or a
   consensus counted by distinct scene points, would exclude it.
 - **The error of a level stripe between two pixel rows is not in the stated deviation of a profile.**
-  All samples of a level face share it, about 0.04 px, so a fine stripe without speckle states half of
+  All samples of a level face share it, about 0.04 px, so a fine stripe without speckle states 0.6 of
   its real scatter ([evidence](../evidence/profiles.md#steps)). The guide asks for an allowance. The
   extractor would have to state it for each sample.
 - **`Profile::end_of_face` cannot tell a rounded edge or a dark stain from a sharp edge.** The gap is

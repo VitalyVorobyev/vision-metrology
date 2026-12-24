@@ -529,3 +529,16 @@ fn a_grid_of_billions_of_cells_is_refused() {
         Err(Error::InvalidConfig(_))
     ));
 }
+
+/// A map or a mask too narrow to show its own noise takes that of the plane.
+#[test]
+fn a_volume_of_a_narrow_map() {
+    let plane = map_of(80, 40, |_, _| Some(0.0));
+    let plane = plane.plane(None, &FitConfig::default()).unwrap();
+    for (w, h) in [(1, 1), (1, 40), (2, 30), (3, 3), (40, 1), (4, 4)] {
+        let volume = map_of(w, h, |_, _| Some(0.5)).volume(&plane, None).unwrap();
+        let want = 0.5 * volume.area;
+        assert!((volume.net.value - want).abs() < 1e-6, "{w} by {h}");
+        assert!(volume.net.sigma.is_some(), "{w} by {h}");
+    }
+}

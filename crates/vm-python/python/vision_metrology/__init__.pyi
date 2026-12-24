@@ -3647,7 +3647,7 @@ class HeightMap:
 
         The sigma of `net` holds the error of the plane and the noise of the cells under the mask, which
         is larger on a slope. On rendered scans it was 0.9 of the real scatter for a level plate,
-        1.0 for a dome of 0.5 mm and 1.2 for one of 1.5 mm. The border of the mask, half a cell times
+        1.1 for a dome of 0.5 mm and 1.2 for one of 1.5 mm. The border of the mask, half a cell times
         the height there, is not in it, nor is an error that all cells share."""
 
 def plane_step(datum: PlaneFit, other: PlaneFit) -> PlaneStep:
