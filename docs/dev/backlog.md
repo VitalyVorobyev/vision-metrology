@@ -102,7 +102,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **The end points of a strip change its amplitude by up to 0.6%.** The smoothing kernel is
   `ceil(3σ)` samples long, and rounded end points can put the spacing a hair under 1 px, which
   adds a sample. Positions move by 4·10⁻⁶ px. Taking a spacing within 10⁻⁴ of `step` for `step`
-  corrects it and changes the pinned caliper output (`tests/caliper_bits.rs`).
+  corrects it.
 - **A distractor within about 2 px of a bead's edge merges with it.** The edge detector
   sees one edge, so `clearance` never sees the distractor, and the width reads about
   0.4 px short ([`docs/bead.md`](../bead.md)). A fix needs a profile-shape check, such as
@@ -220,7 +220,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **No measurement has been compared with a part of certified size**, and no laser scan with known
   heights exists. The next evidence should come from there, not from more drawn scenes.
 - **`import_laser_plane` is not fuzzed**, unlike the other importers.
-- **`tests/caliper_bits.rs` checks its hash on macOS arm64 only**, which CI does not run.
 
 
 ## Code health
