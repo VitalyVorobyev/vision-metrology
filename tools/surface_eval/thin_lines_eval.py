@@ -157,8 +157,9 @@ def hit_leads(a, b, rng):
     return pa, pb, np.percentile(da - db, [2.5, 97.5])
 
 
-def compare(pool, root, dataset, side, chosen) -> list[str]:
-    """Table rows. `chosen` maps a method's label to its settings per metric, the candidate first."""
+def compare(pool, root, dataset, side, chosen, out=None) -> list[str]:
+    """Table rows. `chosen` maps a method's label to its settings per metric, the candidate first.
+    `out` is a folder for the results per image."""
     data = tl.items(root, dataset, side)
     rows, rng = [], np.random.default_rng(0)
     if dataset.startswith("dagm"):
@@ -173,6 +174,8 @@ def compare(pool, root, dataset, side, chosen) -> list[str]:
             top = np.sort(g[:, 0])[::-1][: int(0.15 * len(g))]
             hits[label] = g[:, 0], hits_at(pool, bad, method, select, top)
             limits[label] = alarm_threshold(g[:, 0])
+        raw = {f"{lab} {m} {k}": x for m, v in (("auc", aucs), ("found", hits))
+               for lab, pair in v.items() for k, x in enumerate(pair)}
         metrics = [("AUC", aucs, auc_leads), ("found", hits, hit_leads)]
         results = [(m, lab, fn(v[first], v[lab], rng)) for m, v, fn in metrics
                    for first in [next(iter(v))] for lab in v]
@@ -185,8 +188,11 @@ def compare(pool, root, dataset, side, chosen) -> list[str]:
             c[label] = false[..., 0], share[..., 0]
             over = np.flatnonzero(false[..., 0].sum(0) > per_image * len(data))
             limits[label] = thresholds[over[0] if len(over) else -1]
+        raw = {f"{lab} {k}": x for lab, pair in c.items() for k, x in enumerate(pair)}
         first = next(iter(c))
         results = [("found", lab, share_leads(c[first], c[lab], count, per_image, rng)) for lab in c]
+    if out is not None:
+        np.savez_compressed(out / f"{dataset}_{side}.npz", **raw)
     for metric, label, (a, b, (low, high)) in results:
         limit = f"{limits[label]:.3g}" if metric == "found" else ""
         if label == next(iter(chosen)):
@@ -309,6 +315,7 @@ def main() -> int:
     parser.add_argument("--split", choices=("dev", "test"), default="dev")
     parser.add_argument("--datasets", nargs="+", choices=DATASETS, default=DATASETS)
     parser.add_argument("--methods", nargs="+", choices=list(GRIDS), default=list(GRIDS))
+    parser.add_argument("--out-dir", type=pathlib.Path, help="keep the results per image here")
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()
     cv2.setNumThreads(1)
@@ -319,8 +326,8 @@ def main() -> int:
         print("| Set | Metric | Method | Value | Candidate less this | Threshold |"
               "\n|---|---|---|---|---|---|")
         for dataset in args.datasets:
-            print("\n".join(compare(pool, args.data_root, dataset, args.split, CHOSEN[dataset])),
-                  flush=True)
+            print("\n".join(compare(pool, args.data_root, dataset, args.split, CHOSEN[dataset],
+                                    args.out_dir)), flush=True)
     return 0
 
 
