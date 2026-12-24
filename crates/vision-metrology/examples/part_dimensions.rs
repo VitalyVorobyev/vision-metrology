@@ -188,7 +188,7 @@ fn main() -> Result<(), Error> {
     // 3. Measure edge points in the image.
     let measured = features.apply(&image, &part.pose);
 
-    // 4. Convert them to millimetres, and fit there. The radius of the loss is a length too.
+    // 4. Convert them to millimetres, and fit there. The radius of the loss and `tol` are lengths too.
     let mut points = Vec::new();
     for object in measured {
         let hits = object?.hits;
@@ -200,6 +200,7 @@ fn main() -> Result<(), Error> {
     }
     let cfg = FitConfig {
         loss: RobustLoss::Tukey { c: 0.06 },
+        tol: 2e-5,
         ..FitConfig::default()
     };
     let [right, top, left, bottom, rim] = points.try_into().expect("five features");
