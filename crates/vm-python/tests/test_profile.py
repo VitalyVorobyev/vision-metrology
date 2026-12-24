@@ -135,7 +135,7 @@ def test_the_frame_has_no_default():
         with pytest.raises(TypeError, match="missing 1 required positional argument"):
             call(points)
     # A camera looks along its z axis, so a rise towards it lowers z.
-    assert vm.ProfileFrame.of_sheet(vm.LaserPlane((0.0, 1.0, 0.0), 0.0)).up[2] == -1.0
+    assert vm.ProfileFrame.of_sheet(vm.LaserPlane((0.0, 1.0, 0.0), -10.0)).up[2] == -1.0
 
 
 def test_what_has_no_crown():

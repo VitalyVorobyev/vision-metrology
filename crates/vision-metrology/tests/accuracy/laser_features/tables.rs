@@ -531,7 +531,7 @@ fn wrong_sheet() {
         let up = along.cross(&feed);
         for (name, sheet) in [
             (
-                "0.05 mm along the feed",
+                "0.05 mm along its normal",
                 LaserPlane::new(n.cast(), (d + 0.05) as f32).unwrap(),
             ),
             ("0.1 deg about the profile", turned(along)),

@@ -47,10 +47,10 @@ many points that the robust loss dropped, or points that do not determine the sh
 |---|---|
 | Step | The distance between two pieces at the step: midway between their facing ends, perpendicular to the datum piece. Both lines are extended to there. Positive when the other piece is above. Beside it the angle between them. The pieces may not overlap along the datum, and the largest angle is an argument |
 | Flush | The step between the faces of two sheets |
-| Gap | Along the face of the datum sheet, between the outermost points of the two edges. For a rounded edge this is the point of the circle whose tangent is square to the datum face, which is how a drawing dimensions it. The laser hardly sees that point, so it is taken from the fitted circle and not from the last sample. For a sharp edge it is where the stripe falls to half of its brightness on the face, or where the profile leaves the face by more than a given drop before that. The last sample lies 1 to 2 px too far out, by the blur of the lens. A sample between a quarter and half of the brightness does not end the face: it can be a grain of speckle. Nor does a drop of less than 5 times the scatter of the face, whatever the caller gives. The shortest distance of two rounded edges is `relate::circle_circle_distance` |
+| Gap | Along the face of the datum sheet, between the outermost points of the two edges. For a rounded edge this is the point of the circle whose tangent is square to the datum face, which is how a drawing dimensions it. The laser hardly sees that point, so it is taken from the fitted circle and not from the last sample. For a sharp edge it is where the stripe falls to half of its brightness on the face. **Beside a floor or a sheet on another level both stripes are seen up to the edge, and it is where the profile crosses the middle between the two levels**; down a slope it is where the profile leaves the face by more than a given drop. A jump within three samples to a level that then stays is a floor. The last sample lies 1 to 2 px too far out, by the blur of the lens. A sample between a quarter and half of the brightness does not end the face: it can be a grain of speckle. Nor does a drop of less than 5 times the scatter of the face, whatever the caller gives. The shortest distance of two rounded edges is `relate::circle_circle_distance` |
 | Corner | The intersection of two lines, and the angle between the directions from it to the two pieces, 0 to 180° |
 | Bend radius | That of the fitted circle, on the surface that the laser sees |
-| Highest, lowest point | The extreme value of the profile smoothed by a parabola over a given width, not the extreme sample, which is the one with the largest noise. At the end of the range there is none |
+| Highest, lowest point | The extreme value of the profile smoothed by a parabola over a given width, not the extreme sample, which is the one with the largest noise. It is measured only where that parabola describes the points: not over a hole, an edge or a ridge. The profile has to fall clearly on both sides of it before it comes to such a place or to the end of the range |
 | Area | The integral of the height over the datum line along it, with the parts above and below it apart. A stretch without samples longer than a given length is not bridged: its length is reported beside the area |
 
 ### Height maps
@@ -70,7 +70,8 @@ many points that the robust loss dropped, or points that do not determine the sh
   not the minimum zone of ISO 12781, which can only be narrower. It has no standard deviation: noise
   makes it wider and never narrower.
 - **Volume** is the sum of height over the plane times the area of the cell, above and below apart,
-  with the area that has no samples beside it.
+  with the area that has no samples beside it. Its noise is that of the cells under the mask, which
+  scatter more on a flank than on the plate.
 - **A step between two regions** is the mean height of one over the plane of the other, at the
   middle of the first.
 
@@ -79,8 +80,10 @@ many points that the robust loss dropped, or points that do not determine the sh
 **The covariance of a piece is widened by the correlation that its own residuals show.** The factor
 `F = 1 + 2 Σ ρ_k` runs over the lags up to five times itself; then `n / F` samples are independent,
 and the variance of a point is multiplied by `F`, with a correction for the parameters that the
-piece spends. A piece with too few independent samples has no covariance. Fewer than 60 samples do
-not show `F`; they take the one that the caller gives from a longer piece, or 4. The same factor is
+piece spends. A piece with too few independent samples has no covariance. A short piece shows too
+little of `F` by chance, so for up to 250 samples it is at least the one that the caller gives, or 4,
+and `1000 / n` above. That floor falls without a step: a limit at one number of samples made the
+`sigma` jump there. The same factor is
 taken along the rows and along the columns of a height map, and the two are multiplied. A form
 error, such as a ripple or a range that reaches over an edge, counts as correlated noise and widens
 the `sigma`, as it should.

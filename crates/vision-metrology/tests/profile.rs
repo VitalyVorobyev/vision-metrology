@@ -668,6 +668,21 @@ fn the_sigma_of_a_piece_has_no_jump() {
     assert!((factors[160] - 2.5).abs() < 1e-9, "{}", factors[160]);
 }
 
+/// 0.5 mm hold 11 samples of 0.05 mm, wherever the range begins.
+#[test]
+fn a_sample_at_the_end_of_a_window_counts() {
+    let p = Profile::new(sample(|x| Some((1.0 - x * x / 4.0).max(0.0)), 0.0, 1));
+    let line = Line2f {
+        p: Point2f::origin(),
+        dir: Vec2f::new(1.0, 0.0),
+    };
+    let base = Fit::<Line2f>::known(line, (-10.0, 10.0), None).unwrap();
+    for from in [-1.8, -1.6, 0.7] {
+        let top = p.extremum(from..from + 1.0, Extreme::Highest, Some(&base), 0.5);
+        assert_eq!(top.unwrap().unwrap_err(), ExtremumReject::AtEnd, "{from}");
+    }
+}
+
 /// The corner and the end of a face state covariances that a distance takes.
 #[test]
 fn a_found_point_goes_into_a_distance_with_its_sigma() {

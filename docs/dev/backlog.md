@@ -188,6 +188,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`Profile::end_of_face` cannot tell a rounded edge or a dark stain from a sharp edge.** The gap is
   then wrong and sure of it ([evidence](../evidence/profiles.md#wrong-and-sure-of-it)). A test of the
   last samples for a bend, or of the fall of the brightness against the blur, could refuse them.
+- **`Profile::extremum` takes a low rib or ridge for a crown now and then**, when it stands less than
+  about 10 times the scatter over its surroundings ([evidence](../evidence/profiles.md#what-has-no-crown)).
+  A second fit, of two levels or two flanks to the same points, could tell them apart.
 - **`Profile::extremum` fits a parabola afresh at every sample**, so its time grows with the width.
   Running sums would make it linear.
 - **A calibrated tilted (Scheimpflug) sensor cannot be used.** The rig export of

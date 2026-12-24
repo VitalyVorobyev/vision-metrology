@@ -237,8 +237,10 @@ fn window(at: &[(f64, f64, u32)], i: usize, half: f64) -> Result<Local, Extremum
     if s - half < at[0].0 || s + half > at[at.len() - 1].0 {
         return Err(ExtremumReject::AtEnd);
     }
-    let begin = at[..i].partition_point(|p| p.0 < s - half);
-    let end = i + at[i..].partition_point(|p| p.0 <= s + half);
+    // A sample right at an end of the window counts, whatever the rounding of its place.
+    let reach = half * (1.0 + 1e-4);
+    let begin = at[..i].partition_point(|p| p.0 < s - reach);
+    let end = i + at[i..].partition_point(|p| p.0 <= s + reach);
     // Sums of the powers of the place, alone and times the height over the middle one.
     let (mut m, mut v, mut square) = ([0.0; 5], [0.0; 3], 0.0);
     let (mut before, mut hole) = (-1.0, 0.0f64);

@@ -802,14 +802,12 @@ def on_a_map(name):
         return dict(call=lambda: vm.HeightMap.from_image(grid(*size), heights),
                     arrays=[heights], read=lambda m: m.image)
     if method.startswith("add"):
-        points, m = section(200_000), np.eye(4)
+        # One map for all calls, since making one releases the GIL too. Level points leave its
+        # heights as they are, however often they are added.
+        points, m, made = section(200_000), np.eye(4), vm.HeightMap(grid(*size))
+        points[:, 2] = 1.0
         args = (points, m) if method == "add" else (points, (0.0, 0.2, 0.0), 3.0)
-
-        def call():
-            made = vm.HeightMap(grid(*size))
-            return [getattr(made, method)(*args), made.image]
-
-        return dict(call=call, arrays=[points, m])
+        return dict(call=lambda: [getattr(made, method)(*args), made.image], arrays=[points, m])
     made = vm.HeightMap.from_image(grid(*size), relief(*size))
     plane, mask = made.plane(), pad_mask(*size)
     if method in ("over", "fill_holes"):

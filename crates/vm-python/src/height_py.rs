@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 use pyo3::wrap_pyfunction;
 use vision_metrology::fit;
 use vision_metrology::profile as native;
-use vision_metrology::{Error, Image, Isometry3f, Point2f, Vec2f};
+use vision_metrology::{Error, Image, Point2f, Vec2f};
 
 use crate::config::FitConfig;
 use crate::convert::{Coords, In2, image_from_numpy};

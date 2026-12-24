@@ -52,8 +52,9 @@ pub(super) fn assumed(n: usize) -> f64 {
 mod tests {
     use super::correlation;
 
-    /// White noise, and noise with a known sum of correlations. The median of 50 rows: a sum that
+    /// White noise, and noise with a known sum of correlations. The median of 400 rows: a sum that
     /// follows noise to long lags comes out several times too large now and then, which moves a mean.
+    /// How often it does is checked apart.
     #[test]
     fn the_factor_of_an_autoregressive_series() {
         let mut state = 7u64;
@@ -67,8 +68,8 @@ mod tests {
                 })
                 .sum::<f64>()
         };
-        for a in [0.0, 0.5, 0.8] {
-            let mut factors = [0.0; 50];
+        for (a, most) in [(0.0, [2, 0]), (0.5, [14, 2]), (0.8, [44, 22])] {
+            let mut factors = [0.0; 400];
             for factor in &mut factors {
                 let mut x = 0.0;
                 let row: Vec<_> = (0..500)
@@ -80,11 +81,15 @@ mod tests {
                 *factor = correlation(&[row], 0.0);
             }
             factors.sort_by(f64::total_cmp);
-            let (median, want) = (factors[25], (1.0 + a) / (1.0 - a));
+            let (median, want) = (factors[200], (1.0 + a) / (1.0 - a));
             assert!(
                 (median / want - 1.0).abs() < 0.12,
                 "{a}: {median} for {want}"
             );
+            // 1.5 and 2 times the standard deviation, in up to 11 and 5.5 % of the rows.
+            let above = |k: f64| factors.iter().filter(|f| **f > k * k * want).count();
+            let tail = [above(1.5), above(2.0)];
+            assert!(tail[0] <= most[0] && tail[1] <= most[1], "{a}: {tail:?}");
         }
     }
 

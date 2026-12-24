@@ -3133,9 +3133,10 @@ class PieceConfig:
     - `min_used`: smallest share of the points in the range that the fit has to use, in [0, 1]
       (default 0.8).
     - `correlation`: how many neighbouring points count as one independent one, at least 1. The
-      residuals show it too, and the larger of the two counts. A piece of fewer than 60 points
-      is too short to show it: give it the `correlation` of a longer piece of the same profile.
-      With `None` (default) such a piece takes 4."""
+      residuals show it too, and the larger of the two counts. A short piece shows too little of
+      it by chance, so with `None` (default) it is at least 4 up to 250 points, and `1000 / n`
+      for `n` points from there to 1000. Points without correlation then state twice their
+      error: give 1 for them, or the `correlation` of a longer piece of the same profile."""
 
     fit: FitConfig
     min_points: int

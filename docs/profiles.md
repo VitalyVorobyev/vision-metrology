@@ -86,10 +86,14 @@ A `Profile` has two coordinates: the first runs along the profile, the second is
 frame says which directions these are:
 
 - **`ProfileFrame::xz`** when the points are in the frame of a table with `z` up and the feed along
-  `y`: give `laser_line_to_profile` the pose of the table. It is the default in Python. The profile
-  is then the true section of the part, even if the light sheet leans.
-- **`ProfileFrame::of_sheet`** for a head without a table. Up is towards the camera.
+  `y`: give `laser_line_to_profile` the pose of the table. The profile is then the true section of
+  the part, even if the light sheet leans.
+- **`ProfileFrame::of_sheet`** for a head without a table. Up is towards the camera. Without a pose
+  the points are in the frame of the camera, whose `z` points away from it: `xz` would turn a rise
+  into a drop.
 - **`ProfileFrame::new`** for your own origin and directions.
+
+The frame has no default.
 
 A scan line without a point stays in its place, as `None` in Rust and as a NaN row in Python. No
 function fills it. `Profile::from_laser` also keeps the brightness of the stripe, with which
@@ -123,18 +127,35 @@ profile by itself. When the part moves, find an edge or a corner of it first and
 | `seam` | two lengths | The **gap** along the face of the first sheet, between the outermost points of the two edges, and the **flush**, which is the step between the faces |
 | `corner` | point, angle | Where two lines cross, and the angle between the pieces: 180° for a flat sheet. A rounded bend has no surface there |
 | `Profile::circle` | radius | Of a bend, on the side that the laser sees |
-| `Profile::extremum` | point, height | The crown or the bottom of the profile **smoothed over a width that you give**. The highest single sample is the one with the largest error |
+| `Profile::extremum` | point, height | The crown or the bottom of a **round** shape, smoothed over a width that you give. The highest single sample is the one with the largest error |
 | `Profile::area` | area | Between the profile and a line: the section of a bead. Above and below apart, and `net` |
 
 The first piece is the datum. All of these give a reason instead of a number when there is none:
-pieces at more than your `max_angle`, sheets that touch, an extreme point that is not within its
-range.
+pieces at more than your `max_angle`, sheets that touch, a crown that cannot be measured.
+
+### Crowns
+
+`extremum` smooths the profile by a parabola over `width`. Take a width below the size of the crown
+that holds 11 samples or more, and a range that reaches down on both sides. It gives a reason and no
+number when the profile does not fall clearly on both sides before
+
+| Reason | it comes to |
+|---|---|
+| `AtEnd` | the end of the range. A ramp and a level piece have no crown |
+| `Hole` | a stretch without samples of more than a quarter of `width`: a shadow, or a shiny top |
+| `OtherShape` | an edge or a ridge |
+| `TooFewPoints` | a place with fewer than 5 samples on a side. Take a larger width |
+
+For **a flat top**, such as a rib, fit a `line` to it and take the `step`. For a ridge take the
+`corner` of its flanks. **An edge or a ridge within a few times the noise passes the test now and
+then**: @RIB@ ([evidence](evidence/profiles.md#what-has-no-crown)).
 
 ### Edges of a gap
 
-- **A sharp edge:** `end_of_face` finds where the stripe falls to half of its brightness. It is
-  right within 0.004 mm on average at 0.05 mm per pixel. `drop` ends the face where the profile
-  leaves it, such as at a step.
+- **A sharp edge:** `end_of_face` finds where the stripe falls to half of its brightness. In a gap
+  with a floor both stripes are seen, and it is where the profile crosses the middle between the
+  face and the floor. A gap is right to within 0.01 mm on average at 0.05 mm per pixel, with a floor
+  and without. `drop` ends the face at a slope, such as a chamfer.
 - **A rounded edge:** fit the circle and give `SheetEdge::Round`. The gap then begins at the
   outermost point of the circle, as on a drawing. The laser hardly lights that point. A radius of 1
   mm at 0.05 mm per sample has 18 points on the edge, too few to show their own noise: take it from
@@ -170,8 +191,11 @@ themselves do not measure over missing cells:
 
 | Operator on `image()` | With a missing cell |
 |---|---|
-| `corr::find`, `iso_contours` | Error |
-| `Edge2DDetector`, shape matching | No edge beside the cell |
+| `threshold_binary`, `threshold_band`, `threshold_hysteresis` | It is background |
+| `otsu_threshold` | It is left out |
+| `threshold_local_contrast`, `iso_contours`, `corr::find` | Error |
+| `gray_features` | Error, if it lies in a region or beside it |
+| `Edge2DDetector`, `Caliper` | No edge at the cell. Edges away from it are found |
 | `gaussian` | NaN over the whole window |
 
 ## What the standard deviation covers
