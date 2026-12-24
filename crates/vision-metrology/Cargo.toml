@@ -340,6 +340,10 @@ name = "shape_matching"
 required-features = ["matching"]
 
 [[test]]
+name = "matcher_threads"
+required-features = ["matching", "rayon"]
+
+[[test]]
 name = "model_format"
 required-features = ["matching", "serde", "surface"]
 

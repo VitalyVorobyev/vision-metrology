@@ -4,7 +4,9 @@
 //! search. The result is therefore the same to the last bit, for any number of threads.
 
 use std::num::NonZeroUsize;
+use std::panic::{RefUnwindSafe, UnwindSafe, resume_unwind};
 use std::sync::Arc;
+use std::thread;
 
 use rayon::prelude::*;
 use rayon::{ThreadPool, ThreadPoolBuilder};
@@ -26,8 +28,50 @@ const MIN_CELLS: usize = 1 << 12;
 #[derive(Debug)]
 pub(super) struct Threads {
     pool: Arc<ThreadPool>,
+    /// The process that started the threads.
+    process: u32,
     lanes: Vec<Lane>,
     maps: Vec<Vec<f32>>,
+}
+
+// A panic on a thread of the pool reaches the caller, and the pool goes on working. The buffers
+// are filled anew by every search.
+impl UnwindSafe for Threads {}
+impl RefUnwindSafe for Threads {}
+
+impl Drop for Threads {
+    fn drop(&mut self) {
+        // A fork copies the pool without its threads, in whatever state they were. To end them
+        // could then wait for ever, so the copy is left as it is.
+        if self.process != std::process::id() {
+            std::mem::forget(Arc::clone(&self.pool));
+        }
+    }
+}
+
+/// The way into the pool.
+pub(super) struct Entry(Arc<ThreadPool>);
+
+impl Entry {
+    /// Run `search` on the pool while this thread waits and does nothing else.
+    pub(super) fn run<T: Send>(
+        &self,
+        search: impl FnOnce() -> Result<T, Error> + Send,
+    ) -> Result<T, Error> {
+        if rayon::current_thread_index().is_none() {
+            return self.0.install(search);
+        }
+        // On a thread of another pool, `install` would start other tasks of that pool while it
+        // waits. They may want the matcher, or a lock, that the caller holds. A plain thread
+        // has no such tasks.
+        thread::scope(|scope| {
+            thread::Builder::new()
+                .spawn_scoped(scope, || self.0.install(search))
+                .map_err(|_| Error::InvalidConfig("the system could not start a thread"))?
+                .join()
+                .unwrap_or_else(|panic| resume_unwind(panic))
+        })
+    }
 }
 
 #[derive(Debug, Default)]
@@ -53,13 +97,14 @@ impl Threads {
             .map_err(|_| Error::InvalidConfig("the system could not start the threads"))?;
         Ok(Some(Self {
             pool: Arc::new(pool),
+            process: std::process::id(),
             lanes: Vec::new(),
             maps: Vec::new(),
         }))
     }
 
-    pub(super) fn pool(&self) -> Arc<ThreadPool> {
-        Arc::clone(&self.pool)
+    pub(super) fn entry(&self) -> Entry {
+        Entry(Arc::clone(&self.pool))
     }
 
     fn tasks(&self) -> usize {
@@ -160,5 +205,35 @@ impl Threads {
         for lane in lanes {
             next.extend_from_slice(&lane.peaks);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// From a plain thread and from one of a rayon pool.
+    #[test]
+    fn a_panic_reaches_the_caller_and_the_threads_live_on() {
+        let two = NonZeroUsize::new(2).expect("not zero");
+        let threads = Threads::start(two).expect("threads").expect("a pool");
+        let check = || {
+            let caught = std::panic::catch_unwind(|| {
+                threads.entry().run(|| -> Result<(), Error> {
+                    (0..8)
+                        .into_par_iter()
+                        .for_each(|i| assert!(i < 5, "at {i}"));
+                    Ok(())
+                })
+            });
+            let message = caught.expect_err("a panic");
+            let message = message.downcast_ref::<String>().expect("its message");
+            assert!(message.starts_with("at "), "{message}");
+            let on = threads.entry().run(|| Ok(rayon::current_num_threads()));
+            assert_eq!(on, Ok(2));
+        };
+        check();
+        let callers = ThreadPoolBuilder::new().num_threads(3).build();
+        callers.expect("a pool").install(check);
     }
 }

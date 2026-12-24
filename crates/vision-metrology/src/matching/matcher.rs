@@ -109,11 +109,14 @@ impl ShapeMatcher {
     /// below. A search that takes tens of milliseconds gains most, and one around a known pose
     /// nothing.
     ///
-    /// The threads belong to this matcher, start here and sleep between the searches, and the
-    /// calling thread waits while they work. Only this function starts threads: without it the
-    /// feature changes nothing. **To search many images, give each of your own threads a matcher
-    /// from [`ShapeMatcher::new`] instead**: that uses the cores better. If you do both, the
-    /// threads multiply.
+    /// The threads belong to this matcher, start here and sleep between the searches. The calling
+    /// thread waits while they work and does nothing else, also when it is a thread of a rayon pool
+    /// of yours; there each search starts one more thread to wait on. Without this function the
+    /// feature starts no threads and changes no search.
+    ///
+    /// **To search many images, give each of your own threads a matcher from
+    /// [`ShapeMatcher::new`] instead**: that uses the cores better. If you do both, the threads
+    /// multiply.
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] for more than 256 threads, and where the system starts none, as
@@ -197,8 +200,8 @@ impl ShapeMatcher {
                 pre_smooth: model.pre_smooth(),
             },
         );
-        match self.threads.as_ref().map(Threads::pool) {
-            Some(pool) => pool.install(|| self.run(model, cfg, min_contrast, angles, scales)),
+        match self.threads.as_ref().map(Threads::entry) {
+            Some(entry) => entry.run(|| self.run(model, cfg, min_contrast, angles, scales)),
             None => self.run(model, cfg, min_contrast, angles, scales),
         }
     }

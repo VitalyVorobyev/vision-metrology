@@ -344,8 +344,7 @@ impl Search {
     /// would wait for them for ever.
     fn matcher(&mut self) -> PyResult<&mut NativeShapeMatcher> {
         if self.threads.get() > 1 && self.process != std::process::id() {
-            // Not dropped: that would call on the threads that are not there.
-            std::mem::forget(std::mem::replace(self, Self::new(self.threads)?));
+            *self = Self::new(self.threads)?;
         }
         Ok(&mut self.matcher)
     }

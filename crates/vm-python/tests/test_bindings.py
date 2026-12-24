@@ -623,8 +623,34 @@ def test_shape_matcher_finds_the_same_on_any_number_of_threads():
             vm.ShapeMatcher(threads=threads)
 
 
-@pytest.mark.skipif(not hasattr(os, "fork"), reason="this system does not fork")
-@pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")
+def ends_in_a_fork(call, seconds):
+    """Whether `call` returns in a forked child, which is stopped after `seconds`."""
+    child = os.fork()
+    if child == 0:
+        status = 1
+        try:
+            call()
+            status = 0
+        finally:
+            os._exit(status)
+    deadline = time.monotonic() + seconds
+    while True:
+        done, status = os.waitpid(child, os.WNOHANG)
+        if done:
+            return status == 0
+        if time.monotonic() > deadline:
+            os.kill(child, signal.SIGKILL)
+            os.waitpid(child, 0)
+            return False
+        time.sleep(0.0005)
+
+
+def needs_fork(test):
+    test = pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")(test)
+    return pytest.mark.skipif(not hasattr(os, "fork"), reason="this system does not fork")(test)
+
+
+@needs_fork
 def test_a_matcher_with_threads_searches_after_a_fork():
     """A fork copies no threads, and a search in the child must not wait for them."""
     model = vm.ShapeModel(make_bracket(), BRACKET_ROI)
@@ -632,23 +658,21 @@ def test_a_matcher_with_threads_searches_after_a_fork():
     matcher = vm.ShapeMatcher(threads=2)
     expected = matcher.find(scene, model)[0].x
 
-    child = os.fork()
-    if child == 0:
-        status = 1
-        try:
-            status = int(matcher.find(scene, model)[0].x != expected)
-        finally:
-            os._exit(status)
-    deadline = time.monotonic() + 30.0
-    done, status = os.waitpid(child, os.WNOHANG)
-    while not done and time.monotonic() < deadline:
-        time.sleep(0.01)
-        done, status = os.waitpid(child, os.WNOHANG)
-    if not done:
-        os.kill(child, signal.SIGKILL)
-        os.waitpid(child, 0)
-        pytest.fail("the search in the child did not end")
-    assert status == 0
+    def search():
+        assert matcher.find(scene, model)[0].x == expected
+
+    assert ends_in_a_fork(search, 30.0)
+
+
+@needs_fork
+def test_a_matcher_with_threads_can_be_dropped_in_a_fork():
+    """The fork may catch a thread on its way to sleep, about once in 250 times."""
+    model = vm.ShapeModel(make_bracket(), BRACKET_ROI)
+    scene = make_bracket(cx=115.0, cy=70.0)
+    for _ in range(400):
+        matchers = [vm.ShapeMatcher(threads=8)]
+        matchers[0].find(scene, model)
+        assert ends_in_a_fork(matchers.clear, 10.0)
 
 
 def test_shape_model_unsupported_dtype_names_the_supported_ones():

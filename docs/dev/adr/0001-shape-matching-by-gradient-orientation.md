@@ -48,7 +48,9 @@ polarity modes.
   depend on their number: each task writes to its own slot, and the slots are read in the order of the
   sequential search. Only the sweep of the coarsest level and the candidates of one level are shared
   out. The threads belong to the matcher and are asked for by number, so the feature alone, which any
-  crate in a build can turn on, starts none.
+  crate in a build can turn on, starts none. The caller's thread only waits. When it belongs to another
+  rayon pool, a plain thread enters the matcher's pool in its place: rayon would let it take up other tasks
+  of its own pool meanwhile, and they may want the same matcher.
 
 ## Alternatives
 

@@ -1,5 +1,7 @@
 //! Stands in for `threads` without the feature `rayon`: no matcher has threads.
 
+use vm_primitives::Error;
+
 use super::score::RotPoint;
 use super::search::Candidate;
 use super::sweep::{Found, Sweep};
@@ -7,16 +9,16 @@ use super::sweep::{Found, Sweep};
 #[derive(Debug)]
 pub(super) enum Threads {}
 
-pub(super) struct Pool;
+pub(super) struct Entry;
 
-impl Pool {
-    pub(super) fn install<T>(&self, search: impl FnOnce() -> T) -> T {
+impl Entry {
+    pub(super) fn run<T>(&self, search: impl FnOnce() -> Result<T, Error>) -> Result<T, Error> {
         search()
     }
 }
 
 impl Threads {
-    pub(super) fn pool(&self) -> Pool {
+    pub(super) fn entry(&self) -> Entry {
         match *self {}
     }
 

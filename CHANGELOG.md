@@ -165,7 +165,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The lab's mosaic takes the plane to composite on, and returns the ZNCC of each pair of cameras over
   their overlap. It used `z = 0` of the calibration: for a rig whose reference is a camera, that plane
   goes through the camera, and the mosaic was empty.
-
 - **One shape search on several threads**: `ShapeMatcher::with_threads` with the new Cargo feature `rayon`,
   off by default, and `ShapeMatcher(threads=...)` in Python. The result is the same to the last bit. Four
   threads took 64% off the time on a circuit board with 43 pads, 39% in clutter and 30% on a clean frame; a

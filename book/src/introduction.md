@@ -34,8 +34,9 @@ The library ships as two Rust crates, a Python package and an npm package:
 | `@vitavision/vision-metrology` on npm | Shape matching, calipers, laser stripes and contour primitives as WebAssembly | JavaScript / TypeScript |
 
 Each domain module of the `vision-metrology` crate has its own Cargo feature. All of them are on by
-default; to build a subset, set `default-features = false` and name the ones you need. Two features
-are off by default: `serde` (serialization of configurations and models) and `corr-experimental`.
+default; to build a subset, set `default-features = false` and name the ones you need. Three features
+are off by default: `serde` (serialization of configurations and models), `rayon` (one shape search on
+several threads) and `corr-experimental`.
 
 The library is written in Rust. Some hot paths (sampling, warping, 1-D convolution and the laser scan)
 contain small `unsafe` blocks, each with a written safety argument. Everything else is safe Rust.
