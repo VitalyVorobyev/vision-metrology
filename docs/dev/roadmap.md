@@ -84,17 +84,6 @@ conditions. *Limited* means that a specific missing check matters to real use.
 The versions below are work packages and their order, not one release each: a release is
 proposed when the planned work is done, and the maintainer tags it.
 
-### 0.5: one breaking release
-
-All breaking changes land together, with a migration table and binding parity.
-
-- **API alignment** ([backlog](backlog.md#code-health)): one way to report each kind of
-  failure, one label-map type, names that say what they hold, results that can gain a
-  field, configs validated when they are set.
-
-**Accept:** the migration table covers every compile error of a 0.4 caller; the new gates
-are green; can-end reference numbers are re-baselined once, with the shift explained.
-
 ### 0.6: dimensional measurement, complete
 
 - **Scale diagnostics** ([#90]). A synthetic plane-height error is caught by the ratio of a

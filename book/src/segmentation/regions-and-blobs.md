@@ -45,7 +45,7 @@ measuring functions take both: `vm.blob_features(labels, n)`.
 
 ## Connected Components (`ccl`)
 
-`label_connected_components(&binary_u8, connectivity)` labels regions in two passes with union-find, under
+`label_components(&binary_u8, connectivity)` labels regions in two passes with union-find, under
 `Connectivity::C4` or `C8`. Calling `component_stats(&labels, min_area)` aggregates area
 (`pixel_count`), bounding box `bbox`, and pixel-center centroid per component with
 `pixel_count >= min_area`.
@@ -128,11 +128,11 @@ let probability = Image::<f32>::from_fn(64, 64, |x, y| {
     (0.5 - 0.2 * d).clamp(0.0, 1.0)
 });
 
-let labels = label_connected_components(&mask, Connectivity::C8);
+let labels = label_components(&mask, Connectivity::C8);
 # assert_eq!(boundaries(&labels, Connectivity::C8).len(), 1);
 for l in boundaries(&labels, Connectivity::C8) {
     if l.kind == LoopKind::Outer && !l.is_clipped() {
-        let keep = simplify_polyline_rdp(&l.points, 0.75);
+        let keep = simplify_polyline_rdp(&l.points, 0.75)?;
         // ... l.points[keep[i]] is the prior polygon for label `l.label`
     }
 }

@@ -41,7 +41,7 @@ fn bench_prep(c: &mut Criterion) {
     c.bench_function("luma_u8_1280x1024", |b| {
         b.iter(|| {
             let view = ColorView::from_slice(W, H, 3 * W, black_box(&rgb), ChannelOrder::Rgb);
-            view.unwrap().luma(LUMA_BT601).unwrap()
+            view.unwrap().to_luma(LUMA_BT601).unwrap()
         })
     });
 }

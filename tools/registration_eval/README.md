@@ -152,7 +152,7 @@ under opaque sequence labels; they are in `docs/performance.md`.
 ## Sub-pixel locking: `phase_histogram.py`
 
 A ground-truth-free check that located edges do not cluster at particular sub-pixel
-phases. For every frame it runs the bindings' `detect_edges` (default `EdgeConfig`) and
+phases. For every frame it runs the bindings' `detect_edges` (default `Edge2DConfig`) and
 keeps the edgels whose pixel lies inside the frame's mask, eroded by `--erode` px (default
 5), and whose normal is within `--max-angle` degrees (default 25) of an image axis. Each
 edgel contributes the coordinate along that axis where its tangent crosses its own pixel

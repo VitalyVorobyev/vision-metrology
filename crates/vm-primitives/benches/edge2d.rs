@@ -43,7 +43,9 @@ fn bench_direction_field_u8(c: &mut Criterion) {
 
     c.bench_function("direction_field_1280x1024", |b| {
         b.iter(|| {
-            field.build(black_box(&view), SmoothKind::Binomial3, 10.0);
+            field
+                .build(black_box(&view), SmoothKind::Binomial3, 10.0)
+                .expect("a valid setting");
             black_box(field.width());
         });
     });

@@ -75,14 +75,14 @@ pub struct GrayFeatures {
 ///
 /// # Example
 /// ```
-/// use vision_metrology::segment::{GrayFeatureConfig, gray_features, label_connected_components};
+/// use vision_metrology::segment::{GrayFeatureConfig, gray_features, label_components};
 /// use vision_metrology::{Connectivity, Image};
 ///
 /// // A spot of level 90 on a background of 40.
 /// let spot = |x: usize, y: usize| (8..12).contains(&x) && (6..9).contains(&y);
 /// let img = Image::from_fn(20, 16, |x, y| if spot(x, y) { 90u8 } else { 40 });
 /// let mask = Image::from_fn(20, 16, |x, y| u8::from(spot(x, y)));
-/// let map = label_connected_components(&mask, Connectivity::C8);
+/// let map = label_components(&mask, Connectivity::C8);
 /// let found = gray_features(&map, &img, &GrayFeatureConfig::default())?;
 /// assert_eq!((found[0].mean, found[0].contrast), (90.0, Some(50.0)));
 /// # Ok::<(), vision_metrology::Error>(())

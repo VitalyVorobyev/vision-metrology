@@ -113,6 +113,8 @@ impl Contrast {
     ///
     /// [`ShapeModelBuilder::build`](super::ShapeModelBuilder::build) resolves
     /// against the ROI crop; pass the same crop here.
+    ///
+    /// A setting of NaN, which no search or model accepts, comes back as NaN.
     pub fn resolve_for<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
         self.resolve(img.as_view())
     }
@@ -122,7 +124,15 @@ impl Contrast {
         let img = img.as_view();
         match self {
             Contrast::Raw(v) => v,
-            Contrast::FractionOfRange(f) => f * SCHARR_FULL_STEP_GAIN * dynamic_range(&img),
+            Contrast::FractionOfRange(f) => {
+                let floor = f * SCHARR_FULL_STEP_GAIN * dynamic_range(&img);
+                // An infinite fraction of no range, or none of an infinite one: no floor.
+                if floor.is_nan() && !f.is_nan() {
+                    0.0
+                } else {
+                    floor
+                }
+            }
         }
     }
 
@@ -448,5 +458,7 @@ mod tests {
         let flat = Image::new_fill(4, 4, 128u8);
         let v: ImageView<'_, u8> = flat.as_view();
         assert_eq!(Contrast::FractionOfRange(0.5).resolve(v), 0.0);
+        assert_eq!(Contrast::FractionOfRange(f32::INFINITY).resolve(v), 0.0);
+        assert!(Contrast::FractionOfRange(f32::NAN).resolve(v).is_nan());
     }
 }

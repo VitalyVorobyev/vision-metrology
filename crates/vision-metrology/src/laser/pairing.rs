@@ -61,13 +61,7 @@ impl Pair {
     }
 
     pub(super) fn stripe(&self) -> LaserStripe {
-        LaserStripe {
-            center: self.center,
-            width: self.right - self.left,
-            score: self.score,
-            left: self.left,
-            right: self.right,
-        }
+        LaserStripe::new(self.center, self.left, self.right, self.score)
     }
 }
 

@@ -95,7 +95,7 @@ fn coloured(i: &Raster, f: &Frame) -> Reading {
                     assert!(at(Channel::Green) == green && at(Channel::Blue) == blue);
                 }
             }
-            field(img.luma([1.0, -1.0, 1.0]), Unit::Level)
+            field(img.to_luma([1.0, -1.0, 1.0]), Unit::Level)
         });
         let [rgb, bgr] = luma;
         assert_eq!(format!("{rgb:?}"), format!("{bgr:?}"));

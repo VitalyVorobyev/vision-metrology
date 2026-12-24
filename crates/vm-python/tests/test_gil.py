@@ -190,8 +190,8 @@ _ON_IMAGE = {
 for _name in ["erode_gray", "dilate_gray", "open_gray", "close_gray", "morph_gradient",
               "top_hat", "black_hat"]:
     _ON_IMAGE[_name] = (lambda i, f=getattr(vm, _name): f(i, 2), u8_noise)
-for _name in ["erode", "dilate", "open", "close", "thin", "chamfer_distance",
-              "euclidean_distance", "invert_mask", "fill_holes"]:
+for _name in ["erode_binary", "dilate_binary", "open_binary", "close_binary", "thin_binary",
+              "chamfer_distance", "euclidean_distance", "invert_mask", "fill_holes"]:
     _ON_IMAGE[_name] = (getattr(vm, _name), mask_u8)
 
 
@@ -225,7 +225,7 @@ def resolve_for(_):
     return dict(call=lambda: contrast.resolve_for(img), arrays=[img])
 
 
-@gil("EdgeDetector.detect", "LsdDetector.detect")
+@gil("Edge2DDetector.detect", "LsdDetector.detect")
 def detector(name):
     img = big(bracket(), (2, 2))
     det = getattr(vm, name.split(".")[0])()
@@ -673,13 +673,13 @@ def many_pixels():
     return np.tile(pixels(), (4000, 1))
 
 
-@gil("pixel_to_plane", "project_plane_points")
+@gil("pixel_to_plane", "plane_to_pixel")
 def plane_points(name):
     cam, m, pts = camera(), pose(), many_pixels()
     if name == "pixel_to_plane":
         call = lambda: vm.pixel_to_plane(cam, m, vm.Plane3.xy(), pts)  # noqa: E731
     else:
-        call = lambda: vm.project_plane_points(cam, m, pts)  # noqa: E731
+        call = lambda: vm.plane_to_pixel(cam, m, pts)  # noqa: E731
     return dict(call=call, arrays=[m, pts])
 
 
@@ -804,7 +804,7 @@ def test_the_call_releases_the_gil(name):
 
 def test_two_threads_sharing_one_detector_get_the_same_result():
     img = big(bracket(), (2, 2))
-    det = vm.EdgeDetector()
+    det = vm.Edge2DDetector()
     expected = canon(det.detect(img))
     results, errors = [], []
 

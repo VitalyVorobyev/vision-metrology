@@ -8,8 +8,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyList;
 use vision_metrology::segment::{
     AdaptiveThreshConfig, LabelMap, RegionGrowConfig, adaptive_threshold, blob_features,
-    component_stats, grow_regions, label_connected_components, otsu_threshold, threshold_binary,
-    watershed,
+    component_stats, grow_regions, label_components, otsu_threshold, threshold_binary, watershed,
 };
 use vm_primitives::{Connectivity, Error, Image};
 
@@ -167,7 +166,7 @@ pub(crate) fn label_components_impl<'py>(
     let image = image_from_numpy(py, &img)?;
     let conn = parse_connectivity(connectivity)?;
 
-    labels_to_py(py, move || Ok(label_connected_components(&image, conn)))
+    labels_to_py(py, move || Ok(label_components(&image, conn)))
 }
 
 /// A label map from an `int32` array: 0 is background, any positive value a region.

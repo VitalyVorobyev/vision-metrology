@@ -31,8 +31,8 @@ import vision_metrology as vm
 img = np.zeros((64, 64), dtype=np.uint8)
 img[:, 32:] = 200
 
-edgels = vm.EdgeDetector(vm.EdgeConfig()).detect(img)   # object API
-edgels = vm.detect_edges(img, vm.EdgeConfig())          # free-function API
+edgels = vm.Edge2DDetector(vm.Edge2DConfig()).detect(img)   # object API
+edgels = vm.detect_edges(img, vm.Edge2DConfig())              # free-function API
 ```
 
 Every entry point that is generic over the pixel type in Rust accepts `uint8`, `uint16`
@@ -119,7 +119,7 @@ Each Rust config is a Python class with keyword arguments, for example
 - **Contrast thresholds carry their unit.** Use `vm.Contrast.raw(v)` (Scharr response on
   the input pixel scale) or `vm.Contrast.fraction_of_range(f)` (transfers between `uint8`
   and `uint16`).
-- **Hysteresis is a pair of optionals.** With `EdgeConfig.low_thresh` and `high_thresh`
+- **Hysteresis is a pair of optionals.** With `Edge2DConfig.low_thresh` and `high_thresh`
   both `None` (the default), the thresholds are chosen from each frame. Setting either one
   fixes both, and the one left at `None` is `0.0`.
 
@@ -129,7 +129,7 @@ Each Rust config is a Python class with keyword arguments, for example
 |---|---|
 | errors | `ConfigError` (`Error::InvalidConfig`), `ValueError` (every other `Error`) |
 | `edge` (1-D) | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig`, `LevelEdge` |
-| `edge` (2-D) | `EdgeDetector`, `detect_edges`, `EdgeConfig`, `Edgel` |
+| `edge` (2-D) | `Edge2DDetector`, `detect_edges`, `Edge2DConfig`, `Edgel` |
 | `edge` (profiles) | `ProfileSampler` (`sample` returns value, derivative and validity arrays; `sigma` is its config) |
 | `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median`, `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
 | `prep` | `combine_images` (with an array or a number), `linear_map`, `stretch_contrast`, `ShadingCorrection`, `to_luma`, `check_image`, `ImageCheck` |
@@ -142,14 +142,14 @@ Each Rust config is a Python class with keyword arguments, for example
 | `measure` (bead) | `BeadTracker` (`track`, `explain`, `config`), `TrackedBead` (per-station arrays, reject strings, statistics), `BeadPass`, `BeadSolve`, `BeadTrace`, `BeadPassTrace` (per-station arrays), `BeadStationTrace`, `BeadConfig`, `BeadCaliper` (`to_measure_config`), `BeadTuning`, `BeadCoupling` (`BeadConfig.pairing`), `BeadCapConfig` and `BeadCapTuning` (`BeadConfig.ends`), `BeadEnds`, `BeadEnd`, `BeadCap` (`TrackedBead.ends`), `BeadCapTrace` (`BeadTrace.start_cap`, `end_cap`), `BeadCapper` (`measure`, raising `BeadCapRejected`) |
 | `measure` (edge) | `EdgeTracker` (`track`, `explain`, `config`), `TrackedEdge` (the refined curve, per-station observation arrays, reject strings, summary), `EdgeTrace`, `EdgeTrackConfig`, `EdgeCaliper`, `EdgeExpectation`, `EdgeCoupling`, `EdgeTrackTuning` |
 | `warp` | `Map` (`affine`, `projective`, `polar`, `log_polar`, `apply`, `apply_with_mask`) |
-| `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `Plane3`, `PlaneGrid`, `pixel_to_plane`, `pixel_to_ray`, `ray_plane_intersect`, `project_plane_points`, `plane_grid_map`, `undistort_map`, `load_rig_extrinsics`, `load_table_calibration`; `LaserPlane`, `laser_line_to_profile` (`LaserProfileConfig` is its `min_incidence_deg` keyword), `LaserProfile` (per-sample arrays, reject strings) |
+| `metric` | `CameraModel`, `PinholeIntrinsics`, `BrownConrady5`, `Plane3`, `PlaneGrid`, `pixel_to_plane`, `pixel_to_ray`, `ray_plane_intersect`, `plane_to_pixel`, `plane_grid_map`, `undistort_map`, `load_rig_extrinsics`, `load_table_calibration`; `LaserPlane`, `laser_line_to_profile` (`LaserProfileConfig` is its `min_incidence_deg` keyword), `LaserProfile` (per-sample arrays, reject strings) |
 | `curve` | `Curve` (`points`, `closed`, `length`, `arc_lengths`, `resample`, `resample_count`, `frames`, `at`, `nearest`, `signed_area`, `reversed`, `offset`, `to_plane`), `CurveFrames`, `CurvePoint`, `NearestPoint` (`side` as a string), `OffsetCurve` (`valid_pieces`), `OffsetDefect` (`kind` as a string); `offset` takes the join as a string |
 | `metric::rig` | `RigPoseEstimator` (`estimate` over `(S, V, …)` arrays, `smooth`), `RigTrajectory` (per-frame and per-view arrays, step and outcome strings, statistics, `path_length_ratio`), `RigSmoothed`, `RigPoseConfig` (`rotation_hold` as a string), `RigPoseTuning`, `RigSmootherConfig`, `MotionNoise` |
 | `corr` | `CorrTemplate`, `find`, `find_topk`, `CorrMatch`, `displacement`, `Displacement`, `CorrConfig`, `CorrSearchTuning`, `CorrTemplateConfig`, `CorrTemplateTuning`, `DisplacementConfig`, `Refine`; generic masked `TranslationEstimator`, `TranslationConfig`, `TranslationTuning`, `Translation` (`TranslationStatus` is the result's string `status`); experimental local `SimilarityEstimator`, `SimilarityConfig`, `Similarity` under `vision_metrology.experimental`, outside the compatibility promise (transform is tx/ty/radians/scale) |
 | `scale` | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
-| `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `gray_features`, `GrayFeatures`, `inscribed_circles`, `InscribedCircle`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
+| `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `gray_features`, `GrayFeatures`, `inscribed_circles`, `InscribedCircle`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `is_clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
 | `contour` | `build_contour_graph`, `build_graph_from_edgels`, `ContourGraph` (`segment_primitives`), `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourSegmentConfig`, `ContourPrimitive` |
-| `morph` | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance`, `euclidean_distance` |
+| `morph` | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary`, `chamfer_distance`, `euclidean_distance` |
 
 **Not bound:**
 - `BeadSample` and `BeadHit` as objects: `TrackedBead` flattens them into arrays, which
@@ -159,6 +159,9 @@ Each Rust config is a Python class with keyword arguments, for example
 - `Edge1DConfig::validate`: the detectors check their config on every call and raise
   `ConfigError`;
 - the other `validate` methods of edge and contour configs, for the same reason;
+- `metric::pose_from_matrix`: a pose is its `(4, 4)` array, and every function that takes one
+  checks it;
+- the constructors of results, such as `ShapeMatch::new` and `LaserLine::new`;
 - `LabelMap`: labels are an `int32` array and a count, returned and taken as two values;
 - pyramids and direction fields;
 - `histogram`, `apply_lut` and the planes of `ColorView`, which numpy has: `np.histogram`,

@@ -78,7 +78,7 @@ fn main() {
         .expect("at least one edge exists");
 
     let pts_before = longest_edge.points.len();
-    let smoothed = smooth_polyline(&longest_edge.points, 5.0);
+    let smoothed = smooth_polyline(&longest_edge.points, 5.0).expect("a valid sigma");
     let pts_after = smoothed.len();
 
     println!(

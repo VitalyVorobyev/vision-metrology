@@ -6,7 +6,7 @@ use pyo3::prelude::*;
 use pyo3::types::PyList;
 use pyo3::wrap_pyfunction;
 
-use crate::config::{EdgeConfig, FitConfig, LsdConfig};
+use crate::config::{Edge2DConfig, FitConfig, LsdConfig};
 use crate::contour_py::ContourGraph;
 use crate::detector::detect_edges_impl;
 use crate::fit_py::{Circle, Ellipse, Line};
@@ -23,7 +23,7 @@ use crate::shape::{Fitter, detect_line_segments_impl};
 pub fn detect_edges<'py>(
     py: Python<'py>,
     img: &Bound<'py, PyAny>,
-    config: Option<EdgeConfig>,
+    config: Option<Edge2DConfig>,
 ) -> PyResult<Bound<'py, PyList>> {
     detect_edges_impl(py, img, config.unwrap_or_default())
 }
