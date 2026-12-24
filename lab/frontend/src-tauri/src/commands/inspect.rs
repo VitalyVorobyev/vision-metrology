@@ -90,7 +90,7 @@ pub struct InspectedPartOut {
     pub index: usize,
     /// `pass`, `fail`, `uncertain`, `not_found` or `error`.
     pub verdict: &'static str,
-    /// Of a verdict that its dimensions do not explain.
+    /// Why the part is uncertain, whatever its dimensions say.
     pub reason: Option<String>,
     pub pose: Option<MatchOut>,
     pub dimensions: Vec<DimensionResultOut>,

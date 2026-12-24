@@ -154,8 +154,8 @@ An object that no dimension uses is measured but decides nothing. The recipe mar
 
 A frame that is clipped, too dark or blurred gets a **warning**, by limits that the recipe sets
 under Image checks. Such a warning does not change a verdict. A frame with **more parts than expected**
-gets one too, and there it does: one part was not measured, so none of them passes. What would pass
-is uncertain.
+gets one too, and there it does: one part was not measured, so none of them passes. A part that
+does not fail is uncertain.
 
 ### Recipes
 

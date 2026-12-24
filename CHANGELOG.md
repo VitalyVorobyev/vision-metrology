@@ -18,7 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Lab: a part no longer passes in a frame that holds more parts than the recipe expects.** One of
-  them was not measured, so what would pass is uncertain.
+  them was not measured, so a part that does not fail is uncertain.
 - **Lab: neither the nominal nor a limit of an angle between two lines is above 90°.** The smaller angle never
   is, so a corner of 92° reads 88°. A recipe of 0.5.0 with such a value is listed as unreadable: change it
   in its file, or use perpendicularity.

@@ -1443,7 +1443,7 @@ export interface components {
             pose?: components["schemas"]["MatchOut"] | null;
             /**
              * Reason
-             * @description of a verdict that its dimensions do not explain
+             * @description why the part is uncertain, whatever its dimensions say
              */
             reason?: string | null;
             /**

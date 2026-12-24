@@ -326,7 +326,7 @@ class DimensionResultOut(BaseModel):
 class InspectedPartOut(BaseModel):
     index: int = Field(description="from 0, left to right")
     verdict: Literal["pass", "fail", "uncertain", "not_found", "error"]
-    reason: str | None = Field(default=None, description="of a verdict that its dimensions do not explain")
+    reason: str | None = Field(default=None, description="why the part is uncertain, whatever its dimensions say")
     pose: MatchOut | None = None
     dimensions: list[DimensionResultOut]
     overlay: list[OverlayPrimitiveOut] = Field(
