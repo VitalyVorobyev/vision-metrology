@@ -38,17 +38,21 @@ without one, gives 0.77 to 0.79 for a Tukey radius of 3.5 σ.
 ## Iterations
 
 Share of fits that do not end `Converged`, over 12 000 synthetic point sets for each entry: 8 to 48
-points, noise of 0.01 to 0.5 px, up to 25 % outliers, arcs of 72° to 360°, 0 to 20 000 px from the
-origin.
+points, sizes of 20 to 300 px, noise of 0.01 to 0.5 px, up to 25 % outliers of 3 px, arcs of 72° to 360°, 0 to
+20 000 px from the origin.
 
 | `max_iters` | Line, Huber | Tukey | Circle, Huber | Tukey | Ellipse, no loss | Huber | Tukey |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 20 | 1.9 % | 1.8 % | 3.4 % | 0.5 % | 8.3 % | 14.7 % | 5.6 % |
-| 100, the default | 0.3 % | 0.2 % | 0.4 % | 0.03 % | 7.0 % | 6.0 % | 2.4 % |
+| 20 | 5.1 % | 20.4 % | 0.7 % | 5.4 % | 1.4 % | 4.8 % | 11.6 % |
+| 100, the default | 4.2 % | 6.3 % | 0.05 % | 0.1 % | 1.3 % | 0.8 % | 0.4 % |
 
-Of the ellipses that are left, 1692 of 1838 end at `AxisLimit`, where no budget helps. Of 2784 line and
-circle fits with a Tukey loss on real parts, 45 need more than 20 iterations and none more than 100. A
-fit that 20 iterations settle is the same, bit for bit, with 100.
+- Nearly all ellipses without a loss that are left end at `AxisLimit`, where no budget helps.
+- **On real parts**, 45 of 2784 line and circle fits with a Tukey loss need more than 20 iterations, and
+  none more than 100.
+- **A fit that is `Converged` after 20 iterations can still move**, when only rounding kept its updates
+  above `tol`. On the real parts 22 of 2739 did, and their rms changed by under 0.001 px. Within
+  3000 px of the origin 4 % of 13 205 synthetic lines and circles did, 7 of them by over 0.01 px and at
+  most by 0.10 px. Such a fit takes all 100 iterations, and at most 3.6 times as long as 20.
 
 ## Outliers among few points
 

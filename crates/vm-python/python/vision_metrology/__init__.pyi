@@ -161,7 +161,7 @@ class ShapeSearchTuning:
     `scale_step` are the grid steps at full resolution, by default derived from the
     model's radius. `last_level` (0) is the finest pyramid level searched.
     `max_candidates` (128) limits the poses kept between levels; when they lead to no
-    match, up to a quarter as many others are tried. `coarse_score_factor` (0.9) lowers
+    match, a quarter as many others are tried, at most 32. `coarse_score_factor` (0.9) lowers
     the score threshold on the coarser levels. `proposal_min_score`, at most `min_score`,
     lets weaker poses into the refinement."""
 
@@ -2648,7 +2648,7 @@ class ShapeMatcher:
     @property
     def truncated(self) -> bool:
         """Whether the last search dropped candidates at `max_candidates`, and so may have
-        missed an instance."""
+        missed an instance. The further ones that a search without a match tries do not count."""
     @property
     def config(self) -> ShapeSearchConfig:
         """The search settings."""

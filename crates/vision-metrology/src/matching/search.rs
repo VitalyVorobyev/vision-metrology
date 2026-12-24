@@ -214,6 +214,17 @@ pub(crate) fn collect_local_maxima(
     }
 }
 
+/// How many candidates a second descent takes, for a first one of at most `max`.
+///
+/// On real parts, 16 recover most of the lost parts, 32 recover as many as 128, and more add
+/// false matches and time.
+pub(crate) fn second_budget(max: usize) -> usize {
+    match max {
+        0 => 32,
+        _ => max.div_ceil(4).min(32),
+    }
+}
+
 /// Keep the `max` highest-scoring candidates.
 ///
 /// Returns `true` when candidates were dropped, so the caller can tell a user
@@ -236,7 +247,13 @@ pub(crate) fn cap_candidates(cands: &mut Vec<Candidate>, max: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Candidate, Grid, Span, cap_candidates, collect_local_maxima};
+    use super::{Candidate, Grid, Span, cap_candidates, collect_local_maxima, second_budget};
+
+    /// Also when the first descent has no cap.
+    #[test]
+    fn the_second_descent_is_always_capped() {
+        assert_eq!([0, 1, 6, 128, 5000].map(second_budget), [32, 1, 2, 32, 32]);
+    }
 
     #[test]
     fn a_full_circle_angle_grid_is_cyclic_and_evenly_spaced() {

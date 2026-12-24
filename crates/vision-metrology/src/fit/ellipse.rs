@@ -260,9 +260,6 @@ fn refine(
     let mut held_back = false;
     let mut undamped = SMatrix::<f64, 6, 6>::zeros();
     for iter in 0..cfg.max_iters {
-        if cfg.settled(iter, status) {
-            break;
-        }
         // Annealed as in the other fitters: a small Tukey radius on a contaminated start
         // would reject the inliers.
         let loss = cfg.loss.annealed(iter, max_resid);

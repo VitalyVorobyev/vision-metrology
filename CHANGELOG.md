@@ -185,10 +185,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as a height map in metres.
 - **`FitConfig::max_iters` is 100 by default**, and was 20, also in Python. Of 2784 line and circle
   fits with a Tukey loss on real parts, 45 were `NotConverged` after 20 iterations, and none is
-  after 100. A fit that had converged gives the same result, to the last bit, in the same time. A
-  rectangle or slot can move if one of its sides or ends had not converged alone.
-- A fit whose updates cannot fall below `FitConfig::tol`, because the coordinates are too large for
-  `f32` to resolve it, stops after 20 iterations. It ran until `max_iters`.
+  after 100. A fit whose updates fell below `tol` gives the same result, to the last bit. One that only
+  rounding kept above `tol`, as happens over about 600 px from the origin, takes all 100 iterations and can
+  move, on the real parts by under 0.001 px in rms: [evidence](docs/evidence/dimensions.md#iterations).
 - `corr::displacement` uses the same engine. Its published errors with Lucas–Kanade stay the same to 0.0001 px.
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
@@ -244,7 +243,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ShapeMatcher::find` returned nothing for clear parts when the model has few points on its
   coarsest level**, as models of a single small body or of fine lines have. A search that finds
   nothing now tries more positions before it gives up. Of 77 parts it lost 8, and now 1. A search
-  that found something returns the same result, and an image without the part takes 10% longer on
+  that found something returns the same result, so of several parts one can still be missing. An image without the part takes 10% longer on
   average for such models, and at most 63%:
   [evidence](docs/evidence/matching.md#few-points-on-the-coarsest-level).
 - **`corr::find`, `find_topk` and `displacement` with `Refine::None` misplaced matches on texture
@@ -346,7 +345,7 @@ Rows in bold run without an error and give other results.
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
 | **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
 | **`displacement` with `Refine::None` returned the peak of one parabola along each axis** | the peak of a quadratic surface; shifts move by about 0.1 px, and at most by 0.76 | **nothing** |
-| **`FitConfig::max_iters` was 20 by default** | 100. A fit that was `NotConverged` moves to its best fit and can take up to 5 times as long. Set `max_iters: 20` for the old result | **nothing** |
+| **`FitConfig::max_iters` was 20 by default** | 100. A fit that was `NotConverged`, or that rounding kept from ending, moves and can take up to 5 times as long. Set `max_iters: 20` for the old result | **nothing** |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |
 | `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | the compiler |

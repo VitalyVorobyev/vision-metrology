@@ -53,6 +53,11 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   is the weighted residual sum over `n − p`, which for a line or a circle states a fifth too little
   at a Tukey radius of 3.5 σ ([ADR-0026](adr/0026-dimensions-and-their-uncertainty.md)). Take the
   variance from `fit/uncertainty.rs`; the pose rows of the accuracy suite move.
+- **`FitStatus::Converged` can be said of a fit that still creeps.** Updates within the rounding of `f32`
+  count as settled at the end of the budget. With 1000 iterations instead of 100, 26 of 14 155 such lines and
+  circles within 3000 px of the origin moved by more than rounding, by up to 0.2 px: a Tukey loss
+  drops or takes a point after many small steps. Iterating in `f64` from a local origin, as the joint
+  fits do, would let `tol` decide.
 - **A robust fit through few points can keep an outlier** and lands far off, with and without
   RANSAC ([evidence](../evidence/dimensions.md#outliers-among-few-points)). An exhaustive start
   over all minimal subsets is cheap for 10 to 15 points: 120 triples for a circle through 10.

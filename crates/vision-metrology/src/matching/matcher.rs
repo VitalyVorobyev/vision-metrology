@@ -14,7 +14,7 @@ use super::refine::{
     CAPTURE_PX, LevelField, Pose, SceneEdges, capture, interpolate, least_squares,
 };
 use super::score::{Bound, RotPoint, rotate_into, score_pose, score_span};
-use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima};
+use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima, second_budget};
 
 /// One located instance of a [`ShapeModel`].
 #[derive(Debug, Clone, PartialEq)]
@@ -175,6 +175,9 @@ impl ShapeMatcher {
     /// A truncated search can miss the true instance, so this distinguishes
     /// "not present" from "gave up" — worth surfacing when a search on a
     /// cluttered scene comes back empty.
+    ///
+    /// It does not count the further positions that a search without a match
+    /// [tries](super::ShapeSearchTuning::max_candidates): those are always only the best few.
     #[inline]
     pub fn truncated(&self) -> bool {
         self.truncated
@@ -314,11 +317,9 @@ impl ShapeMatcher {
         // A coarse outline of few points, or a partly hidden one, scores alike over a ridge
         // several steps long, and the ridge peaks where the descent can no longer reach the
         // part. When no peak leads to a match, the best positions of the single angles are tried.
-        // On real parts, 16 of them recover most of the lost parts, 32 recover as many as 128,
-        // and more add false matches and time. So they get a quarter of the budget, 32 by
-        // default, and `truncated` speaks of the first candidates only.
+        // `truncated` speaks of the first candidates only.
         if self.refined.is_empty() && !self.shoulders.is_empty() {
-            let budget = cfg.tuning.max_candidates.div_ceil(4);
+            let budget = second_budget(cfg.tuning.max_candidates);
             cap_candidates(&mut self.shoulders, budget);
             core::mem::swap(&mut self.cands, &mut self.shoulders);
             self.descend(model, cfg, &limits);

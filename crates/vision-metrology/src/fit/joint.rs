@@ -81,9 +81,6 @@ impl Parts {
         let mut status = FitStatus::NotConverged;
         let (mut normal, mut weight) = ([0.0; PACKED], 0.0);
         for iter in 0..cfg.max_iters {
-            if cfg.settled(iter, status) {
-                break;
-            }
             let loss = cfg.loss.annealed(iter, max_resid as f32);
             let mut n = SMatrix::<f64, 5, 5>::zeros();
             let mut g = Params::zeros();

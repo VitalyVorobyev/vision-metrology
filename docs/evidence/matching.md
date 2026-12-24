@@ -133,14 +133,18 @@ Models with fewer than 24 points there, without and with the second descent:
 - **What is left** is nearly all wrong poses that score above `min_score`, 44 of the 53 in one folder.
   A search that finds something does not descend again, so its result is the same, bit for bit.
 - **Cost, in instructions.** With the part found, 0.3% more on average and 2.3% for the dearest model.
-  On photographs without the part, 10% more on average and at most 63%. With 24 points or more on the
+  On photographs without the part, with the default `max_candidates`, 10% more on average and at most 63%. With 24 points or more on the
   coarsest level it is 2% and 25% there.
 - **False matches.** 29 models that match under 10% of 85 unrelated photographs found 16 in 2465
   searches, without and with it. The other 8 models found 481 without and 492 with it, in 680.
-- **How many positions.** The second descent takes a quarter of `max_candidates`, 32 by default. In
+- **How many positions.** The second descent takes a quarter of `max_candidates` and at most 32. **This number was
+  chosen after the confirmation frames had been seen, so the results on them are optimistic.** In
   688 of the 1092 searches 22 parts were lost without it, 6 with 16 positions and none with 32. With 128 the
   confirmation frames lose no fewer, and on 40 of the photographs the models that match few of
   them found 14 instead of 7.
+- **Two parts in one image**, on 400 synthetic images of a part of fine lines with 10 points there: one was
+  missing in 59, and still is in 56, because a search that finds one part does not descend again. With one
+  level less none was missing in the first 100, where the default missed one in 12.
 - **Fewer levels**, so that the coarsest has 16 points, lose none of the 77 parts, but take 16 times
   the instructions with the part and 24 times without, and change most results.
 
