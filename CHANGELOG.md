@@ -195,10 +195,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outside the outline it rises from 0.024 to 0.035 px, and at a blur of σ 3 px from 0.013 to 0.033.
   Use `LeastSquares` there. `ShapeMatch::pose` includes the measured scale: see
   [how to build a rigid transform](docs/shape-matching.md#pose-and-coordinates) without it.
-- **`corr` runs on corrmatch 0.4.** Scores and positions change a little for every search. The
-  engine now fits the position itself, which this crate's own refinement repeats: on an M4 Pro
-  `find` with a 64 px template in a 640×480 image takes 1.10 times as long as with corrmatch 0.3.1,
-  1.16 times with rotation, and `displacement` 1.3 times.
+- **`corr` runs on corrmatch 0.4.** Scores and positions change a little for every search.
 - **Many searches are faster, and some are slower.** In a 2048×1536 image, against 0.4.4, for a
   result that stands out:
   - With rotation, templates of 24, 31 and 48 px took 14 times less time, 96 px 10 times, and

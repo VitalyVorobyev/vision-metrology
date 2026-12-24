@@ -165,8 +165,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
         reaches_floor(last.score, cfg) && lead >= MIN_LEAD
     }
 
-    /// The match at its subpixel pose. The engine's own is pulled towards half pixels where the
-    /// contrast is low, so only its pixel is used.
+    /// The match at its subpixel pose. The engine only finds the pixel: its own fit is off.
     fn refined(&self, scene: &ImageView<'_, P>, m: &corrmatch::Match, turn: bool) -> CorrMatch {
         let at = Placement {
             origin: (m.x.round() as i64, m.y.round() as i64),
@@ -264,6 +263,8 @@ fn match_config<P: CorrPixel>(
         ));
     }
     let mut mc = corrmatch::MatchConfig::default();
+    // `CorrTemplate::refined` measures the pose.
+    mc.least_squares = false;
     mc.metric = match cfg.metric {
         CorrMetric::Zncc => corrmatch::Metric::Zncc,
         CorrMetric::Ssd => corrmatch::Metric::Ssd,
