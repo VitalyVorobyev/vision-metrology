@@ -1,0 +1,461 @@
+{
+  "description": "What both transports refuse. `recipe` is stored first; each of `refused` changes one value of the exported document, `$remove` taking it out, and its import fails with a message that contains `says`. `not_recipes` are whole files.",
+  "recipe": {
+    "name": "plate",
+    "unit": "px",
+    "model": {
+      "id": "$PLATE_MODEL_ID"
+    },
+    "search": {
+      "min_score": 0.6,
+      "tuning": {
+        "greediness": 0.7
+      },
+      "roi": [
+        0.0,
+        0.0,
+        320.0,
+        240.0
+      ],
+      "angle_range": [
+        -3.2,
+        3.2
+      ]
+    },
+    "objects": [
+      {
+        "kind": "circle",
+        "label": "left hole",
+        "cx": 128.0,
+        "cy": 120.0,
+        "r": 12.0,
+        "n_calipers": 16,
+        "caliper_half_len": 5.0,
+        "caliper_half_width": 1.0,
+        "arc": [
+          0.0,
+          360.0
+        ],
+        "measure": {
+          "sigma": 1.0,
+          "polarity": "either"
+        },
+        "fit": {
+          "loss": "tukey",
+          "inlier_tol": 2.0
+        }
+      },
+      {
+        "kind": "circle",
+        "label": "right hole",
+        "cx": 192.0,
+        "cy": 120.0,
+        "r": 12.0,
+        "n_calipers": 16,
+        "caliper_half_len": 5.0,
+        "caliper_half_width": 1.0
+      },
+      {
+        "kind": "line",
+        "label": "top",
+        "ax": 112.0,
+        "ay": 80.0,
+        "bx": 208.0,
+        "by": 80.0,
+        "n_calipers": 12,
+        "caliper_half_len": 5.0,
+        "caliper_half_width": 2.0
+      },
+      {
+        "kind": "line",
+        "label": "bottom",
+        "ax": 112.0,
+        "ay": 160.0,
+        "bx": 208.0,
+        "by": 160.0,
+        "n_calipers": 12,
+        "caliper_half_len": 5.0,
+        "caliper_half_width": 2.0
+      }
+    ],
+    "dimensions": [
+      {
+        "name": "left bore",
+        "kind": "diameter",
+        "a": "left hole",
+        "nominal": 24.0,
+        "lower": 23.4,
+        "upper": 24.6
+      },
+      {
+        "name": "height",
+        "kind": "gap",
+        "a": "top",
+        "b": "bottom",
+        "nominal": 80.0,
+        "lower": 79.4,
+        "upper": 80.6
+      },
+      {
+        "name": "parallel",
+        "kind": "parallelism",
+        "a": "top",
+        "b": "bottom",
+        "length": 120.0,
+        "nominal": 0.0,
+        "upper": 0.5
+      }
+    ],
+    "image_limits": {
+      "max_clipped": 0.01
+    }
+  },
+  "refused": [
+    {
+      "at": "format",
+      "value": "another",
+      "says": "not a recipe"
+    },
+    {
+      "at": "format",
+      "value": "$remove",
+      "says": "not a recipe"
+    },
+    {
+      "at": "format_version",
+      "value": 2,
+      "says": "recipe format 2 is not known"
+    },
+    {
+      "at": "format_version",
+      "value": "1",
+      "says": "recipe format \"1\" is not known"
+    },
+    {
+      "at": "format_version",
+      "value": "$remove",
+      "says": "recipe format null is not known"
+    },
+    {
+      "at": "version",
+      "value": 0,
+      "says": "version"
+    },
+    {
+      "at": "version",
+      "value": "$remove",
+      "says": "version"
+    },
+    {
+      "at": "tolerance",
+      "value": 1,
+      "says": "tolerance"
+    },
+    {
+      "at": "search.min_scor",
+      "value": 0.5,
+      "says": "min_scor"
+    },
+    {
+      "at": "search.tuning.greedy",
+      "value": 1.0,
+      "says": "greedy"
+    },
+    {
+      "at": "objects.0.measure",
+      "value": {
+        "tresholds": 1
+      },
+      "says": "tresholds"
+    },
+    {
+      "at": "dimensions.0.limit",
+      "value": 1,
+      "says": "limit"
+    },
+    {
+      "at": "name",
+      "value": "   ",
+      "says": "1 to 100"
+    },
+    {
+      "at": "name",
+      "value": "a\nb",
+      "says": "1 to 100"
+    },
+    {
+      "at": "name",
+      "value": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "says": "1 to 100"
+    },
+    {
+      "at": "model.sha256",
+      "value": 7,
+      "says": ""
+    },
+    {
+      "at": "unit",
+      "value": "mm",
+      "says": "mm with a calibration"
+    },
+    {
+      "at": "unit",
+      "value": "inch",
+      "says": "px"
+    },
+    {
+      "at": "unit",
+      "value": "$remove",
+      "says": "unit"
+    },
+    {
+      "at": "calibration",
+      "value": {
+        "id": "cal-1",
+        "sha256": null,
+        "camera_index": 0,
+        "plane": {
+          "nx": 0,
+          "ny": 0,
+          "nz": 1,
+          "d": 0
+        }
+      },
+      "says": "mm with a calibration"
+    },
+    {
+      "at": "search.min_score",
+      "value": 1e+39,
+      "says": "finite"
+    },
+    {
+      "at": "search.min_score",
+      "value": 1.5,
+      "says": "min_score"
+    },
+    {
+      "at": "search.refinement",
+      "value": "some",
+      "says": "none"
+    },
+    {
+      "at": "parts_per_frame",
+      "value": 0,
+      "says": "parts_per_frame"
+    },
+    {
+      "at": "parts_per_frame",
+      "value": 1001,
+      "says": "parts_per_frame"
+    },
+    {
+      "at": "parts_per_frame",
+      "value": null,
+      "says": ""
+    },
+    {
+      "at": "min_used",
+      "value": 1.1,
+      "says": "min_used"
+    },
+    {
+      "at": "image_limits.max_clipped",
+      "value": -0.1,
+      "says": "max_clipped"
+    },
+    {
+      "at": "objects",
+      "value": [],
+      "says": "object"
+    },
+    {
+      "at": "objects.0.label",
+      "value": "top",
+      "says": "two objects are called top"
+    },
+    {
+      "at": "objects.0.label",
+      "value": "",
+      "says": "1 to 100"
+    },
+    {
+      "at": "objects.0.r",
+      "value": "$remove",
+      "says": "left hole: a circle needs"
+    },
+    {
+      "at": "objects.0.r",
+      "value": 0.0,
+      "says": "left hole: the radius"
+    },
+    {
+      "at": "objects.0.r",
+      "value": "12",
+      "says": ""
+    },
+    {
+      "at": "objects.0.n_calipers",
+      "value": 3,
+      "says": "4 to 1000 calipers"
+    },
+    {
+      "at": "objects.2.n_calipers",
+      "value": 1001,
+      "says": "3 to 1000 calipers"
+    },
+    {
+      "at": "objects.0.caliper_half_len",
+      "value": 0.0,
+      "says": "a caliper reaches"
+    },
+    {
+      "at": "objects.0.caliper_half_width",
+      "value": 2000.0,
+      "says": "a caliper reaches"
+    },
+    {
+      "at": "objects.0.kind",
+      "value": "ellipse",
+      "says": "circle"
+    },
+    {
+      "at": "dimensions",
+      "value": [],
+      "says": "dimension"
+    },
+    {
+      "at": "dimensions.0.name",
+      "value": "height",
+      "says": "two dimensions are called height"
+    },
+    {
+      "at": "dimensions.0.kind",
+      "value": "radius",
+      "says": "diameter"
+    },
+    {
+      "at": "dimensions.0.a",
+      "value": "hole",
+      "says": "left bore: no object is called hole"
+    },
+    {
+      "at": "dimensions.0.a",
+      "value": "top",
+      "says": "left bore: diameter needs a circle, and top is a line"
+    },
+    {
+      "at": "dimensions.0.b",
+      "value": "right hole",
+      "says": "left bore: diameter has one object"
+    },
+    {
+      "at": "dimensions.1.b",
+      "value": null,
+      "says": "height: gap is between two objects"
+    },
+    {
+      "at": "dimensions.1.b",
+      "value": "top",
+      "says": "height: the two objects must differ"
+    },
+    {
+      "at": "dimensions.1.max_angle_deg",
+      "value": 90.0,
+      "says": "height: max_angle_deg"
+    },
+    {
+      "at": "dimensions.1.width",
+      "value": "mean",
+      "says": "middle"
+    },
+    {
+      "at": "dimensions.0.length",
+      "value": 3.0,
+      "says": "left bore: diameter has no length"
+    },
+    {
+      "at": "dimensions.2.length",
+      "value": null,
+      "says": "parallel: parallelism needs a length"
+    },
+    {
+      "at": "dimensions.2.length",
+      "value": 0.0,
+      "says": "parallel: parallelism needs a length"
+    },
+    {
+      "at": "dimensions.0.lower",
+      "value": 25.0,
+      "says": "left bore: "
+    },
+    {
+      "at": "dimensions.2.upper",
+      "value": null,
+      "says": "parallel: "
+    },
+    {
+      "at": "dimensions.0.k",
+      "value": -1.0,
+      "says": "left bore: "
+    },
+    {
+      "at": "dimensions.0.nominal",
+      "value": "$remove",
+      "says": "nominal"
+    },
+    {
+      "at": "objects.0.fit.inlier_tol",
+      "value": 0.0,
+      "says": "left hole: inlier_tol"
+    },
+    {
+      "at": "objects.0.n_calipers",
+      "value": 16.0,
+      "says": ""
+    },
+    {
+      "at": "objects.0.n_calipers",
+      "value": true,
+      "says": ""
+    },
+    {
+      "at": "dimensions.0.nominal",
+      "value": "24",
+      "says": ""
+    },
+    {
+      "at": "search.roi",
+      "value": [
+        0.0,
+        0.0,
+        320.0
+      ],
+      "says": ""
+    },
+    {
+      "at": "search.tuning.max_candidates",
+      "value": -1,
+      "says": ""
+    },
+    {
+      "at": "search.scale_range",
+      "value": [
+        0.9,
+        1.1
+      ],
+      "says": "scale_range"
+    }
+  ],
+  "not_recipes": [
+    "",
+    "{",
+    "[]",
+    "null",
+    "{}",
+    "7",
+    "\"vm-lab-recipe\"",
+    "{\"format\": \"vm-lab-recipe\"}",
+    "{\"format\": \"vm-lab-recipe\", \"format_version\": 1}",
+    "{\"format\": \"vm-lab-recipe\", \"format_version\": 1.0}"
+  ]
+}

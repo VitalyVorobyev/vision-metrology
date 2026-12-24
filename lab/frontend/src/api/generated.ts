@@ -278,6 +278,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/images/{image_id}/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check Image
+         * @description Exposure and sharpness, to set a recipe's image limits from a good frame.
+         */
+        get: operations["check_image_api_images__image_id__check_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/images/{image_id}/{tier}": {
         parameters: {
             query?: never;
@@ -494,6 +514,110 @@ export interface paths {
         put?: never;
         /** Save Preprocess Image */
         post: operations["save_preprocess_image_api_preprocess__result_id__save_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Recipes */
+        get: operations["list_recipes_api_recipes_get"];
+        put?: never;
+        /** Create Recipe */
+        post: operations["create_recipe_api_recipes_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Recipe */
+        post: operations["import_recipe_api_recipes_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipe_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Recipe */
+        put: operations["update_recipe_api_recipes__recipe_id__put"];
+        post?: never;
+        /** Delete Recipe */
+        delete: operations["delete_recipe_api_recipes__recipe_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipe_id}/duplicate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Duplicate Recipe */
+        post: operations["duplicate_recipe_api_recipes__recipe_id__duplicate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipe_id}/rename": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Rename Recipe */
+        post: operations["rename_recipe_api_recipes__recipe_id__rename_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/recipes/{recipe_id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run Recipe */
+        post: operations["run_recipe_api_recipes__recipe_id__run_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -743,18 +867,12 @@ export interface components {
         };
         /** Body_upload_calibration_api_calibration_post */
         Body_upload_calibration_api_calibration_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** Body_upload_image_api_images_post */
         Body_upload_image_api_images_post: {
-            /**
-             * File
-             * Format: binary
-             */
+            /** File */
             file: string;
         };
         /** CalibrationOut */
@@ -846,6 +964,98 @@ export interface components {
                 number,
                 number
             ];
+        };
+        /** DimensionIn */
+        DimensionIn: {
+            /**
+             * A
+             * @description label of the measured object
+             */
+            a: string;
+            /**
+             * B
+             * @description label of the second object, the reference where there is one
+             */
+            b?: string | null;
+            /**
+             * K
+             * @description how many standard deviations from a limit count as uncertain
+             * @default 2
+             */
+            k: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "diameter" | "point_point_distance" | "point_line_distance" | "line_circle_distance" | "circle_circle_distance" | "concentricity" | "line_line_angle" | "gap" | "parallelism" | "perpendicularity";
+            /**
+             * Length
+             * @description length of the edge that a parallelism or perpendicularity zone is for
+             */
+            length?: number | null;
+            /**
+             * Lower
+             * @description a value, not a deviation; null for no limit
+             */
+            lower?: number | null;
+            /**
+             * Max Angle Deg
+             * @description largest angle between the edges of a gap, 5 degrees by default
+             */
+            max_angle_deg?: number | null;
+            /** Name */
+            name: string;
+            /** Nominal */
+            nominal: number;
+            /**
+             * Reference
+             * @description direction a gap is measured square to, `mean` by default
+             */
+            reference?: ("mean" | "first" | "second") | null;
+            /** Upper */
+            upper?: number | null;
+            /**
+             * Width
+             * @description which width of a gap, `middle` by default
+             */
+            width?: ("middle" | "smallest" | "largest") | null;
+        };
+        /** DimensionResultOut */
+        DimensionResultOut: {
+            /** K */
+            k: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "diameter" | "point_point_distance" | "point_line_distance" | "line_circle_distance" | "circle_circle_distance" | "concentricity" | "line_line_angle" | "gap" | "parallelism" | "perpendicularity";
+            /** Lower */
+            lower: number | null;
+            /** Name */
+            name: string;
+            /** Nominal */
+            nominal: number;
+            /**
+             * Reason
+             * @description why it was not measured
+             */
+            reason?: string | null;
+            /** Sigma */
+            sigma?: number | null;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "px" | "mm" | "deg";
+            /** Upper */
+            upper: number | null;
+            /** Value */
+            value?: number | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "pass" | "fail" | "uncertain" | "not_measured";
         };
         /** DisplacementPairOut */
         DisplacementPairOut: {
@@ -1126,6 +1336,47 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * ImageCheckOut
+         * @description `vm.check_image` over the frame, for 8-bit levels.
+         */
+        ImageCheckOut: {
+            /** Clipped Bright */
+            clipped_bright: number;
+            /** Clipped Dark */
+            clipped_dark: number;
+            /** Mean */
+            mean: number;
+            /** Median */
+            median: number;
+            /** Percentile 1 */
+            percentile_1: number;
+            /** Percentile 99 */
+            percentile_99: number;
+            /** Sharpness */
+            sharpness: number | null;
+        };
+        /**
+         * ImageLimitsIn
+         * @description When a frame gets a warning. Null switches a check off.
+         */
+        ImageLimitsIn: {
+            /**
+             * Max Clipped
+             * @description largest share of black pixels, and of white ones
+             */
+            max_clipped?: number | null;
+            /**
+             * Min Level
+             * @description least grey value that 1 % of the pixels exceed
+             */
+            min_level?: number | null;
+            /**
+             * Min Sharpness
+             * @description `sharpness` of the image check, in 1/px
+             */
+            min_sharpness?: number | null;
+        };
         /** ImageOut */
         ImageOut: {
             /** Filename */
@@ -1138,6 +1389,47 @@ export interface components {
             sha256: string;
             /** Width */
             width: number;
+        };
+        /** InspectedFrameOut */
+        InspectedFrameOut: {
+            check?: components["schemas"]["ImageCheckOut"] | null;
+            /**
+             * Error
+             * @description why the frame could not be inspected at all
+             */
+            error?: string | null;
+            /** Filename */
+            filename: string;
+            /** Image Id */
+            image_id: string;
+            /**
+             * Parts
+             * @description at least `parts_per_frame`
+             */
+            parts: components["schemas"]["InspectedPartOut"][];
+            /** Warnings */
+            warnings: ("clipped_dark" | "clipped_bright" | "too_dark" | "blurred" | "more_parts")[];
+        };
+        /** InspectedPartOut */
+        InspectedPartOut: {
+            /** Dimensions */
+            dimensions: components["schemas"]["DimensionResultOut"][];
+            /**
+             * Index
+             * @description from 0, left to right
+             */
+            index: number;
+            /**
+             * Overlay
+             * @description ids are `part-<index>-object-<index>`
+             */
+            overlay?: components["schemas"]["OverlayPrimitiveOut"][];
+            pose?: components["schemas"]["MatchOut"] | null;
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "pass" | "fail" | "uncertain" | "not_found" | "error";
         };
         /** LaserRequest */
         LaserRequest: {
@@ -1631,7 +1923,7 @@ export interface components {
         };
         /**
          * MosaicGridIn
-         * @description Explicit grid spec over the calibration's `z = 0` plane; any field left unset is
+         * @description Explicit grid spec over the plane, in its own coordinates; any field left unset is
          *     auto-fit from the requested cameras' own image-border footprints on that plane
          *     (`pixel_to_plane` on a border sample, unioned, plus a small margin).
          */
@@ -1648,6 +1940,23 @@ export interface components {
             /** Width */
             width?: number | null;
         };
+        /** MosaicOverlapOut */
+        MosaicOverlapOut: {
+            /** Camera A */
+            camera_a: number;
+            /** Camera B */
+            camera_b: number;
+            /**
+             * Pixels
+             * @description how many grid pixels both cameras cover
+             */
+            pixels: number;
+            /**
+             * Zncc
+             * @description zero-mean normalised correlation of the two views there, -1 to 1. Near 1 when the plane is where the part is; null when a view has no contrast there
+             */
+            zncc: number | null;
+        };
         /** MosaicRequest */
         MosaicRequest: {
             /** Calibration Id */
@@ -1658,6 +1967,8 @@ export interface components {
              */
             cameras: components["schemas"]["MosaicCameraIn"][];
             grid?: components["schemas"]["MosaicGridIn"];
+            /** @description The plane to composite on. The grid is in its own coordinates, the ones `/api/measure` reports millimetres in: the origin is its point nearest to the origin of the reference frame. For a rig whose reference frame is a camera, `z = 0` passes through that camera's centre and shows nothing. */
+            plane?: components["schemas"]["PlaneIn"];
         };
         /** MosaicResponse */
         MosaicResponse: {
@@ -1681,6 +1992,11 @@ export interface components {
              * @description fraction of the *union* covered by >= 2 cameras
              */
             overlap_fraction: number;
+            /**
+             * Overlaps
+             * @description every pair of cameras that share a pixel
+             */
+            overlaps: components["schemas"]["MosaicOverlapOut"][];
             /**
              * Seam Disparity P50
              * @description null when no pixel is jointly covered by >= 2 cameras
@@ -1750,8 +2066,9 @@ export interface components {
         };
         /**
          * PlaneIn
-         * @description A plane in the calibration's reference frame: `n . X + d = 0`. Defaults to the
-         *     rig/table frame's own `z = 0` plane — the common case (a flat stage/conveyor).
+         * @description A plane in the calibration's reference frame: `n . X + d = 0`, millimetres. The normal
+         *     may have any length but zero. Defaults to the rig/table frame's own `z = 0` plane — the
+         *     common case (a flat stage/conveyor).
          */
         PlaneIn: {
             /**
@@ -1849,6 +2166,209 @@ export interface components {
         PreprocessSaveRequest: {
             /** Filename */
             filename?: string | null;
+        };
+        /**
+         * Recipe
+         * @description A recipe as it is stored and exported.
+         */
+        Recipe: {
+            calibration?: components["schemas"]["RecipeCalibrationIn"] | null;
+            /** Dimensions */
+            dimensions: components["schemas"]["DimensionIn"][];
+            /**
+             * Format
+             * @default vm-lab-recipe
+             * @constant
+             */
+            format: "vm-lab-recipe";
+            /**
+             * Format Version
+             * @default 1
+             * @constant
+             */
+            format_version: 1;
+            image_limits?: components["schemas"]["ImageLimitsIn"];
+            /**
+             * Min Used
+             * @description share of an object's calipers its fit must use, or it is not measured
+             * @default 0.75
+             */
+            min_used: number;
+            model: components["schemas"]["RecipeModelIn"];
+            /** Name */
+            name: string;
+            /** Objects */
+            objects: components["schemas"]["MeasureObjectIn"][];
+            /**
+             * Parts Per Frame
+             * @default 1
+             */
+            parts_per_frame: number;
+            search?: components["schemas"]["RecipeSearchIn"];
+            /**
+             * Unit
+             * @description of the limits: `mm` with a calibration, `px` without
+             * @enum {string}
+             */
+            unit: "px" | "mm";
+            /**
+             * Version
+             * @description 1 when created, and one more with every change
+             */
+            version: number;
+        };
+        /** RecipeCalibrationIn */
+        RecipeCalibrationIn: {
+            /**
+             * Camera Index
+             * @default 0
+             */
+            camera_index: number;
+            /** Id */
+            id: string;
+            plane?: components["schemas"]["PlaneIn"];
+            /** Sha256 */
+            sha256?: string | null;
+        };
+        /** RecipeImportRequest */
+        RecipeImportRequest: {
+            /**
+             * Text
+             * @description the content of an exported recipe file
+             */
+            text: string;
+        };
+        /**
+         * RecipeIn
+         * @description What a recipe says. The objects are in the frame of the model.
+         */
+        RecipeIn: {
+            calibration?: components["schemas"]["RecipeCalibrationIn"] | null;
+            /** Dimensions */
+            dimensions: components["schemas"]["DimensionIn"][];
+            image_limits?: components["schemas"]["ImageLimitsIn"];
+            /**
+             * Min Used
+             * @description share of an object's calipers its fit must use, or it is not measured
+             * @default 0.75
+             */
+            min_used: number;
+            model: components["schemas"]["RecipeModelIn"];
+            /** Name */
+            name: string;
+            /** Objects */
+            objects: components["schemas"]["MeasureObjectIn"][];
+            /**
+             * Parts Per Frame
+             * @default 1
+             */
+            parts_per_frame: number;
+            search?: components["schemas"]["RecipeSearchIn"];
+            /**
+             * Unit
+             * @description of the limits: `mm` with a calibration, `px` without
+             * @enum {string}
+             */
+            unit: "px" | "mm";
+        };
+        /** RecipeListOut */
+        RecipeListOut: {
+            /** Recipes */
+            recipes: components["schemas"]["RecipeOut"][];
+            /**
+             * Unreadable
+             * @description stored recipes this version cannot read. They are left as they are
+             */
+            unreadable: components["schemas"]["UnreadableRecipeOut"][];
+        };
+        /** RecipeModelIn */
+        RecipeModelIn: {
+            /** Id */
+            id: string;
+            /**
+             * Sha256
+             * @description of the model's file, set by the lab when it stores the recipe: an id alone may name another model in another copy of the lab. Null chooses the model that has the id now; a draft with the hash of another file is refused
+             */
+            sha256?: string | null;
+        };
+        /** RecipeOut */
+        RecipeOut: {
+            /** Id */
+            id: string;
+            /**
+             * Problems
+             * @description why it cannot be run now, such as a deleted model; empty when it can
+             */
+            problems: string[];
+            recipe: components["schemas"]["Recipe"];
+        };
+        /** RecipeRenameRequest */
+        RecipeRenameRequest: {
+            /** Name */
+            name: string;
+        };
+        /** RecipeRunRequest */
+        RecipeRunRequest: {
+            /** Image Ids */
+            image_ids: string[];
+            /**
+             * Overlay
+             * @description also return what to draw over the image
+             * @default false
+             */
+            overlay: boolean;
+            /**
+             * Version
+             * @description refuse to run any other version of the recipe, for a run in several requests
+             */
+            version?: number | null;
+        };
+        /** RecipeRunResponse */
+        RecipeRunResponse: {
+            /** Frames */
+            frames: components["schemas"]["InspectedFrameOut"][];
+            /** Name */
+            name: string;
+            /** Recipe Id */
+            recipe_id: string;
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "px" | "mm";
+            /** Version */
+            version: number;
+        };
+        /**
+         * RecipeSearchIn
+         * @description How the part is found: the settings of `FindRequest`, with the same meaning.
+         */
+        RecipeSearchIn: {
+            /**
+             * Angle Range
+             * @description radians
+             */
+            angle_range?: [
+                number,
+                number
+            ] | null;
+            /** Min Contrast */
+            min_contrast?: number | null;
+            /**
+             * Min Score
+             * @default 0.7
+             */
+            min_score: number;
+            /** Refinement */
+            refinement?: ("none" | "single_fit" | "least_squares") | null;
+            /** Roi */
+            roi?: [
+                number,
+                number,
+                number,
+                number
+            ] | null;
+            tuning?: components["schemas"]["SearchTuningIn"] | null;
         };
         /** RectifyMatchOut */
         RectifyMatchOut: {
@@ -2108,6 +2628,13 @@ export interface components {
          * @enum {string}
          */
         Tier: "thumb" | "preview" | "full";
+        /** UnreadableRecipeOut */
+        UnreadableRecipeOut: {
+            /** Id */
+            id: string;
+            /** Reason */
+            reason: string;
+        };
         /** ValidationError */
         ValidationError: {
             /** Context */
@@ -2685,6 +3212,37 @@ export interface operations {
             };
         };
     };
+    check_image_api_images__image_id__check_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImageCheckOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_image_tier_api_images__image_id___tier__get: {
         parameters: {
             query?: never;
@@ -3121,6 +3679,261 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_recipes_api_recipes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeListOut"];
+                };
+            };
+        };
+    };
+    create_recipe_api_recipes_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_recipe_api_recipes_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeImportRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_recipe_api_recipes__recipe_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_recipe_api_recipes__recipe_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    duplicate_recipe_api_recipes__recipe_id__duplicate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rename_recipe_api_recipes__recipe_id__rename_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeRenameRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_recipe_api_recipes__recipe_id__run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipe_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecipeRunRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecipeRunResponse"];
                 };
             };
             /** @description Validation Error */

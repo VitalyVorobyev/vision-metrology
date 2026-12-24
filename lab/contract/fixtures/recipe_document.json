@@ -1,0 +1,192 @@
+{
+  "name": "plate",
+  "model": {
+    "id": "$PLATE_MODEL_ID",
+    "sha256": "$SHA256"
+  },
+  "calibration": null,
+  "unit": "px",
+  "search": {
+    "min_score": 0.6,
+    "roi": [
+      0.0,
+      0.0,
+      320.0,
+      240.0
+    ],
+    "angle_range": [
+      -3.2,
+      3.2
+    ],
+    "refinement": null,
+    "min_contrast": null,
+    "tuning": {
+      "greediness": 0.7,
+      "angle_step": null,
+      "scale_step": null,
+      "last_level": null,
+      "max_candidates": null,
+      "coarse_score_factor": null,
+      "proposal_min_score": null
+    }
+  },
+  "parts_per_frame": 1,
+  "objects": [
+    {
+      "kind": "circle",
+      "label": "left hole",
+      "cx": 128.0,
+      "cy": 120.0,
+      "r": 12.0,
+      "arc": [
+        0.0,
+        360.0
+      ],
+      "ax": null,
+      "ay": null,
+      "bx": null,
+      "by": null,
+      "n_calipers": 16,
+      "caliper_half_len": 5.0,
+      "caliper_half_width": 1.0,
+      "measure": {
+        "sigma": 1.0,
+        "threshold": null,
+        "polarity": "either",
+        "max_obliquity_deg": null
+      },
+      "fit": {
+        "loss": "tukey",
+        "inlier_tol": 2.0
+      }
+    },
+    {
+      "kind": "circle",
+      "label": "right hole",
+      "cx": 192.0,
+      "cy": 120.0,
+      "r": 12.0,
+      "arc": null,
+      "ax": null,
+      "ay": null,
+      "bx": null,
+      "by": null,
+      "n_calipers": 16,
+      "caliper_half_len": 5.0,
+      "caliper_half_width": 1.0,
+      "measure": {
+        "sigma": null,
+        "threshold": null,
+        "polarity": null,
+        "max_obliquity_deg": null
+      },
+      "fit": {
+        "loss": null,
+        "inlier_tol": null
+      }
+    },
+    {
+      "kind": "line",
+      "label": "top",
+      "cx": null,
+      "cy": null,
+      "r": null,
+      "arc": null,
+      "ax": 112.0,
+      "ay": 80.0,
+      "bx": 208.0,
+      "by": 80.0,
+      "n_calipers": 12,
+      "caliper_half_len": 5.0,
+      "caliper_half_width": 2.0,
+      "measure": {
+        "sigma": null,
+        "threshold": null,
+        "polarity": null,
+        "max_obliquity_deg": null
+      },
+      "fit": {
+        "loss": null,
+        "inlier_tol": null
+      }
+    },
+    {
+      "kind": "line",
+      "label": "bottom",
+      "cx": null,
+      "cy": null,
+      "r": null,
+      "arc": null,
+      "ax": 112.0,
+      "ay": 160.0,
+      "bx": 208.0,
+      "by": 160.0,
+      "n_calipers": 12,
+      "caliper_half_len": 5.0,
+      "caliper_half_width": 2.0,
+      "measure": {
+        "sigma": null,
+        "threshold": null,
+        "polarity": null,
+        "max_obliquity_deg": null
+      },
+      "fit": {
+        "loss": null,
+        "inlier_tol": null
+      }
+    }
+  ],
+  "dimensions": [
+    {
+      "name": "left bore",
+      "kind": "diameter",
+      "a": "left hole",
+      "b": null,
+      "width": null,
+      "reference": null,
+      "max_angle_deg": null,
+      "length": null,
+      "nominal": 24.0,
+      "lower": 23.4,
+      "upper": 24.6,
+      "k": 2.0
+    },
+    {
+      "name": "height",
+      "kind": "gap",
+      "a": "top",
+      "b": "bottom",
+      "width": "middle",
+      "reference": "mean",
+      "max_angle_deg": 5.0,
+      "length": null,
+      "nominal": 80.0,
+      "lower": 79.4,
+      "upper": 80.6,
+      "k": 2.0
+    },
+    {
+      "name": "parallel",
+      "kind": "parallelism",
+      "a": "top",
+      "b": "bottom",
+      "width": null,
+      "reference": null,
+      "max_angle_deg": null,
+      "length": 120.0,
+      "nominal": 0.0,
+      "lower": null,
+      "upper": 0.5,
+      "k": 2.0
+    }
+  ],
+  "min_used": 0.75,
+  "image_limits": {
+    "max_clipped": 0.01,
+    "min_level": null,
+    "min_sharpness": null
+  },
+  "format": "vm-lab-recipe",
+  "format_version": 1,
+  "version": 1
+}

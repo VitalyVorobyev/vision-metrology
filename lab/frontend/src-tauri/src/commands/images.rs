@@ -6,7 +6,7 @@
 //! ## Tiers are cached on disk, and served as files
 //!
 //! The three tiers (`thumb` long edge 256, `preview` 1024, `full` native) are
-//! PNG-encoded **once** into `{app_cache}/tiers/{sha256}/{tier}.png` and from
+//! PNG-encoded **once** into `{app_cache}/grey-tiers/{sha256}/{tier}.png` and from
 //! then on handed to the webview as a path it loads through Tauri's asset
 //! protocol. The previous design re-ran a Lanczos3 resize and a full PNG
 //! encode on *every* request, with no cache anywhere, and shipped the bytes
@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 use image::imageops::FilterType;
 
 use crate::error::{AppResult, not_found};
-use crate::state::AppState;
+use crate::state::{AppState, ImageEntry};
 use crate::types::{DirEntryOut, ImageOut};
 
 /// Extensions `images_scan_dir` offers — the set `image`'s enabled codecs can decode.
@@ -36,17 +36,6 @@ const SCANNED_EXTENSIONS: [&str; 9] = [
 
 pub fn images_delete(state: &AppState, image_id: &str) -> AppResult<()> {
     state.delete_image(image_id)
-}
-
-fn to_out(id: &str, entry: &crate::state::ImageEntry) -> ImageOut {
-    ImageOut {
-        id: id.to_string(),
-        filename: entry.filename.clone(),
-        width: entry.width as u32,
-        height: entry.height as u32,
-        sha256: entry.sha256.clone(),
-        path: entry.path.as_ref().map(|p| p.display().to_string()),
-    }
 }
 
 pub fn images_upload(state: &AppState, filename: String, bytes: &[u8]) -> AppResult<ImageOut> {
@@ -163,7 +152,7 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 pub fn images_list(state: &AppState) -> Vec<ImageOut> {
     let images = state.images.lock().expect("images mutex poisoned");
-    let mut out: Vec<ImageOut> = images.iter().map(|(id, e)| to_out(id, e)).collect();
+    let mut out: Vec<ImageOut> = images.values().map(ImageEntry::out).collect();
     out.sort_by(|a, b| natural_cmp(&a.id, &b.id));
     out
 }
@@ -188,30 +177,16 @@ fn long_edge_for(tier: &str) -> AppResult<Option<u32>> {
 /// blank-canvas-until-you-click behaviour the blob-URL bridge had.
 pub fn image_tier_path(state: &AppState, image_id: &str, tier: &str) -> AppResult<String> {
     let long_edge = long_edge_for(tier)?;
-    let sha = {
-        let images = state.images.lock().expect("images mutex poisoned");
-        images
-            .get(image_id)
-            .ok_or_else(|| not_found("image", image_id))?
-            .sha256
-            .clone()
-    };
-
-    // A sidecar written by a run that died between registering an image and
-    // hashing its pixels would carry an empty hash, and every such entry would
-    // then share one cache directory. Falling back to the id keeps the key
-    // unique in that case; it only costs a per-entry cache instead of a
-    // per-content one.
-    let key = if sha.is_empty() { image_id } else { &sha };
-    let path = tier_path(&state.cache_dir, key, tier);
+    let path = tier_path(state, image_id, tier)?;
     if path.is_file() {
         return Ok(path.display().to_string());
     }
+    let gray = state.decoded(image_id)?;
+    // Asked again: decoding may have found that the file holds another picture now.
+    let path = tier_path(state, image_id, tier)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-
-    let gray = state.decoded(image_id)?;
     let buf = image::GrayImage::from_raw(
         gray.width() as u32,
         gray.height() as u32,
@@ -229,11 +204,22 @@ pub fn image_tier_path(state: &AppState, image_id: &str, tier: &str) -> AppResul
     Ok(path.display().to_string())
 }
 
-fn tier_path(cache_dir: &Path, sha: &str, tier: &str) -> PathBuf {
-    cache_dir
-        .join("tiers")
-        .join(sha)
-        .join(format!("{tier}.png"))
+fn tier_path(state: &AppState, image_id: &str, tier: &str) -> AppResult<PathBuf> {
+    let images = state.images.lock().expect("images mutex poisoned");
+    let entry = images
+        .get(image_id)
+        .ok_or_else(|| not_found("image", image_id))?;
+    // A sidecar written by a run that died between registering an image and
+    // hashing its pixels would carry an empty hash, and every such entry would
+    // then share one cache directory. Falling back to the id keeps the key
+    // unique in that case; it only costs a per-entry cache instead of a
+    // per-content one.
+    let key = if entry.sha256.is_empty() {
+        image_id
+    } else {
+        &entry.sha256
+    };
+    Ok(state.tiers_dir(key).join(format!("{tier}.png")))
 }
 
 fn resize_to(buf: image::GrayImage, long_edge: Option<u32>) -> image::GrayImage {

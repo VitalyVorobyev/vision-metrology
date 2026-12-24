@@ -95,6 +95,22 @@ def test_contract_fixtures_replay_within_tolerance():
         _assert_close(actual_fixture["response"], golden["response"], f"{name}.response")
 
 
+def test_the_committed_inputs_are_those_of_the_generator():
+    client, tmp = gen.isolated_client()
+    with tmp:
+        run = gen.Run(client)
+
+    for name, payload in run.images.items():
+        committed = (_FIXTURES_DIR / name).read_bytes()
+        if name.endswith(".json"):
+            assert payload == committed, name
+            continue
+        actual, golden = (np.asarray(PILImage.open(io.BytesIO(b)), dtype=np.int16) for b in (payload, committed))
+        assert actual.shape == golden.shape, name
+        # `mosaic.png` is a result: resampling may round the other way.
+        assert np.abs(actual - golden).max() <= (1 if name == "mosaic.png" else 0), name
+
+
 def test_rectify_crop_pixels_match_the_golden_within_tolerance():
     """The crop PNG's *decoded pixels*, not its compressed bytes — re-encoding the
     same array is not guaranteed byte-identical across PIL/zlib versions, but the

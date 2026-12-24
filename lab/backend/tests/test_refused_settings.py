@@ -156,3 +156,20 @@ def test_a_crop_too_large_to_render_says_so(client, requests_that_work, px_per_u
     answer = client.post(url, json={**body, "px_per_unit": px_per_unit})
     assert answer.status_code == 422
     assert "crop" in answer.json()["detail"]
+
+
+@pytest.mark.parametrize("where", ["plane", "tuning", "measure", "fit"])
+def test_a_misspelled_setting_inside_a_request_is_refused(where):
+    """It was ignored, and the default used."""
+    from vm_lab.schemas import FindRequest, MeasureRequest
+
+    circle = {"kind": "circle", "cx": 1.0, "cy": 1.0, "r": 5.0}
+    ids = {"image_id": "img-1", "model_id": "model-1"}
+    misspelled = {where: {"offest": 1.0}}
+    with pytest.raises(ValueError, match="offest"):
+        if where == "tuning":
+            FindRequest.model_validate(ids | misspelled)
+        elif where == "plane":
+            MeasureRequest.model_validate(ids | {"objects": [circle]} | misspelled)
+        else:
+            MeasureRequest.model_validate(ids | {"objects": [circle | misspelled]})

@@ -1,8 +1,7 @@
 //! `mosaic`, `mosaic_image`, `mosaic_source_id` — native Rust counterpart of
 //! `lab/backend/src/vm_lab/routers/mosaic.py`.
 //!
-//! Composites calibrated cameras' rectified views of the reference frame's `z = 0` plane
-//! using the **no-blending, nearest-camera-centre priority** rule: each pixel picks the valid
+//! Composites calibrated cameras' rectified views of a plane using the **no-blending, nearest-camera-centre priority** rule: each pixel picks the valid
 //! camera whose reprojection lands closest to its principal point (ties broken by camera order).
 
 use std::collections::HashMap;
@@ -15,10 +14,12 @@ use vision_metrology::metric::{
     undistort_pixel,
 };
 use vision_metrology::warp::Interp;
-use vm_primitives::{BorderMode, Point2f};
+use vm_primitives::{BorderMode, Point2f, Point3f, Vec3f};
 
+use super::measure::plane_from;
 use crate::error::{AppError, AppResult, not_found};
 use crate::state::AppState;
+use crate::types::PlaneIn;
 
 const UNCOVERED_FILL: u8 = 30;
 const BORDER_SAMPLES: usize = 40;
@@ -50,6 +51,9 @@ pub struct MosaicGridIn {
 pub struct MosaicRequest {
     pub calibration_id: String,
     pub cameras: Vec<MosaicCameraIn>,
+    /// The plane to composite on; the grid is in its own coordinates.
+    #[serde(default)]
+    pub plane: PlaneIn,
     #[serde(default)]
     pub grid: MosaicGridIn,
 }
@@ -59,6 +63,16 @@ pub struct MosaicCameraCoverageOut {
     pub camera_index: usize,
     pub image_id: String,
     pub coverage_fraction: f64,
+}
+
+/// How well two views agree where both cover the grid. `zncc` is `None` when one of them has
+/// no contrast there.
+#[derive(Debug, Clone, Serialize)]
+pub struct MosaicOverlapOut {
+    pub camera_a: usize,
+    pub camera_b: usize,
+    pub pixels: usize,
+    pub zncc: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -75,6 +89,8 @@ pub struct MosaicResponse {
     pub overlap_fraction: f64,
     pub seam_disparity_p50: Option<f64>,
     pub seam_disparity_p95: Option<f64>,
+    /// Every pair of cameras that share a pixel.
+    pub overlaps: Vec<MosaicOverlapOut>,
 }
 
 struct CachedMosaic {
@@ -93,6 +109,44 @@ static MOSAIC_CACHE: OnceLock<Mutex<MosaicStore>> = OnceLock::new();
 
 fn cache() -> &'static Mutex<MosaicStore> {
     MOSAIC_CACHE.get_or_init(|| Mutex::new(MosaicStore::default()))
+}
+
+/// The pose of the plane's own frame, whose axes are those `pixel_to_plane` reports
+/// coordinates in. `plane_grid_map` and `plane_to_pixel` know only `z = 0`, and in this frame
+/// the plane is that. `tests/mosaic.rs` holds the two together.
+fn reference_from_plane(plane: &Plane3) -> Pose3 {
+    let n = plane.n;
+    let seed = if n.x.abs() > 0.9 {
+        Vec3f::y()
+    } else {
+        Vec3f::x()
+    };
+    let u = (seed - n * seed.dot(&n)).normalize();
+    let mut pose = Pose3::face_towards(&Point3f::origin(), &Point3f::from(n), &n.cross(&u));
+    pose.translation.vector = n * -plane.d;
+    pose
+}
+
+/// Zero-mean normalised correlation of two views over the pixels that both cover.
+fn overlap(a: (&[u8], &[u8]), b: (&[u8], &[u8])) -> (usize, Option<f64>) {
+    let both = || {
+        a.0.iter()
+            .zip(b.0)
+            .zip(a.1.iter().zip(b.1))
+            .filter(|(_, masks)| *masks == (&255, &255))
+            .map(|((&x, &y), _)| (f64::from(x), f64::from(y)))
+    };
+    let n = both().count();
+    let (sum_a, sum_b) = both().fold((0.0, 0.0), |s, (x, y)| (s.0 + x, s.1 + y));
+    let (mean_a, mean_b) = (sum_a / n as f64, sum_b / n as f64);
+    let (mut ab, mut aa, mut bb) = (0.0, 0.0, 0.0);
+    for (x, y) in both().map(|(x, y)| (x - mean_a, y - mean_b)) {
+        ab += x * y;
+        aa += x * x;
+        bb += y * y;
+    }
+    let spread = (aa * bb).sqrt();
+    (n, (spread > 0.0).then(|| ab / spread))
 }
 
 /// The border pixel, or, where the lens model does not cover it, the last covered pixel on the
@@ -159,7 +213,7 @@ fn auto_fit_grid(
 
     if !any {
         return Err(AppError(
-            "none of the requested cameras sees the calibration's z=0 plane -- check the \
+            "none of the requested cameras sees the plane -- check the plane and the \
              calibration, or pass a full grid: origin_mm, mm_per_px, width and height"
                 .to_string(),
         ));
@@ -230,10 +284,11 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
             .collect::<AppResult<Vec<_>>>()?
     };
 
+    let from_plane = reference_from_plane(&plane_from(&req.plane)?);
     let mut cams = Vec::with_capacity(req.cameras.len());
     let mut imgs = Vec::with_capacity(req.cameras.len());
-    for (c, camera) in req.cameras.iter().zip(cal_cameras) {
-        cams.push(camera);
+    for (c, (camera, pose)) in req.cameras.iter().zip(cal_cameras) {
+        cams.push((camera, pose * from_plane));
         imgs.push(state.decoded(&c.image_id)?);
     }
 
@@ -296,6 +351,21 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
             }
         }
         dists.push(d_vec);
+    }
+
+    let mut overlaps = Vec::new();
+    for i in 0..c_count {
+        for j in i + 1..c_count {
+            let (pixels, zncc) = overlap((&rectified[i], &masks[i]), (&rectified[j], &masks[j]));
+            if pixels > 0 {
+                overlaps.push(MosaicOverlapOut {
+                    camera_a: req.cameras[i].camera_index,
+                    camera_b: req.cameras[j].camera_index,
+                    pixels,
+                    zncc,
+                });
+            }
+        }
     }
 
     let mut mosaic_buf = vec![UNCOVERED_FILL; n_pix];
@@ -411,6 +481,7 @@ pub fn mosaic(state: &AppState, req: MosaicRequest) -> AppResult<MosaicResponse>
         },
         seam_disparity_p50: p50,
         seam_disparity_p95: p95,
+        overlaps,
     })
 }
 

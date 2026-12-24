@@ -20,6 +20,8 @@
 
 pub mod commands;
 pub mod error;
+mod ipc_recipes;
+pub mod recipe;
 pub mod state;
 pub mod types;
 
@@ -616,6 +618,16 @@ pub fn run() {
             mosaic,
             mosaic_image,
             mosaic_source_id,
+            ipc_recipes::recipes_list,
+            ipc_recipes::recipes_create,
+            ipc_recipes::recipes_update,
+            ipc_recipes::recipes_rename,
+            ipc_recipes::recipes_duplicate,
+            ipc_recipes::recipes_import,
+            ipc_recipes::recipes_delete,
+            ipc_recipes::recipes_run,
+            ipc_recipes::image_check,
+            ipc_recipes::text_file_save,
             preprocess,
             preprocess_image,
             preprocess_save,

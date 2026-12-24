@@ -3,7 +3,7 @@
 use vision_metrology::matching::{
     Contrast, Refinement, ShapeMatch, ShapeMatcher, ShapeSearchConfig, ShapeSearchTuning,
 };
-use vm_primitives::Rect2f;
+use vm_primitives::{Image, Rect2f};
 
 use crate::error::{AppError, AppResult, not_found};
 use crate::state::AppState;
@@ -65,8 +65,15 @@ pub fn search_config(req: &FindRequest) -> AppResult<ShapeSearchConfig> {
 /// `measure`/`rectify` commands, same reasoning as the Python backend's own
 /// `run_find`.
 pub fn run_find(state: &AppState, req: &FindRequest) -> AppResult<Vec<ShapeMatch>> {
-    // Resolve the model first and drop the lock: `decoded` takes the images
-    // lock itself, and `std::sync::Mutex` is not reentrant.
+    find_in(state, &*state.decoded(&req.image_id)?, req)
+}
+
+/// [`run_find`] in pixels that the caller has.
+pub fn find_in(
+    state: &AppState,
+    image: &Image<u8>,
+    req: &FindRequest,
+) -> AppResult<Vec<ShapeMatch>> {
     let model = {
         let models = state.models.lock().expect("models mutex poisoned");
         models
@@ -75,8 +82,6 @@ pub fn run_find(state: &AppState, req: &FindRequest) -> AppResult<Vec<ShapeMatch
             .model
             .clone()
     };
-    let image = state.decoded(&req.image_id)?;
-
     let config = search_config(req)?;
     let mut matcher = ShapeMatcher::new();
     matcher
