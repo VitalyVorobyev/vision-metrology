@@ -2,24 +2,11 @@
 
 from __future__ import annotations
 
-import sys
-from pathlib import Path
-
-import pytest
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import export_contract_fixtures as gen  # noqa: E402
-
-
-@pytest.fixture
-def client():
-    test_client, tmp = gen.isolated_client()
-    with tmp:
-        yield test_client
+from helpers import samples
 
 
 def test_the_inspection_of_the_readme(client):
-    images = {image["filename"]: image["id"] for image in client.post("/api/samples").json()}
+    images = samples(client)
     teach = {"image_id": images["sample_flange_ref.png"], "roi": [46.0, 46.0, 164.0, 164.0]}
     model = client.post("/api/models", json=teach).json()
 

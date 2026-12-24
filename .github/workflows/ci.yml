@@ -662,7 +662,7 @@ jobs:
 
       # Includes tests/contract_parity.rs, the desktop-side replay of the
       # committed fixtures — the gate that keeps the two shells numerically
-      # in step. tests/folder_flow.rs skips itself here (no private dataset).
+      # in step.
       - name: Desktop shell — test
         working-directory: lab/frontend/src-tauri
         run: cargo test

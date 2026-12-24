@@ -323,8 +323,7 @@ class Run:
             "min_score": 0.5,
             "calibration_id": calibration_id,
             "camera_index": 1,
-            # camera0's own extrinsics sit exactly on z=0 (degenerate); offset the plane,
-            # matching lab/backend/tests/test_smoke.py's own reasoning.
+            # camera0's own extrinsics sit exactly on z=0 (degenerate); offset the plane.
             "plane": {"nx": 0.0, "ny": 0.0, "nz": 1.0, "d": -100.0},
             "objects": [measure_obj],
         }

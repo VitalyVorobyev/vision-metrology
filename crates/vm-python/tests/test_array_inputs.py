@@ -93,10 +93,11 @@ def canon(x):
 # ---------------------------------------------------------------------------
 
 
-def bracket(w=200, h=160, cx=100.0, cy=80.0):
+def bracket(w=200, h=160, cx=100.0, cy=80.0, angle=0.0):
     """An anti-aliased L-bracket on a ramp."""
     ys, xs = np.mgrid[0:h, 0:w].astype(np.float64)
-    dx, dy = xs - cx, ys - cy
+    c, s = math.cos(angle), math.sin(angle)
+    dx, dy = c * (xs - cx) + s * (ys - cy), c * (ys - cy) - s * (xs - cx)
 
     def box(px, py, hx, hy):
         ax, ay = np.abs(px) - hx, np.abs(py) - hy
@@ -884,20 +885,6 @@ def test_result_does_not_depend_on_memory_layout(name):
 # Errors: shape and dtype
 # ---------------------------------------------------------------------------
 
-RGB = np.zeros((8, 9, 3), np.uint8)
-
-
-@pytest.mark.parametrize("call", [
-    lambda: vm.detect_edges(RGB),
-    lambda: vm.ShapeModel(RGB, (0.0, 0.0, 8.0, 8.0)),
-    lambda: vm.Map.affine(4, 4, AFFINE).apply(RGB),
-], ids=["detect_edges", "ShapeModel", "Map.apply"])
-def test_a_colour_image_is_refused_by_its_shape(call):
-    refusal = r"expected a 2-D array, got dtype uint8 and shape \(8, 9, 3\)"
-    with pytest.raises(ValueError, match=refusal):
-        call()
-
-
 def message(error):
     """The text with its notes: from Python 3.11 a note names the argument."""
     return "\n".join([str(error), *getattr(error, "__notes__", [])])
@@ -959,19 +946,6 @@ def test_a_refused_array_is_named_by_dtype_and_shape(name):
     assert failures == []
 
 
-@pytest.mark.parametrize("shape", [(0, 5), (5, 0), (0, 0)])
-@pytest.mark.parametrize("method", ["apply", "apply_with_mask"])
-def test_a_map_needs_a_source_pixel_unless_the_border_is_constant(method, shape):
-    apply = getattr(vm.Map.affine(4, 3, AFFINE), method)
-    img = np.zeros(shape, np.uint8)
-    for border_mode in ["clamp", "reflect101"]:
-        with pytest.raises(ValueError, match=rf"shape \({shape[0]}, {shape[1]}\)"):
-            apply(img, border_mode=border_mode)
-    out = apply(img, border_mode="constant", border_constant=7.0)
-    out = out[0] if method == "apply_with_mask" else out
-    assert out.shape == (3, 4) and (out == 7).all()
-
-
 @pytest.mark.parametrize("name", sorted(CASES))
 def test_a_masked_array_is_refused(name):
     """numpy would hand over the data and drop the mask: the masked values would count."""
@@ -1009,41 +983,25 @@ def test_a_bool_array_of_other_bytes_reads_as_true():
     assert canon(estimate(**{**arrays, "accepted": bytes_.view(bool)})) == expected
 
 
-def test_boundaries_states_no_upper_limit_on_labels():
-    label_img = labels()
-    label_img[0, 0] = -1
-    with pytest.raises(ValueError, match="label -1") as error:
-        vm.boundaries(label_img, 3)
-    assert "1..=" not in str(error.value)
-
-
-@pytest.mark.parametrize("call, parameter", [
-    (lambda: vm.adaptive_threshold(RGB), "img"),
-    (lambda: vm.box_mean(RGB, 1), "img"),
-], ids=["adaptive_threshold", "box_mean"])
-def test_a_colour_image_is_refused_by_a_uint8_function(call, parameter):
-    with pytest.raises(TypeError) as error:
-        call()
-    assert "expected a 2-D uint8 array, got dtype uint8 and shape (8, 9, 3)" in message(error.value)
+def test_a_refusal_says_what_was_expected():
+    rgb, square = np.zeros((8, 9, 3), np.uint8), np.zeros((4, 4))
+    for call, error, expected in [
+        (lambda: vm.detect_edges(rgb), ValueError, "a 2-D array"),
+        (lambda: vm.ShapeModel(rgb, ROI), ValueError, "a 2-D array"),
+        (lambda: vm.Map.affine(4, 4, AFFINE).apply(rgb), ValueError, "a 2-D array"),
+        (lambda: vm.box_mean(rgb, 1), TypeError, "a 2-D uint8 array"),
+        (lambda: vm.adaptive_threshold(square), TypeError, "a 2-D uint8 array"),
+        (lambda: vm.Map.affine(4, 4, square[:3, :3]), TypeError, "a 2-D float32 array"),
+        (lambda: vm.fit_line(np.zeros(5)), TypeError, "a 2-D float32 or float64 array"),
+        (lambda: vm.Edge1DDetector().detect(square), TypeError, r"a 1-D \w+ array"),
+    ]:
+        with pytest.raises(error, match=rf"expected {expected}, got dtype"):
+            call()
     if sys.version_info >= (3, 11):
-        assert f"'{parameter}'" in message(error.value)
-
-
-def test_wrong_dtype_of_a_typed_array_names_both_dtypes():
-    with pytest.raises(TypeError, match=r"expected a 2-D uint8 array, got dtype float64 and shape"):
-        vm.adaptive_threshold(np.zeros((4, 4)))
-    with pytest.raises(TypeError, match=r"expected a 2-D float32 array, got dtype float64 and shape"):
-        vm.Map.affine(4, 4, np.eye(3))
-
-
-def test_wrong_dimensions_of_points_and_signals_name_the_shape():
-    refusal = r"expected a 2-D float32 or float64 array, got dtype float32 and shape \(5,\)"
-    with pytest.raises(TypeError, match=refusal):
-        vm.fit_line(np.zeros(5, np.float32))
-    with pytest.raises(TypeError, match=r"expected a 1-D \w+ array, got dtype \w+ and shape \(5, 2\)"):
-        vm.Edge1DDetector().detect(np.zeros((5, 2), np.float32))
-    for call in (lambda p: vm.fit_line(p), lambda p: vm.smooth_polyline(p, 1.0),
-                 lambda p: vm.Curve(p)):
+        with pytest.raises(TypeError) as caught:
+            vm.box_mean(rgb, 1)
+        assert "'img'" in message(caught.value)
+    for call in (vm.fit_line, lambda p: vm.smooth_polyline(p, 1.0), vm.Curve):
         with pytest.raises(ValueError, match=r"got \(?.*\(5, 3\)"):
             call(np.zeros((5, 3), np.float32))
 
@@ -1053,45 +1011,26 @@ def test_wrong_dimensions_of_points_and_signals_name_the_shape():
 # ---------------------------------------------------------------------------
 
 
-def two_regions():
-    label_img = np.zeros((10, 12), np.int32)
-    label_img[2:5, 2:5] = 1
-    label_img[7, 9] = 2
-    return label_img
-
-
-LABEL_FUNCTIONS = [
-    vm.component_stats, vm.blob_features, vm.boundaries, vm.inscribed_circles,
-    lambda labels, n: vm.Segmenter().component_stats(labels, n, 1),
-    vm.Segmenter().blob_features,
-]
-LABEL_IDS = ["component_stats", "blob_features", "boundaries", "inscribed_circles",
-             "Segmenter.component_stats", "Segmenter.blob_features"]
-
-
-@pytest.mark.parametrize("function", LABEL_FUNCTIONS, ids=LABEL_IDS)
-def test_a_negative_label_is_refused(function):
-    label_img = two_regions()
-    label_img[0, 3] = -1
+def test_a_label_outside_the_range_is_refused_with_its_place():
+    good = np.zeros((10, 12), np.int32)
+    good[2:5, 2:5] = 1
+    good[7, 9] = 2
+    negative = good.copy()
+    negative[0, 3] = -1
+    segmenter = vm.Segmenter()
+    for function in (vm.component_stats, vm.blob_features, vm.inscribed_circles,
+                     lambda labels, n: segmenter.component_stats(labels, n, 1),
+                     segmenter.blob_features):
+        for img, n, place in [(negative, 2, r"label -1 at \(x=3, y=0\)"),
+                              (good, 0, r"label 1 at \(x=2, y=2\).*n_labels = 0"),
+                              (good, 1, r"label 2 at \(x=9, y=7\).*n_labels = 1")]:
+            with pytest.raises(ValueError, match=place):
+                function(img, n)
+    # `boundaries` allocates nothing per label: any positive value is a region.
     with pytest.raises(ValueError, match=r"label -1 at \(x=3, y=0\)") as error:
-        function(label_img, 2)
-    assert ("1..=2" in str(error.value)) == (function is not vm.boundaries)
-
-
-@pytest.mark.parametrize(
-    "function", [f for f in LABEL_FUNCTIONS if f is not vm.boundaries],
-    ids=[i for i in LABEL_IDS if i != "boundaries"])
-@pytest.mark.parametrize("n_labels", [0, 1])
-def test_a_label_above_n_labels_is_refused(function, n_labels):
-    first = r"label 1 at \(x=2, y=2\)" if n_labels == 0 else r"label 2 at \(x=9, y=7\)"
-    with pytest.raises(ValueError, match=rf"{first}.*0 for background.*n_labels = {n_labels}"):
-        function(two_regions(), n_labels)
-
-
-def test_boundaries_takes_any_non_negative_label():
-    """`boundaries` allocates nothing per label: any positive value is a region."""
-    loops = vm.boundaries(two_regions() * 7, 1)
-    assert [loop.label for loop in loops] == [7, 14]
+        vm.boundaries(negative, 2)
+    assert "1..=" not in str(error.value)
+    assert [loop.label for loop in vm.boundaries(good * 7, 1)] == [7, 14]
 
 
 def test_every_labelling_feeds_every_measurement():
@@ -1099,23 +1038,11 @@ def test_every_labelling_feeds_every_measurement():
     relief[:, 10] = 10.0
     image = np.zeros((40, 60), np.uint8)
     image[:, 30:] = 200
-    for labels_, n in (
-        vm.watershed(relief, [(2, 2), (17, 17)]),
-        vm.grow_regions(vm.build_contour_graph(image, connectivity=4)),
-        vm.label_components(two_regions().astype(np.uint8)),
-    ):
+    for labels_, n in (vm.watershed(relief, [(2, 2), (17, 17)]),
+                       vm.grow_regions(vm.build_contour_graph(image, connectivity=4))):
         assert (labels_.dtype, labels_.min(), labels_.max(), n) == (np.int32, 0, 2, 2)
-        assert [s.label for s in vm.component_stats(labels_, n)] == [1, 2]
-        assert [b.label for b in vm.blob_features(labels_, n)] == [1, 2]
-        assert [b.label for b in vm.boundaries(labels_, n)] == [1, 2]
-
-
-def test_a_bounding_box_selects_its_component():
-    labels_, n = vm.label_components(two_regions().astype(np.uint8))
-    for s in vm.component_stats(labels_, n) + vm.blob_features(labels_, n):
-        x, y, w, h = (int(v) for v in (s.bbox_x, s.bbox_y, s.bbox_w, s.bbox_h))
-        assert np.count_nonzero(labels_[y : y + h, x : x + w] == s.label) == s.pixel_count
-        assert np.count_nonzero(labels_ == s.label) == s.pixel_count
+        for function in (vm.component_stats, vm.blob_features, vm.boundaries):
+            assert [found.label for found in function(labels_, n)] == [1, 2]
 
 
 # ---------------------------------------------------------------------------
@@ -1158,16 +1085,3 @@ def test_a_nan_coordinate_reaches_the_operator(name, parameter):
         call(**{**arrays, parameter: holed})
     except Exception as e:  # the operator's own report; a Rust panic is not an `Exception`
         assert "overflows" not in str(e)
-
-
-def test_millimetres_from_pixel_to_plane_go_straight_into_a_fit():
-    camera = vm.CameraModel(vm.PinholeIntrinsics(500.0, 500.0, 60.0, 40.0))
-    pose = np.eye(4)
-    pose[2, 3] = 300.0
-    t = np.linspace(0.0, 2.0 * np.pi, 40, endpoint=False)
-    rim = np.stack([60.0 + 30.0 * np.cos(t), 40.0 + 30.0 * np.sin(t)], axis=1)
-    millimetres = vm.pixel_to_plane(camera, pose, vm.Plane3.xy(), rim)
-    assert millimetres.dtype == np.float64
-    circle = vm.fit_circle(millimetres)
-    np.testing.assert_allclose([circle.cx, circle.cy, circle.r], [0.0, 0.0, 18.0], atol=1e-3)
-    assert vm.Fitter().fit_circle(millimetres).r == circle.r

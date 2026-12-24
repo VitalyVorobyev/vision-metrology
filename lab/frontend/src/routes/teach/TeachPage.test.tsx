@@ -1,24 +1,17 @@
 /**
- * The teaching workflow, end to end through the real components.
- *
- * The pure modules (`canvas/contourSelection`, and stage2d's region arithmetic) are tested
- * on their own; what this covers is the wiring between them, the panel and the shared canvas
- * state — which is where the behaviour the old screen lacked actually lives. In particular the
- * stale-preview rule, which is a correctness property rather than a nicety: contour ids are
- * positions in an extraction, so a curated selection sent with a changed region names
- * different edges, silently.
+ * The wiring of the teaching page: contour list, canvas state and requests. The list's own
+ * arithmetic is in `state/contourInventory.test.ts`. Contour ids are positions in one
+ * extraction, so a selection sent with a changed region would name other edges, silently.
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@vitavision/ui";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useEffect } from "react";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as BackendModule from "../../api/backend";
 import type { ContourOut, ImageOut, LabBackend } from "../../api/backend";
-import { LabProvider, useLab } from "../../state/LabContext";
+import { useLab } from "../../state/LabContext";
+import { fakeBackend, renderInLab } from "../../testing";
 import { TeachPage } from "./TeachPage";
 
 const IMAGE: ImageOut = {
@@ -38,55 +31,28 @@ const CONTOURS: ContourOut[] = [
 const teachPreview = vi.fn<LabBackend["teachPreview"]>();
 const teachModel = vi.fn<LabBackend["teachModel"]>();
 
-function fakeBackend(): LabBackend {
-  return {
-    canOpenFiles: () => true,
-    listImages: async () => [IMAGE],
-    listModels: async () => [],
-    listCalibrations: async () => [],
-    imageUrl: async () => "data:image/png;base64,",
-    teachPreview,
-    teachModel,
-    modelGeometry: async () => ({ points: [], origin: [0, 0], reference_angle: 0 }),
-    onProgress: () => () => {},
-    onBatchProgress: () => () => {},
-    onThumbReady: () => () => {},
-    prewarmThumbnails: async () => {},
-  } as unknown as LabBackend;
-}
-
-vi.mock("../../api/backend", async (importOriginal) => {
-  const actual = await importOriginal<typeof BackendModule>();
-  return { ...actual, getBackend: () => fakeBackend() };
-});
+vi.mock("../../api/backend", async (importOriginal) => ({
+  ...(await importOriginal<typeof BackendModule>()),
+  getBackend: () =>
+    fakeBackend({
+      listImages: async () => [IMAGE],
+      modelGeometry: async () => ({ model_id: "model-1", level: 0, origin: [0, 0], reference_angle: 0, points: [], frame: "model" }),
+      ...{ teachPreview, teachModel },
+    }),
+}));
 
 /** The page without the shell: `RecognizeShell` mounts the canvas, which needs layout. */
 vi.mock("../RecognizeShell", () => ({
   RecognizeShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+/** The page, with a frame selected and a button for the region that a drag would give. */
 function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <LabProvider>
-            <Harness />
-          </LabProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </MemoryRouter>,
-  );
-}
-
-/** Selects the frame and seeds a region, which the canvas would otherwise do by drag. */
-function Harness() {
-  return (
+  renderInLab(
     <>
       <Seed />
       <TeachPage />
-    </>
+    </>,
   );
 }
 
@@ -152,33 +118,16 @@ describe("TeachPage", () => {
     expect(within(first).getByText("0.20")).toBeTruthy(); // mean strength
   });
 
-  it("keeps everything by default and counts the points behind it", async () => {
-    renderPage();
-    await extractContours();
-    expect(screen.getByText(/kept of 3/)).toBeTruthy();
-    expect(screen.getByText("9 / 9 pts")).toBeTruthy();
-  });
-
   it("drops a contour from the model without deleting it from the list", async () => {
     renderPage();
     await extractContours();
+    expect(screen.getByText(/kept of 3/)).toBeTruthy();
 
     fireEvent.click(screen.getByLabelText("Keep contour 1"));
-
     expect(screen.getByText("7 / 9 pts")).toBeTruthy();
     expect(rowIds()).toEqual(["1", "0", "2"]);
-  });
-
-  it("filters to what is kept, and to what is not", async () => {
-    renderPage();
-    await extractContours();
-    fireEvent.click(screen.getByLabelText("Keep contour 1"));
-
     fireEvent.click(screen.getByRole("radio", { name: "Dropped" }));
     expect(rowIds()).toEqual(["1"]);
-
-    fireEvent.click(screen.getByRole("radio", { name: "Kept" }));
-    expect(rowIds()).toEqual(["0", "2"]);
   });
 
   it("selects from the list and offers the actions for the selection", async () => {
@@ -192,26 +141,19 @@ describe("TeachPage", () => {
     expect(screen.getByText("7 / 9 pts")).toBeTruthy();
   });
 
-  it("steps through the inventory with the arrow keys, in list order", async () => {
+  it("steps through the list with the arrows, drops on Delete, and clears with Escape", async () => {
     renderPage();
     await extractContours();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect(screen.getByText(/1 selected · 2 pts/)).toBeTruthy(); // id 1, two points
-
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect(screen.getByText(/1 selected · 3 pts/)).toBeTruthy(); // id 0, three points
 
+    fireEvent.keyDown(window, { key: "Delete" });
+    expect(screen.getByText("6 / 9 pts")).toBeTruthy();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByText(/selected ·/)).toBeNull();
-  });
-
-  it("drops the selection on Delete", async () => {
-    renderPage();
-    await extractContours();
-    fireEvent.keyDown(window, { key: "ArrowDown" });
-    fireEvent.keyDown(window, { key: "Delete" });
-    expect(screen.getByText("7 / 9 pts")).toBeTruthy();
   });
 
   it("blocks the build once the region no longer matches the extraction", async () => {

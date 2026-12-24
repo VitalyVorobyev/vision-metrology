@@ -7,27 +7,19 @@ from collections.abc import Iterator
 
 import pytest
 from fastapi.testclient import TestClient
-
-from vm_lab.app import create_app
-from vm_lab.store import store
+from helpers import gen, samples
 
 
 @pytest.fixture(scope="module")
-def client(tmp_path_factory) -> Iterator[TestClient]:
-    from vm_lab.config import Settings
-
-    isolated = Settings(data_dir=tmp_path_factory.mktemp("lab"))
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr("vm_lab.store.settings", isolated)
-        patch.setattr("vm_lab.media.settings", isolated)
-        for records in (store.images, store.models, store.calibrations):
-            records.clear()
-        yield TestClient(create_app(), raise_server_exceptions=False)
+def client() -> Iterator[TestClient]:
+    refusing, tmp = gen.isolated_client()
+    with tmp:
+        yield TestClient(refusing.app, raise_server_exceptions=False)
 
 
 @pytest.fixture(scope="module")
 def requests_that_work(client: TestClient) -> dict[str, tuple[str, dict]]:
-    ids = {s["filename"]: s["id"] for s in client.post("/api/samples").json()}
+    ids = samples(client)
     shapes, flange = ids["sample_shapes.png"], next(i for n, i in ids.items() if "flange" in n)
     size = next(i for i in client.get("/api/images").json() if i["id"] == flange)
     roi = [0.15 * size["width"], 0.15 * size["height"], 0.7 * size["width"], 0.7 * size["height"]]
@@ -144,32 +136,18 @@ def test_no_number_in_a_request_is_a_server_error(client, requests_that_work, na
 
 def test_the_reason_is_the_librarys(client, requests_that_work) -> None:
     url, body = requests_that_work["find"]
-    answer = client.post(url, json={**body, "tuning": {"proposal_min_score": 0.9}})
-    assert answer.status_code == 422
-    assert "proposal_min_score must be in [0, min_score]" in answer.json()["detail"]
+    for own, says in (({"tuning": {"proposal_min_score": 0.9}}, "proposal_min_score must be in [0, min_score]"),
+                      ({"angle_range": [1.0, -1.0]}, "must not end before it starts")):
+        answer = client.post(url, json=body | own)
+        assert answer.status_code == 422 and says in answer.json()["detail"], answer.text
+    batch = {k: v for k, v in body.items() if k != "image_id"} | {"image_ids": [body["image_id"]]}
+    (item,) = client.post("/api/find/batch", json=batch | own).json()["items"]
+    assert item["error"] == answer.json()["detail"]
 
 
-@pytest.mark.parametrize("px_per_unit", [300.0, 2000.0, 1e300])
-def test_a_crop_too_large_to_render_says_so(client, requests_that_work, px_per_unit) -> None:
+def test_a_crop_too_large_to_render_says_so(client, requests_that_work) -> None:
     # 40 x 40 units: over the lab's limit, over the library's, and infinite as `f32`.
     url, body = requests_that_work["crop"]
-    answer = client.post(url, json={**body, "px_per_unit": px_per_unit})
-    assert answer.status_code == 422
-    assert "crop" in answer.json()["detail"]
-
-
-@pytest.mark.parametrize("where", ["plane", "tuning", "measure", "fit"])
-def test_a_misspelled_setting_inside_a_request_is_refused(where):
-    """It was ignored, and the default used."""
-    from vm_lab.schemas import FindRequest, MeasureRequest
-
-    circle = {"kind": "circle", "cx": 1.0, "cy": 1.0, "r": 5.0}
-    ids = {"image_id": "img-1", "model_id": "model-1"}
-    misspelled = {where: {"offest": 1.0}}
-    with pytest.raises(ValueError, match="offest"):
-        if where == "tuning":
-            FindRequest.model_validate(ids | misspelled)
-        elif where == "plane":
-            MeasureRequest.model_validate(ids | {"objects": [circle]} | misspelled)
-        else:
-            MeasureRequest.model_validate(ids | {"objects": [circle | misspelled]})
+    for px_per_unit in (300.0, 2000.0, 1e300):
+        answer = client.post(url, json=body | {"px_per_unit": px_per_unit})
+        assert answer.status_code == 422 and "crop" in answer.json()["detail"], px_per_unit

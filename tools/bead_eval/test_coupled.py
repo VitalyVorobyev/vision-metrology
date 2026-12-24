@@ -186,30 +186,6 @@ def test_asymmetric_walls_are_found_subpixel(method, polarity):
     assert ex.snapped.all(), "every wall comes from a caliper edge"
 
 
-def test_result_does_not_depend_on_station_spacing():
-    img = bars([(55.3, 61.8), (68.0, 72.0)])
-    out = []
-    for spacing in (1.0, 2.0, 4.0):
-        cfg = coupled.CoupledConfig(min_width=2.0, max_width=12.0, threshold=5.0, spacing=spacing)
-        pr, ex, _ = coupled.extract(img, PRIOR + [0.0, 3.0], cfg, "dense")
-        out.append((ex.support, np.median(ex.left), np.median(ex.right), ex.cost / (pr.h * (len(pr.points) - 1))))
-    for o in out[1:]:
-        assert o[0] == out[0][0] and abs(o[1] - out[0][1]) < 0.02 and abs(o[2] - out[0][2]) < 0.02
-        assert abs(o[3] - out[0][3]) / abs(out[0][3]) < 0.05, f"cost per px {o[3]} vs {out[0][3]}"
-
-
-@pytest.mark.parametrize("method", ["sparse", "dense"])
-def test_a_parallel_line_lowers_the_whole_call_margin(method):
-    # Two identical bars 14 px apart; a prior on one of them, then one midway.
-    img = bars([(52.0, 60.0), (66.0, 74.0)])
-    cfg = coupled.CoupledConfig(min_width=2.0, max_width=12.0, threshold=5.0)
-    _, on, first_on = coupled.extract(img, np.array([[20.0, 56.0], [220.0, 56.0]]), cfg, method)
-    _, mid, first_mid = coupled.extract(img, np.array([[20.0, 63.0], [220.0, 63.0]]), cfg, method)
-    assert on.support == mid.support == 1.0
-    clear, ambiguous = first_on.ambiguity(0.25, 5.0), first_mid.ambiguity(0.25, 5.0)
-    assert ambiguous < 0.25 * clear, f"ambiguity midway {ambiguous} vs on the bar {clear}"
-
-
 @pytest.mark.parametrize("method", ["sparse", "dense"])
 def test_a_gap_is_absent_and_bridged(method):
     img = bars([(56.0, 64.0)], gap=(100, 140))

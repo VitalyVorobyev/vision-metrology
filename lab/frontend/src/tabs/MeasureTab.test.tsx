@@ -1,23 +1,17 @@
 /**
- * The caliper inventory, end to end through the real Measure tab and the shared lab state.
- *
- * The joins (rows, boxes, states, profile axis) are tested in
- * `state/caliperInventory.test.ts`; this covers the wiring between the list, the overlay the
- * canvas draws and the picker the canvas asks. The canvas needs layout, so the harness
- * stands in for it, as in `FindPage.test.tsx`.
+ * The wiring of the caliper list, the overlay and the picker, as in `FindPage.test.tsx`. Rows,
+ * boxes, states and the profile's axis are in `state/caliperInventory.test.ts`.
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MeasurePrimitive, StageHandle } from "@vitavision/stage2d";
-import { TooltipProvider } from "@vitavision/ui";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useImperativeHandle } from "react";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as BackendModule from "../api/backend";
 import type { ImageOut, LabBackend, MeasureResponse, ModelOut } from "../api/backend";
-import { LabProvider, useLab } from "../state/LabContext";
+import { useLab } from "../state/LabContext";
+import { fakeBackend, renderInLab } from "../testing";
 import { MeasureTab } from "./MeasureTab";
 
 const IMAGE = { id: "img-1", filename: "disc.png", width: 128, height: 128 } as ImageOut;
@@ -66,25 +60,11 @@ const RESPONSE: MeasureResponse = {
 const measure = vi.fn<LabBackend["measure"]>();
 const listCalibrations = vi.fn<LabBackend["listCalibrations"]>();
 
-function fakeBackend(): LabBackend {
-  return {
-    canOpenFiles: () => false,
-    listImages: async () => [IMAGE],
-    listModels: async () => [MODEL],
-    listCalibrations,
-    imageUrl: async () => "data:image/png;base64,",
-    measure,
-    onProgress: () => () => {},
-    onBatchProgress: () => () => {},
-    onThumbReady: () => () => {},
-    prewarmThumbnails: async () => {},
-  } as unknown as LabBackend;
-}
-
-vi.mock("../api/backend", async (importOriginal) => {
-  const actual = await importOriginal<typeof BackendModule>();
-  return { ...actual, getBackend: () => fakeBackend() };
-});
+vi.mock("../api/backend", async (importOriginal) => ({
+  ...(await importOriginal<typeof BackendModule>()),
+  getBackend: () =>
+    fakeBackend({ listImages: async () => [IMAGE], listModels: async () => [MODEL], listCalibrations, measure }),
+}));
 
 const lab: {
   overlay: MeasurePrimitive[];
@@ -109,21 +89,6 @@ function Harness() {
   });
   if (selectedImage === null || models.length === 0) return <p>loading</p>;
   return <MeasureTab image={selectedImage} models={models} calibrations={calibrations} />;
-}
-
-function renderTab() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <LabProvider>
-            <Harness />
-          </LabProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </MemoryRouter>,
-  );
 }
 
 async function runMeasure() {
@@ -157,7 +122,7 @@ describe("MeasureTab's caliper inventory", () => {
   });
 
   it("lists every caliper with its verdict, edge, residual and amplitude", async () => {
-    renderTab();
+    renderInLab(<Harness />);
     await runMeasure();
 
     expect(rowIds()).toEqual(["0.0", "0.1", "0.2"]);
@@ -170,7 +135,7 @@ describe("MeasureTab's caliper inventory", () => {
   });
 
   it("filters to the hits or the rejections, and fades the rest on the canvas", async () => {
-    renderTab();
+    renderInLab(<Harness />);
     await runMeasure();
 
     fireEvent.click(screen.getByRole("radio", { name: /Rejected 1/ }));
@@ -182,7 +147,7 @@ describe("MeasureTab's caliper inventory", () => {
   });
 
   it("links hover both ways with the canvas", async () => {
-    renderTab();
+    renderInLab(<Harness />);
     await runMeasure();
 
     fireEvent.pointerEnter(rows()[2]!);
@@ -197,7 +162,7 @@ describe("MeasureTab's caliper inventory", () => {
   });
 
   it("selects from either side and shows the selected caliper's profile", async () => {
-    renderTab();
+    renderInLab(<Harness />);
     await runMeasure();
 
     act(() => lab.click({ x: 90, y: 65 }));
@@ -211,7 +176,7 @@ describe("MeasureTab's caliper inventory", () => {
   });
 
   it("steps with the arrows, frames with F, and clears with Esc", async () => {
-    renderTab();
+    renderInLab(<Harness />);
     await runMeasure();
 
     fireEvent.keyDown(window, { key: "ArrowDown" });
@@ -262,7 +227,7 @@ describe("MeasureTab's results in millimetres", () => {
   });
 
   it("goes back to pixels when the calibration is removed", async () => {
-    renderTab();
+    renderInLab(<Harness />);
     await screen.findByRole("button", { name: "Add object" });
     await chooseCalibration(/Choose/, /cal-1/);
     await runMeasure();
