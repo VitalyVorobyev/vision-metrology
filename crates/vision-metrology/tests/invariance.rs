@@ -17,6 +17,8 @@
 mod relations;
 #[path = "support/scenes.rs"]
 mod scenes;
+#[path = "support/thread_counts.rs"]
+mod thread_counts;
 
 #[path = "invariance/contour.rs"]
 mod contour;

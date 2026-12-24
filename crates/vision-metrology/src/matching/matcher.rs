@@ -17,35 +17,14 @@ use super::refine::{
     CAPTURE_PX, LevelField, Pose, SceneEdges, capture, interpolate, least_squares,
 };
 use super::score::{Bound, RotPoint, rotate_into, score_pose, score_span};
-use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima, second_budget};
+use super::search::{Candidate, Grid, Span, cap_candidates, second_budget};
+use super::sweep::{MapBuffers, Sweep};
+use super::threads::Threads;
 
 /// A coarsest level of fewer points than this cannot tell the part from its neighbourhood.
 const FEW_POINTS: usize = 24;
 /// Where one match is asked for, one of this score ends the search.
 const CERTAIN_SCORE: f32 = 0.95;
-
-/// Score maps for a rolling three-angle window.
-#[derive(Debug, Default)]
-struct MapBuffers {
-    prev: Vec<f32>,
-    cur: Vec<f32>,
-    next: Vec<f32>,
-    first: Vec<f32>,
-}
-
-impl MapBuffers {
-    fn resize(&mut self, n: usize) {
-        for b in [
-            &mut self.prev,
-            &mut self.cur,
-            &mut self.next,
-            &mut self.first,
-        ] {
-            b.clear();
-            b.resize(n, f32::NEG_INFINITY);
-        }
-    }
-}
 
 /// The settings of one search that hold on every pyramid level.
 #[derive(Debug, Clone, Copy)]
@@ -113,12 +92,38 @@ pub struct ShapeMatcher {
     refined: Vec<ShapeMatch>,
     nms_scratch: Vec<OnEdge>,
     truncated: bool,
+    /// `None` searches on the calling thread.
+    threads: Option<Threads>,
 }
 
 impl ShapeMatcher {
     /// Create a matcher with empty scratch buffers.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Create a matcher that searches with `threads` threads of its own. Feature `rayon`.
+    ///
+    /// The result is the same to the last bit as that of [`ShapeMatcher::new`], for any number of
+    /// threads. They share the work of the coarsest level and of the candidates on the levels
+    /// below. A search that takes tens of milliseconds gains most, and one around a known pose
+    /// nothing.
+    ///
+    /// The threads belong to this matcher, start here and sleep between the searches, and the
+    /// calling thread waits while they work. Only this function starts threads: without it the
+    /// feature changes nothing. **To search many images, give each of your own threads a matcher
+    /// from [`ShapeMatcher::new`] instead**: that uses the cores better. If you do both, the
+    /// threads multiply.
+    ///
+    /// # Errors
+    /// [`Error::InvalidConfig`] for more than 256 threads, and where the system starts none, as
+    /// in a browser.
+    #[cfg(feature = "rayon")]
+    pub fn with_threads(threads: NonZeroUsize) -> Result<Self, Error> {
+        Ok(Self {
+            threads: Threads::start(threads)?,
+            ..Self::default()
+        })
     }
 
     /// Whether the last search hit `max_candidates` and discarded candidates.
@@ -192,7 +197,10 @@ impl ShapeMatcher {
                 pre_smooth: model.pre_smooth(),
             },
         );
-        self.run(model, cfg, min_contrast, angles, scales)
+        match self.threads.as_ref().map(Threads::pool) {
+            Some(pool) => pool.install(|| self.run(model, cfg, min_contrast, angles, scales)),
+            None => self.run(model, cfg, min_contrast, angles, scales),
+        }
     }
 
     fn run(
@@ -246,21 +254,23 @@ impl ShapeMatcher {
 
         self.cands.clear();
         self.shoulders.clear();
-        self.maps.resize(span.width() * span.height());
         for si in 0..sca.len() {
-            sweep_angles(
+            let sweep = Sweep {
                 field,
-                &lvl.points,
+                points: &lvl.points,
                 span,
-                &ang,
-                sca.scale_at(si),
-                model.polarity(),
+                angles: ang,
+                scale: sca.scale_at(si),
+                polarity: model.polarity(),
                 bound,
-                coarse,
-                &mut self.rot,
-                &mut self.maps,
-                (&mut self.cands, &mut self.shoulders),
-            );
+                threshold: coarse,
+            };
+            let found = (&mut self.cands, &mut self.shoulders);
+            if let Some(threads) = &mut self.threads {
+                threads.sweep(&sweep, found);
+                continue;
+            }
+            sweep.run(&mut self.rot, &mut self.maps, found);
         }
         self.truncated = cap_candidates(&mut self.cands, cfg.tuning.max_candidates);
         self.refined.clear();
@@ -330,6 +340,7 @@ impl ShapeMatcher {
             cands,
             next,
             refined,
+            threads,
             ..
         } = self;
 
@@ -354,26 +365,39 @@ impl ShapeMatcher {
             let span = Span::for_level(cfg.roi, level, img.width(), img.height());
             let thresh = limits.threshold(cfg, level);
             let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, thresh);
-            next.clear();
-            for cand in cands.iter() {
-                // Candidates arrive in the coarser level's coordinates;
-                // `refine_candidate` evaluates around the doubled position.
-                ensure_tiles_at(&mut tiled, lvl.radius, 2 * cand.x, 2 * cand.y, cand.scale);
-                if let Some(best) = refine_candidate(
-                    &tiled,
+            let angle_step = step_at(cfg.tuning.angle_step, lvl.angle_step, level);
+            let scale_step = step_at(cfg.tuning.scale_step, lvl.scale_step, level);
+            let step_down = |field: &DirectionField, cand: Candidate, rot: &mut Vec<RotPoint>| {
+                refine_candidate(
+                    field,
                     &lvl.points,
                     span,
-                    *cand,
-                    step_at(cfg.tuning.angle_step, lvl.angle_step, level),
-                    step_at(cfg.tuning.scale_step, lvl.scale_step, level),
+                    cand,
+                    angle_step,
+                    scale_step,
                     limits.angles,
                     scales,
                     polarity,
                     bound,
                     rot,
-                ) && best.score >= thresh
-                {
-                    next.push(best);
+                )
+                .filter(|best| best.score >= thresh)
+            };
+            // Candidates arrive in the coarser level's coordinates;
+            // `refine_candidate` evaluates around the doubled position, up to its largest scale.
+            let ensure = |tiled: &mut TiledField<'_>, cand: &Candidate| {
+                let largest = (cand.scale * (1.0 + scale_step).powi(2)).min(scales.1 * 1.01);
+                let scale = cand.scale.max(largest / SLACK);
+                ensure_tiles_at(tiled, lvl.radius, 2 * cand.x, 2 * cand.y, scale);
+            };
+            next.clear();
+            if let Some(threads) = threads.as_mut().filter(|_| cands.len() > 1) {
+                cands.iter().for_each(|cand| ensure(&mut tiled, cand));
+                threads.descend(cands, |cand, rot| step_down(&tiled, cand, rot), next);
+            } else {
+                for cand in cands.iter() {
+                    ensure(&mut tiled, cand);
+                    next.extend(step_down(&tiled, *cand, rot));
                 }
             }
             core::mem::swap(&mut cands, &mut next);
@@ -466,6 +490,9 @@ impl ShapeMatcher {
     }
 }
 
+/// How far past the model's reach the lazy tiles go.
+const SLACK: f32 = 1.1;
+
 /// Build the lazy tiles that scoring or refining a pose reads.
 ///
 /// The window is the model's reach at this pose's scale plus ±2 px of grid
@@ -480,8 +507,8 @@ pub(super) fn ensure_tiles_at(
     scale: f32,
 ) {
     const MARGIN: f32 = CAPTURE_PX + 4.0;
-    let reach = radius * scale.max(0.1) * 1.1 + MARGIN;
-    let r = reach.ceil() as i32;
+    let reach = radius * scale.max(0.1) * SLACK + MARGIN;
+    let r = (reach.ceil() as i32).min(1 << 28);
     field.ensure_rect(cx - r, cy - r, cx + r + 1, cy + r + 1);
 }
 
@@ -595,118 +622,6 @@ fn intersect(requested: Option<(f32, f32)>, allowed: (f32, f32)) -> Option<(f32,
     let lo = start.max(allowed.0);
     let hi = end.min(allowed.1);
     (start <= end && lo <= hi).then_some((lo, hi))
-}
-
-#[allow(clippy::too_many_arguments)]
-fn sweep_angles(
-    field: &DirectionField,
-    points: &[ModelPoint],
-    span: Span,
-    ang: &Grid,
-    scale: f32,
-    polarity: Polarity,
-    bound: Bound,
-    threshold: f32,
-    rot: &mut Vec<RotPoint>,
-    maps: &mut MapBuffers,
-    (peaks, shoulders): (&mut Vec<Candidate>, &mut Vec<Candidate>),
-) {
-    let n = ang.len();
-    // The angle dimension of the local-maximum test needs the map before and
-    // after the one being tested. For a full circle the ring is closed by
-    // evaluating the last angle up front and keeping a copy of the first.
-    if ang.cyclic && n > 2 {
-        fill_map(
-            field,
-            points,
-            ang.angle_at(n - 1),
-            scale,
-            span,
-            polarity,
-            bound,
-            rot,
-            &mut maps.prev,
-        );
-    } else {
-        maps.prev.fill(f32::NEG_INFINITY);
-    }
-    fill_map(
-        field,
-        points,
-        ang.angle_at(0),
-        scale,
-        span,
-        polarity,
-        bound,
-        rot,
-        &mut maps.cur,
-    );
-    if ang.cyclic && n > 2 {
-        maps.first.copy_from_slice(&maps.cur);
-    }
-
-    for ai in 0..n {
-        if ai + 1 < n {
-            fill_map(
-                field,
-                points,
-                ang.angle_at(ai + 1),
-                scale,
-                span,
-                polarity,
-                bound,
-                rot,
-                &mut maps.next,
-            );
-        } else if ang.cyclic && n > 2 {
-            maps.next.copy_from_slice(&maps.first);
-        } else {
-            maps.next.fill(f32::NEG_INFINITY);
-        }
-
-        collect_local_maxima(
-            &maps.prev,
-            &maps.cur,
-            &maps.next,
-            span,
-            ang.angle_at(ai),
-            scale,
-            threshold,
-            peaks,
-            shoulders,
-        );
-
-        core::mem::swap(&mut maps.prev, &mut maps.cur);
-        core::mem::swap(&mut maps.cur, &mut maps.next);
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn fill_map(
-    field: &DirectionField,
-    points: &[ModelPoint],
-    angle: f32,
-    scale: f32,
-    span: Span,
-    polarity: Polarity,
-    bound: Bound,
-    rot: &mut Vec<RotPoint>,
-    buf: &mut [f32],
-) {
-    rotate_into(points, angle, scale, rot);
-    let mw = span.width();
-    for iy in 0..span.height() {
-        let row = &mut buf[iy * mw..(iy + 1) * mw];
-        score_span(
-            field,
-            rot,
-            span.y0 + iy as i32,
-            span.x0,
-            polarity,
-            bound,
-            row,
-        );
-    }
 }
 
 /// Track one candidate from level `l+1` into level `l`.

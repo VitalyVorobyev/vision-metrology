@@ -19,10 +19,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   `LeastSquares` reaches 1: try a last pass at 1 px.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
-- **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the
-  search is the candidate descent ([performance](../performance.md)). i8 directions with
-  i16 dot products would cut it, but the scores stop being bit-comparable to f32. Do it
-  as its own change with a documented tolerance policy.
+- **Quantized directions in the score loop.** Scoring takes 57% of a cluttered search, three
+  fifths of it in the sweep, and 90% on the circuit board. Blocks of constant width have taken 27% and 40% of the
+  instructions of these searches away, with identical scores. i8 directions with i16 dot
+  products would cut more, but the scores stop being bit-comparable to f32. Do it as its own change with a
+  documented tolerance policy.
+- **Gradient tiles are built on one thread.** With four threads they are the largest part left of a search
+  in clutter. `TiledField` would have to hand out its tiles as separate slices.
 - **`PreparedScene` for several models on one scene.** The shareable per-scene work is a
   small fraction of one search. Revisit only if a multi-model station measures the
   per-model overhead as material.

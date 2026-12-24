@@ -2691,9 +2691,17 @@ class Inspection:
 
 @final
 class ShapeMatcher:
-    """Finds instances of a `ShapeModel` in images. Reuse one matcher for many images."""
+    """Finds instances of a `ShapeModel` in images. Reuse one matcher for many images.
 
-    def __new__(cls, config: Optional[ShapeSearchConfig] = None) -> ShapeMatcher: ...
+    With `threads` above 1, at most 256, the matcher starts that many threads of its own, which
+    share the work of each search. The result is the same to the last bit. A search of tens of
+    milliseconds gains most, and one around a known pose nothing. To search many images at once,
+    give each of your own threads or processes a matcher with `threads=1` instead: if you do both,
+    the threads multiply."""
+
+    def __new__(
+        cls, config: Optional[ShapeSearchConfig] = None, threads: int = 1
+    ) -> ShapeMatcher: ...
     def find(self, image: ImageAny, model: ShapeModel) -> List[ShapeMatch]:
         """The instances of `model` in `image`, best score first; empty when none reaches
         `min_score`. Raises `ConfigError` for a config that no search can use: a NaN, a score

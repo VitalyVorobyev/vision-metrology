@@ -257,6 +257,34 @@ fn bench_find_scale(c: &mut Criterion) {
     });
 }
 
+/// The searches above on several threads. Compare them with the rows without `threads`.
+#[cfg(feature = "rayon")]
+fn bench_find_threads(c: &mut Criterion) {
+    let (model, clean) = model_and_scene();
+    let clutter = cluttered_scene();
+    let cfg = ShapeSearchConfig::default();
+    for threads in [2, 4, 8] {
+        let threads = NonZeroUsize::new(threads).expect("not zero");
+        let mut matcher = ShapeMatcher::with_threads(threads).expect("threads");
+        for (name, scene) in [("360deg", &clean), ("360deg_clutter", &clutter)] {
+            c.bench_function(
+                &format!("shape_find_1280x1024_{name}_threads_{threads}"),
+                |b| {
+                    b.iter(|| {
+                        let out = matcher
+                            .find(black_box(scene), &model, &cfg)
+                            .expect("a valid config");
+                        black_box(out.len());
+                    });
+                },
+            );
+        }
+    }
+}
+
+#[cfg(not(feature = "rayon"))]
+fn bench_find_threads(_: &mut Criterion) {}
+
 criterion_group!(
     benches,
     bench_create,
@@ -264,6 +292,7 @@ criterion_group!(
     bench_find_360_clutter,
     bench_find_tracked,
     bench_find_greedy0,
-    bench_find_scale
+    bench_find_scale,
+    bench_find_threads
 );
 criterion_main!(benches);

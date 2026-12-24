@@ -35,6 +35,15 @@ fn benchmark(c: &mut Criterion) {
         c.bench_function(&format!("pico_960x720/find_{threshold:.2}"), |b| {
             b.iter(|| matcher.find(&board, &model, &cfg).expect("a valid config"))
         });
+        #[cfg(feature = "rayon")]
+        for threads in [2, 4, 8] {
+            let n = std::num::NonZeroUsize::new(threads).unwrap();
+            let mut matcher = ShapeMatcher::with_threads(n).unwrap();
+            c.bench_function(
+                &format!("pico_960x720/find_{threshold:.2}_threads_{threads}"),
+                |b| b.iter(|| matcher.find(&board, &model, &cfg).expect("a valid config")),
+            );
+        }
     }
     let mut split = pcb::pad_search();
     split.min_score = Some(0.70);

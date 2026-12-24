@@ -9,6 +9,8 @@ use super::{
 use vision_metrology::prelude::*;
 use vm_primitives::wrap_angle;
 
+use super::ShapeMatcher;
+
 /// Position of the shape's own origin, and its rotation.
 type Place = (f32, f32, f32);
 

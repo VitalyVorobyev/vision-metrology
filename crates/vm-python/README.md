@@ -103,6 +103,11 @@ its arrays before that, so changing one during the call does not change the resu
 object such as a detector or a tracker may be shared between threads; calls on one object
 run one at a time, so give each thread its own to run them in parallel.
 
+Every call works on the thread that makes it. The one exception is on request:
+`vm.ShapeMatcher(config, threads=4)` starts four threads of its own and shares each search among
+them, with the same result to the last bit. Do not ask for more than the machine has cores, all
+matchers together.
+
 Do not fork while another thread is inside a call: in the child process, that object can wait
 for ever. With `multiprocessing`, use the `spawn` or `forkserver` start method, or create the
 objects in the child.

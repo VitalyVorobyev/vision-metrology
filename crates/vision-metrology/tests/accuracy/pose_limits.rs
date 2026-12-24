@@ -2,6 +2,8 @@
 use super::{DARK, SM_SIZE, expected_position_scaled, l_shape_at, l_shape_at_scaled, l_shape_roi};
 use vision_metrology::prelude::*;
 use vm_primitives::wrap_angle;
+
+use super::ShapeMatcher;
 const HALF: f32 = 3f32.to_radians();
 
 #[derive(Default, Debug)]

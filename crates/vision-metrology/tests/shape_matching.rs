@@ -5,16 +5,21 @@
 //! real lens produces — and, more importantly, the ground-truth pose is exact
 //! to arbitrary subpixel precision.
 
+use std::num::NonZeroUsize;
+
 use vision_metrology::matching::{
-    ContourOrientation, Contrast, Polarity, Refinement, ShapeMatch, ShapeMatcher, ShapeModel,
-    ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning,
+    ContourOrientation, Contrast, Polarity, Refinement, ShapeMatch, ShapeModel, ShapeModelBuilder,
+    ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig, ShapeSearchTuning,
 };
-use vision_metrology::{Error, Image, Point2f, Polyline2f, Rect2f, Vec2f};
+use vision_metrology::{Error, Image, ImageView, Point2f, Polyline2f, Rect2f, Vec2f};
 use vm_primitives::wrap_angle;
 
 #[path = "support/shapes.rs"]
 mod shapes;
+#[path = "support/thread_counts.rs"]
+mod thread_counts;
 use shapes::{sdf_box, smoothstep};
+use thread_counts::ShapeMatcher;
 
 const W: usize = 512;
 const H: usize = 512;
@@ -1725,4 +1730,157 @@ fn a_bad_search_config_is_an_error_and_an_unmet_one_is_not() {
     let all = matcher.find(&scene, &model, &free).expect("a valid config");
     assert!(!all.is_empty());
     assert_eq!(matcher.find(&scene, &model, &zero), Ok(all));
+}
+
+/// A candidate that may double its scale on one level reads the image that far out, and not
+/// what other candidates happened to prepare there.
+#[test]
+fn a_wide_scale_step_reads_all_that_it_scores() {
+    let model = build_bracket_model(&ShapeModelConfig {
+        scale_range: (0.5, 2.0),
+        tuning: ShapeModelTuning {
+            max_levels: NonZeroUsize::new(2),
+            max_points: NonZeroUsize::new(120),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let mut scene = bracket_at(171.0, 150.0, 3.5, 0.8 * 1.07f32.powi(7));
+    let other = bracket_at(360.0, 343.0, 9.1, 1.0);
+    for (a, b) in scene.data_mut().iter_mut().zip(other.data()) {
+        *a = (*a).max(*b);
+    }
+    let cfg = ShapeSearchConfig {
+        max_matches: None,
+        min_score: Some(0.35),
+        max_overlap: 1.0,
+        refinement: Refinement::None,
+        angle_range: Some((3.2, 3.8)),
+        tuning: ShapeSearchTuning {
+            scale_step: Some(0.4),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // Several threads prepare the image for all candidates first.
+    let found = ShapeMatcher::new()
+        .find(&scene, &model, &cfg)
+        .expect("a valid config");
+    assert!(!found.is_empty());
+}
+
+/// Scenes of every pixel type and shape, and grids of few angles, on every number of threads.
+#[test]
+fn any_number_of_threads_finds_the_same() {
+    let deep = build_bracket_model(&ShapeModelConfig {
+        scale_range: (0.8, 1.25),
+        ..Default::default()
+    });
+    let flat = build_bracket_model(&ShapeModelConfig {
+        tuning: ShapeModelTuning {
+            max_levels: NonZeroUsize::new(1),
+            max_points: NonZeroUsize::new(60),
+            ..Default::default()
+        },
+        ..Default::default()
+    });
+    let mut state = 7u64;
+    let mut noise = || {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        (state >> 33) as f32 / (1u64 << 31) as f32
+    };
+    let noisy: Vec<f32> = bracket_at(256.0, 256.0, 0.7, 1.1)
+        .data()
+        .iter()
+        .map(|&v| f32::from(v) + 90.0 * noise())
+        .collect();
+    let all = ShapeSearchConfig {
+        max_matches: None,
+        min_score: Some(0.3),
+        ..Default::default()
+    };
+    let mut matcher = ShapeMatcher::new();
+    let mut find = |view: ImageView<'_, f32>, model: &ShapeModel, cfg: &ShapeSearchConfig| {
+        matcher.find(view, model, cfg).expect("a valid config")
+    };
+
+    let scene = Image::from_vec(W, H, noisy.clone()).unwrap();
+    assert!(!find(scene.as_view(), &deep, &all).is_empty());
+    let uncapped = ShapeSearchConfig {
+        tuning: ShapeSearchTuning {
+            max_candidates: 0,
+            ..Default::default()
+        },
+        angle_range: Some((0.6, 0.8)),
+        ..all.clone()
+    };
+    find(scene.as_view(), &deep, &uncapped);
+
+    // Every angle a grid can end on, and positions one pixel wide or high.
+    for angles in [0.0, 0.01, 0.02, 0.03, 0.2] {
+        for (width, height) in [(200.0, 200.0), (0.0, 300.0), (300.0, 0.0), (0.0, 0.0)] {
+            let cfg = ShapeSearchConfig {
+                angle_range: Some((0.7, 0.7 + angles)),
+                roi: Some(Rect2f {
+                    x: 156.0,
+                    y: 156.0,
+                    width,
+                    height,
+                }),
+                ..all.clone()
+            };
+            find(scene.as_view(), &flat, &cfg);
+        }
+    }
+
+    // A stride, a pixel that is not a number, and images of a few pixels.
+    let mut wide = vec![f32::NAN; (W + 5) * H];
+    for (row, from) in wide.chunks_mut(W + 5).zip(noisy.chunks(W)) {
+        row[..W].copy_from_slice(from);
+    }
+    wide[(W + 5) * 200 + 250] = f32::NAN;
+    find(
+        ImageView::from_slice(W, H, W + 5, &wide).unwrap(),
+        &deep,
+        &uncapped,
+    );
+    for (w, h) in [(1, 1), (1, 300), (300, 1), (9, 7)] {
+        let few = Image::from_vec(w, h, noisy[..w * h].to_vec()).unwrap();
+        find(few.as_view(), &deep, &uncapped);
+        find(few.as_view(), &flat, &all);
+    }
+
+    // `u16`, and a coarsest level so large that its angles are scored one at a time.
+    let (w, h) = (2300, 1000);
+    let mut data = vec![4000u16; w * h];
+    for (row, from) in data.chunks_mut(w).skip(300).zip(noisy.chunks(W)) {
+        for (v, from) in row[1700..].iter_mut().zip(from) {
+            *v = (from * 100.0) as u16;
+        }
+    }
+    let large = Image::from_vec(w, h, data).unwrap();
+    let cfg = ShapeSearchConfig {
+        angle_range: Some((0.66, 0.74)),
+        min_contrast: Contrast::Raw(1000.0),
+        ..Default::default()
+    };
+    let found = ShapeMatcher::new()
+        .find(&large, &flat, &cfg)
+        .expect("a valid config");
+    assert_eq!(found.len(), 1);
+}
+
+#[cfg(feature = "rayon")]
+#[test]
+fn a_matcher_takes_at_most_256_threads() {
+    use vision_metrology::matching::ShapeMatcher;
+    for n in [257, usize::MAX] {
+        let refused = ShapeMatcher::with_threads(NonZeroUsize::new(n).unwrap());
+        assert!(matches!(
+            refused,
+            Err(vision_metrology::Error::InvalidConfig(_))
+        ));
+    }
 }

@@ -5,6 +5,8 @@ mod alloc;
 mod pcb;
 #[path = "../examples/gen_showcase/photo.rs"]
 mod photo;
+#[path = "support/thread_counts.rs"]
+mod thread_counts;
 use vision_metrology::prelude::*;
 
 #[test]
@@ -56,6 +58,9 @@ fn castellations() {
     );
     let mut stricter = cfg.clone();
     stricter.min_score = Some(0.70);
+    let mut matcher = thread_counts::ShapeMatcher::new();
+    let again = matcher.find(&board.luma, &model, &cfg);
+    assert_eq!(again.expect("a valid config"), matches);
     let strict = matcher
         .find(&board.luma, &model, &stricter)
         .expect("a valid config");
@@ -96,7 +101,7 @@ fn a_covered_photo_part_stays_in_place() {
                 },
             )
             .unwrap();
-        let mut matcher = ShapeMatcher::new();
+        let mut matcher = thread_counts::ShapeMatcher::new();
         for (refinement, limit) in [
             (Refinement::SingleFit, 0.5),
             (Refinement::LeastSquares, 0.1),

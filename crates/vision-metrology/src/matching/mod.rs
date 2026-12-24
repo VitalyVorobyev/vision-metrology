@@ -73,6 +73,9 @@ mod refine;
 mod resample;
 mod score;
 mod search;
+mod sweep;
+#[cfg_attr(not(feature = "rayon"), path = "no_threads.rs")]
+mod threads;
 
 pub use build::{ContourOrientation, ShapeModelBuilder};
 pub use config::{

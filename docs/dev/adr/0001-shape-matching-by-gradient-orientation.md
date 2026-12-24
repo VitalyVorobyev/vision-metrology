@@ -44,9 +44,16 @@ polarity modes.
 - The dense, gated unit-gradient field per pyramid level, `DirectionField`, lives in
   `vm-primitives::edge`. It is an image primitive with no matching semantics, and the search
   fills it lazily in tiles around the candidates it actually visits.
+- One search can run on several threads (feature `rayon`, off by default), and the result does not
+  depend on their number: each task writes to its own slot, and the slots are read in the order of the
+  sequential search. Only the sweep of the coarsest level and the candidates of one level are shared
+  out. The threads belong to the matcher and are asked for by number, so the feature alone, which any
+  crate in a build can turn on, starts none.
 
 ## Alternatives
 
+- **Threads from rayon's global pool, or as many as there are cores.** A station that runs one matcher
+  per camera would then oversubscribe without having asked for it. Rejected.
 - **Chamfer distance matching.** It ignores gradient orientation, so it latches onto any
   edge of the right shape. Rejected.
 - **Correlation (ZNCC) as the locator.** Photometric, so it tracks illumination and surface
@@ -61,6 +68,7 @@ polarity modes.
 - The model's `min_contrast` decides real-world performance. On low-relief parts, faint
   surface shading admits model points that never repeat, and because of invariant 4 they
   dilute every score rather than merely not helping. The tuning guide is `docs/shape-matching.md`.
-- Search time is dominated by preprocessing (the direction-field pyramid), not by scoring.
-  This is why the fields are tiled lazily.
+- Scoring takes about half of a full search on a clean frame, 57% in clutter and 90% on photographs of
+  boards. The gradient tiles take 36%, 28% and at most 5%, and 60% when tracking. This is why the fields
+  are tiled lazily.
 - `morph::chamfer_distance` remains as an independent primitive.

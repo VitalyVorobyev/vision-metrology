@@ -47,7 +47,7 @@
 use nalgebra::{Translation3, UnitQuaternion, Vector3};
 
 use vision_metrology::matching::{
-    Refinement, ShapeMatcher, ShapeModel, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
+    Refinement, ShapeModel, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig,
 };
 use vision_metrology::metric::{
     CameraModel, Plane3, PlaneGrid, Pose3, homography_plane_to_image, pixel_to_plane,
@@ -59,6 +59,9 @@ use vision_metrology::{BorderMode, Image, Point2f, Rect2f};
 #[path = "support/shapes.rs"]
 mod shapes;
 use shapes::{sdf_box, smoothstep};
+#[path = "support/thread_counts.rs"]
+mod thread_counts;
+use thread_counts::ShapeMatcher;
 
 const DARK: f32 = 40.0;
 const BRIGHT: f32 = 220.0;
