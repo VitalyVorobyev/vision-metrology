@@ -63,7 +63,8 @@ pub mod prelude {
     };
     #[cfg(feature = "contour")]
     pub use crate::contour::{
-        ContourBuildConfig, ContourGraph, build_graph_from_edgels, smooth_polyline,
+        ChainConfig, ContourBuildConfig, ContourChain, ContourGraph, build_graph_from_edgels,
+        smooth_polyline,
     };
     #[cfg(feature = "corr")]
     pub use crate::corr::{

@@ -22,7 +22,7 @@ vision-metrology = "0.4"
 
 | Module | Content |
 |---|---|
-| `contour` | `ContourGraph`: junction-aware topology (T/Y junctions, loops) built from edgels, with per-edge tangent, curvature, arc-length parameterization, Gaussian polyline smoothing, RDP simplification, and line/arc primitive segmentation (`segment_polyline`, `segment_contour_edge`) |
+| `contour` | `ContourGraph`: junction-aware topology (T/Y junctions, loops) built from edgels, with per-edge tangent, curvature, arc-length parameterization, `chains` that join the edges of one boundary through junctions and small gaps, `to_curve` (with `curve`), Gaussian polyline smoothing, RDP simplification, and line/arc primitive segmentation (`segment_polyline`, `segment_contour_edge`) |
 | `corr` | Cross-correlation matching over `corrmatch` (`CorrTemplate`, `find`, `find_topk`), inter-frame `displacement`, and reusable two-mask `TranslationEstimator` with photometry and motion diagnostics; the experimental local `SimilarityEstimator` is behind `corr-experimental` |
 | `curve` | `Curve`: an open or closed polyline in pixels or millimetres, with cumulative arc length, uniform resampling, per-vertex tangent / normal / signed curvature over a stated window (`frames`), the point and frame at an arc length (`at`), the nearest point with its distance, side and an ambiguity flag (`nearest`), signed area and reversal, and signed offsets with round or miter joins whose folds and self-intersections are reported, not repaired (`offset`); with `metric`, `to_plane` maps a pixel curve onto a calibrated plane |
 | `fit` | `fit_line` / `fit_circle` / `fit_ellipse`: algebraic start then geometric refinement, optional `RobustLoss` (Huber/Tukey) and `RansacConfig`; every `Fit<M>` reports `rms` / `max_dev` / `n_used` and states its covariance. `fit_rect` / `fit_slot`: one shape through the points of its sides, with each side alone beside it. `fit_rigid` / `fit_similarity`: the transform `dst ≈ T · src` from supplied point pairs, with optional weights, the same robust options and a parameter covariance |
@@ -47,7 +47,7 @@ vision-metrology = { version = "0.4", default-features = false, features = ["mat
 
 | Feature | Enables | Implies |
 |---|---|---|
-| `contour` | `contour` | — |
+| `contour` | `contour`; with `curve` also on, `to_curve` of an edge or a chain | — |
 | `corr` | `corr` | — |
 | `corr-experimental` | `corr::SimilarityEstimator`, `SimilarityConfig`, `Similarity`: experimental, outside the semver promise until the evidence supports promotion; off by default | `corr` |
 | `curve` | `curve`; `Curve::to_plane` when `metric` is also enabled | — |

@@ -95,14 +95,6 @@ All breaking changes land together, with a migration table and binding parity.
 **Accept:** the migration table covers every compile error of a 0.4 caller; the new gates
 are green; can-end reference numbers are re-baselined once, with the shift explained.
 
-### 0.6: dimensional measurement, complete
-
-- **Contour topology.** Fragmentation falls on the
-  [ordered probes](../../tools/inspection/README.md#ordered-boundary-probes) without
-  bridging a labelled gap ([fragmented rims](../evidence/pcb.md#contour-continuity)).
-
-**Accept:** the case above.
-
 ### 0.7: regions and surface inspection
 
 - **Surface:** local statistics, comparison with a reference learned from several good

@@ -1,5 +1,5 @@
 use vm_primitives::edge::Edgel;
-use vm_primitives::{Connectivity, Point2f};
+use vm_primitives::{Connectivity, Point2f, Vec2f};
 
 use super::graph::{Node, NodeId, NodeKind};
 
@@ -21,8 +21,10 @@ pub(super) struct GridCtx<'a> {
     pub(super) width: usize,
     pub(super) height: usize,
     pub(super) connectivity: Connectivity,
+    pub(super) record_strengths: bool,
 }
 
+/// Follow the pixels from `start` to the next node. `normals` is overwritten with one per point.
 pub(super) fn trace_chain(
     start: usize,
     first: usize,
@@ -30,13 +32,15 @@ pub(super) fn trace_chain(
     grid: &GridCtx<'_>,
     node_at: &[i32],
     used_link: &mut [u8],
-    record_strengths: bool,
+    normals: &mut Vec<Vec2f>,
 ) -> (Vec<Point2f>, Option<Vec<f32>>, Option<NodeId>, bool, f32) {
     let mut points = Vec::new();
-    let mut strengths = record_strengths.then(Vec::new);
+    let mut strengths = grid.record_strengths.then(Vec::new);
 
     let start_edgel = grid.edgel_at[start] as usize;
     points.push(grid.edgels[start_edgel].p);
+    normals.clear();
+    normals.push(grid.edgels[start_edgel].n);
 
     let mut sum_strength = grid.edgels[start_edgel].strength;
     let mut num_strength = 1_usize;
@@ -56,6 +60,7 @@ pub(super) fn trace_chain(
 
         let cur_edgel = grid.edgel_at[cur] as usize;
         points.push(grid.edgels[cur_edgel].p);
+        normals.push(grid.edgels[cur_edgel].n);
         sum_strength += grid.edgels[cur_edgel].strength;
         num_strength += 1;
         if let Some(s) = &mut strengths {

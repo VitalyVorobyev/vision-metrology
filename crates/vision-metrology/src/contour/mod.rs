@@ -10,10 +10,12 @@
 //! [`Connectivity::C8`](vm_primitives::Connectivity::C8) links diagonal neighbours too, and is
 //! the default.
 //!
-//! This is topology + polyline extraction. Smoothing and curve fitting are
-//! intentionally left for later stages.
+//! A boundary is often several edges: it breaks at every junction and at every gap.
+//! [`ContourGraph::chains`] joins the edges that continue each other. With the `curve` feature a
+//! chain or an edge becomes a `curve::Curve`, for its length, frames and offsets.
 
 mod build;
+mod chain;
 mod graph;
 mod grid;
 #[cfg(feature = "fit")]
@@ -21,6 +23,7 @@ mod primitive;
 mod smooth;
 
 pub use build::{ContourBuildConfig, build_graph_from_detector_output, build_graph_from_edgels};
+pub use chain::{ChainConfig, ChainEdge, ContourChain};
 pub use graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeId, NodeKind};
 #[cfg(feature = "fit")]
 pub use primitive::{

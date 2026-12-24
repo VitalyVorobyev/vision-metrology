@@ -147,9 +147,15 @@ Each Rust config is a Python class with keyword arguments, for example
 | `metric::rig` | `RigPoseEstimator` (`estimate` over `(S, V, …)` arrays, `smooth`), `RigTrajectory` (per-frame and per-view arrays, step and outcome strings, statistics, `path_length_ratio`, `scale_ratio`), `RigSmoothed`, `RigPoseConfig` (`rotation_hold` as a string), `RigPoseTuning`, `RigSmootherConfig`, `MotionNoise` |
 | `corr` | `CorrTemplate`, `find`, `find_topk`, `CorrMatch`, `displacement`, `Displacement`, `CorrConfig`, `CorrSearchTuning`, `CorrTemplateConfig`, `CorrTemplateTuning`, `DisplacementConfig`, `Refine`; generic masked `TranslationEstimator`, `TranslationConfig`, `TranslationTuning`, `Translation` (`TranslationStatus` is the result's string `status`); experimental local `SimilarityEstimator`, `SimilarityConfig`, `Similarity` under `vision_metrology.experimental`, outside the compatibility promise (transform is tx/ty/radians/scale) |
 | `scale` | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
+<<<<<<< HEAD
 | `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `gray_features`, `GrayFeatures`, `inscribed_circles`, `InscribedCircle`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
 | `contour` | `build_contour_graph`, `build_graph_from_edgels`, `ContourGraph` (`segment_primitives`), `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourSegmentConfig`, `ContourPrimitive` |
 | `morph` | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance`, `euclidean_distance` |
+=======
+| `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
+| `contour` | `build_contour_graph`, `build_graph_from_edgels`, `ContourGraph` (`segment_primitives`, `chains` with the fields of `ChainConfig` as keywords, `edge_curve` for `GraphEdge::to_curve`), `ContourChain`, `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourSegmentConfig`, `ContourPrimitive` |
+| `morph` | `erode`, `dilate`, `open`, `close`, `thin`, `chamfer_distance` |
+>>>>>>> 1ae51c1 (Join the edges of a contour graph into chains that follow one boundary)
 
 **Not bound:**
 - `BeadSample` and `BeadHit` as objects: `TrackedBead` flattens them into arrays, which

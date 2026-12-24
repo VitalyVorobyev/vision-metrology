@@ -442,6 +442,10 @@ rustdoc-args = ["--cfg", "docsrs"]
 workspace = true
 
 [[test]]
+name = "contour_chains"
+required-features = ["contour"]
+
+[[test]]
 name = "rig_scale"
 required-features = ["metric", "relate"]
 

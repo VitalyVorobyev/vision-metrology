@@ -248,12 +248,14 @@ fn mounting_hole_boundaries() {
         .detect(&img, &Edge2DConfig::default())
         .unwrap();
     let graph = pcb::trace_graph(&img, &edgels);
-    let index = support::Stages::new(img.height(), &edgels, &graph, &pcb::trace_segments(&graph));
+    let chains = graph.chains(&ChainConfig::default()).unwrap();
+    let segments = pcb::trace_segments(&graph);
+    let index = support::Stages::new(img.height(), &edgels, &graph, &chains, &segments);
     assert_eq!(scene.probes.len(), 4);
     for probe in &scene.probes {
         let (points, closed) = probe.points(scene.size).unwrap();
         assert!(closed && !probe.empty && points.len() == 72);
-        let [raw, chain, fit] = index.score(&points, closed, false);
+        let [raw, chain, joined, fit] = index.score(&points, closed, false);
         assert!(raw.covered >= 70 && chain.covered >= 70, "{}", probe.name);
         assert!(
             fit.covered >= 63 && fit.longest_error <= 7,
@@ -263,6 +265,8 @@ fn mounting_hole_boundaries() {
         // Preserve the long isolated chain. The other rims meet shadows and copper.
         let min = if probe.name == "southeast" { 68 } else { 24 };
         assert!(chain.best_chain.len() >= min, "{}", probe.name);
+        // One chain follows each rim: 72, 66, 72 and 65 of 72.
+        assert!(joined.best_chain.len() >= 64, "{}", probe.name);
     }
 }
 
@@ -278,7 +282,8 @@ fn trace_boundaries() {
     let (n, segments, bytes) = alloc::count(|| pcb::trace_segments(&graph));
     eprintln!("segment {n} allocations, {bytes} bytes");
     let scene = probes("pcb_traces.png", &img);
-    let index = support::Stages::new(img.height(), &edgels, &graph, &segments);
+    let chains = graph.chains(&ChainConfig::default()).unwrap();
+    let index = support::Stages::new(img.height(), &edgels, &graph, &chains, &segments);
     let short = segments
         .iter()
         .filter(|p| {
@@ -303,10 +308,10 @@ fn trace_boundaries() {
         let counts = stages.each_ref().map(|stage| stage.covered);
         eprintln!("{}: {counts:?}", probe.name);
         if probe.empty {
-            assert_eq!(counts, [0; 3], "bridged clean gap");
+            assert_eq!(counts, [0; 4], "bridged clean gap");
         } else {
             if probe.name == "solder" {
-                assert!(stages[2].longest_error <= 12);
+                assert!(stages[3].longest_error <= 12);
             } else {
                 assert!(
                     stages[1].best_chain.len() * 100 >= points.len() * 90,

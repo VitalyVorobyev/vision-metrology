@@ -2855,6 +2855,42 @@ class ContourGraph:
         self, config: Optional[ContourSegmentConfig] = None
     ) -> List[List[ContourPrimitive]]:
         """Every chain split into lines and arcs, one list per chain."""
+    def chains(self, max_gap: float = 6.0, min_radius: float = 16.0) -> List[ContourChain]:
+        """Join the polylines through junctions and small gaps where each continues the other
+        best: along one line or arc, with the same side bright.
+
+        `max_gap` is the largest distance between two ends that are joined, in pixels, and
+        `min_radius` the tightest curve that a join may follow. Every polyline is in exactly one
+        chain. A chain is a proposal: where another edge leaves a boundary at a small angle, it can
+        follow the wrong one. A setting that is negative or not finite, or a `min_radius` of 0,
+        raises `ConfigError`."""
+    def edge_curve(self, index: int) -> Curve:
+        """Polyline `index` as a `Curve`, closed when it is a loop. Raises `IndexError` for an
+        index that is not there."""
+
+@final
+class ContourChain:
+    """Polylines of a `ContourGraph` that follow each other along one boundary.
+
+    `edges` are their indices in order. For each of them, `reversed` says whether the chain runs
+    through it backwards, `starts` where it begins in `points`, and `gaps` how far it is from the
+    end of the one before, in pixels: 0 where they meet. For the first polyline of a closed chain
+    that is the gap which closes it. `points` is `(N, 2)`; nothing is put into a gap."""
+
+    @property
+    def edges(self) -> List[int]: ...
+    @property
+    def reversed(self) -> List[bool]: ...
+    @property
+    def starts(self) -> List[int]: ...
+    @property
+    def gaps(self) -> List[float]: ...
+    @property
+    def points(self) -> PointsF32: ...
+    @property
+    def closed(self) -> bool: ...
+    def to_curve(self) -> Curve:
+        """The chain as a `Curve`. Gaps are crossed by straight segments."""
 
 # A (3, 3) float32 homogeneous matrix, row-major (numpy's default layout).
 Matrix3x3 = npt.NDArray[np.float32]

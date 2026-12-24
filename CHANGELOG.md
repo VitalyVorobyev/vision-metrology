@@ -48,6 +48,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their residuals do not show it. `path_length_ratio` stays as it was: noise makes it too large, by
   2% where a step is five times its noise, and much more where the part rests. `scale_ratio` takes
   that out. The [guide](docs/metric.md#check-the-scale) says what else moves the ratio.
+- **`ContourGraph::chains` follows a boundary past its breaks**, in Rust and Python. An outline comes
+  as several edges, because each junction and each missing pixel ends one. `chains` joins those that
+  continue each other along a line or an arc with the same side bright, and says which gaps it
+  bridged and what closes. On rendered scenes the longest piece of a boundary grows from 74% to 90%
+  of it, and about 1 join in 75 is wrong, nearly all where texture touches a rim. On a [board
+  photo](docs/evidence/pcb.md#contour-continuity) one chain follows 65 to 72 of 72 positions on
+  every mounting hole, where a single edge followed 30 to 37 on three of them.
+- `ContourChain::to_curve` and `GraphEdge::to_curve` (Python `edge_curve`) give a `Curve`, for arc
+  length, frames, offsets and millimetres.
 - **Ellipses, rectangles and slots** as `MetrologyShape`, and `fit_rect` and `fit_slot` for points
   from elsewhere. A rectangle or a slot is fitted as one shape and each side alone, so a missing side
   or a corner that is not square shows. With a part missing the status is `FitStatus::Incomplete`.

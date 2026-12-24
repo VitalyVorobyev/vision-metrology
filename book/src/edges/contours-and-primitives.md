@@ -33,6 +33,44 @@ Inside construction:
    computes tangents, curvature $\kappa$ (positive where the arc turns from $+x$ towards $+y$, clockwise on
    screen), and arc-length parameterizations along every `GraphEdge`.
 
+## Following one boundary
+
+A boundary ends an edge at every junction and at every gap, so an outline comes as several edges.
+`ContourGraph::chains` joins those that continue each other:
+
+```rust
+use vision_metrology::contour::{ChainConfig, ContourBuildConfig, build_graph_from_edgels};
+use vision_metrology::{Edgel, Point2f, Vec2f};
+
+// A horizontal edge with 3 px missing, and a vertical one that ends on it.
+let row = (5..60).filter(|x| !(40..43).contains(x)).map(|x| (x, 30, Vec2f::y()));
+let column = (5..30).map(|y| (20, y, Vec2f::x()));
+let edgels: Vec<Edgel> = row
+    .chain(column)
+    .map(|(x, y, n)| Edgel::new(Point2f::new(x as f32, y as f32), n, 1.0, (x, y)))
+    .collect();
+let graph = build_graph_from_edgels(64, 64, &edgels, &ContourBuildConfig::default());
+assert_eq!(graph.edges.len(), 4);
+
+let chains = graph.chains(&ChainConfig::default()).unwrap();
+let longest = chains.iter().max_by_key(|c| c.points.len()).unwrap();
+assert_eq!(longest.edges.len(), 3);
+let bridged: Vec<f32> = longest.edges.iter().map(|e| e.gap).filter(|&g| g > 0.0).collect();
+assert_eq!(bridged, [4.0]);
+assert!((longest.to_curve().unwrap().length() - 54.0).abs() < 1.0);
+```
+
+In Python, `graph.chains()` returns the same, and `chain.to_curve()` a `vm.Curve`.
+
+- **What is joined.** Two ends join when each continues the other best: they lie within `max_gap`,
+  one line or one arc no tighter than `min_radius` passes through both, and the same side is bright.
+- **What ends a chain.** A corner, a change of the bright side, a gap wider than `max_gap`.
+- **A chain is a proposal.** Where another edge leaves the boundary at a small angle, the chain can
+  follow it. On [rendered scenes](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/evidence/pcb.md#chains-on-rendered-scenes)
+  about 1 join in 75 was wrong, and with texture against a rim 1 in 20. Raise `max_gap` only as far
+  as the gaps are wide, and check a chain that matters against the shape you expect, for example
+  with `fit_circle`.
+
 ## Polyline Smoothing & Simplification
 
 - **`smooth_polyline(&points, sigma)`** attenuates high-frequency staircasing and discretization jitter

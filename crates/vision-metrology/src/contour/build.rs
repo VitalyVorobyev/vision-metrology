@@ -1,6 +1,7 @@
 use vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Edgel};
-use vm_primitives::{AsImageView, Connectivity, Error, Image, Pixel, thin_binary};
+use vm_primitives::{AsImageView, Connectivity, Error, Image, Pixel, Point2f, Vec2f, thin_binary};
 
+use super::chain::EdgeEnd;
 use super::graph::{ContourGraph, EdgeId, GraphEdge, Node, NodeKind};
 use super::grid::{
     GridCtx, arc_length, build_active_mask, connected_neighbor, dirs_for, end_pixel_from_points,
@@ -186,6 +187,7 @@ pub fn build_graph_from_edgels(
         width,
         height,
         connectivity: cfg.connectivity,
+        record_strengths: cfg.record_strengths,
     };
 
     let mut nodes = Vec::new();
@@ -211,6 +213,7 @@ pub fn build_graph_from_edgels(
 
     let mut edges = Vec::new();
     let mut used_link = vec![0_u8; n];
+    let mut normals = Vec::new();
 
     let mut start_node = 0_usize;
     while start_node < nodes.len() {
@@ -233,7 +236,7 @@ pub fn build_graph_from_edgels(
                 &grid,
                 &node_at,
                 &mut used_link,
-                cfg.record_strengths,
+                &mut normals,
             );
 
             let end_node = if let Some(id) = end_idx {
@@ -250,13 +253,16 @@ pub fn build_graph_from_edgels(
             };
 
             let edge_id = edges.len();
+            let is_loop = closed && start_node == end_node;
+            let length = arc_length(&points, closed);
             edges.push(GraphEdge {
                 id: edge_id,
                 a: start_node,
                 b: end_node,
-                length: arc_length(&points, closed),
+                length,
                 score,
-                is_loop: closed && start_node == end_node,
+                is_loop,
+                ends: ends_of(&points, &normals, length, is_loop),
                 points,
                 strengths,
                 tangents: None,
@@ -292,15 +298,8 @@ pub fn build_graph_from_edgels(
                 NodeKind::LoopAnchor,
             );
 
-            let (points, strengths, _end_idx, closed, score) = trace_chain(
-                p,
-                next,
-                dir,
-                &grid,
-                &node_at,
-                &mut used_link,
-                cfg.record_strengths,
-            );
+            let (points, strengths, _end_idx, closed, score) =
+                trace_chain(p, next, dir, &grid, &node_at, &mut used_link, &mut normals);
 
             let (a, b, is_loop) = if closed {
                 (anchor, anchor, true)
@@ -317,13 +316,15 @@ pub fn build_graph_from_edgels(
             };
 
             let edge_id = edges.len();
+            let length = arc_length(&points, is_loop);
             edges.push(GraphEdge {
                 id: edge_id,
                 a,
                 b,
-                length: arc_length(&points, is_loop),
+                length,
                 score,
                 is_loop,
+                ends: ends_of(&points, &normals, length, is_loop),
                 points,
                 strengths,
                 tangents: None,
@@ -357,6 +358,19 @@ pub fn build_graph_from_edgels(
     }
 
     graph
+}
+
+fn ends_of(
+    points: &[Point2f],
+    normals: &[Vec2f],
+    length: f32,
+    is_loop: bool,
+) -> [Option<EdgeEnd>; 2] {
+    if is_loop {
+        [None; 2]
+    } else {
+        EdgeEnd::of_edge(points, normals, length)
+    }
 }
 
 #[cfg(test)]
