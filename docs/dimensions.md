@@ -166,7 +166,9 @@ makes it larger: two circles with one centre never measure 0. Below about two `s
 is too large on average.
 
 A datum that you did not fit, such as a machine axis, is `Fit::known` in Rust and `Line.known`
-or `Circle.known` in Python. A covariance of zeros says that it is exact.
+or `Circle.known` in Python. A covariance of zeros says that it is exact. When you store a
+covariance as text, write 8 digits or more: that of a short arc, rounded to 6, can be one that no
+measurement has, and is refused.
 
 ### Gaps and slot widths
 

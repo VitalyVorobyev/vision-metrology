@@ -5,7 +5,7 @@
 //!    - Square A: rows 10–20, cols 10–20
 //!    - Square B: rows 40–55, cols 40–55
 //! 2. Run `otsu_threshold` and print the computed threshold.
-//! 3. Threshold to binary and apply `label_connected_components` with C8.
+//! 3. Threshold to binary and apply `label_components` with C8.
 //! 4. Print number of components found.
 //! 5. Run `component_stats` and print centroid and pixel_count for each component.
 //! 6. Assert exactly 2 components are found.
@@ -44,8 +44,8 @@ fn main() {
     // --- Step 3: binarise and CCL ---
     let binary = threshold_binary(&img, threshold);
 
-    println!("Running label_connected_components (C8)...");
-    let ccl = label_connected_components(&binary, Connectivity::C8);
+    println!("Running label_components (C8)...");
+    let ccl = label_components(&binary, Connectivity::C8);
 
     // --- Step 4: print component count ---
     println!("Number of connected components: {}", ccl.count());

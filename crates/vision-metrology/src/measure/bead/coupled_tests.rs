@@ -61,7 +61,10 @@ fn profile(
         neg_thresh: (3.0 * STEP) as f32,
         ..Edge1DConfig::default()
     };
-    let peaks = det.detect_in_ref(&signal, &cfg).to_vec();
+    let peaks = det
+        .detect_ref(&signal, &cfg)
+        .expect("a valid config")
+        .to_vec();
     let edges = peaks
         .iter()
         .map(|p| (-HALF + f64::from(p.x) * STEP, p.polarity))

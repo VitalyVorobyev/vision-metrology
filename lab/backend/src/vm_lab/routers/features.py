@@ -88,7 +88,7 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
     h, w = gray.shape
 
     with refusals():
-        edge_cfg = vm.EdgeConfig(
+        edge_cfg = vm.Edge2DConfig(
             smooth_kind=req.smooth_kind,
             low_thresh=req.low_thresh,
             high_thresh=req.high_thresh,
@@ -96,7 +96,7 @@ async def features_edges(req: EdgesRequest) -> EdgesResponse:
         )
     t0 = time.perf_counter()
     with refusals():
-        edgels = vm.EdgeDetector(edge_cfg).detect(gray)
+        edgels = vm.Edge2DDetector(edge_cfg).detect(gray)
 
     contours_out: list[FeatureContourOut] = []
     primitives_out: list[FeaturePrimitiveOut] = []
@@ -348,13 +348,13 @@ async def features_segment(req: SegmentRequest) -> SegmentResponse:
                 mask = np.where(mask > 0, np.uint8(0), np.uint8(255))
 
             if req.morph_op == "open":
-                mask = vm.open(mask, shape="square", radius=req.morph_radius)
+                mask = vm.open_binary(mask, shape="square", radius=req.morph_radius)
             elif req.morph_op == "close":
-                mask = vm.close(mask, shape="square", radius=req.morph_radius)
+                mask = vm.close_binary(mask, shape="square", radius=req.morph_radius)
             elif req.morph_op == "erode":
-                mask = vm.erode(mask, shape="square", radius=req.morph_radius)
+                mask = vm.erode_binary(mask, shape="square", radius=req.morph_radius)
             elif req.morph_op == "dilate":
-                mask = vm.dilate(mask, shape="square", radius=req.morph_radius)
+                mask = vm.dilate_binary(mask, shape="square", radius=req.morph_radius)
 
             labels, n_labels = vm.label_components(mask, connectivity=req.connectivity)
 

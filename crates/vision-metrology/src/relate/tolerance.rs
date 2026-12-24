@@ -15,7 +15,7 @@ pub struct Tolerance {
     pub upper: Option<f64>,
 }
 
-/// The outcome of [`Tolerance::check`].
+/// The outcome of [`Tolerance::check`]. These are all there are, so a `match` needs no wildcard.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Verdict {
     /// Within the limits, by at least `k` standard deviations.

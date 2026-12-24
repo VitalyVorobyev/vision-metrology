@@ -26,6 +26,7 @@ A setting or an argument that has no meaning for any image raises `ConfigError`,
 
 from __future__ import annotations
 
+import os
 from typing import Dict, List, Optional, Sequence, Tuple, Union, final, overload
 
 import numpy as np
@@ -50,8 +51,8 @@ SignalF32 = npt.NDArray[np.float32]  # (N,)
 # ---------------------------------------------------------------------------
 
 @final
-class EdgeConfig:
-    """Settings of `EdgeDetector` and `detect_edges`.
+class Edge2DConfig:
+    """Settings of `Edge2DDetector` and `detect_edges`.
 
     `smooth_kind` is "binomial3" (default) or "none"; `subpix` is
     "parabolic_along_normal" (default) or "none". `low_thresh` and `high_thresh` are
@@ -70,7 +71,7 @@ class EdgeConfig:
         low_thresh: Optional[float] = None,
         high_thresh: Optional[float] = None,
         subpix: Optional[str] = None,
-    ) -> EdgeConfig: ...
+    ) -> Edge2DConfig: ...
 
 @final
 class LsdConfig:
@@ -202,7 +203,7 @@ class ShapeModelConfig:
     scene alike. `edge` configures the edge detector."""
 
     max_levels: Optional[int]
-    edge: EdgeConfig
+    edge: Edge2DConfig
     pre_smooth: str
     min_contrast: Contrast
     max_points: Optional[int]
@@ -217,7 +218,7 @@ class ShapeModelConfig:
     def __new__(
         cls,
         max_levels: Optional[int] = None,
-        edge: Optional[EdgeConfig] = None,
+        edge: Optional[Edge2DConfig] = None,
         pre_smooth: Optional[str] = None,
         min_contrast: Optional[Contrast] = None,
         max_points: Optional[int] = 512,
@@ -438,12 +439,12 @@ class LogPolarScaleConfig:
 
     scale_search: Tuple[float, float]
     angle_margin: Optional[float]
-    edge: EdgeConfig
+    edge: Edge2DConfig
     def __new__(
         cls,
         scale_search: Optional[Tuple[float, float]] = None,
         angle_margin: Optional[float] = None,
-        edge: Optional[EdgeConfig] = None,
+        edge: Optional[Edge2DConfig] = None,
     ) -> LogPolarScaleConfig: ...
 
 @final
@@ -847,7 +848,8 @@ class Circle:
         """A circle that was not fitted here, such as a nominal one or a result read back from
         a file. A covariance of zeros says that it is exact. The residuals are 0. Raises
         `ValueError` for a number that is not finite, a radius that is not positive, or a
-        negative variance."""
+        covariance that is not symmetric or is negative in some direction: write one to a file
+        with 8 digits or more, since rounding can make it impossible."""
 
 @final
 class Ellipse:
@@ -936,8 +938,9 @@ class Line:
         """A line that was not fitted here, such as a datum with a known position or a result
         read back from a file. `direction` is made unit length. A covariance of zeros says
         that the line is exact. Raises `ValueError` for a number that is not finite, a
-        direction without a length, an extent that ends before it begins, or a negative
-        variance."""
+        direction without a length, an extent that ends before it begins, or a covariance that
+        is not symmetric or is negative in some direction: write one to a file with 8 digits
+        or more, since rounding can make it impossible."""
 
 @final
 class Rectangle:
@@ -1258,14 +1261,14 @@ class BoundaryLoop:
     region is on the right of travel on screen. `parent` is the index of a hole's outer
     loop in the returned list. `signed_area` is the enclosed pixel count, negative for a
     hole. `on_border[i]` flags the segment from point `i` as lying on the image border,
-    and `clipped` says whether any does."""
+    and `is_clipped` says whether any does."""
 
     label: int
     kind: str  # "outer" or "hole"
     parent: Optional[int]
     points: PointsF32
     on_border: npt.NDArray[np.bool_]
-    clipped: bool
+    is_clipped: bool
     signed_area: float
 
 @final
@@ -1345,7 +1348,7 @@ class ShadingCorrection:
     @staticmethod
     def from_image(
         img: ImageAny,
-        background: str = "plane",
+        model: str = "plane",
         *,
         sigma: Optional[float] = None,
         mask: Optional[ImageU8] = None,
@@ -1354,7 +1357,7 @@ class ShadingCorrection:
         """From the image itself. Mask the parts out: every pixel where `mask` is not 0 is
         taken for evenly bright background, and a part among them makes the result less even
         than the image was. It is meant for a background that fills most of the image.
-        `background` is "plane", "quadric" for light that is brightest in the middle, or
+        `model` is "plane", "quadric" for light that is brightest in the middle, or
         "gaussian" with `sigma` pixels, which must be larger than the parts. Raises
         `ValueError` when a fitted plane or quadric is not above 0 in the whole image."""
     @property
@@ -1646,8 +1649,10 @@ class MetrologyModel:
         angle: float = 0.0,
         scale: float = 1.0,
         origin: Tuple[float, float] = (0.0, 0.0),
-    ) -> List[CaliperPlacement]:
-        """Where every caliper sits at the given pose, without an image. Use it to draw them."""
+    ) -> List[Union[List[CaliperPlacement], MetrologyError]]:
+        """Where every caliper sits at the given pose, without an image. Use it to draw them.
+        Returns one entry per object, in the order added: its placements in caliper order, or a
+        `MetrologyError` that says why the object has no place, as `apply` returns it."""
     def explain(
         self,
         image: ImageAny,
@@ -2315,16 +2320,16 @@ class BeadStationTrace:
 # ---------------------------------------------------------------------------
 
 @final
-class EdgeDetector:
+class Edge2DDetector:
     """Finds subpixel edge points in an image. Reuse one detector for many images."""
 
-    def __new__(cls, config: Optional[EdgeConfig] = None) -> EdgeDetector: ...
+    def __new__(cls, config: Optional[Edge2DConfig] = None) -> Edge2DDetector: ...
     def detect(self, img: ImageAny) -> List[Edgel]:
         """The edge points of `img`. Raises `ValueError` for another dtype or an array that
         is not 2-D."""
-    def config(self) -> EdgeConfig:
+    def config(self) -> Edge2DConfig:
         """A copy of the current settings."""
-    def set_config(self, config: EdgeConfig) -> None:
+    def set_config(self, config: Edge2DConfig) -> None:
         """Replace the settings."""
 
 @final
@@ -2487,6 +2492,147 @@ class FilterWorkspace:
         """The image minus its opening: bright details narrower than the square."""
     def black_hat(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
         """The closing minus the image: dark details narrower than the square."""
+    def local_stats(
+        self,
+        img: ImageAny,
+        radius: int,
+        mask: Optional[ImageU8] = None,
+        border: str = "clamp",
+        value: float = 0.0,
+    ) -> LocalStats:
+        """Same as the function `local_stats`."""
+
+@final
+class LocalStats:
+    """Mean, spread and number of the valid pixels around each pixel, from `local_stats`."""
+
+    @property
+    def mean(self) -> npt.NDArray[np.float32]:
+        """Mean of the valid pixels in the square, NaN where there is none."""
+    @property
+    def std(self) -> npt.NDArray[np.float32]:
+        """Standard deviation, with the number of pixels as the divisor. NaN where `count` is 0."""
+    @property
+    def count(self) -> npt.NDArray[np.uint32]:
+        """Number of valid pixels in the square."""
+
+@final
+class Limit:
+    """By how much a pixel must deviate from the reference to be marked: by more than
+    **both** values.
+
+    `absolute` is in grey levels of the image. Set it to a difference that would not matter
+    anywhere on the part, about 10 for an 8-bit image. `relative` is a multiple of the pixel's
+    spread over the good images, which counts as at least 0.29 grey levels, the error of rounding, in a
+    `uint8` or `uint16` image."""
+
+    absolute: float
+    relative: float
+    def __new__(cls, absolute: float = 0.0, relative: float = 5.0) -> Limit: ...
+
+@final
+class InspectConfig:
+    """Settings of a `SurfaceInspector`.
+
+    - `bright`, `dark`: the `Limit` for pixels brighter and darker than the reference; None does
+      not look for them.
+    - `shift_tolerance`: how far, in pixels along x and y, the part may lie from the place it
+      was learned at; 0 to 4. A pixel then deviates only by what lies outside the range of the reference
+      within that distance. Leave it at 0 when the good images already lie as far off as the
+      inspected ones will.
+    - `min_images`: pixels learned from fewer images are not judged; at least 2."""
+
+    bright: Optional[Limit]
+    dark: Optional[Limit]
+    shift_tolerance: float
+    min_images: int
+    def __new__(
+        cls,
+        *,
+        bright: Optional[Limit] = Limit(0.0, 5.0),
+        dark: Optional[Limit] = Limit(0.0, 5.0),
+        shift_tolerance: float = 0.0,
+        min_images: int = 3,
+    ) -> InspectConfig: ...
+
+@final
+class ReferenceModel:
+    """What good parts look like: the mean and the spread of every pixel over the images it
+    learned from.
+
+    It takes one image at a time and keeps none. Add 20 or more images, of different parts, that
+    hold every variation a good part may show; more is better. Every image must show the part
+    in the same place to a fraction of a pixel."""
+
+    def __new__(cls, width: int, height: int) -> ReferenceModel: ...
+    def add(self, image: ImageAny, mask: Optional[ImageU8] = None) -> None:
+        """Learn from one image of a good part; with a `mask`, only where it is not 0. Raises
+        `ValueError` for another size and for a NaN or infinite pixel that the mask does not
+        leave out; the model is then as it was."""
+    def merge(self, other: ReferenceModel) -> None:
+        """Add what `other` learned, as if its images had been added here."""
+    @property
+    def width(self) -> int:
+        """Width of the images in pixels."""
+    @property
+    def height(self) -> int:
+        """Height of the images in pixels."""
+    @property
+    def images(self) -> int:
+        """Number of images learned."""
+    def mean(self) -> npt.NDArray[np.float32]:
+        """Mean of each pixel in grey levels, NaN where no image was learned."""
+    def spread(self) -> npt.NDArray[np.float32]:
+        """Standard deviation of each pixel from image to image, in grey levels, with
+        `count - 1` as the divisor. NaN where fewer than two images were learned."""
+    def count(self) -> npt.NDArray[np.uint32]:
+        """Number of images that each pixel was learned from."""
+    def save(self, path: Union[str, os.PathLike[str]]) -> None:
+        """Write the model to a file that `load` reads."""
+    @staticmethod
+    def load(path: Union[str, os.PathLike[str]]) -> ReferenceModel:
+        """Read a model written by `save`. Raises `ConfigError` for any other file."""
+
+@final
+class SurfaceInspector:
+    """Compares images with a `ReferenceModel` and marks what deviates. Reuse one inspector
+    for many images. It keeps what it needs of the model as it was: images added later do not
+    change it."""
+
+    def __new__(
+        cls, reference: ReferenceModel, config: Optional[InspectConfig] = None
+    ) -> SurfaceInspector: ...
+    @property
+    def config(self) -> InspectConfig:
+        """A copy of the settings it was built with."""
+    def region(self) -> ImageU8:
+        """255 where the reference can judge a pixel, 0 where it saw too few images."""
+    def inspect(self, image: ImageAny, mask: Optional[ImageU8] = None) -> Inspection:
+        """Compare `image` with the reference; with a `mask`, only where it is not 0. A part
+        without a defect gives empty masks. Raises `ValueError` for another size, for a NaN or
+        infinite pixel that the mask does not leave out."""
+
+@final
+class Inspection:
+    """What a `SurfaceInspector` found in one image."""
+
+    @property
+    def deviation(self) -> npt.NDArray[np.float32]:
+        """Difference to the reference in its grey levels, positive where the image is
+        brighter; 0 where a pixel was not judged."""
+    @property
+    def bright(self) -> ImageU8:
+        """255 where the image is brighter than the limit allows."""
+    @property
+    def dark(self) -> ImageU8:
+        """255 where the image is darker than the limit allows."""
+    @property
+    def mask(self) -> ImageU8:
+        """`bright` and `dark` together."""
+    @property
+    def judged(self) -> int:
+        """Number of pixels judged. A pixel outside the mask, or one that too few good images
+        covered, is never marked."""
 
 @final
 class ShapeMatcher:
@@ -2562,8 +2708,8 @@ class Edge1DConfig:
     the first change of sign; use "parabolic" for narrow bars) or "none". `border` is
     "clamp", "reflect101" or "constant" with `border_value`. `smooth_radius` selects a
     truncated Gaussian of that radius followed by central differences; `None` uses the
-    derivative of the Gaussian. A `sigma` that is not finite and positive, or a kernel that
-    reaches more than 65536 samples, raises `ConfigError`."""
+    derivative of the Gaussian. A `sigma` that is not finite and positive, a kernel that
+    reaches more than 65536 samples, or a NaN threshold raises `ConfigError`."""
 
     sigma: float
     pos_thresh: float
@@ -3014,7 +3160,7 @@ def undistort_map(camera: CameraModel, w: int, h: int) -> Map:
     `camera`. Pixels past the angle at which the lens model folds have no
     source."""
 
-def project_plane_points(
+def plane_to_pixel(
     camera: CameraModel, pose: Pose3, points_mm: PointsIn
 ) -> npt.NDArray[np.float64]:
     """Project `(N, 2)` reference-frame `z = 0` plane points (`x_mm, y_mm`)
@@ -3100,11 +3246,11 @@ def laser_line_to_profile(
     stripe-centre error along the scan direction."""
 
 def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
-    """Load a rig export of calibration-rs 0.7 to 0.9 (file path or raw bytes). One
+    """Load a rig export of calibration-rs 0.7 to 1.6 (file path or raw bytes). One
     `(CameraModel, pose)` pair per camera; `pose` is camera from rig, in millimetres.
     Raises `ValueError` for another layout, and, naming the camera, for a zero focal length,
-    a rotation that is not a unit quaternion, a value too large for `float32` or a tilted
-    (Scheimpflug) sensor."""
+    a rotation that is not a unit quaternion, a value too large for `float32`, a tilted
+    (Scheimpflug) sensor, or a projection or distortion that `CameraModel` does not have."""
 
 def load_table_calibration(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a `table_calibration` `calibration.json` document (file path or
@@ -3605,8 +3751,8 @@ def find_scale_invariant_center(
 # Free functions
 # ---------------------------------------------------------------------------
 
-def detect_edges(img: ImageAny, config: Optional[EdgeConfig] = None) -> List[Edgel]:
-    """Subpixel edge points of an image, with `EdgeConfig()` when `config` is `None`."""
+def detect_edges(img: ImageAny, config: Optional[Edge2DConfig] = None) -> List[Edgel]:
+    """Subpixel edge points of an image, with `Edge2DConfig()` when `config` is `None`."""
 def detect_line_segments(
     img: ImageAny, config: Optional[LsdConfig] = None
 ) -> List[LineSegment]:
@@ -3847,7 +3993,7 @@ def grow_regions(
     pixels are 0. Raises `ConfigError` for a `max_gap` that is NaN or negative."""
 def build_contour_graph(
     img: ImageAny,
-    edge_config: Optional[EdgeConfig] = None,
+    edge_config: Optional[Edge2DConfig] = None,
     connectivity: int = 8,
     min_component_size: Optional[int] = None,
     record_geometry: Optional[bool] = None,
@@ -3883,12 +4029,13 @@ def extract_laser_line(
     `LaserExtractor.extract_line`."""
 def smooth_polyline(points: PointsIn, sigma: float) -> PointsF32:
     """Smooth `(N, 2)` points along the polyline with a Gaussian of `sigma` pixels of arc
-    length. The first and last points do not move."""
+    length. The first and last points do not move. Raises `ConfigError` for a `sigma` that is
+    not positive."""
 def simplify_polyline_rdp(points: PointsIn, epsilon: float) -> List[int]:
     """Ramer-Douglas-Peucker simplification: the ascending indices of the points to keep, so
     that every dropped point lies within `epsilon` pixels of the simplified line. A point that
     is not finite is kept, and the stretches before and after it are simplified each on its
-    own. An `epsilon` that is not positive and finite keeps every point."""
+    own. Raises `ConfigError` for an `epsilon` that is not finite and positive."""
 def segment_polyline(
     points: PointsIn,
     is_closed: bool = False,
@@ -3920,21 +4067,34 @@ def top_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) ->
     """White top-hat (img - open(img)) on uint8."""
 def black_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Black top-hat (close(img) - img) on uint8."""
-def erode(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def local_stats(
+    img: ImageAny,
+    radius: int,
+    mask: Optional[ImageU8] = None,
+    border: str = "clamp",
+    value: float = 0.0,
+) -> LocalStats:
+    """Mean, standard deviation and number of the valid pixels in the square of side
+    `2 * radius + 1` around each pixel. The time does not depend on `radius`, at most 1023.
+
+    A pixel is valid where `mask` is not 0; NaN and infinite pixels never are. `border` is
+    "clamp" (default), "reflect101" or "constant" with `value`, which `img`'s type must be able
+    to hold."""
+def erode_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Shrink the non-zero regions of a mask, from the image border too: outside counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def dilate(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def dilate_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Grow the non-zero regions of a mask.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def open(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def open_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Erode, then dilate: removes specks and thin bridges, and never adds to a region.
     Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def close(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
+def close_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Dilate, then erode: fills pinholes and narrow cracks, and never removes from a region,
     at the border too. Outside the image counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""
-def thin(img: ImageU8) -> ImageU8:
+def thin_binary(img: ImageU8) -> ImageU8:
     """Reduce the non-zero regions of a mask to lines one pixel wide."""
 def chamfer_distance(img: ImageU8) -> npt.NDArray[np.float32]:
     """Approximate Euclidean distance of each pixel to the nearest non-zero pixel, as

@@ -11,7 +11,7 @@ use vision_metrology::scale::{
     ScaleInvariantConfig as NativeScaleInvariantConfig,
 };
 
-use super::EdgeConfig;
+use super::Edge2DConfig;
 use super::ShapeSearchConfig;
 
 fn parse_polarity(s: &str) -> PyResult<NativeBlobPolarity> {
@@ -86,7 +86,7 @@ pub struct LogPolarScaleConfig {
     /// `None` searches scale only; `Some(margin)` also searches rotation
     /// within `+/- margin` radians.
     pub angle_margin: Option<f32>,
-    pub edge: EdgeConfig,
+    pub edge: Edge2DConfig,
 }
 
 impl Default for LogPolarScaleConfig {
@@ -95,7 +95,7 @@ impl Default for LogPolarScaleConfig {
         Self {
             scale_search: c.scale_search,
             angle_margin: c.angle_margin,
-            edge: EdgeConfig::default(),
+            edge: Edge2DConfig::default(),
         }
     }
 }
@@ -107,7 +107,7 @@ impl LogPolarScaleConfig {
     pub fn new(
         scale_search: Option<(f32, f32)>,
         angle_margin: Option<f32>,
-        edge: Option<EdgeConfig>,
+        edge: Option<Edge2DConfig>,
     ) -> Self {
         let d = Self::default();
         Self {

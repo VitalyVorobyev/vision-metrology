@@ -553,7 +553,7 @@ impl Runner {
             out.insert("candidates".into(), Value::Array(rows));
         } else if req.polarities.len() == 1 && !t.smoothed.is_empty() {
             let n = NonZeroUsize::new(self.params.endpoint_samples).unwrap_or(NonZeroUsize::MIN);
-            let (before, after) = self.levels.end_levels(&t.smoothed, n);
+            let (before, after) = self.levels.end_levels(&t.smoothed, n).expect("not empty");
             let (before, after) = (f64::from(before), f64::from(after));
             out.insert("levels".into(), json!([before, after]));
             out.insert("threshold".into(), json!((before + after) / 2.0));

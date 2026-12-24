@@ -10,7 +10,7 @@
 use super::{Measured, gaussian_cdf, mean_std};
 use vision_metrology::Connectivity;
 use vision_metrology::segment::{
-    BoundaryLoop, LoopKind, boundaries, component_stats, iso_contours, label_connected_components,
+    BoundaryLoop, LoopKind, boundaries, component_stats, iso_contours, label_components,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -42,7 +42,7 @@ fn disc_mask(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
 }
 
 fn trace(mask: &Image<u8>) -> Vec<BoundaryLoop> {
-    let labels = label_connected_components(mask, Connectivity::C8);
+    let labels = label_components(mask, Connectivity::C8);
     boundaries(&labels, Connectivity::C8)
 }
 
@@ -166,7 +166,7 @@ fn topology_and_area() -> (f32, f32) {
     for (px, py) in phases() {
         let mask = topology_mask(px, py);
         for c in [Connectivity::C4, Connectivity::C8] {
-            let labels = label_connected_components(&mask, c);
+            let labels = label_components(&mask, c);
             let loops = boundaries(&labels, c);
             // Raster order of first pixels: washer, cut washer, island. The cut washer's
             // bore reaches the border, so it is not a hole.

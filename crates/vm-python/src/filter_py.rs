@@ -1,5 +1,5 @@
 //! Python bindings for `vm_primitives::filter`: exact box, binomial, 2-D median, and
-//! grayscale morphology on `uint8`, and Gaussian on `float32`.
+//! grayscale morphology on `uint8`; Gaussian and local statistics on every pixel type.
 //!
 //! The border is a string (`"clamp"`, `"reflect101"` or `"constant"`); `"constant"` takes its
 //! fill value from `value`, and the other two ignore it.
@@ -10,17 +10,18 @@ use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::filter::{
-    FilterWorkspace as NativeFilterWorkspace, binomial_with_border as native_binomial,
-    black_hat_with_border as native_black_hat, box_mean_with_border as native_box_mean,
-    close_gray_with_border as native_close_gray, dilate_gray_with_border as native_dilate_gray,
-    erode_gray_with_border as native_erode_gray, gaussian_with_border as native_gaussian,
-    median_with_border as native_median, morph_gradient_with_border as native_morph_gradient,
-    open_gray_with_border as native_open_gray, top_hat_with_border as native_top_hat,
+    FilterWorkspace as NativeFilterWorkspace, LocalStats as NativeLocalStats,
+    binomial_with_border as native_binomial, black_hat_with_border as native_black_hat,
+    box_mean_with_border as native_box_mean, close_gray_with_border as native_close_gray,
+    dilate_gray_with_border as native_dilate_gray, erode_gray_with_border as native_erode_gray,
+    gaussian_with_border as native_gaussian, median_with_border as native_median,
+    morph_gradient_with_border as native_morph_gradient, open_gray_with_border as native_open_gray,
+    top_hat_with_border as native_top_hat,
 };
-use vm_primitives::{BorderMode, Error, Image, ImageView};
+use vm_primitives::{BorderMode, Error, Image, ImageView, Pixel};
 
 use crate::config::parse_border;
-use crate::convert::{any_image_from_numpy, image_from_numpy, with_any_image};
+use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, with_any_image};
 use crate::shared::Shared;
 
 fn to_array<'py, T: numpy::Element>(
@@ -32,6 +33,15 @@ fn to_array<'py, T: numpy::Element>(
     Ok(numpy::ndarray::Array2::from_shape_vec((h, w), data)
         .map_err(|e| PyValueError::new_err(format!("{e}")))?
         .into_pyarray(py))
+}
+
+/// An image as an array, one row per image row.
+pub(crate) fn image_to_array<T: numpy::Element + Copy>(
+    py: Python<'_>,
+    image: Image<T>,
+) -> PyResult<Bound<'_, PyArray2<T>>> {
+    let (w, h) = (image.width(), image.height());
+    to_array(py, w, h, image.data().to_vec())
 }
 
 fn run_u8<'py>(
@@ -221,6 +231,88 @@ pub fn black_hat<'py>(
     })
 }
 
+/// Mean, standard deviation and number of the valid pixels around each pixel.
+#[pyclass(get_all, frozen, skip_from_py_object)]
+pub struct LocalStats {
+    pub mean: Py<PyArray2<f32>>,
+    pub std: Py<PyArray2<f32>>,
+    pub count: Py<PyArray2<u32>>,
+}
+
+/// A border value that the pixel type can hold.
+trait Fill: Sized {
+    fn fill(value: f64) -> Option<Self>;
+}
+
+macro_rules! integer_fill {
+    ($($t:ty),+) => {$(
+        impl Fill for $t {
+            fn fill(value: f64) -> Option<Self> {
+                (f64::from(value as $t) == value).then_some(value as $t)
+            }
+        }
+    )+};
+}
+integer_fill!(u8, u16);
+
+impl Fill for f32 {
+    fn fill(value: f64) -> Option<Self> {
+        (value as f32).is_finite().then_some(value as f32)
+    }
+}
+
+fn run_local_stats(
+    ws: &mut NativeFilterWorkspace,
+    image: &AnyImage,
+    mask: Option<&Image<u8>>,
+    radius: usize,
+    border: BorderMode<f64>,
+) -> Result<NativeLocalStats, Error> {
+    fn run<P: Pixel + Fill>(
+        ws: &mut NativeFilterWorkspace,
+        image: ImageView<'_, P>,
+        mask: Option<ImageView<'_, u8>>,
+        radius: usize,
+        border: BorderMode<f64>,
+    ) -> Result<NativeLocalStats, Error> {
+        let border = match border {
+            BorderMode::Reflect101 => BorderMode::Reflect101,
+            BorderMode::Constant(v) => BorderMode::Constant(P::fill(v).ok_or(
+                Error::InvalidConfig("the image's type cannot hold the border value"),
+            )?),
+            _ => BorderMode::Clamp,
+        };
+        let mut out = NativeLocalStats::default();
+        ws.local_stats_into(image, radius, mask, border, &mut out)?;
+        Ok(out)
+    }
+    let mask = mask.map(Image::as_view);
+    with_any_image!(image, view => run(ws, view, mask, radius, border))
+}
+
+fn local_stats_to_py(py: Python<'_>, s: NativeLocalStats) -> PyResult<LocalStats> {
+    Ok(LocalStats {
+        mean: image_to_array(py, s.mean)?.unbind(),
+        std: image_to_array(py, s.std)?.unbind(),
+        count: image_to_array(py, s.count)?.unbind(),
+    })
+}
+
+/// Mean, standard deviation and number of the valid pixels in the square of side
+/// `2·radius + 1` around each pixel of a `uint8`, `uint16` or `float32` image.
+#[pyfunction]
+#[pyo3(signature = (img, radius, mask=None, border="clamp", value=0.0))]
+pub fn local_stats<'py>(
+    py: Python<'py>,
+    img: &Bound<'py, PyAny>,
+    radius: usize,
+    mask: Option<In2<'py, u8>>,
+    border: &str,
+    value: f64,
+) -> PyResult<LocalStats> {
+    FilterWorkspace::new().local_stats(py, img, radius, mask, border, value)
+}
+
 /// Reusable scratch buffers for all `filter` operators across frames.
 #[pyclass]
 #[derive(Default)]
@@ -408,6 +500,30 @@ impl FilterWorkspace {
             ws.black_hat_with_border(*v, radius, b)
         })
     }
+
+    /// Mean, standard deviation and number of the valid pixels in the square of side
+    /// `2·radius + 1` around each pixel of a `uint8`, `uint16` or `float32` image.
+    #[pyo3(signature = (img, radius, mask=None, border="clamp", value=0.0))]
+    pub fn local_stats<'py>(
+        &self,
+        py: Python<'py>,
+        img: &Bound<'py, PyAny>,
+        radius: usize,
+        mask: Option<In2<'py, u8>>,
+        border: &str,
+        value: f64,
+    ) -> PyResult<LocalStats> {
+        let image = any_image_from_numpy(py, img)?;
+        let mask = mask.map(|m| image_from_numpy(py, &m)).transpose()?;
+        let border = parse_border(border, value)?;
+        let out = self
+            .inner
+            .with(py, |ws| {
+                run_local_stats(ws, &image, mask.as_ref(), radius, border)
+            })
+            .map_err(value_error)?;
+        local_stats_to_py(py, out)
+    }
 }
 
 impl FilterWorkspace {
@@ -432,6 +548,8 @@ impl FilterWorkspace {
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<FilterWorkspace>()?;
+    m.add_class::<LocalStats>()?;
+    m.add_function(pyo3::wrap_pyfunction!(local_stats, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(box_mean, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(binomial, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(gaussian, m)?)?;

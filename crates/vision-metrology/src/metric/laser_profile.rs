@@ -52,8 +52,7 @@ pub struct LaserProfilePoint {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum LaserProfileReject {
-    /// The extractor found no stripe on this scan line (`valid` is false, or the centre is
-    /// not finite).
+    /// The extractor found no stripe on this scan line, or the centre is not finite.
     InvalidSample,
     /// The viewing ray meets the sheet at less than
     /// [`LaserProfileConfig::min_incidence_deg`], or runs parallel to it.
@@ -98,8 +97,7 @@ impl LaserProfile {
 
 /// Lift a laser stripe onto its calibrated light sheet.
 ///
-/// For every entry of `line.samples` (not `line.points`, which drops the scan index), the
-/// stripe-centre pixel is formed — `(center, scan_i)` for [`ScanAxis::Rows`],
+/// For every entry of `line.samples`, the stripe-centre pixel is formed — `(center, scan_i)` for [`ScanAxis::Rows`],
 /// `(scan_i, center)` for [`ScanAxis::Cols`] — undistorted and cast as a camera-frame
 /// ray as [`pixel_to_ray`](super::pixel_to_ray) casts it, and intersected with `plane` by
 /// [`ray_plane_intersect`].

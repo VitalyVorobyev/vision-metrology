@@ -8,7 +8,7 @@
 use vm_primitives::{AsImageView, Connectivity, Point2f};
 
 use super::LabelMap;
-use super::ccl::label_connected_components;
+use super::ccl::label_components;
 
 /// Whether a [`BoundaryLoop`] bounds a region from outside or from inside.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -221,7 +221,7 @@ fn trace(grid: &LabelGrid<'_>, x0: i32, y0: i32, c8: bool, visited: &mut [bool])
 /// A region that reaches the image border is closed along the border, and those segments
 /// are flagged in [`BoundaryLoop::on_border`]. A hole never touches the border.
 ///
-/// The label map need not come from [`label_connected_components`]: a label whose pixels form several components, or that
+/// The label map need not come from [`label_components`]: a label whose pixels form several components, or that
 /// was labelled with the other connectivity, yields several outer loops. A hole's parent
 /// is then the smallest outer loop of its label that contains it. A region nested in
 /// another region's hole has its own outer loop and no parent link.
@@ -279,16 +279,13 @@ pub fn boundaries(labels: &LabelMap, connectivity: Connectivity) -> Vec<Boundary
 
 /// Label a binary image and trace the boundaries of its components.
 ///
-/// Foreground is `pixel > 0`, as in [`label_connected_components`]; `connectivity` is used
+/// Foreground is `pixel > 0`, as in [`label_components`]; `connectivity` is used
 /// for both the labelling and the tracing. See [`boundaries`] for the conventions.
 pub fn boundaries_of_mask(
     binary: impl AsImageView<Pixel = u8>,
     connectivity: Connectivity,
 ) -> Vec<BoundaryLoop> {
-    boundaries(
-        &label_connected_components(binary, connectivity),
-        connectivity,
-    )
+    boundaries(&label_components(binary, connectivity), connectivity)
 }
 
 /// Order the loops and link each hole to its outer loop.

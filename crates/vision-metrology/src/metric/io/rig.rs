@@ -1,13 +1,18 @@
 //! Import calibration-rs's `RigExtrinsicsExport` wire format
-//! (`app/schemas-generated/diagnose_wire.json` in calibration-rs).
+//! (`app/schemas-generated/diagnose_wire.json` in calibration-rs). Version 0.10 made every
+//! camera a set of typed parameter blocks; both layouts are read.
 
 use vm_primitives::Error;
 
-use super::{RIGID_TOLERANCE, camera_model};
+use super::camera_model;
+use crate::metric::pose::RIGID_TOLERANCE;
 use crate::metric::types::{CameraModel, Pose3};
 
 /// The one export kind this importer accepts (`ExportKind::RigExtrinsics`).
 const EXPECTED_KIND: &str = "rig_extrinsics";
+
+/// The only `schema_version` there is. Exports from before 1.0 have none.
+const SCHEMA_VERSION: u64 = 1;
 
 #[derive(serde::Deserialize)]
 struct WireIntrinsics {
@@ -15,6 +20,8 @@ struct WireIntrinsics {
     fy: f64,
     cx: f64,
     cy: f64,
+    /// Absent in the typed layout.
+    #[serde(default)]
     skew: f64,
 }
 
@@ -30,14 +37,51 @@ struct WireDistortion {
     // `undistort_pixel` solves to convergence instead.
 }
 
+/// A camera in either layout.
 #[derive(serde::Deserialize)]
-struct WireCamera {
-    k: WireIntrinsics,
-    dist: WireDistortion,
-    /// `null` for the identity sensor, the only one these versions write here.
-    #[serde(default)]
-    sensor: Option<serde::de::IgnoredAny>,
-    // `proj` and `_phantom` are schema plumbing, always `null`, and are not read.
+#[serde(untagged)]
+enum WireCamera {
+    /// Since 0.10.
+    Typed {
+        projection: WireProjection,
+        distortion: WireLens,
+        sensor: WireSensor,
+        intrinsics: WireIntrinsics,
+    },
+    /// 0.7 to 0.9. `proj` and `_phantom` are schema plumbing, always `null`, and are not read.
+    Plain {
+        k: WireIntrinsics,
+        dist: WireDistortion,
+        /// `null` for the identity sensor, the only one these versions write here.
+        #[serde(default)]
+        sensor: Option<serde::de::IgnoredAny>,
+    },
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WireProjection {
+    Pinhole,
+    #[serde(other)]
+    Other,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WireLens {
+    None,
+    BrownConrady5(WireDistortion),
+    #[serde(other)]
+    Other,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum WireSensor {
+    Identity,
+    Scheimpflug(WireTilt),
+    #[serde(other)]
+    Other,
 }
 
 /// The largest tilt that counts as a flat sensor, radians: a flat one that was fitted with a
@@ -53,6 +97,12 @@ struct WireTilt {
     tilt_y: f64,
 }
 
+impl WireTilt {
+    fn is_flat(&self) -> bool {
+        self.tilt_x.abs().max(self.tilt_y.abs()) <= FLAT_SENSOR_RAD
+    }
+}
+
 /// Wire format of `nalgebra::Isometry3<f64>`: `{"rotation": [qx, qy, qz, qw],
 /// "translation": [tx, ty, tz]}` (translation in **meters** — calibration-rs's
 /// `Iso3Schema` proxy documents this explicitly, since `nalgebra` itself
@@ -66,6 +116,8 @@ struct WireIso3 {
 #[derive(serde::Deserialize)]
 struct WireRigExtrinsicsExport {
     kind: String,
+    #[serde(default)]
+    schema_version: Option<u64>,
     cameras: Vec<WireCamera>,
     cam_se3_rig: Vec<WireIso3>,
     /// `null` for a rig of untilted sensors, else one entry per camera.
@@ -74,16 +126,63 @@ struct WireRigExtrinsicsExport {
 }
 
 fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
-    let (k, d) = (&c.k, &c.dist);
-    camera_model(
-        [k.fx, k.fy, k.cx, k.cy, k.skew],
-        [d.k1, d.k2, d.k3, d.p1, d.p2],
-    )
-    .ok_or(Error::InvalidConfig(camera_message!(
+    let (k, d) = match c {
+        WireCamera::Plain {
+            sensor: Some(_), ..
+        } => return Err(tilted(index)),
+        WireCamera::Plain { k, dist, .. } => (k, [dist.k1, dist.k2, dist.k3, dist.p1, dist.p2]),
+        WireCamera::Typed {
+            projection,
+            distortion,
+            sensor,
+            intrinsics,
+        } => {
+            if !matches!(projection, WireProjection::Pinhole) {
+                return Err(Error::InvalidConfig(camera_message!(
+                    index,
+                    "rig_extrinsics",
+                    "its projection is not a pinhole, the only one that is supported"
+                )));
+            }
+            match sensor {
+                WireSensor::Identity => {}
+                WireSensor::Scheimpflug(tilt) if tilt.is_flat() => {}
+                WireSensor::Scheimpflug(_) => return Err(tilted(index)),
+                WireSensor::Other => {
+                    return Err(Error::InvalidConfig(camera_message!(
+                        index,
+                        "rig_extrinsics",
+                        "its sensor model is not supported, only a flat sensor is"
+                    )));
+                }
+            }
+            let d = match distortion {
+                WireLens::None => [0.0; 5],
+                WireLens::BrownConrady5(d) => [d.k1, d.k2, d.k3, d.p1, d.p2],
+                WireLens::Other => {
+                    return Err(Error::InvalidConfig(camera_message!(
+                        index,
+                        "rig_extrinsics",
+                        "its distortion model is not supported, only brown_conrady5 and none are"
+                    )));
+                }
+            };
+            (intrinsics, d)
+        }
+    };
+    camera_model([k.fx, k.fy, k.cx, k.cy, k.skew], d).ok_or(Error::InvalidConfig(camera_message!(
         index,
         "rig_extrinsics",
         "needs finite parameters and non-zero focal lengths"
     )))
+}
+
+fn tilted(index: usize) -> Error {
+    Error::InvalidConfig(camera_message!(
+        index,
+        "rig_extrinsics",
+        "has a tilted (Scheimpflug) sensor, which is not supported"
+    ))
 }
 
 /// Meters (the wire unit) to millimetres (this module's unit — see
@@ -126,11 +225,10 @@ fn convert_pose(index: usize, iso: &WireIso3) -> Result<Pose3, Error> {
 /// Parse a calibration-rs `RigExtrinsicsExport` document into
 /// `(CameraModel, Pose3)` pairs, one per camera, in `cameras[]` index order.
 ///
-/// Reads the exports of calibration-rs 0.7 to 0.9. Version 0.10 changed the
-/// layout of a camera, and its exports are refused.
+/// Reads the exports of calibration-rs 0.7 to 1.6, which are `schema_version` 1 or have none.
 ///
 /// `Pose3` is **camera-from-reference** (`cam_se3_rig`, `T_C_R`), converted
-/// from the wire's meters to this crate's millimetres. Only `kind`,
+/// from the wire's meters to this crate's millimetres. Only `kind`, `schema_version`,
 /// `cameras`, `cam_se3_rig` and `sensors` are read — every other field of the
 /// export (reprojection diagnostics, image manifest, per-view rig poses) is
 /// ignored.
@@ -138,25 +236,32 @@ fn convert_pose(index: usize, iso: &WireIso3) -> Result<Pose3, Error> {
 /// # Errors
 /// [`Error::InvalidConfig`] if `bytes` is not a `RigExtrinsicsExport` document
 /// in a layout this importer reads (the message says which versions), if
-/// `kind` is another one, or if `cameras`, `cam_se3_rig` and a present
+/// `kind` or `schema_version` is another one, or if `cameras`, `cam_se3_rig` and a present
 /// `sensors` differ in length. Also, with a message that names the camera
 /// (`camera0` is the first):
 /// - a zero focal length, or a parameter too large for an `f32`;
 /// - a rotation that is not a unit quaternion to within 0.002, which admits one
 ///   printed with three decimals, or a translation too large for an `f32`;
+/// - a projection that is not a pinhole, or a distortion that is neither Brown-Conrady with
+///   five coefficients nor none;
 /// - a tilted (Scheimpflug) sensor, which [`CameraModel`] cannot represent. A
 ///   tilt of up to 1e-6 rad passes as flat: it moves a point 100 mm from the
-///   axis by about 1e-5 mm.
+///   axis by about 1e-5 mm. A sensor given as a homography is refused too.
 pub fn import_rig_extrinsics(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)>, Error> {
     let doc: WireRigExtrinsicsExport = serde_json::from_slice(bytes).map_err(|_| {
         Error::InvalidConfig(
-            "not a rig extrinsics export in the layout of calibration-rs 0.7 to 0.9, the \
+            "not a rig extrinsics export in the layout of calibration-rs 0.7 to 1.6, the \
              versions that can be read",
         )
     })?;
     if doc.kind != EXPECTED_KIND {
         return Err(Error::InvalidConfig(
             "JSON document's \"kind\" is not \"rig_extrinsics\"",
+        ));
+    }
+    if doc.schema_version.is_some_and(|v| v != SCHEMA_VERSION) {
+        return Err(Error::InvalidConfig(
+            "the rig extrinsics export has a \"schema_version\" other than 1, which cannot be read",
         ));
     }
     let cameras = doc.cameras.len();
@@ -171,14 +276,8 @@ pub fn import_rig_extrinsics(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)>, 
         .zip(&doc.cam_se3_rig)
         .enumerate()
         .map(|(i, (camera, pose))| {
-            let tilt = doc.sensors.as_ref().map(|s| &s[i]);
-            let tilted = tilt.is_some_and(|t| t.tilt_x.abs().max(t.tilt_y.abs()) > FLAT_SENSOR_RAD);
-            if camera.sensor.is_some() || tilted {
-                return Err(Error::InvalidConfig(camera_message!(
-                    i,
-                    "rig_extrinsics",
-                    "has a tilted (Scheimpflug) sensor, which is not supported"
-                )));
+            if doc.sensors.as_ref().is_some_and(|s| !s[i].is_flat()) {
+                return Err(tilted(i));
             }
             Ok((convert_camera(i, camera)?, convert_pose(i, pose)?))
         })
@@ -302,20 +401,92 @@ mod tests {
         assert!(own.expect("refused").contains("camera1:"));
     }
 
-    /// The layout calibration-rs has written since 0.10: a typed parameter block per camera.
+    /// The export that calibration-rs 1.6.0 tests its own writer against
+    /// (`rig_extrinsics.export.json`), unchanged.
+    const TYPED: &[u8] = include_bytes!("../../../tests/fixtures/rig_extrinsics_typed.json");
+
+    /// Its points in the target's frame land where the calibration projected them.
     #[test]
-    fn names_the_readable_versions_for_a_newer_layout() {
-        let got = message(|d| {
-            d["schema_version"] = 1.into();
-            d["cameras"][0] = serde_json::json!({
-                "projection": {"type": "pinhole"},
-                "distortion": {"type": "brown_conrady5", "k1": 0, "k2": 0, "k3": 0, "p1": 0,
-                               "p2": 0, "iters": 8},
-                "sensor": {"type": "identity"},
-                "intrinsics": {"fx": 2000, "fy": 2000, "cx": 1000, "cy": 750}
-            });
-        });
-        let got = got.expect("not readable");
-        assert!(got.contains("0.7 to 0.9"), "{got}");
+    fn projects_as_the_calibration_that_was_exported() {
+        let doc: serde_json::Value = serde_json::from_slice(TYPED).unwrap();
+        let cams = import_rig_extrinsics(TYPED).expect("a valid export");
+        assert_eq!(cams.len(), 2);
+        assert_eq!(cams[1].0.intrinsics.fx, 820.154_24);
+        assert_eq!(cams[1].0.distortion.p2, 0.000_131_243_91);
+        assert!((cams[1].1.translation.x + 59.878_35).abs() < 1e-4);
+
+        let records = doc["diagnostics"]["per_feature_residuals"]["target"]
+            .as_array()
+            .unwrap();
+        assert_eq!(records.len(), 4);
+        for r in records {
+            let index = |key: &str| r[key].as_u64().unwrap() as usize;
+            let pair = |v: &serde_json::Value| [0, 1].map(|i| v[i].as_f64().unwrap());
+            let view = serde_json::from_value(doc["rig_se3_target"][index("view")].clone());
+            let target = convert_pose(0, &view.unwrap()).unwrap();
+            let (camera, rig) = &cams[index("camera")];
+            assert_eq!(r["target_xyz_m"][2], 0.0);
+            let [x, y] = pair(&r["target_xyz_m"]).map(|v| (v * M_TO_MM) as f32);
+            let point = vm_primitives::Point2f::new(x, y);
+            let got = crate::metric::plane_to_pixel(camera, &(rig * target), point).unwrap();
+            let [u, v] = pair(&r["projected_px"]);
+            let off = (f64::from(got.x) - u).hypot(f64::from(got.y) - v);
+            assert!(off < 2e-4, "{got} is {off} px from ({u}, {v})");
+        }
+    }
+
+    #[test]
+    fn a_typed_camera_that_this_crate_cannot_represent_is_refused_and_named() {
+        use serde_json::json;
+        let with = |block: &str, v: serde_json::Value| {
+            let mut doc: serde_json::Value = serde_json::from_slice(TYPED).unwrap();
+            doc["cameras"][1][block] = v;
+            import_rig_extrinsics(&serde_json::to_vec(&doc).unwrap())
+        };
+        let none = with("distortion", json!({"type": "none"})).expect("no distortion");
+        assert_eq!(none[1].0.distortion, Default::default());
+        for flat in [
+            json!({"type": "scheimpflug", "tilt_x": 0.0, "tilt_y": -1e-7}),
+            json!({"type": "scheimpflug", "tau_x": 0.0, "tau_y": 0.0}),
+        ] {
+            assert!(with("sensor", flat).is_ok());
+        }
+        let k = json!({"fx": 0.0, "fy": 800.0, "cx": 640.0, "cy": 480.0});
+        for (block, v, what) in [
+            ("projection", json!({"type": "equidistant"}), "projection"),
+            (
+                "distortion",
+                json!({"type": "kannala_brandt4", "k1": 0.1, "k2": 0, "k3": 0, "k4": 0}),
+                "distortion",
+            ),
+            (
+                "sensor",
+                json!({"type": "scheimpflug", "tilt_x": 0.087, "tilt_y": 0.0}),
+                "tilted",
+            ),
+            (
+                "sensor",
+                json!({"type": "homography", "h": [1, 0, 0, 0, 1, 0, 0, 0, 1]}),
+                "sensor",
+            ),
+            ("intrinsics", k, "focal"),
+        ] {
+            let got = with(block, v.clone());
+            let Err(Error::InvalidConfig(m)) = got else {
+                panic!("{v} gave {got:?}");
+            };
+            assert!(m.contains("camera1:") && m.contains(what), "{v}: {m}");
+        }
+        // A block that is not there is another layout.
+        assert!(with("intrinsics", json!(null)).is_err());
+    }
+
+    #[test]
+    fn another_schema_version_is_refused() {
+        assert_eq!(message(|d| d["schema_version"] = 1.into()), None);
+        for v in [0, 2] {
+            let got = message(|d| d["schema_version"] = v.into()).expect("refused");
+            assert!(got.contains("schema_version"), "{got}");
+        }
     }
 }

@@ -4,9 +4,8 @@ use vision_metrology::Connectivity;
 use vision_metrology::Image;
 use vision_metrology::segment::{
     AdaptiveThreshConfig, GrayFeatureConfig, LocalContrastConfig, adaptive_threshold,
-    blob_features, component_stats, fill_holes, gray_features, inscribed_circles,
-    label_connected_components, otsu_threshold, threshold_hysteresis, threshold_local_contrast,
-    watershed,
+    blob_features, component_stats, fill_holes, gray_features, inscribed_circles, label_components,
+    otsu_threshold, threshold_hysteresis, threshold_local_contrast, watershed,
 };
 
 const W: usize = 1280;
@@ -63,13 +62,13 @@ fn bench_thresholds(c: &mut Criterion) {
 fn bench_ccl_1280x1024(c: &mut Criterion) {
     let img = checkerboard(W, H);
     c.bench_function("ccl_1280x1024", |b| {
-        b.iter(|| label_connected_components(black_box(img.as_view()), Connectivity::C8))
+        b.iter(|| label_components(black_box(img.as_view()), Connectivity::C8))
     });
 }
 
 fn bench_region_measures(c: &mut Criterion) {
     let img = checkerboard(W, H);
-    let labels = label_connected_components(img.as_view(), Connectivity::C4);
+    let labels = label_components(img.as_view(), Connectivity::C4);
     c.bench_function("component_stats_1280x1024", |b| {
         b.iter(|| component_stats(black_box(&labels), 1))
     });

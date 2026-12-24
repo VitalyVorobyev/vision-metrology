@@ -595,7 +595,7 @@ fn an_empty_or_reversed_scan_range_gives_an_empty_line() {
                 .extract_line(img.as_view(), range.clone(), &cfg, Some(&img_t.as_view()))
                 .unwrap_or_else(|e| panic!("{axis:?} {range:?}: {e}"));
             assert!(
-                line.samples.is_empty() && line.points.is_empty(),
+                line.samples.is_empty() && line.points().is_empty(),
                 "{axis:?} {range:?}"
             );
         }

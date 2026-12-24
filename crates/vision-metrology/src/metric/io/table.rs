@@ -23,10 +23,11 @@
 
 use std::collections::BTreeMap;
 
-use nalgebra::{Matrix3, Matrix4, Quaternion, Rotation3, UnitQuaternion, Vector3};
+use nalgebra::Matrix4;
 use vm_primitives::Error;
 
-use super::{RIGID_TOLERANCE, camera_model};
+use super::camera_model;
+use crate::metric::pose::pose_from_matrix;
 use crate::metric::types::{CameraModel, Pose3};
 
 #[derive(serde::Deserialize)]
@@ -74,41 +75,14 @@ fn convert_intrinsics(index: u32, e: &WireIntrinsicEntry) -> Result<CameraModel,
 }
 
 /// Camera `index`'s `sensor2camera` as a pose.
-///
-/// The rotation is the nearest one to the 3x3 block, from its SVD. An iterative extraction
-/// that starts at the identity, such as `UnitQuaternion::from_matrix`, stays there for many
-/// half turns.
 fn convert_pose(index: u32, e: &WireExtrinsicEntry) -> Result<Pose3, Error> {
-    let error = Error::InvalidConfig(camera_message!(
-        index,
-        "table_calibration",
-        "sensor2camera is not a rigid transform"
-    ));
-    let m = Matrix4::from_fn(|i, j| e.sensor2camera[i][j]);
-    let rot64: Matrix3<f64> = m.fixed_view::<3, 3>(0, 0).into_owned();
-    let translation = Vector3::new(m[(0, 3)] as f32, m[(1, 3)] as f32, m[(2, 3)] as f32);
-    let bottom = [m[(3, 0)], m[(3, 1)], m[(3, 2)], m[(3, 3)] - 1.0];
-    let rigid = m.iter().all(|v| v.is_finite())
-        && translation.iter().all(|v| v.is_finite())
-        && bottom.iter().all(|v| v.abs() <= RIGID_TOLERANCE)
-        && (rot64.transpose() * rot64 - Matrix3::identity()).amax() <= RIGID_TOLERANCE
-        && rot64.determinant() > 0.0;
-    if !rigid {
-        return Err(error);
-    }
-    let svd = rot64.svd(true, true);
-    let (Some(u), Some(v_t)) = (svd.u, svd.v_t) else {
-        return Err(error);
-    };
-    let q64 = UnitQuaternion::from_rotation_matrix(&Rotation3::from_matrix_unchecked(u * v_t));
-    // `nalgebra::convert` only widens, so the narrowing is done component-wise.
-    let rotation = UnitQuaternion::new_normalize(Quaternion::new(
-        q64.scalar() as f32,
-        q64.imag().x as f32,
-        q64.imag().y as f32,
-        q64.imag().z as f32,
-    ));
-    Ok(Pose3::from_parts(translation.into(), rotation))
+    pose_from_matrix(&Matrix4::from_fn(|i, j| e.sensor2camera[i][j])).map_err(|_| {
+        Error::InvalidConfig(camera_message!(
+            index,
+            "table_calibration",
+            "sensor2camera is not a rigid transform"
+        ))
+    })
 }
 
 /// Parse a `table_calibration` `calibration.json` document into
@@ -163,7 +137,7 @@ pub fn import_table_calibration(bytes: &[u8]) -> Result<Vec<(CameraModel, Pose3)
 
 #[cfg(test)]
 mod tests {
-    use nalgebra::Unit;
+    use nalgebra::{Matrix3, Rotation3, Unit, Vector3};
 
     use super::*;
 

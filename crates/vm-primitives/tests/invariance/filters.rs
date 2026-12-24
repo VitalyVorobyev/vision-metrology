@@ -15,6 +15,9 @@ fn level<T: Copy + Into<f64>>(out: Result<Image<T>, Error>) -> Reading {
 fn contrast(out: Result<Image<u8>, Error>) -> Reading {
     out.map_or_else(Reading::refused, |i| Reading::field(&i, Unit::Contrast))
 }
+fn spread(out: Result<Image<f32>, Error>) -> Reading {
+    out.map_or_else(Reading::refused, |i| Reading::field(&i, Unit::Contrast))
+}
 
 /// The constant border takes the light of the image: `with_border` must not invent an edge.
 fn plane(f: &Frame) -> BorderMode<u8> {
@@ -29,6 +32,7 @@ const ROUNDED: Claim = No("the 8-bit result is rounded, before the gain or after
 ///
 /// `gaussian` sums at most 2·6 + 1 products a pass, each rounded once: under 13 steps of the
 /// result a pass, two passes. The cascade keeps running sums in integers.
+/// `local_stats` rounds its mean to `f32` once.
 #[rustfmt::skip]
 pub const TABLE: &[OnImage] = &[
     //       operator                           scene      reach  run                                                         shift     scale turn      gain     offset    depth     stride tiny   poison
@@ -55,6 +59,9 @@ pub const TABLE: &[OnImage] = &[
     OnImage("filter::top_hat_with_border",      &TEXTURE,  6, |i, f| contrast(top_hat_with_border(i.u8(), 3, plane(f))),      [Exact,    SIZE, Exact,    Exact,   Exact,    U8_ONLY,  Exact, Exact, U8_ONLY]),
     OnImage("filter::black_hat",                &TEXTURE,  6, |i, _| contrast(black_hat(i.u8(), 3)),                          [Exact,    SIZE, Exact,    Exact,   Exact,    U8_ONLY,  Exact, Exact, U8_ONLY]),
     OnImage("filter::black_hat_with_border",    &TEXTURE,  6, |i, f| contrast(black_hat_with_border(i.u8(), 3, plane(f))),    [Exact,    SIZE, Exact,    Exact,   Exact,    U8_ONLY,  Exact, Exact, U8_ONLY]),
+    OnImage("filter::local_stats (mean)",       &TEXTURE,  3, |i, _| on_any_depth!(i, |v| level(local_stats(v, 3, None).map(|s| s.mean))), [Exact, SIZE, Exact, Exact, Ulps(1), Exact, Exact, Exact, Exact]),
+    OnImage("filter::local_stats (std)",        &TEXTURE,  3, |i, _| on_any_depth!(i, |v| spread(local_stats(v, 3, None).map(|s| s.std))), [Exact, SIZE, Exact, Exact, Exact, Exact, Exact, Exact, Exact]),
+    OnImage("filter::local_stats_with_border",  &TEXTURE,  3, |i, _| on_any_depth!(i, |v| level(local_stats_with_border(v, 3, None, BorderMode::Reflect101).map(|s| s.mean))), [Exact, SIZE, Exact, Exact, Ulps(1), Exact, Exact, Exact, Exact]),
     OnImage("filter::FilterWorkspace",          &TEXTURE,  6, reused,                                                         [Exact,    SIZE, Ulps(26), Exact,   Ulps(26), Exact,    Exact, Exact, Exact]),
 ];
 

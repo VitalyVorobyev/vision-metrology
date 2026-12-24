@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use vm_primitives::{AsImageView, Edge1DDetector, Error, ImageView, Pixel};
 
-use super::postprocess::{build_points, smooth_valid_centers};
+use super::postprocess::smooth_valid_centers;
 use super::scan::{ColumnScratch, Columns, Rows, extract_samples};
 use super::types::{CenterSmoothing, ColAccess, LaserExtractConfig, LaserLine, ScanAxis};
 
@@ -73,17 +73,6 @@ impl LaserExtractor {
         }
     }
 
-    /// Update the Gaussian sigma used by the internal 1-D edge detector.
-    ///
-    /// The next [`extract_line`](Self::extract_line) replaces it with the sigma of its
-    /// config.
-    ///
-    /// # Panics
-    /// Panics when `sigma` is not finite and positive.
-    pub fn set_sigma(&mut self, sigma: f32) {
-        self.detector.set_sigma(sigma);
-    }
-
     /// Extract a laser stripe over `scan_range` rows or columns, from an image
     /// of any [`Pixel`] type.
     ///
@@ -101,7 +90,7 @@ impl LaserExtractor {
     ///   supplied view is not the transpose of `img`.
     /// - [`Error::InvalidConfig`] when `cfg.tuning.edge_cfg` fails
     ///   [`Edge1DConfig::validate`](vm_primitives::Edge1DConfig::validate): a
-    ///   `sigma` of 0, for example.
+    ///   `sigma` of 0 or a NaN threshold, for example.
     /// - [`Error::InvalidConfig`] when a width, `max_jump_px`, `prior_weight` or
     ///   `min_lead` is negative or NaN, when `min_score` is NaN, and when
     ///   `prior_weight` or `min_lead` is infinite.
@@ -142,11 +131,6 @@ impl LaserExtractor {
             smooth_valid_centers(&mut samples, half_window);
         }
 
-        let points = build_points(&samples, cfg.axis);
-        Ok(LaserLine {
-            axis: cfg.axis,
-            samples,
-            points,
-        })
+        Ok(LaserLine::new(cfg.axis, samples))
     }
 }

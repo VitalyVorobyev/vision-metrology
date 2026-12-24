@@ -9,7 +9,7 @@ use vision_metrology::fit::{
 use vision_metrology::measure::{BeadConfig, BeadCoupling, BeadPairing, BeadPolarity, BeadTracker};
 use vision_metrology::segment::{
     AdaptiveThreshConfig, RegionGrowConfig, adaptive_threshold, blob_features, grow_regions,
-    label_connected_components, otsu_threshold,
+    label_components, otsu_threshold,
 };
 use vision_metrology::vm_primitives::edge::{Edge2DConfig, Edge2DDetector, Hysteresis};
 use vision_metrology::vm_primitives::filter::FilterWorkspace;
@@ -317,7 +317,7 @@ pub fn run_segment_blobs(
         _ => mask,
     };
 
-    let cc = label_connected_components(mask.as_view(), Connectivity::C8);
+    let cc = label_components(mask.as_view(), Connectivity::C8);
     let feats = blob_features(&cc, params.min_area.max(4));
     let blobs = feats
         .into_iter()

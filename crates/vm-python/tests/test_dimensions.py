@@ -224,7 +224,7 @@ def test_metrology_objects():
         obj = vm.MetrologyObject(shape, corner_margin=5.0)
         assert obj.corner_margin == 5.0
         model.add(obj)
-        assert {p.kind for p in model.layout(128.0, 96.0)} >= {"radial"}
+        assert {p.kind for p in model.layout(128.0, 96.0)[-1]} >= {"radial"}
 
 
 def test_reprs_are_python():

@@ -249,9 +249,9 @@ fn a_lead_does_not_turn_a_stripe_into_its_reflection() {
                 .extract_line(&img, 0..40, &cfg, None)
                 .expect("a valid config");
             let right = |p: &&vision_metrology::Point2f| (p.x - center).abs() < 0.1;
-            assert_eq!(line.points.iter().filter(right).count(), found);
+            assert_eq!(line.points().iter().filter(right).count(), found);
             assert_eq!(
-                line.points.len(),
+                line.points().len(),
                 found,
                 "a reflection was taken for the stripe"
             );

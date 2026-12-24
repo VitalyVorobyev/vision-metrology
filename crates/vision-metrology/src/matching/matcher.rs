@@ -238,7 +238,7 @@ impl ShapeMatcher {
                 pre_smooth: model.pre_smooth(),
             },
         );
-        Ok(self.run(model, cfg, min_contrast, angles, scales))
+        self.run(model, cfg, min_contrast, angles, scales)
     }
 
     fn run(
@@ -248,10 +248,10 @@ impl ShapeMatcher {
         min_contrast: f32,
         angles: (f32, f32),
         scales: (f32, f32),
-    ) -> Vec<ShapeMatch> {
+    ) -> Result<Vec<ShapeMatch>, Error> {
         let n_lv = model.num_levels().min(self.pyr.num_levels());
         if n_lv == 0 {
-            return Vec::new();
+            return Ok(Vec::new());
         }
 
         if self.fields.len() < n_lv {
@@ -266,10 +266,10 @@ impl ShapeMatcher {
             self.pyr.level(top).expect("top < n_lv"),
             model.smooth(),
             min_contrast,
-        );
+        )?;
         let span = Span::for_level(cfg.roi, top, field.width(), field.height());
         if span.is_empty() {
-            return Vec::new();
+            return Ok(Vec::new());
         }
         let lvl = model.level(top).expect("top < num_levels");
         let ang = Grid::angles(angles, step_at(cfg.tuning.angle_step, lvl.angle_step, top));
@@ -325,7 +325,7 @@ impl ShapeMatcher {
         }
 
         let base = self.pyr.level(0).expect("nonempty pyramid");
-        suppress(
+        Ok(suppress(
             &mut self.mask,
             (base.width(), base.height()),
             &model.level(0).expect("level 0 exists").points,
@@ -333,7 +333,7 @@ impl ShapeMatcher {
             cfg.max_overlap,
             cfg.max_matches,
             &mut self.nms_scratch,
-        )
+        ))
     }
 
     /// Take the candidates of the top level down to the finest one, and leave the poses that

@@ -242,11 +242,15 @@ pub struct CaliperPlacement {
 /// Every caliper placement for `model`'s objects, mapped through `fixture`.
 ///
 /// `fixture` is normally `ShapeMatch::pose` — the same value
-/// [`MetrologyModel::apply`] takes. An object whose placement cannot be
-/// computed (fewer than 2 calipers, or a shape or a caliper without a length)
-/// contributes no entries rather than failing the whole call — same reasoning
-/// as [`MetrologyModel::apply`] reporting per-object results, just without an
-/// error channel here since layout has nothing to attach one to.
+/// [`MetrologyModel::apply`] takes. There is one entry per object, in the order of
+/// [`MetrologyModel::objects`], with its placements in caliper order.
+/// `layout(..).into_iter().flatten().flatten()` runs over the calipers of all objects that
+/// have a place.
+///
+/// # Errors
+/// An entry is an [`Error::InvalidConfig`] when its object cannot be placed: it has too few
+/// calipers, a shape or a caliper without a length, or no room between the corners.
+/// [`MetrologyModel::apply`] returns the same error for it.
 ///
 /// # Example
 /// ```
@@ -262,26 +266,26 @@ pub struct CaliperPlacement {
 /// }));
 ///
 /// let placements = layout(&model, &Similarity2f::identity());
-/// assert_eq!(placements.len(), 32); // MetrologyObject::new's default n_calipers
-/// assert!(matches!(placements[0].shape, CaliperShape::Radial(_)));
+/// assert_eq!(placements.len(), 1);
+/// let circle = placements[0].as_ref().expect("a circle has a place for its calipers");
+/// assert_eq!(circle.len(), 32); // MetrologyObject::new's default n_calipers
+/// assert!(matches!(circle[0].shape, CaliperShape::Radial(_)));
 /// ```
-pub fn layout(model: &MetrologyModel, fixture: &Similarity2f) -> Vec<CaliperPlacement> {
-    let mut out = Vec::new();
-    for (object_index, obj) in model.objects().iter().enumerate() {
-        if let Ok(placements) = caliper_placements(obj, fixture) {
-            out.extend(
-                placements
-                    .into_iter()
-                    .enumerate()
-                    .map(|(caliper_index, shape)| CaliperPlacement {
-                        object_index,
-                        caliper_index,
-                        shape,
-                    }),
-            );
-        }
-    }
-    out
+pub fn layout(
+    model: &MetrologyModel,
+    fixture: &Similarity2f,
+) -> Vec<Result<Vec<CaliperPlacement>, Error>> {
+    let place = |(object_index, obj)| {
+        let shapes = caliper_placements(obj, fixture)?.into_iter().enumerate();
+        Ok(shapes
+            .map(|(caliper_index, shape)| CaliperPlacement {
+                object_index,
+                caliper_index,
+                shape,
+            })
+            .collect())
+    };
+    model.objects().iter().enumerate().map(place).collect()
 }
 
 /// `layout` for a single object.
@@ -541,7 +545,7 @@ mod explain_tests {
 mod tests {
     use super::{CaliperShape, layout};
     use crate::measure::{MetrologyModel, MetrologyObject, MetrologyShape};
-    use vm_primitives::{Point2f, Similarity2f, Vec2f};
+    use vm_primitives::{Error, Point2f, Similarity2f, Vec2f};
 
     #[test]
     fn line_object_places_rect_calipers_along_the_segment() {
@@ -553,7 +557,9 @@ mod tests {
         obj.n_calipers = 3;
         model.add(obj);
 
-        let placements = layout(&model, &Similarity2f::identity());
+        let placements = layout(&model, &Similarity2f::identity())
+            .remove(0)
+            .expect("an object with a place");
         assert_eq!(placements.len(), 3);
         for (i, p) in placements.iter().enumerate() {
             assert_eq!(p.object_index, 0);
@@ -581,7 +587,9 @@ mod tests {
         obj.n_calipers = 4;
         model.add(obj);
 
-        let placements = layout(&model, &Similarity2f::identity());
+        let placements = layout(&model, &Similarity2f::identity())
+            .remove(0)
+            .expect("an object with a place");
         assert_eq!(placements.len(), 4);
         for (i, p) in placements.iter().enumerate() {
             let CaliperShape::Radial(r) = p.shape else {
@@ -608,7 +616,7 @@ mod tests {
         model.add(obj);
 
         let fixture = Similarity2f::new(Vec2f::new(100.0, 200.0), 0.0, 2.0);
-        let placements = layout(&model, &fixture);
+        let placements = layout(&model, &fixture).remove(0).expect("a circle");
         let CaliperShape::Radial(r) = placements[0].shape else {
             panic!("expected a radial placement")
         };
@@ -616,19 +624,43 @@ mod tests {
         assert!((r.radius - 20.0).abs() < 1e-4, "r = {}", r.radius);
     }
 
+    /// An object without a place says why, where it stands, and leaves the others alone.
     #[test]
-    fn an_unmeasurable_object_contributes_no_placements() {
+    fn an_object_without_a_place_says_why() {
+        let circle = |radius, n_calipers| MetrologyObject {
+            n_calipers,
+            ..MetrologyObject::new(MetrologyShape::Circle {
+                center: Point2f::new(0.0, 0.0),
+                radius,
+                arc: None,
+            })
+        };
         let mut model = MetrologyModel::new();
-        let mut obj = MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(0.0, 0.0),
-            radius: 10.0,
-            arc: None,
-        });
-        obj.n_calipers = 1; // invalid: needs >= 2
-        model.add(obj);
-
-        let placements = layout(&model, &Similarity2f::identity());
-        assert!(placements.is_empty());
+        for obj in [
+            circle(10.0, 4),
+            circle(10.0, 1),
+            circle(0.0, 4),
+            circle(20.0, 5),
+        ] {
+            model.add(obj);
+        }
+        let img = vm_primitives::Image::<u8>::new_fill(64, 64, 0);
+        let placed = layout(&model, &Similarity2f::identity());
+        let applied = model.apply(img.as_view(), &Similarity2f::identity());
+        assert_eq!(placed.len(), 4);
+        for i in [1, 2] {
+            let why = placed[i].as_ref().expect_err("no place");
+            assert!(matches!(why, Error::InvalidConfig(_)), "{why}");
+            assert_eq!(applied[i].as_ref().expect_err("no place"), why);
+        }
+        for (i, n) in [(0, 4), (3, 5)] {
+            let calipers = placed[i].as_ref().expect("a place");
+            let at: Vec<_> = calipers
+                .iter()
+                .map(|p| (p.object_index, p.caliper_index))
+                .collect();
+            assert_eq!(at, (0..n).map(|k| (i, k)).collect::<Vec<_>>());
+        }
     }
 }
 
