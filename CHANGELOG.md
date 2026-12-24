@@ -58,7 +58,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **From an image to a pass or fail in millimetres**, in Rust and Python, with a
   [guide](docs/dimensions.md) and an example, `part_dimensions`, that checks its own numbers:
   - `Fit::covariance` of a line, circle or ellipse. It agrees with the spread of the
-    central 68 % of repeated fits to within 11 % for independent noise, with and without a robust
+    central 68 % of repeated fits to within 12 % for independent noise, with and without a robust
     loss. It leaves out bias, and it is too small when calipers overlap or when a fit through few
     points keeps an outlier: [evidence](docs/evidence/dimensions.md). `with_point_sigma` sets the scatter of a
     point that you know, `Fit::extent` says where the points of a line begin and end, and
@@ -232,9 +232,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   such as a height map in metres.
 - **`FitConfig::max_iters` is 100 by default**, and was 20, also in Python. Of 2784 line and circle
   fits with a Tukey loss on real parts, 45 were `NotConverged` after 20 iterations, and none is
-  after 100. A fit whose updates fell below `tol` gives the same result, to the last bit. One that only
-  rounding kept above `tol`, as happens over about 600 px from the origin, takes all 100 iterations and can
-  move, on the real parts by under 0.001 px in rms: [evidence](docs/evidence/dimensions.md#iterations).
+  after 100. A fit that had converged keeps its result: [evidence](docs/evidence/dimensions.md#iterations).
 - `corr::displacement` uses the same engine. Its published errors with Lucas–Kanade stay the same to 0.0001 px.
 - **The laser extractor's settings are the same for every pixel type.** `prior_weight` is a
   fraction per pixel instead of a number of grey levels. With the old default, an `f32` image
@@ -293,6 +291,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that found something returns the same result, so of several parts one can still be missing. An image without the part takes 10% longer on
   average for such models, and at most 63%:
   [evidence](docs/evidence/matching.md#few-points-on-the-coarsest-level).
+- **A robust line, circle or ellipse through few points could keep an outlier and land far off**, with a small
+  standard deviation, and so could a rectangle or slot with few points on a side. With a Tukey loss and 2 outliers
+  among 10 points on a half circle that happened to 5.6 % of the fits, and now to 1.6 %; a line through 8 points
+  with 2 outliers, 4.2 % and now 0.9 %. A rectangle with 4 points on each side and one outlier was not
+  found at all in 20 % of the cases, and now always is. A few more points must be sound than the shape has
+  parameters: an ellipse on two thirds of its outline with 2 outliers among 12 points still
+  keeps one in 14 %, and did in 30 %.
+  - It holds for up to 32 points, with a RANSAC start or without. With outliers, 1 to 7 % of the fits move, some by
+    pixels.
+  - Without outliers, it depends on the Tukey radius. From 3.5 times the noise on, at most 1 fit in 1000 moves by more
+    than 0.05 of the noise. At twice the noise, 0.2 to 3 % of the fits through 8 to 12 points do, by up to 8 times the noise.
+  - An ellipse with a form error close to the radius can also move: with three lobes of 0.2 px and a radius of
+    0.3 px, the 68 % error of its longer axis is 0.12 px instead of 0.10.
+  - Such a fit costs more: through 10 points 0.4 times as much as one caliper for a line and 1.3 times for a
+    circle, and an ellipse through 32 points 13 times.
+  - RANSAC takes the points that fit best, not the most points within `inlier_tol`.
+- **`Converged` could be said of a line, circle or ellipse that would still move by up to 0.7 px** with more
+  iterations, when its points lay far from the origin. The tolerance now decides wherever they lie: of 300 000 fits
+  none that is `Converged` moves by more than 0.0001 px. Fits that had settled move in the last digits, and beyond
+  600 px from the origin by up to 0.002 px with a robust loss. Through 500 points a circle takes 1.25
+  times the instructions and a line 1.4 times.
+- **The covariance of `fit_rigid` and `fit_similarity` was too small with a robust loss that cuts into the
+  noise**: the standard deviations were 0.7 of the observed spread for a Tukey radius of 3.5 σ and 0.8 for
+  Huber at 1 σ. They are now 0.9 to 1.05. With a Huber loss and outliers the variance was too large, 2 times for
+  outliers near the noise and 16 times for far ones, and is right now. Without a loss it stays the same.
+- **`fit_similarity` with RANSAC could shrink the whole model onto one scene point** when many matches ended
+  there, and return a scale near 0. Such matches no longer count as a consensus. When there is no other, it is an
+  error.
+- **`ProfileSampler` panicked on a station far outside the image**, from about 10^17 px. It has no sample there, as
+  nearer to the image.
+- `boundaries` overflowed on a label map of more than 2^31 pixels.
 - **`corr::find`, `find_topk` and `displacement` with `Refine::None` misplaced matches on texture
   that runs obliquely.** On [reduced photographs](docs/evidence/reduced-photographs.md) the error
   changed with the subpixel position by 0.05 to 0.10 px, and 1 to 5% of the matches were more than
@@ -403,7 +432,13 @@ Rows in bold run without an error and give other results.
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
 | **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |
 | **`displacement` with `Refine::None` returned the peak of one parabola along each axis** | the peak of a quadratic surface; shifts move by about 0.1 px, and at most by 0.76 | **nothing** |
-| **`FitConfig::max_iters` was 20 by default** | 100. A fit that was `NotConverged`, or that rounding kept from ending, moves and can take up to 5 times as long. Set `max_iters: 20` for the old result | **nothing** |
+| **`FitConfig::max_iters` was 20 by default** | 100. A fit that was `NotConverged` moves and can take up to 5 times as long. Set `max_iters: 20` for the old result | **nothing** |
+| **A Tukey fit through up to 32 points could end beside its sound points** | The better of two starts is returned: fits with outliers can move by pixels, and cost up to 13 calipers each. Check a limit that was tuned on such fits | **nothing** |
+| **RANSAC in `fit_line`, `fit_circle` and `fit_ellipse` kept the model with the most inliers** | The one with the smallest squared distances, cut off at `inlier_tol`; for few points over every choice of them, whatever `iters` and `seed` say | **nothing** |
+| `RigidFit::cov` and `RigidFit::point_covariance(..)` | An `Option`, as for a similarity: `None` when the fit did not converge or a Tukey radius lies inside the noise | the compiler |
+| Python: `PoseFit.covariance` of a rigid fit was always an array | `None` in these cases | an exception where it is used, or `mypy` |
+| **`RigidFit::cov`, `SimilarityFit::cov` and Python `PoseFit.covariance` with a robust loss** | **Right in both directions: up to about 2 times as large where the loss cuts into the noise, and smaller with a Huber loss and outliers, down to 0.06 times** | **nothing** |
+| `fit_similarity` with RANSAC when all matches end within `inlier_tol` of one point | `Error::Degenerate` (Python `ValueError`) | the error, at run time |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |
 | `CorrSearchTuning::{per_angle_topk, angle_half_range_steps}`, `CorrTemplateTuning::{fill_value, precompute_coarsest}` | removed, without replacement | the compiler |

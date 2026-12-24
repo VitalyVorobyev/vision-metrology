@@ -49,18 +49,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Measurement
 
-- **The covariance of `fit_rigid` and `fit_similarity` is not corrected for a robust loss.** It
-  is the weighted residual sum over `n − p`, which for a line or a circle states a fifth too little
-  at a Tukey radius of 3.5 σ ([ADR-0026](adr/0026-dimensions-and-their-uncertainty.md)). Take the
-  variance from `fit/uncertainty.rs`; the pose rows of the accuracy suite move.
-- **`FitStatus::Converged` can be said of a fit that still creeps.** Updates within the rounding of `f32`
-  count as settled at the end of the budget. With 1000 iterations instead of 100, 26 of 14 155 such lines and
-  circles within 3000 px of the origin moved by more than rounding, by up to 0.2 px: a Tukey loss
-  drops or takes a point after many small steps. Iterating in `f64` from a local origin, as the joint
-  fits do, would let `tol` decide.
-- **A robust fit through few points can keep an outlier** and lands far off, with and without
-  RANSAC ([evidence](../evidence/dimensions.md#outliers-among-few-points)). An exhaustive start
-  over all minimal subsets is cheap for 10 to 15 points: 120 triples for a circle through 10.
+- **A Tukey line through 5 or more points on an arc can rest on 2 of them**, `Converged` and with residuals of
+  0. Four points are an error. The fit should need more points than determine the line.
 - **A caliper reads a small round edge too far inside**, by about σ²/2r of the smoothing: 0.02 px at a
   radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private
@@ -171,10 +161,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   only post-processing. Trigger: a consumer that needs a closed stroke outline or a
   trimmed tool path.
 
-- **`fit_similarity` with RANSAC can collapse onto one scene point.** When 18 of 30 matches
-  end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
-  a model that shrinks every point to one place fits them all. A bound on the scale, or a
-  consensus counted by distinct scene points, would exclude it.
 - **The error of a level stripe between two pixel rows is not in the stated deviation of a profile.**
   All samples of a level face share it, about 0.04 px, so a fine stripe without speckle states 0.6 of
   its real scatter ([evidence](../evidence/profiles.md#steps)). The guide asks for an allowance. The
@@ -206,10 +192,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
   running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
   and one `f32::MAX` pixel ruins distant ones there.
-- **`ProfileSampler` panics on a station from about 1e17 px** away from the image. It documents
-  that only a non-finite station is an error, so the samples should be `None`.
-- **`LabelGrid::at`** in `segment/boundary.rs` indexes in `i32`, which overflows above 2³¹
-  pixels.
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
   sweep at every blur. `Derivative::Continuous` does not at larger σ (ADR-0021), but costs
@@ -242,8 +224,6 @@ moves results or meaning.
 
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
-- **`solve3` in `fit/circle.rs`** is a 3×3 solve that nalgebra provides (ADR-0002). nalgebra
-  may change the last bits, so replacing it needs an equivalence test.
 - **Allocation per call.** `segment`, binary `morph`, `chamfer_distance` and
   `build_graph_from_edgels` allocate their scratch on each call and offer no workspace, which
   invariant 6 asks for.
@@ -254,8 +234,8 @@ moves results or meaning.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 - **Rows are missing from the [speed page](../evidence/speed.md#speed),** because their
-  operators changed and an idle machine is needed to time them: `fit_ellipse`, `corr::find`,
-  `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
+  operators changed and an idle machine is needed to time them: `fit_line`, `fit_circle`,
+  `fit_ellipse`, `corr::find`, `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
   `Curve::frames`, and the smoother of the bead and edge trackers. The benches exist.
 - **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook
   and the two tools with their own `Cargo.lock` are not checked.

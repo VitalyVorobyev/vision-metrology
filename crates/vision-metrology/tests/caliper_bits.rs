@@ -466,4 +466,4 @@ fn caliper_output_is_bit_identical_to_the_pinned_implementation() {
 
 const EXPECTED_CASES: usize = 2132;
 /// The combined hash of an optimised build.
-const EXPECTED_COMBINED: u64 = 0x160b_c500_3afa_6cf2;
+const EXPECTED_COMBINED: u64 = 0xe06a_ec60_5805_d384;

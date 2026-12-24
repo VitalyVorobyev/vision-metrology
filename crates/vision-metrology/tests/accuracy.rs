@@ -1811,8 +1811,8 @@ const ROWS: &[Row] = &[
         // inside ~0.05 px. Measured: |bias| 0.4546, sigma 1.4082. ~1.5x, rounded.
         name: "fit_ellipse",
         measure: shapes_and_laser::fit_ellipse_sweep,
-        bias_envelope: 0.67,
-        sigma_envelope: 1.95,
+        bias_envelope: 0.24,
+        sigma_envelope: 0.67,
     },
     Row {
         // Synthetic bright Gaussian laser stripe across widths 3..8 px, unsaturated/saturated

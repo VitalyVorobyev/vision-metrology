@@ -907,3 +907,15 @@ fn collinear_points_are_not_an_ellipse() {
         }
     }
 }
+
+/// A line passes through any two points, so two that agree with it alone say nothing.
+#[test]
+fn two_of_four_points_on_an_arc_are_not_a_robust_line() {
+    let pts = [0.0f32, 0.6, 1.2, 1.8].map(|a| Point2f::new(50.0 * a.cos(), 50.0 * a.sin()));
+    let cfg = FitConfig {
+        loss: RobustLoss::Tukey { c: 0.2 },
+        ..FitConfig::default()
+    };
+    let r = fit_line(&pts, &cfg);
+    assert!(matches!(r, Err(Error::Degenerate(_))), "{r:?}");
+}
