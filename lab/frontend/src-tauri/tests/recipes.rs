@@ -353,3 +353,26 @@ fn only_tables_and_recipes_are_written_as_text() {
     let read = std::fs::read_to_string(dir.path().join("results.csv")).expect("file");
     assert_eq!(read, "a,b\r\n");
 }
+
+/// A misspelled setting inside a request was ignored, and the default used.
+#[test]
+fn a_misspelled_setting_inside_a_request_is_refused() {
+    use vm_lab_desktop::types::{FindRequest, MeasureRequest};
+    let ids = json!({"image_id": "img-1", "model_id": "model-1", "objects": []});
+    let circle = json!({"kind": "circle", "cx": 1.0, "cy": 1.0, "r": 5.0, "n_calipers": 16});
+    for (pointer, name) in [
+        ("", "plane"),
+        ("/objects/0", "measure"),
+        ("/objects/0", "fit"),
+    ] {
+        let mut request = ids.clone();
+        request["objects"] = json!([circle]);
+        assert!(serde_json::from_value::<MeasureRequest>(request.clone()).is_ok());
+        request.pointer_mut(pointer).expect("there")[name] = json!({"offest": 1.0});
+        let error = serde_json::from_value::<MeasureRequest>(request).expect_err(name);
+        assert!(error.to_string().contains("offest"), "{error}");
+    }
+    let request = json!({"image_id": "img-1", "model_id": "model-1", "tuning": {"offest": 1.0}});
+    let error = serde_json::from_value::<FindRequest>(request).expect_err("tuning");
+    assert!(error.to_string().contains("offest"), "{error}");
+}
