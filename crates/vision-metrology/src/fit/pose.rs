@@ -362,6 +362,9 @@ fn fit_pose(
     if cfg.loss != RobustLoss::None {
         status = FitStatus::NotConverged;
         for iter in 0..cfg.max_iters {
+            if cfg.settled(iter, status) {
+                break;
+            }
             // Annealed as in the other fitters: a small Tukey radius on a contaminated
             // start would reject the inliers.
             let loss = cfg.loss.annealed(iter, max_resid);

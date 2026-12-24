@@ -98,6 +98,9 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
     let mut status = FitStatus::NotConverged;
 
     for iter in 0..cfg.max_iters {
+        if cfg.settled(iter, status) {
+            break;
+        }
         // Annealed — see `RobustLoss::annealed`: a fixed small Tukey radius
         // applied to a contaminated initial fit rejects the inliers.
         let loss = cfg.loss.annealed(iter, max_resid);

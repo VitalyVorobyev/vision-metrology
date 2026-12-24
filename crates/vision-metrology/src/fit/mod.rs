@@ -238,16 +238,27 @@ pub struct FitConfig {
     pub loss: RobustLoss,
     /// RANSAC consensus stage before refinement. `None` fits all points.
     pub ransac: Option<RansacConfig>,
-    /// Maximum refinement iterations. `0` returns the algebraic solution. When they run out,
-    /// [`Fit::status`] is [`FitStatus::NotConverged`].
+    /// Maximum refinement iterations, 100 by default. `0` returns the algebraic solution. When
+    /// they run out, [`Fit::status`] is [`FitStatus::NotConverged`].
     pub max_iters: usize,
-    /// Stop when the parameter update falls below this, in pixels. At 0 or a negative value
+    /// Stop when the parameter update falls below this, in pixels, or after 20 iterations below
+    /// what `f32` resolves at the coordinates of the points. At 0 or a negative value
     /// every one of the `max_iters` iterations runs, at infinity one. Every fitter returns
     /// [`Error::InvalidConfig`] for NaN.
     pub tol: f32,
 }
 
 impl FitConfig {
+    /// Whether a refinement that ended its last iteration with `status` stops before iteration
+    /// `iter`.
+    ///
+    /// Far from the origin rounding can keep every update above `tol`. Such a fit is as settled
+    /// as it can be after a few iterations, and would go round until `max_iters`.
+    pub(crate) fn settled(&self, iter: usize, status: FitStatus) -> bool {
+        const ROUNDS: usize = 20;
+        iter >= ROUNDS && status == FitStatus::Converged && self.tol > 0.0
+    }
+
     /// Whether the settings are ones that the fitters accept; they ask before they look at
     /// the points.
     pub(crate) fn validate(&self) -> Result<(), Error> {
@@ -274,7 +285,7 @@ impl Default for FitConfig {
         Self {
             loss: RobustLoss::None,
             ransac: None,
-            max_iters: 20,
+            max_iters: 100,
             tol: 1e-4,
         }
     }

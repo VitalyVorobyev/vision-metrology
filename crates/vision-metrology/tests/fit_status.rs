@@ -155,6 +155,55 @@ fn a_fit_at_its_rounding_has_converged() {
     }
 }
 
+/// The default budget is long enough for robust lines through points with outliers. It changes
+/// nothing for a fit that 20 iterations settle, also far from the origin, where rounding keeps
+/// the updates above `tol`.
+#[test]
+fn a_longer_budget_changes_only_the_fits_that_need_it() {
+    let mut rng = Lcg(11);
+    let (mut late, mut never, mut rounded) = (0, 0, 0);
+    for case in 0..1200 {
+        let shift = [0.0f32, 600.0, 2500.0][case % 3];
+        let turn = 3.2 * rng.signed();
+        let along = Vec2f::new(turn.cos(), turn.sin());
+        let across = Vec2f::new(-along.y, along.x);
+        let from = Point2f::new(300.0 + shift, 200.0 - shift);
+        let pts: Vec<Point2f> = (0..16)
+            .map(|i| {
+                let off = if i % 5 == 1 { 4.0 } else { 0.1 };
+                from + along * (6.0 * i as f32) + across * (off * rng.signed())
+            })
+            .collect();
+        let loss = [
+            RobustLoss::Tukey { c: 0.3 },
+            RobustLoss::Huber { k: 0.1 },
+            RobustLoss::None,
+        ][case / 3 % 3];
+        let short = fit_line(&pts, &budget(20, loss)).expect("points on a line");
+        let default = FitConfig {
+            loss,
+            ..Default::default()
+        };
+        let long = fit_line(&pts, &default).expect("points on a line");
+        if short.status == FitStatus::Converged {
+            assert_eq!(short, long, "{case}");
+            // Without a tolerance every iteration runs, as the documentation says.
+            let all = FitConfig {
+                tol: 0.0,
+                ..default
+            };
+            let all = fit_line(&pts, &all).expect("points on a line");
+            rounded += usize::from(all.model != long.model);
+        } else {
+            late += 1;
+            never += usize::from(long.status == FitStatus::NotConverged);
+        }
+    }
+    println!("over 20 iterations: {late}, over 100: {never}; moved by rounding: {rounded}");
+    assert!(late > 10 && rounded > 10, "{late} {rounded}");
+    assert!(10 * never <= late, "{never} of {late}");
+}
+
 #[test]
 fn a_budget_of_no_iterations_converges_only_for_a_closed_form() {
     let truth = Ellipse2f {

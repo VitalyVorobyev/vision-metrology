@@ -77,7 +77,10 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
     // Contour segmentation fits every candidate span this way, so the plain fit
     // allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
-        for _ in 0..cfg.max_iters {
+        for iter in 0..cfg.max_iters {
+            if cfg.settled(iter, status) {
+                break;
+            }
             let ones = subset.iter().map(|&p| (p, 1.0));
             let step = gauss_newton_step(ones, circle, &mut normal)?;
             let moved;
@@ -100,6 +103,9 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
     let mut weights = vec![1.0f64; subset.len()];
 
     for iter in 0..cfg.max_iters {
+        if cfg.settled(iter, status) {
+            break;
+        }
         let loss = cfg.loss.annealed(iter, max_resid);
         for (w, &p) in weights.iter_mut().zip(subset.iter()) {
             *w = loss.weight(circle.signed_distance(p));

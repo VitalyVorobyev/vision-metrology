@@ -35,6 +35,21 @@ and 2 outliers leave too little, and the ratio falls to 0.62.
 **A robust loss needs a correction.** The residual variance taken from the weighted residuals,
 without one, gives 0.77 to 0.79 for a Tukey radius of 3.5 σ.
 
+## Iterations
+
+Share of fits that do not end `Converged`, over 12 000 synthetic point sets for each entry: 8 to 48
+points, noise of 0.01 to 0.5 px, up to 25 % outliers, arcs of 72° to 360°, 0 to 20 000 px from the
+origin.
+
+| `max_iters` | Line, Huber | Tukey | Circle, Huber | Tukey | Ellipse, no loss | Huber | Tukey |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 20 | 1.9 % | 1.8 % | 3.4 % | 0.5 % | 8.3 % | 14.7 % | 5.6 % |
+| 100, the default | 0.3 % | 0.2 % | 0.4 % | 0.03 % | 7.0 % | 6.0 % | 2.4 % |
+
+Of the ellipses that are left, 1692 of 1838 end at `AxisLimit`, where no budget helps. Of 2784 line and
+circle fits with a Tukey loss on real parts, 45 need more than 20 iterations and none more than 100. A
+fit that 20 iterations settle is the same, bit for bit, with 100.
+
 ## Outliers among few points
 
 The same ratio over **all** fits, with outliers and a Tukey radius of 5 σ. A fit is *stray* when it lies more than 6 stated
