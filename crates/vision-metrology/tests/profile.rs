@@ -348,12 +348,14 @@ fn an_area_reports_what_is_missing_and_cuts_at_the_range() {
     let a = groove.area(-3.0..3.0, &sheet(&groove), 0.2).unwrap();
     close(a.below, 1.0, 1e-3);
     close(a.net, -1.0, 1e-3);
-    let low = groove
-        .extremum(-3.0..3.0, Extreme::Lowest, None, 0.3)
-        .unwrap()
-        .unwrap();
+    // Its sharp bottom is no parabola. A round one is found.
+    let low = groove.extremum(-3.0..3.0, Extreme::Lowest, None, 0.6);
+    assert_eq!(low.unwrap().unwrap_err(), ExtremumReject::OtherShape);
+    let round = Profile::new(sample(|x| Some(-(1.0 - x * x).max(0.0)), 0.0, 1));
+    let low = round.extremum(-3.0..3.0, Extreme::Lowest, None, 0.6);
+    let low = low.unwrap().unwrap();
     assert!(
-        (low.height.value + 1.0).abs() < 0.06 && low.point.x.abs() < 0.03,
+        (low.height.value + 1.0).abs() < 1e-5 && low.point.x.abs() < 1e-3,
         "{low:?}"
     );
     // Past the end of the profile.
@@ -556,4 +558,112 @@ fn a_drop_within_the_noise_does_not_end_a_face() {
     let end = p.end_of_face(&face.fit.unwrap(), FaceEnd::Right, 0.1);
     // Half a sample past the last one.
     assert!((end.unwrap().unwrap().x - 4.025).abs() < 1e-3);
+}
+
+/// A bead 6 mm wide and 1 mm high, a segment of a circle.
+fn bead(x: f64) -> f64 {
+    if x.abs() < 3.0 {
+        (25.0 - x * x).sqrt() - 4.0
+    } else {
+        0.0
+    }
+}
+
+fn crown(
+    z: impl Fn(f64) -> Option<f64>,
+    seed: u64,
+    range: std::ops::Range<f32>,
+) -> Result<Extremum, ExtremumReject> {
+    let p = Profile::new(sample(z, 0.01, seed));
+    p.extremum(range, Extreme::Highest, None, 1.0).unwrap()
+}
+
+/// The samples on the crown are missing. The highest of the others is not the crown.
+#[test]
+fn a_crown_in_a_hole_is_refused() {
+    for hole in [0.3, 0.8, 2.0] {
+        for seed in 1..=50 {
+            let top = crown(|x| (x.abs() > hole).then(|| bead(x)), seed, -4.0..4.0);
+            assert_eq!(top.unwrap_err(), ExtremumReject::Hole, "{hole}, {seed}");
+        }
+    }
+    // One sample in the crown, and a hole that is not near it.
+    for seed in 1..=50 {
+        let one = |x: f64| ((x - 0.1).abs() > 0.01 && (x - 2.4).abs() > 0.4).then(|| bead(x));
+        let top = crown(one, seed, -4.0..4.0).unwrap();
+        assert!((top.height.value - 1.0).abs() < 0.02, "{top:?}");
+    }
+}
+
+/// The parabola of a window that reaches over an edge stands above the surface.
+#[test]
+fn a_flat_top_and_a_ridge_have_no_crown() {
+    let rib = |x: f64| Some(if x.abs() < 2.0 { 1.0 } else { 0.0 });
+    let ridge = |x: f64| Some((3.0 - x.abs()).max(0.0));
+    for seed in 1..=50 {
+        for top in [crown(rib, seed, -4.0..4.0), crown(ridge, seed, -4.0..4.0)] {
+            assert_eq!(top.unwrap_err(), ExtremumReject::OtherShape, "{seed}");
+        }
+        assert!(crown(|x| Some(bead(x)), seed, -4.0..4.0).is_ok(), "{seed}");
+    }
+}
+
+/// The highest of many noisy samples of a slope lies inside the range now and then.
+#[test]
+fn a_ramp_has_no_crown() {
+    for seed in 1..=200 {
+        let top = crown(|x| Some(0.02 * x), seed, -3.0..3.0);
+        assert_eq!(top.unwrap_err(), ExtremumReject::AtEnd, "{seed}");
+    }
+}
+
+/// Five samples on each side of the point, as documented.
+#[test]
+fn a_crown_needs_five_samples_on_each_side() {
+    let p = Profile::new(sample(|x| Some(bead(x)), 0.0, 1));
+    let top = |width| {
+        p.extremum(-4.0..4.0, Extreme::Highest, None, width)
+            .unwrap()
+    };
+    assert_eq!(top(0.42).unwrap_err(), ExtremumReject::TooFewPoints);
+    assert!(top(0.52).is_ok());
+}
+
+/// The edge lies anywhere between the last sample of the face and the first one of the floor.
+#[test]
+fn a_face_ends_halfway_to_the_floor_beside_it() {
+    for floor in [-0.3, -0.5, -3.0, 0.4] {
+        let mut sum = 0.0;
+        for i in 0..50 {
+            let edge = 2.0 + 0.001 * f64::from(i);
+            let p = Profile::new(sample(|x| Some(if x < edge { 0.0 } else { floor }), 0.0, 1));
+            let face = p.line(-9.0..1.5, &PieceConfig::default()).unwrap();
+            let end = p.end_of_face(&face.fit.unwrap(), FaceEnd::Right, 0.1);
+            let e = end.unwrap().unwrap();
+            sum += e.x - edge;
+            assert!((e.x - edge).abs() < 0.0251, "{floor}: {} for {edge}", e.x);
+        }
+        assert!((sum / 50.0).abs() < 1e-3, "{floor}: {}", sum / 50.0);
+    }
+    // A chamfer still ends where it leaves the face by the drop.
+    let p = Profile::new(sample(|x| Some((2.0 - x).min(0.0)), 0.0, 1));
+    let face = p.line(-9.0..1.5, &PieceConfig::default()).unwrap();
+    let e = p.end_of_face(&face.fit.unwrap(), FaceEnd::Right, 0.12);
+    assert!((e.unwrap().unwrap().x - 2.12).abs() < 1e-3);
+}
+
+/// What a piece takes for its correlation does not jump with its length.
+#[test]
+fn the_sigma_of_a_piece_has_no_jump() {
+    let p = Profile::new(sample(|_| Some(0.0), 0.01, 3));
+    let factor = |n: usize| {
+        let end = -10.0 + 0.05 * n as f32 - 0.02;
+        let piece = p.line(-10.01..end, &PieceConfig::default()).unwrap();
+        assert_eq!(piece.n_points, n);
+        piece.correlation.unwrap()
+    };
+    assert_eq!([factor(30), factor(61), factor(250)], [4.0; 3]);
+    let factors: Vec<f64> = (240..=400).map(factor).collect();
+    assert!(factors.windows(2).all(|w| (w[1] - w[0]).abs() < 0.05));
+    assert!((factors[160] - 2.5).abs() < 1e-9, "{}", factors[160]);
 }

@@ -159,15 +159,61 @@ const NOISE: f64 = 5.0;
 /// Samples at the end of the face that say how bright it is.
 const LIT: usize = 40;
 
+/// Samples after the last one on the face within which the profile has to come to the floor of a
+/// gap. Between two stripes that the blur joins, one or two samples lie at a height that no surface
+/// has.
+const FALL: usize = 3;
+/// The profile has come to a floor when its last step is less than this share of the mean one since
+/// the face. Down a slope they are the same.
+const LEVEL: f64 = 1.0 / 3.0;
+
+/// Where the profile crosses the middle between the face and a floor right beside it, from sample
+/// `from` on the face outwards by `step`. `None` when it leaves the face down a slope, or when no
+/// lit sample is there. `at` gives the station and the height of a lit sample.
+fn halfway(
+    at: impl Fn(usize) -> Option<(f64, f64)>,
+    from: usize,
+    step: isize,
+    drop: f64,
+) -> Option<f64> {
+    let mut run = vec![at(from)?];
+    let mut index = from;
+    while run.len() < FALL + 3 {
+        let Some(next) = index
+            .checked_add_signed(step)
+            .and_then(|i| Some((i, at(i)?)))
+        else {
+            break;
+        };
+        index = next.0;
+        run.push(next.1);
+    }
+    let left = (1..run.len().min(FALL + 1)).find(|&k| run[k].1.abs() > drop)?;
+    // Two samples further on it is level.
+    let last = (left + 2).min(run.len() - 1);
+    let fall = run[last].1 - run[0].1;
+    let slope = (run[last].1 - run[last - 1].1).abs();
+    if last > left && slope > LEVEL * fall.abs() / last as f64 {
+        return None;
+    }
+    let middle = run[0].1 + 0.5 * fall;
+    run.windows(2).find_map(|w| {
+        let ((s0, h0), (s1, h1)) = (w[0], w[1]);
+        ((h1 - middle) * fall >= 0.0).then(|| s0 + (s1 - s0) * (middle - h0) / (h1 - h0))
+    })
+}
+
 impl Profile {
     /// Where a face ends at a sharp edge, on its line.
     ///
     /// - In a profile [from a laser](Self::from_laser) it is where the stripe falls to **half of
     ///   its brightness** on the face. The image of a stripe reaches past the edge by the blur of
     ///   the lens, so its last sample lies 1 to 2 px too far out.
-    /// - Where the profile leaves the line by more than `drop`, in its units and at least 5 times
-    ///   the `rms` of the face, before that, or when the brightness is not known, it is where the
-    ///   profile crosses `drop`, or half a sample past the last one before a hole.
+    /// - **Beside a floor**, or a sheet on another level, both stripes are seen up to the edge. It is
+    ///   where the profile crosses the middle between the face and that level.
+    /// - Down a slope that leaves the line by more than `drop`, in its units and at least 5 times the
+    ///   `rms` of the face, it is where the profile crosses `drop`.
+    /// - When the brightness is not known, it is half a sample past the last one before a hole.
     ///
     /// The search goes outwards from `face`. It passes a grain of speckle or a stain that is dimmer
     /// than half, and ends at two samples that are missing, off the line or below a quarter of the
@@ -272,6 +318,13 @@ impl Profile {
             }
         }
         let (outside, next) = beyond?;
+        let height = |i: usize| {
+            let lit = light(i) >= DARK;
+            Some(place((*self.points.get(i)?)?)).filter(|_| lit)
+        };
+        if let Some(end) = halfway(height, at.0, step, drop) {
+            return Some((end, pitch * pitch / 12.0));
+        }
         let inside = self.points[at.0].map_or(0.0, |p| place(p).1);
         let mut along = pitch * pitch / 12.0;
         let past = match next {

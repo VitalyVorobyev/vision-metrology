@@ -119,7 +119,7 @@ fn a_corner(s: &Section) -> Numbers {
 
 fn a_crown(s: &Section) -> Numbers {
     let base = s.line(0);
-    let width = 9.0 * s.pitch();
+    let width = 11.5 * s.pitch();
     let top = s
         .profile
         .extremum(s.range(3), Extreme::Highest, Some(&base), width);

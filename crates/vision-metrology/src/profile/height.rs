@@ -35,12 +35,15 @@ pub struct HeightMap {
     counts: Image<u32>,
 }
 
+/// Most cells of a map, at 8 bytes each.
+const MAX_CELLS: usize = 1 << 28;
+
 impl HeightMap {
     /// A map without samples.
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] for a step that is not positive, a number that is not finite, or a
-    /// grid without cells or with more than `u32::MAX` of them.
+    /// grid without cells or with more than 2^28 of them, which take 2 GB.
     pub fn new(grid: HeightGrid) -> Result<Self, Error> {
         let numbers = [grid.origin.x, grid.origin.y, grid.step.x, grid.step.y];
         if !(numbers.iter().all(|v| v.is_finite()) && grid.step.x > 0.0 && grid.step.y > 0.0) {
@@ -49,9 +52,9 @@ impl HeightMap {
             ));
         }
         let cells = grid.width.checked_mul(grid.height);
-        if !cells.is_some_and(|n| n > 0 && u32::try_from(n).is_ok()) {
+        if !cells.is_some_and(|n| (1..=MAX_CELLS).contains(&n)) {
             return Err(Error::InvalidConfig(
-                "height map: the grid has no cells or too many",
+                "height map: the grid has no cells, or more than 2^28",
             ));
         }
         Ok(Self {
@@ -128,12 +131,17 @@ impl HeightMap {
 
     /// The heights, NaN where a cell is missing.
     ///
-    /// **No operator on an `f32` image measures over a missing cell.** `corr::find` and
-    /// `segment::iso_contours` return an error for a NaN. `Edge2DDetector` finds no edge in the
-    /// pixels around one, and neither does shape matching, which builds on it. `filter::gaussian`
-    /// spreads it over its window. So fill the [small holes](Self::fill_holes) first. The
-    /// thresholds, the labelling, the grey and the binary morphology take `u8`: use
-    /// [`between`](Self::between).
+    /// **No operator measures over a missing cell**, but they differ in what they do instead:
+    ///
+    /// - `segment::threshold_binary`, `threshold_band` and `threshold_hysteresis` make it
+    ///   background, and `otsu_threshold` leaves it out.
+    /// - `segment::threshold_local_contrast`, `gray_features` over a region that holds one,
+    ///   `iso_contours` and `corr::find` return an error.
+    /// - `Edge2DDetector` and a `measure::Caliper` find no edge at it, and the others as usual.
+    /// - `filter::gaussian` spreads it over its window.
+    ///
+    /// Fill [small holes](Self::fill_holes) first where that is in the way. The labelling and the
+    /// morphology take `u8`: use [`between`](Self::between).
     pub fn image(&self) -> &Image<f32> {
         &self.z
     }

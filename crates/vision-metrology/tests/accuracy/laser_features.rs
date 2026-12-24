@@ -58,10 +58,17 @@ struct Cell {
     no_sigma: usize,
 }
 
+/// Seed of the first trial: 1, or `PROFILE_SEED` for trials that nothing was chosen on.
+fn first_seed() -> u64 {
+    let given = std::env::var("PROFILE_SEED");
+    given.map_or(1, |s| s.parse().expect("a number"))
+}
+
 impl Cell {
     /// Runs `one` for each trial on a few threads. It returns the measured and the true value.
     fn run(trials: u64, one: impl Fn(u64) -> Option<(Measured, f64)> + Sync) -> Self {
         const THREADS: u64 = 4;
+        let first = first_seed();
         let mut results: Vec<(u64, Option<(Measured, f64)>)> = std::thread::scope(|scope| {
             let hands: Vec<_> = (0..THREADS)
                 .map(|t| {
@@ -69,7 +76,7 @@ impl Cell {
                     scope.spawn(move || {
                         (t..trials)
                             .step_by(THREADS as usize)
-                            .map(|i| (i, one(i + 1)))
+                            .map(|i| (i, one(first + i)))
                             .collect::<Vec<_>>()
                     })
                 })
@@ -218,11 +225,15 @@ fn at(angle: f64) -> Scanner {
 // ── gap and flush ────────────────────────────────────────────────────────
 
 /// Two sheets with a gap around `x = 0`. `radius` 0 is a sharp edge.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Default)]
 struct Joint {
     gap: f64,
     flush: f64,
     radius: f64,
+    /// Depth of the floor of the gap below the first sheet. 0 is a gap without one.
+    floor: f64,
+    /// Share of the floor, from the left, that is dark.
+    dark: f64,
 }
 
 impl Joint {
@@ -235,6 +246,9 @@ impl Joint {
             } else {
                 (x - 0.5 * self.gap, self.flush)
             };
+            if inside < 0.0 && self.floor > 0.0 && x > (self.dark - 0.5) * self.gap {
+                return Some(z0 + tilt * x - self.floor);
+            }
             let d = (r - inside).max(0.0);
             (inside >= 0.0).then(|| z0 + tilt * x + level - r + (r * r - d * d).max(0.0).sqrt())
         }
@@ -362,6 +376,19 @@ fn bend_cells(trials: u64, open: f64, r: f64) -> [Cell; 4] {
     [0, 1, 2, 3].map(|i| Cell::run(trials, |s| one(s).map(|m| m[i])))
 }
 
+/// The line through the level parts of a profile, further than `e` from its middle.
+fn beside(p: &Profile, e: f32) -> Option<vision_metrology::fit::Fit<vision_metrology::Line2f>> {
+    let mut sides = p.points().to_vec();
+    sides
+        .iter_mut()
+        .for_each(|q| *q = q.filter(|q| q.x.abs() > e));
+    let wide = PieceConfig {
+        max_hole: 0.6,
+        ..PieceConfig::default()
+    };
+    line(&Profile::new(sides), -14.0, 14.0, &wide)?.fit.ok()
+}
+
 /// Area and crown of a bead `w` wide and `c` high, a segment of a circle, on a sheet.
 fn bead_cells(trials: u64, w: f64, c: f64) -> [Cell; 2] {
     let r = (w * w / 4.0 + c * c) / (2.0 * c);
@@ -380,16 +407,7 @@ fn bead_cells(trials: u64, w: f64, c: f64) -> [Cell; 2] {
         let (x0, z0) = (0.2 * n.unit() - 0.1, 0.4 * n.unit() - 0.8);
         let p = flat(&head.scan(&|x, _| Some(z0 + bead(x - x0)), seed));
         let e = (w / 2.0 + 0.5) as f32;
-        // One line through the sheet on both sides of the bead.
-        let mut sides = p.points().to_vec();
-        sides
-            .iter_mut()
-            .for_each(|q| *q = q.filter(|q| q.x.abs() > e));
-        let wide = PieceConfig {
-            max_hole: 0.6,
-            ..PieceConfig::default()
-        };
-        let sheet = line(&Profile::new(sides), -14.0, 14.0, &wide)?.fit.ok()?;
+        let sheet = beside(&p, e)?;
         let a = p.area(-e..e, &sheet, 0.3).unwrap();
         let top = p
             .extremum(-e..e, Extreme::Highest, Some(&sheet), 1.5)
@@ -450,10 +468,16 @@ fn mask(map: &HeightMap, f: impl Fn(f64, f64) -> bool) -> Image<u8> {
     })
 }
 
-/// The volume of a dome 1.5 mm high and 4 mm wide on a plate, and the height of the plate under it.
-/// Also prints the flatness of the plate.
-fn dome_cells(trials: u64, speckle: f64, wave: f64, jolt: [f64; 2]) -> ([Cell; 2], [f64; 4]) {
-    let truth = 1.5 * std::f64::consts::PI * 4.0 / 2.0;
+/// The volume of a dome `high` mm high and 4 mm wide on a plate, the height of the plate under it, and
+/// the flatness of the plate.
+fn dome_cells(
+    trials: u64,
+    high: f64,
+    speckle: f64,
+    wave: f64,
+    jolt: [f64; 2],
+) -> ([Cell; 2], [f64; 4]) {
+    let truth = high * std::f64::consts::PI * 4.0 / 2.0;
     let head = small(speckle);
     let from = |x: f64, y: f64| (x - 1.0).hypot(y - 5.0);
     let one = |seed: u64| {
@@ -462,7 +486,7 @@ fn dome_cells(trials: u64, speckle: f64, wave: f64, jolt: [f64; 2]) -> ([Cell; 2
         let (tx, ty, phase) = (0.02 * r.normal(), 0.01 * r.normal(), 6.3 * r.unit());
         let surface = |x: f64, y: f64| {
             let plate = z0 + tx * x + ty * (y - 5.0) + wave * (1.5 * x + phase).sin();
-            Some(plate + 1.5 * (1.0 - from(x, y).powi(2) / 4.0).max(0.0))
+            Some(plate + high * (1.0 - from(x, y).powi(2) / 4.0).max(0.0))
         };
         let map = scan(&head, &surface, jolt, seed);
         let plate = mask(&map, |x, y| from(x, y) > 2.4);
@@ -510,8 +534,6 @@ fn pad_cell(trials: u64, rise: f64) -> Cell {
     })
 }
 
-// ── a wrong calibration ──────────────────────────────────────────────────
-
 // ── rows of the accuracy suite ───────────────────────────────────────────
 
 fn worst(cells: impl IntoIterator<Item = Cell>) -> super::Measured {
@@ -542,8 +564,7 @@ fn joints(flush: usize) -> Vec<Cell> {
         (
             Joint {
                 gap: 0.2,
-                flush: 0.0,
-                radius: 0.0,
+                ..Joint::default()
             },
             Take::End,
         ),
@@ -551,7 +572,15 @@ fn joints(flush: usize) -> Vec<Cell> {
             Joint {
                 gap: 2.0,
                 flush: 1.0,
-                radius: 0.0,
+                ..Joint::default()
+            },
+            Take::End,
+        ),
+        (
+            Joint {
+                gap: 1.0,
+                floor: 1.0,
+                ..Joint::default()
             },
             Take::End,
         ),
@@ -560,6 +589,7 @@ fn joints(flush: usize) -> Vec<Cell> {
                 gap: 1.0,
                 flush: 0.3,
                 radius: 1.0,
+                ..Joint::default()
             },
             Take::Circle,
         ),
@@ -568,6 +598,7 @@ fn joints(flush: usize) -> Vec<Cell> {
                 gap: 5.0,
                 flush: 0.3,
                 radius: 2.0,
+                ..Joint::default()
             },
             Take::Circle,
         ),
@@ -622,7 +653,7 @@ pub(super) fn bead_crown() -> super::Measured {
 
 /// Volume of a dome of 9.4 mm³ in a height map, mm³.
 pub(super) fn dome_volume() -> super::Measured {
-    let ([volume, _], _) = dome_cells(12, 0.1, 0.0, [0.0; 2]);
+    let ([volume, _], _) = dome_cells(12, 1.5, 0.1, 0.0, [0.0; 2]);
     worst([volume])
 }
 
@@ -663,7 +694,7 @@ fn the_stated_sigma_is_the_spread() {
         Joint {
             gap: 1.0,
             flush: 0.3,
-            radius: 0.0,
+            ..Joint::default()
         },
         Take::End,
     );
@@ -676,6 +707,26 @@ fn the_stated_sigma_is_the_spread() {
     let [area, crown] = bead_cells(100, 6.0, 1.0);
     check("section", area);
     check("crown", crown);
+}
+
+/// A gap with a floor in it is the usual one. Without a test for it the ends of the faces lay up to half
+/// a sample too far inside.
+#[test]
+fn a_floor_in_the_gap_does_not_widen_it() {
+    let head = Scanner {
+        shadows: true,
+        ..at(30.0)
+    };
+    for floor in [0.5, 3.0] {
+        let j = Joint {
+            gap: 1.0,
+            floor,
+            ..Joint::default()
+        };
+        let [gap, _] = seam_cells(60, &head, j, Take::End);
+        let (bias, wrong) = (gap.bias(), gap.beyond(3.0));
+        assert!(bias.abs() < 0.01 && wrong < 0.02, "{floor}: {bias} {wrong}");
+    }
 }
 
 /// A piece that reaches over the edge, or holds a reflection, states an error of the size it has.

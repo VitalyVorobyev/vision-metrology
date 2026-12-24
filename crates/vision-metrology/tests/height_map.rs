@@ -3,8 +3,14 @@
 
 use vision_metrology::corr::{CorrConfig, CorrTemplate, CorrTemplateConfig, find};
 use vision_metrology::fit::{FitConfig, FitStatus, RobustLoss, fit_plane};
+use vision_metrology::measure::{Caliper, MeasureConfig, MeasureRect, RejectReason};
 use vision_metrology::profile::*;
-use vision_metrology::segment::{component_stats, iso_contours, label_connected_components};
+use vision_metrology::segment::{
+    GrayFeatureConfig, LocalContrastConfig, component_stats, gray_features, iso_contours,
+    label_connected_components, otsu_threshold, threshold_band, threshold_binary,
+    threshold_hysteresis, threshold_local_contrast,
+};
+use vision_metrology::vm_primitives::edge::Hysteresis;
 use vision_metrology::vm_primitives::filter::gaussian;
 use vision_metrology::{
     Connectivity, Edge2DConfig, Edge2DDetector, Error, Image, Isometry3f, Point2f, Point3f, Rect2f,
@@ -311,7 +317,7 @@ fn a_bad_grid_mask_or_share_is_an_error() {
     assert_eq!(map.flatness(&plane, Some(view), 1.0).unwrap().n_cells, 16);
 }
 
-/// What the rest of the library does with a missing cell.
+/// Labels and their statistics on a mask of the map.
 #[test]
 fn a_map_goes_into_the_operators_of_images() {
     // A pad with a missing cell in its middle and a missing column beside it.
@@ -326,56 +332,200 @@ fn a_map_goes_into_the_operators_of_images() {
     let stats = component_stats(&labels, 1);
     assert_eq!(stats.len(), 1);
     assert_eq!(stats[0].pixel_count, 20 * 15 - 1);
+}
 
-    // An image with a missing cell is refused, or gives an answer without that cell: nothing makes
-    // a height of it.
-    let holed = map.image();
+/// The heights of a pad of 0.8 mm, columns 20 to 39 and rows 10 to 24, with noise, a missing cell in
+/// the pad and column 60 missing.
+fn holed() -> HeightMap {
+    let e = noise(80 * 40, 9);
+    let image = Image::from_fn(80, 40, |c, r| {
+        let pad = (20..40).contains(&c) && (10..25).contains(&r);
+        if (c, r) == (30, 16) || c == 60 {
+            f32::NAN
+        } else {
+            (if pad { 0.8 } else { 0.0 }) + 0.005 * e[r * 80 + c] as f32
+        }
+    });
+    HeightMap::from_image(grid(80, 40), &image).unwrap()
+}
+
+/// Whether `mask` is the pad without its missing cell.
+fn is_the_pad(mask: &Image<u8>) -> bool {
+    let want = holed().between(0.4, f32::INFINITY);
+    want.data().iter().filter(|v| **v > 0).count() == 20 * 15 - 1 && mask.data() == want.data()
+}
+
+// What each operator named at `HeightMap::image` does with a missing cell.
+
+#[test]
+fn threshold_binary_takes_a_missing_cell_as_background() {
+    assert!(is_the_pad(&threshold_binary(holed().image(), 0.4)));
+}
+
+#[test]
+fn threshold_band_takes_a_missing_cell_as_background() {
+    let band = threshold_band(holed().image(), 0.4, f32::INFINITY).unwrap();
+    assert!(is_the_pad(&band));
+}
+
+#[test]
+fn threshold_hysteresis_takes_a_missing_cell_as_background() {
+    let mask = threshold_hysteresis(holed().image(), 0.3, 0.7, Connectivity::C8).unwrap();
+    assert!(is_the_pad(&mask));
+}
+
+#[test]
+fn otsu_threshold_leaves_a_missing_cell_out() {
+    let level = otsu_threshold(holed().image());
+    assert!(
+        is_the_pad(&threshold_binary(holed().image(), level)),
+        "{level}"
+    );
+}
+
+#[test]
+fn threshold_local_contrast_refuses_a_missing_cell() {
     assert!(matches!(
-        iso_contours(holed, 0.4),
+        threshold_local_contrast(holed().image(), &LocalContrastConfig::default()),
+        Err(Error::Degenerate(_))
+    ));
+}
+
+#[test]
+fn gray_features_refuse_a_region_with_a_missing_cell() {
+    let all = Image::from_fn(80, 40, |_, _| 1u8);
+    let labels = label_connected_components(&all, Connectivity::C8);
+    assert!(matches!(
+        gray_features(&labels, holed().image(), &GrayFeatureConfig::default()),
+        Err(Error::Degenerate(_))
+    ));
+}
+
+#[test]
+fn iso_contours_refuse_a_missing_cell() {
+    assert!(matches!(
+        iso_contours(holed().image(), 0.4),
         Err(Error::InvalidConfig(_))
     ));
-    let square = |x: usize, y: usize| {
+}
+
+#[test]
+fn corr_find_refuses_a_missing_cell() {
+    let corner = |x: usize, y: usize| {
         if x > 6 && y > 6 {
             9.0f32
         } else {
             x as f32 * 0.1
         }
     };
-    let template = Image::from_fn(12, 12, square);
-    let template = CorrTemplate::from_image(
-        &template,
-        Rect2f {
-            x: 0.0,
-            y: 0.0,
-            width: 12.0,
-            height: 12.0,
-        },
-        &CorrTemplateConfig::default(),
-    )
-    .unwrap();
+    let whole = Rect2f {
+        x: 0.0,
+        y: 0.0,
+        width: 12.0,
+        height: 12.0,
+    };
+    let template = Image::from_fn(12, 12, corner);
+    let template = CorrTemplate::from_image(&template, whole, &CorrTemplateConfig::default());
     assert!(matches!(
-        find(&template, holed, &CorrConfig::default()),
+        find(&template.unwrap(), holed().image(), &CorrConfig::default()),
         Err(Error::Degenerate(_))
     ));
-    // A Gaussian spreads it over its window.
-    let soft = gaussian(holed, 1.0).unwrap();
+}
+
+#[test]
+fn gaussian_spreads_a_missing_cell_over_its_window() {
+    let map = holed();
+    let soft = gaussian(map.image(), 1.0).unwrap();
     let nan = |i: &Image<f32>| i.data().iter().filter(|v| v.is_nan()).count();
-    println!(
-        "NaN before and after a Gaussian: {} {}",
-        nan(holed),
-        nan(&soft)
-    );
-    assert!(nan(&soft) > nan(holed));
-    // The gradients around it are NaN and give no edge.
-    let cfg = Edge2DConfig::default();
-    let mut detector = Edge2DDetector::new();
-    let edges = detector.detect(holed, &cfg).unwrap();
-    let filled = map.fill_holes(9);
-    let all = detector.detect(filled.image(), &cfg).unwrap();
-    println!(
-        "{} edges, {} with the hole in the pad filled",
-        edges.len(),
-        all.len()
-    );
-    assert!(edges.iter().all(|e| e.p.x.is_finite() && e.p.y.is_finite()));
+    assert_eq!(nan(map.image()), 41);
+    assert!(nan(&soft) > 5 * 40, "{}", nan(&soft));
+}
+
+#[test]
+fn edge2d_finds_no_edge_beside_a_missing_cell() {
+    let map = holed();
+    let cfg = Edge2DConfig {
+        hysteresis: Hysteresis::Manual {
+            low: 0.1,
+            high: 0.2,
+        },
+        ..Edge2DConfig::default()
+    };
+    let edges = |m: &HeightMap| Edge2DDetector::new().detect(m.image(), &cfg).unwrap();
+    let (found, all) = (edges(&map), edges(&map.fill_holes(1)));
+    assert!(all.len() >= 60, "{}", all.len());
+    let near = |e: &vision_metrology::Edgel| {
+        (e.p.x - 60.0).abs() < 2.0 || (e.p - Point2f::new(30.0, 16.0)).norm() < 2.0
+    };
+    assert!(!found.iter().any(near));
+    // The outline of the pad is there.
+    assert!(found.len() >= 60, "{}", found.len());
+}
+
+#[test]
+fn a_caliper_finds_no_edge_at_a_missing_cell() {
+    let mut image = holed().image().clone();
+    let across = |image: &Image<f32>, x: f32| {
+        let rect = MeasureRect {
+            center: Point2f::new(x, 15.0),
+            angle: 0.0,
+            half_len: 6.0,
+            half_width: 1.0,
+        };
+        let cfg = MeasureConfig {
+            threshold: 0.05,
+            ..MeasureConfig::default()
+        };
+        let mut caliper = Caliper::rect(rect, cfg).unwrap();
+        caliper.measure(image).map(|e| e[0].p.x)
+    };
+    // The missing cell in the pad lies in this scan, 9 columns from the edge.
+    let edge = across(&image, 34.0).unwrap();
+    assert!((edge - 39.5).abs() < 0.1, "{edge}");
+    image.data_mut()[15 * 80 + 39] = f32::NAN;
+    assert_eq!(across(&image, 34.0).unwrap_err(), RejectReason::NoEdge);
+}
+
+/// The noise of a volume is that of the cells under the mask, not that of the plate.
+#[test]
+fn a_volume_states_the_noise_under_its_mask() {
+    let cone = |x: f64, y: f64| (x.hypot((y - 18.0) / 4.0) < 1.5).then_some(());
+    let mut errors = Vec::new();
+    let mut stated = 0.0;
+    for seed in 1..=60 {
+        let e = noise(80 * 40, seed);
+        let at = |x: f64, y: f64| {
+            (((x + 4.0) / 0.1).round() + 80.0 * ((y - 10.0) / 0.4).round()) as usize
+        };
+        let map = map_of(80, 40, |x, y| {
+            let r2 = x * x + ((y - 18.0) / 4.0).powi(2);
+            let dome = (1.0 - r2 / 2.25).max(0.0);
+            let loud = if cone(x, y).is_some() { 0.03 } else { 0.01 };
+            Some(dome + loud * e[at(x, y)])
+        });
+        let on = |inside: bool| {
+            Image::from_fn(80, 40, |c, r| {
+                let p = map.center(c, r);
+                u8::from(cone(f64::from(p.x), f64::from(p.y)).is_some() == inside)
+            })
+        };
+        let plate = map
+            .plane(Some(on(false).as_view()), &FitConfig::default())
+            .unwrap();
+        let net = map.volume(&plate, Some(on(true).as_view())).unwrap().net;
+        errors.push(net.value);
+        stated += net.sigma.unwrap().powi(2) / 60.0;
+    }
+    let mean = errors.iter().sum::<f64>() / 60.0;
+    let spread = (errors.iter().map(|e| (e - mean).powi(2)).sum::<f64>() / 59.0).sqrt();
+    let ratio = stated.sqrt() / spread;
+    assert!((0.8..1.35).contains(&ratio), "{ratio}");
+}
+
+#[test]
+fn a_grid_of_billions_of_cells_is_refused() {
+    assert!(matches!(
+        HeightMap::new(grid(1 << 16, (1 << 12) + 1)),
+        Err(Error::InvalidConfig(_))
+    ));
 }

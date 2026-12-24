@@ -41,6 +41,13 @@ pub(super) fn correlation(rows: &[Vec<Option<f64>>], fitted: f64) -> f64 {
     (factor * lost).max(1.0)
 }
 
+/// How many of `n` neighbouring samples count as one when nothing but their own residuals says it: 4
+/// for a stripe with speckle up to 250 samples, and less from there on, where the residuals show it
+/// themselves. A short piece that shows too little by chance would state too small an error.
+pub(super) fn assumed(n: usize) -> f64 {
+    (1000.0 / n as f64).clamp(1.0, 4.0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::correlation;

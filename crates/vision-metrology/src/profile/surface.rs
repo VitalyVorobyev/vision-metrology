@@ -230,6 +230,44 @@ impl HeightMap {
         })
     }
 
+    /// Variance of the height of a cell under `mask` with the shape taken out: from the third
+    /// differences of four cells in a row, which are 0 on any parabola. The larger of the two
+    /// directions, because cells that share their noise differ by less. `None` for a few cells.
+    fn scatter(&self, mask: Option<ImageView<'_, u8>>) -> Option<f64> {
+        let (w, h) = (self.grid.width, self.grid.height);
+        let cell = |col: usize, row: usize| {
+            let z = self.z.as_view().row(row)[col];
+            let inside = mask.as_ref().is_none_or(|m| m.row(row)[col] != 0);
+            (inside && z.is_finite()).then_some(f64::from(z))
+        };
+        let along = |right: usize, down: usize| {
+            let mut squares = Vec::new();
+            for row in 0..h.saturating_sub(3 * down) {
+                for col in 0..w.saturating_sub(3 * right) {
+                    let z = |k: usize| cell(col + k * right, row + k * down);
+                    if let (Some(a), Some(b), Some(c), Some(d)) = (z(0), z(1), z(2), z(3)) {
+                        squares.push((a - d + 3.0 * (c - b)).powi(2));
+                    }
+                }
+            }
+            if squares.len() < 20 {
+                return None;
+            }
+            // Without those over an edge, which are beyond 5 standard deviations. The median of the
+            // square of a normal number is 0.455 of its variance.
+            let middle = squares.len() / 2;
+            let median = *squares.select_nth_unstable_by(middle, f64::total_cmp).1;
+            let kept = squares.iter().filter(|v| **v <= 25.0 * median / 0.455);
+            let (sum, n) = kept.fold((0.0, 0.0), |(sum, n), v| (sum + v, n + 1.0));
+            // 1 + 9 + 9 + 1.
+            Some(sum / n / 20.0)
+        };
+        match (along(1, 0), along(0, 1)) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (a, b) => a.or(b),
+        }
+    }
+
     /// The volume between the surface and `plane` under `mask`: a sum over the cells of the height
     /// over the plane times the area of a cell.
     ///
@@ -263,8 +301,14 @@ impl HeightMap {
             sy += y - plane.center[1];
         })?;
         let g = RowVector3::new(n, sx, sy);
+        // As many cells count as one as on the plane, and they scatter as those under the mask do.
+        let of_plane = (plane.rms / plane.cosine()).powi(2);
+        let louder = match self.scatter(mask) {
+            Some(here) if of_plane > 0.0 => (here / of_plane).max(1.0),
+            _ => 1.0,
+        };
         let variance = plane.covariance().zip(plane.point_sigma());
-        let variance = variance.map(|(c, s)| (g * c * g.transpose())[(0, 0)] + n * s * s);
+        let variance = variance.map(|(c, s)| (g * c * g.transpose())[(0, 0)] + n * s * s * louder);
         Ok(Volume {
             above: above * cell,
             below: below * cell,

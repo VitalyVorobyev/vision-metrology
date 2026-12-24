@@ -3,6 +3,9 @@
 use super::scanner::{Ghost, Streak};
 use super::*;
 
+/// Trials of a map, each of 50 images.
+const MAPS: u64 = 100;
+
 fn header(title: &str) {
     println!(
         "\n{title}\n| case | bias | spread | sigma | ratio | worst | >3s % | >6s % | >3s allowed % | none % |"
@@ -57,7 +60,7 @@ fn steps() {
 fn short_pieces() {
     header("The height of a level piece, mm, by its length at 0.05 mm per sample");
     let head = at(30.0);
-    for length in [1.0f32, 2.0, 3.0, 5.0, 12.0] {
+    for length in [1.0f32, 2.0, 2.9, 3.1, 6.0, 9.0, 12.0] {
         for given in [false, true] {
             let cell = Cell::run(TRIALS, |seed| {
                 let z0 = 0.4 * Noise::new(seed ^ 0xABCD).unit();
@@ -202,7 +205,12 @@ fn gaps() {
         shadows: true,
         ..at(30.0)
     };
-    let joint = |gap, flush, radius| Joint { gap, flush, radius };
+    let joint = |gap, flush, radius| Joint {
+        gap,
+        flush,
+        radius,
+        ..Joint::default()
+    };
     let print = |name: String, head: &Scanner, j: Joint, take: Take| {
         let [gap, flush] = seam_cells(TRIALS, head, j, take);
         gap.print_with(&name, 0.02);
@@ -217,6 +225,35 @@ fn gaps() {
             Take::End,
         );
     }
+    header("Gaps with a floor, between sharp edges, mm");
+    for (gap, flush, floor, dark) in [
+        (1.0, 0.0, 0.3, 0.0),
+        (1.0, 0.0, 0.5, 0.0),
+        (1.0, 0.0, 1.0, 0.0),
+        (1.0, 0.0, 3.0, 0.0),
+        (3.0, 0.0, 3.0, 0.0),
+        (0.4, 0.0, 1.0, 0.0),
+        (1.0, 0.5, 1.0, 0.0),
+        (1.0, 0.0, 1.0, 0.5),
+        (2.0, 0.3, 2.0, 0.5),
+    ] {
+        let j = Joint {
+            floor,
+            dark,
+            ..joint(gap, flush, 0.0)
+        };
+        let name = format!("gap {gap}, flush {flush}, floor {floor}, {dark} of it dark");
+        print(name, &head, j, Take::End);
+    }
+    let speckled = Scanner {
+        speckle: 0.3,
+        ..head.clone()
+    };
+    let j = Joint {
+        floor: 1.0,
+        ..joint(1.0, 0.0, 0.0)
+    };
+    print("floor 1, speckle 0.3".into(), &speckled, j, Take::End);
     header("Gaps between round edges, mm, by the circle");
     for (gap, flush, r) in [
         (0.2, 0.0, 1.0),
@@ -304,24 +341,121 @@ fn shapes() {
     }
 }
 
+/// What `extremum` has to refuse, and what still passes.
+#[test]
+#[ignore = "a table"]
+fn crowns() {
+    let bead = |x: f64| (25.0 - x * x).max(16.0).sqrt() - 4.0;
+    let rib = |x: f64, w: f64, c: f64| if x.abs() < w / 2.0 { c } else { 0.0 };
+    type Shape = Box<dyn Fn(f64) -> Option<f64> + Sync>;
+    let hole = |h: f64| -> Shape { Box::new(move |x| (x.abs() > h).then(|| bead(x))) };
+    // Name, shape, half the width of the range, height, width of the smoothing.
+    let cases: [(&str, Shape, f32, f64, f32); 13] = [
+        ("bead of 6 by 1 mm", hole(-1.0), 3.5, 1.0, 1.0),
+        (
+            "no samples over 0.2 mm at the crown",
+            hole(0.1),
+            3.5,
+            1.0,
+            1.0,
+        ),
+        ("over 0.6 mm", hole(0.3), 3.5, 1.0, 1.0),
+        ("over 1.6 mm", hole(0.8), 3.5, 1.0, 1.0),
+        ("over 4 mm", hole(2.0), 3.5, 1.0, 1.0),
+        (
+            "flat rib, 4 by 1 mm",
+            Box::new(move |x| Some(rib(x, 4.0, 1.0))),
+            2.5,
+            1.0,
+            1.0,
+        ),
+        (
+            "flat rib, 2 by 0.3 mm",
+            Box::new(move |x| Some(rib(x, 2.0, 0.3))),
+            1.5,
+            0.3,
+            1.0,
+        ),
+        (
+            "flat rib, 4 by 0.1 mm",
+            Box::new(move |x| Some(rib(x, 4.0, 0.1))),
+            2.5,
+            0.1,
+            1.0,
+        ),
+        (
+            "ridge, flanks of 45 deg",
+            Box::new(|x| Some((2.0 - x.abs()).max(0.0))),
+            2.5,
+            2.0,
+            1.0,
+        ),
+        (
+            "ridge, flanks of 17 deg",
+            Box::new(|x| Some((2.0 - 0.3 * x.abs()).max(0.0))),
+            7.2,
+            2.0,
+            1.0,
+        ),
+        (
+            "shallow bead, 3 by 0.15 mm",
+            Box::new(|x| Some(((7.575f64).powi(2) - x * x).max(7.425 * 7.425).sqrt() - 7.425)),
+            2.0,
+            0.15,
+            1.0,
+        ),
+        (
+            "shallow bead, 10 by 0.3 mm",
+            Box::new(|x| {
+                Some((41.8167f64.powi(2) - x * x).max(41.5167 * 41.5167).sqrt() - 41.5167)
+            }),
+            5.5,
+            0.3,
+            2.0,
+        ),
+        ("ramp of 0.02", Box::new(|x| Some(0.02 * x)), 3.0, 0.06, 1.0),
+    ];
+    header("The highest point, mm");
+    for (name, shape, e, truth, width) in cases {
+        let cell = Cell::run(TRIALS, |seed| {
+            let mut n = Noise::new(seed ^ 0x55);
+            let (x0, z0) = (0.2 * n.unit() - 0.1, 0.4 * n.unit() - 0.8);
+            let p = flat(&at(30.0).scan(&|x, _| shape(x - x0).map(|z| z + z0), seed));
+            if name.starts_with("ramp") {
+                let top = p.extremum(-e..e, Extreme::Highest, None, width).unwrap();
+                return Some((top.ok()?.height, truth + z0 - 0.02 * x0));
+            }
+            let sheet = beside(&p, e)?;
+            let top = p.extremum(-e..e, Extreme::Highest, Some(&sheet), width);
+            Some((top.unwrap().ok()?.height, truth))
+        });
+        cell.print_with(name, PHASE * at(30.0).height_per_px());
+    }
+}
+
 #[test]
 #[ignore = "a table"]
 fn maps() {
     let phase = PHASE * at(30.0).height_per_px();
-    header("Maps of 110 by 50 cells: volume (mm3) of a dome of 9.425, and the plate under it (mm)");
+    header(
+        "Maps of 110 by 50 cells: volume (mm3) of a dome 4 mm wide, and the plate under it (mm)",
+    );
     let mut flat = Vec::new();
-    for (name, speckle, wave, jolt) in [
-        ("speckle 0.1", 0.1, 0.0, [0.0; 2]),
-        ("speckle 0.3", 0.3, 0.0, [0.0; 2]),
-        ("a wave of 0.02 mm, 4 mm long", 0.1, 0.02, [0.0; 2]),
+    for (name, high, speckle, wave, jolt) in [
+        ("no dome", 0.0, 0.1, 0.0, [0.0; 2]),
+        ("0.5 mm high", 0.5, 0.1, 0.0, [0.0; 2]),
+        ("1.5 mm high", 1.5, 0.1, 0.0, [0.0; 2]),
+        ("1.5 mm high, speckle 0.3", 1.5, 0.3, 0.0, [0.0; 2]),
+        ("a wave of 0.02 mm, 4 mm long", 1.5, 0.1, 0.02, [0.0; 2]),
         (
             "jolts of 0.02 mm along and 0.005 mm up",
+            1.5,
             0.1,
             0.0,
             [0.02, 0.005],
         ),
     ] {
-        let ([volume, under], form) = dome_cells(40, speckle, wave, jolt);
+        let ([volume, under], form) = dome_cells(MAPS, high, speckle, wave, jolt);
         volume.print_with(name, phase * 16.6);
         under.print_with("  the plate under the dome", phase);
         flat.push((name, form, 2.0 * wave));
@@ -337,7 +471,7 @@ fn maps() {
     }
     header("A pad on a plate, mm");
     for rise in [0.1, 0.8] {
-        pad_cell(40, rise).print_with(&format!("{rise} mm"), phase);
+        pad_cell(MAPS, rise).print_with(&format!("{rise} mm"), phase);
     }
 }
 

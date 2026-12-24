@@ -5,7 +5,7 @@ use std::ops::Range;
 use vm_primitives::{Circle2f, Error, Line2f, Point2f};
 
 use super::ProfileFrame;
-use super::correlation::correlation;
+use super::correlation::{assumed, correlation};
 use crate::fit::{Fit, FitConfig, fit_circle, fit_line};
 
 /// A laser profile in two dimensions: `x` along the profile and `y` up, one entry per scan line.
@@ -34,10 +34,12 @@ pub struct PieceConfig {
     /// loss that drops more than the rest has found another shape there. Default 0.8.
     pub min_used: f32,
     /// How many neighbouring points count as one independent one, at least 1. The residuals of the
-    /// piece show it too, and the larger of the two counts. **A piece of fewer than 60 points is
-    /// too short to show it**: give it the [`correlation`](Piece::correlation) of a longer piece of
-    /// the same profile. With `None`, the default, such a piece takes 4, which is what a stripe
-    /// with speckle has.
+    /// piece show it too, and the larger of the two counts. **A short piece shows too little of it by
+    /// chance**, so with `None`, the default, it is at least 4 up to 250 points, which is what a
+    /// stripe with speckle has, and `1000 / n` for `n` points from there to 1000. Points without
+    /// correlation then state twice their error. Give a short piece the
+    /// [`correlation`](Piece::correlation) of a longer one of the same profile, or 1 for points that
+    /// you know to be independent.
     pub correlation: Option<f64>,
 }
 
@@ -52,11 +54,6 @@ impl Default for PieceConfig {
         }
     }
 }
-
-/// Below this number of points the residuals of a piece do not show how they are correlated.
-const SHORT: usize = 60;
-/// Correlation assumed for a short piece when the caller gives none.
-const SPECKLED: f64 = 4.0;
 
 /// Why a [`Piece`] has no fit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -256,8 +253,7 @@ impl Profile {
             *i = sample;
         }
         let own = correlation(&[row], params as f64 / fit.n_used as f64);
-        let assumed = if fit.n_used < SHORT { SPECKLED } else { 1.0 };
-        let factor = own.max(cfg.correlation.unwrap_or(assumed));
+        let factor = own.max(cfg.correlation.unwrap_or(assumed(fit.n_used)));
         piece.correlation = Some(factor);
         piece.fit = Ok(correlated(fit, factor, params));
         Ok(piece)
