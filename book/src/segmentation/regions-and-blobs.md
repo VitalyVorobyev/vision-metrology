@@ -5,11 +5,13 @@ edgel-guided region growing, and calibrated shape descriptors for connected blob
 
 ## Thresholding: Global Otsu & Local Adaptive
 
-- **`otsu_threshold(&img_u8)`** builds a 256-bin intensity histogram and maximizes between-class variance:
+- **`otsu_threshold(&img)`** takes `u8`, `u16` and `f32`, builds a histogram of the grey values and maximizes the
+  between-class variance:
 
 $$\sigma_B^2(t) = \omega_0(t)\,\omega_1(t)\,\bigl(\mu_0(t) - \mu_1(t)\bigr)^2$$
 
-  Allocation-free (`O(256)` histogram scan on the stack), fast on bimodal bright/dark scenes.
+  The histogram has one bin per grey level for `u8` and `u16`, and 4096 even steps between the smallest and
+  the largest value for `f32`. For scenes with a bright and a dark class.
 - **`adaptive_threshold(&img_u8, &cfg)`** compares each pixel $I(x, y)$ against the local square mean
   over $(2r + 1) \times (2r + 1)$ (`AdaptiveThreshConfig { radius: 15, offset: 0.0 }`). Near
   the border the mean is over the part of the window inside the image:

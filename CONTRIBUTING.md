@@ -91,7 +91,9 @@ The other workflows:
 1. Cut `[Unreleased]` in `CHANGELOG.md` as the new version, and bump the workspace version in
    the root `Cargo.toml`. `pyproject.toml` takes it from there. The path dependencies between
    the crates, `playbook/wasm`, the lab (`package.json`, `tauri.conf.json`, its `Cargo.toml`)
-   and four `Cargo.lock` files repeat it.
+   and four `Cargo.lock` files repeat it. So do, as `major.minor`, the dependency lines in
+   `crates/vision-metrology/README.md` (two), `book/src/quickstart.md` and
+   `crates/doc-snippets/Cargo.toml`.
 2. Merge that change to `main`, and start the audit on it: `gh workflow run audit.yml --ref main`.
    It must pass before the tag; nothing checks that.
 3. On a Mac, run `tools/test-mac.sh` on that commit and test its macOS wheel (above), then push the tag `vX.Y.Z`. The tag

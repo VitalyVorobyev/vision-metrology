@@ -122,10 +122,10 @@ one in millimetres under perspective.
 
 ## Poses
 
-A `Pose3` is always **camera from reference**: `pose * p` takes a point in the reference
-frame to the camera frame. Translations are in millimetres. A pose in the opposite
-direction gives plausible but wrong numbers, so invert it first if your calibration exports
-reference from camera.
+The `Pose3` of a camera is always **camera from reference**: `pose * p` takes a point in the reference
+frame to the camera frame. (`HeightMap::add` takes another pose: map from points.) Translations
+are in millimetres. A pose in the opposite direction gives plausible but wrong numbers, so invert it first if
+your calibration exports reference from camera.
 
 In Rust, `pose_from_matrix` makes one from a 4×4 matrix of `f64`, as calibration files and
 robots give it. In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
@@ -193,7 +193,8 @@ coefficients.
 Several cameras that agree do not prove the scale right. A plane height that is wrong for all of
 them makes every length wrong by the same factor, and their residuals stay small. Compare a length
 with one that you know from outside. For a single view that is a gauge on the plane. For a rig it
-is the path of the part, from an encoder or a robot:
+is the path of the part, from an encoder or a robot. `trajectory` is the result of
+`RigPoseEstimator.estimate`:
 
 ```python
 encoder = vm.Measured(1250.0, 0.6)  # mm, and its standard deviation

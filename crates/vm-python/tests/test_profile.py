@@ -102,7 +102,7 @@ def test_a_bead():
     bump = np.clip(1.0 - (x / 2) ** 2, 0, None)
     p = vm.Profile(sheet(x, bump))
     base = p.line((-9.0, -2.5)).fit
-    area = p.area((-2.2, 2.2), base, 0.2)
+    area = p.area((-2.2, 2.2), base, max_gap=0.2)
     assert area.net.value == pytest.approx(4 / 3 * 2, abs=0.03)
     assert area.missing == 0 and area.length == pytest.approx(4.4, abs=0.01)
     assert area.net.value == pytest.approx(area.above.value - area.below.value)

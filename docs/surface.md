@@ -218,7 +218,7 @@ about 4 px wide in the bad ones:
 Other surfaces need other settings, or another method:
 
 - **Generated lines across a dense texture of lines.** They were darker than nearly all of the texture, so a
-  fixed grey value finds most: a black-hat with a square of 127 px found 92 of 105, with 5% of the good images
+  fixed grey value finds most: `black_hat` with a radius of 63, a square of 127 px, found 92 of 105, with 5% of the good images
   marked.
 - **Photographs of cracks in concrete.** With `sigma` 1, a limit of 0.9 and only regions 96 px long or more, a
   third of the length of the cracks was found, with about one false find per image.

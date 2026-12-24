@@ -209,8 +209,9 @@ has NaN in `xyz` and its reason in `reject`.
 ### From a calibration export
 
 `import_laser_plane` reads the laser exports of `calibration-rs` 1.0 to 1.6, and
-`laser_line_to_profile` does the rest. The file here is in this repository; its laser meets the target,
-500 mm away, at `x` = 640 px.
+`laser_line_to_profile` does the rest. The file here is in this repository: run the code
+from `crates/doc-snippets`, or give the path of your own export. Its laser meets the target, 500 mm away, at
+`x` = 640 px.
 
 ```rust
 use vision_metrology::Image;

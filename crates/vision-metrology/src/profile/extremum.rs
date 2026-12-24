@@ -78,7 +78,7 @@ impl Profile {
     ///
     /// It is that of the profile smoothed by a parabola over `width`, in the units of the profile:
     /// the highest single sample would be the one with the largest error. Choose `width` below the
-    /// size of the crown and so that it holds 13 points or more, and a `range` that reaches down on
+    /// size of the crown and so that it holds 11 points or more, and a `range` that reaches down on
     /// both sides. The noise is the larger of that around the parabola and that of the points of
     /// `datum`.
     ///

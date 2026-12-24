@@ -230,7 +230,7 @@ fn covariance_ratios(
         let (dst, _) = fixture::scene(&truth, src, 0.05, outliers, 100 + trial);
         if similarity {
             let p = fit_similarity(src, &dst, None, cfg).expect("fits");
-            let Some(cov) = p.cov else { continue };
+            let Some(cov) = p.covariance else { continue };
             let m = p.fit.model;
             let t = m.isometry.translation;
             let e = [
@@ -245,7 +245,7 @@ fn covariance_ratios(
             }
         } else {
             let p = fit_rigid(src, &dst, None, cfg).expect("fits");
-            let Some(cov) = p.cov else { continue };
+            let Some(cov) = p.covariance else { continue };
             let m = p.fit.model;
             let e = [
                 m.rotation.angle() - 0.7,
