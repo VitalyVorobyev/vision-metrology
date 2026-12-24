@@ -4,12 +4,9 @@
  * The frame around them needs layout, so the harness leaves it out.
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MeasurePrimitive } from "@vitavision/stage2d";
-import { TooltipProvider } from "@vitavision/ui";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, type ReactNode } from "react";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import crowd from "../../../../contract/fixtures/recipe_crowd.json";
@@ -17,7 +14,8 @@ import px from "../../../../contract/fixtures/recipe_px.json";
 import type * as BackendModule from "../../api/backend";
 import type { CalibrationOut, LabBackend, ModelOut, Recipe, RecipeIn, RecipeOut, RecipeRunResponse } from "../../api/backend";
 import { InspectionProvider } from "../../state/InspectionContext";
-import { LabProvider, useLab } from "../../state/LabContext";
+import { useLab } from "../../state/LabContext";
+import { fakeBackend, renderInLab } from "../../testing";
 import { RecipePage } from "./RecipePage";
 import { RunPage } from "./RunPage";
 
@@ -59,19 +57,17 @@ const updateRecipe = vi.fn<LabBackend["updateRecipe"]>();
 const runRecipe = vi.fn<LabBackend["runRecipe"]>();
 const saveTextFile = vi.fn((_name: string, _text: string) => Promise.resolve(true));
 
-const BACKEND = {
-  canOpenFiles: () => false,
-  listImages: () => Promise.resolve(IMAGES),
-  listModels: () => Promise.resolve([MODEL]),
-  listCalibrations: () => Promise.resolve([CALIBRATION]),
-  listRecipes: () => Promise.resolve({ recipes: store, unreadable: [] }),
-  ...{ createRecipe, updateRecipe, runRecipe, saveTextFile },
-} as unknown as LabBackend;
-
-vi.mock("../../api/backend", async (importOriginal) => {
-  const actual = await importOriginal<typeof BackendModule>();
-  return { ...actual, getBackend: () => BACKEND };
-});
+vi.mock("../../api/backend", async (importOriginal) => ({
+  ...(await importOriginal<typeof BackendModule>()),
+  getBackend: () =>
+    fakeBackend({
+      listImages: () => Promise.resolve(IMAGES),
+      listModels: () => Promise.resolve([MODEL]),
+      listCalibrations: () => Promise.resolve([CALIBRATION]),
+      listRecipes: () => Promise.resolve({ recipes: store, unreadable: [] }),
+      ...{ createRecipe, updateRecipe, runRecipe, saveTextFile },
+    }),
+}));
 
 let lab: ReturnType<typeof useLab>;
 function Probe() {
@@ -83,20 +79,11 @@ function Probe() {
 }
 
 function show(page: ReactNode) {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  render(
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <LabProvider>
-            <InspectionProvider>
-              <Probe />
-              {page}
-            </InspectionProvider>
-          </LabProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </MemoryRouter>,
+  renderInLab(
+    <InspectionProvider>
+      <Probe />
+      {page}
+    </InspectionProvider>,
   );
 }
 

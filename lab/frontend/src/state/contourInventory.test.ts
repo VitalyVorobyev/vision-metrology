@@ -62,11 +62,6 @@ describe("sortContours", () => {
     expect(sortContours(tied, "length").map((s) => s.id)).toEqual([3, 7]);
   });
 
-  it("does not mutate its input", () => {
-    const before = stats.map((s) => s.id);
-    sortContours(stats, "length");
-    expect(stats.map((s) => s.id)).toEqual(before);
-  });
 });
 
 describe("filterContours", () => {

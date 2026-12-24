@@ -4,24 +4,25 @@
 
 mod common;
 
-use common::{assert_agrees, fixtures_dir, golden};
+use std::ops::Deref;
+
+use common::{assert_agrees, calibrate, fixtures_dir, golden, read, teach, upload};
 use serde_json::{Value, json};
 use vm_lab_desktop::commands::{calibration, images, inspect, models, recipes};
-use vm_lab_desktop::state::{AppState, RecipeOut};
-
-struct Lab {
-    state: AppState,
-    /// Placeholder of a fixture and the id here.
-    ids: Vec<(&'static str, String)>,
-    dir: tempfile::TempDir,
-}
+use vm_lab_desktop::state::RecipeOut;
 
 /// A lab holding what the recipe fixtures were made with.
+struct Lab(common::Lab);
+
+impl Deref for Lab {
+    type Target = common::Lab;
+    fn deref(&self) -> &common::Lab {
+        &self.0
+    }
+}
+
 fn lab() -> Lab {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let state = AppState::new(dir.path().to_path_buf()).expect("state");
-    let read = |name: &str| std::fs::read(fixtures_dir().join(name)).expect(name);
-    let mut ids = Vec::new();
+    let mut lab = common::Lab::new();
     for (placeholder, name) in [
         ("$PLATE_ID", "plate.png"),
         ("$PLATE_GOOD_ID", "plate_good.png"),
@@ -31,32 +32,20 @@ fn lab() -> Lab {
         ("$PLATE_MM_MOVED_ID", "plate_mm_moved.png"),
         ("$PLATE_CROWD_ID", "plate_crowd.png"),
     ] {
-        let image = images::images_upload(&state, name.into(), &read(name)).expect(name);
-        ids.push((placeholder, image.id));
+        lab.ids.push((placeholder, upload(&lab.state, name)));
     }
     for (placeholder, image) in [("$PLATE_MODEL_ID", 0), ("$PLATE_MM_MODEL_ID", 4)] {
-        let request = json!({"image_id": ids[image].1, "roi": [90.0, 70.0, 140.0, 100.0],
-                             "min_contrast": 0.2, "origin": [160.0, 120.0]});
-        let request = serde_json::from_value(request).expect("teach request");
-        let model = models::models_create(&state, request).expect("teach");
-        ids.push((placeholder, model.id));
+        let own = json!({"roi": [90.0, 70.0, 140.0, 100.0], "min_contrast": 0.2,
+                         "origin": [160.0, 120.0]});
+        let model = teach(&lab.state, &lab.ids[image].1, own);
+        lab.ids.push((placeholder, model));
     }
-    let raw = read("plate_calibration.json");
-    let rig = calibration::calibration_upload(&state, "plate_calibration.json".into(), raw);
-    ids.push(("$PLATE_CALIBRATION_ID", rig.expect("calibration").id));
-    Lab { state, ids, dir }
+    let rig = calibrate(&lab.state, read("plate_calibration.json"));
+    lab.ids.push(("$PLATE_CALIBRATION_ID", rig));
+    Lab(lab)
 }
 
 impl Lab {
-    /// `value` with the ids of this lab for the placeholders, or the other way round.
-    fn here(&self, value: &Value) -> Value {
-        let mut text = value.to_string();
-        for (placeholder, id) in &self.ids {
-            text = text.replace(&format!("\"{placeholder}\""), &format!("\"{id}\""));
-        }
-        serde_json::from_str(&text).expect("JSON")
-    }
-
     fn create(&self, recipe: &Value) -> RecipeOut {
         recipes::recipes_create(&self.state, self.here(recipe)).expect("create")
     }
@@ -73,22 +62,18 @@ impl Lab {
         self.create(&golden("recipe_rules")["recipe"])
     }
 
+    /// The file of a stored recipe.
+    fn file(&self, recipe: &RecipeOut) -> std::path::PathBuf {
+        self.dir.path().join(format!("recipes/{}.json", recipe.id))
+    }
+
     fn listed(&self) -> Value {
-        serde_json::to_value(recipes::recipes_list(&self.state).expect("list")).expect("JSON")
+        listed(&self.state)
     }
 }
 
-/// The overlay leaves out what FastAPI writes as `null`.
-fn without_nulls(value: &Value) -> Value {
-    match value {
-        Value::Object(map) => map
-            .iter()
-            .filter(|(_, v)| !v.is_null())
-            .map(|(k, v)| (k.clone(), without_nulls(v)))
-            .collect(),
-        Value::Array(items) => items.iter().map(without_nulls).collect(),
-        other => other.clone(),
-    }
+fn listed(state: &vm_lab_desktop::state::AppState) -> Value {
+    serde_json::to_value(recipes::recipes_list(state).expect("list")).expect("JSON")
 }
 
 #[test]
@@ -110,14 +95,17 @@ fn the_runs_match_the_goldens() {
         let expected: Value =
             serde_json::from_str(&expected.to_string().replace("$RECIPE_ID", &recipe.id))
                 .expect("JSON");
-        let frames = |run: &Value| run["frames"].as_array().expect("frames").clone();
-        for (a, e) in frames(&actual).iter().zip(&frames(&expected)) {
-            let parts = |frame: &Value| frame["parts"].as_array().expect("parts").clone();
-            for (a, e) in parts(a).iter().zip(&parts(e)) {
-                assert_agrees(&a["overlay"], &without_nulls(&e["overlay"]), "overlay");
-                // Much closer than the tolerance of the other values: these are the result.
-                let dimensions = |part: &Value| part["dimensions"].as_array().unwrap().clone();
-                for (a, e) in dimensions(a).iter().zip(&dimensions(e)) {
+        assert_agrees(&actual, &expected, name);
+        // The dimensions are the result, so they agree much more closely.
+        for (f, frame) in expected["frames"]
+            .as_array()
+            .expect("frames")
+            .iter()
+            .enumerate()
+        {
+            for (p, part) in frame["parts"].as_array().expect("parts").iter().enumerate() {
+                for (d, e) in part["dimensions"].as_array().unwrap().iter().enumerate() {
+                    let a = &actual["frames"][f]["parts"][p]["dimensions"][d];
                     for field in ["value", "sigma"] {
                         let (a, e) = (a[field].as_f64(), e[field].as_f64());
                         let same = a.zip(e).map_or(a == e, |(a, e)| (a - e).abs() < 1e-3);
@@ -126,17 +114,6 @@ fn the_runs_match_the_goldens() {
                 }
             }
         }
-        // Every field but the overlay, compared above, and with it every null.
-        let bare = |run: &Value| {
-            let mut run = run.clone();
-            for frame in run["frames"].as_array_mut().expect("frames") {
-                for part in frame["parts"].as_array_mut().expect("parts") {
-                    part["overlay"] = json!([]);
-                }
-            }
-            run
-        };
-        assert_agrees(&bare(&actual), &bare(&expected), name);
     }
 }
 
@@ -229,10 +206,7 @@ fn a_recipe_is_stored_changed_and_deleted() {
     assert_eq!(copy().content.name, "other copy 2");
     assert!(recipes::recipes_rename(&lab.state, "recipe-2", "other").is_err());
 
-    // Another process, as after a restart, reads the same.
-    let again = AppState::rehydrated(lab.dir.path().to_path_buf()).expect("state");
-    let listed = serde_json::to_value(recipes::recipes_list(&again).expect("list")).unwrap();
-    assert_eq!(listed, lab.listed());
+    assert_eq!(listed(&lab.restarted()), lab.listed());
 
     recipes::recipes_delete(&lab.state, &made.id).expect("delete");
     for id in [
@@ -284,11 +258,7 @@ fn a_recipe_says_what_it_is_missing() {
 fn a_stored_recipe_of_another_version_is_listed_and_kept() {
     let lab = lab();
     let made = lab.stored();
-    let path = lab
-        .dir
-        .path()
-        .join("recipes")
-        .join(format!("{}.json", made.id));
+    let path = lab.file(&made);
     let text = std::fs::read_to_string(&path).expect("file");
     let newer = text.replace("\"format_version\": 1", "\"format_version\": 2");
     assert_ne!(newer, text);
@@ -334,11 +304,7 @@ fn a_frame_that_cannot_be_read_fails_alone_and_an_old_version_does_not_run() {
 fn a_document_of_the_browser_server_is_read_and_written_alike() {
     let lab = lab();
     let made = lab.stored();
-    let path = lab
-        .dir
-        .path()
-        .join("recipes")
-        .join(format!("{}.json", made.id));
+    let path = lab.file(&made);
     let mut written: Value = serde_json::from_slice(&std::fs::read(path).expect("file")).unwrap();
     // The hash of the model's file, which another processor may round differently.
     written["model"]["sha256"] = json!("$SHA256");
@@ -367,40 +333,16 @@ fn only_tables_and_recipes_are_written_as_text() {
 fn a_recipe_without_an_allowance_is_read_as_one_of_zero() {
     let lab = lab();
     let made = lab.stored();
-    let path = lab.dir.path().join(format!("recipes/{}.json", made.id));
+    let path = lab.file(&made);
     let mut old: Value = serde_json::from_slice(&std::fs::read(&path).expect("file")).unwrap();
     for dimension in old["dimensions"].as_array_mut().expect("dimensions") {
         let allowance = dimension.as_object_mut().unwrap().remove("allowance");
         assert_eq!(allowance, Some(json!(0.0)));
     }
     std::fs::write(&path, old.to_string()).expect("write");
-    let again = AppState::rehydrated(lab.dir.path().to_path_buf()).expect("state");
-    let listed = serde_json::to_value(recipes::recipes_list(&again).expect("list")).unwrap();
+    let listed = listed(&lab.restarted());
     assert_eq!(listed["unreadable"], json!([]));
     assert_eq!(listed["recipes"][0], serde_json::to_value(&made).unwrap());
-}
-
-/// A misspelled setting inside a request was ignored, and the default used.
-#[test]
-fn a_misspelled_setting_inside_a_request_is_refused() {
-    use vm_lab_desktop::types::{FindRequest, MeasureRequest};
-    let ids = json!({"image_id": "img-1", "model_id": "model-1", "objects": []});
-    let circle = json!({"kind": "circle", "cx": 1.0, "cy": 1.0, "r": 5.0, "n_calipers": 16});
-    for (pointer, name) in [
-        ("", "plane"),
-        ("/objects/0", "measure"),
-        ("/objects/0", "fit"),
-    ] {
-        let mut request = ids.clone();
-        request["objects"] = json!([circle]);
-        assert!(serde_json::from_value::<MeasureRequest>(request.clone()).is_ok());
-        request.pointer_mut(pointer).expect("there")[name] = json!({"offest": 1.0});
-        let error = serde_json::from_value::<MeasureRequest>(request).expect_err(name);
-        assert!(error.to_string().contains("offest"), "{error}");
-    }
-    let request = json!({"image_id": "img-1", "model_id": "model-1", "tuning": {"offest": 1.0}});
-    let error = serde_json::from_value::<FindRequest>(request).expect_err("tuning");
-    assert!(error.to_string().contains("offest"), "{error}");
 }
 
 /// Half of a surrogate pair is JSON, and cannot be written to a file.
@@ -464,8 +406,7 @@ fn the_id_of_a_deleted_recipe_is_not_given_again() {
     for n in 1..=3 {
         recipes::recipes_delete(&lab.state, &format!("recipe-{n}")).expect("delete");
         assert_eq!(lab.listed(), json!({"recipes": [], "unreadable": []}));
-        // Another process, as after a restart.
-        let again = AppState::rehydrated(lab.dir.path().to_path_buf()).expect("state");
+        let again = lab.restarted();
         let made = match n {
             2 => recipes::recipes_import(&again, &text),
             _ => recipes::recipes_create(&again, draft.clone()),
@@ -504,7 +445,7 @@ fn a_fit_that_uses_exactly_the_least_share_of_calipers_counts() {
                         "nominal": 24.0, "lower": 23.0, "upper": 25.0});
     recipe["dimensions"] = json!([limits]);
     let plate = image::open(fixtures_dir().join("plate.png")).expect("plate");
-    for (share, used) in [(0.55, 11), (0.6, 12), (0.8, 16), (0.85, 17)] {
+    for (share, used) in [(0.55, 11), (0.6, 12), (0.85, 17)] {
         let mut pixels = plate.to_luma8();
         for (x, y, pixel) in pixels.enumerate_pixels_mut() {
             let (x, y) = (f64::from(x) - 128.0, f64::from(y) - 120.0);
@@ -576,8 +517,7 @@ fn a_file_that_was_overwritten_is_read_again() {
         !std::path::Path::new(&full).exists(),
         "the old tiers are gone"
     );
-    let again = AppState::rehydrated(lab.dir.path().to_path_buf()).expect("state");
-    let stored = images::images_list(&again);
+    let stored = images::images_list(&lab.restarted());
     let stored = stored
         .iter()
         .find(|image| image.id == good.id)

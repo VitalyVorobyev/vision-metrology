@@ -67,37 +67,16 @@ describe("useWebcam", () => {
     expect(stopTrack).toHaveBeenCalledTimes(2);
   });
 
-  it("maps NotAllowedError to a clear permission message", async () => {
-    const denied = new DOMException("Permission dismissed", "NotAllowedError");
-    Object.defineProperty(navigator, "mediaDevices", {
-      value: {
-        getUserMedia: vi.fn().mockRejectedValue(denied),
-        enumerateDevices: vi.fn().mockResolvedValue([]),
-      },
-      configurable: true,
-    });
-
+  it.each([
+    ["permission", { getUserMedia: () => Promise.reject(new DOMException("dismissed", "NotAllowedError")), enumerateDevices: () => Promise.resolve([]) }],
+    ["getUserMedia", undefined],
+  ])("says that there is no %s", async (says, value) => {
+    Object.defineProperty(navigator, "mediaDevices", { value, configurable: true });
     const { result } = renderHook(() => useWebcam());
     await act(async () => {
       await result.current.start();
     });
-
     expect(result.current.status).toBe("error");
-    expect(result.current.error).toMatch(/permission/i);
-  });
-
-  it("reports a clear error when navigator.mediaDevices is unavailable", async () => {
-    Object.defineProperty(navigator, "mediaDevices", {
-      value: undefined,
-      configurable: true,
-    });
-
-    const { result } = renderHook(() => useWebcam());
-    await act(async () => {
-      await result.current.start();
-    });
-
-    expect(result.current.status).toBe("error");
-    expect(result.current.error).toMatch(/getUserMedia/i);
+    expect(result.current.error).toMatch(new RegExp(says, "i"));
   });
 });

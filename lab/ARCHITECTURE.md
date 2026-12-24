@@ -200,12 +200,10 @@ cd lab/frontend/src-tauri && cargo clippy --all-targets -- -D warnings && cargo 
 cd lab/frontend/src-tauri && cargo run --release --example find_probe   # find timing by setting
 ```
 
-`src-tauri/tests/folder_flow.rs` exercises the desktop-only path:
+`src-tauri/tests/images.rs` exercises the desktop-only path:
 - scan a folder, open by path, the tier cache;
 - preview, curated teach, model geometry;
-- find and batch find.
-
-It runs over a real capture and skips, with a message, when the dataset is absent.
+- batch find.
 
 ## Known limits
 

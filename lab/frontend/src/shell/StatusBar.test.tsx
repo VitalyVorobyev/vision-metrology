@@ -1,58 +1,32 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as BackendModule from "../api/backend";
 import type { LabBackend, OpProgress } from "../api/backend";
-import { LabProvider } from "../state/LabContext";
+import { fakeBackend, renderInLab } from "../testing";
 import { StatusBar } from "./StatusBar";
 
 const health = vi.fn<LabBackend["health"]>();
 let progressListener: ((p: OpProgress) => void) | null = null;
 
-vi.mock("../api/backend", async (importOriginal) => {
-  const actual = await importOriginal<typeof BackendModule>();
-  return {
-    ...actual,
-    getBackend: () =>
-      ({
-        canOpenFiles: () => false,
-        health,
-        listImages: async () => [],
-        listModels: async () => [],
-        listCalibrations: async () => [],
-        onProgress: (cb: (p: OpProgress) => void) => {
-          progressListener = cb;
-          return () => {
-            progressListener = null;
-          };
-        },
-        onBatchProgress: () => () => {},
-        onThumbReady: () => () => {},
-      }) as unknown as LabBackend,
-  };
-});
-
-function renderStatusBar() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <QueryClientProvider client={client}>
-      <LabProvider>
-        <StatusBar />
-      </LabProvider>
-    </QueryClientProvider>,
-  );
-}
+vi.mock("../api/backend", async (importOriginal) => ({
+  ...(await importOriginal<typeof BackendModule>()),
+  getBackend: () =>
+    fakeBackend({
+      health,
+      onProgress: (listener) => {
+        progressListener = listener;
+        return () => {};
+      },
+    }),
+}));
 
 describe("StatusBar", () => {
-  beforeEach(() => {
-    health.mockReset();
-    progressListener = null;
-  });
+  beforeEach(() => void health.mockReset());
 
   it("shows HTTP connected and operation timings", async () => {
     health.mockResolvedValue({ status: "ok" });
-    renderStatusBar();
+    renderInLab(<StatusBar />);
 
     expect(await screen.findByText("HTTP connected")).toBeTruthy();
     expect(screen.getByText("Ready")).toBeTruthy();
@@ -65,7 +39,7 @@ describe("StatusBar", () => {
 
   it("shows Backend offline with Retry button when health fails", async () => {
     health.mockRejectedValueOnce(new Error("ECONNREFUSED"));
-    renderStatusBar();
+    renderInLab(<StatusBar />);
 
     expect(await screen.findByText("Backend offline")).toBeTruthy();
     health.mockResolvedValueOnce({ status: "ok" });

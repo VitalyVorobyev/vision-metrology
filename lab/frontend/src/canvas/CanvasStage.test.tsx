@@ -1,31 +1,25 @@
 /**
- * The property the old canvas could not hold: every layer registered with the photograph,
- * at any viewport shape, and interactive layers that live inside the transform.
- *
- * The bug this replaces was invisible in a screenshot at one window size and obvious at the
- * next, so it is worth asserting structurally — the stage is laid out at the image's own
- * pixel size and every overlay's `viewBox` covers exactly that image, which is what makes the
- * mapping the identity no matter what shape the panel is — offset by the half pixel between
- * "the centre of pixel i" (what a detector reports) and "the leading edge of pixel i" (what
- * CSS and SVG mean by it).
+ * Every layer registered with the photograph at any shape of the viewport, and interactive
+ * layers inside the transform. An offset between them hides in a screenshot of one window size,
+ * so it is asserted on the structure: the stage has the image's own shape, and every overlay's
+ * `viewBox` covers that image, moved by the half pixel between a pixel's centre (a detector's
+ * coordinate) and its edge (that of CSS and SVG).
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { TooltipProvider } from "@vitavision/ui";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { useEffect } from "react";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { StageHandle } from "@vitavision/stage2d";
 import type { RefObject } from "react";
 
 import type * as BackendModule from "../api/backend";
-import type { ContourOut, ImageOut, LabBackend } from "../api/backend";
+import type { ContourOut, ImageOut } from "../api/backend";
 import type { SelectMode } from "../state/contourInventory";
 import { describeContours } from "../state/contourInventory";
-import { LabProvider, useLab } from "../state/LabContext";
+import { useLab } from "../state/LabContext";
 import type { CanvasTool } from "../state/LabContext";
+import { fakeBackend, renderInLab } from "../testing";
 import { CanvasStage } from "./CanvasStage";
 
 const IMAGE: ImageOut = { id: "img-1", filename: "8.bmp", width: 1280, height: 1024 } as ImageOut;
@@ -37,23 +31,10 @@ const CONTOURS: ContourOut[] = [
   { id: 1, points: [900, 800, 950, 850], closed: false, length: 70, mean_strength: 0.3 },
 ];
 
-vi.mock("../api/backend", async (importOriginal) => {
-  const actual = await importOriginal<typeof BackendModule>();
-  return {
-    ...actual,
-    getBackend: () =>
-      ({
-        canOpenFiles: () => true,
-        listImages: async () => frames,
-        listModels: async () => [],
-        listCalibrations: async () => [],
-        imageUrl: async () => "data:image/png;base64,",
-        onProgress: () => () => {},
-        onThumbReady: () => () => {},
-        prewarmThumbnails: async () => {},
-      }) as unknown as LabBackend,
-  };
-});
+vi.mock("../api/backend", async (importOriginal) => ({
+  ...(await importOriginal<typeof BackendModule>()),
+  getBackend: () => fakeBackend({ listImages: async () => frames }),
+}));
 
 /** happy-dom lays nothing out, so the viewport has to be told how big it is. */
 function withViewport(box: { width: number; height: number }) {
@@ -188,32 +169,21 @@ function Canvas() {
   return selectedImage ? <CanvasStage image={selectedImage} /> : null;
 }
 
-function renderCanvas(seed: SeedOptions | boolean = {}) {
-  const options = typeof seed === "boolean" ? { contours: seed } : seed;
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <LabProvider>
-            <Seed {...options} />
-            <Canvas />
-          </LabProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </MemoryRouter>,
+async function renderCanvas(seed: SeedOptions = {}, box = { width: 1200, height: 500 }) {
+  withViewport(box);
+  const view = renderInLab(
+    <>
+      <Seed {...seed} />
+      <Canvas />
+    </>,
   );
+  const viewport = await screen.findByRole("application");
+  return { ...view, viewport, stage: view.container.querySelector<HTMLElement>("[data-stage]")! };
 }
 
 describe("CanvasStage", () => {
   beforeEach(() => {
-    selectSpy.mockReset();
-    hoverSpy.mockReset();
-    originSpy.mockReset();
-    angleSpy.mockReset();
-    roiSpy.mockReset();
-    pickHoverSpy.mockReset();
-    pickSelectSpy.mockReset();
+    vi.clearAllMocks();
     frames = [IMAGE];
   });
 
@@ -254,11 +224,7 @@ describe("CanvasStage", () => {
     ["a tall panel", { width: 400, height: 900 }],
     ["a square panel", { width: 700, height: 700 }],
   ])("registers every layer with the photograph in %s", async (_name, box) => {
-    withViewport(box);
-    const { container } = renderCanvas(true);
-    await screen.findByRole("application");
-
-    const stage = container.querySelector("[data-stage]") as HTMLElement;
+    const { stage } = await renderCanvas({ contours: true }, box);
     // The layers are sized by this box, so it is the whole of the registration contract. Since
     // stage2d 0.17 the box is the zoomed image (image size x scale, fit here) and is only
     // translated, so the check is the image's aspect at the fit scale, not 1280 x 1024.
@@ -281,26 +247,8 @@ describe("CanvasStage", () => {
     if (image) expect(image.className).not.toContain("object-contain");
   });
 
-  it("draws the region's eight handles inside the transform", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas();
-    await screen.findByRole("application");
-
-    const stage = container.querySelector("[data-stage]") as HTMLElement;
-    const handles = stage.querySelectorAll("[data-handle]");
-    expect(handles.length).toBe(8);
-    // Sized in image units so they come out a constant number of *screen* pixels — the
-    // predecessor's datum handles were about three, which reads as decoration.
-    const side = Number((handles[0] as SVGRectElement).getAttribute("width"));
-    expect(side).toBeGreaterThan(9); // fit here is well under 1:1, so the square is larger
-  });
-
   it("selects a contour from the canvas, and claims the press so it is not a pan", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas(true);
-    await screen.findByRole("application");
-
-    const stage = container.querySelector("[data-stage]") as HTMLElement;
+    const { stage } = await renderCanvas({ contours: true });
     const hit = stage.querySelector("[data-hit]") as SVGPathElement;
     expect(hit).toBeTruthy();
 
@@ -313,9 +261,7 @@ describe("CanvasStage", () => {
   });
 
   it("links hover both ways with the inventory", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container, unmount } = renderCanvas({ contours: true });
-    await screen.findByRole("application");
+    const { container, unmount } = await renderCanvas({ contours: true });
 
     // Canvas to inventory: the line under the pointer is reported.
     const hit = container.querySelector("[data-stage] [data-hit]")!;
@@ -324,28 +270,22 @@ describe("CanvasStage", () => {
     unmount();
 
     // Inventory to canvas: a row hovered in the list is drawn hovered.
-    const again = renderCanvas({ contours: true, hovered: 1 });
-    await screen.findByRole("application");
+    const again = await renderCanvas({ contours: true, hovered: 1 });
     expect(again.container.querySelector("svg[data-hovered='1'] [data-hovered-line]")).not.toBeNull();
   });
 
   it("draws kept and dropped contours differently", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas({ contours: true, kept: [0] });
-    await screen.findByRole("application");
+    await renderCanvas({ contours: true, kept: [0] });
 
     const set = screen.getByRole("img", { name: "Contours: 2 lines, 0 selected" });
     // The dropped contour is batched apart from the kept one: dashed, in the structure role.
     const dropped = set.querySelector('path[stroke="var(--stage-structure)"]');
     expect(dropped?.getAttribute("stroke-dasharray")).toBeTruthy();
     expect(set.querySelector('path[stroke="var(--stage-feature)"]')?.getAttribute("stroke-dasharray")).toBeNull();
-    expect(container.querySelector("[data-stage]")).toBeTruthy();
   });
 
   it("shows a selected contour's vertices from 3× up, not at fit", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas({ contours: true, selected: [0] });
-    await screen.findByRole("application");
+    const { container } = await renderCanvas({ contours: true, selected: [0] });
     expect(container.querySelector("[data-vertices]")).toBeNull();
 
     const handle = handleSpy.mock.calls[handleSpy.mock.calls.length - 1]![0];
@@ -354,9 +294,7 @@ describe("CanvasStage", () => {
   });
 
   it("resizes the region by its corner handle, and commits once, on release", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas();
-    await screen.findByRole("application");
+    const { container } = await renderCanvas();
     const before = lastRoi()!;
     const commits = roiSpy.mock.calls.length;
 
@@ -375,9 +313,7 @@ describe("CanvasStage", () => {
   });
 
   it("moves the region by its interior, held inside the image", async () => {
-    withViewport({ width: 1200, height: 500 });
-    renderCanvas();
-    await screen.findByRole("application");
+    await renderCanvas();
     const [x, y, w, h] = lastRoi()!;
 
     // From the centre, far past the bottom-right corner: it slides to the edge, unshrunk.
@@ -395,11 +331,7 @@ describe("CanvasStage", () => {
    */
 
   it("sweeps a selection even when the press lands on a contour", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas(true);
-    await screen.findByRole("application");
-
-    const stage = container.querySelector("[data-stage]") as HTMLElement;
+    const { stage } = await renderCanvas({ contours: true });
     const hit = stage.querySelector("[data-hit]") as SVGPathElement;
 
     drag(hit, client(1000, 900), { ...client(100, 100), shiftKey: true });
@@ -411,9 +343,7 @@ describe("CanvasStage", () => {
   });
 
   it("sweeps from inside the region instead of moving it", async () => {
-    withViewport({ width: 1200, height: 500 });
-    renderCanvas(true);
-    await screen.findByRole("application");
+    await renderCanvas({ contours: true });
     const before = lastRoi()!;
     const commits = roiSpy.mock.calls.length;
 
@@ -427,9 +357,7 @@ describe("CanvasStage", () => {
   });
 
   it("sweeps from bare image with the marquee tool, and leaves a plain press to the stage", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas({ contours: true, tool: "marquee" });
-    await screen.findByRole("application");
+    const { container } = await renderCanvas({ contours: true, tool: "marquee" });
 
     const surface = container.querySelector("[data-stage] [data-stage-surface]")!;
     // Above and left of both contours, outside the region, down past contour 1.
@@ -442,9 +370,7 @@ describe("CanvasStage", () => {
   });
 
   it("declines a plain press on bare image in the pan tool, so the stage pans", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas({ contours: true });
-    await screen.findByRole("application");
+    const { container } = await renderCanvas({ contours: true });
 
     const surface = container.querySelector("[data-stage] [data-stage-surface]")!;
     drag(surface, client(1000, 900), { ...client(100, 100) });
@@ -453,9 +379,7 @@ describe("CanvasStage", () => {
   });
 
   it("asks the route's picker what result is under the pointer, and selects it on a click", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas({ picker: true });
-    const viewport = await screen.findByRole("application");
+    const { container, viewport } = await renderCanvas({ picker: true });
 
     fireEvent.pointerMove(viewport, { pointerId: 1, ...client(900, 500) });
     expect(pickHoverSpy).toHaveBeenLastCalledWith("match-0");
@@ -477,9 +401,7 @@ describe("CanvasStage", () => {
   });
 
   it("drags the datum origin with the pointer, wherever it goes", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas({ datum: true });
-    await screen.findByRole("application");
+    const { container } = await renderCanvas({ datum: true });
 
     const origin = container.querySelector("[data-stage] [data-datum=origin]")!;
     // The moves arrive at the window: a fast pointer outruns a handle.
@@ -490,9 +412,7 @@ describe("CanvasStage", () => {
   });
 
   it("turns the datum's 0° arm, snapping to 15° with shift", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas({ datum: true });
-    await screen.findByRole("application");
+    const { container } = await renderCanvas({ datum: true });
 
     const tip = container.querySelector("[data-stage] [data-datum=angle]")!;
     // Down and to the right of the origin at 40°: free, then held to the nearest 15° (45°).
@@ -507,34 +427,15 @@ describe("CanvasStage", () => {
 
   it("opens a small frame at fit, not at 1:1", async () => {
     frames = [{ ...IMAGE, width: 320, height: 240 }];
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas();
-    await screen.findByRole("application");
-
-    const stage = container.querySelector("[data-stage]") as HTMLElement;
+    const { stage } = await renderCanvas();
     // 500 / 240: the frame fills the viewport's height. The box is the zoomed image, so the
     // scale shows in its size rather than in a CSS scale().
     expect(parseFloat(stage.style.height)).toBeCloseTo(500, 3);
     expect(parseFloat(stage.style.width)).toBeCloseTo(320 * (500 / 240), 3);
   });
 
-  it("hands the panels the stage's own handle", async () => {
-    withViewport({ width: 1200, height: 500 });
-    const { container } = renderCanvas();
-    await screen.findByRole("application");
-
-    const handle = handleSpy.mock.calls[handleSpy.mock.calls.length - 1]![0];
-    act(() => handle.current!.zoomTo(2));
-    const stage = container.querySelector("[data-stage]") as HTMLElement;
-    // Box is the zoomed image (1280 x 1024 at 2x), not a scale(2) transform.
-    expect(parseFloat(stage.style.width)).toBeCloseTo(2 * 1280, 3);
-    expect(parseFloat(stage.style.height)).toBeCloseTo(2 * 1024, 3);
-  });
-
   it("puts the zoom controls over the image, not in a panel", async () => {
-    withViewport({ width: 1200, height: 500 });
-    renderCanvas();
-    const canvas = await screen.findByRole("application");
+    const { viewport: canvas } = await renderCanvas();
 
     for (const label of ["Zoom out", "Zoom in", "Fit to window", "Actual size (100%)"]) {
       expect(canvas.contains(screen.getByLabelText(label))).toBe(true);

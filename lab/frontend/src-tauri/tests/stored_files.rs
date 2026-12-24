@@ -1,56 +1,16 @@
 //! A restart and an upload never overwrite a stored file, and a calibration that cannot be
 //! used stays listed. The browser side is `lab/backend/tests/test_stored_files.py`.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use common::{Lab, calibrate, read, teach, upload};
 use serde_json::{Value, json};
 use vm_lab_desktop::commands;
-use vm_lab_desktop::commands::mosaic::MosaicRequest;
 use vm_lab_desktop::state::AppState;
-use vm_lab_desktop::types::{MeasureRequest, ModelCreateRequest};
-
-fn fixture(name: &str) -> Vec<u8> {
-    let path = format!(
-        "{}/../../contract/fixtures/{name}",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    std::fs::read(&path).unwrap_or_else(|e| panic!("reading {path}: {e}"))
-}
-
-fn upload_image(state: &AppState, name: &str) -> String {
-    commands::images::images_upload(state, name.into(), &fixture(name))
-        .expect("upload image")
-        .id
-}
-
-fn upload_calibration(state: &AppState, bytes: Vec<u8>) -> String {
-    commands::calibration::calibration_upload(state, "rig.json".into(), bytes)
-        .expect("upload calibration")
-        .id
-}
-
-fn teach(state: &AppState, image_id: &str, min_contrast: f32) -> String {
-    let request = ModelCreateRequest {
-        image_id: image_id.into(),
-        roi: [24.0, 24.0, 80.0, 80.0],
-        min_contrast,
-        max_levels: None,
-        keep_contours: None,
-        origin: None,
-        reference_angle: 0.0,
-    };
-    commands::models::models_create(state, request)
-        .expect("teach")
-        .id
-}
-
-fn rig_with_a_bad_camera() -> Vec<u8> {
-    let mut doc: Value = serde_json::from_slice(&fixture("calibration.json")).expect("JSON");
-    *doc.pointer_mut("/intrinsic/camera0/matrix/0/0")
-        .expect("fx") = json!(0.0);
-    serde_json::to_vec(&doc).expect("serialize")
-}
+use vm_lab_desktop::types::{FindRequest, MeasureRequest, ModelCreateRequest};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Damage {
@@ -86,252 +46,201 @@ fn contents(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
         .collect()
 }
 
+/// `false` where a file cannot be made unreadable.
+fn inflict(damage: Damage, path: &Path) -> bool {
+    match damage {
+        Damage::Truncated => {
+            let bytes = std::fs::read(path).expect("read");
+            std::fs::write(path, &bytes[..17]).expect("truncate");
+        }
+        Damage::Unreadable => return set_readable(path, false),
+        Damage::Missing => std::fs::remove_file(path).expect("remove"),
+    }
+    true
+}
+
 #[test]
 fn a_restart_and_an_upload_overwrite_no_stored_file() {
     // (directory, id of the first record, data suffix, sidecar suffix)
-    let kinds = [
+    for (kind, first, data, sidecar) in [
         ("images", "img-1", ".png", ".json"),
         ("models", "model-1", ".bin", ".json"),
         ("calibrations", "cal-1", ".json", ".meta"),
-    ];
-    let damages = [Damage::Truncated, Damage::Unreadable, Damage::Missing];
-
-    for (kind, first, data, sidecar) in kinds {
+    ] {
         for suffix in [data, sidecar] {
-            for damage in damages {
+            for damage in [Damage::Truncated, Damage::Unreadable, Damage::Missing] {
                 let case = format!("{kind}/{first}{suffix} {damage:?}");
-                let tmp = tempfile::tempdir().expect("tempdir");
-                let image;
-                {
-                    let state = AppState::new(tmp.path().to_path_buf()).expect("state");
-                    image = upload_image(&state, "disc.png");
-                    let id = match kind {
-                        "images" => image.clone(),
-                        "models" => teach(&state, &image, 0.15),
-                        _ => upload_calibration(&state, fixture("calibration.json")),
-                    };
-                    assert_eq!(id, first);
-                }
-
-                let dir = tmp.path().join(kind);
-                let target = dir.join(format!("{first}{suffix}"));
-                if damage == Damage::Truncated {
-                    let bytes = std::fs::read(&target).expect("read");
-                    std::fs::write(&target, &bytes[..17]).expect("truncate");
-                }
-                let mut kept = contents(&dir);
-                match damage {
-                    Damage::Unreadable if !set_readable(&target, false) => continue,
-                    Damage::Missing => {
-                        std::fs::remove_file(&target).expect("remove");
-                        kept.remove(&target);
-                    }
-                    _ => {}
-                }
-
-                let second = {
-                    let state = AppState::rehydrated(tmp.path().to_path_buf()).expect("rehydrate");
-                    match kind {
-                        "images" => upload_image(&state, "frame_a.png"),
-                        "models" => teach(&state, &image, 0.2),
-                        _ => upload_calibration(&state, fixture("tilted_calibration.json")),
-                    }
+                let lab = Lab::new();
+                let image = upload(&lab.state, "disc.png");
+                let store = |state: &AppState, second: bool| match (kind, second) {
+                    ("images", false) => image.clone(),
+                    ("images", true) => upload(state, "frame_a.png"),
+                    ("models", false) => teach(state, &image, json!({})),
+                    ("models", true) => teach(state, &image, json!({"min_contrast": 0.2})),
+                    (_, false) => calibrate(state, read("calibration.json")),
+                    (_, true) => calibrate(state, read("tilted_calibration.json")),
                 };
-
+                assert_eq!(store(&lab.state, false), first);
+                let dir = lab.dir.path().join(kind);
+                let target = dir.join(format!("{first}{suffix}"));
+                let mut kept = contents(&dir);
+                if !inflict(damage, &target) {
+                    continue;
+                }
+                match damage {
+                    Damage::Truncated => kept.get_mut(&target).expect("kept").truncate(17),
+                    Damage::Missing => drop(kept.remove(&target)),
+                    Damage::Unreadable => {}
+                }
+                let second = store(&lab.restarted(), true);
                 if damage == Damage::Unreadable {
                     set_readable(&target, true);
                 }
                 assert_ne!(second, first, "{case}");
                 let now = contents(&dir);
                 for (path, bytes) in &kept {
-                    assert!(
-                        now.get(path) == Some(bytes),
-                        "{case}: {} changed",
-                        path.display()
-                    );
+                    assert!(now.get(path) == Some(bytes), "{case}: {}", path.display());
                 }
             }
         }
     }
 }
 
-fn measure_request(image: &str, model: &str, calibration: &str, camera: usize) -> MeasureRequest {
-    serde_json::from_value(json!({
-        "image_id": image,
-        "model_id": model,
-        "min_score": 0.5,
-        "calibration_id": calibration,
-        "camera_index": camera,
-        "plane": {"d": -100.0},
-        "objects": [{"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0,
-                     "n_calipers": 12, "caliper_half_len": 8.0, "caliper_half_width": 4.0}],
-    }))
-    .expect("measure request")
+/// The disc's radius in pixels, measured with a camera of the calibration.
+fn measure(state: &AppState, ids: [&str; 3], camera: usize) -> Result<f32, String> {
+    let request = json!({
+        "image_id": ids[0], "model_id": ids[1], "calibration_id": ids[2], "camera_index": camera,
+        "min_score": 0.5, "plane": {"d": -100.0},
+        "objects": [{"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0}],
+    });
+    let request: MeasureRequest = serde_json::from_value(request).expect("measure request");
+    let measured = commands::measure::measure(state, request).map_err(|e| e.to_string())?;
+    Ok(measured.objects[0].circle_r.expect("a circle"))
 }
 
 #[test]
 fn a_rig_with_one_bad_camera_is_usable_through_the_others() {
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let (image, model, calibration);
-    {
-        let state = AppState::new(tmp.path().to_path_buf()).expect("state");
-        image = upload_image(&state, "disc.png");
-        model = teach(&state, &image, 0.15);
-        calibration = upload_calibration(&state, rig_with_a_bad_camera());
-    }
-    let state = AppState::rehydrated(tmp.path().to_path_buf()).expect("rehydrate");
-
-    let listed = commands::calibration::calibration_list(&state);
-    assert_eq!(listed.len(), 1);
-    assert_eq!(
-        (listed[0].id.as_str(), listed[0].n_cameras),
-        (&*calibration, 2)
-    );
-
-    let request = measure_request(&image, &model, &calibration, 1);
-    let good = commands::measure::measure(&state, request).expect("the good camera");
-    assert!(good.objects[0].circle_r_mm.is_some());
-
-    let request = measure_request(&image, &model, &calibration, 0);
-    let error = commands::measure::measure(&state, request).expect_err("the bad camera");
-    assert!(
-        error.to_string().contains("calibration camera 0"),
-        "{error}"
-    );
-
-    let request: MosaicRequest = serde_json::from_value(json!({
-        "calibration_id": calibration,
-        "cameras": [{"camera_index": 0, "image_id": image},
-                    {"camera_index": 1, "image_id": image}],
-    }))
-    .expect("mosaic request");
-    let error = commands::mosaic::mosaic(&state, request).expect_err("the bad camera");
-    assert!(
-        error.to_string().contains("calibration camera 0"),
-        "{error}"
-    );
-}
-
-#[test]
-fn a_rig_export_with_a_tilted_second_camera_is_usable_through_the_first() {
-    let mut doc: serde_json::Value = serde_json::from_slice(include_bytes!(
+    let mut table: Value = serde_json::from_slice(&read("calibration.json")).expect("JSON");
+    table["intrinsic"]["camera0"]["matrix"][0][0] = json!(0.0);
+    let mut tilted: Value = serde_json::from_slice(include_bytes!(
         "../../../../crates/vision-metrology/tests/fixtures/rig_extrinsics.json"
     ))
-    .expect("fixture");
-    doc["sensors"] = json!([{"tilt_x": 0.0, "tilt_y": 0.0}, {"tilt_x": 0.1, "tilt_y": 0.0}]);
-    let tmp = tempfile::tempdir().expect("tempdir");
-    let state = AppState::new(tmp.path().to_path_buf()).expect("state");
-    let image = upload_image(&state, "disc.png");
-    let model = teach(&state, &image, 0.15);
-    let calibration = upload_calibration(&state, serde_json::to_vec(&doc).expect("json"));
+    .expect("JSON");
+    tilted["sensors"] = json!([{"tilt_x": 0.0, "tilt_y": 0.0}, {"tilt_x": 0.1, "tilt_y": 0.0}]);
+    for (rig, good, bad, says) in [
+        (table, 1, 0, "calibration camera 0"),
+        (tilted, 0, 1, "calibration camera 1: has a tilted"),
+    ] {
+        let lab = Lab::new();
+        let image = upload(&lab.state, "disc.png");
+        let model = teach(&lab.state, &image, json!({}));
+        let rig = calibrate(&lab.state, rig.to_string().into_bytes());
+        let state = lab.restarted();
+        let listed = commands::calibration::calibration_list(&state);
+        assert_eq!((&listed[0].id, listed[0].n_cameras), (&rig, 2));
 
-    let request = measure_request(&image, &model, &calibration, 0);
-    commands::measure::measure(&state, request).expect("the good camera");
-    let request = measure_request(&image, &model, &calibration, 1);
-    let error = commands::measure::measure(&state, request).expect_err("the tilted camera");
-    assert!(
-        error
-            .to_string()
-            .contains("calibration camera 1: has a tilted"),
-        "{error}"
-    );
+        let ids = [&*image, &*model, &*rig];
+        let radius = measure(&state, ids, good).expect("the good camera");
+        assert!((radius - 24.0).abs() < 0.1, "{radius}");
+        let error = measure(&state, ids, bad).expect_err("the bad camera");
+        assert!(error.contains(says), "{error}");
+        let cameras = [0, 1].map(|i| json!({"camera_index": i, "image_id": image}));
+        let request = json!({"calibration_id": rig, "cameras": cameras});
+        let request = serde_json::from_value(request).expect("mosaic request");
+        let error = commands::mosaic::mosaic(&state, request).expect_err("the bad camera");
+        assert!(error.to_string().contains(says), "{error}");
+    }
 }
 
 #[test]
 fn a_calibration_that_cannot_be_read_stays_listed_and_says_why_when_used() {
     for damage in [Damage::Truncated, Damage::Unreadable] {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        let (image, model, calibration);
-        {
-            let state = AppState::new(tmp.path().to_path_buf()).expect("state");
-            image = upload_image(&state, "disc.png");
-            model = teach(&state, &image, 0.15);
-            calibration = upload_calibration(&state, fixture("calibration.json"));
-        }
-        let path = tmp.path().join(format!("calibrations/{calibration}.json"));
-        if damage == Damage::Truncated {
-            let bytes = std::fs::read(&path).expect("read");
-            std::fs::write(&path, &bytes[..17]).expect("truncate");
-        } else if !set_readable(&path, false) {
+        let lab = Lab::new();
+        let image = upload(&lab.state, "disc.png");
+        let model = teach(&lab.state, &image, json!({}));
+        let rig = calibrate(&lab.state, read("calibration.json"));
+        let path = lab.dir.path().join(format!("calibrations/{rig}.json"));
+        if !inflict(damage, &path) {
             continue;
         }
-
-        let state = AppState::rehydrated(tmp.path().to_path_buf()).expect("rehydrate");
+        let state = lab.restarted();
         let listed = commands::calibration::calibration_list(&state);
-        assert_eq!(listed.len(), 1, "{damage:?}");
-        assert_eq!(listed[0].n_cameras, 2, "{damage:?}");
-        let request = measure_request(&image, &model, &calibration, 0);
-        let error = commands::measure::measure(&state, request).expect_err("unusable");
+        assert_eq!((listed.len(), listed[0].n_cameras), (1, 2), "{damage:?}");
+        let error = measure(&state, [&image, &model, &rig], 0).expect_err("unusable");
         assert!(
-            error.to_string().starts_with("loading calibration")
-                || error.to_string().contains("cannot be read"),
+            error.starts_with("loading calibration") || error.contains("cannot be read"),
             "{damage:?}: {error}"
         );
-        commands::calibration::calibration_delete(&state, &calibration).expect("delete");
+        commands::calibration::calibration_delete(&state, &rig).expect("delete");
         assert!(!path.exists());
     }
 }
 
 #[test]
 fn a_model_stored_by_version_0_4_is_still_listed() {
-    let (data, cache) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let open = || {
-        AppState::with_cache_dir(data.path().to_path_buf(), cache.path().to_path_buf())
-            .expect("state")
-    };
-    let state = open();
-    let image = upload_image(&state, "disc.png");
-    let model = teach(&state, &image, 0.15);
-    let path = data.path().join(format!("models/{model}.json"));
+    let lab = Lab::new();
+    let model = teach(&lab.state, &upload(&lab.state, "disc.png"), json!({}));
+    let path = lab.dir.path().join(format!("models/{model}.json"));
     let mut old: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     let fields = old.as_object_mut().unwrap();
     assert!(fields.remove("max_levels").is_some());
     fields.insert("num_levels".into(), json!(3));
     std::fs::write(&path, old.to_string()).unwrap();
-
-    let state = open();
-    state.rehydrate().expect("rehydrate");
-
-    let listed = commands::models::models_list(&state);
+    let listed = commands::models::models_list(&lab.restarted());
     assert_eq!(listed.len(), 1);
     assert_eq!((&listed[0].id, listed[0].max_levels), (&model, Some(3)));
 }
 
+/// A misspelled setting inside a request was once ignored, and the default used.
 #[test]
-fn a_stored_request_with_an_old_name_is_refused_by_name() {
-    let mut circle = json!({"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0});
-    circle["caliper_half_len"] = json!(8.0);
-    circle["caliper_half_width"] = json!(4.0);
-    let measure = |object: &Value| {
-        serde_json::from_value::<MeasureRequest>(
-            json!({"image_id": "img-1", "model_id": "model-1", "objects": [object]}),
-        )
-    };
-    assert_eq!(
-        measure(&circle).expect("today's names").objects[0].caliper_half_len,
-        8.0
-    );
-    for (old, new) in [
-        ("caliper_len", "`caliper_half_len`"),
-        ("caliper_width", "`caliper_half_width`"),
-    ] {
-        let mut stored = circle.clone();
-        stored[old] = json!(8.0);
-        let message = measure(&stored).expect_err("an old name").to_string();
-        assert!(message.contains(old) && message.contains(new), "{message}");
+fn an_old_or_unknown_name_is_refused_by_name() {
+    fn read_as<T: serde::de::DeserializeOwned>(own: Value) -> Result<T, String> {
+        let mut request = json!({"image_id": "img-1", "model_id": "model-1"});
+        let own = own.as_object().expect("fields").clone();
+        request.as_object_mut().expect("request").extend(own);
+        serde_json::from_value(request).map_err(|e| e.to_string())
     }
-    let teach = json!({"image_id": "img-1", "roi": [0.0, 0.0, 9.0, 9.0], "num_levels": 3});
-    let message = serde_json::from_value::<ModelCreateRequest>(teach)
-        .expect_err("an old name")
-        .to_string();
-    assert!(message.contains("`max_levels`"), "{message}");
-
-    let find = serde_json::from_value(
-        json!({"image_id": "img-1", "model_id": "model-1", "refinement": "interpolate"}),
-    )
-    .expect("a request");
-    let message = commands::find::search_config(&find)
-        .expect_err("an old name")
-        .0;
-    assert!(message.contains("single_fit"), "{message}");
+    let measure = |own: Value, plane: Value| {
+        let mut circle = json!({"kind": "circle", "cx": 64.0, "cy": 64.0, "r": 24.0});
+        circle
+            .as_object_mut()
+            .unwrap()
+            .extend(own.as_object().unwrap().clone());
+        read_as::<MeasureRequest>(json!({"objects": [circle], "plane": plane})).map(|_| ())
+    };
+    let none = || json!({});
+    measure(json!({"caliper_half_len": 8.0}), json!({"d": 1.0})).expect("today's names");
+    let unknown = || json!({"offest": 1.0});
+    let teach = json!({"roi": [0.0, 0.0, 9.0, 9.0], "num_levels": 3});
+    let mut teach_request = teach;
+    teach_request["image_id"] = json!("img-1");
+    let teach = serde_json::from_value::<ModelCreateRequest>(teach_request);
+    let find = read_as::<FindRequest>(json!({"refinement": "interpolate"})).expect("a request");
+    for (result, says) in [
+        (
+            measure(json!({"caliper_len": 8.0}), none()),
+            "`caliper_half_len`",
+        ),
+        (
+            measure(json!({"caliper_width": 8.0}), none()),
+            "`caliper_half_width`",
+        ),
+        (measure(json!({"measure": unknown()}), none()), "offest"),
+        (measure(json!({"fit": unknown()}), none()), "offest"),
+        (measure(none(), unknown()), "offest"),
+        (
+            read_as::<FindRequest>(json!({"tuning": unknown()})).map(|_| ()),
+            "offest",
+        ),
+        (teach.map(|_| ()).map_err(|e| e.to_string()), "`max_levels`"),
+        (
+            commands::find::search_config(&find)
+                .map(|_| ())
+                .map_err(|e| e.0),
+            "single_fit",
+        ),
+    ] {
+        let error = result.expect_err(says);
+        assert!(error.contains(says), "{error}");
+    }
 }
