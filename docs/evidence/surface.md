@@ -159,6 +159,60 @@ dark regions, a choice that the ridge detector has too. It was added after a fir
 The test images were not scored, and neither was the place of the finds or the accuracy of position and
 width. A stronger detector can still be judged on them.
 
+## Thin lines at a chosen width: the rule
+
+The question: does a detector of thin lines, such as scratches and cracks, at a width that the user chooses
+find what the library's operators miss? This rule was written, and committed, before a candidate or a
+baseline was scored for it. It is binding: the result decides, whatever it is.
+
+**Data.** All settings come from development images. The test images are scored once, with one frozen
+candidate.
+
+| Set | What it shows | Development | Test |
+|---|---|---|---|
+| DAGM 2007, class 2 | A dark line about 4 px wide across a texture of lines in another direction; generated | 300 good, 45 defective | 700, 105 |
+| DAGM 2007, class 4 | A faint dark line between the rays of a star; generated | 300, 45 | 700, 105 |
+| [DamSegment](https://doi.org/10.17632/z5z6gtt5t4.1) | Photographs of cracks in concrete, 640×640 | 450 images | 1050 |
+| [SpecuRend](https://doi.org/10.5281/zenodo.25555162), scratches | Scratches on plain painted metal; rendered, 256×256 | 1512 patches of 162 images | 3488 of 379 |
+| DAGM 2007, class 6 | A dark band about 50 px wide. That is no thin line, and a ridge detector is known to lose on it: reported, and not part of the rule | 300, 45 | 700, 105 |
+
+The DAGM test images have never been scored. Those of DamSegment have: a study of
+[bead tracking](bead.md#real-data-bead-tracking-on-damsegment-cracks) used the whole set, and one of ridge filters
+[as seeds](../../tools/bead_eval/README.md#acquisition-without-a-prior) too. No setting is taken from them.
+
+**A find** is an 8-connected region of pixels above a threshold that is large or long enough. It hits when at
+least half of it lies in the mark, widened by 3 px.
+
+**Metrics.**
+- *AUC per image*, for DAGM only: the other two sets have no image without a defect. The score of an image is the
+  largest threshold at which it still has a find.
+- *Found at a fixed false-alarm rate.* DAGM: the share of defective images with a hit, at the threshold
+  that 5% of the good images exceed. DamSegment and SpecuRend: the share of the centre line of the marks that
+  lies within 3 px of a hit, averaged over images, at the threshold that gives one false find per
+  400,000 pixels. Finds on spalling, which DamSegment marks too, count neither way.
+
+**Baselines**, from what the library has: the difference to a local mean, in grey levels or in units of the
+local standard deviation; and a top-hat or black-hat. Both on one side, bright or dark, on the smoothed image,
+with regions selected by area or by length. Every one of their settings is chosen for each set and each metric.
+`ReferenceModel` is no baseline here: no two images show the same surface in the same place, so
+there is nothing to learn pixel by pixel.
+
+**The candidate** may adapt to a set only by what a user states: the width, the side and the shortest length.
+All else has one value for all sets.
+
+**The interval** is the 95% percentile interval of the paired difference, candidate less baseline, over 4000
+bootstrap draws of the images (SpecuRend: of the images that the patches were cut from; DAGM: good and defective
+apart). Every draw finds its own threshold. A lead is **clear of zero** when the whole interval is above zero.
+
+**The detector enters the library when all of this holds on the test images:**
+1. In classes 2 and 4, its lead over both baselines is clear of zero, in AUC and in the share found.
+2. In classes 2 and 4, it finds at least half of the lines.
+3. On DamSegment, the only photographs, its lead over both baselines in the share found is clear of zero.
+4. On SpecuRend, it is not clearly worse: no interval lies wholly below −0.05.
+
+If one fails, it does not. If the best candidate fails on the development images already, the test images stay
+unscored and the answer is no.
+
 ## Cost
 
 Instructions per pixel on arm64, 1280×1024:
