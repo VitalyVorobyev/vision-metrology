@@ -216,8 +216,9 @@ greedy abort — that part is proportional to genuine structure in the scene.
 candidates descend the pyramid. On a textured scene the cap can bite;
 `ShapeMatcher::truncated()` reports when it did, which distinguishes "not
 present" from "gave up". When these candidates lead to no match, the search tries up to a quarter
-as many others. **An image without the part therefore takes a little longer**: 6% on average for
-models with few points on the coarsest level, 3% for others, and at most 66%.
+as many others. **An image without the part therefore takes a little longer**: 10% on average for
+models with few points on the coarsest level and 2% for others, and
+[at most 63%](evidence/matching.md#few-points-on-the-coarsest-level).
 
 ## Persisting a model
 

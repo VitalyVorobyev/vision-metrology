@@ -214,8 +214,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`ShapeMatcher::find` returned nothing for clear parts when the model has few points on its
   coarsest level**, as models of a single small body or of fine lines have. A search that finds
   nothing now tries more positions before it gives up. Of 77 parts it lost 8, and now 1. A search
-  that found something returns the same result, and an image without the part takes 6% longer on
-  average for such models, and at most 66%:
+  that found something returns the same result, and an image without the part takes 10% longer on
+  average for such models, and at most 63%:
   [evidence](docs/evidence/matching.md#few-points-on-the-coarsest-level).
 - **`corr::find`, `find_topk` and `displacement` with `Refine::None` misplaced matches on texture
   that runs obliquely.** On [reduced photographs](docs/evidence/reduced-photographs.md) the error

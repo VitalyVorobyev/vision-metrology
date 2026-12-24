@@ -98,9 +98,10 @@ A part is lost when a pose with a score of at least 0.7 exists and the search, a
 poses that exist come from searches with other floors, other ranges and one pyramid level less.
 The data is 23 folders of can ends with 893 frames, models taught at 8 floors from 0 to 1200, and
 full turns that begin at two to four different angles: 15 816 searches. Every second frame served to
-find the causes, and the others to confirm them.
+find the causes, and the others to confirm them. The table is without the second descent
+[below](#few-points-on-the-coarsest-level).
 
-| | Lost before | Lost now |
+| | Lost when the turn is cut at its beginning | Lost when it is closed, as now |
 |---|---:|---:|
 | all searches | 0.59% | 0.51% |
 | the turn begins one coarse angle step after the part, 1391 further searches | 7.7% | 0.7% |
@@ -123,22 +124,25 @@ Models with fewer than 24 points there, without and with the second descent:
 
 | | Searches | Lost without | Lost with |
 |---|---:|---:|---:|
-| one rigid body taught alone with a mask, 77 parts, turns from four or more angles | 1092 | 31 | 3 |
-| the confirmation frames of all 23 folders | 2572 | 75 | 57 |
-| of these, searches that found nothing | | 22 | 4 |
-| of these, searches that found a wrong pose | | 53 | 53 |
+| 77 parts, a model of one rigid body with 11 points | 77 | 8 | 1 |
+| 91 parts, 6 such models of one body, turns that begin at four angles | 1092 | 31 | 3 |
+| the confirmation frames, every second one of the 23 folders | 2572 | 75 | 57 |
+| of these, the search found nothing | | 22 | 4 |
+| of these, the search found a wrong pose | | 53 | 53 |
 
-- **What is left** is wrong poses that score above `min_score`; 44 of the 53 are in one folder. A
-  search that finds something does not descend again, so its result is the same, bit for bit.
-- **Cost.** With the part found the search takes at most 1% more instructions. On photographs without the
-  part it takes 6% more, and at most 66%.
-- **False matches.** 28 models that match under 10% of 45 unrelated photographs found 4 in 1260
-  searches, with and without it. Models that match more of them found 268 instead of 260 in 405.
-- **How many positions.** The second descent takes a quarter of `max_candidates`, 32 by default. With 16, 6 of 22
-  lost parts stayed lost, and with 32 none. 128 recover no more than 32 and add false matches: 13 instead
-  of 7 in 1172 searches.
-- **One pyramid level less** also loses none of the 77 parts, at 16 times the instructions with the
-  part and 24 times without, and it changes most results.
+- **What is left** is nearly all wrong poses that score above `min_score`, 44 of the 53 in one folder.
+  A search that finds something does not descend again, so its result is the same, bit for bit.
+- **Cost, in instructions.** With the part found, 0.3% more on average and 2.3% for the dearest model.
+  On photographs without the part, 10% more on average and at most 63%. With 24 points or more on the
+  coarsest level it is 2% and 25% there.
+- **False matches.** 29 models that match under 10% of 85 unrelated photographs found 16 in 2465
+  searches, without and with it. The other 8 models found 481 without and 492 with it, in 680.
+- **How many positions.** The second descent takes a quarter of `max_candidates`, 32 by default. In
+  688 of the 1092 searches 22 parts were lost without it, 6 with 16 positions and none with 32. With 128 the
+  confirmation frames lose no fewer, and on 40 of the photographs the models that match few of
+  them found 14 instead of 7.
+- **Fewer levels**, so that the coarsest has 16 points, lose none of the 77 parts, but take 16 times
+  the instructions with the part and 24 times without, and change most results.
 
 ## Real data: the can-end chain
 
