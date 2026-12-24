@@ -6,15 +6,81 @@
 //! and one is suppressed for no reason; and a box is shape-blind, so a ring and
 //! a disc occupying the same box read as fully overlapping.
 //!
-//! Instead each accepted instance stamps its own transformed model points into
-//! a reusable mask, and a candidate is suppressed when too large a fraction of
-//! *its* points land on an already-stamped cell. That is rotation-aware,
-//! shape-faithful, and linear in the model size.
+//! Instead each accepted instance stamps the scene edges it lies on into a reusable
+//! mask, and a candidate is suppressed when too large a fraction of the edges *it* lies on
+//! are already taken. That is rotation-aware, shape-faithful, and linear in the model size.
+//!
+//! Only model points on an edge count. The same part at a second, wrong pose lies on some of
+//! its edges and next to the rest, and over a cover it lies on nothing: counted by all its
+//! points it would pass for another part.
 
 use core::num::NonZeroUsize;
 
-use super::matcher::ShapeMatch;
+use vm_primitives::{DirectionField, Vec2f};
+
+use super::config::Polarity;
+use super::constraint::PoseConstraint;
+use super::found::ShapeMatch;
 use super::model::ModelPoint;
+
+/// How far from an edge of an accepted instance a point still lies on that edge, in pixels. The
+/// flank of a focused edge reaches this far, and the gradient has the edge's direction all over it.
+const REACH_PX: i32 = 3;
+/// Cosine of the largest angle, 30°, between a model point and the scene edge it lies on.
+const ON_EDGE_COS: f32 = 0.866;
+
+/// The finest level of a search: what the poses are compared with.
+pub(crate) struct FinestLevel<'a> {
+    pub field: &'a DirectionField,
+    pub points: &'a [ModelPoint],
+    pub polarity: Polarity,
+    pub level: usize,
+}
+
+/// A model point that lies on a scene edge.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct OnEdge {
+    /// The pixel it lies on.
+    at: (i32, i32),
+    /// Its offset from the reference point, and its direction, both turned into the scene.
+    d: Vec2f,
+    t: Vec2f,
+}
+
+impl FinestLevel<'_> {
+    /// Collect the model points that lie on a scene edge at `m`.
+    fn on_edges(&self, m: &ShapeMatch, out: &mut Vec<OnEdge>) {
+        let up = (1usize << self.level) as f32;
+        let shift = 0.5 * (up - 1.0);
+        let (x0, y0) = ((m.position.x - shift) / up, (m.position.y - shift) / up);
+        let ((sn, cs), s) = (m.angle().sin_cos(), m.scale());
+        let turned = |v: Vec2f| Vec2f::new(cs * v.x - sn * v.y, sn * v.x + cs * v.y);
+        let (w, h) = (self.field.width(), self.field.height());
+        out.clear();
+        for p in self.points {
+            let d = turned(p.d) * s;
+            let (x, y) = ((x0 + d.x).round(), (y0 + d.y).round());
+            if !(x >= 0.0 && y >= 0.0 && x < w as f32 && y < h as f32) {
+                continue;
+            }
+            let (gx, gy) = self.field.dir_at(x as usize, y as usize);
+            let t = turned(p.t);
+            let c = t.x * gx + t.y * gy;
+            let agree = if self.polarity == Polarity::Match {
+                c
+            } else {
+                c.abs()
+            };
+            if agree >= ON_EDGE_COS {
+                out.push(OnEdge {
+                    at: (x as i32, y as i32),
+                    d,
+                    t,
+                });
+            }
+        }
+    }
+}
 
 /// Reusable stamp buffer for overlap tests.
 ///
@@ -47,24 +113,19 @@ impl InstanceMask {
     }
 
     #[inline]
-    fn hit(&self, x: i32, y: i32) -> bool {
+    fn hit(&self, (x, y): (i32, i32)) -> bool {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
             return false;
         }
         self.data[y as usize * self.width + x as usize] == self.stamp
     }
 
-    /// Stamp a 3×3 footprint so that a neighbouring instance one pixel off
-    /// still registers as overlapping.
-    fn mark(&mut self, x: i32, y: i32) {
-        for dy in -1i32..=1 {
-            for dx in -1i32..=1 {
-                let (nx, ny) = (x + dx, y + dy);
-                if nx < 0 || ny < 0 || nx as usize >= self.width || ny as usize >= self.height {
-                    continue;
-                }
-                self.data[ny as usize * self.width + nx as usize] = self.stamp;
-            }
+    /// Stamp every pixel within `reach` of a pixel of the image, along both axes.
+    fn mark(&mut self, (x, y): (i32, i32), reach: i32) {
+        let range =
+            |c: i32, n: usize| (c - reach).max(0) as usize..((c + reach + 1) as usize).min(n);
+        for y in range(y, self.height) {
+            self.data[y * self.width..][range(x, self.width)].fill(self.stamp);
         }
     }
 }
@@ -77,12 +138,11 @@ impl InstanceMask {
 /// output of a deterministic algorithm non-deterministic.
 pub(crate) fn suppress(
     mask: &mut InstanceMask,
-    (width, height): (usize, usize),
-    points: &[ModelPoint],
+    finest: &FinestLevel<'_>,
     matches: &mut [ShapeMatch],
     max_overlap: f32,
     max_matches: Option<NonZeroUsize>,
-    scratch: &mut Vec<(i32, i32)>,
+    scratch: &mut Vec<OnEdge>,
 ) -> Vec<ShapeMatch> {
     matches.sort_unstable_by(|a, b| {
         b.score
@@ -107,35 +167,31 @@ pub(crate) fn suppress(
     // allocated rather than sized up front.
     let cap = max_matches.map(NonZeroUsize::get);
     if cap == Some(1) || matches.len() < 2 {
-        return matches[..matches.len().min(1)].to_vec();
+        let mut best = matches[..matches.len().min(1)].to_vec();
+        if let Some(m) = best.first_mut() {
+            finest.on_edges(m, scratch);
+            m.constraint = Some(constraint(scratch));
+        }
+        return best;
     }
 
-    mask.begin(width, height);
+    mask.begin(finest.field.width(), finest.field.height());
+    let reach = (REACH_PX >> finest.level).max(1);
     let mut kept = 0;
-    let n = points.len().max(1);
 
     for i in 0..matches.len() {
         if cap == Some(kept) {
             break;
         }
-        let m = &matches[i];
-        let (sn, cs) = m.angle().sin_cos();
-        let s = m.scale();
-        scratch.clear();
-        scratch.extend(points.iter().map(|p| {
-            (
-                (m.position.x + s * (cs * p.d.x - sn * p.d.y)).round() as i32,
-                (m.position.y + s * (sn * p.d.x + cs * p.d.y)).round() as i32,
-            )
-        }));
-
-        let hits = scratch.iter().filter(|&&(x, y)| mask.hit(x, y)).count();
-        if hits as f32 / n as f32 > max_overlap {
+        finest.on_edges(&matches[i], scratch);
+        let taken = scratch.iter().filter(|p| mask.hit(p.at)).count();
+        if taken as f32 / scratch.len().max(1) as f32 > max_overlap {
             continue;
         }
-        for &(x, y) in scratch.iter() {
-            mask.mark(x, y);
+        for p in scratch.iter() {
+            mask.mark(p.at, reach);
         }
+        matches[i].constraint = Some(constraint(scratch));
         // Only move past already rejected entries. Unvisited scores stay ordered.
         matches.swap(kept, i);
         kept += 1;
@@ -143,191 +199,193 @@ pub(crate) fn suppress(
     matches[..kept].to_vec()
 }
 
+fn constraint(on_edges: &[OnEdge]) -> PoseConstraint {
+    PoseConstraint::of(on_edges.iter().map(|p| (p.d, p.t)))
+}
+
 #[cfg(test)]
 mod tests {
     use core::num::NonZeroUsize;
 
-    use super::{InstanceMask, suppress};
-    use crate::matching::matcher::ShapeMatch;
+    use super::{FinestLevel, InstanceMask, suppress};
+    use crate::matching::config::Polarity;
+    use crate::matching::found::ShapeMatch;
     use crate::matching::model::ModelPoint;
-    use vm_primitives::{Point2f, Vec2f, similarity_from_parts};
+    use vm_primitives::{DirectionField, Image, Point2f, SmoothKind, Vec2f, similarity_from_parts};
 
-    /// A 40-point ring of radius 20 centred on the origin.
-    fn ring() -> Vec<ModelPoint> {
-        (0..40)
+    /// `n` points of a ring of radius `r` centred on the origin.
+    fn ring(r: f32, n: usize) -> Vec<ModelPoint> {
+        (0..n)
             .map(|i| {
-                let a = i as f32 * core::f32::consts::TAU / 40.0;
+                let (sn, cs) = (i as f32 * core::f32::consts::TAU / n as f32).sin_cos();
                 ModelPoint {
-                    d: Vec2f::new(20.0 * a.cos(), 20.0 * a.sin()),
-                    t: Vec2f::new(a.cos(), a.sin()),
+                    d: Vec2f::new(r * cs, r * sn),
+                    t: Vec2f::new(cs, sn),
                 }
             })
             .collect()
     }
 
+    /// Dark discs `(x, y, radius)` on a bright ground, at most 300 px wide.
+    fn field(discs: &[(f32, f32, f32)]) -> DirectionField {
+        let img = Image::from_fn(300, 300, |x, y| {
+            let outside = |&(cx, cy, r): &(f32, f32, f32)| {
+                ((x as f32 - cx).hypot(y as f32 - cy) - r + 1.0).clamp(0.0, 2.0)
+            };
+            100.0 * discs.iter().map(outside).fold(2.0, f32::min)
+        });
+        let mut field = DirectionField::new();
+        field
+            .build(&img, SmoothKind::Binomial3, 1.0)
+            .expect("a valid setting");
+        field
+    }
+
     fn at(x: f32, y: f32, score: f32) -> ShapeMatch {
-        ShapeMatch {
-            pose: similarity_from_parts(Vec2f::new(x, y), 0.0, 1.0),
-            position: Point2f::new(x, y),
-            score,
-            support: 40,
+        let pose = similarity_from_parts(Vec2f::new(x, y), 0.0, 1.0);
+        ShapeMatch::new(pose, Point2f::new(x, y), score, 40, 0)
+    }
+
+    /// The places and scores kept of `matches`, in a scene of discs of radius 20 at `parts`.
+    fn kept(
+        parts: &[(f32, f32)],
+        points: &[ModelPoint],
+        matches: &mut [ShapeMatch],
+        max_matches: Option<NonZeroUsize>,
+    ) -> Vec<(f32, f32, f32)> {
+        let discs: Vec<_> = parts.iter().map(|&(x, y)| (x, y, 20.0)).collect();
+        let finest = FinestLevel {
+            field: &field(&discs),
+            points,
+            polarity: Polarity::Match,
             level: 0,
-        }
+        };
+        let mut mask = InstanceMask::default();
+        suppress(
+            &mut mask,
+            &finest,
+            matches,
+            0.5,
+            max_matches,
+            &mut Vec::new(),
+        )
+        .iter()
+        .map(|m| (m.position.x, m.position.y, m.score))
+        .collect()
     }
 
     #[test]
     fn coincident_instances_collapse_to_the_best_one() {
-        let mut mask = InstanceMask::default();
-        let mut scratch = Vec::new();
-        let out = suppress(
-            &mut mask,
-            (200, 200),
-            &ring(),
+        let out = kept(
+            &[(100.0, 100.0)],
+            &ring(20.0, 40),
             &mut [at(100.0, 100.0, 0.8), at(101.0, 100.0, 0.9)],
-            0.5,
             None,
-            &mut scratch,
         );
-        assert_eq!(out.len(), 1);
-        assert!((out[0].score - 0.9).abs() < 1e-6);
+        assert_eq!(out, [(101.0, 100.0, 0.9)]);
+    }
+
+    /// Half of the points of the second pose lie on nothing. They must not vouch for it.
+    #[test]
+    fn a_second_pose_on_the_same_edges_is_the_same_part() {
+        // A larger ring that touches the disc from outside follows it over a quarter turn.
+        let mut points = ring(20.0, 120);
+        points.extend(ring(28.0, 160));
+        let out = kept(
+            &[(100.0, 100.0)],
+            &points,
+            &mut [at(100.0, 100.0, 0.9), at(108.0, 100.0, 0.6)],
+            None,
+        );
+        assert_eq!(out, [(100.0, 100.0, 0.9)]);
     }
 
     #[test]
     fn disjoint_instances_both_survive() {
-        let mut mask = InstanceMask::default();
-        let mut scratch = Vec::new();
-        let out = suppress(
-            &mut mask,
-            (300, 300),
-            &ring(),
+        let out = kept(
+            &[(60.0, 60.0), (220.0, 220.0)],
+            &ring(20.0, 40),
             &mut [at(60.0, 60.0, 0.8), at(220.0, 220.0, 0.9)],
-            0.5,
             None,
-            &mut scratch,
         );
-        assert_eq!(out.len(), 2);
-        // Highest score first.
-        assert!(out[0].score > out[1].score);
+        assert_eq!(out, [(220.0, 220.0, 0.9), (60.0, 60.0, 0.8)]);
     }
 
+    /// The decisive case for shared edges over bounding boxes: the box of each disc overlaps
+    /// that of the next, and their edges touch at a point.
     #[test]
-    fn concentric_rings_of_different_radius_do_not_suppress_each_other() {
-        // The decisive case for point overlap over bounding-box IoU: a small
-        // ring sits entirely inside the large ring's bounding box, yet shares
-        // no edge pixels with it.
-        let big = ring();
-        let small: Vec<ModelPoint> = big
-            .iter()
-            .map(|p| ModelPoint {
-                d: p.d * 0.35,
-                t: p.t,
-            })
-            .collect();
-        let mut mask = InstanceMask::default();
-        let mut scratch = Vec::new();
-
-        // Stamp the big ring first, then test the small one against it.
-        let out = suppress(
-            &mut mask,
-            (200, 200),
-            &big,
-            &mut [at(100.0, 100.0, 0.9)],
-            0.5,
-            None,
-            &mut scratch,
-        );
-        assert_eq!(out.len(), 1);
-
-        let out = suppress(
-            &mut mask,
-            (200, 200),
-            &small,
-            &mut [at(100.0, 100.0, 0.9), at(100.0, 100.0, 0.8)],
-            0.5,
-            None,
-            &mut scratch,
-        );
-        assert_eq!(out.len(), 1, "the two identical small rings must collapse");
+    fn touching_instances_all_survive() {
+        let places = [(60.0, 60.0), (88.0, 88.0), (128.0, 88.0)];
+        let mut matches = places.map(|(x, y)| at(x, y, 0.9));
+        let out = kept(&places, &ring(20.0, 40), &mut matches, None);
+        assert_eq!(out, places.map(|(x, y)| (x, y, 0.9)));
     }
 
     #[test]
     fn max_matches_caps_the_output() {
-        let mut mask = InstanceMask::default();
-        let mut scratch = Vec::new();
-        let out = suppress(
-            &mut mask,
-            (400, 400),
-            &ring(),
+        let out = kept(
+            &[(60.0, 60.0), (200.0, 60.0), (60.0, 200.0)],
+            &ring(20.0, 40),
             &mut [
                 at(60.0, 60.0, 0.7),
                 at(200.0, 60.0, 0.9),
                 at(60.0, 200.0, 0.8),
             ],
-            0.5,
             NonZeroUsize::new(2),
-            &mut scratch,
         );
-        assert_eq!(out.len(), 2);
-        assert!((out[0].score - 0.9).abs() < 1e-6);
-        assert!((out[1].score - 0.8).abs() < 1e-6);
+        assert_eq!(out, [(200.0, 60.0, 0.9), (60.0, 200.0, 0.8)]);
     }
 
     #[test]
     fn rejected_candidates_do_not_consume_the_limit_or_change_tie_order() {
-        let first = at(60., 60., 0.9);
-        let second = at(60., 200., 0.7);
-        let mut candidates = [
-            at(200., 60., 0.7),
-            at(61., 60., 0.8),
-            second.clone(),
-            first.clone(),
-        ];
-        let result = suppress(
-            &mut InstanceMask::default(),
-            (300, 300),
-            &ring(),
-            &mut candidates,
-            0.5,
+        let out = kept(
+            &[(60.0, 60.0), (60.0, 200.0), (200.0, 60.0)],
+            &ring(20.0, 40),
+            &mut [
+                at(200.0, 60.0, 0.7),
+                at(61.0, 60.0, 0.8),
+                at(60.0, 200.0, 0.7),
+                at(60.0, 60.0, 0.9),
+            ],
             NonZeroUsize::new(2),
-            &mut Vec::new(),
         );
-        assert_eq!(result, [first, second]);
+        assert_eq!(out, [(60.0, 60.0, 0.9), (60.0, 200.0, 0.7)]);
     }
 
     #[test]
-    fn output_order_is_deterministic_for_equal_scores() {
-        let mut mask = InstanceMask::default();
-        let mut scratch = Vec::new();
-        let mut input = [
-            at(200.0, 60.0, 0.75),
-            at(60.0, 200.0, 0.75),
-            at(60.0, 60.0, 0.75),
-        ];
-        let a = suppress(
-            &mut mask,
-            (400, 400),
-            &ring(),
-            &mut input.clone(),
-            0.5,
-            None,
-            &mut scratch,
+    fn equal_scores_are_ordered_by_position() {
+        let parts = [(200.0, 60.0), (60.0, 200.0), (60.0, 60.0)];
+        let mut matches = parts.map(|(x, y)| at(x, y, 0.75));
+        let out = kept(&parts, &ring(20.0, 40), &mut matches, None);
+        assert_eq!(
+            out,
+            [(60.0, 60.0, 0.75), (60.0, 200.0, 0.75), (200.0, 60.0, 0.75)]
         );
-        let b = suppress(
-            &mut mask,
-            (400, 400),
-            &ring(),
-            &mut input,
-            0.5,
-            None,
-            &mut scratch,
-        );
-        let key = |v: &Vec<ShapeMatch>| {
-            v.iter()
-                .map(|m| (m.position.x, m.position.y))
-                .collect::<Vec<_>>()
+    }
+
+    #[test]
+    fn a_match_says_how_well_the_edges_it_lies_on_hold_it() {
+        let points = ring(20.0, 40);
+        let finest = |field| FinestLevel {
+            field,
+            points: &points,
+            polarity: Polarity::Match,
+            level: 0,
         };
-        assert_eq!(key(&a), key(&b));
-        // Equal scores are broken by position, smallest x first.
-        assert_eq!(key(&a)[0], (60.0, 60.0));
+        let (scene, empty) = (field(&[(60.0, 60.0, 20.0)]), field(&[]));
+        for (field, held) in [(&scene, 20.0), (&empty, 0.0)] {
+            let mut mask = InstanceMask::default();
+            let matches = &mut [at(60.0, 60.0, 0.9)];
+            let out = suppress(
+                &mut mask,
+                &finest(field),
+                matches,
+                0.5,
+                None,
+                &mut Vec::new(),
+            );
+            let c = out[0].constraint.expect("it was measured");
+            assert!((c.position - held).abs() < 1.0, "{c:?}");
+        }
     }
 }

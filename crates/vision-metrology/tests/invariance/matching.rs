@@ -277,8 +277,13 @@ fn from_polylines(p: &[Point2f], _unit: f32) -> Reading {
         &ShapeModelConfig::default(),
     ))
 }
+/// Two directions in turn: edges in one direction only make no model.
+fn crossed(p: &[Point2f]) -> Vec<Vec2f> {
+    let along = [Vec2f::new(1.0, 0.0), Vec2f::new(0.0, 1.0)];
+    along.into_iter().cycle().take(p.len()).collect()
+}
 fn from_points(p: &[Point2f], _unit: f32) -> Reading {
-    let dirs = vec![Vec2f::new(1.0, 0.0); p.len()];
+    let dirs = crossed(p);
     geometry(ShapeModel::from_directed_points(
         p,
         &dirs,
@@ -288,7 +293,8 @@ fn from_points(p: &[Point2f], _unit: f32) -> Reading {
 fn from_edgels(p: &[Point2f], _unit: f32) -> Reading {
     let edgels: Vec<Edgel> = p
         .iter()
-        .map(|&p| Edgel::new(p, Vec2f::new(1.0, 0.0), 100.0, (0, 0)))
+        .zip(crossed(p))
+        .map(|(&p, n)| Edgel::new(p, n, 100.0, (0, 0)))
         .collect();
     geometry(ShapeModel::from_edgels(
         &edgels,
@@ -296,7 +302,7 @@ fn from_edgels(p: &[Point2f], _unit: f32) -> Reading {
     ))
 }
 fn resampled(p: &[Point2f], _unit: f32) -> Reading {
-    let dirs = vec![Vec2f::new(1.0, 0.0); p.len()];
+    let dirs = crossed(p);
     let model = ShapeModel::from_directed_points(p, &dirs, &ShapeModelConfig::default());
     geometry(model.and_then(|m| m.resample_at(1.0)))
 }

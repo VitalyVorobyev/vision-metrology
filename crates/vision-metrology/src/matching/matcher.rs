@@ -1,6 +1,7 @@
 //! Coarse-to-fine shape search.
 
 use std::f32::consts::{PI, TAU};
+use std::num::NonZeroUsize;
 
 use vm_primitives::{
     AsImageView, DirectionField, Error, Pixel, Point2f, Pyramid, PyramidConfig, Similarity2f,
@@ -8,70 +9,19 @@ use vm_primitives::{
 };
 
 use super::config::{Polarity, Refinement, ShapeSearchConfig};
+use super::found::ShapeMatch;
 use super::model::{ModelPoint, ShapeModel};
-use super::nms::{InstanceMask, suppress};
+use super::nms::{FinestLevel, InstanceMask, OnEdge, suppress};
 use super::refine::{
     CAPTURE_PX, LevelField, Pose, SceneEdges, capture, interpolate, least_squares,
 };
 use super::score::{Bound, RotPoint, rotate_into, score_pose, score_span};
 use super::search::{Candidate, Grid, Span, cap_candidates, collect_local_maxima, second_budget};
 
-/// One located instance of a [`ShapeModel`].
-#[derive(Debug, Clone, PartialEq)]
-#[non_exhaustive]
-pub struct ShapeMatch {
-    /// Maps reference-image coordinates to scene coordinates.
-    ///
-    /// The model origin is baked in, so a point measured in the reference image
-    /// — a fiducial, a measurement ROI corner — maps into the scene with
-    /// `pose * p` and no offset bookkeeping:
-    /// `Translation(position) ∘ sR ∘ Translation(−model.origin())`.
-    pub pose: Similarity2f,
-    /// Where the model's reference point landed, in level-0 image coordinates.
-    pub position: Point2f,
-    /// Similarity score in `[0, 1]`; roughly `1 − occluded_fraction`.
-    pub score: f32,
-    /// Model points that found any gradient at all.
-    ///
-    /// `support / point_count` and `score` differ when edges are present but
-    /// misoriented, which is the signature of a wrong pose on a busy scene.
-    pub support: usize,
-    /// Pyramid level the reported score was evaluated at.
-    pub level: usize,
-}
-
-impl ShapeMatch {
-    /// A match from its stored values, or one made up for a test. The arguments are the
-    /// fields, and nothing is checked: `position` must be where `pose` takes the model's
-    /// [`origin`](ShapeModel::origin).
-    pub fn new(
-        pose: Similarity2f,
-        position: Point2f,
-        score: f32,
-        support: usize,
-        level: usize,
-    ) -> Self {
-        Self {
-            pose,
-            position,
-            score,
-            support,
-            level,
-        }
-    }
-
-    /// Rotation in radians, wrapped to `(-π, π]`.
-    #[inline]
-    pub fn angle(&self) -> f32 {
-        self.pose.isometry.rotation.angle()
-    }
-
-    /// Uniform scale factor.
-    #[inline]
-    pub fn scale(&self) -> f32 {
-        self.pose.scaling()
-    }
-}
+/// A coarsest level of fewer points than this cannot tell the part from its neighbourhood.
+const FEW_POINTS: usize = 24;
+/// Where one match is asked for, one of this score ends the search.
+const CERTAIN_SCORE: f32 = 0.95;
 
 /// Score maps for a rolling three-angle window.
 #[derive(Debug, Default)]
@@ -160,7 +110,7 @@ pub struct ShapeMatcher {
     maps: MapBuffers,
     mask: InstanceMask,
     refined: Vec<ShapeMatch>,
-    nms_scratch: Vec<(i32, i32)>,
+    nms_scratch: Vec<OnEdge>,
     truncated: bool,
 }
 
@@ -176,8 +126,8 @@ impl ShapeMatcher {
     /// "not present" from "gave up" — worth surfacing when a search on a
     /// cluttered scene comes back empty.
     ///
-    /// It does not count the further positions that a search without a match
-    /// [tries](super::ShapeSearchTuning::max_candidates): those are always only the best few.
+    /// It does not count the further positions that a search without a match, or for a model of few
+    /// points, [tries](super::ShapeSearchTuning::max_candidates): those are always only the best few.
     #[inline]
     pub fn truncated(&self) -> bool {
         self.truncated
@@ -312,24 +262,35 @@ impl ShapeMatcher {
             );
         }
         self.truncated = cap_candidates(&mut self.cands, cfg.tuning.max_candidates);
+        self.refined.clear();
         self.descend(model, cfg, &limits);
 
         // A coarse outline of few points, or a partly hidden one, scores alike over a ridge
         // several steps long, and the ridge peaks where the descent can no longer reach the
-        // part. When no peak leads to a match, the best positions of the single angles are tried.
-        // `truncated` speaks of the first candidates only.
-        if self.refined.is_empty() && !self.shoulders.is_empty() {
+        // part. The best position of each angle can. Of few points, a wrong pose can also score
+        // well enough to be taken for the part, and one of several parts for all of them.
+        let certain = cfg.max_matches == NonZeroUsize::new(1)
+            && self.refined.iter().any(|m| m.score >= CERTAIN_SCORE);
+        let done = !self.refined.is_empty() && (lvl.points.len() >= FEW_POINTS || certain);
+        if !done && !self.shoulders.is_empty() {
             let budget = second_budget(cfg.tuning.max_candidates);
             cap_candidates(&mut self.shoulders, budget);
             core::mem::swap(&mut self.cands, &mut self.shoulders);
+            let first = self.refined.len();
             self.descend(model, cfg, &limits);
+            self.rebuild_tiles(model, &limits, first);
         }
 
-        let base = self.pyr.level(0).expect("nonempty pyramid");
+        let last = limits.levels.1;
+        let finest = FinestLevel {
+            field: &self.fields[last],
+            points: &model.level(last).expect("last < num_levels").points,
+            polarity: model.polarity(),
+            level: last,
+        };
         Ok(suppress(
             &mut self.mask,
-            (base.width(), base.height()),
-            &model.level(0).expect("level 0 exists").points,
+            &finest,
             &mut self.refined,
             cfg.max_overlap,
             cfg.max_matches,
@@ -337,8 +298,25 @@ impl ShapeMatcher {
         ))
     }
 
-    /// Take the candidates of the top level down to the finest one, and leave the poses that
-    /// reach the minimum score there in `refined`.
+    /// Build the tiles under the first matches again, which a second descent has cleared.
+    fn rebuild_tiles(&mut self, model: &ShapeModel, limits: &Limits, first: usize) {
+        let (top, last) = limits.levels;
+        if first == 0 || last == top {
+            return;
+        }
+        let img = self.pyr.level(last).expect("last < n_lv");
+        let radius = model.level(last).expect("last < num_levels").radius;
+        let field = &mut self.fields[last];
+        let mut tiled = field.begin_tiled_f32(img, model.smooth(), limits.min_contrast);
+        let up = (1usize << last) as f32;
+        for m in &self.refined {
+            let (x, y) = (m.position.x / up, m.position.y / up);
+            ensure_tiles_at(&mut tiled, radius, x as i32, y as i32, m.scale());
+        }
+    }
+
+    /// Take the candidates of the top level down to the finest one, and add the poses that
+    /// reach the minimum score there to `refined`.
     fn descend(&mut self, model: &ShapeModel, cfg: &ShapeSearchConfig, limits: &Limits) {
         let (top, last) = limits.levels;
         let (min_contrast, scales) = (limits.min_contrast, limits.scales);
@@ -423,7 +401,6 @@ impl ShapeMatcher {
             0.0
         };
 
-        refined.clear();
         for cand in cands.iter() {
             let mut pose = Pose {
                 x: cand.x as f32,
@@ -481,6 +458,7 @@ impl ShapeMatcher {
                 score,
                 support,
                 level: last,
+                constraint: None,
             });
         }
     }

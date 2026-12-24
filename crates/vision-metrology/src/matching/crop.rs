@@ -11,7 +11,7 @@
 
 use vm_primitives::{Error, Point2f, Rect2f, Similarity2f, Vec2f};
 
-use super::matcher::ShapeMatch;
+use super::found::ShapeMatch;
 use super::model::ShapeModel;
 use crate::warp::Map;
 
@@ -220,13 +220,7 @@ mod tests {
         // Model origin at (0, 0) so `pose` reduces to a plain similarity —
         // enough to test the crop geometry in isolation from `ShapeModel`.
         let pose = similarity_from_parts(Vec2f::new(position.x, position.y), angle, scale);
-        ShapeMatch {
-            pose,
-            position,
-            score: 1.0,
-            support: 0,
-            level: 0,
-        }
+        ShapeMatch::new(pose, position, 1.0, 0, 0)
     }
 
     #[test]

@@ -6,6 +6,7 @@ use vm_primitives::{
 };
 
 use super::config::ShapeModelConfig;
+use super::constraint::is_one_direction;
 use super::model::{ModelPoint, ShapeModel, ShapeModelLevel, TeachPoint};
 
 /// Hard ceiling on automatically chosen pyramid levels.
@@ -129,6 +130,9 @@ impl ShapeModelBuilder {
     ///   `min_contrast`.
     /// - [`Error::OutOfBounds`] when the ROI does not lie inside the image.
     /// - [`Error::InsufficientData`] when too few edge points survive.
+    /// - [`Error::Degenerate`] when the edges all run in one direction, to within about 2°. A match
+    ///   could lie anywhere along them. Edges that hold the position weakly are no error: see
+    ///   [`ShapeModel::constraint`].
     pub fn build<P: Pixel>(
         &mut self,
         img: impl AsImageView<Pixel = P>,
@@ -298,7 +302,7 @@ impl ShapeModel {
     /// [`Error::InsufficientData`] when fewer than `min_points_per_level` edgels
     /// survive, [`Error::InvalidConfig`] for the settings that
     /// [`ShapeModelBuilder::build`] refuses, [`Error::Degenerate`] when a position or
-    /// direction is not finite.
+    /// direction is not finite, or when all edges run in one direction.
     pub fn from_edgels(edgels: &[Edgel], cfg: &ShapeModelConfig) -> Result<Self, Error> {
         // There is no image here to measure a range against, and inventing one
         // from the edgel strengths would make the threshold depend on the very
@@ -651,6 +655,13 @@ pub(super) fn assemble(
         let radius = points.iter().fold(0.0f32, |m, p| m.max(p.d.norm()));
         if level > 0 && radius < MIN_LEVEL_RADIUS {
             break;
+        }
+
+        if level == 0 && is_one_direction(points.iter().map(|p| p.t)) {
+            return Err(Error::Degenerate(
+                "shape model: all its edges run in one direction, which leaves the position \
+                 along them free; include an edge across them",
+            ));
         }
 
         stratify(&mut points);
