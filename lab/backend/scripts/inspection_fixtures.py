@@ -294,6 +294,9 @@ def run_recipes(client: TestClient, files: dict[str, bytes], mapping: dict[str, 
     dimensions = plate_dimensions(1.0)[:2]
     request, response = run(base | {"name": "plate crowd", "unit": "px", "dimensions": dimensions}, [crowd, good])
     out["recipe_crowd"] = ("One part expected: two are there, then one.", request, response)
+    close = [dimensions[0], dimensions[1] | {"allowance": 0.4}]
+    request, response = run(base | {"name": "plate crowd close", "unit": "px", "dimensions": close}, [crowd])
+    out["recipe_crowd_close"] = ("Two parts for one, which is uncertain by a dimension too.", request, response)
     # The same bore twice: only the smaller allowance leaves it inside its limits by k times as much.
     allowances = [dimensions[0] | {"name": f"allowance {a}", "allowance": a} for a in (0.25, 0.4)]
     request, response = run(base | {"name": "plate allowance", "unit": "px", "dimensions": allowances}, [good])

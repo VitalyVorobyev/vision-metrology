@@ -99,6 +99,7 @@ fn the_runs_match_the_goldens() {
         "recipe_mm",
         "recipe_missing",
         "recipe_crowd",
+        "recipe_crowd_close",
         "recipe_allowance",
     ] {
         let fixture = golden(name);

@@ -143,18 +143,19 @@ A recipe holds all that an inspection needs. This one uses the built-in sample f
 The standard deviation covers the scatter of the edges, not the bias of the light, the focus or
 the calibration, and it is too small when calipers overlap. Give each dimension an **allowance** for
 the rest: a standard deviation in the unit of its limits, which the verdict adds in quadrature. The guide says
-[how much to allow](../docs/dimensions.md#what-the-standard-deviation-covers). Without one, the results
-say that the verdict counts the random error only.
+[how much to allow for one edge](../docs/dimensions.md#what-the-standard-deviation-covers); a diameter takes
+twice that, and a gap √2 times. Without an allowance, the results say that the verdict counts the random
+error only. Changing between pixels and millimetres sets it back to 0.
 
 **Smaller angle, 0–90°** is what two lines enclose, whichever way they run: a corner of 92° reads 88°.
-So no limit is above 90°. For a right angle use Perpendicularity, or a lower limit alone.
+So neither the nominal nor a limit is above 90°. For a right angle use Perpendicularity, or a lower limit alone.
 
 An object that no dimension uses is measured but decides nothing. The recipe marks it.
 
 A frame that is clipped, too dark or blurred gets a **warning**, by limits that the recipe sets
 under Image checks. Such a warning does not change a verdict. A frame with **more parts than expected**
-gets one too, and there it does: one part was not measured, so none of them passes. A part that
-would is uncertain.
+gets one too, and there it does: one part was not measured, so none of them passes. What would pass
+is uncertain.
 
 ### Recipes
 

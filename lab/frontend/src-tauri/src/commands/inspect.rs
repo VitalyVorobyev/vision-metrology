@@ -455,7 +455,7 @@ impl Inspection<'_> {
         for (i, m) in found.iter().enumerate() {
             let mut part = self.part(i, &image, m, metric.as_ref())?;
             // One part was not measured, and which one is only a matter of the scores.
-            if too_many && part.verdict == "pass" {
+            if too_many && part.verdict != "fail" {
                 part.verdict = "uncertain";
                 part.reason = Some("the frame holds more parts than the recipe expects".into());
             }

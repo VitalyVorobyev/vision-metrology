@@ -226,7 +226,7 @@ def inspect_frame(recipe: Recipe, image_id: str, overlay: bool) -> InspectedFram
         warnings.append("more_parts")
         # One part was not measured, and which one is only a matter of the scores.
         for part in parts:
-            if part.verdict == "pass":
+            if part.verdict != "fail":
                 part.verdict = "uncertain"
                 part.reason = "the frame holds more parts than the recipe expects"
     parts += [_no_part(recipe, i, "not_found", "the part was not found") for i in range(len(parts), wanted)]

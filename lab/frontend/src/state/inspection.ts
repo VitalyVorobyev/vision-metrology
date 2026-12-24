@@ -185,7 +185,8 @@ function csvField(value: CsvValue): string {
 /** The results as CSV (RFC 4180): a header, then one line per part and dimension. */
 export function resultsCsv(run: Pick<InspectionRun, "recipe" | "frames" | "total">): string {
   const { recipe, frames } = run;
-  const lines = resultRows(frames).map(({ frame, part, dimension: d }) => {
+  const lines = resultRows(frames).map((row) => {
+    const { frame, part, dimension: d } = row;
     const { pose } = part;
     const [a, b] = d.fits;
     const fields: Record<(typeof CSV_HEADER)[number], CsvValue> = {
@@ -218,7 +219,7 @@ export function resultsCsv(run: Pick<InspectionRun, "recipe" | "frames" | "total
       b_used: b?.n_used,
       b_calipers: b?.n_calipers,
       b_rms: b?.rms,
-      verdict: d.verdict,
+      verdict: d.verdict === "pass" ? verdictOf(row) : d.verdict,
       reason: d.reason ?? part.reason,
       warnings: frame.warnings.join(" "),
     };
@@ -310,9 +311,10 @@ export function frameOverlay(
 ): MeasurePrimitive[] {
   return frame.parts.flatMap((part) => {
     const worst = (id: string): MarkTone | undefined => {
-      const tones = part.dimensions.flatMap((dimension) =>
-        objectIds(recipe, { key: "", frame, part, dimension }).has(id) ? [markTone(dimension.verdict)] : [],
-      );
+      const tones = part.dimensions.flatMap((dimension) => {
+        const row = { key: "", frame, part, dimension };
+        return objectIds(recipe, row).has(id) ? [markTone(verdictOf(row))] : [];
+      });
       return tones.includes("defect") ? "defect" : tones.includes("warn") ? "warn" : tones[0];
     };
     const all = toMeasurePrimitives(part.overlay ?? []);
@@ -321,8 +323,11 @@ export function frameOverlay(
     const marks = all.flatMap((p): MeasurePrimitive[] => {
       const id = p.id ?? "";
       const state: OverlayState = selected.has(id) ? "selected" : hovered.has(id) ? "hover" : "default";
-      const tone = worst(id);
-      if (isFit(p)) return [{ ...p, state, ...(tone && { tone }) }];
+      if (isFit(p)) {
+        const { tone: _fitted, ...mark } = p;
+        const tone = worst(id);
+        return [{ ...mark, state, ...(tone && { tone }) }];
+      }
       // The calipers of every object would hide the part. One without a fit has nothing else.
       return state === "default" && fitted.has(p.id) ? [] : [{ ...p, ...(state === "hover" && { state }) }];
     });

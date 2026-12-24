@@ -102,7 +102,7 @@ describe("the CSV file", () => {
   it("gives the allowance, and the reason of a part that no dimension explains", () => {
     expect(table(recipeOf(allowance), allowance.response.frames as InspectedFrameOut[]).map((l) => l["allowance"])).toEqual(["0.25", "0.4"]);
     const [line] = table(recipeOf(crowd), CROWD);
-    expect(line).toMatchObject({ part_verdict: "uncertain", verdict: "pass", warnings: "more_parts" });
+    expect(line).toMatchObject({ part_verdict: "uncertain", verdict: "uncertain", warnings: "more_parts" });
     expect(line!["reason"]).toBe("the frame holds more parts than the recipe expects");
   });
 
@@ -206,7 +206,8 @@ describe("the summary", () => {
 });
 
 describe("a row and the canvas", () => {
-  const circle = (cx: number, id: string) => ({ kind: "circle" as const, id, cx, cy: 50, r: 10 });
+  // Both backends send every fit in this tone.
+  const circle = (cx: number, id: string) => ({ kind: "circle" as const, id, cx, cy: 50, r: 10, tone: "normal" as const });
   const frame = structuredClone(FRAMES[0]!);
   const [part] = frame.parts;
   part!.overlay = RECIPE.objects.map((_, i) => circle(100 * (i + 1), `part-0-object-${i}`));
@@ -230,6 +231,14 @@ describe("a row and the canvas", () => {
     const overlay = frameOverlay({ ...RECIPE, dimensions: [first!] }, frame, NONE, NONE);
     const toned = overlay.flatMap((p) => (p.kind === "circle" && p.tone !== undefined ? [p.id] : []));
     expect(toned).toEqual([`part-0-object-${RECIPE.objects.findIndex((o) => o.label === first!.a)}`]);
+  });
+
+  it("draws no object as passed in a frame with more parts than expected", () => {
+    const recipe = recipeOf(crowd);
+    const crowded = structuredClone(CROWD[0]!);
+    crowded.parts[0]!.overlay = recipe.objects.map((_, i) => circle(100 * (i + 1), `part-0-object-${i}`));
+    const tones = frameOverlay(recipe, crowded, NONE, NONE).flatMap((p) => (p.kind === "circle" ? [p.tone] : []));
+    expect(new Set(tones)).toEqual(new Set(["warn", undefined]));
   });
 
   it("draws an object in the colour of its worst dimension", () => {

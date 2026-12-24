@@ -18,10 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Lab: a part no longer passes in a frame that holds more parts than the recipe expects.** One of
-  them was not measured, so a part that would pass is uncertain.
-- **Lab: no limit of an angle between two lines is above 90°.** The smaller angle never is, so a corner of
-  92° reads 88°. A recipe of 0.5.0 with such a limit is listed as unreadable: take out the limit in
-  its file, or use perpendicularity.
+  them was not measured, so what would pass is uncertain.
+- **Lab: neither the nominal nor a limit of an angle between two lines is above 90°.** The smaller angle never
+  is, so a corner of 92° reads 88°. A recipe of 0.5.0 with such a value is listed as unreadable: change it
+  in its file, or use perpendicularity.
 - **Lab: the CSV file has new columns:** `run`, `allowance`, `a_used`, `a_calipers`, `a_rms`, `b_used`,
   `b_calipers` and `b_rms`. The file of an unfinished run says so in its name and in `run`.
 - Lab: a recipe marks the objects that no dimension uses, and the image no longer draws them as passed.

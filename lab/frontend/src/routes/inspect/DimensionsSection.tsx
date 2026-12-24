@@ -169,7 +169,7 @@ function DimensionFields({
       </div>
       <Field
         label="Allowance"
-        description="σ of light, focus and calibration. With 0, only the random error counts."
+        description="σ of light, focus and calibration, for the whole dimension: a diameter has twice that of its edge. With 0, only the random error counts."
       >
         <NumberInput
           unit={unit}

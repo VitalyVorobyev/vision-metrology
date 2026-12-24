@@ -308,6 +308,9 @@ def test_parts_are_numbered_from_left_to_right_and_more_than_expected_are_named(
     assert {p["reason"] for p in frame["parts"]} == {"the frame holds more parts than the recipe expects"}
     frame = _run(client, _two(small, PASS, FAIL) | {"name": "crowded and bad"}, scenes.plates_px(poses))
     assert [(p["verdict"], p["reason"]) for p in frame["parts"]] == [("fail", None)] * 2
+    # A part that is uncertain anyway has the reason too: its other dimensions do not pass either.
+    frame = _run(client, _two(small, PASS, UNCERTAIN) | {"name": "crowded and close"}, scenes.plates_px(poses))
+    assert {(p["verdict"], p["reason"]) for p in frame["parts"]} == {("uncertain", "the frame holds more parts than the recipe expects")}
 
 
 def test_an_allowance_widens_the_band_of_uncertain_values(client, recipe):

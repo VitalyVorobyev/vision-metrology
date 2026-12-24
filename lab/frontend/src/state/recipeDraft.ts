@@ -153,7 +153,7 @@ export function withKind(dimension: DimensionIn, kind: DimensionKind, objects: M
   const others = labels(second).filter((label) => label !== a);
   const b = dimension.b != null && others.includes(dimension.b) ? dimension.b : (others[0] ?? "");
   const { name, nominal, lower, upper, k } = dimension;
-  // In the unit of the limits, which only an angle changes.
+  // An allowance is in the unit of the limits, and degrees say nothing about a length.
   const sameUnit = (kind === "line_line_angle") === (dimension.kind === "line_line_angle");
   return {
     ...{ name, kind, a, b: second === undefined ? null : b, nominal, lower: lower ?? null, upper: upper ?? null, k },
@@ -168,6 +168,17 @@ export function newDimension(draft: RecipeIn): DimensionIn {
   const kind = draft.objects.some((o) => o.kind === "circle") ? "diameter" : "gap";
   const name = freeName("dimension", draft.dimensions.map((d) => d.name));
   return withKind({ name, kind, a: "", nominal: 0, lower: null, upper: null, k: 2, allowance: 0 }, kind, draft.objects);
+}
+
+/** `draft` in millimetres with a calibration, or in pixels without one. An allowance in the other
+ * unit would look like one and mean nothing, so it is taken out. */
+export function withCalibration(draft: RecipeIn, calibration: RecipeIn["calibration"] | null): RecipeIn {
+  const unit = calibration == null ? "px" : "mm";
+  const dimensions =
+    unit === draft.unit
+      ? draft.dimensions
+      : draft.dimensions.map((d) => (dimensionUnit(d.kind, unit) === "deg" ? d : { ...d, allowance: 0 }));
+  return { ...draft, calibration: calibration ?? null, unit, dimensions };
 }
 
 /** The labels of the objects that no dimension is between: whatever they show, the part passes. */
