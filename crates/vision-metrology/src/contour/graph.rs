@@ -235,28 +235,14 @@ impl ContourGraph {
 mod tests {
     use super::*;
 
-    fn node(id: NodeId, kind: NodeKind) -> Node {
-        Node {
-            id,
-            kind,
-            p: Point2f::new(id as f32, 0.0),
-            idx: (id, 0),
-            incident_edges: Vec::new(),
-        }
-    }
-
     fn edge(id: EdgeId, points: Vec<Point2f>) -> GraphEdge {
-        let length = points
-            .windows(2)
-            .map(|w| ((w[1].x - w[0].x).powi(2) + (w[1].y - w[0].y).powi(2)).sqrt())
-            .sum();
         GraphEdge {
             id,
             a: 0,
             b: 1,
+            length: points.windows(2).map(|w| (w[1] - w[0]).norm()).sum(),
             points,
             strengths: None,
-            length,
             score: 0.0,
             is_loop: false,
             tangents: None,
@@ -270,166 +256,85 @@ mod tests {
         edge(id, (0..n).map(|i| Point2f::new(i as f32, 0.0)).collect())
     }
 
-    /// Samples a circle of radius `r` at `n` evenly spaced angles.
-    fn arc(id: EdgeId, r: f32, n: usize) -> GraphEdge {
-        edge(
+    #[test]
+    fn nodes_are_selected_by_kind_and_edges_by_length() {
+        use NodeKind::{End, Isolated, Junction, LoopAnchor};
+        let kinds = [End, Junction, Junction, Isolated, LoopAnchor, End, End];
+        let node = |(id, kind)| Node {
             id,
-            (0..n)
-                .map(|i| {
-                    let t = i as f32 / n as f32 * core::f32::consts::TAU;
-                    Point2f::new(r * t.cos(), r * t.sin())
-                })
-                .collect(),
-        )
-    }
-
-    fn graph(nodes: Vec<Node>, edges: Vec<GraphEdge>) -> ContourGraph {
-        ContourGraph {
+            kind,
+            p: Point2f::new(id as f32, 0.0),
+            idx: (id, 0),
+            incident_edges: Vec::new(),
+        };
+        let g = ContourGraph {
             width: 64,
             height: 64,
-            nodes,
-            edges,
+            nodes: kinds.into_iter().enumerate().map(node).collect(),
+            // Lengths 2, 8 and 4.
+            edges: vec![line(0, 3), line(1, 9), line(2, 5)],
+        };
+        assert_eq!((g.num_junctions(), g.num_ends()), (2, 3));
+        let junctions: Vec<NodeId> = g.iter_junctions().map(|n| n.id).collect();
+        assert_eq!(junctions, [1, 2]);
+        let longest_first: Vec<EdgeId> = g.iter_edges_by_length().map(|e| e.id).collect();
+        assert_eq!(longest_first, [1, 2, 0]);
+        // The threshold itself is kept.
+        for (min, kept) in [(0.0, &[0, 1, 2][..]), (4.0, &[1, 2]), (100.0, &[])] {
+            let ids: Vec<EdgeId> = g.filter_edges_min_length(min).map(|e| e.id).collect();
+            assert_eq!(ids, kept, "{min}");
         }
-    }
-
-    #[test]
-    fn node_counts_select_by_kind() {
-        let g = graph(
-            vec![
-                node(0, NodeKind::End),
-                node(1, NodeKind::Junction),
-                node(2, NodeKind::Junction),
-                node(3, NodeKind::Isolated),
-                node(4, NodeKind::LoopAnchor),
-                node(5, NodeKind::End),
-            ],
-            vec![],
-        );
-        assert_eq!(g.num_junctions(), 2);
-        assert_eq!(g.num_ends(), 2);
-        assert_eq!(g.iter_junctions().count(), 2);
-        assert!(
-            g.iter_junctions().all(|n| n.kind == NodeKind::Junction),
-            "iter_junctions must not leak other kinds"
-        );
-        // Isolated and LoopAnchor are counted by neither accessor.
-        assert_eq!(g.nodes.len(), 6);
-    }
-
-    #[test]
-    fn edges_iterate_longest_first() {
-        // Lengths 2, 5, 9 built out of order, so a stable pass-through would fail.
-        let g = graph(vec![], vec![line(0, 3), line(1, 10), line(2, 6)]);
-        let by_len: Vec<EdgeId> = g.iter_edges_by_length().map(|e| e.id).collect();
-        assert_eq!(by_len, vec![1, 2, 0]);
-
-        let lengths: Vec<f32> = g.iter_edges_by_length().map(|e| e.length).collect();
-        assert!(
-            lengths.windows(2).all(|w| w[0] >= w[1]),
-            "lengths must be non-increasing, got {lengths:?}"
-        );
-        assert_eq!(g.iter_edges().count(), 3);
-    }
-
-    #[test]
-    fn min_length_filter_is_inclusive() {
-        let g = graph(vec![], vec![line(0, 3), line(1, 5), line(2, 9)]);
-        // Lengths are 2, 4 and 8.
-        let kept: Vec<EdgeId> = g.filter_edges_min_length(4.0).map(|e| e.id).collect();
-        assert_eq!(kept, vec![1, 2], "the threshold itself must be kept");
-        assert_eq!(g.filter_edges_min_length(0.0).count(), 3);
-        assert_eq!(g.filter_edges_min_length(100.0).count(), 0);
     }
 
     #[test]
     fn geometry_of_a_straight_line() {
         let mut e = line(0, 6);
         e.compute_geometry();
-
-        let tangents = e.tangents.as_ref().expect("tangents computed");
-        let curvatures = e.curvatures.as_ref().expect("curvatures computed");
-        let arc = e.arc_params.as_ref().expect("arc params computed");
+        let tangents = e.tangents.expect("computed");
         assert_eq!(tangents.len(), 6);
-
-        for (i, t) in tangents.iter().enumerate() {
-            assert!(
-                (t.x - 1.0).abs() < 1e-5 && t.y.abs() < 1e-5,
-                "tangent {i} of a +x line must be (1, 0), got ({}, {})",
-                t.x,
-                t.y
-            );
-        }
-        for (i, k) in curvatures.iter().enumerate() {
-            assert!(k.abs() < 1e-4, "curvature {i} of a line must be 0, got {k}");
-        }
-        // Arc parameter spans [0, 1] and, for evenly spaced points, is uniform.
-        assert!((arc[0] - 0.0).abs() < 1e-6);
-        assert!((arc[5] - 1.0).abs() < 1e-6);
+        assert!(tangents.iter().all(|t| (t - Vec2f::x()).norm() < 1e-5));
         assert!(
-            arc.windows(2).all(|w| w[1] > w[0]),
-            "arc parameter must increase strictly"
+            e.curvatures
+                .expect("computed")
+                .iter()
+                .all(|k| k.abs() < 1e-4)
         );
-        assert!((arc[1] - 0.2).abs() < 1e-5, "expected uniform spacing");
+        // From 0 to 1, in step with the length.
+        for (i, s) in e.arc_params.expect("computed").iter().enumerate() {
+            assert!((s - 0.2 * i as f32).abs() < 1e-5, "{i}: {s}");
+        }
     }
 
+    /// The curvature is that of the shape at every point, the ends with their one-sided tangents
+    /// included: however much of the circle there is, and however evenly it is sampled. It is
+    /// positive from +x towards +y, clockwise on screen.
     #[test]
-    fn geometry_of_a_circle_has_constant_curvature() {
-        // A circle of radius r has curvature 1/r everywhere.
+    fn a_circle_has_the_curvature_of_its_radius() {
         let r = 20.0;
-        let mut e = arc(0, r, 64);
-        e.compute_geometry();
-        let curvatures = e.curvatures.as_ref().expect("curvatures computed");
-
-        // `arc` runs from +x towards +y, clockwise on screen: the documented positive turn.
-        // The first and last points count too, although their tangents are one-sided.
-        // All agree with 1/r to 3e-4, which is the sine in place of the angle for this
-        // sampling: sin(2*tau/n) / (2 * chord) with chord = 2*r*sin(pi/n) gives 0.049699.
-        for (i, k) in curvatures.iter().enumerate() {
-            assert!(
-                (k - 1.0 / r).abs() < 1e-3,
-                "curvature {i} should be ~{:.4}, got {k:.4}",
-                1.0 / r
-            );
-        }
-
-        // Traversed the other way the same circle turns counter-clockwise.
-        let mut reversed = arc(2, r, 64);
-        reversed.points.reverse();
-        reversed.compute_geometry();
-        let reversed_k = reversed.curvatures.as_ref().expect("curvatures");
-        for (i, k) in reversed_k.iter().enumerate() {
-            assert!((k + 1.0 / r).abs() < 1e-3, "reversed curvature {i}: {k:.4}");
-        }
-
-        // Curvature must be a property of the shape, not of how long the
-        // contour is. Half the circle, same radius, same curvature. This is
-        // what fails if `ds` is taken from the normalised `arc_params`.
-        let mut half = arc(1, r, 64);
-        half.points.truncate(32);
-        half.compute_geometry();
-        let half_k = half.curvatures.as_ref().expect("curvatures");
-        for (i, k) in half_k.iter().enumerate() {
-            assert!(
-                (k.abs() - 1.0 / r).abs() < 1e-3,
-                "curvature {i} of the half arc should still be ~{:.4}, got {k:.4}",
-                1.0 / r
-            );
-        }
-        // Nor of how evenly it is sampled.
-        let mut uneven = arc(3, r, 64);
-        for (i, p) in uneven.points.iter_mut().enumerate() {
-            let at = i as f32 + [0.0, 0.3, -0.2, 0.1, -0.3][i % 5];
-            let (sin, cos) = (at / 64.0 * core::f32::consts::TAU).sin_cos();
-            *p = Point2f::new(r * cos, r * sin);
-        }
-        uneven.compute_geometry();
-        for (i, k) in uneven.curvatures.iter().flatten().enumerate() {
-            assert!((k - 1.0 / r).abs() < 1e-3, "uneven curvature {i}: {k:.4}");
-        }
-        // Tangents stay unit length.
-        for t in e.tangents.as_ref().expect("tangents").iter() {
-            let n = (t.x * t.x + t.y * t.y).sqrt();
-            assert!((n - 1.0).abs() < 1e-4, "tangent must be unit, got {n}");
+        let circle = |points: usize, uneven: f32, turn: f32| {
+            let on = |i: usize| {
+                let at = i as f32 + uneven * [0.0, 0.3, -0.2, 0.1, -0.3][i % 5];
+                let (sin, cos) = (turn * at / 64.0 * core::f32::consts::TAU).sin_cos();
+                Point2f::new(r * cos, r * sin)
+            };
+            let mut e = edge(0, (0..points).map(on).collect());
+            e.compute_geometry();
+            e
+        };
+        for (points, uneven, turn) in [
+            (64, 0.0, 1.0),
+            (64, 0.0, -1.0),
+            (32, 0.0, 1.0),
+            (64, 1.0, 1.0),
+        ] {
+            let e = circle(points, uneven, turn);
+            for (i, k) in e.curvatures.iter().flatten().enumerate() {
+                // The sine in place of the angle takes 3e-4.
+                let off = (k - turn / r).abs();
+                assert!(off < 1e-3, "{points}, {uneven}, {turn}: {k} at {i}");
+            }
+            let tangents = e.tangents.expect("computed");
+            assert!(tangents.iter().all(|t| (t.norm() - 1.0).abs() < 1e-4));
         }
     }
 }
