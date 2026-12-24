@@ -80,9 +80,6 @@ The other workflows:
   to npm over a trusted publisher (environment `npm`); a pre-release version goes to the
   `next` dist-tag. The first version of the package is published by hand.
 - `publish-docs.yml` publishes the rustdoc to GitHub Pages on every push to `main`.
-- `filter-bench.yml` (manual, and on `filter/**` branches that touch the filter) runs the
-  libblur comparator and the integer kernels on x86_64, with the same numbers reported in
-  [`docs/evidence/filters.md`](docs/evidence/filters.md#linear-filters).
 - `ci.yml` runs the `sequence_bench`, `registration_eval`, `decimation_eval`, `surface_eval` and
   `repeatability` Python tests on synthetic data.
 

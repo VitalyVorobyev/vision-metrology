@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- The `stage_timing` example, and the development tools `tools/contrast_eval` and `tools/filter_bench`. Their
+  results stay in `docs/evidence`, with links to the tools as of 0.5.0.
+
 ## [0.5.0] – 2026-12-24
 
 This release measures dimensions, regions, surfaces and laser profiles, each with a guide from the
@@ -1767,7 +1772,7 @@ are relative to 0.1.0.
 
 - The unused `rayon` feature and the `vm-gallery` crate.
 - The dev-only `trace-cands` feature and its stderr instrumentation in
-  `ShapeMatcher::find`. Time the call from outside, as the `stage_timing` example does.
+  `ShapeMatcher::find`. Time the call from outside.
 - The hidden `pyr::bench_downsample2x2_mean_to_f32_into` hook. `Pyramid::build` is the
   way in; the `downsample` bench measures one level through it under the same IDs.
 - **Breaking:** `core::{to_f32, to_f32_u16}`. Level 0 of a `Pyramid` is the `f32` copy
