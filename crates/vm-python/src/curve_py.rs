@@ -269,6 +269,12 @@ pub struct Curve {
     inner: curve::Curve,
 }
 
+impl From<curve::Curve> for Curve {
+    fn from(inner: curve::Curve) -> Self {
+        Self { inner }
+    }
+}
+
 #[pymethods]
 impl Curve {
     /// `points` is `(N, 2)`. A closed curve joins its last point to its first; a last

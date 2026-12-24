@@ -156,21 +156,43 @@ pub struct Score {
     pub hits: Vec<bool>,
 }
 
-pub struct Stages([Index; 3]);
+/// The points of a chain, its joins sampled at <= 0.5 px as well: a gap that it bridges counts.
+fn chain_samples(chain: &ContourChain) -> Vec<Point2f> {
+    let p = &chain.points;
+    let segments = if chain.closed { p.len() } else { p.len() - 1 };
+    (0..segments)
+        .flat_map(|i| {
+            let (a, b) = (p[i], p[(i + 1) % p.len()]);
+            let n = (2. * (b - a).norm()).ceil().max(1.) as usize;
+            (0..=n).map(move |k| a + (b - a) * (k as f32 / n as f32))
+        })
+        .collect()
+}
+
+/// Edgels, graph edges, chains of edges, fitted lines and arcs.
+pub struct Stages([Index; 4]);
 impl Stages {
     pub fn new(
         height: usize,
         edgels: &[Edgel],
         graph: &ContourGraph,
+        chains: &[ContourChain],
         segments: &[ContourPrimitive],
     ) -> Self {
         Self([
             Index::new(height, edgels.iter().map(|e| (e.p, None))),
             Index::graph(height, graph),
+            Index::new(
+                height,
+                chains
+                    .iter()
+                    .enumerate()
+                    .flat_map(|(id, c)| chain_samples(c).into_iter().map(move |p| (p, Some(id)))),
+            ),
             Index::new(height, segments.iter().flat_map(samples).map(|p| (p, None))),
         ])
     }
-    pub fn score(&self, points: &[Point2f], closed: bool, empty: bool) -> [Score; 3] {
+    pub fn score(&self, points: &[Point2f], closed: bool, empty: bool) -> [Score; 4] {
         self.0
             .each_ref()
             .map(|stage| stage.score(points, closed, empty))

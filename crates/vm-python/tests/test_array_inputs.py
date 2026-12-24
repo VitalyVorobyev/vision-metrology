@@ -674,6 +674,67 @@ def laser_profile(pose):
 
 case("laser_line_to_profile", laser_profile, pose=pose())
 
+# Laser profiles and height maps -------------------------------------------------
+
+
+def section(n=60):
+    """A profile over two levels, `(N, 3)`, with one scan line without a point."""
+    x = 0.1 * np.arange(n, dtype=np.float32)
+    z = np.where(x < 3, 0.0, 1.5) + 0.01 * np.sin(2.4 * np.arange(n))
+    rows = np.stack([x, 0.2 * x, z], axis=1).astype(np.float32)
+    rows[7] = np.nan
+    return rows
+
+
+def grid(width=60, height=20):
+    return vm.HeightGrid((0.0, -1.0), (0.1, 0.2), width, height)
+
+
+def relief(width=60, height=20):
+    """A plate with a pad and a missing cell."""
+    row, col = np.mgrid[:height, :width]
+    z = 0.01 * col + 0.02 * row + 0.01 * np.sin(2.4 * col + 1.7 * row)
+    z = np.where((col > 30) & (row > 8), z + 0.8, z).astype(np.float32)
+    z[3, 5] = np.nan
+    return z
+
+
+def pad_mask(width=60, height=20):
+    row, col = np.mgrid[:height, :width]
+    return ((col > 32) & (row > 10)).astype(np.uint8)
+
+
+def map_of(heights):
+    return vm.HeightMap.from_image(grid(), heights)
+
+
+def add_to_map(method, *args):
+    made = vm.HeightMap(grid())
+    return [getattr(made, method)(*args), made.image, made.counts]
+
+
+def turned():
+    """A pose that keeps `section()` over the grid."""
+    c, s = np.cos(0.1), np.sin(0.1)
+    return np.array([[c, -s, 0.0, 0.3], [s, c, 0.0, -0.2], [0.0, 0.0, 1.0, 0.1], [0.0, 0.0, 0.0, 1.0]])
+
+
+case("Profile.__init__", lambda points: vm.Profile(points).points, points=section()[:, ::2].copy())
+case("Profile.from_points", lambda points: vm.Profile.from_points(points, vm.ProfileFrame.xz()).points,
+     points=section())
+case("fit_plane", lambda pts: vm.fit_plane(pts),
+     pts=np.random.default_rng(1).normal(size=(40, 3)).astype(np.float32))
+case("HeightMap.from_image", lambda heights: map_of(heights).image, heights=relief())
+case("HeightMap.add", lambda points, map_from_points: add_to_map("add", points, map_from_points),
+     points=section(), map_from_points=turned())
+case("HeightMap.add_at", lambda points: add_to_map("add_at", points, (0.0, 0.2, 0.0), 3.0),
+     points=section())
+case("HeightMap.plane", lambda mask: map_of(relief()).plane(mask), mask=pad_mask())
+case("HeightMap.flatness",
+     lambda mask: map_of(relief()).flatness(map_of(relief()).plane(), mask), mask=pad_mask())
+case("HeightMap.volume",
+     lambda mask: map_of(relief()).volume(map_of(relief()).plane(), mask), mask=pad_mask())
+
 # Rig --------------------------------------------------------------------------
 
 

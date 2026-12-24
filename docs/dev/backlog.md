@@ -175,6 +175,18 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
   a model that shrinks every point to one place fits them all. A bound on the scale, or a
   consensus counted by distinct scene points, would exclude it.
+- **The error of a level stripe between two pixel rows is not in the stated deviation of a profile.**
+  All samples of a level face share it, about 0.04 px, so a fine stripe without speckle states 0.6 of
+  its real scatter ([evidence](../evidence/profiles.md#steps)). The guide asks for an allowance. The
+  extractor would have to state it for each sample.
+- **`Profile::end_of_face` cannot tell a rounded edge or a dark stain from a sharp edge.** The gap is
+  then wrong and sure of it ([evidence](../evidence/profiles.md#wrong-and-sure-of-it)). A test of the
+  last samples for a bend, or of the fall of the brightness against the blur, could refuse them.
+- **`Profile::extremum` takes a low rib or ridge for a crown now and then**, when it stands less than
+  about 10 times the scatter over its surroundings ([evidence](../evidence/profiles.md#what-has-no-crown)).
+  A second fit, of two levels or two flanks to the same points, could tell them apart.
+- **`Profile::extremum` fits a parabola afresh at every sample**, so its time grows with the width.
+  Running sums would make it linear.
 - **A calibrated tilted (Scheimpflug) sensor cannot be used.** The rig export of
   calibration-rs carries it, and the importer refuses it: it needs a sensor model in
   `CameraModel`.
@@ -235,8 +247,6 @@ moves results or meaning.
 
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
-- **A `ContourGraph` edge has no conversion to a `curve::Curve`,** so a caller copies points
-  to get arc length, frames or offsets.
 - **`solve3` in `fit/circle.rs`** is a 3×3 solve that nalgebra provides (ADR-0002). nalgebra
   may change the last bits, so replacing it needs an equivalence test.
 - **Allocation per call.** `segment`, binary `morph`, `chamfer_distance` and

@@ -39,10 +39,11 @@ fn main() -> Result<()> {
         let start = Instant::now();
         let edges = detector.detect(&photo.luma, &Edge2DConfig::default())?;
         let graph = recipe::trace_graph(&photo.luma, &edges);
+        let chains = graph.chains(&ChainConfig::default())?;
         let fits = recipe::trace_segments(&graph);
         let ms = start.elapsed().as_secs_f64() * 1000.;
-        let stages = support::Stages::new(photo.luma.height(), &edges, &graph, &fits);
-        let mut overlays = [photo.rgb.clone(), photo.rgb.clone(), photo.rgb];
+        let stages = support::Stages::new(photo.luma.height(), &edges, &graph, &chains, &fits);
+        let mut overlays = [(); 4].map(|()| photo.rgb.clone());
         let mut probes = Vec::new();
         for probe in &scene.probes {
             let (points, closed) = probe.points(scene.size)?;
@@ -72,13 +73,16 @@ fn main() -> Result<()> {
                     }
                 }
             }
-            let [raw, graph, fitted] = scores;
+            let [raw, graph, chains, fitted] = scores;
             probes.push(
                 json!({"name":probe.name,"samples":points.len(),"empty":probe.empty,
-                "edgels":raw,"graph":graph,"fitted":fitted}),
+                "edgels":raw,"graph":graph,"chains":chains,"fitted":fitted}),
             );
         }
-        for (name, canvas) in ["edgels", "graph", "fitted"].into_iter().zip(overlays) {
+        for (name, canvas) in ["edgels", "graph", "chains", "fitted"]
+            .into_iter()
+            .zip(overlays)
+        {
             canvas.save(args.out.join(format!("{i}-{name}.png")))?;
         }
         rows.push(json!({"image":scene.image,"pipeline_ms":ms,"probes":probes}));

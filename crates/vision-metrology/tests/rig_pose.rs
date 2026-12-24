@@ -16,7 +16,7 @@
 //! - **Smoothing** lowers the increment error, interpolates a bridged gap, gates a spike
 //!   anywhere in the sequence, and follows a change of speed.
 //! - **Scale.** A plane-height error leaves the views agreeing, and only the path-length
-//!   ratio sees it.
+//!   ratio sees it. `rig_scale.rs` has the ratio with its uncertainty.
 
 #[path = "rig/fixture.rs"]
 mod fixture;

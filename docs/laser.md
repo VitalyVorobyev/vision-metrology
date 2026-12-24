@@ -210,6 +210,9 @@ The `laser_profile` example measures the height of a 30 mm step this way. The ac
 synthetic scenes is in
 [performance and accuracy](evidence/edges-and-calipers.md#laser-profiles).
 
+To measure a step, a gap, a bead or a volume on such points, go on with
+[measuring on laser profiles](profiles.md).
+
 ## When it fails
 
 | Symptom | Usual cause |

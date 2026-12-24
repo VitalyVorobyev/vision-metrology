@@ -35,6 +35,7 @@ mod fit;
 mod lsd;
 mod matching;
 mod measure;
+mod profile;
 mod scale;
 
 pub use bead::{BeadCaliper, BeadConfig, BeadTuning};
@@ -52,6 +53,7 @@ pub use fit::FitConfig;
 pub use lsd::LsdConfig;
 pub use matching::{Contrast, ShapeModelConfig, ShapeSearchConfig, ShapeSearchTuning};
 pub use measure::{Locate, MeasureConfig};
+pub use profile::PieceConfig;
 pub use scale::{LogPolarScaleConfig, MomentScaleConfig, ScaleInvariantConfig};
 
 mod translation;

@@ -67,11 +67,11 @@ cargo test --release -p vision-metrology --test real_images
 ```
 
 The runner accepts the same `--manifest`, `--images` and `--out` flags.
-It writes `target/contours/report.json` and three overlays per image, named
+It writes `target/contours/report.json` and four overlays per image, named
 by zero-based scene index and stage. Each overlay marks the **reference**
 positions. Green means supported, pink means missing or an unexpected
-edge in a labelled gap, and blue means a clear gap. In the graph overlay,
-amber marks support only from edges outside the best single chain.
+edge in a labelled gap, and blue means a clear gap. In the graph and chains overlays,
+amber marks support only from outside the best single edge or chain.
 
 The [probe file](contours.json) defines approximate lines and circles read
 from the unmarked photos. Each line includes both endpoints. Each circle
@@ -85,9 +85,10 @@ Choose the sample count before looking at detector output. A probe marked
   misses, or consecutive unexpected hits on an empty probe. A run can wrap
   across the start of a circle. Compare runs at the same sample spacing.
 - `best_chain`, when present, lists the probe indices supported by the graph
-  edge with the most distinct hits. A chain can leave and rejoin the probe.
+  edge with the most distinct hits, or in `chains` by the one of `ContourGraph::chains`,
+  whose joins are sampled too. A chain can leave and rejoin the probe.
   Inspect junctions and loop closure separately.
-- `pipeline_ms` covers edge detection, graph construction and segmentation.
+- `pipeline_ms` covers edge detection, graph construction, chains and segmentation.
   Decoding, scoring and rendering are excluded.
 
 The [results](../../docs/evidence/pcb.md#pcb-examples) describe local support.

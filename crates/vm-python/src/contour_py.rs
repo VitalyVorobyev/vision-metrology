@@ -3,12 +3,13 @@
 
 use crate::convert::Coords;
 use crate::error::value_error;
-use crate::repr::{PyRepr, class_repr};
+use crate::repr::{PyRepr, boolean, class_repr};
 use numpy::{IntoPyArray, PyArray2, ndarray};
-use pyo3::exceptions::PyValueError;
+use pyo3::exceptions::{PyIndexError, PyValueError};
 use pyo3::prelude::*;
 use vision_metrology::contour::{
-    ContourBuildConfig, ContourGraph as NativeContourGraph, ContourPrimitive as NativePrimitive,
+    ChainConfig, ContourBuildConfig, ContourChain as NativeChain,
+    ContourGraph as NativeContourGraph, ContourPrimitive as NativePrimitive,
     ContourSegmentConfig as NativeSegmentConfig, build_graph_from_detector_output,
     build_graph_from_edgels as native_build_graph_from_edgels, segment_contour_edge,
     segment_polyline as native_segment_polyline,
@@ -24,6 +25,7 @@ use vm_primitives::{Circle2f, Error, Line2f, Point2f, Vec2f};
 
 use crate::config::Edge2DConfig;
 use crate::convert::{any_image_from_numpy, with_any_image};
+use crate::curve_py::Curve;
 use crate::fit_py::{Circle, Line};
 use crate::segment::parse_connectivity;
 use crate::types::Edgel;
@@ -296,6 +298,36 @@ impl ContourGraph {
         self.inner.edges.iter().map(|e| e.is_loop).collect()
     }
 
+    /// Join the edges through junctions and small gaps into chains that follow one boundary.
+    #[pyo3(signature = (max_gap=6.0, min_radius=16.0))]
+    pub fn chains(
+        &self,
+        py: Python<'_>,
+        max_gap: f32,
+        min_radius: f32,
+    ) -> PyResult<Vec<ContourChain>> {
+        let cfg = ChainConfig {
+            max_gap,
+            min_radius,
+        };
+        let chains = py.detach(|| self.inner.chains(&cfg)).map_err(value_error)?;
+        Ok(chains
+            .into_iter()
+            .map(|inner| ContourChain { inner })
+            .collect())
+    }
+
+    /// Edge `index` as a `Curve`, closed when it is a loop.
+    pub fn edge_curve(&self, index: usize) -> PyResult<Curve> {
+        let edge = self.inner.edges.get(index).ok_or_else(|| {
+            PyIndexError::new_err(format!(
+                "edge {index} of a graph with {}",
+                self.inner.edges.len()
+            ))
+        })?;
+        edge.to_curve().map(Curve::from).map_err(value_error)
+    }
+
     /// Segment every edge polyline into straight lines and circular arcs, in edge order.
     #[pyo3(signature = (config=None))]
     pub fn segment_primitives(
@@ -315,6 +347,64 @@ impl ContourGraph {
                 .collect::<Result<_, Error>>()
         })
         .map_err(value_error)
+    }
+}
+
+/// Edges of a `ContourGraph` that follow each other along one boundary.
+#[pyclass(skip_from_py_object)]
+pub struct ContourChain {
+    inner: NativeChain,
+}
+
+#[pymethods]
+impl ContourChain {
+    /// The edges in order, as indices into `ContourGraph.polylines()`.
+    #[getter]
+    fn edges(&self) -> Vec<usize> {
+        self.inner.edges.iter().map(|e| e.id).collect()
+    }
+
+    /// Per edge: the chain runs through it backwards.
+    #[getter]
+    fn reversed(&self) -> Vec<bool> {
+        self.inner.edges.iter().map(|e| e.reversed).collect()
+    }
+
+    /// Per edge: where it begins in `points`.
+    #[getter]
+    fn starts(&self) -> Vec<usize> {
+        self.inner.edges.iter().map(|e| e.start).collect()
+    }
+
+    /// Per edge: the distance from the end of the edge before, in pixels.
+    #[getter]
+    fn gaps(&self) -> Vec<f32> {
+        self.inner.edges.iter().map(|e| e.gap).collect()
+    }
+
+    /// `(N, 2)`: the points of the edges in order.
+    #[getter]
+    fn points<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f32>>> {
+        points_to_pyarray(py, &self.inner.points)
+    }
+
+    #[getter]
+    fn closed(&self) -> bool {
+        self.inner.closed
+    }
+
+    /// The chain as a `Curve`.
+    fn to_curve(&self) -> PyResult<Curve> {
+        self.inner.to_curve().map(Curve::from).map_err(value_error)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "ContourChain({} edges, {} points, closed={})",
+            self.inner.edges.len(),
+            self.inner.points.len(),
+            boolean(self.inner.closed)
+        )
     }
 }
 
@@ -479,6 +569,7 @@ pub fn build_graph_from_edgels(
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<ContourGraph>()?;
+    m.add_class::<ContourChain>()?;
     m.add_class::<ContourSegmentConfig>()?;
     m.add_class::<ContourPrimitive>()?;
     m.add_function(pyo3::wrap_pyfunction!(build_contour_graph, m)?)?;
