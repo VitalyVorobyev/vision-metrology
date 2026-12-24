@@ -8,7 +8,7 @@ mod end_scene;
 use end_scene::{End, EndScene};
 use vision_metrology::measure::diagnostics::explain_bead;
 use vision_metrology::measure::{
-    BeadCapConfig, BeadCapReject, BeadConfig, BeadEnd, BeadTracker, TrackedBead,
+    BeadCapConfig, BeadCapReject, BeadConfig, BeadEnd, BeadTracker, Derivative, TrackedBead,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -306,4 +306,27 @@ fn explain_bead_traces_the_ends_to_the_bit() {
     .expect("valid");
     let trace = explain_bead(&mut plain, &img, &open(&p), None).expect("tracked");
     assert!(trace.start_cap.is_none() && trace.end_cap.is_none());
+}
+
+/// The mask of the tracker reaches the rays of an end too.
+#[test]
+fn a_masked_end_is_unobserved() {
+    let sc = scene();
+    let mut mask = Image::new_fill(sc.width, sc.height, 255u8);
+    // Across the middle of the square end; the other end stays clear.
+    for y in 78..98 {
+        mask.as_view_mut().row_mut(y)[201..215].fill(0);
+    }
+    let img = sc.image(0.0, 0);
+    let p = open(&prior(&sc, -12.0, 172.0));
+    let mut cfg = config();
+    cfg.track.profile.derivative = Derivative::Continuous;
+    cfg.measure.profile.derivative = Derivative::Continuous;
+    let mut tracker = BeadTracker::new(cfg).unwrap();
+    let clear = tracker.track(&img, &p, None).unwrap().ends.unwrap();
+    assert!(clear.start.cap.is_ok() && clear.end.cap.is_ok());
+    let got = tracker.track(&img, &p, Some(&mask.as_view()));
+    let got = got.unwrap().ends.unwrap();
+    assert!(got.start.cap.is_ok());
+    assert!(matches!(got.end.cap, Err(BeadCapReject::Unobserved)));
 }

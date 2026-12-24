@@ -284,6 +284,8 @@ mod tests {
             let ids: Vec<EdgeId> = g.filter_edges_min_length(min).map(|e| e.id).collect();
             assert_eq!(ids, kept, "{min}");
         }
+        assert_eq!(g.edge_polyline(2), g.edges[2].points);
+        assert!(std::panic::catch_unwind(|| g.edge_polyline(3).len()).is_err());
     }
 
     #[test]

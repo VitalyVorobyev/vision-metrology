@@ -231,7 +231,8 @@ How to read it:
 
 The local-deformation basins on the arc, and the noise the refined centreline keeps on a
 straight bead 30 px wide whose prior is 2 px off and bent by a further 1 px, averaged over
-8 seeds:
+8 seeds, as measured by `measure_the_bending_length` in
+[`basins.rs` of 0.5.0](https://github.com/VitalyVorobyev/vision-metrology/blob/v0.5.0/crates/vision-metrology/tests/bead/basins.rs):
 
 | `bending_px` | Bump σ 5 px | Bump σ 15 px | Sine at `L/4` | Coarsest polygon | Curve rms / max, 2 DN | Curve rms / max, 5 DN |
 |---|---:|---:|---:|---:|---:|---:|

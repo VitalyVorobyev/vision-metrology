@@ -580,6 +580,24 @@ mod tests {
     }
 
     #[test]
+    fn an_angle_margin_over_half_a_turn_is_half_a_turn() {
+        let scene = notched_disc(120, 36.0, 0.0);
+        let model = taught(&scene);
+        let run = |margin| {
+            let cfg = LogPolarScaleConfig {
+                angle_margin: Some(margin),
+                ..Default::default()
+            };
+            estimate_scale_logpolar(&model, scene.as_view(), model.origin(), &cfg)
+        };
+        let half = run(core::f32::consts::PI);
+        assert!(matches!(half, Ok(Some(_))));
+        for margin in [3.2, 100.0, f32::MAX] {
+            assert_eq!(run(margin), half, "margin {margin}");
+        }
+    }
+
+    #[test]
     fn extreme_ranges_and_centres_do_not_overflow() {
         let model = disc_model(30.0);
         let scene = disc(120, 60.0, 60.0, 30.0);

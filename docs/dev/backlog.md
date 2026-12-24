@@ -302,6 +302,11 @@ moves results or meaning.
 
 ## Lab
 
+- **Some values that the lab shows are compared with nothing in its tests.** In the browser server: the gap's
+  `reference`, `lk_iters`, `density_th`, the unit of a blob's angle, the sign of a line's
+  residual, and the row of a laser line along `rows`. In the frontend, saving a filtered image may drop the request. In the Python tests: `BeadPass.support`,
+  `Volume.above`, `PlaneFit.rms`, and `RigTrajectory.residual_scale`. Extend the table that is
+  there when one of them is touched.
 - **The contour inventory renders every row.** Hundreds of rows are fine. Thousands, at a
   low `min_contrast`, need windowing or a visible cap. The canvas does not share the limit:
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.

@@ -482,6 +482,15 @@ fn bad_settings_are_errors() {
         let got = CorrTemplate::from_image(&image, area, &cfg);
         assert!(matches!(got, Err(Error::InvalidConfig(_))), "{cfg:?}");
     }
+    for bad in [nan, inf] {
+        let at = |x, y| match (x, y) {
+            (60, 50) => bad,
+            _ => f32::from(image.data()[y * image.width() + x]),
+        };
+        let image = Image::from_fn(image.width(), image.height(), at);
+        let got = CorrTemplate::from_image(&image, area, &CorrTemplateConfig::default());
+        assert!(matches!(got, Err(Error::Degenerate(_))), "{bad}");
+    }
     let template = taught(&image, area, false);
     for (beam_width, roi_radius, min_var_i) in [(0, 4, 0.0), (8, 0, 0.0), (8, 4, nan), (8, 4, -1.0)]
     {

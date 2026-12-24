@@ -434,6 +434,15 @@ mod tests {
         };
         let g = build_graph_from_edgels(128, 128, &edgels, &cfg);
         assert_eq!((g.nodes.len(), g.edges.len()), (2, 2));
+        assert!(g.edges.iter().all(|e| e.curvatures.is_none()));
+        let cfg = ContourBuildConfig {
+            record_geometry: true,
+            ..cfg
+        };
+        let measured = build_graph_from_edgels(128, 128, &edgels, &cfg);
+        for e in &measured.edges {
+            assert_eq!(e.curvatures.as_ref().map(Vec::len), Some(e.points.len()));
+        }
         assert!(g.nodes.iter().all(|n| n.kind == NodeKind::LoopAnchor));
         assert!(g.edges.iter().all(|e| e.points.len() >= 200));
     }

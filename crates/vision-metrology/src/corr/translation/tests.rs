@@ -237,3 +237,51 @@ fn sparse_texture_on_a_flat_background_converges() {
         assert!(off(&f, shift) < 0.08, "{shift:?}: {f:?}");
     }
 }
+
+/// A shift beyond the search radius is found from a prediction, in images of different sizes.
+#[test]
+fn the_search_starts_at_the_prediction() {
+    let a = image(121, 75, [0.0, 0.0], 1.0, 0.0, 0.0);
+    let b = Image::from_fn(151, 81, |x, y| texture(x as f64 - 20.7, y as f64 + 3.4));
+    let predicted = Some(Vec2f::new(20.0, -3.0));
+    let cfg = TranslationConfig::default();
+    let f = TranslationEstimator::new().estimate(&a, &b, None, None, predicted, &cfg);
+    let f = f.unwrap();
+    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
+    assert!(off(&f, [20.7, -3.4]) < 0.1, "{f:?}");
+}
+
+/// The covariance follows the noise, not the unit of the pixels.
+#[test]
+fn the_covariance_follows_the_noise() {
+    let cfg = TranslationConfig::default();
+    let a = image(161, 97, [0.0, 0.0], 1.0, 0.0, 0.0);
+    let variance = |noise: f64, unit: f32| {
+        let mut b = image(161, 97, [0.7, -0.3], 1.0, 0.0, 0.0);
+        for (i, v) in b.data_mut().iter_mut().enumerate() {
+            *v += (noise * ((i as f64 * 1.731).sin() + (i as f64 * 0.719).cos())) as f32;
+        }
+        let [a, b] = [&a, &b].map(|m| Image::from_fn(161, 97, |x, y| m.data()[y * 161 + x] * unit));
+        f64::from(estimate(&a, &b, (None, None), &cfg).covariance.unwrap()[0])
+    };
+    let (one, two) = (variance(1.0, 1.0), variance(2.0, 1.0));
+    assert!((3.0..5.0).contains(&(two / one)), "{one} {two}");
+    assert!((variance(2.0, 1.0 / 255.0) / two - 1.0).abs() < 1e-3);
+}
+
+/// One region has nothing to be compared with.
+#[test]
+fn a_single_region_has_no_error() {
+    let a = image(160, 96, [0.0, 0.0], 1.0, 0.0, 0.0);
+    let mask = Image::from_fn(160, 96, |x, y| {
+        u8::from((4..70).contains(&x) && (4..40).contains(&y))
+    });
+    let f = estimate(
+        &a,
+        &a,
+        (Some(&mask), Some(&mask)),
+        &TranslationConfig::default(),
+    );
+    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
+    assert_eq!((f.regions, f.region_error), (1, None));
+}

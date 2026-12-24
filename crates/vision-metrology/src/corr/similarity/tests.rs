@@ -171,3 +171,22 @@ fn speckled_masks_converge() {
         );
     }
 }
+
+/// One region has nothing to be compared with.
+#[test]
+fn a_single_region_has_no_error() {
+    let (w, h) = (161, 97);
+    let a = render(w, h, Similarity2f::identity(), 1., 0.);
+    let b = render(w, h, centered(w, h, [0.7, -0.3], 0.01, 1.01), 1., 0.);
+    let mask = Image::from_fn(w, h, |x, y| {
+        u8::from((4..75).contains(&x) && (4..44).contains(&y))
+    });
+    let f = estimate(
+        &a,
+        &b,
+        (Some(&mask), Some(&mask)),
+        &SimilarityConfig::default(),
+    );
+    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
+    assert_eq!((f.regions, f.region_error), (1, None));
+}

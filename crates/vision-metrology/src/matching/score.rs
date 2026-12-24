@@ -464,6 +464,22 @@ mod tests {
         assert!((b.b - 0.5).abs() < 1e-5);
     }
 
+    /// A known limit (ADR-0013): below scale 1, two points can fall on one pixel, and it counts
+    /// twice.
+    #[test]
+    fn points_that_a_small_scale_joins_both_count() {
+        let pts = [10.0, 10.9].map(|x| ModelPoint {
+            d: Vec2f::new(x, 0.0),
+            t: Vec2f::new(1.0, 0.0),
+        });
+        let mut out = Vec::new();
+        rotate_into(&pts, 0.0, 0.5, &mut out);
+        assert_eq!(
+            out.iter().map(|p| (p.ox, p.oy)).collect::<Vec<_>>(),
+            [(5, 0); 2]
+        );
+    }
+
     #[test]
     fn rotation_moves_offsets_and_directions_together() {
         let pts = [ModelPoint {

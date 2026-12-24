@@ -456,3 +456,23 @@ fn the_covariance_does_not_depend_on_the_distance_from_the_origin() {
         assert!(similar.cholesky().is_some() && rigid.cholesky().is_some());
     }
 }
+
+/// The documented limit: a pattern matched one period off is a consistent set of pairs. When
+/// only a part of it is off, the larger consistent group wins.
+#[test]
+fn repeated_geometry_matched_one_period_off() {
+    const PITCH: f32 = 10.0;
+    let src = fixture::grid(6, 4, PITCH, (0.0, 0.0));
+    let right = Truth::rigid(0.0, 2.0, 3.0).map(&src);
+    let off = |every: usize| -> Vec<Point2f> {
+        let shift = |i| if i % every == 0 { PITCH } else { 0.0 };
+        let moved = |(i, q): (usize, &Point2f)| Point2f::new(q.x + shift(i), q.y);
+        right.iter().enumerate().map(moved).collect()
+    };
+    for (every, n_used, x) in [(1, 24, 2.0 + PITCH), (3, 16, 2.0)] {
+        let pose = fit_rigid(&src, &off(every), None, &robust(12)).expect("a consistent group");
+        assert_eq!(pose.fit.n_used, n_used);
+        assert!(pose.fit.rms < 1e-4, "no residual betrays it");
+        assert!((pose.fit.model.translation.x - x).abs() < 1e-3);
+    }
+}
