@@ -62,15 +62,18 @@ pub fn fit_line(py: Python<'_>, pts: Coords<'_>, config: Option<FitConfig>) -> P
 }
 
 #[pyfunction]
-pub fn otsu_threshold(py: Python<'_>, img: In2<'_, u8>) -> PyResult<u8> {
+pub fn otsu_threshold<'py>(
+    py: Python<'py>,
+    img: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
     otsu_threshold_impl(py, img)
 }
 
 #[pyfunction]
 pub fn threshold_binary<'py>(
     py: Python<'py>,
-    img: In2<'py, u8>,
-    threshold: u8,
+    img: &Bound<'py, PyAny>,
+    threshold: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
     threshold_binary_impl(py, img, threshold)
 }
@@ -156,6 +159,8 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     crate::boundary_py::register(m)?;
     crate::contour_py::register(m)?;
     crate::morph_py::register(m)?;
+    crate::prep_py::register(m)?;
+    crate::regions_py::register(m)?;
     crate::filter_py::register(m)?;
     crate::edge1d_py::register(m)?;
     crate::laser_py::register(m)?;

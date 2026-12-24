@@ -1,4 +1,4 @@
-//! Python bindings for `morph`: binary morphology, chamfer distance, thinning.
+//! Python bindings for `morph`: binary morphology, distance transforms, thinning.
 //!
 //! Every function here operates on `uint8` binary images (`> 0` is
 //! foreground) — the underlying Rust functions are genuinely `u8`-only
@@ -12,7 +12,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::morph::{self, StructuringElement};
 
-use crate::convert::image_from_numpy;
+use crate::convert::{image_from_numpy, image_to_numpy};
 
 fn parse_se(shape: &str, radius: usize) -> PyResult<StructuringElement> {
     match shape {
@@ -79,6 +79,17 @@ pub fn chamfer_distance<'py>(
     )
 }
 
+/// Exact Euclidean distance to the nearest non-zero pixel.
+#[pyfunction]
+pub fn euclidean_distance<'py>(
+    py: Python<'py>,
+    img: In2<'py, u8>,
+) -> PyResult<Bound<'py, PyArray2<f32>>> {
+    let image = image_from_numpy(py, &img)?;
+    let out = py.detach(|| morph::euclidean_distance(&image));
+    image_to_numpy(py, out)
+}
+
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(pyo3::wrap_pyfunction!(erode_binary, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(dilate_binary, m)?)?;
@@ -86,5 +97,6 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(pyo3::wrap_pyfunction!(close_binary, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(thin_binary, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(chamfer_distance, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(euclidean_distance, m)?)?;
     Ok(())
 }

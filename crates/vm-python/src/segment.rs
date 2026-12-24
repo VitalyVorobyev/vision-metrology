@@ -2,6 +2,7 @@
 
 use crate::error::{ConfigError, value_error, value_error_in};
 use numpy::{IntoPyArray, PyArray2};
+use pyo3::IntoPyObjectExt;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -12,7 +13,7 @@ use vision_metrology::segment::{
 use vm_primitives::{Connectivity, Error, Image};
 
 use crate::contour_py::ContourGraph;
-use crate::convert::{In2, image_from_numpy};
+use crate::convert::{In2, any_image_from_numpy, image_from_numpy, image_to_numpy, with_any_image};
 use crate::types::ComponentStats;
 
 /// A label image, 0 for background and regions from 1, and the number of regions.
@@ -106,22 +107,27 @@ impl BlobFeatures {
     }
 }
 
-pub(crate) fn otsu_threshold_impl(py: Python<'_>, img: In2<'_, u8>) -> PyResult<u8> {
-    let image = image_from_numpy(py, &img)?;
-    Ok(py.detach(|| otsu_threshold(image.as_view())))
+/// An `int` for an integer image and a `float` for a `float32` one.
+pub(crate) fn otsu_threshold_impl<'py>(
+    py: Python<'py>,
+    img: &Bound<'py, PyAny>,
+) -> PyResult<Bound<'py, PyAny>> {
+    with_any_image!(any_image_from_numpy(py, img)?, v => {
+        py.detach(|| otsu_threshold(v)).into_bound_py_any(py)
+    })
 }
 
 pub(crate) fn threshold_binary_impl<'py>(
     py: Python<'py>,
-    img: In2<'py, u8>,
-    threshold: u8,
+    img: &Bound<'py, PyAny>,
+    threshold: &Bound<'py, PyAny>,
 ) -> PyResult<Bound<'py, PyArray2<u8>>> {
-    let image = image_from_numpy(py, &img)?;
-    let out = py.detach(|| threshold_binary(&image, threshold));
-    let arr =
-        numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
-            .map_err(|e| PyValueError::new_err(format!("{e}")))?;
-    Ok(arr.into_pyarray(py))
+    // The threshold in the type of the image, or an error.
+    let out = with_any_image!(any_image_from_numpy(py, img)?, v => {
+        let threshold = threshold.extract()?;
+        py.detach(|| threshold_binary(v, threshold))
+    });
+    image_to_numpy(py, out)
 }
 
 /// `4` or `8` as a [`Connectivity`]; anything else is a `ConfigError`.
@@ -136,7 +142,7 @@ pub(crate) fn parse_connectivity(connectivity: u8) -> PyResult<Connectivity> {
 }
 
 /// The labels of the map that `run` makes, as an `int32` array, and their number.
-fn labels_to_py(
+pub(crate) fn labels_to_py(
     py: Python<'_>,
     run: impl FnOnce() -> Result<LabelMap, Error> + Send,
 ) -> PyResult<LabelsAndCount<'_>> {
@@ -334,8 +340,12 @@ impl Segmenter {
         Self {}
     }
 
-    /// Compute the Otsu threshold for an 8-bit image.
-    pub fn otsu_threshold(&self, py: Python<'_>, img: In2<'_, u8>) -> PyResult<u8> {
+    /// The Otsu threshold of an image.
+    pub fn otsu_threshold<'py>(
+        &self,
+        py: Python<'py>,
+        img: &Bound<'py, PyAny>,
+    ) -> PyResult<Bound<'py, PyAny>> {
         otsu_threshold_impl(py, img)
     }
 
@@ -343,8 +353,8 @@ impl Segmenter {
     pub fn threshold_binary<'py>(
         &self,
         py: Python<'py>,
-        img: In2<'py, u8>,
-        threshold: u8,
+        img: &Bound<'py, PyAny>,
+        threshold: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyArray2<u8>>> {
         threshold_binary_impl(py, img, threshold)
     }

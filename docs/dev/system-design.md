@@ -15,8 +15,8 @@ vm-primitives  ──►  vision-metrology  ──►  vm-python
 lab/  (FastAPI + React + Tauri, outside the Cargo workspace; uses vm-python and vision-metrology)
 ```
 
-- **`vm-primitives`** holds image containers, sampling, geometry, pyramids, 1-D/2-D edges
-  and binary morphology. Its module table is in
+- **`vm-primitives`** holds image containers, sampling, geometry, pyramids, 1-D/2-D edges,
+  filters, binary morphology and the preparation of an image. Its module table is in
   [`crates/vm-primitives/README.md`](../../crates/vm-primitives/README.md).
 - **`vision-metrology`** holds the domain modules, each a default-on Cargo feature. Its
   module and feature tables are in

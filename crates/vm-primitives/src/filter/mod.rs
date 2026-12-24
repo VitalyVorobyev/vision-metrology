@@ -27,6 +27,10 @@ use crate::raster::{AsImageView, BorderMode, Error, Image, Pixel};
 
 // Crate-internal building blocks for other modules (the pyramid pre-smooth uses the FIR).
 pub(crate) use fir::{FirScratch, separable_fir_f32};
+// Binary morphology with a square element is the grey one on 0 and 1.
+pub(crate) use gray_morph::{
+    GrayMorphScratch, MAX_RADIUS as GRAY_MORPH_MAX_RADIUS, dilate_gray_into,
+};
 pub(crate) use kernel::Kernel1D;
 pub use workspace::FilterWorkspace;
 

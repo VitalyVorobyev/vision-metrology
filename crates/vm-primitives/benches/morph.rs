@@ -1,7 +1,8 @@
 use criterion::{Criterion, criterion_group, criterion_main};
 use std::hint::black_box;
 use vm_primitives::{
-    Image, StructuringElement, chamfer_distance, close_binary, open_binary, thin_binary,
+    Image, StructuringElement, chamfer_distance, close_binary, dilate_binary, euclidean_distance,
+    open_binary, thin_binary,
 };
 
 /// A deterministic binary scene with structure at several scales: filled
@@ -59,6 +60,28 @@ fn bench_chamfer(c: &mut Criterion) {
     });
 }
 
+fn bench_euclidean(c: &mut Criterion) {
+    let img = binary_scene(1280, 1024);
+    c.bench_function("morph_euclidean_distance_u8_1280x1024", |b| {
+        b.iter(|| black_box(euclidean_distance(black_box(&img))));
+    });
+}
+
+/// The same time at every radius.
+fn bench_dilate_by_radius(c: &mut Criterion) {
+    let img = binary_scene(1280, 1024);
+    for r in [1, 5, 25] {
+        for (name, se) in [
+            ("square", StructuringElement::Square(r)),
+            ("disk", StructuringElement::Disk(r)),
+        ] {
+            c.bench_function(&format!("morph_dilate_{name}{r}_1280x1024"), |b| {
+                b.iter(|| black_box(dilate_binary(black_box(&img), &se)));
+            });
+        }
+    }
+}
+
 fn bench_thin(c: &mut Criterion) {
     let img = binary_scene(1280, 1024);
     let view = img.as_view();
@@ -108,6 +131,8 @@ fn bench_close(c: &mut Criterion) {
 criterion_group!(
     benches,
     bench_chamfer,
+    bench_euclidean,
+    bench_dilate_by_radius,
     bench_thin,
     bench_open3x3,
     bench_close

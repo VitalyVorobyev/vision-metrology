@@ -177,6 +177,13 @@ _ON_IMAGE = {
     "otsu_threshold": (vm.otsu_threshold, u8_noise),
     "threshold_binary": (lambda i: vm.threshold_binary(i, 128), u8_noise),
     "adaptive_threshold": (lambda i: vm.adaptive_threshold(i, radius=3), u8_noise),
+    "threshold_band": (lambda i: vm.threshold_band(i, 50, 90), u8_noise),
+    "threshold_hysteresis": (lambda i: vm.threshold_hysteresis(i, 90, 200), u8_noise),
+    "threshold_local_contrast": (vm.threshold_local_contrast, u8_noise),
+    "linear_map": (lambda i: vm.linear_map(i, 0.5, 3.0), u8_noise),
+    "to_luma": (vm.to_luma, lambda: np.stack([u8_noise()] * 3, axis=2)),
+    "ShadingCorrection.apply": (
+        vm.ShadingCorrection.from_flat(u8_noise() // 2 + 60).apply, u8_noise),
     "label_components": (vm.label_components, mask_u8),
     "boundaries_of_mask": (vm.boundaries_of_mask, lambda: big((bracket() > 100).astype(np.uint8))),
 }
@@ -184,7 +191,7 @@ for _name in ["erode_gray", "dilate_gray", "open_gray", "close_gray", "morph_gra
               "top_hat", "black_hat"]:
     _ON_IMAGE[_name] = (lambda i, f=getattr(vm, _name): f(i, 2), u8_noise)
 for _name in ["erode_binary", "dilate_binary", "open_binary", "close_binary", "thin_binary",
-              "chamfer_distance"]:
+              "chamfer_distance", "euclidean_distance", "invert_mask", "fill_holes"]:
     _ON_IMAGE[_name] = (getattr(vm, _name), mask_u8)
 
 
@@ -193,6 +200,22 @@ def on_image(name):
     function, make = _ON_IMAGE[name]
     img = make()
     return dict(call=lambda: function(img), arrays=[img])
+
+
+@gil("combine_images", "combine_masks", "stretch_contrast", "check_image",
+     "ShadingCorrection.from_flat", "ShadingCorrection.from_image")
+def on_two_images(name):
+    a, b = u8_noise(), mask_u8()
+    call = {
+        "combine_images": lambda: vm.combine_images(a, "abs_diff", b),
+        "combine_masks": lambda: vm.combine_masks(a, "xor", b),
+        "stretch_contrast": lambda: vm.stretch_contrast(a, mask=b),
+        "check_image": lambda: vm.check_image(a, (0, 255), b),
+        "ShadingCorrection.from_flat": lambda: vm.ShadingCorrection.from_flat(a, b).gain,
+        "ShadingCorrection.from_image":
+            lambda: vm.ShadingCorrection.from_image(a, mask=b).gain,
+    }[name]
+    return dict(call=call, arrays=[a, b])
 
 
 @gil("Contrast.resolve_for")
@@ -250,7 +273,19 @@ def segmenter(name):
     return dict(call=lambda: function(img, *args), arrays=[img])
 
 
-@gil("component_stats", "blob_features", "boundaries")
+@gil("keep_regions", "remove_border_regions", "gray_features")
+def on_a_label_map(name):
+    label_img, n = few_regions()
+    img = big(bracket())
+    call = {
+        "keep_regions": lambda: vm.keep_regions(label_img, [1, 3]),
+        "remove_border_regions": lambda: vm.remove_border_regions(label_img),
+        "gray_features": lambda: vm.gray_features(label_img, n, img),
+    }[name]
+    return dict(call=call, arrays=[label_img, img] if name == "gray_features" else [label_img])
+
+
+@gil("component_stats", "blob_features", "boundaries", "inscribed_circles")
 def on_labels(name):
     label_img, n = few_regions()
     function = getattr(vm, name)

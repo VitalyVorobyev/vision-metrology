@@ -24,8 +24,8 @@
 use crate::error::value_error_in;
 use numpy::ndarray::{Dimension, Ix1, Ix2, IxDyn};
 use numpy::{
-    Element, PyArrayDescrMethods, PyArrayMethods, PyReadonlyArray, PyUntypedArray,
-    PyUntypedArrayMethods,
+    Element, IntoPyArray, PyArray2, PyArrayDescrMethods, PyArrayMethods, PyReadonlyArray,
+    PyUntypedArray, PyUntypedArrayMethods,
 };
 use pyo3::exceptions::{PyTypeError, PyValueError};
 use pyo3::prelude::*;
@@ -193,6 +193,17 @@ pub(crate) fn image_from_numpy<T: Element + Copy>(
 ) -> PyResult<Image<T>> {
     let (h, w) = (array.shape()[0], array.shape()[1]);
     Image::from_vec(w, h, array.row_major()?).map_err(|e| value_error_in("image error", e))
+}
+
+/// An image as a new `(height, width)` array.
+pub(crate) fn image_to_numpy<T: Element + Copy>(
+    py: Python<'_>,
+    image: Image<T>,
+) -> PyResult<Bound<'_, PyArray2<T>>> {
+    let shape = (image.height(), image.width());
+    numpy::ndarray::Array2::from_shape_vec(shape, image.data().to_vec())
+        .map(|a| a.into_pyarray(py))
+        .map_err(|e| PyValueError::new_err(e.to_string()))
 }
 
 /// The rows of an `(N, K)` array. `name` is the argument's name for the error message.

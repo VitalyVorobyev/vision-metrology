@@ -10,12 +10,13 @@ Quick lookup mapping every algorithm family to its **Rust** module and Cargo fea
 | Buffers, Geometry, Transforms | `vm_primitives::{raster, geom}` | always enabled | NumPy arrays |
 | Pyramids & Level Mapping | `vm_primitives::pyr` | always enabled | Used inside matchers & detectors |
 | Linear Filters & Exact Median | `vm_primitives::filter` | always enabled | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median` |
-| Binary Morphology & Chamfer | `vm_primitives::morph` | always enabled | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary`, `chamfer_distance` |
+| Binary Morphology & Distances | `vm_primitives::morph` | always enabled | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary`, `chamfer_distance`, `euclidean_distance` |
+| Preparation: Arithmetic, Contrast, Shading, Luma, Checks | `vm_primitives::prep` | always enabled | `combine_images`, `linear_map`, `stretch_contrast`, `ShadingCorrection`, `to_luma`, `check_image` |
 | Grayscale Morphology | `vm_primitives::filter` | always enabled | `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
 | 1-D Subpixel Edges & Level Crossings | `vm_primitives::edge` | always enabled | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig` |
 | 2-D Subpixel Edgels & Fields | `vm_primitives::edge` | always enabled | `Edge2DDetector`, `Edge2DConfig`, `detect_edges`, `Edgel` |
 | Contour Graphs & Primitives | `vision_metrology::contour` | `contour` (+ `fit`) | `build_contour_graph`, `build_graph_from_edgels`, `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourGraph.segment_primitives` |
-| Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `label_components`, `component_stats`, `blob_features`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `iso_contours` |
+| Thresholding, CCL, Watershed, Regions, Blobs | `vision_metrology::segment` | `segment` | `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `component_stats`, `blob_features`, `gray_features`, `inscribed_circles`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `iso_contours` |
 | Robust Line / Circle / Ellipse Fitting, Pose from Point Pairs | `vision_metrology::fit` | `fit` | `Fitter`, `FitConfig`, `fit_line`, `fit_circle`, `fit_ellipse`, `fit_rigid`, `fit_similarity`, `PoseFit` |
 | Line Segment Detector (LSD) | `vision_metrology::lsd` | `lsd` | `LsdDetector`, `LsdConfig`, `detect_line_segments` |
 | Calipers, Metrology Models & Bead Tracking | `vision_metrology::measure` | `measure` | `Caliper.rect`, `Caliper.arc`, `Caliper.radial`, `Caliper.strip`, `MetrologyModel`, `BeadTracker`, `BeadConfig`, `BeadCapper`, `EdgeTracker`, `EdgeTrackConfig` |
