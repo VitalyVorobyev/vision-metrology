@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Thin lines: what is scored, and the detectors. `thin_lines_eval.py` runs them.
 
 Prototypes in numpy, scipy and OpenCV, not library code. A strength is larger where a dark line is
@@ -118,7 +117,7 @@ def image_scores(strength: np.ndarray, selects: list[tuple[str, int]]) -> list[f
     the number of pixels above it; 0 when none does."""
     values = np.sort(strength[strength > 0])[::-1]
 
-    @functools.lru_cache(maxsize=None)
+    @functools.cache
     def largest(rank: int) -> tuple[int, float]:
         _, area, length = regions(strength >= values[rank])
         return int(area.max()), float(length.max())
@@ -242,8 +241,6 @@ def normalised(image, width, reach, angles, window, floor) -> np.ndarray:
     direction in a square of radius `window`, or in the whole image for 0. `floor`, the response to
     white noise in grey levels, bounds the spread from below."""
     r = oriented_stack(image, width, reach, angles)
-    if window is None:
-        return r
     for one in r:
         if window:
             size = (2 * window + 1,) * 2

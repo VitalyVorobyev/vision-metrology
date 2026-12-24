@@ -193,6 +193,28 @@ dark = (surface < around.mean - 15).astype(np.uint8)
 print(dark.sum())  # 12
 ```
 
+### Thin lines without a reference
+
+On a surface with texture, ask for a difference in units of the local standard deviation, and smooth the image
+by about half the width of the line first:
+
+```python
+def dark_lines(image, radius=31, deviations=2.5, sigma=2.0, smallest=8):
+    around = vm.local_stats(image, radius=radius)
+    depth = around.mean - vm.gaussian(image, sigma)
+    labels, n = vm.label_components((depth > deviations * around.std).astype(np.uint8))
+    return [d for d in vm.blob_features(labels, n) if d.pixel_count >= smallest]
+```
+
+Choose the limit on good images, as [above](#the-limits). How much it finds depends on the surface.
+With a find on one good image in 20 allowed, or about one false find per photograph of concrete, this and other
+settings found on [public images](evidence/surface.md#thin-lines-not-in-the-library):
+
+- 97 of 105 faint lines about 4 px wide in a pattern of rays;
+- a third of the lines across a texture of dense lines, where the limit is better a fixed grey value: the
+  scratches there were darker than the texture, and a black-hat with a large square found 92 of 105;
+- a third of the length of cracks in concrete, keeping only regions 96 px long or more.
+
 ## What it does not do
 
 - **It finds differences, not defects.** A part from another batch, or one photographed at another
@@ -210,5 +232,6 @@ print(dark.sum())  # 12
   constant. [Shading correction](regions.md) takes a fixed unevenness out of all images, good ones too.
 - **It cannot see what varies among good parts.** Reflections and brushed texture that change
   from part to part have a large spread, and a scratch in them needs a strong contrast.
-- **It does not find thin, faint lines in a texture of lines**, and has no detector for them.
+- **It has no detector for thin lines** such as scratches. [What finds some of them](#thin-lines-without-a-reference)
+  misses many on a rough surface.
 - **The part must be rigid.** Teach the shape model on one rigid body, and mask the others.
