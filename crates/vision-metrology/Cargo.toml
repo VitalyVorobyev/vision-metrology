@@ -35,7 +35,7 @@ include = [
 ]
 
 [dependencies]
-vm-primitives = { path = "../vm-primitives", version = "0.4.4" }
+vm-primitives = { path = "../vm-primitives", version = "0.5.0" }
 nalgebra = { workspace = true }
 libm = "0.2"
 serde = { version = "1", features = ["derive"], optional = true }

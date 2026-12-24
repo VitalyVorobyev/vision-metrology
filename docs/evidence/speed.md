@@ -1,7 +1,7 @@
 # Speed
 
 Timings of the benchmarked operators: Criterion estimates, one thread, Apple M4 Pro, idle
-machine, Rust 1.100 release build.
+machine, Rust 1.100 release build. Other work ran beside the first six, which makes them about 5% too long.
 The headline numbers are in the [performance guide](../performance.md).
 
 ## Speed
@@ -10,12 +10,12 @@ Shape matching on a 1280×1024 scene with an 800-point model:
 
 | Operation | Time |
 |---|---|
-| model creation | 0.24 ms |
-| full 360° `find`, clean scene | 1.9 ms |
-| full 360° `find`, heavily cluttered scene | 3.3 ms |
-| tracked `find` (±60 px ROI, ±10° prior) | 0.70 ms |
-| full 360° `find`, `greediness = 0.0` | 2.8 ms |
-| `find` over a 0.8–1.25× scale range | 12.7 ms |
+| model creation | 0.28 ms |
+| full 360° `find`, clean scene | 1.7 ms |
+| full 360° `find`, heavily cluttered scene | 2.9 ms |
+| tracked `find` (±60 px ROI, ±10° prior) | 0.69 ms |
+| full 360° `find`, `greediness = 0.0` | 2.2 ms |
+| `find` over a 0.8–1.25× scale range | 7.8 ms |
 | full-frame direction field (not computed during `find`) | 1.75 ms |
 | 2-D edge detection, `u8`, full frame, a slanted step | 2.6 ms |
 

@@ -11,7 +11,8 @@ the headline numbers. The full tables, settings and failure analysis are in the
   the exception: the shift between two reductions is known exactly.
 - **Timings** use one thread on an Apple M4 Pro in release mode. They depend on the image
   and the settings, so each row names its scene. All were measured in one session on an
-  otherwise idle machine, except the comparisons with libblur.
+  otherwise idle machine, except the comparisons with libblur, and shape matching: other work ran beside
+  it, which makes its times about 5% too long.
 
 ## Speed
 
@@ -19,7 +20,7 @@ On photographs:
 
 | Operation | Scene | Time |
 |---|---|---:|
-| Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 46.6 ms |
+| Shape matching, full 360° | 43 pads on a circuit board, 960×720, score 0.65 | 37.6 ms |
 | 2-D edges | Traces on a circuit board, 960×699 | 4.7 ms |
 | Contours | The same photo: edges, graph, lines and arcs | 23.4 ms |
 | Line segments | Arduino board, 960×720, 1167 segments | 16.2 ms |
@@ -31,9 +32,9 @@ On synthetic frames of 1280×1024:
 
 | Operation | Scene | Time |
 |---|---|---:|
-| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 1.9 / 3.3 ms |
-| Shape matching, tracked | ±60 px, ±10° around a prior | 0.70 ms |
-| Shape matching over scale | 0.8–1.25×, full 360° | 12.7 ms |
+| Shape matching, full 360° | 800-point model, clean / heavily cluttered | 1.7 / 2.9 ms |
+| Shape matching, tracked | ±60 px, ±10° around a prior | 0.69 ms |
+| Shape matching over scale | 0.8–1.25×, full 360° | 7.8 ms |
 | 2-D edges | one slanted step | 2.6 ms |
 | Gaussian, σ 2 | an `f32` image | 1.33 ms |
 | Median, 3×3 | a `u8` image | 0.24 ms |

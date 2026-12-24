@@ -18,7 +18,8 @@ obligation and Python parity (invariant 15), so completeness needs a boundary.
 - Location by shape and by correlation.
 - Dimensional measurement: features, the relations between them, and their uncertainty.
 - Regions: thresholds, morphology, labelling, shape and grey-value features.
-- Surface inspection: local statistics, comparison with a reference, line-like defects.
+- Surface inspection: local statistics, comparison with a reference, line-like defects once a detector
+  [proves itself](0028-surface-inspection.md) on them.
 - Laser stripes, profiles in millimetres, and height maps built from profiles.
 
 An operator inside this scope still needs a use case, synthetic truth and the

@@ -648,6 +648,7 @@ jobs:
       # need the system webkit packages even for `cargo test`, which only touches
       # the command layer.
       - name: Install Tauri system dependencies
+        timeout-minutes: 5 # half a minute, unless the mirror hangs
         run: |
           sudo apt-get update
           sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf

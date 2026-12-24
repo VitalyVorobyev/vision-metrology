@@ -26,14 +26,18 @@ Angle coverage is 360° minus the largest gap between recovered angles. A delibe
 angle or a 25 px offset lowers the ZNCC by 0.3 or more, which `tests/corrmatch_bridge.rs`
 pins.
 
-**A high score is not a good pose.** In the dark field the floor decides the score, while the
-median ZNCC stays between 0.967 and 0.973. The angle, whose spread is taken against the part's
-rim, gets worse where the score is best:
+**A higher score is not a better pose.** In the dark field the floor decides the score, while the
+pose hardly changes. The median ZNCC stays between 0.967 and 0.973. At every floor 95% of the angles agree
+within 0.2° with those found under the bright field, less the median difference; at floor 350 one frame is
+1.9° off. At 1000 a search takes ten times as long as at 600. Both angles come from a search with one taught
+part, so an error that they share does not show. The [next section](#real-data-how-accurate-the-poses-are)
+measures the error itself:
 
 | Floor | 0 | 350 | 600 | 800 | 1000 | 1200 |
 |---|---:|---:|---:|---:|---:|---:|
 | Median score | 0.781 | 0.812 | 0.921 | 0.943 | 0.999 | 0.999 |
-| Angle σ | 2.1° | 2.0° | 2.0° | 2.2° | 3.7° | 8.9° |
+| Angle, 95% within | 0.10° | 0.19° | 0.11° | 0.19° | 0.18° | 0.19° |
+| Time | 7.9 ms | 8.5 ms | 6.3 ms | 7.4 ms | 62 ms | 43 ms |
 
 A model built under dome illumination (floor 400) and searched against the *dark-field*
 images of the same parts — fully inverted contrast — is found in all 50 frames
@@ -51,13 +55,13 @@ the others. Tables give the median over taught parts of their rms error, and its
 
 **Known motion.** Each frame is turned and shifted by eight known motions and the poses are carried
 back. Their scatter is the error that depends on where the part lies; one that turns with the part
-does not show. Over both groups, less up to two wrong places in 859 pairs:
+does not show. Over both groups, 859 pairs, none at a wrong place:
 
 | Light | `SingleFit` | `LeastSquares` | corrmatch |
 |---|---|---|---|
-| dome | 0.005 px, 0.003° (0.002–0.24) | 0.005 px, 0.002° (0.002–0.24) | 0.05 px, 0.06° (0.02–0.18) |
+| dome | 0.005 px, 0.003° (0.002–0.03) | 0.005 px, 0.002° (0.002–0.02) | 0.05 px, 0.06° (0.02–0.18) |
 | dark field | 0.08 px, 0.19° (0.02–0.66) | 0.11 px, 0.30° (0.006–0.69) | 0.05 px, 0.04° (0.01–0.19) |
-| **the same, tab masked out** | 0.005 px, 0.001° (0.001–0.005) | 0.004 px, 0.001° (0.001–0.004) | |
+| **the same, tab masked out** | 0.005 px, 0.001° (0.001–0.012) | 0.004 px, 0.001° (0.001–0.004) | |
 
 **The same part under another light.** The tab is not fixed to the panel: from part to part it is
 turned by up to 3.2°, and by up to 7.6° in the second group. A separate fit measured each body by
@@ -72,16 +76,16 @@ its 95% bootstrap interval over taught and found parts:
 | **the same, tab masked out** | 0.08° (0.06–0.14), none | 0.08° (0.06–0.14), none | |
 | second group, dome, against the tab | 0.05° (0.03–0.08), none | 0.05° (0.04–0.10), none | 0.40° (0.32–0.55), 1% [0, 4] |
 | second group, dark field, against the panel | 0.92° (0.55–5.98), 18% [4, 40] | 0.97° (0.46–6.07), 21% [5, 43] | 0.52° (0.32–3.64), 14% [0, 36] |
-| **the same, tab masked out** | 0.12° (0.08–0.37), none | 0.12° (0.08–0.36), none | |
+| **the same, tab masked out** | 0.12° (0.08–0.38), none | 0.12° (0.08–0.36), none | |
 
 - **Masking the tab out removes the errors**: none of 856 pairs of a taught and a found part is over
-  1° off, and with the tab taught alone 1 of 852. Only a mask 12 px wider than the tab was tried.
+  1° off, and with the tab taught alone none of 858. Only a mask 12 px wider than the tab was tried.
 - **Without a mask a pose lies on either body.** Where the two are turned by over 1° against each
-  other, 176 of 358 `LeastSquares` poses are on the panel, 151 on the tab and 31 on neither;
+  other, 175 of 358 `LeastSquares` poses are on the panel, 151 on the tab and 32 on neither;
   corrmatch, which maximises a score over the whole region, is on neither in 316.
 - **The body that holds the rotation wins.** In thirds of the 19 taught parts by the panel's share of
   the model's squared lever arms about the region's centre (0.27–0.50, 0.52–0.57, 0.58–0.63), one of
-  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 855 in all. The rank
+  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 856 in all. The rank
   correlation is −0.86, that of its share of points −0.58, and that of its contrast −0.11.
 - **Few signs show it**: of these 157 pairs, a gap of over 0.5° between the refinements marks 44, and
   a score over 0.05 below its median 22.
@@ -137,7 +141,7 @@ asked for and one scores 0.95 or more.
 - **What is left** is 32 wrong poses in one of the folders and 4 empty results in another.
 - **What moves.** Where a match scored below 0.95, a better one may take its place, on the seven frames that move
   most from a score of 0.53–0.64 to 0.73–1.00. Other moves were up to 1.9 px and 10° in that same folder and up to
-  0.4 px and 0.3° in four more, mostly under 0.1 px. No row of the tables above moves in its last digit.
+  0.4 px and 0.3° in four more, mostly under 0.1 px. The accuracy tables above are measured with it.
 - **Cost, in instructions.** On these frames 4% more on average, and up to 1.5 times for a single search. On
   85 photographs without the part 3% more on average over 37 models, and 1.6 times for the dearest. With
   `max_matches: None` every search takes the second descent when it finds something, which is 1.6 times
