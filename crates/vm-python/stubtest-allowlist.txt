@@ -12,4 +12,4 @@ vision_metrology\.(PointLike|ImageU8|ImageAny|PointsF32|PointsIn|RaysIn|SignalF3
 vision_metrology\.Curve\.offset
 vision_metrology\.Locate\.half_contrast
 vision_metrology\.MetrologyModel\.(apply|explain|layout)
-vision_metrology\.(DisplacementConfig|ProfileSampler|RegionCheck|RigPoseConfig|RigSmootherConfig|TranslationConfig)\.__new__
+vision_metrology\.(DisplacementConfig|InspectConfig|ProfileSampler|RegionCheck|RigPoseConfig|RigSmootherConfig|TranslationConfig)\.__new__

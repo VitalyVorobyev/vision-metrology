@@ -40,6 +40,7 @@ from test_array_inputs import (
     model_data,
     pixels,
     pose,
+    reference_data,
     rig_inputs,
     step_image,
     stripe,
@@ -190,8 +191,8 @@ _ON_IMAGE = {
 for _name in ["erode_gray", "dilate_gray", "open_gray", "close_gray", "morph_gradient",
               "top_hat", "black_hat"]:
     _ON_IMAGE[_name] = (lambda i, f=getattr(vm, _name): f(i, 2), u8_noise)
-for _name in ["erode", "dilate", "open", "close", "thin", "chamfer_distance",
-              "euclidean_distance", "invert_mask", "fill_holes"]:
+for _name in ["erode_binary", "dilate_binary", "open_binary", "close_binary", "thin_binary",
+              "chamfer_distance", "euclidean_distance", "invert_mask", "fill_holes"]:
     _ON_IMAGE[_name] = (getattr(vm, _name), mask_u8)
 
 
@@ -225,7 +226,7 @@ def resolve_for(_):
     return dict(call=lambda: contrast.resolve_for(img), arrays=[img])
 
 
-@gil("EdgeDetector.detect", "LsdDetector.detect")
+@gil("Edge2DDetector.detect", "LsdDetector.detect")
 def detector(name):
     img = big(bracket(), (2, 2))
     det = getattr(vm, name.split(".")[0])()
@@ -260,6 +261,42 @@ def filter_workspace(name):
     argument = {"binomial": 4, "gaussian": 1.5}.get(name.split(".")[1], 2)
     return dict(call=lambda: method(img, argument), arrays=[img],
                 intrude=lambda: method(u8_noise((30, 40)), argument))
+
+
+@gil("local_stats", "FilterWorkspace.local_stats")
+def local_stats(name):
+    img = u8_noise()
+    mask = keep_mask(img.shape, (slice(8, 16), slice(10, 20)))
+    workspace = vm.FilterWorkspace()
+    function = vm.local_stats if name == "local_stats" else workspace.local_stats
+    return dict(call=lambda: function(img, 2, mask), arrays=[img, mask],
+                intrude=lambda: workspace.local_stats(u8_noise((30, 40)), 2))
+
+
+@gil("ReferenceModel.add")
+def reference_add(_):
+    img = u8_noise()
+    mask = keep_mask(img.shape, (slice(8, 16), slice(10, 20)))
+
+    def call():
+        model = vm.ReferenceModel(800, 600)
+        model.add(img, mask)
+        return model
+
+    return dict(call=call, arrays=[img, mask], read=reference_data)
+
+
+@gil("SurfaceInspector.inspect")
+def surface_inspector(_):
+    model = vm.ReferenceModel(800, 600)
+    for k in range(3):
+        model.add((u8_noise() // 4 + k).astype(np.uint8))
+    img = u8_noise()
+    mask = keep_mask(img.shape, (slice(8, 16), slice(10, 20)))
+    spare = img.copy()
+    inspector = vm.SurfaceInspector(model)
+    return dict(call=lambda: inspector.inspect(img, mask), arrays=[img, mask],
+                intrude=lambda: inspector.inspect(spare))
 
 
 @gil("Segmenter.otsu_threshold", "Segmenter.threshold_binary", "Segmenter.adaptive_threshold",
@@ -673,13 +710,13 @@ def many_pixels():
     return np.tile(pixels(), (4000, 1))
 
 
-@gil("pixel_to_plane", "project_plane_points")
+@gil("pixel_to_plane", "plane_to_pixel")
 def plane_points(name):
     cam, m, pts = camera(), pose(), many_pixels()
     if name == "pixel_to_plane":
         call = lambda: vm.pixel_to_plane(cam, m, vm.Plane3.xy(), pts)  # noqa: E731
     else:
-        call = lambda: vm.project_plane_points(cam, m, pts)  # noqa: E731
+        call = lambda: vm.plane_to_pixel(cam, m, pts)  # noqa: E731
     return dict(call=call, arrays=[m, pts])
 
 
@@ -804,7 +841,7 @@ def test_the_call_releases_the_gil(name):
 
 def test_two_threads_sharing_one_detector_get_the_same_result():
     img = big(bracket(), (2, 2))
-    det = vm.EdgeDetector()
+    det = vm.Edge2DDetector()
     expected = canon(det.detect(img))
     results, errors = [], []
 

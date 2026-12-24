@@ -253,6 +253,10 @@ fn a_known_feature_returns_what_it_was_given() {
     assert!(line(model, (1.0, 0.0), None));
     assert!(line(model, (f64::NAN, 1.0), None));
     assert!(line(model, (0.0, 1.0), Some(-cov)));
+    // A correlation of 10, and a matrix that is not symmetric.
+    let off = |a, b| Some(Matrix2::new(1e-6, a, b, 0.01));
+    assert!(line(model, (0.0, 1.0), off(1e-3, 1e-3)));
+    assert!(line(model, (0.0, 1.0), off(1e-5, 0.0)));
     let circle = |c| Fit::<Circle2f>::known(c, None).is_err();
     assert!(circle(Circle2f {
         radius: 0.0,

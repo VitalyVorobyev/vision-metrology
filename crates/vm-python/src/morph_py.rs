@@ -10,10 +10,7 @@ use crate::error::ConfigError;
 use numpy::{IntoPyArray, PyArray2};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use vm_primitives::morph::{
-    StructuringElement, chamfer_distance as native_chamfer_distance, close_binary, dilate_binary,
-    erode_binary, euclidean_distance as native_euclidean_distance, open_binary, thin_binary,
-};
+use vm_primitives::morph::{self, StructuringElement};
 
 use crate::convert::{image_from_numpy, image_to_numpy};
 
@@ -28,9 +25,9 @@ fn parse_se(shape: &str, radius: usize) -> PyResult<StructuringElement> {
 }
 
 macro_rules! morph_fn {
-    ($name:ident, $native:ident, $py_name:literal) => {
+    ($name:ident) => {
         #[pyfunction]
-        #[pyo3(name = $py_name, signature = (img, shape="square", radius=1))]
+        #[pyo3(signature = (img, shape="square", radius=1))]
         pub fn $name<'py>(
             py: Python<'py>,
             img: In2<'py, u8>,
@@ -39,7 +36,7 @@ macro_rules! morph_fn {
         ) -> PyResult<Bound<'py, PyArray2<u8>>> {
             let image = image_from_numpy(py, &img)?;
             let se = parse_se(shape, radius)?;
-            let out = py.detach(|| $native(&image.as_view(), &se));
+            let out = py.detach(|| morph::$name(&image.as_view(), &se));
             Ok(numpy::ndarray::Array2::from_shape_vec(
                 (out.height(), out.width()),
                 out.data().to_vec(),
@@ -50,16 +47,16 @@ macro_rules! morph_fn {
     };
 }
 
-morph_fn!(erode, erode_binary, "erode");
-morph_fn!(dilate, dilate_binary, "dilate");
-morph_fn!(open_, open_binary, "open");
-morph_fn!(close_, close_binary, "close");
+morph_fn!(erode_binary);
+morph_fn!(dilate_binary);
+morph_fn!(open_binary);
+morph_fn!(close_binary);
 
 /// Zhang-Suen skeletonisation of a binary image.
 #[pyfunction]
-pub fn thin<'py>(py: Python<'py>, img: In2<'py, u8>) -> PyResult<Bound<'py, PyArray2<u8>>> {
+pub fn thin_binary<'py>(py: Python<'py>, img: In2<'py, u8>) -> PyResult<Bound<'py, PyArray2<u8>>> {
     let image = image_from_numpy(py, &img)?;
-    let out = py.detach(|| thin_binary(image.as_view()));
+    let out = py.detach(|| morph::thin_binary(image.as_view()));
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?
@@ -74,7 +71,7 @@ pub fn chamfer_distance<'py>(
     img: In2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let image = image_from_numpy(py, &img)?;
-    let out = py.detach(|| native_chamfer_distance(image.as_view()));
+    let out = py.detach(|| morph::chamfer_distance(image.as_view()));
     Ok(
         numpy::ndarray::Array2::from_shape_vec((out.height(), out.width()), out.data().to_vec())
             .map_err(|e| PyValueError::new_err(format!("{e}")))?
@@ -89,16 +86,16 @@ pub fn euclidean_distance<'py>(
     img: In2<'py, u8>,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let image = image_from_numpy(py, &img)?;
-    let out = py.detach(|| native_euclidean_distance(&image));
+    let out = py.detach(|| morph::euclidean_distance(&image));
     image_to_numpy(py, out)
 }
 
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
-    m.add_function(pyo3::wrap_pyfunction!(erode, m)?)?;
-    m.add_function(pyo3::wrap_pyfunction!(dilate, m)?)?;
-    m.add_function(pyo3::wrap_pyfunction!(open_, m)?)?;
-    m.add_function(pyo3::wrap_pyfunction!(close_, m)?)?;
-    m.add_function(pyo3::wrap_pyfunction!(thin, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(erode_binary, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(dilate_binary, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(open_binary, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(close_binary, m)?)?;
+    m.add_function(pyo3::wrap_pyfunction!(thin_binary, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(chamfer_distance, m)?)?;
     m.add_function(pyo3::wrap_pyfunction!(euclidean_distance, m)?)?;
     Ok(())

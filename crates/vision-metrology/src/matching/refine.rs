@@ -563,7 +563,9 @@ mod tests {
             }
         });
         let mut field = DirectionField::new();
-        field.build(&img, SmoothKind::Binomial3, 1.0);
+        field
+            .build(&img, SmoothKind::Binomial3, 1.0)
+            .expect("a valid setting");
         let mut edges = SceneEdges {
             field: LevelField::Full(&field),
             min_contrast: 1.0,

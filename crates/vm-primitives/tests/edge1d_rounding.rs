@@ -40,7 +40,7 @@ fn a_clean_step_has_one_edge() {
             for scale in [1e-3f32, 1.0, 255.0, 65_535.0, 1e15] {
                 for at in [80usize, 100, 4000] {
                     let sig = step(at + 90, at, lo * scale, hi * scale);
-                    let peaks = det.detect_in(&sig, &cfg);
+                    let peaks = det.detect(&sig, &cfg).expect("a valid config");
                     let what = format!("{cfg:?}, {lo} to {hi} times {scale:e} at {at}");
                     assert_eq!(peaks.len(), 1, "{what}: {peaks:?}");
                     let want = if hi > lo {
@@ -69,7 +69,7 @@ fn a_faint_edge_is_kept() {
             beside.extend(vec![1e6 * level; 100]);
             beside[199] = f32::MAX / 1e6;
             for sig in [alone, beside] {
-                let peaks = det.detect_in(&sig, &cfg);
+                let peaks = det.detect(&sig, &cfg).expect("a valid config");
                 assert!(
                     peaks.iter().any(|p| (p.x - 99.5).abs() < 1.0 + cfg.sigma),
                     "{cfg:?} at {level}: {peaks:?}"
@@ -87,6 +87,14 @@ fn a_constant_border_counts_as_a_value() {
         border: BorderMode::Constant(0.7),
         ..Edge1DConfig::default()
     };
-    assert_eq!(det.detect_in(&[0.7f32; 50], &cfg), vec![]);
-    assert_eq!(det.detect_in(&step(50, 25, 0.7, 0.2), &cfg).len(), 1);
+    assert_eq!(
+        det.detect(&[0.7f32; 50], &cfg).expect("a valid config"),
+        vec![]
+    );
+    assert_eq!(
+        det.detect(&step(50, 25, 0.7, 0.2), &cfg)
+            .expect("a valid config")
+            .len(),
+        1
+    );
 }

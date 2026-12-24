@@ -25,7 +25,7 @@ pub fn run_blobs() -> Result<TaskBenchmark> {
         ws.top_hat_into(&photo.luma, 14, tophat).unwrap();
         let bin = threshold_binary(&*tophat, 72);
         let cleaned = open_binary(&bin, &se);
-        let ccl = label_connected_components(&cleaned, Connectivity::C8);
+        let ccl = label_components(&cleaned, Connectivity::C8);
         blob_features(&ccl, 50)
     };
 
@@ -386,18 +386,18 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         extractor
             .extract_line(&img, 0..w, &cfg, None)
             .unwrap()
-            .points
+            .points()
             .len()
     });
-    let line = extractor.extract_line(&img, 0..w, &cfg, None)?;
+    let points = extractor.extract_line(&img, 0..w, &cfg, None)?.points();
 
     let mut worst = 0.0f32;
-    for p in &line.points {
+    for p in &points {
         let expected = true_y(p.x as usize).context("spurious point in laser gap")?;
         worst = worst.max((p.y - expected).abs());
     }
     anyhow::ensure!(
-        line.points.len() >= 710 && worst < 1.0,
+        points.len() >= 710 && worst < 1.0,
         "stripe error {worst} px"
     );
     // The frame with the extracted centreline, above its error against the simulated one.
@@ -411,18 +411,18 @@ pub fn run_laser() -> Result<TaskBenchmark> {
     for (error, color) in [(-0.5, CYAN), (0.0, GREEN), (0.5, CYAN)] {
         plot.dashed(at(0.0, error), at(w as f32, error), 6.0, 1.5, color);
     }
-    for pair in line.points.windows(2) {
+    for pair in points.windows(2) {
         if pair[1].x - pair[0].x < 1.5 {
             fig.line(pair[0], pair[1], 2.4, GREEN);
         }
     }
     let mut sum2 = 0.0;
-    for p in &line.points {
+    for p in &points {
         let error = p.y - true_y(p.x as usize).context("point in the gap")?;
         sum2 += error * error;
         plot.dot(at(p.x, error), 1.8, AMBER);
     }
-    let rms = (sum2 / line.points.len() as f32).sqrt();
+    let rms = (sum2 / points.len() as f32).sqrt();
     let gap = |bottom: f32| Rect2f {
         x: 325.0,
         y: 0.0,
@@ -445,7 +445,7 @@ pub fn run_laser() -> Result<TaskBenchmark> {
         height: h,
         pixel_format: "u8".into(),
         task: "Extract subpixel opposite-polarity centreline of a simulated laser stripe over a photo of machined steel, with speckle and an occluded gap.".into(),
-        output_summary: format!("{} of {w} columns measured, rms error {rms:.2} px, worst {worst:.2} px", line.points.len()),
+        output_summary: format!("{} of {w} columns measured, rms error {rms:.2} px, worst {worst:.2} px", points.len()),
         median_ms,
         fps,
         source_credit: "FAG 6304 RSR ball bearing (Wikimedia Commons, CC-BY-4.0) with a simulated stripe".into(),

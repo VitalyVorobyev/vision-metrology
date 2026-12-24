@@ -109,15 +109,15 @@ const ROUNDING_STEP: f32 = 4.0 * f32::EPSILON;
 const MAX_RADIUS: usize = 1 << 16;
 
 impl Edge1DConfig {
-    /// Check that the smoothing kernel can be built.
+    /// Check that the smoothing kernel can be built and that the thresholds are numbers.
     ///
-    /// The detector's methods panic on a config that fails this check, so call it on
-    /// values that come from a user.
+    /// The detector's methods check this on every call.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] when `sigma` is not finite and positive, or when the kernel
-    /// reaches more than 65 536 samples to each side: `ceil(3 * sigma)` samples, or the
-    /// radius of [`SmoothThenCentral`](Derivative1D::SmoothThenCentral).
+    /// [`Error::InvalidConfig`] when `sigma` is not finite and positive, when the kernel
+    /// reaches more than 65 536 samples to each side (`ceil(3 * sigma)` samples, or the
+    /// radius of [`SmoothThenCentral`](Derivative1D::SmoothThenCentral)), or when a
+    /// threshold is NaN.
     pub fn validate(&self) -> Result<(), Error> {
         // The kernel divides by σ², which underflows long before σ does.
         if !(self.sigma > 0.0 && self.sigma.is_finite() && self.sigma.powi(-2).is_finite()) {
@@ -133,6 +133,9 @@ impl Edge1DConfig {
             return Err(Error::InvalidConfig(
                 "edge smoothing kernel must reach at most 65536 samples",
             ));
+        }
+        if self.pos_thresh.is_nan() || self.neg_thresh.is_nan() {
+            return Err(Error::InvalidConfig("edge thresholds must not be NaN"));
         }
         Ok(())
     }
@@ -182,8 +185,10 @@ impl EdgePeak {
 /// Reusable 1-D edge detector: smooth and differentiate, then find extrema.
 ///
 /// Scratch buffers are owned and reused across `detect_*` calls to avoid per-call allocation.
-#[derive(Debug, Clone)]
+/// Every setting comes with the call.
+#[derive(Debug, Clone, Default)]
 pub struct Edge1DDetector {
+    /// The kernel of the last call; empty before the first.
     kernel: DoGKernel1D,
     /// The `SmoothThenCentral` Gaussian in `f64`, and the `(σ bits, radius)` it was built for.
     g64: Vec<f64>,
@@ -196,39 +201,16 @@ pub struct Edge1DDetector {
     peaks: Vec<EdgePeak>,
 }
 
-impl Default for Edge1DDetector {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl Edge1DDetector {
-    /// Create a new detector with reusable scratch buffers and default Gaussian kernel.
+    /// Create a new detector. The first call allocates its buffers.
     pub fn new() -> Self {
-        Self {
-            kernel: DoGKernel1D::new(Edge1DConfig::default().sigma),
-            g64: Vec::new(),
-            g64_key: None,
-            tmp: Vec::new(),
-            smooth: Vec::new(),
-            smooth64: Vec::new(),
-            resp: Vec::new(),
-            peaks: Vec::new(),
-        }
+        Self::default()
     }
 
-    /// Update the Gaussian sigma. Rebuilds the kernel only if `sigma` changed.
-    ///
-    /// # Panics
-    /// Panics when `sigma` is not finite and positive.
-    pub fn set_sigma(&mut self, sigma: f32) {
-        self.ensure_kernel(sigma, None);
-    }
-
-    /// Build the kernel for `sigma` and, if given, an explicit radius, refilling the
-    /// cached buffers in place; keep the cached kernel when both already match.
-    fn ensure_kernel(&mut self, sigma: f32, radius: Option<usize>) {
-        let radius = radius.unwrap_or_else(|| DoGKernel1D::default_radius(sigma));
+    /// Build the kernel for `sigma`, refilling the cached buffers in place; keep the cached
+    /// kernel when it already matches.
+    fn ensure_kernel(&mut self, sigma: f32) {
+        let radius = DoGKernel1D::default_radius(sigma);
         // Exact: a σ one ulp away gets its own kernel, so a reused detector gives the
         // bits a fresh one gives (invariant 12). Refilling in place keeps a caliper moved
         // across strips of slightly different spacing allocation-free (invariant 6).
@@ -237,31 +219,49 @@ impl Edge1DDetector {
         }
     }
 
-    /// The derivative response from the last `detect_*` call, one value per sample.
+    /// The derivative response from the last `detect_*` call, one value per sample. A call
+    /// that returned an error leaves it as it was.
     pub fn response(&self) -> &[f32] {
         &self.resp
     }
 
     /// Detect edges in a 1-D signal of any [`Pixel`] type; owned result.
     ///
-    /// Prefer [`detect_in_ref`](Self::detect_in_ref) in a scan loop — it hands
+    /// Prefer [`detect_ref`](Self::detect_ref) in a scan loop — it hands
     /// back the internal buffer instead of allocating per line.
     ///
-    /// # Panics
-    /// Panics when `cfg` fails [`Edge1DConfig::validate`].
-    pub fn detect_in<P: Pixel>(&mut self, signal: &[P], cfg: &Edge1DConfig) -> Vec<EdgePeak> {
-        self.detect_in_ref(signal, cfg).to_vec()
+    /// # Errors
+    /// [`Error::InvalidConfig`] when `cfg` fails [`Edge1DConfig::validate`].
+    pub fn detect<P: Pixel>(
+        &mut self,
+        signal: &[P],
+        cfg: &Edge1DConfig,
+    ) -> Result<Vec<EdgePeak>, Error> {
+        self.detect_ref(signal, cfg).map(<[EdgePeak]>::to_vec)
     }
 
     /// Detect edges in a 1-D signal of any [`Pixel`] type, borrowing the
     /// internal peak buffer.
     ///
-    /// The returned slice is valid until the next `detect_in*` call. An `f32`
+    /// The returned slice is valid until the next `detect*` call. An `f32`
     /// signal is read in place; `u8`/`u16` are widened into scratch first.
     ///
-    /// # Panics
-    /// Panics when `cfg` fails [`Edge1DConfig::validate`].
-    pub fn detect_in_ref<'a, P: Pixel>(
+    /// # Errors
+    /// [`Error::InvalidConfig`] when `cfg` fails [`Edge1DConfig::validate`].
+    pub fn detect_ref<'a, P: Pixel>(
+        &'a mut self,
+        signal: &[P],
+        cfg: &Edge1DConfig,
+    ) -> Result<&'a [EdgePeak], Error> {
+        cfg.validate()?;
+        Ok(self.detect_validated(signal, cfg))
+    }
+
+    /// [`detect_ref`](Self::detect_ref) without the check, for a scan over many lines
+    /// that has checked `cfg` once. Panics or finds nothing when `cfg` is not valid.
+    // For `vision-metrology`'s laser and caliper; not part of the API.
+    #[doc(hidden)]
+    pub fn detect_validated<'a, P: Pixel>(
         &'a mut self,
         signal: &[P],
         cfg: &Edge1DConfig,
@@ -292,9 +292,21 @@ impl Edge1DDetector {
     /// are taken of, rounded to `f32`. The slice is valid until the next call; it leaves
     /// [`response`](Self::response) as it was.
     ///
-    /// # Panics
-    /// Panics when `cfg` fails [`Edge1DConfig::validate`].
-    pub fn smooth_in_ref<'a, P: Pixel>(
+    /// # Errors
+    /// [`Error::InvalidConfig`] when `cfg` fails [`Edge1DConfig::validate`].
+    pub fn smooth_ref<'a, P: Pixel>(
+        &'a mut self,
+        signal: &[P],
+        cfg: &Edge1DConfig,
+    ) -> Result<&'a [f32], Error> {
+        cfg.validate()?;
+        Ok(self.smooth_validated(signal, cfg))
+    }
+
+    /// [`smooth_ref`](Self::smooth_ref) without the check, as
+    /// [`detect_validated`](Self::detect_validated).
+    #[doc(hidden)]
+    pub fn smooth_validated<'a, P: Pixel>(
         &'a mut self,
         signal: &[P],
         cfg: &Edge1DConfig,
@@ -316,7 +328,7 @@ impl Edge1DDetector {
     fn smooth_into(&mut self, signal: &[f32], cfg: &Edge1DConfig) {
         match cfg.derivative {
             Derivative1D::DerivativeOfGaussian => {
-                self.ensure_kernel(cfg.sigma, None);
+                self.ensure_kernel(cfg.sigma);
                 self.smooth.clear();
                 self.smooth.resize(signal.len(), 0.0);
                 convolve_f32(
@@ -363,7 +375,7 @@ impl Edge1DDetector {
         }
         match cfg.derivative {
             Derivative1D::DerivativeOfGaussian => {
-                self.ensure_kernel(cfg.sigma, None);
+                self.ensure_kernel(cfg.sigma);
                 convolve_f32(
                     signal,
                     self.kernel.dg(),
@@ -586,7 +598,7 @@ mod tests {
             ..Edge1DConfig::default()
         };
 
-        let peaks = det.detect_in(&sig, &cfg);
+        let peaks = det.detect(&sig, &cfg).expect("a valid config");
         let rise = nearest_peak_x(&peaks, EdgePolarity::Rising, x_l);
         let fall = nearest_peak_x(&peaks, EdgePolarity::Falling, x_r);
         // Integer-only extrema are quantized to pixel centers.
@@ -594,7 +606,7 @@ mod tests {
         assert!((fall - x_r).abs() <= 0.3);
 
         cfg.refine = SubpixRefine::Parabolic3;
-        let peaks_ref = det.detect_in(&sig, &cfg);
+        let peaks_ref = det.detect(&sig, &cfg).expect("a valid config");
         let rise_ref = nearest_peak_x(&peaks_ref, EdgePolarity::Rising, x_l);
         let fall_ref = nearest_peak_x(&peaks_ref, EdgePolarity::Falling, x_r);
         assert!((rise_ref - x_l).abs() <= 0.1);
@@ -621,7 +633,7 @@ mod tests {
             ..Edge1DConfig::default()
         };
 
-        let peaks = det.detect_in(&sig, &cfg);
+        let peaks = det.detect(&sig, &cfg).expect("a valid config");
         let rise = nearest_peak_x(&peaks, EdgePolarity::Rising, x_l);
         let fall = nearest_peak_x(&peaks, EdgePolarity::Falling, x_r);
         assert!((rise - x_l).abs() <= 0.25, "rise {rise} vs {x_l}");
@@ -653,18 +665,42 @@ mod tests {
         // Scale-invariant thresholds: keep them below the weakest response in
         // every scaling.
         let mut det = Edge1DDetector::new();
-        let f_rise = nearest_peak_x(&det.detect_in(&sig_f, &cfg), EdgePolarity::Rising, x_l);
-        let f_fall = nearest_peak_x(&det.detect_in(&sig_f, &cfg), EdgePolarity::Falling, x_r);
+        let f_rise = nearest_peak_x(
+            &det.detect(&sig_f, &cfg).expect("a valid config"),
+            EdgePolarity::Rising,
+            x_l,
+        );
+        let f_fall = nearest_peak_x(
+            &det.detect(&sig_f, &cfg).expect("a valid config"),
+            EdgePolarity::Falling,
+            x_r,
+        );
 
         let cfg_u = Edge1DConfig {
             pos_thresh: 1.0,
             neg_thresh: 1.0,
             ..cfg.clone()
         };
-        let u8_rise = nearest_peak_x(&det.detect_in(&sig_u8, &cfg_u), EdgePolarity::Rising, x_l);
-        let u8_fall = nearest_peak_x(&det.detect_in(&sig_u8, &cfg_u), EdgePolarity::Falling, x_r);
-        let u16_rise = nearest_peak_x(&det.detect_in(&sig_u16, &cfg_u), EdgePolarity::Rising, x_l);
-        let u16_fall = nearest_peak_x(&det.detect_in(&sig_u16, &cfg_u), EdgePolarity::Falling, x_r);
+        let u8_rise = nearest_peak_x(
+            &det.detect(&sig_u8, &cfg_u).expect("a valid config"),
+            EdgePolarity::Rising,
+            x_l,
+        );
+        let u8_fall = nearest_peak_x(
+            &det.detect(&sig_u8, &cfg_u).expect("a valid config"),
+            EdgePolarity::Falling,
+            x_r,
+        );
+        let u16_rise = nearest_peak_x(
+            &det.detect(&sig_u16, &cfg_u).expect("a valid config"),
+            EdgePolarity::Rising,
+            x_l,
+        );
+        let u16_fall = nearest_peak_x(
+            &det.detect(&sig_u16, &cfg_u).expect("a valid config"),
+            EdgePolarity::Falling,
+            x_r,
+        );
 
         // u8 quantization moves the parabola vertex slightly; u16 barely.
         assert!((u8_rise - f_rise).abs() <= 0.05, "{u8_rise} vs {f_rise}");
@@ -695,7 +731,7 @@ mod tests {
             refine: SubpixRefine::Parabolic3,
             ..Edge1DConfig::default()
         };
-        let all = det.detect_in(&sig, &permissive);
+        let all = det.detect(&sig, &permissive).expect("a valid config");
         let strong_rise = all
             .iter()
             .filter(|p| p.polarity == EdgePolarity::Rising)
@@ -718,7 +754,7 @@ mod tests {
             neg_thresh: thr,
             ..permissive
         };
-        let kept = det.detect_in(&sig, &strict);
+        let kept = det.detect(&sig, &strict).expect("a valid config");
         assert!(!kept.is_empty());
         for p in &kept {
             assert!(
@@ -734,11 +770,31 @@ mod tests {
         let mut det = Edge1DDetector::new();
         let cfg = Edge1DConfig::default();
 
-        assert!(det.detect_in::<f32>(&[], &cfg).is_empty());
-        assert!(det.detect_in(&[1.0f32, 2.0], &cfg).is_empty());
-        assert!(det.detect_in::<u8>(&[], &cfg).is_empty());
-        assert!(det.detect_in(&[10u8, 200], &cfg).is_empty());
-        assert!(det.detect_in::<u16>(&[], &cfg).is_empty());
+        assert!(
+            det.detect::<f32>(&[], &cfg)
+                .expect("a valid config")
+                .is_empty()
+        );
+        assert!(
+            det.detect(&[1.0f32, 2.0], &cfg)
+                .expect("a valid config")
+                .is_empty()
+        );
+        assert!(
+            det.detect::<u8>(&[], &cfg)
+                .expect("a valid config")
+                .is_empty()
+        );
+        assert!(
+            det.detect(&[10u8, 200], &cfg)
+                .expect("a valid config")
+                .is_empty()
+        );
+        assert!(
+            det.detect::<u16>(&[], &cfg)
+                .expect("a valid config")
+                .is_empty()
+        );
     }
 
     #[test]
@@ -758,11 +814,21 @@ mod tests {
             };
 
             let mut reused = Edge1DDetector::new();
-            reused.detect_in(&[0.0; 16], &Edge1DConfig::default());
-            let a = nearest_peak_x(&reused.detect_in(&sig, &cfg), EdgePolarity::Rising, x_l);
+            reused
+                .detect(&[0.0; 16], &Edge1DConfig::default())
+                .expect("a valid config");
+            let a = nearest_peak_x(
+                &reused.detect(&sig, &cfg).expect("a valid config"),
+                EdgePolarity::Rising,
+                x_l,
+            );
 
             let mut fresh = Edge1DDetector::new();
-            let b = nearest_peak_x(&fresh.detect_in(&sig, &cfg), EdgePolarity::Rising, x_l);
+            let b = nearest_peak_x(
+                &fresh.detect(&sig, &cfg).expect("a valid config"),
+                EdgePolarity::Rising,
+                x_l,
+            );
             assert_eq!(a, b, "sigma {sigma}");
         }
     }
@@ -798,7 +864,7 @@ mod tests {
             };
             let fresh = |s: f32| {
                 let mut det = Edge1DDetector::new();
-                let peaks = peak_bits(det.detect_in_ref(&sig, &cfg(s)));
+                let peaks = peak_bits(det.detect_ref(&sig, &cfg(s)).expect("a valid config"));
                 (bits(det.response()), peaks)
             };
             // One ulp of σ moves the response, so reusing the σ kernel at σ + 1 ulp shows.
@@ -806,11 +872,77 @@ mod tests {
 
             let mut reused = Edge1DDetector::new();
             for s in [sigma, up, sigma, 2.0 * sigma, sigma] {
-                let peaks = peak_bits(reused.detect_in_ref(&sig, &cfg(s)));
+                let peaks = peak_bits(reused.detect_ref(&sig, &cfg(s)).expect("a valid config"));
                 let got = (bits(reused.response()), peaks);
                 assert_eq!(got, fresh(s), "{derivative:?} at σ = {s:e}");
             }
         }
+    }
+
+    /// A config that `validate` refuses is an error of every call, and the detector works on
+    /// as if the call had not been made.
+    #[test]
+    fn every_call_refuses_a_bad_config() {
+        let ok = Edge1DConfig::default();
+        let bad = [
+            Edge1DConfig {
+                sigma: 0.0,
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                sigma: -1.0,
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                sigma: f32::NAN,
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                sigma: f32::INFINITY,
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                sigma: 1e-30,
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                sigma: 1e6,
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                derivative: Derivative1D::SmoothThenCentral {
+                    radius: NonZeroUsize::MAX,
+                },
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                pos_thresh: f32::NAN,
+                ..ok.clone()
+            },
+            Edge1DConfig {
+                neg_thresh: f32::NAN,
+                ..ok.clone()
+            },
+        ];
+        let sig = blur(&stripe_signal(64, 20.3, 35.7), 1.0);
+        let bytes: Vec<u8> = sig.iter().map(|&v| (100.0 * v) as u8).collect();
+        let mut det = Edge1DDetector::new();
+        for cfg in &bad {
+            let refused = |e| matches!(e, crate::Error::InvalidConfig(_));
+            // An empty signal too: the config is wrong whatever the signal.
+            assert!(det.detect::<f32>(&[], cfg).is_err_and(refused), "{cfg:?}");
+            assert!(det.detect(&bytes, cfg).is_err_and(refused), "{cfg:?}");
+        }
+        let peaks = peak_bits(det.detect_ref(&sig, &ok).expect("a valid config"));
+        let response = bits(det.response());
+        assert!(!peaks.is_empty());
+        for cfg in &bad {
+            assert!(det.detect_ref(&sig, cfg).is_err(), "{cfg:?}");
+            assert!(det.smooth_ref(&sig, cfg).is_err(), "{cfg:?}");
+            assert_eq!(bits(det.response()), response, "{cfg:?}");
+        }
+        let again = det.detect_ref(&sig, &ok).expect("a valid config");
+        assert_eq!(peak_bits(again), peaks);
     }
 
     /// A new σ refills the kernel in place: at the same or a smaller radius its buffers
@@ -818,7 +950,7 @@ mod tests {
     #[test]
     fn a_new_sigma_reuses_the_kernel_buffers() {
         let mut det = Edge1DDetector::new();
-        det.set_sigma(2.0);
+        det.ensure_kernel(2.0);
         let buffers = |d: &Edge1DDetector| {
             let k = &d.kernel;
             (k.g().as_ptr(), k.dg().as_ptr(), k.capacities())
@@ -827,7 +959,7 @@ mod tests {
         // Radii 6, 3, 6, 6: σ in samples of a strip 0.02 px longer, a smaller kernel,
         // and back.
         for s in [1.999_000_5f32, 1.0, 1.75, 2.0] {
-            det.set_sigma(s);
+            det.ensure_kernel(s);
             assert_eq!(det.kernel.sigma().to_bits(), s.to_bits());
             let fresh = DoGKernel1D::new(s);
             assert_eq!(bits(det.kernel.g()), bits(fresh.g()), "σ = {s}");
@@ -874,7 +1006,9 @@ mod tests {
             neg_thresh: 0.01,
             ..Edge1DConfig::default()
         };
-        let peaks = det.detect_in(&[0.0f32, 0.0, 0.0, 1.0, 1.0, 1.0], &cfg);
+        let peaks = det
+            .detect(&[0.0f32, 0.0, 0.0, 1.0, 1.0, 1.0], &cfg)
+            .expect("a valid config");
         let g0 = (-0.5f64).exp() / (1.0 + 2.0 * (-0.5f64).exp());
         let expected = [
             0.0,
@@ -943,7 +1077,9 @@ mod tests {
             neg_thresh: 1e-4,
             ..Edge1DConfig::default()
         };
-        let peaks = Edge1DDetector::new().detect_in(&sig, &cfg);
+        let peaks = Edge1DDetector::new()
+            .detect(&sig, &cfg)
+            .expect("a valid config");
         assert_eq!(peaks.len(), 1, "{peaks:?}");
         let got = f64::from(peaks[0].x);
         assert!(
@@ -952,10 +1088,10 @@ mod tests {
         );
     }
 
-    /// `smooth_in_ref` is the signal `SmoothThenCentral` differentiates, and for the
+    /// `smooth_ref` is the signal `SmoothThenCentral` differentiates, and for the
     /// derivative of Gaussian it uses the same `ceil(3σ)` kernel.
     #[test]
-    fn smooth_in_ref_is_the_detectors_own_smoothing() {
+    fn smooth_ref_is_the_detectors_own_smoothing() {
         let sig: Vec<f32> = (0..24).map(|i| if i < 11 { 0.2 } else { 0.9 }).collect();
         let central = Edge1DConfig {
             sigma: 1.0,
@@ -966,13 +1102,14 @@ mod tests {
         };
         let mut det = Edge1DDetector::new();
         let smooth: Vec<f64> = det
-            .smooth_in_ref(&sig, &central)
+            .smooth_ref(&sig, &central)
+            .expect("a valid config")
             .iter()
             .map(|&v| f64::from(v))
             .collect();
         let mut diff = vec![0.0f32; sig.len()];
         central_difference_f64(&smooth, &mut diff);
-        let _ = det.detect_in_ref(&sig, &central);
+        let _ = det.detect_ref(&sig, &central).expect("a valid config");
         let response = det.response().to_vec();
         // The detector differences the unrounded smoothing: within an `f32` ulp of it.
         for (i, (&r, &d)) in response.iter().zip(&diff).enumerate() {
@@ -982,16 +1119,24 @@ mod tests {
             );
         }
         // Smoothing does not disturb the response of the last detection.
-        let _ = det.smooth_in_ref(&sig, &Edge1DConfig::default());
+        let _ = det
+            .smooth_ref(&sig, &Edge1DConfig::default())
+            .expect("a valid config");
         assert_eq!(det.response(), &response[..]);
 
         let k = DoGKernel1D::new(1.2);
         let mut want = vec![0.0f32; sig.len()];
         convolve_f32(&sig, k.g(), k.radius(), BorderMode::Clamp, &mut want);
         let u8_sig: Vec<u8> = sig.iter().map(|&v| (v * 10.0).round() as u8).collect();
-        assert_eq!(det.smooth_in_ref(&sig, &Edge1DConfig::default()), &want[..]);
         assert_eq!(
-            det.smooth_in_ref(&u8_sig, &Edge1DConfig::default()).len(),
+            det.smooth_ref(&sig, &Edge1DConfig::default())
+                .expect("a valid config"),
+            &want[..]
+        );
+        assert_eq!(
+            det.smooth_ref(&u8_sig, &Edge1DConfig::default())
+                .expect("a valid config")
+                .len(),
             24
         );
     }
@@ -1085,7 +1230,7 @@ mod tests {
                         (sig, EdgePolarity::Rising, EdgePolarity::Falling),
                         (dark, EdgePolarity::Falling, EdgePolarity::Rising),
                     ] {
-                        let peaks = det.detect_in(&sig, &cfg);
+                        let peaks = det.detect(&sig, &cfg).expect("a valid config");
                         let l = nearest_peak_x(&peaks, first, x_l);
                         let r = nearest_peak_x(&peaks, second, x_l + 8.0);
                         assert!(
@@ -1110,7 +1255,7 @@ mod tests {
         let mut rise = |shift: usize| {
             let x_l = 20.25 + shift as f32;
             let sig = blur(&stripe_signal(shift + 96, x_l, x_l + 30.0), 1.0);
-            det.detect_in(&sig, &cfg)[0].x - shift as f32
+            det.detect(&sig, &cfg).expect("a valid config")[0].x - shift as f32
         };
         let near = rise(0);
         for shift in [1000, 4000, 30_000] {
@@ -1139,7 +1284,7 @@ mod tests {
                     refine,
                     ..Edge1DConfig::default()
                 };
-                let peaks = det.detect_in(&sig, &cfg);
+                let peaks = det.detect(&sig, &cfg).expect("a valid config");
                 for p in &peaks {
                     assert!(p.x.is_finite() && p.strength.is_finite(), "{bad}: {p:?}");
                 }
@@ -1159,7 +1304,7 @@ mod tests {
                 .map(|v| v * gain)
                 .collect();
             let cfg = Edge1DConfig::default();
-            let peaks = det.detect_in(&sig, &cfg);
+            let peaks = det.detect(&sig, &cfg).expect("a valid config");
             peaks.iter().map(|p| p.x).collect::<Vec<f32>>()
         };
         let want = run(1.0);
@@ -1190,7 +1335,7 @@ mod tests {
             assert_eq!(cfg.validate(), Ok(()), "{cfg:?}");
             let sig = stripe_signal(96, 20.3, 35.7);
             let mut det = Edge1DDetector::new();
-            let _ = det.detect_in(&sig, &cfg);
+            let _ = det.detect(&sig, &cfg).expect("a valid config");
             assert!(det.response().iter().all(|r| r.is_finite()), "{cfg:?}");
         }
         for cfg in [

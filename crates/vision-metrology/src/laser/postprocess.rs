@@ -1,19 +1,6 @@
 //! Sample post-processing shared by every scan mode.
 
-use vm_primitives::Point2f;
-
-use super::types::{LaserSample, ScanAxis};
-
-pub(super) fn build_points(samples: &[LaserSample], axis: ScanAxis) -> Vec<Point2f> {
-    let point = |s: &LaserSample| {
-        let center = s.stripe?.center;
-        Some(match axis {
-            ScanAxis::Rows => Point2f::new(center, s.scan_i as f32),
-            ScanAxis::Cols { .. } => Point2f::new(s.scan_i as f32, center),
-        })
-    };
-    samples.iter().filter_map(point).collect()
-}
+use super::types::LaserSample;
 
 /// Running-median smoothing over each contiguous run of samples with a stripe.
 ///

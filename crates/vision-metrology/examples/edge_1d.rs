@@ -14,7 +14,7 @@
 
 use vision_metrology::{Edge1DConfig, Edge1DDetector, EdgePolarity};
 
-fn main() {
+fn main() -> Result<(), vision_metrology::Error> {
     // --- Step 1: create a 64-sample step-edge signal ---
     println!("Creating 64-sample step-edge signal (0.0 for i<32, 100.0 for i>=32)...");
     let signal: Vec<f32> = (0..64)
@@ -32,7 +32,7 @@ fn main() {
         ..Edge1DConfig::default()
     };
 
-    let peaks = det.detect_in(&signal, &cfg);
+    let peaks = det.detect(&signal, &cfg)?;
 
     // --- Step 3: print results ---
     println!("Detected {} edge peak(s):", peaks.len());
@@ -59,4 +59,5 @@ fn main() {
     );
 
     println!("\nAll assertions passed.");
+    Ok(())
 }

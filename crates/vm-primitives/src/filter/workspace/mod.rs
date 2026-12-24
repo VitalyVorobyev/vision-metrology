@@ -1,12 +1,14 @@
 //! Reusable scratch workspace (`FilterWorkspace`) for zero-allocation frame processing.
 
 mod gray_morph;
+mod local_stats;
 
 use crate::raster::{AsImageView, BorderMode, Error, Image, ImageView, ImageViewMut, Pixel};
 
 use super::gaussian::{GaussianScratch, gaussian_into};
 use super::gray_morph::GrayMorphScratch;
 use super::integer::{IntScratch, binomial_into, box_mean_into};
+use super::local_stats::LocalStatsScratch;
 use super::median::{self, MedianScratch, median_into};
 
 fn check_dims<T>(src: &ImageView<'_, T>, dst: &ImageViewMut<'_, T>) -> Result<(), Error> {
@@ -117,6 +119,7 @@ pub struct FilterWorkspace {
     gaussian: GaussianScratch,
     median: MedianScratch,
     gray_morph: GrayMorphScratch,
+    local_stats: LocalStatsScratch,
     src_u8: Vec<u8>,
     dst_u8: Vec<u8>,
     src_f32: Vec<f32>,

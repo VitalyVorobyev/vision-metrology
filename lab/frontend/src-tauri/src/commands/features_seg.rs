@@ -215,7 +215,7 @@ pub fn features_segment(state: &AppState, req: SegmentRequest) -> AppResult<Segm
             other => return Err(AppError(format!("invalid morph_op: {other}"))),
         };
 
-        label_connected_components(&mask, conn)
+        label_components(&mask, conn)
     };
 
     let mut blobs = blob_features(&labels, req.min_area);

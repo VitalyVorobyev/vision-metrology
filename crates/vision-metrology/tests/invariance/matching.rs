@@ -153,7 +153,8 @@ fn point_scores(i: &Raster, f: &Frame) -> Reading {
         &model,
         &still,
         Contrast::Raw(f.contrast(10.0))
-    ));
+    ))
+    .expect("a finite pose");
     let points = model.model_geometry(0);
     Reading::of(
         points
@@ -546,6 +547,7 @@ const SETTINGS: &[Setting] = &[
     Setting("ShapeSearchTuning::angle_step",            |v| tuned(ShapeSearchTuning { angle_step: Some(v), ..Default::default() }),         [Exact, ONE_STEP, DERIVED]),
     Setting("ShapeSearchTuning::scale_step",            |v| tuned(ShapeSearchTuning { scale_step: Some(v), ..Default::default() }),         [Exact, ONE_STEP, DERIVED]),
     Setting("ShapeSearchTuning::coarse_score_factor",   |v| tuned(ShapeSearchTuning { coarse_score_factor: v, ..Default::default() }),      [Exact, Exact, FLOOR]),
+    Setting("match_point_scores min_contrast",          scored_at,                                                                        [Exact, NOTHING, FLOOR]),
     Setting("ShapeModelConfig::min_contrast",           |v| built_with(ShapeModelConfig { min_contrast: Contrast::Raw(v), ..Default::default() }), [Exact, Exact, FLOOR]),
     Setting("ShapeModelConfig::origin",                 |v| built_with(ShapeModelConfig { origin: Some(Point2f::new(v, 3.0)), ..Default::default() }), [Exact, Exact, No("a coordinate has a sign")]),
     Setting("ShapeModelConfig::reference_angle",        |v| built_with(ShapeModelConfig { reference_angle: v, ..Default::default() }),      [Exact, Exact, No("an angle has a sign")]),
@@ -556,11 +558,58 @@ const SETTINGS: &[Setting] = &[
     Setting("estimate_scale_logpolar centre",           centred,                                                                            [Exact, Exact, No("a coordinate has a sign")]),
 ];
 const WIDE: Claim = No("cut to the model's range, or to the image");
+const NOTHING: Claim = No("no edge is that strong");
 const APART: Claim = No("the largest share allowed: every pose is reported, however close");
 const CLAMPED: Claim = No("clamped to 0 to 1, as documented");
 const OPEN: Claim = No("no limit, as documented: see `a_model_may_have_open_ranges`");
 const ONE_STEP: Claim = No("one step across the range, which is what a step that wide means");
 const DERIVED: Claim = No("a step that is not positive is derived from the model, as documented");
+/// The point scores of the base part, whose pose the caller may spoil too.
+fn scores_of(m: &ShapeMatch, min_contrast: Contrast) -> Result<Vec<f32>, vision_metrology::Error> {
+    let model = taught(&STILL, (1.0, 1.0)).0;
+    let scene = Raster::new(&PART.render(&STILL, PART.w, PART.h), Depth::U8, 0);
+    on_any_depth!(&scene, |v| diagnostics::match_point_scores(
+        v,
+        &model,
+        m,
+        min_contrast
+    ))
+}
+
+fn scored_at(min_contrast: f32) -> Reading {
+    match scores_of(&still_match(&STILL), Contrast::Raw(min_contrast)) {
+        Err(e) => Reading::refused(e),
+        Ok(terms) => Reading::of(
+            terms
+                .into_iter()
+                .filter(|&t| t != 0.0)
+                .map(|t| Feature::default().with(Unit::Plain, t)),
+        ),
+    }
+}
+
+/// A pose that is not finite puts the points nowhere, which is not a score of 0.
+#[test]
+fn point_scores_need_a_finite_pose() {
+    for bad in [f32::NAN, f32::INFINITY] {
+        for (x, scale) in [(bad, 1.0), (0.0, bad)] {
+            let shift = vision_metrology::Isometry2f::translation(x, 0.0);
+            let m = ShapeMatch::new(
+                Similarity2f::from_isometry(shift, scale),
+                Point2f::new(x, 0.0),
+                1.0,
+                0,
+                0,
+            );
+            let got = scores_of(&m, Contrast::Raw(10.0));
+            assert!(
+                matches!(got, Err(vision_metrology::Error::Degenerate(_))),
+                "{x}, {scale}: {got:?}"
+            );
+        }
+    }
+}
+
 const FLOOR: Claim = No("a floor that every edge passes");
 
 fn with_search(scale_search: (f32, f32)) -> Reading {

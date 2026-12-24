@@ -56,9 +56,9 @@ The other workflows:
     deliberate review, not a config fix.
   - Miri over the modules with `unsafe` code. New `unsafe` code needs a test in one of the
     modules the job runs, or the job needs the new module.
-  - `tools/fuzz.sh`: the targets in `fuzz/` load shape models and calibration documents,
-    for two minutes each.
   - The Rust tests with the workspace's crates not optimised. Every other run optimises them.
+  - `tools/fuzz.sh`: the targets in `fuzz/` load shape models, surface references and calibration
+    documents, for two minutes each.
 - `bench.yml` runs on demand and writes a criterion table to the job summary. Shared
   runners make its numbers indicative only.
 - `python-wheels.yml` runs on every push to `main`, and on PRs that touch the bindings, a
@@ -83,7 +83,8 @@ The other workflows:
 - `filter-bench.yml` (manual, and on `filter/**` branches that touch the filter) runs the
   libblur comparator and the integer kernels on x86_64, with the same numbers reported in
   [`docs/evidence/filters.md`](docs/evidence/filters.md#linear-filters).
-- `ci.yml` runs the `sequence_bench`, `registration_eval`, `decimation_eval` and `repeatability` Python tests on synthetic data.
+- `ci.yml` runs the `sequence_bench`, `registration_eval`, `decimation_eval`, `surface_eval` and
+  `repeatability` Python tests on synthetic data.
 
 ## Releasing
 

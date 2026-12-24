@@ -87,15 +87,15 @@ async def run_preprocess(req: PreprocessRequest) -> PreprocessResponse:
         threshold_used = t
         mask = vm.threshold_binary(gray, t)
         if op == "erode_binary":
-            raw = vm.erode(mask, shape=req.structuring_element, radius=req.radius)
+            raw = vm.erode_binary(mask, shape=req.structuring_element, radius=req.radius)
         elif op == "dilate_binary":
-            raw = vm.dilate(mask, shape=req.structuring_element, radius=req.radius)
+            raw = vm.dilate_binary(mask, shape=req.structuring_element, radius=req.radius)
         elif op == "open_binary":
-            raw = vm.open(mask, shape=req.structuring_element, radius=req.radius)
+            raw = vm.open_binary(mask, shape=req.structuring_element, radius=req.radius)
         elif op == "close_binary":
-            raw = vm.close(mask, shape=req.structuring_element, radius=req.radius)
+            raw = vm.close_binary(mask, shape=req.structuring_element, radius=req.radius)
         elif op == "thin_binary":
-            raw = vm.thin(mask)
+            raw = vm.thin_binary(mask)
         elif op == "chamfer_distance":
             raw = vm.chamfer_distance(mask)
         else:

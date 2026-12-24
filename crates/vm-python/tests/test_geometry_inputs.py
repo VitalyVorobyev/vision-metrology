@@ -70,7 +70,7 @@ LASER_PLANE = ((0.0, 0.8, 0.6), -150.0)
 # Every function with a pose, a camera or a plane argument, by name.
 POSE_CALLS = {
     "pixel_to_plane": lambda m: vm.pixel_to_plane(camera(), m, vm.Plane3.xy(), PIXELS),
-    "project_plane_points": lambda m: vm.project_plane_points(camera(), m, PIXELS),
+    "plane_to_pixel": lambda m: vm.plane_to_pixel(camera(), m, PIXELS),
     "plane_grid_map": lambda m: vm.plane_grid_map(
         camera(), m, vm.PlaneGrid((0.0, 0.0), 1.0, 8, 6)),
     "Curve.to_plane": lambda m: vm.Curve(PIXELS).to_plane(camera(), m, vm.Plane3.xy()),
@@ -80,7 +80,7 @@ POSE_CALLS = {
 CAMERA_CALLS = {
     "pixel_to_ray": lambda c: vm.pixel_to_ray(c, PIXELS),
     "pixel_to_plane": lambda c: vm.pixel_to_plane(c, pose(), vm.Plane3.xy(), PIXELS),
-    "project_plane_points": lambda c: vm.project_plane_points(c, pose(), PIXELS),
+    "plane_to_pixel": lambda c: vm.plane_to_pixel(c, pose(), PIXELS),
     "plane_grid_map": lambda c: vm.plane_grid_map(
         c, pose(), vm.PlaneGrid((0.0, 0.0), 1.0, 8, 6)),
     "undistort_map": lambda c: vm.undistort_map(c, 8, 6),
@@ -166,7 +166,7 @@ def test_a_valid_pose_projects_as_its_matrix_does(turn, stored):
     homogeneous = np.column_stack([points, np.zeros(3), np.ones(3)])
     seen = homogeneous @ matrix[:3].T
     expected = FOCAL * seen[:, :2] / seen[:, 2:] + CENTRE
-    got = vm.project_plane_points(camera(), STORED[stored](matrix), points)
+    got = vm.plane_to_pixel(camera(), STORED[stored](matrix), points)
     np.testing.assert_allclose(got, expected, atol=0.1)
 
 
@@ -174,7 +174,7 @@ def test_every_rotation_written_with_three_decimals_is_accepted():
     rng = np.random.default_rng(11)
     for _ in range(3000):
         r = rotation(rng.normal(size=3), rng.uniform(0.0, math.pi))
-        vm.project_plane_points(camera(), np.round(pose(r), 3), PIXELS)
+        vm.plane_to_pixel(camera(), np.round(pose(r), 3), PIXELS)
 
 
 @pytest.mark.parametrize("bad", sorted(BAD_CAMERAS))

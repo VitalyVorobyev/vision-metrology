@@ -18,7 +18,7 @@ const KERNEL: Claim = No("its kernel is a number of pixels, whatever the scene's
 #[rustfmt::skip]
 pub const TABLE: &[OnImage] = &[
     //       operator                                  scene  reach run          shift    scale   turn     gain     offset   depth  stride tiny   poison
-    OnImage("edge::Edge1DDetector::detect_in",         &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
+    OnImage("edge::Edge1DDetector::detect",         &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::Edge1DDetector (central)",          &PART, 6, central_1d,     [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::LevelCrossing1D::half_contrast",    &PART, 9, half_contrast,  [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
     OnImage("edge::DoGKernel1D",                       &PART, 5, edges_1d,       [Ulps(1), KERNEL, Exact,   Exact,   Ulps(8), Exact, Exact, Exact, Exact]),
@@ -75,7 +75,9 @@ fn peak(p: Point2f, e: &EdgePeak) -> Feature {
 fn edges_1d(i: &Raster, f: &Frame) -> Reading {
     on_any_depth!(i, |v| {
         let (signal, at) = line(&v, f);
-        let peaks = Edge1DDetector::new().detect_in(&signal, &cfg_1d(f, Derivative1D::default()));
+        let peaks = Edge1DDetector::new()
+            .detect(&signal, &cfg_1d(f, Derivative1D::default()))
+            .expect("a valid config");
         Reading::of(peaks.iter().map(|e| Feature::at(at(e.x))))
     })
 }
@@ -84,10 +86,12 @@ fn central_1d(i: &Raster, f: &Frame) -> Reading {
     let radius = NonZeroUsize::new(4).expect("not zero");
     on_any_depth!(i, |v| {
         let (signal, at) = line(&v, f);
-        let peaks = Edge1DDetector::new().detect_in(
-            &signal,
-            &cfg_1d(f, Derivative1D::SmoothThenCentral { radius }),
-        );
+        let peaks = Edge1DDetector::new()
+            .detect(
+                &signal,
+                &cfg_1d(f, Derivative1D::SmoothThenCentral { radius }),
+            )
+            .expect("a valid config");
         Reading::of(peaks.iter().map(|e| Feature::at(at(e.x))))
     })
 }
@@ -96,7 +100,9 @@ fn central_1d(i: &Raster, f: &Frame) -> Reading {
 fn half_contrast(i: &Raster, f: &Frame) -> Reading {
     on_any_depth!(i, |v| {
         let (signal, at) = line(&v, f);
-        let peaks = Edge1DDetector::new().detect_in(&signal, &cfg_1d(f, Derivative1D::default()));
+        let peaks = Edge1DDetector::new()
+            .detect(&signal, &cfg_1d(f, Derivative1D::default()))
+            .expect("a valid config");
         let signal: Vec<f32> = signal.iter().map(|&s| s.to_f32()).collect();
         let mut levels = LevelCrossing1D::new();
         let cfg = HalfContrastConfig {
@@ -126,7 +132,8 @@ fn edgels(i: &Raster, _: &Frame) -> Reading {
 
 fn field(i: &Raster, f: &Frame) -> DirectionField {
     let mut out = DirectionField::new();
-    on_any_depth!(i, |v| out.build(v, SmoothKind::Binomial3, f.contrast(30.0)));
+    on_any_depth!(i, |v| out.build(v, SmoothKind::Binomial3, f.contrast(30.0)))
+        .expect("a valid gate");
     out
 }
 
@@ -209,7 +216,7 @@ fn an_edge_reaches_the_border() {
         for (img, name) in [(&columns, "columns"), (&rows, "rows")] {
             let (w, h) = (img.width(), img.height());
             let mut full = DirectionField::new();
-            full.build(img, smooth, 0.0);
+            full.build(img, smooth, 0.0).expect("a valid gate");
             let mut lazy = DirectionField::new();
             let mut tiles = lazy.begin_tiled_f32(img, smooth, 0.0);
             tiles.ensure_rect(0, 0, w as i32, h as i32);
@@ -248,18 +255,13 @@ fn an_edge_reaches_the_border() {
     }
 }
 
-/// The detector panics on a config that `validate` refuses, as documented.
 fn detect_with(cfg: Edge1DConfig) -> Reading {
-    if let Err(e) = cfg.validate() {
-        return Reading::refused(e);
-    }
     let signal: Vec<f32> = (0..40).map(|i| if i < 20 { 20.0 } else { 120.0 }).collect();
-    Reading::of(
-        Edge1DDetector::new()
-            .detect_in(&signal, &cfg)
-            .iter()
-            .map(|e| peak(Point2f::new(e.x, 0.0), e)),
-    )
+    Edge1DDetector::new()
+        .detect(&signal, &cfg)
+        .map_or_else(Reading::refused, |peaks| {
+            Reading::of(peaks.iter().map(|e| peak(Point2f::new(e.x, 0.0), e)))
+        })
 }
 
 fn sample_with(sigma: f32, offset: f32, n: f32) -> Reading {
@@ -282,6 +284,21 @@ fn sample_with(sigma: f32, offset: f32, n: f32) -> Reading {
     }
 }
 
+/// The pixels that a direction field gives a direction.
+fn gated(min_mag: f32) -> Reading {
+    let img = Image::from_fn(20, 14, |x, _| if x < 9 { 20.0f32 } else { 120.0 });
+    let mut field = DirectionField::new();
+    match field.build(&img, SmoothKind::None, min_mag) {
+        Err(e) => Reading::refused(e),
+        Ok(()) => Reading::of((0..20 * 14).filter_map(|k| {
+            let (x, y) = (k % 20, k / 20);
+            let p = Point2f::new(x as f32, y as f32);
+            (field.dir_at(x, y) != (0.0, 0.0)).then(|| Feature::at(p))
+        })),
+    }
+}
+
+const NO_EDGE: Claim = No("no edge is that strong");
 const FLOOR: Claim = No("a floor below every response lets them all pass");
 
 #[rustfmt::skip]
@@ -289,6 +306,7 @@ const SETTINGS: &[Setting] = &[
     //       setting                          run                                                                          NaN    +inf   −1
     Setting("Edge1DConfig::sigma",            |v| detect_with(Edge1DConfig { sigma: v, ..Default::default() }),            [Exact, Exact, Exact]),
     Setting("Edge1DConfig::pos_thresh",       |v| detect_with(Edge1DConfig { pos_thresh: v, neg_thresh: 1e3, ..Default::default() }), [Exact, Exact, FLOOR]),
+    Setting("DirectionField min_mag",         gated,                                                                      [Exact, NO_EDGE, FLOOR]),
     Setting("ProfileSamplerConfig::sigma",    |v| sample_with(v, 0.0, 1.0),                                                [Exact, Exact, Exact]),
     Setting("ProfileSampler offset",          |v| sample_with(1.0, v, 1.0),                                                [Exact, Exact, No("an offset has a sign")]),
     Setting("ProfileStation::n",              |v| sample_with(1.0, 1.0, v),                                                [Exact, Exact, No("a direction has a sign")]),

@@ -5,11 +5,10 @@ use crate::convert::In1;
 use crate::error::value_error;
 use crate::repr::{PyRepr, class_repr};
 use numpy::{IntoPyArray, PyArray1};
-use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use vm_primitives::edge::{
     Derivative1D, Edge1DConfig as NativeEdge1DConfig, Edge1DDetector as NativeEdge1DDetector,
-    EdgePolarity, HalfContrastConfig as NativeHalfContrastConfig,
+    EdgePeak as NativeEdgePeak, EdgePolarity, HalfContrastConfig as NativeHalfContrastConfig,
     LevelCrossing1D as NativeLevelCrossing1D, LevelOutcome, SubpixRefine,
 };
 
@@ -32,7 +31,7 @@ fn parse_polarity(s: &str) -> PyResult<EdgePolarity> {
     }
 }
 
-/// `ConfigError` for a config the native detector would panic on.
+/// `ConfigError` for a config the native detector refuses, for a config class to check itself.
 pub(crate) fn check_edge_config(cfg: &NativeEdge1DConfig) -> PyResult<()> {
     cfg.validate().map_err(value_error)
 }
@@ -217,19 +216,18 @@ impl Edge1DDetector {
     ) -> PyResult<Vec<EdgePeak>> {
         let samples = signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
-        Ok(self.inner.with(py, |detector| {
-            detector
-                .detect_in_ref(&samples, &native_cfg)
-                .iter()
-                .map(|p| EdgePeak {
-                    x: p.x,
-                    idx: p.idx,
-                    value: p.value,
-                    strength: p.strength,
-                    polarity: polarity_str(p.polarity),
-                })
-                .collect()
-        }))
+        let peaks = self
+            .inner
+            .with(py, |detector| detector.detect(&samples, &native_cfg))
+            .map_err(value_error)?;
+        let to_py = |p: &NativeEdgePeak| EdgePeak {
+            x: p.x,
+            idx: p.idx,
+            value: p.value,
+            strength: p.strength,
+            polarity: polarity_str(p.polarity),
+        };
+        Ok(peaks.iter().map(to_py).collect())
     }
 
     /// Return the 1-D derivative response computed by the last `detect` call.
@@ -249,12 +247,12 @@ impl Edge1DDetector {
     ) -> PyResult<Bound<'py, PyArray1<f32>>> {
         let samples = signal.row_major()?;
         let native_cfg = config.unwrap_or_default().to_native()?;
-        Ok(self
-            .inner
-            .with(py, |detector| {
-                detector.smooth_in_ref(&samples, &native_cfg).to_vec()
-            })
-            .into_pyarray(py))
+        let smooth = self.inner.with(py, |detector| {
+            detector
+                .smooth_ref(&samples, &native_cfg)
+                .map(<[f32]>::to_vec)
+        });
+        Ok(smooth.map_err(value_error)?.into_pyarray(py))
     }
 }
 
@@ -353,13 +351,10 @@ impl LevelCrossing1D {
         count: usize,
     ) -> PyResult<(f32, f32)> {
         let samples = signal.row_major()?;
-        if samples.is_empty() {
-            return Err(PyValueError::new_err("signal must not be empty"));
-        }
         let n = positive("count", count)?;
-        Ok(self
-            .inner
-            .with(py, |locator| locator.end_levels(&samples, n)))
+        self.inner
+            .with(py, |locator| locator.end_levels(&samples, n))
+            .map_err(value_error)
     }
 
     /// Interpolated crossings of `level` with `polarity` (`"rising"` or `"falling"`).

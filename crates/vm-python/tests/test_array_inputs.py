@@ -268,7 +268,7 @@ CASES: dict = {}
 def case(name, call, permutation_invariant=False, **arrays):
     """`name` is the callable, optionally with a `[variant]`; `arrays` holds a C-ordered
     value for each of its array parameters. `permutation_invariant` marks a result that
-    reads only the histogram, so that a misread cannot show."""
+    reads only the histogram, or a symmetric matrix, so that a misread cannot show."""
     assert name not in CASES
     CASES[name] = (call, arrays, permutation_invariant)
 
@@ -294,7 +294,7 @@ case("detect_edges[u16]", lambda img: vm.detect_edges(img),
      img=bracket().astype(np.uint16) * 200)
 case("detect_edges[f32]", lambda img: vm.detect_edges(img),
      img=bracket().astype(np.float32) / 3)
-case("EdgeDetector.detect", lambda img: vm.EdgeDetector().detect(img), img=bracket())
+case("Edge2DDetector.detect", lambda img: vm.Edge2DDetector().detect(img), img=bracket())
 case("detect_line_segments", lambda img: vm.detect_line_segments(img), img=bracket())
 case("LsdDetector.detect", lambda img: vm.LsdDetector().detect(img), img=bracket())
 case("build_contour_graph", lambda img: graph_data(vm.build_contour_graph(img)),
@@ -314,6 +314,34 @@ for _name in ["erode_gray", "dilate_gray", "open_gray", "close_gray", "morph_gra
     case(_name, lambda img, f=getattr(vm, _name): f(img, 2), img=noise())
     case(f"FilterWorkspace.{_name}",
          lambda img, m=_name: getattr(vm.FilterWorkspace(), m)(img, 2), img=noise())
+case("local_stats", lambda img, mask: vm.local_stats(img, 2, mask),
+     img=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("local_stats[f32]", lambda img, mask: vm.local_stats(img, 2, mask),
+     img=noise().astype(np.float32) / 3, mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("FilterWorkspace.local_stats", lambda img, mask: vm.FilterWorkspace().local_stats(
+    img, 2, mask), img=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+
+
+def learned(image=None, mask=None):
+    """A reference of three images, or of those and `image`."""
+    model = vm.ReferenceModel(56, 40)
+    for k in range(3):
+        model.add((noise() // 4 + k).astype(np.uint8))
+    if image is not None:
+        model.add(image, mask)
+    return model
+
+
+def reference_data(model):
+    return [model.images, model.mean(), model.spread(), model.count()]
+
+
+case("ReferenceModel.add", lambda image, mask: reference_data(learned(image, mask)),
+     image=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("ReferenceModel.add[u16]", lambda image, mask: reference_data(learned(image, mask)),
+     image=noise().astype(np.uint16) * 9, mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("SurfaceInspector.inspect", lambda image, mask: vm.SurfaceInspector(learned()).inspect(
+    image, mask), image=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
 case("FilterWorkspace.box_mean", lambda img: vm.FilterWorkspace().box_mean(img, 2),
      img=noise())
 case("FilterWorkspace.binomial", lambda img: vm.FilterWorkspace().binomial(img, 4),
@@ -322,8 +350,8 @@ case("FilterWorkspace.gaussian", lambda img: vm.FilterWorkspace().gaussian(img, 
      img=noise())
 case("FilterWorkspace.median", lambda img: vm.FilterWorkspace().median(img, 1),
      img=noise())
-for _name in ["erode", "dilate", "open", "close", "thin", "chamfer_distance",
-              "euclidean_distance"]:
+for _name in ["erode_binary", "dilate_binary", "open_binary", "close_binary", "thin_binary",
+              "chamfer_distance", "euclidean_distance"]:
     case(_name, lambda img, f=getattr(vm, _name): f(img), img=(noise() > 90).astype(np.uint8))
 
 # Preparation -----------------------------------------------------------------
@@ -576,11 +604,13 @@ case("fit_slot",
      lambda sides, ends: vm.fit_slot([sides, _side((30, 25), (80, 25))], [ends, _end(30, -1)]),
      sides=_side((80, 55), (30, 55)), ends=_end(80, 1))
 
-# Covariances: not symmetric, so that a transposed reading shows.
+# A known shape refuses a covariance that is not symmetric. A point keeps it, which shows a
+# transposed reading; the same code reads all three.
 case("Line.known", lambda covariance: vm.Line.known((1, 2), (1, 0), (0, 5), covariance),
-     covariance=np.array([[0.1, 0.02], [0.03, 0.4]]))
+     permutation_invariant=True, covariance=np.array([[0.1, 0.02], [0.02, 0.4]]))
 case("Circle.known", lambda covariance: vm.Circle.known((1, 2), 3, covariance),
-     covariance=np.arange(1.0, 10.0).reshape(3, 3))
+     permutation_invariant=True,
+     covariance=np.array([[4.0, 1.0, 0.5], [1.0, 3.0, 0.2], [0.5, 0.2, 2.0]]))
 case("MeasuredPoint.__init__", lambda covariance: vm.MeasuredPoint(1, 2, covariance),
      covariance=np.array([[0.1, 0.02], [0.03, 0.4]]))
 
@@ -619,8 +649,8 @@ case("Map.apply_with_mask",
 case("pixel_to_plane",
      lambda pose, pixels: vm.pixel_to_plane(camera(), pose, vm.Plane3.xy(), pixels),
      pose=pose(), pixels=pixels())
-case("project_plane_points",
-     lambda pose, points_mm: vm.project_plane_points(camera(), pose, points_mm),
+case("plane_to_pixel",
+     lambda pose, points_mm: vm.plane_to_pixel(camera(), pose, points_mm),
      pose=pose(), points_mm=pixels())
 case("plane_grid_map",
      lambda pose: vm.plane_grid_map(camera(), pose, vm.PlaneGrid(
