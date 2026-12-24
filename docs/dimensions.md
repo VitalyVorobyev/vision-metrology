@@ -43,7 +43,7 @@ let from_edge = point_line_distance(&hole, &lower);
 println!("width    {:.3} ± {:.4}", width.middle.value, width.middle.sigma.unwrap());
 println!("diameter {:.3} ± {:.4}", diameter(&hole).value, diameter(&hole).sigma.unwrap());
 
-// Random error, and an allowance of 0.008 mm for what the fit cannot know.
+// Random error, and an allowance of 0.008 mm for the edge of the side.
 let sigma = from_edge.sigma.map(|s| s.hypot(0.008));
 let limits = Tolerance { lower: Some(14.95), upper: Some(15.05) };
 assert_eq!(limits.check(Measured { sigma, ..from_edge }, 2.0)?, Verdict::Pass);
@@ -63,8 +63,8 @@ upper = vm.fit_line(np.stack([3.0 * i, 40.0 + off], axis=1))
 width = vm.gap(lower, upper, "mean", max_angle=0.05).width.middle
 print(round(width.value, 3), round(width.sigma, 4))  # 40.0 0.0013
 
-# Random error, and an allowance of 0.008 mm for what the fit cannot know.
-total = vm.Measured(width.value, math.hypot(width.sigma, 0.008))
+# Random error, and an allowance of 0.008 mm for each of the two edges.
+total = vm.Measured(width.value, math.hypot(width.sigma, 0.008 * math.sqrt(2)))
 print(vm.Tolerance(39.95, 40.05).check(total, k=2))  # pass
 print(vm.Tolerance(40.005, 40.05).check(total, k=2))  # uncertain
 ```
@@ -109,15 +109,20 @@ noise state a `sigma` of 0 and leave no guard at all. How much it is depends on 
 | Edges | Allowance for one edge, as a standard deviation |
 |---|---|
 | Sharp, flat and lit evenly, as in a drawn image | 0.04 px: a default caliper reads an edge up to [0.07 px off](evidence/edges-and-calipers.md), depending on where it lies between two pixels, and 0.07 / √3 = 0.04 |
-| Round outlines of a [real part](evidence/repeatability.md#how-much-one-edge-is-off) | 0.05 to 0.12 px |
-| Its embossed, bevelled or short straight edges | 0.10 to 0.19 px |
+| Round outlines of a [pressed part](evidence/repeatability.md#how-much-one-edge-is-off) | 0.03 to 0.12 px |
+| Its embossed and bevelled edges | 0.10 to 0.19 px |
+| An edge that is a double line under some light | 0.3 to 0.5 px: measure another edge, or under another light |
+
+The last three rows come from one kind of part and one camera, and were found on the parts that they describe.
+Take them as a first guess.
 
 A diameter takes twice the allowance and a gap √2 times: 0.15 px for each edge is 0.3 px for a diameter. The examples are
-drawn, at 0.2 mm per pixel, so they use 0.04 px = 0.008 mm.
+drawn, at 0.2 mm per pixel, so they use 0.04 px = 0.008 mm for each edge.
 
-**Better, measure it.** Photograph about 30 parts twice, with the light changed in between, and take off the
-median difference. The standard deviation of what is left, over √2, is the error of the dimension. Two
-photographs of an untouched part under one light show only the noise. Turning or shifting it adds little: on these
+**Better, measure it.** Photograph about 30 parts twice, with the light changed in between, check that the calipers
+found the same line of the part both times, and take off the median difference. The standard deviation of what is
+left, over √2, says how much the dimension depends on the light. It is an upper estimate for a light that never changes,
+and an error common to both lights is not in it: for that, measure a part of known size. Two photographs of an untouched part under one light show only the noise. Turning or shifting it adds little: on these
 parts, moved by calculation, 0.01 to 0.06 px, against 0.1 to 0.8 px from the light.
 
 **Check the fit before the tolerance.** [Two wrong edges](evidence/dimensions.md#wrong-and-sure-of-it) came
@@ -127,9 +132,10 @@ side, and a stronger edge 6 px beside the right one.
   parts a limit of 75 % found 5 of 5 rivets that were measured on the wrong ring.
 - Compare the value with the nominal size. Further off than the part can be made is a wrong edge, not a
   bad part.
-- Move the nominal shape by 2 px and measure again. A dimension that changes by over 0.3 px has a second edge
-  within reach, or the wrong shape: a slot fitted to a hole with flatter ends was [over 1 px
-  off](evidence/repeatability.md#what-fails) on half of the parts, and no other check showed it.
+- Check once that the shape fits the part. A slot fitted to a hole with flatter ends was [over 1 px
+  off](evidence/repeatability.md#what-fails) on half of the parts under one light, and no check of the single part
+  showed it. A hint is a dimension that changes by over 0.3 px on many parts when the nominal shape is moved by
+  2 px. It does not tell which parts are wrong.
 - Use more than 10 points where outliers are likely. A robust fit through few points can keep one and land
   far off with a small `sigma`, and a RANSAC start does not help. With 2 outliers among 10 points on a half
   circle, 1.4 % of the parts far outside a limit [pass, and 2.7 % of good ones

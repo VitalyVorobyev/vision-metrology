@@ -7,7 +7,8 @@ it](../dimensions.md#what-the-standard-deviation-covers).
 the 50 parts of group 1, 15 chose the settings and 35 are in the tables. Group 2, in brackets, is 42 defective parts. The [method
 and the plan](../../tools/repeatability/README.md) were fixed before these parts were measured, once.
 
-**The model** is `value = light + part + error`. Between lights a diameter changes by 3 to 37 px on all parts alike: calibrate a
+**The model** is `value = light + part + error`. In the bright field the rim's calipers find another line of it, 15 px further in, so its error
+holds the real difference of two lines.  Between lights a diameter changes by 3 to 37 px on all parts alike: calibrate a
 gauge under its own light. What still differs for one part is the error. The rim is 730 px across.
 
 | Dimension | Error between lights, 95 % interval | Parts differ by | Stated `sigma` | Stated / error | Known motion | Noise alone |
@@ -33,8 +34,8 @@ to 0.8 grey levels added again. A row counts the parts that passed the [checks](
 - **It is too small for 6 of the 12 dimensions [8], by up to 2.8 times.** Of the pairs of lights, 0 to 40 % differ by over 2 `sigma`
   [1 to 52 %], where 5 % should. By the plan's rule (a ratio of 0.8–1.25, at most 10 % of the pairs) it is right for 2 [3], and too
   large, which is safe, for the rim, the hole's width and the tab's angle.
-- **It is not the noise of the image**, which explains 3 to 23 times less. The residuals are the shape of the edge: 57–61 % of their
-  variance on the rim and 58–97 % on the hole is the same on every part. So where `sigma` comes near the error, that is luck.
+- **It is not the noise of the image**, which explains 3 to 23 times less. On the rim 57–61 % and on the hole 58–97 % of the residuals'
+  variance is the same on every part, so there it is the shape of the edge. On the bead it is at most 35 %. Where `sigma` comes near the error, that is luck.
 - **What it leaves out is what all calipers read alike.** Each light puts the bead's flanks elsewhere on their round shoulders,
   differently on each part, while the points stay within 0.1 to 0.3 px of a line.
 
@@ -44,7 +45,7 @@ The error divided by the effect of one edge on the dimension (2 for a diameter, 
 
 | | Pixel grid (known motion) | Between lights |
 |---|---:|---:|
-| Rim, panel, rivet | 0.004–0.016 px | 0.05–0.07 px [0.07–0.12] |
+| Rim, panel, rivet | 0.004–0.016 px | 0.05–0.07 px [0.07–0.12]; rim, dark field to dome alone 0.03 [0.05] |
 | Hole's width, bead, rivet to bead | 0.004–0.020 px | 0.10–0.18 px [0.14–0.19] |
 | Tab's width, hole's length: a double line in the dark field | 0.02–0.03 px | 0.31–0.39 px [0.36–0.49] |
 
@@ -73,8 +74,8 @@ fail in 7 % of the pairs [12 %] with the stated `sigma`, and never with the obse
 - **Over 1 px from the other lights in the dark field, and no check sees it: 18 of 34 lengths of the hole [26 of 42] and 6 of 34
   widths of the tab [8 of 42].** The hole's ends are flatter than the half circles of a slot, and the tab's edge is a double line.
   The fits converged on enough calipers.
-- **Moving the nominal shape by 2 px shows a part of it**, looked at afterwards. The hole's length changes by over 0.3 px on 56 % of
-  the parts [67 %], the rivet on 70 % in the bright field [36 %], the tab on 6 % [17 %], and everything else on at most 6 %.
+- **Moving the nominal shape by 2 px is a hint for the shape and no check of a part**, looked at afterwards. The hole's length changes by
+  over 0.3 px on 56 % of the parts [67 %], but in the dark field on 12 of 16 right ones and 7 of 18 wrong ones. It shows none of the 6 wrong tabs [3 of 8].
 - **Half as many calipers** change a dimension by 0.03 to 0.3 px, more than the noise does.
 
 **What this cannot show.** An error that all three lights share counts as a difference between parts. No part has a certified size.

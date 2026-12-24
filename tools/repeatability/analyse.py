@@ -1,7 +1,7 @@
 """Tables from the rows of `measure.py`: measurement error, variation of the parts, stated sigma.
 
-    python analyse.py --freeze dev.jsonl --out frozen.json     # nominal values, from dev parts
-    python analyse.py test.jsonl --frozen frozen.json
+    python analyse.py dev.jsonl --manifest manifest.json --freeze frozen.json    # nominal values
+    python analyse.py test.jsonl --manifest manifest.json --frozen frozen.json
 
 The model and the metrics are in the README.
 """

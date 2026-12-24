@@ -62,7 +62,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lights](docs/evidence/repeatability.md): an error of 0.11 to 0.21 px on most lengths, 3 to 17 times what noise and
   the pixel grid explain, and a stated `sigma` that is too small for half of them. The
   [guide](docs/dimensions.md#what-the-standard-deviation-covers) now gives an allowance for each kind of
-  edge, says how to measure it, and how to find a wrong shape or a second edge.
+  edge and says how to measure your own.
 
 ### Changed
 
