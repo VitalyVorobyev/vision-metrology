@@ -83,7 +83,7 @@ def hits_at(pool, items, method, select, thresholds) -> np.ndarray:
 
 def curves(pool, items, method, selects, levels=32):
     """False finds and shares, [unit, threshold, selection], summed over the images of a unit; the
-    number of images and of pixels per unit."""
+    number of images per unit; and the thresholds."""
     picked = items[:: max(1, len(items) // 60)]
     values = np.sort(np.concatenate(pool.map(_sample, [(i, method) for i in picked])))[::-1]
     values = values[: np.count_nonzero(values > 0)]
@@ -94,7 +94,7 @@ def curves(pool, items, method, selects, levels=32):
     at = np.array([units.index(i.unit) for i in items])
     total = np.zeros((len(units), *r.shape[1:]))
     np.add.at(total, at, r)
-    return total[..., 1], total[..., 2], np.bincount(at)
+    return total[..., 1], total[..., 2], np.bincount(at), thresholds
 
 
 def share_at_rate(false, share, count, per_image, weights=None) -> np.ndarray:
@@ -163,7 +163,7 @@ def compare(pool, root, dataset, side, chosen) -> list[str]:
     rows, rng = [], np.random.default_rng(0)
     if dataset.startswith("dagm"):
         bad = [i for i in data if not i.good]
-        aucs, hits = {}, {}
+        aucs, hits, limits = {}, {}, {}
         for label, by_metric in chosen.items():
             method, select = by_metric["auc"]
             g, d = score_images(pool, data, method, [select])
@@ -172,24 +172,28 @@ def compare(pool, root, dataset, side, chosen) -> list[str]:
             g, _ = score_images(pool, data, method, [select])
             top = np.sort(g[:, 0])[::-1][: int(0.15 * len(g))]
             hits[label] = g[:, 0], hits_at(pool, bad, method, select, top)
+            limits[label] = alarm_threshold(g[:, 0])
         metrics = [("AUC", aucs, auc_leads), ("found", hits, hit_leads)]
         results = [(m, lab, fn(v[first], v[lab], rng)) for m, v, fn in metrics
                    for first in [next(iter(v))] for lab in v]
     else:
         per_image = tl.load(data[0])[0].size / PIXELS_PER_FALSE_FIND
-        c = {}
+        c, limits = {}, {}
         for label, by_metric in chosen.items():
             method, select = by_metric["found"]
-            false, share, count = curves(pool, data, method, [select])
+            false, share, count, thresholds = curves(pool, data, method, [select])
             c[label] = false[..., 0], share[..., 0]
+            over = np.flatnonzero(false[..., 0].sum(0) > per_image * len(data))
+            limits[label] = thresholds[over[0] if len(over) else -1]
         first = next(iter(c))
         results = [("found", lab, share_leads(c[first], c[lab], count, per_image, rng)) for lab in c]
     for metric, label, (a, b, (low, high)) in results:
+        limit = f"{limits[label]:.3g}" if metric == "found" else ""
         if label == next(iter(chosen)):
-            rows.append(f"| {dataset} | {metric} | {label} | {a:.3f} | |")
+            rows.append(f"| {dataset} | {metric} | {label} | {a:.3f} | | {limit} |")
         else:
             rows.append(f"| {dataset} | {metric} | {label} | {b:.3f} | "
-                        f"{a - b:+.3f} ({low:+.3f} to {high:+.3f}) |")
+                        f"{a - b:+.3f} ({low:+.3f} to {high:+.3f}) | {limit} |")
     return rows
 
 
@@ -208,32 +212,40 @@ GRIDS = {
         AREAS + LENGTHS,
     ),
     "black_hat": (
-        grid("black_hat", radius=(2, 4, 8, 15, 31, 63), sigma=(0, 1, 2, 3, 4)),
+        grid("black_hat", radius=(2, 4, 8, 15, 31, 63, 127), sigma=(0, 1, 2, 3, 4)),
         AREAS + LENGTHS,
     ),
 }
 DATASETS = ("dagm2", "dagm4", "dagm6", "damsegment")
 
 
+def shares(pool, items, method, selects) -> list[tuple[float, tuple, tuple]]:
+    false, share, count, _ = curves(pool, items, method, selects)
+    rate = tl.load(items[0])[0].size / PIXELS_PER_FALSE_FIND
+    return [(share_at_rate(false[..., k], share[..., k], count, rate)[0], method, s)
+            for k, s in enumerate(selects)]
+
+
 def tune(pool, root, datasets, methods) -> None:
+    """DamSegment has many large images: every fourth one picks five settings of a method for the
+    rest."""
     for dataset, label in itertools.product(datasets, methods):
         data = tl.items(root, dataset, "dev")
         settings, selects = GRIDS[label]
         found, alarms = {"auc": [], "found": []}, []
+        if dataset == "damsegment" and len(settings) > 5:
+            best = {i: max(shares(pool, data[::4], m, selects), key=lambda r: r[0])[0]
+                    for i, m in enumerate(settings)}
+            settings = [settings[i] for i in sorted(best, key=lambda i: -best[i])[:5]]
         for method in settings:
-            if dataset.startswith("dagm"):
+            if dataset == "damsegment":
+                found["found"] += shares(pool, data, method, selects)
+            else:
                 g, d = score_images(pool, data, method, selects)
                 limits = alarm_threshold(g.T)
                 found["auc"] += [(auc(g[:, k], d[:, k]), method, s) for k, s in enumerate(selects)]
                 alarms += [((d[:, k] > limits[k]).mean(), limits[k], method, s)
                            for k, s in enumerate(selects)]
-            else:
-                false, share, count = curves(pool, data, method, selects)
-                rate = tl.load(data[0])[0].size / PIXELS_PER_FALSE_FIND
-                found["found"] += [
-                    (share_at_rate(false[..., k], share[..., k], count, rate)[0], method, s)
-                    for k, s in enumerate(selects)
-                ]
         # An alarm on a defective image need not lie in the mark, so alarms bound hits from above.
         best = 0.0
         for alarm, limit, method, select in sorted(alarms, key=lambda a: -a[0]):
@@ -247,7 +259,47 @@ def tune(pool, root, datasets, methods) -> None:
                 print(f"{dataset} {label} {metric} {value:.3f} {method} {select}", flush=True)
 
 
-CHOSEN: dict = {}
+def both(method, select) -> dict:
+    return {"auc": (method, select), "found": (method, select)}
+
+
+def candidate(width: float, length: int) -> dict:
+    return both(("path", {"width": width, **FIXED}), ("length", length))
+
+
+def local(radius, sigma, relative, select) -> dict:
+    return both(("local", {"radius": radius, "sigma": sigma, "relative": relative}), select)
+
+
+def black_hat(radius, sigma, select) -> dict:
+    return both(("black_hat", {"radius": radius, "sigma": sigma}), select)
+
+
+# From `tune`, on development images: one configuration of the candidate for a set, and the best
+# setting of each baseline for each metric.
+CHOSEN = {
+    "dagm2": {
+        "candidate": candidate(6, 16),
+        "local mean": local(63, 1, False, ("area", 8)),
+        "black-hat": black_hat(63, 0, ("area", 16)),
+    },
+    "dagm4": {
+        "candidate": candidate(6, 48),
+        "local mean": local(31, 2, True, ("area", 8)),
+        "black-hat": {"auc": black_hat(2, 2, ("length", 256))["auc"],
+                      "found": black_hat(8, 3, ("length", 256))["found"]},
+    },
+    "dagm6": {
+        "candidate": candidate(8, 96),
+        "local mean": local(63, 1, True, ("length", 128)),
+        "black-hat": black_hat(127, 0, ("area", 8)),
+    },
+    "damsegment": {
+        "candidate": candidate(8, 128),
+        "local mean": local(31, 1, True, ("length", 96)),
+        "black-hat": black_hat(4, 3, ("length", 96)),
+    },
+}
 
 
 def main() -> int:
@@ -264,7 +316,8 @@ def main() -> int:
         if args.command == "tune":
             tune(pool, args.data_root, args.datasets, args.methods)
             return 0
-        print("| Set | Metric | Method | Value | Candidate less this |\n|---|---|---|---|---|")
+        print("| Set | Metric | Method | Value | Candidate less this | Threshold |"
+              "\n|---|---|---|---|---|---|")
         for dataset in args.datasets:
             print("\n".join(compare(pool, args.data_root, dataset, args.split, CHOSEN[dataset])),
                   flush=True)
