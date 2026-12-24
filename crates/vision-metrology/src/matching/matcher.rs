@@ -96,6 +96,31 @@ impl MapBuffers {
     }
 }
 
+/// The settings of one search that hold on every pyramid level.
+#[derive(Debug, Clone, Copy)]
+struct Limits {
+    /// The coarsest level searched, and the finest.
+    levels: (usize, usize),
+    min_contrast: f32,
+    min_score: f32,
+    /// Where a candidate may step to on its way down.
+    angles: (f32, f32),
+    scales: (f32, f32),
+}
+
+impl Limits {
+    /// The score a candidate needs on `level`. The final pose is scored independently after
+    /// refinement.
+    fn threshold(&self, cfg: &ShapeSearchConfig, level: usize) -> f32 {
+        let proposal = cfg.tuning.proposal_min_score.unwrap_or(self.min_score);
+        if level > self.levels.1 {
+            proposal * cfg.tuning.coarse_score_factor
+        } else {
+            proposal
+        }
+    }
+}
+
 /// Reusable coarse-to-fine shape matcher.
 ///
 /// Reuses the scene pyramid, one [`DirectionField`] per level and candidate
@@ -130,6 +155,7 @@ pub struct ShapeMatcher {
     fields: Vec<DirectionField>,
     rot: Vec<RotPoint>,
     cands: Vec<Candidate>,
+    shoulders: Vec<Candidate>,
     next: Vec<Candidate>,
     maps: MapBuffers,
     mask: InstanceMask,
@@ -162,7 +188,8 @@ impl ShapeMatcher {
     /// avoids that by measuring the scene.
     ///
     /// The result is empty when nothing matches, and when a range in `cfg` does not meet that
-    /// of the model.
+    /// of the model. A search that finds nothing tries
+    /// [more candidates](super::ShapeSearchTuning::max_candidates) before it gives up.
     ///
     /// A NaN or infinite pixel is not an error: it has no edge, so the model points near it
     /// find nothing and lower the score. An image without a finite pixel gives an empty
@@ -231,68 +258,41 @@ impl ShapeMatcher {
             self.fields.resize_with(n_lv, DirectionField::new);
         }
         let top = n_lv - 1;
-        // Scores lie in [0, 1], so no floor is a floor of 0.
-        let min_score = cfg.min_score.unwrap_or(0.0);
 
-        let last = cfg.tuning.last_level.min(top);
-        let Self {
-            pyr,
-            fields,
-            rot,
-            cands,
-            next,
-            maps,
-            mask,
-            refined,
-            nms_scratch,
-            truncated,
-            ..
-        } = self;
-        let polarity = model.polarity();
-
-        // Only the top level is swept exhaustively; every finer level is read
-        // in small windows around surviving candidates, so those fields are
-        // built lazily, tile by tile, as the descent asks for them. On a
-        // 1280×1024 scene this removes ~5 ms of gradient work per call.
-        //
-        // Borrow one tiled field per descent step. Keep only the final
-        // session alive for subpixel refinement.
-        let (lower, upper) = fields[..n_lv].split_at_mut(top);
-        upper[0].build_image_f32(
-            pyr.level(top).expect("top < n_lv"),
+        // ---- exhaustive top level -----------------------------------------
+        // Only the top level is swept exhaustively, so only its field is built whole.
+        let field = &mut self.fields[top];
+        field.build_image_f32(
+            self.pyr.level(top).expect("top < n_lv"),
             model.smooth(),
             min_contrast,
         );
-        let top_field: &DirectionField = &upper[0];
-        // ---- exhaustive top level -----------------------------------------
-        let field = top_field;
         let span = Span::for_level(cfg.roi, top, field.width(), field.height());
         if span.is_empty() {
             return Vec::new();
         }
         let lvl = model.level(top).expect("top < num_levels");
-        // The final pose is scored independently after refinement.
-        let proposal = cfg.tuning.proposal_min_score.unwrap_or(min_score);
-        let threshold = |level| {
-            if level > last {
-                proposal * cfg.tuning.coarse_score_factor
-            } else {
-                proposal
-            }
-        };
-        let coarse = threshold(top);
-        let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, coarse);
         let ang = Grid::angles(angles, step_at(cfg.tuning.angle_step, lvl.angle_step, top));
         let sca = Grid::scales(scales, step_at(cfg.tuning.scale_step, lvl.scale_step, top));
-        // A full turn has no ends: a candidate where the grid begins may step to either side.
-        let angle_limits = if is_full_turn(angles) {
-            (f32::NEG_INFINITY, f32::INFINITY)
-        } else {
-            angles
+        let limits = Limits {
+            levels: (top, cfg.tuning.last_level.min(top)),
+            min_contrast,
+            // Scores lie in [0, 1], so no floor is a floor of 0.
+            min_score: cfg.min_score.unwrap_or(0.0),
+            // A full turn has no ends: a candidate where the grid begins may step to either side.
+            angles: if is_full_turn(angles) {
+                (f32::NEG_INFINITY, f32::INFINITY)
+            } else {
+                angles
+            },
+            scales,
         };
+        let coarse = limits.threshold(cfg, top);
+        let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, coarse);
 
-        cands.clear();
-        maps.resize(span.width() * span.height());
+        self.cands.clear();
+        self.shoulders.clear();
+        self.maps.resize(span.width() * span.height());
         for si in 0..sca.len() {
             sweep_angles(
                 field,
@@ -300,15 +300,66 @@ impl ShapeMatcher {
                 span,
                 &ang,
                 sca.scale_at(si),
-                polarity,
+                model.polarity(),
                 bound,
                 coarse,
-                rot,
-                maps,
-                cands,
+                &mut self.rot,
+                &mut self.maps,
+                (&mut self.cands, &mut self.shoulders),
             );
         }
-        *truncated = cap_candidates(cands, cfg.tuning.max_candidates);
+        self.truncated = cap_candidates(&mut self.cands, cfg.tuning.max_candidates);
+        self.descend(model, cfg, &limits);
+
+        // A coarse outline of few points, or a partly hidden one, scores alike over a ridge
+        // several steps long, and the ridge peaks where the descent can no longer reach the
+        // part. When no peak leads to a match, the best positions of the single angles are tried.
+        // On real parts, 16 of them recover most of the lost parts, 32 recover as many as 128,
+        // and more add false matches and time. So they get a quarter of the budget, 32 by
+        // default, and `truncated` speaks of the first candidates only.
+        if self.refined.is_empty() && !self.shoulders.is_empty() {
+            let budget = cfg.tuning.max_candidates.div_ceil(4);
+            cap_candidates(&mut self.shoulders, budget);
+            core::mem::swap(&mut self.cands, &mut self.shoulders);
+            self.descend(model, cfg, &limits);
+        }
+
+        let base = self.pyr.level(0).expect("nonempty pyramid");
+        suppress(
+            &mut self.mask,
+            (base.width(), base.height()),
+            &model.level(0).expect("level 0 exists").points,
+            &mut self.refined,
+            cfg.max_overlap,
+            cfg.max_matches,
+            &mut self.nms_scratch,
+        )
+    }
+
+    /// Take the candidates of the top level down to the finest one, and leave the poses that
+    /// reach the minimum score there in `refined`.
+    fn descend(&mut self, model: &ShapeModel, cfg: &ShapeSearchConfig, limits: &Limits) {
+        let (top, last) = limits.levels;
+        let (min_contrast, scales) = (limits.min_contrast, limits.scales);
+        let polarity = model.polarity();
+        let Self {
+            pyr,
+            fields,
+            rot,
+            cands,
+            next,
+            refined,
+            ..
+        } = self;
+
+        // Every level below the top is read in small windows around surviving candidates, so
+        // those fields are built lazily, tile by tile, as the descent asks for them. On a
+        // 1280×1024 scene this removes ~5 ms of gradient work per call.
+        //
+        // Borrow one tiled field per descent step. Keep only the final
+        // session alive for subpixel refinement.
+        let (lower, upper) = fields[..=top].split_at_mut(top);
+        let top_field: &DirectionField = &upper[0];
 
         // ---- propagate down ------------------------------------------------
         // Swapping local references keeps the larger top-level buffer
@@ -320,7 +371,7 @@ impl ShapeMatcher {
             let img = pyr.level(level).expect("level < n_lv");
             let mut tiled = field.begin_tiled_f32(img, model.smooth(), min_contrast);
             let span = Span::for_level(cfg.roi, level, img.width(), img.height());
-            let thresh = threshold(level);
+            let thresh = limits.threshold(cfg, level);
             let bound = Bound::new(lvl.points.len(), cfg.tuning.greediness, thresh);
             next.clear();
             for cand in cands.iter() {
@@ -334,7 +385,7 @@ impl ShapeMatcher {
                     *cand,
                     step_at(cfg.tuning.angle_step, lvl.angle_step, level),
                     step_at(cfg.tuning.scale_step, lvl.scale_step, level),
-                    angle_limits,
+                    limits.angles,
                     scales,
                     polarity,
                     bound,
@@ -418,7 +469,7 @@ impl ShapeMatcher {
                 pose.scale,
                 polarity,
             );
-            if score < min_score {
+            if score < limits.min_score {
                 continue;
             }
 
@@ -431,17 +482,6 @@ impl ShapeMatcher {
                 level: last,
             });
         }
-
-        let base = pyr.level(0).expect("nonempty pyramid");
-        suppress(
-            mask,
-            (base.width(), base.height()),
-            &model.level(0).expect("level 0 exists").points,
-            refined,
-            cfg.max_overlap,
-            cfg.max_matches,
-            nms_scratch,
-        )
     }
 }
 
@@ -588,7 +628,7 @@ fn sweep_angles(
     threshold: f32,
     rot: &mut Vec<RotPoint>,
     maps: &mut MapBuffers,
-    out: &mut Vec<Candidate>,
+    (peaks, shoulders): (&mut Vec<Candidate>, &mut Vec<Candidate>),
 ) {
     let n = ang.len();
     // The angle dimension of the local-maximum test needs the map before and
@@ -651,7 +691,8 @@ fn sweep_angles(
             ang.angle_at(ai),
             scale,
             threshold,
-            out,
+            peaks,
+            shoulders,
         );
 
         core::mem::swap(&mut maps.prev, &mut maps.cur);

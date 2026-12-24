@@ -287,6 +287,81 @@ fn a_part_is_found_wherever_a_full_turn_begins() {
     assert!(lost.is_empty(), "(deg, cover, there, here) {lost:?}");
 }
 
+/// F7: the bracket drawn in thin lines that fade on the coarse levels, and a bold mark that
+/// stays. Ten points are left on the coarsest level, and they score alike over a ridge of poses.
+fn sdf_scribed(p: (f32, f32)) -> f32 {
+    let mark = sdf_box((p.0 - 45.0, p.1 + 45.0), (5.0, 8.0));
+    (sdf_bracket(p).abs() - 1.0).min(mark)
+}
+
+/// Poses that spread over a full turn and over the pixel grid of the coarsest level.
+fn spread_poses(n: usize) -> impl Iterator<Item = (f32, f32, f32)> {
+    (0..n).map(move |k| {
+        let angle = k as f32 * std::f32::consts::TAU / n as f32 + 0.01;
+        let shift = |step| (k * step % 16) as f32;
+        (250.3 + shift(7), 250.6 + shift(5), angle)
+    })
+}
+
+/// The coarsest level of this model cannot tell the part from its neighbourhood, and its best
+/// pose there can lie where the finer levels no longer reach the part.
+#[test]
+fn a_part_with_few_coarse_points_is_found_at_every_pose() {
+    let scene_at =
+        |x: f32, y: f32, angle: f32| render(&sdf_scribed, x, y, angle, 1.0, &Render::default());
+    let cfg = ShapeModelConfig {
+        min_contrast: Contrast::Raw(900.0),
+        ..Default::default()
+    };
+    let reference = scene_at(256.0, 256.0, 0.0);
+    let model = ShapeModelBuilder::new()
+        .build(reference.as_view(), bracket_roi(), &cfg)
+        .expect("the scribed model builds");
+    let coarsest = model.point_count(model.num_levels() - 1);
+    assert!((1..24).contains(&coarsest), "{coarsest}");
+
+    let mut matcher = ShapeMatcher::new();
+    let mut lost = Vec::new();
+    for (x, y, angle) in spread_poses(96) {
+        let scene = scene_at(x, y, angle);
+        let found = matcher
+            .find(scene.as_view(), &model, &ShapeSearchConfig::default())
+            .expect("a valid config");
+        let expected = expected_position(&model, x, y, angle, 1.0);
+        let hit = found.first().is_some_and(|m| {
+            (m.position - expected).norm() < 0.2 && wrap_angle(m.angle() - angle).abs() < 0.004
+        });
+        if !hit {
+            let got = found.first().map(|m| (m.score, m.position, m.angle()));
+            lost.push((angle.to_degrees(), expected, got));
+        }
+    }
+    assert!(lost.is_empty(), "{} lost: {lost:?}", lost.len());
+}
+
+/// The search that goes on after finding nothing must still find nothing where nothing is.
+#[test]
+fn a_model_of_few_coarse_points_finds_nothing_in_other_scenes() {
+    let cfg = ShapeModelConfig {
+        min_contrast: Contrast::Raw(900.0),
+        ..Default::default()
+    };
+    let reference = render(&sdf_scribed, 256.0, 256.0, 0.0, 1.0, &Render::default());
+    let model = ShapeModelBuilder::new()
+        .build(reference.as_view(), bracket_roi(), &cfg)
+        .expect("the scribed model builds");
+    let mut matcher = ShapeMatcher::new();
+    for (x, y, angle) in spread_poses(12) {
+        for sdf in [sdf_ring as fn((f32, f32)) -> f32, sdf_comb] {
+            let scene = render(&sdf, x, y, angle, 1.0, &Render::default());
+            let found = matcher
+                .find(scene.as_view(), &model, &ShapeSearchConfig::default())
+                .expect("a valid config");
+            assert!(found.is_empty(), "{found:?}");
+        }
+    }
+}
+
 #[test]
 fn t19_a_uniform_scene_yields_nothing() {
     let model = build_bracket_model(&ShapeModelConfig::default());

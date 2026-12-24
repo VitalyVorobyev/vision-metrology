@@ -105,18 +105,40 @@ find the causes, and the others to confirm them.
 | all searches | 0.59% | 0.51% |
 | the turn begins one coarse angle step after the part, 1391 further searches | 7.7% | 0.7% |
 | coarsest level of 24 points or more, 12 568 searches | 0.21% | 0.10% |
-| coarsest level of fewer points, 3248 searches | 2.1% | 2.1% |
 
 - **The beginning of the turn.** A part shortly before it can win its best coarse pose on the first
   angle of the grid, and the finer levels could then not step back across the beginning. They can
   now.
 - **Few points on the coarsest level.** Eight or ten points score above 0.95 over a ridge several
   angle steps long and at many wrong places. The ridge can peak where the finer levels no longer
-  reach the part. The score at the part itself is 0.95 to 1.00 there, so neither
-  `coarse_score_factor` nor `greediness` nor `max_candidates` helps.
+  reach the part. A search that finds nothing from the peaks now descends a second time, from the
+  best positions of the single angles.
 
 On 797 synthetic scenes with weak contrast, clutter, a hidden corner, shading and parallel bars,
-one part was lost. On a part of fine lines, whose coarsest level has 10 points, it was 18 of 120.
+one part was lost.
+
+### Few points on the coarsest level
+
+Models with fewer than 24 points there, without and with the second descent:
+
+| | Searches | Lost without | Lost with |
+|---|---:|---:|---:|
+| one rigid body taught alone with a mask, 77 parts, turns from four or more angles | 1092 | 31 | 3 |
+| the confirmation frames of all 23 folders | 2572 | 75 | 57 |
+| of these, searches that found nothing | | 22 | 4 |
+| of these, searches that found a wrong pose | | 53 | 53 |
+
+- **What is left** is wrong poses that score above `min_score`; 44 of the 53 are in one folder. A
+  search that finds something does not descend again, so its result is the same, bit for bit.
+- **Cost.** With the part found the search takes at most 1% more instructions. On photographs without the
+  part it takes 6% more, and at most 66%.
+- **False matches.** 28 models that match under 10% of 45 unrelated photographs found 4 in 1260
+  searches, with and without it. Models that match more of them found 268 instead of 260 in 405.
+- **How many positions.** The second descent takes a quarter of `max_candidates`, 32 by default. With 16, 6 of 22
+  lost parts stayed lost, and with 32 none. 128 recover no more than 32 and add false matches: 13 instead
+  of 7 in 1172 searches.
+- **One pyramid level less** also loses none of the 77 parts, at 16 times the instructions with the
+  part and 24 times without, and it changes most results.
 
 ## Real data: the can-end chain
 

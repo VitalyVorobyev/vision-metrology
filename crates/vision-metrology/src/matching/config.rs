@@ -354,7 +354,8 @@ pub struct ShapeSearchTuning {
     /// Finest pyramid level to descend to. `0` is full resolution. A level the model does not
     /// have is taken as its coarsest.
     pub last_level: usize,
-    /// Maximum candidates carried between pyramid levels. `0` carries all of them.
+    /// Maximum candidates carried between pyramid levels. `0` carries all of them. When they
+    /// lead to no match, the search tries up to a quarter as many of the next best ones.
     pub max_candidates: usize,
     /// Optional lower score to admit grid poses to refinement. Defaults to
     /// [`ShapeSearchConfig::min_score`], which still gates every reported pose.

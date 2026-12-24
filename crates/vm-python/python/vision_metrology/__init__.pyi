@@ -110,7 +110,7 @@ class FitConfig:
     `loss_scale` (2). `ransac_iters` (0) greater than 0 first draws that many random
     samples, seeded by `seed` (42), and fits the largest set of at least `min_inliers`
     (5) points within `inlier_tol` (1) of a sample's model. Refinement stops after
-    `max_iters` (20) or when the update falls below `tol` (1e-4; 0 or less runs them
+    `max_iters` (100) or when the update falls below `tol` (1e-4; 0 or less runs them
     all, and NaN is an error). Lengths are in the units of the points."""
 
     loss: str
@@ -159,9 +159,10 @@ class ShapeSearchTuning:
     would pass, 1 is fastest and can miss an occluded part. `angle_step` (radians) and
     `scale_step` are the grid steps at full resolution, by default derived from the
     model's radius. `last_level` (0) is the finest pyramid level searched.
-    `max_candidates` (128) limits the poses kept between levels. `coarse_score_factor`
-    (0.9) lowers the score threshold on the coarser levels. `proposal_min_score`, at
-    most `min_score`, lets weaker poses into the refinement."""
+    `max_candidates` (128) limits the poses kept between levels; when they lead to no
+    match, up to a quarter as many others are tried. `coarse_score_factor` (0.9) lowers
+    the score threshold on the coarser levels. `proposal_min_score`, at most `min_score`,
+    lets weaker poses into the refinement."""
 
     greediness: float
     angle_step: Optional[float]
