@@ -182,56 +182,30 @@ pub(super) fn measure_ends<P: Pixel, R: Probe>(
 mod tests {
     use super::*;
 
+    /// The end stations are the outermost ones with both walls and a clear pair, stepped back
+    /// by half a half chord over such stations. Stations are 4 px apart.
     #[test]
-    fn the_end_station_skips_weak_pairs_and_lone_hits() {
-        let a = |v: f32| Some(v);
-        // Weak noise pairs at both ends, a lone strong hit past a gap at the end.
-        let amps = [
-            a(3.0),
-            None,
-            a(20.0),
-            a(22.0),
-            a(18.0),
-            a(21.0),
-            None,
-            a(19.0),
-        ];
-        // Stations 4 px apart on a bead 4 px wide: no step back.
-        assert_eq!(end_stations(&amps, 10.0, |_| 4.0, 4.0), [Some(2), Some(5)]);
-        let lone = [a(20.0)];
-        assert_eq!(end_stations(&lone, 10.0, |_| 4.0, 4.0), [None, None]);
-        assert_eq!(end_stations(&[], 10.0, |_| 4.0, 4.0), [None, None]);
-    }
-
-    #[test]
-    fn the_end_station_steps_back_half_a_half_chord_over_wall_stations() {
-        let amps = [Some(20.0); 8];
-        // 30 px wide, 4 px apart: half a half chord is 7.5 px, two steps back.
-        let w = |_| 30.0;
-        assert_eq!(end_stations(&amps, 10.0, w, 4.0), [Some(2), Some(5)]);
-        // The run of wall stations ends first.
-        let short = [Some(20.0), Some(20.0), None, Some(20.0), Some(20.0)];
-        assert_eq!(end_stations(&short, 10.0, w, 4.0), [Some(1), Some(3)]);
-    }
-
-    #[test]
-    fn the_end_stations_never_cross_on_a_short_bead() {
-        let w = |_| 30.0;
-        // Four wall stations, each end wanting two steps back: they stop either side of
-        // the middle.
-        assert_eq!(
-            end_stations(&[Some(20.0); 4], 10.0, w, 4.0),
-            [Some(1), Some(2)]
-        );
-        // Three: the middle station is the start's; the end stays put.
-        assert_eq!(
-            end_stations(&[Some(20.0); 3], 10.0, w, 4.0),
-            [Some(1), Some(2)]
-        );
-        // Two: both ends start from their own station and do not move.
-        assert_eq!(
-            end_stations(&[Some(20.0); 2], 10.0, w, 4.0),
-            [Some(0), Some(1)]
-        );
+    fn the_end_stations_skip_noise_and_step_back() {
+        let s = Some(20.0);
+        let wide = 30.0; // half a half chord is 7.5 px: two steps
+        for (amps, width, want) in [
+            // Weak noise pairs at both ends, a lone strong hit past a gap at the end.
+            (
+                &[Some(3.0), None, s, s, s, s, None, s][..],
+                4.0,
+                [Some(2), Some(5)],
+            ),
+            (&[s], 4.0, [None, None]),
+            (&[], 4.0, [None, None]),
+            (&[s; 8], wide, [Some(2), Some(5)]),
+            // The run of wall stations ends first.
+            (&[s, s, None, s, s], wide, [Some(1), Some(3)]),
+            // On a short bead the ends stop either side of the middle and never cross.
+            (&[s; 4], wide, [Some(1), Some(2)]),
+            (&[s; 3], wide, [Some(1), Some(2)]),
+            (&[s; 2], wide, [Some(0), Some(1)]),
+        ] {
+            assert_eq!(end_stations(amps, 10.0, |_| width, 4.0), want, "{amps:?}");
+        }
     }
 }

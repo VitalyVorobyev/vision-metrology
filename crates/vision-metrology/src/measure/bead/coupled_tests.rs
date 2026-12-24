@@ -94,13 +94,8 @@ fn setup(h: f64) -> Setup {
     }
 }
 
-/// The walls chosen and refined at each station: `(plane, first, second)`, a wall `None`
-/// where it is not measured.
-fn solve(
-    profiles: &[Profiled],
-    s: &Setup,
-    cfg: &BeadCoupling,
-) -> Vec<(usize, Option<f64>, Option<f64>)> {
+/// The path over `profiles`, and the margin of the whole call.
+fn extract(profiles: &[Profiled], s: &Setup, cfg: &BeadCoupling) -> (CoupledPath, Option<f64>) {
     let mut ev = Evidence::default();
     ev.reset(profiles[0].resp.len(), STEP, -HALF);
     for p in profiles {
@@ -109,7 +104,14 @@ fn solve(
     }
     let windows = vec![(-s.reach, s.reach); profiles.len()];
     let mut path = CoupledPath::default();
-    path.extract(&ev, &windows, s, cfg);
+    let margin = path.extract(&ev, &windows, s, cfg).margin;
+    (path, margin)
+}
+
+/// The walls chosen and refined at each station: `(plane, first, second)`, a wall `None`
+/// where it is not measured.
+fn solve(profiles: &[Profiled], s: &Setup) -> Vec<(usize, Option<f64>, Option<f64>)> {
+    let (path, _) = extract(profiles, s, &BeadCoupling::default());
     let r = path.snap_radius();
     path.choices
         .iter()
@@ -136,7 +138,7 @@ fn issue73_occlusion_and_one_sided_walls() {
             profile(|x| issue73(x, k), valid, &mut det)
         })
         .collect();
-    let got = solve(&profiles, &setup(1.0), &BeadCoupling::default());
+    let got = solve(&profiles, &setup(1.0));
     let (mut worst, mut worst_one) = (0.0f64, 0.0f64);
     for (k, &(plane, l, r)) in got.iter().enumerate() {
         let w = 12.0 + 0.04 * k as f64;
@@ -174,9 +176,6 @@ fn issue73_occlusion_and_one_sided_walls() {
             worst_one = worst_one.max(el);
         }
     }
-    eprintln!(
-        "issue 73: worst wall error {worst:.3} px with both walls, {worst_one:.3} px with one"
-    );
     assert!(
         worst <= 0.25 && worst_one <= 0.25,
         "walls off by {worst:.3} / {worst_one:.3} px"
@@ -200,105 +199,65 @@ fn clean(k_count: usize, h: f64, det: &mut Edge1DDetector) -> Vec<Profiled> {
 #[test]
 fn the_walls_do_not_depend_on_the_station_spacing() {
     let mut det = Edge1DDetector::new();
-    let cfg = BeadCoupling::default();
-    let coarse = solve(&clean(41, 2.0, &mut det), &setup(2.0), &cfg);
-    let fine = solve(&clean(81, 1.0, &mut det), &setup(1.0), &cfg);
+    let coarse = solve(&clean(41, 2.0, &mut det), &setup(2.0));
+    let fine = solve(&clean(81, 1.0, &mut det), &setup(1.0));
     // The end stations, where the path has one neighbour, are left out.
-    let n = coarse.len();
-    for (k, (a, b)) in coarse.iter().zip(fine.iter().step_by(2)).enumerate() {
-        if k == 0 || k + 1 == n {
-            continue;
-        }
+    for (k, a) in coarse.iter().enumerate().take(40).skip(1) {
         assert_eq!(a.0, BOTH, "station {k}");
-        assert_eq!(
-            a, b,
-            "station {k}: spacing 2 px chose {a:?}, spacing 1 px {b:?}"
-        );
+        assert_eq!(*a, fine[2 * k], "station {k} at 2 px and at 1 px");
     }
 }
 
 #[test]
 fn a_dark_bead_is_the_mirror_of_a_light_one() {
-    let mut det = Edge1DDetector::new();
-    let light = clean(30, 2.0, &mut det);
-    let dark: Vec<Profiled> = light
-        .iter()
-        .map(|p| Profiled {
-            resp: p.resp.iter().map(|&r| -r).collect(),
-            valid: p.valid.clone(),
-            edges: p
-                .edges
-                .iter()
-                .map(|&(o, pol)| {
-                    (
-                        o,
-                        match pol {
-                            EdgePolarity::Rising => EdgePolarity::Falling,
-                            EdgePolarity::Falling => EdgePolarity::Rising,
-                        },
-                    )
-                })
-                .collect(),
-        })
-        .collect();
+    let mut profiles = clean(30, 2.0, &mut Edge1DDetector::new());
     let cfg = BeadCoupling::default();
-    let a = solve(&light, &setup(2.0), &cfg);
-    let mut s = setup(2.0);
-    s.polarity = BeadPolarity::Dark;
-    let mut ev = Evidence::default();
-    ev.reset(dark[0].resp.len(), STEP, -HALF);
-    for p in &dark {
-        ev.resp.extend_from_slice(&p.resp);
-        ev.valid.extend_from_slice(&p.valid);
+    let (light, _) = extract(&profiles, &setup(2.0), &cfg);
+    assert!(light.choices.iter().all(|c| c.plane == BOTH));
+    for p in &mut profiles {
+        p.resp.iter_mut().for_each(|r| *r = -*r);
     }
-    let mut path = CoupledPath::default();
-    path.extract(&ev, &vec![(-8.0, 8.0); dark.len()], &s, &cfg);
-    let mut light_path = CoupledPath::default();
-    let mut ev_l = Evidence::default();
-    ev_l.reset(light[0].resp.len(), STEP, -HALF);
-    for p in &light {
-        ev_l.resp.extend_from_slice(&p.resp);
-        ev_l.valid.extend_from_slice(&p.valid);
-    }
-    light_path.extract(&ev_l, &vec![(-8.0, 8.0); light.len()], &setup(2.0), &cfg);
-    assert_eq!(path.choices, light_path.choices);
-    assert!(a.iter().all(|c| c.0 == BOTH));
+    let dark = Setup {
+        polarity: BeadPolarity::Dark,
+        ..setup(2.0)
+    };
+    assert_eq!(extract(&profiles, &dark, &cfg).0.choices, light.choices);
 }
 
+/// The margin is a quantile of the stations' own. A parallel bead beside half of them, which the
+/// path could follow and come back from, lowers the low quantiles only.
 #[test]
 fn a_parallel_line_lowers_the_margin() {
     let mut det = Edge1DDetector::new();
     let bead = |x: f64, c: f64| logistic(x - c + 4.0) * logistic(c + 4.0 - x);
-    let run = |twin: bool, det: &mut Edge1DDetector| {
+    let mut run = |twins: usize, margin_quantile: f32| {
         let profiles: Vec<Profiled> = (0..40)
-            .map(|_| {
-                let f = move |x: f64| {
-                    30.0 + 150.0 * bead(x, -7.0) + if twin { 150.0 * bead(x, 7.0) } else { 0.0 }
-                };
-                profile(f, |_| true, det)
+            .map(|k| {
+                let twin = if k < twins { 150.0 } else { 0.0 };
+                let f = move |x: f64| 30.0 + 150.0 * bead(x, -7.0) + twin * bead(x, 7.0);
+                profile(f, |_| true, &mut det)
             })
             .collect();
-        let mut ev = Evidence::default();
-        ev.reset(profiles[0].resp.len(), STEP, -HALF);
-        for p in &profiles {
-            ev.resp.extend_from_slice(&p.resp);
-            ev.valid.extend_from_slice(&p.valid);
-        }
-        let mut s = setup(2.0);
-        s.min_width = 4.0;
-        s.max_width = 12.0;
-        s.reach = 12.0;
-        let mut path = CoupledPath::default();
-        let out = path.extract(&ev, &vec![(-12.0, 12.0); 40], &s, &BeadCoupling::default());
-        out.margin.expect("present")
+        let s = Setup {
+            min_width: 4.0,
+            max_width: 12.0,
+            reach: 12.0,
+            ..setup(2.0)
+        };
+        let cfg = BeadCoupling {
+            margin_quantile,
+            ..BeadCoupling::default()
+        };
+        extract(&profiles, &s, &cfg).1.expect("present")
     };
-    let alone = run(false, &mut det);
-    let twin = run(true, &mut det);
-    eprintln!("whole-call margin: {alone:.2} alone, {twin:.2} with a parallel bead");
+    let q = BeadCoupling::default().margin_quantile;
+    let (alone, twin) = (run(0, q), run(40, q));
     assert!(
         twin < 0.1 * alone,
         "a parallel bead midway must lower the margin: {twin} vs {alone}"
     );
+    let (low, high) = (run(20, 0.1), run(20, 0.9));
+    assert!(low + 1.0 < high, "{low} at 0.1, {high} at 0.9");
 }
 
 #[test]

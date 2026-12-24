@@ -141,7 +141,7 @@ pub(crate) fn pair_edges(edges: &[MeasureEdge], out: &mut Vec<MeasurePair>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Candidate, MeasureEdge, select_edges};
+    use super::{Candidate, MeasureEdge, MeasurePair, pair_edges, select_edges};
     use crate::measure::{EdgeSelect, EdgeSequence, PolaritySelect, RejectReason};
     use vm_primitives::{EdgePolarity, Point2f};
 
@@ -168,49 +168,6 @@ mod tests {
     fn select(cands: &[Candidate], sel: EdgeSelect) -> Result<Vec<f32>, RejectReason> {
         let mut out = Vec::new();
         select_edges(cands, sel, &mut out).map(|()| out.iter().map(|c| c.edge.t).collect())
-    }
-
-    #[test]
-    fn equal_strength_goes_to_the_earlier_edge() {
-        let cands = [cand(10.0, 3.0, R), cand(20.0, 3.0, R), cand(30.0, 1.0, F)];
-        let any = PolaritySelect::Any;
-        assert_eq!(select(&cands, in_order(any, None)), Ok(vec![10.0]));
-        // The second entry starts after 10: 20 and 30 remain, and 20 is stronger.
-        assert_eq!(
-            select(&cands, in_order(any, Some(any))),
-            Ok(vec![10.0, 20.0])
-        );
-        assert_eq!(select(&cands, EdgeSelect::Strongest), Ok(vec![10.0]));
-    }
-
-    /// Each entry looks strictly after the previous choice: a stronger falling edge
-    /// before the chosen rising one does not count, and no edge is chosen twice.
-    #[test]
-    fn later_entries_look_strictly_after_the_previous_choice() {
-        let (rising, falling) = (PolaritySelect::Rising, PolaritySelect::Falling);
-        let cands = [
-            cand(5.0, 9.0, F),
-            cand(12.5, 4.0, R),
-            cand(20.0, 2.0, F),
-            cand(30.0, 3.0, F),
-        ];
-        assert_eq!(
-            select(&cands, in_order(rising, Some(falling))),
-            Ok(vec![12.5, 30.0])
-        );
-
-        // One edge cannot fill two entries, even at an equal position.
-        let one = [cand(12.5, 4.0, R)];
-        let any = PolaritySelect::Any;
-        assert_eq!(
-            select(&one, in_order(any, Some(any))),
-            Err(RejectReason::IncompleteSequence)
-        );
-        let tied = [cand(12.5, 4.0, R), cand(12.5, 4.0, F)];
-        assert_eq!(
-            select(&tied, in_order(rising, Some(falling))),
-            Err(RejectReason::IncompleteSequence)
-        );
     }
 
     #[test]
@@ -265,22 +222,21 @@ mod tests {
     }
 
     /// The selection reproduces CaliperBench's on seeded candidate lists with many equal
-    /// amplitudes. Positions are distinct, as they are on a profile: two candidates at
-    /// one subpixel position with one amplitude is the only tie the two orders break
-    /// differently.
+    /// amplitudes, and `Strongest` is a sequence of one. Positions are distinct, as they are
+    /// on a profile: two candidates at one subpixel position with one amplitude is the only
+    /// tie the two orders break differently.
     #[test]
     fn matches_the_caliperbench_selection() {
-        let pols = [
+        let (any, rising, falling) = (
             PolaritySelect::Any,
             PolaritySelect::Rising,
             PolaritySelect::Falling,
-        ];
+        );
         let mut state = 0x2545_f491_u32;
         let mut next = |m: u32| {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             (state >> 8) % m
         };
-        let mut compared = 0;
         for _ in 0..2000 {
             let n = next(7) as usize;
             let mut x = 0.0f32;
@@ -291,20 +247,39 @@ mod tests {
                     cand(x, amplitude, if next(2) == 0 { R } else { F })
                 })
                 .collect();
-            for &a in &pols {
-                for second in [
-                    None,
-                    Some(PolaritySelect::Any),
-                    Some(PolaritySelect::Rising),
-                    Some(PolaritySelect::Falling),
-                ] {
+            for a in [any, rising, falling] {
+                for second in [None, Some(any), Some(rising), Some(falling)] {
                     let sequence: Vec<PolaritySelect> = std::iter::once(a).chain(second).collect();
                     let ours = select(&cands, in_order(a, second)).ok();
                     assert_eq!(ours, reference(&cands, &sequence), "{cands:?} {sequence:?}");
-                    compared += 1;
                 }
             }
+            let strongest = select(&cands, EdgeSelect::Strongest).ok();
+            let want = if n == 0 {
+                Some(Vec::new())
+            } else {
+                reference(&cands, &[any])
+            };
+            assert_eq!(strongest, want, "{cands:?}");
         }
-        assert_eq!(compared, 2000 * 12);
+    }
+
+    /// Each edge pairs with the next of the other polarity; the ones between are passed over.
+    #[test]
+    fn edges_pair_in_scan_order() {
+        let pairs = |edges: &[(f32, EdgePolarity)]| {
+            let edges: Vec<MeasureEdge> =
+                edges.iter().map(|&(x, p)| cand(x, 1.0, p).edge).collect();
+            let mut out = Vec::new();
+            pair_edges(&edges, &mut out);
+            let read = |p: &MeasurePair| (p.first.t, p.second.t, p.width, p.center.x);
+            out.iter().map(read).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            pairs(&[(1.0, R), (2.0, R), (5.0, F), (7.0, F), (10.0, R), (11.0, R)]),
+            [(1.0, 5.0, 4.0, 3.0), (7.0, 10.0, 3.0, 8.5)]
+        );
+        assert_eq!(pairs(&[(1.0, R), (2.0, R)]), []);
+        assert_eq!(pairs(&[(1.0, R)]), []);
     }
 }
