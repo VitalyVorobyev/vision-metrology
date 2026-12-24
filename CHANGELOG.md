@@ -435,6 +435,9 @@ Rows in bold run without an error and give other results.
 | Python: `smooth_polyline` or `simplify_polyline_rdp` with a `sigma` that is not positive, or an `epsilon` that is not finite and positive, which returned the input | `ConfigError` | the exception, at run time |
 | `matching::diagnostics::match_point_scores` returned the scores, all 0 for a NaN contrast or a pose that is not finite | a `Result`: add `?` | the compiler |
 | `DirectionField::{build, build_image_f32}` returned nothing, and a NaN `min_mag` left no direction | a `Result`: add `?` | a warning of the compiler |
+| Python: `Segmenter.component_stats` and `Segmenter.blob_features` with `min_area=None` | leave it out, or pass 1 | the exception, at run time |
+| `segment::{otsu_threshold, threshold_binary}` on an image whose pixel type only that call fixed | write the type out: `Image::<u8>::from_vec(..)` | the compiler |
+| Python: `otsu_threshold` or `threshold_binary` on another dtype raised `TypeError` | `ValueError` | the exception, at run time |
 | Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false`; a config shows every field, unrounded | your parser |
 
 ## [0.4.4] – 2026-12-23

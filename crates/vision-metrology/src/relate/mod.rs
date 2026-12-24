@@ -82,7 +82,7 @@ pub struct Measured {
     /// The dimension, in the units of the features: a length, or an angle in radians.
     pub value: f64,
     /// One standard deviation, in the same units. `None` when a feature has no covariance, and
-    /// NaN when a [`MeasuredPoint`] was given one that is not finite.
+    /// NaN when a [`MeasuredPoint`] was given a matrix that cannot be one.
     pub sigma: Option<f64>,
 }
 
@@ -107,7 +107,9 @@ pub struct MeasuredPoint {
     pub x: f64,
     /// Second coordinate.
     pub y: f64,
-    /// Covariance of `(x, y)`, in squared units. `None` when it is not known.
+    /// Covariance of `(x, y)`, in squared units. `None` when it is not known. One that is not
+    /// finite, not symmetric or negative in some direction gives a sigma of NaN, which
+    /// [`Tolerance::check`] refuses.
     pub covariance: Option<Matrix2<f64>>,
 }
 

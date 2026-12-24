@@ -271,36 +271,57 @@ fn a_verdict_keeps_clear_of_the_limits() {
     assert_eq!(upper.check(at(0.5, 0.1), 2.0), Ok(Fail));
 }
 
-/// A covariance that is not finite is no knowledge, and must not read as a perfect one.
+/// A matrix that cannot be a covariance is no knowledge, and must not read as a perfect one.
 #[test]
-fn a_covariance_that_is_not_finite_gives_no_sigma_of_zero() {
+fn an_impossible_covariance_gives_no_sigma_of_zero() {
     let limits = Tolerance {
         lower: Some(9.0),
         upper: Some(11.0),
     };
     let line = edge(10.0, 0.0, 10.0, 50.0);
-    for bad in [f64::NAN, f64::INFINITY] {
-        for covariance in [
-            Matrix2::from_element(bad),
-            Matrix2::new(1.0, 0.0, 0.0, bad),
-            Matrix2::new(bad, 0.0, 0.0, 1.0),
+    let (nan, inf) = (f64::NAN, f64::INFINITY);
+    for covariance in [
+        Matrix2::from_element(nan),
+        Matrix2::from_element(inf),
+        Matrix2::new(1.0, 0.0, 0.0, nan),
+        Matrix2::new(inf, 0.0, 0.0, 1.0),
+        Matrix2::new(1.0, inf, inf, 1.0),
+        Matrix2::new(-inf, 0.0, 0.0, 1.0),
+        Matrix2::new(-4.0, 0.0, 0.0, -4.0),
+        // Negative along one diagonal only.
+        Matrix2::new(1.0, 5.0, 5.0, 1.0),
+        Matrix2::new(1.0, 0.5, -0.5, 1.0),
+        Matrix2::new(0.0, 0.1, 0.1, 1.0),
+    ] {
+        let point = MeasuredPoint {
+            x: 0.0,
+            y: 0.0,
+            covariance: Some(covariance),
+        };
+        for d in [
+            point_point_distance(point, &circle(10.0, 0.0, 2.0)),
+            point_point_distance(point, &circle(6.0, -8.0, 2.0)),
+            point_line_distance(point, &line),
         ] {
-            let point = MeasuredPoint {
-                x: 0.0,
-                y: 0.0,
-                covariance: Some(covariance),
-            };
-            for d in [
-                point_point_distance(point, &circle(10.0, 0.0, 2.0)),
-                point_line_distance(point, &line),
-            ] {
-                near(d.value, 10.0);
-                let sigma = d.sigma.expect("a covariance was given");
-                assert!(!sigma.is_finite(), "{covariance}: {sigma}");
-                let got = limits.check(d, 2.0);
-                assert!(matches!(got, Err(Error::Degenerate(_))), "{got:?}");
-            }
+            near(d.value, 10.0);
+            let sigma = d.sigma.expect("a covariance was given");
+            assert!(sigma.is_nan(), "{covariance}: {sigma}");
+            let got = limits.check(d, 2.0);
+            assert!(matches!(got, Err(Error::Degenerate(_))), "{got:?}");
         }
+    }
+    // Fully correlated, exact in one direction, and exact: all possible.
+    for (covariance, expected) in [
+        (Matrix2::new(1.0, 1.0, 1.0, 1.0), 1.0),
+        (Matrix2::new(4.0, 0.0, 0.0, 0.0), 2.0),
+        (Matrix2::zeros(), 0.0),
+    ] {
+        let point = MeasuredPoint {
+            x: 0.0,
+            y: 0.0,
+            covariance: Some(covariance),
+        };
+        near(point_line_distance(point, &line).sigma.unwrap(), expected);
     }
 }
 
