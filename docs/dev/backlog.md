@@ -253,6 +253,13 @@ moves results or meaning.
 - **A search in doubt scans the coarsest level twice**, because corrmatch cannot widen a search
   that it has done. With rotation that scan is most of the time for small templates. It needs a way in corrmatch to
   go on with more candidates.
+- **corrmatch 0.4.1 has a subpixel fit as accurate as ours.** On the development photographs, reduced
+  4 times with `lens` and a noise of 1 grey level, its median error is 0.005 px on parts and
+  0.012 px on the fundus, and that of `corr::find` 0.008 and 0.011 px (upright copies only,
+  [pull request 245](https://github.com/VitalyVorobyev/vision-metrology/pull/245)). The evidence page lists the
+  amplitude over the phase, which is another number.
+  `find` could use it and drop its own refinement. Measure turned copies, `u16` and `f32`, and the
+  time first ([ADR-0011](adr/0011-corr-delegates-to-corrmatch.md)).
 - **corrmatch's scale search is not exposed.** `corr` would need a range in
   `CorrTemplateConfig`, a switch in `CorrConfig` as for rotation, a `scale` in `CorrMatch`, and
   default steps with a measured recall, error and time. Decide first when it is better than
