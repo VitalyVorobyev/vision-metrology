@@ -70,10 +70,9 @@ The accuracy suite pins the worst cell of each column:
 | frame normal angle on the plane | degrees | 0.0054 | 0.0030 | 0.0081 / 0.0045 |
 | frame curvature on the plane | fraction | 0.00007 | 0.0015 | 0.00012 / 0.0023 |
 
-`tests/curve.rs` checks the cases around them: lines, circles in both orientations, a
-concave polygon and a sine; the seam of a closed curve; duplicate and zero-length
-samples; and nearest points that are ambiguous at the centre of a circle and between two
-branches.
+`tests/curve.rs` checks the cases around them: lines, short arcs and a concave polygon; the
+seam of a closed curve; duplicate and zero-length samples; and nearest points that are
+ambiguous between two branches.
 
 ### Offsets
 
@@ -136,5 +135,5 @@ moves the crossing along them by about `h/8`.
 `tests/curve_offset.rs` checks the exact cases: a line, a concave polygon with both joins
 (every corner and arc point exact), a circle inwards past its radius (a collapse), the
 ellipse's fold, a slot narrower than `2|d|` (a fold), a neck the offset crosses and the end
-of an open curve (self-intersections at known arc lengths), reversed orientation, the seam
-of a closed curve, duplicate vertices and a zero distance.
+of an open curve (self-intersections at known arc lengths), duplicate vertices and a zero
+distance.

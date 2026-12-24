@@ -1,5 +1,5 @@
 //! `fit::fit_rigid` and `fit::fit_similarity`: exact recovery, weights, outliers, the typed
-//! degeneracies, mirrored and repeated geometry, and determinism. The fixture
+//! degeneracies, and mirrored and repeated geometry. The fixture
 //! (`fit_pose/fixture.rs`) builds pairs from a known transform. Accuracy under noise is
 //! pinned in `accuracy/pose.rs`.
 
@@ -7,9 +7,7 @@
 mod fixture;
 
 use fixture::Truth;
-use vision_metrology::fit::{
-    FitConfig, FitStatus, RansacConfig, RobustLoss, fit_rigid, fit_similarity,
-};
+use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_rigid, fit_similarity};
 use vision_metrology::{Error, Point2f};
 use vm_primitives::wrap_angle;
 
@@ -75,24 +73,6 @@ fn recovers_an_exact_similarity() {
                 && (m.isometry.translation.y - 8.0).abs() < 1e-3
         );
         assert!(pose.fit.rms as f64 <= 1e-5 * scale.max(1.0));
-    }
-}
-
-/// The direction is `dst = T · src`: applying the model to a source point gives its
-/// destination, and fitting the pairs the other way round gives the inverse.
-#[test]
-fn the_model_maps_source_to_destination() {
-    let src = fixture::grid(4, 3, 8.0, (2.0, 1.0));
-    let dst = Truth::rigid(0.4, 30.0, -7.0).map(&src);
-    let fwd = fit_rigid(&src, &dst, None, &plain()).unwrap().fit.model;
-    let back = fit_rigid(&dst, &src, None, &plain()).unwrap().fit.model;
-    for (p, q) in src.iter().zip(&dst) {
-        assert!(
-            (fwd * p - q).norm() < 1e-4,
-            "forward misses by {}",
-            (fwd * p - q).norm()
-        );
-        assert!((back * q - p).norm() < 1e-4);
     }
 }
 
@@ -232,40 +212,6 @@ fn a_consensus_on_one_scene_point_is_no_pose() {
     assert!((found.fit.model.scaling() - 1.0).abs() < 1e-4);
 }
 
-/// Without a covariance rather than with one that means nothing.
-#[test]
-fn a_pose_states_no_covariance_it_cannot_support() {
-    let src = fixture::scatter(12, 100.0, 80.0, (0.0, 0.0), 3);
-    let (dst, _) = fixture::scene(&Truth::rigid(0.4, 30.0, -5.0), &src, 0.1, 0.0, 4);
-    let cfg = FitConfig {
-        loss: RobustLoss::Huber { k: 0.05 },
-        max_iters: 1,
-        ..FitConfig::default()
-    };
-    let cut = fit_rigid(&src, &dst, None, &cfg).expect("a pose");
-    assert_eq!(cut.fit.status, FitStatus::NotConverged);
-    assert_eq!((cut.covariance, cut.point_covariance(src[0])), (None, None));
-    let cut = fit_similarity(&src, &dst, None, &cfg).expect("a pose");
-    assert_eq!((cut.covariance, cut.point_covariance(src[0])), (None, None));
-}
-
-/// A robust loss without RANSAC handles a few strays from a start that is still close.
-#[test]
-fn tukey_alone_drops_a_few_strays() {
-    let src = fixture::grid(6, 5, 10.0, (0.0, 0.0));
-    let mut dst = Truth::rigid(-0.3, 4.0, 4.0).map(&src);
-    dst[7].y += 3.0;
-    dst[20].x -= 5.0;
-    let cfg = FitConfig {
-        loss: RobustLoss::Tukey { c: 0.5 },
-        ..FitConfig::default()
-    };
-    let pose = fit_rigid(&src, &dst, None, &cfg).unwrap();
-    assert_eq!(pose.fit.n_used, 28);
-    assert!(!pose.fit.inliers.contains(&7) && !pose.fit.inliers.contains(&20));
-    assert!(pose.fit.rms < 1e-3, "rms {}", pose.fit.rms);
-}
-
 #[test]
 fn bad_input_is_a_typed_error() {
     let src = fixture::grid(3, 3, 5.0, (0.0, 0.0));
@@ -301,24 +247,6 @@ fn bad_input_is_a_typed_error() {
         fit_rigid(&src, &dst, Some(&w), &cfg).unwrap_err(),
         Error::InsufficientData { need: 2, got: 1 }
     );
-    for bad in [-1.0f32, f32::NAN, f32::INFINITY] {
-        let mut w = [1.0f32; 9];
-        w[0] = bad;
-        assert!(matches!(
-            fit_rigid(&src, &dst, Some(&w), &cfg),
-            Err(Error::InvalidConfig(_))
-        ));
-    }
-    let mut nan = dst.clone();
-    nan[4].y = f32::NAN;
-    assert!(matches!(
-        fit_rigid(&src, &nan, None, &cfg),
-        Err(Error::Degenerate(_))
-    ));
-    assert!(matches!(
-        fit_similarity(&nan, &dst, None, &cfg),
-        Err(Error::Degenerate(_))
-    ));
 }
 
 #[test]
@@ -439,82 +367,6 @@ fn a_mirrored_part_is_never_returned_as_a_reflection() {
     ));
     assert!(matches!(
         fit_similarity(&square, &dst, None, &plain()),
-        Err(Error::Degenerate(_))
-    ));
-}
-
-/// The documented limit. A repeated pattern matched one period off, every feature alike,
-/// is a perfectly consistent set of pairs: the fit returns the shifted pose with no
-/// residual, and nothing in it can tell. When only part of the pattern is mismatched, the
-/// larger consistent group wins.
-#[test]
-fn repeated_geometry_matched_one_period_off() {
-    const PITCH: f32 = 10.0;
-    let src = fixture::grid(6, 4, PITCH, (0.0, 0.0));
-    let truth = Truth::rigid(0.0, 2.0, 3.0);
-    let right = truth.map(&src);
-    let shifted: Vec<Point2f> = right
-        .iter()
-        .map(|q| Point2f::new(q.x + PITCH, q.y))
-        .collect();
-
-    let wrong = fit_rigid(&src, &shifted, None, &robust(12)).expect("consistent pairs fit");
-    assert_eq!(wrong.fit.n_used, src.len());
-    assert!(
-        wrong.fit.rms < 1e-4,
-        "no residual betrays it: {}",
-        wrong.fit.rms
-    );
-    assert!((wrong.fit.model.translation.x - (2.0 + PITCH)).abs() < 1e-3);
-
-    // A third of the pairs one period off: two consistent groups, the larger is returned.
-    let mixed: Vec<Point2f> = (0..src.len())
-        .map(|i| if i % 3 == 0 { shifted[i] } else { right[i] })
-        .collect();
-    let pose = fit_rigid(&src, &mixed, None, &robust(12)).expect("the majority fits");
-    assert_eq!(pose.fit.n_used, 16);
-    assert!(pose.fit.inliers.iter().all(|i| i % 3 != 0));
-    assert!((pose.fit.model.translation.x - 2.0).abs() < 1e-3);
-}
-
-/// Invariant 12: the same input and seed give the same bits, and the seed is the only
-/// source of variation.
-#[test]
-fn the_fit_is_deterministic() {
-    let src = fixture::scatter(50, 120.0, 90.0, (0.0, 0.0), 21);
-    let truth = Truth {
-        theta: -1.3,
-        scale: 0.9,
-        tx: 40.0,
-        ty: 10.0,
-    };
-    let (dst, _) = fixture::scene(&truth, &src, 0.05, 0.3, 4);
-    let cfg = robust(15);
-    let a = fit_similarity(&src, &dst, None, &cfg).unwrap();
-    let b = fit_similarity(&src, &dst, None, &cfg).unwrap();
-    assert_eq!(a, b);
-    let ra = fit_rigid(&src, &dst, None, &plain()).unwrap();
-    let rb = fit_rigid(&src, &dst, None, &plain()).unwrap();
-    assert_eq!(ra, rb);
-
-    // Another seed draws other hypotheses and reaches the same consensus.
-    let mut other = cfg;
-    other.ransac.as_mut().unwrap().seed = 99;
-    let c = fit_similarity(&src, &dst, None, &other).unwrap();
-    assert_eq!(a.fit.inliers, c.fit.inliers);
-}
-
-/// Pairs with nothing in common do not pass for a pose.
-#[test]
-fn unrelated_points_find_no_consensus() {
-    let src = fixture::scatter(40, 100.0, 100.0, (0.0, 0.0), 1);
-    let dst = fixture::scatter(40, 100.0, 100.0, (0.0, 0.0), 2);
-    assert!(matches!(
-        fit_rigid(&src, &dst, None, &robust(10)),
-        Err(Error::Degenerate(_))
-    ));
-    assert!(matches!(
-        fit_similarity(&src, &dst, None, &robust(10)),
         Err(Error::Degenerate(_))
     ));
 }

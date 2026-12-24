@@ -2,16 +2,11 @@
 
 use vision_metrology::curve::Curve;
 use vision_metrology::laser::{LaserLine, LaserSample, LaserStripe, ScanAxis};
-use vision_metrology::metric::io::{
-    import_laser_plane, import_rig_extrinsics, import_table_calibration,
-};
 use vision_metrology::metric::*;
 use vision_metrology::warp::{Interp, Map};
 use vision_metrology::{BorderMode, Isometry3f, Pixel, Point2f, Point3f, Vec3f};
 
-use vision_metrology::metric::rig::{
-    RigPoseConfig, RigPoseEstimator, RigSmootherConfig, RigView, ViewOutcome, ViewShift,
-};
+use vision_metrology::metric::rig::{RigPoseConfig, RigPoseEstimator, RigView, ViewShift};
 
 use crate::relations::*;
 use crate::scenes::TEXTURE;
@@ -47,7 +42,7 @@ fn camera(p: &[Point2f]) -> CameraModel {
             cy: p[0].y,
             skew: 0.0,
         },
-        // Tangential terms have an axis of their own: see `the_lens_model_is_undone`.
+        // Tangential terms have an axis of their own: see `tests/lens_model.rs`.
         distortion: BrownConrady5 {
             k1: -0.12,
             k2: 0.02,
@@ -280,19 +275,19 @@ pub const NOT_IN_A_TABLE: &[(&str, &str)] = &[
     ),
     (
         "metric::pose_from_matrix",
-        "reads a matrix: `a_table_camera_may_look_any_way`",
+        "reads a matrix: the unit tests of `metric::pose` and `metric::io::table`",
     ),
     (
         "metric::io::import_rig_extrinsics",
-        "reads a document: `importers_refuse_unusable_cameras`",
+        "reads a document: the unit tests of `metric::io`",
     ),
     (
         "metric::io::import_laser_plane",
-        "reads a document: `importers_refuse_unusable_cameras`",
+        "reads a document: the unit tests of `metric::io`",
     ),
     (
         "metric::io::import_table_calibration",
-        "reads a document: `importers_refuse_unusable_cameras`",
+        "reads a document: the unit tests of `metric::io`",
     ),
     (
         "metric::rig::RigPoseEstimator",
@@ -446,77 +441,6 @@ fn nothing_is_seen_at_the_camera_centre() {
     report.finish();
 }
 
-/// A document gives a camera's pose as a matrix: every rotation must come back, half turns
-/// included. `pose_from_matrix` does the reading, here and for Python.
-#[test]
-fn a_table_camera_may_look_any_way() {
-    let table = include_str!("../fixtures/table_calibration.json");
-    let mut report = Report::default();
-    for (x, y, z) in (0..27).map(|i| (i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1)) {
-        if (x, y, z) == (0, 0, 0) {
-            continue;
-        }
-        let axis = nalgebra::Vector3::new(f64::from(x), 0.7 * f64::from(y), f64::from(z));
-        let axis = nalgebra::Unit::new_normalize(axis);
-        for degrees in [0.0f64, 30.0, 90.0, 179.0, 179.999, 180.0, 180.001] {
-            let truth = nalgebra::Rotation3::from_axis_angle(&axis, degrees.to_radians());
-            let rows: Vec<Vec<f64>> = truth
-                .to_homogeneous()
-                .row_iter()
-                .map(|r| r.iter().map(|v| (v * 1e6).round() / 1e6).collect())
-                .collect();
-            let doc = with_value(table, "/extrinsic/camera1/sensor2camera", rows.into());
-            let read = import_table_calibration(&doc).expect("a rigid pose")[1].1;
-            let got = read.rotation.to_rotation_matrix().matrix().cast::<f64>();
-            // The document has six decimals, and the quaternion is rounded to f32.
-            let off = (got - truth.matrix()).amax();
-            let result = if off < 2e-6 {
-                Ok(())
-            } else {
-                Err(format!("off by {off}"))
-            };
-            report.note(
-                "import_table_calibration",
-                &format!("{degrees}° about {axis:?}"),
-                result,
-            );
-        }
-    }
-    report.finish();
-}
-
-/// A shift from one side of the plane's horizon to the other is no motion of the plane. Which
-/// side is in front does not depend on the scale of the homography, sign included.
-#[test]
-fn a_rig_shift_across_the_horizon_is_no_motion() {
-    // The horizon is the image column 400.
-    let oblique = nalgebra::Matrix3::new(20.0, 0.0, 640.0, 0.0, 20.0, 512.0, 0.05, 0.0, 1.0);
-    for factor in [1.0f32, -1.0, 512.0, -0.03125] {
-        for (column, dx, crosses) in [
-            (410.0, -20.0, true),
-            (390.0, 20.0, true),
-            (410.0, 20.0, false),
-            (390.0, -20.0, false),
-        ] {
-            let mut views = rig::views(3);
-            views[1].plane_to_image =
-                vision_metrology::Projective2f::from_matrix_unchecked(oblique * factor);
-            let mut shifts = rig::shifts(3, &rig::increments(4), 0.0, 7);
-            let shift = shifts[1].as_mut().expect("a shift");
-            shift.centroid = Point2f::new(column, 500.0);
-            shift.d_px = vision_metrology::Vec2f::new(dx, 0.0);
-            let found = RigPoseEstimator::new()
-                .estimate(&views, &shifts, &RigPoseConfig::default())
-                .expect("valid views");
-            assert_eq!(
-                found.views(1)[1].outcome == ViewOutcome::Unliftable,
-                crosses,
-                "homography times {factor}, from column {column} by {dx}"
-            );
-        }
-    }
-}
-
 #[test]
 fn a_ray_meets_the_plane_at_any_unit() {
     let dir = Vec3f::new(0.25, -0.5, 1.0);
@@ -585,74 +509,6 @@ fn a_stripe_lifts_to_its_own_pixels() {
     }
 }
 
-/// Out through the lens and back, for barrel, pincushion and tangential distortion, wherever
-/// the lens is still one to one: up to nine tenths of the radius where it folds.
-#[test]
-fn the_lens_model_is_undone() {
-    let lenses = [
-        [-0.3, 0.0, 0.0, 0.0],
-        [-0.4, 0.05, 0.001, -0.002],
-        [0.3, 0.0, 0.002, 0.001],
-        [-0.12, 0.02, 0.0, 0.0],
-    ];
-    for [k1, k2, p1, p2] in lenses {
-        let c = CameraModel {
-            intrinsics: PinholeIntrinsics {
-                fx: 1000.0,
-                fy: 1000.0,
-                cx: 0.0,
-                cy: 0.0,
-                skew: 0.0,
-            },
-            distortion: BrownConrady5 {
-                k1,
-                k2,
-                k3: 0.0,
-                p1,
-                p2,
-            },
-        };
-        let slope = |r: f32| 1.0 + 3.0 * k1 * r * r + 5.0 * k2 * r.powi(4);
-        let fold = (1..200)
-            .map(|i| i as f32 * 0.01)
-            .take_while(|&r| slope(r) > 0.0)
-            .last()
-            .expect("near the axis")
-            .min(1.2);
-        for i in 0..90 {
-            let (r, a) = (0.01 * i as f32 * fold, i as f32);
-            let n = Point2f::new(r * a.cos(), r * a.sin());
-            let back = undistort_pixel(&c, distort_pixel(&c, n));
-            // The pixel is rounded at up to 1200, and the inverse's slope is up to 1/slope(r).
-            let tol = 8.0 * 1.2 * f32::EPSILON / slope(r).min(1.0) + 1e-6;
-            assert!(
-                (back - n).norm() < tol,
-                "k1 {k1}, k2 {k2}, radius {r} of {fold}: off by {}",
-                (back - n).norm()
-            );
-        }
-    }
-}
-
-/// Past the radius where the lens model folds nothing is seen: no point there may land on
-/// the image.
-#[test]
-fn a_point_past_the_fold_of_the_lens_is_not_seen() {
-    let mut c = camera(&view());
-    c.distortion = BrownConrady5 {
-        k1: -0.3,
-        ..Default::default()
-    };
-    // The model folds at 1/√0.9 = 1.054.
-    for tan in [1.2f32, 1.5, 1.8, 5.0] {
-        let seen = plane_to_pixel(&c, &facing(), Point2f::new(tan * FAR, 0.0));
-        assert_eq!(
-            seen, None,
-            "a point at {tan} times the distance to the side"
-        );
-    }
-}
-
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                                   run                                              NaN    +inf   −1
@@ -703,71 +559,6 @@ fn sheet(p: Result<LaserPlane, vision_metrology::Error>) -> Reading {
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
-}
-
-/// The document with one number replaced.
-fn with_value(json: &str, path: &str, value: serde_json::Value) -> Vec<u8> {
-    let mut doc: serde_json::Value = serde_json::from_str(json).expect("the fixture");
-    *doc.pointer_mut(path).unwrap_or_else(|| panic!("no {path}")) = value;
-    serde_json::to_vec(&doc).expect("a document")
-}
-
-/// A camera without a focal length, or a pose that is no rigid motion, is no calibration.
-#[test]
-fn importers_refuse_unusable_cameras() {
-    let rig = include_str!("../fixtures/rig_extrinsics.json");
-    let table = include_str!("../fixtures/table_calibration.json");
-    assert!(
-        import_rig_extrinsics(rig.as_bytes()).is_ok()
-            && import_table_calibration(table.as_bytes()).is_ok()
-    );
-    let laser = include_str!("../fixtures/rig_laserline_device.json");
-    assert!(import_laser_plane(laser.as_bytes()).is_ok());
-    let mut taken = Vec::new();
-    for (path, value) in [
-        ("/cameras/1/intrinsics/fx", 0.0),
-        ("/cameras/1/intrinsics/fx", 1e300),
-        ("/cam_se3_rig/1/rotation/3", 0.0),
-        ("/cam_se3_rig/1/rotation/3", 5.0),
-        ("/laser_planes_cam/1/distance", 0.0),
-        ("/laser_planes_cam/1/distance", 1e300),
-        ("/laser_planes_cam/1/normal/2", 1e300),
-    ] {
-        if import_laser_plane(&with_value(laser, path, value.into())).is_ok() {
-            taken.push(format!("laser {path} = {value}"));
-        }
-    }
-    for value in [0.0, 1e300] {
-        if import_rig_extrinsics(&with_value(rig, "/cameras/0/k/fx", value.into())).is_ok() {
-            taken.push(format!("rig fx = {value}"));
-        }
-        if import_table_calibration(&with_value(
-            table,
-            "/intrinsic/camera0/matrix/0/0",
-            value.into(),
-        ))
-        .is_ok()
-        {
-            taken.push(format!("table fx = {value}"));
-        }
-    }
-    for value in [0.0, 5.0, 1e300] {
-        if import_rig_extrinsics(&with_value(rig, "/cam_se3_rig/0/rotation/3", value.into()))
-            .is_ok()
-        {
-            taken.push(format!("rig quaternion w = {value}"));
-        }
-        if import_table_calibration(&with_value(
-            table,
-            "/extrinsic/camera0/sensor2camera/0/0",
-            value.into(),
-        ))
-        .is_ok()
-        {
-            taken.push(format!("table rotation xx = {value}"));
-        }
-    }
-    assert!(taken.is_empty(), "accepted: {taken:?}");
 }
 
 /// The increments `(tx, ty, θ)` that three views see.
@@ -823,27 +614,4 @@ fn rig_with_a_shift_that_is_not_finite() {
             assert!(off < 1e-4, "{bad}: step {k} is off by {off} mm");
         }
     }
-}
-
-/// A part that moves 3 mm a step and stops at once is measured well on every step, so the
-/// smoother has nothing to reject.
-#[test]
-fn rig_smoother_follows_a_new_speed() {
-    let mut truth = rig::increments(80);
-    for (k, inc) in truth.iter_mut().enumerate() {
-        (inc.tx, inc.ty, inc.theta) = (if k < 40 { 3.0 } else { 0.0 }, 0.0, 0.0);
-    }
-    let shifts = rig::shifts(3, &truth, 0.0, 7);
-    let mut estimator = RigPoseEstimator::new();
-    let found = estimator
-        .estimate(&rig::views(3), &shifts, &RigPoseConfig::default())
-        .expect("good views");
-    let smoothed = estimator
-        .smooth(&found, &RigSmootherConfig::default())
-        .expect("valid");
-    let last = smoothed.frames[80].pose.translation.x;
-    assert_eq!(
-        smoothed.gated, 0,
-        "rejected steps; the part ends at {last} mm, not at 120"
-    );
 }

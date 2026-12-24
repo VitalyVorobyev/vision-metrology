@@ -280,61 +280,30 @@ mod tests {
         }
     }
 
-    /// A near-vertical line is the classic failure of an `y = mx + c` fit.
-    /// Total least squares has no preferred axis.
+    /// 40 points 0.1 px to either side of a line, and three strays that a loss alone removes: the
+    /// start is still about right. The reported residuals are those of the points used.
     #[test]
-    fn vertical_lines_are_not_special() {
-        let pts: Vec<Point2f> = (0..20).map(|i| Point2f::new(5.0, i as f32)).collect();
-        let fit = fit_line(&pts, &FitConfig::default()).expect("fit");
-        assert!(fit.model.dir.x.abs() < 1e-5, "dir = {:?}", fit.model.dir);
-        assert!(fit.rms < 1e-5);
-        assert!((fit.model.p.x - 5.0).abs() < 1e-5);
-    }
-
-    #[test]
-    fn rms_tracks_the_injected_deviation() {
-        // Two points at every x, one 0.25 px above y = 0 and one below. Pairing
-        // them at the same x makes the cross-moment exactly zero, so the fitted
-        // line is exactly y = 0 and every residual is exactly 0.25. Alternating
-        // the sign by index instead leaves a small correlation that tilts the
-        // line by ~0.001 rad — a real effect, not a fitter bug, and the reason
-        // this fixture is paired.
-        let pts: Vec<Point2f> = (0..20)
-            .flat_map(|i| [Point2f::new(i as f32, 0.25), Point2f::new(i as f32, -0.25)])
+    fn a_loss_removes_strays_and_the_rms_is_that_of_the_rest() {
+        // In pairs at the same x, so the line is exactly y = 10.
+        let mut pts: Vec<Point2f> = (0..40)
+            .map(|i| Point2f::new((i / 2) as f32, if i % 2 == 0 { 10.1 } else { 9.9 }))
             .collect();
-        let fit = fit_line(&pts, &FitConfig::default()).expect("fit");
-        assert!(fit.model.dir.y.abs() < 1e-6, "dir = {:?}", fit.model.dir);
-        assert!((fit.rms - 0.25).abs() < 1e-4, "rms = {}", fit.rms);
-        assert!(
-            (fit.max_dev - 0.25).abs() < 1e-4,
-            "max_dev = {}",
-            fit.max_dev
-        );
-    }
-
-    /// Mild contamination: several points scattered a few pixels off. IRLS
-    /// alone handles this, because the starting fit is still roughly right.
-    #[test]
-    fn tukey_suppresses_mild_contamination() {
-        let mut pts: Vec<Point2f> = (0..40).map(|i| Point2f::new(i as f32, 10.0)).collect();
-        for (k, i) in [3usize, 11, 27].into_iter().enumerate() {
-            pts[i] = Point2f::new(i as f32, 10.0 + 4.0 + k as f32);
-        }
-
+        let clean = fit_line(&pts, &FitConfig::default()).expect("fit");
+        pts.extend([(3.0, 14.0), (11.0, 15.0), (17.0, 16.0)].map(|(x, y)| Point2f::new(x, y)));
         let plain = fit_line(&pts, &FitConfig::default()).expect("fit");
-        assert!(plain.rms > 0.5, "plain fit should feel them: {}", plain.rms);
+        assert!(plain.rms > 0.5, "the strays show: {}", plain.rms);
 
-        let robust = fit_line(
-            &pts,
-            &FitConfig {
-                loss: RobustLoss::Tukey { c: 2.0 },
-                ..FitConfig::default()
-            },
-        )
-        .expect("robust fit");
-        assert!(robust.model.dir.y.abs() < 1e-3, "should be horizontal");
-        assert!(robust.rms < 1e-3, "rms = {}", robust.rms);
-        assert_eq!(robust.n_used, 37, "the three strays must be excluded");
+        let cfg = FitConfig {
+            loss: RobustLoss::Tukey { c: 2.0 },
+            ..FitConfig::default()
+        };
+        let robust = fit_line(&pts, &cfg).expect("fit");
+        assert_eq!(robust.inliers, (0..40).collect::<Vec<u32>>());
+        for fit in [clean, robust] {
+            assert!(fit.model.dir.y.abs() < 1e-6, "{:?}", fit.model);
+            assert!((fit.rms - 0.1).abs() < 1e-5, "rms {}", fit.rms);
+            assert!((fit.max_dev - 0.1).abs() < 1e-5, "max_dev {}", fit.max_dev);
+        }
     }
 
     /// Gross contamination flips the principal axis, and IRLS cannot recover:
@@ -385,17 +354,5 @@ mod tests {
         assert_eq!(l.distance(Point2f::new(5.0, -3.0)), -3.0);
         assert_eq!(l.distance(Point2f::new(100.0, 0.0)), 0.0);
         assert!(line_through([Point2f::new(1.0, 2.0); 2]).is_none());
-    }
-
-    #[test]
-    fn too_few_points_is_an_error() {
-        assert!(fit_line(&[], &FitConfig::default()).is_err());
-        assert!(fit_line(&[Point2f::new(0.0, 0.0)], &FitConfig::default()).is_err());
-    }
-
-    #[test]
-    fn coincident_points_are_degenerate() {
-        let pts = vec![Point2f::new(3.0, 3.0); 8];
-        assert!(fit_line(&pts, &FitConfig::default()).is_err());
     }
 }

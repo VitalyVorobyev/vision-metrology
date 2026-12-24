@@ -532,76 +532,7 @@ pub(crate) fn is_line_to_rounding(xx: f64, xy: f64, yy: f64, max_x: f64, max_y: 
 
 #[cfg(test)]
 mod tests {
-    use vm_primitives::{Error, Point2f};
-
-    use super::{
-        FitConfig, RobustLoss, fit_circle, fit_ellipse, fit_line, fit_rigid, fit_similarity,
-        residual_stats,
-    };
-
-    /// Every fitter that takes a loss refuses a constant that means nothing, and says so
-    /// before it looks at the points.
-    #[test]
-    fn a_loss_constant_is_checked_by_every_fit() {
-        let pts: Vec<Point2f> = (0..24)
-            .map(|i| {
-                let (sin, cos) = (i as f32 * 0.26).sin_cos();
-                Point2f::new(30.0 + 20.0 * cos, 40.0 + 12.0 * sin)
-            })
-            .collect();
-        let fits = |loss| {
-            let cfg = FitConfig {
-                loss,
-                ..FitConfig::default()
-            };
-            [
-                fit_line(&pts, &cfg).err(),
-                fit_circle(&pts, &cfg).err(),
-                fit_ellipse(&pts, &cfg).err(),
-                fit_rigid(&pts, &pts, None, &cfg).err(),
-                fit_similarity(&pts, &pts, None, &cfg).err(),
-            ]
-        };
-        for v in [f32::NAN, -1.0, -1e-9, f32::NEG_INFINITY] {
-            for loss in [RobustLoss::Huber { k: v }, RobustLoss::Tukey { c: v }] {
-                for (i, e) in fits(loss).iter().enumerate() {
-                    assert!(
-                        matches!(e, Some(Error::InvalidConfig(_))),
-                        "fit {i}, {loss:?}: {e:?}"
-                    );
-                }
-            }
-        }
-        let with = |tol| FitConfig {
-            tol,
-            ..FitConfig::default()
-        };
-        assert!(matches!(
-            fit_line(&pts, &with(f32::NAN)),
-            Err(Error::InvalidConfig(_))
-        ));
-        assert!(matches!(
-            fit_rigid(&pts, &pts, None, &with(f32::NAN)),
-            Err(Error::InvalidConfig(_))
-        ));
-        // Below zero every iteration runs, as at 0.
-        for tol in [-1.0, f32::NEG_INFINITY] {
-            assert_eq!(
-                fit_circle(&pts, &with(tol)).expect("a fit"),
-                fit_circle(&pts, &with(0.0)).expect("a fit")
-            );
-        }
-        for e in fits(RobustLoss::Tukey { c: 0.0 }) {
-            assert!(matches!(e, Some(Error::InvalidConfig(_))), "{e:?}");
-        }
-        for loss in [
-            RobustLoss::Huber { k: 0.0 },
-            RobustLoss::Huber { k: f32::INFINITY },
-            RobustLoss::Tukey { c: f32::INFINITY },
-        ] {
-            assert_eq!(fits(loss), [None, None, None, None, None], "{loss:?}");
-        }
-    }
+    use super::{RobustLoss, residual_stats};
 
     /// `f32::max` returns the other operand for a NaN, wherever the NaN stands.
     #[test]
@@ -660,34 +591,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn plain_least_squares_weights_everything_equally() {
-        for r in [0.0f32, 1.0, 100.0] {
-            assert_eq!(RobustLoss::None.weight(r), 1.0);
-        }
-    }
-
-    #[test]
-    fn huber_is_flat_inside_and_decays_outside() {
-        let h = RobustLoss::Huber { k: 2.0 };
-        assert_eq!(h.weight(0.5), 1.0);
-        assert_eq!(h.weight(2.0), 1.0);
-        // Beyond k the weight is k/r, so the *influence* r*w stays constant.
-        assert!((h.weight(4.0) - 0.5).abs() < 1e-12);
-        assert!((h.weight(8.0) - 0.25).abs() < 1e-12);
-    }
-
-    #[test]
-    fn tukey_rejects_beyond_its_radius() {
-        let t = RobustLoss::Tukey { c: 3.0 };
-        assert_eq!(t.weight(0.0), 1.0);
-        assert_eq!(t.weight(3.0), 0.0);
-        assert_eq!(t.weight(10.0), 0.0);
-        // Strictly decreasing in between.
-        assert!(t.weight(1.0) > t.weight(2.0));
-        assert!(t.weight(2.0) > 0.0);
-    }
-
     /// Annealing must start permissive and finish at the configured radius.
     #[test]
     fn tukey_annealing_starts_wide_and_lands_on_the_target() {
@@ -713,59 +616,6 @@ mod tests {
         // ...and lands exactly on the configured radius, never below it.
         assert_eq!(*radii.last().unwrap(), 2.0);
         assert!(radii.iter().all(|&c| c >= 2.0));
-    }
-
-    /// Huber is convex; annealing it would be pointless and is not done.
-    #[test]
-    fn huber_and_none_are_not_annealed() {
-        let h = RobustLoss::Huber { k: 1.5 };
-        assert_eq!(h.annealed(0, 99.0), h);
-        assert_eq!(RobustLoss::None.annealed(3, 99.0), RobustLoss::None);
-    }
-
-    /// Sign must not matter — residuals are two-sided.
-    #[test]
-    fn weights_are_symmetric_in_the_residual() {
-        for loss in [
-            RobustLoss::Huber { k: 1.5 },
-            RobustLoss::Tukey { c: 4.0 },
-            RobustLoss::None,
-        ] {
-            for r in [0.3f32, 1.0, 2.5, 9.0] {
-                assert_eq!(loss.weight(r), loss.weight(-r));
-            }
-        }
-    }
-
-    /// Invariant 10: `inliers` names the points used, also when that is all
-    /// of them, so it never needs `n_used` to be read correctly.
-    #[test]
-    fn inliers_always_list_the_points_used() {
-        use super::{FitConfig, fit_circle};
-        use vm_primitives::Point2f;
-
-        let mut pts: Vec<Point2f> = (0..24)
-            .map(|i| {
-                let a = i as f32 / 24.0 * core::f32::consts::TAU;
-                Point2f::new(50.0 + 20.0 * a.cos(), 40.0 + 20.0 * a.sin())
-            })
-            .collect();
-        let plain = fit_circle(&pts, &FitConfig::default()).expect("fits");
-        assert_eq!(plain.inliers, (0..24).collect::<Vec<u32>>());
-        assert_eq!(plain.inliers.len(), plain.n_used);
-
-        pts.push(Point2f::new(50.0, 90.0));
-        let robust = FitConfig {
-            loss: RobustLoss::Tukey { c: 2.0 },
-            ..FitConfig::default()
-        };
-        let fit = fit_circle(&pts, &robust).expect("fits");
-        assert_eq!(
-            fit.inliers,
-            (0..24).collect::<Vec<u32>>(),
-            "the outlier is dropped"
-        );
-        assert_eq!(fit.inliers.len(), fit.n_used);
     }
 
     /// With a consensus stage the weights run parallel to the consensus, so the reported

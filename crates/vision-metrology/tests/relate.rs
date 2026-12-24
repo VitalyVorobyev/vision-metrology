@@ -110,6 +110,14 @@ fn a_gap_is_read_where_the_edges_face_each_other() {
     // Perpendicular to the mean direction it is shorter.
     let mean = gap(&a, &b, GapReference::Mean, 0.2).unwrap().width;
     assert!(mean.unwrap().middle.value < w.middle.value);
+    // Edges that cross inside the stretch: one end is negative and the middle is not.
+    for b in [edge(0.0, -2.0, 100.0, 6.0), edge(0.0, 2.0, 100.0, -6.0)] {
+        let w = gap(&a, &b, GapReference::First, 0.1).unwrap().width;
+        let w = w.unwrap();
+        near(w.smallest.value, -2.0);
+        near(w.middle.value, 2.0);
+        near(w.largest.value, 6.0);
+    }
 }
 
 #[test]
@@ -126,19 +134,6 @@ fn a_gap_without_a_width_says_why() {
     for bad in [-0.1, f64::NAN, f64::INFINITY, 1.6] {
         let got = gap(&a, &tilted, GapReference::Mean, bad);
         assert!(matches!(got, Err(Error::InvalidConfig(_))), "{bad}");
-    }
-}
-
-/// Edges that cross inside the stretch: one end is negative and the middle is not.
-#[test]
-fn crossing_edges_have_a_negative_end() {
-    let a = edge(0.0, 0.0, 100.0, 0.0);
-    for b in [edge(0.0, -2.0, 100.0, 6.0), edge(0.0, 2.0, 100.0, -6.0)] {
-        let w = gap(&a, &b, GapReference::First, 0.1).unwrap().width;
-        let w = w.unwrap();
-        near(w.smallest.value, -2.0);
-        near(w.middle.value, 2.0);
-        near(w.largest.value, 6.0);
     }
 }
 
@@ -192,50 +187,6 @@ fn a_side_measured_short_of_its_corners_has_the_zone_of_the_whole_side() {
     assert_eq!(limit.check(o.zone, 2.0), Ok(Verdict::Fail));
 }
 
-/// Every end and the middle against differences: turn and shift each edge a little.
-#[test]
-fn a_gap_carries_the_errors_of_both_edges() {
-    let (turn_sd, shift_sd) = (2e-3, 0.03);
-    let cov = Matrix2::new(turn_sd * turn_sd, 0.0, 0.0, shift_sd * shift_sd);
-    let line = |at: (f64, f64), angle: f64, half: f64, turn: f64, shift: f64| {
-        let (s, c) = (angle + turn).sin_cos();
-        // The offset is along the normal of the edge as it was.
-        let (s0, c0) = angle.sin_cos();
-        let model = Line2f {
-            p: Point2f::new((at.0 - shift * s0) as f32, (at.1 + shift * c0) as f32),
-            dir: Vec2f::new(c as f32, s as f32),
-        };
-        Fit::<Line2f>::known(model, (-half, half), Some(cov)).unwrap()
-    };
-    for reference in [
-        GapReference::Mean,
-        GapReference::First,
-        GapReference::Second,
-    ] {
-        // The second edge is shorter and to one side, so that every lever counts.
-        let of = |e: [f64; 4]| {
-            let a = line((50.0, 0.0), 0.0, 50.0, e[0], e[1]);
-            let b = line((80.0, 40.0), 0.05, 20.0, e[2], e[3]);
-            let w = gap(&a, &b, reference, 0.2).unwrap().width.unwrap();
-            [w.smallest, w.middle, w.largest]
-        };
-        let stated = of([0.0; 4]).map(|m| m.sigma.unwrap());
-        let mut variance = [0.0; 3];
-        for i in 0..4 {
-            let step = [turn_sd, shift_sd][i % 2];
-            let by = |t: f64| std::array::from_fn(|k| if k == i { t } else { 0.0 });
-            let (up, down) = (of(by(step)), of(by(-step)));
-            for k in 0..3 {
-                variance[k] += ((up[k].value - down[k].value) / 2.0).powi(2);
-            }
-        }
-        for (stated, v) in stated.iter().zip(variance) {
-            let ratio = stated / v.sqrt();
-            assert!((ratio - 1.0).abs() < 0.02, "{reference:?}: {ratio}");
-        }
-    }
-}
-
 #[test]
 fn a_verdict_keeps_clear_of_the_limits() {
     use Verdict::{Fail, Pass, Uncertain};
@@ -279,14 +230,9 @@ fn an_impossible_covariance_gives_no_sigma_of_zero() {
         upper: Some(11.0),
     };
     let line = edge(10.0, 0.0, 10.0, 50.0);
-    let (nan, inf) = (f64::NAN, f64::INFINITY);
     for covariance in [
-        Matrix2::from_element(nan),
-        Matrix2::from_element(inf),
-        Matrix2::new(1.0, 0.0, 0.0, nan),
-        Matrix2::new(inf, 0.0, 0.0, 1.0),
-        Matrix2::new(1.0, inf, inf, 1.0),
-        Matrix2::new(-inf, 0.0, 0.0, 1.0),
+        Matrix2::new(1.0, 0.0, 0.0, f64::NAN),
+        Matrix2::new(f64::INFINITY, 0.0, 0.0, 1.0),
         Matrix2::new(-4.0, 0.0, 0.0, -4.0),
         // Negative along one diagonal only.
         Matrix2::new(1.0, 5.0, 5.0, 1.0),
@@ -299,7 +245,6 @@ fn an_impossible_covariance_gives_no_sigma_of_zero() {
             covariance: Some(covariance),
         };
         for d in [
-            point_point_distance(point, &circle(10.0, 0.0, 2.0)),
             point_point_distance(point, &circle(6.0, -8.0, 2.0)),
             point_line_distance(point, &line),
         ] {

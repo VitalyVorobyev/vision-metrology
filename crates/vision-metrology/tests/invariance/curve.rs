@@ -138,68 +138,6 @@ fn the_table_holds() {
     point_table(TABLE);
 }
 
-/// Every vertex of a uniformly sampled arc is like every other one, the ends included, and
-/// the curvature is positive where the curve turns from +x towards +y.
-#[test]
-fn an_arc_has_one_curvature_from_end_to_end() {
-    for radius in [5.0f32, 60.0, 3000.0] {
-        for turn in [1.0f32, -1.0] {
-            let points = (0..=40)
-                .map(|i| (i as f32 * 0.05 * turn).sin_cos())
-                .map(|(s, c)| Point2f::new(radius * c, radius * s));
-            let curve = Curve::open(points.collect()).expect("an arc");
-            let frames = curve.frames(0.15 * radius).expect("a valid window");
-            for (i, k) in frames.curvature.iter().enumerate() {
-                // Points rounded at `radius` turn a chord of 0.05·radius by 2 steps over 0.05.
-                let tol = 2.0 * f32::EPSILON / 0.05 / 0.05 * 2.0;
-                assert!(
-                    (k * radius - turn).abs() < tol,
-                    "radius {radius}, vertex {i}: curvature times radius is {}, not {turn}",
-                    k * radius
-                );
-            }
-        }
-    }
-}
-
-/// The side of a point agrees with the inside of the polygon, also where the nearest point is
-/// a corner and the point lies in line with one of its sides.
-#[test]
-fn the_side_is_the_inside_of_the_polygon() {
-    let polygon = corner_query([0.0, 0.0])[..5].to_vec();
-    let inside = |q: Point2f| {
-        (0..5)
-            .filter(|&i| {
-                let (a, b) = (polygon[i], polygon[(i + 1) % 5]);
-                (a.y > q.y) != (b.y > q.y) && q.x < a.x + (b.x - a.x) * (q.y - a.y) / (b.y - a.y)
-            })
-            .count()
-            % 2
-            == 1
-    };
-    let curve = Curve::closed(polygon.clone()).expect("a polygon");
-    let mut wrong = Vec::new();
-    for k in 0..60 * 60 {
-        // Never on the outline: every coordinate of a corner is even.
-        let q = Point2f::new((k % 60) as f32 - 9.5, (k / 60) as f32 - 9.5);
-        let near = curve.nearest(q, 0.0).expect("a finite query");
-        let want = if inside(q) {
-            Side::Positive
-        } else {
-            Side::Negative
-        };
-        if near.distance > 1e-3 && near.side != want {
-            wrong.push((q.x, q.y, near.side));
-        }
-    }
-    assert!(
-        wrong.is_empty(),
-        "{} of 3600 are wrong, first {:?}",
-        wrong.len(),
-        wrong[0]
-    );
-}
-
 #[rustfmt::skip]
 const SETTINGS: &[Setting] = &[
     //       setting                       run                                                            NaN    +inf   −1

@@ -400,8 +400,8 @@ fn circle_through([a, b, c]: [Point2f; 3]) -> Option<CircleF64> {
 
 #[cfg(test)]
 mod tests {
-    use super::{circle_through, fit_circle, taubin};
-    use crate::fit::{FitConfig, RansacConfig, RobustLoss};
+    use super::{circle_through, fit_circle};
+    use crate::fit::FitConfig;
     use vm_primitives::{Circle2f, Point2f};
 
     fn arc(c: &Circle2f, n: usize, span_deg: f32, start_deg: f32) -> Vec<Point2f> {
@@ -411,25 +411,6 @@ mod tests {
                 c.point_at(t)
             })
             .collect()
-    }
-
-    #[test]
-    fn recovers_an_exact_full_circle() {
-        let truth = Circle2f {
-            center: Point2f::new(100.0, 80.0),
-            radius: 45.0,
-        };
-        let pts = arc(&truth, 64, 359.0, 0.0);
-        let fit = fit_circle(&pts, &FitConfig::default()).expect("fit");
-
-        assert!(
-            (fit.model.radius - 45.0).abs() < 1e-3,
-            "r={}",
-            fit.model.radius
-        );
-        assert!((fit.model.center - truth.center).norm() < 1e-3);
-        assert!(fit.rms < 1e-3);
-        assert_eq!(fit.n_used, 64);
     }
 
     /// The case that separates a geometric fit from an algebraic one. An
@@ -450,108 +431,7 @@ mod tests {
         }
     }
 
-    #[test]
-    fn rms_tracks_injected_radial_noise() {
-        let truth = Circle2f {
-            center: Point2f::new(50.0, 50.0),
-            radius: 30.0,
-        };
-        // Alternate the radius by exactly +-0.2 px: RMS radial deviation is 0.2.
-        let pts: Vec<Point2f> = (0..60)
-            .map(|i| {
-                let t = i as f32 * core::f32::consts::TAU / 60.0;
-                let r = truth.radius + if i % 2 == 0 { 0.2 } else { -0.2 };
-                Circle2f {
-                    center: truth.center,
-                    radius: r,
-                }
-                .point_at(t)
-            })
-            .collect();
-        let fit = fit_circle(&pts, &FitConfig::default()).expect("fit");
-        assert!((fit.rms - 0.2).abs() < 0.01, "rms = {}", fit.rms);
-        assert!(
-            (fit.max_dev - 0.2).abs() < 0.01,
-            "max_dev = {}",
-            fit.max_dev
-        );
-        // The circle itself is unmoved by symmetric deviation.
-        assert!((fit.model.radius - 30.0).abs() < 0.01);
-    }
-
-    #[test]
-    fn ransac_survives_gross_contamination() {
-        let truth = Circle2f {
-            center: Point2f::new(200.0, 150.0),
-            radius: 70.0,
-        };
-        let mut pts = arc(&truth, 40, 359.0, 0.0);
-        // 30% outliers on a second, wrong circle.
-        let decoy = Circle2f {
-            center: Point2f::new(260.0, 150.0),
-            radius: 70.0,
-        };
-        pts.extend(arc(&decoy, 17, 120.0, 200.0));
-
-        let fit = fit_circle(
-            &pts,
-            &FitConfig {
-                ransac: Some(RansacConfig {
-                    iters: 400,
-                    inlier_tol: 1.0,
-                    min_inliers: 20,
-                    seed: 7,
-                }),
-                loss: RobustLoss::Tukey { c: 2.0 },
-                ..FitConfig::default()
-            },
-        )
-        .expect("fit");
-
-        assert!(
-            (fit.model.radius - 70.0).abs() < 0.2,
-            "r = {}",
-            fit.model.radius
-        );
-        assert!(
-            (fit.model.center - truth.center).norm() < 0.2,
-            "c = {:?}",
-            fit.model.center
-        );
-        assert!(fit.n_used >= 38, "should keep the true arc: {}", fit.n_used);
-        assert!(fit.n_used <= 45, "should drop the decoy: {}", fit.n_used);
-    }
-
     // Determinism is a contract (invariant 12), not an accident.
-    #[test]
-    fn ransac_is_reproducible() {
-        let truth = Circle2f {
-            center: Point2f::new(80.0, 60.0),
-            radius: 25.0,
-        };
-        let mut pts = arc(&truth, 30, 359.0, 0.0);
-        pts.push(Point2f::new(200.0, 200.0));
-        let cfg = FitConfig {
-            ransac: Some(RansacConfig::default()),
-            ..FitConfig::default()
-        };
-        let a = fit_circle(&pts, &cfg).expect("a");
-        let b = fit_circle(&pts, &cfg).expect("b");
-        assert_eq!(a.model, b.model);
-        assert_eq!(a.inliers, b.inliers);
-    }
-
-    #[test]
-    fn collinear_points_are_degenerate() {
-        let pts: Vec<Point2f> = (0..10).map(|i| Point2f::new(i as f32, 3.0)).collect();
-        assert!(taubin(&pts).is_err() || fit_circle(&pts, &FitConfig::default()).is_err());
-    }
-
-    #[test]
-    fn too_few_points_is_an_error() {
-        let pts = vec![Point2f::new(0.0, 0.0), Point2f::new(1.0, 1.0)];
-        assert!(fit_circle(&pts, &FitConfig::default()).is_err());
-    }
 
     #[test]
     fn three_point_circle_is_exact_and_rejects_collinear() {

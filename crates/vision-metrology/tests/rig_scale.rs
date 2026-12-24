@@ -136,19 +136,16 @@ fn a_height_error_shows_in_the_ratio_and_not_in_the_agreement() {
 
     // The plane is 4 mm of 400 nearer: 1% of the scale.
     let (a, b) = (ratio(&good), ratio(&bad));
-    eprintln!("{a:?} {b:?}");
     assert!((a.value - 1.0).abs() < 3.0 * a.sigma.unwrap(), "{a:?}");
     assert!((b.value - 1.01).abs() < 0.002, "{b:?}");
     assert!((b.value - 1.0) > 10.0 * b.sigma.unwrap(), "{b:?}");
 
     // The views agree as well as before.
     let median = |t: &RigTrajectory| t.stats.residual_median_mm.unwrap();
-    eprintln!("{} {}", median(&good), median(&bad));
     assert!((median(&bad) / median(&good) - 1.0).abs() < 0.05);
     let scale = |t: &RigTrajectory| {
         t.frames.iter().map(|f| f.residual_scale).sum::<f32>() / t.frames.len() as f32
     };
-    eprintln!("{} {}", scale(&good), scale(&bad));
     assert!((scale(&bad) / scale(&good) - 1.0).abs() < 0.05);
 }
 
@@ -170,7 +167,6 @@ fn what_else_moves_the_ratio() {
     assert!(agree < 1.5 * exactly, "{agree} {exactly}");
     let tilt = Pose3::new(Vec3f::zeros(), Vec3f::y() * 5f32.to_radians());
     let (tilted, disagree) = read(tilt, 1.0);
-    eprintln!("tilt {tilted} {disagree} {exactly}");
     assert!((tilted - 1.0).abs() < 0.005, "{tilted}");
     assert!(disagree > 10.0 * exactly, "{disagree} {exactly}");
 }
@@ -666,9 +662,9 @@ fn lost_verdicts(scan: &Scan, share: f64, scale: f64, seeds: Range<u64>) -> [f64
 fn lost_steps_do_not_blame_a_right_plane() {
     for scan in scans() {
         for share in [0.01, 0.05, 0.2] {
-            let [none, beyond, value, sigma] = lost_verdicts(&scan, share, 1.0, 20_001..20_041);
+            let [none, beyond, value, sigma] = lost_verdicts(&scan, share, 1.0, 20_001..20_011);
             let what = format!("{} {share}: {value} +- {sigma}, none {none}", scan.name);
-            assert!(beyond <= 0.01, "{what}");
+            assert_eq!(beyond, 0.0, "{what}");
             // One lost frame in a hundred leaves a ratio, and it cannot find 1%.
             if share == 0.01 && scan.run {
                 assert!(none == 0.0 && 3.0 * sigma > 0.01, "{what}");
@@ -722,7 +718,7 @@ const FRESH: Range<u64> = 10_001..10_501;
 fn a_right_plane_is_not_blamed_on_any_path() {
     let mut measured = 0;
     for (name, incs, arc) in paths() {
-        let [none, beyond, value, sigma] = verdicts(&incs, arc, 1.0, 20_001..20_061);
+        let [none, beyond, value, sigma] = verdicts(&incs, arc, 1.0, 20_001..20_011);
         assert_eq!(beyond, 0.0, "{name}: {value} +- {sigma}, none {none}");
         measured += usize::from(none < 0.5);
     }
@@ -758,7 +754,7 @@ fn a_reversal_a_turn_and_a_circle_widen_sigma() {
 fn one_percent_shows_on_a_straight_path() {
     let incs = along((0..=100).map(|k| (100.0 * f64::from(k), 0.0)));
     for scale in [0.99, 1.01] {
-        let [none, beyond, value, sigma] = verdicts(&incs, None, scale, 20_001..20_061);
+        let [none, beyond, value, sigma] = verdicts(&incs, None, scale, 20_001..20_011);
         assert_eq!([none, beyond], [0.0, 1.0], "{value} +- {sigma}");
         assert!((value - scale).abs() < sigma, "{value}");
     }

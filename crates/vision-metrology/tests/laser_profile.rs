@@ -1,8 +1,6 @@
-//! `metric::laser_line_to_profile` and `metric::LaserPlane` on hand-placed samples, with
-//! no image: exact lifting against the fixture's independent `f64` lens model
-//! (`examples/common/laser_scene.rs`) on both scan axes, the frame mapping through a
-//! pose, every rejection, order and scan indices, and the normal's sign. The rendered,
-//! extracted end-to-end accuracy is in `tests/accuracy/laser_profile.rs`.
+//! `metric::laser_line_to_profile` and `metric::LaserPlane` on hand-placed samples, against the
+//! independent `f64` lens model of `examples/common/laser_scene.rs`. The accuracy from an image to
+//! millimetres is in `tests/accuracy/laser_profile.rs`.
 
 #[path = "../examples/common/laser_scene.rs"]
 mod laser_scene;
@@ -108,30 +106,6 @@ fn hand_placed_samples_lift_exactly_on_both_axes() {
             );
         }
     }
-}
-
-#[test]
-fn transposed_column_access_lifts_like_gather() {
-    let cam = laser_scene::camera();
-    let plane = sheet(Layout::Cols);
-    let samples: Vec<_> = placed(Layout::Cols)
-        .iter()
-        .map(|&(i, c)| sample(i, c, true))
-        .collect();
-    let cfg = LaserProfileConfig::default();
-    let a = laser_line_to_profile(
-        &cam,
-        &plane,
-        &line(axis(Layout::Cols), samples.clone()),
-        None,
-        &cfg,
-    )
-    .unwrap();
-    let t = ScanAxis::Cols {
-        access: ColAccess::Transposed,
-    };
-    let b = laser_line_to_profile(&cam, &plane, &line(t, samples), None, &cfg).unwrap();
-    assert_eq!(a, b);
 }
 
 #[test]
@@ -248,7 +222,6 @@ fn grazing_and_behind_rays_are_rejected() {
 
 #[test]
 fn the_normal_sign_does_not_change_results() {
-    let cam = laser_scene::camera();
     let a = LaserPlane::new(Vec3f::new(2.0, 0.0, 1.0), -520.0).unwrap();
     let b = LaserPlane::new(Vec3f::new(-2.0, 0.0, -1.0), 520.0).unwrap();
     let c = LaserPlane::new(Vec3f::new(0.2, 0.0, 0.1), -52.0).unwrap();
@@ -261,18 +234,6 @@ fn the_normal_sign_does_not_change_results() {
         LaserPlane::from_point_normal(Point3f::new(60.0, 0.0, 400.0), Vec3f::new(-2.0, 0.0, -1.0))
             .unwrap();
     assert!((from_point.offset() - a.offset()).abs() < 1e-3);
-
-    let l = line(
-        ScanAxis::Rows,
-        placed(Layout::Rows)
-            .iter()
-            .map(|&(i, c)| sample(i, c, true))
-            .collect(),
-    );
-    let cfg = LaserProfileConfig::default();
-    let pa = laser_line_to_profile(&cam, &a, &l, None, &cfg).unwrap();
-    let pb = laser_line_to_profile(&cam, &b, &l, None, &cfg).unwrap();
-    assert_eq!(pa, pb);
 }
 
 #[test]

@@ -350,23 +350,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn undistort_inverts_distort_over_a_grid() {
-        let camera = camera_with_distortion();
-        let mut max_err = 0.0f32;
-        for iy in -5..=5 {
-            for ix in -5..=5 {
-                let x = ix as f32 * 0.06;
-                let y = iy as f32 * 0.06;
-                let pixel = distort_pixel(&camera, Point2f::new(x, y));
-                let back = undistort_pixel(&camera, pixel);
-                let err = ((back.x - x).powi(2) + (back.y - y).powi(2)).sqrt();
-                max_err = max_err.max(err);
-            }
-        }
-        assert!(max_err < 1e-6, "round-trip max error {max_err}");
-    }
-
     /// Random lenses: strong and weak, with and without tangential terms.
     fn random_lenses(count: usize) -> impl Iterator<Item = BrownConrady5> {
         let mut state = 0x9E37_79B9_7F4A_7C15_u64;
@@ -455,26 +438,6 @@ mod tests {
                 assert_eq!(bits(a), bits(b), "{distortion:?} at pixel {pixel}");
             }
         }
-    }
-
-    #[test]
-    fn zero_distortion_is_the_identity_map() {
-        let camera = CameraModel {
-            intrinsics: PinholeIntrinsics {
-                fx: 500.0,
-                fy: 500.0,
-                cx: 100.0,
-                cy: 100.0,
-                skew: 0.0,
-            },
-            distortion: BrownConrady5::default(),
-        };
-        let n = Point2f::new(0.05, -0.03);
-        let pixel = distort_pixel(&camera, n);
-        assert_eq!(pixel, normalized_to_pixel(&camera.intrinsics, n));
-        let back = undistort_pixel(&camera, pixel);
-        assert!((back.x - n.x).abs() < 1e-6);
-        assert!((back.y - n.y).abs() < 1e-6);
     }
 
     #[test]

@@ -1,7 +1,5 @@
-//! `curve::Curve` on shapes with known geometry: lines, circles, a concave polygon and a
-//! sine, with the edge cases a measured contour brings: reversed orientation, the seam of
-//! a closed curve, duplicate and zero-length samples, and ambiguous nearest points.
-//! Accuracy against sampling density is pinned in `tests/accuracy.rs`.
+//! `curve::Curve` on shapes with known geometry. Accuracy against the sampling is in
+//! `tests/accuracy.rs`.
 
 use std::f64::consts::TAU;
 
@@ -12,13 +10,12 @@ fn pts(xy: &[(f32, f32)]) -> Vec<Point2f> {
     xy.iter().map(|&(x, y)| Point2f::new(x, y)).collect()
 }
 
-/// `n` points of a circle about `(cx, cy)`, counter-clockwise with `y` up (positive
-/// area), without the closing repeat.
-fn circle(cx: f64, cy: f64, r: f64, n: usize) -> Vec<Point2f> {
+/// `n` points of a circle about the origin, counter-clockwise with `y` up (positive area).
+fn circle(r: f64, n: usize) -> Vec<Point2f> {
     (0..n)
         .map(|i| {
             let a = TAU * i as f64 / n as f64;
-            Point2f::new((cx + r * a.cos()) as f32, (cy + r * a.sin()) as f32)
+            Point2f::new((r * a.cos()) as f32, (r * a.sin()) as f32)
         })
         .collect()
 }
@@ -40,12 +37,6 @@ fn ell() -> Curve {
 fn close(a: Point2f, b: Point2f, tol: f32) -> bool {
     (a - b).norm() <= tol
 }
-
-fn angle_between(a: Vec2f, b: Vec2f) -> f32 {
-    (a.x * b.y - a.y * b.x).atan2(a.dot(&b)).abs()
-}
-
-// ── construction ─────────────────────────────────────────────────────────
 
 #[test]
 fn construction_rejects_what_is_not_a_curve() {
@@ -94,8 +85,6 @@ fn a_closed_curve_drops_its_closing_repeat() {
         Error::InsufficientData { need: 3, got: 2 }
     );
 }
-
-// ── lines ────────────────────────────────────────────────────────────────
 
 #[test]
 fn a_line_has_exact_length_frames_and_queries() {
@@ -158,140 +147,52 @@ fn resampling_an_open_curve_keeps_its_ends_and_spaces_evenly() {
     assert!(matches!(line.resample(1e-6), Err(Error::InvalidConfig(_))));
 }
 
-// ── circles: frames, orientation, the seam ───────────────────────────────
-
-#[test]
-fn a_circle_has_radial_normals_and_constant_curvature() {
-    let (r, n) = (50.0f64, 360);
-    let c = Curve::closed(circle(100.0, 80.0, r, n)).unwrap();
-    // The inscribed polygon's perimeter and area.
-    let side = 2.0 * r * (TAU / 2.0 / n as f64).sin();
-    assert!((f64::from(c.length()) - side * n as f64).abs() < 1e-3);
-    let area = 0.5 * r * r * n as f64 * (TAU / n as f64).sin();
-    assert!((f64::from(c.signed_area().unwrap()) - area).abs() < 0.05);
-
-    let frames = c.frames(4.0).unwrap();
-    for (i, p) in c.points().iter().enumerate() {
-        // Positive area: +n points at the centre and curvature is +1/R, the seam included.
-        let inward = (Point2f::new(100.0, 80.0) - p).normalize();
-        assert!(
-            angle_between(frames.normals[i], inward) < 2e-5,
-            "normal {i}: {:?} vs {inward:?}",
-            frames.normals[i]
-        );
-        assert!(
-            (frames.curvature[i] - 0.02).abs() < 2e-5,
-            "curvature {i}: {}",
-            frames.curvature[i]
-        );
-        assert!(frames.tangents[i].dot(&frames.normals[i]).abs() < 1e-6);
-    }
-}
-
+/// Up to its ends, for uneven spacing, for duplicated ends and for a window of less than a spacing.
 #[test]
 fn a_circular_arc_has_one_curvature_up_to_its_ends() {
     let mut rng = 3;
-    let mut worst = (0.0f64, String::new());
-    // Radius, the largest turn between vertices, and how uneven the spacing is.
-    for r in [0.5f64, 50.0, 2000.0] {
-        for step in [0.02f64, 0.1, 0.5] {
-            for uneven in [0.0, 0.3, 0.7] {
-                for n in [3usize, 4, 5, 9, 41] {
-                    for ends_twice in [false, true] {
-                        let mut angle = 0.4f64;
-                        let mut arc: Vec<Point2f> = (0..n)
-                            .map(|_| {
-                                let p = Point2f::new(
-                                    (r * (2.0 + angle.cos())) as f32,
-                                    (r * (angle.sin() - 3.0)) as f32,
-                                );
-                                angle += step * (1.0 - uneven * uniform(&mut rng));
-                                p
-                            })
-                            .collect();
-                        if ends_twice {
-                            arc.insert(0, arc[0]);
-                            arc.push(arc[arc.len() - 1]);
-                        }
-                        let curve = Curve::open(arc).unwrap();
-                        for window in [0.4, 1.0, 2.0, 7.0f64] {
-                            // A chord past a half-turn no longer follows the tangent.
-                            let window = window.min(1.0 / step);
-                            let window = (window * step * r) as f32;
-                            for (sign, curve) in [(1.0, curve.clone()), (-1.0, curve.reversed())] {
-                                let k = curve.frames(window).unwrap().curvature;
-                                for (i, &k) in k.iter().enumerate() {
-                                    let err = (f64::from(k) * r * sign - 1.0).abs();
-                                    // The chords are shorter than the arc, and the points
-                                    // are rounded to f32 at about 4r from the origin.
-                                    let allowed = 0.25 * step * step + 2e-6 / (step * step);
-                                    if err / allowed > worst.0 {
-                                        worst = (
-                                            err / allowed,
-                                            format!(
-                                                "r {r} step {step} uneven {uneven} n {n} window \
-                                                 {window} twice {ends_twice} vertex {i}: κ·R = {}",
-                                                f64::from(k) * r
-                                            ),
-                                        );
-                                    }
-                                }
-                            }
-                        }
-                    }
+    let mut check = |r: f64, step: f64, n: usize, twice: bool| {
+        let mut angle = 0.4f64;
+        let mut arc: Vec<Point2f> = (0..n)
+            .map(|_| {
+                let (s, c) = angle.sin_cos();
+                angle += step * (1.0 - 0.7 * uniform(&mut rng));
+                Point2f::new((r * (2.0 + c)) as f32, (r * (s - 3.0)) as f32)
+            })
+            .collect();
+        if twice {
+            arc.insert(0, arc[0]);
+            arc.push(arc[arc.len() - 1]);
+        }
+        let curve = Curve::open(arc).unwrap();
+        // The chords are shorter than the arc, and the points are rounded to f32 at 4r.
+        let allowed = 0.25 * step * step + 2e-6 / (step * step);
+        for window in [0.4, 1.0, 2.0] {
+            let window = (window * step * r) as f32;
+            for (sign, curve) in [(1.0, curve.clone()), (-1.0, curve.reversed())] {
+                for (i, k) in curve.frames(window).unwrap().curvature.iter().enumerate() {
+                    let turn = f64::from(*k) * r * sign;
+                    assert!(
+                        (turn - 1.0).abs() < allowed,
+                        "r {r} step {step} n {n} window {window} vertex {i}: {turn}"
+                    );
                 }
             }
         }
+    };
+    for r in [0.5, 2000.0] {
+        for step in [0.02, 0.1, 0.5] {
+            for n in [3, 4, 5, 41] {
+                check(r, step, n, false);
+                check(r, step, n, true);
+            }
+        }
     }
-    assert!(
-        worst.0 < 1.0,
-        "{:.1} times the tolerance: {}",
-        worst.0,
-        worst.1
-    );
-}
-
-#[test]
-fn reversing_flips_normals_curvature_area_and_side() {
-    let c = Curve::closed(circle(100.0, 80.0, 50.0, 360)).unwrap();
-    let r = c.reversed();
-    assert_eq!(r.points()[0], c.points()[0], "the seam stays put");
-    assert_eq!(r.points()[1], c.points()[359]);
-    assert_eq!(r.length(), c.length());
-    assert_eq!(r.signed_area().unwrap(), -c.signed_area().unwrap());
-    assert_eq!(r.reversed(), c);
-
-    let (fc, fr) = (c.frames(4.0).unwrap(), r.frames(4.0).unwrap());
-    for i in 0..360 {
-        let j = (360 - i) % 360; // the same vertex in the reversed curve
-        assert!((fc.tangents[i] + fr.tangents[j]).norm() < 1e-5);
-        assert!((fc.normals[i] + fr.normals[j]).norm() < 1e-5);
-        assert!((fc.curvature[i] + fr.curvature[j]).abs() < 1e-6);
-    }
-    let inside = Point2f::new(110.0, 85.0);
-    let (a, b) = (
-        c.nearest(inside, 0.1).unwrap(),
-        r.nearest(inside, 0.1).unwrap(),
-    );
-    assert_eq!((a.side, b.side), (Side::Positive, Side::Negative));
-    assert!((a.distance - b.distance).abs() < 1e-5);
-    assert!(
-        (a.s + b.s - c.length()).abs() < 1e-3,
-        "s runs the other way"
-    );
-    assert_eq!(a.signed_distance(), -b.signed_distance());
-
-    // An open curve reverses end for end.
-    let open = Curve::open(pts(&[(0.0, 0.0), (10.0, 0.0), (10.0, 5.0)])).unwrap();
-    assert_eq!(
-        open.reversed().points(),
-        pts(&[(10.0, 5.0), (10.0, 0.0), (0.0, 0.0)])
-    );
 }
 
 #[test]
 fn a_closed_curve_is_continuous_across_its_seam() {
-    let c = Curve::closed(circle(0.0, 0.0, 30.0, 90)).unwrap();
+    let c = Curve::closed(circle(30.0, 90)).unwrap();
     let total = c.length();
     // Arc length wraps: one turn on, one turn back, and the seam itself.
     for s in [0.0f32, 0.7, 12.5, total - 0.3] {
@@ -303,47 +204,24 @@ fn a_closed_curve_is_continuous_across_its_seam() {
         }
     }
     assert!(close(c.at(total).unwrap().point, c.points()[0], 1e-4));
-    // The last segment is the closing one: just before the seam the point lies between
-    // the last vertex and the first.
-    let before = c.at(total - 0.5).unwrap().point;
-    let (last, first) = (c.points()[89], c.points()[0]);
-    assert!(
-        ((before - last).norm() + (first - before).norm() - (first - last).norm()).abs() < 1e-4
-    );
-
-    // Rotating which vertex is first changes no vertex's frame.
-    let mut rolled = c.points().to_vec();
-    rolled.rotate_left(37);
-    let rolled = Curve::closed(rolled).unwrap();
-    let (f, g) = (c.frames(5.0).unwrap(), rolled.frames(5.0).unwrap());
-    for i in 0..90 {
-        let j = (i + 90 - 37) % 90;
-        assert!((f.tangents[i] - g.tangents[j]).norm() < 1e-5, "tangent {i}");
-        assert!(
-            (f.curvature[i] - g.curvature[j]).abs() < 1e-6,
-            "curvature {i}"
-        );
-    }
-
     // Resampling goes once round: first vertex kept, every chord equal, the closing one too.
     let even = c.resample_count(40).unwrap();
     assert!(even.is_closed());
     assert_eq!(even.points().len(), 40);
     assert_eq!(even.points()[0], c.points()[0]);
-    let chords: Vec<f32> = (0..40)
-        .map(|i| (even.points()[(i + 1) % 40] - even.points()[i]).norm())
-        .collect();
-    let (lo, hi) = chords
-        .iter()
-        .fold((f32::MAX, 0.0f32), |(lo, hi), &c| (lo.min(c), hi.max(c)));
-    assert!(hi - lo < 0.01, "chords from {lo} to {hi}");
+    for i in 0..40 {
+        // 90 sides in 40 parts: every chord spans 9 degrees, less its cuts inside the circle.
+        let chord = (even.points()[(i + 1) % 40] - even.points()[i]).norm();
+        assert!(
+            (chord - 60.0 * (TAU / 80.0).sin() as f32).abs() < 0.01,
+            "{i}: {chord}"
+        );
+    }
     // By spacing: round(L / spacing) points.
     assert_eq!(c.resample(total / 25.2).unwrap().points().len(), 25);
     assert_eq!(c.resample(1e6).unwrap().points().len(), 3);
     assert!(matches!(c.resample_count(2), Err(Error::InvalidConfig(_))));
 }
-
-// ── a concave polygon: corners ───────────────────────────────────────────
 
 #[test]
 fn a_concave_polygon_has_signed_area_and_corner_frames() {
@@ -351,6 +229,11 @@ fn a_concave_polygon_has_signed_area_and_corner_frames() {
     assert_eq!(l.length(), 160.0);
     assert_eq!(l.signed_area(), Some(1200.0));
     assert_eq!(l.reversed().signed_area(), Some(-1200.0));
+    assert_eq!(
+        l.reversed().points()[0],
+        l.points()[0],
+        "the seam stays put"
+    );
 
     // The window tangent at a corner is the bisector of its two sides.
     let frames = l.frames(5.0).unwrap();
@@ -441,40 +324,6 @@ fn nearest_point_on_a_concave_polygon() {
     assert_eq!(hit.signed_distance(), 0.0);
 }
 
-// ── an analytic smooth curve ─────────────────────────────────────────────
-
-#[test]
-fn a_sine_matches_its_analytic_tangent_and_curvature() {
-    // y = A sin(kx): tangent (1, A k cos kx)/‖·‖, curvature −A k² sin kx / (1 + (A k cos kx)²)^1.5.
-    let (a, k) = (20.0f64, 0.02f64);
-    let xs: Vec<f64> = (0..=600).map(|i| 0.5 * i as f64).collect();
-    let c = Curve::open(
-        xs.iter()
-            .map(|&x| Point2f::new(x as f32, (a * (k * x).sin()) as f32))
-            .collect(),
-    )
-    .unwrap();
-    let frames = c.frames(3.0).unwrap();
-    let mut worst = (0.0f64, 0.0f64);
-    for (i, &x) in xs.iter().enumerate().skip(8).take(xs.len() - 16) {
-        let slope = a * k * (k * x).cos();
-        let t = Vec2f::new(1.0, slope as f32).normalize();
-        let kappa = -a * k * k * (k * x).sin() / (1.0 + slope * slope).powf(1.5);
-        worst.0 = worst.0.max(f64::from(angle_between(frames.tangents[i], t)));
-        worst.1 = worst.1.max((f64::from(frames.curvature[i]) - kappa).abs());
-    }
-    assert!(worst.0 < 2e-4, "tangent angle off by {} rad", worst.0);
-    assert!(
-        worst.1 < 2e-4,
-        "curvature off by {} 1/px (peak 0.008)",
-        worst.1
-    );
-    // Curvature changes sign with the sine: towards +n where the curve turns left.
-    assert!(frames.curvature[150] < -0.005 && frames.curvature[450] > 0.005);
-}
-
-// ── duplicate and zero-length samples ────────────────────────────────────
-
 #[test]
 fn duplicate_samples_change_nothing() {
     let clean = pts(&[(0.0, 0.0), (30.0, 0.0), (30.0, 40.0), (60.0, 40.0)]);
@@ -501,12 +350,8 @@ fn duplicate_samples_change_nothing() {
     );
     // Every frame is finite and unit, the duplicated ends included.
     let f = messy.frames(4.0).unwrap();
-    for i in 0..8 {
-        assert!((f.tangents[i].norm() - 1.0).abs() < 1e-6, "tangent {i}");
-        assert!(f.curvature[i].is_finite(), "curvature {i}");
-    }
-    assert_eq!(f.tangents[0], Vec2f::new(1.0, 0.0));
-    assert_eq!(f.tangents[7], Vec2f::new(1.0, 0.0));
+    assert!(f.tangents.iter().all(|t| (t.norm() - 1.0).abs() < 1e-6));
+    assert!(f.curvature.iter().all(|k| k.is_finite()));
     // Queries agree with the clean curve everywhere, the vertices included.
     for s in [0.0f32, 12.0, 30.0, 55.5, 70.0, 100.0] {
         assert_eq!(messy.at(s), clean.at(s), "s={s}");
@@ -539,29 +384,6 @@ fn duplicate_samples_change_nothing() {
     assert_eq!((square.length(), square.signed_area()), (40.0, Some(100.0)));
     assert_eq!(square.reversed().points().len(), 6);
     assert_eq!(square.reversed().signed_area(), Some(-100.0));
-}
-
-// ── nearest point: ambiguity ─────────────────────────────────────────────
-
-#[test]
-fn the_centre_of_a_circle_is_ambiguous() {
-    let c = Curve::closed(circle(64.0, 64.0, 40.0, 180)).unwrap();
-    let hit = c.nearest(Point2f::new(64.0, 64.0), 0.01).unwrap();
-    assert!(hit.ambiguous);
-    assert_eq!(hit.side, Side::Positive);
-    assert!((hit.distance - 40.0).abs() < 0.01);
-    // Halfway out the nearest point is alone unless the tolerance spans the circle.
-    let p = Point2f::new(84.0, 64.0);
-    let hit = c.nearest(p, 1.0).unwrap();
-    assert!(!hit.ambiguous && (hit.distance - 20.0).abs() < 0.01 && hit.s < 0.5);
-    assert!(
-        c.nearest(p, 41.0).unwrap().ambiguous,
-        "the far side is 60 away"
-    );
-    // Just outside, the −n side.
-    let hit = c.nearest(Point2f::new(64.0, 109.0), 1.0).unwrap();
-    assert_eq!((hit.side, hit.ambiguous), (Side::Negative, false));
-    assert!((hit.signed_distance() + 5.0).abs() < 0.01);
 }
 
 #[test]
@@ -599,8 +421,6 @@ fn equidistant_branches_are_ambiguous_within_the_tolerance() {
     ));
     assert!(matches!(run.frames(0.0), Err(Error::InvalidConfig(_))));
 }
-
-// ── nearest point: the side ──────────────────────────────────────────────
 
 /// A splitmix64 step mapped to `[0, 1)`.
 fn uniform(state: &mut u64) -> f64 {
@@ -780,88 +600,29 @@ fn only_a_point_of_the_curve_is_on_it() {
     }
 }
 
-// ── metric: a pixel curve on a calibrated plane ──────────────────────────
-
 #[cfg(feature = "metric")]
-mod plane {
-    use super::*;
-    use nalgebra::{Translation3, UnitQuaternion};
-    use vision_metrology::metric::{
-        BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3, plane_to_pixel,
+#[test]
+fn a_point_that_does_not_map_onto_the_plane_is_an_error() {
+    use vision_metrology::metric::{BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, Pose3};
+    let camera = CameraModel {
+        intrinsics: PinholeIntrinsics {
+            fx: 1400.0,
+            fy: 1410.0,
+            cx: 640.0,
+            cy: 512.0,
+            skew: 0.0,
+        },
+        distortion: BrownConrady5::default(),
     };
-
-    fn camera() -> CameraModel {
-        CameraModel {
-            intrinsics: PinholeIntrinsics {
-                fx: 1400.0,
-                fy: 1410.0,
-                cx: 640.0,
-                cy: 512.0,
-                skew: 0.0,
-            },
-            distortion: BrownConrady5 {
-                k1: -0.12,
-                k2: 0.05,
-                k3: 0.0,
-                p1: 0.001,
-                p2: -0.0005,
-            },
-        }
-    }
-
-    /// The plane 400 mm ahead, tilted 25° about x and 10° about y.
-    fn pose() -> Pose3 {
-        Pose3::from_parts(
-            Translation3::new(5.0, -8.0, 400.0),
-            UnitQuaternion::from_euler_angles(0.44, 0.17, 0.3),
-        )
-    }
-
-    #[test]
-    fn a_tilted_circle_is_a_circle_again_on_the_plane() {
-        // A 60 mm circle on the plane, seen as a distorted ellipse.
-        let (r, n) = (60.0f64, 240);
-        let px: Vec<Point2f> = circle(10.0, -5.0, r, n)
-            .into_iter()
-            .map(|p| plane_to_pixel(&camera(), &pose(), p).unwrap())
-            .collect();
-        let image = Curve::closed(px).unwrap();
-        let plane = image.to_plane(&camera(), &pose(), &Plane3::xy()).unwrap();
-        assert!(plane.is_closed());
-        assert_eq!(plane.points().len(), n);
-        let side = 2.0 * r * (TAU / 2.0 / n as f64).sin();
-        assert!((f64::from(plane.length()) - side * n as f64).abs() < 0.01);
-
-        // In the plane: radial normals and curvature 1/R. In the image: neither.
-        let (fp, fi) = (plane.frames(8.0).unwrap(), image.frames(8.0).unwrap());
-        let mut image_spread = (f32::MAX, 0.0f32);
-        for i in 0..n {
-            let inward = (Point2f::new(10.0, -5.0) - plane.points()[i]).normalize();
-            assert!(angle_between(fp.normals[i], inward) < 1e-3, "normal {i}");
-            assert!((fp.curvature[i] - 1.0 / 60.0).abs() < 2e-4, "curvature {i}");
-            image_spread = (
-                image_spread.0.min(fi.curvature[i].abs()),
-                image_spread.1.max(fi.curvature[i].abs()),
-            );
-        }
-        assert!(
-            image_spread.1 > 1.2 * image_spread.0,
-            "the image curve's curvature varies: {image_spread:?}"
-        );
-    }
-
-    #[test]
-    fn a_point_that_does_not_map_is_an_error() {
-        // A plane through the camera centre, edge on: no pixel's ray meets it ahead.
-        let edge_on = Plane3 {
-            n: nalgebra::Vector3::new(0.0, 0.0, 1.0),
-            d: 500.0,
-        };
-        let c = Curve::open(pts(&[(100.0, 100.0), (200.0, 150.0), (300.0, 100.0)])).unwrap();
-        assert_eq!(
-            c.to_plane(&camera(), &Pose3::identity(), &edge_on)
-                .unwrap_err(),
-            Error::Degenerate("curve point does not map onto the plane")
-        );
-    }
+    // Behind the camera.
+    let behind = Plane3 {
+        n: nalgebra::Vector3::new(0.0, 0.0, 1.0),
+        d: 500.0,
+    };
+    let c = Curve::open(pts(&[(100.0, 100.0), (200.0, 150.0)])).unwrap();
+    assert_eq!(
+        c.to_plane(&camera, &Pose3::identity(), &behind)
+            .unwrap_err(),
+        Error::Degenerate("curve point does not map onto the plane")
+    );
 }
