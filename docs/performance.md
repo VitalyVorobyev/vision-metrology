@@ -45,7 +45,32 @@ Edge detection costs more on a textured photo than on a clean frame, because its
 with the number of edges. All operators are in [speed](evidence/speed.md), and the filters are
 compared with libblur in [filters](evidence/filters.md).
 
+## Accuracy in ordinary conditions
+
+On a sharp synthetic image with a little noise. Each row is the worst condition of its sweep, so most are
+better.
+
+| Operator | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) |
+|---|---|---:|---:|---|
+| `Edge2DDetector` position | px | 0.0013 | 0.0313 | 0.002 / 0.047 |
+| `Edge1DDetector` position | px | 0.0274 | 0.0243 | 0.041 / 0.037 |
+| `Caliper` (rect) position | px | 0.0213 | 0.0332 | 0.032 / 0.05 |
+| `fit_circle` radius and centre, arcs of 90° and more | px | 0.0332 | 0.1349 | 0.05 / 0.21 |
+| `ShapeMatcher` translation | px | 0.003 | 0.011 | 0.02 / 0.03 |
+| `ShapeMatcher` rotation | deg | 0.000 | 0.001 | 0.05 / 0.05 |
+| `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
+| `corr::find` position, oblique texture | px | 0.0107 | 0.0046 | 0.016 / 0.007 |
+
+- **The first three rows** have an edge blur of σ 0.5 and 1 px and a noise of 2 grey levels, at five angles. The other rows
+  are those of the next section, whose sweeps have no extreme condition.
+- **σ is that of one edge point.** A line or a circle through many points is steadier.
+- **A real part adds its own errors.** The light on a rounded edge moved one edge by 0.03 to 0.19 px on
+  [pressed parts](evidence/repeatability.md#how-much-one-edge-is-off).
+
 ## Accuracy envelopes
+
+The same operators and more, up to conditions in which they are hard to use, such as a blur of σ 3 px with 5 grey
+levels of noise. **These are the limits, not what to expect.**
 
 Masked translation: analytic f32 texture at nine subpixel shifts,
 independent masks excluding a central rectangle, gain 1.3 and offset 17, and five

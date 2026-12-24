@@ -19,7 +19,6 @@ mod scenes_c;
 use anyhow::Result;
 
 fn main() -> Result<()> {
-    if std::env::var("DEG").is_ok() { return scenes_c::profiles(); }
     std::fs::create_dir_all("docs/assets")?;
     println!("Running vision-metrology real-image showcase & benchmark suite (--release)...");
 

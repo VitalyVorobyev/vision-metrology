@@ -86,8 +86,8 @@ fn main() -> Result<()> {
     }
 
     let limit = Some(Limit {
-        absolute: 10.0,
-        relative: 5.0,
+        absolute: 6.0,
+        relative: 3.0,
     });
     let config = InspectConfig {
         bright: limit,

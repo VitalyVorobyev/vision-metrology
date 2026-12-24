@@ -27,15 +27,15 @@ ASSETS_DIR = REPO / "docs" / "assets"
 
 INLINE_CODE_RE = re.compile(r"(`[^`]+`)")
 
-def accuracy_rows(guide: str) -> list[list[str]]:
-    """Read the two five-column summary tables before the specialist sweeps."""
-    _, heading, section = guide.partition("## Accuracy envelopes\n")
+def accuracy_rows(guide: str, title: str, count: int) -> list[list[str]]:
+    """Read the `count` five-column tables of the section `title`, before its specialist sweeps."""
+    _, heading, section = guide.partition(f"## {title}\n")
     if not heading:
-        raise ValueError("Missing accuracy envelopes in docs/performance.md")
-    section = section.split("\n### ", 1)[0]
+        raise ValueError(f"Missing section {title!r} in docs/performance.md")
+    section = re.split(r"\n###? ", section, maxsplit=1)[0]
     tables = [block for block in section.split("\n\n") if block.startswith("| Operator |")]
-    if len(tables) != 2:
-        raise ValueError("Expected masked translation and operator tables in docs/performance.md")
+    if len(tables) != count:
+        raise ValueError(f"Expected {count} tables under {title!r} in docs/performance.md")
     rows = []
     for table in tables:
         header, separator, *body = table.splitlines()
@@ -160,7 +160,7 @@ def render_scaling_table(scaling: list[dict[str, Any]]) -> str:
     return "\n".join(rows)
 
 
-def render_accuracy_table() -> str:
+def render_accuracy_table(title: str, count: int) -> str:
     rows: list[str] = [
         '<div class="card"><div class="table-wrap"><table><thead><tr>',
         "<th>Operator and quantity</th>",
@@ -171,7 +171,7 @@ def render_accuracy_table() -> str:
         "</tr></thead><tbody>",
     ]
     guide = (REPO / "docs" / "performance.md").read_text(encoding="utf-8")
-    for op, unit, bias, sigma, envelope in accuracy_rows(guide):
+    for op, unit, bias, sigma, envelope in accuracy_rows(guide, title, count):
         rows.append(
             "<tr>"
             f"<td>{render_inline_code(op)}</td>"
@@ -443,6 +443,7 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
     <a href="#benchmarks">Example tasks</a>
     <a href="#scaling">Resolution scaling</a>
     <a href="#accuracy">Subpixel accuracy</a>
+    <a href="#limits">Limits</a>
   </nav>
 
   <h2 id="benchmarks">Example tasks</h2>
@@ -460,12 +461,18 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
 
   <h2 id="accuracy">Subpixel accuracy on synthetic images</h2>
   <p class="section-lead">
-    Measured bias and spread on synthetic fixtures. Each limit applies to the tested conditions.
+    Bias and spread on sharp images with a little noise. Each row is the worst condition of its sweep.
+    A real part adds the errors of its light and its shape.
+  </p>
+  {ordinary_table_html}
+  <h2 id="limits">Limits of the tested conditions</h2>
+  <p class="section-lead">
+    The same up to hard conditions, such as a blur of 3 px with 5 grey levels of noise: limits, not what to expect.
   </p>
   {accuracy_table_html}
 
   <div class="foot">
-    <span>Measurement methods and limitations: <a href="{perf_doc_url}">docs/performance.md</a></span>
+    <span>Measurement methods and limitations: <a href="{perf_doc_url}">the guide</a></span>
     <span>&middot;</span>
     <span><a href="{attrib_url}">Image sources &amp; licenses</a></span>
     <span>&middot;</span>
@@ -588,13 +595,14 @@ def main() -> None:
         task_count=len(tasks),
         task_cards_html=render_task_cards(tasks),
         scaling_table_html=render_scaling_table(scaling),
-        accuracy_table_html=render_accuracy_table(),
-        perf_doc_url=f"{GITHUB_BLOB_BASE}/docs/performance.md",
+        ordinary_table_html=render_accuracy_table("Accuracy in ordinary conditions", 1),
+        accuracy_table_html=render_accuracy_table("Accuracy envelopes", 2),
+        perf_doc_url="../book/guides/performance.html",
         attrib_url=f"{GITHUB_BLOB_BASE}/docs/assets/ATTRIBUTION.md",
     )
     (perf_dir / "index.html").write_text(perf_html, encoding="utf-8")
 
-    heading_ids = {"benchmarks", "scaling", "accuracy"}
+    heading_ids = {"benchmarks", "scaling", "accuracy", "limits"}
 
     if args.book_dir is not None:
         src = args.book_dir if args.book_dir.is_absolute() else REPO / args.book_dir

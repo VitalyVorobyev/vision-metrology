@@ -147,7 +147,11 @@ changing only the derivative and σ:
 | `Continuous`, σ 1.5 px | 0.032 | 0.020 | 1.47 / 1.08 / 1.09 | 0.048 / 0.031 / 1.71 |
 | `Continuous`, σ 2.5 px | 0.012 | 0.013 | 1.19 / 1.07 / 1.07 | 0.018 / 0.019 / 1.2 |
 
-The worst |bias| per σ and blur, over angles, phases and noise:
+![Error over the phase of a default caliper and of two continuous ones, at 15° and along the grid](../assets/chart-phase-bias.svg)
+
+The chart is of the default `Caliper::rect`, 5 px wide, without blur or noise. At 15° a continuous profile takes
+the bias away. Along the pixel grid the order turns: the samples of the default lie on pixel centres, and the
+continuous profile feels the unblurred step. The worst |bias| per σ and blur of the strips, over angles, phases and noise:
 
 | Strip | No blur | PSF σ 0.5 px | PSF σ 1.0 px |
 |---|---:|---:|---:|

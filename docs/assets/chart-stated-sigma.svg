@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 486" width="760" height="486" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Stated standard deviation over observed error, for twelve dimensions</title>
+<rect width="760" height="486" rx="8" fill="#ffffff"/>
+<text x="20.0" y="30.0" text-anchor="start" font-size="17" fill="#191919"><tspan font-weight="600">On real parts the stated error is too small for most dimensions</tspan></text>
+<text x="20.0" y="51.0" text-anchor="start" font-size="13" fill="#666666">Stated standard deviation over the error seen between three lights</text>
+<circle cx="26.0" cy="75.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="37.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">35 good parts</text>
+<circle cx="157.0" cy="75.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="168.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">42 defective parts</text>
+<line x1="210.0" y1="120.0" x2="210.0" y2="428.0" stroke="#e6e6e6"/>
+<text x="210.0" y="447.0" text-anchor="middle" font-size="12" fill="#666666">0.25×</text>
+<line x1="383.3" y1="120.0" x2="383.3" y2="428.0" stroke="#e6e6e6"/>
+<text x="383.3" y="447.0" text-anchor="middle" font-size="12" fill="#666666">0.5×</text>
+<line x1="556.7" y1="120.0" x2="556.7" y2="428.0" stroke="#e6e6e6"/>
+<text x="556.7" y="447.0" text-anchor="middle" font-size="12" fill="#666666">1×</text>
+<line x1="730.0" y1="120.0" x2="730.0" y2="428.0" stroke="#e6e6e6"/>
+<text x="730.0" y="447.0" text-anchor="middle" font-size="12" fill="#666666">2×</text>
+<text x="470.0" y="470.0" text-anchor="middle" font-size="13" fill="#666666">Stated / observed</text>
+<line x1="556.7" y1="120.0" x2="556.7" y2="428.0" stroke="#666666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<text x="562.7" y="114.0" text-anchor="start" font-size="12" fill="#666666">safe side →</text>
+<text x="550.7" y="114.0" text-anchor="end" font-size="12" fill="#666666">← claims too much</text>
+<text x="196.0" y="144.5" text-anchor="end" font-size="13" fill="#191919">Rim, diameter</text>
+<line x1="637.2" y1="140.5" x2="541.2" y2="140.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="541.2" cy="140.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="637.2" cy="140.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="169.5" text-anchor="end" font-size="13" fill="#191919">Hole in the tab, width</text>
+<line x1="635.4" y1="165.5" x2="538.5" y2="165.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="538.5" cy="165.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="635.4" cy="165.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="194.5" text-anchor="end" font-size="13" fill="#191919">Tab to panel, angle</text>
+<line x1="635.4" y1="190.5" x2="692.3" y2="190.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="692.3" cy="190.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="635.4" cy="190.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="219.5" text-anchor="end" font-size="13" fill="#191919">Rivet, diameter</text>
+<line x1="598.1" y1="215.5" x2="441.1" y2="215.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="441.1" cy="215.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="598.1" cy="215.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="244.5" text-anchor="end" font-size="13" fill="#191919">Rivet to hole</text>
+<line x1="582.8" y1="240.5" x2="595.9" y2="240.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="595.9" cy="240.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="582.8" cy="240.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="269.5" text-anchor="end" font-size="13" fill="#191919">Rim to panel, centres</text>
+<line x1="510.1" y1="265.5" x2="494.5" y2="265.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="494.5" cy="265.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="510.1" cy="265.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="294.5" text-anchor="end" font-size="13" fill="#191919">Panel, diameter</text>
+<line x1="491.3" y1="290.5" x2="463.9" y2="290.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="463.9" cy="290.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="491.3" cy="290.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="319.5" text-anchor="end" font-size="13" fill="#191919">Two flanks of the bead, angle</text>
+<line x1="463.9" y1="315.5" x2="484.7" y2="315.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="484.7" cy="315.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="463.9" cy="315.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="344.5" text-anchor="end" font-size="13" fill="#191919">Rivet to bead</text>
+<line x1="463.9" y1="340.5" x2="445.1" y2="340.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="445.1" cy="340.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="463.9" cy="340.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="369.5" text-anchor="end" font-size="13" fill="#191919">Hole, length as a slot</text>
+<line x1="420.4" y1="365.5" x2="362.5" y2="365.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="362.5" cy="365.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="420.4" cy="365.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="394.5" text-anchor="end" font-size="13" fill="#191919">Tab, width</text>
+<line x1="362.5" y1="390.5" x2="339.7" y2="390.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="339.7" cy="390.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="362.5" cy="390.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="196.0" y="419.5" text-anchor="end" font-size="13" fill="#191919">Embossed bead, width</text>
+<line x1="301.2" y1="415.5" x2="294.1" y2="415.5" stroke="#c4c4c4" stroke-width="2"/>
+<circle cx="294.1" cy="415.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="301.2" cy="415.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+</svg>

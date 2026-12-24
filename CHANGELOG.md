@@ -7,7 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The guides are on the website**, as the first part of the [book](https://vitalyvorobyev.github.io/vision-metrology/book/),
+  with a figure in each guide of 0.5.0 and three charts: the error of a caliper within a pixel, the stated standard
+  deviation on real parts, and the size of the defects that are found. The lab README has a screenshot.
+- The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions. The tests now
+  hold these rows too.
+
 ### Changed
+
+- The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
+  [evidence page](docs/evidence/bead.md#how-the-tracker-works).
 
 - **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
   often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after

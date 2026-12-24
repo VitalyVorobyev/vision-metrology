@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
+<title>Share of defects found over their diameter, for three limits</title>
+<rect width="760" height="400" rx="8" fill="#ffffff"/>
+<text x="20.0" y="30.0" text-anchor="start" font-size="17" fill="#191919"><tspan font-weight="600">Limits that are too high hide a defect of any size</tspan></text>
+<text x="20.0" y="51.0" text-anchor="start" font-size="13" fill="#666666">Drawn part, 20 good images, defects of three times the noise. No limit here marked any of 100 good images</text>
+<circle cx="26.0" cy="75.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<text x="37.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">Limits 6 / 3</text>
+<circle cx="150.0" cy="75.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="161.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">Limits 8 / 4</text>
+<circle cx="274.0" cy="75.5" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<text x="285.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">Limits 10 / 5</text>
+<line x1="64.0" y1="340.0" x2="730.0" y2="340.0" stroke="#e6e6e6"/>
+<text x="56.0" y="344.0" text-anchor="end" font-size="12" fill="#666666">0%</text>
+<line x1="64.0" y1="285.0" x2="730.0" y2="285.0" stroke="#e6e6e6"/>
+<text x="56.0" y="289.0" text-anchor="end" font-size="12" fill="#666666">25%</text>
+<line x1="64.0" y1="230.0" x2="730.0" y2="230.0" stroke="#e6e6e6"/>
+<text x="56.0" y="234.0" text-anchor="end" font-size="12" fill="#666666">50%</text>
+<line x1="64.0" y1="175.0" x2="730.0" y2="175.0" stroke="#e6e6e6"/>
+<text x="56.0" y="179.0" text-anchor="end" font-size="12" fill="#666666">75%</text>
+<line x1="64.0" y1="120.0" x2="730.0" y2="120.0" stroke="#e6e6e6"/>
+<text x="56.0" y="124.0" text-anchor="end" font-size="12" fill="#666666">100%</text>
+<text x="88.8" y="359.0" text-anchor="middle" font-size="12" fill="#666666">5</text>
+<text x="295.4" y="359.0" text-anchor="middle" font-size="12" fill="#666666">10</text>
+<text x="501.9" y="359.0" text-anchor="middle" font-size="12" fill="#666666">20</text>
+<text x="708.5" y="359.0" text-anchor="middle" font-size="12" fill="#666666">40</text>
+<text x="397.0" y="380.0" text-anchor="middle" font-size="13" fill="#666666">Diameter of the defect (px)</text>
+<text x="20.0" y="106.0" text-anchor="start" font-size="13" fill="#666666">Images in which it was found</text>
+<polyline points="88.8,230.0 295.4,120.0 501.9,120.0 708.5,120.0" fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="88.8" cy="230.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="295.4" cy="120.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="501.9" cy="120.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<circle cx="708.5" cy="120.0" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
+<polyline points="88.8,340.0 295.4,285.0 501.9,147.5 708.5,120.0" fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="88.8" cy="340.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="295.4" cy="285.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="501.9" cy="147.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<circle cx="708.5" cy="120.0" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<polyline points="88.8,340.0 295.4,340.0 501.9,340.0 708.5,340.0" fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+<circle cx="88.8" cy="340.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="295.4" cy="340.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="501.9" cy="340.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+<circle cx="708.5" cy="340.0" r="5" fill="#00b894" stroke="#ffffff" stroke-width="2"/>
+</svg>

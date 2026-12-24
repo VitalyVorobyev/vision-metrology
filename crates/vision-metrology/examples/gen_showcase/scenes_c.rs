@@ -3,143 +3,136 @@
 use anyhow::{Context, Result, ensure};
 use image::{Rgb, RgbImage, imageops};
 use vision_metrology::Vec3f;
-use vision_metrology::fit::Fit;
+use vision_metrology::fit::{Fit, fit_rect};
 use vision_metrology::laser::LaserExtractor;
 use vision_metrology::metric::{LaserProfileConfig, laser_line_to_profile};
 use vision_metrology::prelude::*;
 use vision_metrology::profile::{
     FaceEnd, HeightGrid, HeightMap, PieceConfig, Profile, ProfileFrame, Sheet, SheetEdge, seam,
 };
-use vision_metrology::relate::{
-    MeasuredPoint, diameter, point_line_distance, point_point_distance,
-};
+use vision_metrology::relate::{GapReference, MeasuredPoint, diameter, gap};
 
 use crate::draw::{
     AMBER, BACKGROUND, CYAN, Figure, GREEN, HEIGHT, ROSE, WIDTH, gray_to_rgb, grid, save_asset,
 };
-use crate::photo::load_source;
 
 #[path = "../common/plate.rs"]
 mod plate;
 #[path = "../common/scanner.rs"]
 mod scanner;
+#[path = "../common/station.rs"]
+mod station;
 
 const HALF: (u32, u32) = (WIDTH / 2, HEIGHT / 2);
 
-/// Two mounting holes and one side of an Arduino board: diameters, pitch, distance to the edge.
+/// The plate of the example `part_dimensions`: its length and height pass, and its hole is too large.
 pub fn dimensions() -> Result<()> {
-    let photo = load_source("arduino_uno.png")?;
-    let measure = |polarity| MeasureConfig {
-        threshold: 8.0,
-        select: EdgeSelect::Strongest,
-        polarity,
-        ..Default::default()
+    let station = station::Station::new();
+    let reference = station.photograph(&station::DRAWING, (0.0, 0.0), 0.0, 1);
+    let (a, b) = (
+        station.to_pixel((-40.0, -27.0)),
+        station.to_pixel((40.0, 27.0)),
+    );
+    let roi = Rect2f {
+        x: a.x,
+        y: a.y,
+        width: b.x - a.x,
+        height: b.y - a.y,
     };
-    let fit = FitConfig {
-        loss: RobustLoss::Tukey { c: 1.5 },
-        ..Default::default()
-    };
-    let holes = [Point2f::new(829.0, 264.5), Point2f::new(832.0, 568.0)];
-    let mut model = MetrologyModel::new();
-    for center in holes {
-        model.add(MetrologyObject {
-            n_calipers: 32,
-            caliper_half_len: 9.0,
-            caliper_half_width: 1.5,
-            measure: measure(PolaritySelect::Falling),
-            fit: fit.clone(),
-            ..MetrologyObject::new(MetrologyShape::Circle {
-                center,
-                radius: 19.0,
-                arc: None,
-            })
-        });
-    }
-    let side = (Point2f::new(854.0, 584.0), Point2f::new(854.0, 396.0));
-    model.add(MetrologyObject {
-        n_calipers: 20,
-        caliper_half_len: 9.0,
-        caliper_half_width: 3.0,
-        measure: measure(PolaritySelect::Any),
-        fit,
-        ..MetrologyObject::new(MetrologyShape::Line {
-            a: side.0,
-            b: side.1,
-        })
-    });
-    let found = model
-        .apply(&photo.luma, &Similarity2f::identity())
+    let shape = ShapeModelBuilder::new().build(&reference, roi, &ShapeModelConfig::default())?;
+    let image = station.photograph(&station::MADE, (3.0, -2.0), 8f32.to_radians(), 2);
+    let found = ShapeMatcher::new().find(&image, &shape, &ShapeSearchConfig::default())?;
+    let pose = found.first().context("no plate")?.pose;
+    let mut model = station::nominal_features(&station);
+    let measured = model
+        .apply(&image, &pose)
         .into_iter()
         .collect::<Result<Vec<_>, _>>()?;
-    let [
-        MetrologyFit::Circle(upper),
-        MetrologyFit::Circle(lower),
-        MetrologyFit::Line(edge),
-    ] = [&found[0].fit, &found[1].fit, &found[2].fit]
-    else {
-        anyhow::bail!("expected two circles and a line");
+
+    let cfg = FitConfig {
+        loss: RobustLoss::Tukey { c: 0.06 },
+        tol: 2e-5,
+        ..FitConfig::default()
     };
-
-    let mut fig = Figure::new(&photo.rgb, (350, 206), 1.6, 0.72, (WIDTH, HEIGHT));
-    let along = edge.model.dir.normalize();
-    let foot = |p: Point2f| edge.model.p + along * (p - edge.model.p).dot(&along);
-    for (hole, nominal) in [(upper, holes[0]), (lower, holes[1])] {
-        for i in 0..32 {
-            let (sin, cos) = (i as f32 / 32.0 * std::f32::consts::TAU).sin_cos();
-            let dir = Vec2f::new(cos, sin);
-            fig.line(nominal + dir * 14.5, nominal + dir * 23.5, 1.2, CYAN);
+    let points: Vec<Vec<Point2f>> = measured
+        .iter()
+        .map(|m| m.hits.iter().filter_map(|e| station.to_mm(e.p)).collect())
+        .collect();
+    let plate = fit_rect([&points[0], &points[1], &points[2], &points[3]], &cfg)?;
+    let hole = fit_circle(&points[4], &cfg)?;
+    let [right, top, left, bottom] = plate.sides;
+    let sides = [right?, top?, left?, bottom?];
+    let width = |a: &Fit<Line2f>, b: &Fit<Line2f>| -> Result<f64> {
+        let gap = gap(a, b, GapReference::Mean, 0.05)?;
+        match gap.width {
+            Ok(width) => Ok(width.middle.value),
+            Err(why) => anyhow::bail!("no width: {why:?}"),
         }
-        fig.arc(&hole.model, 0.0, std::f32::consts::TAU, 3.0, GREEN);
-    }
-    for i in 0..20 {
-        let at = side.0 + (side.1 - side.0) * ((i as f32 + 0.5) / 20.0);
-        fig.line(
-            at - Vec2f::new(4.5, 0.0),
-            at + Vec2f::new(4.5, 0.0),
-            1.2,
-            CYAN,
-        );
-    }
-    let (a, b) = (
-        foot(Point2f::new(854.0, 222.0)),
-        foot(Point2f::new(854.0, 598.0)),
+    };
+    let (length, height) = (width(&sides[0], &sides[2])?, width(&sides[1], &sides[3])?);
+    let size = diameter(&hole).value;
+    println!("  plate {length:.3} by {height:.3}, hole {size:.3} mm");
+    // Limits of 0.05 mm about 70, 44 and 12 mm.
+    ensure!((length - 70.0).abs() < 0.05 && (height - 44.0).abs() < 0.05 && size > 12.05);
+
+    // The image without its lowest rows, 640 by 427 px.
+    let mut fig = Figure::new(
+        &gray_to_rgb(&image, 1.0),
+        (0, 20),
+        1.5,
+        0.8,
+        (WIDTH, HEIGHT),
     );
-    fig.line(a, b, 3.0, GREEN);
-    for object in &found {
-        let inliers = match &object.fit {
-            MetrologyFit::Circle(f) => &f.inliers,
-            MetrologyFit::Line(f) => &f.inliers,
-            _ => unreachable!("two circles and a line"),
-        };
-        for (i, hit) in object.hits.iter().enumerate() {
-            let used = inliers.contains(&(i as u32));
-            fig.dot(hit.p, 2.6, if used { AMBER } else { ROSE });
+    let px = |mm: Point2f| station.to_pixel((mm.x, mm.y));
+    let corner = |a: &Fit<Line2f>, b: &Fit<Line2f>| -> Result<Point2f> {
+        let (p, d, q, e) = (a.model.p, a.model.dir, b.model.p, b.model.dir);
+        Ok(p + d * ((q - p).perp().dot(&e) / d.perp().dot(&e)))
+    };
+    let corners = [
+        corner(&sides[0], &sides[1])?,
+        corner(&sides[1], &sides[2])?,
+        corner(&sides[2], &sides[3])?,
+        corner(&sides[3], &sides[0])?,
+    ];
+    let rim = |angle: f32| {
+        let (sin, cos) = angle.sin_cos();
+        px(hole.model.center + Vec2f::new(cos, sin) * hole.model.radius)
+    };
+    let circle: Vec<_> = (0..90).map(|i| rim(i as f32 * 4f32.to_radians())).collect();
+    // Each caliper crosses its side, or points at the middle of the hole.
+    let middle = px(hole.model.center);
+    for (i, object) in measured.iter().enumerate() {
+        for hit in &object.hits {
+            let across = match sides.get(i) {
+                Some(side) => (px(side.model.p + side.model.dir) - px(side.model.p)).perp(),
+                None => hit.p - middle,
+            };
+            let reach = across.normalize() * 8.0;
+            fig.line(hit.p - reach, hit.p + reach, 1.5, CYAN);
         }
     }
-    arrow(&mut fig, upper.model.center, lower.model.center);
-    arrow(&mut fig, lower.model.center, foot(lower.model.center));
-
-    let pitch = point_point_distance(upper, lower);
-    let to_edge = point_line_distance(lower, edge);
-    let sizes = [diameter(upper), diameter(lower)];
-    println!("  holes {sizes:?}, pitch {pitch:?}, to the side {to_edge:?}");
-    ensure!(
-        sizes.iter().all(|d| (d.value - 35.0).abs() < 2.0),
-        "{sizes:?}"
-    );
-    ensure!((pitch.value - 303.5).abs() < 2.0 && (to_edge.value - 25.0).abs() < 2.0);
-    ensure!(found.iter().all(|o| o.hits.len() >= 18));
+    fig.polygon(&corners.map(px), 2.5, GREEN);
+    fig.polygon(&circle, 2.5, ROSE);
+    for hit in measured.iter().flat_map(|m| &m.hits) {
+        fig.dot(hit.p, 3.0, AMBER);
+    }
+    // The dimensions run through the plate, clear of the hole.
+    let on = |k: usize, l: usize, t: f32| corners[k] + (corners[l] - corners[k]) * t;
+    arrow(&mut fig, px(on(0, 3, 0.75)), px(on(1, 2, 0.75)), GREEN);
+    arrow(&mut fig, px(on(0, 1, 0.25)), px(on(3, 2, 0.25)), GREEN);
+    let turn = pose.isometry.rotation.angle();
+    arrow(&mut fig, rim(turn), rim(turn + std::f32::consts::PI), ROSE);
     save_asset(&fig.canvas, "showcase-dimensions.png")
 }
 
 /// A line with an arrow head at both ends.
-fn arrow(fig: &mut Figure, a: Point2f, b: Point2f) {
-    fig.line(a, b, 2.4, GREEN);
-    let along = (b - a).normalize() * 6.0;
+fn arrow(fig: &mut Figure, a: Point2f, b: Point2f, color: [u8; 3]) {
+    fig.line(a, b, 2.4, color);
+    let along = (b - a).normalize() * 9.0;
     let across = Vec2f::new(-along.y, along.x) * 0.45;
     for (tip, back) in [(a, along), (b, -along)] {
         for side in [across, -across] {
-            fig.line(tip, tip + back + side, 2.4, GREEN);
+            fig.line(tip, tip + back + side, 2.4, color);
         }
     }
 }
@@ -256,7 +249,7 @@ pub fn surface() -> Result<()> {
     let inspector = SurfaceInspector::new(&reference, &config)?;
     let defects = |part: &(Image<u8>, Image<u8>)| -> Result<(LabelMap, Vec<BlobFeatures>)> {
         let found = inspector.inspect(&part.0, Some(part.1.as_view()))?;
-        let labels = label_components(&found.mask(), Connectivity::C8);
+        let labels = label_components(found.mask(), Connectivity::C8);
         let list = blob_features(&labels, 8);
         Ok((labels, list))
     };
@@ -341,9 +334,9 @@ pub fn profiles() -> Result<()> {
     let lower = profile.line(-6.0..-1.0, &cfg)?.fit?;
     let upper = profile.line(1.0..13.0, &cfg)?.fit?;
     let end = |face: &Fit<Line2f>, end| -> Result<MeasuredPoint> {
-        Ok(profile
+        profile
             .end_of_face(face, end, 0.1)?
-            .context("a face without an end")?)
+            .context("a face without an end")
     };
     let (left, right) = (end(&lower, FaceEnd::Right)?, end(&upper, FaceEnd::Left)?);
     let sheet_at = |face: &Fit<Line2f>, p| Sheet {
@@ -382,15 +375,6 @@ pub fn profiles() -> Result<()> {
         );
     }
 
-    if std::env::var("DEG").is_ok() {
-        for r in 0..50 {
-            let c = 75;
-            let q = map.center(c, r);
-            println!("row {r} y {:.1} z {:?} truth {:?}", q.y, map.get(c, r), part(q.x as f64, q.y as f64));
-        }
-        for r in 0..50 { for c in 152..168 { if let Some(z) = map.get(c, r) { if z > 0.6 { println!("speck {c} {r} {z}"); } } } }
-        return Ok(());
-    }
     // The map: brighter is higher, and nothing where no height was measured.
     let mut cells = RgbImage::from_pixel(320, 50, BACKGROUND);
     for (x, y, px) in cells.enumerate_pixels_mut() {

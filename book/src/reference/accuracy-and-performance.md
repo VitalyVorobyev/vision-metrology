@@ -2,7 +2,7 @@
 
 Use the [visual performance report](https://vitalyvorobyev.github.io/vision-metrology/performance/)
 for example outputs, image sizes and timings. The
-[measurement tables](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/performance.md)
+[measurement tables](../guides/performance.md)
 give the test conditions, accuracy limits and real-image results for each operation.
 
 ## Reading an accuracy result

@@ -81,7 +81,7 @@ if edge.summary.reject.is_none() {
 On a clean scene the two selections give the same curve. They differ beside a parallel stripe:
 where the edge fades or the stripe is stronger, the independent selection jumps to the stripe and
 the coupled one stays on the edge. The
-[performance report](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/performance.md)
+[performance report](../guides/performance.md)
 has the measurements.
 
 ## Closed Curves

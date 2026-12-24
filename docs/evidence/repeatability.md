@@ -31,6 +31,8 @@ to 0.8 grey levels added again. A row counts the parts that passed the [checks](
 
 ## Is the stated `sigma` right?
 
+![The column "Stated / error" of the table, for both groups](../assets/chart-stated-sigma.svg)
+
 - **It is too small for 6 of the 12 dimensions [8], by up to 2.8 times.** Of the pairs of lights, 0 to 40 % differ by over 2 `sigma`
   [1 to 52 %], where 5 % should. By the plan's rule (a ratio of 0.8–1.25, at most 10 % of the pairs) it is right for 2 [3], and too
   large, which is safe, for the rim, the hole's width and the tab's angle.

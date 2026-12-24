@@ -9,6 +9,12 @@ images → laser: stripe centres → metric: points in mm → profile: pieces, s
                                                       → Tolerance::check
 ```
 
+![A laser image, its section with a gap and a step, and the height map of the whole scan](assets/showcase-profiles.png)
+
+A rendered scan of two sheets with a gap, a step of 0.3 mm and a weld spot. Top: one image, with the stripe that was
+found. Middle: its section, heights enlarged four times, with the fitted faces and the two ends of the gap.
+Bottom: the height map of 50 images. The bright cells in the gap are stray points: noise taken for a stripe.
+
 `profile_dimensions` runs the whole chain on drawn images of a part of known size, and checks its
 own numbers: [in Rust](../crates/vision-metrology/examples/profile_dimensions.rs) and [in
 Python](../examples/python/profile_dimensions.py). How a stripe is found and turned into millimetres
