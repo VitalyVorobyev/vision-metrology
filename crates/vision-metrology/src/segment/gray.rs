@@ -42,7 +42,7 @@ pub struct GrayFeatures {
     pub mean: f32,
     /// Standard deviation of the grey values about their mean, over all pixels of the region
     /// (divided by their number, not by one less).
-    pub deviation: f32,
+    pub std: f32,
     /// Smallest grey value.
     pub min: f32,
     /// Largest grey value.
@@ -57,8 +57,8 @@ pub struct GrayFeatures {
     pub contrast: Option<f32>,
 }
 
-/// The grey values of every region of a label map: mean, deviation, range, weighted centroid
-/// and contrast to the surroundings.
+/// The grey values of every region of a label map: mean, standard deviation, range, weighted
+/// centroid and contrast to the surroundings.
 ///
 /// `img` is the image that the labels were made from, or any other of the same size, such as
 /// one taken under another light. The result is sorted by label. Labels that no pixel has are
@@ -168,7 +168,7 @@ fn under<P: Pixel>(
         label: region.label,
         pixel_count: region.pixel_count,
         mean: mean as f32,
-        deviation: (squares / n).sqrt() as f32,
+        std: (squares / n).sqrt() as f32,
         min,
         max,
         weighted_centroid,
@@ -251,7 +251,7 @@ mod tests {
                 let mean = own.iter().map(|&i| value(i)).sum::<f64>() / n;
                 let var = own.iter().map(|&i| (value(i) - mean).powi(2)).sum::<f64>() / n;
                 assert!((f64::from(f.mean) - mean).abs() < 1e-6);
-                assert!((f64::from(f.deviation) - var.sqrt()).abs() < 1e-6);
+                assert!((f64::from(f.std) - var.sqrt()).abs() < 1e-6);
                 let values = || own.iter().map(|&i| img.data()[i]);
                 assert_eq!(f.min, values().fold(f32::MAX, f32::min));
                 assert_eq!(f.max, values().fold(f32::MIN, f32::max));
@@ -307,10 +307,7 @@ mod tests {
         let found = gray_features(&map, Image::<u16>::zeros(3, 3), &cfg).unwrap();
         // And nothing around it to compare with.
         let f = &found[0];
-        assert_eq!(
-            (f.weighted_centroid, f.contrast, f.deviation),
-            (None, None, 0.0)
-        );
+        assert_eq!((f.weighted_centroid, f.contrast, f.std), (None, None, 0.0));
         assert!(gray_features(&map, Image::<u8>::zeros(1, 9), &cfg).is_err());
         let empty = LabelMap::new(Image::new_fill(0, 3, 0));
         let found = gray_features(&empty, Image::<u8>::zeros(0, 3), &cfg);

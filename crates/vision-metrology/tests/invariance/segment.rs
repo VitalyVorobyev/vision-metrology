@@ -128,7 +128,7 @@ fn gray(i: &Raster, f: &Frame) -> Reading {
                     .with(Unit::Level, g.mean)
                     .with(Unit::Level, g.min)
                     .with(Unit::Level, g.max)
-                    .with(Unit::Contrast, g.deviation)
+                    .with(Unit::Contrast, g.std)
                     .with(Unit::Contrast, g.contrast.unwrap_or(0.0))
             }))
         })

@@ -110,7 +110,7 @@ fn collinear_support_and_two_pairs_are_valid() {
     let sim = fit_similarity(&src, &dst, None, &plain()).expect("collinear fits");
     assert!((sim.fit.model.scaling() - 1.25).abs() < 1e-5);
     assert!((sim.fit.model.isometry.rotation.angle() - 1.1).abs() < 1e-5);
-    assert!(sim.cov.is_some());
+    assert!(sim.covariance.is_some());
 
     let rigid_dst = Truth::rigid(1.1, -3.0, 9.0).map(&src);
     let rigid = fit_rigid(&src[..2], &rigid_dst[..2], None, &plain()).expect("two pairs fit");
@@ -119,7 +119,7 @@ fn collinear_support_and_two_pairs_are_valid() {
 
     // Two pairs fit a similarity exactly: no residual, hence no variance to report.
     let two = fit_similarity(&src[..2], &dst[..2], None, &plain()).expect("two pairs fit");
-    assert!(two.cov.is_none());
+    assert!(two.covariance.is_none());
     assert!(two.point_covariance(src[0]).is_none());
 }
 
@@ -158,7 +158,12 @@ fn weights_decide_which_pairs_count() {
     assert!(
         (scaled.fit.model.translation.vector - light.fit.model.translation.vector).norm() < 1e-5
     );
-    for (a, b) in scaled.cov.unwrap().iter().zip(light.cov.unwrap().iter()) {
+    for (a, b) in scaled
+        .covariance
+        .unwrap()
+        .iter()
+        .zip(light.covariance.unwrap().iter())
+    {
         assert!((a - b).abs() <= 1e-4 * b.abs() + 1e-12, "{a} vs {b}");
     }
 }
@@ -239,9 +244,9 @@ fn a_pose_states_no_covariance_it_cannot_support() {
     };
     let cut = fit_rigid(&src, &dst, None, &cfg).expect("a pose");
     assert_eq!(cut.fit.status, FitStatus::NotConverged);
-    assert_eq!((cut.cov, cut.point_covariance(src[0])), (None, None));
+    assert_eq!((cut.covariance, cut.point_covariance(src[0])), (None, None));
     let cut = fit_similarity(&src, &dst, None, &cfg).expect("a pose");
-    assert_eq!((cut.cov, cut.point_covariance(src[0])), (None, None));
+    assert_eq!((cut.covariance, cut.point_covariance(src[0])), (None, None));
 }
 
 /// A robust loss without RANSAC handles a few strays from a start that is still close.
@@ -370,7 +375,10 @@ fn a_clustered_support_reports_what_it_cannot_fix() {
     let (w, t) = (fit_of(&wide), fit_of(&tight));
 
     let sd = |v: f64| v.sqrt();
-    let (w, t_cov) = (w.cov.expect("redundant"), t.cov.expect("redundant"));
+    let (w, t_cov) = (
+        w.covariance.expect("redundant"),
+        t.covariance.expect("redundant"),
+    );
     assert!(
         sd(t_cov[(0, 0)]) > 15.0 * sd(w[(0, 0)]),
         "rotation: tight {} vs wide {}",
@@ -544,8 +552,8 @@ fn the_covariance_does_not_depend_on_the_distance_from_the_origin() {
             similar.point_covariance(c).expect("redundant"),
         ];
         (
-            rigid.cov.expect("redundant"),
-            similar.cov.expect("redundant"),
+            rigid.covariance.expect("redundant"),
+            similar.covariance.expect("redundant"),
             mapped,
         )
     };

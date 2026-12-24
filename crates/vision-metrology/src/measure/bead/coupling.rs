@@ -1,5 +1,5 @@
 //! How a bead tracker's stages choose the walls: per station, or along the whole curve at
-//! once (ADR-0019).
+//! once.
 
 use vm_primitives::Error;
 
@@ -10,11 +10,11 @@ use super::config::{BeadConfig, non_negative, positive};
 #[non_exhaustive]
 pub enum BeadPairing {
     /// Each station picks its own edge pair from its strip's edges, through the gates of
-    /// [`BeadConfig`] (ADR-0018).
+    /// [`BeadConfig`].
     #[default]
     PerStation,
     /// One exact path chooses both walls at every station together, under continuity
-    /// along the curve, with states for one visible wall and for absence (ADR-0019).
+    /// along the curve, with states for one visible wall and for absence.
     /// [`BeadConfig::min_margin`] is a per-station gate and must be `None`;
     /// [`BeadConfig::clearance`] becomes a cost: a wall pays the evidence of the strongest
     /// other edge within `clearance` outside it, beyond a pixel.

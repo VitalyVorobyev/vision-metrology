@@ -73,27 +73,27 @@ impl Profile {
     ///
     /// Neighbouring points are joined by straight lines, and the first and the last of these are
     /// cut at the ends of the range, from there square to `datum`. Let the range begin and end
-    /// where the profile lies on it. Two points further apart than `max_hole` along `x` are not
-    /// joined: the stretch counts as [`missing`](Area::missing), and so does what lies past the
-    /// first or last point.
+    /// where the profile lies on it. Two points further apart than `max_gap` along `x`, a length in
+    /// the unit of the profile, are not joined: the stretch counts as [`missing`](Area::missing),
+    /// and so does what lies past the first or last point.
     ///
     /// The standard deviation holds the error of the line and the noise of the points, for which it
     /// takes that of the points of `datum`. A line that was not fitted ([`Fit::known`]) has none,
     /// and neither has the area then.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] for a range that is empty or not finite, and a `max_hole` that is
+    /// [`Error::InvalidConfig`] for a range that is empty or not finite, and a `max_gap` that is
     /// not positive.
     pub fn area(
         &self,
         range: Range<f32>,
         datum: &Fit<Line2f>,
-        max_hole: f32,
+        max_gap: f32,
     ) -> Result<Area, Error> {
         check_range(&range)?;
-        if max_hole.is_nan() || max_hole <= 0.0 {
+        if max_gap.is_nan() || max_gap <= 0.0 {
             return Err(Error::InvalidConfig(
-                "profile area: max_hole must be positive",
+                "profile area: max_gap must be positive",
             ));
         }
         let line = rightward(datum);
@@ -110,7 +110,7 @@ impl Profile {
                 before,
                 next,
                 (lo, hi),
-                f64::from(max_hole),
+                f64::from(max_gap),
                 &line,
                 &mut parts,
             );
@@ -144,14 +144,14 @@ fn join(
     a: Point2f,
     b: Point2f,
     (lo, hi): (f64, f64),
-    max_hole: f64,
+    max_gap: f64,
     line: &Edge,
     parts: &mut [Part; 2],
 ) -> f64 {
     let to = |p: Point2f| Vector2::new(f64::from(p.x), f64::from(p.y));
     let (a, b) = (to(a), to(b));
     let dx = b.x - a.x;
-    if dx.abs() > max_hole {
+    if dx.abs() > max_gap {
         return 0.0;
     }
     // The share of the piece inside the range.
