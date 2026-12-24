@@ -1440,8 +1440,10 @@ class CorrMatch:
     of the two images; the row and column of the angle are 0 without a rotation search. `fixed`
     is `False` where a standard deviation is more than 0.15 px in some direction, a turn counted as
     the rms movement of the template's pixels: on a straight edge or stripes, along which the
-    position is arbitrary at a high score, on a template that looks the same turned, and on
-    texture too weak for the noise."""
+    position is arbitrary at a high score, on a round template that is searched turned, and on
+    texture too weak for the noise. It can be `True` all the same on an edge that no lens blurred
+    (a Gaussian of less than 0.3 px) or that is drawn without noise. A part that looks the same
+    after some turn, such as a square, matches at any of these turns, and is fixed at each."""
 
     x: float
     y: float
@@ -1468,7 +1470,8 @@ class Displacement:
       image in part;
     - `"not_fixed"`: the standard deviation of the shift is more than 0.15 px in some direction
       that was searched. The texture runs in one direction, as at a straight edge, or is too
-      weak for the noise.
+      weak for the noise. An edge that no lens blurred (a Gaussian of less than 0.3 px) or that
+      is drawn without noise can still be `"accepted"`.
 
     With `"low_score"` and `"search_boundary"` the shift is the best place inside `search`,
     without the refinement, and `covariance` is `None`. Else that is the `(2, 2)` covariance of

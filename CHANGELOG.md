@@ -107,10 +107,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   or on stripes matched anywhere along it, up to 9 px off at a score of 0.95 and more, and nothing told it
   from a measurement. `CorrMatch::fixed` is now `false` there, and `displacement` has the status
   `NotFixed` (Python `"not_fixed"`). So it is on texture too weak for the noise, and on a
-  template that looks the same turned. Both results have a `covariance`, which shows the loose
+  round template that is searched turned. Both results have a `covariance`, which shows the loose
   direction. On 16 photographs, the shifts accepted more than 0.5 px off fell from 224 to 114 of
-  17,280. The rest are on repeated ribs, which it does not catch. An edge drawn without
-  any noise can still pass.
+  17,280. The rest are on repeated ribs, which it does not catch. Two more kinds can
+  still pass: an edge that no lens blurred (a Gaussian of less than 0.3 px), and some 8-bit
+  stripes drawn without noise. A square is fixed at each of its four turns.
 - `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
   `corr::displacement` found the window against an edge of the image. Content that had left the
   image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing

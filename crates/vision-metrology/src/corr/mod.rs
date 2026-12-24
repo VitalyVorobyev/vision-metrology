@@ -26,7 +26,7 @@
 //! On a straight edge or stripes the position along them is arbitrary, and the score is high all
 //! the same. [`CorrMatch::fixed`] is then `false`, and the status of [`displacement`] is
 //! [`DisplacementStatus::NotFixed`]. Both results carry a covariance, which says in which
-//! direction.
+//! direction. An edge that no lens blurred, or that is drawn without noise, can pass.
 //!
 //! [`TranslationEstimator`] registers the content of two frames under one mask each, for
 //! `u8`, `u16` and `f32`. It reports a typed status, photometry, covariance and regional

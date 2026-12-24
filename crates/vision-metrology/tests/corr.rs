@@ -1553,3 +1553,168 @@ fn almost_empty_targets_have_a_finite_covariance() {
         }
     }
 }
+
+/// The mean over a pixel of a step across `u = 0`, behind a Gaussian blur of `sigma` px. `u` is
+/// the pixel's distance from the edge, with normal `(cos, sin)`.
+fn step_over_pixel(u: f64, (sin, cos): (f64, f64), sigma: f64) -> f64 {
+    // The normal distribution to 1e-5, by the logistic series of Abramowitz and Stegun 26.2.17.
+    let below = |z: f64| {
+        let t = 1.0 / (1.0 + 0.33267 * z.abs());
+        let tail = (-0.5 * z * z).exp() / (2.0 * std::f64::consts::PI).sqrt()
+            * (0.4361836 * t - 0.1201676 * t * t + 0.9372980 * t * t * t);
+        if z > 0.0 { 1.0 - tail } else { tail }
+    };
+    let at = |k: usize| (k as f64 - 3.0) / 7.0;
+    let parts = (0..49).map(|k| below((u + cos * at(k % 7) + sin * at(k / 7)) / sigma));
+    2.0 * parts.sum::<f64>() / 49.0 - 1.0
+}
+
+/// An edge sharper than the pixels interpolates badly, and its error looked like texture along it.
+#[test]
+fn a_sharp_edge_does_not_fix_a_position() {
+    let edge = |degrees: f64, by: (f64, f64), blur: f64, seed: i32| {
+        let turn = degrees.to_radians().sin_cos();
+        Image::from_fn(96, 96, |x, y| {
+            let u = (x as f64 - 47.3 - by.0) * turn.1 + (y as f64 - 47.8 - by.1) * turn.0;
+            let v = 128.0 + 90.0 * step_over_pixel(u, turn, blur);
+            (v as f32 + normal(x, y, seed)).round() as u8
+        })
+    };
+    let template_cfg = tpl_cfg(false);
+    let mut wrong = [0; 2];
+    for case in 0..60 {
+        let degrees = 6.1 * f64::from(case);
+        let moved = (
+            1.7 * (f64::from(case)).sin(),
+            1.6 * (2.3 * f64::from(case)).cos(),
+        );
+        let blur = if case % 2 == 0 { 0.3 } else { 0.5 };
+        let prev = edge(degrees, (0.0, 0.0), blur, 2 * case + 1);
+        let curr = edge(degrees, moved, blur, 2 * case + 2);
+        let far = |x: f32, y: f32| (f64::from(x) - moved.0).hypot(f64::from(y) - moved.1) > 0.5;
+        let cfg = DisplacementConfig {
+            window: MIDDLE,
+            ..DisplacementConfig::default()
+        };
+        let d = displacement(&prev, &curr, &cfg).expect("a valid config");
+        let accepted = d.status == DisplacementStatus::Accepted;
+        wrong[0] += usize::from(accepted && far(by(&d).x, by(&d).y));
+        let template = CorrTemplate::from_image(&prev, MIDDLE, &template_cfg).expect("textured");
+        let m = find(&template, &curr, &CorrConfig::default())
+            .expect("a valid config")
+            .expect("a match");
+        wrong[1] += usize::from(m.fixed && far(m.position.x - 47.5, m.position.y - 47.5));
+    }
+    assert!(wrong[0] <= 1 && wrong[1] <= 1, "{wrong:?} of 60 are fixed");
+}
+
+/// A pixel that only the slope at the rim of the window reads, outside the searched region, does
+/// not decide the result, and no variance is negative.
+#[test]
+fn a_bad_pixel_beside_the_window_changes_nothing() {
+    let frame = |dx: f32, dy: f32| {
+        Image::from_fn(80, 80, |x, y| {
+            value_noise(x as f32 - dx, y as f32 - dy, 5.0)
+        })
+    };
+    let (prev, curr) = (frame(0.0, 0.0), frame(1.3, -0.6));
+    let cfg = DisplacementConfig {
+        window: Rect2f {
+            x: 30.0,
+            y: 30.0,
+            width: 24.0,
+            height: 24.0,
+        },
+        search: (2, 2),
+        ..DisplacementConfig::default()
+    };
+    let good = displacement(&prev, &curr, &cfg).expect("a valid config");
+    assert_eq!(good.status, DisplacementStatus::Accepted);
+    for wrong in [
+        f32::NAN,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::MAX,
+        1e12,
+        -1e12,
+        1e5,
+        1e4,
+        1e3,
+    ] {
+        for x in [25usize, 26, 27, 57, 58] {
+            let mut data = curr
+                .as_view()
+                .as_contiguous_slice()
+                .expect("owned")
+                .to_vec();
+            data[40 * 80 + x] = wrong;
+            let image = Image::from_vec(80, 80, data).expect("valid image");
+            let d = displacement(&prev, &image, &cfg).expect("a valid config");
+            assert_eq!(d.status, good.status, "{wrong} at {x}");
+            assert!((by(&d) - by(&good)).amax() < 1e-4, "{wrong} at {x}: {d:?}");
+            let (c, g) = (
+                d.covariance.expect("refined"),
+                good.covariance.expect("refined"),
+            );
+            assert!(c.symmetric_eigenvalues().min() > 0.0, "{wrong} at {x}: {c}");
+            assert!(
+                (c - g).amax() < 0.5 * g.amax(),
+                "{wrong} at {x}: {c} for {g}"
+            );
+        }
+        // The interpolation of the window reads this one, also outside the searched region.
+        let mut data = curr
+            .as_view()
+            .as_contiguous_slice()
+            .expect("owned")
+            .to_vec();
+        data[40 * 80 + 56] = wrong;
+        let image = Image::from_vec(80, 80, data).expect("valid image");
+        match displacement(&prev, &image, &cfg) {
+            Err(Error::Degenerate(_)) => assert!(wrong.is_nan() || wrong.abs() > 1e5, "{wrong}"),
+            other => {
+                let d = other.expect("a valid config");
+                assert!(wrong.abs() <= 1e5, "{wrong}: {d:?}");
+                assert_eq!(d.status, DisplacementStatus::NotFixed);
+                let c = d.covariance.expect("refined");
+                assert!(c.symmetric_eigenvalues().min() > 0.0, "{c}");
+            }
+        }
+    }
+}
+
+/// Unlike a round one, a square fixes its angle, at each quarter turn alike.
+#[test]
+fn a_square_is_fixed_at_a_quarter_turn() {
+    let square = |turn: f32, seed: i32| {
+        let (sin, cos) = turn.sin_cos();
+        Image::from_fn(80, 80, |x, y| {
+            let (x, y) = (x as f32 - 39.5, y as f32 - 39.5);
+            let (u, v) = (cos * x + sin * y, cos * y - sin * x);
+            let inside = |d: f32| 0.5 * (1.0 - ((d.abs() - 12.0) / 1.2).tanh());
+            let grey = 60.0 + 120.0 * inside(u) * inside(v);
+            (grey + normal((x + 39.5) as usize, (y + 39.5) as usize, seed)).round() as u8
+        })
+    };
+    let window = Rect2f {
+        x: 20.0,
+        y: 20.0,
+        width: 40.0,
+        height: 40.0,
+    };
+    let template =
+        CorrTemplate::from_image(square(0.0, 1), window, &tpl_cfg(true)).expect("textured");
+    let cfg = CorrConfig {
+        rotation: true,
+        ..Default::default()
+    };
+    let m = find(&template, square(0.2, 2), &cfg)
+        .expect("a valid config")
+        .expect("a match");
+    let quarter = std::f32::consts::FRAC_PI_2;
+    let off = (m.angle - 0.2) / quarter;
+    assert!(
+        m.fixed && (off - off.round()).abs() * quarter < 0.01,
+        "{m:?}"
+    );
+}

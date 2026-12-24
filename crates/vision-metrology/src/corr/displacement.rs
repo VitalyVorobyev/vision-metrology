@@ -12,7 +12,7 @@
 //! (`subpixel.rs`).
 
 use nalgebra::Matrix2;
-use vm_primitives::{AsImageView, Error, ImageView, Vec2f};
+use vm_primitives::{AsImageView, Error, ImageView, Pixel, Vec2f};
 
 use super::adapter::{CorrPixel, copy_bounds, corr_view, map_corr_err, rect_bounds};
 use super::config::{CorrMetric, DisplacementConfig, Refine};
@@ -46,6 +46,10 @@ pub enum DisplacementStatus {
     /// straight edge, or is too weak for the noise. `shift` is the best match, and arbitrary
     /// along the eigenvector of [`Displacement::covariance`] with the largest eigenvalue. To
     /// measure across an edge that is parallel to an axis, search that axis with a radius of 0.
+    ///
+    /// An edge that no lens blurred (a Gaussian of less than 0.3 px) or that is drawn without
+    /// noise can still be `Accepted`. The rounding of an 8-bit image is allowed for, but an `f32`
+    /// image does not show that it was rounded unless its values are whole.
     NotFixed,
 }
 
@@ -75,9 +79,8 @@ pub struct Displacement {
     /// no score of its own, so this does not depend on the [`Refine`] mode.
     pub score: Option<f32>,
     /// Covariance of `shift`, in px²: what the noise in the two images does to it, from what
-    /// the fit leaves over. On photographs the errors were 1.2 to 1.8 times as large, the more
-    /// the less noise. It does not cover a place that the search took wrongly. An axis
-    /// that was not searched has none. `None` where `shift` is evidence only, with
+    /// the fit leaves over, and the interpolation between the pixels. It does not cover a place
+    /// that the search took wrongly. An axis that was not searched has none. `None` where `shift` is evidence only, with
     /// [`LowTexture`](DisplacementStatus::LowTexture), `LowScore` and `SearchBoundary`.
     pub covariance: Option<Matrix2<f64>>,
     /// Check it before using `shift`: only [`Accepted`](DisplacementStatus::Accepted) is a
@@ -99,9 +102,9 @@ impl Displacement {
 /// Tracks `cfg.window` (in `prev`) into `curr`.
 ///
 /// A positive gain and an offset between the two images do not move the
-/// result, as long as neither saturates. The images are both `u8`, both `u16` or both `f32`. If [`Refine::LucasKanade`] would
-/// move more than 1 px from the correlation peak on either axis, the peak
-/// itself is returned.
+/// result, as long as neither saturates. The images are both `u8`, both `u16` or both `f32`.
+/// If [`Refine::LucasKanade`] would move more than 1 px from the correlation peak on either
+/// axis, the peak itself is returned, with [`DisplacementStatus::NotFixed`].
 ///
 /// A window that cannot be found is a result and not an error:
 /// [`Displacement::status`] says why. An equal match outside the search radius does not
@@ -136,7 +139,8 @@ impl Displacement {
 /// smaller than 2x2, or its bounded search region does not fit inside
 /// `curr`, which includes a negative search radius, or if `cfg.min_score` is
 /// outside -1 to 1. [`Error::Degenerate`] if the window or the searched region holds a NaN or
-/// infinite pixel, or `f32` values so large that no digits are left for the window's contrast.
+/// infinite pixel, or one that is needed right beside that region, or `f32` values so large that
+/// no digits are left for the window's contrast.
 pub fn displacement<P: CorrPixel>(
     prev: impl AsImageView<Pixel = P>,
     curr: impl AsImageView<Pixel = P>,
@@ -231,6 +235,25 @@ pub fn displacement<P: CorrPixel>(
         angle: false,
     };
     let refined = Refiner::new(&tpl_data, window.size, variance).refine(&curr, found, free, iters);
+    if !(refined.fixed && refined.settled) {
+        // The interpolation reads up to 3 px past the window, and so past the searched region.
+        let reach = |origin: i64, size: usize, len: usize| {
+            let first = (origin - 3).clamp(0, len as i64) as usize;
+            let last = (origin + size as i64 + 3).clamp(0, len as i64) as usize;
+            (first, last - first)
+        };
+        let (x0, w) = reach(found.origin.0, tw, curr.width());
+        let (y0, h) = reach(found.origin.1, th, curr.height());
+        let read = copy_bounds(&curr, x0, y0, w, h);
+        if !read.iter().all(|&v| Pixel::to_f32(v).is_finite()) {
+            return Err(Error::Degenerate(
+                "corr: the image holds a NaN or infinite pixel",
+            ));
+        }
+        if swamps(&read, variance) {
+            return Err(SWAMPED);
+        }
+    }
     let offset = refined.offset;
     let shift = Vec2f::new((px as f64 + offset.x) as f32, (py as f64 + offset.y) as f32);
 
@@ -252,6 +275,8 @@ pub fn displacement<P: CorrPixel>(
             DisplacementStatus::NotFixed
         } else if on_edge {
             DisplacementStatus::ImageEdge
+        } else if !refined.settled {
+            DisplacementStatus::NotFixed
         } else {
             DisplacementStatus::Accepted
         },

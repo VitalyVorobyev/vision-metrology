@@ -18,7 +18,8 @@ those primitives.
   finds the best pixel, a quadratic surface through the scores around it gives the peak, and
   Lucas–Kanade iterations refine that by default.
   Use the shift only when `status` is `DisplacementStatus::Accepted`. `NotFixed` means that the window
-  does not fix the shift in both directions.
+  does not fix the shift in both directions. Both checks can miss an edge that no lens blurred, or that is
+  drawn without noise.
 
 ## Masked Translation Registration (`TranslationEstimator`)
 

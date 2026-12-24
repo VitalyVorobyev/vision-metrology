@@ -59,7 +59,9 @@ That contract is not represented by corrmatch's current high-level matching inte
   - The covariance is that of the fit, but with the slope of the scene and not of the template.
     The template's own noise looks like texture to its own slope, and a straight edge would seem
     fixed along itself. A direction counts only if its gradient has 1/1000 of the energy of the
-    strongest one and 4 times what rounding gives. `CorrMatch::fixed` and
+    strongest one and 4 times what rounding gives. The error of interpolating the template is
+    added to the noise, from its fourth differences: on a sharp edge it repeats along the edge and
+    looks like texture. `CorrMatch::fixed` and
     `DisplacementStatus::NotFixed` compare the largest standard deviation with 0.15 px. That limit
     was chosen on the development photographs and is no setting: the covariance is there for a
     stricter one.

@@ -191,7 +191,7 @@ impl<P: CorrPixel> CorrTemplate<P> {
             angle: wrap_angle((at.angle + offset.angle) as f32),
             score: m.score,
             covariance: Some(refined.covariance),
-            fixed: refined.fixed,
+            fixed: refined.fixed && refined.settled,
         }
     }
 }
@@ -235,15 +235,21 @@ pub struct CorrMatch {
     /// scene. The row and column of the angle are 0 without a rotation search. `None` only for a
     /// match made by [`new`](Self::new).
     ///
-    /// It is what the noise in the two images does to the pose, from what the fit leaves over.
-    /// On photographs the errors were 1.2 to 1.8 times as large, the more the less noise.
-    /// It does not cover a place that the search took wrongly.
+    /// It is what the noise in the two images does to the pose, from what the fit leaves over,
+    /// and the interpolation between the pixels. It does not cover a place that the search took
+    /// wrongly.
     pub covariance: Option<Matrix3<f64>>,
     /// Whether the scene fixes the pose in every direction: its standard deviation is at most
     /// 0.15 px in each, a turn counted as the rms movement of the template's pixels. It is `false`
     /// on a straight edge or stripes, along which `position` is arbitrary, however high the
-    /// score, on a template that looks the same turned, and on texture too weak for the noise.
+    /// score, on a round template that is searched turned, and on texture too weak for the noise.
     /// The eigenvector of `covariance` with the largest eigenvalue is the loose direction.
+    ///
+    /// It can be `true` all the same on an edge that no lens blurred (a Gaussian of less than
+    /// 0.3 px) or that is drawn without noise. The rounding of an 8-bit image is allowed for, but
+    /// an `f32` image does not show that it was rounded unless its values are whole. A part that
+    /// looks the same after some turn, such as a square, matches at any of these turns, and is
+    /// fixed at each.
     pub fixed: bool,
 }
 

@@ -280,9 +280,12 @@ moves results or meaning.
   30, help one photographed patch and make weak texture worse. On the development photographs the
   results of `displacement` more than 0.5 px off rose from 98 to 200 of 18,810, and of those that it
   accepts from 12 to 40. The status `NotFixed` marks these patches now.
-- **`NotFixed` misses an edge without noise whose rounding repeats along it**: 5 of 1,440 drawn
-  windows, and none with noise of 0.15 grey levels. `corr::find` over a whole scene has 77 of 1,440
-  there. No photograph showed it.
+- **`NotFixed` misses edges that no lens blurred.** Of 200 straight edges that the pixels integrate,
+  up to 53 pass and are more than 0.5 px off without a blur, at most 1 with a Gaussian of 0.3 px,
+  and none from 0.5 px on. So do 14 of 240 drawn 8-bit stripes without noise, and 1 with noise of
+  0.1 grey levels: their rounding repeats. An `f32` image that was rounded and then scaled does not
+  show its rounding, so stripes of 2 grey levels without noise pass there. No photograph showed any
+  of these.
 - **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
   levels.** A coarse level can reject a match that is unique at full resolution. Measure how
   often before changing it: the check also catches repeated texture. On
