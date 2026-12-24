@@ -272,9 +272,13 @@ impl HeightMap {
     /// over the plane times the area of a cell.
     ///
     /// Missing cells are not guessed; their area is beside the result. The standard deviation holds
-    /// the error of the plane, which grows with the area, and the noise of the cells, for which it
-    /// takes that of the cells of the plane. The error at the border of the mask, of half a cell
-    /// times the height there, is not in it.
+    /// the error of the plane, which grows with the area, and the noise of the cells **under the
+    /// mask**, with the shape taken out: on a slope the cells scatter more than on the plate. As many
+    /// of them count as one as on the plane.
+    ///
+    /// On rendered scans it was 0.9 of the real scatter for a level plate, 1.0 for a dome of 0.5 mm
+    /// and 1.2 for one of 1.5 mm. The error at the border of the mask, of half a cell times the
+    /// height there, is not in it, nor is an error that all cells share.
     ///
     /// # Errors
     /// [`Error::SizeMismatch`] for a mask of another size.

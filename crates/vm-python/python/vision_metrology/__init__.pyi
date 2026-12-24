@@ -3304,8 +3304,9 @@ class Profile:
     def line(self, range: Tuple[float, float], config: Optional[PieceConfig] = None) -> LinePiece:
         """The straight piece in the range."""
     def circle(self, range: Tuple[float, float], config: Optional[PieceConfig] = None) -> CirclePiece:
-        """The round piece in the range, such as a bend or a rounded edge. The stated sigma of the radius
-        of a rendered bend was 0.8 of its real scatter."""
+        """The round piece in the range, such as a bend or a rounded edge. The radius of a short arc is
+        badly known, and its sigma says so: on rendered bends it was 0.97 to 1.32 times the real
+        scatter."""
     def extremum(
         self,
         range: Tuple[float, float],
@@ -3321,7 +3322,7 @@ class Profile:
         For round shapes only. The profile has to fall clearly on both sides before the range ends,
         a hole of more than a quarter of `width` comes, or the parabola does not fit: see
         `Extremum.reject`. An edge or a ridge within a few times the noise can pass: a rib of
-        0.1 mm with a flat top, at a scatter of 0.01 mm, passed in one of 6 cases and read
+        0.1 mm with a flat top, at a scatter of 0.01 mm, passed in one of 8 cases and read
         0.02 mm too high."""
     def area(self, range: Tuple[float, float], datum: Line, max_hole: float) -> Area:
         """The area between the profile and `datum`. Let the range begin and end where the profile lies
@@ -3500,7 +3501,12 @@ class HeightMap:
         """The narrowest zone parallel to `plane` that holds the `share` of the cells, above 0 and at
         most 1. With 1, one lost sample makes it wide; 0.999 leaves out one cell in a thousand."""
     def volume(self, plane: PlaneFit, mask: Optional[ImageU8] = None) -> Volume:
-        """The volume between the surface and `plane`. Missing cells are not guessed."""
+        """The volume between the surface and `plane`. Missing cells are not guessed.
+
+        The sigma of `net` holds the error of the plane and the noise of the cells under the mask, which
+        is larger on a slope. On rendered scans it was 0.9 of the real scatter for a level plate,
+        1.0 for a dome of 0.5 mm and 1.2 for one of 1.5 mm. The border of the mask, half a cell times
+        the height there, is not in it, nor is an error that all cells share."""
 
 def plane_step(datum: PlaneFit, other: PlaneFit) -> PlaneStep:
     """The step between two regions of a height map: the distance of the middle of the region of

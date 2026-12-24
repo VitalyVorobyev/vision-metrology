@@ -148,7 +148,8 @@ number when the profile does not fall clearly on both sides before
 
 For **a flat top**, such as a rib, fit a `line` to it and take the `step`. For a ridge take the
 `corner` of its flanks. **An edge or a ridge within a few times the noise passes the test now and
-then**: @RIB@ ([evidence](evidence/profiles.md#what-has-no-crown)).
+then**: at a scatter of 0.01 mm, one of 8 ribs of 0.1 mm did, and
+read 0.02 mm too high ([evidence](evidence/profiles.md#what-has-no-crown)).
 
 ### Edges of a gap
 
@@ -160,7 +161,7 @@ then**: @RIB@ ([evidence](evidence/profiles.md#what-has-no-crown)).
   outermost point of the circle, as on a drawing. The laser hardly lights that point. A radius of 1
   mm at 0.05 mm per sample has 18 points on the edge, too few to show their own noise: take it from
   the face, `circle.with_point_sigma(face.point_sigma())`. Expect a scatter of 0.06 mm, a gap that
-  is 0.02 mm too small on average, and a `sigma` that is up to 1.7 times too large.
+  is 0.02 mm too small on average, and a `sigma` that is up to 1.8 times too large.
 - **Do not mix them up.** With `end_of_face` at edges with a radius of 0.3 mm a gap of 1 mm measures
   0.14 mm too large, and nothing in the result shows it.
 
@@ -201,14 +202,15 @@ themselves do not measure over missing cells:
 ## What the standard deviation covers
 
 Neighbouring samples share speckle and pixels, so 200 samples count as about 50. The covariance of a
-piece and of a plane allows for the correlation that the residuals show. On rendered scans it agrees
-with the spread of repeated measurements to within 10 % for most features
-([evidence](evidence/profiles.md)). The exceptions: it is a third too small for a volume and a fifth
-for a bend radius, and up to 1.7 times too large for a gap between rounded edges.
+piece and of a plane allows for the correlation that the residuals show, and counts at least 4
+samples as one in a piece of up to 250. On rendered scans it is 0.9 to 1.3 times the spread of
+repeated measurements for most features ([evidence](evidence/profiles.md)). It is too large by up to
+2 for a gap with a floor and for one between rounded edges. For points that have nothing in common
+give `correlation: Some(1.0)`, or it is twice too large.
 
-**These are averages.** The `sigma` of a single piece of 260 samples is below 0.7 times the true one
-in about 4 % of the cases, and more often for a shorter piece or a rippled surface. Average it over
-several profiles before you compare it with a tolerance.
+**These are averages.** Where more than 4 samples count as one, as on a rippled surface, the `sigma`
+of a single piece of 260 samples is below 0.7 times the true one in a quarter of the cases. Average
+it over several profiles before you compare it with a tolerance.
 
 | Error | In `sigma`? | What to do |
 |---|---|---|
@@ -236,7 +238,7 @@ standard deviation of the results.
 ### A wrong light sheet
 
 An error of the calibrated light sheet moves all points together. For a head 300 mm away with 0.05
-mm per pixel:
+mm per pixel ([evidence](evidence/profiles.md#a-wrong-light-sheet)):
 
 | Error of the sheet | Angle | A height | A step of 2 mm | A level surface |
 |---|---:|---:|---:|---|
@@ -262,5 +264,6 @@ so `sigma` is too.
 - **Look at several profiles.** A stain or a reflection moves along the part, a real gap does not.
 - **Set a robust loss**, and read the reason when a piece has none.
 - **Do not saturate** the stripe at an edge that you measure.
-- Keep speckle low. At a contrast of 0.3 the scatter of a step is three times that at 0.1, and 3 %
-  of the gaps between sharp edges are above 3 `sigma`, by up to 0.3 mm.
+- Keep speckle low. At a contrast of 0.3 the scatter of a step is three times that at 0.1, and 4 to
+  6 % of the gaps between sharp edges are above 3 `sigma`, by up to 0.3 mm
+  ([evidence](evidence/profiles.md#wrong-and-sure-of-it)).

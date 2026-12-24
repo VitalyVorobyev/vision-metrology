@@ -90,8 +90,8 @@ impl Profile {
     /// [`ExtremumReject`].
     ///
     /// **An edge or a ridge within a few times the noise can pass.** On rendered scans with a scatter
-    /// of 0.01 mm, a rib of 0.1 mm with a flat top passed in one of 6 cases and read 0.02 mm too
-    /// high, and a ridge with flanks of 17° in half of them, 0.03 mm too low. A hole elsewhere in the
+    /// of 0.01 mm, a rib of 0.1 mm with a flat top passed in one of 8 cases and read 0.02 mm too
+    /// high, and a ridge with flanks of 17° in 4 of 10, 0.03 mm too low. A hole elsewhere in the
     /// range may hide a higher point.
     ///
     /// The time grows with the number of points in `range` times that in `width`.

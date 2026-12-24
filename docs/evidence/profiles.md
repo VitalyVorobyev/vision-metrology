@@ -20,7 +20,7 @@ are measured. Unless a table says otherwise:
   pixel is 0.1 mm of height;
 - a sheet of 0.1 mm (one σ), blur of 0.7 px, a stripe of 160 grey levels, noise of 1.5 grey levels,
   speckle of contrast 0.1;
-- 300 trials for each row, 40 for a map, each with the part at another place.
+- 300 trials for each row, 100 for a map, each with the part at another place.
 
 The columns: the mean error (bias), the spread of the errors, the ratio of the stated standard
 deviation to that spread, the share of errors above 3 stated standard deviations, and the same share
@@ -73,28 +73,14 @@ of less than 5 times the scatter: without these two rules 25 % of the gaps were 
 
 ## Steps
 
-| Angle | Step | Bias | Spread | Stated / observed | Above 3 σ | With the allowance |
-|---:|---|---:|---:|---:|---:|---:|
-| 15° | 0.1, 0.5, 2, 10 mm | 0.000 | 0.010 | 1.00–1.08 | 0.8 % | 0.2 % |
-| 30° | 0.1, 0.5, 2, 10 mm | 0.000 | 0.005 | 0.94–1.03 | 0.7 % | 0 |
-| 45° | 0.1, 0.5, 2, 10 mm | 0.000 | 0.003 | 0.95–1.04 | 0.9 % | 0.1 % |
+@STEPS@
 
 The size of the step does not matter. The spread follows `1 / sin(angle)` and more, since the stripe
 is also wider in height under a small angle.
 
 A step of 0.5 mm at 30° over the thickness of the sheet and the speckle:
 
-| Sheet, σ | Speckle | Spread | Stated / observed | Above 3 σ | With the allowance |
-|---:|---:|---:|---:|---:|---:|
-| 0.05 mm | 0 | 0.004 | **0.55** | **26 %** | 0 |
-| | 0.1 | 0.005 | 0.72 | 8 % | 0 |
-| | 0.3 | 0.009 | 0.94 | 2.3 % | 0.3 % |
-| 0.1 mm | 0 | 0.003 | **0.63** | **22 %** | 0 |
-| | 0.1 | 0.005 | 0.97 | 0.7 % | 0 |
-| | 0.3 | 0.016 | 0.97 | 1.7 % | 1.0 % |
-| 0.2 mm | 0 | 0.002 | 0.93 | 1.3 % | 0 |
-| | 0.1 | 0.016 | 0.97 | 1.0 % | 0.7 % |
-| | 0.3 | 0.035 | 1.00 | 0.7 % | 0.7 % |
+@SHEETS@
 
 **Without speckle the stated value is too small.** A level piece crosses no pixel row, so its
 samples share the error of the extractor at one phase, 0.02 to 0.04 px, and their residuals do not
@@ -103,13 +89,7 @@ show it. A stripe that is saturated 4 or 12 times has the same: 0.74 and 0.70, w
 
 **Short pieces.** The height of a level piece by its length:
 
-| Length, samples | Spread | Stated / observed | Above 3 σ | With the allowance |
-|---|---:|---:|---:|---:|
-| 1 mm, 20 | 0.0052 | 0.98 | 1.0 % | 0 |
-| 2 mm, 40 | 0.0037 | 1.05 | 0.3 % | 0 |
-| 3 mm, 60 | 0.0030 | 0.91 | 4.7 % | 0 |
-| 5 mm, 100 | 0.0025 | 0.95 | 4.7 % | 0 |
-| 12 mm, 240 | 0.0015 | 1.07 | 2.0 % | 0 |
+@SHORT@
 
 Taking the samples as independent gives 0.5 for all of these: 3 to 5 neighbours count as one.
 
@@ -180,24 +160,33 @@ Angles in radians, lengths in mm, sections in mm².
 | 8 mm wide, 2.5 mm high: section | −0.002 | 0.021 | 0.96 | 2.3 % |
 | crown | 0.001 | 0.006 | 1.96 | 0 % |
 
-A radius needs a long arc: at 150° and 3 mm the arc spans 30°, and the radius scatters by 0.4 mm. On
-a steep bead the scatter of the sheet beside it is too large a value for the crown, by 2.
+A radius needs a long arc: at 150° and 3 mm the arc spans 30°, and the radius scatters by 0.4 mm.
+
+## What has no crown
+
+`Profile::extremum` smooths the profile by a parabola, which gives a number for any shape. *No test*
+is what it gives; *refused* is what the test of the shape and of the fall on both sides leaves out.
+Lengths in mm, a width of 1 mm, and 2 for the widest bead. The range reaches 0.5 mm past the shape.
+
+@CROWNS@
+
+A hole up to a quarter of the width is allowed. A flat top reads high because the parabola overshoots
+at its edges, and a ridge reads low because it is cut. **With less than about 10 times the scatter of
+0.01 mm between top and foot the shapes cannot be told apart**, and one of 8 low ribs and 4 of 10
+flat ridges pass. The limits were chosen on other scans than these.
 
 ## Height maps
 
-50 images, 0.2 mm apart, in cells of 0.1 × 0.2 mm, with a plate that is tilted by about 1°. The
-volume is that of a dome 1.5 mm high and 4 mm wide, 9.425 mm³, and the allowance counts over its
-area.
+50 images, 0.2 mm apart, in cells of 0.1 × 0.2 mm, with a plate that is tilted by about 1°; 100 maps
+for each row. The volume is that of a dome 4 mm wide, 9.425 mm³ at a height of 1.5 mm, and the
+allowance counts over its area.
 
-| Scan | Volume: bias | Spread | Stated / observed | With the allowance | Plate under the dome: spread | Stated / observed |
-|---|---:|---:|---:|---:|---:|---:|
-| speckle 0.1 | −0.011 | 0.017 | 0.67 | 0 | 0.0004 | 0.67 |
-| speckle 0.3 | −0.005 | 0.045 | 0.79 | 0 | 0.0009 | 1.00 |
-| a ripple of 0.02 mm, 4 mm long | −0.003 | 0.040 | 4.3 | 0 | 0.0023 | 1.9 |
-| jolts of 0.02 mm along the feed and 0.005 mm up | −0.031 | 0.044 | 1.17 | 0 | 0.0008 | 1.6 |
+@MAPS@
 
-Without the allowance 12 % of the volumes in the first row are above 3 σ. The step from the plate to
-a pad of 0.1 and 0.8 mm has a bias of −0.0003 mm, a spread of 0.0008 mm and a ratio of 1.1.
+The cells under the dome of 1.5 mm scatter by 0.024 mm, those of the plate by 0.012: the stripe is
+wider on a flank. So the noise is taken under the mask, with the shape taken out by the third
+differences of neighbouring cells. With the noise of the plate, in the column beside it, the stated
+value of a high dome is a third too small. @PADS@
 
 **A cell of one sample leaves holes.** With cells as wide as a sample, 2 % of the cells of the dome
 stayed empty by chance, and the volume was 0.15 mm³ too small, 9 σ. `missing_area` said so. With two
@@ -219,14 +208,34 @@ correlation, 3000 for each row; the factor is how many samples count as one:
 
 | Samples | Factor | Median, stated over true | Below 0.7 | Above 1.5 | Above 2 |
 |---:|---:|---:|---:|---:|---:|
-| 260 | 1 | 1.00 | 0 % | 0.8 % | 0 % |
-| 260 | 3 | 0.96 | 3.8 % | 5.4 % | 0.7 % |
-| 260 | 9 | 0.91 | 15 % | 11 % | 5.1 % |
-| 120 | 3 | 0.92 | 14 % | 9.0 % | 3.5 % |
-| 500 | 9 | 0.95 | 6.0 % | 7.5 % | 2.3 % |
+| 260 | 1 | 1.96 | 0 % | 100 % | 30 % |
+| 120 | 3 | 1.14 | 0 % | 5.6 % | 0.7 % |
+| 260 | 3 | 1.13 | 0 % | 4.5 % | 0.4 % |
+| 500 | 3 | 0.98 | 0 % | 1.4 % | 0.1 % |
+| 260 | 9 | 0.86 | 24 % | 4.9 % | 0.2 % |
+| 500 | 9 | 0.94 | 10 % | 4.7 % | 0.4 % |
 
-A single value that is far too large comes from a sum of correlations that followed the noise. A
+A piece of up to 250 samples takes at least 4 neighbours for one, and less from there to 1000. That
+is why independent samples state twice their error, and why only a stripe with a longer correlation,
+such as one with a ripple, states too little. A single value that is far too large comes from a sum of correlations that followed the noise. A
 height map reads the correlation from up to 128 rows and columns.
+
+## A wrong light sheet
+
+A calibration error of the light sheet moves all points together. Without noise, for a level and for
+a step of 2 mm around the height at which the sheet is pivoted, 300 mm away:
+
+| Error of the sheet | Angle | A height, mm | A step of 2 mm, mm | Slope of a level, µm per mm |
+|---|---:|---:|---:|---:|
+| 0.05 mm along its normal | 15° | 0.187 | 0.0013 | 0 |
+| | 30° | 0.087 | 0.0007 | 0 |
+| | 45° | 0.050 | 0.0005 | 0 |
+| 0.1° about the profile | 15° | 0.007 | 0.0131 | 0 |
+| | 30° | 0.003 | 0.0061 | 0 |
+| | 45° | 0.002 | 0.0035 | 0 |
+| 0.1° about the vertical | 15° | | 0 | 6.5 |
+| | 30° | | 0 | 3.0 |
+| | 45° | | 0 | 1.75 |
 
 ## What was left out
 

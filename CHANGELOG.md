@@ -21,9 +21,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     `plane_step` measure on it under a mask. A cell without a sample stays missing, and each result
     says how much is.
   - The standard deviation allows for the speckle and pixels that neighbouring samples share. On
-    rendered scans it is that of repeated measurements to within 10 % for most features, and a third
-    too small for a volume ([evidence](docs/evidence/profiles.md)). It does not hold a wrong
-    calibration, or a reflection over a whole piece.
+    rendered scans it is 0.9 to 1.3 times that of repeated measurements for most features
+    ([evidence](docs/evidence/profiles.md)). It does not hold a wrong calibration, or a reflection
+    over a whole piece.
   - `fit_plane` for points in space, with a covariance and the robust losses.
 - **Regions, from an image to measured blobs**, in Rust and Python, with a
   [guide](docs/regions.md):

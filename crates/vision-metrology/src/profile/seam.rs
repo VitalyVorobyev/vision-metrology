@@ -319,8 +319,8 @@ impl Profile {
         }
         let (outside, next) = beyond?;
         let height = |i: usize| {
-            let lit = light(i) >= DARK;
-            Some(place((*self.points.get(i)?)?)).filter(|_| lit)
+            let p = (*self.points.get(i)?)?;
+            (light(i) >= DARK).then(|| place(p))
         };
         if let Some(end) = halfway(height, at.0, step, drop) {
             return Some((end, pitch * pitch / 12.0));

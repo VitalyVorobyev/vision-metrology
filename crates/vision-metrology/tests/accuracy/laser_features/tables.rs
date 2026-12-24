@@ -477,6 +477,52 @@ fn maps() {
 
 /// What an error of the light sheet does to one image: a step of 2 mm, its lower level and its
 /// tilt.
+/// What single pieces state for a point, on series whose correlation is known.
+#[test]
+#[ignore = "a table"]
+fn one_sigma() {
+    println!("\n| samples | factor | median, stated / true | < 0.7 % | > 1.5 % | > 2 % | none % |");
+    for (n, a) in [
+        (260, 0.0),
+        (120, 0.5),
+        (260, 0.5),
+        (500, 0.5),
+        (260, 0.8),
+        (500, 0.8),
+    ] {
+        let factor: f64 = (1.0 + a) / (1.0 - a);
+        let mut stated: Vec<f64> = (0..3000)
+            .filter_map(|i| {
+                let mut noise = Noise::new((first_seed() + i) * 1000);
+                let mut e = 0.0;
+                let points: Vec<_> = (0..n + 60)
+                    .map(|k| {
+                        e = a * e + noise.normal();
+                        let x = 0.05 * f64::from(k - 60);
+                        (k >= 60).then(|| Point2f::new(x as f32, (0.01 * e) as f32))
+                    })
+                    .collect();
+                let all = -0.01..0.05 * n as f32;
+                let piece = Profile::new(points).line(all, &PieceConfig::default());
+                let sigma = piece.unwrap().fit.unwrap().point_sigma()?;
+                Some(sigma / (0.01 * (factor / (1.0 - a * a)).sqrt()))
+            })
+            .collect();
+        stated.sort_by(f64::total_cmp);
+        let share = |f: &dyn Fn(f64) -> bool| {
+            100.0 * stated.iter().filter(|v| f(**v)).count() as f64 / stated.len() as f64
+        };
+        println!(
+            "| {n} | {factor:.0} | {:.2} | {:.1} | {:.1} | {:.1} | {:.1} |",
+            stated[stated.len() / 2],
+            share(&|v| v < 0.7),
+            share(&|v| v > 1.5),
+            share(&|v| v > 2.0),
+            100.0 * (1.0 - stated.len() as f64 / 3000.0)
+        );
+    }
+}
+
 #[test]
 #[ignore = "a table"]
 fn wrong_sheet() {

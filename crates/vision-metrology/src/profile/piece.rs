@@ -178,7 +178,8 @@ impl Profile {
 
     /// Fit a circle to the points with `x` in `range`, such as the rounding of a bend or an edge.
     ///
-    /// The radius of a short arc is badly known, and its covariance says so.
+    /// The radius of a short arc is badly known, and its covariance says so. On rendered bends the
+    /// stated standard deviation was 0.97 to 1.32 times the real scatter.
     ///
     /// # Errors
     /// As [`line`](Self::line).
