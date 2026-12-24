@@ -1,7 +1,8 @@
 name: Security Audit
 
 # Weekly, and on demand (`gh workflow run audit.yml --ref <branch>`); never on a pull
-# request. The dependencies, the unsafe code, and the readers of files from outside.
+# request. The dependencies, the unsafe code, the readers of files from outside, and the
+# tests without optimisation.
 on:
   schedule:
     - cron: "0 5 * * 1"
@@ -75,6 +76,31 @@ jobs:
           cargo +nightly miri test -p vision-metrology --lib
           --no-default-features --features laser,warp --
           laser::gather:: warp::apply:: --skip polar_followed_by_its_inverse
+
+  unoptimised:
+    name: Tests without optimisation
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Fetch offline image fixtures
+        run: git lfs pull --include="docs/assets/sources/*.png"
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      # Every other run of the tests is optimised. The workspace's own crates are not
+      # optimised here; their dependencies are, which keeps the correlation tests short.
+      - name: Test
+        run: >-
+          cargo test --workspace --all-features
+          --config 'profile.test.opt-level=0'
+          --config 'profile.test.package."*".opt-level=2'
 
   fuzz:
     name: Fuzz the file readers
