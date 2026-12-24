@@ -14,11 +14,18 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-vision-metrology = { path = "../crates/vision-metrology", default-features = false, features = ["matching", "metric", "serde"] }
+vision-metrology = { path = "../crates/vision-metrology", default-features = false, features = ["matching", "metric", "serde", "surface"] }
 
 [[bin]]
 name = "shape_model"
 path = "fuzz_targets/shape_model.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "reference_model"
+path = "fuzz_targets/reference_model.rs"
 test = false
 doc = false
 bench = false

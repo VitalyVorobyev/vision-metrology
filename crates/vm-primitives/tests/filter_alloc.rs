@@ -4,7 +4,7 @@
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::cell::Cell;
 
-use vm_primitives::{BorderMode, FilterWorkspace, Image, ImageView, ImageViewMut};
+use vm_primitives::{BorderMode, FilterWorkspace, Image, ImageView, ImageViewMut, LocalStats};
 
 thread_local! {
     static ACTIVE: Cell<bool> = const { Cell::new(false) };
@@ -108,8 +108,31 @@ fn warmed_filter_workspace_into_allocates_nothing() {
         &mut strided_dst_u8,
     )
     .unwrap();
+    let mut stats = LocalStats::default();
+    ws.local_stats_into(&src_u8, 9, None, BorderMode::Clamp, &mut stats)
+        .unwrap();
+    ws.local_stats_into(&src_f32, 9, None, BorderMode::Clamp, &mut stats)
+        .unwrap();
 
     let n = allocations(|| {
+        for r in [9, 0, 4] {
+            ws.local_stats_into(
+                strided_src_f32,
+                r,
+                Some(strided_src_u8),
+                BorderMode::Constant(1.0),
+                &mut stats,
+            )
+            .unwrap();
+            ws.local_stats_into(
+                &src_u8,
+                r,
+                Some(strided_src_u8),
+                BorderMode::Reflect101,
+                &mut stats,
+            )
+            .unwrap();
+        }
         for r in [3, 1, 2] {
             ws.box_mean_into(&src_u8, r, &mut dst_u8).unwrap();
             ws.box_mean_with_border_into(&src_u8, r, BorderMode::Constant(5), &mut dst_u8)

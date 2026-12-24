@@ -24,6 +24,8 @@ pub mod relate;
 pub mod scale;
 #[cfg(feature = "segment")]
 pub mod segment;
+#[cfg(feature = "surface")]
+pub mod surface;
 #[cfg(feature = "warp")]
 pub mod warp;
 
@@ -126,6 +128,8 @@ pub mod prelude {
         label_components, otsu_threshold, remove_border_regions, threshold_band, threshold_binary,
         threshold_hysteresis, threshold_local_contrast, watershed,
     };
+    #[cfg(feature = "surface")]
+    pub use crate::surface::{InspectConfig, Inspection, Limit, ReferenceModel, SurfaceInspector};
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};
 }

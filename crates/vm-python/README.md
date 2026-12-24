@@ -131,7 +131,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `edge` (1-D) | `Edge1DDetector`, `Edge1DConfig`, `EdgePeak`, `LevelCrossing1D`, `HalfContrastConfig`, `LevelEdge` |
 | `edge` (2-D) | `Edge2DDetector`, `detect_edges`, `Edge2DConfig`, `Edgel` |
 | `edge` (profiles) | `ProfileSampler` (`sample` returns value, derivative and validity arrays; `sigma` is its config) |
-| `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median`, `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat` |
+| `filter` | `FilterWorkspace`, `box_mean`, `binomial`, `gaussian`, `median`, `erode_gray`, `dilate_gray`, `open_gray`, `close_gray`, `morph_gradient`, `top_hat`, `black_hat`, `local_stats`, `LocalStats` |
 | `prep` | `combine_images` (with an array or a number), `linear_map`, `stretch_contrast`, `ShadingCorrection`, `to_luma`, `check_image`, `ImageCheck` |
 | `laser` | `LaserExtractor`, `extract_laser_line`, `LaserExtractConfig`, `LaserLine`, `LaserSample` |
 | `lsd` | `LsdDetector`, `detect_line_segments`, `LsdConfig`, `LineSegment` |
@@ -149,6 +149,7 @@ Each Rust config is a Python class with keyword arguments, for example
 | `scale` | `estimate_scale_moments`, `estimate_scale_logpolar`, `find_scale_invariant_roi`, `find_scale_invariant_center`, `ScaleEstimate`, `MomentScaleConfig`, `LogPolarScaleConfig`, `ScaleInvariantConfig` |
 | `segment` | `Segmenter`, `otsu_threshold`, `threshold_binary`, `adaptive_threshold`, `threshold_band`, `threshold_hysteresis`, `threshold_local_contrast`, `combine_masks`, `invert_mask`, `fill_holes`, `label_components`, `keep_regions`, `remove_border_regions`, `gray_features`, `GrayFeatures`, `inscribed_circles`, `InscribedCircle`, `component_stats`, `ComponentStats`, `blob_features`, `BlobFeatures`, `MinAreaRect`, `watershed`, `grow_regions`, `boundaries`, `boundaries_of_mask`, `BoundaryLoop` (`kind` is a string; `is_clipped` and `signed_area` are attributes), `iso_contours`, `IsoContour` |
 | `contour` | `build_contour_graph`, `build_graph_from_edgels`, `ContourGraph` (`segment_primitives`, `chains` with the fields of `ChainConfig` as keywords, `edge_curve` for `GraphEdge::to_curve`), `ContourChain`, `smooth_polyline`, `simplify_polyline_rdp`, `segment_polyline`, `ContourSegmentConfig`, `ContourPrimitive` |
+| `surface` | `ReferenceModel` (`add`, `merge`, `mean`, `spread`, `count`, `save`, `load`), `SurfaceInspector` (`inspect`, `region`, `config`), `InspectConfig`, `Limit`, `Inspection` (`mask` is an attribute) |
 | `morph` | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary`, `chamfer_distance`, `euclidean_distance` |
 
 **Not bound:**

@@ -38,6 +38,8 @@ mod metric;
 mod relate;
 #[path = "invariance/segment.rs"]
 mod segment;
+#[path = "invariance/surface.rs"]
+mod surface;
 #[path = "invariance/warp.rs"]
 mod warp;
 
@@ -51,6 +53,7 @@ fn every_operator_has_a_row() {
         measure::TABLE,
         metric::IMAGES,
         segment::TABLE,
+        surface::TABLE,
         warp::TABLE,
     ];
     let points = [
