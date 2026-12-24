@@ -273,10 +273,10 @@ pub fn stated_sigma() -> Result<()> {
     let bottom = top + step * dims.len() as f32;
     let mut svg = Svg::new(
         bottom + 58.0,
-        "On real parts the stated error is too small for most dimensions",
+        "On real parts the stated error is too small for half of the dimensions",
         "Stated standard deviation over the error seen between three lights",
     );
-    svg.legend(80.0, &["35 good parts", "42 defective parts"]);
+    svg.legend(80.0, &["Good parts", "Defective parts"]);
     let x = Axis {
         range: (0.25, 2.0),
         ticks: [0.25, 0.5, 1.0, 2.0].map(|v| (v, format!("{v}×"))).to_vec(),

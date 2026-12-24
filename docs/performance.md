@@ -47,23 +47,26 @@ compared with libblur in [filters](evidence/filters.md).
 
 ## Accuracy in ordinary conditions
 
-On a sharp synthetic image with a little noise. Each row is the worst condition of its sweep, so most are
-better.
+On synthetic data, with known truth. Each row is the worst of its conditions, so most are better.
 
 | Operator | Unit | Worst \|bias\| | Worst σ | Envelope (bias / σ) |
 |---|---|---:|---:|---|
-| `Edge2DDetector` position | px | 0.0013 | 0.0313 | 0.002 / 0.047 |
-| `Edge1DDetector` position | px | 0.0274 | 0.0243 | 0.041 / 0.037 |
-| `Caliper` (rect) position | px | 0.0213 | 0.0332 | 0.032 / 0.05 |
+| `Edge2DDetector`, one edge point | px | 0.031 | 0.029 | 0.046 / 0.043 |
+| `Edge1DDetector`, one edge point | px | 0.032 | 0.057 | 0.048 / 0.086 |
+| `Caliper` (rect), one edge point | px | 0.070 | 0.019 | 0.105 / 0.029 |
 | `fit_circle` radius and centre, arcs of 90° and more | px | 0.0332 | 0.1349 | 0.05 / 0.21 |
 | `ShapeMatcher` translation | px | 0.003 | 0.011 | 0.02 / 0.03 |
 | `ShapeMatcher` rotation | deg | 0.000 | 0.001 | 0.05 / 0.05 |
 | `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
 | `corr::find` position, oblique texture | px | 0.0107 | 0.0046 | 0.016 / 0.007 |
 
-- **The first three rows** have an edge blur of σ 0.5 and 1 px and a noise of 2 grey levels, at five angles. The other rows
-  are those of the next section, whose sweeps have no extreme condition.
-- **σ is that of one edge point.** A line or a circle through many points is steadier.
+- **One edge point:** a straight edge at 0 to 45°, without blur up to a blur of σ 1 px, without noise and with a noise
+  of σ 2 grey levels. The settings are the defaults, with a σ of 1 px for `Edge1DDetector`. The error depends on where the edge lies between pixels, and the bias is
+  that of the worst place. For a caliper it falls to 0.044 px at a blur of σ 1 px
+  ([phase sweep](evidence/edges-and-calipers.md#sub-pixel-phase-sweep-and-the-locking-index)).
+- **`fit_circle`:** 40 points with a noise of up to 0.15 px, and up to 10% of them outliers.
+- **`ShapeMatcher`:** images without noise and `Refinement::LeastSquares`. The bias is the mean over the places or angles.
+- **`LsdDetector`:** up to a blur of σ 2 px with 5 grey levels of noise. **`corr::find`:** 1 grey level of noise.
 - **A real part adds its own errors.** The light on a rounded edge moved one edge by 0.03 to 0.19 px on
   [pressed parts](evidence/repeatability.md#how-much-one-edge-is-off).
 

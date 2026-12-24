@@ -461,7 +461,8 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
 
   <h2 id="accuracy">Subpixel accuracy on synthetic images</h2>
   <p class="section-lead">
-    Bias and spread on sharp images with a little noise. Each row is the worst condition of its sweep.
+    Bias and spread with known truth. Each row is the worst of its conditions, which
+    <a href="{perf_doc_url}#accuracy-in-ordinary-conditions">the guide</a> lists.
     A real part adds the errors of its light and its shape.
   </p>
   {ordinary_table_html}

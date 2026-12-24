@@ -12,9 +12,9 @@ station, and green is the smoothed centreline.
 ## When to use it
 
 Use it when the band follows an open curve and you know roughly where it runs. The prior can come
-from a reference part, the previous frame, a fixture pose or a robot program. It may be shifted,
-turned or smoothly bent by up to the tracking reach, 15 px by default
-([how far exactly](evidence/bead.md#bead-tracking-convergence)).
+from a reference part, the previous frame, a fixture pose or a robot program. It may be shifted
+or turned by up to the tracking reach, 15 px by default. A bend may be less: 7 to 13 px where it repeats
+about every 100 px, and 3 to 4 px every 50 to 60 px ([how far exactly](evidence/bead.md#bead-tracking-convergence)).
 
 Use something else for:
 - **Lines and circles of a located part:** a [`Caliper`](measure.md) or a `MetrologyModel`.
@@ -143,9 +143,9 @@ With [coupled pairing](#coupled-pairing) two numbers together say how good the f
 - the `evidence` of the first pass, in `track.passes[0].path` (Python:
   `passes[0].path_evidence`): how much the walls stand out. It grows with their contrast.
 
-The path's `margin` (`path_margin`) is low when a parallel line was nearly as good.
+The path's `margin` (`path_margin`) is low when a parallel line was nearly as good, and the station's `margin` says where.
 
-On cracks in concrete, a gate of support ≥ 0.55 and evidence ≥ 0.4 still accepts 32% of the calls
+On cracks in concrete, tracked from a prior up to 8 px off, a gate of support ≥ 0.55 and evidence ≥ 0.4 still accepts 32% of the calls
 that left the crack, and rejects 28% of the good ones. Of the calls it accepts 4% are wrong, against
 9% of all calls ([numbers](../tools/bead_eval/README.md#the-librarys-operator)). Set both limits on
 images of your own surface, wrong lines included. With the default pairing only the support is
@@ -210,7 +210,7 @@ together, as one path along the curve. On cracks it stays on the right line
 - Use it with `passes = 1`: a later pass searches around the line already chosen.
 - `min_margin` must be `None`, and `clearance` becomes a cost instead of a gate.
 - Where one wall is masked or off the image, the other is still measured. The station is then
-  `OneSided` and has no width.
+  `OneSided` and has no width. The wall is in `samples[i].wall` (Python: `wall`, and `wall_side` for which of the two).
 - [Judge the result](#is-it-the-right-line) by its support and its evidence together.
 
 The next section shows it in code.

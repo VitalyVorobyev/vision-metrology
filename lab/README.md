@@ -8,8 +8,8 @@ verdict for each part ([below](#inspect-parts)).
 
 ![The Inspect page: a plate whose corner is 2° off, its calipers and fits, and the table of verdicts](../docs/assets/lab-inspect.png)
 
-Eight drawn plates after a run. The selected one fails because its corner is 92°. The frame with two parts is
-uncertain, because the recipe expects one.
+Eight drawn plates after a run. The selected one fails: its corner is 92°, and the smaller angle there
+is 88°. The frame with two parts is uncertain, because the recipe expects one.
 
 It runs two ways with the same interface and full algorithm parity:
 - **Desktop app (Tauri).** Calls the Rust library directly, plus opens local folders lazily by path.

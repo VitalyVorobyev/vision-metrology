@@ -1,12 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 486" width="760" height="486" role="img" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif">
 <title>Stated standard deviation over observed error, for twelve dimensions</title>
 <rect width="760" height="486" rx="8" fill="#ffffff"/>
-<text x="20.0" y="30.0" text-anchor="start" font-size="17" fill="#191919"><tspan font-weight="600">On real parts the stated error is too small for most dimensions</tspan></text>
+<text x="20.0" y="30.0" text-anchor="start" font-size="17" fill="#191919"><tspan font-weight="600">On real parts the stated error is too small for half of the dimensions</tspan></text>
 <text x="20.0" y="51.0" text-anchor="start" font-size="13" fill="#666666">Stated standard deviation over the error seen between three lights</text>
 <circle cx="26.0" cy="75.5" r="5" fill="#257de0" stroke="#ffffff" stroke-width="2"/>
-<text x="37.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">35 good parts</text>
-<circle cx="157.0" cy="75.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
-<text x="168.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">42 defective parts</text>
+<text x="37.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">Good parts</text>
+<circle cx="136.0" cy="75.5" r="5" fill="#f47230" stroke="#ffffff" stroke-width="2"/>
+<text x="147.0" y="80.0" text-anchor="start" font-size="13" fill="#191919">Defective parts</text>
 <line x1="210.0" y1="120.0" x2="210.0" y2="428.0" stroke="#e6e6e6"/>
 <text x="210.0" y="447.0" text-anchor="middle" font-size="12" fill="#666666">0.25×</text>
 <line x1="383.3" y1="120.0" x2="383.3" y2="428.0" stroke="#e6e6e6"/>

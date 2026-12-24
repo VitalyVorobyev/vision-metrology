@@ -237,30 +237,17 @@ fn edge1d_signal(edge_x: f32, sigma: f32, lsb: f32, trial: u64) -> Vec<u8> {
         .collect()
 }
 
-/// Edge blur, in px, and noise, in grey levels, of the edge sweeps.
-const EDGE_SIGMAS: [f32; 4] = [0.5, 1.0, 2.0, 3.0];
-const EDGE_NOISES: [f32; 3] = [0.0, 2.0, 5.0];
-/// What a sharp image has: the `_ordinary` rows.
-const ORDINARY_SIGMAS: [f32; 2] = [0.5, 1.0];
-const ORDINARY_NOISES: [f32; 1] = [2.0];
-
 fn edge1d_sweep() -> Measured {
-    edge1d_over(&EDGE_SIGMAS, &EDGE_NOISES)
-}
-
-fn edge1d_ordinary_sweep() -> Measured {
-    edge1d_over(&ORDINARY_SIGMAS, &ORDINARY_NOISES)
-}
-
-fn edge1d_over(sigmas: &[f32], noises: &[f32]) -> Measured {
+    let sigmas = [0.5f32, 1.0, 2.0, 3.0];
+    let noises = [0.0f32, 2.0, 5.0];
     let offsets = [0.0f32, 0.25, 0.5, 0.75];
     const TRIALS_NOISY: u64 = 25;
 
     let mut det = Edge1DDetector::new();
     let mut cells = Vec::new();
 
-    for &sigma in sigmas {
-        for &lsb in noises {
+    for &sigma in &sigmas {
+        for &lsb in &noises {
             for &offset in &offsets {
                 let edge_x = 32.0 + offset;
                 let trials = if lsb > 0.0 { TRIALS_NOISY } else { 1 };
@@ -328,15 +315,9 @@ const EDGE2D_SIZE: usize = 96;
 const EDGE2D_MARGIN: f32 = 16.0;
 
 fn edge2d_sweep() -> Measured {
-    edge2d_over(&EDGE_SIGMAS, &EDGE_NOISES)
-}
-
-fn edge2d_ordinary_sweep() -> Measured {
-    edge2d_over(&ORDINARY_SIGMAS, &ORDINARY_NOISES)
-}
-
-fn edge2d_over(sigmas: &[f32], noises: &[f32]) -> Measured {
     let angles_deg = [0.0f32, 30.0, 45.0, 60.0, 90.0];
+    let sigmas = [0.5f32, 1.0, 2.0, 3.0];
+    let noises = [0.0f32, 2.0, 5.0];
     const TRIALS_NOISY: u64 = 5;
 
     let mut det = Edge2DDetector::new();
@@ -344,7 +325,7 @@ fn edge2d_over(sigmas: &[f32], noises: &[f32]) -> Measured {
 
     for &angle_deg in &angles_deg {
         let angle = angle_deg.to_radians();
-        for &sigma in sigmas {
+        for &sigma in &sigmas {
             // `Hysteresis::Auto` derives thresholds from *this frame's* peak
             // response — at a heavy blur + high noise combination the true
             // edge's own peak is weak enough that noise-driven local maxima
@@ -370,7 +351,7 @@ fn edge2d_over(sigmas: &[f32], noises: &[f32]) -> Measured {
                 high: 0.4 * clean_peak,
             };
 
-            for &lsb in noises {
+            for &lsb in &noises {
                 let trials = if lsb > 0.0 { TRIALS_NOISY } else { 1 };
                 let mut errs = Vec::new();
                 for trial in 0..trials {
@@ -406,15 +387,9 @@ fn edge2d_over(sigmas: &[f32], noises: &[f32]) -> Measured {
 // ── Caliper (measure) ────────────────────────────────────────────────────
 
 fn caliper_sweep() -> Measured {
-    caliper_over(&EDGE_SIGMAS, &EDGE_NOISES)
-}
-
-fn caliper_ordinary_sweep() -> Measured {
-    caliper_over(&ORDINARY_SIGMAS, &ORDINARY_NOISES)
-}
-
-fn caliper_over(sigmas: &[f32], noises: &[f32]) -> Measured {
     let angles_deg = [0.0f32, 30.0, 45.0, 60.0, 90.0];
+    let sigmas = [0.5f32, 1.0, 2.0, 3.0];
+    let noises = [0.0f32, 2.0, 5.0];
     let half_widths = [1.0f32, 3.0, 6.0, 10.0];
     let offsets = [0.0f32, 0.25, 0.5, 0.75];
     const TRIALS_NOISY: u64 = 15;
@@ -423,9 +398,9 @@ fn caliper_over(sigmas: &[f32], noises: &[f32]) -> Measured {
 
     for &angle_deg in &angles_deg {
         let angle = angle_deg.to_radians();
-        for &sigma in sigmas {
+        for &sigma in &sigmas {
             for &half_width in &half_widths {
-                for &lsb in noises {
+                for &lsb in &noises {
                     let trials = if lsb > 0.0 { TRIALS_NOISY } else { 1 };
                     let mut errs = Vec::with_capacity(trials as usize * offsets.len());
                     for &offset in &offsets {
@@ -1368,12 +1343,9 @@ struct Row {
 /// | Row                                 | measured \|bias\| | measured sigma | envelope bias | envelope sigma |
 /// |--------------------------------------|-------------------:|----------------:|---------------:|-----------------:|
 /// | edge1d_position (px)                 | 0.042               | 0.095            | 0.07            | 0.15              |
-/// | edge1d_position_ordinary (px, 2026-12-24) | 0.0274 | 0.0243 | 0.041 | 0.037 |
 /// | edge2d_position (px)                 | 0.097               | 1.608            | 0.15            | 2.40              |
-/// | edge2d_position_ordinary (px, 2026-12-24) | 0.0013 | 0.0313 | 0.002 | 0.047 |
 /// | caliper_rect_position (px)           | 0.026               | 0.062            | 0.05            | 0.12              |
-/// | caliper_rect_position_ordinary (px, 2026-12-24) | 0.0213 | 0.0332 | 0.032 | 0.05 |
-/// | fit_circle_radius_and_centre (px)    | 0.325               | 1.135            | 0.50            | 1.75              |
+/// | fit_circle_radius_and_centre (px)    | 0.400               | 1.038            | 0.50            | 1.75              |
 /// | fit_circle_ordinary (px, 2026-12-24) | 0.0332              | 0.1349           | 0.05            | 0.21              |
 /// | lsd_ends_ordinary (px, 2026-12-24)   | 1.5892              | 1.0331           | 2.4             | 1.55              |
 /// | shape_matcher_translation (px)       | 0.003               | 0.011            | 0.02            | 0.03              |
@@ -1672,34 +1644,16 @@ const ROWS: &[Row] = &[
         sigma_envelope: 0.15,
     },
     Row {
-        name: "edge1d_position_ordinary",
-        measure: edge1d_ordinary_sweep,
-        bias_envelope: 0.041,
-        sigma_envelope: 0.037,
-    },
-    Row {
         name: "edge2d_position",
         measure: edge2d_sweep,
         bias_envelope: 0.15,
         sigma_envelope: 2.40,
     },
     Row {
-        name: "edge2d_position_ordinary",
-        measure: edge2d_ordinary_sweep,
-        bias_envelope: 0.002,
-        sigma_envelope: 0.047,
-    },
-    Row {
         name: "caliper_rect_position",
         measure: caliper_sweep,
         bias_envelope: 0.05,
         sigma_envelope: 0.12,
-    },
-    Row {
-        name: "caliper_rect_position_ordinary",
-        measure: caliper_ordinary_sweep,
-        bias_envelope: 0.032,
-        sigma_envelope: 0.05,
     },
     Row {
         name: "fit_circle_radius_and_centre",

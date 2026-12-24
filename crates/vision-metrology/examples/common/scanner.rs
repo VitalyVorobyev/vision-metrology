@@ -210,6 +210,7 @@ impl Scanner {
         let mut top = f64::NEG_INFINITY;
         if self.shadows {
             // Over the whole lit band: a surface that rises along the feed is higher beside its middle.
+            // What is higher still, but beside the band, throws no shadow.
             for i in -nx..=nx {
                 for j in -ny..=ny {
                     top = top.max(surface(i as f64 * step, j as f64 * step).unwrap_or(top));

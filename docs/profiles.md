@@ -13,7 +13,7 @@ images → laser: stripe centres → metric: points in mm → profile: pieces, s
 
 A rendered scan of two sheets with a gap, a step of 0.3 mm and a weld spot. Top: one image, with the stripe that was
 found. Middle: its section, heights enlarged four times, with the fitted faces and the two ends of the gap.
-Bottom: the height map of 50 images. The bright cells in the gap are stray points: noise taken for a stripe.
+Bottom: the height map of 50 images. The bright and the black cells in the gap are stray points: noise taken for a stripe.
 
 `profile_dimensions` runs the whole chain on drawn images of a part of known size, and checks its
 own numbers: [in Rust](../crates/vision-metrology/examples/profile_dimensions.rs) and [in

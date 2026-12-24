@@ -174,6 +174,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **A calibrated tilted (Scheimpflug) sensor cannot be used.** The rig export of
   calibration-rs carries it, and the importer refuses it: it needs a sensor model in
   `CameraModel`.
+- **A laser column without a stripe can give a point from noise.** Such points stand in the gap of the
+  [profile figure](../profiles.md). A test of the strength against the column's own noise could drop them.
+- **`InsufficientData` says "points"** also where images are missing, as in `SurfaceInspector`.
+
 
 ## Edges
 
@@ -213,6 +217,11 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Laser extractor over u16/f32.** The generic scan loop makes the full matrix cheap. The
   u16 and f32 agreement checks are one combined test (`laser/tests.rs`); split them when the
   matrix is extended.
+- **No measurement has been compared with a part of certified size**, and no laser scan with known
+  heights exists. The next evidence should come from there, not from more drawn scenes.
+- **`import_laser_plane` is not fuzzed**, unlike the other importers.
+- **`tests/caliper_bits.rs` checks its hash on macOS arm64 only**, which CI does not run.
+
 
 ## Code health
 
@@ -243,7 +252,7 @@ moves results or meaning.
 - **Python: a missing file is `ConfigError` from `ReferenceModel.load`** and `OSError` from
   `load_laser_plane`.
 - **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook
-  and the two tools with their own `Cargo.lock` are not checked.
+  and `fuzz` are not checked.
 
 ## Cross-correlation
 
@@ -285,6 +294,10 @@ moves results or meaning.
   patches give no result, on the development split mostly as `Ambiguous`.
 - **The pose audit at scale.** corrmatch now has scale search, so `pose_audit`'s ZNCC
   cross-check can cover scaled poses.
+- **`corr::find` can return one place twice with `min_distance: 0`**, more often since corrmatch 0.4.1.
+  corrmatch refines two neighbours to the same place. Drop duplicates there.
+- **`CorrMatch::new` says that the pose is fixed** without a covariance to show for it.
+
 
 ## Lab
 
@@ -300,3 +313,7 @@ moves results or meaning.
   subsampled colour.
 - **Desktop distribution is unsigned.** A real distribution needs a signing identity and
   macOS notarization.
+- **The two apps can disagree on the warning about clipped pixels** at the limit itself: one compares the share as
+  `f32`, the other as `f64`.
+- **The browser version accepts `"0.1"` and `true` as numbers of a recipe** when it is saved. The import and the
+  desktop app refuse them.
