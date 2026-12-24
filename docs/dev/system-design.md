@@ -43,7 +43,7 @@ acquire → [metric: undistort / rectify] → matching: locate → pose as fixtu
 ```
 
 `warp` does the resampling; `corr` and `scale` assist the locator. `contour`, `segment`,
-`lsd` and `laser` are standalone extractors. `curve` is the geometry of what they and the
+`lsd` and `laser` are standalone extractors. `profile` measures on lifted stripes with `fit` and `relate`, and collects them into height maps. `curve` is the geometry of what they and the
 bead tracker return: one polyline type with arc length, frames, nearest-point queries and
 signed offsets. Its `f64` station kernels are the bead tracker's too, and it maps onto a
 plane through `metric`, point by point, so derivatives and offsets are taken in

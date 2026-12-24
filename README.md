@@ -102,6 +102,8 @@ and [Python bindings](crates/vm-python).
   observations and the quality summary.
 - [Laser stripes and profiles](docs/laser.md): stripe centres per row or column, and
   3-D points in millimetres from a calibrated light sheet.
+- [Measuring on laser profiles](docs/profiles.md): a step, gap, bead section, flatness or volume in
+  millimetres, with its standard deviation. Experimental.
 - [Metric measurement](docs/metric.md): pixels to millimetres on a plane, poses,
   rectified views and calibration import.
 - [Registration](docs/registration.md): masked translation between frames, its support,

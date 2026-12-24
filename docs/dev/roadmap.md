@@ -60,6 +60,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Correlation and registration | Template search validated on synthetic texture, and for its precision on reduced photographs. It loses copies where the scene repeats the template. Translation limited by texture, mask support and band-pass covariance. Local similarity remains experimental | Calibrate false acceptance on new motion and illumination sequences |
 | Warp, calibration, mosaic and rig pose | Validated for tested mapping, validity masks and synthetic geometry. Real stitching is illustrative | Measure independent physical distances across the seam with known plane height |
 | Laser extraction and profile | Limited. Synthetic stripe, gap, axis and ray-plane checks. Gallery stripe is simulated | Real saturated and reflective scans with verified heights across pixel types |
+| Profile features and height maps | Limited, experimental. Rendered scans with noise, speckle, saturation, shadows and reflections: the stated σ holds, and points that are wrong together do not show | Scans of parts with known heights |
 
 ---
 
@@ -75,7 +76,7 @@ conditions. *Limited* means that a specific missing check matters to real use.
 | Regions | Otsu and adaptive thresholds, binary morphology, chamfer distance, labelling, shape features, boundaries, watershed | Hole filling, region set operations and selection, grey-value features, hysteresis and local-contrast thresholds, exact distance transform |
 | Surface | Top-hat, black-hat, median, box mean (`u8`) | Local deviation, local mean beyond `u8`, shading correction, comparison with a reference, detection of thin lines such as scratches at a chosen scale |
 | Preparation | Filters, warp, undistortion | Image arithmetic, lookup tables and histograms, colour input to planes, bicubic sampling, exposure and sharpness checks |
-| Laser 3-D | Stripe centres, profile in millimetres | Step, gap, flush and angle on a profile; height map, plane fit, volume |
+| Laser 3-D | Stripe centres, profile in millimetres; step, gap, flush, corner, bend radius, crown and area on it; height map with plane, flatness, volume and step | Splitting a profile into its pieces; registration of a map to a reference |
 
 ---
 
@@ -122,12 +123,12 @@ surface-defect dataset is registered and evaluated the same way.
 
 ### 0.8: laser 3-D profiles
 
-- **Profile features:** step, gap, flush and angle on a profile in millimetres.
-- **Height maps** assembled from profiles with given poses: plane fit, height relative to a
-  plane, volume, with missing samples kept as missing.
+- **Scans of parts with known heights.** The features of `profile` and the height maps were tested on rendered images
+  only, and no public set of laser scans has heights that were measured in another way. They need a gauge block step, a gap and a
+  volume on a real head, over several exposures and surfaces.
 
-**Accept:** accuracy rows on synthetic scenes with occlusion and saturation. The operators
-stay experimental until scans with independently known heights confirm them.
+**Accept:** bias and stated over observed standard deviation on those parts, in `docs/evidence/`. Then the operators are no longer
+experimental.
 
 ### 0.9 to 1.0: hardening
 
