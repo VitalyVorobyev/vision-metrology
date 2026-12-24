@@ -299,7 +299,7 @@ required-features = ["matching", "warp"]
 
 [[example]]
 name = "gen_showcase"
-required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "surface", "warp"]
 
 [[example]]
 name = "birdseye_mosaic"

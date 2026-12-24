@@ -209,8 +209,11 @@ impl Scanner {
         );
         let mut top = f64::NEG_INFINITY;
         if self.shadows {
+            // Over the whole lit band: a surface that rises along the feed is higher beside its middle.
             for i in -nx..=nx {
-                top = top.max(surface(i as f64 * step, 0.0).unwrap_or(top));
+                for j in -ny..=ny {
+                    top = top.max(surface(i as f64 * step, j as f64 * step).unwrap_or(top));
+                }
             }
         }
         let hidden = |p: [f64; 3], eye: [f64; 3]| {
