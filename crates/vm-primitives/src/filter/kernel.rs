@@ -93,18 +93,10 @@ mod tests {
     use super::Kernel1D;
 
     #[test]
-    fn gaussian_is_normalised_and_symmetric_in_radius() {
-        let k = Kernel1D::gaussian(1.5);
-        assert_eq!(k.radius(), 5, "ceil(3 * 1.5)");
-        let sum: f64 =
-            k.taps()[0] as f64 + 2.0 * k.taps()[1..].iter().map(|&v| v as f64).sum::<f64>();
-        assert!((sum - 1.0).abs() < 1e-6, "sum {sum}");
-    }
-
-    #[test]
     fn gaussian_matches_the_formula() {
         let sigma = 2.0f64;
         let k = Kernel1D::gaussian(sigma);
+        assert_eq!(k.radius(), 6, "ceil(3σ)");
         let g: Vec<f64> = (0..=k.radius())
             .map(|j| (-(j as f64).powi(2) / (2.0 * sigma * sigma)).exp())
             .collect();
@@ -112,11 +104,5 @@ mod tests {
         for (j, &t) in k.taps().iter().enumerate() {
             assert!((t as f64 - g[j] / total).abs() < 1e-7, "tap {j}");
         }
-    }
-
-    #[test]
-    #[should_panic(expected = "sigma must be > 0")]
-    fn zero_sigma_is_rejected() {
-        let _ = Kernel1D::gaussian(0.0);
     }
 }

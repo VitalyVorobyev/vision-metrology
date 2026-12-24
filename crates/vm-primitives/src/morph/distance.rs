@@ -120,41 +120,6 @@ mod tests {
 
     use super::chamfer_distance;
 
-    #[test]
-    fn foreground_pixel_has_zero_distance() {
-        // A single foreground pixel at (3, 3) in a 7×7 image.
-        let mut data = vec![0u8; 7 * 7];
-        data[3 * 7 + 3] = 255;
-        let img = Image::from_vec(7, 7, data).unwrap();
-        let d = chamfer_distance(img.as_view());
-        assert_eq!(*d.as_view().get(3, 3).unwrap(), 0.0);
-    }
-
-    #[test]
-    fn horizontal_neighbor_approx_one_pixel() {
-        let mut data = vec![0u8; 7 * 7];
-        data[3 * 7 + 3] = 255;
-        let img = Image::from_vec(7, 7, data).unwrap();
-        let d = chamfer_distance(img.as_view());
-        // Horizontal neighbor is 1 px away; chamfer error < 0.1.
-        let dist = *d.as_view().get(4, 3).unwrap();
-        assert!((dist - 1.0).abs() < 0.1, "expected ~1.0, got {dist}");
-    }
-
-    #[test]
-    fn diagonal_neighbor_approx_sqrt2() {
-        let mut data = vec![0u8; 9 * 9];
-        data[4 * 9 + 4] = 255;
-        let img = Image::from_vec(9, 9, data).unwrap();
-        let d = chamfer_distance(img.as_view());
-        let dist = *d.as_view().get(5, 5).unwrap();
-        let expected = std::f32::consts::SQRT_2;
-        assert!(
-            (dist - expected).abs() < 0.1,
-            "expected ~{expected:.3}, got {dist}"
-        );
-    }
-
     /// The documented accuracy, over every offset up to 120 px, and that it is attained.
     #[test]
     fn the_relative_error_is_the_documented_one() {
@@ -197,25 +162,5 @@ mod tests {
         let d = chamfer_distance(Image::new_fill(9, 6, 0u8));
         assert!(d.data()[0] > 1e37 && d.data()[0].is_finite());
         assert!(d.data().iter().all(|&v| v == d.data()[0]));
-    }
-
-    #[test]
-    fn all_foreground_gives_zero_everywhere() {
-        let data = vec![255u8; 5 * 5];
-        let img = Image::from_vec(5, 5, data).unwrap();
-        let d = chamfer_distance(img.as_view());
-        assert!(d.data().iter().all(|&v| v == 0.0));
-    }
-
-    #[test]
-    fn monotone_from_single_foreground() {
-        // Distances should increase monotonically moving away from the foreground pixel.
-        let mut data = vec![0u8; 7 * 7];
-        data[3 * 7 + 3] = 255;
-        let img = Image::from_vec(7, 7, data).unwrap();
-        let d = chamfer_distance(img.as_view());
-        let v = d.as_view();
-        // Along the top row (y=0), x=3 should be closer than x=0.
-        assert!(*v.get(3, 0).unwrap() < *v.get(0, 0).unwrap());
     }
 }

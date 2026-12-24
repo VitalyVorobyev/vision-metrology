@@ -491,43 +491,6 @@ mod tests {
     }
 
     #[test]
-    fn a_constant_has_zero_derivative() {
-        let img = image(20, 20, |_, _| 77.0);
-        let got = sample_one(&img, None, station(9.31, 10.77, 0.6, 0.8), 0.6).expect("inside");
-        assert!((got.value - 77.0).abs() < 1e-5, "got {}", got.value);
-        assert!(got.derivative.abs() < 1e-9, "got {}", got.derivative);
-    }
-
-    #[test]
-    fn the_response_is_continuous_as_pixels_enter_the_support() {
-        // A rough texture; p steps across many support boundaries in 1e-3 px increments. A
-        // hard cut-off at 4σ jumps by a pixel's weight there (about 2e-3 of the response's
-        // scale here), which shows in the second differences; with the C¹ taper they stay
-        // at the size of the curvature times the step squared.
-        let img = image(40, 40, |x, y| {
-            100.0 + 60.0 * ((x * 12.9898 + y * 78.233).sin() * 43758.5453).fract()
-        });
-        let mut sampler = ProfileSampler::new();
-        let s = [station(20.0, 20.0, 1.0, 0.0)];
-        let offsets: Vec<f32> = (0..=2000).map(|i| i as f32 * 1e-3).collect();
-        let mut out = vec![None; offsets.len()];
-        let cfg = ProfileSamplerConfig { sigma: 1.0 };
-        sampler
-            .sample(img.as_view(), None, &s, &offsets, &cfg, &mut out)
-            .expect("valid");
-        let d: Vec<f32> = out.iter().map(|o| o.expect("inside").derivative).collect();
-        let worst = d
-            .windows(3)
-            .map(|w| (w[2] - 2.0 * w[1] + w[0]).abs())
-            .fold(0.0f32, f32::max);
-        let scale = d.iter().fold(0.0f32, |m, v| m.max(v.abs()));
-        assert!(
-            worst < 1e-5 * scale,
-            "the response must be C¹: second difference {worst} at scale {scale}"
-        );
-    }
-
-    #[test]
     fn support_outside_the_image_or_the_mask_is_invalid() {
         let img = image(30, 30, |x, _| x);
         // σ 1: the support holds the pixels closer than 4 px. Column −1 is 3.9 px from

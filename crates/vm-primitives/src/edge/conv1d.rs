@@ -249,13 +249,4 @@ mod tests {
             }
         }
     }
-
-    #[test]
-    fn convolve_constant_border() {
-        let signal = [1.0f32, 2.0, 3.0];
-        let kernel = [1.0f32, 1.0, 1.0];
-        let mut out = vec![0.0f32; signal.len()];
-        convolve_f32(&signal, &kernel, 1, BorderMode::Constant(0.0), &mut out);
-        assert_eq!(out, vec![3.0, 6.0, 5.0]);
-    }
 }

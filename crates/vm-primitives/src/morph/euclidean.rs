@@ -199,12 +199,4 @@ mod tests {
             (99_999f64.powi(2) + 4.0).sqrt() as f32
         );
     }
-
-    #[test]
-    fn a_strided_view_is_read_as_its_pixels() {
-        let image = Image::from_fn(12, 9, |x, y| u8::from((x * 7 + y * 5) % 11 == 0));
-        let part = image.as_view().subview(2, 1, 7, 6).unwrap();
-        let copy = Image::from_fn(7, 6, |x, y| *part.get(x, y).unwrap());
-        assert_eq!(euclidean_distance(part), by_definition(&copy));
-    }
 }

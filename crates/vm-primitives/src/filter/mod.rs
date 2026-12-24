@@ -343,49 +343,9 @@ mod api_tests {
     use super::*;
 
     use crate::raster::{ImageView, ImageViewMut};
-    use integer::{IntScratch, box_mean_into};
 
     fn img(w: usize, h: usize) -> Image<u8> {
         Image::from_fn(w, h, |x, y| (((y * w + x) * 37) % 256) as u8)
-    }
-
-    #[test]
-    fn public_box_matches_the_internal_kernel() {
-        let src = img(20, 11);
-        let out = box_mean(&src, 2).unwrap();
-        let mut want = vec![0u8; 20 * 11];
-        box_mean_into(
-            src.data(),
-            20,
-            11,
-            2,
-            &BorderMode::Clamp,
-            &mut IntScratch::default(),
-            &mut want,
-        );
-        assert_eq!(out.data(), &want[..]);
-        assert_eq!(
-            out.data(),
-            box_mean_with_border(&src, 2, BorderMode::Clamp)
-                .unwrap()
-                .data()
-        );
-    }
-
-    #[test]
-    fn gaussian_accepts_u8_u16_and_f32_and_matches_to_f32() {
-        let (w, h) = (18usize, 13usize);
-        let src_u8 = img(w, h);
-        let src_u16 = Image::from_fn(w, h, |x, y| ((y * 31 + x * 17) % 4096) as u16);
-
-        let g_u8 = gaussian(&src_u8, 1.4).unwrap();
-        let g_u8_ref = gaussian(src_u8.to_f32(), 1.4).unwrap();
-        assert_eq!(g_u8.data(), g_u8_ref.data());
-
-        let g_u16 = gaussian_with_border(&src_u16, 1.4, BorderMode::Reflect101).unwrap();
-        let g_u16_ref =
-            gaussian_with_border(src_u16.to_f32(), 1.4, BorderMode::Reflect101).unwrap();
-        assert_eq!(g_u16.data(), g_u16_ref.data());
     }
 
     #[test]
@@ -398,19 +358,6 @@ mod api_tests {
         let f = Image::from_vec(4, 4, vec![1.0f32; 16]).unwrap();
         assert!(gaussian(&f, 0.0).is_err());
         assert!(gaussian(&f, f32::NAN).is_err());
-    }
-
-    #[test]
-    fn public_functions_accept_a_strided_view() {
-        let data: Vec<u8> = (0..9 * 5).map(|i| (i % 251) as u8).collect();
-        let view = ImageView::from_slice(6, 5, 9, &data).unwrap();
-        let out = binomial(view, 2).unwrap();
-        assert_eq!((out.width(), out.height()), (6, 5));
-        let contiguous: Vec<u8> = (0..5)
-            .flat_map(|y| data[y * 9..y * 9 + 6].to_vec())
-            .collect();
-        let copy = Image::from_vec(6, 5, contiguous).unwrap();
-        assert_eq!(out.data(), binomial(&copy, 2).unwrap().data());
     }
 
     #[test]

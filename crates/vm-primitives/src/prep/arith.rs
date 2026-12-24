@@ -293,6 +293,8 @@ mod tests {
                 let nan: Vec<bool> = got.data().iter().map(|v| v.is_nan()).collect();
                 assert_eq!(nan, [false, true, false], "{op:?}");
             }
+            let got = combine_images(&img, op, &other).unwrap();
+            assert_eq!(f64::from(got.data()[2]), exact(op, 3.0, 2.0), "{op:?}");
         }
         let bytes: Image<u8> = linear_map(&img, 10.0, 0.0).unwrap();
         assert_eq!(bytes.data(), [10, 0, 30]);

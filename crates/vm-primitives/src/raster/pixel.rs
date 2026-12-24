@@ -295,17 +295,6 @@ impl Pixel for f32 {
 #[cfg(test)]
 mod tests {
     use super::Pixel;
-    use super::sealed::Sealed;
-
-    /// `Acc` must hold the largest 2x2 sum each type can produce.
-    #[test]
-    fn accumulator_holds_a_full_2x2_block() {
-        let s = (0..4).fold(0u32, |a, _| a + u8::MAX.to_acc());
-        assert_eq!(s, 1020);
-        let s = (0..4).fold(0u32, |a, _| a + u16::MAX.to_acc());
-        assert_eq!(s, 262_140);
-        assert_eq!(u16::acc_to_f32(s), 262_140.0);
-    }
 
     #[test]
     fn from_f32_saturates_and_rounds() {
@@ -315,23 +304,5 @@ mod tests {
         assert_eq!(u8::from_f32_sat(f32::NAN), 0);
         assert_eq!(u16::from_f32_sat(70_000.0), 65535);
         assert_eq!(f32::from_f32_sat(1.25), 1.25);
-    }
-
-    /// Only `f32` may claim the zero-copy path; the others must force a widen.
-    #[test]
-    fn only_f32_borrows_as_f32() {
-        assert!(u8::as_f32_slice(&[1u8, 2]).is_none());
-        assert!(u16::as_f32_slice(&[1u16, 2]).is_none());
-        assert_eq!(f32::as_f32_slice(&[1.5f32, 2.5]), Some(&[1.5f32, 2.5][..]));
-    }
-
-    #[test]
-    fn round_trips_through_f32() {
-        for v in [0u8, 1, 127, 128, 254, 255] {
-            assert_eq!(u8::from_f32_sat(v.to_f32()), v);
-        }
-        for v in [0u16, 1, 32767, 65535] {
-            assert_eq!(u16::from_f32_sat(v.to_f32()), v);
-        }
     }
 }

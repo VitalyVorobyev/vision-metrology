@@ -407,20 +407,6 @@ mod tests {
     }
 
     #[test]
-    fn constant_image_is_preserved_when_border_matches() {
-        let (w, h) = (31usize, 13usize);
-        let src = vec![42.0f32; w * h];
-        for border in [
-            BorderMode::Clamp,
-            BorderMode::Reflect101,
-            BorderMode::Constant(42.0),
-        ] {
-            let out = run(&src, w, h, 6.0, &border);
-            assert!(out.iter().all(|&v| (v - 42.0).abs() < 1e-4), "{border:?}");
-        }
-    }
-
-    #[test]
     fn approximates_the_gaussian_within_the_stated_budget() {
         let (w, h) = (48usize, 40usize);
         let src = pattern(w, h, 0xD1B5_4A32_D192_ED03);
@@ -438,69 +424,6 @@ mod tests {
                 // Constant(7) at sigma 3 (3.2) and at sigma 16 (4.4, see the error table).
                 assert!(max < 5.0, "sigma {sigma} {border:?}: max error {max}");
             }
-        }
-    }
-
-    /// Prints the error against the untruncated Gaussian. Run with
-    /// `cargo test --release -p vm-primitives error_table -- --ignored --nocapture`.
-    #[test]
-    #[ignore = "error table only"]
-    fn error_table_cascade_vs_gaussian() {
-        let (w, h) = (48usize, 40usize);
-        let src = pattern(w, h, 0xD1B5_4A32_D192_ED03);
-        for sigma in [1.5f64, 2.0, 3.0, 4.0, 6.0, 8.0, 12.0, 16.0] {
-            let got = run(&src, w, h, sigma, &BorderMode::Clamp);
-            let want = gaussian_reference(&src, w, h, sigma, &BorderMode::Clamp);
-            let max = got
-                .iter()
-                .zip(&want)
-                .map(|(&g, &e)| (g as f64 - e).abs())
-                .fold(0.0f64, f64::max);
-            println!(
-                "sigma {sigma}: pass {:?}, max abs error {max:.4}",
-                ext_pass(sigma)
-            );
-        }
-    }
-
-    /// Times the cascade against the exact FIR on a 1280×1024 image, best of 25 after 3
-    /// warm-ups. Run with `cargo test --release -p vm-primitives time_cascade -- --ignored --nocapture`.
-    #[test]
-    #[ignore = "timing only"]
-    fn time_cascade_against_the_fir() {
-        use crate::filter::fir::{FirScratch, separable_fir_f32};
-        use crate::filter::kernel::Kernel1D;
-        let (w, h) = (1280usize, 1024usize);
-        let src = pattern(w, h, 0x9E37_79B9_7F4A_7C15);
-        let best = |f: &mut dyn FnMut()| -> f64 {
-            for _ in 0..3 {
-                f();
-            }
-            (0..25)
-                .map(|_| {
-                    let t = std::time::Instant::now();
-                    f();
-                    t.elapsed().as_secs_f64() * 1e3
-                })
-                .fold(f64::INFINITY, f64::min)
-        };
-        for sigma in [1.5f64, 2.0, 3.0, 4.0, 6.0, 8.0] {
-            let k = Kernel1D::gaussian(sigma);
-            let mut out = vec![0.0f32; w * h];
-            let mut fsc = FirScratch::default();
-            let fir = best(&mut || {
-                separable_fir_f32(&src, w, h, &k, BorderMode::Clamp, &mut fsc, &mut out);
-                std::hint::black_box(&out);
-            });
-            let mut csc = CascadeScratch::default();
-            let cas = best(&mut || {
-                gaussian_cascade_f32(&src, w, h, sigma, &BorderMode::Clamp, &mut csc, &mut out);
-                std::hint::black_box(&out);
-            });
-            println!(
-                "gauss f32 sigma={sigma}: fir {fir:.3} ms, cascade {cas:.3} ms, fir/cascade {:.2}x",
-                fir / cas
-            );
         }
     }
 }

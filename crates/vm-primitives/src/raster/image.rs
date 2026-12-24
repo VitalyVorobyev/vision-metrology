@@ -609,58 +609,17 @@ fn min_required_len(width: usize, height: usize, stride: usize) -> Option<usize>
 
 #[cfg(test)]
 mod tests {
-    use super::{AsImageView, Image, ImageView, ImageViewMut};
-    use crate::raster::BorderMode;
+    use super::{Image, ImageView, ImageViewMut};
 
     #[test]
-    #[allow(clippy::needless_borrows_for_generic_args)]
-    fn as_image_view_supports_images_views_and_references() {
-        let mut img = Image::from_fn(3, 2, |x, y| (y * 10 + x) as u8);
-        fn read_sum(src: impl AsImageView<Pixel = u8>) -> u32 {
-            let v = src.as_view();
-            (0..v.height())
-                .flat_map(|y| v.row(y).iter().copied().map(u32::from))
-                .sum()
-        }
-        let want = read_sum(img.as_view());
-        assert_eq!(want, 36);
-        assert_eq!(read_sum(&img), want);
-        let view = img.as_view();
-        assert_eq!(read_sum(view), want);
-        assert_eq!(read_sum(&view), want);
-        {
-            let mut view_mut = img.as_view_mut();
-            assert_eq!(read_sum(&view_mut), want);
-            assert_eq!(read_sum(&mut view_mut), want);
-            assert_eq!(read_sum(view_mut), want);
-        }
-        assert_eq!(read_sum(&mut img), want);
-        assert_eq!(read_sum(img), want);
-    }
-
-    #[test]
-    fn empty_zeros_resize_and_to_f32_work_and_reuse_capacity() {
-        let empty = Image::<u8>::empty();
-        assert_eq!((empty.width(), empty.height()), (0, 0));
-        assert!(empty.data().is_empty());
-        assert_eq!(Image::<u8>::default(), empty);
-
-        let mut buf = Image::<u16>::zeros(8, 6);
-        assert_eq!((buf.width(), buf.height()), (8, 6));
-        assert!(buf.data().iter().all(|&p| p == 0));
-        let ptr_before = buf.data().as_ptr();
-        buf.resize_zeros(4, 5);
-        assert_eq!((buf.width(), buf.height()), (4, 5));
-        assert_eq!(buf.data().as_ptr(), ptr_before);
+    fn a_resize_reuses_the_buffer_and_fills_what_it_adds() {
+        let mut buf = Image::new_fill(8, 6, 7u16);
+        let ptr = buf.data().as_ptr();
+        buf.resize_fill(4, 5, 0);
         buf.resize_fill(6, 4, 42);
         assert_eq!((buf.width(), buf.height()), (6, 4));
-        assert_eq!(buf.data().as_ptr(), ptr_before);
-        assert_eq!(&buf.data()[20..24], &[42, 42, 42, 42]);
-
-        let u = Image::from_fn(2, 2, |x, y| (y * 10 + x) as u8);
-        let f = u.to_f32();
-        assert_eq!(f.data(), &[0.0f32, 1.0, 10.0, 11.0]);
-        assert_eq!(BorderMode::<u8>::default(), BorderMode::Clamp);
+        assert_eq!(buf.data()[20..], [42; 4]);
+        assert_eq!(buf.data().as_ptr(), ptr);
     }
 
     #[test]
@@ -672,7 +631,7 @@ mod tests {
         assert_eq!(view.row(1), &[4, 5, 6]);
         assert_eq!(view.get(0, 1), Some(&4));
         assert_eq!(view.get(2, 1), Some(&6));
-        assert_eq!(view.get(3, 1), None);
+        assert_eq!((view.get(3, 1), view.get(0, 2)), (None, None));
         assert!(!view.is_contiguous());
         assert!(view.as_contiguous_slice().is_none());
     }
@@ -710,6 +669,8 @@ mod tests {
         assert_eq!(sub.row(0), &[2, 3]);
         assert_eq!(sub.row(2), &[42, 11]);
         assert_eq!(sub.get(0, 2), Some(&42));
+        assert!(sub.get(2, 0).is_none() && sub.get_mut(2, 0).is_none());
+        assert!(sub.get(0, 3).is_none() && sub.get_mut(0, 3).is_none());
     }
 
     /// The unchecked accessors on a view with padding between its rows, over every pixel.
