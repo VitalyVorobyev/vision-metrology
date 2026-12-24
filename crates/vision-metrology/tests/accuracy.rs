@@ -140,6 +140,10 @@ mod boundaries;
 #[path = "accuracy/laser_profile.rs"]
 mod laser_profile;
 
+// Steps, gaps, bends, beads and height maps on the images of a synthetic scanner.
+#[path = "accuracy/laser_features.rs"]
+mod laser_features;
+
 // ── shared fixtures ──────────────────────────────────────────────────────
 
 /// A tiny seeded xorshift64* — deterministic noise without an external RNG
@@ -2091,6 +2095,72 @@ const ROWS: &[Row] = &[
         measure: boundaries::iso_disc_distance,
         bias_envelope: 0.038,
         sigma_envelope: 0.039,
+    },
+    Row {
+        // Measured: |bias| 0.0014, sigma 0.0136. ~1.5x, rounded.
+        name: "profile_step",
+        measure: laser_features::step_height,
+        bias_envelope: 0.0021,
+        sigma_envelope: 0.021,
+    },
+    Row {
+        // Measured: |bias| 0.0411, sigma 0.0571. ~1.5x, rounded.
+        name: "profile_gap",
+        measure: laser_features::gap,
+        bias_envelope: 0.062,
+        sigma_envelope: 0.086,
+    },
+    Row {
+        // Measured: |bias| 0.0017, sigma 0.0076. ~1.5x, rounded.
+        name: "profile_flush",
+        measure: laser_features::flush,
+        bias_envelope: 0.0026,
+        sigma_envelope: 0.012,
+    },
+    Row {
+        // Measured: |bias| 0.0004, sigma 0.0014. ~1.5x, rounded.
+        name: "profile_bend_angle",
+        measure: laser_features::bend_angle,
+        bias_envelope: 0.0006,
+        sigma_envelope: 0.0021,
+    },
+    Row {
+        // Measured: |bias| 0.0007, sigma 0.0292. ~1.5x, rounded. The bias is the mean of the noise, so its
+        // envelope is a tenth of sigma or more.
+        name: "profile_bend_radius",
+        measure: laser_features::bend_radius,
+        bias_envelope: 0.003,
+        sigma_envelope: 0.044,
+    },
+    Row {
+        // Measured: |bias| 0.0076, sigma 0.0217. ~1.5x, rounded.
+        name: "profile_bead_section",
+        measure: laser_features::bead_section,
+        bias_envelope: 0.012,
+        sigma_envelope: 0.033,
+    },
+    Row {
+        // Measured: |bias| 0.0004, sigma 0.0068. ~1.5x, rounded. The bias is the mean of the noise, so its
+        // envelope is a tenth of sigma or more.
+        name: "profile_bead_crown",
+        measure: laser_features::bead_crown,
+        bias_envelope: 0.001,
+        sigma_envelope: 0.01,
+    },
+    Row {
+        // Measured: |bias| 0.0131, sigma 0.0190. ~1.5x, rounded.
+        name: "height_map_volume",
+        measure: laser_features::dome_volume,
+        bias_envelope: 0.02,
+        sigma_envelope: 0.029,
+    },
+    Row {
+        // Measured: |bias| 0.0000, sigma 0.0006. ~1.5x, rounded. The bias is the mean of the noise, so its
+        // envelope is a tenth of sigma or more.
+        name: "height_map_step",
+        measure: laser_features::pad_height,
+        bias_envelope: 0.0005,
+        sigma_envelope: 0.001,
     },
 ];
 

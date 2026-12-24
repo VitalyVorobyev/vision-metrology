@@ -13,8 +13,9 @@ use crate::relate::Measured;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Flatness {
-    /// Width of the zone between two planes parallel to the fitted one that holds the cells. **A drawing limits
-    /// this one.** Noise only makes it wider, by 6 to 8 times the scatter of a cell in all, so it has no standard deviation.
+    /// Width of the zone between two planes parallel to the fitted one that holds the cells. **A
+    /// drawing limits this one.** Noise only makes it wider, by 6 to 8 times the scatter of a cell
+    /// in all, so it has no standard deviation.
     pub zone: f64,
     /// The upper side of the zone over the fitted plane.
     pub highest: f64,
@@ -30,8 +31,9 @@ pub struct Flatness {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Volume {
-    /// Between the plane and the surface where that is above it. Noise around the plane adds to it and to
-    /// [`below`](Self::below), about 0.4 of the scatter of a cell times the area; not to [`net`](Self::net).
+    /// Between the plane and the surface where that is above it. Noise around the plane adds to it
+    /// and to [`below`](Self::below), about 0.4 of the scatter of a cell times the area; not to
+    /// [`net`](Self::net).
     pub above: f64,
     /// Between the plane and the surface where that is below it, never negative.
     pub below: f64,
@@ -53,8 +55,8 @@ pub struct PlaneStep {
     pub angle: f64,
 }
 
-/// The step between two regions of a height map: how far the middle of the region of `other`, the mean of its cells, lies
-/// from the plane `datum`, square to it.
+/// The step between two regions of a height map: how far the middle of the region of `other`, the
+/// mean of its cells, lies from the plane `datum`, square to it.
 ///
 /// ```
 /// use vision_metrology::fit::FitConfig;
@@ -117,13 +119,15 @@ impl HeightMap {
 
     /// The plane through the cells under `mask`, non-zero inside, or through all.
     ///
-    /// Its covariance allows for the correlation of neighbouring cells that their residuals show, along the rows and along the columns: cells
-    /// of one profile share speckle, and a jolt of the feed moves a whole profile. A wave of the surface counts as such noise too.
+    /// Its covariance allows for the correlation of neighbouring cells that their residuals show,
+    /// along the rows and along the columns: cells of one profile share speckle, and a jolt of the
+    /// feed moves a whole profile. A ripple of the surface counts as such noise too.
     ///
     /// The lengths of `cfg` are in the unit of the map.
     ///
     /// # Errors
-    /// [`Error::SizeMismatch`] when the mask does not have the size of the map, and those of [`fit_plane`].
+    /// [`Error::SizeMismatch`] when the mask does not have the size of the map, and those of
+    /// [`fit_plane`].
     pub fn plane(
         &self,
         mask: Option<ImageView<'_, u8>>,
@@ -173,14 +177,18 @@ impl HeightMap {
         Ok(correlation(&rows, fitted) * correlation(&cols, fitted))
     }
 
-    /// How flat the cells under `mask` are, about `plane`: the narrowest zone parallel to it that holds the `share` of them.
+    /// How flat the cells under `mask` are, about `plane`: the narrowest zone parallel to it that
+    /// holds the `share` of them.
     ///
-    /// With a `share` of 1 it holds all of them, also those that a robust loss dropped from the plane. One lost sample then makes it wide; 0.999 leaves out one cell
-    /// in a thousand. The plane of least squares does not give the narrowest zone possible, as ISO 12781 asks for, so the value errs to the wide side.
+    /// With a `share` of 1 it holds all of them, also those that a robust loss dropped from the
+    /// plane. One lost sample then makes it wide; 0.999 leaves out one cell in a thousand. The
+    /// plane of least squares does not give the narrowest zone possible, as ISO 12781 asks for, so
+    /// the value errs to the wide side.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] when `share` is not above 0 and at most 1, [`Error::SizeMismatch`] for a mask of another size, and
-    /// [`Error::InsufficientData`] when no cell under it has a height.
+    /// [`Error::InvalidConfig`] when `share` is not above 0 and at most 1, [`Error::SizeMismatch`]
+    /// for a mask of another size, and [`Error::InsufficientData`] when no cell under it has a
+    /// height.
     pub fn flatness(
         &self,
         plane: &PlaneFit,
@@ -222,11 +230,13 @@ impl HeightMap {
         })
     }
 
-    /// The volume between the surface and `plane` under `mask`: a sum over the cells of the height over the plane times the area of a cell.
+    /// The volume between the surface and `plane` under `mask`: a sum over the cells of the height
+    /// over the plane times the area of a cell.
     ///
-    /// Missing cells are not guessed; their area is beside the result. The standard deviation holds the error of the plane, which grows
-    /// with the area, and the noise of the cells, for which it takes that of the cells of the plane. The error at the
-    /// border of the mask, of half a cell times the height there, is not in it.
+    /// Missing cells are not guessed; their area is beside the result. The standard deviation holds
+    /// the error of the plane, which grows with the area, and the noise of the cells, for which it
+    /// takes that of the cells of the plane. The error at the border of the mask, of half a cell
+    /// times the height there, is not in it.
     ///
     /// # Errors
     /// [`Error::SizeMismatch`] for a mask of another size.

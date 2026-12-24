@@ -1,17 +1,19 @@
 //! A synthetic laser scanner that renders images, with exact truth.
 //!
-//! **Geometry**, millimetres, in the frame of a table: `x` along the profile, `y` along the feed, `z` up.
-//! The laser stands at `(0, 0, 300)` and fans out in the plane `y = 0`. The camera, a pinhole without
-//! distortion, stands 300 mm from the origin at the *angle of triangulation* from the sheet, in the plane
-//! `x = 0`, and looks at the origin. The stripe runs along the image rows, so the scan is by columns.
+//! **Geometry**, millimetres, in the frame of a table: `x` along the profile, `y` along the feed,
+//! `z` up. The laser stands at `(0, 0, 300)` and fans out in the plane `y = 0`. The camera, a
+//! pinhole without distortion, stands 300 mm from the origin at the *angle of triangulation* from
+//! the sheet, in the plane `x = 0`, and looks at the origin. The stripe runs along the image rows,
+//! so the scan is by columns.
 //!
 //! **Surface.** Any height `z(x, y)`, or `None` where there is nothing.
 //!
-//! **Image.** The sheet has a Gaussian thickness. The lit surface is sampled at a third of a pixel in `x` and `y`. Each
-//! sample is as bright as a matt surface at its slope, is dropped where the part hides it from the laser or from the camera,
-//! and is spread over the pixels around its projection. The whole is blurred by the lens, multiplied by speckle, and gets shot and read noise,
-//! saturation and 8-bit rounding. So the widening of the stripe on a slope, its ends at a sharp edge and its fading on a rounding
-//! come from the geometry and are not drawn.
+//! **Image.** The sheet has a Gaussian thickness. The lit surface is sampled at a third of a pixel
+//! in `x` and `y`. Each sample is as bright as a matt surface at its slope, is dropped where the
+//! part hides it from the laser or from the camera, and is spread over the pixels around its
+//! projection. The whole is blurred by the lens, multiplied by speckle, and gets shot and read
+//! noise, saturation and 8-bit rounding. So the widening of the stripe on a slope, its ends at a
+//! sharp edge and its fading on a rounding come from the geometry and are not drawn.
 #![allow(dead_code)]
 
 use nalgebra::{Matrix3, Rotation3, Translation3, UnitQuaternion};
@@ -36,6 +38,15 @@ pub struct Ghost {
     pub strength: f64,
 }
 
+/// A streak of the surface that sends back less light.
+#[derive(Debug, Clone, Copy)]
+pub struct Streak {
+    pub from: f64,
+    pub to: f64,
+    /// Brightness over that of the rest.
+    pub light: f64,
+}
+
 #[derive(Debug, Clone)]
 pub struct Scanner {
     /// Angle between the sheet and the optical axis, degrees.
@@ -56,6 +67,7 @@ pub struct Scanner {
     /// Contrast of the speckle: its σ over the mean brightness.
     pub speckle: f64,
     pub ghost: Option<Ghost>,
+    pub streak: Option<Streak>,
     /// Trace the shadows. Off for surfaces that have none.
     pub shadows: bool,
 }
@@ -74,6 +86,7 @@ impl Default for Scanner {
             noise: 1.5,
             speckle: 0.1,
             ghost: None,
+            streak: None,
             shadows: false,
         }
     }
@@ -244,7 +257,9 @@ impl Scanner {
                 {
                     continue;
                 }
-                let v = matt * (-0.5 * (y / self.sheet).powi(2)).exp();
+                let dull = self.streak.filter(|s| (s.from..s.to).contains(&x));
+                let v =
+                    matt * (-0.5 * (y / self.sheet).powi(2)).exp() * dull.map_or(1.0, |s| s.light);
                 splat(p, v);
                 if let Some(g) = self.ghost.filter(|g| (g.from..g.to).contains(&x)) {
                     splat([x, y, z + g.rise], v * g.strength);
@@ -259,7 +274,8 @@ impl Scanner {
         let size = (self.w, self.h);
         let mut img = self.light(surface);
         blur(&mut img, size, self.blur);
-        // Exposure: the peak of a level surface, from the Gaussian that the sheet and the lens make.
+        // Exposure: the peak of a level surface, from the Gaussian that the sheet and the lens
+        // make.
         let c = self.sin_cos().1;
         let spread = (self.sheet * c / self.mm_per_px).hypot(self.blur);
         let step = self.mm_per_px / 3.0;
@@ -315,6 +331,11 @@ impl Scanner {
             &LaserProfileConfig::default(),
         )
         .expect("the default config is valid")
+    }
+
+    /// Millimetres of height for one pixel of error of the stripe.
+    pub fn height_per_px(&self) -> f64 {
+        self.mm_per_px / self.sin_cos().0
     }
 
     /// Render, extract and lift.

@@ -1,8 +1,8 @@
 //! Measuring on laser profiles in millimetres, and on height maps made of them.
 //!
-//! A [`Profile`] is one stripe in two dimensions, `x` along it and `y` up, with a gap where a scan line has no point. Its
-//! pieces are fitted in ranges that you name, and the dimensions between them carry a standard deviation, as in
-//! [`relate`](crate::relate).
+//! A [`Profile`] is one stripe in two dimensions, `x` along it and `y` up, with a gap where a scan
+//! line has no point. Its pieces are fitted in ranges that you name, and the dimensions between
+//! them carry a standard deviation, as in [`relate`](crate::relate).
 //!
 //! | Feature | Function |
 //! |---|---|
@@ -26,13 +26,14 @@
 //!
 //! Check a value with [`Tolerance::check`](crate::relate::Tolerance::check).
 //!
-//! **Experimental.** The definitions and the numbers were tested on rendered images of a synthetic scanner only,
-//! not on parts of known size.
+//! **Experimental.** The definitions and the numbers were tested on rendered images of a synthetic
+//! scanner only, not on parts of known size.
 //!
 //! # What the standard deviation says
-//! Neighbouring samples of a stripe share speckle and pixels. The covariance of a [`Piece`] allows for it: it
-//! is widened by the correlation that the residuals show ([`Piece::correlation`]). It does not hold an error that
-//! moves all points together, such as a wrong calibration of the light sheet or of the camera.
+//! Neighbouring samples of a stripe share speckle and pixels. The covariance of a [`Piece`] allows
+//! for it: it is widened by the correlation that the residuals show ([`Piece::correlation`]). It
+//! does not hold an error that moves all points together, such as a wrong calibration of the light
+//! sheet or of the camera.
 //!
 //! # Example
 //! ```

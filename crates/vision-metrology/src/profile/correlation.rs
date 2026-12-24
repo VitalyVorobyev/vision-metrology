@@ -3,11 +3,13 @@
 /// The lags looked at. A correlation longer than a fifth of this is cut, and then understated.
 const MAX_LAG: usize = 400;
 
-/// By how much the variance of a mean over these residuals exceeds that of independent ones: `1 + 2 Σ ρ_k`, and not
-/// below 1. Each row holds neighbouring samples in order, with `None` where there is none. `fitted` is the number of parameters
-/// per sample that have been fitted, which makes the residuals look less correlated than the errors are.
+/// By how much the variance of a mean over these residuals exceeds that of independent ones: `1 + 2
+/// Σ ρ_k`, and not below 1. Each row holds neighbouring samples in order, with `None` where there
+/// is none. `fitted` is the number of parameters per sample that have been fitted, which makes the
+/// residuals look less correlated than the errors are.
 ///
-/// The sum ends at the first lag of five times its own value (Sokal's window): further out there is only noise.
+/// The sum ends at the first lag of five times its own value (Sokal's window): further out there is
+/// only noise.
 pub(super) fn correlation(rows: &[Vec<Option<f64>>], fitted: f64) -> f64 {
     let product = |lag: usize| {
         let (mut sum, mut n) = (0.0, 0usize);

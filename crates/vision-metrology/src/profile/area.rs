@@ -16,8 +16,9 @@ use crate::relate::edge::Edge;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Area {
-    /// Between the line and the profile where that is above it, never negative. Noise around the line adds to it, and to
-    /// [`below`](Self::below), about 0.4 of the scatter of a point times the length; not to [`net`](Self::net).
+    /// Between the line and the profile where that is above it, never negative. Noise around the
+    /// line adds to it, and to [`below`](Self::below), about 0.4 of the scatter of a point times
+    /// the length; not to [`net`](Self::net).
     pub above: Measured,
     /// Between the line and the profile where that is below it, never negative.
     pub below: Measured,
@@ -67,19 +68,22 @@ impl Part {
 }
 
 impl Profile {
-    /// The area between the profile and `datum` over the part of the profile with `x` in `range`: the section of
-    /// a weld or sealing bead, or of a groove.
+    /// The area between the profile and `datum` over the part of the profile with `x` in `range`:
+    /// the section of a weld or sealing bead, or of a groove.
     ///
-    /// Neighbouring points are joined by straight lines, and the first and the last of these are cut at the ends of the range, from there
-    /// square to `datum`. Let the range begin and end where the profile lies on it. Two points
-    /// further apart than `max_hole` along `x` are not joined: the stretch counts as [`missing`](Area::missing), and so does what
-    /// lies past the first or last point.
+    /// Neighbouring points are joined by straight lines, and the first and the last of these are
+    /// cut at the ends of the range, from there square to `datum`. Let the range begin and end
+    /// where the profile lies on it. Two points further apart than `max_hole` along `x` are not
+    /// joined: the stretch counts as [`missing`](Area::missing), and so does what lies past the
+    /// first or last point.
     ///
-    /// The standard deviation holds the error of the line and the noise of the points, for which it takes that of the points of
-    /// `datum`. A line that was not fitted ([`Fit::known`]) has none, and neither has the area then.
+    /// The standard deviation holds the error of the line and the noise of the points, for which it
+    /// takes that of the points of `datum`. A line that was not fitted ([`Fit::known`]) has none,
+    /// and neither has the area then.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] for a range that is empty or not finite, and a `max_hole` that is not positive.
+    /// [`Error::InvalidConfig`] for a range that is empty or not finite, and a `max_hole` that is
+    /// not positive.
     pub fn area(
         &self,
         range: Range<f32>,

@@ -23,6 +23,7 @@ include = [
   "/examples/common/corr.rs",
   "/examples/common/ribbon.rs",
   "/examples/common/laser_scene.rs",
+  "/examples/common/scanner.rs",
   "!/tests/caliperbench_protocol.rs",
   # The PCB tests and benches use repository-only photos and showcase helpers.
   "!/tests/real_images.rs",
@@ -207,6 +208,11 @@ name = "laser_profile"
 harness = false
 required-features = ["laser", "metric"]
 
+[[bench]]
+name = "profile"
+harness = false
+required-features = ["profile"]
+
 
 # Examples and integration tests are auto-discovered, so the gated ones need an
 # explicit target entry declaring which module they exercise. Without this,
@@ -239,6 +245,10 @@ required-features = ["contour", "fit"]
 [[example]]
 name = "part_dimensions"
 required-features = ["matching", "measure", "metric", "relate"]
+
+[[example]]
+name = "profile_dimensions"
+required-features = ["laser", "metric", "profile"]
 
 [[example]]
 name = "segmentation"
@@ -412,7 +422,7 @@ required-features = ["measure"]
 
 [[test]]
 name = "accuracy"
-required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metric", "relate", "segment"]
+required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metric", "profile", "relate", "segment"]
 
 [[test]]
 name = "invariance"
@@ -425,6 +435,14 @@ required-features = ["segment"]
 [[test]]
 name = "laser_profile"
 required-features = ["laser", "metric"]
+
+[[test]]
+name = "profile"
+required-features = ["laser", "metric", "profile"]
+
+[[test]]
+name = "height_map"
+required-features = ["corr", "profile", "segment"]
 
 [[test]]
 name = "lens_model"

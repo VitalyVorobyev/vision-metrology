@@ -37,7 +37,8 @@ pub struct Step {
     pub angle: Measured,
 }
 
-/// `fit` with its direction towards positive `x`, and so with its normal up. A vertical one points up.
+/// `fit` with its direction towards positive `x`, and so with its normal up. A vertical one points
+/// up.
 pub(super) fn rightward(fit: &Fit<Line2f>) -> Edge {
     let edge = Edge::from(fit);
     let back = edge.dir.x < 0.0 || (edge.dir.x == 0.0 && edge.dir.y < 0.0);
@@ -75,18 +76,19 @@ pub(super) fn check_angle(max_angle: f64) -> Result<(), Error> {
     }
 }
 
-/// The step from the piece `datum` to the piece `other` beside it, such as the thickness of a sheet that
-/// lies on another, or the flush of two sheets.
+/// The step from the piece `datum` to the piece `other` beside it, such as the thickness of a sheet
+/// that lies on another, or the flush of two sheets.
 ///
-/// It is measured square to `datum`, midway between the ends of the two pieces that face each other. Both lines are extended
-/// to there, so a tilt between them does not shift it as it would at the middle of a piece. It is
-/// positive when `other` is above, along the second coordinate of the profile.
+/// It is measured square to `datum`, midway between the ends of the two pieces that face each
+/// other. Both lines are extended to there, so a tilt between them does not shift it as it would at
+/// the middle of a piece. It is positive when `other` is above, along the second coordinate of the
+/// profile.
 ///
 /// `max_angle`, in radians, is the largest angle between the two that still makes a step.
 ///
 /// # Errors
-/// [`Error::InvalidConfig`] when `max_angle` is not in the range from 0 to below π/2. Pieces at a larger angle, or
-/// over each other, are a result: see [`StepReject`].
+/// [`Error::InvalidConfig`] when `max_angle` is not in the range from 0 to below π/2. Pieces at a
+/// larger angle, or over each other, are a result: see [`StepReject`].
 pub fn step(datum: &Fit<Line2f>, other: &Fit<Line2f>, max_angle: f64) -> Result<Step, Error> {
     check_angle(max_angle)?;
     let a = rightward(datum);
@@ -125,14 +127,15 @@ fn between(a: &Edge, b: &Edge) -> Option<f64> {
 pub struct Corner {
     /// Where the two lines cross. A rounded corner has no point there.
     pub point: MeasuredPoint,
-    /// The angle of the corner in radians, 0 to π: between the directions from the point to the two pieces. A flat
-    /// sheet has π.
+    /// The angle of the corner in radians, 0 to π: between the directions from the point to the two
+    /// pieces. A flat sheet has π.
     pub angle: Measured,
 }
 
 /// The corner of two straight pieces: a bend, a chamfer or the edge of a groove.
 ///
-/// `None` for parallel pieces. Two that are nearly parallel have a corner that is badly determined, and its covariance says so.
+/// `None` for parallel pieces. Two that are nearly parallel have a corner that is badly determined,
+/// and its covariance says so.
 pub fn corner(a: &Fit<Line2f>, b: &Fit<Line2f>) -> Option<Corner> {
     let point = line_line_intersection(a, b)?;
     let (a, b) = (Edge::from(a), Edge::from(b));

@@ -1,5 +1,5 @@
-//! `profile` on points with exact truth: definitions, frames, invariance and every reason for no result. What it does
-//! on rendered images is in `tests/profile_scenes.rs`.
+//! `profile` on points with exact truth: definitions, frames, invariance and every reason for no
+//! result. What it does on rendered images is in `tests/accuracy/laser_features.rs`.
 
 use vision_metrology::fit::{Fit, FitConfig, RobustLoss};
 use vision_metrology::metric::LaserPlane;
@@ -508,13 +508,15 @@ fn a_frame_keeps_up_and_drops_the_feed() {
     }
 }
 
-/// The axes of a sheet's frame lie in the sheet and do not jump over the range of calibrations a head can have.
+/// The axes of a sheet's frame lie in the sheet and do not jump over the range of calibrations a
+/// head can have.
 #[test]
 fn the_frame_of_a_sheet_is_steady() {
     let mut last: Option<ProfileFrame> = None;
     for deg in (-85..=80).step_by(1) {
         for sign in [1.0, -1.0] {
-            // The normal turns about the x axis; the sheet passes 400 mm in front of the camera or closer.
+            // The normal turns about the x axis; the sheet passes 400 mm in front of the camera or
+            // closer.
             let (s, c) = f64::from(deg).to_radians().sin_cos();
             let n = Vec3f::new(0.02, c as f32, s as f32) * sign;
             let d = -(300.0 * s + 150.0 * c) as f32 * sign;
@@ -542,4 +544,20 @@ fn the_frame_of_a_sheet_is_steady() {
         }
     }
     assert!(ProfileFrame::of_sheet(&LaserPlane::new(Vec3f::z(), -300.0).unwrap()).is_err());
+}
+
+/// Two samples in a row that are off by less than 5 times the scatter are noise, whatever drop the
+/// caller gave.
+#[test]
+fn a_drop_within_the_noise_does_not_end_a_face() {
+    // From -10 to 4 mm, and nothing after that.
+    let mut points = sample(|x| (x < 4.01).then_some(0.0), 0.05, 5);
+    for i in [260, 261] {
+        points[i].as_mut().unwrap().y = 0.12;
+    }
+    let p = Profile::new(points);
+    let face = p.line(-9.0..2.0, &PieceConfig::default()).unwrap();
+    let end = p.end_of_face(&face.fit.unwrap(), FaceEnd::Right, 0.1);
+    // Half a sample past the last one.
+    assert!((end.unwrap().unwrap().x - 4.025).abs() < 1e-3);
 }

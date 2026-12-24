@@ -12,9 +12,11 @@ use crate::relate::{Measured, MeasuredPoint};
 /// The edge of a sheet at a gap.
 #[derive(Debug, Clone, PartialEq)]
 pub enum SheetEdge {
-    /// A rounded edge. The gap begins at the outermost point of the circle along the datum face, as on a drawing.
+    /// A rounded edge. The gap begins at the outermost point of the circle along the datum face, as
+    /// on a drawing.
     Round(Fit<Circle2f>),
-    /// A point, such as the end of a sharp edge from [`Profile::end_of_face`] or a [`corner`](super::corner).
+    /// A point, such as the end of a sharp edge from [`Profile::end_of_face`] or a
+    /// [`corner`](super::corner).
     Point(MeasuredPoint),
 }
 
@@ -53,22 +55,24 @@ impl SeamReject {
 pub struct Seam {
     /// Distance of the two edges along the face of the datum sheet, or why there is none.
     pub gap: Result<Measured, SeamReject>,
-    /// The step from the face of the datum sheet to that of the other one, positive when the other one stands higher.
+    /// The step from the face of the datum sheet to that of the other one, positive when the other
+    /// one stands higher.
     pub flush: Step,
 }
 
 /// Gap and flush between two sheets that lie side by side.
 ///
-/// - The **gap** is measured along the face of `datum`, between the outermost points of the two edges. For a rounded edge
-///   that is where the tangent is square to the face. The laser hardly lights that point, so it is taken from the circle.
+/// - The **gap** is measured along the face of `datum`, between the outermost points of the two
+///   edges. For a rounded edge that is where the tangent is square to the face. The laser hardly
+///   lights that point, so it is taken from the circle.
 /// - The **flush** is the [`step`] between the two faces.
 ///
 /// The shortest distance of two rounded edges is
 /// [`circle_circle_distance`](crate::relate::circle_circle_distance).
 ///
 /// # Errors
-/// [`Error::InvalidConfig`] when `max_angle`, in radians, is not in the range from 0 to below π/2. Faces at a larger angle
-/// and edges without a gap are a result: see [`SeamReject`].
+/// [`Error::InvalidConfig`] when `max_angle`, in radians, is not in the range from 0 to below π/2.
+/// Faces at a larger angle and edges without a gap are a result: see [`SeamReject`].
 pub fn seam(datum: &Sheet, other: &Sheet, max_angle: f64) -> Result<Seam, Error> {
     check_angle(max_angle)?;
     let flush = step(&datum.face, &other.face, max_angle)?;
@@ -144,26 +148,38 @@ pub enum FaceEnd {
     Right,
 }
 
-/// Samples in a row that have to be missing, dark or off the face before it ends there.
+/// Samples that have to be missing, [`DARK`] or off the face before it ends there, without one of
+/// half its brightness between them.
 const CONFIRM: usize = 2;
+/// Brightness over that of the face below which there is no surface. A grain of speckle at half of
+/// it is common, and one this dark is not.
+const DARK: f64 = 0.25;
+/// Smallest drop, as a multiple of the scatter of the points of the face.
+const NOISE: f64 = 5.0;
 /// Samples at the end of the face that say how bright it is.
 const LIT: usize = 40;
 
 impl Profile {
     /// Where a face ends at a sharp edge, on its line.
     ///
-    /// - In a profile [from a laser](Self::from_laser) it is where the stripe falls to **half of its brightness** on the
-    ///   face. The image of a stripe reaches past the edge by the blur of the lens, so its last sample lies 1 to 2 px too far out.
-    /// - Where the profile leaves the line by more than `drop`, in its units, before that, or when the brightness is not known, it is
-    ///   where the profile crosses `drop`, or half a sample past the last one before a hole.
+    /// - In a profile [from a laser](Self::from_laser) it is where the stripe falls to **half of
+    ///   its brightness** on the face. The image of a stripe reaches past the edge by the blur of
+    ///   the lens, so its last sample lies 1 to 2 px too far out.
+    /// - Where the profile leaves the line by more than `drop`, in its units and at least 5 times
+    ///   the `rms` of the face, before that, or when the brightness is not known, it is where the
+    ///   profile crosses `drop`, or half a sample past the last one before a hole.
     ///
-    /// The search goes outwards from `face` and ends before two samples in a row that are dark, off the line or missing. At a rounded edge
-    /// the end is not the one that a drawing means: use [`SheetEdge::Round`].
+    /// The search goes outwards from `face`. It passes a grain of speckle or a stain that is dimmer
+    /// than half, and ends at two samples that are missing, off the line or below a quarter of the
+    /// brightness. So a gap has to be 3 samples wide or more, and a stain as dark as that ends the
+    /// face. At a rounded edge the end is not the one that a drawing means: use
+    /// [`SheetEdge::Round`]. A stripe that is overexposed there puts the end too far out.
     ///
-    /// The standard deviation along the face holds the uneven brightness of the stripe, or without it the distance of two samples, `1/√12` of it.
+    /// The standard deviation along the face holds the uneven brightness of the stripe, or without
+    /// it the distance of two samples, `1/√12` of it.
     ///
-    /// `None` when the profile stops with the last scan line, where the edge of the image and not that of the
-    /// sheet may be, and when fewer than 5 points lie on the face.
+    /// `None` when the profile stops with the last scan line, where the edge of the image and not
+    /// that of the sheet may be, and when fewer than 5 points lie on the face.
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] when `drop` is not positive and finite.
@@ -178,12 +194,15 @@ impl Profile {
                 "profile: the drop at the end of a face must be positive",
             ));
         }
+        // A drop within the noise would end the face at the first two samples that are off
+        // together.
+        let drop = f64::from(drop).max(NOISE * f64::from(face.rms));
         let edge = rightward(face);
         let side = match end {
             FaceEnd::Left => -1.0,
             FaceEnd::Right => 1.0,
         };
-        Ok(self.walk(&edge, side, f64::from(drop)).map(|(s, along)| {
+        Ok(self.walk(&edge, side, drop).map(|(s, along)| {
             let station = side * s;
             let p = edge.p + edge.dir * station;
             let (u, n) = (edge.dir, edge.normal());
@@ -241,15 +260,14 @@ impl Profile {
         while off < CONFIRM {
             index = index.checked_add_signed(step)?;
             let next = self.points.get(index)?.map(&place);
-            match next {
-                Some((s, h)) if h.abs() <= drop && light(index) >= 0.5 => {
+            let on_face = next.filter(|(_, h)| h.abs() <= drop);
+            match on_face {
+                Some((s, _)) if light(index) >= 0.5 => {
                     (at, beyond, off) = ((index, s), None, 0);
                 }
                 _ => {
-                    if off == 0 {
-                        beyond = Some((index, next));
-                    }
-                    off += 1;
+                    beyond = beyond.or(Some((index, next)));
+                    off += usize::from(on_face.is_none() || light(index) < DARK);
                 }
             }
         }

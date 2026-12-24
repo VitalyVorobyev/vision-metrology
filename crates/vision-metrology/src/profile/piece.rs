@@ -26,16 +26,18 @@ pub struct PieceConfig {
     pub fit: FitConfig,
     /// Smallest number of points in the range. Default 10.
     pub min_points: usize,
-    /// Longest stretch of the range without a point, at its ends too, as a share of the length of the range, in `(0, 1]`.
-    /// A longer one is a shadow or a range that misses the part. Default 0.2.
+    /// Longest stretch of the range without a point, at its ends too, as a share of the length of
+    /// the range, in `(0, 1]`. A longer one is a shadow or a range that misses the part. Default
+    /// 0.2.
     pub max_hole: f32,
-    /// Smallest share of the points in the range that the fit has to use, in `[0, 1]`. A robust loss that drops more
-    /// than the rest has found another shape there. Default 0.8.
+    /// Smallest share of the points in the range that the fit has to use, in `[0, 1]`. A robust
+    /// loss that drops more than the rest has found another shape there. Default 0.8.
     pub min_used: f32,
-    /// How many neighbouring points count as one independent one, at least 1. The residuals of the piece show it too, and the
-    /// larger of the two counts. **A piece of fewer than 60 points is too short to show it**: give it the
-    /// [`correlation`](Piece::correlation) of a longer piece of the same profile. With `None`, the default, such a piece takes 4,
-    /// which is what a stripe with speckle has.
+    /// How many neighbouring points count as one independent one, at least 1. The residuals of the
+    /// piece show it too, and the larger of the two counts. **A piece of fewer than 60 points is
+    /// too short to show it**: give it the [`correlation`](Piece::correlation) of a longer piece of
+    /// the same profile. With `None`, the default, such a piece takes 4, which is what a stripe
+    /// with speckle has.
     pub correlation: Option<f64>,
 }
 
@@ -62,7 +64,8 @@ const SPECKLED: f64 = 4.0;
 pub enum PieceReject {
     /// Fewer points in the range than [`PieceConfig::min_points`].
     TooFewPoints,
-    /// A stretch without points longer than [`PieceConfig::max_hole`]: a shadow, or a range past the end of the part.
+    /// A stretch without points longer than [`PieceConfig::max_hole`]: a shadow, or a range past
+    /// the end of the part.
     Hole,
     /// The robust loss dropped more points than [`PieceConfig::min_used`] allows.
     OtherShape,
@@ -108,12 +111,14 @@ pub struct Piece<M> {
     pub n_points: usize,
     /// Longest stretch of the range without a point, in the unit of the profile.
     pub longest_hole: f64,
-    /// How many neighbouring points count as one independent one, 1 or more, as [`Fit::covariance`] takes it. `None` without a fit.
+    /// How many neighbouring points count as one independent one, 1 or more, as [`Fit::covariance`]
+    /// takes it. `None` without a fit.
     pub correlation: Option<f64>,
 }
 
 impl Profile {
-    /// A profile from its points in scan order, `None` where a scan line has none. A point that is not finite counts as none.
+    /// A profile from its points in scan order, `None` where a scan line has none. A point that is
+    /// not finite counts as none.
     pub fn new(points: Vec<Option<Point2f>>) -> Self {
         let finite = |p: &Point2f| p.x.is_finite() && p.y.is_finite();
         Self {
@@ -122,8 +127,8 @@ impl Profile {
         }
     }
 
-    /// The 3-D profile `laser` in `frame`, one entry per sample. It keeps the score of each sample, by which
-    /// [`end_of_face`](Self::end_of_face) finds an edge more exactly.
+    /// The 3-D profile `laser` in `frame`, one entry per sample. It keeps the score of each sample,
+    /// by which [`end_of_face`](Self::end_of_face) finds an edge more exactly.
     #[cfg(all(feature = "metric", feature = "laser"))]
     pub fn from_laser(laser: &crate::metric::LaserProfile, frame: &ProfileFrame) -> Self {
         let point = |s: &crate::metric::LaserProfileSample| s.outcome.ok().map(|h| h.point);
@@ -164,8 +169,8 @@ impl Profile {
     /// Fit a line to the points with `x` in `range`.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] for a range that is empty or not finite, or a setting outside its limits. A piece
-    /// that is not there is a result: see [`Piece::fit`].
+    /// [`Error::InvalidConfig`] for a range that is empty or not finite, or a setting outside its
+    /// limits. A piece that is not there is a result: see [`Piece::fit`].
     pub fn line(&self, range: Range<f32>, cfg: &PieceConfig) -> Result<Piece<Line2f>, Error> {
         let distance = |l: &Line2f, p: Point2f| {
             f64::from(l.dir.x) * f64::from(p.y - l.p.y)

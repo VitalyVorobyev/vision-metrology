@@ -10,8 +10,8 @@ use crate::fit::PlaneFit;
 pub struct HeightGrid {
     /// Centre of the cell in column 0 and row 0, in the unit of the points, usually millimetres.
     pub origin: Point2f,
-    /// Distance between columns and between rows, both positive. They may differ, as when the feed between two profiles is longer
-    /// than the distance of two samples.
+    /// Distance between columns and between rows, both positive. They may differ, as when the feed
+    /// between two profiles is longer than the distance of two samples.
     pub step: Vec2f,
     /// Number of columns.
     pub width: usize,
@@ -21,11 +21,13 @@ pub struct HeightGrid {
 
 /// Heights `z` over a grid in `x` and `y`, from any number of profiles.
 ///
-/// **A cell holds the mean of the samples whose `(x, y)` lies nearest to its centre**, and their [number](Self::counts). At an edge
-/// that is a height between the two levels, which no part of the surface has. A cell without a sample is missing: it is NaN in [`image`](Self::image) and 0 in
+/// **A cell holds the mean of the samples whose `(x, y)` lies nearest to its centre**, and their
+/// [number](Self::counts). At an edge that is a height between the two levels, which no part of the
+/// surface has. A cell without a sample is missing: it is NaN in [`image`](Self::image) and 0 in
 /// [`mask`](Self::mask), and nothing fills it but [`fill_holes`](Self::fill_holes).
 ///
-/// On a slope a cell can be off by the slope times half a cell, because its samples do not lie at its centre.
+/// On a slope a cell can be off by the slope times half a cell, because its samples do not lie at
+/// its centre.
 #[derive(Debug, Clone)]
 pub struct HeightMap {
     pub(super) grid: HeightGrid,
@@ -37,8 +39,8 @@ impl HeightMap {
     /// A map without samples.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] for a step that is not positive, a number that is not finite, or a grid without cells or with more than
-    /// `u32::MAX` of them.
+    /// [`Error::InvalidConfig`] for a step that is not positive, a number that is not finite, or a
+    /// grid without cells or with more than `u32::MAX` of them.
     pub fn new(grid: HeightGrid) -> Result<Self, Error> {
         let numbers = [grid.origin.x, grid.origin.y, grid.step.x, grid.step.y];
         if !(numbers.iter().all(|v| v.is_finite()) && grid.step.x > 0.0 && grid.step.y > 0.0) {
@@ -59,10 +61,12 @@ impl HeightMap {
         })
     }
 
-    /// A map from heights that exist already, such as those of a scanner's own software. A value that is not finite is a missing cell; the others count as one sample.
+    /// A map from heights that exist already, such as those of a scanner's own software. A value
+    /// that is not finite is a missing cell; the others count as one sample.
     ///
     /// # Errors
-    /// As [`new`](Self::new), and [`Error::SizeMismatch`] when the image does not have the size of the grid.
+    /// As [`new`](Self::new), and [`Error::SizeMismatch`] when the image does not have the size of
+    /// the grid.
     pub fn from_image(grid: HeightGrid, heights: &Image<f32>) -> Result<Self, Error> {
         let mut map = Self::new(grid)?;
         check_size(&grid, heights.width(), heights.height())?;
@@ -75,10 +79,11 @@ impl HeightMap {
         Ok(map)
     }
 
-    /// Add samples, mapped by `map_from_points` into the frame of the map, and return how many lie in the grid. Those outside,
-    /// and points that are not finite, are left out.
+    /// Add samples, mapped by `map_from_points` into the frame of the map, and return how many lie
+    /// in the grid. Those outside, and points that are not finite, are left out.
     ///
-    /// Points that [`laser_line_to_profile`](crate::metric::laser_line_to_profile) has put into the frame of the map already take the identity.
+    /// Points that [`laser_line_to_profile`](crate::metric::laser_line_to_profile) has put into the
+    /// frame of the map already take the identity.
     pub fn add(&mut self, points: &[Point3f], map_from_points: &Isometry3f) -> usize {
         let g = self.grid;
         let (x0, y0) = (f64::from(g.origin.x), f64::from(g.origin.y));
@@ -105,10 +110,12 @@ impl HeightMap {
         added
     }
 
-    /// Add the samples of one profile of a scan at the reading `position` of an encoder, and return how many lie in the grid.
+    /// Add the samples of one profile of a scan at the reading `position` of an encoder, and return
+    /// how many lie in the grid.
     ///
-    /// `feed` is the way of the head over the part for one unit of the encoder, in the frame of the map. When the part moves under a
-    /// fixed head it is the way of the part with the opposite sign. For a constant feed `position` is the number of the profile.
+    /// `feed` is the way of the head over the part for one unit of the encoder, in the frame of the
+    /// map. When the part moves under a fixed head it is the way of the part with the opposite
+    /// sign. For a constant feed `position` is the number of the profile.
     pub fn add_at(&mut self, points: &[Point3f], feed: Vec3f, position: f64) -> usize {
         let way = (feed.cast::<f64>() * position).cast::<f32>();
         self.add(points, &Isometry3f::from(Translation3::from(way)))
@@ -121,10 +128,12 @@ impl HeightMap {
 
     /// The heights, NaN where a cell is missing.
     ///
-    /// **No operator on an `f32` image measures over a missing cell.** `corr::find` and `segment::iso_contours` return an error for a NaN.
-    /// `Edge2DDetector` finds no edge in the pixels around one, and neither does shape matching, which builds on it. `filter::gaussian` spreads
-    /// it over its window. So fill the [small holes](Self::fill_holes) first. The thresholds, the labelling, the grey and the binary
-    /// morphology take `u8`: use [`between`](Self::between).
+    /// **No operator on an `f32` image measures over a missing cell.** `corr::find` and
+    /// `segment::iso_contours` return an error for a NaN. `Edge2DDetector` finds no edge in the
+    /// pixels around one, and neither does shape matching, which builds on it. `filter::gaussian`
+    /// spreads it over its window. So fill the [small holes](Self::fill_holes) first. The
+    /// thresholds, the labelling, the grey and the binary morphology take `u8`: use
+    /// [`between`](Self::between).
     pub fn image(&self) -> &Image<f32> {
         &self.z
     }
@@ -139,8 +148,8 @@ impl HeightMap {
         self.between(f32::NEG_INFINITY, f32::INFINITY)
     }
 
-    /// 255 where the height lies from `low` to `high`, both included, and 0 elsewhere and where it is missing: a region for
-    /// `segment::label_connected_components`, `morph` or a mask here.
+    /// 255 where the height lies from `low` to `high`, both included, and 0 elsewhere and where it
+    /// is missing: a region for `segment::label_connected_components`, `morph` or a mask here.
     pub fn between(&self, low: f32, high: f32) -> Image<u8> {
         let data = self.z.data().iter();
         let data = data.map(|z| if *z >= low && *z <= high { 255 } else { 0 });
@@ -184,9 +193,11 @@ impl HeightMap {
 
     /// The map with its small holes filled, for operators that do not allow missing cells.
     ///
-    /// A hole is a set of missing cells joined by their sides. One of up to `max_cells` that does not touch the border of the grid takes the
-    /// plane through the cells around it. **The filled heights are not measured**: their [count](Self::counts) stays 0, and
-    /// [`plane`](Self::plane), [`flatness`](Self::flatness) and [`volume`](Self::volume) treat them as any other, so call those before.
+    /// A hole is a set of missing cells joined by their sides. One of up to `max_cells` that does
+    /// not touch the border of the grid takes the plane through the cells around it. **The filled
+    /// heights are not measured**: their [count](Self::counts) stays 0, and [`plane`](Self::plane),
+    /// [`flatness`](Self::flatness) and [`volume`](Self::volume) treat them as any other, so call
+    /// those before.
     pub fn fill_holes(&self, max_cells: usize) -> Self {
         let (w, h) = (self.grid.width, self.grid.height);
         let mut out = self.clone();
@@ -234,7 +245,8 @@ impl HeightMap {
         out
     }
 
-    /// The cells with a height beside those of `hole`, corners included, with their column and row as `x` and `y`.
+    /// The cells with a height beside those of `hole`, corners included, with their column and row
+    /// as `x` and `y`.
     fn around(&self, hole: &[usize]) -> Vec<Point3f> {
         let w = self.grid.width;
         let mut ring: Vec<usize> = hole

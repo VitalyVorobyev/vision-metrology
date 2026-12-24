@@ -20,8 +20,8 @@ pub struct PlaneFit {
     pub status: FitStatus,
     /// Root-mean-square distance of the points used from the plane, square to it.
     pub rms: f64,
-    /// Largest distance of a point used from the plane, square to it. With a robust loss the points that it
-    /// dropped are further off.
+    /// Largest distance of a point used from the plane, square to it. With a robust loss the points
+    /// that it dropped are further off.
     pub max_dev: f64,
     /// How many points the fit used.
     pub n_used: usize,
@@ -43,16 +43,18 @@ impl PlaneFit {
         Vector3::new(-self.slope[0], -self.slope[1], 1.0).normalize()
     }
 
-    /// Cosine of the angle between the plane and the `xy` plane: a height difference times this is a distance from the plane.
+    /// Cosine of the angle between the plane and the `xy` plane: a height difference times this is
+    /// a distance from the plane.
     pub fn cosine(&self) -> f64 {
         1.0 / self.slope[0].hypot(self.slope[1]).hypot(1.0)
     }
 
     /// Covariance of `(height, slope x, slope y)`, where the first is independent of the others.
     ///
-    /// It describes random errors of the points, whose size is taken from the residuals. [`fit_plane`] takes
-    /// them as independent, and `HeightMap::plane` allows for the correlation that they show. A form error counts as
-    /// noise. `None` when the fit did not converge or has no more points than parameters.
+    /// It describes random errors of the points, whose size is taken from the residuals.
+    /// [`fit_plane`] takes them as independent, and `HeightMap::plane` allows for the correlation
+    /// that they show. A form error counts as noise. `None` when the fit did not converge or has no
+    /// more points than parameters.
     pub fn covariance(&self) -> Option<Matrix3<f64>> {
         let sound = self.status == FitStatus::Converged;
         self.variance.filter(|_| sound).map(|v| self.inverse * v)
@@ -83,13 +85,15 @@ impl PlaneFit {
 
 /// Fit a plane `z(x, y)` to points in space, by the distance along `z`.
 ///
-/// For a surface that a scanner sees from above, with its errors along `z`. The residuals are given square to the plane. The
-/// loss works on those, in the unit of the points; [`FitConfig::ransac`] is not supported.
+/// For a surface that a scanner sees from above, with its errors along `z`. The residuals are given
+/// square to the plane. The loss works on those, in the unit of the points; [`FitConfig::ransac`]
+/// is not supported.
 ///
 /// # Errors
 /// - [`Error::InvalidConfig`] for a setting that no fit accepts, and with a RANSAC start.
 /// - [`Error::InsufficientData`] with fewer than 3 points.
-/// - [`Error::Degenerate`] for a point that is not finite, points whose `(x, y)` lie on a line, and a robust loss that drops all but a few.
+/// - [`Error::Degenerate`] for a point that is not finite, points whose `(x, y)` lie on a line, and
+///   a robust loss that drops all but a few.
 pub fn fit_plane(points: &[Point3f], cfg: &FitConfig) -> Result<PlaneFit, Error> {
     cfg.validate()?;
     if cfg.ransac.is_some() {

@@ -45,21 +45,25 @@ impl ExtremumReject {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[non_exhaustive]
 pub struct Extremum {
-    /// Its place in the frame of the profile. On a flat top it is badly determined along the profile.
+    /// Its place in the frame of the profile. On a flat top it is badly determined along the
+    /// profile.
     pub point: Point2f,
     /// Its height over the datum, or its second coordinate without one.
     pub height: Measured,
 }
 
 impl Profile {
-    /// The highest or lowest point with `x` in `range`, over the line `datum` or, without one, over the first axis.
+    /// The highest or lowest point with `x` in `range`, over the line `datum` or, without one, over
+    /// the first axis.
     ///
-    /// It is that of the profile smoothed by a parabola over `width`, in the units of the profile: the highest
-    /// single sample would be the one with the largest error. Choose `width` below the size of the crown and so that it holds 10 points or
-    /// more. The noise is the larger of that around the parabola and that of the points of `datum`.
+    /// It is that of the profile smoothed by a parabola over `width`, in the units of the profile:
+    /// the highest single sample would be the one with the largest error. Choose `width` below the
+    /// size of the crown and so that it holds 10 points or more. The noise is the larger of that
+    /// around the parabola and that of the points of `datum`.
     ///
     /// # Errors
-    /// [`Error::InvalidConfig`] for a range that is empty or not finite, and a `width` that is not positive.
+    /// [`Error::InvalidConfig`] for a range that is empty or not finite, and a `width` that is not
+    /// positive.
     pub fn extremum(
         &self,
         range: Range<f32>,
@@ -73,7 +77,8 @@ impl Profile {
                 "profile: the width of the smoothing must be positive",
             ));
         }
-        // The points of a fitted datum say more about the correlation than the residuals of a window.
+        // The points of a fitted datum say more about the correlation than the residuals of a
+        // window.
         let level = datum.filter(|d| d.n_used > 0).and_then(|d| d.point_sigma());
         let level = level.map(|s| s * s);
         let datum = datum.map(rightward);
@@ -151,7 +156,8 @@ struct Local {
     leverage: f64,
 }
 
-/// The parabola over the points within `half` of point `i`. `None` when these do not reach as far on both sides, or are too few.
+/// The parabola over the points within `half` of point `i`. `None` when these do not reach as far
+/// on both sides, or are too few.
 fn window(at: &[(f64, f64, u32)], i: usize, half: f64) -> Option<Local> {
     let s = at[i].0;
     if s - half < at[0].0 || s + half > at[at.len() - 1].0 {

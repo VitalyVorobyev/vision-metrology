@@ -1,5 +1,5 @@
-//! `profile::HeightMap` and `fit::fit_plane` on heights with exact truth. Maps from rendered scans are in
-//! `tests/profile_scenes.rs`.
+//! `profile::HeightMap` and `fit::fit_plane` on heights with exact truth. Maps from rendered scans
+//! are in `tests/accuracy/laser_features.rs`.
 
 use vision_metrology::corr::{CorrConfig, CorrTemplate, CorrTemplateConfig, find};
 use vision_metrology::fit::{FitConfig, FitStatus, RobustLoss, fit_plane};
@@ -155,7 +155,8 @@ fn a_plane_that_is_not_determined_is_an_error() {
     assert!(map_of(5, 5, |_, _| None).plane(None, &cfg).is_err());
 }
 
-/// Flatness, volume and step of a surface on a tilted plate, far from the origin and in another unit.
+/// Flatness, volume and step of a surface on a tilted plate, far from the origin and in another
+/// unit.
 #[test]
 fn surface_dimensions_do_not_depend_on_place_tilt_or_unit() {
     let shape = |x: f64, y: f64| {
@@ -326,7 +327,8 @@ fn a_map_goes_into_the_operators_of_images() {
     assert_eq!(stats.len(), 1);
     assert_eq!(stats[0].pixel_count, 20 * 15 - 1);
 
-    // An image with a missing cell is refused, or gives an answer without that cell: nothing makes a height of it.
+    // An image with a missing cell is refused, or gives an answer without that cell: nothing makes
+    // a height of it.
     let holed = map.image();
     assert!(matches!(
         iso_contours(holed, 0.4),
