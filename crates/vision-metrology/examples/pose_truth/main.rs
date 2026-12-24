@@ -180,6 +180,13 @@ struct Taught {
 /// Model points and their unit gradient directions, in the taught frame.
 type Body = Vec<(Point2f, Vec2f)>;
 
+/// The engine's plain peak of the score over the whole region, without its fit to the grey values.
+fn whole_region_score() -> CorrMatchConfig {
+    let mut cfg = CorrMatchConfig::default();
+    cfg.least_squares = false;
+    cfg
+}
+
 fn main() -> Result<()> {
     let cli = Cli::parse();
     let v: Vec<f32> = cli
@@ -333,7 +340,7 @@ impl Taught {
         let poses = CompileConfig::default().with_rotation(RotationSearch::default());
         let corr = CorrTemplate::new(patch, w, h)
             .and_then(|t| t.compile(&poses))
-            .and_then(|compiled| CorrMatcher::new(compiled, CorrMatchConfig::default()))
+            .and_then(|compiled| CorrMatcher::new(compiled, whole_region_score()))
             .map_err(|e| anyhow!("{e}"))?;
         Ok(Self {
             part,

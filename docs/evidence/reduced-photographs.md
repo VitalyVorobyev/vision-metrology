@@ -62,7 +62,7 @@ Some drawn patches hold little but smooth texture, on which `ShapeMatcher` has 1
 
 ## Correlation before and after
 
-*Before* is one parabola per axis, which corrmatch returns. *After* is what the library does:
+*Before* is one parabola per axis, which corrmatch returned up to 0.3. *After* is what the library does:
 `corr::find` takes the peak of a quadratic surface through the 3×3 scores and then three steps of
 Lucas–Kanade, with the angle when it is searched. `Refine::None` fits the surface twice. Reduced 4
 times, `lens`, noise of 1 grey level.

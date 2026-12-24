@@ -6,7 +6,9 @@ The headline numbers are in the [performance guide](../performance.md).
 ## Linear filters
 
 Apple M4 Pro (NEON), 1280×1024, best of 25 after 3 warm-up, single thread; libblur measured
-in the same session. The rows with no comparator are Criterion estimates on an idle machine.
+in the same session, with
+[`tools/filter_bench` of 0.5.0](https://github.com/VitalyVorobyev/vision-metrology/blob/v0.5.0/tools/filter_bench/README.md).
+The rows with no comparator are Criterion estimates on an idle machine.
 Ratios are libblur's time divided by ours, so above 1 means we are faster.
 
 | case | ours | libblur | libblur / ours |

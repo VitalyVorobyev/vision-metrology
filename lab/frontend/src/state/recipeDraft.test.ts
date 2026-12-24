@@ -10,6 +10,8 @@ import {
   nominalOverlay,
   objectFromBox,
   renameObject,
+  unusedObjects,
+  withCalibration,
   withKind,
 } from "./recipeDraft";
 
@@ -72,6 +74,31 @@ describe("a dimension", () => {
     expect(distance).not.toHaveProperty("width");
     expect(withKind(distance, "point_point_distance", objects)).toMatchObject({ a: "a", b: "b" });
     expect(withKind(distance, "parallelism", objects)).toHaveProperty("length", null);
+  });
+
+  it("keeps its allowance as another kind", () => {
+    const made = newDimension(draft({ objects }));
+    expect(made.allowance).toBe(0);
+    expect(withKind({ ...made, allowance: 0.2 }, "gap", objects).allowance).toBe(0.2);
+    // Degrees and pixels: an allowance in one says nothing in the other.
+    expect(withKind({ ...made, allowance: 0.2 }, "line_line_angle", objects).allowance).toBe(0);
+  });
+
+  it("loses its allowance with the unit it was in, unless that is degrees", () => {
+    const made = { ...newDimension(draft({ objects })), allowance: 0.2 };
+    const angle = { ...withKind(made, "line_line_angle", objects), allowance: 0.3 };
+    const before = draft({ objects, dimensions: [made, angle] });
+    const inMm = withCalibration(before, { id: "cal-1", camera_index: 0 });
+    expect(inMm).toMatchObject({ unit: "mm", dimensions: [{ allowance: 0 }, { allowance: 0.3 }] });
+    const set = { ...inMm, dimensions: [{ ...made, allowance: 0.01 }] };
+    expect(withCalibration(set, { id: "cal-1", camera_index: 1 }).dimensions[0]!.allowance).toBe(0.01);
+    expect(withCalibration(set, null)).toMatchObject({ unit: "px", dimensions: [{ allowance: 0 }] });
+  });
+
+  it("leaves the objects that decide nothing", () => {
+    const dimensions = [withKind(newDimension(draft({ objects })), "point_line_distance", objects)];
+    expect([...unusedObjects(draft({ objects, dimensions }))]).toEqual(["b", "m"]);
+    expect(unusedObjects(draft({ objects })).size).toBe(0);
   });
 
   it("follows an object that is renamed", () => {

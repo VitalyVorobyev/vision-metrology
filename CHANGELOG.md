@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Lab: an allowance for each dimension of a recipe**, for what the edges do not show, such as light,
+  focus and calibration. The verdict adds it in quadrature to the standard deviation. Without one, the
+  results say that they count the random error only. Recipes of 0.5.0 load with an allowance of 0.
+- **Lab: the results show how well each fit is supported**, as the calipers used and the RMS, in the
+  table and in the CSV file. Teaching a model shows how many points hold its pose, and warns below 4.
 - **The guides are on the website**, as the first part of the [book](https://vitalyvorobyev.github.io/vision-metrology/book/),
   with a figure in each guide of 0.5.0 and three charts: the error of a caliper within a pixel, the stated standard
   deviation on real parts, and the size of the defects that are found. The lab README has a screenshot.
@@ -17,12 +22,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
-  [evidence page](docs/evidence/bead.md#how-the-tracker-works).
-
+- **`corr` runs on corrmatch 0.4.1.** Its own subpixel fit is off, because `corr` measures the pose
+  itself. Accuracy and speed stay the same.
+- **Lab: a part no longer passes in a frame that holds more parts than the recipe expects.** One of
+  them was not measured, so a part that does not fail is uncertain.
+- **Lab: neither the nominal nor a limit of an angle between two lines is above 90°.** The smaller angle never
+  is, so a corner of 92° reads 88°. A recipe of 0.5.0 with such a value is listed as unreadable: change it
+  in its file, or use perpendicularity.
+- **Lab: the CSV file has new columns:** `run`, `allowance`, `a_used`, `a_calipers`, `a_rms`, `b_used`,
+  `b_calipers` and `b_rms`. The file of an unfinished run says so in its name and in `run`.
+- Lab: a recipe marks the objects that no dimension uses, and the image no longer draws them as passed.
 - **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
   often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
   3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
+- The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
+  [evidence page](docs/evidence/bead.md#how-the-tracker-works).
+
 
 ### Fixed
 
@@ -31,6 +46,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   largest of them, and one hot pixel set the white level. It is now the 999th.
 - The documentation of `FitConfig::tol` said that it is in pixels. It is in the unit of the points, and the
   documentation says what to set for points in millimetres or metres.
+
+### Removed
+
+- The `stage_timing` example, and the development tools `tools/contrast_eval` and `tools/filter_bench`. Their
+  results stay in `docs/evidence`, with links to the tools as of 0.5.0.
 
 ### Migration
 
@@ -1802,7 +1822,7 @@ are relative to 0.1.0.
 
 - The unused `rayon` feature and the `vm-gallery` crate.
 - The dev-only `trace-cands` feature and its stderr instrumentation in
-  `ShapeMatcher::find`. Time the call from outside, as the `stage_timing` example does.
+  `ShapeMatcher::find`. Time the call from outside.
 - The hidden `pyr::bench_downsample2x2_mean_to_f32_into` hook. `Pyramid::build` is the
   way in; the `downsample` bench measures one level through it under the same IDs.
 - **Breaking:** `core::{to_f32, to_f32_u16}`. Level 0 of a `Pyramid` is the `f32` copy

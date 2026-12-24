@@ -527,7 +527,7 @@ mod tests {
         }
     }
 
-    /// Best-of-25 after 3 warm-ups, the same protocol as `tools/filter_bench`.
+    /// Best-of-25 after 3 warm-ups, as in `docs/evidence/filters.md`.
     fn best_ms(mut f: impl FnMut()) -> f64 {
         for _ in 0..3 {
             f();

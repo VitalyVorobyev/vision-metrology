@@ -22,15 +22,15 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
 ## Decision
 
 1. **Build in-house. No blur crate is a dependency of any library crate.** libblur and
-   OpenCV are comparators only. `tools/filter_bench` pins libblur in its own workspace.
+   OpenCV are comparators only, and neither enters a lock file of this repository.
 2. **Accuracy is stated per path and checked against an independent oracle.**
    - Integer paths (box and binomial on `u8`) are bit-exact against a naive integer
      reference, with round-half-up of `sum / (2r+1)²`.
    - Float paths are checked against an f64 naive separable reference with the same
      truncation and `Clamp` borders. The bound is a few ulp of the storage type, not
      bit-identity, because summation order differs.
-   - The oracle is checked against scipy (`tools/filter_bench/reference.py` writes golden
-     files that the Rust tests read).
+   - An independent program with the same definitions agreed with scipy
+     ([`tools/filter_bench` of 0.5.0](https://github.com/VitalyVorobyev/vision-metrology/blob/v0.5.0/tools/filter_bench/README.md)).
 3. **Gaussian by σ, with the method chosen by measurement.** An exact folded FIR is the
    baseline. Above a crossover σ, a cascade of three extended boxes is used, with a stated
    error budget. The crossover is σ = 8 ([performance](../../evidence/filters.md#linear-filters)).
@@ -68,8 +68,8 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
   coarse, so `Auto` does not use it there. The budget is a decision for review.
 - The cascade is latency-bound (a serial running sum per row) and costs the same at every σ.
   Vectorising across rows is the next step if large-σ speed matters.
-- `tools/filter_bench` stays unpublished as the comparator. `filter-bench.yml` runs it on
-  x86_64 on demand.
+- A new speed claim against libblur needs a comparator again: take `tools/filter_bench` from the
+  0.5.0 tag.
 - The public API accepts any image or view (`impl AsImageView`), defaults to `BorderMode::Clamp`
   with `*_with_border` variants for explicit borders, and exposes `FilterWorkspace` with
   auto-resizing `*_into` (`&mut Image`) and strided `*_into_view` (`&mut ImageViewMut`) methods

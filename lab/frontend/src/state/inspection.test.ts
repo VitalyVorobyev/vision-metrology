@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import px from "../../../contract/fixtures/recipe_px.json";
+import allowance from "../../../contract/fixtures/recipe_allowance.json";
+import crowd from "../../../contract/fixtures/recipe_crowd.json";
 import missing from "../../../contract/fixtures/recipe_missing.json";
 import type { ImageOut, InspectedFrameOut, LabBackend, Recipe, RecipeOut, RecipeRunResponse } from "../api/backend";
 import {
+  completeness,
   countParts,
   CSV_HEADER,
   fileName,
@@ -11,18 +14,25 @@ import {
   objectIds,
   overlayBounds,
   pickRow,
+  randomErrorOnly,
   resultRows,
   resultsCsv,
   runInspection,
   summarize,
+  verdictOf,
 } from "./inspection";
 
 const NONE = new Set<string>();
-const recipeOf = (fixture: { request: { recipe: unknown } }) =>
-  ({ format: "vm-lab-recipe", format_version: 1, version: 3, parts_per_frame: 1, ...(fixture.request.recipe as object) }) as Recipe;
+/** The recipe of a request as the lab stores it, with the defaults filled in. */
+const recipeOf = (fixture: { request: { recipe: unknown } }) => {
+  const sent = fixture.request.recipe as Recipe;
+  const dimensions = sent.dimensions.map((d) => ({ ...{ k: 2, allowance: 0 }, ...d }));
+  return { ...{ format: "vm-lab-recipe", format_version: 1, version: 3, parts_per_frame: 1 }, ...sent, dimensions } as Recipe;
+};
 const RECIPE = recipeOf(px);
 const FRAMES: InspectedFrameOut[] = (px.response as unknown as RecipeRunResponse).frames;
 const GAPS: InspectedFrameOut[] = (missing.response as unknown as RecipeRunResponse).frames;
+const CROWD: InspectedFrameOut[] = (crowd.response as unknown as RecipeRunResponse).frames;
 
 /** Every field of a CSV text, as a reader of RFC 4180 sees them. */
 function parse(text: string): string[][] {
@@ -47,8 +57,8 @@ function parse(text: string): string[][] {
   return lines.slice(0, -1);
 }
 
-function table(recipe: Recipe, frames: InspectedFrameOut[]): Record<string, string>[] {
-  const [header, ...lines] = parse(resultsCsv(recipe, resultRows(frames)));
+function table(recipe: Recipe, frames: InspectedFrameOut[], total = frames.length): Record<string, string>[] {
+  const [header, ...lines] = parse(resultsCsv({ recipe, frames, total }));
   expect(header).toEqual([...CSV_HEADER]);
   return lines.map((line) => {
     expect(line).toHaveLength(CSV_HEADER.length);
@@ -59,8 +69,9 @@ function table(recipe: Recipe, frames: InspectedFrameOut[]): Record<string, stri
 describe("the CSV file", () => {
   it("has the header that lab/README.md documents", () => {
     expect(CSV_HEADER.join(",")).toBe(
-      "recipe,recipe_version,frame,frame_id,part,part_verdict,x_px,y_px,angle_deg,scale,score," +
-        "dimension,kind,unit,nominal,lower,upper,k,value,sigma,deviation,verdict,reason,warnings",
+      "recipe,recipe_version,run,frame,frame_id,part,part_verdict,x_px,y_px,angle_deg,scale,score," +
+        "dimension,kind,unit,nominal,lower,upper,k,allowance,value,sigma,deviation," +
+        "a_used,a_calipers,a_rms,b_used,b_calipers,b_rms,verdict,reason,warnings",
     );
   });
 
@@ -73,6 +84,26 @@ describe("the CSV file", () => {
     expect(Number(lines[0]!["value"])).toBe(first.value);
     expect(Number(lines[0]!["deviation"])).toBe(first.value! - first.nominal);
     expect(Number(lines[0]!["angle_deg"])).toBeCloseTo((parts[0]!.pose!.angle * 180) / Math.PI);
+  });
+
+  it("says in every line how much of a stopped run there is", () => {
+    expect(new Set(table(RECIPE, FRAMES).map((line) => line["run"]))).toEqual(new Set(["complete"]));
+    expect(new Set(table(RECIPE, FRAMES, 40).map((line) => line["run"]))).toEqual(new Set(["2 of 40 frames"]));
+    expect(completeness({ frames: FRAMES, total: 2 })).toBe("complete");
+  });
+
+  it("says what the fits of a dimension used", () => {
+    const [bore, distance] = table(RECIPE, FRAMES);
+    const [a, b] = FRAMES[0]!.parts[0]!.dimensions[1]!.fits;
+    expect(bore).toMatchObject({ a_used: "16", a_calipers: "16", b_used: "", b_calipers: "", b_rms: "" });
+    expect(distance).toMatchObject({ a_rms: String(a!.rms), b_used: String(b!.n_used), b_rms: String(b!.rms) });
+  });
+
+  it("gives the allowance, and the reason of a part that no dimension explains", () => {
+    expect(table(recipeOf(allowance), allowance.response.frames as InspectedFrameOut[]).map((l) => l["allowance"])).toEqual(["0.25", "0.4"]);
+    const [line] = table(recipeOf(crowd), CROWD);
+    expect(line).toMatchObject({ part_verdict: "uncertain", verdict: "uncertain", warnings: "more_parts" });
+    expect(line!["reason"]).toBe("the frame holds more parts than the recipe expects");
   });
 
   it("lists a part that was not found with empty values, and why", () => {
@@ -106,7 +137,7 @@ describe("the CSV file", () => {
     const frame = structuredClone(FRAMES[0]!);
     const field = (name: string) => {
       frame.parts[0]!.dimensions[0]!.name = name;
-      const csv = resultsCsv(RECIPE, resultRows([frame]).slice(0, 1));
+      const csv = resultsCsv({ recipe: RECIPE, frames: [frame], total: 1 });
       const [, line] = parse(csv);
       return { value: line![CSV_HEADER.indexOf("dimension")]!, csv };
     };
@@ -124,6 +155,27 @@ describe("the CSV file", () => {
       expect(csv.includes(`"${safe.replaceAll('"', '""')}"`)).toBe(/[",;\t\r\n]/.test(text));
     }
   });
+});
+
+describe("the verdict of a row", () => {
+  it("is not a pass in a frame with more parts than expected", () => {
+    const [first, second] = CROWD.map((frame) => resultRows([frame]).map(verdictOf));
+    expect(new Set(first)).toEqual(new Set(["uncertain"]));
+    expect(new Set(second)).toEqual(new Set(["pass"]));
+  });
+
+  it("is that of a part that was not measured at all", () => {
+    expect(resultRows(GAPS).map(verdictOf)).toContain("not_found");
+  });
+});
+
+it("names the dimensions whose verdict counts the random error only", () => {
+  const recipe = recipeOf(allowance);
+  expect(randomErrorOnly(recipe)).toEqual([]);
+  const [a, b] = recipe.dimensions;
+  const bare = { ...a!, allowance: 0 };
+  // With k = 0 the value is compared as it is, without any error.
+  expect(randomErrorOnly({ ...recipe, dimensions: [bare, { ...bare, name: "plain", k: 0 }, b!] })).toEqual([a!.name]);
 });
 
 describe("the summary", () => {
@@ -154,7 +206,8 @@ describe("the summary", () => {
 });
 
 describe("a row and the canvas", () => {
-  const circle = (cx: number, id: string) => ({ kind: "circle" as const, id, cx, cy: 50, r: 10 });
+  // Both backends send every fit in this tone.
+  const circle = (cx: number, id: string) => ({ kind: "circle" as const, id, cx, cy: 50, r: 10, tone: "normal" as const });
   const frame = structuredClone(FRAMES[0]!);
   const [part] = frame.parts;
   part!.overlay = RECIPE.objects.map((_, i) => circle(100 * (i + 1), `part-0-object-${i}`));
@@ -171,6 +224,21 @@ describe("a row and the canvas", () => {
     expect(pickRow(RECIPE, rows, overlay, { x: 5, y: 200 }, 4)).toBeNull();
     expect(overlayBounds(overlay, new Set(["part-0-object-0"]))).toEqual({ x: 90, y: 40, width: 20, height: 20 });
     expect(overlayBounds(overlay, NONE)).toBeNull();
+  });
+
+  it("draws an object that no dimension uses without a verdict", () => {
+    const [first] = RECIPE.dimensions;
+    const overlay = frameOverlay({ ...RECIPE, dimensions: [first!] }, frame, NONE, NONE);
+    const toned = overlay.flatMap((p) => (p.kind === "circle" && p.tone !== undefined ? [p.id] : []));
+    expect(toned).toEqual([`part-0-object-${RECIPE.objects.findIndex((o) => o.label === first!.a)}`]);
+  });
+
+  it("draws no object as passed in a frame with more parts than expected", () => {
+    const recipe = recipeOf(crowd);
+    const crowded = structuredClone(CROWD[0]!);
+    crowded.parts[0]!.overlay = recipe.objects.map((_, i) => circle(100 * (i + 1), `part-0-object-${i}`));
+    const tones = frameOverlay(recipe, crowded, NONE, NONE).flatMap((p) => (p.kind === "circle" ? [p.tone] : []));
+    expect(new Set(tones)).toEqual(new Set(["warn", undefined]));
   });
 
   it("draws an object in the colour of its worst dimension", () => {

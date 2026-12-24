@@ -302,6 +302,56 @@ def test_parts_are_numbered_from_left_to_right_and_more_than_expected_are_named(
     assert frame["warnings"] == []
     frame = _run(client, small | {"name": "crowded"}, scenes.plates_px(poses))
     assert len(frame["parts"]) == 2 and frame["warnings"] == ["more_parts"]
+    # Which two of the three were measured is not certain, so neither of them passes.
+    assert [d["verdict"] for part in frame["parts"] for d in part["dimensions"]] == ["pass"] * 4
+    assert [p["verdict"] for p in frame["parts"]] == ["uncertain", "uncertain"]
+    assert {p["reason"] for p in frame["parts"]} == {"the frame holds more parts than the recipe expects"}
+    frame = _run(client, _two(small, PASS, FAIL) | {"name": "crowded and bad"}, scenes.plates_px(poses))
+    assert [(p["verdict"], p["reason"]) for p in frame["parts"]] == [("fail", None)] * 2
+    # A part that is uncertain anyway has the reason too: its other dimensions do not pass either.
+    frame = _run(client, _two(small, PASS, UNCERTAIN) | {"name": "crowded and close"}, scenes.plates_px(poses))
+    assert {(p["verdict"], p["reason"]) for p in frame["parts"]} == {("uncertain", "the frame holds more parts than the recipe expects")}
+
+
+def test_an_allowance_widens_the_band_of_uncertain_values(client, recipe):
+    """The bore is 24 px and its limit 24.3. At k = 2, an allowance of 0.1 leaves it inside by
+    more than twice that, and one of 0.2 does not."""
+    limits = {"lower": 23.0, "upper": 24.3}
+    recipe = _two(recipe, limits | {"allowance": 0.1}, limits | {"allowance": 0.2})
+    pixels = scenes.plates_px([scenes.GOOD_POSE])
+    (part,) = _run(client, recipe, pixels)["parts"]
+    small, large = part["dimensions"]
+    assert [small["verdict"], large["verdict"], part["verdict"]] == ["pass", "uncertain", "uncertain"]
+    assert (small["allowance"], large["allowance"]) == (0.1, 0.2)
+    assert small["sigma"] == large["sigma"] < 0.05, "the reported deviation is that of the edges alone"
+
+    # Beyond a limit it takes as much to fail.
+    above = {"upper": 23.7}
+    recipe = _two(recipe, above | {"allowance": 0.1}, above | {"allowance": 0.2}) | {"name": "above"}
+    (part,) = _run(client, recipe, pixels)["parts"]
+    assert [d["verdict"] for d in part["dimensions"]] == ["fail", "uncertain"]
+
+
+def test_a_recipe_without_an_allowance_is_read_as_one_of_zero(client, recipe):
+    """As version 0.5.0 wrote it."""
+    made = _create(client, recipe)
+    path = store_mod.settings.recipes_dir / f"{made['id']}.json"
+    old = json.loads(path.read_text())
+    for dimension in old["dimensions"]:
+        del dimension["allowance"]
+    path.write_text(json.dumps(old))
+    assert client.get("/api/recipes").json() == {"recipes": [made], "unreadable": []}
+    assert {d["allowance"] for d in made["recipe"]["dimensions"]} == {0.0}
+
+
+def test_a_result_says_what_each_fit_used(client, recipe):
+    frame = _run(client, recipe, scenes.plates_px([scenes.GOOD_POSE]))
+    fits = {d["name"]: d["fits"] for d in frame["parts"][0]["dimensions"]}
+    assert [f["object"] for f in fits["left bore"]] == ["left hole"]
+    assert [f["object"] for f in fits["height"]] == ["top", "bottom"]
+    for fit in sum(fits.values(), []):
+        assert 0.75 * fit["n_calipers"] <= fit["n_used"] <= fit["n_calipers"] in (12, 16)
+        assert 0.0 <= fit["rms"] < 0.1
 
 
 def test_a_frame_that_cannot_be_read_fails_alone(client, recipe):

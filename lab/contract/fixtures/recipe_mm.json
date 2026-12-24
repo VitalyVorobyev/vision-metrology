@@ -198,130 +198,274 @@
           {
             "dimensions": [
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.008851297199726105
+                  }
+                ],
                 "k": 2.0,
                 "kind": "diameter",
                 "lower": 11.7,
                 "name": "left bore",
                 "nominal": 12.0,
                 "reason": null,
-                "sigma": 0.004909939128976087,
+                "sigma": 0.004909917861761584,
                 "unit": "mm",
                 "upper": 12.3,
                 "value": 12.01384162902832,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.008851297199726105
+                  },
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "right hole",
+                    "rms": 0.009501785971224308
+                  }
+                ],
                 "k": 2.0,
                 "kind": "point_point_distance",
                 "lower": 31.7,
                 "name": "hole distance",
                 "nominal": 32.0,
                 "reason": null,
-                "sigma": 0.0051171986813512895,
+                "sigma": 0.005117182658575025,
                 "unit": "mm",
                 "upper": 32.3,
                 "value": 32.013432759121244,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.008851297199726105
+                  },
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "top",
+                    "rms": 0.003257012227550149
+                  }
+                ],
                 "k": 2.0,
                 "kind": "point_line_distance",
                 "lower": 19.7,
                 "name": "hole to top",
                 "nominal": 20.0,
                 "reason": null,
-                "sigma": 0.003766858408280076,
+                "sigma": 0.003766835523057941,
                 "unit": "mm",
                 "upper": 20.3,
                 "value": 20.01930587756582,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "left side",
+                    "rms": 0.004237943794578314
+                  },
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.008851297199726105
+                  }
+                ],
                 "k": 2.0,
                 "kind": "line_circle_distance",
                 "lower": 7.7,
                 "name": "wall at the side",
                 "nominal": 8.0,
                 "reason": null,
-                "sigma": 0.004463141717196324,
+                "sigma": 0.004463122834070488,
                 "unit": "mm",
                 "upper": 8.3,
                 "value": 7.979648385245744,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.008851297199726105
+                  },
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "right hole",
+                    "rms": 0.009501785971224308
+                  }
+                ],
                 "k": 2.0,
                 "kind": "circle_circle_distance",
                 "lower": 19.7,
                 "name": "web",
                 "nominal": 20.0,
                 "reason": null,
-                "sigma": 0.006261480288544276,
+                "sigma": 0.00626146072787871,
                 "unit": "mm",
                 "upper": 20.3,
                 "value": 20.012870091274564,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.008851297199726105
+                  },
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "right hole",
+                    "rms": 0.009501785971224308
+                  }
+                ],
                 "k": 2.0,
                 "kind": "concentricity",
                 "lower": 63.0,
                 "name": "holes in line",
                 "nominal": 64.0,
                 "reason": null,
-                "sigma": 0.010234397362702579,
+                "sigma": 0.01023436531715005,
                 "unit": "mm",
                 "upper": 65.0,
                 "value": 64.02686551824249,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "top",
+                    "rms": 0.003257012227550149
+                  },
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "left side",
+                    "rms": 0.004237943794578314
+                  }
+                ],
                 "k": 2.0,
                 "kind": "line_line_angle",
                 "lower": 89.0,
                 "name": "corner",
                 "nominal": 90.0,
                 "reason": null,
-                "sigma": 0.00849267139124076,
+                "sigma": 0.00849262015476806,
                 "unit": "deg",
                 "upper": null,
                 "value": 89.93111118724669,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "top",
+                    "rms": 0.003257012227550149
+                  },
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "bottom",
+                    "rms": 0.004497850313782692
+                  }
+                ],
                 "k": 2.0,
                 "kind": "gap",
                 "lower": 39.7,
                 "name": "height",
                 "nominal": 40.0,
                 "reason": null,
-                "sigma": 0.0032567404601036853,
+                "sigma": 0.0032566922739618092,
                 "unit": "mm",
                 "upper": 40.3,
                 "value": 40.02498432242423,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "bottom",
+                    "rms": 0.004497850313782692
+                  },
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "top",
+                    "rms": 0.003257012227550149
+                  }
+                ],
                 "k": 2.0,
                 "kind": "parallelism",
                 "lower": null,
                 "name": "sides parallel",
                 "nominal": 0.0,
                 "reason": null,
-                "sigma": 0.0069650449240926384,
+                "sigma": 0.006964941877510033,
                 "unit": "mm",
                 "upper": 0.4,
                 "value": 0.031871178393919064,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "left side",
+                    "rms": 0.004237943794578314
+                  },
+                  {
+                    "n_calipers": 12,
+                    "n_used": 12,
+                    "object": "top",
+                    "rms": 0.003257012227550149
+                  }
+                ],
                 "k": 2.0,
                 "kind": "perpendicularity",
                 "lower": null,
                 "name": "side square",
                 "nominal": 0.0,
                 "reason": null,
-                "sigma": 0.00592899883716078,
+                "sigma": 0.005928963067380806,
                 "unit": "mm",
                 "upper": 0.4,
                 "value": 0.048093452425987934,
@@ -3442,6 +3586,7 @@
               "x": 166.3221893310547,
               "y": 115.27336883544922
             },
+            "reason": null,
             "verdict": "pass"
           }
         ],

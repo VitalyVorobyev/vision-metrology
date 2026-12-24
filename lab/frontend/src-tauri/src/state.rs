@@ -492,6 +492,7 @@ impl AppState {
                 .map(|i| model.point_count(i))
                 .collect(),
             reference_angle: model.reference_angle(),
+            constraint: Some(model.constraint().into()),
         };
         self.models.lock().expect("models mutex poisoned").insert(
             id.clone(),

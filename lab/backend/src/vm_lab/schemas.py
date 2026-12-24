@@ -62,6 +62,15 @@ class ModelCreateRequest(StrictIn):
     reference_angle: float = 0.0
 
 
+class PoseConstraintOut(BaseModel):
+    """`ShapeModel.constraint`: how many points hold each part of the pose."""
+
+    position: float = Field(description="in its weakest direction; below about 4, wrong matches are common")
+    weakest_direction: float = Field(description="radians, in the model's frame")
+    angle: float
+    scale: float
+
+
 class ModelOut(BaseModel):
     id: str
     image_id: str
@@ -72,6 +81,7 @@ class ModelOut(BaseModel):
     num_levels_built: int
     point_counts: list[int]
     reference_angle: float = 0.0
+    constraint: PoseConstraintOut | None = Field(description="null when the model's file cannot be read")
 
 
 class ContourOut(BaseModel):

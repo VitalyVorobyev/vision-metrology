@@ -53,6 +53,17 @@ pub struct ImageCheckOut {
     pub sharpness: Option<f32>,
 }
 
+/// How well the fit of one object of a dimension is supported.
+#[derive(Debug, Clone, Serialize)]
+pub struct OperandFitOut {
+    pub object: String,
+    /// Calipers whose edge the fit used.
+    pub n_used: usize,
+    pub n_calipers: usize,
+    /// Of the distances of these edges from the fit, in the unit of the recipe.
+    pub rms: f32,
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct DimensionResultOut {
     pub name: String,
@@ -62,8 +73,12 @@ pub struct DimensionResultOut {
     pub lower: Option<f64>,
     pub upper: Option<f64>,
     pub k: f64,
+    pub allowance: f64,
     pub value: Option<f64>,
+    /// From the scatter of the edges, without the allowance.
     pub sigma: Option<f64>,
+    /// Of its one or two objects; empty where it was not measured.
+    pub fits: Vec<OperandFitOut>,
     /// `pass`, `fail`, `uncertain` or `not_measured`.
     pub verdict: &'static str,
     pub reason: Option<String>,
@@ -75,6 +90,8 @@ pub struct InspectedPartOut {
     pub index: usize,
     /// `pass`, `fail`, `uncertain`, `not_found` or `error`.
     pub verdict: &'static str,
+    /// Why the part is uncertain, whatever its dimensions say.
+    pub reason: Option<String>,
     pub pose: Option<MatchOut>,
     pub dimensions: Vec<DimensionResultOut>,
     /// Ids are `part-<index>-object-<index>`.
@@ -188,6 +205,24 @@ fn feature(
     Ok(feature)
 }
 
+fn operand_fit(recipe: &RecipeIn, label: &str, feature: &Feature) -> OperandFitOut {
+    let (n_used, rms) = match feature {
+        Feature::Circle(f) => (f.n_used, f.rms),
+        Feature::Line(f) => (f.n_used, f.rms),
+    };
+    let named = |o: &&MeasureObjectIn| o.label.as_deref() == Some(label);
+    OperandFitOut {
+        object: label.to_string(),
+        n_used,
+        n_calipers: recipe
+            .objects
+            .iter()
+            .find(named)
+            .map_or(0, |o| o.n_calipers),
+        rms,
+    }
+}
+
 fn degrees(m: Measured) -> Measured {
     Measured {
         value: m.value.to_degrees(),
@@ -236,6 +271,16 @@ fn measured(d: &DimensionIn, a: &Feature, b: Option<&Feature>) -> Result<Measure
     })
 }
 
+/// `Tolerance::check` with the allowance added to the standard deviation, in quadrature.
+fn verdict(d: &DimensionIn, measured: Measured) -> Result<&'static str, String> {
+    let widened = Measured {
+        sigma: measured.sigma.map(|sigma| sigma.hypot(d.allowance)),
+        ..measured
+    };
+    let verdict = d.limits().check(widened, d.k).map_err(|e| e.to_string())?;
+    Ok(verdict.as_str())
+}
+
 fn dimension(
     recipe: &RecipeIn,
     d: &DimensionIn,
@@ -253,21 +298,28 @@ fn dimension(
         lower: d.lower,
         upper: d.upper,
         k: d.k,
+        allowance: d.allowance,
         value: None,
         sigma: None,
+        fits: Vec::new(),
         verdict: "not_measured",
         reason: None,
     };
     let checked = features.map_err(str::to_string).and_then(|features| {
         let get = |label: &String| features[label].as_ref().map_err(String::clone);
-        let measured = measured(d, get(&d.a)?, d.b.as_ref().map(get).transpose()?)?;
-        let verdict = d.limits().check(measured, d.k).map_err(|e| e.to_string())?;
-        Ok((measured, verdict))
+        let (a, b) = (get(&d.a)?, d.b.as_ref().map(get).transpose()?);
+        let measured = measured(d, a, b)?;
+        let fits = [Some((&d.a, a)), d.b.as_ref().zip(b)]
+            .into_iter()
+            .flatten()
+            .map(|(label, feature)| operand_fit(recipe, label, feature))
+            .collect();
+        Ok((measured, verdict(d, measured)?, fits))
     });
     match checked {
-        Ok((measured, verdict)) => {
+        Ok((measured, verdict, fits)) => {
             (out.value, out.sigma) = (Some(measured.value), measured.sigma);
-            out.verdict = verdict.as_str();
+            (out.verdict, out.fits) = (verdict, fits);
         }
         Err(why) => out.reason = Some(why),
     }
@@ -290,6 +342,7 @@ fn no_part(recipe: &RecipeIn, index: usize, verdict: &'static str, why: &str) ->
     InspectedPartOut {
         index,
         verdict,
+        reason: None,
         pose: None,
         dimensions: recipe.dimensions.iter().map(none).collect(),
         overlay: Vec::new(),
@@ -349,6 +402,7 @@ impl Inspection<'_> {
         Ok(InspectedPartOut {
             index,
             verdict: part_verdict(&dimensions),
+            reason: None,
             pose: Some(to_match_out(found)),
             dimensions,
             overlay,
@@ -387,7 +441,8 @@ impl Inspection<'_> {
             },
         )?;
         let mut warnings = image_warnings(&check, &recipe.image_limits);
-        if found.len() > wanted {
+        let too_many = found.len() > wanted;
+        if too_many {
             warnings.push("more_parts");
         }
         found.sort_by(|a, b| b.score.total_cmp(&a.score));
@@ -398,7 +453,13 @@ impl Inspection<'_> {
         });
         let mut parts = Vec::with_capacity(wanted);
         for (i, m) in found.iter().enumerate() {
-            parts.push(self.part(i, &image, m, metric.as_ref())?);
+            let mut part = self.part(i, &image, m, metric.as_ref())?;
+            // One part was not measured, and which one is only a matter of the scores.
+            if too_many && part.verdict != "fail" {
+                part.verdict = "uncertain";
+                part.reason = Some("the frame holds more parts than the recipe expects".into());
+            }
+            parts.push(part);
         }
         for i in parts.len()..wanted {
             parts.push(no_part(recipe, i, "not_found", "the part was not found"));
