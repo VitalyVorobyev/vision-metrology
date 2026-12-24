@@ -58,24 +58,65 @@ A junction marks connected image edges. Reflections also produce junctions.
 ### Contour continuity
 
 At each reference position, a graph point within 2.5 px counts once.
-The best single edge column limits the count to one edge of the graph.
+The best single edge column limits the count to one edge of the graph, and the best chain
+column to one chain of `ContourGraph::chains` at its defaults, with its joins sampled.
 The last column counts consecutive unsupported positions after fitting,
 including runs that cross the circle's starting point. Each circle uses
 72 positions at 5° spacing. The [Arduino mounting holes](../assets/sources/arduino_uno.png)
 are approximate 19 px radius circles read from the photograph.
 
-| Rim | Graph coverage | Best single edge | Fitted coverage | Longest missed run |
-|---|---:|---:|---:|---:|
-| Reflective solder joint | 46/72 | 14/72 | 49/72 | 8 |
-| North mounting hole | 72/72 | 37/72 | 72/72 | 0 |
-| East mounting hole | 72/72 | 30/72 | 72/72 | 0 |
-| Southeast mounting hole | 72/72 | 72/72 | 72/72 | 0 |
-| Southwest mounting hole | 72/72 | 31/72 | 65/72 | 7 |
+| Rim | Graph coverage | Best single edge | Best chain | Fitted coverage | Longest missed run |
+|---|---:|---:|---:|---:|---:|
+| Reflective solder joint | 46/72 | 14/72 | 14/72 | 49/72 | 8 |
+| North mounting hole | 72/72 | 37/72 | 72/72 | 72/72 | 0 |
+| East mounting hole | 72/72 | 30/72 | 66/72 | 72/72 | 0 |
+| Southeast mounting hole | 72/72 | 72/72 | 72/72 | 72/72 | 0 |
+| Southwest mounting hole | 72/72 | 31/72 | 65/72 | 65/72 | 7 |
 
-Every hole has complete graph coverage. Only the southeast hole has a single
-edge near every sample. Joining fragments indiscriminately could connect the
-rim to background texture. These probes cannot distinguish a real junction
-from a reflection.
+Every hole has complete graph coverage. Only the southeast hole has a single edge near every
+sample. The chains reach round the others in 5, 3 and 4 edges, and no chain enters the labelled
+gap beside the straight run. Drawn over the photo, their joins stay on the walls of the holes, and none goes to the background.
+No chain of the four closes. The bore wall is two boundaries a few pixels apart that meet, and the north
+chain starts on the outer one and ends on the inner one, as one of its edges does already. With `max_gap` 12 the southwest
+chain closes, at 68/72. The solder joint stays in pieces: its reflections have no single outline.
+
+### Chains on rendered scenes
+
+The settings were chosen on rendered scenes with known boundaries (`tests/contour/scenes.rs`),
+seeds 0 to 19. The table is from seeds 1000 to 1099, for each of ten kinds, five gap widths and two noise levels
+(σ 2 and 8 grey levels). The photo above was looked at once, after that. A join is wrong when the
+two ends do not lie on the same boundary. The share is how much of a boundary its best piece covers,
+of what the graph has of it.
+
+| Largest gap | Right joins | Wrong joins | Not scored | Best piece, σ 2 / 8 |
+|---|---:|---:|---:|---:|
+| Single edges | | | | 74.1 / 72.7% |
+| 0 | 3085 | 80 (2.5%) | 3834 | 77.9 / 76.5% |
+| 6 px, the default | 11,225 | 154 (1.4%) | 6268 | 90.1 / 89.4% |
+| 12 px | 15,092 | 236 (1.5%) | 6463 | 95.9 / 95.2% |
+
+A join with neither end on a known boundary is not scored. Nearly all of these lie within the texture
+of two of the scenes, where nothing says what is right: 6238 joins, beside 4370 that are scored. The wrong
+joins are a share of the scored ones, so they say nothing about chains within texture.
+
+By scene, with the default and σ 2. The gaps are 1, 2, 4, 7 and 10 px wide, and the default bridges the first three:
+
+| Scene | Right | Wrong | Best edge | Best chain |
+|---|---:|---:|---:|---:|
+| Rim with gaps | 538 | 0 | 78.3% | 91.7% |
+| Rim against blocks of random grey | 683 | 33 | 66.9% | 87.8% |
+| Ring against the same, with gaps | 1328 | 32 | 62.4% | 79.4% |
+| T | 212 | 0 | 81.2% | 94.3% |
+| Two edges that cross | 626 | 2 | 61.0% | 90.2% |
+| Y, three edges at 120° | 0 | 0 | 99.6% | 99.6% |
+| Two walls of a bar 4–20 px apart, with gaps | 570 | 0 | 55.1% | 81.7% |
+| Two steps 4–20 px apart, with gaps | 564 | 0 | 55.7% | 82.2% |
+| Rectangles in a row, 4–13 px apart | 0 | 0 | 99.6% | 99.6% |
+| Rim that crosses an edge, with gaps | 615 | 0 | 85.1% | 97.9% |
+
+Nearly all wrong joins are where texture touches a rim and leaves it at a small angle: there about
+1 scored join in 20 to 40 is wrong. Look at the shape of such a chain, not at its gaps. `cargo test --release -p vision-metrology --all-features --test
+contour_chains -- --ignored --nocapture` prints the scenes.
 
 ### Pose limits
 

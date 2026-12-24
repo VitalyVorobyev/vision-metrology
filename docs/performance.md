@@ -163,7 +163,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | What | Result | Conditions |
 |---|---|---|
 | [Shape matching on a circuit board](evidence/pcb.md#pcb-examples) | 43 of 43 pads, no extras | One board. The score cutoff of 0.65 was chosen on it; at 0.70, 39 are found |
-| [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 49 of 72 on a reflective solder rim | One photo, probes within 2.5 px |
+| [Contours on a circuit board](evidence/pcb.md#pcb-examples) | Every probe on traces and bores covered; 49 of 72 on a reflective solder rim. One chain follows 65 to 72 of 72 positions on each mounting hole | Two photos, probes within 2.5 px |
 | [Template search on reduced photographs](evidence/reduced-photographs.md) | `corr::find` errs by 0.005 px with the subpixel phase, and turned copies by 0.004 px and 0.005°; 0.8% and 1.8% are over 0.5 px off, at another place | 16 held-out public photographs of parts, 96 patches, reduced 4 times, noise of 1 grey level |
 | [Calipers on reduced photographs](evidence/reduced-photographs.md) | 0.005 px with the phase on clean edges, as on synthetic ones | The same photographs of parts, 199 edges |
 | [Shape matching on can ends](evidence/matching.md#real-data-shape-matching) | 256 of 256 frames, median ZNCC 0.913–0.971 | Six private folders, each with its own model and contrast setting |

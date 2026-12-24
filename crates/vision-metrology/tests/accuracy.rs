@@ -1353,6 +1353,7 @@ struct Row {
 /// | displacement_lk (px, 2026-12-23)     | 0.0059              | 0.0088           | 0.01            | 0.014             |
 /// | rig_pose_translation (mm, 2026-10-16) | 0.0002              | 0.0016           | 0.0004          | 0.0025            |
 /// | rig_pose_rotation (deg, 2026-10-16)  | 0.0003              | 0.0029           | 0.0005          | 0.0045            |
+/// | rig_scale_ratio (%, 2026-12-24)      | 0.2435              | 1.4712           | 0.37            | 2.2               |
 /// | fit_rigid_rotation (deg, 2026-12-02) | 0.0042              | 0.0633           | 0.0065          | 0.095             |
 /// | fit_rigid_translation (2026-12-02)   | 0.0044              | 0.0424           | 0.0066          | 0.064             |
 /// | fit_similarity_rotation (deg, 2026-12-02) | 0.0077         | 0.0670           | 0.012           | 0.10              |
@@ -1498,6 +1499,13 @@ const ROWS: &[Row] = &[
         measure: rig::rotation,
         bias_envelope: 0.0005,
         sigma_envelope: 0.0045,
+    },
+    Row {
+        // Percent of the path length.
+        name: "rig_scale_ratio",
+        measure: rig::scale,
+        bias_envelope: 0.37,
+        sigma_envelope: 2.2,
     },
     Row {
         // px: vertex arc length minus the true arc length.

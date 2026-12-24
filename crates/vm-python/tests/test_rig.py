@@ -85,6 +85,33 @@ def test_config_hold_zero_and_smoothing():
     assert sm.path_length_ratio((0.0, 0.0), np.zeros((41, 2))) is None
 
 
+def test_scale_ratio_shows_a_wrong_height():
+    hs, d, cov, cen, acc = sequence(100, sigma=0.05)
+    true_length = 100 * float(np.hypot(0.4, 0.05))
+    encoder = vm.Measured(true_length, 0.001 * true_length)
+    good = vm.RigPoseEstimator().estimate(hs, d, cov, cen, acc)
+    ratio = good.scale_ratio((0.0, 0.0), encoder)
+    assert abs(ratio.value - 1.0) < 3 * ratio.sigma < 0.01
+    # A plane height that is wrong by 1% scales every view alike.
+    bad = vm.RigPoseEstimator().estimate(hs @ np.diag([1 / 1.01, 1 / 1.01, 1.0]), d, cov, cen, acc)
+    ratio = bad.scale_ratio((0.0, 0.0), encoder)
+    assert vm.Tolerance(0.995, 1.005).check(ratio, k=2.0) == "fail"
+    assert abs(bad.residual_median_mm / good.residual_median_mm - 1.0) < 0.05
+    # A frame that no view saw widens sigma, and four in a row leave the scale unchecked.
+    lost = d.copy()
+    lost[50] = np.nan
+    one = vm.RigPoseEstimator().estimate(hs, lost, cov, cen, acc)
+    assert one.bridged == 1
+    assert one.scale_ratio((0.0, 0.0), encoder).sigma > 0.005
+    lost[50:54] = np.nan
+    four = vm.RigPoseEstimator().estimate(hs, lost, cov, cen, acc)
+    assert four.scale_ratio((0.0, 0.0), encoder) is None
+    assert good.scale_ratio((0.0, 0.0), vm.Measured(true_length)).sigma is None
+    assert good.scale_ratio((0.0, 0.0), vm.Measured(0.0, 0.0)) is None
+    with pytest.raises(ValueError):
+        good.scale_ratio((0.0, 0.0), vm.Measured(-1.0, 0.0))
+
+
 def test_bad_input_raises():
     hs, d, cov, cen, acc = sequence(4)
     est = vm.RigPoseEstimator()

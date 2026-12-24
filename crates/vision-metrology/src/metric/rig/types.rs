@@ -358,8 +358,9 @@ impl RigTrajectory {
 
     /// The path-length ratio of the substrate point `point` (substrate coordinates, mm)
     /// against an external path with one plane position per frame. A scale diagnostic,
-    /// see the [module docs](super#scale-is-not-checked-by-agreement). `Ok(None)` when the
-    /// external path has zero length.
+    /// see the [module docs](super#scale-is-not-checked-by-agreement). Noise makes the ratio too
+    /// large, by 15% where a step is twice its own standard deviation and 2% where it is five
+    /// times. `Ok(None)` when the external path has zero length.
     pub fn path_length_ratio(
         &self,
         point: Point2f,
