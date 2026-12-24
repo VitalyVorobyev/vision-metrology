@@ -9,6 +9,7 @@ use vm_primitives::{
 };
 
 use super::config::{Polarity, Refinement, ShapeSearchConfig};
+use super::constraint::Searched;
 use super::found::ShapeMatch;
 use super::model::{ModelPoint, ShapeModel};
 use super::nms::{FinestLevel, InstanceMask, OnEdge, suppress};
@@ -282,14 +283,15 @@ impl ShapeMatcher {
         }
 
         let last = limits.levels.1;
-        let finest = FinestLevel {
-            field: &self.fields[last],
-            points: &model.level(last).expect("last < num_levels").points,
-            polarity: model.polarity(),
-            level: last,
-        };
+        let searched = Searched::new(limits.angles, limits.scales);
+        let finest = FinestLevel::new(&self.fields[last], model, last, searched);
+        let base = self.pyr.level(0).expect("nonempty pyramid");
         Ok(suppress(
             &mut self.mask,
+            (
+                (base.width(), base.height()),
+                &model.level(0).expect("level 0 exists").points,
+            ),
             &finest,
             &mut self.refined,
             cfg.max_overlap,

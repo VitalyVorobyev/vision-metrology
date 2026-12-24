@@ -313,9 +313,11 @@ pub struct ShapeSearchConfig {
     pub min_score: Option<f32>,
     /// Maximum number of instances to report. `None` = unlimited.
     pub max_matches: Option<NonZeroUsize>,
-    /// A match is dropped when more than this share of the scene edges it lies on belong to a
-    /// better match. It keeps one part from being reported at two poses, and parts that touch or
-    /// cross keep edges of their own. From 1 on nothing is dropped. Not negative.
+    /// A match is dropped when more than this share of its model points lie on the points of a
+    /// better match. From 1 on nothing is dropped. Not negative.
+    ///
+    /// It is also dropped, as a second pose on the same part, when more than this share and more
+    /// than half of the scene edges that it lies on are those of a better match.
     pub max_overlap: f32,
     /// Region, in level-0 image coordinates, the model's reference point may
     /// lie in. `None` searches the whole image. Its width and height must not be negative;

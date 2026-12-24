@@ -238,8 +238,9 @@ class ShapeSearchConfig:
     `max_matches=None` reports every instance and `min_score=None` sets no floor.
 
     `min_score` (0.5) is in [0, 1]. A partly hidden part scores close to the visible
-    share of its outline. `max_overlap` (0.5) is the largest share of the
-    scene edges under a match that a better match may lie on. `roi` is `(x, y, width, height)` for the
+    share of its outline. `max_overlap` (0.5) is the largest share of a
+    match's points that may lie on a better match. A match is also dropped when more than
+    that share, and more than half, of the scene edges under it belong to a better one. `roi` is `(x, y, width, height)` for the
     position of the model's origin, by default the whole image. `angle_range` (radians,
     not wrapped) and `scale_range` narrow the model's own ranges; a model of a full turn
     takes any `angle_range`, such as `(2.8, 3.5)`. `min_contrast` (`Contrast.raw(10)`)
@@ -1201,11 +1202,12 @@ class PoseConstraint:
     scores close to 1 in wrong places.
 
     An edge shows a motion across it and none along it. Each figure counts points: that
-    many, each with its edge square to the motion, would fix it as well. `position` is for
+    many, each with its edge square to the motion, would fix it as well, with the rotation
+    and the scale free within the range that is searched. `position` is for
     the weakest direction, which is `weakest_direction` in radians in (-pi/2, pi/2], in the
     frame of the model for a model and of the scene for a match. `angle` and `scale` count
     points at the farthest distance from the centre. `angle` is close to 0 for a disc.
-    Teach a model with a `position` above about 4."""
+    Below a `position` of about 4 wrong matches are common."""
 
     position: float
     weakest_direction: float
@@ -2409,8 +2411,7 @@ class Fitter:
 @final
 class ShapeModel:
     """The taught edges of a part, for `ShapeMatcher` to find at any rotation and scale in
-    its range. Raises `ValueError` when the region has too few edges, or edges in one
-    direction only."""
+    its range. Raises `ValueError` when the region has too few edges."""
 
     def __new__(
         cls,
@@ -2436,8 +2437,8 @@ class ShapeModel:
     @property
     def constraint(self) -> PoseConstraint:
         """How well the points of the finest level fix the pose. Check it when you teach: a
-        model that holds its `position` by fewer than about 4 points matches in wrong
-        places at high scores."""
+        model that holds its `position` by fewer than about 4 points often matches
+        in wrong places, at high scores."""
     @property
     def point_counts(self) -> List[int]:
         """Points per pyramid level, finest first."""

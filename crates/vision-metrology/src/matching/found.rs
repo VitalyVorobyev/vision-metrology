@@ -30,7 +30,7 @@ pub struct ShapeMatch {
     /// [`new`](Self::new).
     ///
     /// It counts the model points of `level` that lie on a scene edge of their own direction, to
-    /// within 30°. When a cover hides what holds the part in one direction, it falls far below
+    /// within 30°, with the rotation and the scale free within the ranges of the search. When a cover hides what holds the part in one direction, it falls far below
     /// [that of the model](super::ShapeModel::constraint), while the score only says how much is
     /// hidden.
     pub constraint: Option<PoseConstraint>,

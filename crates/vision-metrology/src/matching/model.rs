@@ -3,7 +3,7 @@
 use vm_primitives::{Point2f, PreSmooth, Rect2f, SmoothKind, Vec2f};
 
 use super::config::Polarity;
-use super::constraint::PoseConstraint;
+use super::constraint::{PoseConstraint, Searched};
 
 /// One oriented model point.
 ///
@@ -208,11 +208,15 @@ impl ShapeModel {
     }
 
     /// How well the points of the finest level fix the pose of the part, in the frame of the
-    /// model. **Check it when you teach**: a model that holds its position by fewer than about 4
-    /// points matches in wrong places at high scores.
+    /// model. It takes the rotation and the scale as free within the ranges of the model.
+    /// **Check it when you teach**: a model that holds its position by fewer than about 4 points
+    /// often matches in wrong places, at high scores.
     pub fn constraint(&self) -> PoseConstraint {
         let points = self.levels.first().map_or(&[][..], |l| &l.points);
-        PoseConstraint::of(points.iter().map(|p| (p.d, p.t)))
+        PoseConstraint::of(
+            points.iter().map(|p| (p.d, p.t)),
+            Searched::new(self.angle_range, self.scale_range),
+        )
     }
 
     /// Number of pyramid levels; always at least 1.

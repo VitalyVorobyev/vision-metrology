@@ -132,14 +132,17 @@ fn check(model: &ShapeModel) {
 ```
 
 An edge shows a motion across it and none along it. Each figure counts how many points, with their
-edges square to the motion, would hold it as well. On [photographs](evidence/matching.md#how-well-the-points-fix-the-pose),
-half of the matches of models whose position is held by less than 0.5 were in a wrong place, 3% from 1 to 4, and
-under 1% above. The rotation of a disc is held by nothing, and that is right for a disc. A model whose
-edges all run in one direction is an error, because a match could lie anywhere along them.
+edges square to the motion, would hold it as well, with the rotation and the scale free within the ranges
+that are searched. A corner of one size is held. With a `scale_range` it is loose: larger and shifted, it lies
+on the same two edges. On [photographs](evidence/matching.md#how-well-the-points-fix-the-pose),
+59% of the matches of models whose position is held by less than 0.5 were in a wrong place, 6% from 1 to 4, and
+under 1% above. The rotation of a disc is held by nothing, and that is right for a disc. A low figure is a
+warning and not a proof: edges in one direction only count 0, and where they end can still place the part to
+a pixel.
 
 `ShapeMatch::constraint` gives the same figures for the edges found in the scene. When a cover
 hides the end of a bar, the score only falls by the share of the outline that is hidden, while
-`constraint.position` falls to a fraction of the model's.
+`constraint.position` falls by half, and to nearly nothing when the scale is searched too.
 
 Use `FractionOfRange` when the pixel type may change, and `Raw` otherwise.
 
@@ -179,8 +182,10 @@ Rust or use `ShapeSearchConfig(max_matches=None)` in Python.
 Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
 
 **One part, one match.** A second pose on the edges of a better match is the same part, and is dropped.
-`max_overlap`, 0.5 by default, is the share of its edges that a match may have in common with better
-ones. Raise it when parts lie across each other and one is missing.
+`max_overlap`, 0.5 by default, is the share of its points that a match may have in common with a better one.
+A match is also dropped when more than that share, and more than half, of the scene edges under it belong to
+a better one. The facing edges of two packed parts have opposite gradients and are not taken for one edge.
+Raise `max_overlap` when parts lie across each other and one is missing.
 
 **Hidden parts and `min_score`.** A correct pose scores close to the visible share of the
 outline: a part with 30% of it covered scores about 0.7. On synthetic shapes with 15% and 30%
@@ -194,7 +199,7 @@ pixel gives an empty list too.
 **A model with few points on its coarsest level**, fewer than 24, can still miss a part
 ([evidence](evidence/matching.md#few-points-on-the-coarsest-level)). The search tries more positions
 for it, unless you ask for one match and one scores 0.95 or more. With `max_matches: None` it always does,
-which takes up to 1.6 times the work. A part can still be missing when several lie in one image, on fine lines
+which takes up to 1.8 times the work. A part can still be missing when several lie in one image, on fine lines
 in 1 of 400 images, and a wrong pose of 0.95 or more is still returned in place of the part.
 
 `ShapeModel::level_info` reports the number of points. A high `min_contrast` on fine lines is the usual cause,

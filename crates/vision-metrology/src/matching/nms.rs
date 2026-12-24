@@ -6,26 +6,31 @@
 //! and one is suppressed for no reason; and a box is shape-blind, so a ring and
 //! a disc occupying the same box read as fully overlapping.
 //!
-//! Instead each accepted instance stamps the scene edges it lies on into a reusable
-//! mask, and a candidate is suppressed when too large a fraction of the edges *it* lies on
-//! are already taken. That is rotation-aware, shape-faithful, and linear in the model size.
+//! Instead each accepted instance stamps its own transformed model points into a reusable mask,
+//! and a candidate is suppressed when too large a fraction of *its* points land on an
+//! already-stamped cell. That is rotation-aware, shape-faithful, and linear in the model size.
 //!
-//! Only model points on an edge count. The same part at a second, wrong pose lies on some of
-//! its edges and next to the rest, and over a cover it lies on nothing: counted by all its
-//! points it would pass for another part.
+//! The same part at a second, wrong pose passes that rule: it lies on some of the part's edges, and
+//! its other points on nothing. So a candidate is also suppressed when more than half of the scene
+//! edges it does lie on are those of an accepted instance. An edge there has the same gradient
+//! direction, while the facing edge of a neighbour, however close, has the opposite one.
 
+use core::f32::consts::FRAC_PI_4;
 use core::num::NonZeroUsize;
 
 use vm_primitives::{DirectionField, Vec2f};
 
 use super::config::Polarity;
-use super::constraint::PoseConstraint;
+use super::constraint::{PoseConstraint, Searched};
 use super::found::ShapeMatch;
-use super::model::ModelPoint;
+use super::model::{ModelPoint, ShapeModel};
 
+/// Above this share of the scene edges under it, a pose is a second one on the same part.
+/// Two parts that touch or cross share less.
+const SAME_PART: f32 = 0.5;
 /// How far from an edge of an accepted instance a point still lies on that edge, in pixels. The
 /// flank of a focused edge reaches this far, and the gradient has the edge's direction all over it.
-const REACH_PX: i32 = 3;
+const REACH_PX: i32 = 1;
 /// Cosine of the largest angle, 30°, between a model point and the scene edge it lies on.
 const ON_EDGE_COS: f32 = 0.866;
 
@@ -35,6 +40,8 @@ pub(crate) struct FinestLevel<'a> {
     pub points: &'a [ModelPoint],
     pub polarity: Polarity,
     pub level: usize,
+    /// Which motions the search leaves free.
+    pub searched: Searched,
 }
 
 /// A model point that lies on a scene edge.
@@ -42,12 +49,33 @@ pub(crate) struct FinestLevel<'a> {
 pub(crate) struct OnEdge {
     /// The pixel it lies on.
     at: (i32, i32),
+    /// The scene's gradient direction there, as one of eight sectors.
+    sector: u32,
     /// Its offset from the reference point, and its direction, both turned into the scene.
     d: Vec2f,
     t: Vec2f,
 }
 
-impl FinestLevel<'_> {
+impl<'a> FinestLevel<'a> {
+    pub(crate) fn new(
+        field: &'a DirectionField,
+        model: &'a ShapeModel,
+        level: usize,
+        searched: Searched,
+    ) -> Self {
+        Self {
+            field,
+            points: &model.level(level).expect("a level of the model").points,
+            polarity: model.polarity(),
+            level,
+            searched,
+        }
+    }
+
+    fn constraint(&self, on_edges: &[OnEdge]) -> PoseConstraint {
+        PoseConstraint::of(on_edges.iter().map(|p| (p.d, p.t)), self.searched)
+    }
+
     /// Collect the model points that lie on a scene edge at `m`.
     fn on_edges(&self, m: &ShapeMatch, out: &mut Vec<OnEdge>) {
         let up = (1usize << self.level) as f32;
@@ -74,6 +102,7 @@ impl FinestLevel<'_> {
             if agree >= ON_EDGE_COS {
                 out.push(OnEdge {
                     at: (x as i32, y as i32),
+                    sector: (gy.atan2(gx) / FRAC_PI_4).round().rem_euclid(8.0) as u32 % 8,
                     d,
                     t,
                 });
@@ -82,52 +111,71 @@ impl FinestLevel<'_> {
     }
 }
 
+/// Every direction sector.
+const ANY: u32 = 0xff;
+
 /// Reusable stamp buffer for overlap tests.
 ///
 /// Allocated lazily: a single-instance search never touches it.
 #[derive(Debug, Default)]
-pub(crate) struct InstanceMask {
+struct Stamps {
+    /// The pass that stamped the pixel last, and in the low 8 bits the direction sectors.
     data: Vec<u32>,
     width: usize,
     height: usize,
-    stamp: u32,
+    pass: u32,
 }
 
-impl InstanceMask {
+impl Stamps {
     /// Prepare for a new suppression pass over a `width × height` image.
-    fn begin(&mut self, width: usize, height: usize) {
+    fn begin(&mut self, (width, height): (usize, usize)) {
         let n = width.saturating_mul(height);
-        if self.width != width || self.height != height || self.data.len() != n {
-            self.width = width;
-            self.height = height;
-            self.data = vec![0; n];
-            self.stamp = 0;
+        // A pass counter avoids clearing the buffer between calls; only the wrap needs a real
+        // clear.
+        self.pass += 1;
+        if self.data.len() != n || self.pass >> 24 != 0 {
+            self.data.clear();
+            self.data.resize(n, 0);
+            self.pass = 1;
         }
-        // A generation counter avoids clearing the buffer between calls; only
-        // the wrap needs a real clear.
-        self.stamp = self.stamp.wrapping_add(1);
-        if self.stamp == 0 {
-            self.data.fill(0);
-            self.stamp = 1;
-        }
+        (self.width, self.height) = (width, height);
     }
 
     #[inline]
-    fn hit(&self, (x, y): (i32, i32)) -> bool {
+    fn hit(&self, (x, y): (i32, i32), sectors: u32) -> bool {
         if x < 0 || y < 0 || x as usize >= self.width || y as usize >= self.height {
             return false;
         }
-        self.data[y as usize * self.width + x as usize] == self.stamp
+        let v = self.data[y as usize * self.width + x as usize];
+        v >> 8 == self.pass && v & sectors != 0
     }
 
-    /// Stamp every pixel within `reach` of a pixel of the image, along both axes.
-    fn mark(&mut self, (x, y): (i32, i32), reach: i32) {
-        let range =
-            |c: i32, n: usize| (c - reach).max(0) as usize..((c + reach + 1) as usize).min(n);
+    /// Stamp every pixel within `reach` of `(x, y)`, along both axes.
+    fn mark(&mut self, (x, y): (i32, i32), reach: i32, sectors: u32) {
+        let range = |c: i32, n: usize| {
+            let end = (c.saturating_add(reach + 1).max(0) as usize).min(n);
+            (c.saturating_sub(reach).max(0) as usize).min(end)..end
+        };
         for y in range(y, self.height) {
-            self.data[y * self.width..][range(x, self.width)].fill(self.stamp);
+            for v in &mut self.data[y * self.width..][range(x, self.width)] {
+                let kept = if *v >> 8 == self.pass {
+                    *v
+                } else {
+                    self.pass << 8
+                };
+                *v = kept | sectors;
+            }
         }
     }
+}
+
+/// What the accepted instances cover: their model points, and the scene edges they lie on.
+#[derive(Debug, Default)]
+pub(crate) struct InstanceMask {
+    points: Stamps,
+    edges: Stamps,
+    /// The pixels of the points of one instance.
+    at: Vec<(i32, i32)>,
 }
 
 /// Sort by score and greedily suppress overlapping instances.
@@ -138,6 +186,7 @@ impl InstanceMask {
 /// output of a deterministic algorithm non-deterministic.
 pub(crate) fn suppress(
     mask: &mut InstanceMask,
+    (size, points): ((usize, usize), &[ModelPoint]),
     finest: &FinestLevel<'_>,
     matches: &mut [ShapeMatch],
     max_overlap: f32,
@@ -170,37 +219,58 @@ pub(crate) fn suppress(
         let mut best = matches[..matches.len().min(1)].to_vec();
         if let Some(m) = best.first_mut() {
             finest.on_edges(m, scratch);
-            m.constraint = Some(constraint(scratch));
+            m.constraint = Some(finest.constraint(scratch));
         }
         return best;
     }
 
-    mask.begin(finest.field.width(), finest.field.height());
+    let InstanceMask {
+        points: covered,
+        edges: taken,
+        at,
+    } = mask;
+    covered.begin(size);
+    taken.begin((finest.field.width(), finest.field.height()));
     let reach = (REACH_PX >> finest.level).max(1);
+    let share = |n: usize, of: usize| n as f32 / of.max(1) as f32;
     let mut kept = 0;
 
     for i in 0..matches.len() {
         if cap == Some(kept) {
             break;
         }
-        finest.on_edges(&matches[i], scratch);
-        let taken = scratch.iter().filter(|p| mask.hit(p.at)).count();
-        if taken as f32 / scratch.len().max(1) as f32 > max_overlap {
+        let m = &matches[i];
+        let ((sn, cs), s) = (m.angle().sin_cos(), m.scale());
+        at.clear();
+        at.extend(points.iter().map(|p| {
+            (
+                (m.position.x + s * (cs * p.d.x - sn * p.d.y)).round() as i32,
+                (m.position.y + s * (sn * p.d.x + cs * p.d.y)).round() as i32,
+            )
+        }));
+        let hits = at.iter().filter(|&&p| covered.hit(p, ANY)).count();
+        if share(hits, at.len()) > max_overlap {
             continue;
         }
-        for p in scratch.iter() {
-            mask.mark(p.at, reach);
+        finest.on_edges(m, scratch);
+        let hits = scratch.iter().filter(|p| taken.hit(p.at, 1 << p.sector));
+        if share(hits.count(), scratch.len()) > max_overlap.max(SAME_PART) {
+            continue;
         }
-        matches[i].constraint = Some(constraint(scratch));
+        for &p in at.iter() {
+            covered.mark(p, 1, ANY);
+        }
+        for p in scratch.iter() {
+            // The sector and its two neighbours.
+            let sectors = [0, 1, 7].map(|k| 1 << ((p.sector + k) % 8));
+            taken.mark(p.at, reach, sectors.iter().sum());
+        }
+        matches[i].constraint = Some(finest.constraint(scratch));
         // Only move past already rejected entries. Unvisited scores stay ordered.
         matches.swap(kept, i);
         kept += 1;
     }
     matches[..kept].to_vec()
-}
-
-fn constraint(on_edges: &[OnEdge]) -> PoseConstraint {
-    PoseConstraint::of(on_edges.iter().map(|p| (p.d, p.t)))
 }
 
 #[cfg(test)]
@@ -209,6 +279,7 @@ mod tests {
 
     use super::{FinestLevel, InstanceMask, suppress};
     use crate::matching::config::Polarity;
+    use crate::matching::constraint::Searched;
     use crate::matching::found::ShapeMatch;
     use crate::matching::model::ModelPoint;
     use vm_primitives::{DirectionField, Image, Point2f, SmoothKind, Vec2f, similarity_from_parts};
@@ -259,10 +330,12 @@ mod tests {
             points,
             polarity: Polarity::Match,
             level: 0,
+            searched: Searched::new((-3.2, 3.2), (1.0, 1.0)),
         };
         let mut mask = InstanceMask::default();
         suppress(
             &mut mask,
+            ((300, 300), points),
             &finest,
             matches,
             0.5,
@@ -371,6 +444,7 @@ mod tests {
             points: &points,
             polarity: Polarity::Match,
             level: 0,
+            searched: Searched::new((-3.2, 3.2), (1.0, 1.0)),
         };
         let (scene, empty) = (field(&[(60.0, 60.0, 20.0)]), field(&[]));
         for (field, held) in [(&scene, 20.0), (&empty, 0.0)] {
@@ -378,6 +452,7 @@ mod tests {
             let matches = &mut [at(60.0, 60.0, 0.9)];
             let out = suppress(
                 &mut mask,
+                ((300, 300), &points),
                 &finest(field),
                 matches,
                 0.5,

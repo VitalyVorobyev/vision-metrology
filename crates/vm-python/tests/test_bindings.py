@@ -359,11 +359,12 @@ def test_shape_pose_constraint_of_a_model_and_a_match():
     assert match.constraint.position == pytest.approx(held.position, rel=0.1)
 
 
-def test_shape_model_of_edges_in_one_direction_is_refused():
+def test_shape_model_of_edges_in_one_direction_is_loose():
     edge = np.full((120, 160), 60, np.uint8)
     edge[:, 80:] = 180
-    with pytest.raises(ValueError, match="one direction"):
-        vm.ShapeModel(edge, (30.0, 20.0, 100.0, 80.0))
+    held = vm.ShapeModel(edge, (30.0, 20.0, 100.0, 80.0)).constraint
+    assert held.position < 0.1
+    assert abs(held.weakest_direction) == pytest.approx(np.pi / 2, abs=0.02)
 
 
 def test_shape_model_mask_restricts_extraction_to_the_region_drawn():

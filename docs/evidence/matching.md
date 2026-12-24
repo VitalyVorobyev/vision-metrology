@@ -141,7 +141,8 @@ asked for and one scores 0.95 or more.
 - **Cost, in instructions.** On these frames 4% more on average, and up to 1.5 times for a single search. On
   85 photographs without the part 3% more on average over 37 models, and 1.6 times for the dearest. With
   `max_matches: None` every search takes the second descent when it finds something, which is 1.6 times
-  the instructions on the cluttered bench scene. With one match asked for, the bench scenes take under 1%
+  the instructions on the cluttered bench scene, and 1.76 times on one of 12 parts with a model of 17 points
+  there. With one match asked for, the bench scenes take under 1%
   more and return the same result, bit for bit.
 - **False matches do not change.** 31 models that match under 10% of the 85 photographs found 20 in 2635
   searches before and after, and the other 6 found 469 in 510.
@@ -162,16 +163,20 @@ match is in a wrong place when it is more than 1.5 px off.
 
 | Points that hold the position | under 0.5 | 0.5–1 | 1–2 | 2–4 | 4–8 | 8–16 | 16 and more |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| Searches | 537 | 243 | 231 | 228 | 297 | 330 | 1554 |
-| In a wrong place | 269 (50%) | 27 (11%) | 11 (5%) | 5 (2%) | 4 (1%) | 3 (1%) | 6 (0.4%) |
-| on parts alone | 42 of 69 | 1 of 15 | 4 of 12 | 5 of 36 | 4 of 51 | 3 of 72 | 5 of 1005 |
+| Searches | 525 | 156 | 168 | 276 | 285 | 315 | 1695 |
+| In a wrong place | 311 (59%) | 20 (13%) | 14 (8%) | 14 (5%) | 6 (2%) | 4 (1%) | 6 (0.4%) |
+| on parts alone | 53 of 81 | 3 of 12 | 5 of 12 | 4 of 30 | 5 of 48 | 4 of 75 | 5 of 1002 |
 
 - **It tells a loose model better than the number of points**: a wrong match has the lower figure than a right
-  one in 94% of the pairs, and the lower number of points in 88%. **The score tells nothing.** The
-  wrong matches score higher than the right ones in 73% of the pairs.
-- **There is no limit that is right for every part**, so a loose model is reported and not refused. Only a model
-  whose edges run in one direction to within about 2° is an error.
-- **Above 4 points** 0.6% of all matches were in a wrong place, and 1.1% of those on parts. That is for a
+  one in 95% of the pairs, and the lower number of points in 87%. **The score tells nothing.** The
+  wrong matches score higher than the right ones in 77% of the pairs.
+- **There is no limit that is right for every part**, so a loose model is reported and not refused. Bars of
+  300 to 1800 × 3 px count about 3 and were found to 0.3 px. Three slots of unlike length, taught by their sides
+  alone, count 0, and all 40 poses were within 1 px.
+- **A corner is loose only when the scale is searched.** With arms of 60 to 250 px and scales of 0.9 to 1.1 it
+  counts 0.22 or less, and 120 of 160 noisy poses were more than 1.5 px off. Of one size it counts 32 or more,
+  and none was.
+- **Above 4 points** 0.7% of all matches were in a wrong place, and 1.2% of those on parts. That is for a
   search of the whole photograph at every angle. A narrow `roi` and `angle_range` leave fewer wrong places.
 
 ## One part, one match
@@ -181,17 +186,32 @@ match is in a wrong place when it is more than 1.5 px off.
 
 | | Reported twice | Missing |
 |---|---:|---:|
-| before: overlap counted over all points of the model | 520 | 25 |
-| now: overlap counted over the points on a scene edge | 1 | 9 |
+| before: overlap of the model's points alone | 520 | 25 |
+| now: also dropped when more than half of the scene edges under it belong to a better match | 31 | 9 |
 
 The second match was the same part turned by 90° or 180°, or moved along itself, at a score of 0.5 to 0.73. Half
 of its points lay on the part's edges, and the others on nothing vouched for a second part. The missing
 parts are of fine lines, and the [further positions](#few-points-on-the-coarsest-level) found 16 of them.
 
-Parts that touch or cross are not dropped with it. In 3000 images with two to four of the same ten shapes, drawn
-over each other or side by side with 0 to 6 px between them, 8184 of the 8725 parts that a search at the right
-place finds were reported, where 8144 were before. Matches that belong to no part fell from 1992 to 492. Most
-of those left are of four equal bars, which also fit when moved by one bar.
+**Packed parts** keep edges of their own: the facing edges of two neighbours are close, and their gradients are
+opposite. Ten 4×4 grids of 40 px squares and of 60×36 px blocks, 160 parts for each row, with `max_overlap` at
+0.5 and `max_matches: None`:
+
+| | Gap | Found before | Found now | False matches before | False matches now |
+|---|---:|---:|---:|---:|---:|
+| squares | 2 px | 148 | 148 | 1 | 1 |
+| squares | 3 px | 157 | 157 | 1 | 0 |
+| blocks | 2 px | 118 | 118 | 58 | 33 |
+| blocks | 3 px | 140 | 140 | 36 | 21 |
+
+With `max_overlap` at 0 the same parts are found, and with it at 1, which drops nothing, no more: the rest are lost
+in the search. Of an outline with a smaller one of the same shape inside, at 0.6 to 0.9 of its size, no fewer of
+either are found than before.
+
+In 3000 images with two to four of ten shapes, drawn over each other or side by side with 0 to 6 px between them,
+8196 of the 8725 parts that a search at the right place finds were reported, where 8144 were before. Matches that
+belong to no part fell from 1992 to 540. Most of those left are of four equal bars, which also fit when moved by
+one bar.
 
 ## Real data: the can-end chain
 
