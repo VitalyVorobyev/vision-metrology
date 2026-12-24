@@ -40,8 +40,9 @@ fn parse_interp(interp: &str) -> PyResult<NativeInterp> {
     match interp {
         "nearest" => Ok(NativeInterp::Nearest),
         "bilinear" => Ok(NativeInterp::Bilinear),
+        "bicubic" => Ok(NativeInterp::Bicubic),
         other => Err(ConfigError::new_err(format!(
-            "interp must be 'nearest' or 'bilinear', got '{other}'"
+            "interp must be 'nearest', 'bilinear' or 'bicubic', got '{other}'"
         ))),
     }
 }

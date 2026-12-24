@@ -1,7 +1,8 @@
 //! Resampling a source image through a precomputed [`Map`].
 
 use vm_primitives::{
-    AsImageView, BorderMode, Error, Image, ImageView, Pixel, sample_bilinear, sample_nearest,
+    AsImageView, BorderMode, Error, Image, ImageView, Pixel, sample_bicubic, sample_bilinear,
+    sample_nearest,
 };
 
 use super::map::Map;
@@ -14,6 +15,10 @@ pub enum Interp {
     Nearest,
     /// Bilinear blend of the four surrounding source pixels.
     Bilinear,
+    /// A cubic through the 4×4 surrounding source pixels, as
+    /// [`sample_bicubic`]. It keeps fine texture sharper when an image is turned or enlarged,
+    /// and overshoots beside steps; integer results are limited to the range of their type.
+    Bicubic,
 }
 
 impl Map {
@@ -60,7 +65,8 @@ impl Map {
     /// validity into `mask`.
     ///
     /// `mask[i]` is `255` iff every interpolation tap `dst[i]` read (the one
-    /// tap for [`Interp::Nearest`], all four for [`Interp::Bilinear`]) fell
+    /// tap for [`Interp::Nearest`], all four for [`Interp::Bilinear`], all 16 for
+    /// [`Interp::Bicubic`]) fell
     /// inside `src`, `0` otherwise — see the [module docs](super) for why
     /// this is the property that matters, not just the destination pixel's
     /// own coordinate.
@@ -150,6 +156,12 @@ impl Map {
                             let blended = sample_bilinear(src, p.x, p.y, border);
                             (P::from_f32_sat(blended), false)
                         }
+                    }
+                    Interp::Bicubic => {
+                        let (x0, y0) = (p.x.floor() as isize, p.y.floor() as isize);
+                        let inside = x0 >= 1 && y0 >= 1 && x0 + 2 < sw && y0 + 2 < sh;
+                        let blended = sample_bicubic(src, p.x, p.y, border);
+                        (P::from_f32_sat(blended), inside)
                     }
                 }
             };
@@ -379,6 +391,37 @@ mod tests {
         }
     }
 
+    /// A cubic image is resampled exactly where all 16 pixels exist, and the mask says where.
+    #[test]
+    fn bicubic_is_exact_on_a_cubic_and_marks_the_missing_border() {
+        let f = |x: f32, y: f32| x * x * x - 20.0 * x * y + 3.0 * y * y;
+        let src = Image::from_fn(12, 10, |x, y| f(x as f32, y as f32));
+        let map = Map::affine(
+            12,
+            10,
+            &nalgebra::convert(nalgebra::Translation2::new(0.5, 0.25)),
+        );
+        let (mut dst, mut mask) = (vec![0f32; 120], vec![0u8; 120]);
+        map.apply_with_mask(
+            &src,
+            &mut dst,
+            &mut mask,
+            Interp::Bicubic,
+            BorderMode::Clamp,
+        )
+        .expect("its size");
+        for (i, (&v, &m)) in dst.iter().zip(&mask).enumerate() {
+            let (x, y) = (i % 12, i / 12);
+            let whole = (1..10).contains(&x) && (1..8).contains(&y);
+            assert_eq!(m > 0, whole, "({x}, {y})");
+            let want = f(x as f32 + 0.5, y as f32 + 0.25);
+            assert!(
+                !whole || (v - want).abs() < 1e-3,
+                "({x}, {y}): {v}, not {want}"
+            );
+        }
+    }
+
     #[test]
     fn polar_followed_by_its_inverse_recovers_a_synthetic_disc() {
         use vm_primitives::Point2f;
@@ -509,7 +552,7 @@ mod tests {
             (f32::MAX, f32::MIN),
         ];
         let map = Map::from_fn(4, 1, |x, _| coords[x as usize]);
-        for interp in [Interp::Nearest, Interp::Bilinear] {
+        for interp in [Interp::Nearest, Interp::Bilinear, Interp::Bicubic] {
             let mut dst = vec![0u8; 4];
             let mut mask = vec![255u8; 4];
             map.apply_with_mask(&src, &mut dst, &mut mask, interp, BorderMode::Constant(99))

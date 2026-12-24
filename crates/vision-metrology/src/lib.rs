@@ -46,14 +46,16 @@ pub use vm_primitives;
 // `vm-primitives` lands here unseen.
 pub mod prelude {
     pub use vm_primitives::{
-        Affine2f, AsImageView, BorderMode, Circle2f, Conic2f, Connectivity, Edge1DConfig,
-        Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity, Edgel, Ellipse2f, Error,
-        FilterWorkspace, Hysteresis, Image, ImageView, ImageViewMut, Isometry2f, Line2f,
-        OrientedRect2f, Pixel, Point2f, Polyline2f, PreSmooth, Projective2f, Pyramid,
-        PyramidConfig, Rect2f, Similarity2f, Slot2f, SmoothKind, StructuringElement, SubpixRefine,
-        Vec2f, Vec2fExt, binomial, black_hat, box_mean, chamfer_distance, close_binary, close_gray,
-        dilate_binary, dilate_gray, erode_binary, erode_gray, gaussian, median, morph_gradient,
-        open_binary, open_gray, thin_binary, top_hat,
+        Affine2f, AsImageView, BorderMode, ChannelOrder, Circle2f, ColorView, Conic2f,
+        Connectivity, Edge1DConfig, Edge1DDetector, Edge2DConfig, Edge2DDetector, EdgePolarity,
+        Edgel, Ellipse2f, Error, FilterWorkspace, Hysteresis, Image, ImageCheck, ImageOp,
+        ImageView, ImageViewMut, Isometry2f, LUMA_BT601, Line2f, OrientedRect2f, Pixel, Point2f,
+        Polyline2f, PreSmooth, Projective2f, Pyramid, PyramidConfig, Rect2f, ShadingCorrection,
+        Similarity2f, Slot2f, SmoothKind, StructuringElement, SubpixRefine, Vec2f, Vec2fExt,
+        binomial, black_hat, box_mean, chamfer_distance, check_image, close_binary, close_gray,
+        combine_images, combine_with_value, dilate_binary, dilate_gray, erode_binary, erode_gray,
+        euclidean_distance, gaussian, linear_map, median, morph_gradient, open_binary, open_gray,
+        stretch_contrast, thin_binary, top_hat,
     };
 
     #[cfg(all(feature = "contour", feature = "fit"))]
@@ -118,10 +120,13 @@ pub mod prelude {
     };
     #[cfg(feature = "segment")]
     pub use crate::segment::{
-        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, IsoContour, LabelMap,
-        LoopKind, MinAreaRect, RegionGrowConfig, adaptive_threshold, blob_features, boundaries,
-        boundaries_of_mask, component_stats, grow_regions, iso_contours,
-        label_connected_components, otsu_threshold, threshold_binary, watershed,
+        AdaptiveThreshConfig, BlobFeatures, BoundaryLoop, ComponentStats, Foreground,
+        GrayFeatureConfig, GrayFeatures, InscribedCircle, IsoContour, LabelMap,
+        LocalContrastConfig, LoopKind, MaskOp, MinAreaRect, RegionGrowConfig, adaptive_threshold,
+        blob_features, boundaries, boundaries_of_mask, combine_masks, component_stats, fill_holes,
+        gray_features, grow_regions, inscribed_circles, invert_mask, iso_contours, keep_regions,
+        label_connected_components, otsu_threshold, remove_border_regions, threshold_band,
+        threshold_binary, threshold_hysteresis, threshold_local_contrast, watershed,
     };
     #[cfg(feature = "warp")]
     pub use crate::warp::{Interp, Map};

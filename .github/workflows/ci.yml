@@ -507,6 +507,10 @@ jobs:
       - name: Test the reduced-photograph benchmark
         run: pytest tools/decimation_eval -q
 
+      # The same: drawn parts of known size.
+      - name: Test the repeatability tool
+        run: pytest tools/repeatability -q
+
       - name: Test the release gate
         run: pytest tools/test_check_ci_green.py -q
 

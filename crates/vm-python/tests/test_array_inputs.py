@@ -322,11 +322,52 @@ case("FilterWorkspace.gaussian", lambda img: vm.FilterWorkspace().gaussian(img, 
      img=noise())
 case("FilterWorkspace.median", lambda img: vm.FilterWorkspace().median(img, 1),
      img=noise())
-for _name in ["erode", "dilate", "open", "close", "thin", "chamfer_distance"]:
+for _name in ["erode", "dilate", "open", "close", "thin", "chamfer_distance",
+              "euclidean_distance"]:
     case(_name, lambda img, f=getattr(vm, _name): f(img), img=(noise() > 90).astype(np.uint8))
+
+# Preparation -----------------------------------------------------------------
+
+case("combine_images", lambda a, b: vm.combine_images(a, "abs_diff", b),
+     a=noise(), b=noise()[::-1].copy())
+case("linear_map", lambda img: vm.linear_map(img, 0.5, 3.0), img=noise())
+case("stretch_contrast", lambda img, mask: vm.stretch_contrast(img, mask=mask),
+     img=noise(), mask=(noise() % 7 > 3).astype(np.uint8))
+case("to_luma", lambda img: vm.to_luma(img, "bgr"),
+     img=np.stack([noise(), noise() // 2, noise() // 3], axis=2))
+case("check_image", lambda img, mask: vm.check_image(img, (0, 255), mask),
+     img=noise(), mask=(noise() % 7 > 0).astype(np.uint8))
+
+
+def shading(correction):
+    return [correction.level, correction.limited, correction.gain]
+
+
+case("ShadingCorrection.from_flat",
+     lambda flat, dark: shading(vm.ShadingCorrection.from_flat(flat, dark, max_gain=4.0)),
+     flat=noise(), dark=noise() // 9)
+case("ShadingCorrection.from_image",
+     lambda img, mask: shading(vm.ShadingCorrection.from_image(img, mask=mask)),
+     img=noise(), mask=(noise() % 7 > 0).astype(np.uint8))
+case("ShadingCorrection.apply",
+     lambda img: vm.ShadingCorrection.from_flat(noise() // 2 + 60).apply(img), img=noise())
 
 # Segmentation ----------------------------------------------------------------
 
+case("threshold_band", lambda img: vm.threshold_band(img, 60, 120), img=noise())
+case("threshold_hysteresis", lambda img: vm.threshold_hysteresis(img, 90, 200), img=noise())
+case("threshold_local_contrast", lambda img: vm.threshold_local_contrast(img, 3), img=noise())
+case("combine_masks", lambda a, b: vm.combine_masks(a, "subtract", b),
+     a=(noise() > 90).astype(np.uint8), b=(noise() % 7 > 3).astype(np.uint8))
+case("invert_mask", lambda mask: vm.invert_mask(mask), mask=(noise() > 90).astype(np.uint8))
+case("fill_holes", lambda mask: vm.fill_holes(mask), mask=(noise() > 90).astype(np.uint8))
+case("keep_regions", lambda label_img: vm.keep_regions(label_img, [1, 3]), label_img=labels())
+case("remove_border_regions", lambda label_img: vm.remove_border_regions(label_img),
+     label_img=labels())
+case("inscribed_circles", lambda label_img: vm.inscribed_circles(label_img, 3),
+     label_img=labels())
+case("gray_features", lambda label_img, img: vm.gray_features(label_img, 3, img),
+     label_img=labels(), img=noise(labels().shape))
 case("otsu_threshold", lambda img: vm.otsu_threshold(img), permutation_invariant=True,
      img=noise())
 case("Segmenter.otsu_threshold", lambda img: vm.Segmenter().otsu_threshold(img),
@@ -946,10 +987,10 @@ def test_boundaries_states_no_upper_limit_on_labels():
 
 
 @pytest.mark.parametrize("call, parameter", [
-    (lambda: vm.threshold_binary(RGB, 1), "img"),
+    (lambda: vm.adaptive_threshold(RGB), "img"),
     (lambda: vm.box_mean(RGB, 1), "img"),
     (lambda: vm.displacement(RGB, bracket(), vm.DisplacementConfig(window=RECT)), "prev"),
-], ids=["threshold_binary", "box_mean", "displacement"])
+], ids=["adaptive_threshold", "box_mean", "displacement"])
 def test_a_colour_image_is_refused_by_a_uint8_function(call, parameter):
     with pytest.raises(TypeError) as error:
         call()
@@ -960,7 +1001,7 @@ def test_a_colour_image_is_refused_by_a_uint8_function(call, parameter):
 
 def test_wrong_dtype_of_a_typed_array_names_both_dtypes():
     with pytest.raises(TypeError, match=r"expected a 2-D uint8 array, got dtype float64 and shape"):
-        vm.otsu_threshold(np.zeros((4, 4)))
+        vm.adaptive_threshold(np.zeros((4, 4)))
     with pytest.raises(TypeError, match=r"expected a 2-D float32 array, got dtype float64 and shape"):
         vm.Map.affine(4, 4, np.eye(3))
 
@@ -990,11 +1031,11 @@ def two_regions():
 
 
 LABEL_FUNCTIONS = [
-    vm.component_stats, vm.blob_features, vm.boundaries,
+    vm.component_stats, vm.blob_features, vm.boundaries, vm.inscribed_circles,
     lambda labels, n: vm.Segmenter().component_stats(labels, n, 1),
     vm.Segmenter().blob_features,
 ]
-LABEL_IDS = ["component_stats", "blob_features", "boundaries",
+LABEL_IDS = ["component_stats", "blob_features", "boundaries", "inscribed_circles",
              "Segmenter.component_stats", "Segmenter.blob_features"]
 
 

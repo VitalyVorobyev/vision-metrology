@@ -199,6 +199,12 @@ between the light sheet and the optical axis: 0.1 mm at 0.05 mm per pixel and 30
 `sigma` in one of four cases; with it in none of 300. For a volume the allowance counts over the
 whole area.
 
+This number comes from rendered images. On real parts the allowance for a clear edge in a photograph
+was 0.03 to 0.19 px, against 0.04 px for a drawn one
+([why](dimensions.md#what-the-standard-deviation-covers)), and it is not known for a stripe. Measure
+it: scan the same part several times, moved a little and with another exposure, and take the
+standard deviation of the results.
+
 ### A wrong light sheet
 
 An error of the calibrated light sheet moves all points together. For a head 300 mm away with 0.05

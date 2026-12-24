@@ -34,7 +34,7 @@ vision-metrology = "0.4"
 | `relate` | Dimensions between fits, each with its standard deviation: distances, `gap`, angles and corners, `concentricity`, `parallelism` and `perpendicularity`; `Tolerance::check` for pass, fail or uncertain |
 | `profile` | Laser profiles in millimetres, experimental: `Profile::line` and `circle` for pieces, `step`, `seam` (gap and flush), `corner`, crown and area; `HeightMap` from many profiles, with `plane`, `flatness`, `volume` and `plane_step` |
 | `scale` | Scale estimation for `matching` (moments / log-polar) and `find_scale_invariant`: estimate once, resample the model, verify in a narrow band |
-| `segment` | Global binary (`threshold_binary`), Otsu, and adaptive thresholding; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); watershed; edgel region growing; one `LabelMap` for the results of all three labellings; ordered region boundaries (`boundaries`: outer loops and holes on pixel-cell boundaries, exact area) and marching-squares `iso_contours`, both priors for a measurement |
+| `segment` | Global binary (`threshold_binary`), Otsu, adaptive, band, hysteresis and local-contrast thresholding; mask operations and hole filling; connected-component labeling with per-component stats and extended blob shape descriptors (moments, convex hull, minimum-area rectangle, circularity, solidity, rectangularity); grey-value features and inscribed circles; selection of regions by any measurement (`keep_regions`, `remove_border_regions`); watershed; edgel region growing; one `LabelMap` for the results of all three labellings; ordered region boundaries (`boundaries`: outer loops and holes on pixel-cell boundaries, exact area) and marching-squares `iso_contours`, both priors for a measurement |
 | `warp` | `Map`: a precomputed `dst → src` coordinate table (affine / projective / polar / log-polar / `from_fn`) with `apply` / `apply_with_mask` and a validity mask |
 
 ## Features
@@ -106,6 +106,7 @@ for c in stats {
 - [Dimensions and tolerances](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/dimensions.md)
 - [Tracking a bead](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/bead.md)
 - [Tracking an edge](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/edge-tracker.md)
+- [Regions](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/regions.md)
 - [Planar curve geometry](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/curve.md)
 - [Laser stripes and profiles](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/laser.md)
 - [Measuring on laser profiles](https://github.com/VitalyVorobyev/vision-metrology/blob/main/docs/profiles.md)

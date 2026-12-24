@@ -15,6 +15,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **The coarse search loses a part whose score map is a ridge.** With under 24 points on the top
   level, or a partly hidden part, the ridge can have its 3-D maximum more than a descent window away
   from the part ([evidence](../evidence/matching.md#real-data-how-often-a-search-loses-the-part)).
+  A bead taught on a panel, with 11 points there, was lost on [9 of 92 parts](../evidence/repeatability.md#what-fails).
   Remedies measured on every second frame, for models with under 24 top points:
   - When nothing is found, descend from the maxima over `(x, y)` of each single angle, which the
     top sweep can collect on its way. On the other frames, in 18 of the 23 folders, the losses fell
