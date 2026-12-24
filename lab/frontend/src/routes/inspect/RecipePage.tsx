@@ -29,7 +29,7 @@ import type { ImageLimitsIn, RecipeIn, RecipeOut } from "../../api/backend";
 import { fileName } from "../../state/inspection";
 import { useInspection } from "../../state/InspectionContext";
 import { useLab } from "../../state/LabContext";
-import { emptyDraft, limitsFrom, nominalOverlay } from "../../state/recipeDraft";
+import { emptyDraft, isReplaced, limitsFrom, nominalOverlay, REPLACED } from "../../state/recipeDraft";
 import { CalibrationSection } from "./CalibrationSection";
 import { DimensionsSection } from "./DimensionsSection";
 import { InspectShell } from "./InspectShell";
@@ -38,7 +38,8 @@ import { SearchSection } from "./SearchSection";
 
 export function RecipePage() {
   const { selectedImage, selectImage, models, images, roi, setRoi, setRoiMode, setOverlay } = useLab();
-  const { draft, setDraft } = useInspection();
+  const { stored, draft, setDraft } = useInspection();
+  const modelReplaced = draft !== null && isReplaced("model", draft, stored);
 
   const model = models.find((m) => m.id === draft?.model.id) ?? null;
   const onTeachImage = model !== null && selectedImage?.id === model.image_id;
@@ -70,9 +71,12 @@ export function RecipePage() {
                 <div className="flex flex-col gap-3">
                   <Field label="Model">
                     <Select
-                      value={model?.id ?? ""}
+                      value={modelReplaced ? REPLACED : (model?.id ?? "")}
                       onValueChange={(id) => setDraft({ ...draft, model: { id } })}
-                      options={models.map((m) => ({ value: m.id, label: `${m.id} (${m.image_id})` }))}
+                      options={[
+                        ...models.map((m) => ({ value: m.id, label: `${m.id} (${m.image_id})` })),
+                        ...(modelReplaced ? [{ value: REPLACED, label: `${draft.model.id} (replaced: choose again)` }] : []),
+                      ]}
                       placeholder="Choose a model…"
                     />
                   </Field>
@@ -84,7 +88,7 @@ export function RecipePage() {
                   <SearchSection draft={draft} onChange={setDraft} box={roi} />
                 </div>
               </Section>
-              <CalibrationSection draft={draft} onChange={setDraft} />
+              <CalibrationSection draft={draft} onChange={setDraft} replaced={isReplaced("calibration", draft, stored)} />
               <ObjectsSection draft={draft} onChange={setDraft} box={onTeachImage ? roi : null} onUsed={() => setRoi(null)} model={model} />
               <DimensionsSection draft={draft} onChange={setDraft} />
               <LimitsSection draft={draft} onChange={setDraft} imageId={selectedImage?.id ?? null} />
@@ -292,6 +296,8 @@ function SaveBar() {
       return saved;
     },
     onSuccess: open,
+    // It may name a model or a calibration that was replaced since.
+    onError: () => queryClient.invalidateQueries({ queryKey: ["recipes"] }),
   });
   if (draft === null) return null;
   return (

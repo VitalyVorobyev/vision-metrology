@@ -71,6 +71,16 @@ export function draftOf(stored: RecipeOut): RecipeIn {
   return draft;
 }
 
+/** The value of the option that stands for a replaced one, which is not the present one. */
+export const REPLACED = "replaced";
+
+/** Whether the lab holds another model or calibration under the id than the recipe was made
+ * with. It is used only after the user has chosen it again, which takes the hash away. */
+export function isReplaced(kind: "model" | "calibration", draft: RecipeIn, stored: RecipeOut | null): boolean {
+  const ref = draft[kind];
+  return ref?.sha256 != null && !!stored?.problems.includes(`${kind} ${ref.id} is not the one the recipe was made with`);
+}
+
 /** A model point or, with `sign` -1, an image point, across the pose the model was taught at. */
 function turned(model: ModelOut, x: number, y: number, sign: 1 | -1): [number, number] {
   const [ox, oy] = model.origin;

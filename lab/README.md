@@ -152,11 +152,15 @@ under Image checks. So does one with more parts than expected. A warning does no
 - Saving a changed recipe makes its next version. A name can change without one.
 - Export writes the recipe as a JSON file, and Import reads it in either app. The file names its
   model and calibration but does not hold them. Where they are missing, or are not the ones it was
-  made with, the recipe says so and does not run.
+  made with, the recipe says so and does not run. To use the ones that are there now, choose them
+  again and save.
 - With a calibration, the limits are in millimetres on the measuring plane. Angles are in degrees.
+- The measuring plane is `nx·x + ny·y + nz·z + d = 0` in the world frame of the calibration, as in
+  the library: with the normal 0, 0, 1, the plane z = 5 has `d` = −5.
 - A recipe holds circles and lines.
 - The desktop app can also run a folder: its images are opened in the Library as they are
-  inspected. A file that cannot be opened is listed as an error.
+  inspected. A file that cannot be opened is listed as an error. A run reads each file again, so
+  one that was overwritten is inspected as it is now.
 
 ### The CSV file
 
@@ -175,8 +179,8 @@ with a dot as the decimal mark. A field without a value is empty.
 | `verdict`, `reason` | `pass`, `fail`, `uncertain` or `not_measured`, and why it was not measured |
 | `warnings` | of the frame, separated by spaces: `clipped_dark`, `clipped_bright`, `too_dark`, `blurred`, `more_parts` |
 
-A text that a spreadsheet would run as a formula, such as a name that begins with `=` or `-`, gets
-an apostrophe in front.
+A text with `=`, `+`, `-` or `@` at its start, or after a comma, a semicolon, a tab or a line break
+in it, gets an apostrophe before that sign, so that a spreadsheet does not read a formula there.
 
 ## Calibration and millimetres
 
@@ -199,4 +203,4 @@ millimetre values alongside the pixel values:
 
 - **Single user.** It is a local workbench with no accounts and no database.
 - **Desktop filesystem shortcuts.** Opening a whole folder lazily from local disk paths is desktop-only; a browser page uploads files instead.
-- **Mosaic plane.** A mosaic is right only for what lies on its plane, which is `z = 0` of the calibration unless you give another. Where two cameras overlap, their ZNCC shows it: near 1 on the right plane, lower off it.
+- **Mosaic plane.** A mosaic is right only for what lies on its plane, which is `z = 0` of the calibration unless you give another, as `nx·x + ny·y + nz·z + d = 0`. Where two cameras overlap, their ZNCC shows it: near 1 on the right plane, lower off it.

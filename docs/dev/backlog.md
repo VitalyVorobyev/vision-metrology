@@ -299,5 +299,8 @@ moves results or meaning.
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.
 - **`ContourOut` drops free data:** per-point strengths and the junction node ids. Add them
   if a question needs them.
+- **A recipe accepts a nominal outside its own limits.**
+- **Grey of some files differs by one level between the two apps:** 16-bit colour, and JPEG with
+  subsampled colour.
 - **Desktop distribution is unsigned.** A real distribution needs a signing identity and
   macOS notarization.

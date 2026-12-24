@@ -376,8 +376,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   measured on colour files move there.** Grey files do not change. A colour image that was added
   from the clipboard or a webcam keeps the old grey until it is added again.
 - **The lab measured wrong millimetres on a plane whose normal had not the length 1.** A radius of
-  40 mm read 64.4 mm for a normal of length 2. The normal may now have any length, and `d` counts
-  along it at that length.
+  40 mm read 64.4 mm for a normal of length 2. The normal may now have any length, and `d` of
+  `n·X + d = 0` scales with it.
+- **The lab's desktop app kept the old pixels of a file that was overwritten** and opened again. It
+  reads the file again.
 - **The lab ignored a misspelled setting** inside `plane`, `tuning`, `measure` or `fit` of a request,
   and used the default. It refuses it.
 

@@ -72,12 +72,15 @@ export function FrameSwitcher() {
         onValueChange={selectImage}
         // A capture is browsed in both directions; the last frame steps on to the first.
         wrap
-        renderThumbnail={(item) => (
-          <span className="relative block h-full w-full">
-            <Thumb imageId={item.id} alt="" className="h-full w-full object-cover" />
-            {misses.has(item.id) && <MissMark />}
-          </span>
-        )}
+        renderThumbnail={({ id }) => {
+          const image = imageById.get(id);
+          return (
+            <span className="relative block h-full w-full">
+              {image && <Thumb image={image} alt="" className="h-full w-full object-cover" />}
+              {misses.has(id) && <MissMark />}
+            </span>
+          );
+        }}
         // Sized to its content: a short capture keeps Next beside its frames, and a long one
         // scrolls inside the strip rather than pushing the frame menu off the bar.
         className="max-w-xl [&>ol]:flex-initial"
@@ -179,7 +182,7 @@ function MissMark() {
 function FrameRow({ image, miss }: { image: ImageOut; miss?: Exclude<FrameVerdict, "found"> | undefined }) {
   return (
     <span className="flex w-full items-center gap-2">
-      <Thumb imageId={image.id} alt="" className="size-8 shrink-0 rounded object-cover" />
+      <Thumb image={image} alt="" className="size-8 shrink-0 rounded object-cover" />
       <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg">{image.filename}</span>
       {miss && <span className="shrink-0 text-[10px] text-defect">{MISS_LABEL[miss]}</span>}
       <span className="shrink-0 font-mono text-[10px] text-fg-subtle tabular-nums">

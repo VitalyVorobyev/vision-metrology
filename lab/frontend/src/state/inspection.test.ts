@@ -101,6 +101,29 @@ describe("the CSV file", () => {
     });
     expect(second).toMatchObject({ dimension: "'-gap", reason: 'two\r\nlines; "quoted"' });
   });
+
+  it("does so inside a field too, where a reader with another separator begins a cell", () => {
+    const frame = structuredClone(FRAMES[0]!);
+    const field = (name: string) => {
+      frame.parts[0]!.dimensions[0]!.name = name;
+      const csv = resultsCsv(RECIPE, resultRows([frame]).slice(0, 1));
+      const [, line] = parse(csv);
+      return { value: line![CSV_HEADER.indexOf("dimension")]!, csv };
+    };
+    for (const [text, safe] of [
+      ["a;=1+1", "a;'=1+1"],
+      ["a, @x", "a,' @x"],
+      ["a\t+1", "a\t'+1"],
+      ["a\n=1\r-2", "a\n'=1\r'-2"],
+      ['a;"=1"', `a;'"=1"`],
+      ["=1;=2", "'=1;'=2"],
+      ["a-b=c", "a-b=c"],
+    ] as const) {
+      const { value, csv } = field(text);
+      expect(value).toBe(safe);
+      expect(csv.includes(`"${safe.replaceAll('"', '""')}"`)).toBe(/[",;\t\r\n]/.test(text));
+    }
+  });
 });
 
 describe("the summary", () => {

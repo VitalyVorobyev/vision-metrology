@@ -14,7 +14,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import px from "../../../../contract/fixtures/recipe_px.json";
 import type * as BackendModule from "../../api/backend";
-import type { LabBackend, ModelOut, Recipe, RecipeIn, RecipeOut, RecipeRunResponse } from "../../api/backend";
+import type { CalibrationOut, LabBackend, ModelOut, Recipe, RecipeIn, RecipeOut, RecipeRunResponse } from "../../api/backend";
 import { InspectionProvider } from "../../state/InspectionContext";
 import { LabProvider, useLab } from "../../state/LabContext";
 import { RecipePage } from "./RecipePage";
@@ -42,6 +42,8 @@ const MODEL = {
   ...{ reference_angle: 0, min_contrast: 0.2, point_counts: [100], num_levels_built: 3, max_levels: null },
 } as ModelOut;
 
+const CALIBRATION = { id: "cal-1", filename: "rig.json", format: "rig_extrinsics", n_cameras: 1 } as CalibrationOut;
+
 let store: RecipeOut[] = [];
 const createRecipe = vi.fn((recipe: RecipeIn) => {
   const stored: RecipeOut = {
@@ -52,6 +54,7 @@ const createRecipe = vi.fn((recipe: RecipeIn) => {
   store = [...store, stored];
   return Promise.resolve(stored);
 });
+const updateRecipe = vi.fn<LabBackend["updateRecipe"]>();
 const runRecipe = vi.fn<LabBackend["runRecipe"]>();
 const saveTextFile = vi.fn((_name: string, _text: string) => Promise.resolve(true));
 
@@ -59,9 +62,9 @@ const BACKEND = {
   canOpenFiles: () => false,
   listImages: () => Promise.resolve(IMAGES),
   listModels: () => Promise.resolve([MODEL]),
-  listCalibrations: () => Promise.resolve([]),
+  listCalibrations: () => Promise.resolve([CALIBRATION]),
   listRecipes: () => Promise.resolve({ recipes: store, unreadable: [] }),
-  ...{ createRecipe, runRecipe, saveTextFile },
+  ...{ createRecipe, updateRecipe, runRecipe, saveTextFile },
 } as unknown as LabBackend;
 
 vi.mock("../../api/backend", async (importOriginal) => {
@@ -106,7 +109,7 @@ const type = (label: string | RegExp, value: string) => {
 
 beforeEach(() => {
   store = [];
-  for (const mock of [createRecipe, runRecipe, saveTextFile]) mock.mockClear();
+  for (const mock of [createRecipe, updateRecipe, runRecipe, saveTextFile]) mock.mockClear();
 });
 
 describe("the Recipe step", () => {
@@ -145,6 +148,45 @@ describe("the Recipe step", () => {
     fireEvent.click(button("New"));
     fireEvent.click(await screen.findByRole("button", { name: "Discard" }));
     await waitFor(() => expect(screen.queryByLabelText("Name of object 1")).toBeNull());
+  });
+});
+
+describe("a recipe whose model and calibration were replaced", () => {
+  const choose = async (label: string, option: RegExp) => {
+    fireEvent.keyDown(screen.getByRole("combobox", { name: label }), { key: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("option", { name: option }));
+  };
+
+  it("is saved with the present ones only after they are chosen again", async () => {
+    const content = { ...(px.request.recipe as object), version: 1, format: "vm-lab-recipe", format_version: 1 } as unknown as Recipe;
+    const plane = { nx: 0, ny: 0, nz: 1, d: 2 };
+    const recipe: Recipe = {
+      ...content,
+      unit: "mm",
+      model: { id: "model-1", sha256: "old" },
+      calibration: { id: "cal-1", sha256: "old", camera_index: 0, plane },
+    };
+    const problems = ["model model-1", "calibration cal-1"].map((what) => `${what} is not the one the recipe was made with`);
+    store = [{ id: "recipe-1", recipe, problems }];
+    updateRecipe.mockRejectedValue(new Error("refused"));
+    show(<RecipePage />);
+    await waitFor(() => expect(button("New").hasAttribute("disabled")).toBe(false));
+    await choose("Recipe", /version 1/);
+
+    // What the plane says is what the measurement does.
+    expect(screen.getByText("nx·x + ny·y + nz·z + d = 0, in mm")).toBeTruthy();
+    type("d", "3");
+    fireEvent.click(button("Save as version 2"));
+    await waitFor(() => expect(updateRecipe).toHaveBeenCalledTimes(1));
+    expect(updateRecipe.mock.calls[0]![1]).toMatchObject({ model: { sha256: "old" }, calibration: { sha256: "old", plane: { d: 3 } } });
+
+    await choose("Model", /^model-1 \(img-1\)$/);
+    await choose("Calibration", /^cal-1 \(rig_extrinsics, 1 cam\)$/);
+    fireEvent.click(button("Save as version 2"));
+    await waitFor(() => expect(updateRecipe).toHaveBeenCalledTimes(2));
+    const [, sent] = updateRecipe.mock.calls[1]!;
+    expect(sent.model).toEqual({ id: "model-1" });
+    expect(sent.calibration).toEqual({ id: "cal-1", camera_index: 0, plane: { ...plane, d: 3 } });
   });
 });
 

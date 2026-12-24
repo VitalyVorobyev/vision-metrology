@@ -146,13 +146,15 @@ export const CSV_HEADER = [
 type CsvValue = string | number | null | undefined;
 
 /**
- * One field. A number is written as it is, with a dot. A text that a spreadsheet would run as a
- * formula gets an apostrophe in front.
+ * One field. A number is written as it is, with a dot. A text gets an apostrophe wherever a
+ * spreadsheet could begin a cell with a formula: at its start, and after what a reader with
+ * other settings takes for the end of a cell or a line.
  */
 function csvField(value: CsvValue): string {
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
-  let text = value ?? "";
-  if (/^\s*[=+\-@＝＋－＠]|^[\t\r\n]/.test(text)) text = `'${text}`;
+  const text = (value ?? "")
+    .replace(/(^|[,;\t\r\n])(?=[\s"]*[=+\-@＝＋－＠])/g, "$1'")
+    .replace(/^(?=[\t\r\n])/, "'");
   return /[",;\t\r\n]|^\s|\s$/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
 }
 

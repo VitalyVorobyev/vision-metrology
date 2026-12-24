@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 
 from vm_lab import recipes
 from vm_lab.inspection import inspect_frame
@@ -19,7 +19,17 @@ from vm_lab.recipe_schemas import (
     RecipeRunResponse,
 )
 
-router = APIRouter(prefix="/api/recipes", tags=["recipes"])
+
+async def _usable_body(request: Request) -> None:
+    """Refuse what no answer could repeat, before the validation quotes it in one."""
+    if await request.body():
+        try:
+            recipes.refuse_unusable(await request.json())
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+
+router = APIRouter(prefix="/api/recipes", tags=["recipes"], dependencies=[Depends(_usable_body)])
 
 
 @contextmanager
@@ -27,7 +37,7 @@ def _answers(recipe_id: str = "") -> Iterator[None]:
     """What the store raises, as the HTTP answer that says it."""
     try:
         yield
-    except recipes.NameTakenError as exc:
+    except (recipes.NameTakenError, recipes.ReplacedError) as exc:
         raise HTTPException(409, str(exc)) from None
     except KeyError as exc:
         missing = str(exc.args[0])

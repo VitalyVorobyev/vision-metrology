@@ -30,6 +30,7 @@ use vm_primitives::{ChannelOrder, ColorView, Image, LUMA_BT601};
 use crate::error::{AppError, AppResult};
 
 mod calibration;
+mod files;
 mod recipes;
 pub use calibration::CalibrationEntry;
 use recipes::recipes_dir;
@@ -50,6 +51,19 @@ pub struct ImageEntry {
     pub source: PathBuf,
 }
 
+impl ImageEntry {
+    pub fn out(&self) -> crate::types::ImageOut {
+        crate::types::ImageOut {
+            id: self.id.clone(),
+            filename: self.filename.clone(),
+            width: self.width as u32,
+            height: self.height as u32,
+            sha256: self.sha256.clone(),
+            path: self.path.as_ref().map(|p| p.display().to_string()),
+        }
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 struct ImageSidecar {
     id: String,
@@ -62,6 +76,19 @@ struct ImageSidecar {
     /// entry has its pixels in our own `images/{id}.png` copy.
     #[serde(default)]
     path: Option<String>,
+}
+
+impl ImageSidecar {
+    fn of(entry: &ImageEntry) -> Self {
+        Self {
+            id: entry.id.clone(),
+            filename: entry.filename.clone(),
+            width: entry.width,
+            height: entry.height,
+            sha256: entry.sha256.clone(),
+            path: entry.path.as_ref().map(|p| p.display().to_string()),
+        }
+    }
 }
 
 pub struct ModelEntry {
@@ -164,6 +191,14 @@ fn write_new(path: &Path, bytes: &[u8]) -> AppResult<()> {
         .map_err(|e| AppError(format!("writing {}: {e}", path.display())))
 }
 
+/// Replace a file as a whole, so that a crash leaves the old one or the new one.
+fn replace_file(path: &Path, bytes: &[u8]) -> AppResult<()> {
+    let part = path.with_extension("part");
+    std::fs::write(&part, bytes)
+        .and_then(|()| std::fs::rename(&part, path))
+        .map_err(|e| AppError(format!("writing {}: {e}", path.display())))
+}
+
 /// One unreadable file must not cost the whole session.
 ///
 /// Rehydration is per file: a sidecar this build cannot parse, or a model
@@ -213,41 +248,6 @@ impl AppState {
             counters: Mutex::new(counters),
             decoded: Mutex::new(Vec::new()),
         })
-    }
-
-    /// Decoded pixels for `image_id`, from the LRU or from disk.
-    ///
-    /// See the module docs' lock-discipline note: do **not** call this while
-    /// holding the `images` lock.
-    pub fn decoded(&self, image_id: &str) -> AppResult<Arc<Image<u8>>> {
-        let source = {
-            let mut cache = self.decoded.lock().expect("decoded mutex poisoned");
-            if let Some(i) = cache.iter().position(|(id, _)| id == image_id) {
-                // Touch: move to the back, which is the most-recent end.
-                let hit = cache.remove(i);
-                let img = Arc::clone(&hit.1);
-                cache.push(hit);
-                return Ok(img);
-            }
-            let images = self.images.lock().expect("images mutex poisoned");
-            images
-                .get(image_id)
-                .ok_or_else(|| crate::error::not_found("image", image_id))?
-                .source
-                .clone()
-        };
-
-        let decoded = image::open(&source)
-            .map_err(|e| AppError(format!("decoding {}: {e}", source.display())))?;
-        let img = Arc::new(to_grey(decoded)?);
-
-        let mut cache = self.decoded.lock().expect("decoded mutex poisoned");
-        cache.retain(|(id, _)| id != image_id);
-        cache.push((image_id.to_string(), Arc::clone(&img)));
-        while cache.len() > DECODED_CACHE_CAPACITY {
-            cache.remove(0);
-        }
-        Ok(img)
     }
 
     /// [`AppState::new`], then load every image/model/calibration whose sidecar and
@@ -384,63 +384,6 @@ impl AppState {
         self.register_image(id, filename, sha256, w, h, None, own_copy)
     }
 
-    /// Register an image that already exists on disk, by path.
-    ///
-    /// Nothing is copied and nothing is decoded beyond the header: this is
-    /// what "open a folder of 3000 frames" is made of. Re-opening a path
-    /// already registered returns the existing entry instead of a duplicate.
-    pub fn add_image_from_path(&self, path: &Path) -> AppResult<crate::types::ImageOut> {
-        let path = path
-            .canonicalize()
-            .map_err(|e| AppError(format!("resolving {}: {e}", path.display())))?;
-
-        if let Some(existing) = self
-            .images
-            .lock()
-            .expect("images mutex poisoned")
-            .values()
-            .find(|e| e.path.as_deref() == Some(path.as_path()))
-        {
-            return Ok(crate::types::ImageOut {
-                id: existing.id.clone(),
-                filename: existing.filename.clone(),
-                width: existing.width as u32,
-                height: existing.height as u32,
-                sha256: existing.sha256.clone(),
-                path: Some(path.display().to_string()),
-            });
-        }
-
-        let (w, h) = image::ImageReader::open(&path)
-            .map_err(|e| AppError(format!("opening {}: {e}", path.display())))?
-            .into_dimensions()
-            .map_err(|e| AppError(format!("reading the header of {}: {e}", path.display())))?;
-
-        // Compute content hash from the file stream without decoding pixels: opening a folder
-        // reads only directory entries, image headers, and raw file bytes.
-        let mut hasher = Sha256::new();
-        let mut file = std::fs::File::open(&path)
-            .map_err(|e| AppError(format!("reading {}: {e}", path.display())))?;
-        std::io::copy(&mut file, &mut hasher)?;
-        let sha256 = format!("{:x}", hasher.finalize());
-
-        let id = self.next_image_id();
-        let filename = path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("image")
-            .to_string();
-        self.register_image(
-            id,
-            filename,
-            sha256,
-            w as usize,
-            h as usize,
-            Some(path.clone()),
-            path,
-        )
-    }
-
     pub fn delete_image(&self, id: &str) -> AppResult<()> {
         let entry = self
             .images
@@ -448,10 +391,7 @@ impl AppState {
             .expect("images mutex poisoned")
             .remove(id)
             .ok_or_else(|| crate::error::not_found("image", id))?;
-        self.decoded
-            .lock()
-            .expect("decoded mutex poisoned")
-            .retain(|(eid, _)| eid != id);
+        self.forget(id);
         let dir = images_dir(&self.data_dir);
         let _ = std::fs::remove_file(dir.join(format!("{id}.json")));
         if entry.path.is_none() {
@@ -489,51 +429,23 @@ impl AppState {
         path: Option<PathBuf>,
         source: PathBuf,
     ) -> AppResult<crate::types::ImageOut> {
-        self.write_image_sidecar(&id, &filename, &sha256, width, height, path.as_deref())?;
-        let out = crate::types::ImageOut {
+        let entry = ImageEntry {
             id: id.clone(),
-            filename: filename.clone(),
-            width: width as u32,
-            height: height as u32,
-            sha256: sha256.clone(),
-            path: path.as_ref().map(|p| p.display().to_string()),
-        };
-        self.images.lock().expect("images mutex poisoned").insert(
-            id.clone(),
-            ImageEntry {
-                id,
-                filename,
-                sha256,
-                width,
-                height,
-                path,
-                source,
-            },
-        );
-        Ok(out)
-    }
-
-    fn write_image_sidecar(
-        &self,
-        id: &str,
-        filename: &str,
-        sha256: &str,
-        width: usize,
-        height: usize,
-        path: Option<&Path>,
-    ) -> AppResult<()> {
-        let sidecar = ImageSidecar {
-            id: id.to_string(),
-            filename: filename.to_string(),
+            filename,
+            sha256,
             width,
             height,
-            sha256: sha256.to_string(),
-            path: path.map(|p| p.display().to_string()),
+            path,
+            source,
         };
         write_new(
             &images_dir(&self.data_dir).join(format!("{id}.json")),
-            &serde_json::to_vec(&sidecar)?,
-        )
+            &serde_json::to_vec(&ImageSidecar::of(&entry))?,
+        )?;
+        let out = entry.out();
+        let mut images = self.images.lock().expect("images mutex poisoned");
+        images.insert(id, entry);
+        Ok(out)
     }
 
     pub fn add_model(

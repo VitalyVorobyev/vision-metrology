@@ -84,7 +84,8 @@ def _feature(obj: MeasureObjectIn, trace: vm.ObjectTrace, metric: Metric | None,
         fit = fit_on_plane(metric, raw, fit_config(obj))
         if fit is None:
             raise NotMeasured(f"{obj.label}: its edges do not reach the measuring plane")
-    if fit.n_used < min_used * obj.n_calipers:
+    # The quotient, as on the desktop: 11 of 20 is 0.55, where a product may round above 11.
+    if fit.n_used / obj.n_calipers < min_used:
         raise NotMeasured(f"{obj.label}: the fit used {fit.n_used} of {obj.n_calipers} calipers")
     if fit.status != "converged":
         raise NotMeasured(f"{obj.label}: the fit did not converge")

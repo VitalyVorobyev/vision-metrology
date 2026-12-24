@@ -52,7 +52,9 @@ React UI ── LabBackend ─┬─ httpBackend  ── openapi-fetch ──►
   rules are written twice, in `recipe_schemas.py` and `recipe.rs`; `recipe_rules.json` lists what
   both must refuse, and with which words. A file of another format version is listed as unreadable
   and left alone. A recipe refers to its model and calibration by id and by the SHA-256 of the
-  stored file.
+  stored file. A draft that brings the hash of another file is refused; without a hash it takes
+  the present one. A deleted recipe leaves an empty `recipe-N.deleted`, so its id is not given
+  again.
 - **An inspection is computed in one place per transport**, `inspection.py` and
   `commands/inspect.rs`: find, `explain`, a fit on the plane where there is one, `relate` and
   `Tolerance::check`. A fault of a frame is a result of that frame. The UI sends one request per
@@ -66,14 +68,16 @@ React UI ── LabBackend ─┬─ httpBackend  ── openapi-fetch ──►
   window keeps painting.
 - **Images are registered by path.** `images_scan_dir` reads headers only;
   `images_open_paths` registers files without copying, and `AppState` decodes on demand
-  behind a small LRU. Dropped files arrive as paths too: the Library's `FileDrop`
+  behind a small LRU. The file is hashed when it is opened, opened again and run on; other
+  contents replace the entry's hash and drop its pixels and tiers (`state/files.rs`). Dropped files arrive as paths too: the Library's `FileDrop`
   (`@vitavision/workbench`) takes a `PathSource` built on `pickImages` and
   `LabBackend.onFileDrop`, which listens to the webview's native drag and drop.
   `images_upload` (bytes over IPC) handles a bare `File`.
 - **Tiers are cached on disk.** The tiers are `thumb` 256, `preview` 1024 and `full`. Each
   is PNG-encoded once into `{app_cache}/grey-tiers/{sha256}/{tier}.png` and served to the
   webview as an `asset:` URL (`convertFileSrc`, scoped to `$APPCACHE`). Keying on the pixel
-  hash makes the cache survive reopening a file. In-memory crops (rectify, model crop) come
+  hash makes the cache survive reopening a file, and the UI asks for a tier again when the hash
+  of an image changes. In-memory crops (rectify, model crop) come
   back as bytes.
 - **State.** `src-tauri/src/state.rs` holds the registries (images, models,
   calibrations), rebuilt at startup from the app-data directory. A file it cannot read is

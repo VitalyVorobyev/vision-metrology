@@ -12,8 +12,8 @@ export function PlaneFields({ plane, onChange }: { plane: PlaneIn; onChange: (pl
     <Field
       as="group"
       label="Measuring plane"
-      annotation="nx·x + ny·y + nz·z = d, in mm"
-      description="The normal may have any length: d counts along it at that length."
+      annotation="nx·x + ny·y + nz·z + d = 0, in mm"
+      description="With the normal 0, 0, 1, the plane z = 5 has d = −5. The normal may have any length, and d scales with it."
     >
       <div className="grid grid-cols-4 gap-2">
         {(["nx", "ny", "nz", "d"] as const).map((key) => (

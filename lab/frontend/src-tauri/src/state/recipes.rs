@@ -10,7 +10,7 @@ use std::sync::MutexGuard;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use super::{AppState, calibrations_dir, highest_id, models_dir, write_new};
+use super::{AppState, calibrations_dir, highest_id, models_dir, replace_file, write_new};
 use crate::error::{AppError, AppResult, not_found};
 use crate::recipe::{Recipe, RecipeIn, name};
 
@@ -224,32 +224,43 @@ impl AppState {
 
     fn add_recipe(&self, recipe: Recipe) -> AppResult<RecipeOut> {
         let dir = recipes_dir(&self.data_dir);
+        // Counts the deleted ones too, by the file that `delete_recipe` leaves.
         let id = format!("recipe-{}", highest_id(&dir, "recipe")? + 1);
         write_new(&dir.join(format!("{id}.json")), &to_file(&recipe)?)?;
         Ok(self.recipe_out(&id, recipe))
     }
 
-    /// Replace the file as a whole, so that a crash leaves the old one or the new one.
     fn replace_recipe(&self, id: &str, recipe: Recipe) -> AppResult<RecipeOut> {
         let path = recipes_dir(&self.data_dir).join(format!("{id}.json"));
-        let part = path.with_extension("part");
-        std::fs::write(&part, to_file(&recipe)?)?;
-        std::fs::rename(&part, &path)?;
+        replace_file(&path, &to_file(&recipe)?)?;
         Ok(self.recipe_out(id, recipe))
     }
 
     /// Give the draft the hashes of the model and the calibration it names, which must exist.
+    /// One that has a hash was chosen before, and must still be the same: what the user sees
+    /// of the recipe was made with it.
     fn stamp(&self, draft: &mut RecipeIn) -> AppResult<()> {
+        let stamp = |kind: &str, id: &str, hash: &mut Option<String>, file: &Path| {
+            let present = sha256(file)?;
+            if hash.as_ref().is_some_and(|hash| *hash != present) {
+                return Err(AppError(format!(
+                    "{kind} {id} is not the one the recipe was made with: choose it again"
+                )));
+            }
+            *hash = Some(present);
+            Ok(())
+        };
         let m = &mut draft.model;
         if !self.model_ids().contains(&m.id) {
             return Err(not_found("model", &m.id));
         }
-        m.sha256 = Some(sha256(&self.model_file(&m.id))?);
+        stamp("model", &m.id, &mut m.sha256, &self.model_file(&m.id))?;
         if let Some(c) = &mut draft.calibration {
             if !self.calibration_ids().contains(&c.id) {
                 return Err(not_found("calibration", &c.id));
             }
-            c.sha256 = Some(sha256(&self.calibration_file(&c.id))?);
+            let file = self.calibration_file(&c.id);
+            stamp("calibration", &c.id, &mut c.sha256, &file)?;
         }
         Ok(())
     }
@@ -300,10 +311,13 @@ impl AppState {
         self.add_recipe(recipe)
     }
 
-    /// Delete a recipe, also one that cannot be read.
+    /// Delete a recipe, also one that cannot be read. An empty file keeps its number, so that
+    /// no other recipe gets the id while a run or a page still names this one.
     pub fn delete_recipe(&self, id: &str) -> AppResult<()> {
         let _lock = self.recipes_lock();
-        Ok(std::fs::remove_file(self.recipe_file(id)?)?)
+        let path = self.recipe_file(id)?;
+        std::fs::write(path.with_extension("deleted"), b"")?;
+        Ok(std::fs::remove_file(path)?)
     }
 }
 

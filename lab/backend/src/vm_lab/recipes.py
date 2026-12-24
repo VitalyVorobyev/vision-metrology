@@ -21,10 +21,16 @@ from vm_lab.recipe_schemas import FORMAT, FORMAT_VERSION, Recipe, RecipeIn, Reci
 from vm_lab.store import store
 
 _FLOAT_MAX = float(np.finfo(np.float32).max)
+#: How deep a document may be nested, as in the desktop app's JSON reader.
+_MAX_DEPTH = 127
 
 
 class NameTakenError(ValueError):
     """Another recipe has the name."""
+
+
+class ReplacedError(ValueError):
+    """The model or the calibration is not the one that the draft was made with."""
 
 
 def _dir() -> Path:
@@ -47,14 +53,24 @@ def reason(exc: ValidationError) -> str:
     return f"{where}: {message}" if where else message
 
 
-def _refuse_infinite(value: Any, where: str = "") -> None:
-    """The desktop app computes in float32, so a number beyond it is none either."""
+def refuse_unusable(value: Any, where: str = "", depth: int = 0) -> None:
+    """`ValueError` for JSON that Python reads and the desktop app does not: a number beyond
+    float32, which it computes in, half of a surrogate pair, or deep nesting. The last two
+    could be stored or answered by neither."""
+    if depth > _MAX_DEPTH:
+        raise ValueError("the JSON is nested too deeply")
     if isinstance(value, dict):
         for key, inner in value.items():
-            _refuse_infinite(inner, f"{where}.{key}" if where else str(key))
+            refuse_unusable(key, where)
+            refuse_unusable(inner, f"{where}.{key}" if where else str(key), depth + 1)
     elif isinstance(value, list):
         for i, inner in enumerate(value):
-            _refuse_infinite(inner, f"{where}.{i}")
+            refuse_unusable(inner, f"{where}.{i}", depth + 1)
+    elif isinstance(value, str):
+        try:
+            value.encode()
+        except UnicodeEncodeError:
+            raise ValueError(f"{where or 'the document'}: not valid Unicode text") from None
     elif isinstance(value, (int, float)) and not abs(value) <= _FLOAT_MAX:
         raise ValueError(f"{where}: not a finite number")
 
@@ -79,7 +95,7 @@ def parse(text: str | bytes) -> Recipe:
     try:
         doc = json.loads(text)
     except RecursionError:
-        raise ValueError("not a recipe: the JSON is nested too deeply") from None
+        raise ValueError("the JSON is nested too deeply") from None
     except ValueError as exc:
         raise ValueError(f"not valid JSON: {exc}") from None
     if not isinstance(doc, dict) or doc.get("format") != FORMAT:
@@ -87,7 +103,7 @@ def parse(text: str | bytes) -> Recipe:
     version = doc.get("format_version")
     if type(version) is not int or version != FORMAT_VERSION:
         raise ValueError(f"recipe format {json.dumps(version)} is not known; this lab reads format {FORMAT_VERSION}")
-    _refuse_infinite(doc)
+    refuse_unusable(doc)
     try:
         recipe = Recipe.model_validate(doc)
     except ValidationError as exc:
@@ -205,6 +221,7 @@ def _write(recipe_id: str, recipe: Recipe) -> RecipeOut:
 
 
 def _add(recipe: Recipe) -> RecipeOut:
+    # Counts the deleted ones too, by the file that `delete` leaves.
     number = store_mod._highest_id(_dir(), "recipe") + 1
     recipe_id, _ = store_mod._claim(_dir(), "recipe", number, (".json",))
     return _write(recipe_id, recipe)
@@ -212,14 +229,20 @@ def _add(recipe: Recipe) -> RecipeOut:
 
 def _stamped(draft: RecipeIn, version: int) -> Recipe:
     """The draft as a document, with the hashes of the model and the calibration it names.
-    `KeyError` when one of them does not exist."""
+    One that has a hash was chosen before, and must still be the same: what the user sees of
+    the recipe was made with it. `KeyError` when one of them does not exist."""
     doc = draft.model_dump()
-    _refuse_infinite(doc)
+    refuse_unusable(doc)
     for kind, registry in (("model", store.models), ("calibration", store.calibrations)):
-        if doc[kind] is not None:
-            if doc[kind]["id"] not in registry:
-                raise KeyError(f"{kind}: {doc[kind]['id']}")
-            doc[kind]["sha256"] = _sha256(registry[doc[kind]["id"]].path)
+        ref = doc[kind]
+        if ref is None:
+            continue
+        if ref["id"] not in registry:
+            raise KeyError(f"{kind}: {ref['id']}")
+        present = _sha256(registry[ref["id"]].path)
+        if ref["sha256"] not in (None, present):
+            raise ReplacedError(f"{kind} {ref['id']} is not the one the recipe was made with: choose it again")
+        ref["sha256"] = present
     return Recipe(**doc, version=version)
 
 
@@ -257,5 +280,8 @@ def import_text(text: str) -> RecipeOut:
 
 
 def delete(recipe_id: str) -> None:
-    """Also one that cannot be read."""
-    _path(recipe_id).unlink()
+    """Also one that cannot be read. An empty file keeps its number, so that no other recipe
+    gets the id while a run or a page still names this one."""
+    path = _path(recipe_id)
+    path.with_suffix(".deleted").touch()
+    path.unlink()

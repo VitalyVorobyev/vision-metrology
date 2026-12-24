@@ -18,7 +18,7 @@ use vision_metrology::relate::{
 };
 use vm_primitives::{Circle2f, Image, Line2f};
 
-use super::find::{run_find, to_match_out};
+use super::find::{find_in, to_match_out};
 use super::measure::{
     Metric, fit_from, fit_on_plane, measured_overlay, metrology_model, pose_from, resolve_metric,
 };
@@ -157,7 +157,7 @@ fn feature(
     obj: &MeasureObjectIn,
     trace: &ObjectTrace,
     metric: Option<&Metric>,
-    min_used: f32,
+    min_used: f64,
 ) -> Result<Feature, String> {
     let label = obj.label.as_deref().unwrap_or_default();
     let raw = trace.result.as_ref().map_err(|e| format!("{label}: {e}"))?;
@@ -174,7 +174,9 @@ fn feature(
         MetrologyFit::Line(f) => (f.n_used, f.status, Feature::Line(f)),
         _ => unreachable!("a recipe holds circles and lines"),
     };
-    if (n_used as f64) < f64::from(min_used) * obj.n_calipers as f64 {
+    // The quotient, as in the browser server: 11 of 20 is 0.55, where a product may round
+    // above 11.
+    if (n_used as f64) / (obj.n_calipers as f64) < min_used {
         return Err(format!(
             "{label}: the fit used {n_used} of {} calipers",
             obj.n_calipers
@@ -359,15 +361,16 @@ impl Inspection<'_> {
     ) -> AppResult<(ImageCheckOut, Vec<&'static str>, Vec<InspectedPartOut>)> {
         let recipe = self.recipe;
         let wanted = recipe.parts_per_frame;
-        let image = self.state.decoded(image_id)?;
+        let image = self.state.decoded_now(image_id)?;
         let check = check(&image)?;
         let metric = match &recipe.calibration {
             None => None,
             Some(c) => resolve_metric(self.state, Some(&c.id), c.camera_index, &c.plane)?,
         };
         let s = recipe.search.clone();
-        let mut found = run_find(
+        let mut found = find_in(
             self.state,
+            &image,
             &FindRequest {
                 image_id: image_id.to_string(),
                 model_id: recipe.model.id.clone(),

@@ -80,7 +80,8 @@ class RecipeModelIn(StrictIn):
     sha256: str | None = Field(
         default=None,
         description="of the model's file, set by the lab when it stores the recipe: an id "
-        "alone may name another model in another copy of the lab",
+        "alone may name another model in another copy of the lab. Null chooses the model that "
+        "has the id now; a draft with the hash of another file is refused",
     )
 
 

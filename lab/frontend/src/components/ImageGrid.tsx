@@ -75,7 +75,7 @@ function Card({
         )}
       >
         <div className="aspect-square w-full overflow-hidden rounded bg-canvas">
-          <Thumb imageId={image.id} alt={image.filename} className="h-full w-full object-contain" />
+          <Thumb image={image} alt={image.filename} className="h-full w-full object-contain" />
         </div>
         <span className="truncate text-xs text-fg-muted">{image.filename}</span>
         <span className="font-mono text-[10px] text-fg-subtle">

@@ -183,7 +183,7 @@ pub struct RecipeIn {
     pub dimensions: Vec<DimensionIn>,
     /// Share of an object's calipers its fit must use, or it is not measured.
     #[serde(default = "default_min_used")]
-    pub min_used: f32,
+    pub min_used: f64,
     #[serde(default)]
     pub image_limits: ImageLimitsIn,
 }
@@ -192,7 +192,7 @@ fn default_parts() -> usize {
     1
 }
 
-fn default_min_used() -> f32 {
+fn default_min_used() -> f64 {
     0.75
 }
 
@@ -329,7 +329,12 @@ fn one_of(what: &str, value: Option<&str>, allowed: &[&str]) -> AppResult<()> {
     }
 }
 
-fn within(what: &str, value: Option<f32>, low: f32, high: f32) -> AppResult<()> {
+fn within<T: PartialOrd + Copy + std::fmt::Display>(
+    what: &str,
+    value: Option<T>,
+    low: T,
+    high: T,
+) -> AppResult<()> {
     match value {
         Some(v) if !(low..=high).contains(&v) => {
             Err(AppError(format!("{what} is from {low} to {high}")))

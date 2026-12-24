@@ -5,8 +5,18 @@ import { Field, NumberInput, Section, Select } from "@vitavision/ui";
 import type { RecipeCalibrationIn, RecipeIn } from "../../api/backend";
 import { PlaneFields, Z0 } from "../../components/PlaneFields";
 import { useLab } from "../../state/LabContext";
+import { REPLACED } from "../../state/recipeDraft";
 
-export function CalibrationSection({ draft, onChange }: { draft: RecipeIn; onChange: (draft: RecipeIn) => void }) {
+export function CalibrationSection({
+  draft,
+  onChange,
+  replaced,
+}: {
+  draft: RecipeIn;
+  onChange: (draft: RecipeIn) => void;
+  /** The lab holds another calibration under the id: it must be chosen again. */
+  replaced: boolean;
+}) {
   const { calibrations } = useLab();
   const calibration = draft.calibration ?? null;
   const set = (next: RecipeCalibrationIn | null) =>
@@ -19,13 +29,14 @@ export function CalibrationSection({ draft, onChange }: { draft: RecipeIn; onCha
       <div className="flex flex-col gap-3">
         <Field label="Calibration">
           <Select
-            value={calibration?.id ?? ""}
+            value={replaced ? REPLACED : (calibration?.id ?? "")}
             onValueChange={(id) =>
               set(id === "" ? null : { id, camera_index: calibration?.camera_index ?? 0, plane: calibration?.plane ?? Z0 })
             }
             options={[
               { value: "", label: "None: measure in pixels" },
               ...known,
+              ...(replaced ? [{ value: REPLACED, label: `${calibration?.id} (replaced: choose again)` }] : []),
               ...(missing ? [{ value: calibration.id, label: `${calibration.id} (missing)` }] : []),
             ]}
             placeholder="None: measure in pixels"

@@ -376,3 +376,199 @@ fn a_misspelled_setting_inside_a_request_is_refused() {
     let error = serde_json::from_value::<FindRequest>(request).expect_err("tuning");
     assert!(error.to_string().contains("offest"), "{error}");
 }
+
+/// Half of a surrogate pair is JSON, and cannot be written to a file.
+#[test]
+fn text_that_is_not_unicode_and_deep_nesting_are_refused() {
+    let lab = lab();
+    let made = serde_json::to_value(lab.stored().recipe).expect("JSON");
+    let name = format!("\"name\":{}", made["name"]);
+    let nested = format!("{}{}", "[".repeat(200), "]".repeat(200));
+    for value in ["\"\\ud800\"", &nested] {
+        let text = made
+            .to_string()
+            .replace(&name, &format!("\"name\":{value}"));
+        assert!(text.contains(value), "{text}");
+        assert!(recipes::recipes_import(&lab.state, &text).is_err());
+        assert!(
+            serde_json::from_str::<Value>(&text).is_err(),
+            "as a request"
+        );
+    }
+}
+
+/// Both files are replaced behind their ids. What the user chooses again has no hash.
+#[test]
+fn a_draft_made_with_another_model_or_calibration_is_refused() {
+    let lab = lab();
+    let chosen = lab.here(&golden("recipe_mm")["request"]["recipe"]);
+    let made = lab.create(&chosen);
+    let mut draft = serde_json::to_value(&made.recipe.content).expect("JSON");
+    draft["parts_per_frame"] = json!(2);
+    let update = |draft: &Value| recipes::recipes_update(&lab.state, &made.id, draft.clone());
+    for (kind, id, file) in [
+        ("model", "model-2", "models/model-2.bin"),
+        ("calibration", "cal-1", "calibrations/cal-1.json"),
+    ] {
+        let path = lab.dir.path().join(file);
+        let mut bytes = std::fs::read(&path).expect("file");
+        bytes.push(b' ');
+        std::fs::write(&path, bytes).expect("write");
+        let says = format!("{kind} {id} is not the one the recipe was made with");
+        let mut new = draft.clone();
+        new["name"] = json!("new");
+        for refused in [
+            update(&draft).expect_err("another file"),
+            recipes::recipes_create(&lab.state, new).expect_err("another file"),
+        ] {
+            assert!(refused.to_string().contains(&says), "{refused}");
+        }
+        draft[kind] = chosen[kind].clone();
+    }
+    let saved = update(&draft).expect("chosen again");
+    assert_eq!((saved.problems.len(), saved.recipe.version), (0, 2));
+}
+
+/// A run in several requests would go on with the other recipe.
+#[test]
+fn the_id_of_a_deleted_recipe_is_not_given_again() {
+    let lab = lab();
+    let draft = lab.here(&golden("recipe_rules")["recipe"]);
+    let text = serde_json::to_string(&lab.stored().recipe).expect("JSON");
+    for n in 1..=3 {
+        recipes::recipes_delete(&lab.state, &format!("recipe-{n}")).expect("delete");
+        assert_eq!(lab.listed(), json!({"recipes": [], "unreadable": []}));
+        // Another process, as after a restart.
+        let again = AppState::rehydrated(lab.dir.path().to_path_buf()).expect("state");
+        let made = match n {
+            2 => recipes::recipes_import(&again, &text),
+            _ => recipes::recipes_create(&again, draft.clone()),
+        };
+        assert_eq!(made.expect("stored").id, format!("recipe-{}", n + 1));
+        assert!(again.recipe(&format!("recipe-{n}")).is_err());
+    }
+}
+
+/// `n . X + d = 0`: with the normal along z, d = 5 is z = -5, nearer to this camera.
+#[test]
+fn a_positive_d_moves_the_plane_against_its_normal() {
+    let lab = lab();
+    let value = |d: f64| {
+        let mut recipe = golden("recipe_mm")["request"]["recipe"].clone();
+        recipe["name"] = json!(format!("d {d}"));
+        recipe["calibration"]["plane"] = json!({"nz": 1.0, "d": d});
+        let id = lab.create(&recipe).id;
+        let run = lab.run(&id, &json!({"image_ids": ["$PLATE_MM_ID"]}));
+        run.expect("run")["frames"][0]["parts"][0]["dimensions"][0]["value"]
+            .as_f64()
+            .expect("measured")
+    };
+    let (near, on, far) = (value(5.0), value(0.0), value(-5.0));
+    assert!(near < on && on < far, "{near} {on} {far}");
+}
+
+/// Of 20 calipers around the left hole of the taught plate, all but `used` look at a covered
+/// part of its edge.
+#[test]
+fn a_fit_that_uses_exactly_the_least_share_of_calipers_counts() {
+    let lab = lab();
+    let mut recipe = golden("recipe_rules")["recipe"].clone();
+    recipe["objects"][0]["n_calipers"] = json!(20);
+    let limits = json!({"name": "hole", "kind": "diameter", "a": recipe["objects"][0]["label"],
+                        "nominal": 24.0, "lower": 23.0, "upper": 25.0});
+    recipe["dimensions"] = json!([limits]);
+    let plate = image::open(fixtures_dir().join("plate.png")).expect("plate");
+    for (share, used) in [(0.55, 11), (0.6, 12), (0.8, 16), (0.85, 17)] {
+        let mut pixels = plate.to_luma8();
+        for (x, y, pixel) in pixels.enumerate_pixels_mut() {
+            let (x, y) = (f64::from(x) - 128.0, f64::from(y) - 120.0);
+            let turn = y.atan2(x).to_degrees().rem_euclid(360.0);
+            let covered = 9.0 < turn && turn < 9.0 + 18.0 * f64::from(20 - used);
+            if covered && x.hypot(y) < 20.0 {
+                pixel.0 = [200];
+            }
+        }
+        let file = lab.dir.path().join("covered.png");
+        pixels.save(&file).expect("save");
+        let bytes = std::fs::read(&file).expect("file");
+        let frame = images::images_upload(&lab.state, "covered.png".into(), &bytes).expect("up");
+        let part = |least: f64| {
+            let mut recipe = recipe.clone();
+            recipe["name"] = json!(format!("{least} of {used}"));
+            recipe["min_used"] = json!(least);
+            let run = lab.run(&lab.create(&recipe).id, &json!({"image_ids": [frame.id]}));
+            run.expect("run")["frames"][0]["parts"][0].clone()
+        };
+        let reason = format!("left hole: the fit used {used} of 20 calipers");
+        assert_eq!(part(1.0)["dimensions"][0]["reason"], reason);
+        let exactly = part(share);
+        assert_eq!(exactly["verdict"], "pass", "{share}: {exactly}");
+        assert_eq!(part(share + 0.001)["verdict"], "uncertain", "{share}");
+    }
+}
+
+/// A file opened by path is the user's own, and a camera may write the next frame over it.
+#[test]
+fn a_file_that_was_overwritten_is_read_again() {
+    let lab = lab();
+    let made = lab.stored();
+    let frame = lab.dir.path().join("frame.png");
+    let write = |name: &str| {
+        std::fs::copy(fixtures_dir().join(name), &frame).expect("copy");
+    };
+    let open = || {
+        let paths = vec![frame.display().to_string()];
+        images::images_open_paths(&lab.state, paths).map(|opened| opened[0].clone())
+    };
+    let verdict = |id: &str| {
+        let run = lab.run(&made.id, &json!({"image_ids": [id]})).expect("run");
+        run["frames"][0]["parts"][0]["verdict"].clone()
+    };
+    let tier = |id: &str, tier: &str| images::image_tier_path(&lab.state, id, tier).expect("tier");
+    let level = |path: &str| {
+        image::open(path)
+            .expect("tier")
+            .to_luma8()
+            .get_pixel(160, 120)
+            .0
+    };
+
+    write("plate_good.png");
+    let good = open().expect("open");
+    assert_eq!(verdict(&good.id), "pass");
+    let (thumb, full) = (tier(&good.id, "thumb"), tier(&good.id, "full"));
+
+    // Opened again, it is the same image with the new pixels everywhere.
+    write("plate_empty.png");
+    let empty = open().expect("open again");
+    assert_eq!(empty.id, good.id);
+    assert_ne!(empty.sha256, good.sha256);
+    assert_eq!(verdict(&good.id), "not_found");
+    assert_ne!(tier(&good.id, "thumb"), thumb);
+    assert_ne!(level(&tier(&good.id, "full")), [200]);
+    assert!(
+        !std::path::Path::new(&full).exists(),
+        "the old tiers are gone"
+    );
+    let again = AppState::rehydrated(lab.dir.path().to_path_buf()).expect("state");
+    let stored = images::images_list(&again);
+    let stored = stored
+        .iter()
+        .find(|image| image.id == good.id)
+        .expect("kept");
+    assert_eq!(stored.sha256, empty.sha256);
+
+    // A run looks at the file itself, whether it was opened again or not.
+    write("plate_good.png");
+    assert_eq!(verdict(&good.id), "pass");
+    assert_eq!(level(&tier(&good.id, "full")), [200]);
+    write("plate_empty.png");
+    assert_eq!(verdict(&good.id), "not_found");
+    std::fs::write(&frame, b"no longer a PNG").expect("write");
+    assert_eq!(verdict(&good.id), "error");
+    assert!(open().is_err());
+    write("plate_good.png");
+    assert_eq!(verdict(&good.id), "pass");
+    std::fs::remove_file(&frame).expect("remove");
+    assert_eq!(verdict(&good.id), "error");
+}

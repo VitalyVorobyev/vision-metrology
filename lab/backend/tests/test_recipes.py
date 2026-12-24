@@ -9,6 +9,7 @@ import json
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -128,6 +129,46 @@ def test_a_recipe_says_what_it_is_missing(client, recipe):
     assert client.post("/api/recipes", json=recipe | {"name": "new"}).status_code == 404
 
 
+def test_a_draft_made_with_another_model_or_calibration_is_refused(client, recipe):
+    """Both files are replaced behind their ids. What the user chooses again has no hash."""
+    calibration = client.post(
+        "/api/calibration",
+        files={"file": ("c.json", scenes.plate_calibration_json(), "application/json")},
+    ).json()["id"]
+    recipe |= {"unit": "mm", "calibration": {"id": calibration}}
+    made = _create(client, recipe)
+    url = f"/api/recipes/{made['id']}"
+    draft = {key: made["recipe"][key] for key in recipe} | {"parts_per_frame": 2}
+    chosen = {"model": recipe["model"], "calibration": recipe["calibration"]}
+    for kind, path in (("model", store_mod.store.models["model-1"].path),
+                       ("calibration", store_mod.store.calibrations["cal-1"].path)):
+        path.write_bytes(path.read_bytes() + b" ")
+        rest = {other: chosen[other] for other in chosen if other != kind}
+        for response in (client.put(url, json=draft | rest),
+                         client.post("/api/recipes", json=draft | rest | {"name": "new"})):
+            assert response.status_code == 409, response.text
+            assert f"{kind} {recipe[kind]['id']} is not the one the recipe was made with" in response.json()["detail"]
+    assert client.get("/api/recipes").json()["recipes"][0]["recipe"] == made["recipe"]
+    saved = client.put(url, json=draft | chosen).json()
+    assert (saved["problems"], saved["recipe"]["version"]) == ([], 2)
+
+
+def test_the_id_of_a_deleted_recipe_is_not_given_again(client, recipe):
+    """A run in several requests would go on with the other recipe."""
+    text = json.dumps(_create(client, recipe)["recipe"])
+    ways = (
+        lambda: client.post("/api/recipes", json=recipe),
+        lambda: client.post("/api/recipes/import", json={"text": text}),
+        lambda: client.post("/api/recipes", json=recipe),
+    )
+    for n, way in enumerate(ways, start=1):
+        assert client.delete(f"/api/recipes/recipe-{n}").status_code == 200
+        store_mod.store.rehydrate()  # as after a restart
+        assert client.get("/api/recipes").json() == {"recipes": [], "unreadable": []}
+        assert way().json()["id"] == f"recipe-{n + 1}"
+        assert client.post(f"/api/recipes/recipe-{n}/run", json={"image_ids": ["img-1"]}).status_code == 404
+
+
 @pytest.mark.parametrize("rule", RULES["refused"], ids=lambda rule: f"{rule['at']}={rule['value']}"[:60])
 def test_a_document_that_breaks_a_rule_is_refused(client, recipe, rule):
     document = _create(client, recipe)["recipe"]
@@ -143,8 +184,44 @@ def test_a_file_that_is_no_recipe_is_refused(client, text):
     assert client.post("/api/recipes/import", json={"text": text}).status_code == 422
 
 
-def test_a_deeply_nested_file_is_refused(client):
-    assert client.post("/api/recipes/import", json={"text": "[" * 1_000_000}).status_code == 422
+def _nested(depth: int, before: str) -> str:
+    return before + "[" * depth + "]" * depth + "}"
+
+
+@pytest.mark.parametrize("depth", [200, 990, 3000, 50_000, 1_000_000])
+def test_deeply_nested_json_is_refused(client, recipe, depth):
+    text = _nested(depth, '{"format": "vm-lab-recipe", "format_version": 1, "name": ')
+    url = f"/api/recipes/{_create(client, recipe)['id']}"
+    answers = [client.post("/api/recipes/import", json={"text": text})]
+    for method, to in (("POST", "/api/recipes"), ("PUT", url), ("POST", url + "/rename"), ("POST", url + "/run")):
+        answers.append(client.request(method, to, content=_nested(depth, '{"name": '), headers={"content-type": "application/json"}))
+    for answer in answers:
+        assert answer.status_code in (400, 422) and isinstance(answer.json()["detail"], str), answer.text[:200]
+    assert "nested too deeply" in answers[0].json()["detail"]
+
+
+def test_text_that_is_not_unicode_is_refused(client, recipe):
+    """Half of a surrogate pair is JSON, and cannot be written to a file or sent."""
+    made = _create(client, recipe)
+    url, half = f"/api/recipes/{made['id']}", "\ud800"
+    draft = recipe | {"name": "new"}
+    for method, to, body in (
+        ("POST", "/api/recipes", draft | {"name": half}),
+        ("POST", "/api/recipes", draft | {"model": {"id": half}}),
+        ("POST", "/api/recipes", _edited(draft, "objects.0.label", half)),
+        ("POST", "/api/recipes", _edited(draft, "dimensions.0.a", half)),
+        ("POST", "/api/recipes", draft | {half: 1}),
+        ("PUT", url, draft | {"name": half}),
+        ("POST", url + "/rename", {"name": half}),
+        ("POST", url + "/run", {"image_ids": [half]}),
+        ("POST", "/api/recipes/import", {"text": half}),
+        ("POST", "/api/recipes/import", {"text": json.dumps(made["recipe"] | {"name": half})}),
+        ("POST", "/api/recipes/import", {"text": json.dumps(_edited(made["recipe"], "model.id", half))}),
+    ):
+        response = client.request(method, to, content=json.dumps(body), headers={"content-type": "application/json"})
+        assert response.status_code == 422, (to, body)
+        assert "not valid Unicode" in response.json()["detail"]
+    assert client.get("/api/recipes").json()["recipes"] == [made]
 
 
 def test_a_stored_recipe_of_another_version_is_listed_and_kept(client, recipe):
@@ -238,6 +315,25 @@ def test_a_frame_that_cannot_be_read_fails_alone(client, recipe):
     assert frames[0]["parts"][0]["dimensions"][0]["reason"] == frames[0]["error"]
 
 
+@pytest.mark.parametrize(("share", "used"), [(0.55, 11), (0.6, 12), (0.8, 16), (0.85, 17)])
+def test_a_fit_that_uses_exactly_the_least_share_of_calipers_counts(client, recipe, share, used):
+    """Of 20 calipers around the hole, all but `used` look at a covered part of its edge."""
+    pixels = scenes.plates_px([(*scenes.PLATE_CENTRE, 0.0)])
+    y, x = np.mgrid[: pixels.shape[0], : pixels.shape[1]]
+    x, y = x - 128.0, y - 120.0
+    turn = np.degrees(np.arctan2(y, x)) % 360.0
+    covered = (turn > 9.0) & (turn < 9.0 + 18.0 * (20 - used)) & (np.hypot(x, y) < 20.0)
+    pixels[covered] = 200
+    hole = recipe["objects"][0] | {"n_calipers": 20}
+    recipe = _two(recipe | {"objects": [hole, *recipe["objects"][1:]]}, PASS, PASS)
+    (part,) = _run(client, recipe | {"min_used": 1.0}, pixels)["parts"]
+    assert part["dimensions"][0]["reason"] == f"left hole: the fit used {used} of 20 calipers"
+    (part,) = _run(client, recipe | {"name": "exactly", "min_used": share}, pixels)["parts"]
+    assert part["verdict"] == "pass", part["dimensions"][0]["reason"]
+    (part,) = _run(client, recipe | {"name": "more", "min_used": share + 0.001}, pixels)["parts"]
+    assert part["verdict"] == "uncertain"
+
+
 def test_a_run_of_another_version_is_refused(client, recipe):
     made = _create(client, recipe)
     url = f"/api/recipes/{made['id']}"
@@ -257,6 +353,24 @@ def test_a_plane_the_part_does_not_lie_on_gives_no_value(client, recipe):
     (part,) = _run(client, recipe, scenes.plates_px([scenes.GOOD_POSE]))["parts"]
     assert part["verdict"] == "uncertain"
     assert {d["verdict"] for d in part["dimensions"]} == {"not_measured"}
+
+
+def test_a_positive_d_moves_the_plane_against_its_normal(client):
+    """`n . X + d = 0`: with the normal along z, d = 5 is z = -5, nearer to this camera."""
+    fixture = json.loads((Path(gen._FIXTURES_DIR) / "recipe_mm.json").read_text())
+    image = _upload(client, "plate.png", scenes.plate_mm((0.0, 0.0, 0.0)))
+    calibration = client.post(
+        "/api/calibration", files={"file": ("c.json", scenes.plate_calibration_json(), "application/json")}
+    ).json()["id"]
+    recipe = fixture["request"]["recipe"] | {"model": {"id": _teach(client, image)}}
+
+    def value(d: float) -> float:
+        plane = {"nz": 1.0, "d": d}
+        made = _create(client, recipe | {"name": f"d {d}", "calibration": {"id": calibration, "plane": plane}})
+        run = client.post(f"/api/recipes/{made['id']}/run", json={"image_ids": [image]}).json()
+        return run["frames"][0]["parts"][0]["dimensions"][0]["value"]
+
+    assert value(5.0) < value(0.0) < value(-5.0)
 
 
 def test_the_image_check_of_a_frame(client):
