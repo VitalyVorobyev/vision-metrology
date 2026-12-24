@@ -48,6 +48,7 @@ import type {
   FileDropHandlers,
   FindRequestFull,
   FindResponse,
+  ImageCheckOut,
   ImageOut,
   ImageTier,
   LabBackend,
@@ -68,6 +69,11 @@ import type {
   PreprocessRequest,
   PreprocessResponse,
   PreprocessSaveRequest,
+  RecipeIn,
+  RecipeListOut,
+  RecipeOut,
+  RecipeRunRequest,
+  RecipeRunResponse,
   RectifyRequest,
   RectifyResponse,
   Roi,
@@ -386,6 +392,46 @@ export function createTauriBackend(): LabBackend {
 
     async displacementMasked(req: MaskedTranslationRequest) {
       return invoke<MaskedTranslationResponse>("displacement_masked", { req });
+    },
+
+    async listRecipes() {
+      return invoke<RecipeListOut>("recipes_list");
+    },
+
+    async createRecipe(recipe: RecipeIn) {
+      return invoke<RecipeOut>("recipes_create", { req: recipe });
+    },
+
+    async updateRecipe(recipeId: string, recipe: RecipeIn) {
+      return invoke<RecipeOut>("recipes_update", { recipeId, req: recipe });
+    },
+
+    async renameRecipe(recipeId: string, name: string) {
+      return invoke<RecipeOut>("recipes_rename", { recipeId, name });
+    },
+
+    async duplicateRecipe(recipeId: string) {
+      return invoke<RecipeOut>("recipes_duplicate", { recipeId });
+    },
+
+    async importRecipe(text: string) {
+      return invoke<RecipeOut>("recipes_import", { text });
+    },
+
+    async deleteRecipe(recipeId: string) {
+      await invoke("recipes_delete", { recipeId });
+    },
+
+    async runRecipe(recipeId: string, req: RecipeRunRequest) {
+      return invoke<RecipeRunResponse>("recipes_run", { recipeId, req });
+    },
+
+    async checkImage(imageId: string) {
+      return invoke<ImageCheckOut>("image_check", { imageId });
+    },
+
+    async saveTextFile(name: string, text: string) {
+      return invoke<boolean>("text_file_save", { suggestedName: name, text });
     },
   };
 }
