@@ -114,6 +114,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LaserLine::new`, `LaserSample::new` and `LaserStripe::new`, for the same.
 - `metric::pose_from_matrix` makes a `Pose3` from a 4×4 matrix and refuses one that is not a
   rigid transform. Python and `import_table_calibration` read their matrices with it.
+- **The laser plane of a calibration can be loaded.** `metric::io::import_laser_plane` (Python
+  `load_laser_plane`) reads the laser exports of calibration-rs 1.0 to 1.6, for one camera or a rig,
+  and returns what `laser_line_to_profile` needs, in millimetres. A plane in another unit or frame, or
+  with the wrong sign, is an error where the export's own laser lines show it, and so is a tilted
+  sensor. [From the export to a profile](docs/laser.md#from-a-calibration-export) takes ten lines.
 - `import_rig_extrinsics` (Python `load_rig_extrinsics`) reads the rig exports of calibration-rs
   0.10 to 1.6 too. Tested against the export that calibration-rs publishes: points of the
   calibration target project to within 0.0002 px of where the calibration put them.

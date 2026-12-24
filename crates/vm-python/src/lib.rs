@@ -70,8 +70,9 @@ use measure_py::{
     MetrologyObject, MetrologyResult, MetrologyShape, ObjectTrace, TrackedBead,
 };
 use metric_py::{
-    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, load_rig_extrinsics,
-    load_table_calibration, pixel_to_plane, plane_grid_map, plane_to_pixel, undistort_map,
+    BrownConrady5, CameraModel, PinholeIntrinsics, Plane3, PlaneGrid, load_laser_plane,
+    load_rig_extrinsics, load_table_calibration, pixel_to_plane, plane_grid_map, plane_to_pixel,
+    undistort_map,
 };
 use profile_py::ProfileSampler;
 use rig_py::{RigPoseEstimator, RigSmoothed, RigTrajectory};
@@ -210,6 +211,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(undistort_map, m)?)?;
     m.add_function(wrap_pyfunction!(plane_to_pixel, m)?)?;
     m.add_function(wrap_pyfunction!(load_rig_extrinsics, m)?)?;
+    m.add_function(wrap_pyfunction!(load_laser_plane, m)?)?;
     m.add_function(wrap_pyfunction!(load_table_calibration, m)?)?;
     laser_profile_py::register(m)?;
     features_py::register(m)?;

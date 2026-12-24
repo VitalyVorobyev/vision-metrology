@@ -862,7 +862,7 @@ def on_a_map(name):
                 intrude=lambda: made.get(3, 4))
 
 
-@gil("load_rig_extrinsics", "load_table_calibration")
+@gil("load_rig_extrinsics", "load_laser_plane", "load_table_calibration")
 def importers(name):
     import json
 
