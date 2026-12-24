@@ -59,6 +59,32 @@ def test_a_plane_without_a_direction_or_an_offset_is_refused(plane):
     assert response.json()["detail"] == "plane needs a finite, non-zero normal and a finite offset"
 
 
+def test_a_plane_measures_the_same_whatever_the_length_of_its_normal():
+    client, tmp = gen.isolated_client()
+    fixtures = Path(gen._FIXTURES_DIR)
+    request = json.loads((fixtures / "measure_tilted.json").read_text())["request"]
+    with tmp:
+        image = client.post(
+            "/api/images",
+            files={"file": ("c.png", (fixtures / "tilted_circle.png").read_bytes(), "image/png")},
+        ).json()
+        cal = client.post(
+            "/api/calibration",
+            files={"file": ("c.json", (fixtures / "tilted_calibration.json").read_bytes(), "application/json")},
+        ).json()
+        model = client.post("/api/models", json={"image_id": image["id"], "roi": [150, 90, 180, 180], "min_contrast": 0.15}).json()
+        request |= {"image_id": image["id"], "calibration_id": cal["id"], "model_id": model["id"]}
+        request["fixture"] = {"x": model["origin"][0], "y": model["origin"][1]}
+        radii = []
+        for length in (1.0, 2.0, 0.1):
+            request["plane"] = {"nx": 0.0, "ny": 0.0, "nz": length, "d": 0.0}
+            response = client.post("/api/measure", json=request)
+            assert response.status_code == 200, response.text
+            radii.append(response.json()["objects"][0]["circle_r_mm"])
+
+    assert radii == pytest.approx([gen.TILTED_CIRCLE_RADIUS_MM] * 3, abs=0.05)
+
+
 def _with(path: tuple, value) -> bytes:
     doc = json.loads(gen._tilted_calibration_json())
     node = doc

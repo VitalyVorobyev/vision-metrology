@@ -551,7 +551,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -566,7 +565,6 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
-            "format": "binary",
             "title": "File",
             "type": "string"
           }
@@ -787,6 +785,266 @@
           "rect"
         ],
         "title": "CropSpecIn",
+        "type": "object"
+      },
+      "DimensionIn": {
+        "additionalProperties": false,
+        "properties": {
+          "a": {
+            "description": "label of the measured object",
+            "title": "A",
+            "type": "string"
+          },
+          "b": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "label of the second object, the reference where there is one",
+            "title": "B"
+          },
+          "k": {
+            "default": 2.0,
+            "description": "how many standard deviations from a limit count as uncertain",
+            "title": "K",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "diameter",
+              "point_point_distance",
+              "point_line_distance",
+              "line_circle_distance",
+              "circle_circle_distance",
+              "concentricity",
+              "line_line_angle",
+              "gap",
+              "parallelism",
+              "perpendicularity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "length of the edge that a parallelism or perpendicularity zone is for",
+            "title": "Length"
+          },
+          "lower": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "a value, not a deviation; null for no limit",
+            "title": "Lower"
+          },
+          "max_angle_deg": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "largest angle between the edges of a gap, 5 degrees by default",
+            "title": "Max Angle Deg"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nominal": {
+            "title": "Nominal",
+            "type": "number"
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "enum": [
+                  "mean",
+                  "first",
+                  "second"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "direction a gap is measured square to, `mean` by default",
+            "title": "Reference"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "enum": [
+                  "middle",
+                  "smallest",
+                  "largest"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "which width of a gap, `middle` by default",
+            "title": "Width"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "a",
+          "nominal"
+        ],
+        "title": "DimensionIn",
+        "type": "object"
+      },
+      "DimensionResultOut": {
+        "properties": {
+          "k": {
+            "title": "K",
+            "type": "number"
+          },
+          "kind": {
+            "enum": [
+              "diameter",
+              "point_point_distance",
+              "point_line_distance",
+              "line_circle_distance",
+              "circle_circle_distance",
+              "concentricity",
+              "line_line_angle",
+              "gap",
+              "parallelism",
+              "perpendicularity"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lower": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lower"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "nominal": {
+            "title": "Nominal",
+            "type": "number"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "why it was not measured",
+            "title": "Reason"
+          },
+          "sigma": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sigma"
+          },
+          "unit": {
+            "enum": [
+              "px",
+              "mm",
+              "deg"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "upper": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Upper"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "uncertain",
+              "not_measured"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "unit",
+          "nominal",
+          "lower",
+          "upper",
+          "k",
+          "verdict"
+        ],
+        "title": "DimensionResultOut",
         "type": "object"
       },
       "DisplacementPairOut": {
@@ -1413,6 +1671,7 @@
         "type": "object"
       },
       "FitConfigIn": {
+        "additionalProperties": false,
         "description": "Overrides for `vm.FitConfig`.",
         "properties": {
           "inlier_tol": {
@@ -1487,6 +1746,106 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "ImageCheckOut": {
+        "description": "`vm.check_image` over the frame, for 8-bit levels.",
+        "properties": {
+          "clipped_bright": {
+            "title": "Clipped Bright",
+            "type": "number"
+          },
+          "clipped_dark": {
+            "title": "Clipped Dark",
+            "type": "number"
+          },
+          "mean": {
+            "title": "Mean",
+            "type": "number"
+          },
+          "median": {
+            "title": "Median",
+            "type": "number"
+          },
+          "percentile_1": {
+            "title": "Percentile 1",
+            "type": "number"
+          },
+          "percentile_99": {
+            "title": "Percentile 99",
+            "type": "number"
+          },
+          "sharpness": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sharpness"
+          }
+        },
+        "required": [
+          "clipped_dark",
+          "clipped_bright",
+          "mean",
+          "percentile_1",
+          "median",
+          "percentile_99",
+          "sharpness"
+        ],
+        "title": "ImageCheckOut",
+        "type": "object"
+      },
+      "ImageLimitsIn": {
+        "additionalProperties": false,
+        "description": "When a frame gets a warning. Null switches a check off.",
+        "properties": {
+          "max_clipped": {
+            "anyOf": [
+              {
+                "maximum": 1.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "largest share of black pixels, and of white ones",
+            "title": "Max Clipped"
+          },
+          "min_level": {
+            "anyOf": [
+              {
+                "maximum": 255.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "least grey value that 1 % of the pixels exceed",
+            "title": "Min Level"
+          },
+          "min_sharpness": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "`sharpness` of the image check, in 1/px",
+            "title": "Min Sharpness"
+          }
+        },
+        "title": "ImageLimitsIn",
+        "type": "object"
+      },
       "ImageOut": {
         "properties": {
           "filename": {
@@ -1518,6 +1877,122 @@
           "sha256"
         ],
         "title": "ImageOut",
+        "type": "object"
+      },
+      "InspectedFrameOut": {
+        "properties": {
+          "check": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ImageCheckOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "why the frame could not be inspected at all",
+            "title": "Error"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "image_id": {
+            "title": "Image Id",
+            "type": "string"
+          },
+          "parts": {
+            "description": "at least `parts_per_frame`",
+            "items": {
+              "$ref": "#/components/schemas/InspectedPartOut"
+            },
+            "title": "Parts",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "enum": [
+                "clipped_dark",
+                "clipped_bright",
+                "too_dark",
+                "blurred",
+                "more_parts"
+              ],
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "image_id",
+          "filename",
+          "warnings",
+          "parts"
+        ],
+        "title": "InspectedFrameOut",
+        "type": "object"
+      },
+      "InspectedPartOut": {
+        "properties": {
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionResultOut"
+            },
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "index": {
+            "description": "from 0, left to right",
+            "title": "Index",
+            "type": "integer"
+          },
+          "overlay": {
+            "description": "ids are `part-<index>-object-<index>`",
+            "items": {
+              "$ref": "#/components/schemas/OverlayPrimitiveOut"
+            },
+            "title": "Overlay",
+            "type": "array"
+          },
+          "pose": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MatchOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail",
+              "uncertain",
+              "not_found",
+              "error"
+            ],
+            "title": "Verdict",
+            "type": "string"
+          }
+        },
+        "required": [
+          "index",
+          "verdict",
+          "dimensions"
+        ],
+        "title": "InspectedPartOut",
         "type": "object"
       },
       "LaserRequest": {
@@ -2061,6 +2536,7 @@
         "type": "object"
       },
       "MeasureConfigIn": {
+        "additionalProperties": false,
         "description": "Overrides for `vm.MeasureConfig`; unset fields fall back to library defaults.",
         "properties": {
           "max_obliquity_deg": {
@@ -2906,7 +3382,7 @@
         "type": "object"
       },
       "MosaicGridIn": {
-        "description": "Explicit grid spec over the calibration's `z = 0` plane; any field left unset is\nauto-fit from the requested cameras' own image-border footprints on that plane\n(`pixel_to_plane` on a border sample, unioned, plus a small margin).",
+        "description": "Explicit grid spec over the plane, in its own coordinates; any field left unset is\nauto-fit from the requested cameras' own image-border footprints on that plane\n(`pixel_to_plane` on a border sample, unioned, plus a small margin).",
         "properties": {
           "height": {
             "anyOf": [
@@ -2971,6 +3447,43 @@
         "title": "MosaicGridIn",
         "type": "object"
       },
+      "MosaicOverlapOut": {
+        "properties": {
+          "camera_a": {
+            "title": "Camera A",
+            "type": "integer"
+          },
+          "camera_b": {
+            "title": "Camera B",
+            "type": "integer"
+          },
+          "pixels": {
+            "description": "how many grid pixels both cameras cover",
+            "title": "Pixels",
+            "type": "integer"
+          },
+          "zncc": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "zero-mean normalised correlation of the two views there, -1 to 1. Near 1 when the plane is where the part is; null when a view has no contrast there",
+            "title": "Zncc"
+          }
+        },
+        "required": [
+          "camera_a",
+          "camera_b",
+          "pixels",
+          "zncc"
+        ],
+        "title": "MosaicOverlapOut",
+        "type": "object"
+      },
       "MosaicRequest": {
         "properties": {
           "calibration_id": {
@@ -2988,6 +3501,10 @@
           },
           "grid": {
             "$ref": "#/components/schemas/MosaicGridIn"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneIn",
+            "description": "The plane to composite on. The grid is in its own coordinates, the ones `/api/measure` reports millimetres in: the origin is its point nearest to the origin of the reference frame. For a rig whose reference frame is a camera, `z = 0` passes through that camera's centre and shows nothing."
           }
         },
         "required": [
@@ -3041,6 +3558,14 @@
             "title": "Overlap Fraction",
             "type": "number"
           },
+          "overlaps": {
+            "description": "every pair of cameras that share a pixel",
+            "items": {
+              "$ref": "#/components/schemas/MosaicOverlapOut"
+            },
+            "title": "Overlaps",
+            "type": "array"
+          },
           "seam_disparity_p50": {
             "anyOf": [
               {
@@ -3087,7 +3612,8 @@
           "source_id_url",
           "cameras",
           "union_coverage_fraction",
-          "overlap_fraction"
+          "overlap_fraction",
+          "overlaps"
         ],
         "title": "MosaicResponse",
         "type": "object"
@@ -3332,7 +3858,8 @@
         "type": "object"
       },
       "PlaneIn": {
-        "description": "A plane in the calibration's reference frame: `n . X + d = 0`. Defaults to the\nrig/table frame's own `z = 0` plane \u2014 the common case (a flat stage/conveyor).",
+        "additionalProperties": false,
+        "description": "A plane in the calibration's reference frame: `n . X + d = 0`, millimetres. The normal\nmay have any length but zero. Defaults to the rig/table frame's own `z = 0` plane \u2014 the\ncommon case (a flat stage/conveyor).",
         "properties": {
           "d": {
             "default": 0.0,
@@ -3553,6 +4080,500 @@
           }
         },
         "title": "PreprocessSaveRequest",
+        "type": "object"
+      },
+      "Recipe": {
+        "additionalProperties": false,
+        "description": "A recipe as it is stored and exported.",
+        "properties": {
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeCalibrationIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionIn"
+            },
+            "minItems": 1,
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "format": {
+            "const": "vm-lab-recipe",
+            "default": "vm-lab-recipe",
+            "title": "Format",
+            "type": "string"
+          },
+          "format_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Format Version",
+            "type": "integer"
+          },
+          "image_limits": {
+            "$ref": "#/components/schemas/ImageLimitsIn"
+          },
+          "min_used": {
+            "default": 0.75,
+            "description": "share of an object's calipers its fit must use, or it is not measured",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Min Used",
+            "type": "number"
+          },
+          "model": {
+            "$ref": "#/components/schemas/RecipeModelIn"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/MeasureObjectIn"
+            },
+            "minItems": 1,
+            "title": "Objects",
+            "type": "array"
+          },
+          "parts_per_frame": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Parts Per Frame",
+            "type": "integer"
+          },
+          "search": {
+            "$ref": "#/components/schemas/RecipeSearchIn"
+          },
+          "unit": {
+            "description": "of the limits: `mm` with a calibration, `px` without",
+            "enum": [
+              "px",
+              "mm"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "version": {
+            "description": "1 when created, and one more with every change",
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "model",
+          "unit",
+          "objects",
+          "dimensions",
+          "version"
+        ],
+        "title": "Recipe",
+        "type": "object"
+      },
+      "RecipeCalibrationIn": {
+        "additionalProperties": false,
+        "properties": {
+          "camera_index": {
+            "default": 0,
+            "minimum": 0.0,
+            "title": "Camera Index",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "plane": {
+            "$ref": "#/components/schemas/PlaneIn"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sha256"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RecipeCalibrationIn",
+        "type": "object"
+      },
+      "RecipeImportRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "the content of an exported recipe file",
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "RecipeImportRequest",
+        "type": "object"
+      },
+      "RecipeIn": {
+        "additionalProperties": false,
+        "description": "What a recipe says. The objects are in the frame of the model.",
+        "properties": {
+          "calibration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RecipeCalibrationIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/DimensionIn"
+            },
+            "minItems": 1,
+            "title": "Dimensions",
+            "type": "array"
+          },
+          "image_limits": {
+            "$ref": "#/components/schemas/ImageLimitsIn"
+          },
+          "min_used": {
+            "default": 0.75,
+            "description": "share of an object's calipers its fit must use, or it is not measured",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Min Used",
+            "type": "number"
+          },
+          "model": {
+            "$ref": "#/components/schemas/RecipeModelIn"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "objects": {
+            "items": {
+              "$ref": "#/components/schemas/MeasureObjectIn"
+            },
+            "minItems": 1,
+            "title": "Objects",
+            "type": "array"
+          },
+          "parts_per_frame": {
+            "default": 1,
+            "maximum": 1000.0,
+            "minimum": 1.0,
+            "title": "Parts Per Frame",
+            "type": "integer"
+          },
+          "search": {
+            "$ref": "#/components/schemas/RecipeSearchIn"
+          },
+          "unit": {
+            "description": "of the limits: `mm` with a calibration, `px` without",
+            "enum": [
+              "px",
+              "mm"
+            ],
+            "title": "Unit",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "model",
+          "unit",
+          "objects",
+          "dimensions"
+        ],
+        "title": "RecipeIn",
+        "type": "object"
+      },
+      "RecipeListOut": {
+        "properties": {
+          "recipes": {
+            "items": {
+              "$ref": "#/components/schemas/RecipeOut"
+            },
+            "title": "Recipes",
+            "type": "array"
+          },
+          "unreadable": {
+            "description": "stored recipes this version cannot read. They are left as they are",
+            "items": {
+              "$ref": "#/components/schemas/UnreadableRecipeOut"
+            },
+            "title": "Unreadable",
+            "type": "array"
+          }
+        },
+        "required": [
+          "recipes",
+          "unreadable"
+        ],
+        "title": "RecipeListOut",
+        "type": "object"
+      },
+      "RecipeModelIn": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "sha256": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "of the model's file, set by the lab when it stores the recipe: an id alone may name another model in another copy of the lab. Null chooses the model that has the id now; a draft with the hash of another file is refused",
+            "title": "Sha256"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "RecipeModelIn",
+        "type": "object"
+      },
+      "RecipeOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "problems": {
+            "description": "why it cannot be run now, such as a deleted model; empty when it can",
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "recipe": {
+            "$ref": "#/components/schemas/Recipe"
+          }
+        },
+        "required": [
+          "id",
+          "recipe",
+          "problems"
+        ],
+        "title": "RecipeOut",
+        "type": "object"
+      },
+      "RecipeRenameRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "RecipeRenameRequest",
+        "type": "object"
+      },
+      "RecipeRunRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "image_ids": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "title": "Image Ids",
+            "type": "array"
+          },
+          "overlay": {
+            "default": false,
+            "description": "also return what to draw over the image",
+            "title": "Overlay",
+            "type": "boolean"
+          },
+          "version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "refuse to run any other version of the recipe, for a run in several requests",
+            "title": "Version"
+          }
+        },
+        "required": [
+          "image_ids"
+        ],
+        "title": "RecipeRunRequest",
+        "type": "object"
+      },
+      "RecipeRunResponse": {
+        "properties": {
+          "frames": {
+            "items": {
+              "$ref": "#/components/schemas/InspectedFrameOut"
+            },
+            "title": "Frames",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "recipe_id": {
+            "title": "Recipe Id",
+            "type": "string"
+          },
+          "unit": {
+            "enum": [
+              "px",
+              "mm"
+            ],
+            "title": "Unit",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recipe_id",
+          "name",
+          "version",
+          "unit",
+          "frames"
+        ],
+        "title": "RecipeRunResponse",
+        "type": "object"
+      },
+      "RecipeSearchIn": {
+        "additionalProperties": false,
+        "description": "How the part is found: the settings of `FindRequest`, with the same meaning.",
+        "properties": {
+          "angle_range": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "radians",
+            "title": "Angle Range"
+          },
+          "min_contrast": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 1.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Contrast"
+          },
+          "min_score": {
+            "default": 0.7,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Min Score",
+            "type": "number"
+          },
+          "refinement": {
+            "anyOf": [
+              {
+                "enum": [
+                  "none",
+                  "single_fit",
+                  "least_squares"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Refinement"
+          },
+          "roi": {
+            "anyOf": [
+              {
+                "maxItems": 4,
+                "minItems": 4,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Roi"
+          },
+          "tuning": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SearchTuningIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "RecipeSearchIn",
         "type": "object"
       },
       "RectifyMatchOut": {
@@ -3940,6 +4961,7 @@
         "type": "object"
       },
       "SearchTuningIn": {
+        "additionalProperties": false,
         "properties": {
           "angle_step": {
             "anyOf": [
@@ -3977,6 +4999,7 @@
           "last_level": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -3988,6 +5011,7 @@
           "max_candidates": {
             "anyOf": [
               {
+                "minimum": 0.0,
                 "type": "integer"
               },
               {
@@ -4235,6 +5259,24 @@
         ],
         "title": "Tier",
         "type": "string"
+      },
+      "UnreadableRecipeOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reason"
+        ],
+        "title": "UnreadableRecipeOut",
+        "type": "object"
       },
       "ValidationError": {
         "properties": {
@@ -4976,6 +6018,49 @@
         ]
       }
     },
+    "/api/images/{image_id}/check": {
+      "get": {
+        "description": "Exposure and sharpness, to set a recipe's image limits from a good frame.",
+        "operationId": "check_image_api_images__image_id__check_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image_id",
+            "required": true,
+            "schema": {
+              "title": "Image Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageCheckOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Check Image",
+        "tags": [
+          "images"
+        ]
+      }
+    },
     "/api/images/{image_id}/{tier}": {
       "get": {
         "operationId": "get_image_tier_api_images__image_id___tier__get",
@@ -5600,6 +6685,349 @@
         "summary": "Save Preprocess Image",
         "tags": [
           "preprocess"
+        ]
+      }
+    },
+    "/api/recipes": {
+      "get": {
+        "operationId": "list_recipes_api_recipes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeListOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Recipes",
+        "tags": [
+          "recipes"
+        ]
+      },
+      "post": {
+        "operationId": "create_recipe_api_recipes_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Recipe",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/recipes/import": {
+      "post": {
+        "operationId": "import_recipe_api_recipes_import_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeImportRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Import Recipe",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/recipes/{recipe_id}": {
+      "delete": {
+        "operationId": "delete_recipe_api_recipes__recipe_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipe_id",
+            "required": true,
+            "schema": {
+              "title": "Recipe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Recipe Api Recipes  Recipe Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Delete Recipe",
+        "tags": [
+          "recipes"
+        ]
+      },
+      "put": {
+        "operationId": "update_recipe_api_recipes__recipe_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipe_id",
+            "required": true,
+            "schema": {
+              "title": "Recipe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Recipe",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/recipes/{recipe_id}/duplicate": {
+      "post": {
+        "operationId": "duplicate_recipe_api_recipes__recipe_id__duplicate_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipe_id",
+            "required": true,
+            "schema": {
+              "title": "Recipe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Duplicate Recipe",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/recipes/{recipe_id}/rename": {
+      "post": {
+        "operationId": "rename_recipe_api_recipes__recipe_id__rename_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipe_id",
+            "required": true,
+            "schema": {
+              "title": "Recipe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeRenameRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Rename Recipe",
+        "tags": [
+          "recipes"
+        ]
+      }
+    },
+    "/api/recipes/{recipe_id}/run": {
+      "post": {
+        "operationId": "run_recipe_api_recipes__recipe_id__run_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipe_id",
+            "required": true,
+            "schema": {
+              "title": "Recipe Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecipeRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecipeRunResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Run Recipe",
+        "tags": [
+          "recipes"
         ]
       }
     },

@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import io
 import json
+import sys
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -26,6 +28,9 @@ from vm_lab.app import create_app
 from vm_lab.store import store
 
 import vision_metrology as vm
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+import inspection_fixtures as scenes  # noqa: E402
 
 RAW_W, RAW_H = 320, 240
 FX = FY = 450.0
@@ -361,3 +366,61 @@ def test_mosaic_unknown_id_is_404(tmp_path, monkeypatch) -> None:
     client = TestClient(create_app())
     assert client.get("/api/mosaic/mosaic-does-not-exist/image").status_code == 404
     assert client.get("/api/mosaic/mosaic-does-not-exist/source_id").status_code == 404
+
+
+def _mosaic_of_a_tilted_plane(tmp_path, monkeypatch, plane, grid):
+    _isolate_store(tmp_path, monkeypatch)
+    with TestClient(create_app()) as client:
+        calibration, images, _ = scenes.upload_mosaic(client)
+        body = {
+            "calibration_id": calibration,
+            "cameras": [{"camera_index": i, "image_id": image} for i, image in enumerate(images)],
+            "grid": grid,
+        }
+        if plane is not None:
+            body["plane"] = plane
+        response = client.post("/api/mosaic", json=body)
+        if response.status_code != 200:
+            return response, None
+        picture = client.get(response.json()["image_url"]).content
+        return response, np.asarray(PILImage.open(io.BytesIO(picture)), dtype=np.float64)
+
+
+@pytest.mark.parametrize("scale", [1.0, 4.0, 0.01])
+def test_a_mosaic_is_made_on_the_plane_of_the_request(tmp_path, monkeypatch, scale):
+    """Its grid is in the plane's own coordinates, those of `pixel_to_plane` and of Measure."""
+    plane = {name: scale * value for name, value in scenes.mosaic_plane().items()}
+    response, picture = _mosaic_of_a_tilted_plane(tmp_path, monkeypatch, plane, scenes.MOSAIC_GRID)
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["union_coverage_fraction"] == 1.0
+    (overlap,) = body["overlaps"]
+    assert (overlap["camera_a"], overlap["camera_b"]) == (0, 1)
+    assert overlap["pixels"] > 1000 and overlap["zncc"] > 0.999
+
+    grid = scenes.MOSAIC_GRID
+    x = grid["origin_mm"][0] + grid["mm_per_px"] * np.arange(grid["width"])
+    y = grid["origin_mm"][1] + grid["mm_per_px"] * np.arange(grid["height"])
+    printed = scenes.mosaic_pattern(*np.meshgrid(x, y))
+    assert np.abs(picture - printed).max() < 3.0
+
+
+def test_a_mosaic_is_fitted_to_the_plane_of_the_request(tmp_path, monkeypatch):
+    response, _ = _mosaic_of_a_tilted_plane(tmp_path, monkeypatch, scenes.mosaic_plane(), {})
+    assert response.status_code == 200, response.text
+    assert response.json()["union_coverage_fraction"] > 0.7
+
+
+def test_the_overlap_correlates_less_on_a_wrong_plane(tmp_path, monkeypatch):
+    plane = scenes.mosaic_plane()
+    plane["d"] += 40.0
+    response, _ = _mosaic_of_a_tilted_plane(tmp_path, monkeypatch, plane, scenes.MOSAIC_GRID)
+    assert response.status_code == 200, response.text
+    assert response.json()["overlaps"][0]["zncc"] < 0.95
+
+
+def test_a_mosaic_plane_without_a_direction_is_refused(tmp_path, monkeypatch):
+    plane = {"nx": 0.0, "ny": 0.0, "nz": 0.0, "d": 1.0}
+    response, _ = _mosaic_of_a_tilted_plane(tmp_path, monkeypatch, plane, {})
+    assert response.status_code == 400, response.text
+    assert "non-zero normal" in response.json()["detail"]

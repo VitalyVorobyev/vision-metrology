@@ -119,9 +119,10 @@ class CalibrationOut(BaseModel):
     n_cameras: int
 
 
-class PlaneIn(BaseModel):
-    """A plane in the calibration's reference frame: `n . X + d = 0`. Defaults to the
-    rig/table frame's own `z = 0` plane — the common case (a flat stage/conveyor)."""
+class PlaneIn(StrictIn):
+    """A plane in the calibration's reference frame: `n . X + d = 0`, millimetres. The normal
+    may have any length but zero. Defaults to the rig/table frame's own `z = 0` plane — the
+    common case (a flat stage/conveyor)."""
 
     nx: float = 0.0
     ny: float = 0.0
@@ -132,12 +133,12 @@ class PlaneIn(BaseModel):
 # -- find ------------------------------------------------------------------------------
 
 
-class SearchTuningIn(BaseModel):
+class SearchTuningIn(StrictIn):
     greediness: float | None = None
     angle_step: float | None = None
     scale_step: float | None = None
-    last_level: int | None = None
-    max_candidates: int | None = None
+    last_level: int | None = Field(default=None, ge=0)
+    max_candidates: int | None = Field(default=None, ge=0)
     coarse_score_factor: float | None = None
     proposal_min_score: float | None = None
 
@@ -197,7 +198,7 @@ class FindResponse(BaseModel):
 MeasureShapeKind = Literal["circle", "line"]
 
 
-class MeasureConfigIn(BaseModel):
+class MeasureConfigIn(StrictIn):
     """Overrides for `vm.MeasureConfig`; unset fields fall back to library defaults."""
 
     sigma: float | None = None
@@ -206,7 +207,7 @@ class MeasureConfigIn(BaseModel):
     max_obliquity_deg: float | None = None
 
 
-class FitConfigIn(BaseModel):
+class FitConfigIn(StrictIn):
     """Overrides for `vm.FitConfig`."""
 
     loss: Literal["l2", "huber", "tukey"] | None = None
@@ -475,7 +476,7 @@ class MosaicCameraIn(BaseModel):
 
 
 class MosaicGridIn(BaseModel):
-    """Explicit grid spec over the calibration's `z = 0` plane; any field left unset is
+    """Explicit grid spec over the plane, in its own coordinates; any field left unset is
     auto-fit from the requested cameras' own image-border footprints on that plane
     (`pixel_to_plane` on a border sample, unioned, plus a small margin)."""
 
@@ -490,6 +491,13 @@ class MosaicRequest(BaseModel):
     cameras: list[MosaicCameraIn] = Field(
         min_length=2, description="At least 2 cameras -- a mosaic of 1 is just a crop."
     )
+    plane: PlaneIn = Field(
+        default_factory=PlaneIn,
+        description="The plane to composite on. The grid is in its own coordinates, the ones "
+        "`/api/measure` reports millimetres in: the origin is its point nearest to the origin "
+        "of the reference frame. For a rig whose reference frame is a camera, `z = 0` passes "
+        "through that camera's centre and shows nothing.",
+    )
     grid: MosaicGridIn = Field(default_factory=MosaicGridIn)
 
 
@@ -497,6 +505,16 @@ class MosaicCameraCoverageOut(BaseModel):
     camera_index: int
     image_id: str
     coverage_fraction: float = Field(description="fraction of the grid this camera's mask covers")
+
+
+class MosaicOverlapOut(BaseModel):
+    camera_a: int
+    camera_b: int
+    pixels: int = Field(description="how many grid pixels both cameras cover")
+    zncc: float | None = Field(
+        description="zero-mean normalised correlation of the two views there, -1 to 1. Near 1 "
+        "when the plane is where the part is; null when a view has no contrast there"
+    )
 
 
 class MosaicResponse(BaseModel):
@@ -519,6 +537,7 @@ class MosaicResponse(BaseModel):
         default=None, description="null when no pixel is jointly covered by >= 2 cameras"
     )
     seam_disparity_p95: float | None = None
+    overlaps: list[MosaicOverlapOut] = Field(description="every pair of cameras that share a pixel")
 
 
 # -- preprocess ------------------------------------------------------------------------

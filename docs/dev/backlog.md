@@ -227,11 +227,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset
   from the overlap and apply them before compositing. Needs an accuracy fixture with a known
   exposure ratio.
-- **The lab's `/api/mosaic` composites on `z = 0` of the calibration's reference frame.**
-  For a rig whose reference frame is a camera, that plane passes through the camera centre
-  and the homography is singular. `examples/birdseye_mosaic.rs` estimates the target plane
-  from the images instead. Let `MosaicRequest` carry an explicit plane and return the overlap
-  ZNCC.
 
 ## Testing
 
@@ -299,14 +294,13 @@ moves results or meaning.
 
 ## Lab
 
-- **Colour becomes grey with different weights.** The browser server (Pillow's `convert("L")`,
-  `store.py`) maps pure red, green and blue to 76, 150 and 29; the desktop (`to_luma8`,
-  `state.rs`) to 54, 182 and 18. A colour file therefore measures on different pixels in the
-  two apps.
 - **The contour inventory renders every row.** Hundreds of rows are fine. Thousands, at a
   low `min_contrast`, need windowing or a visible cap. The canvas does not share the limit:
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.
 - **`ContourOut` drops free data:** per-point strengths and the junction node ids. Add them
   if a question needs them.
+- **A recipe accepts a nominal outside its own limits.**
+- **Grey of some files differs by one level between the two apps:** 16-bit colour, and JPEG with
+  subsampled colour.
 - **Desktop distribution is unsigned.** A real distribution needs a signing identity and
   macOS notarization.

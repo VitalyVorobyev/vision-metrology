@@ -14,7 +14,7 @@ import vision_metrology as vm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import export_contract_fixtures as gen  # noqa: E402
-from vm_lab.routers.measure import _fit_on_plane  # noqa: E402
+from vm_lab.routers.measure import fit_on_plane  # noqa: E402
 
 TRUE_X, TRUE_Y = gen.TILTED_CIRCLE_CENTER_MM
 TRUE_R = gen.TILTED_CIRCLE_RADIUS_MM
@@ -120,7 +120,7 @@ def test_the_lengths_of_the_fit_settings_are_converted_to_the_plane(loss, mm_per
     points = _bumpy_circle()
     config = vm.FitConfig(loss=loss, loss_scale=2.0 if loss == "huber" else 4.0)
     pixel = vm.fit_circle(points, config=config)
-    on_plane = _fit_on_plane(_head_on(mm_per_px), _raw_circle(points, list(range(36)), pixel), config)
+    on_plane = fit_on_plane(_head_on(mm_per_px), _raw_circle(points, list(range(36)), pixel), config)
 
     assert on_plane.cx / mm_per_px == pytest.approx(pixel.cx - 200.0, abs=0.002)
     assert on_plane.cy / mm_per_px == pytest.approx(pixel.cy - 160.0, abs=0.002)
@@ -135,7 +135,7 @@ def test_only_the_edges_the_pixel_fit_used_are_fitted_on_the_plane():
     used = [i for i in range(12) if i != 4]
     pixel = vm.fit_circle(points[used])
 
-    on_plane = _fit_on_plane(_head_on(0.5), _raw_circle(points, used, pixel), vm.FitConfig())
+    on_plane = fit_on_plane(_head_on(0.5), _raw_circle(points, used, pixel), vm.FitConfig())
 
     assert on_plane.r == pytest.approx(20.0, abs=1e-3)
     assert on_plane.rms < 1e-3

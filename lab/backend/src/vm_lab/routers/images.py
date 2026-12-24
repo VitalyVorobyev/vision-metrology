@@ -4,7 +4,9 @@ from fastapi import APIRouter, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from PIL import UnidentifiedImageError
 
+from vm_lab.inspection import image_check
 from vm_lab.media import TIERS, Tier, ensure_cached, etag_for, render
+from vm_lab.recipe_schemas import ImageCheckOut
 from vm_lab.schemas import ImageOut
 from vm_lab.store import store
 
@@ -38,6 +40,14 @@ async def list_images() -> list[ImageOut]:
         ImageOut(id=r.id, filename=r.filename, width=r.width, height=r.height, sha256=r.sha256)
         for r in store.images.values()
     ]
+
+
+@router.get("/{image_id}/check", response_model=ImageCheckOut)
+async def check_image(image_id: str) -> ImageCheckOut:
+    """Exposure and sharpness, to set a recipe's image limits from a good frame."""
+    if image_id not in store.images:
+        raise HTTPException(404, f"no such image: {image_id}")
+    return image_check(store.load_array(image_id))
 
 
 @router.get("/{image_id}/{tier}")

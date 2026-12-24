@@ -159,7 +159,7 @@ export function MotionTab({
                     )}
                   >
                     <Thumb
-                      imageId={img.id}
+                      image={img}
                       alt={img.filename}
                       className="h-full w-full rounded object-contain"
                     />

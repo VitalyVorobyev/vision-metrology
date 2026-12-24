@@ -1,6 +1,8 @@
 //! Which grid a mosaic gets when the image borders say nothing about it, as in the browser
 //! server (`lab/backend/tests/test_mosaic.py`).
 
+mod common;
+
 use std::io::Cursor;
 
 use serde_json::{Value, json};
@@ -151,4 +153,56 @@ fn a_plane_that_no_camera_sees_needs_an_explicit_grid() {
     }
     let explicit = mosaic(450.0, 0.0, -500.0, grid()).expect("an explicit grid");
     assert_eq!(explicit.union_coverage_fraction, 0.0);
+}
+
+/// The mosaic of the tilted plane, as the browser server makes it, and as it is printed there.
+#[test]
+fn a_mosaic_of_a_tilted_plane_matches_the_golden() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let read = |name: &str| std::fs::read(common::fixtures_dir().join(name)).expect(name);
+    let raw = read("mosaic_calibration.json");
+    let rig = commands::calibration::calibration_upload(&state, "rig.json".into(), raw);
+    let fixture = common::golden("mosaic");
+    let mut request = fixture["request"].clone();
+    request["calibration_id"] = json!(rig.expect("calibration").id);
+    for i in 0..2 {
+        let name = format!("mosaic_{i}.png");
+        let image = commands::images::images_upload(&state, name.clone(), &read(&name));
+        request["cameras"][i]["image_id"] = json!(image.expect("image").id);
+    }
+
+    // The normal may have any length.
+    for scale in [1.0, 3.0] {
+        let mut request = request.clone();
+        for name in ["nx", "ny", "nz", "d"] {
+            request["plane"][name] =
+                json!(scale * request["plane"][name].as_f64().expect("number"));
+        }
+        let request = serde_json::from_value(request).expect("request");
+        let response = commands::mosaic::mosaic(&state, request).expect("mosaic");
+        let actual = serde_json::to_value(&response).expect("JSON");
+        for field in [
+            "width",
+            "height",
+            "origin_mm",
+            "mm_per_px",
+            "union_coverage_fraction",
+            "overlap_fraction",
+            "seam_disparity_p50",
+            "seam_disparity_p95",
+            "overlaps",
+        ] {
+            common::assert_agrees(&actual[field], &fixture["response"][field], field);
+        }
+        let grey = |png: &[u8]| image::load_from_memory(png).expect("PNG").into_luma8();
+        let picture = grey(&commands::mosaic::mosaic_image(&response.id, false).expect("PNG"));
+        let golden = grey(&read("mosaic.png"));
+        assert_eq!(picture.dimensions(), golden.dimensions());
+        let apart = picture
+            .iter()
+            .zip(golden.iter())
+            .map(|(a, b)| a.abs_diff(*b));
+        assert!(apart.max() <= Some(1));
+    }
 }

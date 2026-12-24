@@ -102,6 +102,22 @@ export type MaskedTranslationRequest = Schemas["MaskedTranslationRequest"];
 export type MaskedTranslationPairOut = Schemas["MaskedTranslationPairOut"];
 export type MaskedTranslationResponse = Schemas["MaskedTranslationResponse"];
 
+export type RecipeIn = Schemas["RecipeIn"];
+export type Recipe = Schemas["Recipe"];
+export type RecipeOut = Schemas["RecipeOut"];
+export type RecipeListOut = Schemas["RecipeListOut"];
+export type RecipeSearchIn = Schemas["RecipeSearchIn"];
+export type RecipeCalibrationIn = Schemas["RecipeCalibrationIn"];
+export type RecipeRunRequest = Schemas["RecipeRunRequest"];
+export type RecipeRunResponse = Schemas["RecipeRunResponse"];
+export type DimensionIn = Schemas["DimensionIn"];
+export type DimensionKind = DimensionIn["kind"];
+export type DimensionResultOut = Schemas["DimensionResultOut"];
+export type ImageLimitsIn = Schemas["ImageLimitsIn"];
+export type ImageCheckOut = Schemas["ImageCheckOut"];
+export type InspectedFrameOut = Schemas["InspectedFrameOut"];
+export type InspectedPartOut = Schemas["InspectedPartOut"];
+
 /** Accepted image extensions shared by HTTP upload and Tauri picker/drop. */
 export const ACCEPTED_IMAGE_EXTENSIONS = [
   "png",
@@ -212,6 +228,21 @@ export interface LabBackend {
   findScale(req: ScaleFindRequest): Promise<ScaleFindResponse>;
   displacementMasked(req: MaskedTranslationRequest): Promise<MaskedTranslationResponse>;
 
+  listRecipes(): Promise<RecipeListOut>;
+  createRecipe(recipe: RecipeIn): Promise<RecipeOut>;
+  /** Store a changed recipe as its next version. */
+  updateRecipe(recipeId: string, recipe: RecipeIn): Promise<RecipeOut>;
+  renameRecipe(recipeId: string, name: string): Promise<RecipeOut>;
+  duplicateRecipe(recipeId: string): Promise<RecipeOut>;
+  /** Store the recipe in the text of an exported file. */
+  importRecipe(text: string): Promise<RecipeOut>;
+  deleteRecipe(recipeId: string): Promise<void>;
+  runRecipe(recipeId: string, req: RecipeRunRequest): Promise<RecipeRunResponse>;
+  /** Exposure and sharpness of a frame. */
+  checkImage(imageId: string): Promise<ImageCheckOut>;
+  /** Give the user a text file: a download, or a save dialog. `false` when they cancel. */
+  saveTextFile(name: string, text: string): Promise<boolean>;
+
   // -- desktop filesystem operations ----------------------------------------
 
   /** Is this shell able to open files and folders from disk by path? */
@@ -263,7 +294,7 @@ function describeError(error: unknown, what: string): string {
     // almost always the one worth showing.
     if (Array.isArray(detail) && detail.length > 0) {
       const first = detail[0] as { msg?: unknown };
-      if (typeof first?.msg === "string") return first.msg;
+      if (typeof first?.msg === "string") return first.msg.replace(/^Value error, /, "");
     }
   }
   return `The backend did not return ${what}.`;
@@ -529,6 +560,62 @@ function createHttpBackend(): LabBackend {
         const res = await client.POST("/api/displacement/masked", { body: req });
         return unwrap<MaskedTranslationResponse>(res, "masked translation registration");
       });
+    },
+
+    async listRecipes() {
+      const res = await client.GET("/api/recipes");
+      return unwrap<RecipeListOut>(res, "the recipe list");
+    },
+
+    async createRecipe(recipe: RecipeIn) {
+      const res = await client.POST("/api/recipes", { body: recipe });
+      return unwrap<RecipeOut>(res, "the stored recipe");
+    },
+
+    async updateRecipe(recipeId: string, recipe: RecipeIn) {
+      const res = await client.PUT("/api/recipes/{recipe_id}", { params: { path: { recipe_id: recipeId } }, body: recipe });
+      return unwrap<RecipeOut>(res, "the stored recipe");
+    },
+
+    async renameRecipe(recipeId: string, name: string) {
+      const res = await client.POST("/api/recipes/{recipe_id}/rename", { params: { path: { recipe_id: recipeId } }, body: { name } });
+      return unwrap<RecipeOut>(res, "the renamed recipe");
+    },
+
+    async duplicateRecipe(recipeId: string) {
+      const res = await client.POST("/api/recipes/{recipe_id}/duplicate", { params: { path: { recipe_id: recipeId } } });
+      return unwrap<RecipeOut>(res, "the copied recipe");
+    },
+
+    async importRecipe(text: string) {
+      const res = await client.POST("/api/recipes/import", { body: { text } });
+      return unwrap<RecipeOut>(res, "the imported recipe");
+    },
+
+    async deleteRecipe(recipeId: string) {
+      const res = await client.DELETE("/api/recipes/{recipe_id}", { params: { path: { recipe_id: recipeId } } });
+      unwrap<unknown>(res, "delete recipe acknowledgement");
+    },
+
+    async runRecipe(recipeId: string, req: RecipeRunRequest) {
+      const res = await client.POST("/api/recipes/{recipe_id}/run", { params: { path: { recipe_id: recipeId } }, body: req });
+      return unwrap<RecipeRunResponse>(res, "inspection results");
+    },
+
+    async checkImage(imageId: string) {
+      const res = await client.GET("/api/images/{image_id}/check", { params: { path: { image_id: imageId } } });
+      return unwrap<ImageCheckOut>(res, "the image check");
+    },
+
+    saveTextFile(name: string, text: string) {
+      const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = name;
+      link.click();
+      // The browser reads the blob after the click returns.
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      return Promise.resolve(true);
     },
 
     // -- desktop filesystem-only operations ------------------------------------

@@ -1,0 +1,293 @@
+{
+  "description": "Two parts expected: one of them, then both, are missing. An empty frame is dark, without contrast.",
+  "operation": "recipe_missing",
+  "request": {
+    "recipe": {
+      "dimensions": [
+        {
+          "a": "left hole",
+          "b": null,
+          "kind": "diameter",
+          "lower": 23.4,
+          "name": "left bore",
+          "nominal": 24.0,
+          "upper": 24.6
+        },
+        {
+          "a": "left hole",
+          "b": "right hole",
+          "kind": "point_point_distance",
+          "lower": 63.4,
+          "name": "hole distance",
+          "nominal": 64.0,
+          "upper": 64.6
+        }
+      ],
+      "image_limits": {
+        "max_clipped": 0.01,
+        "min_level": 120.0,
+        "min_sharpness": 0.05
+      },
+      "model": {
+        "id": "$PLATE_MODEL_ID"
+      },
+      "name": "plate missing",
+      "objects": [
+        {
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 1.0,
+          "cx": 128.0,
+          "cy": 120.0,
+          "kind": "circle",
+          "label": "left hole",
+          "n_calipers": 16,
+          "r": 12.0
+        },
+        {
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 1.0,
+          "cx": 192.0,
+          "cy": 120.0,
+          "kind": "circle",
+          "label": "right hole",
+          "n_calipers": 16,
+          "r": 12.0
+        },
+        {
+          "ax": 112.0,
+          "ay": 80.0,
+          "bx": 208.0,
+          "by": 80.0,
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 2.0,
+          "kind": "line",
+          "label": "top",
+          "n_calipers": 12
+        },
+        {
+          "ax": 112.0,
+          "ay": 160.0,
+          "bx": 208.0,
+          "by": 160.0,
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 2.0,
+          "kind": "line",
+          "label": "bottom",
+          "n_calipers": 12
+        },
+        {
+          "ax": 100.0,
+          "ay": 88.0,
+          "bx": 100.0,
+          "by": 152.0,
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 2.0,
+          "kind": "line",
+          "label": "left side",
+          "n_calipers": 12
+        }
+      ],
+      "parts_per_frame": 2,
+      "search": {
+        "min_score": 0.6
+      },
+      "unit": "px"
+    },
+    "run": {
+      "image_ids": [
+        "$PLATE_GOOD_ID",
+        "$PLATE_EMPTY_ID"
+      ],
+      "version": 1
+    }
+  },
+  "response": {
+    "frames": [
+      {
+        "check": {
+          "clipped_bright": 0.0,
+          "clipped_dark": 0.0,
+          "mean": 57.8792724609375,
+          "median": 40.0,
+          "percentile_1": 40.0,
+          "percentile_99": 200.0,
+          "sharpness": 0.19288921356201172
+        },
+        "error": null,
+        "filename": "plate_good.png",
+        "image_id": "$PLATE_GOOD_ID",
+        "parts": [
+          {
+            "dimensions": [
+              {
+                "k": 2.0,
+                "kind": "diameter",
+                "lower": 23.4,
+                "name": "left bore",
+                "nominal": 24.0,
+                "reason": null,
+                "sigma": 0.01749738806947974,
+                "unit": "px",
+                "upper": 24.6,
+                "value": 23.971561431884766,
+                "verdict": "pass"
+              },
+              {
+                "k": 2.0,
+                "kind": "point_point_distance",
+                "lower": 63.4,
+                "name": "hole distance",
+                "nominal": 64.0,
+                "reason": null,
+                "sigma": 0.01490822329505478,
+                "unit": "px",
+                "upper": 64.6,
+                "value": 63.99301740221688,
+                "verdict": "pass"
+              }
+            ],
+            "index": 0,
+            "overlay": [],
+            "pose": {
+              "angle": 0.2966785430908203,
+              "level": 0,
+              "scale": 0.999924898147583,
+              "score": 0.9977749586105347,
+              "support": 300,
+              "x": 171.29428100585938,
+              "y": 112.60003662109375
+            },
+            "verdict": "pass"
+          },
+          {
+            "dimensions": [
+              {
+                "k": 2.0,
+                "kind": "diameter",
+                "lower": 23.4,
+                "name": "left bore",
+                "nominal": 24.0,
+                "reason": "the part was not found",
+                "sigma": null,
+                "unit": "px",
+                "upper": 24.6,
+                "value": null,
+                "verdict": "not_measured"
+              },
+              {
+                "k": 2.0,
+                "kind": "point_point_distance",
+                "lower": 63.4,
+                "name": "hole distance",
+                "nominal": 64.0,
+                "reason": "the part was not found",
+                "sigma": null,
+                "unit": "px",
+                "upper": 64.6,
+                "value": null,
+                "verdict": "not_measured"
+              }
+            ],
+            "index": 1,
+            "overlay": [],
+            "pose": null,
+            "verdict": "not_found"
+          }
+        ],
+        "warnings": []
+      },
+      {
+        "check": {
+          "clipped_bright": 0.0,
+          "clipped_dark": 0.0,
+          "mean": 40.0,
+          "median": 40.0,
+          "percentile_1": 40.0,
+          "percentile_99": 40.0,
+          "sharpness": null
+        },
+        "error": null,
+        "filename": "plate_empty.png",
+        "image_id": "$PLATE_EMPTY_ID",
+        "parts": [
+          {
+            "dimensions": [
+              {
+                "k": 2.0,
+                "kind": "diameter",
+                "lower": 23.4,
+                "name": "left bore",
+                "nominal": 24.0,
+                "reason": "the part was not found",
+                "sigma": null,
+                "unit": "px",
+                "upper": 24.6,
+                "value": null,
+                "verdict": "not_measured"
+              },
+              {
+                "k": 2.0,
+                "kind": "point_point_distance",
+                "lower": 63.4,
+                "name": "hole distance",
+                "nominal": 64.0,
+                "reason": "the part was not found",
+                "sigma": null,
+                "unit": "px",
+                "upper": 64.6,
+                "value": null,
+                "verdict": "not_measured"
+              }
+            ],
+            "index": 0,
+            "overlay": [],
+            "pose": null,
+            "verdict": "not_found"
+          },
+          {
+            "dimensions": [
+              {
+                "k": 2.0,
+                "kind": "diameter",
+                "lower": 23.4,
+                "name": "left bore",
+                "nominal": 24.0,
+                "reason": "the part was not found",
+                "sigma": null,
+                "unit": "px",
+                "upper": 24.6,
+                "value": null,
+                "verdict": "not_measured"
+              },
+              {
+                "k": 2.0,
+                "kind": "point_point_distance",
+                "lower": 63.4,
+                "name": "hole distance",
+                "nominal": 64.0,
+                "reason": "the part was not found",
+                "sigma": null,
+                "unit": "px",
+                "upper": 64.6,
+                "value": null,
+                "verdict": "not_measured"
+              }
+            ],
+            "index": 1,
+            "overlay": [],
+            "pose": null,
+            "verdict": "not_found"
+          }
+        ],
+        "warnings": [
+          "too_dark",
+          "blurred"
+        ]
+      }
+    ],
+    "name": "plate missing",
+    "recipe_id": "$RECIPE_ID",
+    "unit": "px",
+    "version": 1
+  }
+}

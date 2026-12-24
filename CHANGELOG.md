@@ -133,6 +133,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the pixel grid explain, and a stated `sigma` that is too small for half of them. The
   [guide](docs/dimensions.md#what-the-standard-deviation-covers) now gives an allowance for each kind of
   edge and says how to measure your own.
+- **The lab inspects parts.** Teach a part, write a recipe with its dimensions and limits, and run it
+  over the frames, in the browser and the desktop app. Each dimension and part gets Pass, Fail or
+  Uncertain, or the reason why it was not measured. A part that was not found is listed as such. The
+  results are a table linked to the image and a CSV file. [The lab's README](lab/README.md#inspect-parts)
+  leads through one inspection with the built-in frames.
+- The lab's mosaic takes the plane to composite on, and returns the ZNCC of each pair of cameras over
+  their overlap. It used `z = 0` of the calibration: for a rig whose reference is a camera, that plane
+  goes through the camera, and the mosaic was empty.
 
 ### Changed
 
@@ -363,6 +371,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data does.
 - Python: the type stubs now agree with the module, which `mypy` checks: classes are
   `@final` and constructors are declared as `__new__`.
+- **The lab's desktop app made colour files grey with other weights than the browser version and the
+  library.** Pure red, green and blue became 54, 182 and 18 in place of 76, 150 and 29. **Values
+  measured on colour files move there.** Grey files do not change. A colour image that was added
+  from the clipboard or a webcam keeps the old grey until it is added again.
+- **The lab measured wrong millimetres on a plane whose normal had not the length 1.** A radius of
+  40 mm read 64.4 mm for a normal of length 2. The normal may now have any length, and `d` of
+  `n·X + d = 0` scales with it.
+- **The lab's desktop app kept the old pixels of a file that was overwritten** and opened again. It
+  reads the file again.
+- **The lab ignored a misspelled setting** inside `plane`, `tuning`, `measure` or `fit` of a request,
+  and used the default. It refuses it.
 
 ### Security
 
@@ -449,6 +468,8 @@ Rows in bold run without an error and give other results.
 | `fit_*` with a `RansacConfig` of `iters: 0` or a negative or NaN `inlier_tol` returned `Err(Degenerate)` | `Err(InvalidConfig)` | a `match` on the error |
 | Python: `derivative="dog"`, `"smooth_central"` | `"derivative_of_gaussian"`, `"smooth_then_central"`, as in the npm package | the exception, at run time |
 | Lab: `caliper_len`, `caliper_width` and `num_levels` in a request, and `refinement: "interpolate"` | `caliper_half_len`, `caliper_half_width`, `max_levels`, `"single_fit"`. The values stay. A model stored by 0.4 loads as it is | the answer: 422 in the browser version, an error in the desktop app, with the new name |
+| **Lab, desktop app: values measured on colour files** | **They move: the grey is now the library's luma, as in the browser version** | **nothing** |
+| Lab: an unknown field in `plane`, `tuning`, `measure` or `fit` of a request, which was ignored | remove it or correct its name | the answer: 422 in the browser version, an error in the desktop app |
 | Lab: `/api/displacement` answered 422 when a window was not found | the pair has a `status`, and `dx`, `dy` and `score` can be `null` | the `status` |
 | `segment::CcLabel { label_map, num_labels }` | `LabelMap`: `labels()` or `into_labels()`, and `count()`. `LabelMap::new(image)` wraps your own labels and counts up to the largest | the compiler |
 | `watershed` and `grow_regions` returned `Image<i32>`, regions from 0 and −1 between them | `Result<LabelMap, Error>`, regions from 1 and 0 between them. Marker `i` has label `i + 1` | the compiler |
