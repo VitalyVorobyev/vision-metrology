@@ -83,37 +83,61 @@ conditions. *Limited* means that a specific missing check matters to real use.
 
 ## Releases
 
-The versions below are work packages and their order, not one release each: a release is
-proposed when the planned work is done, and the maintainer tags it.
+All the work below goes into **one release**, which the maintainer tags when it is done. The
+names 0.7 to 0.10 are work packages. It is the last release that may change names, results
+and defaults: 1.0 follows it without a breaking change.
 
-### 0.7: regions and surface inspection
+**The list is closed.** Nothing is added before the release, and a part that is not ready at
+the cut-off, 24 December 2026, 20:00 CET, goes back to the [backlog](backlog.md) instead of delaying it.
 
-- **Surface:** a line detector for scratches, if its lead over a local threshold is clear of zero. A
-  ridge detector's was not on the
-  [public textures](../evidence/surface.md#thin-lines-not-in-the-library).
+### 0.7: detection of thin lines
 
-**Accept:** a line detector is chosen on development images of the registered surface-defect dataset
-and scored once on its test images, which are untouched.
+A detector of scratches at a chosen width, if it clearly beats what the library has. A plain
+ridge detector [did not](../evidence/surface.md#thin-lines-not-in-the-library).
 
-### 0.8: laser 3-D profiles
+**Accept:** the rule is written down first and is binding. One candidate is chosen on
+development images, and scored once on the untouched test images of the registered
+surface-defect dataset. If it fails, the subject is closed and the guide says what to use.
 
-- **Scans of parts with known heights.** The features of `profile` and the height maps were tested
-  on rendered images only, and no public set of laser scans has heights that were measured in
-  another way. They need a gauge block step, a gap and a volume on a real head, over several
-  exposures and surfaces.
+### 0.8: scans of parts with known heights
+
+The features of `profile` and the height maps were tested on rendered images only, and no
+public set of laser scans has heights that were measured in another way. They need a gauge
+block step, a gap and a volume on a real head, over several exposures and surfaces. **This
+waits for captures and does not hold up the release**: until then the operators are marked
+experimental.
 
 **Accept:** bias and stated over observed standard deviation on those parts, in `docs/evidence/`.
-Then the operators are no longer experimental.
 
-### 0.9 to 1.0: hardening
+### 0.9: speed, and the lab as an inspection tool
 
-- A `rayon` feature with results identical to the sequential ones. The matcher's top-level
-  angle sweep is the natural fan-out, with a stable reduction order.
-- A faster score loop, if profiling still points there.
-- The lab as an inspection tool: saved recipes, tolerances, verdicts and CSV export, and a
-  contract fixture for `mosaic` ([#170]).
+- **Speed.** A `rayon` feature with results identical to the sequential ones; the matcher's
+  top-level angle sweep is the natural fan-out. A faster score loop, if profiling still
+  points there.
+- **The lab.** Saved recipes with tolerances, a run over many images, a verdict for each
+  dimension and part, and CSV export. A contract fixture for `mosaic` ([#170]).
+- **Calibrations.** Import of a laser plane from calibration-rs ([#157]).
 
-**Accept:** 1.0 follows a full minor release cycle without a breaking change.
+**Accept:** equal results to the last bit with and without `rayon`; an inspection from
+teaching to a CSV file on both transports of the lab, under contract fixtures.
+
+### 0.10: no wrong result without a sign
+
+The [backlog](backlog.md) items in which a result is wrong and nothing shows it:
+- **Shape matching:** how well the points of a model fix the pose; a wrong pose that hides a
+  part; the same part reported twice.
+- **Fits:** a fit that still creeps and is called converged; an outlier among few points; the
+  covariance of the pose fits; a similarity that collapses onto one point.
+- **Correlation:** a template that fixes its position in one direction only; when
+  Lucas–Kanade stops; `displacement` for `u16` and `f32`.
+
+**Accept:** each item is fixed with a test, or decided with numbers. Then one review of the public API
+and of the guides, as the last step before the release.
+
+### 1.0
+
+A promise of stability and no new work: it follows a full minor release cycle without a
+breaking change.
 
 ---
 
@@ -149,7 +173,6 @@ Each waits for its trigger. What stays outside the library is in
 - **Physical accuracy.** Needs calibrated captures of a gauge at known offsets.
 - **Two walls against human annotation** ([#85]). Optional: the stations are frozen and
   the [tools](../../tools/bead_eval/README.md#hand-annotated-cross-sections) are ready.
-- **Laser-plane import** ([#157]), when calibration-rs publishes a laser-plane export.
 - **A direct `calibration-rs` dependency**, when its solver chain reaches nalgebra 0.35. It
   replaces the `metric` mirror types ([ADR-0003](adr/0003-metric-calibration-bridge.md)).
 - **A shared raster crate**, when a second crate of the family copies `ImageView`

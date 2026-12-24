@@ -242,6 +242,16 @@ def test_fit_rigid_recovers_a_pose_and_reports_its_covariance():
     assert np.trace(at_centre) < cov[1, 1] + cov[2, 2]
 
 
+def test_a_pose_fit_that_did_not_converge_has_no_covariance():
+    src, dst = _pose_pairs(0.4, 1.0, [12.0, -7.0])
+    dst = dst + np.random.default_rng(1).normal(0.0, 0.1, dst.shape).astype(np.float32)
+    cfg = vm.FitConfig(loss="huber", loss_scale=0.05, max_iters=1)
+    for fit in (vm.fit_rigid, vm.fit_similarity):
+        pose = fit(src, dst, config=cfg)
+        assert pose.status == "not_converged"
+        assert pose.covariance is None and pose.point_covariance(0.0, 0.0) is None
+
+
 def test_fit_similarity_with_weights_and_ransac():
     src, dst = _pose_pairs(-0.9, 1.5, [3.0, 40.0], n=40, seed=2)
     dst[::4] = (np.random.default_rng(3).random((10, 2)) * 150.0).astype(np.float32)
@@ -2190,6 +2200,46 @@ def test_calibration_importers_name_the_camera_they_refuse():
     table["intrinsic"]["camera1"]["matrix"] = k.T.tolist()
     with pytest.raises(ValueError, match="camera1: needs a matrix"):
         vm.load_table_calibration(json.dumps(table).encode())
+
+
+def test_load_laser_plane_reads_one_camera_and_a_rig():
+    path = FIXTURES_DIR / "laserline_device.json"
+    [(cam, pose, sheet)] = vm.load_laser_plane(str(path))
+    assert cam.intrinsics.fx == pytest.approx(899.70256, abs=1e-3)
+    np.testing.assert_array_equal(pose, np.eye(4))
+    # Metres on the wire, and its normal already points at the camera.
+    assert sheet.offset == pytest.approx(478.7301, abs=1e-3)
+    assert sheet.normal == pytest.approx((-0.2872174, 0.0003231, -0.9578654), abs=1e-6)
+
+    rig = vm.load_laser_plane((FIXTURES_DIR / "rig_laserline_device.json").read_bytes())
+    assert len(rig) == 2
+    assert rig[1][1][0, 3] == pytest.approx(-60.0, abs=1e-3)
+    # The other sign on the wire.
+    assert rig[1][2].normal[2] == pytest.approx(-0.9119065, abs=1e-6)
+    assert rig[1][2].offset == pytest.approx(455.95606, abs=1e-3)
+    # `test_gil.py` checks that a kind-less document is refused.
+    for name in ("rig_extrinsics_typed.json", "table_calibration.json"):
+        with pytest.raises(ValueError):
+            vm.load_laser_plane(str(FIXTURES_DIR / name))
+
+
+def test_load_laser_plane_says_what_is_wrong():
+    text = (FIXTURES_DIR / "laserline_device.json").read_text()
+
+    def load(edit):
+        doc = json.loads(text)
+        edit(doc)
+        return vm.load_laser_plane(json.dumps(doc).encode())
+
+    tilt = {"type": "scheimpflug", "tilt_x": 0.087, "tilt_y": 0.0}
+    with pytest.raises(ValueError, match="kind"):
+        load(lambda d: d.update(kind="rig_extrinsics"))
+    with pytest.raises(ValueError, match="camera0: .*tilted"):
+        load(lambda d: d["camera"].update(sensor=tilt))
+    with pytest.raises(ValueError, match="camera0: .*metres"):
+        load(lambda d: d["laser_plane"].update(distance=478.73))
+    with pytest.raises(ValueError, match="camera0: .*sign, unit or frame"):
+        load(lambda d: d["laser_plane"].update(distance=-0.47873))
 
 
 def test_load_table_calibration_reads_the_real_fixture():

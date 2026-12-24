@@ -5,7 +5,7 @@ calibrated camera. Use it to report a measured diameter in millimetres, to recti
 or to put several cameras in one frame.
 
 It uses a calibration and does not produce one. You supply the intrinsics, the lens
-distortion and the camera's pose; [importers](#load-a-calibration) read two JSON formats.
+distortion and the camera's pose; [importers](#load-a-calibration) read three kinds of JSON file.
 
 ## Measure on a plane
 
@@ -178,9 +178,11 @@ part whose perspective changes across the view.
 | Rust (`metric::io`) | Python | Reads |
 |---|---|---|
 | `import_rig_extrinsics` | `load_rig_extrinsics` | The rig export of `calibration-rs` 0.7 to 1.6; poses are camera from rig |
+| `import_laser_plane` | `load_laser_plane` | The laser exports of `calibration-rs` 1.0 to 1.6, for [stripes](laser.md#from-a-calibration-export): one camera, or a rig with poses as above |
 | `import_table_calibration` | `load_table_calibration` | A `calibration.json` with one `sensor2camera` pose per camera; the reference is camera 0 |
 
-Both return one `(CameraModel, Pose3)` per camera, in millimetres. A camera that cannot be
+Each returns one `(CameraModel, Pose3)` per camera, in millimetres; `import_laser_plane` adds the
+`LaserPlane`. A camera that cannot be
 used is an error that names it, for example `camera1`: a zero focal length, a rotation that is
 not one, a transposed camera matrix, or a model that `CameraModel` does not represent: a tilted
 (Scheimpflug) sensor, a fisheye projection, or a distortion other than Brown-Conrady with five

@@ -307,7 +307,7 @@ fn a_line_states_its_spread() {
             }
         }
     }
-    worst.holds((0.8, 1.15), 0.12);
+    worst.holds((0.8, 1.15), 0.01);
 }
 
 fn circle_ratios(noise: Noise, n: usize, sigma: f64, r: f64, arc: f64) -> Case<3> {
@@ -344,7 +344,7 @@ fn a_circle_states_its_spread() {
             }
         }
     }
-    worst.holds((0.8, 1.15), 0.12);
+    worst.holds((0.8, 1.15), 0.03);
 }
 
 fn ellipse_ratios(noise: Noise, n: usize, sigma: f64, (a, b): (f64, f64), arc: f64) -> Case<5> {
@@ -372,7 +372,7 @@ fn an_ellipse_states_its_spread() {
     let mut worst = Worst::new("ellipse");
     for noise in NOISES {
         for n in [12, 32, 200] {
-            // Ten sound points for five parameters: every tenth fit keeps an outlier.
+            // Ten sound points for five parameters: one fit in seven keeps an outlier.
             if n < 32 && matches!(noise, Noise::Tukey(_, 0.2) | Noise::RansacTukey(..)) {
                 continue;
             }
@@ -468,5 +468,48 @@ fn overlapping_calipers_state_too_little() {
                 assert!(r > lo && r < hi, "{width} px wide, {spacing} px apart: {r}");
             }
         }
+    }
+}
+
+/// A part that is not quite an ellipse, and no outlier: the fit does not follow the points that
+/// happen to agree and drop the rest.
+#[test]
+fn a_form_error_does_not_pull_a_robust_ellipse() {
+    const FITS: usize = 1000;
+    for (n, form, c) in [(16, 0.2, 0.3), (32, 0.5, 0.75)] {
+        let cfg = FitConfig {
+            loss: RobustLoss::Tukey { c },
+            ..FitConfig::default()
+        };
+        let mut rng = Normal::new(17);
+        let (mut errors, mut ratios) = (Vec::new(), Vec::new());
+        for _ in 0..FITS {
+            let phase = TAU * rng.unit();
+            let start = rng.unit();
+            let pts: Vec<Point2f> = (0..n)
+                .map(|i| {
+                    let a = TAU * (f64::from(i) + start) / f64::from(n);
+                    let (s, c) = a.sin_cos();
+                    let off = form * (3.0 * a + phase).cos() + 0.05 * rng.next();
+                    let normal = (36.0 * c).hypot(60.0 * s);
+                    point(
+                        300.0 + 60.0 * c + off * 36.0 * c / normal,
+                        200.0 + 36.0 * s + off * 60.0 * s / normal,
+                    )
+                })
+                .collect();
+            let fit = fit_ellipse(&pts, &cfg).expect("an ellipse");
+            let error = (f64::from(fit.model.semi_axes.x) - 60.0).abs();
+            errors.push(error);
+            ratios.extend(fit.covariance().map(|v| error / v[(2, 2)].sqrt()));
+        }
+        let central = |v: &mut Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            v[v.len() * 68 / 100]
+        };
+        let (error, ratio) = (central(&mut errors), central(&mut ratios));
+        println!("form error, {n} points: semi-major off by {error:.3} px, {ratio:.2} sigma");
+        assert!(error < 0.25, "{n} points: {error} px");
+        assert!(ratio < 2.0, "{n} points: {ratio} sigma");
     }
 }

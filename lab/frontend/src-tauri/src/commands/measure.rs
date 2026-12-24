@@ -10,7 +10,7 @@ use vision_metrology::fit::{FitConfig, RobustLoss, fit_circle, fit_line};
 use vision_metrology::measure::diagnostics::{CaliperShape, ObjectTrace, explain_model};
 use vision_metrology::measure::{
     EdgeSelect, MeasureConfig as NativeMeasureConfig, MetrologyFit, MetrologyModel,
-    MetrologyObject, MetrologyShape, PolaritySelect, ProfileConfig,
+    MetrologyObject, MetrologyResult, MetrologyShape, PolaritySelect, ProfileConfig,
 };
 use vision_metrology::metric::{CameraModel, Plane3, Pose3, pixel_to_plane};
 use vm_primitives::{Point2f, Similarity2f, Vec2f, similarity_from_parts, wrap_angle};
@@ -26,7 +26,7 @@ use crate::types::{
 
 /// `Translation(position) ∘ sR ∘ Translation(−origin)`, as a similarity — identical to
 /// `ShapeMatch::pose`'s own construction (mirrors `vm-python`'s `measure_py::pose_from`).
-fn pose_from(
+pub(super) fn pose_from(
     position: Point2f,
     angle: f32,
     scale: f32,
@@ -57,7 +57,7 @@ fn polarity_from(s: Option<&str>) -> PolaritySelect {
 /// only exposes `loss`/`inlier_tol`, no separate loss-scale knob, and this is the more
 /// useful reading of the pair for a caller who never touches RANSAC (which needs
 /// `ransac_iters` set too, and this command exposes no such field).
-fn fit_from(fit: Option<&crate::types::FitConfigIn>) -> FitConfig {
+pub(super) fn fit_from(fit: Option<&crate::types::FitConfigIn>) -> FitConfig {
     let loss_str = fit.and_then(|f| f.loss.as_deref()).unwrap_or("l2");
     let radius = fit.and_then(|f| f.inlier_tol).unwrap_or(2.0);
     let loss = match loss_str {
@@ -130,10 +130,32 @@ fn shape_from(obj: &MeasureObjectIn) -> AppResult<MetrologyShape> {
     }
 }
 
-type Metric = (CameraModel, Pose3, Plane3);
+pub(super) fn metrology_model(objects: &[MeasureObjectIn]) -> AppResult<MetrologyModel> {
+    let mut model = MetrologyModel::new();
+    for obj in objects {
+        model.add(MetrologyObject {
+            n_calipers: obj.n_calipers,
+            caliper_half_len: obj.caliper_half_len,
+            caliper_half_width: obj.caliper_half_width,
+            measure: measure_config_from(obj.measure.as_ref()),
+            fit: fit_from(obj.fit.as_ref()),
+            ..MetrologyObject::new(shape_from(obj)?)
+        });
+    }
+    Ok(model)
+}
 
-fn resolve_metric(state: &AppState, req: &MeasureRequest) -> AppResult<Option<Metric>> {
-    let Some(cal_id) = &req.calibration_id else {
+/// A camera, its pose and the plane that its pixels are converted to millimetres on.
+pub(super) type Metric = (CameraModel, Pose3, Plane3);
+
+/// `None` without a calibration: the off switch for every mm computation below.
+pub(super) fn resolve_metric(
+    state: &AppState,
+    calibration_id: Option<&str>,
+    camera_index: usize,
+    plane: &PlaneIn,
+) -> AppResult<Option<Metric>> {
+    let Some(cal_id) = calibration_id else {
         return Ok(None);
     };
     let calibrations = state
@@ -143,23 +165,26 @@ fn resolve_metric(state: &AppState, req: &MeasureRequest) -> AppResult<Option<Me
     let entry = calibrations
         .get(cal_id)
         .ok_or_else(|| not_found("calibration", cal_id))?;
-    let (camera, pose) = entry.camera(req.camera_index)?;
-    Ok(Some((camera, pose, plane_from(&req.plane)?)))
+    let (camera, pose) = entry.camera(camera_index)?;
+    Ok(Some((camera, pose, plane_from(plane)?)))
 }
 
-/// The request's plane. One without a direction, or with a value that is not finite,
-/// cannot be measured on and is refused here: the browser server
-/// (`routers/measure.py`, `_plane`) does the same.
-fn plane_from(p: &PlaneIn) -> AppResult<Plane3> {
+/// The request's plane, with the unit normal that the library expects. One without a
+/// direction, or with a value that is not finite, cannot be measured on and is refused here:
+/// the browser server (`routers/measure.py`, `plane_from`) does the same.
+pub fn plane_from(p: &PlaneIn) -> AppResult<Plane3> {
     let finite = [p.nx, p.ny, p.nz, p.d].iter().all(|v| v.is_finite());
     if !finite || [p.nx, p.ny, p.nz] == [0.0; 3] {
         return Err(AppError(
             "plane needs a finite, non-zero normal and a finite offset".to_string(),
         ));
     }
+    let [nx, ny, nz, d] = [p.nx, p.ny, p.nz, p.d].map(f64::from);
+    let length = (nx * nx + ny * ny + nz * nz).sqrt();
+    let unit = |v: f64| (v / length) as f32;
     Ok(Plane3 {
-        n: vm_primitives::Vec3f::new(p.nx, p.ny, p.nz),
-        d: p.d,
+        n: vm_primitives::Vec3f::new(unit(nx), unit(ny), unit(nz)),
+        d: unit(d),
     })
 }
 
@@ -177,7 +202,7 @@ fn pixel_to_plane_mm(metric: &Metric, p: Point2f) -> Option<(f32, f32)> {
 /// the millimetres that one pixel along the fit's normal spans at the edges. `None` when too
 /// few edges reach the plane to fit, or a pixel there spans no length on it (the plane
 /// passes through the camera centre).
-fn fit_on_plane(
+pub(super) fn fit_on_plane(
     metric: &Metric,
     pixel_fit: &MetrologyFit,
     hits: &[Point2f],
@@ -376,6 +401,53 @@ fn caliper_results(
     (results, overlay)
 }
 
+/// The fitted shape; a line over the stretch where it has hits.
+fn fit_overlay(obj: &MeasureObjectIn, raw: &MetrologyResult) -> OverlayPrimitiveOut {
+    match &raw.fit {
+        MetrologyFit::Circle(f) => OverlayPrimitiveOut {
+            kind: "circle",
+            tone: Some("normal"),
+            cx: Some(f.model.center.x),
+            cy: Some(f.model.center.y),
+            r: Some(f.model.radius),
+            ..Default::default()
+        },
+        MetrologyFit::Line(f) => {
+            let (p, dir) = (f.model.p, f.model.dir);
+            let along = raw.hits.iter().map(|e| (e.p - p).dot(&dir));
+            let (low, high) = along.fold((f32::INFINITY, f32::NEG_INFINITY), |(low, high), t| {
+                (low.min(t), high.max(t))
+            });
+            let (low, high) = if low <= high {
+                (low, high)
+            } else {
+                (-obj.caliper_half_len, obj.caliper_half_len)
+            };
+            OverlayPrimitiveOut {
+                kind: "segment",
+                tone: Some("normal"),
+                x1: Some(p.x + dir.x * low),
+                y1: Some(p.y + dir.y * low),
+                x2: Some(p.x + dir.x * high),
+                y2: Some(p.y + dir.y * high),
+                ..Default::default()
+            }
+        }
+        _ => unreachable!("unhandled MetrologyFit variant"),
+    }
+}
+
+/// An object's calipers, its edges and its fit.
+pub(super) fn measured_overlay(
+    obj: &MeasureObjectIn,
+    trace: &ObjectTrace,
+    object_index: usize,
+) -> Vec<OverlayPrimitiveOut> {
+    let (_, mut overlay) = caliper_results(trace, object_index, None);
+    overlay.extend(trace.result.as_ref().ok().map(|raw| fit_overlay(obj, raw)));
+    overlay
+}
+
 pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureResponse> {
     if req.objects.is_empty() {
         return Err("at least one object is required".into());
@@ -387,7 +459,12 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
     }
 
     let (fixture, source) = resolve_fixture(state, &req)?;
-    let metric = resolve_metric(state, &req)?;
+    let metric = resolve_metric(
+        state,
+        req.calibration_id.as_deref(),
+        req.camera_index,
+        &req.plane,
+    )?;
 
     let origin = {
         let models = state.models.lock().expect("models mutex poisoned");
@@ -407,20 +484,7 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
         origin,
     )?;
 
-    let mut metrology_model = MetrologyModel::new();
-    for obj in &req.objects {
-        let shape = shape_from(obj)?;
-        metrology_model.add(MetrologyObject {
-            n_calipers: obj.n_calipers,
-            caliper_half_len: obj.caliper_half_len,
-            caliper_half_width: obj.caliper_half_width,
-            measure: measure_config_from(obj.measure.as_ref()),
-            fit: fit_from(obj.fit.as_ref()),
-            ..MetrologyObject::new(shape)
-        });
-    }
-
-    let traces = explain_model(&metrology_model, image.as_view(), &pose);
+    let traces = explain_model(&metrology_model(&req.objects)?, image.as_view(), &pose);
 
     let mut out_objects = Vec::with_capacity(req.objects.len());
     for (object_index, (obj, trace)) in req.objects.iter().zip(traces).enumerate() {
@@ -456,65 +520,29 @@ pub fn measure(state: &AppState, req: MeasureRequest) -> AppResult<MeasureRespon
         };
 
         let mut overlay = cal_overlay;
+        overlay.push(fit_overlay(obj, &raw));
         let (kind, circle_cx, circle_cy, circle_r, line_px, line_py, line_dx, line_dy) =
             match &raw.fit {
-                MetrologyFit::Circle(f) => {
-                    overlay.push(OverlayPrimitiveOut {
-                        kind: "circle",
-                        tone: Some("normal"),
-                        cx: Some(f.model.center.x),
-                        cy: Some(f.model.center.y),
-                        r: Some(f.model.radius),
-                        ..Default::default()
-                    });
-                    (
-                        "circle",
-                        Some(f.model.center.x),
-                        Some(f.model.center.y),
-                        Some(f.model.radius),
-                        None,
-                        None,
-                        None,
-                        None,
-                    )
-                }
-                MetrologyFit::Line(f) => {
-                    let ts: Vec<f32> = raw
-                        .hits
-                        .iter()
-                        .map(|e| {
-                            (e.p.x - f.model.p.x) * f.model.dir.x
-                                + (e.p.y - f.model.p.y) * f.model.dir.y
-                        })
-                        .collect();
-                    let (tmin, tmax) = if ts.is_empty() {
-                        (-obj.caliper_half_len, obj.caliper_half_len)
-                    } else {
-                        (
-                            ts.iter().cloned().fold(f32::INFINITY, f32::min),
-                            ts.iter().cloned().fold(f32::NEG_INFINITY, f32::max),
-                        )
-                    };
-                    overlay.push(OverlayPrimitiveOut {
-                        kind: "segment",
-                        tone: Some("normal"),
-                        x1: Some(f.model.p.x + f.model.dir.x * tmin),
-                        y1: Some(f.model.p.y + f.model.dir.y * tmin),
-                        x2: Some(f.model.p.x + f.model.dir.x * tmax),
-                        y2: Some(f.model.p.y + f.model.dir.y * tmax),
-                        ..Default::default()
-                    });
-                    (
-                        "line",
-                        None,
-                        None,
-                        None,
-                        Some(f.model.p.x),
-                        Some(f.model.p.y),
-                        Some(f.model.dir.x),
-                        Some(f.model.dir.y),
-                    )
-                }
+                MetrologyFit::Circle(f) => (
+                    "circle",
+                    Some(f.model.center.x),
+                    Some(f.model.center.y),
+                    Some(f.model.radius),
+                    None,
+                    None,
+                    None,
+                    None,
+                ),
+                MetrologyFit::Line(f) => (
+                    "line",
+                    None,
+                    None,
+                    None,
+                    Some(f.model.p.x),
+                    Some(f.model.p.y),
+                    Some(f.model.dir.x),
+                    Some(f.model.dir.y),
+                ),
                 _ => unreachable!("unhandled MetrologyFit variant"),
             };
 

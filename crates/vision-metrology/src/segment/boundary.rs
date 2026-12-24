@@ -89,13 +89,20 @@ struct LabelGrid<'a> {
 }
 
 impl LabelGrid<'_> {
+    /// Where the pixel `(x, y)` of the image is in its data. An image can have more pixels than
+    /// an `i32` can count.
+    #[inline]
+    fn index(&self, x: i32, y: i32) -> usize {
+        y as usize * self.w as usize + x as usize
+    }
+
     /// The label at a pixel, `0` outside the image.
     #[inline]
     fn at(&self, x: i32, y: i32) -> u32 {
         if x < 0 || y < 0 || x >= self.w || y >= self.h {
             0
         } else {
-            self.data[(y * self.w + x) as usize]
+            self.data[self.index(x, y)]
         }
     }
 }
@@ -154,7 +161,7 @@ fn trace(grid: &LabelGrid<'_>, x0: i32, y0: i32, c8: bool, visited: &mut [bool])
         if d == 0 {
             // Every loop has an east edge, and each belongs to one loop: marking them is
             // enough to find each loop once.
-            visited[(vy * grid.w + vx) as usize] = true;
+            visited[grid.index(vx, vy)] = true;
         }
         let (nx, ny) = (vx + STEP[d].0, vy + STEP[d].1);
         area2 += i64::from(vx) * i64::from(ny) - i64::from(nx) * i64::from(vy);
@@ -343,5 +350,24 @@ fn finish(raw: &RawLoop, kind: LoopKind, parent: Option<usize>) -> BoundaryLoop 
             .map(|&(x, y)| Point2f::new(x as f32 - 0.5, y as f32 - 0.5))
             .collect(),
         on_border: raw.on_border.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LabelGrid;
+
+    /// An image of 100 000 × 50 000 pixels, without its 20 GB of labels.
+    #[test]
+    fn a_pixel_beyond_the_range_of_i32_has_its_own_index() {
+        let grid = LabelGrid {
+            data: &[],
+            w: 100_000,
+            h: 50_000,
+        };
+        assert_eq!(grid.index(0, 0), 0);
+        assert_eq!(grid.index(99_999, 21_474), 2_147_499_999);
+        assert_eq!(grid.index(99_999, 49_999), 4_999_999_999);
+        assert_eq!(grid.at(100_000, 49_999), 0);
     }
 }

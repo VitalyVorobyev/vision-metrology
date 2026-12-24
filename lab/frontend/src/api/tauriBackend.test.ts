@@ -398,4 +398,35 @@ describe("createTauriBackend", () => {
     await backend.displacementMasked(maskedReq);
     expect(invokeMock).toHaveBeenLastCalledWith("displacement_masked", { req: maskedReq });
   });
+
+  it("recipe operations invoke their commands with the arguments the shell names", async () => {
+    invokeMock.mockResolvedValue({ id: "recipe-1" });
+    const backend = createTauriBackend();
+    const recipe = { name: "plate" } as Parameters<typeof backend.createRecipe>[0];
+    const run = { image_ids: ["img-1"], version: 2, overlay: true };
+
+    await backend.listRecipes();
+    await backend.createRecipe(recipe);
+    await backend.updateRecipe("recipe-1", recipe);
+    await backend.renameRecipe("recipe-1", "lid");
+    await backend.duplicateRecipe("recipe-1");
+    await backend.importRecipe("{}");
+    await backend.deleteRecipe("recipe-1");
+    await backend.runRecipe("recipe-1", run);
+    await backend.checkImage("img-1");
+    await backend.saveTextFile("lid-v1.csv", "a\r\n");
+
+    expect(invokeMock.mock.calls).toEqual([
+      ["recipes_list"],
+      ["recipes_create", { req: recipe }],
+      ["recipes_update", { recipeId: "recipe-1", req: recipe }],
+      ["recipes_rename", { recipeId: "recipe-1", name: "lid" }],
+      ["recipes_duplicate", { recipeId: "recipe-1" }],
+      ["recipes_import", { text: "{}" }],
+      ["recipes_delete", { recipeId: "recipe-1" }],
+      ["recipes_run", { recipeId: "recipe-1", req: run }],
+      ["image_check", { imageId: "img-1" }],
+      ["text_file_save", { suggestedName: "lid-v1.csv", text: "a\r\n" }],
+    ]);
+  });
 });

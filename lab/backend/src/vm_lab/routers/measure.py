@@ -43,40 +43,42 @@ from vm_lab.store import store, usable_camera
 router = APIRouter(prefix="/api/measure", tags=["measure"])
 
 
-def _plane(plane: PlaneIn) -> vm.Plane3:
-    """The request's plane. One without a direction, or with a value that is not finite in
-    float32, cannot be measured on and is refused here: the desktop command
-    (`commands/measure.rs`, `plane_from`) does the same."""
+def plane_from(plane: PlaneIn) -> vm.Plane3:
+    """The request's plane, with the unit normal that the library expects. One without a
+    direction, or with a value that is not finite in float32, cannot be measured on and is
+    refused here: the desktop command (`commands/measure.rs`, `plane_from`) does the same."""
     values = np.array([plane.nx, plane.ny, plane.nz, plane.d])
     finite = bool((np.abs(values) <= np.finfo(np.float32).max).all())
     if not finite or not values[:3].astype(np.float32).any():
         raise HTTPException(400, "plane needs a finite, non-zero normal and a finite offset")
-    return vm.Plane3((plane.nx, plane.ny, plane.nz), plane.d)
+    values /= np.linalg.norm(values[:3])
+    return vm.Plane3(tuple(values[:3]), values[3])
 
 
-def _resolve_metric(req: MeasureRequest) -> tuple[vm.CameraModel, np.ndarray, vm.Plane3] | None:
-    """`(camera, pose, plane)` when `req.calibration_id` is set, else `None` — the
-    off switch for every mm computation below."""
-    if req.calibration_id is None:
+#: A camera, its pose and the plane that its pixels are converted to millimetres on.
+Metric = tuple[vm.CameraModel, np.ndarray, vm.Plane3]
+
+
+def resolve_metric(calibration_id: str | None, camera_index: int, plane: PlaneIn) -> Metric | None:
+    """`None` without a calibration: the off switch for every mm computation below."""
+    if calibration_id is None:
         return None
-    if req.calibration_id not in store.calibrations:
-        raise HTTPException(404, f"no such calibration: {req.calibration_id}")
+    if calibration_id not in store.calibrations:
+        raise HTTPException(404, f"no such calibration: {calibration_id}")
     try:
-        cameras = store.get_calibration(req.calibration_id)
+        cameras = store.get_calibration(calibration_id)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    if not 0 <= req.camera_index < len(cameras):
-        raise HTTPException(
-            400, f"camera_index {req.camera_index} out of range (calibration has {len(cameras)} cameras)"
-        )
+    if not 0 <= camera_index < len(cameras):
+        raise HTTPException(400, f"camera_index {camera_index} out of range (calibration has {len(cameras)} cameras)")
     try:
-        camera, pose = usable_camera(cameras, req.camera_index)
+        camera, pose = usable_camera(cameras, camera_index)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from None
-    return camera, pose, _plane(req.plane)
+    return camera, pose, plane_from(plane)
 
 
-def _pixel_to_plane_mm(metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], x: float, y: float) -> tuple[float, float] | None:
+def _pixel_to_plane_mm(metric: Metric, x: float, y: float) -> tuple[float, float] | None:
     camera, pose, plane = metric
     pixels = np.array([[x, y]], dtype=np.float32)
     out = vm.pixel_to_plane(camera, pose, plane, pixels)[0]
@@ -85,8 +87,8 @@ def _pixel_to_plane_mm(metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], x: 
     return float(out[0]), float(out[1])
 
 
-def _fit_on_plane(
-    metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3], raw: vm.MetrologyResult, fit: vm.FitConfig
+def fit_on_plane(
+    metric: Metric, raw: vm.MetrologyResult, fit: vm.FitConfig
 ) -> vm.Circle | vm.Line | None:
     """`raw`'s shape in millimetres: the edges the pixel fit used, each converted to the
     plane, then fitted with the same loss. A circle seen at an angle is an ellipse in the
@@ -137,10 +139,27 @@ def _measure_config(obj: MeasureObjectIn) -> vm.MeasureConfig:
     )
 
 
-def _fit_config(obj: MeasureObjectIn) -> vm.FitConfig:
+def fit_config(obj: MeasureObjectIn) -> vm.FitConfig:
     loss = "none" if obj.fit.loss in (None, "l2") else obj.fit.loss
     radius = 2.0 if obj.fit.inlier_tol is None else obj.fit.inlier_tol
     return vm.FitConfig(loss=loss, loss_scale=radius)
+
+
+def metrology_model(objects: list[MeasureObjectIn]) -> vm.MetrologyModel:
+    model = vm.MetrologyModel()
+    for obj in objects:
+        with refusals():
+            model.add(
+                vm.MetrologyObject(
+                    shape=_vm_shape(obj),
+                    n_calipers=obj.n_calipers,
+                    caliper_half_len=obj.caliper_half_len,
+                    caliper_half_width=obj.caliper_half_width,
+                    measure=_measure_config(obj),
+                    fit=fit_config(obj),
+                )
+            )
+    return model
 
 
 def _vm_shape(obj: MeasureObjectIn) -> Any:
@@ -188,7 +207,7 @@ def _residual(fit: vm.MetrologyResult | None, x: float, y: float) -> float | Non
 def _caliper_results(
     trace: vm.ObjectTrace,
     object_index: int,
-    metric: tuple[vm.CameraModel, np.ndarray, vm.Plane3] | None = None,
+    metric: Metric | None = None,
 ) -> tuple[list[CaliperResultOut], list[OverlayPrimitiveOut]]:
     """One object's calipers, in caliper order, from its `explain` trace, and the
     matching overlay. Each caliper's box and edge mark carry `caliper_id`."""
@@ -239,6 +258,30 @@ def _caliper_results(
     return results, overlay
 
 
+def _fit_overlay(obj: MeasureObjectIn, raw: vm.MetrologyResult) -> list[OverlayPrimitiveOut]:
+    """The fitted shape; a line over the stretch where it has hits."""
+    if raw.kind == "circle":
+        return [OverlayPrimitiveOut(kind="circle", tone="normal", cx=raw.circle.cx, cy=raw.circle.cy, r=raw.circle.r)]
+    line = raw.line
+    ts = [(e.x - line.px) * line.dx + (e.y - line.py) * line.dy for e in raw.hits]
+    tmin, tmax = (min(ts), max(ts)) if ts else (-obj.caliper_half_len, obj.caliper_half_len)
+    return [
+        OverlayPrimitiveOut(
+            kind="segment", tone="normal",
+            x1=line.px + line.dx * tmin, y1=line.py + line.dy * tmin,
+            x2=line.px + line.dx * tmax, y2=line.py + line.dy * tmax,
+        )
+    ]
+
+
+def measured_overlay(obj: MeasureObjectIn, trace: vm.ObjectTrace, object_index: int) -> list[OverlayPrimitiveOut]:
+    """An object's calipers, its edges and its fit."""
+    _, overlay = _caliper_results(trace, object_index)
+    if isinstance(trace.result, vm.MetrologyError):
+        return overlay
+    return overlay + _fit_overlay(obj, trace.result)
+
+
 def _resolve_fixture(req: MeasureRequest) -> tuple[FixtureIn, str]:
     if req.fixture is not None:
         return req.fixture, "explicit"
@@ -263,26 +306,14 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
     img = store.load_array(req.image_id)
     model = store.get_model(req.model_id)
     origin = model.origin
-    metric = _resolve_metric(req)
+    metric = resolve_metric(req.calibration_id, req.camera_index, req.plane)
 
-    metrology_model = vm.MetrologyModel()
     for obj in req.objects:
         if obj.n_calipers < 2:
             raise HTTPException(400, "n_calipers must be >= 2")
-        with refusals():
-            metrology_model.add(
-                vm.MetrologyObject(
-                    shape=_vm_shape(obj),
-                    n_calipers=obj.n_calipers,
-                    caliper_half_len=obj.caliper_half_len,
-                    caliper_half_width=obj.caliper_half_width,
-                    measure=_measure_config(obj),
-                    fit=_fit_config(obj),
-                )
-            )
 
     with refusals():
-        traces = metrology_model.explain(
+        traces = metrology_model(req.objects).explain(
             img, x=fixture.x, y=fixture.y, angle=fixture.angle, scale=fixture.scale, origin=origin
         )
 
@@ -297,24 +328,11 @@ async def measure(req: MeasureRequest) -> MeasureResponse:
             )
             continue
 
-        overlay = list(cal_overlay)
-        if raw.kind == "circle" and raw.circle is not None:
-            overlay.append(OverlayPrimitiveOut(kind="circle", tone="normal", cx=raw.circle.cx, cy=raw.circle.cy, r=raw.circle.r))
-        elif raw.kind == "line" and raw.line is not None:
-            line = raw.line
-            ts = [(e.x - line.px) * line.dx + (e.y - line.py) * line.dy for e in raw.hits]
-            tmin, tmax = (min(ts), max(ts)) if ts else (-obj.caliper_half_len, obj.caliper_half_len)
-            overlay.append(
-                OverlayPrimitiveOut(
-                    kind="segment", tone="normal",
-                    x1=line.px + line.dx * tmin, y1=line.py + line.dy * tmin,
-                    x2=line.px + line.dx * tmax, y2=line.py + line.dy * tmax,
-                )
-            )
+        overlay = cal_overlay + _fit_overlay(obj, raw)
 
         circle_cx_mm = circle_cy_mm = circle_r_mm = rms_mm = n_used_mm = None
         if metric is not None:
-            on_plane = _fit_on_plane(metric, raw, _fit_config(obj))
+            on_plane = fit_on_plane(metric, raw, fit_config(obj))
             if on_plane is not None:
                 rms_mm, n_used_mm = on_plane.rms, on_plane.n_used
                 if raw.kind == "circle":

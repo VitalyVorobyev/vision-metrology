@@ -40,9 +40,6 @@ Other operators:
 
 | Operation | Time |
 |---|---|
-| `fit_circle`, 500 points | 2.0 µs |
-| `fit_circle`, 500 points, Tukey loss | 4.1 µs |
-| `fit_line`, 500 points | 0.92 µs |
 | `fit_rigid` / `fit_similarity`, 100 pairs | 1.08 / 1.10 µs |
 | `fit_rigid`, 100 pairs, Tukey loss | 2.2 µs |
 | `fit_rigid`, 1000 pairs | 8.5 µs |

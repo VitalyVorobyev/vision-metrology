@@ -26,7 +26,9 @@ matches, where 24 true pairs remain; the σ there is what least squares gives on
 | Largest consensus chance gathers among 40 unrelated pairs, rigid / similarity | 3 / 3 | ≤ 5 |
 | Predicted σ over Monte Carlo σ, least squares, per parameter | 0.970–0.998 | 0.9–1.1 |
 | The same, on a 4 × 4 cluster 360 from the origin | 0.968–0.991 | 0.9–1.1 |
-| The same, RANSAC and Tukey with 20% wrong matches | 0.981–1.014 | 0.9–1.1 |
+| The same, RANSAC and Tukey with 20% wrong matches | 0.986–1.020 | 0.9–1.1 |
+| The same, 12 and 40 pairs, a loss that cuts into the noise: Tukey at 3.5 and 5 σ, Huber at 1 σ | 0.92–1.05 | 0.9–1.1 |
+| The same, 8 pairs | 0.89–1.06 | 0.85–1.1 |
 
 The covariance rows compare the root of the mean reported variance with the spread of the
 estimate at σ = 0.05, over 2000 trials (400 for the robust row), for `(θ, tx, ty)` and the

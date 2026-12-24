@@ -17,7 +17,14 @@ import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { getBackend } from "../api/backend";
-import type { CalibrationOut, ImageOut, MosaicCameraCoverageOut, MosaicRequest } from "../api/backend";
+import type {
+  CalibrationOut,
+  ImageOut,
+  MosaicCameraCoverageOut,
+  MosaicRequest,
+  MosaicResponse,
+} from "../api/backend";
+import { PlaneFields, Z0 } from "../components/PlaneFields";
 import { useAsyncUrl } from "../hooks/useImageUrl";
 
 type OverlayMode = "none" | "source_id" | "feather";
@@ -43,8 +50,8 @@ export function cameraPicksToRequest(picks: string[]): MosaicRequest["cameras"] 
     .filter((c) => c.image_id !== "");
 }
 
-/** Bird's-eye mosaic: N calibrated cameras' rectified views of the calibration's shared
- * `z = 0` plane, composited with no-blending nearest-camera-centre priority
+/** Bird's-eye mosaic: N calibrated cameras' rectified views of one plane, the
+ * calibration's `z = 0` unless another is given, composited with no-blending nearest-camera-centre priority
  * (`POST /api/mosaic`, `crates/vision-metrology/tests/mosaic.rs` / `examples/birdseye_mosaic.rs`
  * mirror the exact same rule). The overlay toggle switches which of the three server-rendered
  * views is shown — plain composite, `source_id` tint, or the opt-in display-only feather —
@@ -58,6 +65,7 @@ export function BirdsEyeTab({
 }) {
   const [calibrationId, setCalibrationId] = useState("");
   const [cameraPicks, setCameraPicks] = useState<string[]>([]);
+  const [plane, setPlane] = useState(Z0);
   const [autoGrid, setAutoGrid] = useState(true);
   const [originX, setOriginX] = useState(0);
   const [originY, setOriginY] = useState(0);
@@ -90,6 +98,7 @@ export function BirdsEyeTab({
       getBackend().mosaic({
         calibration_id: calibrationId,
         cameras: cameraPicksToRequest(cameraPicks),
+        plane,
         grid: autoGrid
           ? {}
           : {
@@ -158,7 +167,11 @@ export function BirdsEyeTab({
             </Section>
           )}
 
-          <Section step={3} title="Grid" hint="Auto-fits from the cameras' own footprints on the plane by default.">
+          <Section step={3} title="Plane" hint="The surface the parts of the mosaic lie on.">
+            <PlaneFields plane={plane} onChange={setPlane} />
+          </Section>
+
+          <Section step={4} title="Grid" hint="Auto-fits from the cameras' own footprints on the plane by default.">
             <Switch checked={autoGrid} onCheckedChange={setAutoGrid} label="Auto-fit" />
             {!autoGrid && (
               <div className="mt-3 grid grid-cols-2 gap-3">
@@ -245,6 +258,24 @@ export function BirdsEyeTab({
               rows={mutation.data.cameras}
               rowKey={(r) => r.camera_index}
             />
+            {mutation.data.overlaps.length > 0 && (
+              <Table<MosaicResponse["overlaps"][number]>
+                caption="How alike two cameras see their common part"
+                columns={[
+                  { key: "pair", header: "cameras", cell: (r) => `${r.camera_a} and ${r.camera_b}` },
+                  { key: "pixels", header: "common px", numeric: true, cell: (r) => r.pixels },
+                  {
+                    key: "zncc",
+                    header: "ZNCC",
+                    numeric: true,
+                    // 1 when they agree. Low values mean that the plane or the calibration is off.
+                    cell: (r) => r.zncc?.toFixed(3) ?? "—",
+                  },
+                ]}
+                rows={mutation.data.overlaps}
+                rowKey={(r) => `${r.camera_a}-${r.camera_b}`}
+              />
+            )}
           </div>
         </Panel>
       )}
