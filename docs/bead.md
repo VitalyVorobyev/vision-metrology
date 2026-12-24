@@ -602,8 +602,8 @@ looks like the window, and `LowTexture` when the window is flat. Two choices are
   `ImageEdge` then. It is also `ImageEdge` for a right shift that puts
   the window against an edge, or leaves it there.
 - **Use a window with texture in both directions.** A window that shows only a straight bead
-  says nothing about motion along the bead. The match then slides along it, and the call
-  often ends as `SearchBoundary`; a larger radius does not help. If
+  says nothing about motion along the bead. The match then slides along it, and the `status`
+  is `NotFixed`, or `SearchBoundary`; a larger radius does not help. If
   the bead runs within a few degrees of an image axis, set that axis's search radius to 0: the
   shift along it is then 0.
 

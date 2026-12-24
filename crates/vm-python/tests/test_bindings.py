@@ -2509,6 +2509,52 @@ def test_corr_displacement_says_when_the_image_edge_cut_the_window_off():
     assert "image_edge" in repr(cut)
 
 
+def test_corr_displacement_takes_uint16_and_float32():
+    sample = _value_noise_sampler(seed=2)
+    prev = _render_corr_frame(sample, (120, 120))
+    curr = _render_corr_frame(sample, (120, 120), dx=2.37, dy=-1.84)
+    cfg = vm.DisplacementConfig(window=(30.0, 30.0, 60.0, 60.0))
+    plain = vm.displacement(prev, curr, cfg)
+    for dtype, gain in [(np.uint16, 200.0), (np.float32, 1 / 255)]:
+        d = vm.displacement((prev * gain).astype(dtype), (curr * gain).astype(dtype), cfg)
+        assert d.status == "accepted"
+        assert abs(d.dx - plain.dx) < 1e-3 and abs(d.dy - plain.dy) < 1e-3
+    with pytest.raises(ValueError, match="same dtype"):
+        vm.displacement(prev, curr.astype(np.uint16), cfg)
+    bad = curr.astype(np.float32)
+    bad[60, 60] = np.nan
+    with pytest.raises(ValueError, match="NaN"):
+        vm.displacement(prev.astype(np.float32), bad, cfg)
+
+
+def test_corr_says_when_an_edge_does_not_fix_the_position():
+    y, x = np.mgrid[:96, :96]
+    u = (x - 48) * np.cos(0.4) + (y - 48) * np.sin(0.4)
+    rng = np.random.default_rng(3)
+
+    def frame(shift):
+        clean = 128 + 40 * np.tanh((u - shift) / 1.2)
+        return np.clip(np.rint(clean + rng.normal(size=u.shape)), 0, 255).astype(np.uint8)
+
+    prev, curr = frame(0.0), frame(0.7)
+    window = (32.0, 32.0, 32.0, 32.0)
+    d = vm.displacement(prev, curr, vm.DisplacementConfig(window=window))
+    m = vm.find(vm.CorrTemplate(prev, window, vm.CorrTemplateConfig(rotation=False)), curr)
+    assert d.status == "not_fixed" and d.score > 0.9
+    assert m.fixed is False and m.score > 0.9 and "fixed=False" in repr(m)
+    assert d.covariance.shape == (2, 2) and m.covariance.shape == (3, 3)
+    assert not m.covariance[2].any()
+    for c in (d.covariance, m.covariance[:2, :2]):
+        loose = np.linalg.eigh(c)[1][:, 1]
+        assert abs(loose @ [-np.sin(0.4), np.cos(0.4)]) > 0.99
+
+    sample = _value_noise_sampler(seed=2)
+    textured = _render_corr_frame(sample, (96, 96))
+    ok = vm.displacement(textured, textured, vm.DisplacementConfig(window=window))
+    assert ok.status == "accepted" and np.sqrt(ok.covariance.diagonal().max()) < 0.05
+    assert vm.displacement(textured, 0 * textured, vm.DisplacementConfig(window=window)).covariance is None
+
+
 def test_corr_config_defaults_and_refine_tag():
     cfg = vm.CorrConfig()
     assert cfg.rotation is False
