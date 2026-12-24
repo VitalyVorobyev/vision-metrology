@@ -13,9 +13,11 @@ const NOISES: [f32; 3] = [0.0, 2.0, 5.0];
 const LEVELS: &[u32] = &[0, 1];
 const TRIALS_NOISY: u64 = 5;
 
-/// One error per detected segment of the wanted line, over every cell of the sweep.
+/// One error per detected segment of the wanted line, over every cell of the sweep whose blur and
+/// noise are `wanted`.
 fn sweep(
     levels: &[u32],
+    wanted: impl Fn(f32, f32) -> bool,
     image: impl Fn(f32, f32, f32, f32, u64) -> (Image<u8>, Vec2f, Point2f),
     errors: impl Fn(&LineSegment2f, Vec2f, Point2f, f32) -> Vec<f32>,
 ) -> Measured {
@@ -23,7 +25,7 @@ fn sweep(
     let mut cells = Vec::new();
     for angle_deg in ANGLES_DEG {
         for sigma in SIGMAS {
-            for lsb in NOISES {
+            for lsb in NOISES.into_iter().filter(|&lsb| wanted(sigma, lsb)) {
                 for &downscale_levels in levels {
                     let cfg = LsdConfig {
                         downscale_levels,
@@ -56,6 +58,10 @@ fn sweep(
     Measured::worst_of(cells.into_iter())
 }
 
+fn all(_sigma: f32, _lsb: f32) -> bool {
+    true
+}
+
 fn middle(s: &LineSegment2f) -> Point2f {
     nalgebra::center(&s.p1, &s.p2)
 }
@@ -66,14 +72,14 @@ fn edge(angle: f32, offset: f32, sigma: f32, lsb: f32, trial: u64) -> (Image<u8>
 
 /// Normal distance of the segment's middle from the true line, in pixels.
 pub(super) fn position() -> Measured {
-    sweep(LEVELS, edge, |s, n, origin, _| {
+    sweep(LEVELS, all, edge, |s, n, origin, _| {
         vec![(middle(s) - origin).dot(&n)]
     })
 }
 
 /// Angle against the true line, in degrees.
 pub(super) fn angle() -> Measured {
-    sweep(LEVELS, edge, |s, _, _, angle_deg| {
+    sweep(LEVELS, all, edge, |s, _, _, angle_deg| {
         let d = s.angle.to_degrees() - (angle_deg + 90.0);
         vec![d - 180.0 * (d / 180.0).round()]
     })
@@ -104,7 +110,17 @@ fn bar(angle: f32, offset: f32, sigma: f32, lsb: f32, trial: u64) -> (Image<u8>,
 /// half resolution. At full resolution the ±5 grey-level noise attaches stray pixels to
 /// some edges, and the refinement then cuts them short.
 pub(super) fn ends() -> Measured {
-    sweep(&[1], bar, |s, n, origin, _| {
+    ends_where(all)
+}
+
+/// The same without the cells of blur 2 px with ±5 grey levels of noise. Noise splits some sides there,
+/// and those errors hide all others.
+pub(super) fn ends_ordinary() -> Measured {
+    ends_where(|sigma, lsb| sigma < 2.0 || lsb < 5.0)
+}
+
+fn ends_where(wanted: impl Fn(f32, f32) -> bool) -> Measured {
+    sweep(&[1], wanted, bar, |s, n, origin, _| {
         let t = Vec2f::new(-n.y, n.x);
         let (a, b) = ((s.p1 - origin).dot(&t), (s.p2 - origin).dot(&t));
         vec![a.max(b) - HALF_LEN, -HALF_LEN - a.min(b)]
