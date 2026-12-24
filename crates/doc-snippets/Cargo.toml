@@ -11,7 +11,7 @@ publish = false
 doc = false
 
 [dev-dependencies]
-vision-metrology = { path = "../vision-metrology", version = "0.4", features = ["serde", "corr-experimental"] }
+vision-metrology = { path = "../vision-metrology", version = "0.5", features = ["serde", "corr-experimental"] }
 nalgebra = { workspace = true }
 
 [lints]

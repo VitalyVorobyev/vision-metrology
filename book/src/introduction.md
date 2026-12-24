@@ -29,13 +29,14 @@ The library ships as two Rust crates, a Python package and an npm package:
 | Package | Purpose | Surface |
 | --- | --- | --- |
 | `vm-primitives` | Contiguous strided `Image` buffers, interpolation, pyramids, linear filters, exact median, binary/grayscale morphology, 1-D/2-D subpixel edges | Rust |
-| `vision-metrology` | High-level metrology algorithms (`contour`, `corr`, `curve`, `fit`, `laser`, `lsd`, `matching`, `measure`, `metric`, `scale`, `segment`, `warp`) and a `prelude` that also covers `vm-primitives` | Rust, one Cargo feature per module |
+| `vision-metrology` | High-level metrology algorithms (`contour`, `corr`, `curve`, `fit`, `laser`, `lsd`, `matching`, `measure`, `metric`, `profile`, `relate`, `scale`, `segment`, `surface`, `warp`) and a `prelude` that also covers `vm-primitives` | Rust, one Cargo feature per module |
 | `vision-metrology` on PyPI | Bindings over NumPy arrays (`uint8`, `uint16`, `float32`), matching the Rust configuration and result types | Python `>= 3.10` |
 | `@vitavision/vision-metrology` on npm | Shape matching, calipers, laser stripes and contour primitives as WebAssembly | JavaScript / TypeScript |
 
 Each domain module of the `vision-metrology` crate has its own Cargo feature. All of them are on by
-default; to build a subset, set `default-features = false` and name the ones you need. Two features
-are off by default: `serde` (serialization of configurations and models) and `corr-experimental`.
+default; to build a subset, set `default-features = false` and name the ones you need. Three features
+are off by default: `serde` (serialization of configurations and models), `rayon` (one shape search on
+several threads) and `corr-experimental`.
 
 The library is written in Rust. Some hot paths (sampling, warping, 1-D convolution and the laser scan)
 contain small `unsafe` blocks, each with a written safety argument. Everything else is safe Rust.

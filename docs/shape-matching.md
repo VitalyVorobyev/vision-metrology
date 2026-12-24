@@ -113,7 +113,36 @@ worked for teaching on 90% of the images. So choose it for each setup:
 3. Search other images of the same part and check the poses, the angle above all.
 
 **A high score does not prove the pose.** On one nearly round part a floor of 300 left too
-little to fix the rotation: 6 of 7 poses were wrong, at scores of 0.98 to 0.99.
+little to fix the rotation: 6 of 7 poses were wrong, at scores of 0.98 to 0.99. So ask the model
+how well its edges fix the pose:
+
+```rust
+use vision_metrology::matching::ShapeModel;
+
+fn check(model: &ShapeModel) {
+    let held = model.constraint();
+    if held.position < 4.0 {
+        let along = held.weakest_direction.to_degrees();
+        eprintln!("the position is loose along {along:.0}°: {:.1} points hold it", held.position);
+    }
+    if held.angle < 4.0 {
+        eprintln!("the rotation means nothing: {:.1} points hold it", held.angle);
+    }
+}
+```
+
+An edge shows a motion across it and none along it. Each figure counts how many points, with their
+edges square to the motion, would hold it as well, with the rotation and the scale free within the ranges
+that are searched. A corner of one size is held. With a `scale_range` it is loose: larger and shifted, it lies
+on the same two edges. On [photographs](evidence/matching.md#how-well-the-points-fix-the-pose),
+59% of the matches of models whose position is held by less than 0.5 were in a wrong place, 6% from 1 to 4, and
+under 1% above. The rotation of a disc is held by nothing, and that is right for a disc. A low figure is a
+warning and not a proof: edges in one direction only count 0, and where they end can still place the part to
+a pixel.
+
+`ShapeMatch::constraint` gives the same figures for the edges found in the scene. When a cover
+hides the end of a bar, the score only falls by the share of the outline that is hidden, while
+`constraint.position` falls by half, and to nearly nothing when the scale is searched too.
 
 Use `FractionOfRange` when the pixel type may change, and `Raw` otherwise.
 
@@ -152,6 +181,12 @@ The default reports one match. To request all instances, set `max_matches: None`
 Rust or use `ShapeSearchConfig(max_matches=None)` in Python.
 Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
 
+**One part, one match.** A second pose on the edges of a better match is the same part, and is dropped.
+`max_overlap`, 0.5 by default, is the share of its points that a match may have in common with a better one.
+A match is also dropped when more than that share, and more than half, of the scene edges under it belong to
+a better one. The facing edges of two packed parts have opposite gradients and are not taken for one edge.
+Raise `max_overlap` when parts lie across each other and one is missing.
+
 **Hidden parts and `min_score`.** A correct pose scores close to the visible share of the
 outline: a part with 30% of it covered scores about 0.7. On synthetic shapes with 15% and 30%
 covered, no correct pose scored more than 0.04 below that share. Set `min_score` a little below
@@ -161,13 +196,11 @@ config that no search can use, such as a NaN, a range that ends before it starts
 negative size, is an error. NaN and infinite pixels hold no edge, so an image without a finite
 pixel gives an empty list too.
 
-**A model with few points on its coarsest level**, fewer than about 24, can still miss a part in two
-cases ([evidence](evidence/matching.md#few-points-on-the-coarsest-level)):
-
-- **Several parts in one image.** The search tries more positions only when it finds nothing at all. If it finds one of
-  two parts, it does not look again for the other: on fine lines one was missing in 59 of 400 images,
-  and still is in 56.
-- **A wrong pose that scores above `min_score`** is returned in place of the part.
+**A model with few points on its coarsest level**, fewer than 24, can still miss a part
+([evidence](evidence/matching.md#few-points-on-the-coarsest-level)). The search tries more positions
+for it, unless you ask for one match and one scores 0.95 or more. With `max_matches: None` it always does,
+which takes up to 1.8 times the work. A part can still be missing when several lie in one image, on fine lines
+in 1 of 400 images, and a wrong pose of 0.95 or more is still returned in place of the part.
 
 `ShapeModel::level_info` reports the number of points. A high `min_contrast` on fine lines is the usual cause,
 so try a lower one first. Else build the model with a `tuning.max_levels` of one less than
@@ -227,6 +260,22 @@ present" from "gave up". When these candidates lead to no match, the search trie
 as many others, at most 32, which `truncated()` does not count. **An image without the part therefore takes a little longer**: 10% on average for
 models with few points on the coarsest level and 2% for others with the default cap, and
 [at most 63%](evidence/matching.md#few-points-on-the-coarsest-level).
+
+### Several threads
+
+A search runs on the thread that calls it. With the Cargo feature `rayon`, off by default,
+`ShapeMatcher::with_threads(n)` makes a matcher with `n` threads of its own; in Python it is
+`ShapeMatcher(config, threads=n)`, and the wheel has the feature. The npm package has no threads.
+**The result is the same to the last bit for any number of threads.**
+
+- **The slower the search, the more it helps.** On a circuit board with 43 pads four threads took
+  64% off the time, on a cluttered scene 39%, on a clean one 30%, and a search around a known
+  pose got 3% slower ([all scenes](evidence/speed.md#shape-matching-on-several-threads)). Beyond four
+  threads, searches of a few milliseconds gain nothing more.
+- **For many images, run one matcher without threads on each of your own threads.** Every core then
+  works on an image of its own, and nothing waits.
+- The threads belong to the matcher and sleep between searches. The matcher starts exactly as many as
+  you ask for, so several such matchers, or one in each worker of a pool, add up to more threads than cores.
 
 ## Persisting a model
 

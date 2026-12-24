@@ -35,7 +35,7 @@ include = [
 ]
 
 [dependencies]
-vm-primitives = { path = "../vm-primitives", version = "0.4.4" }
+vm-primitives = { path = "../vm-primitives", version = "0.5.0" }
 nalgebra = { workspace = true }
 libm = "0.2"
 serde = { version = "1", features = ["derive"], optional = true }
@@ -45,6 +45,7 @@ serde_json = { version = "1", optional = true }
 # Optional, tied to the `corr` feature — `corr::CorrTemplate` is a thin
 # zero-copy-when-possible adapter over it, not a reimplementation.
 corrmatch = { version = "0.4.1", features = ["simd"], optional = true }
+rayon = { version = "1.10", optional = true }
 
 [features]
 default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "surface", "warp"]
@@ -100,6 +101,9 @@ scale = ["corr", "matching", "segment", "warp"]
 segment = ["contour"]
 ## Surface inspection: comparison with a reference learned from good parts.
 surface = []
+## `matching::ShapeMatcher::with_threads`: a shape search on several threads, with the same
+## result. Off by default; without that call the feature changes nothing.
+rayon = ["dep:rayon"]
 ## Image warping: `Map::{affine, projective, polar, from_fn}` + `apply`, dst→src
 ## gather with a first-class validity mask.
 warp = []
@@ -334,6 +338,10 @@ required-features = ["fit"]
 [[test]]
 name = "shape_matching"
 required-features = ["matching"]
+
+[[test]]
+name = "matcher_threads"
+required-features = ["matching", "rayon"]
 
 [[test]]
 name = "model_format"

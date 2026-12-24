@@ -109,10 +109,15 @@ class FitConfig:
 
     `loss` is "none" (default, least squares), "huber" or "tukey", with the constant
     `loss_scale` (2). `ransac_iters` (0) greater than 0 first draws that many random
-    samples, seeded by `seed` (42), and fits the largest set of at least `min_inliers`
-    (5) points within `inlier_tol` (1) of a sample's model. Refinement stops after
+    samples, seeded by `seed` (42), and fits the points within `inlier_tol` (1) of the
+    sample's model that agrees best, if there are at least `min_inliers` (5). For few points
+    a line, circle or ellipse tries every sample instead of random ones. Refinement stops after
     `max_iters` (100) or when the update falls below `tol` (1e-4; 0 or less runs them
-    all, and NaN is an error). Lengths are in the units of the points."""
+    all, and NaN is an error). Lengths are in the units of the points.
+
+    With "tukey", a line, circle or ellipse through up to 32 points finds its own way past
+    outliers, when a few more points are sound than the 2, 3 or 5 that determine the curve.
+    With more points and many outliers, set `ransac_iters`."""
 
     loss: str
     loss_scale: float
@@ -238,8 +243,9 @@ class ShapeSearchConfig:
     `max_matches=None` reports every instance and `min_score=None` sets no floor.
 
     `min_score` (0.5) is in [0, 1]. A partly hidden part scores close to the visible
-    share of its outline. `max_overlap` (0.5) is the largest share of a match's
-    points that may lie on a better match. `roi` is `(x, y, width, height)` for the
+    share of its outline. `max_overlap` (0.5) is the largest share of a
+    match's points that may lie on a better match. A match is also dropped when more than
+    that share, and more than half, of the scene edges under it belong to a better one. `roi` is `(x, y, width, height)` for the
     position of the model's origin, by default the whole image. `angle_range` (radians,
     not wrapped) and `scale_range` narrow the model's own ranges; a model of a full turn
     takes any `angle_range`, such as `(2.8, 3.5)`. `min_contrast` (`Contrast.raw(10)`)
@@ -805,13 +811,13 @@ class Circle:
     the residuals, or by `with_point_sigma`. **It does not cover bias**, such as an edge that
     every caliper reads 0.1 px too far out. **It is too small when neighbouring points share
     pixels**: by a factor of 1.1 when calipers stand side by side, 1.6 when they overlap by
-    half their width, and 2.5 when by three quarters. Leave a gap of a third of the width, or
+    half their width, and up to 2.6 when by three quarters. Leave a gap of a third of the width, or
     two pixels, between them.
 
     With outliers among few points a robust fit now and then keeps one of them and lands far
-    off, and nothing in this matrix shows it. It happens to one fit in twenty for a half
-    circle through 10 points of which 2 are outliers. Look at `max_dev` and `n_used`, or use
-    more points.
+    off, and nothing in this matrix shows it. It happens to one fit in sixty for a half
+    circle through 10 points of which 2 are outliers, and to one in seven for an ellipse
+    through 12 points on two thirds of it. Look at `max_dev` and `n_used`, or use more points.
 
     It is `None` when the fit did not converge, when it used no more points than it has
     parameters, when a Tukey radius lies inside the noise, and on a part of a contour.
@@ -1162,8 +1168,9 @@ class PoseFit:
 
     `tx`, `ty`, `rms` and `max_dev` are in the units of the points. `scale` is 1.0
     for a rigid fit. `covariance` is (3, 3) over `(angle, tx, ty)` for a rigid fit
-    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` for
-    a similarity fitted to two pairs."""
+    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` when
+    the fit did not converge, when a Tukey radius lies inside the noise, and for a
+    similarity fitted to two pairs."""
 
     @property
     def angle(self) -> float:
@@ -1195,11 +1202,31 @@ class PoseFit:
         """The transform as a 3×3 homogeneous matrix."""
 
 @final
+class PoseConstraint:
+    """How well edge points fix a pose, from `ShapeModel.constraint` and
+    `ShapeMatch.constraint`. The score does not tell: a model that leaves the pose loose
+    scores close to 1 in wrong places.
+
+    An edge shows a motion across it and none along it. Each figure counts points: that
+    many, each with its edge square to the motion, would fix it as well, with the rotation
+    and the scale free within the range that is searched. `position` is for
+    the weakest direction, which is `weakest_direction` in radians in (-pi/2, pi/2], in the
+    frame of the model for a model and of the scene for a match. `angle` and `scale` count
+    points at the farthest distance from the centre. `angle` is close to 0 for a disc.
+    Below a `position` of about 4 wrong matches are common."""
+
+    position: float
+    weakest_direction: float
+    angle: float
+    scale: float
+
+@final
 class ShapeMatch:
     """One found instance of a `ShapeModel`. `(x, y)` is where the model's origin landed
     in the scene, `angle` is in radians in (-pi, pi], and `score` in [0, 1] is about 1
     minus the occluded fraction. `support` counts the model points that found a gradient;
-    `level` is the pyramid level of the score."""
+    `level` is the pyramid level of the score. `constraint` says how well the edges found
+    in the scene fix this pose; `find` always sets it."""
 
     x: float
     y: float
@@ -1208,6 +1235,7 @@ class ShapeMatch:
     score: float
     support: int
     level: int
+    constraint: Optional[PoseConstraint]
     def matrix(self, origin: Tuple[float, float]) -> List[List[float]]:
         """The 2x3 matrix `[[a, b, tx], [c, d, ty]]` from the model frame to the scene, as
         nested lists. `origin` is `ShapeModel.origin`. With a `reference_angle` of 0 the
@@ -1225,7 +1253,9 @@ class ComponentStats:
 
     The bounding box is made of whole pixels, so it can be used as a region of interest:
     `bbox_x` and `bbox_y` are its first column and row, and `bbox_w` and `bbox_h` its numbers
-    of columns and rows. `img[y : y + h, x : x + w]` holds the component."""
+    of columns and rows. They are whole numbers of type `float`: with
+    `x, y, w, h = (int(v) for v in (s.bbox_x, s.bbox_y, s.bbox_w, s.bbox_h))` for the stats
+    `s`, `img[y : y + h, x : x + w]` holds the component."""
 
     label: int
     pixel_count: int
@@ -1283,7 +1313,7 @@ class IsoContour:
 class GrayFeatures:
     """Grey values of one labelled region, from `gray_features`.
 
-    `mean`, `deviation` (over all its pixels), `min` and `max` are in grey levels.
+    `mean`, the standard deviation `std` (over all its pixels), `min` and `max` are in grey levels.
     `weighted_centroid` is the mean position `(x, y)` weighted with the grey values, or `None`
     when one is negative or all are 0; subtract a bright background first, which draws it to
     the middle of the region. `contrast` is the region's mean less that of the ring around it,
@@ -1292,7 +1322,7 @@ class GrayFeatures:
     label: int
     pixel_count: int
     mean: float
-    deviation: float
+    std: float
     min: float
     max: float
     weighted_centroid: Optional[Tuple[float, float]]
@@ -1434,12 +1464,24 @@ class CorrMatch:
     """One `corr.find`/`find_topk` match. Not `ShapeMatch`: `score` is a raw
     correlation coefficient, not `1 - occluded_fraction`, and there is no
     scale. `(x, y)` is the template's centre, and `angle` is in radians. Both are refined to a
-    fraction of a pixel, and `score` is that of the best whole pixel before it."""
+    fraction of a pixel, and `score` is that of the best whole pixel before it.
+
+    `covariance` is the `(3, 3)` covariance of x, y (px) and the angle (radians) from the noise
+    of the two images; the row and column of the angle are 0 without a rotation search. `fixed`
+    is `False` where a standard deviation is more than 0.15 px in some direction, a turn counted as
+    the rms movement of the template's pixels: on a straight edge or stripes, along which the
+    position is arbitrary at a high score, on a round template that is searched turned, and on
+    texture too weak for the noise. It can be `True` all the same on an edge that no lens blurred
+    (a Gaussian of less than 0.3 px) or that is drawn without noise. A part that looks the same
+    after some turn, such as a square, matches at any of these turns, and is fixed at each."""
 
     x: float
     y: float
     angle: float
     score: float
+    fixed: bool
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
 
 @final
 class Displacement:
@@ -1455,15 +1497,23 @@ class Displacement:
       Raise `search` to the largest motion you expect;
     - `"image_edge"`: the window was found against an edge of `curr`. A placement further out
       cannot be checked there: the shift is right, or too short because the content left the
-      image in part.
+      image in part;
+    - `"not_fixed"`: the standard deviation of the shift is more than 0.15 px in some direction
+      that was searched. The texture runs in one direction, as at a straight edge, or is too
+      weak for the noise. An edge that no lens blurred (a Gaussian of less than 0.3 px) or that
+      is drawn without noise can still be `"accepted"`.
 
     With `"low_score"` and `"search_boundary"` the shift is the best place inside `search`,
-    without the refinement."""
+    without the refinement, and `covariance` is `None`. Else that is the `(2, 2)` covariance of
+    `(dx, dy)` in px², from the noise of the two images. Its eigenvector with the largest
+    eigenvalue is the direction that is fixed least."""
 
     dx: Optional[float]
     dy: Optional[float]
     score: Optional[float]
     status: str
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
 
 @final
 class ScaleEstimate:
@@ -1541,8 +1591,8 @@ class MetrologyObject:
     either side of its axis, in model units. `corner_margin` (3) is the clearance between a
     caliper and the corner of a rectangle, or the point where a side of a slot turns into its
     end; other shapes ignore it. A length of 0 or less, of a caliper or of the
-    shape, is a mistake in the object: `MetrologyModel.apply` reports it as a `MetrologyError`,
-    and `layout` raises `ConfigError`. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
+    shape, is a mistake in the object: `MetrologyModel.apply` and `layout` report it as a
+    `MetrologyError` in the object's place. `measure` defaults to a `MeasureConfig` that takes the strongest edge,
     `fit` to `FitConfig()`.
 
     The calipers overlap on an outline shorter than 32 × 10 px, and the fit then states too
@@ -2413,6 +2463,11 @@ class ShapeModel:
     def origin(self) -> Tuple[float, float]:
         """The reference point, in reference-image coordinates."""
     @property
+    def constraint(self) -> PoseConstraint:
+        """How well the points of the finest level fix the pose. Check it when you teach: a
+        model that holds its `position` by fewer than about 4 points often matches
+        in wrong places, at high scores."""
+    @property
     def point_counts(self) -> List[int]:
         """Points per pyramid level, finest first."""
     def level_info(self, level: int) -> Optional[LevelInfo]:
@@ -2636,9 +2691,17 @@ class Inspection:
 
 @final
 class ShapeMatcher:
-    """Finds instances of a `ShapeModel` in images. Reuse one matcher for many images."""
+    """Finds instances of a `ShapeModel` in images. Reuse one matcher for many images.
 
-    def __new__(cls, config: Optional[ShapeSearchConfig] = None) -> ShapeMatcher: ...
+    With `threads` above 1, at most 256, the matcher starts that many threads of its own, which
+    share the work of each search. The result is the same to the last bit. A search of tens of
+    milliseconds gains most, and one around a known pose nothing. To search many images at once,
+    give each of your own threads or processes a matcher with `threads=1` instead: if you do both,
+    the threads multiply."""
+
+    def __new__(
+        cls, config: Optional[ShapeSearchConfig] = None, threads: int = 1
+    ) -> ShapeMatcher: ...
     def find(self, image: ImageAny, model: ShapeModel) -> List[ShapeMatch]:
         """The instances of `model` in `image`, best score first; empty when none reaches
         `min_score`. Raises `ConfigError` for a config that no search can use: a NaN, a score
@@ -3293,6 +3356,15 @@ def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Po
     a rotation that is not a unit quaternion, a value too large for `float32`, a tilted
     (Scheimpflug) sensor, or a projection or distortion that `CameraModel` does not have."""
 
+def load_laser_plane(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3, LaserPlane]]:
+    """Load a laser calibration of calibration-rs 1.0 to 1.6 (file path or raw bytes), of
+    kind `laserline_device`, `rig_laserline_device` or `rig_handeye_laserline`. One
+    `(CameraModel, pose, LaserPlane)` per camera, in millimetres. The plane is in the frame of
+    its own camera. `pose` is camera from rig, and the identity for a single camera.
+    Raises `ValueError` for another document, and, naming the camera, for what
+    `load_rig_extrinsics` refuses, such as a tilted sensor, and for a plane in another unit
+    or frame or of another sign than the rest of the export shows."""
+
 def load_table_calibration(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a `table_calibration` `calibration.json` document (file path or
     raw bytes). One `(CameraModel, pose)` pair per camera, sorted by index. Raises
@@ -3501,7 +3573,7 @@ class Profile:
         """The "highest" or the "lowest" point over the line `datum`, or over the first axis without
         one. It is that of the profile smoothed by a parabola over `width`: the highest single
         sample would be the one with the largest error. Choose `width` below the size of the crown
-        and so that it holds 13 points or more, and a `range` that reaches down on both sides.
+        and so that it holds 11 points or more, and a `range` that reaches down on both sides.
 
         For round shapes only. The profile has to fall clearly on both sides before the range ends,
         a hole of more than a quarter of `width` comes, or the parabola does not fit: see
@@ -3509,10 +3581,10 @@ class Profile:
         0.1 mm with a flat top, at a scatter of 0.01 mm and a `width` of 1 mm, passed in one of
         8 cases and read 0.02 mm too high, and a ridge with flanks of 17° in 4 of 10 and read
         0.03 mm too low. A larger `width` lets more of them pass."""
-    def area(self, range: Tuple[float, float], datum: Line, max_hole: float) -> Area:
+    def area(self, range: Tuple[float, float], datum: Line, max_gap: float) -> Area:
         """The area between the profile and `datum`. Let the range begin and end where the profile lies
-        on it. Points further apart than `max_hole` are not joined: the stretch counts as
-        `missing`."""
+        on it. Points further apart than `max_gap`, a length in the unit of the profile, are not
+        joined: the stretch counts as `missing`."""
     def end_of_face(self, face: Line, end: str, drop: float) -> Optional[MeasuredPoint]:
         """Where a face ends at a sharp edge, on its line; `end` is "left" or "right". It is where the
         stripe falls to half of its brightness. Beside a floor or another sheet it is where the
@@ -4144,12 +4216,14 @@ def find_topk(
     `min_score`. Matches can be lost, and small templates are slow, as for `find`."""
 
 def displacement(
-    prev: ImageU8, curr: ImageU8, config: DisplacementConfig
+    prev: ImageAny, curr: ImageAny, config: DisplacementConfig
 ) -> Displacement:
     """Two-stage subpixel inter-frame shift: bounded ZNCC search + (by
     default) translation-only Lucas-Kanade refinement. One gain and one offset over the
     window do not move the result, unless grey values saturate. A brightness ramp across the
-    window does: 60 levels over 24 px moved the shift by 0.17 px rms.
+    window does: 60 levels over 24 px moved the shift by 0.17 px rms. Both images have the same
+    dtype, `uint8`, `uint16` or `float32`; a NaN or infinite pixel in the searched region raises
+    `ValueError`.
 
     A window that is not found is a result, and its `status` says why. Raises `ValueError`
     only for a window or a `search` that does not fit the images, and `ConfigError` for a

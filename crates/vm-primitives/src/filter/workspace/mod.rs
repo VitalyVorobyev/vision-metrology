@@ -109,7 +109,7 @@ fn with_contiguous_dst<T: Copy + Default>(
 
 /// Reusable scratch workspace for all operators in [`crate::filter`].
 ///
-/// Create once and reuse across frames to avoid per-call scratch allocations (invariant 6).
+/// Create once and reuse across frames to avoid per-call scratch allocations.
 /// Both `*_into` (taking an auto-resized `&mut Image`) and `*_into_view` (taking a pre-sized
 /// strided [`ImageViewMut`]) perform zero heap allocations once warmed up to the frame dimensions
 /// and filter width.

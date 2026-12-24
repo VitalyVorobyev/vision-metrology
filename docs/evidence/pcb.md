@@ -34,9 +34,9 @@ misses at 0.70 were on the bottom row and the right edge. All three settings
 produced zero extras on the board and the two negative photos. Every scene
 hit the candidate cap.
 
-On this 960×720 board, a shared 0.70 threshold takes 41.1 ms per search,
-compared with 46.5 ms for the split thresholds and 46.6 ms for a shared 0.65 threshold.
-The extra recall at a final cutoff of 0.70 costs about 5 ms on this scene.
+On this 960×720 board, a shared 0.70 threshold takes 33.5 ms per search,
+compared with 36.2 ms for the split thresholds and 37.6 ms for a shared 0.65 threshold.
+The extra recall at a final cutoff of 0.70 costs about 3 ms on this scene.
 
 On the [trace photo](../assets/sources/pcb_traces.png), count the labelled locations
 within 2.5 px of a detected boundary at each stage. The solder rim is an
@@ -147,13 +147,14 @@ tolerance. Check the fitted pose and measurement uncertainty separately.
 
 Apple M4 Pro, single thread, idle machine, Rust 1.100 release build
 (`cargo bench -p vision-metrology --all-features --bench real_pcb`). These estimates exclude
-image decoding, Python conversion and overlay rendering.
+image decoding, Python conversion and overlay rendering. Other work ran beside the two searches, which makes
+them about 5% too long.
 
 | Operation | Estimate | Confidence interval |
 |---|---:|---:|
 | Teach one 25 × 31 pad | 15.7 µs | 15.6–15.7 µs |
-| Search 960 × 720, score 0.70 | 41.1 ms | 41.0–41.2 ms |
-| Search 960 × 720, score 0.65 | 46.6 ms | 46.5–46.7 ms |
+| Search 960 × 720, score 0.70 | 33.5 ms | 33.4–33.7 ms |
+| Search 960 × 720, score 0.65 | 37.6 ms | 37.5–37.6 ms |
 | Detect edges on 960 × 699 traces | 4.67 ms | 4.66–4.68 ms |
 | Build graph from edgels | 7.58 ms | 7.56–7.61 ms |
 | Fit primitives on graph edges | 10.8 ms | 10.8–10.8 ms |

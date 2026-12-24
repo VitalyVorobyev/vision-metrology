@@ -1,4 +1,4 @@
-//! Linear, rank, and grayscale morphological filters (ADR-0023) on `u8` and any [`Pixel`].
+//! Linear, rank, and grayscale morphological filters on `u8` and any [`Pixel`].
 //!
 //! - [`box_mean`]: a `(2r+1)²` box mean on `u8`, rounded half up, exact in integers.
 //! - [`binomial`]: binomial smoothing of even order on `u8`, exact in integers.
@@ -14,7 +14,7 @@
 //! Primary free functions default to [`BorderMode::Clamp`]; use `*_with_border` for an explicit
 //! [`BorderMode`]. Reuse a [`FilterWorkspace`] with `*_into` (auto-resizing `dst: &mut Image`) or
 //! `*_into_view` (pre-sized strided [`ImageViewMut`](crate::ImageViewMut)) to allocate nothing once
-//! warmed up (invariant 6).
+//! warmed up.
 
 mod cascade;
 mod fir;

@@ -15,7 +15,7 @@ const EXPECTED_KIND: &str = "rig_extrinsics";
 const SCHEMA_VERSION: u64 = 1;
 
 #[derive(serde::Deserialize)]
-struct WireIntrinsics {
+pub(super) struct WireIntrinsics {
     fx: f64,
     fy: f64,
     cx: f64,
@@ -26,7 +26,7 @@ struct WireIntrinsics {
 }
 
 #[derive(serde::Deserialize)]
-struct WireDistortion {
+pub(super) struct WireDistortion {
     k1: f64,
     k2: f64,
     k3: f64,
@@ -40,7 +40,7 @@ struct WireDistortion {
 /// A camera in either layout.
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
-enum WireCamera {
+pub(super) enum WireCamera {
     /// Since 0.10.
     Typed {
         projection: WireProjection,
@@ -60,7 +60,7 @@ enum WireCamera {
 
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum WireProjection {
+pub(super) enum WireProjection {
     Pinhole,
     #[serde(other)]
     Other,
@@ -68,7 +68,7 @@ enum WireProjection {
 
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum WireLens {
+pub(super) enum WireLens {
     None,
     BrownConrady5(WireDistortion),
     #[serde(other)]
@@ -77,7 +77,7 @@ enum WireLens {
 
 #[derive(serde::Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
-enum WireSensor {
+pub(super) enum WireSensor {
     Identity,
     Scheimpflug(WireTilt),
     #[serde(other)]
@@ -90,7 +90,7 @@ const FLAT_SENSOR_RAD: f64 = 1e-6;
 
 /// The Scheimpflug tilt of one camera's sensor, radians.
 #[derive(serde::Deserialize)]
-struct WireTilt {
+pub(super) struct WireTilt {
     #[serde(alias = "tau_x")]
     tilt_x: f64,
     #[serde(alias = "tau_y")]
@@ -108,9 +108,9 @@ impl WireTilt {
 /// `Iso3Schema` proxy documents this explicitly, since `nalgebra` itself
 /// carries no unit).
 #[derive(serde::Deserialize)]
-struct WireIso3 {
-    rotation: [f64; 4],
-    translation: [f64; 3],
+pub(super) struct WireIso3 {
+    pub(super) rotation: [f64; 4],
+    pub(super) translation: [f64; 3],
 }
 
 #[derive(serde::Deserialize)]
@@ -125,7 +125,7 @@ struct WireRigExtrinsicsExport {
     sensors: Option<Vec<WireTilt>>,
 }
 
-fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
+pub(super) fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
     let (k, d) = match c {
         WireCamera::Plain {
             sensor: Some(_), ..
@@ -140,7 +140,7 @@ fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
             if !matches!(projection, WireProjection::Pinhole) {
                 return Err(Error::InvalidConfig(camera_message!(
                     index,
-                    "rig_extrinsics",
+                    "calibration-rs export",
                     "its projection is not a pinhole, the only one that is supported"
                 )));
             }
@@ -151,7 +151,7 @@ fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
                 WireSensor::Other => {
                     return Err(Error::InvalidConfig(camera_message!(
                         index,
-                        "rig_extrinsics",
+                        "calibration-rs export",
                         "its sensor model is not supported, only a flat sensor is"
                     )));
                 }
@@ -162,7 +162,7 @@ fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
                 WireLens::Other => {
                     return Err(Error::InvalidConfig(camera_message!(
                         index,
-                        "rig_extrinsics",
+                        "calibration-rs export",
                         "its distortion model is not supported, only brown_conrady5 and none are"
                     )));
                 }
@@ -172,7 +172,7 @@ fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
     };
     camera_model([k.fx, k.fy, k.cx, k.cy, k.skew], d).ok_or(Error::InvalidConfig(camera_message!(
         index,
-        "rig_extrinsics",
+        "calibration-rs export",
         "needs finite parameters and non-zero focal lengths"
     )))
 }
@@ -180,23 +180,23 @@ fn convert_camera(index: usize, c: &WireCamera) -> Result<CameraModel, Error> {
 fn tilted(index: usize) -> Error {
     Error::InvalidConfig(camera_message!(
         index,
-        "rig_extrinsics",
+        "calibration-rs export",
         "has a tilted (Scheimpflug) sensor, which is not supported"
     ))
 }
 
 /// Meters (the wire unit) to millimetres (this module's unit — see
 /// `crate::metric`'s module docs).
-const M_TO_MM: f64 = 1000.0;
+pub(super) const M_TO_MM: f64 = 1000.0;
 
-fn convert_pose(index: usize, iso: &WireIso3) -> Result<Pose3, Error> {
+pub(super) fn convert_pose(index: usize, iso: &WireIso3) -> Result<Pose3, Error> {
     let [qx, qy, qz, qw] = iso.rotation;
     let length = nalgebra::Vector4::from(iso.rotation).norm();
     // JSON has no NaN, and a length that overflows is infinite.
     if (length - 1.0).abs() > RIGID_TOLERANCE {
         return Err(Error::InvalidConfig(camera_message!(
             index,
-            "rig_extrinsics",
+            "calibration-rs export",
             "the rotation in cam_se3_rig is not a unit quaternion"
         )));
     }
@@ -215,7 +215,7 @@ fn convert_pose(index: usize, iso: &WireIso3) -> Result<Pose3, Error> {
     if !t.vector.iter().all(|v| v.is_finite()) {
         return Err(Error::InvalidConfig(camera_message!(
             index,
-            "rig_extrinsics",
+            "calibration-rs export",
             "the translation in cam_se3_rig is not finite in millimetres"
         )));
     }

@@ -161,7 +161,7 @@ the image's intensity units: scale it with the range when you set it.
 
 You need the camera's intrinsics and distortion, and the light sheet as a plane in the
 **camera frame**, in millimetres. Both come from a calibration; this library does not
-calibrate.
+calibrate. It [reads the export](#from-a-calibration-export) of `calibration-rs`.
 
 ```rust
 use vision_metrology::{Error, Vec3f};
@@ -205,6 +205,54 @@ has NaN in `xyz` and its reason in `reject`.
   stripe centre. Multiply it by the centre error you expect. It grows quickly as the ray
   and the sheet become parallel, so compare it across the field before you fix the
   camera's position.
+
+### From a calibration export
+
+`import_laser_plane` reads the laser exports of `calibration-rs` 1.0 to 1.6, and
+`laser_line_to_profile` does the rest. The file here is in this repository: run the code
+from `crates/doc-snippets`, or give the path of your own export. Its laser meets the target, 500 mm away, at
+`x` = 640 px.
+
+```rust
+use vision_metrology::Image;
+use vision_metrology::laser::{LaserExtractConfig, LaserExtractor};
+use vision_metrology::metric::{LaserProfileConfig, io::import_laser_plane, laser_line_to_profile};
+
+let stripe = |x: usize| 10.0 + 200.0 * (-0.125 * (x as f32 - 640.0).powi(2)).exp();
+let image = Image::from_fn(1280, 720, |x, _| stripe(x));
+
+let export = std::fs::read("../vision-metrology/tests/fixtures/laserline_device.json")?;
+let (camera, _pose, sheet) = import_laser_plane(&export)?[0];
+let cfg = LaserExtractConfig::default();
+let line = LaserExtractor::new().extract_line(image.as_view(), 0..720, &cfg, None)?;
+let profile = laser_line_to_profile(&camera, &sheet, &line, None, &LaserProfileConfig::default())?;
+assert_eq!(profile.points().len(), 720);
+assert!((profile.points()[360].z - 499.8).abs() < 0.1); // mm
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+```python
+import numpy as np
+import vision_metrology as vm
+
+row = 10 + 200 * np.exp(-0.125 * (np.arange(1280) - 640.0) ** 2)
+image = np.tile(row.astype(np.float32), (720, 1))
+
+path = "../vision-metrology/tests/fixtures/laserline_device.json"
+camera, pose, sheet = vm.load_laser_plane(path)[0]
+line = vm.LaserExtractor().extract_line(image, vm.LaserExtractConfig(axis="rows"))
+profile = vm.laser_line_to_profile(camera, sheet, line)
+print(round(float(profile.xyz[360, 2]), 1))  # 499.8
+```
+
+- **One camera or a rig.** There is one entry per camera. Each plane is in the frame of its own camera. For
+  a rig, pass the pose to `laser_line_to_profile`, and the points of all cameras are in the rig's
+  frame.
+- **What is checked.** The export is in metres and does not say so. A plane that is in another unit or frame,
+  or has the wrong sign, is an error when it does not pass through the laser lines that the export holds. An
+  export stripped of its `diagnostics` has no such lines: then only a plane more than 10 m away, and a rig's
+  plane that differs between the camera and the rig frame, are refused.
+- **A tilted (Scheimpflug) sensor is refused**, as in [every import](metric.md#load-a-calibration).
 
 The `laser_profile` example measures the height of a 30 mm step this way. The accuracy on
 synthetic scenes is in

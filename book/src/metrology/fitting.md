@@ -93,10 +93,15 @@ assert!((fit.model.radius - 50.0).abs() < 0.05);
 
 ## Deterministic RANSAC (`RansacConfig`)
 
-When more than 15–20% of candidate points come from clutter, neighboring parts, or reflections, IRLS
+With a Tukey loss, a line, circle or ellipse through up to 32 points is also refined from the best curve through
+2, 3 or 5 of them, so it finds its way past outliers without RANSAC, as long as a few more points are sound
+than the curve has parameters.
+
+When more than 15–20% of more points come from clutter, neighboring parts, or reflections, IRLS
 alone can still start from a corrupted initial guess. Setting `FitConfig::ransac = Some(RansacConfig { iters, inlier_tol, min_inliers, seed })`
 runs a deterministic LCG-seeded minimal-sample consensus loop (`2` points for lines, `3` for circles,
-`5` for ellipses) first, keeps the consensus inliers within `inlier_tol`, and then runs full geometric
+`5` for ellipses; every choice of them where there are at most 250 or `iters`) first, keeps the inliers of
+the best one within `inlier_tol`, and then runs full geometric
 IRLS refinement strictly over those inliers.
 
 In Python, call `vm.fit_line`, `vm.fit_circle`, and `vm.fit_ellipse` with `vm.FitConfig`. Set `ransac_iters`, `inlier_tol`, `min_inliers` and `seed` on that config.
@@ -127,15 +132,15 @@ fitters, and `RansacConfig` first finds a consensus from two-pair hypotheses. Tw
 and collinear points are a valid support.
 
 **Result.** `fit` is a `Fit<Isometry2f>` or `Fit<Similarity2f>`: the model, `rms`, `max_dev`,
-`n_used` and the indices of the pairs used. `cov` is the parameter covariance:
+`n_used` and the indices of the pairs used. `covariance` is the parameter covariance:
 
 | Fit | Parameters, in order | Notes |
 | --- | --- | --- |
-| `RigidFit::cov` | $(\theta, t_x, t_y)$ | 3 × 3; radians and the points' unit |
-| `SimilarityFit::cov` | $(\theta, t_x, t_y, \ln s)$ | 4 × 4; the standard deviation of $\ln s$ is the relative error of the scale. `None` for a fit on two pairs, which leave no residual |
+| `RigidFit::covariance` | $(\theta, t_x, t_y)$ | 3 × 3; radians and the points' unit. `None` when the fit did not converge or a Tukey radius lies inside the noise |
+| `SimilarityFit::covariance` | $(\theta, t_x, t_y, \ln s)$ | 4 × 4; the standard deviation of $\ln s$ is the relative error of the scale. `None` also for a fit on two pairs, which leave no residual |
 
 The covariance is the inverse of the normal equations at the final weights, scaled by the residual
-variance. $\mathbf{t}$ is where the origin of `src` lands, so its variance includes the rotation
+variance, which is corrected for a robust loss as above. $\mathbf{t}$ is where the origin of `src` lands, so its variance includes the rotation
 error times the distance from the points to that origin. `point_covariance(p)` gives the 2 × 2
 covariance of a mapped point instead, which is the number to read at a pick or a tool position.
 
@@ -168,7 +173,8 @@ assert_eq!(pose.fit.inliers, [0, 1, 2, 3, 4]);
 **Errors.** Mismatched lengths (`SizeMismatch`), fewer than two pairs of positive weight
 (`InsufficientData`), a negative or non-finite weight (`InvalidConfig`), and `Degenerate` for
 non-finite coordinates, coincident points on either side, an undetermined rotation, or no RANSAC
-consensus of `min_inliers` pairs.
+consensus of `min_inliers` pairs. `fit_similarity` does not count pairs that all end within `inlier_tol` of
+one point as a consensus: shrinking the whole part onto that point would explain them.
 
 **Limits.**
 

@@ -181,7 +181,8 @@ pub struct FindRequest {
 /// The search-effort knobs, mirroring `matching::ShapeSearchTuning`. Every
 /// field trades run time against the chance of missing a match `min_score`
 /// says should be reported; `None` keeps the library's own default.
-#[derive(Debug, Clone, Deserialize, Default)]
+#[derive(Debug, Clone, Deserialize, Serialize, Default)]
+#[serde(deny_unknown_fields)]
 pub struct SearchTuningIn {
     pub greediness: Option<f32>,
     pub angle_step: Option<f32>,
@@ -258,14 +259,15 @@ pub struct FindResponse {
 
 // -- measure -------------------------------------------------------------------------------
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum MeasureShapeKind {
     Circle,
     Line,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct MeasureConfigIn {
     pub sigma: Option<f32>,
     pub threshold: Option<f32>,
@@ -273,7 +275,8 @@ pub struct MeasureConfigIn {
     pub max_obliquity_deg: Option<f32>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct FitConfigIn {
     pub loss: Option<String>,
     pub inlier_tol: Option<f32>,
@@ -281,7 +284,7 @@ pub struct FitConfigIn {
 
 /// A field it does not know is refused, as in [`ModelCreateRequest`]: a stored request with a
 /// field that was renamed must not be measured with the default instead.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct MeasureObjectIn {
     pub kind: MeasureShapeKind,
@@ -340,7 +343,10 @@ fn default_scale() -> f32 {
     1.0
 }
 
-#[derive(Debug, Clone, Deserialize)]
+/// A plane in the calibration's reference frame, `n . X + d = 0`, millimetres. The normal may
+/// have any length but zero.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct PlaneIn {
     #[serde(default)]
     pub nx: f32,

@@ -437,3 +437,29 @@ fn objects_without_room_or_calipers_are_config_errors() {
         );
     }
 }
+
+/// A side of four points with one outlier: the other three lie on a line, and the fit finds it
+/// whichever point is off and however far.
+#[test]
+fn an_outlier_among_four_points_does_not_cost_the_rectangle() {
+    let truth = rect(0.3);
+    let good = on_rect(&truth, 4);
+    let cfg = FitConfig {
+        loss: RobustLoss::Tukey { c: 0.25 },
+        ..FitConfig::default()
+    };
+    for (side, i) in (0..4).flat_map(|s| (0..4).map(move |i| (s, i))) {
+        for far in [-8.0f32, -2.0, -0.6, 0.6, 2.0, 8.0] {
+            let mut sides = good.clone();
+            let turn = truth.angle + side as f32 * FRAC_PI_2;
+            sides[side][i] += Vec2f::new(turn.cos(), turn.sin()) * far;
+            let what = format!("side {side}, point {i}, {far} px");
+            let got = fit(&sides, &cfg)
+                .rect
+                .unwrap_or_else(|e| panic!("{what}: {e}"));
+            assert!(!got.inliers.contains(&((4 * side + i) as u32)), "{what}");
+            let off = (got.model.half_size - truth.half_size).norm();
+            assert!(off < 1e-2, "{what}: {off}");
+        }
+    }
+}

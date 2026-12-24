@@ -24,7 +24,7 @@ That contract is not represented by corrmatch's current high-level matching inte
   it has no scale.
 - **`CorrTemplate<P>` carries the pixel type**, so a template and a scene of different types do
   not compile, and nothing is converted to 8 bits. `CorrPixel` names the three types and hides
-  corrmatch's own trait. `displacement` stays `u8`.
+  corrmatch's own trait. `displacement` takes the same three.
 - **The defaults are ours where ours measured better.** corrmatch chooses the coarsest level
   (12 px or more on the shorter side). This crate sets the angle step there from the
   template's radius, because a fixed step in degrees is too fine for a small template and
@@ -55,6 +55,18 @@ That contract is not represented by corrmatch's current high-level matching inte
     of bilinear interpolation would lock the result to the pixel grid again. The Scharr
     gradient weights the equations, and a 7-point derivative predicts their response to a
     shift. With Scharr for both, the steps overshoot on sharp texture and never settle.
+  - The steps stay at three. Run to the end, they follow the noise along a direction with
+    little texture: on the development photographs results more than 0.5 px off rose from 98 to
+    200 of 18,810.
+  - The covariance is that of the fit, but with the slope of the scene and not of the template.
+    The template's own noise looks like texture to its own slope, and a straight edge would seem
+    fixed along itself. A direction counts only if its gradient has 1/1000 of the energy of the
+    strongest one and 4 times what rounding gives. The error of interpolating the template is
+    added to the noise, from its fourth differences: on a sharp edge it repeats along the edge and
+    looks like texture. `CorrMatch::fixed` and
+    `DisplacementStatus::NotFixed` compare the largest standard deviation with 0.15 px. That limit
+    was chosen on the development photographs and is no setting: the covariance is there for a
+    stricter one.
   - `Refine::None` fits the surface a second time around its peak instead. It stays because
     Lucas–Kanade does not settle on texture with a period under 3 px.
   - The reported score is corrmatch's, of the whole pixel. A score at the refined pose would

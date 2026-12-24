@@ -184,6 +184,42 @@ impl MeasurePair {
     }
 }
 
+/// How well a set of edge points fixes a pose: `ShapeModel.constraint` and
+/// `ShapeMatch.constraint`.
+#[pyclass(get_all, skip_from_py_object)]
+#[derive(Debug, Clone, Copy)]
+pub struct PoseConstraint {
+    /// Points that hold the position in its weakest direction.
+    pub position: f32,
+    /// That direction, in radians in (-pi/2, pi/2].
+    pub weakest_direction: f32,
+    /// Points, at the farthest distance from the centre, that hold the rotation.
+    pub angle: f32,
+    /// Points, at the farthest distance from the centre, that hold the scale.
+    pub scale: f32,
+}
+
+impl From<vision_metrology::matching::PoseConstraint> for PoseConstraint {
+    fn from(c: vision_metrology::matching::PoseConstraint) -> Self {
+        Self {
+            position: c.position,
+            weakest_direction: c.weakest_direction,
+            angle: c.angle,
+            scale: c.scale,
+        }
+    }
+}
+
+#[pymethods]
+impl PoseConstraint {
+    fn __repr__(&self) -> String {
+        format!(
+            "PoseConstraint(position={:.2}, weakest_direction={:.3}, angle={:.2}, scale={:.2})",
+            self.position, self.weakest_direction, self.angle, self.scale
+        )
+    }
+}
+
 /// One located instance of a :class:`ShapeModel`.
 #[pyclass(skip_from_py_object)]
 #[derive(Debug, Clone)]
@@ -209,6 +245,9 @@ pub struct ShapeMatch {
     /// Pyramid level the reported score was evaluated at.
     #[pyo3(get)]
     pub level: usize,
+    /// How well the edges found in the scene fix this pose.
+    #[pyo3(get)]
+    pub constraint: Option<PoseConstraint>,
     /// The full similarity pose (model origin baked in), kept for
     /// `model_frame_map` / `model_frame_pose`. Deliberately **not**
     /// Python-visible as a field — `matrix()` and the rectify methods below
@@ -227,6 +266,7 @@ impl From<vision_metrology::matching::ShapeMatch> for ShapeMatch {
             score: m.score,
             support: m.support,
             level: m.level,
+            constraint: m.constraint.map(Into::into),
             pose: m.pose,
         }
     }

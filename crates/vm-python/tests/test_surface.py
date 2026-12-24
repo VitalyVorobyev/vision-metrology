@@ -144,8 +144,23 @@ def photo(seed, x0, y0, angle, defects=False):
     return np.round(level + noise).astype(np.uint8)
 
 
+def guide_blocks():
+    return re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
+
+
+def test_the_guide_finds_a_dark_line():
+    names: dict = {"np": np, "vm": vm}
+    exec(guide_blocks()[3], names)
+    texture = vm.gaussian(np.random.default_rng(0).normal(0, 40, (200, 300)).astype(np.float32), 1.0)
+    surface = np.clip(texture + 128, 0, 255).astype(np.uint8)
+    assert names["dark_lines"](surface) == []
+    surface[100:104, 80:180] -= np.minimum(surface[100:104, 80:180], 70)
+    found = names["dark_lines"](surface)
+    assert found and all(80 <= d.cx <= 180 and 98 <= d.cy <= 105 for d in found)
+
+
 def test_the_guide_finds_the_defects_of_a_bad_part():
-    flow, choose, uneven = re.findall(r"```python\n(.*?)```", GUIDE.read_text(encoding="utf-8"), re.S)
+    flow, choose, uneven, _ = guide_blocks()
     names: dict = {}
     exec(flow, names)
     exec(choose, names)

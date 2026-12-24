@@ -193,6 +193,36 @@ dark = (surface < around.mean - 15).astype(np.uint8)
 print(dark.sum())  # 12
 ```
 
+### Thin lines without a reference
+
+On a surface with texture, ask for a difference in units of the local standard deviation, and smooth the image
+by about half the width of the line first:
+
+```python
+def dark_lines(image, radius=31, deviations=2.5, sigma=2.0, smallest=8):
+    around = vm.local_stats(image, radius=radius)
+    depth = around.mean - vm.gaussian(image, sigma)
+    labels, n = vm.label_components((depth > deviations * around.std).astype(np.uint8))
+    return [d for d in vm.blob_features(labels, n) if d.pixel_count >= smallest]
+```
+
+Choose `deviations` on good images, as [above](#the-limits). It trades missed lines for false alarms. On
+[generated images](evidence/surface.md#thin-lines-not-in-the-library) of a pattern of rays, with a faint line
+about 4 px wide in the bad ones:
+
+| `deviations` | Lines found | Good images marked |
+|---|---|---|
+| 2.5 | 78 of 105 | 0 of 700 |
+| 2.3 | 97 of 105 | 45 of 700 |
+
+Other surfaces need other settings, or another method:
+
+- **Generated lines across a dense texture of lines.** They were darker than nearly all of the texture, so a
+  fixed grey value finds most: `black_hat` with a radius of 63, a square of 127 px, found 92 of 105, with 5% of the good images
+  marked.
+- **Photographs of cracks in concrete.** With `sigma` 1, a limit of 0.9 and only regions 96 px long or more, a
+  third of the length of the cracks was found, with about one false find per image.
+
 ## What it does not do
 
 - **It finds differences, not defects.** A part from another batch, or one photographed at another
@@ -210,5 +240,6 @@ print(dark.sum())  # 12
   constant. [Shading correction](regions.md) takes a fixed unevenness out of all images, good ones too.
 - **It cannot see what varies among good parts.** Reflections and brushed texture that change
   from part to part have a large spread, and a scratch in them needs a strong contrast.
-- **It does not find thin, faint lines in a texture of lines**, and has no detector for them.
+- **It has no detector for thin lines** such as scratches. [What finds some of them](#thin-lines-without-a-reference)
+  misses many on a rough surface.
 - **The part must be rigid.** Teach the shape model on one rigid body, and mask the others.

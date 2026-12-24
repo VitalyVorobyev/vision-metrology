@@ -9,7 +9,7 @@ records the expected behavior over a generated scene.
 - `fixtures/`: golden request/response pairs for the core operations, over small
   deterministic synthetic images. The browser transport (FastAPI) and the desktop transport
   (native Rust commands over `vision-metrology`) must agree on what teach, find, measure,
-  rectify and displacement report for the same input, although neither talks to the other
+  rectify, displacement, mosaic and a recipe's run report for the same input, although neither talks to the other
   and the desktop never goes over HTTP.
 
 ## Regenerating
@@ -43,6 +43,13 @@ Commit the regenerated files with the change that caused them.
 | `tilted_circle.png`, `tilted_calibration.json` | A circle of radius 40 mm centred at `(20, 10)` mm on `z = 0`, seen by one camera tilted 40 degrees. Ground truth for the millimetre values. |
 | `rectify_crop.png` | The rectified crop PNG from the `rectify` fixture's first match, for a pixel-tolerance image comparison (not just the JSON metadata). |
 | `teach.json`, `find.json`, `measure.json`, `measure_mm.json`, `measure_tilted.json`, `rectify.json`, `displacement.json` | `{operation, description, request, response}` — one per operation. `measure.json` has no calibration (pixel units only); `measure_mm.json` sets `calibration_id`/`camera_index`/`plane` and asserts the mm fields populate; `measure_tilted.json` measures the tilted circle, and both transports also check it against the true circle. |
+| `mosaic_0.png`, `mosaic_1.png`, `mosaic_calibration.json` | A pattern on a plane tilted in the frame of camera 0, seen by two cameras. |
+| `mosaic.json`, `mosaic.png` | The mosaic on that plane, with the ZNCC of the overlap, and its image. |
+| `plate.png`, `plate_good.png`, `plate_bad.png`, `plate_empty.png` | A plate with two holes: taught, moved, with a bore too large, and a frame without one. |
+| `plate_mm.png`, `plate_mm_moved.png`, `plate_calibration.json` | The plate in millimetres, under a camera tilted 12 degrees. |
+| `recipe_px.json`, `recipe_mm.json`, `recipe_missing.json` | `{description, request: {recipe, run}, response}`: a recipe and its run in pixels, in millimetres, and with parts missing. |
+| `recipe_rules.json` | Written by hand: a recipe, changes to it that both transports must refuse, and a part of the message. `"$remove"` deletes the value. |
+| `recipe_document.json` | That recipe as a stored and exported file. |
 
 ## Normalization
 
@@ -62,6 +69,9 @@ id-shaped string is replaced, everywhere it appears — including embedded in a 
 | the calibration's id | `$CALIBRATION_ID` |
 | `tilted_circle.png`'s id | `$TILTED_IMAGE_ID` |
 | `tilted_calibration.json`'s id | `$TILTED_CALIBRATION_ID` |
+| those of the mosaic's images and calibration | `$MOSAIC_0_ID`, `$MOSAIC_1_ID`, `$MOSAIC_CALIBRATION_ID` |
+| those of the plate's images, models and calibration | `$PLATE_…_ID` |
+| a recipe's id | `$RECIPE_ID` |
 
 Nothing else is normalized: this API has no timestamps, and every other field
 (geometry, scores, pixel values, mm conversions) is deterministic given the same
@@ -92,7 +102,8 @@ centers, so it remains stable when equally good instances change order.
   byte-identical to what the generator renders, and that `rectify_crop.png`'s *decoded
   pixels* (not its compressed bytes, which are not stable across PIL/zlib versions) are
   within tolerance of a freshly rectified crop.
-- **Desktop path:** `lab/frontend/src-tauri/tests/contract_parity.rs`, run with
+- **Desktop path:** `lab/frontend/src-tauri/tests/contract_parity.rs`, `mosaic.rs` and
+  `recipes.rs`, run with
   `cd lab/frontend/src-tauri && cargo test`. CI's Lab job runs it. It runs the same
   synthetic images and request parameters through the Tauri command handlers (factored
   as plain functions over a `State`, no GUI needed) and asserts the same numeric

@@ -401,11 +401,11 @@ impl Profile {
         py: Python<'_>,
         range: (f32, f32),
         datum: &Line,
-        max_hole: f32,
+        max_gap: f32,
     ) -> PyResult<Area> {
         let datum = datum.fit.clone();
         let a = py
-            .detach(|| self.inner.area(range.0..range.1, &datum, max_hole))
+            .detach(|| self.inner.area(range.0..range.1, &datum, max_gap))
             .map_err(value_error)?;
         Ok(Area {
             above: a.above.into(),

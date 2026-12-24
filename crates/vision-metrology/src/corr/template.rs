@@ -4,6 +4,7 @@
 use core::num::NonZeroUsize;
 use std::sync::Arc;
 
+use nalgebra::Matrix3;
 use vm_primitives::{AsImageView, Error, ImageView, Pixel, Point2f, Rect2f, wrap_angle};
 
 use super::adapter::{CorrPixel, contiguous, copy_bounds, corr_view, map_corr_err, rect_bounds};
@@ -24,7 +25,7 @@ const MIN_LEAD: f32 = 0.05;
 
 /// The automatic variance floor, as a share of the template's variance: windows with less than
 /// 1/10000 of its contrast are skipped.
-const MIN_VARIANCE_RATIO: f64 = 1e-8;
+pub(super) const MIN_VARIANCE_RATIO: f64 = 1e-8;
 
 /// Steps of Lucas-Kanade for every match, as in `displacement`'s default. On reduced photographs
 /// 9 of 10 matches were then within 0.001 px of the converged pose, and more steps gave no smaller
@@ -176,7 +177,8 @@ impl<P: CorrPixel> CorrTemplate<P> {
             y: true,
             angle: turn,
         };
-        let offset = self.refiner.refine(scene, at, free, REFINE_ITERS);
+        let refined = self.refiner.refine(scene, at, free, REFINE_ITERS);
+        let offset = refined.offset;
         let centre = |first: i64, size: usize, offset: f64| {
             (first as f64 + 0.5 * (size as f64 - 1.0) + offset) as f32
         };
@@ -187,6 +189,8 @@ impl<P: CorrPixel> CorrTemplate<P> {
             ),
             angle: wrap_angle((at.angle + offset.angle) as f32),
             score: m.score,
+            covariance: Some(refined.covariance),
+            fixed: refined.fixed && refined.settled,
         }
     }
 }
@@ -226,6 +230,26 @@ pub struct CorrMatch {
     /// negative mean squared difference per pixel (0 is perfect). It is that of the template on
     /// the best whole pixel, at the best angle that the search tried, and not at `position`.
     pub score: f32,
+    /// Covariance of `position` (px) and `angle` (radians), in that order, in the frame of the
+    /// scene. The row and column of the angle are 0 without a rotation search. `None` only for a
+    /// match made by [`new`](Self::new).
+    ///
+    /// It is what the noise in the two images does to the pose, from what the fit leaves over,
+    /// and the interpolation between the pixels. It does not cover a place that the search took
+    /// wrongly.
+    pub covariance: Option<Matrix3<f64>>,
+    /// Whether the scene fixes the pose in every direction: its standard deviation is at most
+    /// 0.15 px in each, a turn counted as the rms movement of the template's pixels. It is `false`
+    /// on a straight edge or stripes, along which `position` is arbitrary, however high the
+    /// score, on a round template that is searched turned, and on texture too weak for the noise.
+    /// The eigenvector of `covariance` with the largest eigenvalue is the loose direction.
+    ///
+    /// It can be `true` all the same on an edge that no lens blurred (a Gaussian of less than
+    /// 0.3 px) or that is drawn without noise. The rounding of an 8-bit image is allowed for, but
+    /// an `f32` image does not show that it was rounded unless its values are whole. A part that
+    /// looks the same after some turn, such as a square, matches at any of these turns, and is
+    /// fixed at each.
+    pub fixed: bool,
 }
 
 impl CorrMatch {
@@ -236,6 +260,8 @@ impl CorrMatch {
             position,
             angle,
             score,
+            covariance: None,
+            fixed: true,
         }
     }
 }
@@ -291,7 +317,7 @@ pub(super) fn variance<P: CorrPixel>(pixels: &[P]) -> f64 {
 
 /// Whether the largest pixel leaves no digits for a contrast of `variance` in sums of squares
 /// over the scene. Nothing can be found then, also where the template is.
-fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
+pub(super) fn swamps<P: CorrPixel>(pixels: &[P], variance: f64) -> bool {
     let largest = pixels
         .iter()
         .map(|v| f64::from(Pixel::to_f32(*v)).abs())

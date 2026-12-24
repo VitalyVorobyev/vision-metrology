@@ -207,7 +207,8 @@ fn pose_fit_does_not_accept_unrelated_pairs() {
 }
 
 /// Ratio of the predicted standard deviation (root of the mean reported variance) to
-/// the Monte Carlo one, per parameter: `(θ, tx, ty)` and, for a similarity, `ln s`.
+/// the Monte Carlo one, per parameter: `(θ, tx, ty)` and, for a similarity, `ln s`. A fit
+/// without a covariance is left out, and there may be 1 % of them.
 fn covariance_ratios(
     src: &[Point2f],
     similarity: bool,
@@ -224,11 +225,13 @@ fn covariance_ratios(
     let k = if similarity { 4 } else { 3 };
     let mut est: Vec<Vec<f32>> = vec![Vec::new(); k];
     let mut var = vec![0.0f64; k];
+    let mut stated = 0u64;
     for trial in 0..trials {
         let (dst, _) = fixture::scene(&truth, src, 0.05, outliers, 100 + trial);
         if similarity {
             let p = fit_similarity(src, &dst, None, cfg).expect("fits");
-            let (m, cov) = (p.fit.model, p.cov.expect("redundant"));
+            let Some(cov) = p.covariance else { continue };
+            let m = p.fit.model;
             let t = m.isometry.translation;
             let e = [
                 m.isometry.rotation.angle() - 0.7,
@@ -242,6 +245,7 @@ fn covariance_ratios(
             }
         } else {
             let p = fit_rigid(src, &dst, None, cfg).expect("fits");
+            let Some(cov) = p.covariance else { continue };
             let m = p.fit.model;
             let e = [
                 m.rotation.angle() - 0.7,
@@ -250,12 +254,14 @@ fn covariance_ratios(
             ];
             for i in 0..3 {
                 est[i].push(e[i]);
-                var[i] += p.cov[(i, i)];
+                var[i] += cov[(i, i)];
             }
         }
+        stated += 1;
     }
+    assert!(100 * stated >= 99 * trials, "{stated} of {trials}");
     (0..k)
-        .map(|i| (var[i] / trials as f64).sqrt() / mean_std(&est[i]).1 as f64)
+        .map(|i| (var[i] / stated as f64).sqrt() / mean_std(&est[i]).1 as f64)
         .collect()
 }
 
@@ -284,5 +290,21 @@ fn pose_covariance_matches_the_monte_carlo_spread() {
         assert_ratios(&format!("{name}, tight cluster"), &r, 0.9, 1.1);
         let r = covariance_ratios(&wide, similarity, 0.2, &robust(12), TRIALS / 5);
         assert_ratios(&format!("{name}, robust with 20% wrong"), &r, 0.9, 1.1);
+        // A loss that cuts into the noise of the pairs, 0.05 for each coordinate.
+        for pairs in [8, 12, 40] {
+            let src = &wide[..pairs];
+            for (what, loss) in [
+                ("Tukey 3.5", RobustLoss::Tukey { c: 0.175 }),
+                ("Tukey 5", RobustLoss::Tukey { c: 0.25 }),
+                ("Huber 1", RobustLoss::Huber { k: 0.05 }),
+            ] {
+                let cfg = FitConfig { loss, ..plain };
+                let r = covariance_ratios(src, similarity, 0.0, &cfg, TRIALS);
+                // Eight pairs and a tight radius: a few fits settle on a part of the pairs.
+                let least = if pairs == 8 { 0.85 } else { 0.9 };
+                let what = format!("{name}, {what} sigma, {pairs} pairs");
+                assert_ratios(&what, &r, least, 1.1);
+            }
+        }
     }
 }

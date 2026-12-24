@@ -13,8 +13,8 @@
 //! `Point2f`) is in **millimetres**. Pixel-domain quantities
 //! (`PinholeIntrinsics`, pixel coordinates passed to/from the functions
 //! here) stay in pixels, same as the rest of the crate.
-//! [`io::import_rig_extrinsics`] converts its source format's meters to mm
-//! on import; [`io::import_table_calibration`] is already in mm (documented
+//! [`io::import_rig_extrinsics`] and [`io::import_laser_plane`] convert their source format's
+//! meters to mm on import; [`io::import_table_calibration`] is already in mm (documented
 //! in that importer, since the source format states no unit).
 //!
 //! ## `Pose3`: camera-from-reference

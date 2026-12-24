@@ -16,7 +16,7 @@ so it is the only dependency you need.
 
 ```toml
 [dependencies]
-vision-metrology = "0.4"
+vision-metrology = "0.5"
 ```
 
 ## Modules
@@ -41,11 +41,11 @@ vision-metrology = "0.4"
 
 ## Features
 
-Each module is a Cargo feature, and all are on by default; `corr-experimental` is the one
-feature that is off. Build only what you use:
+Each module is a Cargo feature, and all are on by default. Three features are off: `serde`,
+`rayon` and `corr-experimental`. Build only what you use:
 
 ```toml
-vision-metrology = { version = "0.4", default-features = false, features = ["matching", "measure"] }
+vision-metrology = { version = "0.5", default-features = false, features = ["matching", "measure"] }
 ```
 
 | Feature | Enables | Implies |
@@ -66,6 +66,7 @@ vision-metrology = { version = "0.4", default-features = false, features = ["mat
 | `segment` | `segment` | `contour` (region growing consumes a `ContourGraph`) |
 | `surface` | `surface` | — |
 | `warp` | `warp` | — |
+| `rayon` | `ShapeMatcher::with_threads` (when `matching` is also enabled): one shape search on several threads, with the same result; off by default, and without that call it changes nothing | — |
 | `serde` | `ShapeModel` save/load (when `matching` is also enabled); serde derives on `MeasureEdge`, `RejectReason`, `CaliperTrace` (serialize only) and the `metric` camera types | — |
 
 ## Importing

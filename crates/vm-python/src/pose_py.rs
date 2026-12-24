@@ -115,13 +115,14 @@ impl PoseFit {
     }
 
     /// Parameter covariance (`float64`): `(3, 3)` over `(angle, tx, ty)` for a rigid
-    /// fit, `(4, 4)` over `(angle, tx, ty, ln scale)` for a similarity. `None` for a
+    /// fit, `(4, 4)` over `(angle, tx, ty, ln scale)` for a similarity. `None` when the fit
+    /// did not converge, when a Tukey radius lies inside the noise, and for a
     /// similarity fitted to two pairs, which leave no residual.
     #[getter]
     fn covariance(&self, py: Python<'_>) -> Option<Py<PyArray2<f64>>> {
         match &self.inner {
-            Inner::Rigid(r) => Some(matrix(py, &r.cov)),
-            Inner::Similarity(s) => s.cov.as_ref().map(|c| matrix(py, c)),
+            Inner::Rigid(r) => r.covariance.as_ref().map(|c| matrix(py, c)),
+            Inner::Similarity(s) => s.covariance.as_ref().map(|c| matrix(py, c)),
         }
     }
 
@@ -130,7 +131,7 @@ impl PoseFit {
     fn point_covariance(&self, py: Python<'_>, x: f32, y: f32) -> Option<Py<PyArray2<f64>>> {
         let p = Point2f::new(x, y);
         let c = match &self.inner {
-            Inner::Rigid(r) => Some(r.point_covariance(p)),
+            Inner::Rigid(r) => r.point_covariance(p),
             Inner::Similarity(s) => s.point_covariance(p),
         };
         c.map(|c| matrix(py, &c))

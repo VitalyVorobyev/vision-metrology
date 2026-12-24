@@ -26,14 +26,18 @@ Angle coverage is 360° minus the largest gap between recovered angles. A delibe
 angle or a 25 px offset lowers the ZNCC by 0.3 or more, which `tests/corrmatch_bridge.rs`
 pins.
 
-**A high score is not a good pose.** In the dark field the floor decides the score, while the
-median ZNCC stays between 0.967 and 0.973. The angle, whose spread is taken against the part's
-rim, gets worse where the score is best:
+**A higher score is not a better pose.** In the dark field the floor decides the score, while the
+pose hardly changes. The median ZNCC stays between 0.967 and 0.973. At every floor 95% of the angles agree
+within 0.2° with those found under the bright field, less the median difference; at floor 350 one frame is
+1.9° off. At 1000 a search takes ten times as long as at 600. Both angles come from a search with one taught
+part, so an error that they share does not show. The [next section](#real-data-how-accurate-the-poses-are)
+measures the error itself:
 
 | Floor | 0 | 350 | 600 | 800 | 1000 | 1200 |
 |---|---:|---:|---:|---:|---:|---:|
 | Median score | 0.781 | 0.812 | 0.921 | 0.943 | 0.999 | 0.999 |
-| Angle σ | 2.1° | 2.0° | 2.0° | 2.2° | 3.7° | 8.9° |
+| Angle, 95% within | 0.10° | 0.19° | 0.11° | 0.19° | 0.18° | 0.19° |
+| Time | 7.9 ms | 8.5 ms | 6.3 ms | 7.4 ms | 62 ms | 43 ms |
 
 A model built under dome illumination (floor 400) and searched against the *dark-field*
 images of the same parts — fully inverted contrast — is found in all 50 frames
@@ -51,13 +55,13 @@ the others. Tables give the median over taught parts of their rms error, and its
 
 **Known motion.** Each frame is turned and shifted by eight known motions and the poses are carried
 back. Their scatter is the error that depends on where the part lies; one that turns with the part
-does not show. Over both groups, less up to two wrong places in 859 pairs:
+does not show. Over both groups, 859 pairs, none at a wrong place:
 
 | Light | `SingleFit` | `LeastSquares` | corrmatch |
 |---|---|---|---|
-| dome | 0.005 px, 0.003° (0.002–0.24) | 0.005 px, 0.002° (0.002–0.24) | 0.05 px, 0.06° (0.02–0.18) |
+| dome | 0.005 px, 0.003° (0.002–0.03) | 0.005 px, 0.002° (0.002–0.02) | 0.05 px, 0.06° (0.02–0.18) |
 | dark field | 0.08 px, 0.19° (0.02–0.66) | 0.11 px, 0.30° (0.006–0.69) | 0.05 px, 0.04° (0.01–0.19) |
-| **the same, tab masked out** | 0.005 px, 0.001° (0.001–0.005) | 0.004 px, 0.001° (0.001–0.004) | |
+| **the same, tab masked out** | 0.005 px, 0.001° (0.001–0.012) | 0.004 px, 0.001° (0.001–0.004) | |
 
 **The same part under another light.** The tab is not fixed to the panel: from part to part it is
 turned by up to 3.2°, and by up to 7.6° in the second group. A separate fit measured each body by
@@ -72,16 +76,16 @@ its 95% bootstrap interval over taught and found parts:
 | **the same, tab masked out** | 0.08° (0.06–0.14), none | 0.08° (0.06–0.14), none | |
 | second group, dome, against the tab | 0.05° (0.03–0.08), none | 0.05° (0.04–0.10), none | 0.40° (0.32–0.55), 1% [0, 4] |
 | second group, dark field, against the panel | 0.92° (0.55–5.98), 18% [4, 40] | 0.97° (0.46–6.07), 21% [5, 43] | 0.52° (0.32–3.64), 14% [0, 36] |
-| **the same, tab masked out** | 0.12° (0.08–0.37), none | 0.12° (0.08–0.36), none | |
+| **the same, tab masked out** | 0.12° (0.08–0.38), none | 0.12° (0.08–0.36), none | |
 
 - **Masking the tab out removes the errors**: none of 856 pairs of a taught and a found part is over
-  1° off, and with the tab taught alone 1 of 852. Only a mask 12 px wider than the tab was tried.
+  1° off, and with the tab taught alone none of 858. Only a mask 12 px wider than the tab was tried.
 - **Without a mask a pose lies on either body.** Where the two are turned by over 1° against each
-  other, 176 of 358 `LeastSquares` poses are on the panel, 151 on the tab and 31 on neither;
+  other, 175 of 358 `LeastSquares` poses are on the panel, 151 on the tab and 32 on neither;
   corrmatch, which maximises a score over the whole region, is on neither in 316.
 - **The body that holds the rotation wins.** In thirds of the 19 taught parts by the panel's share of
   the model's squared lever arms about the region's centre (0.27–0.50, 0.52–0.57, 0.58–0.63), one of
-  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 855 in all. The rank
+  the refinements is over 1° off in 37%, 15% and 6% of the pairs, 157 of 856 in all. The rank
   correlation is −0.86, that of its share of points −0.58, and that of its contrast −0.11.
 - **Few signs show it**: of these 157 pairs, a gap of over 0.5° between the refinements marks 44, and
   a score over 0.05 below its median 22.
@@ -112,41 +116,106 @@ find the causes, and the others to confirm them. The table is without the second
   now.
 - **Few points on the coarsest level.** Eight or ten points score above 0.95 over a ridge several
   angle steps long and at many wrong places. The ridge can peak where the finer levels no longer
-  reach the part. A search that finds nothing from the peaks now descends a second time, from the
-  best positions of the single angles.
+  reach the part. For such models the search now also descends from the best positions of the single
+  angles.
 
 On 797 synthetic scenes with weak contrast, clutter, a hidden corner, shading and parallel bars,
 one part was lost.
 
 ### Few points on the coarsest level
 
-Models with fewer than 24 points there, without and with the second descent:
+Models with fewer than 24 points there tell the part from its neighbourhood badly, and their best coarse
+pose can lie where the descent no longer reaches the part. The search therefore also descends from the best
+positions of single angles: a quarter of `max_candidates` and at most 32. "Nothing found" is the rule that does
+so only when the first descent finds nothing. "As now" also does so when it finds something, unless one match is
+asked for and one scores 0.95 or more.
 
-| | Searches | Lost without | Lost with |
-|---|---:|---:|---:|
-| 77 parts, a model of one rigid body with 11 points | 77 | 8 | 1 |
-| 91 parts, 6 such models of one body, turns that begin at four angles | 1092 | 31 | 3 |
-| the confirmation frames, every second one of the 23 folders | 2572 | 75 | 57 |
-| of these, the search found nothing | | 22 | 4 |
-| of these, the search found a wrong pose | | 53 | 53 |
+| | Searches | Lost, nothing found | Lost, as now | Lost, always |
+|---|---:|---:|---:|---:|
+| odd frames of the 23 folders, on which 0.95 was chosen | 2640 | 48 | 18 | 18 |
+| even frames, to confirm | 2572 | 55 | 18 | 18 |
 
-- **What is left** is nearly all wrong poses that score above `min_score`, 44 of the 53 in one folder.
-  A search that finds something does not descend again, so its result is the same, bit for bit.
-- **Cost, in instructions.** With the part found, 0.3% more on average and 2.3% for the dearest model.
-  On photographs without the part, with the default `max_candidates`, 10% more on average and at most 63%. With 24 points or more on the
-  coarsest level it is 2% and 25% there.
-- **False matches.** 29 models that match under 10% of 85 unrelated photographs found 16 in 2465
-  searches, without and with it. The other 8 models found 481 without and 492 with it, in 680.
-- **How many positions.** The second descent takes a quarter of `max_candidates` and at most 32. **This number was
-  chosen after the confirmation frames had been seen, so the results on them are optimistic.** In
-  688 of the 1092 searches 22 parts were lost without it, 6 with 16 positions and none with 32. With 128 the
-  confirmation frames lose no fewer, and on 40 of the photographs the models that match few of
-  them found 14 instead of 7.
+- **What was lost** was nearly always hidden by a wrong pose that scores above `min_score`, from 0.52 to 0.95.
+  With a limit of 0.9 the odd frames lose 22, and the even ones 33. A part of the even frames had been
+  counted when the limit was set.
+- **What is left** is 32 wrong poses in one of the folders and 4 empty results in another.
+- **What moves.** Where a match scored below 0.95, a better one may take its place, on the seven frames that move
+  most from a score of 0.53–0.64 to 0.73–1.00. Other moves were up to 1.9 px and 10° in that same folder and up to
+  0.4 px and 0.3° in four more, mostly under 0.1 px. The accuracy tables above are measured with it.
+- **Cost, in instructions.** On these frames 4% more on average, and up to 1.5 times for a single search. On
+  85 photographs without the part 3% more on average over 37 models, and 1.6 times for the dearest. With
+  `max_matches: None` every search takes the second descent when it finds something, which is 1.6 times
+  the instructions on the cluttered bench scene, and 1.76 times on one of 12 parts with a model of 17 points
+  there. With one match asked for, the bench scenes take under 1%
+  more and return the same result, bit for bit.
+- **False matches do not change.** 31 models that match under 10% of the 85 photographs found 20 in 2635
+  searches before and after, and the other 6 found 469 in 510.
+- **How many positions.** The number was chosen after the even frames had been seen, on 688 searches: 22 parts
+  were lost without any, 6 with 16 positions and none with 32. With 128 the frames lost no fewer, and more
+  photographs matched.
 - **Two parts in one image**, on 400 synthetic images of a part of fine lines with 10 points there: one was
-  missing in 59, and still is in 56, because a search that finds one part does not descend again. With one
-  level less none was missing in the first 100, where the default missed one in 12.
-- **Fewer levels**, so that the coarsest has 16 points, lose none of the 77 parts, but take 16 times
+  missing in 59, and now in 1.
+- **Fewer levels**, so that the coarsest has 16 points, lose none of 77 parts, but take 16 times
   the instructions with the part and 24 times without, and change most results.
+
+## How well the points fix the pose
+
+`ShapeModel::constraint` counts the points that hold the position in its weakest direction. The test cuts
+random patches of 24 to 96 px from 19 [reduced photographs](reduced-photographs.md), 7 of parts and 12 of the
+fundus, teaches a model from each and searches the whole of three other reductions of the same photograph. A
+match is in a wrong place when it is more than 1.5 px off.
+
+| Points that hold the position | under 0.5 | 0.5–1 | 1–2 | 2–4 | 4–8 | 8–16 | 16 and more |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Searches | 525 | 156 | 168 | 276 | 285 | 315 | 1695 |
+| In a wrong place | 311 (59%) | 20 (13%) | 14 (8%) | 14 (5%) | 6 (2%) | 4 (1%) | 6 (0.4%) |
+| on parts alone | 53 of 81 | 3 of 12 | 5 of 12 | 4 of 30 | 5 of 48 | 4 of 75 | 5 of 1002 |
+
+- **It tells a loose model better than the number of points**: a wrong match has the lower figure than a right
+  one in 95% of the pairs, and the lower number of points in 87%. **The score tells nothing.** The
+  wrong matches score higher than the right ones in 77% of the pairs.
+- **There is no limit that is right for every part**, so a loose model is reported and not refused. Bars of
+  300 to 1800 × 3 px with all their points count 3 and were found to 0.3 px. Three slots of unlike length, taught by their sides
+  alone, count 0, and all 40 poses were within 1 px.
+- **A corner is loose only when the scale is searched.** With arms of 60 to 250 px and scales of 0.9 to 1.1 it
+  counts 0.22 or less, and 120 of 160 noisy poses were more than 1.5 px off. Of one size it counts 32 or more,
+  and none was.
+- **Above 4 points** 0.7% of all matches were in a wrong place, and 1.2% of those on parts. That is for a
+  search of the whole photograph at every angle. A narrow `roi` and `angle_range` leave fewer wrong places.
+
+## One part, one match
+
+4800 synthetic parts of ten shapes, one or two in an image, whole or under a cover of 30 to 60 px, with
+`max_matches: None` and noise of 3 grey levels.
+
+| | Reported twice | Missing |
+|---|---:|---:|
+| before: overlap of the model's points alone | 520 | 25 |
+| now: also dropped when more than half of the scene edges under it belong to a better match | 31 | 9 |
+
+The second match was the same part turned by 90° or 180°, or moved along itself, at a score of 0.5 to 0.73. Half
+of its points lay on the part's edges, and the others on nothing vouched for a second part. The missing
+parts are of fine lines, and the [further positions](#few-points-on-the-coarsest-level) found 16 of them.
+
+**Packed parts** keep edges of their own: the facing edges of two neighbours are close, and their gradients are
+opposite. Ten 4×4 grids of 40 px squares and of 60×36 px blocks, 160 parts for each row, with `max_overlap` at
+0.5 and `max_matches: None`:
+
+| | Gap | Found before | Found now | False matches before | False matches now |
+|---|---:|---:|---:|---:|---:|
+| squares | 2 px | 148 | 148 | 1 | 1 |
+| squares | 3 px | 157 | 157 | 1 | 0 |
+| blocks | 2 px | 118 | 118 | 58 | 33 |
+| blocks | 3 px | 140 | 140 | 36 | 21 |
+
+With `max_overlap` at 0 the same parts are found, and with it at 1, which drops nothing, no more: the rest are lost
+in the search. Of an outline with a smaller one of the same shape inside, at 0.6 to 0.9 of its size, no fewer of
+either are found than before.
+
+In 3000 images with two to four of ten shapes, drawn over each other or side by side with 0 to 6 px between them,
+8196 of the 8725 parts that a search at the right place finds were reported, where 8144 were before. Matches that
+belong to no part fell from 1992 to 540. Most of those left are of four equal bars, which also fit when moved by
+one bar.
 
 ## Real data: the can-end chain
 

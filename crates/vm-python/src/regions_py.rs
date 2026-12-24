@@ -150,7 +150,7 @@ pub struct GrayFeatures {
     pub label: u32,
     pub pixel_count: u32,
     pub mean: f32,
-    pub deviation: f32,
+    pub std: f32,
     pub min: f32,
     pub max: f32,
     pub weighted_centroid: Option<(f32, f32)>,
@@ -161,17 +161,17 @@ pub struct GrayFeatures {
 impl GrayFeatures {
     fn __repr__(&self) -> String {
         format!(
-            "GrayFeatures(label={}, pixels={}, mean={:.2}, deviation={:.2}, contrast={})",
+            "GrayFeatures(label={}, pixels={}, mean={:.2}, std={:.2}, contrast={})",
             self.label,
             self.pixel_count,
             self.mean,
-            self.deviation,
+            self.std,
             opt(&self.contrast)
         )
     }
 }
 
-/// Mean, deviation, range, weighted centroid and contrast of each region.
+/// Mean, standard deviation, range, weighted centroid and contrast of each region.
 #[pyfunction]
 #[pyo3(signature = (label_img, n_labels, img, min_area=1, ring_gap=2, ring_width=3))]
 pub fn gray_features<'py>(
@@ -197,7 +197,7 @@ pub fn gray_features<'py>(
         label: f.label,
         pixel_count: f.pixel_count,
         mean: f.mean,
-        deviation: f.deviation,
+        std: f.std,
         min: f.min,
         max: f.max,
         weighted_centroid: f.weighted_centroid.map(|c| (c.x, c.y)),

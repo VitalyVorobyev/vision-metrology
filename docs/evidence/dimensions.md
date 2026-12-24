@@ -24,35 +24,34 @@ Points on the shape with Gaussian noise of 0.05 to 0.3 px. Lines of 30 to 1500 p
 
 | Fit | Central 68 %, all cells | All fits, no outliers | Lowest cell |
 |---|---:|---:|---|
-| `fit_line` | 0.97–1.08 | 0.98–1.06 | |
-| `fit_circle` | 0.96–1.11 | 0.96–1.04 | |
-| `fit_ellipse` | 0.89–1.09 | 0.84–1.02 | 12 points, Tukey radius of 3.5 σ |
+| `fit_line` | 0.94–1.07 | 0.98–1.06 | A RANSAC start and no loss |
+| `fit_circle` | 0.94–1.08 | 0.96–1.04 | the same |
+| `fit_ellipse` | 0.89–1.09 | 0.83–1.02 | 12 points, Tukey radius of 3.5 σ |
 
 The cells combine no loss, Huber at 1 and 1.5 σ, Tukey at 3.5 and 5 σ, a RANSAC start, and 0, 10
 and 20 % of outliers. The ellipse through 12 points with 20 % of outliers is left out: 5 parameters
-and 2 outliers leave too little, and the ratio falls to 0.62.
+and 2 outliers leave too little, and one fit in seven keeps an outlier.
 
 **A robust loss needs a correction.** The residual variance taken from the weighted residuals,
 without one, gives 0.77 to 0.79 for a Tukey radius of 3.5 σ.
 
 ## Iterations
 
-Share of fits that do not end `Converged`, over 12 000 synthetic point sets for each entry: 8 to 48
-points, sizes of 20 to 300 px, noise of 0.01 to 0.5 px, up to 25 % outliers of 3 px, arcs of 72° to 360°, 0 to
-20 000 px from the origin.
+Share of fits that do not end `Converged`, over 50 000 synthetic point sets for each entry (100 000 without a
+loss): 8 to 48 points, sizes of 20 to 300 px, noise of 0.01 to 0.5 px, up to 25 % outliers of 3 px, arcs of 72°
+to 360°, 0 to 20 000 px from the origin.
 
 | `max_iters` | Line, Huber | Tukey | Circle, Huber | Tukey | Ellipse, no loss | Huber | Tukey |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| 20 | 5.1 % | 20.4 % | 0.7 % | 5.4 % | 1.4 % | 4.8 % | 11.6 % |
-| 100, the default | 4.2 % | 6.3 % | 0.05 % | 0.1 % | 1.3 % | 0.8 % | 0.4 % |
+| 20 | 0.6 % | 13.6 % | 1.1 % | 8.8 % | 1.9 % | 6.4 % | 17.2 % |
+| 100, the default | 0.03 % | 0.2 % | 0.09 % | 0.08 % | 1.7 % | 1.2 % | 0.6 % |
 
 - Nearly all ellipses without a loss that are left end at `AxisLimit`, where no budget helps.
 - **On real parts**, 45 of 2784 line and circle fits with a Tukey loss need more than 20 iterations, and
   none more than 100.
-- **A fit that is `Converged` after 20 iterations can still move**, when only rounding kept its updates
-  above `tol`. On the real parts 22 of 2739 did, and their rms changed by under 0.001 px. Within
-  3000 px of the origin 4 % of 13 205 synthetic lines and circles did, 7 of them by over 0.01 px and at
-  most by 0.10 px. Such a fit takes all 100 iterations, and at most 3.6 times as long as 20.
+- **A fit that is `Converged` stays where it is.** With 5000 iterations instead of 100 none of the
+  converged fits above moves by more than 0.0001 px. `a_converged_fit_stays_where_it_is` in
+  `tests/fit_status.rs` checks it.
 
 ## Outliers among few points
 
@@ -61,17 +60,33 @@ standard deviations off.
 
 | Points | Outliers | Case | Ratio, all fits | Stray fits |
 |---:|---:|---|---:|---:|
-| 10 | 10 % | circle, all arcs | 0.88–1.05 | up to 0.5 % |
-| 10 | 20 % | circle, arc of 180° | 0.43–0.57 | 5.0 % |
-| 10 | 20 % | the same with a RANSAC start | 0.35–0.47 | 7.6 % |
-| 12 | 10 % | ellipse 80 × 50 on 240° | 0.41–0.75 | 6.3 % |
-| 32 | 20 % | circle, all arcs | 0.96–1.02 | up to 0.1 % |
-| 32 | 20 % | ellipse 80 × 50 on 240° | 0.58–0.88 | 1.4 % |
-| 32 | 20 % | the same with a RANSAC start | 0.48–0.83 | 2.0 % |
+| 10 | 20 % | line | 1.03–1.05 | none |
+| 10 | 10 % | circle, all arcs | 0.93–1.05 | up to 0.2 % |
+| 10 | 20 % | circle, arc of 180° | 0.70–0.85 | 1.3 % |
+| 10 | 20 % | the same with a RANSAC start | 0.78–0.90 | 1.0 % |
+| 10 | 20 % | circle, arcs of 60° and 90° | 0.59–0.69 | 2.4 % |
+| 12 | 10 % | ellipse 80 × 50 on 240° | 0.57–0.92 | 2.9 % |
+| 32 | 20 % | circle, all arcs | 0.99–1.02 | none |
+| 32 | 20 % | ellipse 80 × 50 on 240° | 0.74–0.95 | 0.6 % |
+| 32 | 20 % | the same with a RANSAC start | 0.80–0.95 | 0.4 % |
 | 200 | 20 % | circle, all arcs | 0.98–1.02 | none |
 
 These are not wrong variances of good fits. They are fits that kept an outlier, and nothing in the
-residuals at that solution shows it. More points help. A RANSAC start makes it worse.
+residuals at that solution shows it. More points help. A RANSAC start does not.
+
+The fits through up to 32 points start twice, from the fit to all points and from the best curve through 2,
+3 or 5 of them, and that is what keeps the share low. It does not help where hardly more points are sound than
+the curve has parameters. With 2 outliers among 12 points on the same ellipse 14 % of the fits keep one.
+
+The second start may win only when it uses at least as many points. Otherwise a form error misleads it. An
+ellipse of 60 × 36 px with three lobes, noise of 0.05 px and no outlier, 1000 fits:
+
+| Points | Form error | Tukey radius | Semi-major axis off by (68 %) | In stated deviations | Without the rule |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 0.2 px | 0.3 px | 0.12 px | 1.4 | 0.61 px, 6.2 |
+| 32 | 0.5 px | 0.75 px | 0.17 px | 1.5 | 1.98 px, 9.0 |
+
+From one start alone it is 0.10 px and 1.2, and 0.16 px and 1.4.
 
 ## Wrong verdicts
 
@@ -82,12 +97,12 @@ of ± 6 of them:
 | Dimension | Outliers | Pass, on the limit | Pass, 6 outside | Fail, in the middle |
 |---|---:|---:|---:|---:|
 | Diameter, 180°, 10 points | 0 | 4.6 | 0 | 0 |
-| | 2 | 8.5 | 1.4 | 2.7 |
-| the same with a RANSAC start | 2 | 9.7 | 1.9 | 3.7 |
+| | 2 | 6.2 | 0.3 | 0.7 |
+| the same with a RANSAC start | 2 | 6.0 | 0.2 | 0.6 |
 | Diameter, 180°, 32 points | 0 | 2.7 | 0 | 0 |
 | | 6 | 2.9 | 0 | 0 |
 | Major axis of an ellipse, 240°, 32 points | 0 | 2.7 | 0 | 0 |
-| | 6 | 3.9 | 0.3 | 0.6 |
+| | 6 | 3.4 | 0.1 | 0.2 |
 
 Without outliers and without a loss, few points alone raise the first column, as Student's
 distribution says:
@@ -178,16 +193,16 @@ safe side.
 
 A plain line fit takes 20 ns longer than one without a covariance would (67 instead of 46 ns at 10
 points, 99 instead of 84 at 32), beside about 2 µs for each caliper. Its matrix is computed when it is
-read. Times of one thread on an Apple M4 Pro that was
-running other work, so they are upper bounds:
+read.
 
-| Operation, 32 points with a Tukey loss | Time |
-|---|---:|
-| `fit_circle` | 0.7 µs |
-| `fit_rect`, sides alone included | 7 µs |
-| `fit_slot`, sides and ends alone included | 12 µs |
-| `fit_ellipse` | 28 µs |
-| `covariance()` of an ellipse, `gap` | 0.4 µs each |
+A Tukey loss costs more through up to 32 points, for the second start. In instructions, beside the 49 000 of one
+caliper of 20 × 10 px:
+
+| Points on the shape, a Tukey loss | 10 (ellipse: 12) | 32 | 200 |
+|---|---:|---:|---:|
+| `fit_line` | 19 000 | 131 000 | 34 000 |
+| `fit_circle` | 64 000 | 306 000 | 33 000 |
+| `fit_ellipse` | 372 000 | 652 000 | |
 
 ## Reproduce
 

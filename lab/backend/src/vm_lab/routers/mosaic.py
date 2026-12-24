@@ -1,5 +1,4 @@
-"""POST /api/mosaic — composite N calibrated cameras' rectified views of the calibration's
-own `z = 0` plane into one grid, using the **no-blending, nearest-camera-centre priority**
+"""POST /api/mosaic — composite N calibrated cameras' rectified views of a plane into one grid, using the **no-blending, nearest-camera-centre priority**
 rule: for each destination pixel, among the cameras whose validity mask
 is set there, keep the one whose reprojection of that plane point lands closest to its own
 principal point (`vm.plane_to_pixel` -- the exact forward geometry `plane_grid_map`
@@ -30,8 +29,10 @@ from PIL import Image as PILImage
 
 import vision_metrology as vm
 
+from vm_lab.routers.measure import plane_from
 from vm_lab.schemas import (
     MosaicCameraCoverageOut,
+    MosaicOverlapOut,
     MosaicRequest,
     MosaicResponse,
 )
@@ -67,7 +68,23 @@ def _etag(payload: bytes) -> str:
     return f'"{hashlib.sha256(payload).hexdigest()[:16]}"'
 
 
+def _reference_from_plane(plane: vm.Plane3) -> np.ndarray:
+    """The pose of the plane's own frame, whose axes are those `vm.pixel_to_plane` reports
+    coordinates in. `vm.plane_grid_map` and `vm.plane_to_pixel` know only `z = 0`, and in this
+    frame the plane is that. `test_mosaic.py` holds the two together."""
+    n = np.array(plane.n, dtype=np.float64)
+    seed = np.array([0.0, 1.0, 0.0] if abs(n[0]) > 0.9 else [1.0, 0.0, 0.0])
+    u = seed - n * seed.dot(n)
+    u /= np.linalg.norm(u)
+    pose = np.eye(4)
+    pose[:3, :3] = np.stack([u, np.cross(n, u), n], axis=1)
+    pose[:3, 3] = -plane.d * n
+    return pose
+
+
 def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarray]]:
+    """Each requested camera, with its pose from the frame of the request's plane."""
+    from_plane = _reference_from_plane(plane_from(req.plane))
     if req.calibration_id not in store.calibrations:
         raise HTTPException(404, f"no such calibration: {req.calibration_id}")
     try:
@@ -85,9 +102,10 @@ def _resolve_cameras(req: MosaicRequest) -> list[tuple[vm.CameraModel, np.ndarra
         if c.image_id not in store.images:
             raise HTTPException(404, f"no such image: {c.image_id}")
         try:
-            resolved.append(usable_camera(cameras, c.camera_index))
+            camera, pose = usable_camera(cameras, c.camera_index)
         except ValueError as exc:
             raise HTTPException(400, str(exc)) from None
+        resolved.append((camera, pose @ from_plane))
     return resolved
 
 
@@ -139,7 +157,7 @@ def _auto_fit_grid(
     if not xs:
         raise HTTPException(
             422,
-            "none of the requested cameras sees the calibration's z=0 plane -- check the "
+            "none of the requested cameras sees the plane -- check the plane and the "
             "calibration, or pass a full grid: origin_mm, mm_per_px, width and height",
         )
     all_x, all_y = np.concatenate(xs), np.concatenate(ys)
@@ -235,6 +253,7 @@ def _composite(
         "mosaic": np.clip(mosaic, 0, 255).astype(np.uint8),
         "feather": np.clip(feather, 0, 255).astype(np.uint8),
         "source_id": source_id,
+        "rectified_stack": rectified_stack,
         "mask_stack": mask_stack,
         "overlap_mask": overlap_mask,
         "disparity": disparity,
@@ -266,6 +285,29 @@ def _stats(
     p50 = float(np.percentile(disparities, 50))
     p95 = float(np.percentile(disparities, 95))
     return coverage, union_fraction, overlap_fraction, p50, p95
+
+
+def _overlaps(req: MosaicRequest, result: dict[str, np.ndarray]) -> list[MosaicOverlapOut]:
+    """How well each pair of views agrees where both cover the grid. Low when the plane is not
+    where the part is: each view then shows it somewhere else."""
+    views, masks = result["rectified_stack"], result["mask_stack"]
+    out = []
+    for i in range(len(views)):
+        for j in range(i + 1, len(views)):
+            both = masks[i] & masks[j]
+            if not both.any():
+                continue
+            a, b = (views[k][both] - views[k][both].mean() for k in (i, j))
+            spread = float(np.sqrt((a * a).sum() * (b * b).sum()))
+            out.append(
+                MosaicOverlapOut(
+                    camera_a=req.cameras[i].camera_index,
+                    camera_b=req.cameras[j].camera_index,
+                    pixels=int(both.sum()),
+                    zncc=float((a * b).sum()) / spread if spread > 0.0 else None,
+                )
+            )
+    return out
 
 
 def _colorize_source_id(source_id: np.ndarray, intensity: np.ndarray) -> bytes:
@@ -320,6 +362,7 @@ async def mosaic(req: MosaicRequest) -> MosaicResponse:
         overlap_fraction=overlap_fraction,
         seam_disparity_p50=p50,
         seam_disparity_p95=p95,
+        overlaps=_overlaps(req, result),
     )
 
 

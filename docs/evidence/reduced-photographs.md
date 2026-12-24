@@ -101,6 +101,23 @@ compare the places that are usable in both states.
   and 8 after with Lucas–Kanade, 10 and 14 without. Its texture has a contrast of 4 grey levels
   and hardly any along x. It is a real loss on that patch: over 300 draws of the noise the share grows
   from 43 to 52% with Lucas–Kanade, whose three steps are too few there, and from 74 to 94% without.
+- **Both now say when the image does not fix the place.** `displacement` has the status `NotFixed`
+  and a match `fixed: false` where a standard deviation is over 0.15 px. The limit was chosen on
+  the development split and then run on `commons-parts-2`. That was run a second time, with the
+  limit unchanged, after the error of the interpolation was added to the covariance:
+
+  | `displacement`, Lucas–Kanade | development, 18,810 tries | `commons-parts-2`, 17,280 tries |
+  |---|---|---|
+  | accepted and more than 0.5 px off, before → after | 98 → 12 | 224 → 114 |
+  | `NotFixed` | 555 | 167 |
+  | of these less than 0.1 px off | 111 | 23 |
+
+  The 114 are all on the lens barrel with ribs, and the 12 on a façade: a place that the search took
+  wrongly has a small standard deviation. The typewriter and two more patches have none left. Of the
+  matches of `corr::find` 0.1 to 1.3% are not fixed.
+- **The stated standard deviation is that of the noise and the interpolation.** The errors of
+  `displacement` are 0.9 to 1.0 times as large on the development photographs, and 0.7 to 0.9 times
+  on `commons-parts-2`. The ratio is smallest without noise.
 - **Texture in one direction** fixes the pose across it only. On drawn stripes and edges the
   error across is at most 0.03 px, against 0.33 before. Along them the position was arbitrary
   before and still is, at a high score.

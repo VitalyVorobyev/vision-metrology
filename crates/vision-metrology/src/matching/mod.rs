@@ -62,8 +62,10 @@
 
 mod build;
 mod config;
+mod constraint;
 mod crop;
 pub mod diagnostics;
+mod found;
 mod matcher;
 mod model;
 mod nms;
@@ -71,14 +73,19 @@ mod refine;
 mod resample;
 mod score;
 mod search;
+mod sweep;
+#[cfg_attr(not(feature = "rayon"), path = "no_threads.rs")]
+mod threads;
 
 pub use build::{ContourOrientation, ShapeModelBuilder};
 pub use config::{
     Contrast, Polarity, Refinement, ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig,
     ShapeSearchTuning,
 };
+pub use constraint::PoseConstraint;
 pub use crop::CropSpec;
-pub use matcher::{ShapeMatch, ShapeMatcher};
+pub use found::ShapeMatch;
+pub use matcher::ShapeMatcher;
 pub use model::ShapeModel;
 
 // Invariant 17.

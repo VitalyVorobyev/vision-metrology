@@ -5,7 +5,7 @@ calibrated camera. Use it to report a measured diameter in millimetres, to recti
 or to put several cameras in one frame.
 
 It uses a calibration and does not produce one. You supply the intrinsics, the lens
-distortion and the camera's pose; [importers](#load-a-calibration) read two JSON formats.
+distortion and the camera's pose; [importers](#load-a-calibration) read three kinds of JSON file.
 
 ## Measure on a plane
 
@@ -122,10 +122,10 @@ one in millimetres under perspective.
 
 ## Poses
 
-A `Pose3` is always **camera from reference**: `pose * p` takes a point in the reference
-frame to the camera frame. Translations are in millimetres. A pose in the opposite
-direction gives plausible but wrong numbers, so invert it first if your calibration exports
-reference from camera.
+The `Pose3` of a camera is always **camera from reference**: `pose * p` takes a point in the reference
+frame to the camera frame. (`HeightMap::add` takes another pose: map from points.) Translations
+are in millimetres. A pose in the opposite direction gives plausible but wrong numbers, so invert it first if
+your calibration exports reference from camera.
 
 In Rust, `pose_from_matrix` makes one from a 4×4 matrix of `f64`, as calibration files and
 robots give it. In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
@@ -178,9 +178,11 @@ part whose perspective changes across the view.
 | Rust (`metric::io`) | Python | Reads |
 |---|---|---|
 | `import_rig_extrinsics` | `load_rig_extrinsics` | The rig export of `calibration-rs` 0.7 to 1.6; poses are camera from rig |
+| `import_laser_plane` | `load_laser_plane` | The laser exports of `calibration-rs` 1.0 to 1.6, for [stripes](laser.md#from-a-calibration-export): one camera, or a rig with poses as above |
 | `import_table_calibration` | `load_table_calibration` | A `calibration.json` with one `sensor2camera` pose per camera; the reference is camera 0 |
 
-Both return one `(CameraModel, Pose3)` per camera, in millimetres. A camera that cannot be
+Each returns one `(CameraModel, Pose3)` per camera, in millimetres; `import_laser_plane` adds the
+`LaserPlane`. A camera that cannot be
 used is an error that names it, for example `camera1`: a zero focal length, a rotation that is
 not one, a transposed camera matrix, or a model that `CameraModel` does not represent: a tilted
 (Scheimpflug) sensor, a fisheye projection, or a distortion other than Brown-Conrady with five
@@ -191,7 +193,8 @@ coefficients.
 Several cameras that agree do not prove the scale right. A plane height that is wrong for all of
 them makes every length wrong by the same factor, and their residuals stay small. Compare a length
 with one that you know from outside. For a single view that is a gauge on the plane. For a rig it
-is the path of the part, from an encoder or a robot:
+is the path of the part, from an encoder or a robot. `trajectory` is the result of
+`RigPoseEstimator.estimate`:
 
 ```python
 encoder = vm.Measured(1250.0, 0.6)  # mm, and its standard deviation

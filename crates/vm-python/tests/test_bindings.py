@@ -11,7 +11,10 @@ Run with:
 import ast
 import inspect
 import json
+import os
 import re
+import signal
+import time
 from pathlib import Path
 
 import numpy as np
@@ -242,6 +245,16 @@ def test_fit_rigid_recovers_a_pose_and_reports_its_covariance():
     assert np.trace(at_centre) < cov[1, 1] + cov[2, 2]
 
 
+def test_a_pose_fit_that_did_not_converge_has_no_covariance():
+    src, dst = _pose_pairs(0.4, 1.0, [12.0, -7.0])
+    dst = dst + np.random.default_rng(1).normal(0.0, 0.1, dst.shape).astype(np.float32)
+    cfg = vm.FitConfig(loss="huber", loss_scale=0.05, max_iters=1)
+    for fit in (vm.fit_rigid, vm.fit_similarity):
+        pose = fit(src, dst, config=cfg)
+        assert pose.status == "not_converged"
+        assert pose.covariance is None and pose.point_covariance(0.0, 0.0) is None
+
+
 def test_fit_similarity_with_weights_and_ransac():
     src, dst = _pose_pairs(-0.9, 1.5, [3.0, 40.0], n=40, seed=2)
     dst[::4] = (np.random.default_rng(3).random((10, 2)) * 150.0).astype(np.float32)
@@ -344,6 +357,27 @@ def test_shape_model_reports_its_structure():
     pts = model.reference_points()
     assert len(pts) == model.point_counts[0]
     assert all(len(p) == 2 for p in pts)
+
+
+def test_shape_pose_constraint_of_a_model_and_a_match():
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    held = model.constraint
+    assert isinstance(held, vm.PoseConstraint)
+    assert 20 < held.position <= model.point_counts[0]
+    assert abs(held.weakest_direction) <= np.pi / 2
+    assert held.angle > 4 and held.scale > 4
+    assert "PoseConstraint(position=" in repr(held)
+    (match,) = vm.ShapeMatcher().find(image, model)
+    assert match.constraint.position == pytest.approx(held.position, rel=0.1)
+
+
+def test_shape_model_of_edges_in_one_direction_is_loose():
+    edge = np.full((120, 160), 60, np.uint8)
+    edge[:, 80:] = 180
+    held = vm.ShapeModel(edge, (30.0, 20.0, 100.0, 80.0)).constraint
+    assert held.position < 0.1
+    assert abs(held.weakest_direction) == pytest.approx(np.pi / 2, abs=0.02)
 
 
 def test_shape_model_mask_restricts_extraction_to_the_region_drawn():
@@ -568,6 +602,77 @@ def test_shape_matcher_dtype_dispatch_agrees_with_u8():
     assert len(m8) == len(m16) == len(m32) == 1
     assert abs(m8[0].x - m16[0].x) < 1e-3
     assert abs(m8[0].x - m32[0].x) < 1e-3
+
+
+def test_shape_matcher_finds_the_same_on_any_number_of_threads():
+    model = vm.ShapeModel(make_bracket(), BRACKET_ROI)
+    scene = make_bracket(cx=115.0, cy=70.0, angle=0.6)
+    config = vm.ShapeSearchConfig(max_matches=None, min_score=0.3)
+
+    def found(matcher):
+        matches = matcher.find(scene, model)
+        return [(m.x, m.y, m.angle, m.scale, m.score) for m in matches], matcher.truncated
+
+    expected = found(vm.ShapeMatcher(config))
+    assert expected[0]
+    for threads in [1, 2, 3, 8]:
+        assert found(vm.ShapeMatcher(config, threads=threads)) == expected
+
+    for threads in [0, 257]:
+        with pytest.raises(vm.ConfigError, match="threads"):
+            vm.ShapeMatcher(threads=threads)
+
+
+def ends_in_a_fork(call, seconds):
+    """Whether `call` returns in a forked child, which is stopped after `seconds`."""
+    child = os.fork()
+    if child == 0:
+        status = 1
+        try:
+            call()
+            status = 0
+        finally:
+            os._exit(status)
+    deadline = time.monotonic() + seconds
+    while True:
+        done, status = os.waitpid(child, os.WNOHANG)
+        if done:
+            return status == 0
+        if time.monotonic() > deadline:
+            os.kill(child, signal.SIGKILL)
+            os.waitpid(child, 0)
+            return False
+        time.sleep(0.0005)
+
+
+def needs_fork(test):
+    test = pytest.mark.filterwarnings("ignore:.*fork.*:DeprecationWarning")(test)
+    return pytest.mark.skipif(not hasattr(os, "fork"), reason="this system does not fork")(test)
+
+
+@needs_fork
+def test_a_matcher_with_threads_searches_after_a_fork():
+    """A fork copies no threads, and a search in the child must not wait for them."""
+    model = vm.ShapeModel(make_bracket(), BRACKET_ROI)
+    scene = make_bracket(cx=115.0, cy=70.0)
+    matcher = vm.ShapeMatcher(threads=2)
+    expected = matcher.find(scene, model)[0].x
+
+    def search():
+        assert matcher.find(scene, model)[0].x == expected
+
+    assert ends_in_a_fork(search, 30.0)
+
+
+@needs_fork
+def test_a_matcher_with_threads_can_be_dropped_in_a_fork():
+    """The fork may catch a thread on its way to sleep, about once in 250 times."""
+    model = vm.ShapeModel(make_bracket(), BRACKET_ROI)
+    scene = make_bracket(cx=115.0, cy=70.0)
+    for _ in range(400):
+        matchers = [vm.ShapeMatcher(threads=8)]
+        matchers[0].find(scene, model)
+        assert ends_in_a_fork(matchers.clear, 10.0)
 
 
 def test_shape_model_unsupported_dtype_names_the_supported_ones():
@@ -2192,6 +2297,46 @@ def test_calibration_importers_name_the_camera_they_refuse():
         vm.load_table_calibration(json.dumps(table).encode())
 
 
+def test_load_laser_plane_reads_one_camera_and_a_rig():
+    path = FIXTURES_DIR / "laserline_device.json"
+    [(cam, pose, sheet)] = vm.load_laser_plane(str(path))
+    assert cam.intrinsics.fx == pytest.approx(899.70256, abs=1e-3)
+    np.testing.assert_array_equal(pose, np.eye(4))
+    # Metres on the wire, and its normal already points at the camera.
+    assert sheet.offset == pytest.approx(478.7301, abs=1e-3)
+    assert sheet.normal == pytest.approx((-0.2872174, 0.0003231, -0.9578654), abs=1e-6)
+
+    rig = vm.load_laser_plane((FIXTURES_DIR / "rig_laserline_device.json").read_bytes())
+    assert len(rig) == 2
+    assert rig[1][1][0, 3] == pytest.approx(-60.0, abs=1e-3)
+    # The other sign on the wire.
+    assert rig[1][2].normal[2] == pytest.approx(-0.9119065, abs=1e-6)
+    assert rig[1][2].offset == pytest.approx(455.95606, abs=1e-3)
+    # `test_gil.py` checks that a kind-less document is refused.
+    for name in ("rig_extrinsics_typed.json", "table_calibration.json"):
+        with pytest.raises(ValueError):
+            vm.load_laser_plane(str(FIXTURES_DIR / name))
+
+
+def test_load_laser_plane_says_what_is_wrong():
+    text = (FIXTURES_DIR / "laserline_device.json").read_text()
+
+    def load(edit):
+        doc = json.loads(text)
+        edit(doc)
+        return vm.load_laser_plane(json.dumps(doc).encode())
+
+    tilt = {"type": "scheimpflug", "tilt_x": 0.087, "tilt_y": 0.0}
+    with pytest.raises(ValueError, match="kind"):
+        load(lambda d: d.update(kind="rig_extrinsics"))
+    with pytest.raises(ValueError, match="camera0: .*tilted"):
+        load(lambda d: d["camera"].update(sensor=tilt))
+    with pytest.raises(ValueError, match="camera0: .*metres"):
+        load(lambda d: d["laser_plane"].update(distance=478.73))
+    with pytest.raises(ValueError, match="camera0: .*sign, unit or frame"):
+        load(lambda d: d["laser_plane"].update(distance=-0.47873))
+
+
 def test_load_table_calibration_reads_the_real_fixture():
     path = str(FIXTURES_DIR / "table_calibration.json")
     cams = vm.load_table_calibration(path)
@@ -2436,6 +2581,52 @@ def test_corr_displacement_says_when_the_image_edge_cut_the_window_off():
     cut = vm.displacement(prev, _render_corr_frame(sample, (120, 120), dx=-5.5), cfg)
     assert cut.status == "image_edge"
     assert "image_edge" in repr(cut)
+
+
+def test_corr_displacement_takes_uint16_and_float32():
+    sample = _value_noise_sampler(seed=2)
+    prev = _render_corr_frame(sample, (120, 120))
+    curr = _render_corr_frame(sample, (120, 120), dx=2.37, dy=-1.84)
+    cfg = vm.DisplacementConfig(window=(30.0, 30.0, 60.0, 60.0))
+    plain = vm.displacement(prev, curr, cfg)
+    for dtype, gain in [(np.uint16, 200.0), (np.float32, 1 / 255)]:
+        d = vm.displacement((prev * gain).astype(dtype), (curr * gain).astype(dtype), cfg)
+        assert d.status == "accepted"
+        assert abs(d.dx - plain.dx) < 1e-3 and abs(d.dy - plain.dy) < 1e-3
+    with pytest.raises(ValueError, match="same dtype"):
+        vm.displacement(prev, curr.astype(np.uint16), cfg)
+    bad = curr.astype(np.float32)
+    bad[60, 60] = np.nan
+    with pytest.raises(ValueError, match="NaN"):
+        vm.displacement(prev.astype(np.float32), bad, cfg)
+
+
+def test_corr_says_when_an_edge_does_not_fix_the_position():
+    y, x = np.mgrid[:96, :96]
+    u = (x - 48) * np.cos(0.4) + (y - 48) * np.sin(0.4)
+    rng = np.random.default_rng(3)
+
+    def frame(shift):
+        clean = 128 + 40 * np.tanh((u - shift) / 1.2)
+        return np.clip(np.rint(clean + rng.normal(size=u.shape)), 0, 255).astype(np.uint8)
+
+    prev, curr = frame(0.0), frame(0.7)
+    window = (32.0, 32.0, 32.0, 32.0)
+    d = vm.displacement(prev, curr, vm.DisplacementConfig(window=window))
+    m = vm.find(vm.CorrTemplate(prev, window, vm.CorrTemplateConfig(rotation=False)), curr)
+    assert d.status == "not_fixed" and d.score > 0.9
+    assert m.fixed is False and m.score > 0.9 and "fixed=False" in repr(m)
+    assert d.covariance.shape == (2, 2) and m.covariance.shape == (3, 3)
+    assert not m.covariance[2].any()
+    for c in (d.covariance, m.covariance[:2, :2]):
+        loose = np.linalg.eigh(c)[1][:, 1]
+        assert abs(loose @ [-np.sin(0.4), np.cos(0.4)]) > 0.99
+
+    sample = _value_noise_sampler(seed=2)
+    textured = _render_corr_frame(sample, (96, 96))
+    ok = vm.displacement(textured, textured, vm.DisplacementConfig(window=window))
+    assert ok.status == "accepted" and np.sqrt(ok.covariance.diagonal().max()) < 0.05
+    assert vm.displacement(textured, 0 * textured, vm.DisplacementConfig(window=window)).covariance is None
 
 
 def test_corr_config_defaults_and_refine_tag():

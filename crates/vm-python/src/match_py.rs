@@ -1,6 +1,8 @@
 //! Python bindings for shape-based object detection.
 
-use crate::config::{ShapeModelConfig, ShapeSearchConfig};
+use std::num::NonZeroUsize;
+
+use crate::config::{ShapeModelConfig, ShapeSearchConfig, positive};
 use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
 use crate::error::value_error;
 use crate::repr::{PyRepr, class_repr};
@@ -179,6 +181,12 @@ impl ShapeModel {
         (o.x, o.y)
     }
 
+    /// How well the points of the finest level fix the pose of the part.
+    #[getter]
+    pub fn constraint(&self) -> crate::types::PoseConstraint {
+        self.inner.constraint().into()
+    }
+
     /// Points per pyramid level, finest first.
     #[getter]
     pub fn point_counts(&self) -> Vec<usize> {
@@ -316,21 +324,51 @@ impl ShapeModel {
     }
 }
 
+/// A matcher and the process that started its threads.
+struct Search {
+    matcher: NativeShapeMatcher,
+    threads: NonZeroUsize,
+    process: u32,
+}
+
+impl Search {
+    fn new(threads: NonZeroUsize) -> PyResult<Self> {
+        Ok(Self {
+            matcher: NativeShapeMatcher::with_threads(threads).map_err(value_error)?,
+            threads,
+            process: std::process::id(),
+        })
+    }
+
+    /// The matcher, with its threads. A fork copies the matcher without them, and a search
+    /// would wait for them for ever.
+    fn matcher(&mut self) -> PyResult<&mut NativeShapeMatcher> {
+        if self.threads.get() > 1 && self.process != std::process::id() {
+            *self = Self::new(self.threads)?;
+        }
+        Ok(&mut self.matcher)
+    }
+}
+
 /// Reusable coarse-to-fine shape matcher.
 #[pyclass]
 pub struct ShapeMatcher {
-    state: Shared<(NativeShapeMatcher, ShapeSearchConfig)>,
+    state: Shared<(Search, ShapeSearchConfig)>,
 }
 
 #[pymethods]
 impl ShapeMatcher {
     /// Create a matcher, optionally with an explicit search config.
+    ///
+    /// With `threads` above 1, at most 256, it starts that many threads of its own, which share
+    /// the work of each search. The result does not change.
     #[new]
-    #[pyo3(signature = (config=None))]
-    pub fn new(config: Option<ShapeSearchConfig>) -> Self {
-        Self {
-            state: Shared::new((NativeShapeMatcher::new(), config.unwrap_or_default())),
-        }
+    #[pyo3(signature = (config=None, threads=1))]
+    pub fn new(config: Option<ShapeSearchConfig>, threads: usize) -> PyResult<Self> {
+        let search = Search::new(positive("threads", threads)?)?;
+        Ok(Self {
+            state: Shared::new((search, config.unwrap_or_default())),
+        })
     }
 
     /// Locate `model` in a `(H, W)` `uint8`/`uint16`/`float32` image; returns
@@ -343,8 +381,9 @@ impl ShapeMatcher {
         model: &ShapeModel,
     ) -> PyResult<Bound<'py, PyList>> {
         let any = any_image_from_numpy(py, image)?;
-        let out = self.state.with(py, |(matcher, cfg)| {
+        let out = self.state.with(py, |(search, cfg)| {
             let native = cfg.to_native()?;
+            let matcher = search.matcher()?;
             with_any_image!(any, view => matcher.find(view, &model.inner, &native))
                 .map_err(value_error)
         })?;
@@ -357,7 +396,8 @@ impl ShapeMatcher {
     /// "not present" from "gave up".
     #[getter]
     pub fn truncated(&self, py: Python<'_>) -> bool {
-        self.state.with(py, |(matcher, _)| matcher.truncated())
+        self.state
+            .with(py, |(search, _)| search.matcher.truncated())
     }
 
     /// Current search configuration.

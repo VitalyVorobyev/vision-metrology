@@ -7,16 +7,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Shape matching
 
-- **A model of few points matches at a wrong place with a high score.** Seen on the fundus in the
-  [reduced photographs](../evidence/reduced-photographs.md), below 160 model points. Edges in one
-  direction leave the pose free along them, which is the likely cause and not yet shown. Report how
-  well the points fix the pose, or refuse such a model.
-
-- **A wrong pose above `min_score` hides a part whose score map is a ridge.** With under 24 points on
-  the top level the search descends a second time only when it finds nothing, so 53 of 2572 searches
-  still return a wrong pose ([evidence](../evidence/matching.md#few-points-on-the-coarsest-level)).
-  Always descending from the maxima of each single angle too left 19 losses instead of 59 of 1412
-  searches, for 1 to 55% more instructions with the part present, and it changes results.
+- **A wrong pose of 0.95 or more can still hide a part**, and a model whose position is held by few points
+  still matches in wrong places: `constraint` reports it and `find` returns the match
+  ([evidence](../evidence/matching.md#few-points-on-the-coarsest-level)).
 - **One huge pixel hides every part with `Contrast::FractionOfRange`.** The threshold is a share
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
   part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves
@@ -26,10 +19,13 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   `LeastSquares` reaches 1: try a last pass at 1 px.
 - **Anisotropic scale.** A 5-DOF search with a different refinement Jacobian. Design it
   from scratch when a use case exists; do not bolt it onto the 4-DOF pose structs.
-- **Quantized directions and a SIMD score loop.** On the cluttered fixture most of the
-  search is the candidate descent ([performance](../performance.md)). i8 directions with
-  i16 dot products would cut it, but the scores stop being bit-comparable to f32. Do it
-  as its own change with a documented tolerance policy.
+- **Quantized directions in the score loop.** Scoring takes 57% of a cluttered search, three
+  fifths of it in the sweep, and 90% on the circuit board. Blocks of constant width have taken 27% and 40% of the
+  instructions of these searches away, with identical scores. i8 directions with i16 dot
+  products would cut more, but the scores stop being bit-comparable to f32. Do it as its own change with a
+  documented tolerance policy.
+- **Gradient tiles are built on one thread.** With four threads they are the largest part left of a search
+  in clutter. `TiledField` would have to hand out its tiles as separate slices.
 - **`PreparedScene` for several models on one scene.** The shareable per-scene work is a
   small fraction of one search. Revisit only if a multi-model station measures the
   per-model overhead as material.
@@ -40,27 +36,16 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   enough from a radius of 8 px, with the same accuracy: a prototype fell from 1.15–1.7 times
   the 0.4.2 time to 1.03–1.25 in clutter.
 - **`find_scale_invariant` can verify at the wrong scale.** A 10 px disc at scale 0.7, with
-  an estimate of 0.706, comes back at 0.794 with a score of 0.999: the rebuilt model fits a
-  smooth edge at several scales.
-- **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
-  7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
+  an estimate of 0.706, comes back at 0.794 with a score of 0.999. The refinement turns the disc,
+  whose normals pass for a small rotation, and a good fit counts as diverged. In a trial that took such
+  a fit again without the rotation, the errors on discs of 4 to 7 px fell from 15 of 432 to 0.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 
 ## Measurement
 
-- **The covariance of `fit_rigid` and `fit_similarity` is not corrected for a robust loss.** It
-  is the weighted residual sum over `n − p`, which for a line or a circle states a fifth too little
-  at a Tukey radius of 3.5 σ ([ADR-0026](adr/0026-dimensions-and-their-uncertainty.md)). Take the
-  variance from `fit/uncertainty.rs`; the pose rows of the accuracy suite move.
-- **`FitStatus::Converged` can be said of a fit that still creeps.** Updates within the rounding of `f32`
-  count as settled at the end of the budget. With 1000 iterations instead of 100, 26 of 14 155 such lines and
-  circles within 3000 px of the origin moved by more than rounding, by up to 0.2 px: a Tukey loss
-  drops or takes a point after many small steps. Iterating in `f64` from a local origin, as the joint
-  fits do, would let `tol` decide.
-- **A robust fit through few points can keep an outlier** and lands far off, with and without
-  RANSAC ([evidence](../evidence/dimensions.md#outliers-among-few-points)). An exhaustive start
-  over all minimal subsets is cheap for 10 to 15 points: 120 triples for a circle through 10.
+- **A Tukey line through 5 or more points on an arc can rest on 2 of them**, `Converged` and with residuals of
+  0. Four points are an error. The fit should need more points than determine the line.
 - **A caliper reads a small round edge too far inside**, by about σ²/2r of the smoothing: 0.02 px at a
   radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private
@@ -79,8 +64,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`TranslationEstimator` has a phase bias under noise.** With 3 grey levels of noise in a
   96 px window, the worst bias over the subpixel phase is 0.019 px on texture blurred by
   sigma 1 px, 0.039 at 1.5 and 0.149 at 3. `displacement`, in a 64 px window on the same
-  images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. Find
-  the cause before choosing a remedy. The
+  images, has 0.008 px at sigma 1 and 0.003 at 3. Without noise it is at most 0.005 px. The
+  bilinear samples and slopes are the likely cause: in a trial, four-point weights and Scharr slopes brought 0.15 px
+  to 0.004. Untested are photographs, masks and the cost in time. The
   [reduced photographs](../evidence/reduced-photographs.md) show it too, a smaller one without
   noise, and wrong answers on the fundus at 3 grey levels.
 - **`displacement` can be wrong when all contrast lies in the outer 2 px of the window.** On a
@@ -151,6 +137,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`MeasureArc` obliquity** is checked against the arc tangent, which is right for
   features crossing the arc. A mode that measures the arc's own edge would check the radial
   direction.
+- **`pixel_to_plane` returns wrongly scaled lengths, without an error, for a plane whose normal has not
+  the length 1.** Refuse such a plane, or normalise it.
 - **`Curve::nearest` is a linear scan** of every segment, twice. Trigger: a consumer that
   queries a dense curve many times; it needs a spatial index or a start from the previous
   answer.
@@ -171,10 +159,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   only post-processing. Trigger: a consumer that needs a closed stroke outline or a
   trimmed tool path.
 
-- **`fit_similarity` with RANSAC can collapse onto one scene point.** When 18 of 30 matches
-  end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
-  a model that shrinks every point to one place fits them all. A bound on the scale, or a
-  consensus counted by distinct scene points, would exclude it.
 - **The error of a level stripe between two pixel rows is not in the stated deviation of a profile.**
   All samples of a level face share it, about 0.04 px, so a fine stripe without speckle states 0.6 of
   its real scatter ([evidence](../evidence/profiles.md#steps)). The guide asks for an allowance. The
@@ -206,10 +190,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`gaussian` from σ = 8 spreads one bad pixel over the image.** The box cascade keeps
   running sums, so a NaN makes every pixel to the right of and below its neighbourhood NaN,
   and one `f32::MAX` pixel ruins distant ones there.
-- **`ProfileSampler` panics on a station from about 1e17 px** away from the image. It documents
-  that only a non-finite station is an error, so the samples should be `None`.
-- **`LabelGrid::at`** in `segment/boundary.rs` indexes in `i32`, which overflows above 2³¹
-  pixels.
 - **The default caliper derivative locks to the pixel grid.** A bilinear profile's
   derivative has knots at the pixel boundaries, so the default strip locks in the phase
   sweep at every blur. `Derivative::Continuous` does not at larger σ (ADR-0021), but costs
@@ -227,11 +207,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **Exposure and gain compensation across cameras.** Estimate per-camera gain and offset
   from the overlap and apply them before compositing. Needs an accuracy fixture with a known
   exposure ratio.
-- **The lab's `/api/mosaic` composites on `z = 0` of the calibration's reference frame.**
-  For a rig whose reference frame is a camera, that plane passes through the camera centre
-  and the homography is singular. `examples/birdseye_mosaic.rs` estimates the target plane
-  from the images instead. Let `MosaicRequest` carry an explicit plane and return the overlap
-  ZNCC.
 
 ## Testing
 
@@ -247,8 +222,6 @@ moves results or meaning.
 
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
-- **`solve3` in `fit/circle.rs`** is a 3×3 solve that nalgebra provides (ADR-0002). nalgebra
-  may change the last bits, so replacing it needs an equivalence test.
 - **Allocation per call.** `segment`, binary `morph`, `chamfer_distance` and
   `build_graph_from_edgels` allocate their scratch on each call and offer no workspace, which
   invariant 6 asks for.
@@ -259,9 +232,16 @@ moves results or meaning.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 - **Rows are missing from the [speed page](../evidence/speed.md#speed),** because their
-  operators changed and an idle machine is needed to time them: `fit_ellipse`, `corr::find`,
-  `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
+  operators changed and an idle machine is needed to time them: `fit_line`, `fit_circle`,
+  `fit_ellipse`, `corr::find`, `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
   `Curve::frames`, and the smoother of the bead and edge trackers. The benches exist.
+- **`mask` has two types in Rust**: `Option<ImageView>` in `surface`, `HeightMap` and `local_stats`,
+  `Option<&ImageView>` in `prep`, the trackers and `corr`.
+- **`PlaneStep::angle` and `Volume::above`, `below` are `f64` without a standard deviation**, where
+  `Step::angle` and `Area::above`, `below` are `Measured`. The rustdoc gives no reason.
+- **Python: a rectangle has `hx` and `hy`**, but `half_size` in `MetrologyShape`, as in Rust.
+- **Python: a missing file is `ConfigError` from `ReferenceModel.load`** and `OSError` from
+  `load_laser_plane`.
 - **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook
   and the two tools with their own `Cargo.lock` are not checked.
 
@@ -286,14 +266,16 @@ moves results or meaning.
 - **Templates whose shorter side is just under 24, 48, 96 px stay the slow ones.** corrmatch
   keeps 12 px on the coarsest level, so 47 px is searched at half resolution and 48 px at a
   quarter. Most of the time goes to its correlation loop, so more speed has to come from there.
-- **Three Lucas-Kanade steps are too few on texture of little contrast in one direction.** On one
-  [photographed patch](../evidence/reduced-photographs.md) half of the `displacement` results are
-  more than 0.5 px off, and a quarter with 30 steps. Stop on the size of the step, with a limit.
-- **`corr` does not say when a template fixes its position in one direction only**, as on a straight
-  edge. The match along it is arbitrary, at a high score. The refiner's normal matrix knows; it
-  needs a status or a covariance in `CorrMatch`.
-- **`displacement` takes `u8` only.** `corr::find` takes `u16` and `f32`, and both share a refiner
-  that is generic. The signature, the bindings and the lab are what is left.
+- **More Lucas-Kanade steps.** **Decided: no.** Steps until one is shorter than 0.001 px, at most
+  30, help one photographed patch and make weak texture worse. On the development photographs the
+  results of `displacement` more than 0.5 px off rose from 98 to 200 of 18,810, and of those that it
+  accepts from 12 to 40. The status `NotFixed` marks these patches now.
+- **`NotFixed` misses edges that no lens blurred.** Of 200 straight edges that the pixels integrate,
+  up to 53 pass and are more than 0.5 px off without a blur, at most 1 with a Gaussian of 0.3 px,
+  and none from 0.5 px on. So do 14 of 240 drawn 8-bit stripes without noise, and 1 with noise of
+  0.1 grey levels: their rounding repeats. An `f32` image that was rounded and then scaled does not
+  show its rounding, so stripes of 2 grey levels without noise pass there. No photograph showed any
+  of these.
 - **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
   levels.** A coarse level can reject a match that is unique at full resolution. Measure how
   often before changing it: the check also catches repeated texture. On
@@ -304,14 +286,15 @@ moves results or meaning.
 
 ## Lab
 
-- **Colour becomes grey with different weights.** The browser server (Pillow's `convert("L")`,
-  `store.py`) maps pure red, green and blue to 76, 150 and 29; the desktop (`to_luma8`,
-  `state.rs`) to 54, 182 and 18. A colour file therefore measures on different pixels in the
-  two apps.
 - **The contour inventory renders every row.** Hundreds of rows are fine. Thousands, at a
   low `min_contrast`, need windowing or a visible cap. The canvas does not share the limit:
   stage2d's `PolylineSet` draws batched paths and picks through a spatial index.
 - **`ContourOut` drops free data:** per-point strengths and the junction node ids. Add them
   if a question needs them.
+- **The frame of a plane and the masked ZNCC of two images are computed in the lab**, twice, for the
+  mosaic. They belong in the library.
+- **A recipe accepts a nominal outside its own limits.**
+- **Grey of some files differs by one level between the two apps:** 16-bit colour, and JPEG with
+  subsampled colour.
 - **Desktop distribution is unsigned.** A real distribution needs a signing identity and
   macOS notarization.

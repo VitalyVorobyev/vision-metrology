@@ -14,7 +14,7 @@
 use vm_primitives::{AsImageView, DirectionField, Error, Image, Pixel};
 
 use super::config::{Contrast, Polarity};
-use super::matcher::ShapeMatch;
+use super::found::ShapeMatch;
 pub use super::model::LevelInfo;
 use super::model::ShapeModel;
 

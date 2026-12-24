@@ -1,7 +1,7 @@
 # Speed
 
 Timings of the benchmarked operators: Criterion estimates, one thread, Apple M4 Pro, idle
-machine, Rust 1.100 release build.
+machine, Rust 1.100 release build. Other work ran beside the first six, which makes them about 5% too long.
 The headline numbers are in the [performance guide](../performance.md).
 
 ## Speed
@@ -10,17 +10,38 @@ Shape matching on a 1280×1024 scene with an 800-point model:
 
 | Operation | Time |
 |---|---|
-| model creation | 0.24 ms |
-| full 360° `find`, clean scene | 1.9 ms |
-| full 360° `find`, heavily cluttered scene | 3.3 ms |
-| tracked `find` (±60 px ROI, ±10° prior) | 0.70 ms |
-| full 360° `find`, `greediness = 0.0` | 2.8 ms |
-| `find` over a 0.8–1.25× scale range | 12.7 ms |
+| model creation | 0.28 ms |
+| full 360° `find`, clean scene | 1.7 ms |
+| full 360° `find`, heavily cluttered scene | 2.9 ms |
+| tracked `find` (±60 px ROI, ±10° prior) | 0.69 ms |
+| full 360° `find`, `greediness = 0.0` | 2.2 ms |
+| `find` over a 0.8–1.25× scale range | 7.8 ms |
 | full-frame direction field (not computed during `find`) | 1.75 ms |
 | 2-D edge detection, `u8`, full frame, a slanted step | 2.6 ms |
 
 Scale-invariant search (estimate, resample, verify) is about 2.2–2.4× faster than scanning
 the equivalent scale range on the same scene, with the same found-rate and accuracy.
+
+### Shape matching on several threads
+
+How much of the time of a full 360° `find` threads take off, against the same search on one thread. The
+best of 20 to 450 searches of each, in turn, on an M4 Pro with 8 fast cores and other work on it, so
+the shares can be too small. The results were identical.
+
+| Scene | 2 threads | 4 | 8 |
+|---|---:|---:|---:|
+| 1280×1024, clean | 20% | 30% | 28% |
+| 1280×1024, cluttered | 25% | 39% | 38% |
+| the same without the part | 27% | 42% | 38% |
+| 1280×1024, tracked (±60 px, ±10°) | −3% | −3% | −8% |
+| 1280×1024, clean, 0.8–1.25× scale | 34% | 50% | 50% |
+| 5120×4096, cluttered, one part | 27% | 44% | 51% |
+| Circuit board, 960×720, 43 pads, score 0.65 | 35% | 64% | 66% |
+| Arduino board, 960×720, one region taught | 43% | 63% | 69% |
+| Bearing, 960×948, one region taught | 32% | 43% | 45% |
+
+Threads share the sweep of the coarsest level and the candidates of the levels below. The pyramid, the
+gradient tiles and the refinement stay on one.
 
 Continuous profiles (`ProfileSampler`) on a 1280×1024 `u8` frame,
 stations on a circle of radius 300 px with radial directions, offsets 0.5 px apart:
@@ -40,9 +61,6 @@ Other operators:
 
 | Operation | Time |
 |---|---|
-| `fit_circle`, 500 points | 2.0 µs |
-| `fit_circle`, 500 points, Tukey loss | 4.1 µs |
-| `fit_line`, 500 points | 0.92 µs |
 | `fit_rigid` / `fit_similarity`, 100 pairs | 1.08 / 1.10 µs |
 | `fit_rigid`, 100 pairs, Tukey loss | 2.2 µs |
 | `fit_rigid`, 1000 pairs | 8.5 µs |

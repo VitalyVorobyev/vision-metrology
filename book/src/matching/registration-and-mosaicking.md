@@ -11,11 +11,15 @@ those primitives.
   `f32` images. Best suited for textured surfaces lacking crisp geometric contours. It has no scale search.
   `find` returns `None`, and `find_topk` an empty list, when no place reaches `min_score`. The
   position and the angle are refined to a fraction of a pixel. Texture in one direction only, such
-  as a straight edge, fixes the position across it and not along it.
-- **`corr::displacement`:** the shift of one window between two `u8` frames. An integer correlation search
+  as a straight edge, fixes the position across it and not along it. `CorrMatch::fixed` is then
+  `false`, and `covariance` says in which direction.
+- **`corr::displacement`:** the shift of one window between two frames of `u8`, `u16` or
+  `f32`. An integer correlation search
   finds the best pixel, a quadratic surface through the scores around it gives the peak, and
   Lucas–Kanade iterations refine that by default.
-  Use the shift only when `status` is `DisplacementStatus::Accepted`.
+  Use the shift only when `status` is `DisplacementStatus::Accepted`. `NotFixed` means that the window
+  does not fix the shift in both directions. Both checks can miss an edge that no lens blurred, or that is
+  drawn without noise.
 
 ## Masked Translation Registration (`TranslationEstimator`)
 

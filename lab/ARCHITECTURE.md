@@ -48,20 +48,36 @@ React UI ── LabBackend ─┬─ httpBackend  ── openapi-fetch ──►
   `types.rs`), `id` included. Changes to it must be additive. `state` is the UI's: the
   backend never sets it.
 
+- **A recipe is one JSON document**, `recipes/recipe-N.json`, the same in both apps. Its format and
+  rules are written twice, in `recipe_schemas.py` and `recipe.rs`; `recipe_rules.json` lists what
+  both must refuse, and with which words. A file of another format version is listed as unreadable
+  and left alone. A recipe refers to its model and calibration by id and by the SHA-256 of the
+  stored file. A draft that brings the hash of another file is refused; without a hash it takes
+  the present one. A deleted recipe leaves an empty `recipe-N.deleted`, so its id is not given
+  again.
+- **An inspection is computed in one place per transport**, `inspection.py` and
+  `commands/inspect.rs`: find, `explain`, a fit on the plane where there is one, `relate` and
+  `Tolerance::check`. A fault of a frame is a result of that frame. The UI sends one request per
+  frame with the version it started with, so a run shows its progress, can be stopped, and never
+  mixes two versions. Filter, summary and CSV are the UI's (`state/inspection.ts`), so both apps
+  write the same file.
+
 ### Desktop specifics
 
 - **Commands are async.** Every heavy command wraps its work in `spawn_blocking`, so the
   window keeps painting.
 - **Images are registered by path.** `images_scan_dir` reads headers only;
   `images_open_paths` registers files without copying, and `AppState` decodes on demand
-  behind a small LRU. Dropped files arrive as paths too: the Library's `FileDrop`
+  behind a small LRU. The file is hashed when it is opened, opened again and run on; other
+  contents replace the entry's hash and drop its pixels and tiers (`state/files.rs`). Dropped files arrive as paths too: the Library's `FileDrop`
   (`@vitavision/workbench`) takes a `PathSource` built on `pickImages` and
   `LabBackend.onFileDrop`, which listens to the webview's native drag and drop.
   `images_upload` (bytes over IPC) handles a bare `File`.
 - **Tiers are cached on disk.** The tiers are `thumb` 256, `preview` 1024 and `full`. Each
-  is PNG-encoded once into `{app_cache}/tiers/{sha256}/{tier}.png` and served to the
+  is PNG-encoded once into `{app_cache}/grey-tiers/{sha256}/{tier}.png` and served to the
   webview as an `asset:` URL (`convertFileSrc`, scoped to `$APPCACHE`). Keying on the pixel
-  hash makes the cache survive reopening a file. In-memory crops (rectify, model crop) come
+  hash makes the cache survive reopening a file, and the UI asks for a tier again when the hash
+  of an image changes. In-memory crops (rectify, model crop) come
   back as bytes.
 - **State.** `src-tauri/src/state.rs` holds the registries (images, models,
   calibrations), rebuilt at startup from the app-data directory. A file it cannot read is
@@ -71,10 +87,11 @@ React UI ── LabBackend ─┬─ httpBackend  ── openapi-fetch ──►
   (`{image_id, done, total}`) reports each thumbnail `prewarm_thumbnails` renders.
 - **Desktop-only filesystem commands** have no HTTP route because a browser cannot read
   local filesystem paths directly: `images_scan_dir`, `images_open_paths`,
-  `prewarm_thumbnails`, `pickImages`, `pickFolder`, and native file drops (`onFileDrop`).
+  `prewarm_thumbnails`, `pickImages`, `pickFolder`, `text_file_save` (its save dialog is opened
+  by the command, and it writes only `.csv` and `.json`), and native file drops (`onFileDrop`).
   `LabBackend.canOpenFiles()` gates those filesystem affordances in the UI; all vision
   operations (`teach_preview`, curated `models_create`, `model_geometry`, `model_crop`,
-  `find` tuning, `batch_find`, `measure`, `rectify`, `displacement`, `mosaic`, `load_samples`,
+  `find` tuning, `batch_find`, `measure`, `recipes_*`, `image_check`, `rectify`, `displacement`, `mosaic`, `load_samples`,
   and `delete` lifecycle) have full HTTP and Tauri parity.
 - **Crash screen.** `shell/CrashScreen.tsx` is an error boundary plus global error
   handlers. It renders with inline styles and no package imports, so it still works when
