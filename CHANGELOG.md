@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-24
+
+This release measures dimensions, regions, surfaces and laser profiles, each with a guide from the
+image to the result. **It changes names, results and defaults:** the
+[migration table](#migration) lists what to change, and which calls run without an error and give
+other results.
+
 ### Added
 
 - **From a laser scan to a step, a gap or a volume in millimetres**, in Rust and Python, with a
