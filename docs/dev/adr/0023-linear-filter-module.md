@@ -29,7 +29,7 @@ limits the module to Gaussian, box, binomial, median and grayscale morphology.
    - Float paths are checked against an f64 naive separable reference with the same
      truncation and `Clamp` borders. The bound is a few ulp of the storage type, not
      bit-identity, because summation order differs.
-   - The oracle agreed with scipy
+   - An independent program with the same definitions agreed with scipy
      ([`tools/filter_bench` of 0.5.0](https://github.com/VitalyVorobyev/vision-metrology/blob/v0.5.0/tools/filter_bench/README.md)).
 3. **Gaussian by σ, with the method chosen by measurement.** An exact folded FIR is the
    baseline. Above a crossover σ, a cascade of three extended boxes is used, with a stated
