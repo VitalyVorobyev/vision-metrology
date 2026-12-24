@@ -1,4 +1,4 @@
-//! Stored shape models written before a change still load after it.
+//! Stored models written before a change still load after it.
 //!
 //! `fixtures/shape_model_v5.json` is a format-5 document written by the
 //! `ShapeModel::to_bytes` of the release that introduced format 5, from an
@@ -9,6 +9,7 @@
 //! documents are derived from it by removing the fields those versions lacked.
 
 use vision_metrology::matching::{ContourOrientation, Polarity, ShapeModel, ShapeModelConfig};
+use vision_metrology::surface::ReferenceModel;
 use vision_metrology::{Error, Point2f, Polyline2f};
 
 const V5: &[u8] = include_bytes!("fixtures/shape_model_v5.json");
@@ -165,4 +166,18 @@ fn a_model_with_an_open_range_is_not_saved() {
             Err(e) => assert!(!stored && matches!(e, Error::InvalidConfig(_)), "{e}"),
         }
     }
+}
+
+/// The same promise for a reference model: `fixtures/reference_model_v1.bin` was learned from
+/// five 4×3 images, each with one other pixel left out. Never regenerate it.
+#[test]
+fn a_format_1_reference_loads_and_writes_back_byte_for_byte() {
+    const V1: &[u8] = include_bytes!("fixtures/reference_model_v1.bin");
+    let model = ReferenceModel::from_bytes(V1).expect("a format-1 document loads");
+    assert_eq!((model.width(), model.height(), model.images()), (4, 3, 5));
+    assert_eq!(model.count().data(), [4, 4, 4, 4, 4, 5, 5, 5, 5, 5, 5, 5]);
+    assert!(
+        model.to_bytes() == V1,
+        "the stored format changed: bump the version instead"
+    );
 }

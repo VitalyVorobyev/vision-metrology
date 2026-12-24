@@ -26,6 +26,7 @@ A setting or an argument that has no meaning for any image raises `ConfigError`,
 
 from __future__ import annotations
 
+import os
 from typing import Dict, List, Optional, Sequence, Tuple, Union, final, overload
 
 import numpy as np
@@ -2490,6 +2491,147 @@ class FilterWorkspace:
         """The image minus its opening: bright details narrower than the square."""
     def black_hat(self, img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
         """The closing minus the image: dark details narrower than the square."""
+    def local_stats(
+        self,
+        img: ImageAny,
+        radius: int,
+        mask: Optional[ImageU8] = None,
+        border: str = "clamp",
+        value: float = 0.0,
+    ) -> LocalStats:
+        """Same as the function `local_stats`."""
+
+@final
+class LocalStats:
+    """Mean, spread and number of the valid pixels around each pixel, from `local_stats`."""
+
+    @property
+    def mean(self) -> npt.NDArray[np.float32]:
+        """Mean of the valid pixels in the square, NaN where there is none."""
+    @property
+    def std(self) -> npt.NDArray[np.float32]:
+        """Standard deviation, with the number of pixels as the divisor. NaN where `count` is 0."""
+    @property
+    def count(self) -> npt.NDArray[np.uint32]:
+        """Number of valid pixels in the square."""
+
+@final
+class Limit:
+    """By how much a pixel must deviate from the reference to be marked: by more than
+    **both** values.
+
+    `absolute` is in grey levels of the image. Set it to a difference that would not matter
+    anywhere on the part, about 10 for an 8-bit image. `relative` is a multiple of the pixel's
+    spread over the good images, which counts as at least 0.29 grey levels, the error of rounding, in a
+    `uint8` or `uint16` image."""
+
+    absolute: float
+    relative: float
+    def __new__(cls, absolute: float = 0.0, relative: float = 5.0) -> Limit: ...
+
+@final
+class InspectConfig:
+    """Settings of a `SurfaceInspector`.
+
+    - `bright`, `dark`: the `Limit` for pixels brighter and darker than the reference; None does
+      not look for them.
+    - `shift_tolerance`: how far, in pixels along x and y, the part may lie from the place it
+      was learned at; 0 to 4. A pixel then deviates only by what lies outside the range of the reference
+      within that distance. Leave it at 0 when the good images already lie as far off as the
+      inspected ones will.
+    - `min_images`: pixels learned from fewer images are not judged; at least 2."""
+
+    bright: Optional[Limit]
+    dark: Optional[Limit]
+    shift_tolerance: float
+    min_images: int
+    def __new__(
+        cls,
+        *,
+        bright: Optional[Limit] = Limit(0.0, 5.0),
+        dark: Optional[Limit] = Limit(0.0, 5.0),
+        shift_tolerance: float = 0.0,
+        min_images: int = 3,
+    ) -> InspectConfig: ...
+
+@final
+class ReferenceModel:
+    """What good parts look like: the mean and the spread of every pixel over the images it
+    learned from.
+
+    It takes one image at a time and keeps none. Add 20 or more images, of different parts, that
+    hold every variation a good part may show; more is better. Every image must show the part
+    in the same place to a fraction of a pixel."""
+
+    def __new__(cls, width: int, height: int) -> ReferenceModel: ...
+    def add(self, image: ImageAny, mask: Optional[ImageU8] = None) -> None:
+        """Learn from one image of a good part; with a `mask`, only where it is not 0. Raises
+        `ValueError` for another size and for a NaN or infinite pixel that the mask does not
+        leave out; the model is then as it was."""
+    def merge(self, other: ReferenceModel) -> None:
+        """Add what `other` learned, as if its images had been added here."""
+    @property
+    def width(self) -> int:
+        """Width of the images in pixels."""
+    @property
+    def height(self) -> int:
+        """Height of the images in pixels."""
+    @property
+    def images(self) -> int:
+        """Number of images learned."""
+    def mean(self) -> npt.NDArray[np.float32]:
+        """Mean of each pixel in grey levels, NaN where no image was learned."""
+    def spread(self) -> npt.NDArray[np.float32]:
+        """Standard deviation of each pixel from image to image, in grey levels, with
+        `count - 1` as the divisor. NaN where fewer than two images were learned."""
+    def count(self) -> npt.NDArray[np.uint32]:
+        """Number of images that each pixel was learned from."""
+    def save(self, path: Union[str, os.PathLike[str]]) -> None:
+        """Write the model to a file that `load` reads."""
+    @staticmethod
+    def load(path: Union[str, os.PathLike[str]]) -> ReferenceModel:
+        """Read a model written by `save`. Raises `ConfigError` for any other file."""
+
+@final
+class SurfaceInspector:
+    """Compares images with a `ReferenceModel` and marks what deviates. Reuse one inspector
+    for many images. It keeps what it needs of the model as it was: images added later do not
+    change it."""
+
+    def __new__(
+        cls, reference: ReferenceModel, config: Optional[InspectConfig] = None
+    ) -> SurfaceInspector: ...
+    @property
+    def config(self) -> InspectConfig:
+        """A copy of the settings it was built with."""
+    def region(self) -> ImageU8:
+        """255 where the reference can judge a pixel, 0 where it saw too few images."""
+    def inspect(self, image: ImageAny, mask: Optional[ImageU8] = None) -> Inspection:
+        """Compare `image` with the reference; with a `mask`, only where it is not 0. A part
+        without a defect gives empty masks. Raises `ValueError` for another size, for a NaN or
+        infinite pixel that the mask does not leave out."""
+
+@final
+class Inspection:
+    """What a `SurfaceInspector` found in one image."""
+
+    @property
+    def deviation(self) -> npt.NDArray[np.float32]:
+        """Difference to the reference in its grey levels, positive where the image is
+        brighter; 0 where a pixel was not judged."""
+    @property
+    def bright(self) -> ImageU8:
+        """255 where the image is brighter than the limit allows."""
+    @property
+    def dark(self) -> ImageU8:
+        """255 where the image is darker than the limit allows."""
+    @property
+    def mask(self) -> ImageU8:
+        """`bright` and `dark` together."""
+    @property
+    def judged(self) -> int:
+        """Number of pixels judged. A pixel outside the mask, or one that too few good images
+        covered, is never marked."""
 
 @final
 class ShapeMatcher:
@@ -3924,6 +4066,19 @@ def top_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) ->
     """White top-hat (img - open(img)) on uint8."""
 def black_hat(img: ImageU8, radius: int, border: str = "clamp", value: int = 0) -> ImageU8:
     """Black top-hat (close(img) - img) on uint8."""
+def local_stats(
+    img: ImageAny,
+    radius: int,
+    mask: Optional[ImageU8] = None,
+    border: str = "clamp",
+    value: float = 0.0,
+) -> LocalStats:
+    """Mean, standard deviation and number of the valid pixels in the square of side
+    `2 * radius + 1` around each pixel. The time does not depend on `radius`, at most 1023.
+
+    A pixel is valid where `mask` is not 0; NaN and infinite pixels never are. `border` is
+    "clamp" (default), "reflect101" or "constant" with `value`, which `img`'s type must be able
+    to hold."""
 def erode_binary(img: ImageU8, shape: str = "square", radius: int = 1) -> ImageU8:
     """Shrink the non-zero regions of a mask, from the image border too: outside counts as zero.
     `shape` is "square" or "disk" and `radius` its half size in pixels."""

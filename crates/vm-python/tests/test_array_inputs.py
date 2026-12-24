@@ -314,6 +314,34 @@ for _name in ["erode_gray", "dilate_gray", "open_gray", "close_gray", "morph_gra
     case(_name, lambda img, f=getattr(vm, _name): f(img, 2), img=noise())
     case(f"FilterWorkspace.{_name}",
          lambda img, m=_name: getattr(vm.FilterWorkspace(), m)(img, 2), img=noise())
+case("local_stats", lambda img, mask: vm.local_stats(img, 2, mask),
+     img=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("local_stats[f32]", lambda img, mask: vm.local_stats(img, 2, mask),
+     img=noise().astype(np.float32) / 3, mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("FilterWorkspace.local_stats", lambda img, mask: vm.FilterWorkspace().local_stats(
+    img, 2, mask), img=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+
+
+def learned(image=None, mask=None):
+    """A reference of three images, or of those and `image`."""
+    model = vm.ReferenceModel(56, 40)
+    for k in range(3):
+        model.add((noise() // 4 + k).astype(np.uint8))
+    if image is not None:
+        model.add(image, mask)
+    return model
+
+
+def reference_data(model):
+    return [model.images, model.mean(), model.spread(), model.count()]
+
+
+case("ReferenceModel.add", lambda image, mask: reference_data(learned(image, mask)),
+     image=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("ReferenceModel.add[u16]", lambda image, mask: reference_data(learned(image, mask)),
+     image=noise().astype(np.uint16) * 9, mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
+case("SurfaceInspector.inspect", lambda image, mask: vm.SurfaceInspector(learned()).inspect(
+    image, mask), image=noise(), mask=keep_mask((40, 56), (slice(3, 9), slice(20, 31))))
 case("FilterWorkspace.box_mean", lambda img: vm.FilterWorkspace().box_mean(img, 2),
      img=noise())
 case("FilterWorkspace.binomial", lambda img: vm.FilterWorkspace().binomial(img, 4),

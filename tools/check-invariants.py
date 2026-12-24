@@ -105,7 +105,8 @@ REGISTRY_REL = "tools/datasets/registry.json"
 KNOWN_DATASETS = [
     "DamSegment", "HPatches", "POT-210", "POT-280", "PlanarTrack", "REVIEW", "DRIVE", "HRF",
     "STARE", "CHASE_DB1", "Crack500", "CRACK500", "CFD", "CrackForest", "CrackTree",
-    "DeepCrack", "GAPs", "Oxford Affine", "MVTec AD", "MVTec ITODD", "BSDS500", "KITTI",
+    "DeepCrack", "GAPs", "Oxford Affine", "MVTec AD", "MVTec ITODD",
+    "KolektorSDD", "DeepPCB", "VisA", "NEU-DET", "BSDS500", "KITTI",
     "MegaDepth", "ScanNet", "ETH3D", "Middlebury", "EuRoC", "TUM RGB-D", "GAN_Synth_Adhesive",
 ]
 
