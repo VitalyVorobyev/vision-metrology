@@ -699,3 +699,16 @@ pub(super) fn scharr(tpl: &[f32], (tw, th): (usize, usize), x: usize, y: usize) 
     let gy = smooth(at(0, 2), at(1, 2), at(2, 2)) - smooth(at(0, 0), at(1, 0), at(2, 0));
     (gx / RAMP_GAIN, gy / RAMP_GAIN)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::turn;
+
+    #[test]
+    fn a_turn_moves_the_pixels_about_the_centre_of_the_template() {
+        let at = |pixel, gradient| turn(pixel, (5, 3), gradient, 2.0);
+        assert_eq!(at((2, 1), (1.0, 1.0)), 0.0);
+        assert_eq!(at((4, 1), (3.0, 1.0)), 1.0);
+        assert_eq!(at((2, 2), (1.0, 3.0)), -0.5);
+    }
+}
