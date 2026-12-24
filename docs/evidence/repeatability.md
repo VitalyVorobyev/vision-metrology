@@ -69,7 +69,7 @@ fail in 7 % of the pairs [12 %] with the stated `sigma`, and never with the obse
 ## What fails
 
 - **Not located: 8 of 77 panels in the bright field.** The others scored 0.98 or more. The coarsest level of the model has 11
-  points, a [known cause](matching.md#real-data-how-often-a-search-loses-the-part). With `max_levels` = 4 none is lost.
+  points, a [known cause](matching.md#few-points-on-the-coarsest-level). A search that finds nothing now tries again, and loses 1 of the 77.
 - **Another ring, 8 px too wide, for 5 of 33 rivets in the bright field.** `n_used` under 75 % and the nominal value show all 5.
 - **Over 1 px from the other lights in the dark field, and no check sees it: 18 of 34 lengths of the hole [26 of 42] and 6 of 34
   widths of the tab [8 of 42].** The hole's ends are flatter than the half circles of a slot, and the tab's edge is a double line.

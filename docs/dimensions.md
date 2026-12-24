@@ -79,8 +79,7 @@ tilted camera, where a circle is an ellipse, and it loses the covariance.
   0.2 mm per pixel.
 - **Choose the robust radius from the scatter of the edge points**, at 4 to 6 times. With
   a larger one, points that are off by less than the radius stay in the fit and shift it. With one
-  below 3 times the scatter, good points are lost. Take the scatter over several parts: at 5 times the
-  median one, 2 of 44 fits of a line did not converge in the default 20 iterations. With `max_iters` = 100 all did.
+  below 3 times the scatter, good points are lost. Take the scatter over several parts.
 - **The plane must be the surface that carries the edge.** See
   [metric measurement](metric.md#measure-on-a-plane).
 

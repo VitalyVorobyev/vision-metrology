@@ -244,10 +244,13 @@ pub struct FitConfig {
     pub loss: RobustLoss,
     /// RANSAC consensus stage before refinement. `None` fits all points.
     pub ransac: Option<RansacConfig>,
-    /// Maximum refinement iterations. `0` returns the algebraic solution. When they run out,
-    /// [`Fit::status`] is [`FitStatus::NotConverged`].
+    /// Maximum refinement iterations, 100 by default. `0` returns the algebraic solution. When
+    /// they run out, [`Fit::status`] is [`FitStatus::NotConverged`], unless the last update was
+    /// within the rounding of `f32`.
     pub max_iters: usize,
-    /// Stop when the parameter update falls below this, in pixels. At 0 or a negative value
+    /// Stop when the parameter update falls below this, in pixels. Rounding can keep the updates
+    /// above the default of 1e-4 when the coordinates are over about 600: such a fit takes all
+    /// `max_iters` iterations. At 0 or a negative value
     /// every one of the `max_iters` iterations runs, at infinity one. Every fitter returns
     /// [`Error::InvalidConfig`] for NaN.
     pub tol: f32,
@@ -280,7 +283,7 @@ impl Default for FitConfig {
         Self {
             loss: RobustLoss::None,
             ransac: None,
-            max_iters: 20,
+            max_iters: 100,
             tol: 1e-4,
         }
     }

@@ -98,25 +98,55 @@ A part is lost when a pose with a score of at least 0.7 exists and the search, a
 poses that exist come from searches with other floors, other ranges and one pyramid level less.
 The data is 23 folders of can ends with 893 frames, models taught at 8 floors from 0 to 1200, and
 full turns that begin at two to four different angles: 15 816 searches. Every second frame served to
-find the causes, and the others to confirm them.
+find the causes, and the others to confirm them. The table is without the second descent
+[below](#few-points-on-the-coarsest-level).
 
-| | Lost before | Lost now |
+| | Lost when the turn is cut at its beginning | Lost when it is closed, as now |
 |---|---:|---:|
 | all searches | 0.59% | 0.51% |
 | the turn begins one coarse angle step after the part, 1391 further searches | 7.7% | 0.7% |
 | coarsest level of 24 points or more, 12 568 searches | 0.21% | 0.10% |
-| coarsest level of fewer points, 3248 searches | 2.1% | 2.1% |
 
 - **The beginning of the turn.** A part shortly before it can win its best coarse pose on the first
   angle of the grid, and the finer levels could then not step back across the beginning. They can
   now.
 - **Few points on the coarsest level.** Eight or ten points score above 0.95 over a ridge several
   angle steps long and at many wrong places. The ridge can peak where the finer levels no longer
-  reach the part. The score at the part itself is 0.95 to 1.00 there, so neither
-  `coarse_score_factor` nor `greediness` nor `max_candidates` helps.
+  reach the part. A search that finds nothing from the peaks now descends a second time, from the
+  best positions of the single angles.
 
 On 797 synthetic scenes with weak contrast, clutter, a hidden corner, shading and parallel bars,
-one part was lost. On a part of fine lines, whose coarsest level has 10 points, it was 18 of 120.
+one part was lost.
+
+### Few points on the coarsest level
+
+Models with fewer than 24 points there, without and with the second descent:
+
+| | Searches | Lost without | Lost with |
+|---|---:|---:|---:|
+| 77 parts, a model of one rigid body with 11 points | 77 | 8 | 1 |
+| 91 parts, 6 such models of one body, turns that begin at four angles | 1092 | 31 | 3 |
+| the confirmation frames, every second one of the 23 folders | 2572 | 75 | 57 |
+| of these, the search found nothing | | 22 | 4 |
+| of these, the search found a wrong pose | | 53 | 53 |
+
+- **What is left** is nearly all wrong poses that score above `min_score`, 44 of the 53 in one folder.
+  A search that finds something does not descend again, so its result is the same, bit for bit.
+- **Cost, in instructions.** With the part found, 0.3% more on average and 2.3% for the dearest model.
+  On photographs without the part, with the default `max_candidates`, 10% more on average and at most 63%. With 24 points or more on the
+  coarsest level it is 2% and 25% there.
+- **False matches.** 29 models that match under 10% of 85 unrelated photographs found 16 in 2465
+  searches, without and with it. The other 8 models found 481 without and 492 with it, in 680.
+- **How many positions.** The second descent takes a quarter of `max_candidates` and at most 32. **This number was
+  chosen after the confirmation frames had been seen, so the results on them are optimistic.** In
+  688 of the 1092 searches 22 parts were lost without it, 6 with 16 positions and none with 32. With 128 the
+  confirmation frames lose no fewer, and on 40 of the photographs the models that match few of
+  them found 14 instead of 7.
+- **Two parts in one image**, on 400 synthetic images of a part of fine lines with 10 points there: one was
+  missing in 59, and still is in 56, because a search that finds one part does not descend again. With one
+  level less none was missing in the first 100, where the default missed one in 12.
+- **Fewer levels**, so that the coarsest has 16 points, lose none of the 77 parts, but take 16 times
+  the instructions with the part and 24 times without, and change most results.
 
 ## Real data: the can-end chain
 

@@ -142,7 +142,8 @@ impl Span {
     }
 }
 
-/// Emit every strict 3-D local maximum of `cur` over `(x, y, angle)`.
+/// Emit every strict 3-D local maximum of `cur` over `(x, y, angle)` to `peaks`, and to
+/// `shoulders` the maxima over `(x, y)` alone, which a neighbouring angle beats.
 ///
 /// The angle dimension is not optional. Without it a single object produces one
 /// candidate per angle step — up to 40 at a coarse level — and the candidate
@@ -161,54 +162,66 @@ pub(crate) fn collect_local_maxima(
     angle: f32,
     scale: f32,
     threshold: f32,
-    out: &mut Vec<Candidate>,
+    peaks: &mut Vec<Candidate>,
+    shoulders: &mut Vec<Candidate>,
 ) {
     let (mw, mh) = (span.width(), span.height());
     if mw == 0 || mh == 0 {
         return;
     }
-    let planes = [prev, cur, next];
+    // Whether `v` at `(ix, iy)` beats its neighbours in the plane `da` angle steps away.
+    let beats = |plane: &[f32], da: i32, (ix, iy): (usize, usize), v: f32| {
+        (-1i32..=1).all(|dy| {
+            (-1i32..=1).all(|dx| {
+                if (da, dy, dx) == (0, 0, 0) {
+                    return true;
+                }
+                let (nx, ny) = (ix as i32 + dx, iy as i32 + dy);
+                let nv = if nx < 0 || ny < 0 || nx >= mw as i32 || ny >= mh as i32 {
+                    f32::NEG_INFINITY
+                } else {
+                    plane[ny as usize * mw + nx as usize]
+                };
+                let earlier = (da, dy, dx) < (0, 0, 0);
+                if earlier { v > nv } else { v >= nv }
+            })
+        })
+    };
 
     for iy in 0..mh {
         for ix in 0..mw {
             // Aborted positions were written as -inf, so this rejects them too.
             let v = cur[iy * mw + ix];
-            if v < threshold {
+            if v < threshold || !beats(cur, 0, (ix, iy), v) {
                 continue;
             }
-            let mut is_max = true;
-            'nb: for (pi, plane) in planes.iter().enumerate() {
-                let da = pi as i32 - 1;
-                for dy in -1i32..=1 {
-                    for dx in -1i32..=1 {
-                        if da == 0 && dy == 0 && dx == 0 {
-                            continue;
-                        }
-                        let (nx, ny) = (ix as i32 + dx, iy as i32 + dy);
-                        let nv = if nx < 0 || ny < 0 || nx >= mw as i32 || ny >= mh as i32 {
-                            f32::NEG_INFINITY
-                        } else {
-                            plane[ny as usize * mw + nx as usize]
-                        };
-                        let earlier = (da, dy, dx) < (0, 0, 0);
-                        let ok = if earlier { v > nv } else { v >= nv };
-                        if !ok {
-                            is_max = false;
-                            break 'nb;
-                        }
-                    }
-                }
-            }
-            if is_max {
-                out.push(Candidate {
-                    x: span.x0 + ix as i32,
-                    y: span.y0 + iy as i32,
-                    angle,
-                    scale,
-                    score: v,
-                });
-            }
+            let out = if beats(prev, -1, (ix, iy), v) && beats(next, 1, (ix, iy), v) {
+                &mut *peaks
+            } else if v > 0.0 {
+                &mut *shoulders
+            } else {
+                // Where nothing scores, every angle has a first position and none has a best.
+                continue;
+            };
+            out.push(Candidate {
+                x: span.x0 + ix as i32,
+                y: span.y0 + iy as i32,
+                angle,
+                scale,
+                score: v,
+            });
         }
+    }
+}
+
+/// How many candidates a second descent takes, for a first one of at most `max`.
+///
+/// On real parts, 16 recover most of the lost parts, 32 recover as many as 128, and more add
+/// false matches and time.
+pub(crate) fn second_budget(max: usize) -> usize {
+    match max {
+        0 => 32,
+        _ => max.div_ceil(4).min(32),
     }
 }
 
@@ -234,7 +247,13 @@ pub(crate) fn cap_candidates(cands: &mut Vec<Candidate>, max: usize) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Candidate, Grid, Span, cap_candidates, collect_local_maxima};
+    use super::{Candidate, Grid, Span, cap_candidates, collect_local_maxima, second_budget};
+
+    /// Also when the first descent has no cap.
+    #[test]
+    fn the_second_descent_is_always_capped() {
+        assert_eq!([0, 1, 6, 128, 5000].map(second_budget), [32, 1, 2, 32, 32]);
+    }
 
     #[test]
     fn a_full_circle_angle_grid_is_cyclic_and_evenly_spaced() {
@@ -290,8 +309,18 @@ mod tests {
             cur[y * 5 + x] = 0.9;
         }
         let neg = vec![f32::NEG_INFINITY; 25];
-        let mut out = Vec::new();
-        collect_local_maxima(&neg, &cur, &neg, span, 0.0, 1.0, 0.5, &mut out);
+        let (mut out, mut shoulders) = (Vec::new(), Vec::new());
+        collect_local_maxima(
+            &neg,
+            &cur,
+            &neg,
+            span,
+            0.0,
+            1.0,
+            0.5,
+            &mut out,
+            &mut shoulders,
+        );
         assert_eq!(out.len(), 1, "{out:?}");
         assert_eq!((out[0].x, out[0].y), (1, 1));
     }
@@ -310,13 +339,35 @@ mod tests {
         better[4] = 0.9;
         let neg = vec![f32::NEG_INFINITY; 9];
 
-        let mut out = Vec::new();
-        collect_local_maxima(&neg, &cur, &neg, span, 0.0, 1.0, 0.5, &mut out);
+        let (mut out, mut shoulders) = (Vec::new(), Vec::new());
+        collect_local_maxima(
+            &neg,
+            &cur,
+            &neg,
+            span,
+            0.0,
+            1.0,
+            0.5,
+            &mut out,
+            &mut shoulders,
+        );
         assert_eq!(out.len(), 1, "isolated peak is a maximum");
 
         out.clear();
-        collect_local_maxima(&neg, &cur, &better, span, 0.0, 1.0, 0.5, &mut out);
+        assert!(shoulders.is_empty());
+        collect_local_maxima(
+            &neg,
+            &cur,
+            &better,
+            span,
+            0.0,
+            1.0,
+            0.5,
+            &mut out,
+            &mut shoulders,
+        );
         assert!(out.is_empty(), "the neighbouring angle scores higher");
+        assert_eq!(shoulders.len(), 1, "but no position of this angle does");
     }
 
     #[test]

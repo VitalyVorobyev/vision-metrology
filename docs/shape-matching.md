@@ -161,11 +161,18 @@ config that no search can use, such as a NaN, a range that ends before it starts
 negative size, is an error. NaN and infinite pixels hold no edge, so an image without a finite
 pixel gives an empty list too.
 
-**A model with few points on its coarsest level** can lose a part that would score 0.95: about 2% of
-[searches on real frames](evidence/matching.md#real-data-how-often-a-search-loses-the-part) with
-fewer than 24 points there, and 0.1% with more. `ShapeModel::level_info` reports the number. A high
-`min_contrast` on fine lines is the usual cause, so try a lower one first. A `tuning.max_levels` of
-one less than `num_levels()` finds most of these parts too, at about 14 times the work.
+**A model with few points on its coarsest level**, fewer than about 24, can still miss a part in two
+cases ([evidence](evidence/matching.md#few-points-on-the-coarsest-level)):
+
+- **Several parts in one image.** The search tries more positions only when it finds nothing at all. If it finds one of
+  two parts, it does not look again for the other: on fine lines one was missing in 59 of 400 images,
+  and still is in 56.
+- **A wrong pose that scores above `min_score`** is returned in place of the part.
+
+`ShapeModel::level_info` reports the number of points. A high `min_contrast` on fine lines is the usual cause,
+so try a lower one first. Else build the model with a `tuning.max_levels` of one less than
+`num_levels()`. That found both parts in all of 100 images where the default missed one in 12, at 10 to 25 times the
+work.
 
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
@@ -216,7 +223,10 @@ greedy abort — that part is proportional to genuine structure in the scene.
 `ShapeSearchTuning::max_candidates` (default 128) bounds how many coarse-level
 candidates descend the pyramid. On a textured scene the cap can bite;
 `ShapeMatcher::truncated()` reports when it did, which distinguishes "not
-present" from "gave up".
+present" from "gave up". When these candidates lead to no match, the search tries a quarter
+as many others, at most 32, which `truncated()` does not count. **An image without the part therefore takes a little longer**: 10% on average for
+models with few points on the coarsest level and 2% for others with the default cap, and
+[at most 63%](evidence/matching.md#few-points-on-the-coarsest-level).
 
 ## Persisting a model
 
