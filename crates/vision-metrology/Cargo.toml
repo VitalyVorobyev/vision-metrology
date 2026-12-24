@@ -400,10 +400,6 @@ name = "caliper_spacing"
 required-features = ["measure"]
 
 [[test]]
-name = "caliper_bits"
-required-features = ["measure"]
-
-[[test]]
 name = "measure_numeric_alloc"
 required-features = ["measure"]
 

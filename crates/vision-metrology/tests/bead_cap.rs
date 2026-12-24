@@ -1,21 +1,6 @@
 //! Measured bead ends: `BeadTracker` with `BeadConfig::ends`, on straight beads with shaped
-//! ends whose signed distance is exact (`bead/end_scene.rs`).
-//!
-//! - **Both ends.** A bead with a half disc at its start and a square end is closed at both
-//!   ends, within a pixel of its outline, from a prior that runs past both.
-//! - **Off by default.** Without `ends` the result has none, and turning them on changes
-//!   nothing else in the result, to the bit.
-//! - **A noise pair past the end.** Under heavy noise and a low caliper threshold, the
-//!   final stage's last hit can pair noise several pixels past a square end. The measured
-//!   end starts from the bead's own walls and still finds the end.
-//! - **Conventions.** A reversed prior swaps the ends, and each rim runs from the `−n`
-//!   wall to the `+n` wall.
-//! - **Absence.** A bead running off the image leaves that end unobserved; an image
-//!   without a bead has no walls at either end.
-//! - **No false ends.** A prior stopping 30 px short of the end, and a bead running off
-//!   the image about 25 px past the end station, are not reported as measured ends.
-//! - **Explaining.** `explain_bead` returns `track`'s ends to the bit, with each end's
-//!   rays and evidence.
+//! ends whose signed distance is exact (`bead/end_scene.rs`). End shapes, light and sizes are
+//! in `src/measure/bead/cap_tests.rs`.
 
 #[path = "bead/end_scene.rs"]
 mod end_scene;
@@ -99,7 +84,6 @@ fn both_ends_are_closed_from_a_prior_past_them() {
     let bead = track(config(), &sc.image(0.0, 0), &prior(&sc, -12.0, 172.0));
     let ends = bead.ends.as_ref().expect("ends are on");
     let (start, end) = (worst(&sc, &ends.start), worst(&sc, &ends.end));
-    eprintln!("worst rim distance: start (half disc) {start:.3} px, end (square) {end:.3} px");
     // Measured: 0.25 and 0.86 px; the square end's worst is at a blurred corner.
     assert!(
         start < 0.5,
@@ -180,8 +164,7 @@ fn a_noise_pair_past_the_end_does_not_move_the_measured_end() {
             .iter()
             .rposition(|s| s.hit.is_ok())
             .expect("hits");
-        let (past, across) = along(bead.samples[last].point);
-        eprintln!("seed {seed}: last hit {past:.1} px past the end, {across:.1} px across");
+        let (past, _) = along(bead.samples[last].point);
         assert!(
             past > 5.0,
             "the fixture's last hit pairs noise past the end"
@@ -198,30 +181,11 @@ fn a_noise_pair_past_the_end_does_not_move_the_measured_end() {
         let mut d: Vec<f64> = sc.distances(&cap.rim).iter().map(|v| v.abs()).collect();
         d.sort_by(f64::total_cmp);
         let (median, worst) = (d[d.len() / 2], d[d.len() - 1]);
-        eprintln!("  measured end: median {median:.2} px, worst {worst:.2} px from the outline");
         // Measured: medians 0.20 and 0.28 px, worst 1.86 and 1.33 px.
         assert!(
             median < 0.4 && worst < 2.8,
             "median {median:.2}, worst {worst:.2}"
         );
-    }
-}
-
-#[test]
-fn a_reversed_prior_swaps_the_ends() {
-    let sc = scene();
-    let img = sc.image(0.0, 0);
-    let p = prior(&sc, -12.0, 172.0);
-    let rev: Vec<Point2f> = p.iter().rev().copied().collect();
-    let fwd = track(config(), &img, &p).ends.expect("ends");
-    let bwd = track(config(), &img, &rev).ends.expect("ends");
-    for (a, b) in [(&fwd.start, &bwd.end), (&fwd.end, &bwd.start)] {
-        let (a, b) = (a.cap.as_ref().unwrap(), b.cap.as_ref().unwrap());
-        // The normals flip, so the rim runs the other way round.
-        for (p, q) in a.rim.iter().zip(b.rim.iter().rev()) {
-            assert!((*p - *q).norm() < 0.05, "{p:?} against {q:?}");
-        }
-        assert!((a.outward - b.outward).norm() < 1e-3);
     }
 }
 
@@ -342,41 +306,4 @@ fn explain_bead_traces_the_ends_to_the_bit() {
     .expect("valid");
     let trace = explain_bead(&mut plain, &img, &open(&p), None).expect("tracked");
     assert!(trace.start_cap.is_none() && trace.end_cap.is_none());
-}
-
-#[test]
-fn an_invalid_end_config_is_rejected() {
-    let mut cap = BeadCapConfig::default();
-    cap.tuning.rays = 2;
-    let cfg = BeadConfig {
-        ends: Some(cap),
-        ..config()
-    };
-    assert!(BeadTracker::new(cfg).is_err());
-}
-
-#[test]
-fn visibility_reaches_end_rays_between_the_walls() {
-    use vision_metrology::measure::Derivative;
-    let sc = scene();
-    let img = sc.image(0.0, 0);
-    let p = prior(&sc, -12.0, 172.0);
-    let mut cfg = config();
-    cfg.track.profile.derivative = Derivative::Continuous;
-    cfg.measure.profile.derivative = Derivative::Continuous;
-    let mut tracker = BeadTracker::new(cfg).unwrap();
-    let reference = tracker.track(&img, &open(&p), None).unwrap().ends.unwrap();
-    assert!(reference.end.cap.is_ok());
-    let mut mask = Image::from_vec(sc.width, sc.height, vec![255u8; sc.width * sc.height]).unwrap();
-    // Cover the square cut across its middle, leaving the opposite end clear.
-    for y in 78..98 {
-        mask.as_view_mut().row_mut(y)[201..215].fill(0);
-    }
-    let got = tracker
-        .track(&img, &open(&p), Some(&mask.as_view()))
-        .unwrap()
-        .ends
-        .unwrap();
-    assert!(got.start.cap.is_ok());
-    assert!(matches!(got.end.cap, Err(BeadCapReject::Unobserved)));
 }

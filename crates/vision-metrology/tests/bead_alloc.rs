@@ -70,7 +70,6 @@ fn a_warmed_up_tracker_allocates_only_its_result() {
         } else {
             "coupled"
         };
-        eprintln!("{mode}: {count} allocations (bound {bound})");
         assert!(
             count <= bound,
             "{mode}: {count} allocations, more than {bound}"
@@ -96,7 +95,6 @@ fn measured_ends_allocate_only_their_rims() {
     };
     let (count, bead) = second_call(cfg);
     let bound = 4 + bead.track.passes.len() + 4;
-    eprintln!("measured ends: {count} allocations (bound {bound})");
     assert!(count <= bound, "{count} allocations, more than {bound}");
     let ends = bead.ends.expect("ends are on");
     assert!(

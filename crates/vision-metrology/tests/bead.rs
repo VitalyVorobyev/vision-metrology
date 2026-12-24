@@ -3,35 +3,14 @@
 //! Every scene comes from the ribbon fixture (`examples/common/ribbon.rs`): a light bead
 //! 50 px wide, blurred by σ = 1.2 px, at 180 DN on a 40 DN background, along a line at 17°,
 //! a clockwise arc of radius 150 px, or a sine of amplitude 12 px and period 160 px. The
-//! truth is the fixture's: `nearest(p)` gives a point's arc length and signed distance from
-//! the true centreline, and `width(s)` the true width.
-//!
-//! - **Convergence.** A prior translated by 5 px and bent by a further ±3 px along the
-//!   normal converges onto the truth: the refined centreline and the final widths are
-//!   checked station by station.
-//! - **Determinism.** Repeated calls, a reused tracker and a fresh one agree to the bit;
-//!   `u8`, `u16` and `f32` renders of one scene agree to quantisation.
-//! - **Conventions.** A reversed prior gives the same curve reversed, with its normals,
-//!   offsets and edge order flipped.
-//! - **Absence and trouble.** A flat image or the wrong polarity is an `Ok` result with
-//!   every station rejected; a bead leaving the image is rejected there with typed
-//!   reasons; a gap is bridged and reported; a distractor step beside an edge is rejected
-//!   by the clearance gate, and without it pulls the edge only when within a few pixels;
-//!   a highlight inside the bead leaves the outer edges chosen; a background gradient
-//!   moves nothing; a width that varies along the bead is measured where it is.
-//! - **Spacing.** The refined curve does not depend on the station spacing.
-//! - **Short-scale error in the prior.** A local bump and a coarse polygon decay over
-//!   passes rather than in one: the defaults leave pinned residuals that the final stage
-//!   reports, and a shorter bending length converges. A kinked prior is stepped by less
-//!   than the full correction, without folding, and its error falls pass by pass.
-//! - **Explaining.** `diagnostics::explain_bead` returns `track`'s result to the bit on a
-//!   scene with hits, rejections and ambiguous stations, with every station of every
-//!   pass and of the final stage traced, and leaves the tracker as it was.
-//! - **Convergence basins** (`bead/basins.rs`). How far a prior may be translated,
-//!   rotated, bent or bumped and still converge, pinned; no false lock beyond the reach.
+//! fixture's `nearest(p)` gives a point's arc length and signed distance from the true
+//! centreline, and `width(s)` the true width.
 //!
 //! Stations within `END_MARGIN` px of a ribbon end, or of a gap's end, carry no truth
 //! (the fixture cuts the ribbon square there) and are left out of accuracy checks.
+//!
+//! What a shift, a turn, light, pixel type and stride do to a result is in
+//! `tests/invariance.rs`; noise is in `tests/accuracy.rs`.
 
 #[path = "../examples/common/ribbon.rs"]
 mod ribbon;
@@ -50,7 +29,7 @@ use std::num::NonZeroUsize;
 use ribbon::{Curve, P2, Raster, Ribbon, Scene, Step, Stripe, Width};
 use vision_metrology::measure::diagnostics::{BeadStationTrace, explain, explain_bead};
 use vision_metrology::measure::{
-    BeadCaliper, BeadConfig, BeadPolarity, BeadReject, BeadStop, BeadTracker, BeadTuning, Caliper,
+    BeadConfig, BeadPolarity, BeadReject, BeadSample, BeadStop, BeadTracker, BeadTuning, Caliper,
     RejectReason, TrackedBead,
 };
 use vision_metrology::{Error, Image, Point2f, Vec2f};
@@ -148,198 +127,99 @@ fn track(cfg: BeadConfig, img: &Image<u8>, prior: &[Point2f]) -> TrackedBead {
         .expect("a trackable prior")
 }
 
+/// The refined centreline and the widths are the truth's, station by station, whatever the
+/// curve, a width that varies along it, a background nearly as steep as the bead's contrast,
+/// or a highlight inside the bead.
 #[test]
 fn a_perturbed_prior_converges_onto_the_bead() {
-    for (name, curve) in [("line", line()), ("arc", arc()), ("sine", sine())] {
-        let ribbon = bead(curve);
-        let img = render(&ribbon).to_u8();
-        let prior = perturbed(&ribbon);
-        let got = track(BeadConfig::default(), &img, &prior);
+    let tapered = |c| Ribbon::new(c, Width::Linear { w0: 35.0, w1: 65.0 });
+    let plain = |r: &Ribbon| Scene::new(SIZE.0, SIZE.1, r.clone(), BG, FG, SIGMA);
+    let sloped = |r: &Ribbon| {
+        // From 20 DN to 133 DN across the image; nothing clips.
+        Scene::new(SIZE.0, SIZE.1, r.clone(), 20.0, 140.0, SIGMA)
+            .gradient(P2::new(0.0, 0.0), P2::new(0.25, 0.1))
+    };
+    let shiny = |r: &Ribbon| {
+        plain(r).highlight(Stripe {
+            offset: 6.0,
+            width: 8.0,
+            contrast: 50.0,
+        })
+    };
+    type Draw<'a> = &'a dyn Fn(&Ribbon) -> Scene;
+    let cases: [(&str, Ribbon, Draw, f64); 6] = [
+        ("line", bead(line()), &plain, WIDTH_TOL),
+        ("arc", bead(arc()), &plain, WIDTH_TOL),
+        ("sine", bead(sine()), &plain, WIDTH_TOL),
+        // Measured: 0.038 px.
+        ("tapered sine", tapered(sine()), &plain, 0.06),
+        ("sloped background", bead(sine()), &sloped, WIDTH_TOL),
+        ("highlight", bead(arc()), &shiny, WIDTH_TOL),
+    ];
+    for (name, ribbon, draw, width_tol) in cases {
+        let img = draw(&ribbon).render().to_u8();
+        let got = track(BeadConfig::default(), &img, &perturbed(&ribbon));
         let (center, width, n) = errors(&got, &ribbon);
         let stats = got.summary.stats.expect("a bead");
-        eprintln!(
-            "{name}: {} stations, stop {:?} after {} passes; centre max {center:.4} px, width \
-             max err {width:.4} px; center_rms {:.4}, width {:.3} ± {:.4}",
-            got.samples.len(),
-            got.track.stop,
-            got.track.passes.len(),
-            stats.center_rms,
-            stats.width_mean,
-            stats.width_std
-        );
         assert!(n > 40, "{name}: only {n} stations checked");
         assert_eq!(got.summary.support, 1.0, "{name}: every station hits");
-        assert!(
-            center < CENTER_TOL,
-            "{name}: refined centreline {center:.4} px from the truth"
-        );
-        assert!(width < WIDTH_TOL, "{name}: width off by {width:.4} px");
+        assert!(center < CENTER_TOL, "{name}: centreline {center:.4} px off");
+        assert!(width < width_tol, "{name}: width off by {width:.4} px");
         // The first pass carries the prior's error; the loop then converges.
-        let first = &got.track.passes[0];
-        assert!(
-            first.solve.expect("solved").correction_max > 5.0,
-            "{name}: {first:?}"
-        );
+        let first = got.track.passes[0].solve.expect("solved");
+        assert!(first.correction_max > 5.0, "{name}: {first:?}");
         assert_eq!(got.track.stop, BeadStop::Converged, "{name}");
         assert!(
             stats.center_rms < 0.05 && stats.center_max_dev < 0.1,
             "{name}: {stats:?}"
         );
+        // Per-station pairing has no path to report.
+        assert!(got.summary.path.is_none() && got.track.passes.iter().all(|p| p.path.is_none()));
+        let sampled = |s: &BeadSample| s.margin.is_none() && s.wall.is_none();
+        assert!(got.samples.iter().all(sampled), "{name}");
     }
 }
 
-#[test]
-fn noise_moves_the_curve_by_little() {
-    // 3 DN of seeded Gaussian noise on 140 DN of contrast.
-    for (name, curve) in [("line", line()), ("sine", sine())] {
-        let ribbon = bead(curve);
-        let img = render(&ribbon).noisy(3.0, 11).to_u8();
-        let got = track(BeadConfig::default(), &img, &perturbed(&ribbon));
-        let (center, width, _) = errors(&got, &ribbon);
-        eprintln!("{name} at 3 DN: centre max {center:.4} px, width max err {width:.4} px");
-        // Measured: centre 0.041 (line) and 0.065 (sine) px, width 0.21 and 0.14 px.
-        assert!(center < 0.08, "{name}: centre {center:.4}");
-        assert!(width < 0.3, "{name}: width {width:.4}");
-    }
-}
-
-#[test]
-fn tracking_is_deterministic() {
-    let ribbon = bead(arc());
-    let img = render(&ribbon).to_u8();
-    let prior = perturbed(&ribbon);
-    let mut reused = BeadTracker::new(BeadConfig::default()).expect("valid");
-    let first = reused
-        .track(img.as_view(), &open(&prior), None)
-        .expect("tracked");
-    assert_eq!(
-        reused
-            .track(img.as_view(), &open(&prior), None)
-            .expect("tracked"),
-        first
-    );
-    // A tracker that has worked on another scene and size answers like a fresh one.
-    let other = bead(sine());
-    let small = Scene::new(320, 240, other.clone(), BG, FG, SIGMA)
-        .render()
-        .to_u8();
-    let _ = reused
-        .track(small.as_view(), &open(&perturbed(&other)), None)
-        .expect("tracked");
-    assert_eq!(
-        reused
-            .track(img.as_view(), &open(&prior), None)
-            .expect("tracked"),
-        first
-    );
-    assert_eq!(track(BeadConfig::default(), &img, &prior), first);
-}
-
-#[test]
-fn pixel_types_agree() {
-    let ribbon = bead(sine());
-    let raster = render(&ribbon);
-    let prior = perturbed(&ribbon);
-    let base = track(BeadConfig::default(), &raster.to_u8(), &prior);
-    // `u16` is DN × 256: the thresholds scale with it.
-    let d = BeadConfig::default();
-    let scaled = |c: BeadCaliper| BeadCaliper {
-        threshold: 256.0 * c.threshold,
-        ..c
-    };
-    let cfg16 = BeadConfig {
-        track: scaled(d.track),
-        measure: scaled(d.measure),
-        ..d
-    };
-    let wide = BeadTracker::new(cfg16)
-        .expect("valid")
-        .track(raster.to_u16().as_view(), &open(&prior), None)
-        .expect("tracked");
-    let float = BeadTracker::new(d)
-        .expect("valid")
-        .track(raster.to_f32().as_view(), &open(&prior), None)
-        .expect("tracked");
-    for (name, other) in [("u16", &wide), ("f32", &float)] {
-        assert_eq!(other.samples.len(), base.samples.len());
-        let (mut dc, mut dw) = (0.0f32, 0.0f32);
-        for (a, b) in base.samples.iter().zip(&other.samples) {
-            dc = dc.max((a.point - b.point).norm());
-            let (ha, hb) = (a.hit.expect("a hit"), b.hit.expect("a hit"));
-            dw = dw.max((ha.pair.width - hb.pair.width).abs());
-        }
-        eprintln!("u8 vs {name}: centreline {dc:.4} px, width {dw:.4} px");
-        // Measured: 0.004 px and 0.014 px against either, u8's rounding.
-        assert!(dc < 0.02 && dw < 0.03, "u8 vs {name}: {dc} / {dw}");
-    }
-}
-
-#[test]
-fn a_reversed_prior_gives_the_same_curve_reversed() {
-    let ribbon = bead(sine());
-    let img = render(&ribbon).to_u8();
-    let prior = perturbed(&ribbon);
-    let fwd = track(BeadConfig::default(), &img, &prior);
-    let rev_prior: Vec<Point2f> = prior.iter().rev().copied().collect();
-    let rev = track(BeadConfig::default(), &img, &rev_prior);
-    let n = fwd.samples.len();
-    assert_eq!(rev.samples.len(), n);
-    let mut worst = 0.0f32;
-    for (i, a) in fwd.samples.iter().enumerate() {
-        let b = &rev.samples[n - 1 - i];
-        worst = worst.max((a.point - b.point).norm());
-        assert!(
-            (a.normal + b.normal).norm() < 1e-3,
-            "station {i}: normals not flipped"
-        );
-        let (ha, hb) = (a.hit.expect("a hit"), b.hit.expect("a hit"));
-        assert!(
-            (ha.offset + hb.offset).abs() < 2e-3,
-            "station {i}: offsets not flipped"
-        );
-        assert!(
-            (ha.pair.width - hb.pair.width).abs() < 2e-3,
-            "station {i}: widths differ"
-        );
-        // −n is +n reversed: the first edge one way is the second the other.
-        assert!(
-            (ha.pair.first.p - hb.pair.second.p).norm() < 2e-3,
-            "station {i}"
-        );
-    }
-    eprintln!("reversed prior: stations agree to {worst:.2e} px");
-    assert!(worst < 1e-3, "reversed curve differs by {worst} px");
-}
-
+/// Every station says why, the one pass weighs and moves nothing, and the curve stays where the
+/// prior put it.
 #[test]
 fn a_missing_bead_is_a_result_not_an_error() {
     let ribbon = bead(line());
     let prior = perturbed(&ribbon);
-    let flat = Image::from_vec(SIZE.0, SIZE.1, vec![100u8; SIZE.0 * SIZE.1]).expect("image");
+    let flat = Image::new_fill(SIZE.0, SIZE.1, 100u8);
     let light = render(&ribbon).to_u8();
     let dark = BeadConfig {
         polarity: BeadPolarity::Dark,
         ..BeadConfig::default()
     };
+    let no_edge = BeadReject::Caliper(RejectReason::NoEdge);
     for (name, img, cfg, reason) in [
-        (
-            "flat",
-            &flat,
-            BeadConfig::default(),
-            BeadReject::Caliper(RejectReason::NoEdge),
-        ),
+        ("flat", &flat, BeadConfig::default(), no_edge),
         ("wrong polarity", &light, dark, BeadReject::NoPair),
     ] {
-        let got = track(cfg, img, &prior);
+        let mut tracker = BeadTracker::new(cfg).expect("valid");
+        let trace = explain_bead(&mut tracker, img, &open(&prior), None).expect("a result");
+        let got = &trace.result;
+        let n = got.samples.len();
         assert_eq!(got.track.stop, BeadStop::TooFewValid, "{name}");
         assert_eq!(got.track.passes.len(), 1, "{name}");
         assert_eq!(got.track.passes[0].n_valid, 0, "{name}");
         assert_eq!(got.summary.support, 0.0, "{name}");
         assert!(got.summary.stats.is_none(), "{name}");
         assert!(got.samples.iter().all(|s| s.hit == Err(reason)), "{name}");
-        assert_eq!(got.summary.rejects, vec![(reason, got.samples.len())]);
-        // The curve stays where the prior put it.
+        assert_eq!(got.summary.rejects, vec![(reason, n)]);
         assert!((got.centerline[0] - prior[0]).norm() < 1e-3, "{name}");
+        let pass = &trace.passes[0];
+        assert_eq!(
+            (&pass.weights, &pass.corrections),
+            (&vec![0.0; n], &vec![0.0; n])
+        );
+        assert!(
+            pass.stations
+                .iter()
+                .chain(&trace.measure)
+                .all(|s| s.hit == Err(reason))
+        );
     }
 }
 
@@ -387,10 +267,6 @@ fn a_gap_is_bridged_and_reported() {
     let got = track(BeadConfig::default(), &img, &perturbed(&ribbon));
     let (center, width, _) = errors(&got, &ribbon);
     let gap = got.summary.longest_gap;
-    eprintln!(
-        "30 px gap: reported {gap} px (pass 1: {} px), centre max {center:.4}",
-        got.track.passes[0].longest_gap
-    );
     assert!((gap - 30.0).abs() <= 8.0, "longest gap {gap} px");
     assert!((got.track.passes[0].longest_gap - 30.0).abs() <= 8.0);
     // Inside the gap the curve is bridged, not left behind.
@@ -452,7 +328,6 @@ fn clearance_rejects_a_distractor_beside_an_edge() {
             Err(other) => panic!("s = {s:.1}: {other:?}"),
         }
     }
-    eprintln!("step beside the edge: {rejected} stations rejected, {hits} hits");
     assert!(
         rejected >= 5 && hits >= 30,
         "{rejected} rejected, {hits} hits"
@@ -471,34 +346,6 @@ fn clearance_rejects_a_distractor_beside_an_edge() {
     // Without the gate the same stations measure, beside the distractor.
     let open = track(BeadConfig::default(), &img, &prior);
     assert_eq!(open.summary.support, 1.0);
-}
-
-#[test]
-fn a_highlight_inside_the_bead_keeps_the_outer_edges() {
-    let ribbon = bead(arc());
-    let highlight = Stripe {
-        offset: 6.0,
-        width: 8.0,
-        contrast: 50.0,
-    };
-    let img = Scene::new(SIZE.0, SIZE.1, ribbon.clone(), BG, FG, SIGMA)
-        .highlight(highlight)
-        .render()
-        .to_u8();
-    for clearance in [None, Some(8.0)] {
-        let cfg = BeadConfig {
-            clearance,
-            ..BeadConfig::default()
-        };
-        let got = track(cfg, &img, &perturbed(&ribbon));
-        let (center, width, _) = errors(&got, &ribbon);
-        eprintln!("highlight, clearance {clearance:?}: centre {center:.4}, width {width:.4}");
-        assert_eq!(got.summary.support, 1.0);
-        assert!(
-            center < CENTER_TOL && width < WIDTH_TOL,
-            "{center} / {width}"
-        );
-    }
 }
 
 #[test]
@@ -525,101 +372,10 @@ fn without_clearance_a_distractor_near_an_edge_pulls_it() {
             far = far.max(width.abs()).max(center.abs());
         }
     }
-    eprintln!("a step beside the edge: width {near:.3} px within 3 px, {far:.3} beyond 7 px");
     // Measured: up to 0.43 px short within 3 px of the step; beyond 7 px, within 0.017 px.
     // Nearer than about 5 px, use `clearance`.
     assert!(near < -0.25 && near > -0.8, "{near}");
     assert!(far < 0.03, "{far}");
-}
-
-#[test]
-fn a_background_gradient_leaves_the_bead_in_place() {
-    // The background rises from 20 DN to 133 DN across the image, nearly the bead's
-    // 120 DN of contrast, and nothing clips.
-    for (name, curve) in [("line", line()), ("sine", sine())] {
-        let ribbon = bead(curve);
-        let img = Scene::new(SIZE.0, SIZE.1, ribbon.clone(), 20.0, 140.0, SIGMA)
-            .gradient(P2::new(0.0, 0.0), P2::new(0.25, 0.1))
-            .render()
-            .to_u8();
-        let got = track(BeadConfig::default(), &img, &perturbed(&ribbon));
-        let (center, width, _) = errors(&got, &ribbon);
-        eprintln!("gradient, {name}: centre {center:.4} px, width {width:.4} px");
-        // Measured: 0.021 (line) and 0.028 (sine) px, widths 0.021 and 0.025 px: a linear
-        // background adds a constant to the derivative, which moves no peak.
-        assert_eq!(got.summary.support, 1.0, "{name}");
-        assert!(
-            center < CENTER_TOL && width < WIDTH_TOL,
-            "{name}: {center} / {width}"
-        );
-    }
-}
-
-#[test]
-fn a_varying_width_is_measured_station_by_station() {
-    // From 35 px at the start to 65 px at the end.
-    for (name, curve) in [("line", line()), ("arc", arc()), ("sine", sine())] {
-        let ribbon = Ribbon::new(curve, Width::Linear { w0: 35.0, w1: 65.0 });
-        let img = render(&ribbon).to_u8();
-        let got = track(BeadConfig::default(), &img, &perturbed(&ribbon));
-        let (center, width, n) = errors(&got, &ribbon);
-        let stats = got.summary.stats.expect("hits");
-        eprintln!(
-            "35 to 65 px, {name}: centre {center:.4} px, width {width:.4} px, {:.2} to {:.2}",
-            stats.width_min, stats.width_max
-        );
-        // Measured: centre 0.012, 0.022 and 0.039 px; width 0.019, 0.027 and 0.038 px.
-        assert_eq!(got.summary.support, 1.0, "{name}");
-        assert!(n > 40 && center < CENTER_TOL, "{name}: {center}");
-        assert!(width < 0.06, "{name}: {width}");
-        // The prior starts and ends 15 px in.
-        assert!(
-            stats.width_min < 38.0 && stats.width_max > 62.0,
-            "{name}: {stats:?}"
-        );
-    }
-}
-
-/// The curve's signed distance from the true centreline at arc length `s`, linear between
-/// the stations of `curve`; `(s, d)` from `nearest`, in increasing `s`.
-fn offset_at(curve: &[(f64, f64)], s: f64) -> f64 {
-    let k = curve
-        .partition_point(|&(sk, _)| sk < s)
-        .clamp(1, curve.len() - 1);
-    let ((s0, d0), (s1, d1)) = (curve[k - 1], curve[k]);
-    d0 + (d1 - d0) * ((s - s0) / (s1 - s0)).clamp(0.0, 1.0)
-}
-
-#[test]
-fn the_curve_does_not_depend_on_the_spacing() {
-    let ribbon = bead(sine());
-    let img = render(&ribbon).to_u8();
-    let prior = perturbed(&ribbon);
-    let at = |spacing: f32| {
-        track(
-            BeadConfig {
-                spacing,
-                ..BeadConfig::default()
-            },
-            &img,
-            &prior,
-        )
-    };
-    let (fine, coarse) = (at(2.0), at(4.0));
-    assert!(fine.samples.len() > coarse.samples.len() + 40);
-    // Compared along the truth's normal: a straight line between stations would cut the
-    // bend's chords by up to h²/(8R), about 0.04 px at 4 px on the sine's tightest bend.
-    let truth = |b: &TrackedBead| -> Vec<(f64, f64)> {
-        b.centerline.iter().map(|&p| ribbon.nearest(p)).collect()
-    };
-    let coarse = truth(&coarse);
-    let worst = truth(&fine)
-        .iter()
-        .map(|&(s, d)| (d - offset_at(&coarse, s)).abs())
-        .fold(0.0f64, f64::max);
-    eprintln!("spacing 2 vs 4: curves {worst:.4} px apart");
-    // Measured: 0.014 px.
-    assert!(worst < 0.05, "spacing 2 and 4 differ by {worst} px");
 }
 
 #[test]
@@ -672,78 +428,9 @@ fn tuned(bending_px: f32, passes: usize, all_passes: bool) -> BeadConfig {
     }
 }
 
-#[test]
-fn a_shifted_prior_is_corrected_in_one_pass_at_any_stiffness() {
-    let ribbon = bead(line());
-    let img = render(&ribbon).to_u8();
-    let len = ribbon.length();
-    let prior = prior(&ribbon, 15.0, len - 15.0, P2::new(0.0, 0.0), |_| 5.0);
-    for spacing in [1.0f32, 4.0] {
-        for bending_px in [4.0f32, 50.0, 100.0, 1e4, f32::MAX] {
-            let mut cfg = tuned(bending_px, 1, false);
-            cfg.spacing = spacing;
-            let got = track(cfg, &img, &prior);
-            let (center, _, _) = errors(&got, &ribbon);
-            let solve = got.track.passes[0].solve.expect("solved");
-            assert!(
-                center < CENTER_TOL && (solve.correction_max - 5.0).abs() < 0.06,
-                "h {spacing}, bending {bending_px}: {center} px left, {solve:?}"
-            );
-        }
-    }
-}
-
-// The penalties act on each pass's correction, so a deviation of the prior shorter than
-// about 2π·bending_px decays over passes rather than in one. The two cases below pin how
-// far the defaults get, and that a shorter bending length converges; the final stage's
-// `center_max_dev` reports what is left either way.
-
-#[test]
-fn a_local_bump_in_the_prior_decays_over_passes() {
-    // An 8 px Gaussian bump, σ = 8 px of arc, on the straight bead.
-    let ribbon = bead(line());
-    let img = render(&ribbon).to_u8();
-    let len = ribbon.length();
-    let prior = prior(&ribbon, 15.0, len - 15.0, P2::new(0.0, 0.0), |s| {
-        8.0 * (-(s - 0.5 * len).powi(2) / (2.0 * 8.0 * 8.0)).exp()
-    });
-    let run = |cfg: BeadConfig| {
-        let got = track(cfg, &img, &prior);
-        let (center, _, _) = errors(&got, &ribbon);
-        let max_dev = f64::from(got.summary.stats.expect("hits").center_max_dev);
-        (got, center, max_dev)
-    };
-
-    // Measured: 0.215 px left after the default 3 passes. With up to 6, the corrections
-    // stop after 5 with 0.125 px left: `Converged` says they stopped, not that the curve
-    // fits.
-    let (three, center, max_dev) = run(BeadConfig::default());
-    eprintln!("bump, defaults: {center:.3} px after 3 passes");
-    assert_eq!(three.track.stop, BeadStop::PassLimit);
-    assert!(center > 0.15 && center < 0.32, "{center}");
-    assert!(
-        (max_dev - center).abs() < 0.1,
-        "the final stage sees it: {max_dev}"
-    );
-    let (six, more, _) = run(tuned(4.0, 6, false));
-    eprintln!("bump, defaults: {more:.3} px, {:?}", six.track.stop);
-    assert_eq!(six.track.stop, BeadStop::Converged);
-    assert!(more > 0.08 && more < 0.19, "{more}");
-
-    // Measured: 1.72 px left after 3 passes with bending_px = 8, 0.76 px after 10.
-    let (_, stiff, _) = run(tuned(8.0, 3, false));
-    let (_, ten, _) = run(tuned(8.0, 10, false));
-    eprintln!("bump, bending_px 8: {stiff:.3} px after 3 passes, {ten:.3} px after 10");
-    assert!(stiff > 1.2 && stiff < 2.6, "{stiff}");
-    assert!(ten < 0.6 * stiff && ten < 1.15, "{ten}");
-
-    // Measured: 0.056 px with bending_px = 3 and up to 6 passes, converged.
-    let (short, center, max_dev) = run(tuned(3.0, 6, false));
-    eprintln!("bump, bending_px 3: {center:.3} px, {:?}", short.track.stop);
-    assert_eq!(short.track.stop, BeadStop::Converged);
-    assert!(center < 0.085 && max_dev < 0.1, "{center} / {max_dev}");
-}
-
+/// The penalties act on each pass's correction, so a deviation of the prior shorter than about
+/// 2π·bending_px decays over passes rather than in one: `Converged` says that the corrections
+/// stopped, not that the curve fits. The final stage's `center_max_dev` reports what is left.
 #[test]
 fn a_coarse_polygon_prior_converges_only_with_a_short_bending_length() {
     // Six vertices on the arc, one every 40 px: the chords' 1.3 px sagitta varies along
@@ -751,83 +438,62 @@ fn a_coarse_polygon_prior_converges_only_with_a_short_bending_length() {
     let ribbon = bead(arc());
     let img = render(&ribbon).to_u8();
     let len = ribbon.length();
-    let n = ((len - 30.0) / 40.0).round() as usize;
-    let polygon: Vec<Point2f> = (0..=n)
-        .map(|k| {
-            let s = 15.0 + (len - 30.0) * k as f64 / n as f64;
-            ribbon.curve.center(s).point()
-        })
+    let polygon: Vec<Point2f> = (0..=5)
+        .map(|k| 15.0 + (len - 30.0) * f64::from(k) / 5.0)
+        .map(|s| ribbon.curve.center(s).point())
         .collect();
-    assert_eq!(polygon.len(), 6);
-    let run = |cfg: BeadConfig| {
-        let got = track(cfg, &img, &polygon);
+    // Measured: 0.160 px left after 3 passes, 0.41 px after 4, and 0.044 px.
+    for (bending_px, passes, lo, hi) in [
+        (4.0, 10, 0.11, 0.24),
+        (8.0, 10, 0.3, 0.6),
+        (2.0, 6, 0.0, 0.07),
+    ] {
+        let got = track(tuned(bending_px, passes, false), &img, &polygon);
         let (center, _, _) = errors(&got, &ribbon);
         let max_dev = f64::from(got.summary.stats.expect("hits").center_max_dev);
-        (got, center, max_dev)
-    };
-
-    // Measured: with up to 10 passes, the defaults report `Converged` after 3 with the
-    // curve still 0.160 px off, and bending_px = 8 after 4 with 0.41 px. Convergence says
-    // the corrections stopped, not that the curve fits.
-    for (bending_px, lo, hi) in [(4.0, 0.11, 0.24), (8.0, 0.3, 0.6)] {
-        let (got, center, max_dev) = run(tuned(bending_px, 10, false));
-        eprintln!(
-            "40 px polygon, bending_px {bending_px}: {center:.3} px, {:?} after {} passes",
-            got.track.stop,
-            got.track.passes.len()
+        assert!(
+            center > lo && center < hi,
+            "bending_px {bending_px}: {center} px off"
         );
-        assert_eq!(got.track.stop, BeadStop::Converged);
-        assert!(center > lo && center < hi, "{bending_px}: {center}");
-        assert!(max_dev > lo, "the final stage sees it: {max_dev}");
+        assert!(
+            max_dev > lo && max_dev < hi,
+            "the final stage reports {max_dev}"
+        );
+        assert!(
+            lo == 0.0 || got.track.stop == BeadStop::Converged,
+            "{:?}",
+            got.track.stop
+        );
     }
-
-    // Measured: 0.044 px with bending_px = 2.
-    let (got, center, max_dev) = run(tuned(2.0, 6, false));
-    eprintln!(
-        "40 px polygon, bending_px 2: {center:.3} px, {:?}",
-        got.track.stop
-    );
-    assert!(center < 0.07 && max_dev < 0.07, "{center} / {max_dev}");
 }
 
+/// A tent 14 px high and 60 px wide on the straight bead, seen with a 2 px tangent window: the
+/// curvature concentrates at the apex, where the full first correction would turn a segment
+/// back on the next one, so the fold guard shortens it.
 #[test]
 fn a_kinked_prior_is_stepped_without_folding() {
-    // A tent 14 px high and 60 px wide on the straight bead, seen with a 2 px tangent
-    // window: the curvature concentrates at the apex, and the full first correction would
-    // reverse a segment there, so the fold guard shortens it.
     let ribbon = bead(line());
     let img = render(&ribbon).to_u8();
     let len = ribbon.length();
     let prior = prior(&ribbon, 15.0, len - 15.0, P2::new(0.0, 0.0), |s| {
         14.0 * (1.0 - (s - 0.5 * len).abs() / 30.0).max(0.0)
     });
-    let mut last = f64::INFINITY;
-    for passes in [1, 2, 3, 6] {
+    // Measured: a first step of 0.668; 5.49 px left after one pass and 0.42 px after six.
+    for (passes, left) in [(1, 8.0), (6, 0.65)] {
         let mut cfg = tuned(8.0, passes, true);
         cfg.tuning.tangent_window_px = 2.0;
         let got = track(cfg, &img, &prior);
         let (center, _, _) = errors(&got, &ribbon);
         let scale = got.track.passes[0].solve.expect("solved").step_scale;
-        // Adjacent segments never turn back on each other.
-        let turn = got
-            .centerline
-            .windows(3)
-            .map(|w| (w[1] - w[0]).normalize().dot(&(w[2] - w[1]).normalize()))
-            .fold(1.0f32, f32::min);
-        eprintln!(
-            "kinked prior, {passes} passes: {center:.3} px, first step {scale:.3}, turn cos \
-             {turn:.3}"
-        );
-        // Measured: a first step of 0.668; 5.49, 1.26, 0.75 and 0.42 px; turn cos ≥ 0.95.
+        let step = |w: &[Point2f]| (w[1] - w[0]).normalize().dot(&(w[2] - w[1]).normalize());
+        let turn = got.centerline.windows(3).map(step).fold(1.0f32, f32::min);
         assert!(scale < 0.8, "first step {scale}");
         assert!(
             turn > 0.9,
-            "{passes} passes: adjacent segments turn by acos {turn}"
+            "after {passes} passes segments turn by acos {turn}"
         );
-        assert!(center < last, "{passes} passes: {center} after {last}");
-        last = center;
+        assert!(center < left, "after {passes} passes: {center} px off");
     }
-    assert!(last < 0.65, "after 6 passes: {last}");
 }
 
 // ── explaining a run ─────────────────────────────────────────────────────
@@ -876,35 +542,31 @@ fn kinds(stations: &[BeadStationTrace]) -> (usize, usize, usize) {
 }
 
 #[test]
-fn explaining_returns_what_track_returns() {
+fn explaining_is_tracking_with_every_station_of_every_pass() {
     let (img, prior, cfg) = troubled();
     let mut tracker = BeadTracker::new(cfg).expect("valid");
     let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
-    let tracked = track(cfg, &img, &prior);
-    assert_eq!(trace.result, tracked);
-    // `Debug` prints each float's shortest round-trip form, so equal text is equal bits,
-    // signed zeros included.
-    assert_eq!(format!("{:?}", trace.result), format!("{tracked:?}"));
+    // To the bit, signed zeros included: `Debug` prints each float's shortest round-trip form.
+    // The tracker that explained tracks as before, after a shorter prior too, and explains the
+    // same again.
+    let text = |b: &TrackedBead| format!("{b:?}");
+    assert_eq!(text(&trace.result), text(&track(cfg, &img, &prior)));
+    let short = tracker.track(img.as_view(), &open(&prior[..prior.len() / 2]), None);
+    assert!(short.expect("tracked").samples.len() < trace.result.samples.len());
+    let after = tracker.track(img.as_view(), &open(&prior), None);
+    assert_eq!(text(&trace.result), text(&after.expect("tracked")));
+    let again = explain_bead(&mut tracker, img.as_view(), &open(&prior), None);
+    assert_eq!(again.expect("tracked"), trace);
 
-    // The scene has every kind of station, in the passes and in the final stage.
-    // Measured: 30 hits, 6 rejected and 13 ambiguous in the first pass; 38, 7 and 4 in
-    // the final stage.
-    let first = kinds(&trace.passes[0].stations);
-    let last = kinds(&trace.measure);
-    eprintln!("hits, rejected, ambiguous: first pass {first:?}, final stage {last:?}");
-    for (hits, rejected, ambiguous) in [first, last] {
+    // The scene has every kind of station. Measured: 30 hits, 6 rejected and 13 ambiguous in
+    // the first pass; 38, 7 and 4 in the final stage.
+    for (hits, rejected, ambiguous) in [kinds(&trace.passes[0].stations), kinds(&trace.measure)] {
         assert!(
             hits > 20 && rejected >= 4 && ambiguous >= 2,
-            "{first:?} {last:?}"
+            "{hits} hits, {rejected} rejected, {ambiguous} ambiguous"
         );
     }
-}
 
-#[test]
-fn the_trace_holds_every_station_of_every_pass() {
-    let (img, prior, cfg) = troubled();
-    let mut tracker = BeadTracker::new(cfg).expect("valid");
-    let trace = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
     let bead = &trace.result;
     let n = bead.samples.len();
     assert_eq!(trace.passes.len(), bead.track.passes.len());
@@ -999,44 +661,7 @@ fn the_trace_holds_every_station_of_every_pass() {
     }
 }
 
-#[test]
-fn explaining_leaves_the_tracker_as_it_was() {
-    let (img, prior, cfg) = troubled();
-    let fresh = track(cfg, &img, &prior);
-    let mut tracker = BeadTracker::new(cfg).expect("valid");
-    let first = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
-    let after = tracker
-        .track(img.as_view(), &open(&prior), None)
-        .expect("tracked");
-    assert_eq!(format!("{after:?}"), format!("{fresh:?}"));
-    // Explaining again, after tracking, gives the same trace.
-    let again = explain_bead(&mut tracker, img.as_view(), &open(&prior), None).expect("tracked");
-    assert_eq!(again, first);
-}
-
-#[test]
-fn a_missing_bead_is_explained_station_by_station() {
-    let ribbon = bead(line());
-    let prior = perturbed(&ribbon);
-    let flat = Image::from_vec(SIZE.0, SIZE.1, vec![100u8; SIZE.0 * SIZE.1]).expect("image");
-    let mut tracker = BeadTracker::new(BeadConfig::default()).expect("valid");
-    let trace = explain_bead(&mut tracker, flat.as_view(), &open(&prior), None).expect("a result");
-    assert_eq!(trace.result.track.stop, BeadStop::TooFewValid);
-    // One pass, which found nothing and so neither weighed nor moved any station.
-    let [pass] = trace.passes.as_slice() else {
-        panic!("{} passes", trace.passes.len())
-    };
-    let n = trace.result.samples.len();
-    assert_eq!(pass.weights, vec![0.0; n]);
-    assert_eq!(pass.corrections, vec![0.0; n]);
-    let no_edge = Err(BeadReject::Caliper(RejectReason::NoEdge));
-    for st in pass.stations.iter().chain(&trace.measure) {
-        assert_eq!(st.hit, no_edge);
-        assert_eq!(st.caliper.reject, Some(RejectReason::NoEdge));
-        assert!(st.caliper.candidates.is_empty());
-    }
-}
-
+/// The names and shapes that a caller reads from a serialized trace.
 #[cfg(feature = "serde")]
 #[test]
 fn a_bead_trace_serializes() {

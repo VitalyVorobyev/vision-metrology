@@ -290,7 +290,7 @@ mod tests {
         let d = 40.3 * (c + s);
         let img = step(80, deg, d);
         let off = |p: Point2f| c * p.x + s * p.y - d;
-        let cfg = continuous(1.5);
+        let mut cfg = continuous(1.5);
         let at = |t: f32| Point2f::new(40.3 + t * c, 40.3 + t * s);
         let rect = MeasureRect {
             center: at(0.4),
@@ -307,19 +307,20 @@ mod tests {
             half_len: 12.0,
             half_width: 1.0,
         };
-        let mut cals = [
-            Caliper::rect(rect, cfg).expect("a valid caliper"),
-            Caliper::strip(strip(at(-12.0), at(13.0), 2.0, 3), cfg).expect("a valid caliper"),
-            Caliper::radial(radial, cfg).expect("a valid caliper"),
-        ];
-        for cal in &mut cals {
-            let e = cal.measure(img.as_view()).expect("the step")[0];
-            assert_eq!(e.polarity, EdgePolarity::Rising);
-            assert!(
-                off(e.p).abs() < 0.03,
-                "located {} px off the step",
-                off(e.p)
-            );
+        // Refined between the samples, whatever their spacing.
+        for step in [0.5, 1.0] {
+            cfg.profile.step = step;
+            for cal in [
+                Caliper::rect(rect, cfg),
+                Caliper::strip(strip(at(-12.0), at(13.0), 2.0, 3), cfg),
+                Caliper::radial(radial, cfg),
+            ] {
+                let mut cal = cal.expect("a valid caliper");
+                let e = cal.measure(img.as_view()).expect("the step")[0];
+                assert_eq!(e.polarity, EdgePolarity::Rising);
+                let off = off(e.p);
+                assert!(off.abs() < 0.03, "located {off} px off the step");
+            }
         }
         // An arc scans along its tangent: clockwise at angle 0, that is −y.
         let arc = MeasureArc {
@@ -343,7 +344,7 @@ mod tests {
     #[test]
     fn amplitudes_and_level_methods_match_the_default_derivative() {
         let img = step(64, 0.0, 31.37);
-        let line = strip(Point2f::new(12.0, 32.0), Point2f::new(52.0, 32.0), 0.0, 1);
+        let line = strip(Point2f::new(12.0, 32.0), Point2f::new(52.0, 32.0), 1.0, 3);
         let dog = Caliper::strip(line, MeasureConfig::default())
             .expect("a valid caliper")
             .measure(img.as_view())

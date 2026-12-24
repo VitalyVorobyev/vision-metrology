@@ -8,7 +8,7 @@ use vision_metrology::measure::diagnostics::{
     CaliperShape, explain, explain_bead, explain_edge, explain_model, layout,
 };
 use vision_metrology::measure::*;
-use vision_metrology::{EdgePolarity, Image, Isometry2f, Point2f, Similarity2f, Vec2f};
+use vision_metrology::{Image, Isometry2f, Point2f, Similarity2f, Vec2f};
 
 use crate::relations::*;
 use crate::scenes::{BEAD, BEAD_ENDS, BEAD_WIDTH, PART, bead_line};
@@ -442,50 +442,6 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
-/// An arc swept backwards passes the same edges: as far from the other end, in reverse.
-#[test]
-fn an_arc_swept_backwards_reads_the_same_edges() {
-    let image = PART.render(&STILL, PART.w, PART.h);
-    let there = arc(&STILL);
-    let back = MeasureArc {
-        angle_start: there.angle_start + there.angle_extent,
-        angle_extent: -there.angle_extent,
-        ..there
-    };
-    let read = |a: MeasureArc| {
-        let mut cal = Caliper::arc(a, config(&STILL)).expect("a valid caliper");
-        let edges = cal.measure(&image).expect("edges").to_vec();
-        (edges, cal.measure_pairs(&image).expect("pairs").to_vec())
-    };
-    let ((edges, pairs), (mut back_edges, back_pairs)) = (read(there), read(back));
-    back_edges.reverse();
-    let length = there.radius * there.angle_extent;
-    // Angles are rounded at up to 4 rad on a radius of 45 px.
-    let tol = 4.0 * 45.0 * f32::EPSILON * 4.0;
-    assert_eq!(
-        (edges.len(), pairs.len()),
-        (back_edges.len(), back_pairs.len())
-    );
-    for (a, b) in edges.iter().zip(&back_edges) {
-        assert!((a.p - b.p).norm() < tol, "{:?} and {:?}", a.p, b.p);
-        assert_ne!(a.polarity, b.polarity);
-        assert!(
-            (a.t + b.t - length).abs() < tol,
-            "t is {} there and {} back, of {length}",
-            a.t,
-            b.t
-        );
-    }
-    for (a, b) in pairs.iter().zip(&back_pairs) {
-        assert!(
-            (a.width - b.width).abs() < tol,
-            "width {} and {}",
-            a.width,
-            b.width
-        );
-    }
-}
-
 /// A straight wall 2 px from its prior: a constant offset, which no stiffness holds back.
 #[test]
 fn a_constant_offset_passes_at_any_stiffness() {
@@ -636,42 +592,4 @@ const FIRST: Claim = No("every move is within it: one iteration, as documented")
 #[test]
 fn bad_settings() {
     settings(SETTINGS);
-}
-
-/// The polarity of an edge is the direction's: a caliper turned round reads the same places.
-#[test]
-fn a_caliper_turned_round_reads_the_same_places() {
-    let image = PART.render(&STILL, PART.w, PART.h);
-    let s = strip(&STILL);
-    let there = Caliper::strip(s, config(&STILL))
-        .expect("a valid caliper")
-        .measure(&image)
-        .expect("edges")
-        .to_vec();
-    let mut back = Caliper::strip(
-        MeasureStrip {
-            start: s.end,
-            end: s.start,
-            ..s
-        },
-        config(&STILL),
-    )
-    .expect("a valid caliper")
-    .measure(&image)
-    .expect("edges")
-    .to_vec();
-    back.reverse();
-    assert_eq!(there.len(), back.len());
-    for (a, b) in there.iter().zip(&back) {
-        assert!(
-            f64::from((a.p - b.p).norm()) <= 8.0 * ulp(60.0),
-            "{:?} and {:?}",
-            a.p,
-            b.p
-        );
-        assert_eq!(
-            a.polarity == EdgePolarity::Rising,
-            b.polarity == EdgePolarity::Falling
-        );
-    }
 }

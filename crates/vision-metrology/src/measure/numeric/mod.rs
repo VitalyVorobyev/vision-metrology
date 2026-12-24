@@ -17,4 +17,4 @@ pub(crate) mod minpath;
 pub(crate) mod whittaker;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

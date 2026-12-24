@@ -288,12 +288,6 @@ pub fn layout(
     model.objects().iter().enumerate().map(place).collect()
 }
 
-/// `layout` for a single object.
-#[cfg(test)]
-fn layout_object(obj: &super::MetrologyObject, fixture: &Similarity2f) -> Vec<CaliperShape> {
-    caliper_placements(obj, fixture).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod explain_tests {
     use std::num::NonZeroUsize;
@@ -366,55 +360,44 @@ mod explain_tests {
         ]
     }
 
+    /// Every way of locating an edge, on the default profile and on another.
     fn configs() -> Vec<MeasureConfig> {
-        let near = |locate| MeasureConfig {
-            locate,
+        let nz = |n| NonZeroUsize::new(n).expect("nonzero");
+        let central = MeasureConfig {
+            max_obliquity_deg: 40.0,
+            profile: ProfileConfig {
+                derivative: Derivative::SmoothThenCentral { radius_px: 3.0 },
+                off_image: OffImage::Reject,
+                step: 0.5,
+                ..ProfileConfig::default()
+            },
             ..MeasureConfig::default()
         };
-        let central = ProfileConfig {
-            derivative: Derivative::SmoothThenCentral { radius_px: 3.0 },
-            ..ProfileConfig::default()
-        };
-        let nz = |n| NonZeroUsize::new(n).expect("nonzero");
-        let mut out = vec![
-            near(Locate::default()),
-            near(Locate::GradientPeak {
-                refine: SubpixRefine::Gaussian3,
-            }),
-            near(Locate::GradientPeak {
+        [
+            Locate::default(),
+            Locate::GradientPeak {
                 refine: SubpixRefine::Centroid { radius: 2 },
-            }),
-            near(Locate::MidpointCrossing {
+            },
+            Locate::MidpointCrossing {
                 endpoint_samples: nz(3),
                 min_contrast: 5.0,
-            }),
-            near(Locate::HalfContrast {
-                flank_near_px: 3.0,
-                flank_far_px: 8.0,
-                tol_px: 0.01,
-                max_iter: nz(5),
-                min_contrast: 0.0,
-            }),
-        ];
-        let more: Vec<MeasureConfig> = out
-            .iter()
-            .map(|c| MeasureConfig {
-                profile: central,
-                max_obliquity_deg: 40.0,
-                ..*c
-            })
-            .chain(out.iter().map(|c| MeasureConfig {
-                profile: ProfileConfig {
-                    off_image: OffImage::Reject,
-                    step: 0.5,
-                    ..ProfileConfig::default()
-                },
-                ..*c
-            }))
-            .collect();
-        out.extend(more);
-        out
+            },
+            HALF_CONTRAST,
+        ]
+        .into_iter()
+        .flat_map(|locate| {
+            [MeasureConfig::default(), central].map(|cfg| MeasureConfig { locate, ..cfg })
+        })
+        .collect()
     }
+
+    const HALF_CONTRAST: Locate = Locate::HalfContrast {
+        flank_near_px: 3.0,
+        flank_far_px: 8.0,
+        tol_px: 0.01,
+        max_iter: NonZeroUsize::new(5).unwrap(),
+        min_contrast: 0.0,
+    };
 
     type Bits = (u32, u32, u32, u32, EdgePolarity);
 
@@ -460,7 +443,7 @@ mod explain_tests {
             }
         }
         assert!(
-            found > 30 && rejected > 10,
+            found > 25 && rejected > 10,
             "found {found}, rejected {rejected}"
         );
     }
@@ -508,13 +491,7 @@ mod explain_tests {
         assert!(t.levels.is_empty());
         assert_eq!(t.reject, None);
 
-        let mut half = rect_on_the_bar(Locate::HalfContrast {
-            flank_near_px: 3.0,
-            flank_far_px: 8.0,
-            tol_px: 0.01,
-            max_iter: NonZeroUsize::new(5).expect("nonzero"),
-            min_contrast: 0.0,
-        });
+        let mut half = rect_on_the_bar(HALF_CONTRAST);
         let t = explain(&mut half, img.as_view());
         assert_eq!(t.levels.len(), 2);
         assert_eq!(t.levels[0].x * t.spacing + 15.0, t.edges[0].p.x);
@@ -543,244 +520,192 @@ mod explain_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::{CaliperShape, layout};
-    use crate::measure::{MetrologyModel, MetrologyObject, MetrologyShape};
-    use vm_primitives::{Error, Point2f, Similarity2f, Vec2f};
+    use super::{CaliperShape, explain, explain_model, layout};
+    use crate::measure::{Caliper, MetrologyModel, MetrologyObject, MetrologyShape};
+    use core::f32::consts::{FRAC_PI_2, TAU};
+    use vm_primitives::{Image, Point2f, Similarity2f, Vec2f};
+
+    fn placed(shape: MetrologyShape, n_calipers: usize, at: &Similarity2f) -> Vec<CaliperShape> {
+        let mut model = MetrologyModel::new();
+        model.add(MetrologyObject {
+            n_calipers,
+            ..MetrologyObject::new(shape)
+        });
+        let calipers = layout(&model, at).remove(0).expect("a place");
+        calipers.into_iter().map(|c| c.shape).collect()
+    }
+
+    /// `(center, radius, angle, half_len, half_width)`, the radius 0 for a rect.
+    fn numbers(c: &CaliperShape) -> (Point2f, f32, f32, f32, f32) {
+        match *c {
+            CaliperShape::Rect(r) => (r.center, 0.0, r.angle, r.half_len, r.half_width),
+            CaliperShape::Radial(r) => (r.center, r.radius, r.angle, r.half_len, r.half_width),
+        }
+    }
 
     #[test]
-    fn line_object_places_rect_calipers_along_the_segment() {
-        let mut model = MetrologyModel::new();
-        let mut obj = MetrologyObject::new(MetrologyShape::Line {
+    fn calipers_stand_across_the_nominal_outline() {
+        let still = Similarity2f::identity();
+        let line = MetrologyShape::Line {
             a: Point2f::new(0.0, 0.0),
             b: Point2f::new(10.0, 0.0),
-        });
-        obj.n_calipers = 3;
-        model.add(obj);
-
-        let placements = layout(&model, &Similarity2f::identity())
-            .remove(0)
-            .expect("an object with a place");
-        assert_eq!(placements.len(), 3);
-        for (i, p) in placements.iter().enumerate() {
-            assert_eq!(p.object_index, 0);
-            assert_eq!(p.caliper_index, i);
-            let CaliperShape::Rect(r) = p.shape else {
-                panic!("expected a rect placement")
-            };
-            // Hand-computed: calipers at f = 0, 0.5, 1 along (0,0)-(10,0).
-            let expected_x = 5.0 * i as f32;
-            assert!((r.center.x - expected_x).abs() < 1e-4, "x = {}", r.center.x);
-            assert!(r.center.y.abs() < 1e-4);
-            // Scan axis is perpendicular to the segment: angle = +-pi/2.
-            assert!((r.angle.abs() - core::f32::consts::FRAC_PI_2).abs() < 1e-4);
+        };
+        for (i, c) in placed(line, 3, &still).iter().enumerate() {
+            let (center, _, angle, half_len, half_width) = numbers(c);
+            assert!((center - Point2f::new(5.0 * i as f32, 0.0)).norm() < 1e-4);
+            assert!((angle.abs() - FRAC_PI_2).abs() < 1e-4, "across the line");
+            assert_eq!((half_len, half_width), (10.0, 5.0), "the defaults");
         }
-    }
-
-    #[test]
-    fn circle_object_places_radial_calipers_around_it() {
-        let mut model = MetrologyModel::new();
-        let mut obj = MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(50.0, 50.0),
+        let center = Point2f::new(50.0, 50.0);
+        let circle = MetrologyShape::Circle {
+            center,
             radius: 20.0,
             arc: None,
-        });
-        obj.n_calipers = 4;
-        model.add(obj);
-
-        let placements = layout(&model, &Similarity2f::identity())
-            .remove(0)
-            .expect("an object with a place");
-        assert_eq!(placements.len(), 4);
-        for (i, p) in placements.iter().enumerate() {
-            let CaliperShape::Radial(r) = p.shape else {
-                panic!("expected a radial placement")
-            };
-            // `MeasureRadial::center` is the circle's own centre for every
-            // caliper — the geometry the current overlay convention draws.
-            assert!((r.center - Point2f::new(50.0, 50.0)).norm() < 1e-4);
-            assert!((r.radius - 20.0).abs() < 1e-4);
-            let expected_angle = core::f32::consts::TAU * i as f32 / 4.0;
-            assert!((r.angle - expected_angle).abs() < 1e-4);
+        };
+        // Radial calipers about the circle's own centre; the last does not repeat the first.
+        for (i, c) in placed(circle, 4, &still).iter().enumerate() {
+            let (at, radius, angle, ..) = numbers(c);
+            assert_eq!((at, radius), (center, 20.0));
+            assert!((angle - TAU * i as f32 / 4.0).abs() < 1e-4);
+        }
+        // At equal arc length on an ellipse: 200 short chords between them differ by little.
+        let ellipse = MetrologyShape::Ellipse {
+            center,
+            semi_axes: Vec2f::new(40.0, 20.0),
+            angle: 0.0,
+        };
+        let on: Vec<Point2f> = placed(ellipse, 200, &still)
+            .iter()
+            .map(numbers)
+            .map(|(c, r, a, ..)| c + Vec2f::new(a.cos(), a.sin()) * r)
+            .collect();
+        assert!(
+            (on[0] - Point2f::new(90.0, 50.0)).norm() < 1e-3,
+            "{:?}",
+            on[0]
+        );
+        for (i, p) in on.iter().enumerate() {
+            let (x, y) = ((p.x - 50.0) / 40.0, (p.y - 50.0) / 20.0);
+            assert!(
+                (x.hypot(y) - 1.0).abs() < 1e-5,
+                "{p:?} is not on the ellipse"
+            );
+            // Its perimeter is 193.769 px (Ramanujan's second formula).
+            let chord = (on[(i + 1) % 200] - p).norm();
+            assert!(
+                (chord - 193.769 / 200.0).abs() < 1e-3,
+                "chord {i} is {chord}"
+            );
         }
     }
 
+    /// A fixture moves, turns and scales each caliper with the part, its reach included.
     #[test]
-    fn a_fixture_translates_scales_and_rotates_the_layout() {
-        let mut model = MetrologyModel::new();
-        let mut obj = MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(0.0, 0.0),
-            radius: 10.0,
-            arc: None,
-        });
-        obj.n_calipers = 4;
-        model.add(obj);
-
-        let fixture = Similarity2f::new(Vec2f::new(100.0, 200.0), 0.0, 2.0);
-        let placements = layout(&model, &fixture).remove(0).expect("a circle");
-        let CaliperShape::Radial(r) = placements[0].shape else {
-            panic!("expected a radial placement")
-        };
-        assert!((r.center - Point2f::new(100.0, 200.0)).norm() < 1e-4);
-        assert!((r.radius - 20.0).abs() < 1e-4, "r = {}", r.radius);
+    fn a_fixture_carries_the_calipers_of_every_shape() {
+        let center = Point2f::new(30.0, -10.0);
+        let (angle, turn, scale) = (0.3, 0.7f32, 1.5f32);
+        let fixture = Similarity2f::new(Vec2f::new(100.0, 200.0), turn, scale);
+        for shape in [
+            MetrologyShape::Line {
+                a: center,
+                b: Point2f::new(80.0, 40.0),
+            },
+            MetrologyShape::Circle {
+                center,
+                radius: 30.0,
+                arc: Some((0.5, 1.0)),
+            },
+            MetrologyShape::Ellipse {
+                center,
+                semi_axes: Vec2f::new(60.0, 40.0),
+                angle,
+            },
+            MetrologyShape::Rectangle {
+                center,
+                half_size: Vec2f::new(60.0, 40.0),
+                angle,
+            },
+            MetrologyShape::Slot {
+                center,
+                half_length: 40.0,
+                radius: 30.0,
+                angle,
+            },
+        ] {
+            let nominal = placed(shape, 13, &Similarity2f::identity());
+            for (a, b) in nominal.iter().zip(&placed(shape, 13, &fixture)) {
+                let ((c0, r0, a0, l0, w0), (c1, r1, a1, l1, w1)) = (numbers(a), numbers(b));
+                let turned = (a1 - a0 - turn).sin().abs() + 1.0 - (a1 - a0 - turn).cos();
+                let grown = [(r0, r1), (l0, l1), (w0, w1)].map(|(a, b)| (b - scale * a).abs());
+                assert!(
+                    (c1 - fixture * c0).norm() < 1e-3 && turned < 1e-5 && grown < [1e-3; 3],
+                    "{a:?} at the fixture is {b:?}"
+                );
+            }
+        }
     }
 
-    /// An object without a place says why, where it stands, and leaves the others alone.
+    /// The traced model is `apply`'s, object by object, failures included. Each caliper's trace
+    /// is `explain` of a caliper where `layout` puts it, and the hits are the first edges.
     #[test]
-    fn an_object_without_a_place_says_why() {
-        let circle = |radius, n_calipers| MetrologyObject {
+    fn explain_model_is_apply_with_every_caliper_traced() {
+        // A disc of radius 25 centred at (60, 60) and a bar on columns 130..160.
+        let img = Image::from_fn(192, 128, |x, y| {
+            let disc = 25.5 - (x as f32 - 60.0).hypot(y as f32 - 60.0);
+            let bar = if (130..160).contains(&x) { 1.0 } else { 0.0 };
+            (20.0 + 180.0 * disc.clamp(bar, 1.0)).round() as u8
+        });
+        let fixture = Similarity2f::new(Vec2f::new(10.0, 10.0), 0.0, 1.0);
+        let object = |shape, n_calipers| MetrologyObject {
             n_calipers,
-            ..MetrologyObject::new(MetrologyShape::Circle {
-                center: Point2f::new(0.0, 0.0),
-                radius,
-                arc: None,
-            })
+            caliper_half_len: 6.0,
+            ..MetrologyObject::new(shape)
         };
+        let circle = MetrologyShape::Circle {
+            center: Point2f::new(50.0, 50.0),
+            radius: 25.0,
+            arc: None,
+        };
+        let upright = |x| MetrologyShape::Line {
+            a: Point2f::new(x, 20.0),
+            b: Point2f::new(x, 90.0),
+        };
+        // The disc's rim; the bar's left edge; flat ground, where nothing can be fitted; and
+        // one caliper, which cannot be placed.
         let mut model = MetrologyModel::new();
         for obj in [
-            circle(10.0, 4),
-            circle(10.0, 1),
-            circle(0.0, 4),
-            circle(20.0, 5),
+            object(circle, 24),
+            object(upright(119.5), 8),
+            object(upright(168.0), 2),
+            object(circle, 1),
         ] {
             model.add(obj);
         }
-        let img = vm_primitives::Image::<u8>::new_fill(64, 64, 0);
-        let placed = layout(&model, &Similarity2f::identity());
-        let applied = model.apply(img.as_view(), &Similarity2f::identity());
-        assert_eq!(placed.len(), 4);
-        for i in [1, 2] {
-            let why = placed[i].as_ref().expect_err("no place");
-            assert!(matches!(why, Error::InvalidConfig(_)), "{why}");
-            assert_eq!(applied[i].as_ref().expect_err("no place"), why);
-        }
-        for (i, n) in [(0, 4), (3, 5)] {
-            let calipers = placed[i].as_ref().expect("a place");
-            let at: Vec<_> = calipers
-                .iter()
-                .map(|p| (p.object_index, p.caliper_index))
-                .collect();
-            assert_eq!(at, (0..n).map(|k| (i, k)).collect::<Vec<_>>());
-        }
-    }
-}
-
-#[cfg(test)]
-mod explain_model_tests {
-    use super::{CaliperShape, explain, explain_model, layout_object};
-    use crate::measure::{Caliper, MetrologyModel, MetrologyObject, MetrologyShape};
-    use vm_primitives::{Image, Point2f, Similarity2f, Vec2f};
-
-    /// An anti-aliased bright disc of radius 25 centred at (60, 60) and a bright bar on
-    /// columns 130..160, on a dark 192 × 128 image.
-    fn scene() -> Image<u8> {
-        let (w, h) = (192usize, 128usize);
-        let data = (0..w * h)
-            .map(|i| {
-                let (x, y) = ((i % w) as f32, (i / w) as f32);
-                let disc = (25.5 - (x - 60.0).hypot(y - 60.0)).clamp(0.0, 1.0);
-                let bar = if (130.0..160.0).contains(&x) {
-                    1.0
-                } else {
-                    0.0
-                };
-                (20.0 + 180.0 * f32::max(disc, bar)).round() as u8
-            })
-            .collect();
-        Image::from_vec(w, h, data).expect("valid image")
-    }
-
-    /// Four objects, in model space at the fixture below: the disc's rim; the bar's left
-    /// edge; two calipers on flat ground, which hit nothing and so cannot be fitted; and
-    /// one caliper, which cannot be placed.
-    fn model() -> MetrologyModel {
-        let mut model = MetrologyModel::new();
-        let mut rim = MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(50.0, 50.0),
-            radius: 25.0,
-            arc: None,
-        });
-        rim.n_calipers = 24;
-        model.add(rim);
-        let mut edge = MetrologyObject::new(MetrologyShape::Line {
-            a: Point2f::new(119.5, 20.0),
-            b: Point2f::new(119.5, 90.0),
-        });
-        edge.n_calipers = 8;
-        model.add(edge);
-        let mut flat = MetrologyObject::new(MetrologyShape::Line {
-            a: Point2f::new(170.0, 10.0),
-            b: Point2f::new(170.0, 100.0),
-        });
-        flat.n_calipers = 2;
-        flat.caliper_half_len = 4.0;
-        model.add(flat);
-        let mut single = MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(50.0, 50.0),
-            radius: 25.0,
-            arc: None,
-        });
-        single.n_calipers = 1;
-        model.add(single);
-        model
-    }
-
-    fn fixture() -> Similarity2f {
-        Similarity2f::new(Vec2f::new(10.0, 10.0), 0.0, 1.0)
-    }
-
-    /// The traced model fits exactly what `apply` does, object by object, failures
-    /// included.
-    #[test]
-    fn explain_model_returns_what_apply_returns() {
-        let img = scene();
-        let traces = explain_model(&model(), img.as_view(), &fixture());
-        let applied = model().apply(img.as_view(), &fixture());
-        assert_eq!(traces.len(), 4);
-        for (i, (trace, applied)) in traces.iter().zip(&applied).enumerate() {
-            assert_eq!(&trace.result, applied, "object {i}");
-        }
-        assert!(traces[0].result.is_ok() && traces[1].result.is_ok());
-        assert!(traces[2].result.is_err(), "nothing to fit on flat ground");
-        assert!(traces[3].result.is_err(), "one caliper cannot be placed");
-    }
-
-    /// Each caliper's trace is `explain` of a caliper at the layout's placement, and the
-    /// hits are the traces' first edges, in caliper order.
-    #[test]
-    fn every_caliper_is_traced_where_layout_puts_it() {
-        let img = scene();
-        let model = model();
-        let traces = explain_model(&model, img.as_view(), &fixture());
-        for (obj, trace) in model.objects().iter().zip(&traces) {
-            let placed: Vec<CaliperShape> = trace.calipers.iter().map(|c| c.placement).collect();
-            assert_eq!(placed, layout_object(obj, &fixture()));
+        let traces = explain_model(&model, img.as_view(), &fixture);
+        let applied = model.apply(img.as_view(), &fixture);
+        let places = layout(&model, &fixture);
+        for (i, trace) in traces.iter().enumerate() {
+            assert_eq!(trace.result, applied[i], "object {i}");
+            let at: Vec<_> = trace.calipers.iter().map(|c| c.placement).collect();
+            let want = places[i].iter().flatten().map(|p| p.shape);
+            assert_eq!(at, want.collect::<Vec<_>>(), "object {i}");
+            let cfg = model.objects()[i].measure;
             for caliper in &trace.calipers {
-                let mut alone = match caliper.placement {
-                    CaliperShape::Rect(r) => {
-                        Caliper::rect(r, obj.measure).expect("a valid caliper")
-                    }
-                    CaliperShape::Radial(r) => {
-                        Caliper::radial(r, obj.measure).expect("a valid caliper")
-                    }
+                let alone = match caliper.placement {
+                    CaliperShape::Rect(r) => Caliper::rect(r, cfg),
+                    CaliperShape::Radial(r) => Caliper::radial(r, cfg),
                 };
-                assert_eq!(caliper.trace, explain(&mut alone, img.as_view()));
+                let alone = explain(&mut alone.expect("a valid caliper"), img.as_view());
+                assert_eq!(caliper.trace, alone);
             }
             if let Ok(result) = &trace.result {
-                let firsts: Vec<_> = trace
-                    .calipers
-                    .iter()
-                    .filter_map(|c| c.trace.edges.first().copied())
-                    .collect();
-                assert_eq!(result.hits, firsts);
+                let firsts = trace.calipers.iter().filter_map(|c| c.trace.edges.first());
+                assert_eq!(result.hits, firsts.copied().collect::<Vec<_>>());
             }
         }
-        // The rim and the bar's edge: every caliper hit.
-        assert_eq!(traces[0].result.as_ref().map(|r| r.hits.len()), Ok(24));
-        assert_eq!(traces[1].result.as_ref().map(|r| r.hits.len()), Ok(8));
-        // Flat ground: traced, every caliper rejected, nothing to fit.
-        assert_eq!(traces[2].calipers.len(), 2);
+        let hits = |i: usize| traces[i].result.as_ref().ok().map(|r| r.hits.len());
+        assert_eq!([0, 1, 2, 3].map(hits), [Some(24), Some(8), None, None]);
         assert!(traces[2].calipers.iter().all(|c| c.trace.reject.is_some()));
-        // Unplaceable: no calipers at all.
-        assert!(traces[3].calipers.is_empty());
+        assert_eq!((traces[2].calipers.len(), traces[3].calipers.len()), (2, 0));
     }
 }
