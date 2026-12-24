@@ -120,7 +120,7 @@ let labels = label_components(&mask, Connectivity::C8);
 # assert_eq!(boundaries(&labels, Connectivity::C8).len(), 1);
 for l in boundaries(&labels, Connectivity::C8) {
     if l.kind == LoopKind::Outer && !l.is_clipped() {
-        let keep = simplify_polyline_rdp(&l.points, 0.75);
+        let keep = simplify_polyline_rdp(&l.points, 0.75)?;
         // ... l.points[keep[i]] is the prior polygon for label `l.label`
     }
 }

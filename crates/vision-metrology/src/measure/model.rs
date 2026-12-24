@@ -740,7 +740,12 @@ mod tests {
                     "{obj:?}: {got:?}"
                 );
             }
-            assert_eq!(layout(&model, &fixture), []);
+            for (obj, got) in bad.iter().zip(layout(&model, &fixture)) {
+                assert!(
+                    matches!(got, Err(Error::InvalidConfig(_))),
+                    "{obj:?}: {got:?}"
+                );
+            }
         }
     }
 }

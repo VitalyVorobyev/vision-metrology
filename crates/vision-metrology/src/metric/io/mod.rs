@@ -11,7 +11,7 @@
 //!
 //! | Importer | Source | Reference frame | Units on disk |
 //! |---|---|---|---|
-//! | [`import_rig_extrinsics`] | calibration-rs 0.7 to 0.9 `RigExtrinsicsExport` (`cam_se3_rig`, `T_C_R`) | the rig frame the export was solved in | translation in **meters** — converted to mm on import |
+//! | [`import_rig_extrinsics`] | calibration-rs 0.7 to 1.6 `RigExtrinsicsExport` (`cam_se3_rig`, `T_C_R`) | the rig frame the export was solved in | translation in **meters** — converted to mm on import |
 //! | [`import_table_calibration`] | the `table_calibration` tool's `calibration.json` (`extrinsic.cameraN.sensor2camera`) | `camera0`'s own frame (its `sensor2camera` is the identity in every observed export) | translation already in **millimetres** by magnitude (~100 mm two-camera baseline) — see [`import_table_calibration`]'s own docs for the reasoning, not asserted by the source format itself |
 
 use super::types::{BrownConrady5, CameraModel, PinholeIntrinsics};

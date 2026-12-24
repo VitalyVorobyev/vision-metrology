@@ -1502,7 +1502,7 @@ def test_metrology_model_layout_places_radial_calipers_without_an_image():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 40.0), n_calipers=8))
 
-    placements = model.layout(c[0], c[1])
+    (placements,) = model.layout(c[0], c[1])
     assert len(placements) == 8
     for i, p in enumerate(placements):
         assert isinstance(p, vm.CaliperPlacement)
@@ -1522,7 +1522,7 @@ def test_metrology_model_layout_places_rect_calipers_along_a_line():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.line((0.0, 0.0), (10.0, 0.0)), n_calipers=3))
 
-    placements = model.layout(0.0, 0.0)
+    (placements,) = model.layout(0.0, 0.0)
     assert len(placements) == 3
     assert all(p.kind == "rect" for p in placements)
     assert all(p.radius is None for p in placements)
@@ -1542,7 +1542,7 @@ def test_metrology_model_layout_agrees_with_apply_hit_positions():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), radius), n_calipers=16))
 
-    placements = model.layout(c[0], c[1])
+    (placements,) = model.layout(c[0], c[1])
     results = model.apply(disc, c[0], c[1])
     hits = results[0].hits
     assert len(hits) == 16
@@ -1580,7 +1580,7 @@ def test_metrology_model_explain_is_apply_with_every_calipers_trace():
     )
     assert len(rim.calipers) == 16
     assert all(isinstance(d, vm.CaliperDiagnostics) for d in rim.calipers)
-    placed = model.layout(c[0], c[1])[:16]
+    placed = model.layout(c[0], c[1])[0]
     assert [(d.placement.center, d.placement.angle) for d in rim.calipers] == [
         (p.center, p.angle) for p in placed
     ]
@@ -1598,11 +1598,31 @@ def test_metrology_model_explain_is_apply_with_every_calipers_trace():
     assert "ObjectTrace(object_index=1" in repr(flat)
 
 
-def test_metrology_model_layout_skips_unmeasurable_objects():
+def test_metrology_model_layout_says_why_an_object_has_no_place():
     model = vm.MetrologyModel()
-    model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 20.0), n_calipers=2))
-    placements = model.layout(0.0, 0.0)
-    assert len(placements) == 2
+    for radius, n in ((20.0, 2), (0.0, 2), (30.0, 3)):
+        model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), radius), n_calipers=n))
+    first, none, last = model.layout(0.0, 0.0)
+    assert [(p.object_index, p.caliper_index) for p in first] == [(0, 0), (0, 1)]
+    assert [(p.object_index, p.caliper_index) for p in last] == [(2, 0), (2, 1), (2, 2)]
+    assert isinstance(none, vm.MetrologyError)
+    applied = model.apply(np.zeros((64, 64), np.uint8), 0.0, 0.0)[1]
+    assert none.message == applied.message
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+def test_a_polyline_setting_that_does_nothing_is_refused(bad):
+    points = np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 1.0], [3.0, 0.0]], np.float32)
+    for call in (vm.smooth_polyline, vm.simplify_polyline_rdp):
+        if call is vm.smooth_polyline and bad == float("inf"):
+            continue  # Below.
+        with pytest.raises(vm.ConfigError, match=call.__name__):
+            call(points, bad)
+
+
+def test_an_endless_sigma_leaves_the_chord():
+    points = np.array([[0.0, 0.0], [1.0, 3.0], [2.0, -3.0], [3.0, 0.0]], np.float32)
+    assert np.abs(vm.smooth_polyline(points, float("inf"))[:, 1]).max() < 1e-5
 
 
 def test_contour_graph_build_and_smooth():
@@ -2137,6 +2157,15 @@ def test_load_rig_extrinsics_converts_meters_to_mm():
         raw = f.read()
     cams_from_bytes = vm.load_rig_extrinsics(raw)
     assert len(cams_from_bytes) == 2
+
+
+def test_load_rig_extrinsics_reads_the_typed_cameras():
+    (cam0, pose0), (cam1, pose1) = vm.load_rig_extrinsics(
+        str(FIXTURES_DIR / "rig_extrinsics_typed.json"))
+    assert cam0.distortion.k1 == pytest.approx(-0.0501597, abs=1e-6)
+    assert cam1.intrinsics.fx == pytest.approx(820.15426, abs=1e-3)
+    np.testing.assert_allclose(pose0, np.eye(4), atol=1e-6)
+    assert pose1[0, 3] == pytest.approx(-59.87835, abs=1e-3)
 
 
 def test_load_rig_extrinsics_rejects_garbage():

@@ -74,11 +74,15 @@ use vm_primitives::{Circle2f, Ellipse2f, OrientedRect2f, Point2f, Slot2f};
 use crate::fit::Fit;
 
 /// A dimension and its standard deviation.
+///
+/// Built with the literal for a value that was measured elsewhere, to check it against a
+/// [`Tolerance`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Measured {
     /// The dimension, in the units of the features: a length, or an angle in radians.
     pub value: f64,
-    /// One standard deviation, in the same units. `None` when a feature has no covariance.
+    /// One standard deviation, in the same units. `None` when a feature has no covariance, and
+    /// NaN when a [`MeasuredPoint`] was given one that is not finite.
     pub sigma: Option<f64>,
 }
 
@@ -87,7 +91,8 @@ impl Measured {
     fn new(value: f64, variance: Option<f64>) -> Self {
         Self {
             value,
-            sigma: variance.map(|v| v.max(0.0).sqrt()),
+            // `if` and not `max`, which would turn a NaN into a perfect 0.
+            sigma: variance.map(|v| if v < 0.0 { 0.0 } else { v.sqrt() }),
         }
     }
 }
@@ -95,7 +100,7 @@ impl Measured {
 /// A point, and the covariance of its two coordinates.
 ///
 /// The centre of a fitted circle, ellipse, rectangle or slot converts into one, and so does a plain
-/// [`Point2f`], which has no covariance.
+/// [`Point2f`], which has no covariance. Built with the literal for a point from elsewhere.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct MeasuredPoint {
     /// First coordinate, in the units of the features.

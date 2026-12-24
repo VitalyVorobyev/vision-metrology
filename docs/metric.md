@@ -129,13 +129,14 @@ part whose perspective changes across the view.
 
 | Rust (`metric::io`) | Python | Reads |
 |---|---|---|
-| `import_rig_extrinsics` | `load_rig_extrinsics` | The rig export of `calibration-rs` 0.7 to 0.9; poses are camera from rig |
+| `import_rig_extrinsics` | `load_rig_extrinsics` | The rig export of `calibration-rs` 0.7 to 1.6; poses are camera from rig |
 | `import_table_calibration` | `load_table_calibration` | A `calibration.json` with one `sensor2camera` pose per camera; the reference is camera 0 |
 
 Both return one `(CameraModel, Pose3)` per camera, in millimetres. A camera that cannot be
 used is an error that names it, for example `camera1`: a zero focal length, a rotation that is
-not one, a transposed camera matrix, or a tilted (Scheimpflug) sensor, which `CameraModel` does
-not represent. `calibration-rs` 0.10 writes a different layout, which is not read.
+not one, a transposed camera matrix, or a model that `CameraModel` does not represent: a tilted
+(Scheimpflug) sensor, a fisheye projection, or a distortion other than Brown-Conrady with five
+coefficients.
 
 ## Laser profiles and rigs
 

@@ -1550,8 +1550,10 @@ class MetrologyModel:
         angle: float = 0.0,
         scale: float = 1.0,
         origin: Tuple[float, float] = (0.0, 0.0),
-    ) -> List[CaliperPlacement]:
-        """Where every caliper sits at the given pose, without an image. Use it to draw them."""
+    ) -> List[Union[List[CaliperPlacement], MetrologyError]]:
+        """Where every caliper sits at the given pose, without an image. Use it to draw them.
+        Returns one entry per object, in the order added: its placements in caliper order, or a
+        `MetrologyError` that says why the object has no place, as `apply` returns it."""
     def explain(
         self,
         image: ImageAny,
@@ -3003,11 +3005,11 @@ def laser_line_to_profile(
     stripe-centre error along the scan direction."""
 
 def load_rig_extrinsics(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
-    """Load a rig export of calibration-rs 0.7 to 0.9 (file path or raw bytes). One
+    """Load a rig export of calibration-rs 0.7 to 1.6 (file path or raw bytes). One
     `(CameraModel, pose)` pair per camera; `pose` is camera from rig, in millimetres.
     Raises `ValueError` for another layout, and, naming the camera, for a zero focal length,
-    a rotation that is not a unit quaternion, a value too large for `float32` or a tilted
-    (Scheimpflug) sensor."""
+    a rotation that is not a unit quaternion, a value too large for `float32`, a tilted
+    (Scheimpflug) sensor, or a projection or distortion that `CameraModel` does not have."""
 
 def load_table_calibration(source: Union[str, bytes]) -> List[Tuple[CameraModel, Pose3]]:
     """Load a `table_calibration` `calibration.json` document (file path or
@@ -3715,12 +3717,13 @@ def extract_laser_line(
     `LaserExtractor.extract_line`."""
 def smooth_polyline(points: PointsIn, sigma: float) -> PointsF32:
     """Smooth `(N, 2)` points along the polyline with a Gaussian of `sigma` pixels of arc
-    length. The first and last points do not move."""
+    length. The first and last points do not move. Raises `ConfigError` for a `sigma` that is
+    not positive."""
 def simplify_polyline_rdp(points: PointsIn, epsilon: float) -> List[int]:
     """Ramer-Douglas-Peucker simplification: the ascending indices of the points to keep, so
     that every dropped point lies within `epsilon` pixels of the simplified line. A point that
     is not finite is kept, and the stretches before and after it are simplified each on its
-    own. An `epsilon` that is not positive and finite keeps every point."""
+    own. Raises `ConfigError` for an `epsilon` that is not finite and positive."""
 def segment_polyline(
     points: PointsIn,
     is_closed: bool = False,

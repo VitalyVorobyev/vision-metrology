@@ -368,7 +368,9 @@ pub fn smooth_polyline<'py>(
     sigma: f32,
 ) -> PyResult<Bound<'py, PyArray2<f32>>> {
     let pts = points.points("points")?;
-    let smoothed = py.detach(|| native_smooth_polyline(&pts, sigma));
+    let smoothed = py
+        .detach(|| native_smooth_polyline(&pts, sigma))
+        .map_err(value_error)?;
     points_to_pyarray(py, &smoothed)
 }
 
@@ -380,7 +382,8 @@ pub fn simplify_polyline_rdp(
     epsilon: f32,
 ) -> PyResult<Vec<usize>> {
     let pts = points.points("points")?;
-    Ok(py.detach(|| native_simplify_polyline_rdp(&pts, epsilon)))
+    py.detach(|| native_simplify_polyline_rdp(&pts, epsilon))
+        .map_err(value_error)
 }
 
 /// Segment an `(N, 2)` float polyline into straight lines and circular arcs.

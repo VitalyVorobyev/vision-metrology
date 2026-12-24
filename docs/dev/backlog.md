@@ -165,9 +165,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
   a model that shrinks every point to one place fits them all. A bound on the scale, or a
   consensus counted by distinct scene points, would exclude it.
-- **For 0.5: read the rig export of calibration-rs 0.10.** Its cameras are typed parameter
-  blocks: projection, distortion, sensor and intrinsics. A tilted (Scheimpflug) sensor, which
-  both layouts can carry and the importer refuses, needs a sensor model in `CameraModel`.
+- **A calibrated tilted (Scheimpflug) sensor cannot be used.** The rig export of
+  calibration-rs carries it, and the importer refuses it: it needs a sensor model in
+  `CameraModel`.
 
 ## Edges
 

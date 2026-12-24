@@ -113,6 +113,8 @@ impl Contrast {
     ///
     /// [`ShapeModelBuilder::build`](super::ShapeModelBuilder::build) resolves
     /// against the ROI crop; pass the same crop here.
+    ///
+    /// A setting of NaN, which no search or model accepts, comes back as NaN.
     pub fn resolve_for<P: Pixel>(self, img: impl AsImageView<Pixel = P>) -> f32 {
         self.resolve(img.as_view())
     }

@@ -50,6 +50,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `LaserLine::new`, `LaserSample::new` and `LaserStripe::new`, for the same.
 - `metric::pose_from_matrix` makes a `Pose3` from a 4×4 matrix and refuses one that is not a
   rigid transform. Python and `import_table_calibration` read their matrices with it.
+- `import_rig_extrinsics` (Python `load_rig_extrinsics`) reads the rig exports of calibration-rs
+  0.10 to 1.6 too. Tested against the export that calibration-rs publishes: points of the
+  calibration target project to within 0.0002 px of where the calibration put them.
 - **Python: `ConfigError`**, a `ValueError`, for a setting or an argument that no image can be
   processed with. Only the text told it from a bad image.
 - The bead guide says [how far to trust a tracked line](docs/bead.md#is-it-the-right-line), with
@@ -83,6 +86,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     0 or less are errors in the same way.
   - `Caliper::measure_pairs` returned an empty list whatever the reason. It returns the
     `RejectReason` that `measure` returns.
+  - `measure::diagnostics::layout` left out an object that has no place, without a word. It says
+    per object where the calipers sit, or why they cannot.
+  - `smooth_polyline` and `simplify_polyline_rdp` returned their input for a `sigma` or `epsilon`
+    that means nothing. `match_point_scores` and `DirectionField::build` took a NaN threshold for
+    one that nothing passes. All are `Err(InvalidConfig)`.
 - **Python fails as Rust does.** `fit_line`, `fit_circle` and `fit_ellipse` raise `ValueError`, as
   `fit_rigid` did, where they returned `None` without a reason.
 - `TranslationStatus::LowScore` tells a correlation below `min_score` from a second place that is
@@ -354,7 +362,7 @@ Rows in bold run without an error and give other results.
 | **`ComponentStats::bbox`, `BlobFeatures::bbox`: `width` and `height` were the last column or row minus the first** | **One more: they count pixels. Remove a `+ 1` of your own** | **nothing** |
 | `Ellipse2f::contains(p, tol)` | `is_near_boundary(p, tol)`; `contains(p)` is true inside | the compiler |
 | `edge::{best_edge_pair, EdgePairConfig, EdgePair1D}` | removed: use `Caliper::measure_pairs`, or `laser::LaserExtractor` for a stripe | the compiler |
-| `DoGKernel1D`, `TiledField`, `DirectionField::begin_tiled_f32` | internal: they still compile, but are not documented and can change in any release. Use `Edge1DDetector` and `DirectionField::compute` | nothing |
+| `DoGKernel1D`, `TiledField`, `DirectionField::begin_tiled_f32` | internal: they still compile, but are not documented and can change in any release. Use `Edge1DDetector` and `DirectionField::build` | nothing |
 | `Edge2DDetector::{detect, detect_with_gradients}`, `LevelCrossing1D::half_contrast`, `adaptive_threshold`, `build_graph_from_detector_output`, `segment_polyline`, `segment_contour_edge` returned the value | a `Result`: `Error::InvalidConfig` for a NaN or negative setting, add `?` | the compiler |
 | `Caliper` with `Locate::HalfContrast` and a negative distance or contrast, or a far flank nearer than the near one | `Error::InvalidConfig` from the constructor and `set_config` | the error, at run time |
 | `estimate_scale_moments`, `estimate_scale_logpolar` returned `Result<ScaleEstimate, Error>` | `Result<Option<ScaleEstimate>, Error>`; in Python `None` in place of a `ValueError` | the compiler; in Python the exception on `None` |
@@ -379,6 +387,12 @@ Rows in bold run without an error and give other results.
 | Python: `erode`, `dilate`, `open`, `close`, `thin` | `erode_binary`, `dilate_binary`, `open_binary`, `close_binary`, `thin_binary` | the exception, at run time |
 | Python: `project_plane_points` | `plane_to_pixel` | the exception, at run time |
 | Python: `BoundaryLoop.clipped` | `is_clipped` | the exception, at run time |
+| `measure::diagnostics::layout` returned one list of placements, and left out an object that has no place | one `Result` per object, a list or the reason. `layout(..).into_iter().flatten().flatten()` is the old list | the compiler |
+| Python: `MetrologyModel.layout`, the same | a list per object, or a `MetrologyError`: `[p for o in model.layout(x, y) if isinstance(o, list) for p in o]` is the old list | the exception, at the first use of a placement |
+| `contour::{smooth_polyline, simplify_polyline_rdp}` returned the points, or every index | a `Result`: add `?`. A `sigma` that is not positive, or an `epsilon` that is not finite and positive, is `Error::InvalidConfig`; to change nothing, do not call them | the compiler |
+| Python: `smooth_polyline` or `simplify_polyline_rdp` with a `sigma` that is not positive, or an `epsilon` that is not finite and positive, which returned the input | `ConfigError` | the exception, at run time |
+| `matching::diagnostics::match_point_scores` returned the scores, all 0 for a NaN contrast or a pose that is not finite | a `Result`: add `?` | the compiler |
+| `DirectionField::{build, build_image_f32}` returned nothing, and a NaN `min_mag` left no direction | a `Result`: add `?` | a warning of the compiler |
 | Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false`; a config shows every field, unrounded | your parser |
 
 ## [0.4.4] – 2026-12-23
