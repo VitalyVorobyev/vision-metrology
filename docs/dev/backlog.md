@@ -256,8 +256,8 @@ moves results or meaning.
   operators changed and an idle machine is needed to time them: `fit_ellipse`, `corr::find`,
   `corr::displacement`, `laser_line_to_profile`, `RigPoseEstimator::smooth` and
   `Curve::frames`, and the smoother of the bead and edge trackers. The benches exist.
-- **The weekly audit reads only the root lock file.** The lab shell, the playbook and the two
-  tools with their own `Cargo.lock` are not checked for advisories or licences.
+- **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook
+  and the two tools with their own `Cargo.lock` are not checked.
 
 ## Cross-correlation
 
