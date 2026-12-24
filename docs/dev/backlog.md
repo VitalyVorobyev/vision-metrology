@@ -281,14 +281,13 @@ moves results or meaning.
 - **Templates whose shorter side is just under 24, 48, 96 px stay the slow ones.** corrmatch
   keeps 12 px on the coarsest level, so 47 px is searched at half resolution and 48 px at a
   quarter. Most of the time goes to its correlation loop, so more speed has to come from there.
-- **Three Lucas-Kanade steps are too few on texture of little contrast in one direction.** On one
-  [photographed patch](../evidence/reduced-photographs.md) half of the `displacement` results are
-  more than 0.5 px off, and a quarter with 30 steps. Stop on the size of the step, with a limit.
-- **`corr` does not say when a template fixes its position in one direction only**, as on a straight
-  edge. The match along it is arbitrary, at a high score. The refiner's normal matrix knows; it
-  needs a status or a covariance in `CorrMatch`.
-- **`displacement` takes `u8` only.** `corr::find` takes `u16` and `f32`, and both share a refiner
-  that is generic. The signature, the bindings and the lab are what is left.
+- **More Lucas-Kanade steps.** **Decided: no.** Steps until one is shorter than 0.001 px, at most
+  30, help one photographed patch and make weak texture worse. On the development photographs the
+  results of `displacement` more than 0.5 px off rose from 98 to 200 of 18,810, and of those that it
+  accepts from 12 to 40. The status `NotFixed` marks these patches now.
+- **`NotFixed` misses an edge without noise whose rounding repeats along it**: 5 of 1,440 drawn
+  windows, and none with noise of 0.15 grey levels. `corr::find` over a whole scene has 77 of 1,440
+  there. No photograph showed it.
 - **`TranslationEstimator` compares `min_margin` with the smallest margin of all pyramid
   levels.** A coarse level can reject a match that is unique at full resolution. Measure how
   often before changing it: the check also catches repeated texture. On

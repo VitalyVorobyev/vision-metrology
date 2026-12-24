@@ -7,7 +7,7 @@
 //!
 //! How the two compare with the engine's parabolas is in `docs/evidence/reduced-photographs.md`.
 
-use nalgebra::{Matrix2, Matrix4, Vector2, Vector4};
+use nalgebra::{Matrix2, Matrix3, Matrix4, Vector2, Vector4};
 use vm_primitives::{ImageView, Pixel};
 
 /// Furthest that either step may go, in pixels: along each axis of the peak or of the image,
@@ -22,9 +22,31 @@ const MAX_STEP_PX: f64 = 1.0;
 /// from the others, as on a single slanted edge.
 const MIN_INDEPENDENCE: f64 = 1e-6;
 
+/// A pose is fixed by the image if its standard deviation is at most this in every direction, in
+/// pixels, or in rms movement of the pixels for a turn.
+const MAX_SIGMA_PX: f64 = 0.15;
+
+/// The standard deviation reported for a direction about which the image says nothing.
+const UNKNOWN_SIGMA_PX: f64 = 100.0;
+
+/// The residual counts as at least this share of the scene's contrast: `f32` rounding in an
+/// image without noise is no information.
+const MIN_RESIDUAL: f64 = 1e-4;
+
+/// A direction needs this many times the energy that rounding to whole grey levels gives the
+/// gradient. The rounding of an edge without noise repeats along the edge, and so does its match.
+const MIN_ABOVE_ROUNDING: f64 = 4.0;
+
+/// The gradient across a sharp edge has a part along it of up to 2%, which changes with the
+/// phase of the pixels. So a direction needs more than this share of the largest energy.
+const MIN_SHARE: f64 = 1e-3;
+
+/// Reach of [`slope`]: pixels on either side.
+const REACH: usize = 3;
+
 /// Border of [`Patch`]: two steps, twice a step for the corners of a turned template, which lie
-/// √3 times the rms distance out, and three taps.
-const MARGIN: i64 = 8;
+/// √3 times the rms distance out, three taps, and [`REACH`].
+const MARGIN: i64 = 8 + REACH as i64;
 
 /// Where a search placed the template: its first pixel there if it were upright, and the
 /// angle about its centre, in radians.
@@ -50,6 +72,17 @@ pub(super) struct Offset {
     pub angle: f64,
 }
 
+/// What [`Refiner::refine`] measured.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Refined {
+    pub offset: Offset,
+    /// Of x and y in pixels and the angle in radians, in the frame of the scene. What was not
+    /// free has none.
+    pub covariance: Matrix3<f64>,
+    /// Whether the image fixes the pose in every direction that was free.
+    pub fixed: bool,
+}
+
 /// A template prepared for [`Refiner::refine`]. All grey values are divided by its contrast.
 pub(super) struct Refiner {
     size: (usize, usize),
@@ -58,6 +91,10 @@ pub(super) struct Refiner {
     regressors: [Vec<f32>; 4],
     /// How the regressors respond to a gain, a shift and a turn.
     normal: Matrix4<f64>,
+    /// Sums of the products of the regressors.
+    gram: Matrix4<f64>,
+    /// Texture that this much of `gram` or less holds is no texture.
+    rounding: f64,
     /// Rms distance of the pixels from the centre.
     radius: f64,
     contrast: f64,
@@ -72,13 +109,7 @@ impl Refiner {
             .iter()
             .map(|&v| ((value(v) - first) / contrast) as f32)
             .collect();
-        let centre = (half(size.0), half(size.1));
         let radius = ((size.0 * size.0 + size.1 * size.1 - 2) as f64 / 12.0).sqrt();
-        // A turn moves the pixel at `(u, v)` from the centre by `(-v, u)` per radian.
-        let turn = |x: usize, y: usize, (gx, gy): (f32, f32)| {
-            ((gy as f64 * (x as f64 - centre.0) - gx as f64 * (y as f64 - centre.1)) / radius)
-                as f32
-        };
         let mut regressors = [const { Vec::new() }; 4];
         let mut responses = [const { Vec::new() }; 4];
         for y in 0..size.1 {
@@ -88,7 +119,7 @@ impl Refiner {
                     (&mut regressors, scharr(&t, size, x, y)),
                     (&mut responses, slope(&t, size, x, y)),
                 ] {
-                    let row = [value, gx, gy, turn(x, y, (gx, gy))];
+                    let row = [value, gx, gy, turn((x, y), size, (gx, gy), radius)];
                     all.iter_mut().zip(row).for_each(|(all, v)| all.push(v));
                 }
             }
@@ -99,20 +130,29 @@ impl Refiner {
                 .for_each(|v| *v = (f64::from(*v) - mean) as f32);
         }
         let normal = Matrix4::from_fn(|i, j| dot(&regressors[i], &responses[j]));
+        let gram = Matrix4::from_fn(|i, j| dot(&regressors[i], &regressors[j]));
+        // Rounding has a variance of 1/12, of which Scharr's gradient passes on the sum of its
+        // squared weights.
+        let whole = pixels.iter().all(|&v| value(v).fract() == 0.0);
+        let passed = 2.0 * (3.0 * 3.0 + 10.0 * 10.0 + 3.0 * 3.0) / (32.0 * 32.0);
+        let rounding = f64::from(whole) * pixels.len() as f64 * passed / 12.0 / variance;
         Self {
             size,
             regressors,
             normal,
+            gram,
+            rounding: MIN_ABOVE_ROUNDING * rounding,
             radius,
             contrast,
         }
     }
 
-    /// How far the template lies from `at`: the peak of the surface through the scores there,
-    /// and `iters` steps of Lucas-Kanade from it. The result is the peak if they lead further
-    /// than [`MAX_STEP_PX`] away or the template does not fix the pose. With no steps at all,
-    /// the surface is fitted once more around the first peak, which removes most of its pull
-    /// to the pixel grid.
+    /// How far the template lies from `at`, and how well the image fixes that.
+    ///
+    /// First the peak of the surface through the scores there, then `iters` steps of
+    /// Lucas-Kanade from it. The result is the peak if they lead further than
+    /// [`MAX_STEP_PX`] away. With no steps at all, the surface is fitted once
+    /// more around the first peak, which removes most of its pull to the pixel grid.
     ///
     /// # Lucas-Kanade
     /// With the pose off by `e`, `scene = gain * template + gain * e . gradient + offset` to
@@ -132,15 +172,16 @@ impl Refiner {
         at: Placement,
         free: Free,
         iters: u32,
-    ) -> Offset {
+    ) -> Refined {
         let patch = Patch::cut(scene, at, self.size, self.contrast);
         let mut sampled = Vec::new();
         let peak = self.peak(&patch, at.angle, Offset::default(), free, &mut sampled);
         if iters == 0 {
-            return self.peak(&patch, at.angle, peak, free, &mut sampled);
+            let peak = self.peak(&patch, at.angle, peak, free, &mut sampled);
+            return self.judged(&patch, at.angle, peak, free, &mut sampled);
         }
         let Some(inverse) = self.inverse(free) else {
-            return peak;
+            return self.judged(&patch, at.angle, peak, free, &mut sampled);
         };
         let mut p = peak;
         for _ in 0..iters {
@@ -164,10 +205,71 @@ impl Refiner {
                 && near(p.angle * self.radius))
             {
                 // Too far, or NaN.
-                return peak;
+                return self.judged(&patch, at.angle, peak, free, &mut sampled);
             }
         }
-        p
+        self.judged(&patch, at.angle, p, free, &mut sampled)
+    }
+
+    /// `offset` with the covariance of a least-squares fit there.
+    ///
+    /// The fit solves `S . (scene - gain * template) = 0` for the regressors `S`. Noise of
+    /// variance `s²` in the images moves the left side by `s² S S`, and the pose moves it by
+    /// `N = S . slope`, so the covariance of the pose is `s² N⁻¹ (S S) N⁻ᵀ`.
+    ///
+    /// **The slope is that of the scene, and not of the template.** `S` holds the noise of the
+    /// template. Its product with the template's own slope is large where the template holds
+    /// nothing but noise, and a straight edge would seem to be fixed along itself, to a few
+    /// hundredths of a pixel. The noise of the scene is another one, so there `N` is near 0.
+    fn judged(
+        &self,
+        patch: &Patch,
+        angle: f64,
+        offset: Offset,
+        free: Free,
+        sampled: &mut Vec<f32>,
+    ) -> Refined {
+        let (w, h) = self.size;
+        let wide = (w + 2 * REACH, h + 2 * REACH);
+        patch.sample(offset, angle, wide, sampled);
+        let mut columns = [const { Vec::new() }; 4];
+        let inside = patch.inside(offset, angle, self.size);
+        for y in 0..h {
+            for x in 0..w {
+                let at = (y + REACH) * wide.0 + x + REACH;
+                let (gx, gy) = if inside(x, y) {
+                    slope(sampled, wide, x + REACH, y + REACH)
+                } else {
+                    (0.0, 0.0)
+                };
+                let turn = turn((x, y), self.size, (gx, gy), self.radius);
+                let row = [sampled[at], gx, gy, turn];
+                columns.iter_mut().zip(row).for_each(|(all, v)| all.push(v));
+            }
+        }
+        let n = (w * h) as f64;
+        let mut response = Matrix4::from_fn(|i, j| dot(&self.regressors[i], &columns[j]));
+        let gain = response[(0, 0)] / self.gram[(0, 0)];
+        let scene = &columns[0];
+        let contrast = dot(scene, scene) - total(scene).powi(2) / n;
+        let left = contrast - gain * response[(0, 0)];
+        let freedom = 2 + [free.x, free.y, free.angle]
+            .map(usize::from)
+            .iter()
+            .sum::<usize>();
+        let noise = (left / (n - freedom as f64).max(1.0)).max(MIN_RESIDUAL.powi(2) * contrast / n);
+        response.column_mut(0).unscale_mut(gain);
+        let free = [free.x, free.y, free.angle];
+        let covariance = covariance(&response, &self.gram, self.rounding, noise, free);
+        let sigma = covariance.symmetric_eigenvalues().max().sqrt();
+        let (sin, cos) = (angle + offset.angle).sin_cos();
+        // From the template's axes and pixels of a turn to those of the scene and radians.
+        let map = Matrix3::new(cos, -sin, 0.0, sin, cos, 0.0, 0.0, 0.0, 1.0 / self.radius);
+        Refined {
+            offset,
+            covariance: map * covariance * map.transpose(),
+            fixed: gain > 0.0 && sigma <= MAX_SIGMA_PX,
+        }
     }
 
     /// The inverse of the normal matrix with what is not free left out, or `None` if it is
@@ -266,6 +368,70 @@ impl Refiner {
     }
 }
 
+/// The covariance of the free ones of `(x, y, turn)`, all in pixels, with the gain eliminated.
+/// `response[(i, j)]` is how equation `i` answers to a unit of the gain or the pose, `gram` how
+/// the noise of the equations is correlated, and `noise` its variance. Directions in which
+/// `gram` holds no more than `rounding` count for nothing.
+///
+/// A direction without information, or whose response has the sign of a minimum of the score, has
+/// a standard deviation of [`UNKNOWN_SIGMA_PX`].
+fn covariance(
+    response: &Matrix4<f64>,
+    gram: &Matrix4<f64>,
+    rounding: f64,
+    noise: f64,
+    free: [bool; 3],
+) -> Matrix3<f64> {
+    let nothing =
+        Matrix3::from_diagonal(&free.map(|f| f64::from(f) * UNKNOWN_SIGMA_PX.powi(2)).into());
+    let share = |k: usize| response[(k, 0)] / response[(0, 0)];
+    let is_free = |i: usize, j: usize| f64::from(free[i] && free[j]);
+    let b = Matrix3::from_fn(|i, j| {
+        is_free(i, j) * (response[(i + 1, j + 1)] - share(i + 1) * response[(0, j + 1)])
+    });
+    let g = Matrix3::from_fn(|i, j| {
+        let (a, c) = (share(i + 1), share(j + 1));
+        let (i, j) = (i + 1, j + 1);
+        is_free(i - 1, j - 1)
+            * (gram[(i, j)] - a * gram[(0, j)] - c * gram[(i, 0)] + a * c * gram[(0, 0)])
+    });
+    let b = 0.5 * (b + b.transpose());
+    let finite = |m: &Matrix3<f64>| m.iter().all(|v| v.is_finite());
+    // The noise is 0 only where the scene is flat under the template.
+    if !(finite(&b) && finite(&g) && noise.is_finite() && noise > 0.0) {
+        return nothing;
+    }
+    let mut b = b.symmetric_eigen();
+    b.eigenvalues.apply(|v| *v = v.max(0.0));
+    let b = b.recompose();
+    let g = g.symmetric_eigen();
+    let least = rounding.max(MIN_SHARE * g.eigenvalues.max());
+    let mut information = Matrix3::zeros();
+    for (variance, axis) in g.eigenvalues.iter().zip(g.eigenvectors.column_iter()) {
+        if *variance > least {
+            let row = b * axis;
+            information += row * row.transpose() / (variance * noise);
+        }
+    }
+    // Something that is not free gets a unit of information here and no variance below.
+    for (k, free) in free.iter().enumerate() {
+        information[(k, k)] += if *free {
+            UNKNOWN_SIGMA_PX.powi(-2)
+        } else {
+            1.0
+        };
+    }
+    let inverse = information.try_inverse().filter(finite).unwrap_or(nothing);
+    Matrix3::from_fn(|i, j| is_free(i, j) * 0.5 * (inverse[(i, j)] + inverse[(j, i)]))
+}
+
+/// The gradient along a turn, per pixel of rms movement: a turn moves the pixel at `(u, v)`
+/// from the centre by `(-v, u)` per radian.
+fn turn((x, y): (usize, usize), size: (usize, usize), (gx, gy): (f32, f32), radius: f64) -> f32 {
+    let (u, v) = (x as f64 - half(size.0), y as f64 - half(size.1));
+    ((f64::from(gy) * u - f64::from(gx) * v) / radius) as f32
+}
+
 fn value<P: Pixel>(v: P) -> f64 {
     f64::from(v.to_f32())
 }
@@ -281,6 +447,8 @@ struct Patch {
     width: usize,
     /// The template's centre at the start.
     centre: (f64, f64),
+    /// The first and the last pixel of the scene, in x and in y.
+    scene: [(f64, f64); 2],
 }
 
 impl Patch {
@@ -317,6 +485,31 @@ impl Patch {
             data,
             width: xs.len(),
             centre: (left as f64 + hw, top as f64 + hh),
+            scene: [
+                (at.origin.0 - left, scene.width()),
+                (at.origin.1 - top, scene.height()),
+            ]
+            .map(|(first, len)| (-first as f64, (len as i64 - 1 - first) as f64)),
+        }
+    }
+
+    /// Whether the slope at pixel `(x, y)` of the template there is that of the scene. Next to
+    /// the image edge it is that of the repeated border, which follows the template.
+    fn inside(
+        &self,
+        offset: Offset,
+        angle: f64,
+        size: (usize, usize),
+    ) -> impl Fn(usize, usize) -> bool {
+        let (cx, cy) = (self.centre.0 + offset.x, self.centre.1 + offset.y);
+        let (sin, cos) = (angle + offset.angle).sin_cos();
+        let reach = REACH as f64 * (sin.abs() + cos.abs());
+        let within =
+            move |v: f64, (first, last): (f64, f64)| v - reach >= first && v + reach <= last;
+        let scene = self.scene;
+        move |x, y| {
+            let (u, v) = (x as f64 - half(size.0), y as f64 - half(size.1));
+            within(cx + cos * u - sin * v, scene[0]) && within(cy + sin * u + cos * v, scene[1])
         }
     }
 
@@ -417,7 +610,7 @@ fn slope(tpl: &[f32], (tw, th): (usize, usize), x: usize, y: usize) -> (f32, f32
 }
 
 /// The same by the 3x3 Scharr kernel, the one of `vm_primitives::edge`, which is private there.
-fn scharr(tpl: &[f32], (tw, th): (usize, usize), x: usize, y: usize) -> (f32, f32) {
+pub(super) fn scharr(tpl: &[f32], (tw, th): (usize, usize), x: usize, y: usize) -> (f32, f32) {
     /// Response of the kernel to a ramp of one grey level per pixel.
     const RAMP_GAIN: f32 = 32.0;
 

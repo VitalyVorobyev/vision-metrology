@@ -101,6 +101,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in Python. They took `u8` only, so a 12-bit image had to be reduced first and lost its low
   contrast. The scene must have the pixel type of the template. A NaN or infinite pixel anywhere
   in the scene is an error.
+- **`corr::displacement` takes `u16` and `f32` images**, in Rust and in Python. A 12-bit image had
+  to be reduced to 8 bits first, and a window of low contrast was then flat.
+- **`corr` says when a match is arbitrary along an edge.** A template or window on a straight edge
+  or on stripes matched anywhere along it, up to 9 px off at a score of 0.95 and more, and nothing told it
+  from a measurement. `CorrMatch::fixed` is now `false` there, and `displacement` has the status
+  `NotFixed` (Python `"not_fixed"`). So it is on texture too weak for the noise, and on a
+  template that looks the same turned. Both results have a `covariance`, which shows the loose
+  direction. On 16 photographs, the shifts accepted more than 0.5 px off fell from 224 to 114 of
+  17,280. The rest are on repeated ribs, which it does not catch. An edge drawn without
+  any noise can still pass.
 - `Displacement::status` (Python `status`, and the lab's Motion tab): `ImageEdge` where
   `corr::displacement` found the window against an edge of the image. Content that had left the
   image by 1 to 2 px came back as a shift that was too short, at scores up to 0.96, and nothing
@@ -409,6 +419,7 @@ Rows in bold run without an error and give other results.
 | **`RigPoseEstimator` measured the rotation from any two views** | Views that measure it worse than about 0.3 of `rotation_prior_sigma_rad`, 1e-3 rad by default, are averaged with the previous step's rotation. The pose follows a steady rotation, and the reported σ of rotation and pose is larger over such steps. With `RotationHold::Zero` a real rotation is drawn towards none: use `Previous`, the default, where the substrate turns | nothing |
 | **`Refinement::Interpolate`, the default, returned the peak of the score** | It is called `SingleFit` and returns the pose fitted to the scene's edges. Positions move by up to 0.3 px, a fixed scale range returns the measured scale, such as 0.9995, and the score is the one at that pose, mostly a little lower. Lower a `min_score` that barely passes your parts | nothing |
 | `corr::Displacement { shift, score }` as a literal or an exhaustive pattern | Not constructible, and `..` in a pattern | the compiler |
+| **`corr::displacement` accepted a shift along a straight edge, or on texture too weak for the noise** | **the status is `NotFixed`, `"not_fixed"` in Python. To measure across an edge parallel to an axis, set the search radius along it to 0** | **nothing** |
 | `displacement(..)?.shift` and `.score` | Both are an `Option`, `None` with `LowTexture`. Check that `status` is `Accepted` before using `shift` | the compiler |
 | **`corr::displacement` returned `Err(Degenerate)` for a score below `min_score` and for a better match outside the search radius** | **`Ok` with the status `LowScore` or `SearchBoundary`, and a shift that is not a measurement. Check `status`** | the compiler, where `shift` is used |
 | **Python: `displacement` raised `ValueError` for these** | **`status` is `"low_texture"`, `"low_score"` or `"search_boundary"`. `dx` and `dy` are then `None` or not a measurement: check `status`** | **nothing** |

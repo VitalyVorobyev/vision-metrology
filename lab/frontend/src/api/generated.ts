@@ -862,7 +862,7 @@ export interface components {
             score?: number | null;
             /**
              * Status
-             * @description `accepted`, `image_edge`, `low_score`, `search_boundary` or `low_texture`
+             * @description `accepted`, `image_edge`, `not_fixed`, `low_score`, `search_boundary` or `low_texture`
              */
             status: string;
             /** To Image Id */

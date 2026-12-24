@@ -453,7 +453,7 @@ class DisplacementPairOut(BaseModel):
     dy: float | None = None
     score: float | None = None
     status: str = Field(
-        description="`accepted`, `image_edge`, `low_score`, `search_boundary` or `low_texture`"
+        description="`accepted`, `image_edge`, `not_fixed`, `low_score`, `search_boundary` or `low_texture`"
     )
 
 

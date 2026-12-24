@@ -1434,12 +1434,22 @@ class CorrMatch:
     """One `corr.find`/`find_topk` match. Not `ShapeMatch`: `score` is a raw
     correlation coefficient, not `1 - occluded_fraction`, and there is no
     scale. `(x, y)` is the template's centre, and `angle` is in radians. Both are refined to a
-    fraction of a pixel, and `score` is that of the best whole pixel before it."""
+    fraction of a pixel, and `score` is that of the best whole pixel before it.
+
+    `covariance` is the `(3, 3)` covariance of x, y (px) and the angle (radians) from the noise
+    of the two images; the row and column of the angle are 0 without a rotation search. `fixed`
+    is `False` where a standard deviation is more than 0.15 px in some direction, a turn counted as
+    the rms movement of the template's pixels: on a straight edge or stripes, along which the
+    position is arbitrary at a high score, on a template that looks the same turned, and on
+    texture too weak for the noise."""
 
     x: float
     y: float
     angle: float
     score: float
+    fixed: bool
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
 
 @final
 class Displacement:
@@ -1455,15 +1465,22 @@ class Displacement:
       Raise `search` to the largest motion you expect;
     - `"image_edge"`: the window was found against an edge of `curr`. A placement further out
       cannot be checked there: the shift is right, or too short because the content left the
-      image in part.
+      image in part;
+    - `"not_fixed"`: the standard deviation of the shift is more than 0.15 px in some direction
+      that was searched. The texture runs in one direction, as at a straight edge, or is too
+      weak for the noise.
 
     With `"low_score"` and `"search_boundary"` the shift is the best place inside `search`,
-    without the refinement."""
+    without the refinement, and `covariance` is `None`. Else that is the `(2, 2)` covariance of
+    `(dx, dy)` in px², from the noise of the two images. Its eigenvector with the largest
+    eigenvalue is the direction that is fixed least."""
 
     dx: Optional[float]
     dy: Optional[float]
     score: Optional[float]
     status: str
+    @property
+    def covariance(self) -> Optional[ArrayF64]: ...
 
 @final
 class ScaleEstimate:
@@ -4144,12 +4161,14 @@ def find_topk(
     `min_score`. Matches can be lost, and small templates are slow, as for `find`."""
 
 def displacement(
-    prev: ImageU8, curr: ImageU8, config: DisplacementConfig
+    prev: ImageAny, curr: ImageAny, config: DisplacementConfig
 ) -> Displacement:
     """Two-stage subpixel inter-frame shift: bounded ZNCC search + (by
     default) translation-only Lucas-Kanade refinement. One gain and one offset over the
     window do not move the result, unless grey values saturate. A brightness ramp across the
-    window does: 60 levels over 24 px moved the shift by 0.17 px rms.
+    window does: 60 levels over 24 px moved the shift by 0.17 px rms. Both images have the same
+    dtype, `uint8`, `uint16` or `float32`; a NaN or infinite pixel in the searched region raises
+    `ValueError`.
 
     A window that is not found is a result, and its `status` says why. Raises `ValueError`
     only for a window or a `search` that does not fit the images, and `ConfigError` for a

@@ -774,6 +774,12 @@ fn displacement_measures_a_straight_bead_across_its_axis() {
                 "{deg} deg: {} for {shift}",
                 by(&d).y
             );
+            assert_eq!(d.status, DisplacementStatus::Accepted);
+            let c = d.covariance.expect("refined");
+            assert!(
+                c[(0, 0)] == 0.0 && c[(0, 1)] == 0.0 && c[(1, 1)] < 0.01,
+                "{c}"
+            );
         }
     }
 }
@@ -1265,4 +1271,285 @@ fn scores_stay_those_of_the_search() {
     );
     let all = find_topk(&template, &scene, 5, &CorrConfig::default()).expect("a valid config");
     assert!(all.len() > 1 && all.is_sorted_by(|a, b| a.score >= b.score));
+}
+
+/// Standard normal noise at a pixel, one field per `seed`.
+fn normal(x: usize, y: usize, seed: i32) -> f32 {
+    let (x, y) = (x as i32 + 1000 * seed, y as i32 - 700 * seed);
+    let radius = (-2.0 * hash01(x, y).max(1e-6).ln()).sqrt();
+    radius * (std::f32::consts::TAU * hash01(y + 5000, x + 9000)).cos()
+}
+
+/// A straight edge, a bar or stripes at `degrees`, moved by `by`, with noise of `sigma` levels.
+fn one_way(kind: &str, degrees: f32, by: (f32, f32), sigma: f32, seed: i32) -> Image<u8> {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    Image::from_fn(96, 96, |x, y| {
+        let u = (x as f32 - 48.0 - by.0) * cos + (y as f32 - 48.0 - by.1) * sin;
+        let v = match kind {
+            "edge" => (u / 1.2).tanh(),
+            "bar" => 2.0 * (-(u / 3.0).powi(2)).exp() - 1.0,
+            _ => (std::f32::consts::TAU * u / 11.0).sin(),
+        };
+        (128.0 + 40.0 * v + sigma * normal(x, y, seed)).round() as u8
+    })
+}
+
+const MIDDLE: Rect2f = Rect2f {
+    x: 32.0,
+    y: 32.0,
+    width: 32.0,
+    height: 32.0,
+};
+
+/// The scores are above 0.9, and nothing along the edge fixes the position.
+#[test]
+fn a_straight_edge_does_not_fix_a_position() {
+    let moved = (0.6f32, -0.8f32);
+    for kind in ["edge", "bar", "stripes"] {
+        for degrees in [0.0f32, 21.0, 45.0, 77.0, 90.0, 133.0] {
+            for sigma in [0.5f32, 1.0, 3.0] {
+                let prev = one_way(kind, degrees, (0.0, 0.0), sigma, 1);
+                let curr = one_way(kind, degrees, moved, sigma, 2);
+                let case = format!("{kind} at {degrees} deg, noise {sigma}");
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let across = nalgebra::Vector2::new(f64::from(cos), f64::from(sin));
+                let along = nalgebra::Vector2::new(-across.y, across.x);
+                let stated = |c: nalgebra::Matrix2<f64>| {
+                    let sigma = |v: nalgebra::Vector2<f64>| (v.transpose() * c * v)[0].sqrt();
+                    let loose = c.symmetric_eigen();
+                    let loose = loose
+                        .eigenvectors
+                        .column(loose.eigenvalues.imax())
+                        .into_owned();
+                    assert!(loose.dot(&along).abs() > 0.99, "{case}: {loose} is loose");
+                    assert!(sigma(along) > 0.15, "{case}: {c}");
+                };
+
+                let cfg = DisplacementConfig {
+                    window: MIDDLE,
+                    ..DisplacementConfig::default()
+                };
+                let d = displacement(&prev, &curr, &cfg).expect("a valid config");
+                assert!(d.score.expect("found") > 0.9, "{case}: {d:?}");
+                // Along the edge the best place can lie on the search radius.
+                if d.status != DisplacementStatus::SearchBoundary {
+                    assert_eq!(d.status, DisplacementStatus::NotFixed, "{case}");
+                    stated(d.covariance.expect("refined"));
+                    let off = f64::from(by(&d).x - moved.0) * across.x
+                        + f64::from(by(&d).y - moved.1) * across.y;
+                    // The stripes repeat after 11 px.
+                    let repeats = if kind == "stripes" {
+                        (off / 11.0).round()
+                    } else {
+                        0.0
+                    };
+                    let off = off - 11.0 * repeats;
+                    assert!(off.abs() < 0.07, "{case}: {off} px across");
+                }
+
+                for rotation in [false, true] {
+                    let template =
+                        CorrTemplate::from_image(&prev, MIDDLE, &tpl_cfg(rotation)).expect("ok");
+                    let cfg = CorrConfig {
+                        rotation,
+                        ..Default::default()
+                    };
+                    let m = find(&template, &curr, &cfg)
+                        .expect("a valid config")
+                        .expect("a match");
+                    assert!(m.score > 0.9 && !m.fixed, "{case}: {m:?}");
+                    if !rotation {
+                        let c = m.covariance.expect("found");
+                        stated(c.fixed_view::<2, 2>(0, 0).into_owned());
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// On texture in two directions the stated standard deviation is the scatter over the noise.
+#[test]
+fn the_stated_covariance_is_the_scatter() {
+    let truth = nalgebra::Vector2::new(2.3f32, -1.6);
+    let look = Look {
+        gain: 1.0,
+        offset: 0.0,
+        contrast: 60.0,
+    };
+    let clean = [moving(0.0, 0.0, look), moving(truth.x, truth.y, look)];
+    let noisy = |k: usize, seed: i32| {
+        let view = clean[k].as_view();
+        Image::from_fn(160, 120, |x, y| {
+            (f32::from(view.row(y)[x]) + 3.0 * normal(x, y, seed)).round() as u8
+        })
+    };
+    let window = Rect2f {
+        x: 60.0,
+        y: 40.0,
+        width: 32.0,
+        height: 32.0,
+    };
+    let cfg = DisplacementConfig {
+        window,
+        ..DisplacementConfig::default()
+    };
+    let (mut scatter, mut stated) = ([0.0f64; 2], [0.0f64; 2]);
+    for draw in 0..80 {
+        let (prev, curr) = (noisy(0, 2 * draw), noisy(1, 2 * draw + 1));
+        let d = displacement(&prev, &curr, &cfg).expect("a valid config");
+        assert_eq!(d.status, DisplacementStatus::Accepted);
+        let template = CorrTemplate::from_image(&prev, window, &tpl_cfg(false)).expect("textured");
+        let m = find(&template, &curr, &CorrConfig::default())
+            .expect("a valid config")
+            .expect("a match");
+        assert!(m.fixed);
+        let c = [
+            d.covariance,
+            m.covariance
+                .map(|c| c.fixed_view::<2, 2>(0, 0).into_owned()),
+        ];
+        let e = [
+            by(&d) - truth,
+            m.position - Point2f::new(75.5, 55.5) - truth,
+        ];
+        for k in 0..2 {
+            scatter[k] += f64::from(e[k].norm_squared());
+            stated[k] += c[k].expect("refined").trace();
+        }
+    }
+    for k in 0..2 {
+        let ratio = (stated[k] / scatter[k]).sqrt();
+        assert!((0.75..1.3).contains(&ratio), "stated / scatter = {ratio}");
+    }
+}
+
+/// A round spot fixes its position and no angle.
+#[test]
+fn a_round_template_does_not_fix_its_angle() {
+    let spot = |cx: f32, seed: i32| {
+        Image::from_fn(120, 96, |x, y| {
+            let r = (x as f32 - cx).hypot(y as f32 - 48.0);
+            (120.0 + 50.0 * ((14.0 - r) / 1.5).tanh() + normal(x, y, seed)).round() as u8
+        })
+    };
+    let (taught, scene) = (spot(48.0, 1), spot(56.4, 2));
+    for rotation in [false, true] {
+        let template =
+            CorrTemplate::from_image(&taught, MIDDLE, &tpl_cfg(rotation)).expect("textured");
+        let cfg = CorrConfig {
+            rotation,
+            ..Default::default()
+        };
+        let m = find(&template, &scene, &cfg)
+            .expect("a valid config")
+            .expect("a match");
+        assert_eq!(m.fixed, !rotation, "{m:?}");
+        let c = m.covariance.expect("found");
+        assert_eq!(c[(2, 2)] > 0.0, rotation);
+        assert!(rotation || c[(0, 0)].max(c[(1, 1)]).sqrt() < 0.05, "{c}");
+    }
+}
+
+/// `displacement` measures the same in `u8`, `u16` and `f32`, whatever the range.
+#[test]
+fn displacement_agrees_across_pixel_types() {
+    fn shift<P: CorrPixel>(base: f32, span: f32, store: fn(f32) -> P) -> Displacement {
+        let frame = |dx: f32, dy: f32| {
+            Image::from_fn(96, 96, |x, y| {
+                let (u, v) = (x as f32 - dx, y as f32 - dy);
+                let texture = 0.7 * value_noise(u, v, 9.0) + 0.3 * value_noise(u, v, 4.0) - 0.5;
+                store(base + span * texture)
+            })
+        };
+        let cfg = DisplacementConfig {
+            window: MIDDLE,
+            ..DisplacementConfig::default()
+        };
+        displacement(frame(0.0, 0.0), frame(2.3, -1.6), &cfg).expect("a valid config")
+    }
+    let off = |d: &Displacement| (by(d) - nalgebra::Vector2::new(2.3, -1.6)).amax();
+    let whole = |v: f32| v.round() as u16;
+    for d in [
+        shift(120.0, 200.0, |v| v.round() as u8),
+        shift(30_000.0, 50_000.0, whole),
+        // 1 grey level in 8 bits.
+        shift(30_000.0, 260.0, whole),
+        shift(0.5, 0.8, |v| v),
+        shift(-3e6, 1e6, |v| v),
+        shift(0.25, 1e-5, |v| v),
+    ] {
+        assert_eq!(d.status, DisplacementStatus::Accepted, "{d:?}");
+        assert!(off(&d) < 0.02, "{d:?}");
+    }
+    let eight = shift(117.0, 260.0 / 257.0, |v| v.round() as u8);
+    assert_ne!(eight.status, DisplacementStatus::Accepted, "{eight:?}");
+    for wrong in [f32::NAN, f32::INFINITY] {
+        let mut data = vec![0.5f32; 64 * 64];
+        data[30 * 64 + 30] = wrong;
+        let image = Image::from_vec(64, 64, data).expect("valid image");
+        let cfg = track(20.0, 20.0, 24.0, Refine::default());
+        assert!(matches!(
+            displacement(&image, &image, &cfg),
+            Err(vm_primitives::Error::Degenerate(_))
+        ));
+    }
+}
+
+/// One pixel of 1e12 leaves no digits for a contrast of 1.
+#[test]
+fn a_swamped_displacement_is_an_error() {
+    let texture = |x: usize, y: usize| value_noise(x as f32, y as f32, 5.0);
+    let prev = Image::from_fn(64, 64, texture);
+    let curr = Image::from_fn(64, 64, |x, y| {
+        if (x, y) == (9, 9) {
+            1e12
+        } else {
+            texture(x, y)
+        }
+    });
+    let d = displacement(&prev, &curr, &track(20.0, 20.0, 24.0, Refine::default()));
+    assert!(matches!(d, Err(Error::Degenerate(_))), "{d:?}");
+}
+
+/// A target with next to nothing in it, one row or column of pixels, or a scene that is flat but
+/// for one pixel, gives a finite covariance.
+#[test]
+fn almost_empty_targets_have_a_finite_covariance() {
+    let one = |at: (usize, usize)| {
+        Image::from_fn(40, 40, move |x, y| if (x, y) == at { 1.0f32 } else { 0.0 })
+    };
+    let ramp = Image::from_fn(40, 40, |x, _| x as f32 * 1e-6);
+    let steps = Image::from_fn(40, 40, |x, _| (x % 7) as f32);
+    for (image, size) in [
+        (&one((3, 3)), (24.0, 24.0)),
+        (&one((39, 39)), (40.0, 40.0)),
+        (&ramp, (24.0, 24.0)),
+        (&steps, (24.0, 2.0)),
+        (&steps, (24.0, 1.0)),
+    ] {
+        let window = Rect2f {
+            x: 0.0,
+            y: 0.0,
+            width: size.0,
+            height: size.1,
+        };
+        let template = CorrTemplate::from_image(image, window, &tpl_cfg(false)).expect("textured");
+        for m in find_topk(&template, image, 5, &CorrConfig::default()).expect("a valid config") {
+            let c = m.covariance.expect("found");
+            assert!(c.iter().all(|v| v.is_finite()), "{size:?}: {m:?}");
+            assert!(!m.fixed || c[(0, 0)].max(c[(1, 1)]) <= 0.0225, "{m:?}");
+        }
+        if size.1 >= 2.0 {
+            let cfg = DisplacementConfig {
+                window,
+                ..DisplacementConfig::default()
+            };
+            let d = displacement(image, image, &cfg).expect("a valid config");
+            assert!(
+                d.covariance.is_none_or(|c| c.iter().all(|v| v.is_finite())),
+                "{d:?}"
+            );
+        }
+    }
 }

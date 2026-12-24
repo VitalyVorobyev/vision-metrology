@@ -11,12 +11,13 @@
 //! offset between the images, and both subpixel steps are those of `find`
 //! (`subpixel.rs`).
 
+use nalgebra::Matrix2;
 use vm_primitives::{AsImageView, Error, ImageView, Vec2f};
 
-use super::adapter::{copy_bounds, corr_view, map_corr_err, rect_bounds};
+use super::adapter::{CorrPixel, copy_bounds, corr_view, map_corr_err, rect_bounds};
 use super::config::{CorrMetric, DisplacementConfig, Refine};
 use super::subpixel::{Free, Placement, Refiner};
-use super::template::variance;
+use super::template::{MIN_VARIANCE_RATIO, swamps, variance};
 
 /// Whether a [`Displacement`] holds a shift to use, or why not.
 ///
@@ -40,6 +41,12 @@ pub enum DisplacementStatus {
     /// better and cannot be checked, so the shift is either right or too short: the content
     /// may have left the image in part.
     ImageEdge,
+    /// The window does not fix the shift in every direction that was searched: the standard
+    /// deviation is more than 0.15 px in one. Its texture runs in one direction, as at a
+    /// straight edge, or is too weak for the noise. `shift` is the best match, and arbitrary
+    /// along the eigenvector of [`Displacement::covariance`] with the largest eigenvalue. To
+    /// measure across an edge that is parallel to an axis, search that axis with a radius of 0.
+    NotFixed,
 }
 
 impl DisplacementStatus {
@@ -51,6 +58,7 @@ impl DisplacementStatus {
             Self::LowScore => "low_score",
             Self::SearchBoundary => "search_boundary",
             Self::ImageEdge => "image_edge",
+            Self::NotFixed => "not_fixed",
         }
     }
 }
@@ -66,6 +74,12 @@ pub struct Displacement {
     /// ZNCC of the window on the best whole pixel, `None` where `shift` is. The refinement has
     /// no score of its own, so this does not depend on the [`Refine`] mode.
     pub score: Option<f32>,
+    /// Covariance of `shift`, in px²: what the noise in the two images does to it, from what
+    /// the fit leaves over. On photographs the errors were 1.2 to 1.8 times as large, the more
+    /// the less noise. It does not cover a place that the search took wrongly. An axis
+    /// that was not searched has none. `None` where `shift` is evidence only, with
+    /// [`LowTexture`](DisplacementStatus::LowTexture), `LowScore` and `SearchBoundary`.
+    pub covariance: Option<Matrix2<f64>>,
     /// Check it before using `shift`: only [`Accepted`](DisplacementStatus::Accepted) is a
     /// measurement.
     pub status: DisplacementStatus,
@@ -76,6 +90,7 @@ impl Displacement {
         Self {
             shift: None,
             score: None,
+            covariance: None,
             status: DisplacementStatus::LowTexture,
         }
     }
@@ -84,7 +99,7 @@ impl Displacement {
 /// Tracks `cfg.window` (in `prev`) into `curr`.
 ///
 /// A positive gain and an offset between the two images do not move the
-/// result, as long as neither saturates. If [`Refine::LucasKanade`] would
+/// result, as long as neither saturates. The images are both `u8`, both `u16` or both `f32`. If [`Refine::LucasKanade`] would
 /// move more than 1 px from the correlation peak on either axis, the peak
 /// itself is returned.
 ///
@@ -110,7 +125,7 @@ impl Displacement {
 /// An axis with a search radius of 0 is held at a shift of 0, and motion
 /// along it is not detected. That suits a window that holds only edges
 /// parallel to that axis: they say nothing about the shift along themselves,
-/// and a search there returns noise.
+/// and a search there returns noise, with [`DisplacementStatus::NotFixed`].
 ///
 /// Allocates per call (copies of the window and of the bounded search
 /// region, and a few buffers sized to the window); no persistent scratch is kept, since this is a plain function
@@ -120,10 +135,11 @@ impl Displacement {
 /// [`Error::InvalidConfig`] if `cfg.window` does not overlap `prev`, is
 /// smaller than 2x2, or its bounded search region does not fit inside
 /// `curr`, which includes a negative search radius, or if `cfg.min_score` is
-/// outside -1 to 1.
-pub fn displacement(
-    prev: impl AsImageView<Pixel = u8>,
-    curr: impl AsImageView<Pixel = u8>,
+/// outside -1 to 1. [`Error::Degenerate`] if the window or the searched region holds a NaN or
+/// infinite pixel, or `f32` values so large that no digits are left for the window's contrast.
+pub fn displacement<P: CorrPixel>(
+    prev: impl AsImageView<Pixel = P>,
+    curr: impl AsImageView<Pixel = P>,
     cfg: &DisplacementConfig,
 ) -> Result<Displacement, Error> {
     let prev = prev.as_view();
@@ -144,8 +160,10 @@ pub fn displacement(
     }
     let tpl_data = copy_bounds(&prev, wx0, wy0, tw, th);
     let template = corrmatch::Template::new(tpl_data.clone(), tw, th).map_err(map_corr_err)?;
+    let variance = variance(&tpl_data);
     let window = Window {
         template,
+        variance,
         origin: (wx0 as i64, wy0 as i64),
         size: (tw, th),
     };
@@ -160,6 +178,7 @@ pub fn displacement(
     let unrefined = |m: &Found, status| Displacement {
         shift: Some(m.shift),
         score: Some(m.score),
+        covariance: None,
         status,
     };
 
@@ -191,6 +210,9 @@ pub fn displacement(
     }
 
     if !reaches_floor(m.score) {
+        if m.swamped {
+            return Err(SWAMPED);
+        }
         return Ok(unrefined(&m, DisplacementStatus::LowScore));
     }
 
@@ -208,8 +230,8 @@ pub fn displacement(
         y: searched.1,
         angle: false,
     };
-    let variance = variance(&tpl_data);
-    let offset = Refiner::new(&tpl_data, window.size, variance).refine(&curr, found, free, iters);
+    let refined = Refiner::new(&tpl_data, window.size, variance).refine(&curr, found, free, iters);
+    let offset = refined.offset;
     let shift = Vec2f::new((px as f64 + offset.x) as f32, (py as f64 + offset.y) as f32);
 
     // The peak decides, and the refined shift where it went past the edge.
@@ -225,7 +247,10 @@ pub fn displacement(
     Ok(Displacement {
         shift: Some(shift),
         score: Some(m.score),
-        status: if on_edge {
+        covariance: Some(refined.covariance.fixed_view::<2, 2>(0, 0).into_owned()),
+        status: if !refined.fixed {
+            DisplacementStatus::NotFixed
+        } else if on_edge {
             DisplacementStatus::ImageEdge
         } else {
             DisplacementStatus::Accepted
@@ -233,27 +258,34 @@ pub fn displacement(
     })
 }
 
+const SWAMPED: Error = Error::Degenerate(
+    "corr::displacement: a pixel of curr is too large next to the window's contrast",
+);
+
 /// A placement of the window found by correlation.
 struct Found {
     shift: Vec2f,
     score: f32,
+    /// Whether a pixel that was searched is too large for the score to mean anything.
+    swamped: bool,
 }
 
 /// The window and where it sat in `prev`.
-struct Window {
-    template: corrmatch::Template,
+struct Window<P: CorrPixel> {
+    template: corrmatch::Template<P>,
+    variance: f64,
     origin: (i64, i64),
     size: (usize, usize),
 }
 
-impl Window {
+impl<P: CorrPixel> Window<P> {
     /// Best ZNCC placement in `curr` within `radius` pixels of the shift
     /// `centre`, over the placements that lie inside the image. `None` when the window or all
     /// of these places are flat.
     /// `max_levels` caps the search pyramid.
     fn search(
         &self,
-        curr: &ImageView<'_, u8>,
+        curr: &ImageView<'_, P>,
         centre: (i64, i64),
         radius: (i64, i64),
         max_levels: Option<usize>,
@@ -283,15 +315,22 @@ impl Window {
             Err(corrmatch::CorrMatchError::DegenerateTemplate { .. }) => return Ok(None),
             Err(e) => return Err(map_corr_err(e)),
         };
-        let m = corrmatch::Matcher::new(compiled, corrmatch::MatchConfig::default())
+        let mut engine = corrmatch::MatchConfig::default();
+        engine.min_variance = (MIN_VARIANCE_RATIO * self.variance) as f32;
+        let m = corrmatch::Matcher::new(compiled, engine)
             .and_then(|matcher| matcher.best_match(view))
             .map_err(map_corr_err)?;
+        let swamped = swamps(&scene_data, self.variance);
+        if m.is_none() && swamped {
+            return Err(SWAMPED);
+        }
         Ok(m.map(|m| Found {
             shift: Vec2f::new(
                 (x0 - self.origin.0) as f32 + m.x,
                 (y0 - self.origin.1) as f32 + m.y,
             ),
             score: m.score,
+            swamped,
         }))
     }
 }
