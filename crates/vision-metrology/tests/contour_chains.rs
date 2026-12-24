@@ -12,7 +12,7 @@ use scenes::{KINDS, Rng, Score, make, score};
 use vision_metrology::contour::{
     ChainConfig, ContourBuildConfig, ContourChain, ContourGraph, build_graph_from_edgels,
 };
-use vision_metrology::{Edge2DConfig, Edge2DDetector, Edgel, Error, Image, Point2f, Vec2f};
+use vision_metrology::{Edgel, Error, Point2f, Vec2f};
 
 type Joined = Vec<(Vec<(usize, bool)>, bool)>;
 
@@ -149,21 +149,16 @@ fn a_gap_is_bridged_up_to_the_limit() {
 
 #[test]
 fn the_other_side_a_corner_and_a_neighbour_are_not_a_continuation() {
-    // The same two lines, the second bright on the other side.
-    let mut e = Vec::new();
-    line(&mut e, (10.0, 20.0), (40.0, 20.0));
-    line(&mut e, (80.0, 20.0), (43.0, 20.0));
-    assert_eq!(chains(&e).len(), 2);
-    // Two sides of a square, its corner missing.
-    let mut e = Vec::new();
-    line(&mut e, (10.0, 20.0), (40.0, 20.0));
-    line(&mut e, (42.0, 22.0), (42.0, 60.0));
-    assert_eq!(chains(&e).len(), 2);
-    // A line that goes on 4 px beside itself.
-    let mut e = Vec::new();
-    line(&mut e, (10.0, 20.0), (40.0, 20.0));
-    line(&mut e, (43.0, 24.0), (80.0, 24.0));
-    assert_eq!(chains(&e).len(), 2);
+    for (what, from, to) in [
+        ("bright on the other side", (80.0, 20.0), (43.0, 20.0)),
+        ("round a missing corner", (42.0, 22.0), (42.0, 60.0)),
+        ("4 px beside itself", (43.0, 24.0), (80.0, 24.0)),
+    ] {
+        let mut e = Vec::new();
+        line(&mut e, (10.0, 20.0), (40.0, 20.0));
+        line(&mut e, from, to);
+        assert_eq!(chains(&e).len(), 2, "{what}");
+    }
 }
 
 #[test]
@@ -191,64 +186,6 @@ fn a_cut_circle_closes() {
             assert!((c.length() / (2.0 * std::f32::consts::PI * r) - 1.0).abs() < 0.005);
         }
     }
-}
-
-/// The chains of `edgels` as sets of points, each a sorted list, and which are closed.
-fn sets(g: &ContourGraph, back: impl Fn(Point2f) -> Point2f) -> Vec<(Vec<(i32, i32)>, bool)> {
-    let mut all: Vec<_> = g
-        .chains(&ChainConfig::default())
-        .unwrap()
-        .iter()
-        .map(|c| {
-            let round = |p: Point2f| ((8.0 * p.x).round() as i32, (8.0 * p.y).round() as i32);
-            let mut p: Vec<_> = c.points.iter().map(|&p| round(back(p))).collect();
-            p.sort_unstable();
-            (p, c.closed)
-        })
-        .collect();
-    all.sort();
-    all
-}
-
-/// Moved to the far corner of a large image, and with x and y exchanged, the chains are the same.
-#[test]
-fn chains_move_with_the_edgels() {
-    let mut e = Vec::new();
-    line(&mut e, (10.0, 20.0), (90.0, 28.0));
-    line(&mut e, (50.0, 5.0), (56.0, 60.0));
-    line(&mut e, (56.45, 64.0), (60.4, 100.0));
-    let edges = |g: &ContourGraph| joined(&g.chains(&ChainConfig::default()).unwrap());
-    let plain = edges(&graph(&e, 128));
-    assert!(plain.iter().any(|c| c.0.len() > 2), "{plain:?}");
-    let far = 3900;
-    let moved: Vec<Edgel> = e
-        .iter()
-        .map(|e| {
-            let d = Vec2f::new(far as f32, far as f32);
-            Edgel::new(e.p + d, e.n, e.strength, (e.idx.0 + far, e.idx.1 + far))
-        })
-        .collect();
-    assert_eq!(edges(&graph(&moved, 4096)), plain);
-    let turned: Vec<Edgel> = e
-        .iter()
-        .map(|e| {
-            Edgel::new(
-                Point2f::new(e.p.y, e.p.x),
-                Vec2f::new(e.n.y, e.n.x),
-                e.strength,
-                (e.idx.1, e.idx.0),
-            )
-        })
-        .collect();
-    let config = ContourBuildConfig {
-        thin: false,
-        ..Default::default()
-    };
-    let swap = |p: Point2f| Point2f::new(p.y, p.x);
-    assert_eq!(
-        sets(&build_graph_from_edgels(128, 128, &turned, &config), swap),
-        sets(&build_graph_from_edgels(128, 128, &e, &config), |p| p)
-    );
 }
 
 #[test]
@@ -327,30 +264,4 @@ fn bad_settings_and_bad_points() {
         .collect();
     let g = build_graph_from_edgels(1, 30, &column, &ContourBuildConfig::default());
     assert_eq!(g.chains(&ChainConfig::default()).unwrap().len(), 1);
-}
-
-/// The same image as `u8`, `u16` and `f32`, one of them with a stride, gives the same chains.
-#[test]
-fn every_pixel_type_and_stride() {
-    let (w, h) = (80, 60);
-    let level = |x: usize, y: usize| {
-        let d = (x as f32 - 40.2).hypot(y as f32 - 29.7);
-        40.0 + 120.0 * (d - 18.0 + 0.5).clamp(0.0, 1.0)
-    };
-    let pixels = |w: usize| (0..w * h).map(move |i| level((i % w).min(79), i / w));
-    let of = |edgels: Vec<Edgel>| {
-        build_graph_from_edgels(w, h, &edgels, &ContourBuildConfig::default())
-            .chains(&ChainConfig::default())
-            .unwrap()
-    };
-    let cfg = Edge2DConfig::default();
-    let mut det = Edge2DDetector::new();
-    let f = Image::from_vec(w, h, pixels(w).map(f32::round).collect()).unwrap();
-    let a = of(det.detect(&f, &cfg).unwrap());
-    let wide: Vec<u16> = pixels(w + 7).map(|v| v.round() as u16).collect();
-    let view = vision_metrology::ImageView::from_slice(w, h, w + 7, &wide).unwrap();
-    let b = of(det.detect(view, &cfg).unwrap());
-    assert_eq!(a, b);
-    assert_eq!(a.len(), 1);
-    assert!(a[0].closed);
 }

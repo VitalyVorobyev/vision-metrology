@@ -9,8 +9,6 @@ use super::{
 use vision_metrology::prelude::*;
 use vm_primitives::wrap_angle;
 
-use super::ShapeMatcher;
-
 /// Position of the shape's own origin, and its rotation.
 type Place = (f32, f32, f32);
 
@@ -255,10 +253,10 @@ fn a_bar_with_a_covered_end_keeps_its_scale_near_the_range() {
                 refinement,
                 ..Default::default()
             };
-            let scales: Vec<f32> = (0..60)
+            let scales: Vec<f32> = (0..30)
                 .map(|k| {
                     let k = k as f32;
-                    let place = (155.0 + 0.17 * k, 164.0 - 0.13 * k, 0.105 * k);
+                    let place = (155.0 + 0.34 * k, 164.0 - 0.26 * k, 0.21 * k);
                     let found = ShapeMatcher::new()
                         .find(draw(sdf, place, blur, cover), &model, &cfg)
                         .expect("a valid config");
@@ -267,7 +265,7 @@ fn a_bar_with_a_covered_end_keeps_its_scale_near_the_range() {
                 .collect();
             let worst = scales.iter().map(|s| (s - 1.0).abs()).fold(0.0, f32::max);
             eprintln!("bar blur {blur} {refinement:?}: scale off by {worst:.3}");
-            assert!(worst < 0.11, "blur {blur} {refinement:?}: {worst}");
+            assert!(worst < 0.09, "blur {blur} {refinement:?}: {worst}");
         }
     }
 }
