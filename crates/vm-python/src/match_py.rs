@@ -179,6 +179,12 @@ impl ShapeModel {
         (o.x, o.y)
     }
 
+    /// How well the points of the finest level fix the pose of the part.
+    #[getter]
+    pub fn constraint(&self) -> crate::types::PoseConstraint {
+        self.inner.constraint().into()
+    }
+
     /// Points per pyramid level, finest first.
     #[getter]
     pub fn point_counts(&self) -> Vec<usize> {

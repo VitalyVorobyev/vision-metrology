@@ -313,9 +313,11 @@ pub struct ShapeSearchConfig {
     pub min_score: Option<f32>,
     /// Maximum number of instances to report. `None` = unlimited.
     pub max_matches: Option<NonZeroUsize>,
-    /// Maximum fraction of a candidate's model points that may fall on an
-    /// already-accepted instance before the candidate is suppressed. From 1 on nothing is
-    /// suppressed. Not negative.
+    /// A match is dropped when more than this share of its model points lie on the points of a
+    /// better match. From 1 on nothing is dropped. Not negative.
+    ///
+    /// It is also dropped, as a second pose on the same part, when more than this share and more
+    /// than half of the scene edges that it lies on are those of a better match.
     pub max_overlap: f32,
     /// Region, in level-0 image coordinates, the model's reference point may
     /// lie in. `None` searches the whole image. Its width and height must not be negative;
@@ -365,7 +367,9 @@ pub struct ShapeSearchTuning {
     /// have is taken as its coarsest.
     pub last_level: usize,
     /// Maximum candidates carried between pyramid levels. `0` carries all of them. When they
-    /// lead to no match, the search tries the best of the others: a quarter as many, and at most 32.
+    /// lead to no match, the search tries the best of the others: a quarter as many, and at most
+    /// 32. For a model of fewer than 24 points on its coarsest level it tries them every time,
+    /// unless `max_matches` is 1 and a match scores 0.95 or more.
     pub max_candidates: usize,
     /// Optional lower score to admit grid poses to refinement. Defaults to
     /// [`ShapeSearchConfig::min_score`], which still gates every reported pose.

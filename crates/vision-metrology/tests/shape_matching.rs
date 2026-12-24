@@ -362,6 +362,339 @@ fn a_model_of_few_coarse_points_finds_nothing_in_other_scenes() {
     }
 }
 
+/// Two parts whose model has few points on its coarsest level. Finding one must not end the
+/// search for the other.
+#[test]
+fn both_of_two_parts_with_few_coarse_points_are_found() {
+    let cfg = ShapeModelConfig {
+        min_contrast: Contrast::Raw(900.0),
+        ..Default::default()
+    };
+    let reference = render(&sdf_scribed, 256.0, 256.0, 0.0, 1.0, &Render::default());
+    let model = ShapeModelBuilder::new()
+        .build(reference.as_view(), bracket_roi(), &cfg)
+        .expect("the scribed model builds");
+    let search = ShapeSearchConfig {
+        max_matches: None,
+        ..Default::default()
+    };
+    let mut matcher = ShapeMatcher::new();
+    let mut lost = Vec::new();
+    for (k, (x, y, angle)) in spread_poses(48).enumerate() {
+        let poses = [
+            (x - 125.0, y - 120.0, angle),
+            (x + 125.0, y + 110.0, 2.4 * angle),
+        ];
+        let [a, b] = poses.map(|(x, y, a)| render(&sdf_scribed, x, y, a, 1.0, &Render::default()));
+        let scene = Image::from_fn(a.width(), a.height(), |x, y| {
+            let at = |i: &Image<u8>| i.data()[y * i.width() + x];
+            at(&a).max(at(&b))
+        });
+        let found = matcher
+            .find(scene.as_view(), &model, &search)
+            .expect("a valid config");
+        for (x, y, angle) in poses {
+            let expected = expected_position(&model, x, y, angle, 1.0);
+            if !found.iter().any(|m| (m.position - expected).norm() < 0.2) {
+                lost.push((k, expected));
+            }
+        }
+        assert!(found.len() <= 2, "{k}: {found:?}");
+    }
+    // The positions of one part can still crowd out those of the other.
+    assert!(lost.len() <= 2, "{} of 96 lost: {lost:?}", lost.len());
+}
+
+/// A thin L. Turned half around it still lies along a part of its own edges.
+fn sdf_thin_l(p: (f32, f32)) -> f32 {
+    sdf_box((p.0, p.1 + 18.0), (26.0, 6.0)).min(sdf_box((p.0 + 20.0, p.1), (6.0, 24.0)))
+}
+
+/// F8: a T with an off-centre stem.
+fn sdf_tee(p: (f32, f32)) -> f32 {
+    sdf_box((p.0, p.1 + 30.0), (50.0, 8.0)).min(sdf_box((p.0 + 5.0, p.1 - 10.0), (8.0, 45.0)))
+}
+
+/// One part in the image is one match, whole or partly hidden, however many matches are asked for.
+#[test]
+fn a_part_is_reported_once() {
+    let search = ShapeSearchConfig {
+        max_matches: None,
+        ..Default::default()
+    };
+    let cfg = ShapeModelConfig {
+        min_contrast: Contrast::Raw(400.0),
+        ..Default::default()
+    };
+    let mut matcher = ShapeMatcher::new();
+    let mut wrong = Vec::new();
+    for (name, sdf) in [
+        ("thin L", sdf_thin_l as fn((f32, f32)) -> f32),
+        ("tee", sdf_tee),
+    ] {
+        let reference = render(&sdf, 256.0, 256.0, 0.0, 1.0, &Render::default());
+        let model = ShapeModelBuilder::new()
+            .build(reference.as_view(), bracket_roi(), &cfg)
+            .expect("the model builds");
+        for (k, (x, y, angle)) in spread_poses(40).enumerate() {
+            for cover in [0.0, 30.0] {
+                let mut scene = render(&sdf, x, y, angle, 1.0, &Render::default());
+                let mut seed = k as u32;
+                for v in scene.data_mut() {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    *v = v.saturating_add((seed >> 24) as u8 / 25);
+                }
+                let (sn, cs) = (1.7 * k as f32).sin_cos();
+                occlude(
+                    &mut scene,
+                    Rect2f {
+                        x: x + 45.0 * cs - 0.5 * cover,
+                        y: y + 45.0 * sn - 0.5 * cover,
+                        width: cover,
+                        height: cover,
+                    },
+                );
+                let found = matcher
+                    .find(scene.as_view(), &model, &search)
+                    .expect("a valid config");
+                if found.len() != 1 {
+                    let poses: Vec<_> = found.iter().map(|m| (m.position, m.score)).collect();
+                    wrong.push((name, k, cover, poses));
+                }
+            }
+        }
+    }
+    // Poses of the thin L that lie half on its edges and half on the noise beside them stay.
+    assert!(wrong.len() <= 8, "{} of 160: {wrong:?}", wrong.len());
+}
+
+/// Adds `noise` in `0..=noise`, the same for every run.
+fn add_noise(img: &mut Image<u8>, mut seed: u32, noise: u8) {
+    for v in img.data_mut() {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        *v = v.saturating_add(((seed >> 24) * (u32::from(noise) + 1) / 256) as u8);
+    }
+}
+
+/// How many of `poses` are among `found`, and how many of `found` are none of them.
+fn tally(
+    found: &[ShapeMatch],
+    model: &ShapeModel,
+    poses: &[(f32, f32, f32, f32)],
+) -> (usize, usize) {
+    let is_at = |m: &ShapeMatch, &(x, y, angle, s): &(f32, f32, f32, f32)| {
+        (m.position - expected_position(model, x, y, angle, s)).norm() < 1.5
+            && (m.scale() - s).abs() < 0.02
+    };
+    let hit = |p: &&(f32, f32, f32, f32)| found.iter().any(|m| is_at(m, p));
+    let stray = |m: &&ShapeMatch| !poses.iter().any(|p| is_at(m, p));
+    (
+        poses.iter().filter(hit).count(),
+        found.iter().filter(stray).count(),
+    )
+}
+
+/// The facing edges of two packed parts are closer than an edge is wide. They run the same way
+/// and have opposite gradients, and neither part must be taken for the other.
+#[test]
+fn closely_packed_parts_are_all_found() {
+    let square = |p| sdf_box(p, (20.0, 20.0));
+    let block = |p| sdf_box(p, (30.0, 18.0));
+    let mut matcher = ShapeMatcher::new();
+    let mut got = Vec::new();
+    for (sdf, size) in [
+        (&square as &dyn Fn((f32, f32)) -> f32, (40.0, 40.0)),
+        (&block, (60.0, 36.0)),
+    ] {
+        let reference = render(sdf, 256.0, 256.0, 0.0, 1.0, &Render::default());
+        let model = ShapeModelBuilder::new()
+            .build(
+                reference.as_view(),
+                bracket_roi(),
+                &ShapeModelConfig::default(),
+            )
+            .expect("the model builds");
+        for gap in [2.0f32, 3.0, 5.0] {
+            for max_overlap in [0.0, 0.5] {
+                let search = ShapeSearchConfig {
+                    max_matches: None,
+                    max_overlap,
+                    ..Default::default()
+                };
+                let (mut parts, mut strays) = (0, 0);
+                for k in 0..5u32 {
+                    let shift = k as f32 * 0.21;
+                    let poses: Vec<_> = (0..16)
+                        .map(|i| {
+                            let (col, row) = ((i % 4) as f32, (i / 4) as f32);
+                            let x = 130.0 + shift + col * (size.0 + gap);
+                            let y = 150.0 + 0.7 * shift + row * (size.1 + gap);
+                            (x, y, 0.0, 1.0)
+                        })
+                        .collect();
+                    let grid = |p: (f32, f32)| {
+                        let at = |q: &(f32, f32, f32, f32)| sdf((p.0 - q.0, p.1 - q.1));
+                        poses.iter().map(at).fold(f32::INFINITY, f32::min)
+                    };
+                    let mut scene = render(&grid, 0.0, 0.0, 0.0, 1.0, &Render::default());
+                    add_noise(&mut scene, k, 10);
+                    let found = matcher
+                        .find(scene.as_view(), &model, &search)
+                        .expect("a valid config");
+                    let (hit, stray) = tally(&found, &model, &poses);
+                    (parts, strays) = (parts + hit, strays + stray);
+                }
+                got.push((size, gap, max_overlap, parts, strays));
+            }
+        }
+    }
+    // Of 80. A search that drops nothing finds no more: at 2 and 3 px a rotated pose across two
+    // parts can score better than the part. The strays are such poses.
+    let expected = [
+        (71, 8),
+        (71, 8),
+        (80, 2),
+        (80, 2),
+        (80, 2),
+        (80, 2),
+        (61, 11),
+        (61, 21),
+        (64, 2),
+        (64, 12),
+        (80, 2),
+        (80, 2),
+    ];
+    for (row, (parts, strays)) in got.iter().zip(expected) {
+        assert!(row.3 >= parts && row.4 <= strays, "{row:?}");
+    }
+}
+
+/// An outline inside another one of the same shape is a part of its own.
+#[test]
+fn a_nested_outline_is_a_part_of_its_own() {
+    let outline = |p| sdf_box(p, (30.0, 18.0)).abs() - 1.5;
+    let cfg = ShapeModelConfig {
+        scale_range: (0.5, 1.1),
+        ..Default::default()
+    };
+    let reference = render(&outline, 256.0, 256.0, 0.0, 1.0, &Render::default());
+    let model = ShapeModelBuilder::new()
+        .build(reference.as_view(), bracket_roi(), &cfg)
+        .expect("the model builds");
+    let search = ShapeSearchConfig {
+        max_matches: None,
+        ..Default::default()
+    };
+    let mut parts = 0;
+    for (x, y, angle) in spread_poses(10) {
+        let poses = [(x, y, angle, 1.0), (x, y, angle, 0.75)];
+        let [a, b] = poses.map(|(x, y, a, s)| render(&outline, x, y, a, s, &Render::default()));
+        let mut scene = Image::from_fn(W, H, |x, y| a.data()[y * W + x].max(b.data()[y * W + x]));
+        add_noise(&mut scene, 1, 10);
+        let found = ShapeMatcher::new()
+            .find(scene.as_view(), &model, &search)
+            .expect("a valid config");
+        parts += tally(&found, &model, &poses).0;
+    }
+    // The others are lost before the overlap is tested.
+    assert!(parts >= 13, "{parts} of 20");
+}
+
+/// A model of edges in one direction is built, and says that its position is loose along them.
+#[test]
+fn a_model_of_one_straight_edge_says_that_it_is_loose() {
+    let edge = Image::from_fn(200, 160, |x, y| {
+        let across = x as f32 - 100.0 - 0.3 * (y as f32 - 80.0);
+        (60.0 + 120.0 * smoothstep(-1.0, 1.0, across)) as u8
+    });
+    let roi = Rect2f {
+        x: 40.0,
+        y: 40.0,
+        width: 120.0,
+        height: 80.0,
+    };
+    let model = ShapeModelBuilder::new()
+        .build(edge.as_view(), roi, &ShapeModelConfig::default())
+        .expect("a loose model is a model");
+    let held = model.constraint();
+    assert!(held.position < 0.1, "{held:?}");
+    let along = (1.0f32).atan2(0.3);
+    assert!((held.weakest_direction - along).abs() < 0.02, "{held:?}");
+}
+
+/// The two arms of a corner hold it when it has one size, and not when the scale is searched too.
+#[test]
+fn a_corner_is_held_unless_its_scale_is_searched() {
+    let corner = |p: (f32, f32)| p.0.max(p.1);
+    let reference = render(&corner, 256.0, 256.0, 0.0, 1.0, &Render::default());
+    let roi = Rect2f {
+        x: 56.0,
+        y: 56.0,
+        width: 220.0,
+        height: 220.0,
+    };
+    let [one_size, any_size] = [(1.0, 1.0), (0.9, 1.1)].map(|scale_range| {
+        let cfg = ShapeModelConfig {
+            scale_range,
+            ..Default::default()
+        };
+        let model = ShapeModelBuilder::new().build(reference.as_view(), roi, &cfg);
+        let model = model.expect("the corner model builds");
+        // Neither match can say more than its search left free.
+        let m = find_one(&reference, &model, &ShapeSearchConfig::default()).expect("it is found");
+        let of_match = m.constraint.expect("a found match has one");
+        assert!((of_match.position - model.constraint().position).abs() < 1.0);
+        model.constraint().position
+    });
+    assert!(one_size > 50.0 && any_size < 0.2, "{one_size} {any_size}");
+}
+
+/// The ends of a bar hold its position along it. The score says how much is hidden, and only
+/// the constraint that it was an end.
+#[test]
+fn a_match_tells_that_a_cover_took_what_holds_it() {
+    let sdf = |p| sdf_box(p, (55.0, 6.0));
+    // With the scale free, the shift along the bar can pass for a scaling.
+    let cfg = ShapeModelConfig {
+        scale_range: (0.9, 1.1),
+        ..Default::default()
+    };
+    let reference = render(&sdf, 256.0, 256.0, 0.5, 1.0, &Render::default());
+    let model = ShapeModelBuilder::new()
+        .build(reference.as_view(), bracket_roi(), &cfg)
+        .expect("the bar model builds");
+    let held = model.constraint();
+    assert!((8.0..40.0).contains(&held.position), "{held:?}");
+    assert!((held.weakest_direction - 0.5).abs() < 0.02, "{held:?}");
+
+    // The same number of points hidden: at an end, and in the middle.
+    let covered = |along: f32| {
+        let mut scene = reference.clone();
+        let (sn, cs) = 0.5f32.sin_cos();
+        occlude(
+            &mut scene,
+            Rect2f {
+                x: 256.0 + along * cs - 12.0,
+                y: 256.0 + along * sn - 12.0,
+                width: 24.0,
+                height: 24.0,
+            },
+        );
+        let m = find_one(&scene, &model, &ShapeSearchConfig::default()).expect("the bar is found");
+        (m.score, m.constraint.expect("a found match has one"))
+    };
+    let ((end_score, end), (middle_score, middle)) = (covered(50.0), covered(0.0));
+    assert!(
+        (end_score - middle_score).abs() < 0.12,
+        "{end_score} {middle_score}"
+    );
+    assert!(end.position < 0.3 * held.position, "{end:?} of {held:?}");
+    assert!(
+        middle.position > 0.6 * held.position,
+        "{middle:?} of {held:?}"
+    );
+}
+
 #[test]
 fn t19_a_uniform_scene_yields_nothing() {
     let model = build_bracket_model(&ShapeModelConfig::default());

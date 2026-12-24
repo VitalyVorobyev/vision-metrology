@@ -28,6 +28,16 @@ polarity modes.
   A captured scale more than 10% outside the search range is not believed, and the capture is
   repeated with the scale held: along a thin bar with a covered end, position and scale look
   alike.
+- The coarsest level of fewer than 24 points cannot tell the part from its neighbourhood, so the
+  best positions of single angles descend too, unless one match is asked for and one scores 0.95.
+- Two poses are one part when more than `max_overlap` of the points of the worse one lie on those of the
+  better one, or more than that and half of the scene edges under it. The first rule alone passes a second
+  pose on a part, half of whose points lie on nothing. An edge is the same only within 1 px and with the
+  same gradient direction: the facing edges of two packed parts are as close, and run opposite.
+- How well the points fix a pose is reported (`PoseConstraint`), for the model and for the match, and is
+  never an error. No limit is right for every part: a disc fixes no rotation, and parts whose edges all run
+  in one direction have been located by their ends. What a rotation or a scaling can hide is bounded by the
+  range searched, in pixels at the rim, so that the figure does not grow with the length of loose edges.
 - The score divides by the **full** model point count (invariant 4), so
   `score ≈ 1 − occluded_fraction` and `min_score` has a physical meaning.
 - Model and scene are built from the same pyramid kernel (invariant 3).

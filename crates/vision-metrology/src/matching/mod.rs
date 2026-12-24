@@ -62,8 +62,10 @@
 
 mod build;
 mod config;
+mod constraint;
 mod crop;
 pub mod diagnostics;
+mod found;
 mod matcher;
 mod model;
 mod nms;
@@ -77,8 +79,10 @@ pub use config::{
     Contrast, Polarity, Refinement, ShapeModelConfig, ShapeModelTuning, ShapeSearchConfig,
     ShapeSearchTuning,
 };
+pub use constraint::PoseConstraint;
 pub use crop::CropSpec;
-pub use matcher::{ShapeMatch, ShapeMatcher};
+pub use found::ShapeMatch;
+pub use matcher::ShapeMatcher;
 pub use model::ShapeModel;
 
 // Invariant 17.

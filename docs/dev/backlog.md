@@ -7,16 +7,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Shape matching
 
-- **A model of few points matches at a wrong place with a high score.** Seen on the fundus in the
-  [reduced photographs](../evidence/reduced-photographs.md), below 160 model points. Edges in one
-  direction leave the pose free along them, which is the likely cause and not yet shown. Report how
-  well the points fix the pose, or refuse such a model.
-
-- **A wrong pose above `min_score` hides a part whose score map is a ridge.** With under 24 points on
-  the top level the search descends a second time only when it finds nothing, so 53 of 2572 searches
-  still return a wrong pose ([evidence](../evidence/matching.md#few-points-on-the-coarsest-level)).
-  Always descending from the maxima of each single angle too left 19 losses instead of 59 of 1412
-  searches, for 1 to 55% more instructions with the part present, and it changes results.
+- **A wrong pose of 0.95 or more can still hide a part**, and a model whose position is held by few points
+  still matches in wrong places: `constraint` reports it and `find` returns the match
+  ([evidence](../evidence/matching.md#few-points-on-the-coarsest-level)).
 - **One huge pixel hides every part with `Contrast::FractionOfRange`.** The threshold is a share
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
   part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves
@@ -42,8 +35,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **`find_scale_invariant` can verify at the wrong scale.** A 10 px disc at scale 0.7, with
   an estimate of 0.706, comes back at 0.794 with a score of 0.999: the rebuilt model fits a
   smooth edge at several scales.
-- **The same part can be reported twice** with `max_matches: None` when it is partly hidden:
-  7 of 40 synthetic scenes. The overlap mask in `matching/nms.rs` reaches only 1 px.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
 
