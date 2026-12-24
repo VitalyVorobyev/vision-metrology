@@ -8,7 +8,7 @@ use std::borrow::Cow;
 use nalgebra::{Matrix3, Vector3};
 use vm_primitives::{Circle2f, Error, Point2f};
 
-use super::ransac::{Refined, best_start, better, consensus};
+use super::ransac::{Refined, agreement, best_start, better, consensus};
 use super::uncertainty::{PACKED, Used, unpack};
 use super::{
     Fit, FitConfig, FitStatus, NOT_FINITE, RobustLoss, ensure_finite, is_line_to_rounding,
@@ -136,7 +136,7 @@ pub fn fit_circle(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Circle2f>, Err
     if cfg.max_iters > 0
         && let Some(start) = best_start(&subset, cfg.loss, circle_through, CircleF64::distance)
     {
-        found = better(found, reweighted(&subset, cfg, start, 0.0), cfg.loss);
+        found = better::<3, _>(found, reweighted(&subset, cfg, start, 0.0), cfg.loss);
     }
     let found = found?;
 
@@ -181,12 +181,13 @@ fn reweighted(
             break;
         }
     }
-    let loss = pts.iter().map(|&p| cfg.loss.rho(circle.distance(p))).sum();
+    let (loss, used) = agreement(cfg.loss, pts.iter().map(|&p| circle.distance(p)));
     Ok(Refined {
         model: circle,
         status,
         normal,
         loss,
+        used,
     })
 }
 

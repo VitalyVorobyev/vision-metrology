@@ -28,8 +28,9 @@ needs to know whether a fit can be trusted.
   outliers among 10 points pull the fit to all of them so far that annealing ends beside the sound
   points. The second start is the best curve through 2, 3 or 5 of the points, over all choices up to 250 and
   250 random ones beyond. Both are refined, and the second wins only where its sum of the loss is lower
-  by more than a quarter of what one rejected point adds. Without this margin, a clean fit through
-  few points drops sound ones and follows the noise of the rest.
+  by more than a quarter of what one rejected point adds, and where it uses at least as many points.
+  Without these rules, a fit without outliers drops sound points and follows the noise, or the form error, of
+  the rest: the axis of a slightly three-lobed ellipse came out six times as far off.
   [What it gains](../../evidence/dimensions.md#outliers-among-few-points).
 - **Lines and circles iterate in `f64` about their own centroid**, as ellipses, rectangles and slots do, so
   that `tol` ends every fit and not the rounding of a coordinate far from the origin.

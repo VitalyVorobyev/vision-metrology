@@ -25,12 +25,12 @@ Points on the shape with Gaussian noise of 0.05 to 0.3 px. Lines of 30 to 1500 p
 | Fit | Central 68 %, all cells | All fits, no outliers | Lowest cell |
 |---|---:|---:|---|
 | `fit_line` | 0.94–1.07 | 0.98–1.06 | A RANSAC start and no loss |
-| `fit_circle` | 0.94–1.08 | 0.95–1.04 | the same |
+| `fit_circle` | 0.94–1.08 | 0.96–1.04 | the same |
 | `fit_ellipse` | 0.89–1.09 | 0.83–1.02 | 12 points, Tukey radius of 3.5 σ |
 
 The cells combine no loss, Huber at 1 and 1.5 σ, Tukey at 3.5 and 5 σ, a RANSAC start, and 0, 10
 and 20 % of outliers. The ellipse through 12 points with 20 % of outliers is left out: 5 parameters
-and 2 outliers leave too little, and one fit in ten keeps an outlier.
+and 2 outliers leave too little, and one fit in seven keeps an outlier.
 
 **A robust loss needs a correction.** The residual variance taken from the weighted residuals,
 without one, gives 0.77 to 0.79 for a Tukey radius of 3.5 σ.
@@ -61,14 +61,14 @@ standard deviations off.
 | Points | Outliers | Case | Ratio, all fits | Stray fits |
 |---:|---:|---|---:|---:|
 | 10 | 20 % | line | 1.03–1.05 | none |
-| 10 | 10 % | circle, all arcs | 0.94–1.05 | up to 0.2 % |
-| 10 | 20 % | circle, arc of 180° | 0.84–0.93 | 0.7 % |
-| 10 | 20 % | the same with a RANSAC start | 0.80–0.93 | 0.8 % |
-| 10 | 20 % | circle, arcs of 60° and 90° | 0.69–0.79 | 1.4 % |
-| 12 | 10 % | ellipse 80 × 50 on 240° | 0.62–0.92 | 2.1 % |
+| 10 | 10 % | circle, all arcs | 0.93–1.05 | up to 0.2 % |
+| 10 | 20 % | circle, arc of 180° | 0.70–0.85 | 1.3 % |
+| 10 | 20 % | the same with a RANSAC start | 0.78–0.90 | 1.0 % |
+| 10 | 20 % | circle, arcs of 60° and 90° | 0.59–0.69 | 2.4 % |
+| 12 | 10 % | ellipse 80 × 50 on 240° | 0.57–0.92 | 2.9 % |
 | 32 | 20 % | circle, all arcs | 0.99–1.02 | none |
-| 32 | 20 % | ellipse 80 × 50 on 240° | 0.91–0.97 | 0.2 % |
-| 32 | 20 % | the same with a RANSAC start | 0.82–0.96 | 0.3 % |
+| 32 | 20 % | ellipse 80 × 50 on 240° | 0.74–0.95 | 0.6 % |
+| 32 | 20 % | the same with a RANSAC start | 0.80–0.95 | 0.4 % |
 | 200 | 20 % | circle, all arcs | 0.98–1.02 | none |
 
 These are not wrong variances of good fits. They are fits that kept an outlier, and nothing in the
@@ -76,7 +76,17 @@ residuals at that solution shows it. More points help. A RANSAC start does not.
 
 The fits through up to 32 points start twice, from the fit to all points and from the best curve through 2,
 3 or 5 of them, and that is what keeps the share low. It does not help where hardly more points are sound than
-the curve has parameters. With 2 outliers among 12 points on the same ellipse 10 % of the fits keep one.
+the curve has parameters. With 2 outliers among 12 points on the same ellipse 14 % of the fits keep one.
+
+The second start may win only when it uses at least as many points. Otherwise a form error misleads it. An
+ellipse of 60 × 36 px with three lobes, noise of 0.05 px and no outlier, 1000 fits:
+
+| Points | Form error | Tukey radius | Semi-major axis off by (68 %) | In stated deviations | Without the rule |
+|---:|---:|---:|---:|---:|---:|
+| 16 | 0.2 px | 0.3 px | 0.12 px | 1.4 | 0.61 px, 6.2 |
+| 32 | 0.5 px | 0.75 px | 0.17 px | 1.5 | 1.98 px, 9.0 |
+
+From one start alone it is 0.10 px and 1.2, and 0.16 px and 1.4.
 
 ## Wrong verdicts
 
@@ -87,12 +97,12 @@ of ± 6 of them:
 | Dimension | Outliers | Pass, on the limit | Pass, 6 outside | Fail, in the middle |
 |---|---:|---:|---:|---:|
 | Diameter, 180°, 10 points | 0 | 4.6 | 0 | 0 |
-| | 2 | 5.7 | 0.1 | 0.4 |
-| the same with a RANSAC start | 2 | 5.8 | 0.2 | 0.6 |
+| | 2 | 6.2 | 0.3 | 0.7 |
+| the same with a RANSAC start | 2 | 6.0 | 0.2 | 0.6 |
 | Diameter, 180°, 32 points | 0 | 2.7 | 0 | 0 |
 | | 6 | 2.9 | 0 | 0 |
 | Major axis of an ellipse, 240°, 32 points | 0 | 2.7 | 0 | 0 |
-| | 6 | 3.3 | 0.03 | 0.05 |
+| | 6 | 3.4 | 0.1 | 0.2 |
 
 Without outliers and without a loss, few points alone raise the first column, as Student's
 distribution says:

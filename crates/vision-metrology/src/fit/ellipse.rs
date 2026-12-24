@@ -7,7 +7,7 @@ use vm_primitives::{Ellipse2f, Error, Point2f};
 
 use super::conic::{ellipse_of, ellipse_through, fit_fitzgibbon, normalise_params};
 use super::ellipse_geom::EllipseF64;
-use super::ransac::{Refined, best_start, better, consensus};
+use super::ransac::{Refined, agreement, best_start, better, consensus};
 use super::uncertainty::{Evidence, PACKED, Used, pack, unpack};
 use super::{Fit, FitConfig, FitStatus, RobustLoss, ensure_finite};
 
@@ -99,7 +99,7 @@ pub fn fit_ellipse(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Ellipse2f>, E
     if cfg.max_iters > 0
         && let Some(start) = best_start(&subset, cfg.loss, ellipse_through, EllipseF64::first_order)
     {
-        found = better(Ok(found), Ok(refine(&subset, cfg, start, false)), cfg.loss)?;
+        found = better::<5, _>(Ok(found), Ok(refine(&subset, cfg, start, false)), cfg.loss)?;
     }
     let Refined {
         model: ellipse,
@@ -269,8 +269,8 @@ fn refine(
     } else {
         0.0
     };
-    let loss_of = |rows: &[Row]| rows.iter().map(|r| cfg.loss.rho(r.dist)).sum::<f64>();
-    let start_loss = loss_of(&rows);
+    let agreed = |rows: &[Row]| agreement(cfg.loss, rows.iter().map(|r| r.dist));
+    let start_loss = agreed(&rows);
 
     let mut e = start;
     let mut trial = Vec::with_capacity(pts.len());
@@ -344,16 +344,17 @@ fn refine(
     }
 
     undamped.fill_upper_triangle_with_lower_triangle();
-    let end = |model: EllipseF64, status, loss| Refined {
+    let end = |model: EllipseF64, status, (loss, used)| Refined {
         normal: pack(&frame.over_axes(&model, &undamped)),
         model,
         status,
         loss,
+        used,
     };
 
     // Annealing can leave the basin of a good start; the configured loss decides.
-    let end_loss = loss_of(&rows);
-    if end_loss > start_loss {
+    let end_loss = agreed(&rows);
+    if end_loss.0 > start_loss.0 {
         let apart = (start.center - e.center).norm() + (start.shape() - e.shape()).norm();
         if apart >= f64::from(cfg.tol) {
             status = FitStatus::NotConverged;

@@ -121,7 +121,8 @@ pub enum RobustLoss {
     ///
     /// The fit to all the points is a poor start among few points, where one outlier pulls it
     /// far. So a line, a circle or an ellipse through up to 32 points is also refined from the
-    /// best curve through as few of them as determine one, and the better result is returned.
+    /// best curve through as few of them as determine one. That result is returned where it fits
+    /// clearly better and uses at least as many points.
     /// That needs a few more sound points than the 2, 3 or 5 parameters call for: ten points of
     /// which two are outliers are enough for a circle, and not for an ellipse. With more
     /// than 32 points and many outliers, set [`FitConfig::ransac`].

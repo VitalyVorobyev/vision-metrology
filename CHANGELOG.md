@@ -280,13 +280,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   [evidence](docs/evidence/matching.md#few-points-on-the-coarsest-level).
 - **A robust line, circle or ellipse through few points could keep an outlier and land far off**, with a small
   standard deviation, and so could a rectangle or slot with few points on a side. With a Tukey loss and 2 outliers
-  among 10 points on a half circle that happened to 5.6 % of the fits, and now to 0.8 %; a line through 8 points
-  with 2 outliers, 4.2 % and now 0.1 %. A rectangle with 4 points on each side and one outlier was not
+  among 10 points on a half circle that happened to 5.6 % of the fits, and now to 1.6 %; a line through 8 points
+  with 2 outliers, 4.2 % and now 0.9 %. A rectangle with 4 points on each side and one outlier was not
   found at all in 20 % of the cases, and now always is. A few more points must be sound than the shape has
   parameters: an ellipse on two thirds of its outline with 2 outliers among 12 points still
-  keeps one in 10 %, and did in 30 %.
-  - It holds for up to 32 points, with a RANSAC start or without. Without outliers, fits stay the same but for about
-    1 in 10 000, which moved by up to 0.17 px. With them, 1 to 8 % move, some by pixels.
+  keeps one in 14 %, and did in 30 %.
+  - It holds for up to 32 points, with a RANSAC start or without. With outliers, 1 to 7 % of the fits move, some by
+    pixels.
+  - Without outliers, it depends on the Tukey radius. From 3.5 times the noise on, at most 1 fit in 1000 moves by more
+    than 0.05 of the noise. At twice the noise, 0.2 to 3 % of the fits through 8 to 12 points do, by up to 8 times the noise.
+  - An ellipse with a form error close to the radius can also move: with three lobes of 0.2 px and a radius of
+    0.3 px, the 68 % error of its longer axis is 0.12 px instead of 0.10.
   - Such a fit costs more: through 10 points 0.4 times as much as one caliper for a line and 1.3 times for a
     circle, and an ellipse through 32 points 13 times.
   - RANSAC takes the points that fit best, not the most points within `inlier_tol`.
@@ -297,7 +301,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   times the instructions and a line 1.4 times.
 - **The covariance of `fit_rigid` and `fit_similarity` was too small with a robust loss that cuts into the
   noise**: the standard deviations were 0.7 of the observed spread for a Tukey radius of 3.5 σ and 0.8 for
-  Huber at 1 σ. They are now 0.9 to 1.05. Without a loss they stay the same.
+  Huber at 1 σ. They are now 0.9 to 1.05. With a Huber loss and outliers the variance was too large, 2 times for
+  outliers near the noise and 16 times for far ones, and is right now. Without a loss it stays the same.
 - **`fit_similarity` with RANSAC could shrink the whole model onto one scene point** when many matches ended
   there, and return a scale near 0. Such matches no longer count as a consensus. When there is no other, it is an
   error.
@@ -408,7 +413,7 @@ Rows in bold run without an error and give other results.
 | **RANSAC in `fit_line`, `fit_circle` and `fit_ellipse` kept the model with the most inliers** | The one with the smallest squared distances, cut off at `inlier_tol`; for few points over every choice of them, whatever `iters` and `seed` say | **nothing** |
 | `RigidFit::cov` and `RigidFit::point_covariance(..)` | An `Option`, as for a similarity: `None` when the fit did not converge or a Tukey radius lies inside the noise | the compiler |
 | Python: `PoseFit.covariance` of a rigid fit was always an array | `None` in these cases | an exception where it is used, or `mypy` |
-| **`RigidFit::cov`, `SimilarityFit::cov` and Python `PoseFit.covariance` with a robust loss** | **Larger, by up to about a factor of 2 where the loss cuts into the noise** | **nothing** |
+| **`RigidFit::cov`, `SimilarityFit::cov` and Python `PoseFit.covariance` with a robust loss** | **Right in both directions: up to about 2 times as large where the loss cuts into the noise, and smaller with a Huber loss and outliers, down to 0.06 times** | **nothing** |
 | `fit_similarity` with RANSAC when all matches end within `inlier_tol` of one point | `Error::Degenerate` (Python `ValueError`) | the error, at run time |
 | `CorrSearchTuning { max_image_levels: 1, .. }` | `CorrTemplateConfig { max_levels: NonZeroUsize::new(1), .. }`; the levels belong to the template | the compiler |
 | `CorrSearchTuning::nms_radius` | `min_distance: Option<usize>`, in pixels of the image; `None` is a quarter of the template's shorter side | the compiler |

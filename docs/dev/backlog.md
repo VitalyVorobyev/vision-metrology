@@ -49,6 +49,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Measurement
 
+- **A Tukey line through 5 or more points on an arc can rest on 2 of them**, `Converged` and with residuals of
+  0. Four points are an error. The fit should need more points than determine the line.
 - **A caliper reads a small round edge too far inside**, by about σ²/2r of the smoothing: 0.02 px at a
   radius of 30 px. It is known, so it could be corrected or stated.
 - **Translation's default bias floor is a tolerance, not a calibration.** On the private

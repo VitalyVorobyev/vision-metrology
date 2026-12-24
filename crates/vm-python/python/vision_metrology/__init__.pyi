@@ -814,8 +814,8 @@ class Circle:
     two pixels, between them.
 
     With outliers among few points a robust fit now and then keeps one of them and lands far
-    off, and nothing in this matrix shows it. It happens to fewer than one fit in a hundred for
-    a half circle through 10 points of which 2 are outliers, but to one in ten for an ellipse
+    off, and nothing in this matrix shows it. It happens to one fit in sixty for a half
+    circle through 10 points of which 2 are outliers, and to one in seven for an ellipse
     through 12 points on two thirds of it. Look at `max_dev` and `n_used`, or use more points.
 
     It is `None` when the fit did not converge, when it used no more points than it has

@@ -14,24 +14,43 @@ pub(super) struct Refined<M> {
     pub(super) normal: [f64; PACKED],
     /// The sum of the configured loss over the points.
     pub(super) loss: f64,
+    /// How many points the loss does not reject.
+    pub(super) used: usize,
 }
 
-/// `other` where it has a clearly smaller sum of the loss than `found`: by more than a quarter of
-/// what one rejected point adds.
+/// The sum of `loss` over the distances, and how many of them it does not reject.
+pub(super) fn agreement(loss: RobustLoss, distances: impl Iterator<Item = f64>) -> (f64, usize) {
+    distances.fold((0.0, 0), |(sum, used), d| {
+        (
+            sum + loss.rho(d),
+            used + usize::from(loss.weight(d as f32) > 0.0),
+        )
+    })
+}
+
+/// `other`, started from a model through `K` points, where it has a clearly smaller sum of the
+/// loss than `found`, by more than a quarter of what one rejected point adds, and uses at least as
+/// many points.
 ///
 /// Among few points a Tukey loss is often a little smaller where it drops a sound point or two and
-/// follows the noise of the rest. A fit that has kept an outlier is further off.
-pub(super) fn better<M>(
+/// follows the noise of the rest, and much smaller where it follows a form error. A fit that has
+/// kept an outlier is further off, and does not use more points. A model that only its own `K`
+/// points agree with is none.
+pub(super) fn better<const K: usize, M>(
     found: Result<Refined<M>, Error>,
     other: Result<Refined<M>, Error>,
     loss: RobustLoss,
 ) -> Result<Refined<M>, Error> {
-    let (Ok(a), Ok(b)) = (&found, &other) else {
-        return found.or(other);
+    let b = match other {
+        Ok(b) if b.used > K => b,
+        _ => return found,
+    };
+    let Ok(a) = found else {
+        return Ok(b);
     };
     let unfinished = [a.status, b.status].contains(&FitStatus::NotConverged);
     let clear = b.loss < a.loss - 0.25 * loss.rho(f64::INFINITY);
-    let mut best = if clear { other } else { found }?;
+    let mut best = if clear && b.used >= a.used { b } else { a };
     // With a larger budget the other one could win.
     if unfinished {
         best.status = FitStatus::NotConverged;

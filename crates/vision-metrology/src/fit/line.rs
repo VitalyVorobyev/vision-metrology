@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use nalgebra::{Matrix2, Vector2};
 use vm_primitives::{Error, Line2f, Point2f, Vec2f};
 
-use super::ransac::{Refined, best_start, better, consensus};
+use super::ransac::{Refined, agreement, best_start, better, consensus};
 use super::uncertainty::{PACKED, Used, extent};
 use super::{Fit, FitConfig, FitStatus, NOT_FINITE, RobustLoss, ensure_finite};
 
@@ -112,7 +112,7 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
     if cfg.max_iters > 0
         && let Some(start) = best_start(&subset, cfg.loss, line_through, LineF64::distance)
     {
-        found = better(
+        found = better::<2, _>(
             found,
             reweighted(&subset, cfg, (start, [0.0; 4]), 0.0),
             cfg.loss,
@@ -172,11 +172,13 @@ fn reweighted(
             }
         }
     }
+    let (loss, used) = agreement(cfg.loss, pts.iter().map(|&p| line.distance(p)));
     Ok(Refined {
         model: line,
         status,
         normal: packed(normal),
-        loss: pts.iter().map(|&p| cfg.loss.rho(line.distance(p))).sum(),
+        loss,
+        used,
     })
 }
 
