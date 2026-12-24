@@ -102,6 +102,8 @@ and [Python bindings](crates/vm-python).
   observations and the quality summary.
 - [Regions](docs/regions.md): from an image to measured blobs, and which operator for what:
   checking and evening out the image, thresholds, masks, selection and features.
+- [Surface inspection](docs/surface.md): a reference learned from good parts, what differs from
+  it, choosing the limits, and what it misses.
 - [Laser stripes and profiles](docs/laser.md): stripe centres per row or column, and
   3-D points in millimetres from a calibrated light sheet.
 - [Measuring on laser profiles](docs/profiles.md): a step, gap, bead section, flatness or volume in

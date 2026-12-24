@@ -1771,6 +1771,7 @@ def test_stub_defaults_that_the_runtime_cannot_print():
         "TranslationConfig.__new__": setting(vm.TranslationConfig),
         "DisplacementConfig.__new__":
             setting(vm.DisplacementConfig, (4.0, 4.0, 40.0, 40.0)),
+        "InspectConfig.__new__": setting(vm.InspectConfig),
         "ProfileSampler.__new__": setting(vm.ProfileSampler),
         "RegionCheck.__new__": setting(vm.RegionCheck),
         "RigPoseConfig.__new__": setting(vm.RigPoseConfig),

@@ -421,7 +421,8 @@ jobs:
           set -euo pipefail
           for ex in bead_track contour_graph curve edge_1d edge_2d edge_tracker laser_profile \
                     line_segments mask_boundaries measure_circles morphology \
-                    part_dimensions part_outline profile_dimensions pyramid segmentation shape_matching; do
+                    part_dimensions part_outline profile_dimensions pyramid segmentation \
+                    shape_matching surface_inspection; do
             echo "::group::$ex"
             cargo run --release -p vision-metrology --example "$ex"
             echo "::endgroup::"
@@ -506,6 +507,10 @@ jobs:
       # of the photographs. A run of its own, because its modules share names with the above.
       - name: Test the reduced-photograph benchmark
         run: pytest tools/decimation_eval -q
+
+      # Its score and its intervals, against their definitions. A run of its own as well.
+      - name: Test the surface-inspection evaluator
+        run: pytest tools/surface_eval -q
 
       # The same: drawn parts of known size.
       - name: Test the repeatability tool

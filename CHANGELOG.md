@@ -25,6 +25,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     ([evidence](docs/evidence/profiles.md)). It does not hold a wrong calibration, or a reflection
     over a whole piece.
   - `fit_plane` for points in space, with a covariance and the robust losses.
+- **Surface inspection: `surface::ReferenceModel` learns from images of good parts, and
+  `SurfaceInspector` marks what differs from them**, in Rust and Python, for `u8`, `u16` and `f32`.
+  The [surface guide](docs/surface.md) goes from good images to a list of defects. On held-out parts
+  of two products it told good from defective better than the difference to one good part, by 0.099 in AUC
+  (95% interval 0.062 to 0.135) over four lights. It still missed 15 of 28 defective parts under the worst
+  of them. It needs 20 good parts or more: up to 10, no gain was certain. [The
+  measurements](docs/evidence/surface.md) say what else limits it.
+- **`filter::local_stats`**: mean, standard deviation and number of valid pixels in a square around
+  each pixel, for `u8`, `u16` and `f32`, with an optional mask and at a cost that does not grow
+  with the radius. In Rust and Python.
 - **Regions, from an image to measured blobs**, in Rust and Python, with a
   [guide](docs/regions.md):
   - thresholds for `u8`, `u16` and `f32`: `threshold_band` between two values,

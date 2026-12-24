@@ -42,11 +42,11 @@ pub use edge::{
 #[doc(hidden)]
 pub use edge::{DoGKernel1D, TiledField};
 pub use filter::{
-    FilterWorkspace, binomial, binomial_with_border, black_hat, black_hat_with_border, box_mean,
-    box_mean_with_border, close_gray, close_gray_with_border, dilate_gray, dilate_gray_with_border,
-    erode_gray, erode_gray_with_border, gaussian, gaussian_with_border, median, median_with_border,
-    morph_gradient, morph_gradient_with_border, open_gray, open_gray_with_border, top_hat,
-    top_hat_with_border,
+    FilterWorkspace, LocalStats, binomial, binomial_with_border, black_hat, black_hat_with_border,
+    box_mean, box_mean_with_border, close_gray, close_gray_with_border, dilate_gray,
+    dilate_gray_with_border, erode_gray, erode_gray_with_border, gaussian, gaussian_with_border,
+    local_stats, local_stats_with_border, median, median_with_border, morph_gradient,
+    morph_gradient_with_border, open_gray, open_gray_with_border, top_hat, top_hat_with_border,
 };
 pub use geom::{
     Affine2f, Circle2f, Conic2f, Ellipse2f, Isometry2f, Isometry3f, Line2f, OrientedRect2f,

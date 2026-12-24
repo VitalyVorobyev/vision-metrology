@@ -47,7 +47,7 @@ serde_json = { version = "1", optional = true }
 corrmatch = { version = "0.3.1", features = ["simd"], optional = true }
 
 [features]
-default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "warp"]
+default = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "surface", "warp"]
 
 ## Junction-aware contour graph from 2-D edgels.
 contour = []
@@ -98,6 +98,8 @@ scale = ["corr", "matching", "segment", "warp"]
 ## Thresholding, CCL, watershed, edgel region growing.
 ## `segment::grow_regions` consumes a `ContourGraph`, so this implies `contour`.
 segment = ["contour"]
+## Surface inspection: comparison with a reference learned from good parts.
+surface = []
 ## Image warping: `Map::{affine, projective, polar, from_fn}` + `apply`, dst→src
 ## gather with a first-class validity mask.
 warp = []
@@ -137,6 +139,11 @@ required-features = ["fit", "lsd"]
 name = "segment"
 harness = false
 required-features = ["segment"]
+
+[[bench]]
+name = "surface"
+harness = false
+required-features = ["surface"]
 
 [[bench]]
 name = "boundaries"
@@ -259,6 +266,10 @@ name = "mask_boundaries"
 required-features = ["fit", "segment"]
 
 [[example]]
+name = "surface_inspection"
+required-features = ["matching", "segment", "surface", "warp"]
+
+[[example]]
 name = "shape_matching"
 required-features = ["matching"]
 
@@ -326,7 +337,7 @@ required-features = ["matching"]
 
 [[test]]
 name = "model_format"
-required-features = ["matching", "serde"]
+required-features = ["matching", "serde", "surface"]
 
 [[test]]
 name = "corr"
@@ -426,7 +437,7 @@ required-features = ["corr", "fit", "laser", "lsd", "measure", "matching", "metr
 
 [[test]]
 name = "invariance"
-required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "warp"]
+required-features = ["contour", "corr", "curve", "fit", "laser", "lsd", "matching", "measure", "metric", "profile", "relate", "scale", "segment", "surface", "warp"]
 
 [[test]]
 name = "segment_boundaries"

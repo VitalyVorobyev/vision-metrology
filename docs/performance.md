@@ -170,6 +170,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | [Rim measurement on can ends](evidence/matching.md#real-data-the-can-end-chain) | Radius σ 0.28–0.31 px over different cans | Two private folders, 50 frames each |
 | [Dimensions on can ends under three lights](evidence/repeatability.md) | Error 0.11–0.21 px on 8 of 10 lengths, 0.44 and 0.77 px where an edge is double or the shape does not fit; the stated `sigma` is 0.36–1.38 times the error | 35 held-out private parts; 42 defective ones agree |
 | [One contrast threshold for many images](evidence/contrast.md) | Teaching: no unit works on 90% of held-out images, the best on 85% and 43%. Finding: any low value works on 98% | 342 images of private can ends, less the 28 (teaching) and 25 (finding) on which no value works, and 81 HPatches sequences |
+| [Defective parts by a learned reference](evidence/surface.md) | AUC above the difference to one good part, for each condition: +0.137, +0.034 (not certain), +0.150 and +0.076; the mean is +0.099 (0.062–0.135) | 107 held-out private parts of two products, the four of six conditions without a known difference in recording. Labels per part: it tells parts apart, not that a defect was found |
 | [Bead tracking on concrete cracks](evidence/bead.md#real-data-bead-tracking-on-damsegment-cracks) | 85% (84–86) of 156,240 calls lock onto the crack | 8680 cracks, priors up to 8 px off; the whole dataset, no held-out split |
 | [Masked translation on camera strips](evidence/registration.md#real-data-masked-translation) | 6–27% of held-out pairs accepted | Two private held-out sequences; most rejects are real departures from a pure translation |
 
@@ -212,5 +213,6 @@ not distributed.
 | [matching](evidence/matching.md) | Matching and measuring can ends |
 | [contrast](evidence/contrast.md) | Whether one gradient threshold transfers between images |
 | [reduced-photographs](evidence/reduced-photographs.md) | Phase bias, scatter and gross errors on real texture at known shifts |
+| [surface](evidence/surface.md) | Defective parts by a learned reference, known defects on drawn parts, thin lines |
 | [speed](evidence/speed.md) | Timings of every benchmarked operator |
 | [filters](evidence/filters.md) | Filters against libblur |
