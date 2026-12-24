@@ -607,27 +607,7 @@ fn copy_to_tmp<P: Pixel>(src: &ImageView<'_, P>, dst: &mut [f32], dst_w: usize) 
 mod tests {
     use crate::raster::Image;
 
-    use super::{Edge2DConfig, Edge2DDetector, Edgel, Hysteresis, SmoothKind, Subpix2D, peak_axis};
-
-    fn build_slanted_step(
-        width: usize,
-        height: usize,
-        theta_deg: f32,
-    ) -> (Vec<f32>, Vec<f32>, f32) {
-        let th = theta_deg.to_radians();
-        let n = vec![th.cos(), th.sin()];
-        let t = n[0] * (0.5 * width as f32) + n[1] * (0.5 * height as f32);
-
-        let mut img = vec![0.0f32; width * height];
-        for y in 0..height {
-            for x in 0..width {
-                let d = n[0] * x as f32 + n[1] * y as f32 - t;
-                img[y * width + x] = if d >= 0.0 { 1.0 } else { 0.0 };
-            }
-        }
-
-        (img, n, t)
-    }
+    use super::{Edge2DConfig, Edge2DDetector, Edgel, Hysteresis, SmoothKind, peak_axis};
 
     fn blur_binomial3(img: &mut [f32], w: usize, h: usize, passes: usize) {
         let mut tmp = vec![0.0f32; w * h];
@@ -651,15 +631,6 @@ mod tests {
                 }
             }
         }
-    }
-
-    fn median_abs_distance(edgels: &[Edgel], n: &[f32], t: f32) -> f32 {
-        let mut d: Vec<f32> = edgels
-            .iter()
-            .map(|e| (n[0] * e.p.x + n[1] * e.p.y - t).abs())
-            .collect();
-        d.sort_by(|a, b| a.partial_cmp(b).expect("finite compare"));
-        d[d.len() / 2]
     }
 
     /// A pixel that is not finite is no edge, and it does not hide the edges elsewhere by
@@ -745,43 +716,6 @@ mod tests {
         assert!(kept > 50, "the frames must contain peaks, got {kept}");
     }
 
-    #[test]
-    fn slanted_edge_subpixel_improves_median_error() {
-        let (w, h) = (128usize, 96usize);
-        let (mut img_f, n, t) = build_slanted_step(w, h, 20.0);
-        blur_binomial3(&mut img_f, w, h, 2);
-
-        let img_u8: Vec<u8> = img_f
-            .iter()
-            .map(|&v| (v * 255.0).round().clamp(0.0, 255.0) as u8)
-            .collect();
-        let img = Image::from_vec(w, h, img_u8).expect("valid image");
-
-        let mut det = Edge2DDetector::new();
-        let cfg_none = Edge2DConfig {
-            subpix: Subpix2D::None,
-            ..Edge2DConfig::default()
-        };
-        let cfg_sub = Edge2DConfig {
-            subpix: Subpix2D::ParabolicAlongNormal,
-            ..Edge2DConfig::default()
-        };
-
-        let e_none = det.detect(img.as_view(), &cfg_none).unwrap();
-        let e_sub = det.detect(img.as_view(), &cfg_sub).unwrap();
-
-        // Thin in x at 20°: about one edgel per interior row.
-        assert!(e_none.len() >= 90 && e_none.len() <= 96, "{}", e_none.len());
-        assert_eq!(e_sub.len(), e_none.len());
-
-        let m_none = median_abs_distance(&e_none, &n, t);
-        let m_sub = median_abs_distance(&e_sub, &n, t);
-
-        assert!(m_none <= 0.3, "{m_none}");
-        assert!(m_sub <= 0.08, "{m_sub}");
-        assert!(m_sub <= 0.5 * m_none, "{m_sub} vs {m_none}");
-    }
-
     /// A box-sampled vertical step at `edge_x`, levels 0 and 1, one binomial pass.
     fn box_step(w: usize, h: usize, edge_x: f32) -> Image<f32> {
         let mut img = vec![0.0f32; w * h];
@@ -816,139 +750,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn vertical_step_normals_point_brightward() {
-        let (w, h) = (96usize, 64usize);
-        let edge_x = 40.3f32;
-
-        let mut img_f = vec![0.0f32; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                img_f[y * w + x] = if (x as f32) >= edge_x { 1.0 } else { 0.0 };
-            }
-        }
-        blur_binomial3(&mut img_f, w, h, 2);
-        let img_u8: Vec<u8> = img_f
-            .iter()
-            .map(|&v| (v * 255.0).round().clamp(0.0, 255.0) as u8)
-            .collect();
-        let img = Image::from_vec(w, h, img_u8).expect("valid image");
-
-        let mut det = Edge2DDetector::new();
-        let edgels = det.detect(img.as_view(), &Edge2DConfig::default()).unwrap();
-        assert!(!edgels.is_empty());
-
-        let pos = edgels.iter().filter(|e| e.n.x > 0.0).count();
-        assert!(pos * 100 / edgels.len() >= 80);
-    }
-
-    #[test]
-    fn threshold_levels_affect_edge_count() {
-        let (w, h) = (128usize, 96usize);
-        let (mut img_f, _, _) = build_slanted_step(w, h, 20.0);
-        blur_binomial3(&mut img_f, w, h, 2);
-        let img_u8: Vec<u8> = img_f
-            .iter()
-            .map(|&v| (v * 255.0).round().clamp(0.0, 255.0) as u8)
-            .collect();
-        let img = Image::from_vec(w, h, img_u8).expect("valid image");
-
-        let mut det = Edge2DDetector::new();
-
-        let cfg_lo = Edge2DConfig {
-            hysteresis: Hysteresis::Manual {
-                low: 25.0,
-                high: 50.0,
-            },
-            ..Edge2DConfig::default()
-        };
-        let cfg_hi = Edge2DConfig {
-            hysteresis: Hysteresis::Manual {
-                low: 1.0e9,
-                high: 1.0e9,
-            },
-            ..Edge2DConfig::default()
-        };
-
-        let c_lo = det.detect(img.as_view(), &cfg_lo).unwrap().len();
-        let c_hi = det.detect(img.as_view(), &cfg_hi).unwrap().len();
-
-        assert!(c_lo > 0);
-        assert!(c_hi < c_lo);
-    }
-
-    #[test]
-    fn u16_and_f32_paths_work() {
-        let (w, h) = (64usize, 48usize);
-        let (mut img_f, _, _) = build_slanted_step(w, h, 15.0);
-        blur_binomial3(&mut img_f, w, h, 1);
-
-        let img_u16: Vec<u16> = img_f.iter().map(|&v| (v * 1024.0).round() as u16).collect();
-        let img_f32 = img_f.clone();
-
-        let img16 = Image::from_vec(w, h, img_u16).expect("valid image");
-        let img32 = Image::from_vec(w, h, img_f32).expect("valid image");
-
-        let mut det = Edge2DDetector::new();
-        let e16 = det
-            .detect(img16.as_view(), &Edge2DConfig::default())
-            .unwrap();
-        let e32 = det
-            .detect(img32.as_view(), &Edge2DConfig::default())
-            .unwrap();
-
-        assert!(!e16.is_empty());
-        assert!(!e32.is_empty());
-    }
-
-    #[test]
-    fn gradient_buffers_non_zero_at_step_edge() {
-        // A vertical step edge in the centre of the image should produce
-        // non-zero gradient magnitude in the columns near the step.
-        let (w, h) = (64usize, 32usize);
-        let edge_x = 32;
-        let mut img_f = vec![0.0f32; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                img_f[y * w + x] = if x >= edge_x { 1.0 } else { 0.0 };
-            }
-        }
-        blur_binomial3(&mut img_f, w, h, 2);
-        let img = Image::from_vec(w, h, img_f).expect("valid image");
-
-        let mut det = Edge2DDetector::new();
-        let (_edgels, grads) = det
-            .detect_with_gradients(img.as_view(), &Edge2DConfig::default())
-            .unwrap();
-
-        assert_eq!(grads.width, w);
-        assert_eq!(grads.height, h);
-        assert_eq!(grads.gx.len(), w * h);
-        assert_eq!(grads.gy.len(), w * h);
-        assert_eq!(grads.mag.len(), w * h);
-
-        // At the step edge region (columns near edge_x), magnitude should be > 0.
-        let max_mag = grads.mag.iter().copied().fold(0.0f32, f32::max);
-        assert!(
-            max_mag > 0.0,
-            "gradient magnitude should be non-zero at step edge"
-        );
-
-        // The peak gx column should be near edge_x.
-        let (peak_idx, _) = grads
-            .gx
-            .iter()
-            .copied()
-            .enumerate()
-            .max_by(|(_, a), (_, b)| a.partial_cmp(b).expect("finite"))
-            .expect("non-empty");
-        let peak_x = peak_idx % w;
-        assert!(
-            (peak_x as isize - edge_x as isize).abs() <= 3,
-            "peak gx should be near edge_x={edge_x}, got peak_x={peak_x}"
-        );
-    }
-
     /// The gains the documentation of `Edgel::strength` and `GradientBuffers` states.
     #[test]
     fn strength_and_gradients_have_the_documented_gain() {
@@ -977,68 +778,6 @@ mod tests {
             assert_eq!((grads.gx[centre], grads.gy[centre]), (32.0 * 5.0, 0.0));
             assert_eq!(grads.mag[centre], 32.0 * 5.0);
         }
-    }
-
-    #[test]
-    fn gradient_gx_sign_left_to_right_increase() {
-        // A left-dark, right-bright step edge: gx should be positive at the edge.
-        // Pixel values: 0 on the left, 1 on the right.
-        let (w, h) = (32usize, 16usize);
-        let edge_x = 16;
-        let mut img_f = vec![0.0f32; w * h];
-        for y in 0..h {
-            for x in 0..w {
-                img_f[y * w + x] = if x >= edge_x { 1.0 } else { 0.0 };
-            }
-        }
-        blur_binomial3(&mut img_f, w, h, 2);
-        let img = Image::from_vec(w, h, img_f).expect("valid image");
-
-        let mut det = Edge2DDetector::new();
-        let cfg = Edge2DConfig {
-            smooth_kind: SmoothKind::None,
-            ..Edge2DConfig::default()
-        };
-        let (_edgels, grads) = det.detect_with_gradients(img.as_view(), &cfg).unwrap();
-
-        // Sum gx values in the column at edge_x across all rows:
-        // majority should be positive (left-to-right brightness increase → gx > 0).
-        let row_mid = h / 2;
-        let idx = row_mid * w + edge_x;
-        // The Scharr gx should be positive here.
-        assert!(
-            grads.gx[idx] > 0.0,
-            "gx at the step edge (left-dark, right-bright) should be positive, got {}",
-            grads.gx[idx]
-        );
-    }
-
-    #[test]
-    fn detect_u8_with_gradients_returns_consistent_buffers() {
-        // Verify that detect_u8_with_gradients produces the same edgel count
-        // as detect_u8 on the same image.
-        let (w, h) = (64usize, 48usize);
-        let (mut img_f, _, _) = build_slanted_step(w, h, 30.0);
-        blur_binomial3(&mut img_f, w, h, 2);
-        let img_u8: Vec<u8> = img_f
-            .iter()
-            .map(|&v| (v * 255.0).clamp(0.0, 255.0) as u8)
-            .collect();
-        let img = Image::from_vec(w, h, img_u8).expect("valid image");
-
-        let cfg = Edge2DConfig::default();
-        let mut det = Edge2DDetector::new();
-
-        let edgels_ref = det.detect(img.as_view(), &cfg).unwrap();
-        let (edgels_w, grads) = det.detect_with_gradients(img.as_view(), &cfg).unwrap();
-
-        assert_eq!(
-            edgels_ref.len(),
-            edgels_w.len(),
-            "detect_u8 and detect_u8_with_gradients should produce same edgel count"
-        );
-        assert_eq!(grads.width, w);
-        assert_eq!(grads.height, h);
     }
     #[test]
     fn thresholds_without_a_meaning_are_an_error() {

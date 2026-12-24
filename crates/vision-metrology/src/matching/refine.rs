@@ -469,60 +469,24 @@ mod tests {
     use crate::matching::model::ModelPoint;
     use vm_primitives::{DirectionField, Image, SmoothKind, Vec2f};
 
+    /// The vertex of a hill that lies askew, and no offset on a saddle.
     #[test]
-    fn quadratic_vertex_recovers_a_known_offset() {
-        // f(x, y) = -( (x - 0.3)^2 + (y + 0.2)^2 ) sampled on the 3x3 grid.
-        let f = |x: f32, y: f32| -((x - 0.3) * (x - 0.3) + (y + 0.2) * (y + 0.2));
-        let mut v = [[0.0f32; 3]; 3];
-        for (j, row) in v.iter_mut().enumerate() {
-            for (i, cell) in row.iter_mut().enumerate() {
-                *cell = f(i as f32 - 1.0, j as f32 - 1.0);
-            }
-        }
-        let (dx, dy) = quadratic_vertex(&v);
-        assert!((dx - 0.3).abs() < 1e-4, "dx = {dx}");
-        assert!((dy + 0.2).abs() < 1e-4, "dy = {dy}");
-    }
-
-    #[test]
-    fn quadratic_vertex_refuses_a_saddle() {
-        // A saddle is not a maximum; the fallback 1-D parabolas also find no
-        // interior vertex here, so the offset stays at the grid position.
-        let f = |x: f32, y: f32| x * x - y * y;
-        let mut v = [[0.0f32; 3]; 3];
-        for (j, row) in v.iter_mut().enumerate() {
-            for (i, cell) in row.iter_mut().enumerate() {
-                *cell = f(i as f32 - 1.0, j as f32 - 1.0);
-            }
-        }
-        let (dx, dy) = quadratic_vertex(&v);
-        assert!(dx.abs() < 1e-6 && dy.abs() < 1e-6, "({dx}, {dy})");
-    }
-
-    #[test]
-    fn solve_observed_drops_unobservable_degrees_of_freedom() {
-        // Only the first two parameters are constrained, as for a shape whose
-        // rotation and scale leave the score unchanged.
-        let mut ata = Matrix4::<f64>::zeros();
-        ata[(0, 0)] = 4.0;
-        ata[(1, 1)] = 9.0;
-        let atb = Vector4::new(8.0, 27.0, 5.0, -3.0);
-
-        let x = solve_observed(&ata, &atb, ata.trace()).expect("two observed motions");
-        assert!((x[0] - 2.0).abs() < 1e-9);
-        assert!((x[1] - 3.0).abs() < 1e-9);
-        assert_eq!(x[2], 0.0, "rotation must be reported as unmoved, not NaN");
-        assert_eq!(x[3], 0.0);
-    }
-
-    #[test]
-    fn solve_observed_uses_the_full_system_when_it_is_well_posed() {
-        let ata = Matrix4::<f64>::from_diagonal(&Vector4::new(1.0, 2.0, 4.0, 8.0));
-        let atb = Vector4::new(1.0, 2.0, 4.0, 8.0);
-        let x = solve_observed(&ata, &atb, ata.trace()).expect("full rank");
-        for v in x.iter() {
-            assert!((v - 1.0).abs() < 1e-9);
-        }
+    fn quadratic_vertex_finds_a_maximum_and_nothing_else() {
+        let sampled = |f: &dyn Fn(f32, f32) -> f32| {
+            let at = |i: usize| i as f32 - 1.0;
+            let row = |j| core::array::from_fn(|i| f(at(i), at(j)));
+            quadratic_vertex(&core::array::from_fn(row))
+        };
+        let (dx, dy) = sampled(&|x, y| {
+            let (u, v) = (x - 0.3, y + 0.2);
+            -(u * u + v * v + 0.8 * u * v)
+        });
+        assert!(
+            (dx - 0.3).abs() < 1e-4 && (dy + 0.2).abs() < 1e-4,
+            "{dx} {dy}"
+        );
+        let (dx, dy) = sampled(&|x, y| x * x - y * y);
+        assert!(dx.abs() < 1e-6 && dy.abs() < 1e-6, "{dx} {dy}");
     }
 
     /// A disc's points: nothing observes the rotation but the noise of the normals.

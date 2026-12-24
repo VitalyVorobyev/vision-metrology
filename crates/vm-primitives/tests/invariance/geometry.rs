@@ -255,6 +255,10 @@ fn peak_offset_ignores_gain_and_offset() {
     ] {
         assert_eq!(at(g, o), Some(0.25), "gain {g}, offset {o}");
     }
+    // A flat bracket has no vertex, and one outside the bracket is not clamped.
+    assert_eq!(parabolic_peak_offset(1.0, 1.0, 1.0), None);
+    assert_eq!(parabolic_peak_offset(0.0, 1.0, 2.0), None);
+    assert_eq!(parabolic_peak_offset(-16.0, -9.0, -4.0), Some(3.0));
     for bad in [f32::NAN, f32::INFINITY] {
         assert_eq!(parabolic_peak_offset(bad, 1.0, 0.0), None);
         assert_eq!(parabolic_peak_offset(0.0, 1.0, bad), None);
@@ -301,6 +305,9 @@ fn wrapped_angles_stay_in_range() {
 #[test]
 fn level_coordinates_are_inverse() {
     use vm_primitives::{base_to_level, level_to_base};
+    // The centre of the block that a pixel of the level stands for.
+    let first = [0, 1, 2, 3].map(|level| level_to_base(0.0, level));
+    assert_eq!(first, [0.0, 0.5, 1.5, 3.5]);
     for level in 0..6 {
         for v in [0.0f32, 0.25, 17.5, 999.0] {
             assert_eq!(

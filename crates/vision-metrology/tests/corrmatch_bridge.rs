@@ -1,12 +1,6 @@
-//! Pins the coordinate and angle conventions of the corrmatch bridge used by
-//! `examples/pose_audit`.
-//!
-//! Convention mismatches (top-left vs centre anchoring, angle sign) are the
-//! classic silent bug in cross-library comparison: everything runs, the
-//! numbers are plausibly small, and the comparison is meaningless. This test
-//! renders a scene with exact ground truth, runs BOTH corrmatch's own search
-//! and the shape matcher, and checks that the bridge maps them onto each
-//! other and onto the truth.
+//! Pins the coordinate and angle conventions of the corrmatch bridge that `examples/pose_audit`
+//! uses. A mismatch, such as an anchor at the corner or the other sign of the angle, runs
+//! without an error and gives numbers that look small.
 
 #[path = "../examples/common/corr.rs"]
 mod corr;
@@ -67,109 +61,48 @@ fn corr_search(scene: &Image<u8>, reference: &Image<u8>) -> corrmatch::Match {
     found.expect("corrmatch finds")
 }
 
+/// The bridge maps both matchers onto each other and onto the truth, and scores the pose they
+/// agree on far above a wrong one.
 #[test]
 fn the_two_matchers_agree_through_the_bridge() {
     let reference = bracket(REF_C.0, REF_C.1, 0.0);
     let roi_center = corr::roi_center(&reference, ROI);
     let (tw, th) = (ROI.width as usize, ROI.height as usize);
-
-    // Object translated and rotated by a known amount.
     let truth_angle = 18f32.to_radians();
-    let (tx, ty) = (261.0, 173.0);
-    let scene = bracket(tx, ty, truth_angle);
+    let scene = bracket(261.0, 173.0, truth_angle);
 
-    // Shape matcher.
     let model = ShapeModelBuilder::new()
-        .build(reference.as_view(), ROI, &ShapeModelConfig::default())
+        .build(&reference, ROI, &ShapeModelConfig::default())
         .expect("model");
-    let m = ShapeMatcher::new()
-        .find(scene.as_view(), &model, &ShapeSearchConfig::default())
-        .expect("a valid config")
-        .into_iter()
-        .next()
-        .expect("shape match");
-    let shape_center = m.pose * nalgebra::Point2::new(roi_center.x, roi_center.y);
-
-    // corrmatch search on the same scene.
-    let cm = corr_search(&scene, &reference);
-    let corr_center = corr::corr_to_center(cm.x, cm.y, tw, th);
-
-    // 1. Position agreement through the bridge.
-    let dp = ((shape_center.x - corr_center.x).powi(2) + (shape_center.y - corr_center.y).powi(2))
-        .sqrt();
-    assert!(
-        dp < 0.4,
-        "bridge position mismatch: shape ({:.2}, {:.2}) vs corr ({:.2}, {:.2})",
-        shape_center.x,
-        shape_center.y,
-        corr_center.x,
-        corr_center.y
-    );
-
-    // 2. Angle sign and magnitude agreement (corrmatch reports degrees).
-    let da = (cm.angle_deg - truth_angle.to_degrees()).abs();
-    assert!(
-        da < 3.0,
-        "corrmatch angle {:.2} deg vs truth {:.2} deg — sign convention broken?",
-        cm.angle_deg,
-        truth_angle.to_degrees()
-    );
+    let found = ShapeMatcher::new()
+        .find(&scene, &model, &ShapeSearchConfig::default())
+        .expect("a valid config");
+    let m = found.first().expect("shape match");
+    let shape_center = m.pose * roi_center;
     assert!((m.angle() - truth_angle).abs() < 0.02);
 
-    // 3. Round trip of the top-left conversion.
+    let cm = corr_search(&scene, &reference);
+    let corr_center = corr::corr_to_center(cm.x, cm.y, tw, th);
+    let apart = (shape_center - corr_center).norm();
+    assert!(apart < 0.4, "{shape_center} and {corr_center}");
+    // corrmatch reports degrees.
+    let turned = cm.angle_deg - truth_angle.to_degrees();
+    assert!(turned.abs() < 3.0, "corrmatch is {turned} deg off");
     let tl = corr::center_to_corr_topleft(corr_center, tw, th);
     assert!((tl.x - cm.x).abs() < 1e-4 && (tl.y - cm.y).abs() < 1e-4);
-}
 
-#[test]
-fn zncc_scores_the_true_pose_high_and_a_wrong_pose_low() {
-    let reference = bracket(REF_C.0, REF_C.1, 0.0);
-    let truth_angle = 25f32.to_radians();
-    let scene = bracket(230.0, 190.0, truth_angle);
-
-    let model = ShapeModelBuilder::new()
-        .build(reference.as_view(), ROI, &ShapeModelConfig::default())
-        .expect("model");
-    let m = ShapeMatcher::new()
-        .find(scene.as_view(), &model, &ShapeSearchConfig::default())
-        .expect("a valid config")
-        .into_iter()
-        .next()
-        .expect("shape match");
-
-    let roi_center = corr::roi_center(&reference, ROI);
-    let c = m.pose * nalgebra::Point2::new(roi_center.x, roi_center.y);
-    let center = Point2f::new(c.x, c.y);
-
-    let good = corr::zncc_at_pose(&scene, &reference, ROI, center, m.angle().to_degrees())
-        .expect("zncc at pose");
-    assert!(good > 0.9, "true pose zncc {good}");
-
-    // Same position, wrong angle: the independent score must collapse.
-    let bad = corr::zncc_at_pose(
-        &scene,
-        &reference,
-        ROI,
-        center,
-        m.angle().to_degrees() + 90.0,
-    )
-    .expect("zncc at wrong pose");
-    assert!(
-        bad < good - 0.3,
-        "wrong-angle zncc {bad} not clearly below {good}"
-    );
-
-    // Wrong position: also collapses.
-    let off = corr::zncc_at_pose(
-        &scene,
-        &reference,
-        ROI,
-        Point2f::new(center.x + 25.0, center.y),
-        m.angle().to_degrees(),
-    )
-    .expect("zncc offset");
-    assert!(
-        off < good - 0.3,
-        "offset zncc {off} not clearly below {good}"
-    );
+    let zncc = |dx: f32, turn: f32| {
+        let at = Point2f::new(shape_center.x + dx, shape_center.y);
+        let angle = m.angle().to_degrees() + turn;
+        corr::zncc_at_pose(&scene, &reference, ROI, at, angle).expect("inside")
+    };
+    let good = zncc(0.0, 0.0);
+    assert!(good > 0.9, "{good}");
+    for (dx, turn) in [(0.0, 90.0), (25.0, 0.0)] {
+        let bad = zncc(dx, turn);
+        assert!(
+            bad < good - 0.3,
+            "{dx} px, {turn} deg: {bad} against {good}"
+        );
+    }
 }

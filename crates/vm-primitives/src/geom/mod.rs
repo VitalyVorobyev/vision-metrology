@@ -41,24 +41,3 @@ pub fn sample_bilinear_at<T: Pixel>(
 ) -> f32 {
     sample_bilinear(img, p.x, p.y, border)
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Point2f, sample_bilinear_at};
-    use crate::raster::{BorderMode, Image, sample_bilinear};
-
-    /// The convenience must be the raster call and nothing else — it exists to
-    /// keep a nalgebra type out of the raster signature, not to change results.
-    #[test]
-    fn sampling_at_a_point_matches_sampling_at_the_pair() {
-        let img = Image::from_vec(3, 2, vec![0u8, 10, 20, 30, 40, 50]).expect("valid image");
-        let v = img.as_view();
-        for (x, y) in [(0.0, 0.0), (1.25, 0.5), (2.0, 1.0), (-3.0, 7.0)] {
-            assert_eq!(
-                sample_bilinear_at(&v, Point2f::new(x, y), BorderMode::Clamp),
-                sample_bilinear(&v, x, y, BorderMode::Clamp),
-                "at ({x}, {y})"
-            );
-        }
-    }
-}

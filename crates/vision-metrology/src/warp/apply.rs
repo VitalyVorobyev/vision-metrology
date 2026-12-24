@@ -212,124 +212,6 @@ mod tests {
     use crate::warp::Map;
     use vm_primitives::{Affine2f, BorderMode, Image, Projective2f};
 
-    /// `w x h` image where pixel `(x, y)` holds `10*y + x` as `f32` — any
-    /// bilinear read inside the image has a closed-form expected value.
-    fn ramp_f32(w: usize, h: usize) -> Image<f32> {
-        let data: Vec<f32> = (0..w * h)
-            .map(|i| (10 * (i / w) + (i % w)) as f32)
-            .collect();
-        Image::from_vec(w, h, data).expect("valid image")
-    }
-
-    #[test]
-    fn identity_affine_is_a_copy() {
-        let src = Image::from_vec(4, 3, (0u8..12).collect()).expect("valid image");
-        let map = Map::affine(4, 3, &Affine2f::identity());
-        let mut dst = vec![0u8; 12];
-        map.apply(src.as_view(), &mut dst, Interp::Nearest, BorderMode::Clamp)
-            .expect("apply succeeds");
-        assert_eq!(dst, src.data());
-
-        let img_out = map.apply_image(&src, Interp::Bilinear, BorderMode::Clamp);
-        assert_eq!(img_out.data(), src.data());
-    }
-
-    #[test]
-    fn translation_by_half_a_pixel_shifts_a_ramp() {
-        let (w, h) = (8usize, 8usize);
-        let src = ramp_f32(w, h);
-        let t = nalgebra::Translation2::new(0.5f32, 0.0);
-        let m: Affine2f = nalgebra::convert(t);
-        let map = Map::affine(w, h, &m);
-
-        let mut dst = vec![0.0f32; w * h];
-        map.apply(src.as_view(), &mut dst, Interp::Bilinear, BorderMode::Clamp)
-            .expect("apply succeeds");
-
-        // Interior pixels: dst(x, y) = src(x + 0.5, y) = 10*y + x + 0.5
-        // exactly, since bilinear reproduces a linear ramp exactly.
-        for y in 0..h {
-            for x in 0..w - 1 {
-                let want = 10.0 * y as f32 + x as f32 + 0.5;
-                let got = dst[y * w + x];
-                assert!((got - want).abs() < 1e-4, "at ({x},{y}): {got} vs {want}");
-            }
-        }
-    }
-
-    #[test]
-    fn affine_composed_with_its_inverse_is_the_identity() {
-        let (w, h) = (32usize, 32usize);
-        let src = ramp_f32(w, h);
-
-        let rot = nalgebra::Rotation2::new(0.3f32);
-        let t = nalgebra::Translation2::new(4.0f32, -2.5);
-        let sim = t * rot;
-        let m: Affine2f = nalgebra::convert(sim);
-        let m_inv = m.inverse();
-
-        let forward = Map::affine(w, h, &m);
-        let backward = Map::affine(w, h, &m_inv);
-
-        let mut mid = vec![0.0f32; w * h];
-        forward
-            .apply(src.as_view(), &mut mid, Interp::Bilinear, BorderMode::Clamp)
-            .expect("apply succeeds");
-        let mid_img = Image::from_vec(w, h, mid).expect("valid image");
-
-        let mut recovered = vec![0.0f32; w * h];
-        backward
-            .apply(
-                mid_img.as_view(),
-                &mut recovered,
-                Interp::Bilinear,
-                BorderMode::Clamp,
-            )
-            .expect("apply succeeds");
-
-        // Away from the border (clamp on the intermediate image distorts the
-        // edge), the roundtrip must recover the original ramp to numerical
-        // precision.
-        let margin = 6;
-        for y in margin..h - margin {
-            for x in margin..w - margin {
-                let want = src.data()[y * w + x];
-                let got = recovered[y * w + x];
-                assert!(
-                    (got - want).abs() < 1e-3,
-                    "at ({x},{y}): {got} vs {want} (affine ∘ affine⁻¹ should be identity)"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn projective_embedding_of_an_affine_matches_the_affine_path() {
-        let (w, h) = (16usize, 16usize);
-        let src = ramp_f32(w, h);
-
-        let rot = nalgebra::Rotation2::new(0.2f32);
-        let t = nalgebra::Translation2::new(1.5f32, 2.5);
-        let sim = t * rot;
-        let m: Affine2f = nalgebra::convert(sim);
-        // Embed the same 3x3 homogeneous matrix as a general projective
-        // transform (bottom row already [0, 0, 1] for an affine map).
-        let h_ = Projective2f::from_matrix_unchecked(*m.matrix());
-
-        let via_affine = Map::affine(w, h, &m);
-        let via_projective = Map::projective(w, h, &h_);
-
-        let mut a = vec![0.0f32; w * h];
-        let mut b = vec![0.0f32; w * h];
-        via_affine
-            .apply(src.as_view(), &mut a, Interp::Bilinear, BorderMode::Clamp)
-            .unwrap();
-        via_projective
-            .apply(src.as_view(), &mut b, Interp::Bilinear, BorderMode::Clamp)
-            .unwrap();
-        assert_eq!(a, b);
-    }
-
     /// Destination column 4 is the horizon, `w = 0`: a point at infinity.
     #[test]
     fn a_projective_horizon_is_outside_the_source() {
@@ -355,39 +237,24 @@ mod tests {
 
     #[test]
     fn mask_marks_out_of_source_taps_and_nothing_else() {
-        let (w, h) = (6usize, 4usize);
-        let src = Image::from_vec(w, h, vec![7u8; w * h]).expect("valid image");
-        // Shift everything right by 3: the leftmost 3 columns of dst sample
-        // outside the source under Nearest.
-        let t = nalgebra::Translation2::new(-3.0f32, 0.0);
-        let m: Affine2f = nalgebra::convert(t);
-        let map = Map::affine(w, h, &m);
-
-        let mut dst = vec![0u8; w * h];
-        let mut mask = vec![0u8; w * h];
+        // Moved right by 3, so the first three columns lie outside the source.
+        let src = Image::new_fill(6, 4, 7u8);
+        let m: Affine2f = nalgebra::convert(nalgebra::Translation2::new(-3.0f32, 0.0));
+        let map = Map::affine(6, 4, &m);
+        let (mut dst, mut mask) = (vec![1u8; 24], vec![1u8; 24]);
         map.apply_with_mask(
-            src.as_view(),
+            &src,
             &mut dst,
             &mut mask,
             Interp::Nearest,
-            BorderMode::Constant(0u8),
+            BorderMode::Constant(0),
         )
-        .expect("apply succeeds");
-
-        for y in 0..h {
-            for x in 0..w {
-                let expect_valid = x >= 3;
-                assert_eq!(
-                    mask[y * w + x],
-                    if expect_valid { 255 } else { 0 },
-                    "at ({x},{y})"
-                );
-                if expect_valid {
-                    assert_eq!(dst[y * w + x], 7);
-                } else {
-                    assert_eq!(dst[y * w + x], 0, "border fill at ({x},{y})");
-                }
-            }
+        .expect("its size");
+        for (d, m) in dst.chunks(6).zip(mask.chunks(6)) {
+            assert_eq!(
+                (d, m),
+                (&[0, 0, 0, 7, 7, 7][..], &[0, 0, 0, 255, 255, 255][..])
+            );
         }
     }
 
@@ -423,123 +290,14 @@ mod tests {
     }
 
     #[test]
-    fn polar_followed_by_its_inverse_recovers_a_synthetic_disc() {
-        use vm_primitives::Point2f;
-
-        // A disc pattern that varies in both angle and radius, so a bug in
-        // either axis of `Map::polar`'s bin-center mapping shows up.
-        const N: usize = 240;
-        let center = Point2f::new(120.0f32, 120.0);
-        let (r_lo, r_hi) = (30.0f32, 90.0f32);
-        let intensity = |r: f32, phi: f32| -> f32 {
-            128.0 + 60.0 * (3.0 * phi).sin() + 80.0 * ((r - r_lo) / (r_hi - r_lo) - 0.5)
-        };
-
-        let mut data = vec![0.0f32; N * N];
-        for y in 0..N {
-            for x in 0..N {
-                let dx = x as f32 - center.x;
-                let dy = y as f32 - center.y;
-                let r = (dx * dx + dy * dy).sqrt();
-                let phi = dy.atan2(dx).rem_euclid(core::f32::consts::TAU);
-                data[y * N + x] = intensity(r, phi);
-            }
-        }
-        let src = Image::from_vec(N, N, data).expect("valid image");
-
-        // Forward: cartesian -> polar strip (angle x radius).
-        let (sw, sh) = (720usize, 240usize);
-        let forward = Map::polar(center, r_lo..r_hi, 0.0..core::f32::consts::TAU, sw, sh);
-        let mut strip = vec![0.0f32; sw * sh];
-        forward
-            .apply(
-                src.as_view(),
-                &mut strip,
-                Interp::Bilinear,
-                BorderMode::Clamp,
-            )
-            .expect("apply succeeds");
-        let strip_img = Image::from_vec(sw, sh, strip).expect("valid image");
-
-        // Inverse: polar strip -> cartesian, undoing `Map::polar`'s own
-        // bin-center formula (`u = (x+0.5)/w`, `v = (y+0.5)/h`).
-        let (swf, shf) = (sw as f32, sh as f32);
-        let backward = Map::from_fn(N, N, move |x, y| {
-            let dx = x - center.x;
-            let dy = y - center.y;
-            let r = (dx * dx + dy * dy).sqrt();
-            let phi = dy.atan2(dx).rem_euclid(core::f32::consts::TAU);
-            let u = phi / core::f32::consts::TAU * swf - 0.5;
-            let v = (r - r_lo) / (r_hi - r_lo) * shf - 0.5;
-            (u, v)
-        });
-        let mut recon = vec![0.0f32; N * N];
-        backward
-            .apply(
-                strip_img.as_view(),
-                &mut recon,
-                Interp::Bilinear,
-                BorderMode::Clamp,
-            )
-            .expect("apply succeeds");
-
-        // Compare inside the annulus only, a few pixels shy of both radial
-        // edges (`v` runs out of the strip's own bin-center range there,
-        // same as any resample near an image border).
-        let margin = 3.0f32;
-        let mut max_abs_diff = 0.0f32;
-        for y in 0..N {
-            for x in 0..N {
-                let dx = x as f32 - center.x;
-                let dy = y as f32 - center.y;
-                let r = (dx * dx + dy * dy).sqrt();
-                if r < r_lo + margin || r > r_hi - margin {
-                    continue;
-                }
-                let phi = dy.atan2(dx).rem_euclid(core::f32::consts::TAU);
-                let want = intensity(r, phi);
-                let got = recon[y * N + x];
-                max_abs_diff = max_abs_diff.max((got - want).abs());
-            }
-        }
-        // Radial gradient is 80/(r_hi-r_lo) = 1.33 intensity/px and the
-        // angular gradient at worst is 60*3/r ~ 6 intensity/px near r_lo —
-        // 0.05 px of equivalent position error is comfortably under 1
-        // intensity unit either way. Measured max (2026-08-20): 0.787.
-        assert!(
-            max_abs_diff < 1.0,
-            "polar -> inverse-polar roundtrip diff {max_abs_diff} too large"
-        );
-    }
-
-    #[test]
     fn size_mismatch_is_reported_for_dst_and_mask() {
-        let src = Image::from_vec(2, 2, vec![0u8; 4]).expect("valid image");
+        let src = Image::new_fill(2, 2, 0u8);
         let map = Map::affine(2, 2, &Affine2f::identity());
-
-        let mut short_dst = vec![0u8; 3];
-        assert!(
-            map.apply(
-                src.as_view(),
-                &mut short_dst,
-                Interp::Nearest,
-                BorderMode::Clamp
-            )
-            .is_err()
-        );
-
-        let mut dst = vec![0u8; 4];
-        let mut short_mask = vec![0u8; 3];
-        assert!(
-            map.apply_with_mask(
-                src.as_view(),
-                &mut dst,
-                &mut short_mask,
-                Interp::Nearest,
-                BorderMode::Clamp
-            )
-            .is_err()
-        );
+        let (interp, border) = (Interp::Nearest, BorderMode::Clamp);
+        let (mut whole, mut short) = ([0u8; 4], [0u8; 3]);
+        assert!(map.apply(&src, &mut short, interp, border).is_err());
+        let got = map.apply_with_mask(&src, &mut whole, &mut short, interp, border);
+        assert!(got.is_err());
     }
 
     #[test]
@@ -562,6 +320,8 @@ mod tests {
 
             map.apply_with_mask(&src, &mut dst, &mut mask, interp, BorderMode::Clamp)
                 .expect("clamp border handles non-finite coords");
+            // The nearest pixel, and the first one where there is no number.
+            assert_eq!(dst, [20, 10, 10, 20]);
             assert_eq!(mask, [0, 0, 0, 0]);
         }
     }

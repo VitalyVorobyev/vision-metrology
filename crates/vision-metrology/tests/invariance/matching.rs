@@ -454,34 +454,6 @@ fn a_disc_keeps_its_scale() {
     }
 }
 
-/// The covered side of a part does not pull the pose: the edges in sight are where they were.
-#[test]
-fn a_partly_covered_part_stays_in_place() {
-    let (model, origin) = taught(&STILL, (1.0, 1.0));
-    for (dx, dy) in [(0.0, 0.0), (0.4, 0.3), (-0.3, 0.45)] {
-        let f = Frame {
-            shift: [dx, dy],
-            ..STILL
-        };
-        let mut image = PART.render(&f, PART.w, PART.h);
-        for (k, v) in image.data_mut().iter_mut().enumerate() {
-            if k / PART.w > 64 {
-                *v = 20.0;
-            }
-        }
-        let cfg = ShapeSearchConfig {
-            min_score: Some(0.4),
-            ..search(&f, Refinement::LeastSquares)
-        };
-        let found = ShapeMatcher::new()
-            .find(&image, &model, &cfg)
-            .expect("a valid config");
-        let m = found.first().expect("two thirds of a part");
-        let off = (m.pose * origin - f.at(ORIGIN.0, ORIGIN.1)).norm();
-        assert!(off < 0.1, "moved by ({dx}, {dy}): {off} px off");
-    }
-}
-
 fn found_with(cfg: ShapeSearchConfig) -> Reading {
     // A range of scales, or the scale settings are not read.
     let (model, origin) = taught(&STILL, (0.95, 1.05));

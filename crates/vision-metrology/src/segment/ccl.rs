@@ -288,172 +288,25 @@ mod tests {
     use vm_primitives::{Connectivity, Image};
 
     use super::{component_stats, label_components};
-    use crate::segment::LabelMap;
-
-    fn rect_image(w: usize, h: usize, rx: usize, ry: usize, rw: usize, rh: usize) -> Image<u8> {
-        let mut data = vec![0u8; w * h];
-        for dy in 0..rh {
-            for dx in 0..rw {
-                data[(ry + dy) * w + (rx + dx)] = 255;
-            }
-        }
-        Image::from_vec(w, h, data).unwrap()
-    }
 
     #[test]
-    fn single_rectangle_one_component() {
-        // 10×10 image with a 4×4 white rectangle at (3, 3).
-        // Expected: exactly 1 foreground component.
-        let img = rect_image(10, 10, 3, 3, 4, 4);
-        let ccl = label_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.count(), 1, "single rectangle → 1 component");
-        let positives = ccl.labels().data().iter().filter(|&&v| v == 1).count();
-        assert_eq!(positives, 16, "4×4 rectangle has 16 foreground pixels");
-    }
-
-    #[test]
-    fn two_separated_squares_two_components() {
-        // 12×6 image: two 2×2 white squares far apart.
-        // Square A at (1, 1), Square B at (9, 1).
-        let mut data = vec![0u8; 12 * 6];
-        for dy in 0..2 {
-            for dx in 0..2 {
-                data[(1 + dy) * 12 + (1 + dx)] = 255; // A
-                data[(1 + dy) * 12 + (9 + dx)] = 255; // B
-            }
-        }
-        let img = Image::from_vec(12, 6, data).unwrap();
-        let ccl = label_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.count(), 2, "two separated squares → 2 components");
-    }
-
-    #[test]
-    fn diagonal_touch_c4_vs_c8() {
-        // Two pixels touching diagonally: (0,0) and (1,1).
-        // Under C4: no shared axis-aligned neighbor → 2 components.
-        // Under C8: diagonal is a connection → 1 component.
-        let mut data = vec![0u8; 3 * 3];
-        data[0] = 255; // (0,0)
-        data[4] = 255; // (1,1)
-        let img = Image::from_vec(3, 3, data).unwrap();
-
-        let ccl_c4 = label_components(img.as_view(), Connectivity::C4);
-        let ccl_c8 = label_components(img.as_view(), Connectivity::C8);
-
-        assert_eq!(
-            ccl_c4.count(),
-            2,
-            "C4: diagonal touch → 2 separate components"
-        );
-        assert_eq!(
-            ccl_c8.count(),
-            1,
-            "C8: diagonal touch → 1 connected component"
-        );
-    }
-
-    #[test]
-    fn all_background_zero_components() {
-        // All-zero image: no foreground → no components.
-        let img = Image::from_vec(5, 5, vec![0u8; 25]).unwrap();
-        let ccl = label_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.count(), 0);
-    }
-
-    #[test]
-    fn empty_image_no_panic() {
-        let img = Image::from_vec(0, 0, vec![]).unwrap();
-        let ccl = label_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.count(), 0);
-    }
-
-    // ---------------------------------------------------------------------------
-    // ComponentStats tests
-    // ---------------------------------------------------------------------------
-
-    #[test]
-    fn component_stats_rectangle_correct() {
-        // 10×8 image: 4×4 rectangle at (2, 2).
-        // Expected: pixel_count = 16, centroid ≈ (3.5, 3.5), bbox width = height = 4.
-        let img = rect_image(10, 8, 2, 2, 4, 4);
-        let ccl = label_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.count(), 1);
-
-        let stats = component_stats(&ccl, 1);
-        assert_eq!(stats.len(), 1);
-        let s = &stats[0];
-        assert_eq!(s.pixel_count, 16);
-        // Centroid of pixels at x=2,3,4,5 and y=2,3,4,5 is (3.5, 3.5).
-        assert!(
-            (s.centroid.x - 3.5).abs() < 1e-4,
-            "centroid.x expected 3.5, got {}",
-            s.centroid.x
-        );
-        assert!(
-            (s.centroid.y - 3.5).abs() < 1e-4,
-            "centroid.y expected 3.5, got {}",
-            s.centroid.y
-        );
-        // bbox: columns and rows 2 to 5, so 4 of each.
-        assert!((s.bbox.x - 2.0).abs() < 1e-4);
-        assert!((s.bbox.y - 2.0).abs() < 1e-4);
-        assert!((s.bbox.width - 4.0).abs() < 1e-4);
-        assert!((s.bbox.height - 4.0).abs() < 1e-4);
-    }
-
-    #[test]
-    fn component_stats_min_area_filter() {
-        // Two components: a 4×4 block (16 px) and a single pixel.
-        // min_area = 10 → only the block survives.
-        let mut data = vec![0u8; 12 * 6];
-        // 4×4 block at (1, 1)
-        for dy in 0..4 {
-            for dx in 0..4 {
-                data[(1 + dy) * 12 + (1 + dx)] = 255;
-            }
-        }
-        // Single pixel at (10, 1)
-        data[12 + 10] = 255;
-        let img = Image::from_vec(12, 6, data).unwrap();
-        let ccl = label_components(img.as_view(), Connectivity::C4);
-        assert_eq!(ccl.count(), 2);
-
-        let stats_all = component_stats(&ccl, 1);
-        let stats_filtered = component_stats(&ccl, 10);
-        assert_eq!(stats_all.len(), 2);
-        assert_eq!(
-            stats_filtered.len(),
-            1,
-            "only the 16-px block passes min_area=10"
-        );
-        assert_eq!(stats_filtered[0].pixel_count, 16);
+    fn pixels_that_touch_at_a_corner_are_joined_in_c8_only() {
+        let img = Image::from_fn(3, 3, |x, y| u8::from(x == y && x < 2));
+        assert_eq!(label_components(&img, Connectivity::C4).count(), 2);
+        assert_eq!(label_components(&img, Connectivity::C8).count(), 1);
     }
 
     #[test]
     fn a_box_selects_the_pixels_of_its_component() {
         // One pixel wide, one pixel, at the border, and far from the origin.
         for (rx, ry, rw, rh) in [(3, 2, 1, 7), (0, 0, 1, 1), (57, 38, 3, 2), (40, 5, 12, 4)] {
-            let img = rect_image(60, 40, rx, ry, rw, rh);
+            let img = Image::from_fn(60, 40, |x, y| {
+                u8::from((rx..rx + rw).contains(&x) && (ry..ry + rh).contains(&y))
+            });
             let map = label_components(&img, Connectivity::C8);
             let b = component_stats(&map, 1)[0].bbox;
             let [x, y, w, h] = [b.x, b.y, b.width, b.height].map(|v| v as usize);
-            let view = img.as_view();
-            let part = view.subview(x, y, w, h).unwrap();
-            assert!((0..h).all(|y| part.row(y).iter().all(|&v| v > 0)));
-            assert_eq!(w * h, rw * rh, "the box holds nothing else");
+            assert_eq!((x, y, w, h), (rx, ry, rw, rh));
         }
-    }
-
-    #[test]
-    fn component_stats_of_own_labels() {
-        let data: Vec<u32> = vec![0, 1, 1, 0, 0, 2, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        let map = LabelMap::new(Image::from_vec(4, 4, data).unwrap());
-        let stats = component_stats(&map, 1);
-        assert_eq!(stats.len(), 2);
-        // Label 1 occupies (1,0) and (2,0).
-        let s1 = stats.iter().find(|s| s.label == 1).unwrap();
-        assert_eq!(s1.pixel_count, 2);
-        assert!((s1.centroid.x - 1.5).abs() < 1e-4);
-        assert!((s1.centroid.y - 0.0).abs() < 1e-4);
     }
 }

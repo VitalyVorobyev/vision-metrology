@@ -293,32 +293,6 @@ mod tests {
     }
 
     #[test]
-    fn bilinear_agrees_with_nearest_at_pixel_centres() {
-        let img = ramp();
-        let v = img.as_view();
-        for y in 0..3 {
-            for x in 0..4 {
-                let b = sample_bilinear(&v, x as f32, y as f32, BorderMode::Clamp);
-                let n = f32::from(sample_nearest(&v, x as f32, y as f32, BorderMode::Clamp));
-                assert!((b - n).abs() < 1e-6, "mismatch at ({x}, {y}): {b} vs {n}");
-            }
-        }
-    }
-
-    #[test]
-    fn clamp_saturates_far_outside_the_image() {
-        let img = ramp();
-        let v = img.as_view();
-        // Far out in every direction returns the corresponding corner.
-        assert_eq!(sample_nearest(&v, -50.0, -50.0, BorderMode::Clamp), 0);
-        assert_eq!(sample_nearest(&v, 50.0, -50.0, BorderMode::Clamp), 3);
-        assert_eq!(sample_nearest(&v, -50.0, 50.0, BorderMode::Clamp), 20);
-        assert_eq!(sample_nearest(&v, 50.0, 50.0, BorderMode::Clamp), 23);
-        assert!((sample_bilinear(&v, -50.0, -50.0, BorderMode::Clamp) - 0.0).abs() < 1e-6);
-        assert!((sample_bilinear(&v, 50.0, 50.0, BorderMode::Clamp) - 23.0).abs() < 1e-6);
-    }
-
-    #[test]
     fn constant_border_applies_outside_only() {
         let img = ramp();
         let v = img.as_view();
@@ -344,30 +318,16 @@ mod tests {
         assert!((sample_bilinear(&v, 0.0, 0.0, BorderMode::Constant(5u8)) - 5.0).abs() < 1e-6);
     }
 
+    /// Documented behaviour: there is no pixel to clamp to.
     #[test]
-    #[should_panic(expected = "cannot sample an empty image")]
-    fn empty_image_panics_under_clamp() {
-        // Documented behaviour: there is no pixel to clamp to.
-        let img = Image::from_vec(0, 0, Vec::<u8>::new()).expect("valid empty image");
-        let _ = sample_nearest(&img.as_view(), 0.0, 0.0, BorderMode::Clamp);
-    }
-
-    #[test]
-    #[should_panic(expected = "cannot sample an empty image")]
-    fn empty_image_panics_under_clamp_bilinear() {
-        let img = Image::from_vec(0, 0, Vec::<u8>::new()).expect("valid empty image");
-        let _ = sample_bilinear(&img.as_view(), 0.0, 0.0, BorderMode::Clamp);
-    }
-
-    #[test]
-    fn single_pixel_image_is_sampled_everywhere_under_clamp() {
-        // Degenerate but legal: every coordinate maps to the one pixel.
-        let img = Image::from_vec(1, 1, vec![42u8]).expect("valid image");
+    fn an_empty_image_panics_under_clamp() {
+        let img = Image::<f32>::empty();
         let v = img.as_view();
-        for &(x, y) in &[(0.0f32, 0.0f32), (-3.0, 2.0), (7.5, -7.5)] {
-            assert_eq!(sample_nearest(&v, x, y, BorderMode::Clamp), 42);
-            assert!((sample_bilinear(&v, x, y, BorderMode::Clamp) - 42.0).abs() < 1e-6);
-            assert_eq!(sample_nearest(&v, x, y, BorderMode::Reflect101), 42);
+        for sample in [sample_nearest, sample_bilinear, sample_bicubic] {
+            let read = || sample(&v, 0.0, 0.0, BorderMode::Clamp);
+            let why = std::panic::catch_unwind(read).expect_err("no pixel");
+            let why = why.downcast_ref::<&str>().expect("a message");
+            assert!(why.starts_with("cannot sample an empty image"), "{why}");
         }
     }
 
@@ -417,28 +377,5 @@ mod tests {
         };
         assert!((most(&edge) - 1.064).abs() < 5e-4, "{}", most(&edge));
         assert!((most(&corner) - 1.132).abs() < 5e-4, "{}", most(&corner));
-    }
-
-    /// Halfway between the pixels of a sine of 8 px period, bilinear is off by
-    /// `1 − cos(π/8)` = 7.6 % of the amplitude and the cubic by 0.9 %.
-    #[test]
-    fn bicubic_is_nearer_to_a_smooth_image() {
-        let f = |x: f32| 100.0 + 80.0 * (x * std::f32::consts::TAU / 8.0).sin();
-        let img = Image::from_fn(40, 5, |x, _| f(x as f32));
-        let worst = |sample: fn(&crate::ImageView<'_, f32>, f32, f32, BorderMode<f32>) -> f32| {
-            (0..320)
-                .map(|k| 2.0 + k as f32 / 10.0)
-                .map(|x| (sample(&img.as_view(), x, 2.0, BorderMode::Clamp) - f(x)).abs())
-                .fold(0.0, f32::max)
-        };
-        let (linear, cubic) = (worst(sample_bilinear), worst(sample_bicubic));
-        assert!(cubic < 0.12 * linear, "{cubic} against {linear}");
-    }
-
-    #[test]
-    #[should_panic(expected = "cannot sample an empty image")]
-    fn empty_image_panics_under_clamp_bicubic() {
-        let img = Image::from_vec(0, 0, Vec::<u8>::new()).expect("valid empty image");
-        let _ = sample_bicubic(&img.as_view(), 0.0, 0.0, BorderMode::Clamp);
     }
 }

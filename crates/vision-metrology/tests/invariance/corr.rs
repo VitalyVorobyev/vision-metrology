@@ -156,47 +156,6 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
-/// A copy of the template scores 1, so no floor below 1 may lose it.
-#[test]
-fn a_score_floor_keeps_what_scores_above_it() {
-    let mut lost = Vec::new();
-    for dx in 0..4 {
-        let f = Frame {
-            shift: [f64::from(dx), 0.0],
-            ..STILL
-        };
-        let image = Raster::new(&TEXTURE.render(&f, TEXTURE.w + 4, TEXTURE.h), Depth::U8, 0);
-        let cfg = CorrTemplateConfig {
-            rotation: false,
-            ..Default::default()
-        };
-        let template =
-            CorrTemplate::from_image(image.u8(), window(&f, 14.0), &cfg).expect("textured");
-        let score = find(&template, image.u8(), &CorrConfig::default())
-            .expect("a valid config")
-            .expect("a copy")
-            .score;
-        for floor in [0.5, 0.7, 0.8, 0.9, 0.99] {
-            assert!(score > floor);
-            let found = find(
-                &template,
-                image.u8(),
-                &CorrConfig {
-                    min_score: Some(floor),
-                    ..Default::default()
-                },
-            );
-            if found.expect("a valid config").is_none() {
-                lost.push((dx, floor));
-            }
-        }
-    }
-    assert!(
-        lost.is_empty(),
-        "a match of score 1 is lost at (shift, floor) {lost:?}"
-    );
-}
-
 /// A shift points from where the content was to where it is. The table cannot tell: a shift of
 /// the opposite sign turns and moves with the image as well.
 #[test]

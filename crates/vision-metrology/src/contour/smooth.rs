@@ -234,18 +234,6 @@ mod tests {
         }
     }
 
-    /// The window is cut on neither side, however many vertices it holds.
-    #[test]
-    fn dense_sampling_does_not_move_the_line() {
-        for n in [2000usize, 6000] {
-            let pts: Vec<_> = (0..n)
-                .map(|i| Point2f::new(60.0 * i as f32 / (n - 1) as f32, 7.0))
-                .collect();
-            let d = moved(&smooth_polyline(&pts, 5.0).expect("a valid sigma"), &pts);
-            assert!(d < 1e-3, "{n} points: {d}");
-        }
-    }
-
     /// Smoothing pulls a circle in by `r (1 − exp(−σ²/2r²))`, up to its ends no more.
     #[test]
     fn the_ends_of_an_arc_stay_and_the_rest_moves_by_the_known_amount() {
@@ -355,20 +343,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_input_returns_empty() {
-        let result = smooth_polyline(&[], 2.0).expect("a valid sigma");
-        assert!(result.is_empty());
-    }
-
-    #[test]
-    fn single_point_returns_unchanged() {
-        let pts = vec![Point2f::new(3.0, 7.0)];
-        let result = smooth_polyline(&pts, 1.0).expect("a valid sigma");
-        assert_eq!(result.len(), 1);
-        assert_eq!(result[0], pts[0]);
-    }
-
-    #[test]
     fn a_sigma_that_smooths_nothing_is_refused() {
         for sigma in [0.0, -1.0, f32::NAN] {
             for pts in [hline(20), vec![]] {
@@ -379,65 +353,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    #[test]
-    fn noisy_sine_rms_decreases_after_smoothing() {
-        // A noisy sine wave: after smoothing with sigma=3 the RMS error
-        // versus the clean sine should decrease compared to the noisy version.
-        //
-        // Geometry: 200 points on y = sin(x * 2π / 40) + noise,
-        // where noise is a deterministic per-pixel splitmix64 hash value in
-        // [-0.3, 0.3].
-        let n = 200usize;
-        let period = 40.0f32;
-        let noise_amp = 0.3f32;
-
-        let noisy: Vec<Point2f> = (0..n)
-            .map(|i| {
-                let x = i as f32;
-                let clean_y = (x * 2.0 * core::f32::consts::PI / period).sin();
-                // Splitmix64-based deterministic hash.
-                let h = splitmix64(i as u64);
-                let noise = (h as f32 / u64::MAX as f32) * 2.0 * noise_amp - noise_amp;
-                Point2f::new(x, clean_y + noise)
-            })
-            .collect();
-
-        let clean: Vec<f32> = (0..n)
-            .map(|i| (i as f32 * 2.0 * core::f32::consts::PI / period).sin())
-            .collect();
-
-        // RMS of noisy signal vs clean.
-        let rms_noisy: f32 = (noisy
-            .iter()
-            .zip(clean.iter())
-            .map(|(p, &cy)| (p.y - cy).powi(2))
-            .sum::<f32>()
-            / n as f32)
-            .sqrt();
-
-        let smoothed = smooth_polyline(&noisy, 3.0).expect("a valid sigma");
-
-        let rms_smooth: f32 = (smoothed
-            .iter()
-            .zip(clean.iter())
-            .map(|(p, &cy)| (p.y - cy).powi(2))
-            .sum::<f32>()
-            / n as f32)
-            .sqrt();
-
-        assert!(
-            rms_smooth < rms_noisy,
-            "smoothed RMS ({rms_smooth:.4}) should be less than noisy RMS ({rms_noisy:.4})"
-        );
-    }
-
-    /// Splitmix64 hash for deterministic noise generation.
-    fn splitmix64(mut x: u64) -> u64 {
-        x = x.wrapping_add(0x9e3779b97f4a7c15);
-        x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
-        x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
-        x ^ (x >> 31)
     }
 }

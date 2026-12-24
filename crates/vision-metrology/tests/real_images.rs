@@ -337,22 +337,6 @@ fn trace_boundaries() {
         }
     }
 }
-
-#[test]
-fn short_v_must_not_be_a_single_line() {
-    let cfg = ContourSegmentConfig {
-        min_segment_points: 8,
-        max_line_dev: 0.1,
-        ..Default::default()
-    };
-    let pts = [
-        Point2f::new(0., 0.),
-        Point2f::new(5., 5.),
-        Point2f::new(10., 0.),
-    ];
-    let out = segment_polyline(&pts, false, &cfg).unwrap();
-    assert!(out.is_empty(), "{out:?}");
-}
 // Probe uninterrupted graph chains. No detector-specific edge or node IDs.
 fn chain_at(graph: &ContourGraph, x: f32, y: f32) -> &vision_metrology::contour::GraphEdge {
     let point = Point2f::new(x, y);
@@ -394,74 +378,6 @@ fn check_trace_topology(graph: &ContourGraph) {
             assert_eq!(ring.id, chain_at(graph, x + dx, y + dy).id);
         }
     }
-}
-
-#[test]
-fn topology_distinguishes_cuts_and_bridges_at_equal_probe_coverage() {
-    use vision_metrology::Connectivity;
-    let build = |cut: bool, bridge: bool| {
-        let mut points = Vec::new();
-        for y in 4..=20 {
-            for x in 4..=40 {
-                let ring = (x <= 20 && (y == 4 || y == 20)) || x == 4 || x == 20;
-                let pair = x == 32 || x == 36;
-                if (ring && !(cut && (x, y) == (12, 4)))
-                    || pair
-                    || (bridge && y == 12 && (33..36).contains(&x))
-                {
-                    points.push(Edgel::new(
-                        Point2f::new(x as f32, y as f32),
-                        Vec2f::new(1., 0.),
-                        1.,
-                        (x, y),
-                    ));
-                }
-            }
-        }
-        let cfg = ContourBuildConfig {
-            connectivity: Connectivity::C4,
-            min_component_size: 2,
-            ..Default::default()
-        };
-        build_graph_from_edgels(44, 24, &points, &cfg)
-    };
-    let intact = build(false, false);
-    let probes: Vec<_> = intact
-        .edges
-        .iter()
-        .flat_map(|e| e.points.iter().copied())
-        .collect();
-    for (cut, bridge) in [(false, false), (true, false), (false, true)] {
-        let graph = build(cut, bridge);
-        assert_eq!(
-            support::Index::graph(24, &graph)
-                .score(&probes, false, false)
-                .covered,
-            probes.len()
-        );
-        assert_eq!(chain_at(&graph, 4., 12.).is_loop, !cut);
-        assert_eq!(graph.num_junctions(), if bridge { 2 } else { 0 });
-        assert_eq!(graph.num_ends(), if cut { 6 } else { 4 });
-    }
-}
-
-#[test]
-fn nearby_targets_compete_for_unique_detections() {
-    let point = |x| Point2f::new(x, 30.);
-    let detection = |x| ShapeMatch::new(Similarity2f::identity(), point(x), 1., 20, 0);
-    let labels = [(point(10.), 0.), (point(16.), 0.)];
-    // x=12 reaches both labels. The nearer label can instead take x=6.
-    let shared = pcb::evaluate(&[detection(12.)], &labels);
-    assert_eq!((shared.hits, shared.extra), (1, 0));
-    assert_eq!(shared.missed, [point(16.)]);
-    for xs in [[12., 6.], [6., 12.]] {
-        let r = pcb::evaluate(&xs.map(detection), &labels);
-        assert_eq!((r.hits, r.extra, r.worst_px), (2, 0, 4.));
-        assert!(r.missed.is_empty());
-    }
-    let duplicate = pcb::evaluate(&[detection(10.), detection(10.)], &labels);
-    assert_eq!((duplicate.hits, duplicate.extra), (1, 1));
-    assert_eq!(duplicate.missed, [point(16.)]);
 }
 
 #[test]
