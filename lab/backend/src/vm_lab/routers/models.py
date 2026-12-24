@@ -17,6 +17,7 @@ from vm_lab.schemas import (
     ModelCropRequest,
     ModelGeometryOut,
     ModelOut,
+    PoseConstraintOut,
     TeachPreviewRequest,
     TeachPreviewResponse,
 )
@@ -25,6 +26,14 @@ from vm_lab.store import store
 router = APIRouter(prefix="/api/models", tags=["models"])
 
 _MASK_DILATION = 6
+
+
+def _constraint(model_id: str) -> PoseConstraintOut | None:
+    try:
+        c = store.get_model(model_id).constraint
+    except (OSError, ValueError):
+        return None
+    return PoseConstraintOut(position=c.position, weakest_direction=c.weakest_direction, angle=c.angle, scale=c.scale)
 
 
 def _to_out(rec) -> ModelOut:  # noqa: ANN001 - ModelRecord, avoids a circular import at type level
@@ -38,6 +47,7 @@ def _to_out(rec) -> ModelOut:  # noqa: ANN001 - ModelRecord, avoids a circular i
         num_levels_built=rec.num_levels_built,
         point_counts=rec.point_counts,
         reference_angle=getattr(rec, "reference_angle", 0.0),
+        constraint=_constraint(rec.id),
     )
 
 

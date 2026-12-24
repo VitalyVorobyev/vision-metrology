@@ -124,6 +124,11 @@ class DimensionIn(StrictIn):
     lower: float | None = Field(default=None, description="a value, not a deviation; null for no limit")
     upper: float | None = None
     k: float = Field(default=2.0, description="how many standard deviations from a limit count as uncertain")
+    allowance: float = Field(
+        default=0.0,
+        description="standard deviation of what the edges do not show, such as light, focus and calibration, "
+        "in the unit of the limits; the verdict adds it in quadrature to `sigma`",
+    )
 
     @model_validator(mode="after")
     def _is_complete(self) -> DimensionIn:
@@ -146,6 +151,15 @@ class DimensionIn(StrictIn):
                 raise ValueError(f"{self.name}: max_angle_deg is from 0 to below 90")
         elif own and (self.length is None or self.length <= 0.0):
             raise ValueError(f"{self.name}: {self.kind} needs a length above 0")
+        if self.allowance < 0.0:
+            raise ValueError(f"{self.name}: the allowance is 0 or more")
+        if self.kind == "line_line_angle" and any(
+            v is not None and v > 90.0 for v in (self.nominal, self.lower, self.upper)
+        ):
+            raise ValueError(
+                f"{self.name}: the smaller angle between two lines is never above 90 degrees, so no limit is; "
+                "for a right angle use perpendicularity, or a lower limit alone"
+            )
         try:
             vm.Tolerance(self.lower, self.upper).check(vm.Measured(self.nominal, 0.0), self.k)
         except ValueError as exc:
@@ -284,6 +298,15 @@ class ImageCheckOut(BaseModel):
     sharpness: float | None
 
 
+class OperandFitOut(BaseModel):
+    """How well the fit of one object of a dimension is supported."""
+
+    object: str
+    n_used: int = Field(description="calipers whose edge the fit used")
+    n_calipers: int
+    rms: float = Field(description="of the distances of these edges from the fit, in the unit of the recipe")
+
+
 class DimensionResultOut(BaseModel):
     name: str
     kind: DimensionKind
@@ -292,8 +315,10 @@ class DimensionResultOut(BaseModel):
     lower: float | None
     upper: float | None
     k: float
+    allowance: float
     value: float | None = None
-    sigma: float | None = None
+    sigma: float | None = Field(default=None, description="from the scatter of the edges, without the allowance")
+    fits: list[OperandFitOut] = Field(description="of its one or two objects; empty where it was not measured")
     verdict: Literal["pass", "fail", "uncertain", "not_measured"]
     reason: str | None = Field(default=None, description="why it was not measured")
 
@@ -301,6 +326,7 @@ class DimensionResultOut(BaseModel):
 class InspectedPartOut(BaseModel):
     index: int = Field(description="from 0, left to right")
     verdict: Literal["pass", "fail", "uncertain", "not_found", "error"]
+    reason: str | None = Field(default=None, description="of a verdict that its dimensions do not explain")
     pose: MatchOut | None = None
     dimensions: list[DimensionResultOut]
     overlay: list[OverlayPrimitiveOut] = Field(

@@ -136,6 +136,7 @@ describe("TeachPage", () => {
       origin: [670, 487],
       point_counts: [9, 5, 2],
       reference_angle: 0,
+      constraint: { position: 2.5, weakest_direction: 0, angle: 6, scale: 7 },
     });
   });
 
@@ -244,6 +245,8 @@ describe("TeachPage", () => {
     fireEvent.click(screen.getByRole("button", { name: /build model/i }));
 
     await waitFor(() => expect(teachModel).toHaveBeenCalledTimes(1));
+    // Its edges hold the position by 2.5 points.
+    expect(await screen.findByText(/hardly fix the position/)).toBeTruthy();
     const request = teachModel.mock.calls[0]![0];
     expect([...(request.keep_contours ?? [])].sort()).toEqual([0, 2]);
     expect(request.roi).toEqual([500, 350, 340, 275]);

@@ -151,6 +151,10 @@ pub struct DimensionIn {
     pub upper: Option<f64>,
     #[serde(default = "default_k")]
     pub k: f64,
+    /// Standard deviation of what the edges do not show, such as light, focus and calibration,
+    /// in the unit of the limits.
+    #[serde(default)]
+    pub allowance: f64,
 }
 
 fn default_k() -> f64 {
@@ -446,6 +450,17 @@ fn check_dimension(d: &mut DimensionIn, objects: &[MeasureObjectIn]) -> AppResul
     }
     if has_length && d.length.is_none_or(|length| length <= 0.0) {
         return refused(format!("{kind} needs a length above 0"));
+    }
+    if d.allowance < 0.0 {
+        return refused("the allowance is 0 or more".into());
+    }
+    let bounds = [Some(d.nominal), d.lower, d.upper];
+    if d.kind == DimensionKind::LineLineAngle && bounds.iter().flatten().any(|&v| v > 90.0) {
+        return refused(
+            "the smaller angle between two lines is never above 90 degrees, so no limit is; \
+             for a right angle use perpendicularity, or a lower limit alone"
+                .into(),
+        );
     }
     let nominal = Measured {
         value: d.nominal,

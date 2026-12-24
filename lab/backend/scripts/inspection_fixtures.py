@@ -236,6 +236,8 @@ def plate_dimensions(unit: float) -> list[dict[str, Any]]:
 GOOD_POSE = (171.3, 112.6, 17.0)
 BAD_POSE = (150.2, 126.7, -8.0)
 BAD_HOLES = ((-32.0, 0.0, 12.6), *PLATE_HOLES[1:])
+#: Two parts in one frame.
+CROWD = ((85.0, 60.0, 0.0), (225.0, 175.0, 5.0))
 
 
 def _post(client: TestClient, url: str, body: Any) -> Any:
@@ -287,6 +289,15 @@ def run_recipes(client: TestClient, files: dict[str, bytes], mapping: dict[str, 
         request,
         response,
     )
+
+    crowd = image("plate_crowd.png", plates_px(list(CROWD)), "$PLATE_CROWD_ID")
+    dimensions = plate_dimensions(1.0)[:2]
+    request, response = run(base | {"name": "plate crowd", "unit": "px", "dimensions": dimensions}, [crowd, good])
+    out["recipe_crowd"] = ("One part expected: two are there, then one.", request, response)
+    # The same bore twice: only the smaller allowance leaves it inside its limits by k times as much.
+    allowances = [dimensions[0] | {"name": f"allowance {a}", "allowance": a} for a in (0.25, 0.4)]
+    request, response = run(base | {"name": "plate allowance", "unit": "px", "dimensions": allowances}, [good])
+    out["recipe_allowance"] = ("An allowance that leaves a good bore inside its limits, and one that does not.", request, response)
 
     files["plate_calibration.json"] = plate_calibration_json()
     calibration = client.post(

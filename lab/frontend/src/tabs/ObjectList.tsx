@@ -18,11 +18,14 @@ export function ObjectList({
   objects,
   onChange,
   onRename,
+  unused,
 }: {
   objects: MeasureObjectIn[];
   onChange: (objects: MeasureObjectIn[]) => void;
   /** Given when the names matter: each object then has a name to edit. */
   onRename?: (index: number, label: string) => void;
+  /** The labels of the objects that decide nothing. */
+  unused?: ReadonlySet<string>;
 }) {
   const patch = (i: number, change: Partial<MeasureObjectIn>) =>
     onChange(objects.map((o, at) => (at === i ? { ...o, ...change } : o)));
@@ -72,6 +75,9 @@ export function ObjectList({
               onChange={(v) => patch(i, { caliper_half_width: v })}
             />
           </div>
+          {unused?.has(obj.label ?? "") && (
+            <p className="mt-2 text-[11px] text-warn">No dimension uses this object, so it is not checked.</p>
+          )}
           {onRename !== undefined && calipersOverlap(obj) && (
             <p className="mt-2 text-[11px] text-fg-muted">
               The calipers overlap, so they share pixels and the standard deviation comes out too small. Use fewer,

@@ -73,6 +73,22 @@ export function resultRows(frames: readonly InspectedFrameOut[]): ResultRow[] {
   );
 }
 
+/** What a row says: the state of its part where that does not come from the dimensions. */
+export function verdictOf({ part, dimension }: ResultRow): Verdict {
+  const own = part.verdict === "not_found" || part.verdict === "error";
+  return own || (part.reason != null && dimension.verdict === "pass") ? part.verdict : dimension.verdict;
+}
+
+/** How much of a run its results hold. */
+export function completeness({ frames, total }: Pick<InspectionRun, "frames" | "total">): string {
+  return frames.length === total ? "complete" : `${frames.length} of ${total} frames`;
+}
+
+/** The dimensions whose verdicts count the scatter of the edges, and no allowance beside it. */
+export function randomErrorOnly({ dimensions }: Pick<Recipe, "dimensions">): string[] {
+  return dimensions.filter((d) => d.k > 0 && d.allowance === 0).map((d) => d.name);
+}
+
 export function countParts(frames: readonly InspectedFrameOut[]): Record<PartVerdict, number> {
   const counts = { pass: 0, fail: 0, uncertain: 0, not_found: 0, error: 0 };
   for (const frame of frames) for (const part of frame.parts) counts[part.verdict] += 1;
@@ -119,6 +135,7 @@ export function summarize(rows: readonly ResultRow[]): DimensionSummary[] {
 export const CSV_HEADER = [
   "recipe",
   "recipe_version",
+  "run",
   "frame",
   "frame_id",
   "part",
@@ -135,9 +152,16 @@ export const CSV_HEADER = [
   "lower",
   "upper",
   "k",
+  "allowance",
   "value",
   "sigma",
   "deviation",
+  "a_used",
+  "a_calipers",
+  "a_rms",
+  "b_used",
+  "b_calipers",
+  "b_rms",
   "verdict",
   "reason",
   "warnings",
@@ -159,12 +183,15 @@ function csvField(value: CsvValue): string {
 }
 
 /** The results as CSV (RFC 4180): a header, then one line per part and dimension. */
-export function resultsCsv(recipe: Recipe, rows: readonly ResultRow[]): string {
-  const lines = rows.map(({ frame, part, dimension: d }) => {
+export function resultsCsv(run: Pick<InspectionRun, "recipe" | "frames" | "total">): string {
+  const { recipe, frames } = run;
+  const lines = resultRows(frames).map(({ frame, part, dimension: d }) => {
     const { pose } = part;
+    const [a, b] = d.fits;
     const fields: Record<(typeof CSV_HEADER)[number], CsvValue> = {
       recipe: recipe.name,
       recipe_version: recipe.version,
+      run: completeness(run),
       frame: frame.filename,
       frame_id: frame.image_id,
       part: part.index + 1,
@@ -181,11 +208,18 @@ export function resultsCsv(recipe: Recipe, rows: readonly ResultRow[]): string {
       lower: d.lower,
       upper: d.upper,
       k: d.k,
+      allowance: d.allowance,
       value: d.value,
       sigma: d.sigma,
       deviation: d.value == null ? null : d.value - d.nominal,
+      a_used: a?.n_used,
+      a_calipers: a?.n_calipers,
+      a_rms: a?.rms,
+      b_used: b?.n_used,
+      b_calipers: b?.n_calipers,
+      b_rms: b?.rms,
       verdict: d.verdict,
-      reason: d.reason,
+      reason: d.reason ?? part.reason,
       warnings: frame.warnings.join(" "),
     };
     return CSV_HEADER.map((column) => csvField(fields[column])).join(",");
@@ -201,8 +235,8 @@ export function fileName(recipe: Recipe, suffix: string): string {
 
 /** The result of an image file that could not be opened: every part of it is an error. */
 function unopened(recipe: Recipe, filename: string, reason: string): InspectedFrameOut {
-  const dimensions = recipe.dimensions.map(({ name, kind, nominal, lower, upper, k }) => ({
-    ...{ name, kind, nominal, lower: lower ?? null, upper: upper ?? null, k },
+  const dimensions = recipe.dimensions.map(({ name, kind, nominal, lower, upper, k, allowance }) => ({
+    ...{ name, kind, nominal, lower: lower ?? null, upper: upper ?? null, k, allowance, fits: [] },
     unit: kind === "line_line_angle" ? ("deg" as const) : recipe.unit,
     verdict: "not_measured" as const,
     reason,
@@ -266,7 +300,8 @@ function markTone(verdict: Verdict): MarkTone {
   return tone === "normal" || tone === "defect" ? tone : "warn";
 }
 
-/** The parts of one frame: each fit in the colour of its worst dimension, each part named. */
+/** The parts of one frame: each fit in the colour of its worst dimension, or neutral where no
+ * dimension uses it, and each part named. */
 export function frameOverlay(
   recipe: Recipe,
   frame: InspectedFrameOut,
@@ -274,11 +309,11 @@ export function frameOverlay(
   hovered: ReadonlySet<string>,
 ): MeasurePrimitive[] {
   return frame.parts.flatMap((part) => {
-    const worst = (id: string): MarkTone => {
+    const worst = (id: string): MarkTone | undefined => {
       const tones = part.dimensions.flatMap((dimension) =>
         objectIds(recipe, { key: "", frame, part, dimension }).has(id) ? [markTone(dimension.verdict)] : [],
       );
-      return tones.includes("defect") ? "defect" : tones.includes("warn") ? "warn" : "normal";
+      return tones.includes("defect") ? "defect" : tones.includes("warn") ? "warn" : tones[0];
     };
     const all = toMeasurePrimitives(part.overlay ?? []);
     const isFit = (p: MeasurePrimitive) => p.kind === "circle" || p.kind === "segment";
@@ -286,7 +321,8 @@ export function frameOverlay(
     const marks = all.flatMap((p): MeasurePrimitive[] => {
       const id = p.id ?? "";
       const state: OverlayState = selected.has(id) ? "selected" : hovered.has(id) ? "hover" : "default";
-      if (isFit(p)) return [{ ...p, state, tone: worst(id) }];
+      const tone = worst(id);
+      if (isFit(p)) return [{ ...p, state, ...(tone && { tone }) }];
       // The calipers of every object would hide the part. One without a fit has nothing else.
       return state === "default" && fitted.has(p.id) ? [] : [{ ...p, ...(state === "hover" && { state }) }];
     });

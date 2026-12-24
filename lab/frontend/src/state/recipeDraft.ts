@@ -30,7 +30,7 @@ export const DIMENSION_KINDS: Record<DimensionKind, { label: string; operands: O
   point_line_distance: { label: "Distance, centre to line", operands: ["circle", "line"] },
   line_circle_distance: { label: "Distance, line to circle", operands: ["line", "circle"] },
   gap: { label: "Gap between two lines", operands: ["line", "line"] },
-  line_line_angle: { label: "Angle between two lines", operands: ["line", "line"] },
+  line_line_angle: { label: "Smaller angle, 0–90°", operands: ["line", "line"] },
   parallelism: { label: "Parallelism", operands: ["line", "line"] },
   perpendicularity: { label: "Perpendicularity", operands: ["line", "line"] },
   concentricity: { label: "Concentricity", operands: ["circle", "circle"] },
@@ -153,8 +153,11 @@ export function withKind(dimension: DimensionIn, kind: DimensionKind, objects: M
   const others = labels(second).filter((label) => label !== a);
   const b = dimension.b != null && others.includes(dimension.b) ? dimension.b : (others[0] ?? "");
   const { name, nominal, lower, upper, k } = dimension;
+  // In the unit of the limits, which only an angle changes.
+  const sameUnit = (kind === "line_line_angle") === (dimension.kind === "line_line_angle");
   return {
     ...{ name, kind, a, b: second === undefined ? null : b, nominal, lower: lower ?? null, upper: upper ?? null, k },
+    allowance: sameUnit ? dimension.allowance : 0,
     ...(kind === "gap" ? { width: "middle", reference: "mean", max_angle_deg: 5 } : {}),
     ...(kind === "parallelism" || kind === "perpendicularity" ? { length: dimension.length ?? null } : {}),
   };
@@ -164,7 +167,14 @@ export function withKind(dimension: DimensionIn, kind: DimensionKind, objects: M
 export function newDimension(draft: RecipeIn): DimensionIn {
   const kind = draft.objects.some((o) => o.kind === "circle") ? "diameter" : "gap";
   const name = freeName("dimension", draft.dimensions.map((d) => d.name));
-  return withKind({ name, kind, a: "", nominal: 0, lower: null, upper: null, k: 2 }, kind, draft.objects);
+  return withKind({ name, kind, a: "", nominal: 0, lower: null, upper: null, k: 2, allowance: 0 }, kind, draft.objects);
+}
+
+/** The labels of the objects that no dimension is between: whatever they show, the part passes. */
+export function unusedObjects({ objects, dimensions }: Pick<RecipeIn, "objects" | "dimensions">): ReadonlySet<string> {
+  const used = new Set(dimensions.flatMap((d) => [d.a, d.b]));
+  const labels = dimensions.length === 0 ? [] : objects.map((o) => o.label ?? "");
+  return new Set(labels.filter((label) => !used.has(label)));
 }
 
 /** The unit a dimension's limits are in. */

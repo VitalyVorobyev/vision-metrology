@@ -104,6 +104,14 @@
         "length": 120.0,
         "nominal": 0.0,
         "upper": 0.5
+      },
+      {
+        "name": "lines",
+        "kind": "line_line_angle",
+        "a": "top",
+        "b": "bottom",
+        "nominal": 0.0,
+        "upper": 1.0
       }
     ],
     "image_limits": {
@@ -397,6 +405,36 @@
       "at": "dimensions.0.k",
       "value": -1.0,
       "says": "left bore: "
+    },
+    {
+      "at": "dimensions.0.allowance",
+      "value": -0.1,
+      "says": "left bore: the allowance"
+    },
+    {
+      "at": "dimensions.0.allowance",
+      "value": "0.1",
+      "says": ""
+    },
+    {
+      "at": "dimensions.0.allowance",
+      "value": null,
+      "says": ""
+    },
+    {
+      "at": "dimensions.3.upper",
+      "value": 92.5,
+      "says": "lines: the smaller angle"
+    },
+    {
+      "at": "dimensions.3.lower",
+      "value": 90.5,
+      "says": "lines: the smaller angle"
+    },
+    {
+      "at": "dimensions.3.nominal",
+      "value": 92.0,
+      "says": "lines: the smaller angle"
     },
     {
       "at": "dimensions.0.nominal",

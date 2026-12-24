@@ -795,6 +795,12 @@
             "title": "A",
             "type": "string"
           },
+          "allowance": {
+            "default": 0.0,
+            "description": "standard deviation of what the edges do not show, such as light, focus and calibration, in the unit of the limits; the verdict adds it in quadrature to `sigma`",
+            "title": "Allowance",
+            "type": "number"
+          },
           "b": {
             "anyOf": [
               {
@@ -930,6 +936,18 @@
       },
       "DimensionResultOut": {
         "properties": {
+          "allowance": {
+            "title": "Allowance",
+            "type": "number"
+          },
+          "fits": {
+            "description": "of its one or two objects; empty where it was not measured",
+            "items": {
+              "$ref": "#/components/schemas/OperandFitOut"
+            },
+            "title": "Fits",
+            "type": "array"
+          },
           "k": {
             "title": "K",
             "type": "number"
@@ -990,6 +1008,7 @@
                 "type": "null"
               }
             ],
+            "description": "from the scatter of the edges, without the allowance",
             "title": "Sigma"
           },
           "unit": {
@@ -1042,6 +1061,8 @@
           "lower",
           "upper",
           "k",
+          "allowance",
+          "fits",
           "verdict"
         ],
         "title": "DimensionResultOut",
@@ -1974,6 +1995,18 @@
                 "type": "null"
               }
             ]
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "of a verdict that its dimensions do not explain",
+            "title": "Reason"
           },
           "verdict": {
             "enum": [
@@ -3250,6 +3283,17 @@
       },
       "ModelOut": {
         "properties": {
+          "constraint": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PoseConstraintOut"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null when the model's file cannot be read"
+          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -3332,7 +3376,8 @@
           "max_levels",
           "origin",
           "num_levels_built",
-          "point_counts"
+          "point_counts",
+          "constraint"
         ],
         "title": "ModelOut",
         "type": "object"
@@ -3618,6 +3663,37 @@
         "title": "MosaicResponse",
         "type": "object"
       },
+      "OperandFitOut": {
+        "description": "How well the fit of one object of a dimension is supported.",
+        "properties": {
+          "n_calipers": {
+            "title": "N Calipers",
+            "type": "integer"
+          },
+          "n_used": {
+            "description": "calipers whose edge the fit used",
+            "title": "N Used",
+            "type": "integer"
+          },
+          "object": {
+            "title": "Object",
+            "type": "string"
+          },
+          "rms": {
+            "description": "of the distances of these edges from the fit, in the unit of the recipe",
+            "title": "Rms",
+            "type": "number"
+          }
+        },
+        "required": [
+          "object",
+          "n_used",
+          "n_calipers",
+          "rms"
+        ],
+        "title": "OperandFitOut",
+        "type": "object"
+      },
       "OverlayPrimitiveOut": {
         "description": "Mirrors `@vitavision/stage2d`'s `MeasurePrimitive` union exactly (field names and\nunits \u2014 angles in radians) so the frontend can pass this straight through.",
         "properties": {
@@ -3883,6 +3959,37 @@
           }
         },
         "title": "PlaneIn",
+        "type": "object"
+      },
+      "PoseConstraintOut": {
+        "description": "`ShapeModel.constraint`: how many points hold each part of the pose.",
+        "properties": {
+          "angle": {
+            "title": "Angle",
+            "type": "number"
+          },
+          "position": {
+            "description": "in its weakest direction; below about 4, wrong matches are common",
+            "title": "Position",
+            "type": "number"
+          },
+          "scale": {
+            "title": "Scale",
+            "type": "number"
+          },
+          "weakest_direction": {
+            "description": "radians, in the model's frame",
+            "title": "Weakest Direction",
+            "type": "number"
+          }
+        },
+        "required": [
+          "position",
+          "weakest_direction",
+          "angle",
+          "scale"
+        ],
+        "title": "PoseConstraintOut",
         "type": "object"
       },
       "PreprocessRequest": {

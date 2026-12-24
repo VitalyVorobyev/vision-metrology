@@ -69,6 +69,8 @@ def test_teach_find_measure_circle(tmp_path, monkeypatch) -> None:
     model = resp.json()
     assert model["num_levels_built"] >= 1
     assert sum(model["point_counts"]) > 0
+    assert model["constraint"]["position"] > 4.0
+    assert client.get("/api/models").json()[-1]["constraint"] == model["constraint"]
 
     resp = client.post(
         "/api/find", json={"image_id": image["id"], "model_id": model["id"], "min_score": 0.5}

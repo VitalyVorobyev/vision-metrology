@@ -29,6 +29,7 @@ fn lab() -> Lab {
         ("$PLATE_EMPTY_ID", "plate_empty.png"),
         ("$PLATE_MM_ID", "plate_mm.png"),
         ("$PLATE_MM_MOVED_ID", "plate_mm_moved.png"),
+        ("$PLATE_CROWD_ID", "plate_crowd.png"),
     ] {
         let image = images::images_upload(&state, name.into(), &read(name)).expect(name);
         ids.push((placeholder, image.id));
@@ -93,7 +94,13 @@ fn without_nulls(value: &Value) -> Value {
 #[test]
 fn the_runs_match_the_goldens() {
     let lab = lab();
-    for name in ["recipe_px", "recipe_mm", "recipe_missing"] {
+    for name in [
+        "recipe_px",
+        "recipe_mm",
+        "recipe_missing",
+        "recipe_crowd",
+        "recipe_allowance",
+    ] {
         let fixture = golden(name);
         let recipe = lab.create(&fixture["request"]["recipe"]);
         assert_eq!(recipe.problems, [""; 0]);
@@ -352,6 +359,24 @@ fn only_tables_and_recipes_are_written_as_text() {
     }
     let read = std::fs::read_to_string(dir.path().join("results.csv")).expect("file");
     assert_eq!(read, "a,b\r\n");
+}
+
+/// As version 0.5.0 wrote it.
+#[test]
+fn a_recipe_without_an_allowance_is_read_as_one_of_zero() {
+    let lab = lab();
+    let made = lab.stored();
+    let path = lab.dir.path().join(format!("recipes/{}.json", made.id));
+    let mut old: Value = serde_json::from_slice(&std::fs::read(&path).expect("file")).unwrap();
+    for dimension in old["dimensions"].as_array_mut().expect("dimensions") {
+        let allowance = dimension.as_object_mut().unwrap().remove("allowance");
+        assert_eq!(allowance, Some(json!(0.0)));
+    }
+    std::fs::write(&path, old.to_string()).expect("write");
+    let again = AppState::rehydrated(lab.dir.path().to_path_buf()).expect("state");
+    let listed = serde_json::to_value(recipes::recipes_list(&again).expect("list")).unwrap();
+    assert_eq!(listed["unreadable"], json!([]));
+    assert_eq!(listed["recipes"][0], serde_json::to_value(&made).unwrap());
 }
 
 /// A misspelled setting inside a request was ignored, and the default used.

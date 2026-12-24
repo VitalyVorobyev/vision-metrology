@@ -98,6 +98,7 @@ fn teach_matches_the_golden() {
         "num_levels_built": out.num_levels_built,
         "origin": out.origin,
         "point_counts": out.point_counts,
+        "constraint": out.constraint,
     });
     let golden = golden("teach");
     let expected = &golden["response"];
@@ -107,6 +108,7 @@ fn teach_matches_the_golden() {
         "num_levels_built": expected["num_levels_built"],
         "origin": expected["origin"],
         "point_counts": expected["point_counts"],
+        "constraint": expected["constraint"],
     });
     assert_agrees(&actual, &expected_subset, "teach");
 }

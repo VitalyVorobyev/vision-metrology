@@ -12,6 +12,29 @@ import { ArrowRight } from "lucide-react";
 
 import type { ModelOut } from "../../api/backend";
 
+/** Below this many points for the position, wrong matches with high scores are common. */
+const LEAST_POSITION = 4;
+
+/** How well the model's edges fix its pose. The score of a match does not tell. */
+function Constraint({ position, angle }: NonNullable<ModelOut["constraint"]>) {
+  return (
+    <>
+      <p
+        className="font-mono text-[10px] text-fg-subtle tabular-nums"
+        title="How many edge points fix the position in its weakest direction, and the angle. An angle near 0 means nothing, as on a disc."
+      >
+        held by {position.toFixed(1)} pts in position, {angle.toFixed(1)} in angle
+      </p>
+      {position < LEAST_POSITION && (
+        <p className="text-[11px] text-warn">
+          The edges hardly fix the position, so the model matches in wrong places at high scores. Include edges in
+          other directions.
+        </p>
+      )}
+    </>
+  );
+}
+
 export function ModelSection({
   model,
   onFind,
@@ -52,6 +75,8 @@ export function ModelSection({
             </li>
           ))}
         </ol>
+
+        {model.constraint !== null && <Constraint {...model.constraint} />}
 
         <p className="font-mono text-[10px] text-fg-subtle tabular-nums">
           origin ({model.origin[0].toFixed(1)}, {model.origin[1].toFixed(1)})

@@ -94,6 +94,7 @@ pub fn to_out(id: &str, e: &crate::state::ModelEntry) -> ModelOut {
             .map(|i| e.model.point_count(i))
             .collect(),
         reference_angle: e.model.reference_angle(),
+        constraint: Some(e.model.constraint().into()),
     }
 }
 
