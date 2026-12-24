@@ -32,6 +32,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (95% interval 0.062 to 0.135) over four lights. It still missed 15 of 28 defective parts under the worst
   of them. It needs 20 good parts or more: up to 10, no gain was certain. [The
   measurements](docs/evidence/surface.md) say what else limits it.
+- **`ShapeModel::constraint` and `ShapeMatch::constraint` say how well the edges fix the pose**, in Rust
+  and Python. A model of few points, or of edges that run mostly one way, matches in wrong places at
+  scores close to 1, and nothing showed it. The figure counts the points that hold the position in its
+  weakest direction, the rotation and the scale. On photographs, half of the matches of models below 0.5
+  points were in a wrong place, and under 1% above 4:
+  [evidence](docs/evidence/matching.md#how-well-the-points-fix-the-pose). A match whose holding edges
+  are covered shows it too.
 - **`filter::local_stats`**: mean, standard deviation and number of valid pixels in a square around
   each pixel, for `u8`, `u16` and `f32`, with an optional mask and at a cost that does not grow
   with the radius. In Rust and Python.
@@ -288,11 +295,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   release since 0.2.0 has the fault. See
   [how often a search loses a part](docs/evidence/matching.md#real-data-how-often-a-search-loses-the-part).
 - **`ShapeMatcher::find` returned nothing for clear parts when the model has few points on its
-  coarsest level**, as models of a single small body or of fine lines have. A search that finds
-  nothing now tries more positions before it gives up. Of 77 parts it lost 8, and now 1. A search
-  that found something returns the same result, so of several parts one can still be missing. An image without the part takes 10% longer on
-  average for such models, and at most 63%:
+  coarsest level**, as models of a single small body or of fine lines have, **or a wrong pose, or one of
+  two parts.** Such a search now tries more positions, unless one match is asked for and one scores 0.95
+  or more. Of 77 real parts it lost 8 to an empty result, and now 1. Of 2572 searches of real frames
+  with such models, 55 missed the part, and now 18. With two parts of fine lines in one image, one was
+  missing in 59 of 400 images, and now in 1. An image without the part takes about 14% longer on
+  average for such models, and `max_matches: None` up to 1.6 times as long:
   [evidence](docs/evidence/matching.md#few-points-on-the-coarsest-level).
+- **`ShapeMatcher::find` reported one part twice with `max_matches: None`**, the second time turned or
+  moved along itself, at a score of 0.5 to 0.7. Of 4800 synthetic parts, three in four partly hidden, 520 came
+  twice, and now 1. Points of the model that lie on no edge had counted as proof of another part.
+  Parts that touch or cross are still found: [evidence](docs/evidence/matching.md#one-part-one-match).
+- **A shape model of edges in one direction was built and matched anywhere along them**, at a perfect
+  score. Building it is now an error that names the remedy.
 - **`corr::find`, `find_topk` and `displacement` with `Refine::None` misplaced matches on texture
   that runs obliquely.** On [reduced photographs](docs/evidence/reduced-photographs.md) the error
   changed with the subpixel position by 0.05 to 0.10 px, and 1 to 5% of the matches were more than
@@ -399,6 +414,9 @@ Rows in bold run without an error and give other results.
 
 | Before | After | Found by |
 |---|---|---|
+| A shape model of edges in one direction only, to within about 2° | `Error::Degenerate`, Python `ValueError`. Include an edge across them in the region | the error, at run time |
+| **`max_overlap` was a share of the points of a match, and `find` with `max_matches: None` returned second poses on a part** | **It is a share of the scene edges that the match lies on. Fewer matches come back; raise it if parts that lie across each other are missing** | **nothing** |
+| **`ShapeMatcher::find` for a model of fewer than 24 points on its coarsest level** | **Where it returned a match below 0.95, it can return a better one at another place, and with `max_matches: None` more parts** | **nothing** |
 | `MetrologyObject { shape, .. }` with every field written out | add `corner_margin: 3.0`, or end with `..MetrologyObject::new(shape)` | the compiler |
 | Python: a masked array was accepted and its mask ignored | `TypeError`; pass `a.filled(value)` or `a.data` | the exception, at run time |
 | **`CorrMatch::position` and `angle` were the peak of one parabola along each axis** | fitted to the grey values; they move by about 0.1 px and 0.1°, and in rare cases by over 1 px and 1°. Teach offsets and nominal positions that were measured with the old ones again | **nothing** |

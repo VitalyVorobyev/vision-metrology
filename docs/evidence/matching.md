@@ -112,41 +112,86 @@ find the causes, and the others to confirm them. The table is without the second
   now.
 - **Few points on the coarsest level.** Eight or ten points score above 0.95 over a ridge several
   angle steps long and at many wrong places. The ridge can peak where the finer levels no longer
-  reach the part. A search that finds nothing from the peaks now descends a second time, from the
-  best positions of the single angles.
+  reach the part. For such models the search now also descends from the best positions of the single
+  angles.
 
 On 797 synthetic scenes with weak contrast, clutter, a hidden corner, shading and parallel bars,
 one part was lost.
 
 ### Few points on the coarsest level
 
-Models with fewer than 24 points there, without and with the second descent:
+Models with fewer than 24 points there tell the part from its neighbourhood badly, and their best coarse
+pose can lie where the descent no longer reaches the part. The search therefore also descends from the best
+positions of single angles: a quarter of `max_candidates` and at most 32. "Nothing found" is the rule that does
+so only when the first descent finds nothing. "As now" also does so when it finds something, unless one match is
+asked for and one scores 0.95 or more.
 
-| | Searches | Lost without | Lost with |
-|---|---:|---:|---:|
-| 77 parts, a model of one rigid body with 11 points | 77 | 8 | 1 |
-| 91 parts, 6 such models of one body, turns that begin at four angles | 1092 | 31 | 3 |
-| the confirmation frames, every second one of the 23 folders | 2572 | 75 | 57 |
-| of these, the search found nothing | | 22 | 4 |
-| of these, the search found a wrong pose | | 53 | 53 |
+| | Searches | Lost, nothing found | Lost, as now | Lost, always |
+|---|---:|---:|---:|---:|
+| odd frames of the 23 folders, on which 0.95 was chosen | 2640 | 48 | 18 | 18 |
+| even frames, to confirm | 2572 | 55 | 18 | 18 |
 
-- **What is left** is nearly all wrong poses that score above `min_score`, 44 of the 53 in one folder.
-  A search that finds something does not descend again, so its result is the same, bit for bit.
-- **Cost, in instructions.** With the part found, 0.3% more on average and 2.3% for the dearest model.
-  On photographs without the part, with the default `max_candidates`, 10% more on average and at most 63%. With 24 points or more on the
-  coarsest level it is 2% and 25% there.
-- **False matches.** 29 models that match under 10% of 85 unrelated photographs found 16 in 2465
-  searches, without and with it. The other 8 models found 481 without and 492 with it, in 680.
-- **How many positions.** The second descent takes a quarter of `max_candidates` and at most 32. **This number was
-  chosen after the confirmation frames had been seen, so the results on them are optimistic.** In
-  688 of the 1092 searches 22 parts were lost without it, 6 with 16 positions and none with 32. With 128 the
-  confirmation frames lose no fewer, and on 40 of the photographs the models that match few of
-  them found 14 instead of 7.
+- **What was lost** was nearly always hidden by a wrong pose that scores above `min_score`, from 0.52 to 0.95.
+  With a limit of 0.9 the odd frames lose 22, and the even ones 33. A part of the even frames had been
+  counted when the limit was set.
+- **What is left** is 32 wrong poses in one of the folders and 4 empty results in another.
+- **What moves.** Where a match scored below 0.95, a better one may take its place, on the seven frames that move
+  most from a score of 0.53–0.64 to 0.73–1.00. Other moves were up to 1.9 px and 10° in that same folder and up to
+  0.4 px and 0.3° in four more, mostly under 0.1 px. No row of the tables above moves in its last digit.
+- **Cost, in instructions.** On these frames 4% more on average, and up to 1.5 times for a single search. On
+  85 photographs without the part 3% more on average over 37 models, and 1.6 times for the dearest. With
+  `max_matches: None` every search takes the second descent when it finds something, which is 1.6 times
+  the instructions on the cluttered bench scene. With one match asked for, the bench scenes take under 1%
+  more and return the same result, bit for bit.
+- **False matches do not change.** 31 models that match under 10% of the 85 photographs found 20 in 2635
+  searches before and after, and the other 6 found 469 in 510.
+- **How many positions.** The number was chosen after the even frames had been seen, on 688 searches: 22 parts
+  were lost without any, 6 with 16 positions and none with 32. With 128 the frames lost no fewer, and more
+  photographs matched.
 - **Two parts in one image**, on 400 synthetic images of a part of fine lines with 10 points there: one was
-  missing in 59, and still is in 56, because a search that finds one part does not descend again. With one
-  level less none was missing in the first 100, where the default missed one in 12.
-- **Fewer levels**, so that the coarsest has 16 points, lose none of the 77 parts, but take 16 times
+  missing in 59, and now in 1.
+- **Fewer levels**, so that the coarsest has 16 points, lose none of 77 parts, but take 16 times
   the instructions with the part and 24 times without, and change most results.
+
+## How well the points fix the pose
+
+`ShapeModel::constraint` counts the points that hold the position in its weakest direction. The test cuts
+random patches of 24 to 96 px from 19 [reduced photographs](reduced-photographs.md), 7 of parts and 12 of the
+fundus, teaches a model from each and searches the whole of three other reductions of the same photograph. A
+match is in a wrong place when it is more than 1.5 px off.
+
+| Points that hold the position | under 0.5 | 0.5–1 | 1–2 | 2–4 | 4–8 | 8–16 | 16 and more |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Searches | 537 | 243 | 231 | 228 | 297 | 330 | 1554 |
+| In a wrong place | 269 (50%) | 27 (11%) | 11 (5%) | 5 (2%) | 4 (1%) | 3 (1%) | 6 (0.4%) |
+| on parts alone | 42 of 69 | 1 of 15 | 4 of 12 | 5 of 36 | 4 of 51 | 3 of 72 | 5 of 1005 |
+
+- **It tells a loose model better than the number of points**: a wrong match has the lower figure than a right
+  one in 94% of the pairs, and the lower number of points in 88%. **The score tells nothing.** The
+  wrong matches score higher than the right ones in 73% of the pairs.
+- **There is no limit that is right for every part**, so a loose model is reported and not refused. Only a model
+  whose edges run in one direction to within about 2° is an error.
+- **Above 4 points** 0.6% of all matches were in a wrong place, and 1.1% of those on parts. That is for a
+  search of the whole photograph at every angle. A narrow `roi` and `angle_range` leave fewer wrong places.
+
+## One part, one match
+
+4800 synthetic parts of ten shapes, one or two in an image, whole or under a cover of 30 to 60 px, with
+`max_matches: None` and noise of 3 grey levels.
+
+| | Reported twice | Missing |
+|---|---:|---:|
+| before: overlap counted over all points of the model | 520 | 25 |
+| now: overlap counted over the points on a scene edge | 1 | 9 |
+
+The second match was the same part turned by 90° or 180°, or moved along itself, at a score of 0.5 to 0.73. Half
+of its points lay on the part's edges, and the others on nothing vouched for a second part. The missing
+parts are of fine lines, and the [further positions](#few-points-on-the-coarsest-level) found 16 of them.
+
+Parts that touch or cross are not dropped with it. In 3000 images with two to four of the same ten shapes, drawn
+over each other or side by side with 0 to 6 px between them, 8184 of the 8725 parts that a search at the right
+place finds were reported, where 8144 were before. Matches that belong to no part fell from 1992 to 492. Most
+of those left are of four equal bars, which also fit when moved by one bar.
 
 ## Real data: the can-end chain
 
