@@ -47,10 +47,10 @@ trial is *refused* when a piece has no fit. *Robust* is a Tukey radius of 0.1 mm
 | A reflection of 0.6, 0.15 mm up, which merges with the stripe, over 3 mm | +0.033 | 0.3 % | +0.029 | 0 |
 | **the same over the whole piece** | **+0.054** | **100 %** | **+0.054** | **100 %** |
 | **A reflection twice as bright, 1.5 mm up, over the whole piece** | **+1.500** | **100 %** | **+1.500** | **100 %** |
-| A wave of 0.02 mm, 8 mm long | 0.000 | 0 | 0.000 | 0 |
+| A ripple of 0.02 mm, 8 mm long | 0.000 | 0 | 0.000 | 0 |
 | No light over 2 of 13 mm | 0.000 | 0.7 % | 0.000 | 0.3 % |
 
-A range over an edge or a wave makes the residuals large and correlated, and the standard deviation
+A range over an edge or a ripple makes the residuals large and correlated, and the standard deviation
 grows with them. Points that are wrong together over the whole piece leave no trace: nothing in one
 profile tells a reflection from a surface.
 
@@ -193,7 +193,7 @@ area.
 |---|---:|---:|---:|---:|---:|---:|
 | speckle 0.1 | −0.011 | 0.017 | 0.67 | 0 | 0.0004 | 0.67 |
 | speckle 0.3 | −0.005 | 0.045 | 0.79 | 0 | 0.0009 | 1.00 |
-| a wave of 0.02 mm, 4 mm long | −0.003 | 0.040 | 4.3 | 0 | 0.0023 | 1.9 |
+| a ripple of 0.02 mm, 4 mm long | −0.003 | 0.040 | 4.3 | 0 | 0.0023 | 1.9 |
 | jolts of 0.02 mm along the feed and 0.005 mm up | −0.031 | 0.044 | 1.17 | 0 | 0.0008 | 1.6 |
 
 Without the allowance 12 % of the volumes in the first row are above 3 σ. The step from the plate to
@@ -209,7 +209,7 @@ samples to a cell none was empty.
 |---|---:|---:|---:|---:|---:|
 | speckle 0.1 | 0.012 | 0.096 | 0.084 | 0.065 | 0 |
 | speckle 0.3 | 0.040 | 0.412 | 0.342 | 0.241 | 0 |
-| a wave of 0.02 mm | 0.019 | 0.125 | 0.110 | 0.088 | 0.04 |
+| a ripple of 0.02 mm | 0.019 | 0.125 | 0.110 | 0.088 | 0.04 |
 
 ## What was left out
 

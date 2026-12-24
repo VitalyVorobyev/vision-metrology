@@ -642,13 +642,19 @@ def add_to_map(method, *args):
     return [getattr(made, method)(*args), made.image, made.counts]
 
 
+def turned():
+    """A pose that keeps `section()` over the grid."""
+    c, s = np.cos(0.1), np.sin(0.1)
+    return np.array([[c, -s, 0.0, 0.3], [s, c, 0.0, -0.2], [0.0, 0.0, 1.0, 0.1], [0.0, 0.0, 0.0, 1.0]])
+
+
 case("Profile.__init__", lambda points: vm.Profile(points).points, points=section()[:, ::2].copy())
 case("Profile.from_points", lambda points: vm.Profile.from_points(points).points, points=section())
 case("fit_plane", lambda pts: vm.fit_plane(pts),
      pts=np.random.default_rng(1).normal(size=(40, 3)).astype(np.float32))
 case("HeightMap.from_image", lambda heights: map_of(heights).image, heights=relief())
 case("HeightMap.add", lambda points, map_from_points: add_to_map("add", points, map_from_points),
-     points=section(), map_from_points=pose())
+     points=section(), map_from_points=turned())
 case("HeightMap.add_at", lambda points: add_to_map("add_at", points, (0.0, 0.2, 0.0), 3.0),
      points=section())
 case("HeightMap.plane", lambda mask: map_of(relief()).plane(mask), mask=pad_mask())

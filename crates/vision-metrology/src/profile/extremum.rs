@@ -61,6 +61,8 @@ impl Profile {
     /// size of the crown and so that it holds 10 points or more. The noise is the larger of that
     /// around the parabola and that of the points of `datum`.
     ///
+    /// The time grows with the number of points in `range` times that in `width`.
+    ///
     /// # Errors
     /// [`Error::InvalidConfig`] for a range that is empty or not finite, and a `width` that is not
     /// positive.
@@ -168,16 +170,22 @@ fn window(at: &[(f64, f64, u32)], i: usize, half: f64) -> Option<Local> {
     if end - begin < 5 || i == begin || i + 1 == end {
         return None;
     }
-    let mut m = Matrix3::zeros();
-    let mut v = Vector3::zeros();
+    // Sums of the powers of the place, alone and times the height.
+    let (mut m, mut v) = ([0.0; 5], [0.0; 3]);
     for p in &at[begin..end] {
         let t = (p.0 - s) / half;
-        let row = Vector3::new(1.0, t, t * t);
-        m += row * row.transpose();
-        v += row * p.1;
+        let t2 = t * t;
+        m[0] += 1.0;
+        m[1] += t;
+        m[2] += t2;
+        m[3] += t2 * t;
+        m[4] += t2 * t2;
+        v[0] += p.1;
+        v[1] += t * p.1;
+        v[2] += t2 * p.1;
     }
-    let inverse = m.try_inverse()?;
-    let c = inverse * v;
+    let inverse = Matrix3::from_fn(|r, c| m[r + c]).try_inverse()?;
+    let c = inverse * Vector3::from(v);
     Some(Local {
         height: c.x,
         slope: c.y / half,

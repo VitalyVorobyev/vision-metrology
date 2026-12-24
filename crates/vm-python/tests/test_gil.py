@@ -745,7 +745,7 @@ def on_a_profile(name):
     args, read = {
         "line": (((3.0, 2e4),), piece),
         "circle": (((3.0, 2e4),), piece),
-        "extremum": (((3.0, 2e4), "highest", 1e3, face), lambda e: e),
+        "extremum": (((3.0, 2e4), "highest", 10.0, face), lambda e: e),
         "area": (((3.0, 2e4), face, 0.5), lambda a: a),
         "end_of_face": ((face, "left", 0.5), lambda e: e),
     }[method]

@@ -165,6 +165,15 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
   a model that shrinks every point to one place fits them all. A bound on the scale, or a
   consensus counted by distinct scene points, would exclude it.
+- **The error of a level stripe between two pixel rows is not in the stated deviation of a profile.**
+  All samples of a level face share it, about 0.04 px, so a fine stripe without speckle states half of
+  its real scatter ([evidence](../evidence/profiles.md#steps)). The guide asks for an allowance. The
+  extractor would have to state it for each sample.
+- **`Profile::end_of_face` cannot tell a rounded edge or a dark stain from a sharp edge.** The gap is
+  then wrong and sure of it ([evidence](../evidence/profiles.md#wrong-and-sure-of-it)). A test of the
+  last samples for a bend, or of the fall of the brightness against the blur, could refuse them.
+- **`Profile::extremum` fits a parabola afresh at every sample**, so its time grows with the width.
+  Running sums would make it linear.
 - **For 0.5: read the rig export of calibration-rs 0.10.** Its cameras are typed parameter
   blocks: projection, distortion, sensor and intrinsics. A tilted (Scheimpflug) sensor, which
   both layouts can carry and the importer refuses, needs a sensor model in `CameraModel`.

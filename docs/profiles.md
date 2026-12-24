@@ -138,7 +138,8 @@ range.
 - **A rounded edge:** fit the circle and give `SheetEdge::Round`. The gap then begins at the
   outermost point of the circle, as on a drawing. The laser hardly lights that point. A radius of 1
   mm at 0.05 mm per sample has 18 points on the edge, too few to show their own noise: take it from
-  the face, `circle.with_point_sigma(face.point_sigma())`.
+  the face, `circle.with_point_sigma(face.point_sigma())`. Expect a scatter of 0.06 mm, a gap that
+  is 0.02 mm too small on average, and a `sigma` that is up to 1.7 times too large.
 - **Do not mix them up.** With `end_of_face` at edges with a radius of 0.3 mm a gap of 1 mm measures
   0.14 mm too large, and nothing in the result shows it.
 
@@ -183,7 +184,7 @@ with the spread of repeated measurements to within 10 % for most features
 | Error | In `sigma`? | What to do |
 |---|---|---|
 | Speckle and noise of the sensor | Yes | |
-| A wave of the surface, or a range that reaches over an edge | Yes, as noise. The value is still shifted | Shorten the range |
+| A ripple of the surface, or a range that reaches over an edge | Yes, as noise. The value is still shifted | Shorten the range |
 | **The place of a level stripe between two pixel rows**, common to all its samples | **No** | Add 0.04 px in height, below |
 | The end of a sharp edge | In part | Add 0.02 mm, or 0.4 px, to a gap |
 | An overexposed stripe at a sharp edge: a gap comes out 0.055 mm too small at 4 times the full range | No | Lower the exposure |
