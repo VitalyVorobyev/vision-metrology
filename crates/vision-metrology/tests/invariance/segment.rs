@@ -31,7 +31,7 @@ pub const TABLE: &[OnImage] = &[
     OnImage("segment::gray_features",                 &PART,    6, gray,             [Ulps(4), DRAWN, Ulps(4), Ulps(4), WEIGHTS, Ulps(4), Exact, Exact, FINITE]),
     OnImage("segment::inscribed_circles",             &REGIONS, 1, inscribed,        [Exact,  DRAWN, FIRST,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::inscribed_circles (radius)",    &REGIONS, 1, inscribed_radius, [Ulps(1), DRAWN, Ulps(1), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
-    OnImage("segment::label_connected_components",    &REGIONS, 1, labels,           [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
+    OnImage("segment::label_components",              &REGIONS, 1, labels,           [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::component_stats",               &REGIONS, 1, stats,            [Ulps(1), DRAWN, Ulps(1), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::blob_features",                 &REGIONS, 1, features,         [Ulps(4), DRAWN, Ulps(4), Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
     OnImage("segment::boundaries",                    &REGIONS, 1, outlines,         [Exact,  DRAWN, Exact,   Exact, MASKED, U8_ONLY, Exact, Exact, U8_ONLY]),
@@ -109,19 +109,19 @@ fn filled(i: &Raster, _: &Frame) -> Reading {
     mask(Ok(fill_holes(i.u8(), Some(60), Connectivity::C8)))
 }
 fn kept(i: &Raster, _: &Frame) -> Reading {
-    let all = label_connected_components(i.u8(), Connectivity::C4);
+    let all = label_components(i.u8(), Connectivity::C4);
     let large = component_stats(&all, 30).into_iter().map(|s| s.label);
     regions(Ok(keep_regions(&all, large)))
 }
 fn inner(i: &Raster, _: &Frame) -> Reading {
-    let all = label_connected_components(i.u8(), Connectivity::C4);
+    let all = label_components(i.u8(), Connectivity::C4);
     regions(Ok(remove_border_regions(&all)))
 }
 fn gray(i: &Raster, f: &Frame) -> Reading {
     let level = (69.5 * f.gain + f.offset) as f32;
     on_any_depth!(i, |v| {
         let part = threshold_band(v, level, f32::INFINITY).expect("an ordered band");
-        let map = label_connected_components(&part, Connectivity::C8);
+        let map = label_components(&part, Connectivity::C8);
         gray_features(&map, v, &GrayFeatureConfig::default()).map_or_else(Reading::refused, |all| {
             Reading::of(all.iter().map(|g| {
                 Feature::at(g.weighted_centroid.expect("a bright region"))
@@ -135,7 +135,7 @@ fn gray(i: &Raster, f: &Frame) -> Reading {
     })
 }
 fn inscribed(i: &Raster, _: &Frame) -> Reading {
-    let map = label_connected_components(i.u8(), Connectivity::C8);
+    let map = label_components(i.u8(), Connectivity::C8);
     let found = inscribed_circles(&map, 1);
     let circles = found
         .iter()
@@ -144,7 +144,7 @@ fn inscribed(i: &Raster, _: &Frame) -> Reading {
 }
 /// The radius at the centroid of the region: every deepest pixel has the same.
 fn inscribed_radius(i: &Raster, _: &Frame) -> Reading {
-    let map = label_connected_components(i.u8(), Connectivity::C8);
+    let map = label_components(i.u8(), Connectivity::C8);
     let (found, places) = (inscribed_circles(&map, 1), component_stats(&map, 1));
     let radii = found
         .iter()
@@ -158,10 +158,10 @@ fn regions(found: Result<LabelMap, vision_metrology::Error>) -> Reading {
     })
 }
 fn labels(i: &Raster, _: &Frame) -> Reading {
-    regions(Ok(label_connected_components(i.u8(), Connectivity::C4)))
+    regions(Ok(label_components(i.u8(), Connectivity::C4)))
 }
 fn stats(i: &Raster, _: &Frame) -> Reading {
-    let all = component_stats(&label_connected_components(i.u8(), Connectivity::C4), 1);
+    let all = component_stats(&label_components(i.u8(), Connectivity::C4), 1);
     Reading::of(
         all.iter()
             .map(|s| Feature::at(s.centroid).with(Unit::Plain, s.pixel_count)),
@@ -171,7 +171,7 @@ fn stats(i: &Raster, _: &Frame) -> Reading {
 /// Of every region the centroid, the hull and the smallest rectangle, and the ends of the
 /// long axis of those that have one: an axis has no direction, so the ends are two features.
 fn features(i: &Raster, _: &Frame) -> Reading {
-    let all = blob_features(&label_connected_components(i.u8(), Connectivity::C8), 1);
+    let all = blob_features(&label_components(i.u8(), Connectivity::C8), 1);
     Reading::of(all.iter().flat_map(|b| {
         let r = &b.min_area_rect;
         let whole = Feature::at(b.centroid)
@@ -201,7 +201,7 @@ fn loops(all: &[BoundaryLoop]) -> Reading {
 }
 fn outlines(i: &Raster, _: &Frame) -> Reading {
     loops(&boundaries(
-        &label_connected_components(i.u8(), Connectivity::C8),
+        &label_components(i.u8(), Connectivity::C8),
         Connectivity::C8,
     ))
 }
@@ -318,7 +318,7 @@ fn a_region_is_its_pixels() {
         let (u, v) = (0.8 * dx + 0.6 * dy, -0.6 * dx + 0.8 * dy);
         u8::from((u.abs() < 150.0 && v.abs() < 45.0) || (x / 9 == 30 && y / 4 == 60))
     });
-    let regions = label_connected_components(&mask, Connectivity::C8);
+    let regions = label_components(&mask, Connectivity::C8);
     let (stats, blobs) = (component_stats(&regions, 1), blob_features(&regions, 1));
     assert_eq!((stats.len(), blobs.len()), (2, 2));
     for (s, b) in stats.iter().zip(&blobs) {
@@ -448,11 +448,10 @@ fn areas_add_up_for_any_mask() {
                     .iter()
                     .map(BoundaryLoop::signed_area)
                     .sum();
-                let counted: u32 =
-                    component_stats(&label_connected_components(&mask, connectivity), 1)
-                        .iter()
-                        .map(|s| s.pixel_count)
-                        .sum();
+                let counted: u32 = component_stats(&label_components(&mask, connectivity), 1)
+                    .iter()
+                    .map(|s| s.pixel_count)
+                    .sum();
                 assert_eq!(
                     (area, counted as usize),
                     (pixels as f64, pixels),

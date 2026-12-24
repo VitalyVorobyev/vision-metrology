@@ -5,11 +5,11 @@
 //! - **Sentinels.** Every "auto"/"unlimited" native `Option<T>` /
 //!   `Option<NonZeroUsize>` maps to a Python `None`, one-to-one.
 //! - **`Hysteresis`.** `Edge2DConfig::hysteresis: Hysteresis::{Auto, Manual}`
-//!   is *not* exposed as its own enum type. `EdgeConfig.low_thresh` /
+//!   is *not* exposed as its own enum type. `Edge2DConfig.low_thresh` /
 //!   `.high_thresh: Optional[float]` mirror it with the two-field sentinel
 //!   pattern familiar from `argparse`-style optional pairs: both `None` is
 //!   `Auto`; setting either selects `Manual`, and a threshold left at `None`
-//!   defaults to `0.0`. This keeps `EdgeConfig()` a flat kwarg bag instead of
+//!   defaults to `0.0`. This keeps `Edge2DConfig()` a flat kwarg bag instead of
 //!   introducing a second small type for a single either/or choice.
 //! - **`Contrast`.** `matching::Contrast::{Raw, FractionOfRange}` *is* exposed
 //!   as its own small tagged pyclass — `Contrast.raw(v)` /
@@ -44,7 +44,7 @@ pub use corr::{
     CorrConfig, CorrSearchTuning, CorrTemplateConfig, CorrTemplateTuning, DisplacementConfig,
     Refine,
 };
-pub use edge::EdgeConfig;
+pub use edge::Edge2DConfig;
 pub use edge_track::{
     EdgeCaliper, EdgeCoupling, EdgeExpectation, EdgeTrackConfig, EdgeTrackTuning,
 };

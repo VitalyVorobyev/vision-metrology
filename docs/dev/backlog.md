@@ -181,9 +181,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   end on one scene point and 12 are exact at scale 1, it returns scale 0.0003 with 18 inliers:
   a model that shrinks every point to one place fits them all. A bound on the scale, or a
   consensus counted by distinct scene points, would exclude it.
-- **For 0.5: read the rig export of calibration-rs 0.10.** Its cameras are typed parameter
-  blocks: projection, distortion, sensor and intrinsics. A tilted (Scheimpflug) sensor, which
-  both layouts can carry and the importer refuses, needs a sensor model in `CameraModel`.
+- **A calibrated tilted (Scheimpflug) sensor cannot be used.** The rig export of
+  calibration-rs carries it, and the importer refuses it: it needs a sensor model in
+  `CameraModel`.
 
 ## Edges
 
@@ -239,15 +239,6 @@ Similar-looking code that is deliberately separate: the 1-D kernels and the medi
 in precision and tie order, and the polarity enums name different things. Merging them
 moves results or meaning.
 
-- **Two conversions from a 4x4 matrix to a `Pose3`.** `pose_from_numpy` in the Python
-  bindings and `import_table_calibration` each check the matrix and take the nearest
-  rotation. For 0.5, make one public conversion and use it in both.
-- **Breaking API alignment, for 0.5.** Do these together, with migration notes and binding
-  parity:
-  - `LaserLine` is not `#[non_exhaustive]`, and its `points` can disagree with its `samples`.
-  - `Edge1DDetector` panics on a config that `Edge1DConfig::validate` refuses, and its
-    `set_sigma` is overridden by every call. Return a `Result` and drop `set_sigma`; the callers
-    in `laser` change with it.
 - **A short strip constructor in Rust,** taking endpoints and width with automatic
   sampling, as Python has. Additive.
 - **`solve3` in `fit/circle.rs`** is a 3×3 solve that nalgebra provides (ADR-0002). nalgebra
@@ -259,9 +250,6 @@ moves results or meaning.
   `estimate` and the matcher's `run` are 200 lines or more. Split each when it is next changed.
 - **Invariant 19 is partially open.** Integer-specific operations in `morph`, `segment` and
   `filter` take `u8` only, until multi-depth callers arrive.
-- **`sample_bilinear` panics** on an empty image with a non-constant border, and
-  `edge::conv1d` asserts. Invariant 8 asks for `Result`; both are inner-loop functions, so the
-  panic is at least to be documented.
 - **`filter` large-σ cascade vectorisation.** Box width at radius ≥ 8 on NEON and ≥ 4 on AVX2
   plus a vectorised three-box cascade (`gaussian` above σ = 8).
 - **Rows are missing from the [speed page](../evidence/speed.md#speed),** because their

@@ -43,7 +43,7 @@ fn main() {
     let mask = threshold_binary(&grey, 120);
 
     // --- Step 2: ordered boundaries on cell boundaries ---
-    let labels = label_connected_components(&mask, Connectivity::C8);
+    let labels = label_components(&mask, Connectivity::C8);
     let loops = boundaries(&labels, Connectivity::C8);
     println!("{} loops:", loops.len());
     for l in &loops {
@@ -76,7 +76,7 @@ fn main() {
     assert!(crack_err < 1.0, "crack vertices within a pixel of the edge");
 
     // --- Step 3: a short polygon as a tracker prior ---
-    let kept = simplify_polyline_rdp(&outer.points, 0.75);
+    let kept = simplify_polyline_rdp(&outer.points, 0.75).expect("a valid epsilon");
     let prior: Vec<Point2f> = kept.iter().map(|&i| outer.points[i]).collect();
     println!(
         "RDP (0.75 px): {} corners -> {} vertices",

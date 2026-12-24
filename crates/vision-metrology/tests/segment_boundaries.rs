@@ -4,7 +4,7 @@
 use vision_metrology::Connectivity;
 use vision_metrology::segment::{
     BoundaryLoop, IsoContour, LabelMap, LoopKind, boundaries, boundaries_of_mask, component_stats,
-    iso_contours, label_connected_components,
+    iso_contours, label_components,
 };
 use vision_metrology::{Error, Image, Point2f};
 
@@ -381,7 +381,7 @@ fn area_is_the_pixel_count_and_each_component_has_one_outer_loop() {
     for seed in 0..6 {
         let img = blotches(61, 47, seed);
         for c in [Connectivity::C4, Connectivity::C8] {
-            let cl = label_connected_components(&img, c);
+            let cl = label_components(&img, c);
             let loops = boundaries(&cl, c);
             loops.iter().for_each(check_loop);
             let stats = component_stats(&cl, 1);
@@ -419,7 +419,7 @@ fn area_is_the_pixel_count_and_each_component_has_one_outer_loop() {
 fn mismatched_connectivity_still_gives_exact_area() {
     // C8 labels traced as C4: the component splits into two outer loops of one label.
     let img = mask(&["....", ".#..", "..#.", "...."]);
-    let cl = label_connected_components(&img, Connectivity::C8);
+    let cl = label_components(&img, Connectivity::C8);
     let loops = boundaries(&cl, Connectivity::C4);
     assert_eq!(loops.len(), 2);
     assert!(loops.iter().all(|l| l.label == 1 && l.signed_area() == 1.0));

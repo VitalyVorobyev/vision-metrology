@@ -6,6 +6,7 @@ use vm_primitives::{Circle2f, Line2f};
 use super::edge::Edge;
 use super::{Measured, MeasuredPoint};
 use crate::fit::Fit;
+use crate::fit::uncertainty::is_covariance;
 
 /// Below this sine two `f32` directions are parallel to within their rounding.
 const PARALLEL: f64 = 1e-6;
@@ -34,8 +35,15 @@ fn between(a: MeasuredPoint, b: MeasuredPoint) -> (f64, Vector2<f64>) {
     (length, Vector2::new(turn.cos(), turn.sin()))
 }
 
+/// NaN for a matrix that is no covariance.
 fn variance_along(p: MeasuredPoint, u: Vector2<f64>) -> Option<f64> {
-    p.covariance.map(|c: Matrix2<f64>| u.dot(&(c * u)))
+    p.covariance.map(|c: Matrix2<f64>| {
+        if is_covariance(&c) {
+            u.dot(&(c * u))
+        } else {
+            f64::NAN
+        }
+    })
 }
 
 /// Distance between two points: circle centres, ellipse centres, corners or plain points.

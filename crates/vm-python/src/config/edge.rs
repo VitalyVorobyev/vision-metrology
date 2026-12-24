@@ -2,7 +2,7 @@
 
 use crate::error::{ConfigError, value_error};
 use pyo3::prelude::*;
-use vm_primitives::edge::{Edge2DConfig, Hysteresis, SmoothKind, Subpix2D};
+use vm_primitives::edge::{Edge2DConfig as NativeEdge2DConfig, Hysteresis, SmoothKind, Subpix2D};
 
 use crate::repr::{PyRepr, class_repr};
 
@@ -14,7 +14,7 @@ use crate::repr::{PyRepr, class_repr};
 /// either selects `Manual`, and a threshold left at `None` defaults to `0.0`.
 #[pyclass(get_all, set_all, from_py_object)]
 #[derive(Debug, Clone)]
-pub struct EdgeConfig {
+pub struct Edge2DConfig {
     pub smooth_kind: String,
     /// `None` on both thresholds selects the automatic pair.
     pub low_thresh: Option<f32>,
@@ -23,7 +23,7 @@ pub struct EdgeConfig {
 }
 
 #[pymethods]
-impl EdgeConfig {
+impl Edge2DConfig {
     #[new]
     #[pyo3(signature = (
         smooth_kind=None,
@@ -51,11 +51,11 @@ impl EdgeConfig {
     }
 }
 
-class_repr!(EdgeConfig(smooth_kind, low_thresh, high_thresh, subpix));
+class_repr!(Edge2DConfig(smooth_kind, low_thresh, high_thresh, subpix));
 
-impl Default for EdgeConfig {
+impl Default for Edge2DConfig {
     fn default() -> Self {
-        let (low_thresh, high_thresh) = match Edge2DConfig::default().hysteresis {
+        let (low_thresh, high_thresh) = match NativeEdge2DConfig::default().hysteresis {
             Hysteresis::Auto => (None, None),
             Hysteresis::Manual { low, high } => (Some(low), Some(high)),
             _ => unreachable!("unhandled Hysteresis variant"),
@@ -69,8 +69,8 @@ impl Default for EdgeConfig {
     }
 }
 
-impl EdgeConfig {
-    pub fn to_native(&self) -> PyResult<Edge2DConfig> {
+impl Edge2DConfig {
+    pub fn to_native(&self) -> PyResult<NativeEdge2DConfig> {
         let smooth_kind = match self.smooth_kind.to_ascii_lowercase().as_str() {
             "none" => SmoothKind::None,
             "binomial3" => SmoothKind::Binomial3,
@@ -99,7 +99,7 @@ impl EdgeConfig {
             },
         };
 
-        let cfg = Edge2DConfig {
+        let cfg = NativeEdge2DConfig {
             smooth_kind,
             hysteresis,
             subpix,

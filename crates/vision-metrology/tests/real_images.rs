@@ -546,8 +546,8 @@ fn gathered_column_storage() {
             .unwrap()
     });
     eprintln!("laser gather {n}/{bytes}, transposed {other}/{total}");
-    assert_eq!(gather.points.len(), 512);
-    assert_eq!(gather.points, transposed.points);
+    assert_eq!(gather.points().len(), 512);
+    assert_eq!(gather.points(), transposed.points());
     assert_eq!((n, bytes), (other, total));
     // Selecting another pixel type must not discard the u8 scratch.
     cfg.axis = ScanAxis::Cols {

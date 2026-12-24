@@ -109,7 +109,7 @@ pub(super) fn find<P: Pixel>(
     line: &[P],
     cfg: &LaserExtractConfig,
 ) -> Option<Pair> {
-    let peaks = detector.detect_in_ref(line, &cfg.tuning.edge_cfg);
+    let peaks = detector.detect_validated(line, &cfg.tuning.edge_cfg);
     let found = Found::new(peaks, 0, line.len(), cfg);
     let (all, lead) = (f32::INFINITY, cfg.tuning.min_lead);
     let mut weaker_than = f32::INFINITY;
@@ -142,7 +142,7 @@ pub(super) fn follow<P: Pixel>(
     let lead = cfg.tuning.min_lead;
     let span = value_range(lines.extremes(scan_i)?, &cfg.tuning.edge_cfg.border);
     let segment = lines.segment(scan_i, window.start, window.end);
-    let peaks = detector.detect_in_ref(segment, &cfg.tuning.edge_cfg);
+    let peaks = detector.detect_validated(segment, &cfg.tuning.edge_cfg);
     let near = expected.score(cfg.tuning.prior_weight);
     let mut pair = best_pair(peaks, offset, cfg, near, |_| true)?;
     // The window is enough for most lines.
@@ -154,7 +154,7 @@ pub(super) fn follow<P: Pixel>(
 
     let spot = coarse_center_in_range(segment, &cfg.tuning.coarse, 0, segment.len())?;
     let line = lines.segment(scan_i, 0, len);
-    let peaks = detector.detect_in_ref(line, &cfg.tuning.edge_cfg);
+    let peaks = detector.detect_validated(line, &cfg.tuning.edge_cfg);
     let elsewhere = |p: &Pair| (!expected.allows(p.center)).then_some(p.strength);
     let rival = best_pair(peaks, 0, cfg, elsewhere, |_| true).map_or(0.0, |p| p.strength);
     if !clear {

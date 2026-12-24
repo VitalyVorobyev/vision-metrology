@@ -259,7 +259,7 @@ impl LaserLine {
 
     /// Valid subpixel `(x, y)` center points as an `(N, 2)` float32 array.
     pub fn points<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f32>>> {
-        let points = &self.inner.points;
+        let points = self.inner.points();
         let flat = points.iter().flat_map(|p| [p.x, p.y]).collect();
         let arr = ndarray::Array2::from_shape_vec((points.len(), 2), flat)
             .map_err(|e| PyValueError::new_err(format!("{e}")))?;

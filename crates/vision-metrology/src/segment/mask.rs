@@ -92,7 +92,7 @@ pub fn invert_mask(mask: impl AsImageView<Pixel = u8>) -> Image<u8> {
 /// and leaves a drilled hole open.
 ///
 /// `connectivity` is that of the foreground, the same as for
-/// [`label_connected_components`](super::label_connected_components). With
+/// [`label_components`](super::label_components). With
 /// [`Connectivity::C8`] a diagonal line of pixels encloses a hole, and with
 /// [`Connectivity::C4`] the background leaks through it.
 ///
@@ -158,7 +158,7 @@ pub fn fill_holes(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::segment::{component_stats, label_connected_components};
+    use crate::segment::{component_stats, label_components};
 
     fn noise(w: usize, h: usize, seed: u32, percent: u32) -> Image<u8> {
         let mut state = seed;
@@ -196,7 +196,7 @@ mod tests {
                 (Connectivity::C8, Connectivity::C4),
             ] {
                 let mask = noise(w, h, 11, 55);
-                let map = label_connected_components(invert_mask(&mask), back);
+                let map = label_components(invert_mask(&mask), back);
                 for max in [None, Some(0), Some(1), Some(4)] {
                     let holes: Vec<u32> = component_stats(&map, 1)
                         .iter()

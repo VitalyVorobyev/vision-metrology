@@ -7,7 +7,7 @@
 /// - `dg` is not normalized to unit sum; numerically `sum(dg) ~= 0`.
 // For the edge detector and `vision-metrology`'s laser module; not part of the API.
 #[doc(hidden)]
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct DoGKernel1D {
     sigma: f32,
     radius: usize,

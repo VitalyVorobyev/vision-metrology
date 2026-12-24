@@ -274,7 +274,7 @@ fn rows(scene: &Scene, tools: &mut Tools, refine: SubpixRefine, out: &mut Vec<Hi
             continue;
         }
         let row = &scene.px[y * SIZE..(y + 1) * SIZE];
-        let peaks = tools.edge1d.detect_in(row, &cfg);
+        let peaks = tools.edge1d.detect(row, &cfg).expect("a valid config");
         let peak = peaks
             .iter()
             .filter(|p| p.polarity == EdgePolarity::Rising)

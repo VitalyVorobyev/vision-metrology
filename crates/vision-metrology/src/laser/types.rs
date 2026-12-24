@@ -27,6 +27,7 @@ pub enum ColAccess {
 
 /// What was found on one scan line.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LaserSample {
     /// Index of the scanned row (or column).
     pub scan_i: usize,
@@ -34,8 +35,16 @@ pub struct LaserSample {
     pub stripe: Option<LaserStripe>,
 }
 
+impl LaserSample {
+    /// The sample of row or column `scan_i`, such as one read back from a file.
+    pub fn new(scan_i: usize, stripe: Option<LaserStripe>) -> Self {
+        Self { scan_i, stripe }
+    }
+}
+
 /// The laser stripe on one scan line. Positions are in image pixels along the scan axis.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct LaserStripe {
     /// Subpixel center of the stripe.
     pub center: f32,
@@ -51,15 +60,50 @@ pub struct LaserStripe {
     pub right: f32,
 }
 
-/// Extracted laser line composed of per-scan-line samples and 2-D point list.
+impl LaserStripe {
+    /// A stripe centred on `center` between the edges `left` and `right`, in pixels along the
+    /// scan axis. Its width is `right - left`.
+    pub fn new(center: f32, left: f32, right: f32, score: f32) -> Self {
+        Self {
+            center,
+            width: right - left,
+            score,
+            left,
+            right,
+        }
+    }
+}
+
+/// Extracted laser line: what was found on each scan line.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct LaserLine {
     /// Scan axis used during extraction.
     pub axis: ScanAxis,
     /// One entry per scanned row or column, including those without a stripe.
     pub samples: Vec<LaserSample>,
-    /// Valid subpixel stripe centres in image pixel coordinates.
-    pub points: Vec<Point2f>,
+}
+
+impl LaserLine {
+    /// A line of `samples` scanned along `axis`, such as one read back from a file.
+    pub fn new(axis: ScanAxis, samples: Vec<LaserSample>) -> Self {
+        Self { axis, samples }
+    }
+
+    /// The stripe centres in image pixel coordinates, in the order of
+    /// [`samples`](Self::samples). A sample without a stripe has no point.
+    ///
+    /// Each call makes a new list, so keep it if you need it more than once.
+    pub fn points(&self) -> Vec<Point2f> {
+        let point = |s: &LaserSample| {
+            let center = s.stripe?.center;
+            Some(match self.axis {
+                ScanAxis::Rows => Point2f::new(center, s.scan_i as f32),
+                ScanAxis::Cols { .. } => Point2f::new(s.scan_i as f32, center),
+            })
+        };
+        self.samples.iter().filter_map(point).collect()
+    }
 }
 
 /// Coarse centre-finding method applied before the precise DoG edge-pair search.

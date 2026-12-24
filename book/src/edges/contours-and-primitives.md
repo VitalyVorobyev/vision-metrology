@@ -90,7 +90,7 @@ let edgels = det.detect(&img, &Edge2DConfig::default())?;
 let graph = build_graph_from_edgels(128, 128, &edgels, &ContourBuildConfig::default());
 
 for edge in &graph.edges {
-    let key_idx = simplify_polyline_rdp(&edge.points, 0.5);
+    let key_idx = simplify_polyline_rdp(&edge.points, 0.5)?;
     println!("edge with {} pts simplified to {} vertices", edge.points.len(), key_idx.len());
 }
 # Ok(())

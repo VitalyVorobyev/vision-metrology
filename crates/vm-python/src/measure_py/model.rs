@@ -3,8 +3,8 @@
 use pyo3::prelude::*;
 
 use vision_metrology::measure::diagnostics::{
-    CaliperShape as NativeCaliperShape, explain_model as native_explain_model,
-    layout as native_layout,
+    CaliperPlacement as NativeCaliperPlacement, CaliperShape as NativeCaliperShape,
+    explain_model as native_explain_model, layout as native_layout,
 };
 use vision_metrology::measure::{
     MetrologyFit, MetrologyModel as NativeMetrologyModel, MetrologyObject as NativeMetrologyObject,
@@ -357,14 +357,13 @@ fn outcome_to_py(
 ) -> PyResult<Py<PyAny>> {
     Ok(match outcome {
         Ok(res) => Py::new(py, MetrologyResult::from(res))?.into(),
-        Err(e) => Py::new(
-            py,
-            MetrologyError {
-                message: e.to_string(),
-            },
-        )?
-        .into(),
+        Err(e) => error_to_py(py, &e)?,
     })
+}
+
+fn error_to_py(py: Python<'_>, e: &vm_primitives::Error) -> PyResult<Py<PyAny>> {
+    let message = e.to_string();
+    Ok(Py::new(py, MetrologyError { message })?.into())
 }
 
 /// One object of a `MetrologyModel`, measured and explained — mirrors
@@ -605,7 +604,8 @@ impl MetrologyModel {
     /// image, uses the same placement code `apply` does internally (so a
     /// caller can never draw a caliper somewhere the actual measurement did
     /// not look), and works even for objects that will go on to reject every
-    /// caliper.
+    /// caliper. One entry per object, in `add` order: a list of
+    /// `CaliperPlacement`s, or the `MetrologyError` that `apply` returns for it.
     #[pyo3(signature = (x, y, angle=0.0, scale=1.0, origin=(0.0, 0.0)))]
     pub fn layout(
         &self,
@@ -615,7 +615,7 @@ impl MetrologyModel {
         angle: f32,
         scale: f32,
         origin: (f32, f32),
-    ) -> PyResult<Vec<CaliperPlacement>> {
+    ) -> PyResult<Vec<Py<PyAny>>> {
         let fixture = pose_from(
             Point2f::new(x, y),
             angle,
@@ -623,9 +623,18 @@ impl MetrologyModel {
             Point2f::new(origin.0, origin.1),
         )?;
         let placed = self.inner.with(py, |model| native_layout(model, &fixture));
-        Ok(placed
-            .into_iter()
-            .map(|p| CaliperPlacement::new(p.object_index, p.caliper_index, p.shape))
-            .collect())
+        let object = |placed: Result<Vec<_>, vm_primitives::Error>| match placed {
+            Ok(calipers) => {
+                let calipers = calipers
+                    .into_iter()
+                    .map(|p: NativeCaliperPlacement| {
+                        CaliperPlacement::new(p.object_index, p.caliper_index, p.shape)
+                    })
+                    .collect::<Vec<_>>();
+                Ok(calipers.into_pyobject(py)?.unbind())
+            }
+            Err(e) => error_to_py(py, &e),
+        };
+        placed.into_iter().map(object).collect()
     }
 }

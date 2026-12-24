@@ -34,7 +34,7 @@ pub struct InscribedCircle {
 ///
 /// # Example
 /// ```
-/// use vision_metrology::segment::{inscribed_circles, label_connected_components};
+/// use vision_metrology::segment::{inscribed_circles, label_components};
 /// use vision_metrology::{Connectivity, Image, Point2f};
 ///
 /// // A square of 7×7 px with a thin arm.
@@ -42,7 +42,7 @@ pub struct InscribedCircle {
 ///     let square = (2..9).contains(&x) && (3..10).contains(&y);
 ///     u8::from(square || (y == 6 && (9..18).contains(&x)))
 /// });
-/// let found = inscribed_circles(&label_connected_components(&mask, Connectivity::C8), 1);
+/// let found = inscribed_circles(&label_components(&mask, Connectivity::C8), 1);
 /// assert_eq!(found[0].circle.center, Point2f::new(5.0, 6.0));
 /// assert_eq!(found[0].circle.radius, 3.5);
 /// ```

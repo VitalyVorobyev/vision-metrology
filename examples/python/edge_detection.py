@@ -11,12 +11,12 @@ def main():
     img[:, 32:] = 200
 
     # Object API
-    det = vm.EdgeDetector(vm.EdgeConfig())
+    det = vm.Edge2DDetector(vm.Edge2DConfig())
     edgels_obj = det.detect(img)
     print(f"Object API: detected {len(edgels_obj)} edgels")
 
     # Free-function API
-    edgels_fn = vm.detect_edges(img, vm.EdgeConfig())
+    edgels_fn = vm.detect_edges(img, vm.Edge2DConfig())
     print(f"Function API: detected {len(edgels_fn)} edgels")
 
     if edgels_fn:

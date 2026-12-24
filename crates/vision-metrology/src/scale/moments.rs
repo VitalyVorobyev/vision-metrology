@@ -3,7 +3,7 @@
 use vm_primitives::{AsImageView, Connectivity, Error, Image, Point2f, Rect2f};
 
 use crate::matching::ShapeModel;
-use crate::segment::{component_stats, label_connected_components, otsu_threshold};
+use crate::segment::{component_stats, label_components, otsu_threshold};
 
 use super::ScaleEstimate;
 
@@ -40,7 +40,7 @@ impl Default for MomentScaleConfig {
 /// radius to the taught model's.
 ///
 /// Thresholds `roi` with its own Otsu threshold ([`crate::segment::otsu_threshold`]),
-/// labels connected components ([`crate::segment::label_connected_components`],
+/// labels connected components ([`crate::segment::label_components`],
 /// 8-connected), and keeps the component nearest the ROI's own center — the
 /// working assumption is an isolated part roughly centered in `roi`, the
 /// same assumption a caller supplying a tracking/detection ROI already
@@ -112,7 +112,7 @@ pub fn estimate_scale_moments(
         }
     }
     let mask_img = Image::from_vec(sub_w, sub_h, mask).expect("dimensions match the buffer");
-    let cl = label_connected_components(mask_img.as_view(), Connectivity::C8);
+    let cl = label_components(mask_img.as_view(), Connectivity::C8);
     let stats = component_stats(&cl, cfg.min_area);
     let center = Point2f::new(sub_w as f32 * 0.5, sub_h as f32 * 0.5);
     let Some(best) = stats.iter().min_by(|a, b| {

@@ -90,13 +90,16 @@ fn main() {
     // Stage 2: fields per level
     let mut fields: Vec<DirectionField> = (0..n_lv).map(|_| DirectionField::new()).collect();
     for (l, f) in fields.iter_mut().enumerate() {
-        f.build_image_f32(pyr.level(l).unwrap(), SmoothKind::Binomial3, 10.0);
+        f.build_image_f32(pyr.level(l).unwrap(), SmoothKind::Binomial3, 10.0)
+            .expect("a valid gate");
     }
     for (l, field) in fields.iter_mut().enumerate() {
         let img = pyr.level(l).unwrap();
         let t = Instant::now();
         for _ in 0..50 {
-            field.build_image_f32(img, SmoothKind::Binomial3, 10.0);
+            field
+                .build_image_f32(img, SmoothKind::Binomial3, 10.0)
+                .expect("a valid gate");
         }
         println!(
             "field level {l} ({:4}x{:4}): {:8.3} ms",

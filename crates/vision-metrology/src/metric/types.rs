@@ -90,6 +90,7 @@ impl Default for PinholeIntrinsics {
 /// The reference frame is whatever the calibration solved for (typically a
 /// rig or table frame with a physical target on it); `io` importers convert
 /// meters (`RigExtrinsicsExport`) to mm on import.
+/// [`pose_from_matrix`](super::pose_from_matrix) makes one from a 4x4 matrix.
 pub type Pose3 = Isometry3f;
 
 /// An oriented plane in the reference frame: `n · X + d = 0`.

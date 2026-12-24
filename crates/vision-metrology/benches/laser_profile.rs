@@ -39,23 +39,11 @@ fn bench(c: &mut Criterion) {
     let samples = (0..1024)
         .map(|i| {
             let center = 880.0 + 20.0 * (i as f32 / 80.0).sin();
-            LaserSample {
-                scan_i: i,
-                stripe: Some(LaserStripe {
-                    center,
-                    width: 3.5,
-                    score: 1.0,
-                    left: center - 1.75,
-                    right: center + 1.75,
-                }),
-            }
+            let stripe = LaserStripe::new(center, center - 1.75, center + 1.75, 1.0);
+            LaserSample::new(i, Some(stripe))
         })
         .collect();
-    let line = LaserLine {
-        axis: ScanAxis::Rows,
-        samples,
-        points: Vec::new(),
-    };
+    let line = LaserLine::new(ScanAxis::Rows, samples);
     let cfg = LaserProfileConfig::default();
     let pose = Pose3::new(Vec3f::new(0.0, 0.0, 400.0), Vec3f::new(3.1, 0.1, 0.0));
 

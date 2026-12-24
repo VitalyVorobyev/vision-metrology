@@ -19,7 +19,7 @@ use super::LabelMap;
 ///
 /// # Example
 /// ```
-/// use vision_metrology::segment::{blob_features, keep_regions, label_connected_components};
+/// use vision_metrology::segment::{blob_features, keep_regions, label_components};
 /// use vision_metrology::{Connectivity, Image};
 ///
 /// // A speck, a bar of 1×6 px and a square of 4×4 px.
@@ -28,7 +28,7 @@ use super::LabelMap;
 ///     let square = (12..16).contains(&x) && (2..6).contains(&y);
 ///     u8::from(bar || square || (x, y) == (1, 1))
 /// });
-/// let map = label_connected_components(&mask, Connectivity::C8);
+/// let map = label_components(&mask, Connectivity::C8);
 /// let compact = blob_features(&map, 5)
 ///     .into_iter()
 ///     .filter(|b| b.elongation < 1.5)

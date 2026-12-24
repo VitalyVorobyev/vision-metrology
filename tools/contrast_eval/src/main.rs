@@ -151,7 +151,7 @@ fn cost(path: &Path) -> Result<()> {
             units::quantile(&mut v, 0.999) - units::quantile(&mut v, 0.001)
         });
         time(3, &mut || {
-            field.build(&img, SmoothKind::Binomial3, 0.0);
+            field.build(&img, SmoothKind::Binomial3, 0.0).expect("a valid setting");
             let mut v = field.mag().to_vec();
             units::quantile(&mut v, 0.99)
         });

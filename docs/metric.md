@@ -127,8 +127,10 @@ frame to the camera frame. Translations are in millimetres. A pose in the opposi
 direction gives plausible but wrong numbers, so invert it first if your calibration exports
 reference from camera.
 
-In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
-in the last column. Anything but a finite rigid transform is a `ValueError`, as is a camera
+In Rust, `pose_from_matrix` makes one from a 4×4 matrix of `f64`, as calibration files and
+robots give it. In Python a pose is a `(4, 4)` array with the rotation at the top left and the translation
+in the last column. Both take a matrix rounded to three decimals or more, and refuse anything
+else but a finite rigid transform. In Python that is a `ValueError`, as is a camera
 or a plane with a non-finite value, a zero focal length or a zero normal.
 
 For `Plane3::xy()`, the plane `z = 0`, the result is the reference frame's own `(x, y)`. For
@@ -175,13 +177,14 @@ part whose perspective changes across the view.
 
 | Rust (`metric::io`) | Python | Reads |
 |---|---|---|
-| `import_rig_extrinsics` | `load_rig_extrinsics` | The rig export of `calibration-rs` 0.7 to 0.9; poses are camera from rig |
+| `import_rig_extrinsics` | `load_rig_extrinsics` | The rig export of `calibration-rs` 0.7 to 1.6; poses are camera from rig |
 | `import_table_calibration` | `load_table_calibration` | A `calibration.json` with one `sensor2camera` pose per camera; the reference is camera 0 |
 
 Both return one `(CameraModel, Pose3)` per camera, in millimetres. A camera that cannot be
 used is an error that names it, for example `camera1`: a zero focal length, a rotation that is
-not one, a transposed camera matrix, or a tilted (Scheimpflug) sensor, which `CameraModel` does
-not represent. `calibration-rs` 0.10 writes a different layout, which is not read.
+not one, a transposed camera matrix, or a model that `CameraModel` does not represent: a tilted
+(Scheimpflug) sensor, a fisheye projection, or a distortion other than Brown-Conrady with five
+coefficients.
 
 ## Check the scale
 
