@@ -1,16 +1,14 @@
 # Dimensions on real parts
 
-How well dimensions repeat on real parts, and whether the `sigma` of the library is right there. The advice is in [the
-guide](../dimensions.md#what-the-standard-deviation-covers).
+How well dimensions repeat on real parts, and whether `sigma` is right there. [What to do about
+it](../dimensions.md#what-the-standard-deviation-covers).
 
-**Data.** Private images of can ends, each part once under three lights (bright field, dark field, dome), not turned in between.
-Group 1 is 50 parts: 15 chose the settings, the other 35 are in the tables. Group 2, in brackets, is 42 parts sorted out as
-defective. The [method and the plan](../../tools/repeatability/README.md) were fixed before these parts were measured, once. Values
-are in pixels or degrees; a part is 730 px across.
+**Data.** Private images of can ends, each part once under three lights (bright field, dark field, dome), not turned in between. Of
+the 50 parts of group 1, 15 chose the settings and 35 are in the tables. Group 2, in brackets, is 42 defective parts. The [method
+and the plan](../../tools/repeatability/README.md) were fixed before these parts were measured, once. A part is 730 px across.
 
-**The model** is `value = light + part + error`. From light to light a diameter changes by 3 to 37 px on all parts alike, because
-each light shows another line of the same bevel: calibrate a gauge under its own light. What is left differs between the lights *for
-the same part*, and that is the error here.
+**The model** is `value = light + part + error`. Between lights a diameter changes by 3 to 37 px on all parts alike, because each
+shows another line of a bevel: calibrate a gauge under its own light. What still differs for one part is the error.
 
 | Dimension | Error between lights, 95 % interval | Parts differ by | Stated `sigma` | Stated / error | Known motion | Noise alone |
 |---|---:|---:|---:|---:|---:|---:|
@@ -69,14 +67,12 @@ fail in 7 % of the pairs [12 %] with the stated `sigma`, and never with the obse
 
 ## What fails
 
-- **Not located: 8 of 77 panels in the bright field, 1 of 77 tabs in the dark field.** The others scored 0.94 or more. The coarsest
-  level of these models has 11 and 14 points, so every search dropped candidates (`truncated`), at times the right one. With
-  `max_levels` = 4 none of all 92 parts is lost.
-- **Another ring, 8 px too wide, for 5 of 33 rivets in the bright field.** `n_used` under 75 % of the calipers shows all 5, and so
-  does the nominal value.
+- **Not located: 8 of 77 panels in the bright field.** The others scored 0.98 or more. The coarsest level of the model has 11
+  points, a [known cause](matching.md#real-data-how-often-a-search-loses-the-part). With `max_levels` = 4 none is lost.
+- **Another ring, 8 px too wide, for 5 of 33 rivets in the bright field.** `n_used` under 75 % and the nominal value show all 5.
 - **Over 1 px from the other lights in the dark field, and no check sees it: 18 of 34 lengths of the hole [26 of 42] and 6 of 34
   widths of the tab [8 of 42].** The hole's ends are flatter than the half circles of a slot, and the tab's edge is a double line.
-  The fits converged on enough calipers, near the nominal value.
+  The fits converged on enough calipers.
 - **Moving the nominal shape by 2 px shows a part of it**, looked at afterwards. The hole's length changes by over 0.3 px on 56 % of
   the parts [67 %], the rivet on 70 % in the bright field [36 %], the tab on 6 % [17 %], and everything else on at most 6 %.
 - **Half as many calipers** change a dimension by 0.03 to 0.3 px, more than the noise does.

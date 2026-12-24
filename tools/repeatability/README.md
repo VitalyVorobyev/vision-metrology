@@ -70,3 +70,7 @@ Written before the first run of the test parts.
   with the observed error.
 - **Intervals** are 95 % bootstrap intervals over parts, 2000 draws.
 - The test parts run once. Their images were used before to judge the matcher, never for a dimension.
+
+**After the run.** The matcher was changed since: a search loses no part near the ends of the turn. Measured again
+with it, as photographed, one tab in the dark field is found that was lost, and no value moves by more
+than 0.001 px. The published tables are of the first run.

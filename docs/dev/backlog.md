@@ -7,10 +7,6 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Shape matching
 
-- **A coarsest level of 11 to 26 points floods the candidate list.** `min_points_per_level` is 8, so the
-  default model of a tab or a panel gets such a level, and every search is `truncated`: 9 of 92 panels and 1 of
-  92 tabs were lost that score 1.0 and 0.95 when found ([evidence](../evidence/repeatability.md#what-fails)). With one
-  level less none is lost. Raise the default, or drop a level on which too many places pass.
 - **A model of few points matches at a wrong place with a high score.** Seen on the fundus in the
   [reduced photographs](../evidence/reduced-photographs.md), below 160 model points. Edges in one
   direction leave the pose free along them, which is the likely cause and not yet shown. Report how
@@ -19,6 +15,7 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **The coarse search loses a part whose score map is a ridge.** With under 24 points on the top
   level, or a partly hidden part, the ridge can have its 3-D maximum more than a descent window away
   from the part ([evidence](../evidence/matching.md#real-data-how-often-a-search-loses-the-part)).
+  A bead taught on a panel, with 11 points there, was lost on [9 of 92 parts](../evidence/repeatability.md#what-fails).
   Remedies measured on every second frame, for models with under 24 top points:
   - When nothing is found, descend from the maxima over `(x, y)` of each single angle, which the
     top sweep can collect on its way. On the other frames, in 18 of the 23 folders, the losses fell
