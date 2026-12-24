@@ -58,6 +58,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Accuracy on photographs.** [The operators on reduced photographs](docs/evidence/reduced-photographs.md)
   are measured against shifts that are known exactly: calipers, fits, trackers, shape matching,
   correlation and translation, with their bias over the subpixel phase and their gross errors.
+- **Dimensions on real parts.** [Twelve dimensions of the same parts under three
+  lights](docs/evidence/repeatability.md): an error of 0.11 to 0.21 px on most lengths, 3 to 17 times what noise and
+  the pixel grid explain, and a stated `sigma` that is too small for half of them. The
+  [guide](docs/dimensions.md#what-the-standard-deviation-covers) now gives an allowance for each kind of
+  edge, says how to measure it, and how to find a wrong shape or a second edge.
 
 ### Changed
 

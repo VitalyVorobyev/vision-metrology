@@ -150,7 +150,11 @@ reporting the feature rather than the feature plus its background.
 
 The default reports one match. To request all instances, set `max_matches: None` in
 Rust or use `ShapeSearchConfig(max_matches=None)` in Python.
-Check `ShapeMatcher::truncated()` in Rust to see whether the candidate cap was hit.
+Check `ShapeMatcher::truncated()` (Python `matcher.truncated`) to see whether the candidate cap was hit.
+**If it is true and a part is missing, teach with fewer pyramid levels.** A coarsest level of few points matches
+almost anywhere, and the right place can fall out of the list. A panel with 11 points there was not found on 9 of 92
+[real parts](evidence/repeatability.md#what-fails), and on none with `max_levels` = 4, where the coarsest has 181.
+`ShapeModel::level_info` (Python `point_counts`) shows how many there are.
 
 **Hidden parts and `min_score`.** A correct pose scores close to the visible share of the
 outline: a part with 30% of it covered scores about 0.7. On synthetic shapes with 15% and 30%

@@ -7,6 +7,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 
 ## Shape matching
 
+- **A coarsest level of 11 to 26 points floods the candidate list.** `min_points_per_level` is 8, so the
+  default model of a tab or a panel gets such a level, and every search is `truncated`: 9 of 92 panels and 1 of
+  92 tabs were lost that score 1.0 and 0.95 when found ([evidence](../evidence/repeatability.md#what-fails)). With one
+  level less none is lost. Raise the default, or drop a level on which too many places pass.
 - **A model of few points matches at a wrong place with a high score.** Seen on the fundus in the
   [reduced photographs](../evidence/reduced-photographs.md), below 160 model points. Edges in one
   direction leave the pose free along them, which is the likely cause and not yet shown. Report how
