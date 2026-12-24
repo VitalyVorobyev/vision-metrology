@@ -87,6 +87,9 @@ All the work below goes into **one release**, which the maintainer tags when it 
 names 0.7 to 0.10 are work packages. It is the last release that may change names, results
 and defaults: 1.0 follows it without a breaking change.
 
+**The list is closed.** Nothing is added before the release, and a part that is not ready at
+the cut-off, 24 December 2026, 20:00 CET, goes back to the [backlog](backlog.md) instead of delaying it.
+
 ### 0.7: detection of thin lines
 
 A detector of scratches at a chosen width, if it clearly beats what the library has. A plain
@@ -113,21 +116,23 @@ experimental.
   points there.
 - **The lab.** Saved recipes with tolerances, a run over many images, a verdict for each
   dimension and part, and CSV export. A contract fixture for `mosaic` ([#170]).
-- **Calibrations.** Import of a laser plane ([#157]), a sensor model for tilted sensors, and
-  compensation of exposure between the cameras of a mosaic.
+- **Calibrations.** Import of a laser plane from calibration-rs ([#157]).
 
 **Accept:** equal results to the last bit with and without `rayon`; an inspection from
 teaching to a CSV file on both transports of the lab, under contract fixtures.
 
 ### 0.10: no wrong result without a sign
 
-The [backlog](backlog.md) items on shape matching, fits and measurement, edges, and
-correlation in which a result is wrong and nothing shows it, or whose remedy changes a
-result or a name. Items that wait for a consumer, and the laser items that need real scans,
-stay there.
+The [backlog](backlog.md) items in which a result is wrong and nothing shows it:
+- **Shape matching:** how well the points of a model fix the pose; a wrong pose that hides a
+  part; the same part reported twice.
+- **Fits:** a fit that still creeps and is called converged; an outlier among few points; the
+  covariance of the pose fits; a similarity that collapses onto one point.
+- **Correlation:** a template that fixes its position in one direction only; when
+  Lucas–Kanade stops; `displacement` for `u16` and `f32`.
 
-**Accept:** each item is fixed with a test, or decided with numbers. Then a review of the whole public API
-and of all guides, as the last step before the release.
+**Accept:** each item is fixed with a test, or decided with numbers. Then one review of the public API
+and of the guides, as the last step before the release.
 
 ### 1.0
 
