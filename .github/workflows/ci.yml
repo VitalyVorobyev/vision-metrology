@@ -345,13 +345,10 @@ jobs:
         run: cargo clippy --workspace --all-targets --all-features -- -D warnings
 
       # Clippy above compiles every target against this version. The tests and the docs
-      # repeat `rust-quality` on it, so they run on main only. This is also the one run of the
-      # tests without optimisation.
+      # repeat `rust-quality` on it, so they run on main only.
       - name: Test
         if: github.event_name != 'pull_request'
         run: cargo test --workspace --all-features
-        env:
-          CARGO_PROFILE_TEST_OPT_LEVEL: 0
 
       - name: Docs
         if: github.event_name != 'pull_request'

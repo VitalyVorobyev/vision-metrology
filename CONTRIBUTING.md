@@ -29,7 +29,7 @@ CI runs these and more:
 | Rust quality | fmt, clippy, test, doc |
 | Feature matrix | `cargo hack clippy` over each `vision-metrology` feature and the `vm-primitives` feature powerset |
 | MSRV | `cargo check --workspace --all-targets --all-features` on the `rust-version` toolchain of the root `Cargo.toml` |
-| Lowest nalgebra | clippy after `cargo update -p nalgebra --precise 0.34.0`, the bottom of the supported range; test (at opt-level 0) and doc on pushes to `main` only |
+| Lowest nalgebra | clippy after `cargo update -p nalgebra --precise 0.34.0`, the bottom of the supported range; test and doc on pushes to `main` only |
 | Downstream with calibration-rs | `tools/downstream-smoke/check.sh`: a standalone crate on `vision-metrology` and `vision-calibration-core` must resolve to one nalgebra and run |
 | Public API | `tools/check-semver.sh`: `cargo semver-checks` of `vm-primitives` and `vision-metrology` against their last release on crates.io. A breaking change fails, unless `CHANGELOG.md` has a "### Migration" section under `[Unreleased]` |
 | Invariant numbering | `python3 tools/check-invariants.py` |
@@ -58,6 +58,7 @@ The other workflows:
     modules the job runs, or the job needs the new module.
   - `tools/fuzz.sh`: the targets in `fuzz/` load shape models and calibration documents,
     for two minutes each.
+  - The Rust tests with the workspace's crates not optimised. Every other run optimises them.
 - `bench.yml` runs on demand and writes a criterion table to the job summary. Shared
   runners make its numbers indicative only.
 - `python-wheels.yml` runs on every push to `main`, and on PRs that touch the bindings, a

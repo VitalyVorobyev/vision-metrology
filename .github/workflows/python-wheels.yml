@@ -69,7 +69,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag || github.sha }}
 
       - name: Build wheel
         uses: PyO3/maturin-action@v1
@@ -105,10 +105,11 @@ jobs:
             os: windows-latest
     steps:
       # For the READMEs and the smoke script only; the package under test is the wheel.
+      # The commit, not the branch: the branch may have moved on since the wheel was built.
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag || github.sha }}
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -147,7 +148,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.tag || github.sha }}
 
       - name: Build sdist
         uses: PyO3/maturin-action@v1
