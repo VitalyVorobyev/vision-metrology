@@ -238,8 +238,8 @@ class ShapeSearchConfig:
     `max_matches=None` reports every instance and `min_score=None` sets no floor.
 
     `min_score` (0.5) is in [0, 1]. A partly hidden part scores close to the visible
-    share of its outline. `max_overlap` (0.5) is the largest share of a match's
-    points that may lie on a better match. `roi` is `(x, y, width, height)` for the
+    share of its outline. `max_overlap` (0.5) is the largest share of the
+    scene edges under a match that a better match may lie on. `roi` is `(x, y, width, height)` for the
     position of the model's origin, by default the whole image. `angle_range` (radians,
     not wrapped) and `scale_range` narrow the model's own ranges; a model of a full turn
     takes any `angle_range`, such as `(2.8, 3.5)`. `min_contrast` (`Contrast.raw(10)`)
@@ -1195,11 +1195,30 @@ class PoseFit:
         """The transform as a 3×3 homogeneous matrix."""
 
 @final
+class PoseConstraint:
+    """How well edge points fix a pose, from `ShapeModel.constraint` and
+    `ShapeMatch.constraint`. The score does not tell: a model that leaves the pose loose
+    scores close to 1 in wrong places.
+
+    An edge shows a motion across it and none along it. Each figure counts points: that
+    many, each with its edge square to the motion, would fix it as well. `position` is for
+    the weakest direction, which is `weakest_direction` in radians in (-pi/2, pi/2], in the
+    frame of the model for a model and of the scene for a match. `angle` and `scale` count
+    points at the farthest distance from the centre. `angle` is close to 0 for a disc.
+    Teach a model with a `position` above about 4."""
+
+    position: float
+    weakest_direction: float
+    angle: float
+    scale: float
+
+@final
 class ShapeMatch:
     """One found instance of a `ShapeModel`. `(x, y)` is where the model's origin landed
     in the scene, `angle` is in radians in (-pi, pi], and `score` in [0, 1] is about 1
     minus the occluded fraction. `support` counts the model points that found a gradient;
-    `level` is the pyramid level of the score."""
+    `level` is the pyramid level of the score. `constraint` says how well the edges found
+    in the scene fix this pose; `find` always sets it."""
 
     x: float
     y: float
@@ -1208,6 +1227,7 @@ class ShapeMatch:
     score: float
     support: int
     level: int
+    constraint: Optional[PoseConstraint]
     def matrix(self, origin: Tuple[float, float]) -> List[List[float]]:
         """The 2x3 matrix `[[a, b, tx], [c, d, ty]]` from the model frame to the scene, as
         nested lists. `origin` is `ShapeModel.origin`. With a `reference_angle` of 0 the
@@ -2389,7 +2409,8 @@ class Fitter:
 @final
 class ShapeModel:
     """The taught edges of a part, for `ShapeMatcher` to find at any rotation and scale in
-    its range. Raises `ValueError` when the region has too few edges."""
+    its range. Raises `ValueError` when the region has too few edges, or edges in one
+    direction only."""
 
     def __new__(
         cls,
@@ -2412,6 +2433,11 @@ class ShapeModel:
     @property
     def origin(self) -> Tuple[float, float]:
         """The reference point, in reference-image coordinates."""
+    @property
+    def constraint(self) -> PoseConstraint:
+        """How well the points of the finest level fix the pose. Check it when you teach: a
+        model that holds its `position` by fewer than about 4 points matches in wrong
+        places at high scores."""
     @property
     def point_counts(self) -> List[int]:
         """Points per pyramid level, finest first."""

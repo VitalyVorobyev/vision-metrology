@@ -84,7 +84,10 @@ use segment::{BlobFeatures, MinAreaRect, Segmenter};
 use shape::{Fitter, LsdDetector};
 use similarity_py::{Similarity, SimilarityEstimator};
 use translation_py::{Translation, TranslationEstimator};
-use types::{ComponentStats, Edgel, LevelEdge, LineSegment, MeasureEdge, MeasurePair, ShapeMatch};
+use types::{
+    ComponentStats, Edgel, LevelEdge, LineSegment, MeasureEdge, MeasurePair, PoseConstraint,
+    ShapeMatch,
+};
 use warp_py::Map;
 
 /// `vision_metrology` — Python bindings for the vision-metrology library.
@@ -166,6 +169,7 @@ fn vision_metrology(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Result types
     m.add_class::<Edgel>()?;
     m.add_class::<LineSegment>()?;
+    m.add_class::<PoseConstraint>()?;
     m.add_class::<ShapeMatch>()?;
     m.add_class::<ComponentStats>()?;
     m.add_class::<MinAreaRect>()?;

@@ -346,6 +346,26 @@ def test_shape_model_reports_its_structure():
     assert all(len(p) == 2 for p in pts)
 
 
+def test_shape_pose_constraint_of_a_model_and_a_match():
+    image = make_bracket()
+    model = vm.ShapeModel(image, BRACKET_ROI)
+    held = model.constraint
+    assert isinstance(held, vm.PoseConstraint)
+    assert 20 < held.position <= model.point_counts[0]
+    assert abs(held.weakest_direction) <= np.pi / 2
+    assert held.angle > 4 and held.scale > 4
+    assert "PoseConstraint(position=" in repr(held)
+    (match,) = vm.ShapeMatcher().find(image, model)
+    assert match.constraint.position == pytest.approx(held.position, rel=0.1)
+
+
+def test_shape_model_of_edges_in_one_direction_is_refused():
+    edge = np.full((120, 160), 60, np.uint8)
+    edge[:, 80:] = 180
+    with pytest.raises(ValueError, match="one direction"):
+        vm.ShapeModel(edge, (30.0, 20.0, 100.0, 80.0))
+
+
 def test_shape_model_mask_restricts_extraction_to_the_region_drawn():
     """A rectangular ROI on an L-shaped part drags in whatever else the
     rectangle covers. The mask is how a caller says which of it is the part."""
