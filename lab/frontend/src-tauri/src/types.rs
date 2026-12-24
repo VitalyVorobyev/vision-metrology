@@ -120,6 +120,28 @@ fn default_min_contrast() -> f32 {
     0.1
 }
 
+/// `ShapeModel::constraint`: how many points hold each part of the pose.
+#[derive(Debug, Clone, Serialize)]
+pub struct PoseConstraintOut {
+    /// In its weakest direction. Below about 4, wrong matches are common.
+    pub position: f32,
+    /// Radians, in the model's frame.
+    pub weakest_direction: f32,
+    pub angle: f32,
+    pub scale: f32,
+}
+
+impl From<vision_metrology::matching::PoseConstraint> for PoseConstraintOut {
+    fn from(c: vision_metrology::matching::PoseConstraint) -> Self {
+        Self {
+            position: c.position,
+            weakest_direction: c.weakest_direction,
+            angle: c.angle,
+            scale: c.scale,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct ModelOut {
     pub id: String,
@@ -132,6 +154,8 @@ pub struct ModelOut {
     pub point_counts: Vec<usize>,
     /// The canonical orientation the model frame is rotated onto, radians.
     pub reference_angle: f32,
+    /// The browser server has null here for a model whose file cannot be read.
+    pub constraint: Option<PoseConstraintOut>,
 }
 
 /// A model's own points, so a UI can draw what was actually learned rather

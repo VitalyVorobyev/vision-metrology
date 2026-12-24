@@ -3,7 +3,7 @@
 import { Button, Field, NumberInput, Section } from "@vitavision/ui";
 
 import type { ModelOut, RecipeIn, Roi } from "../../api/backend";
-import { emptyObject, freeName, objectFromBox, renameObject, type ObjectKind } from "../../state/recipeDraft";
+import { emptyObject, freeName, objectFromBox, renameObject, unusedObjects, type ObjectKind } from "../../state/recipeDraft";
 import { ObjectList } from "../../tabs/ObjectList";
 
 export function ObjectsSection({
@@ -49,6 +49,7 @@ export function ObjectsSection({
         objects={draft.objects}
         onChange={(objects) => onChange({ ...draft, objects })}
         onRename={(index, label) => onChange(renameObject(draft, index, label))}
+        unused={unusedObjects(draft)}
       />
       <Field
         label="Calipers a fit must use"
