@@ -96,8 +96,8 @@ fn tukey(ransac: bool) -> FitConfig {
 fn verdicts_go_wrong_when_a_fit_keeps_an_outlier() {
     for (n, outliers, ransac, bound) in [
         (10, 0, false, [6.0, 0.05, 0.05]),
-        (10, 2, false, [9.0, 2.0, 4.0]),
-        (10, 2, true, [11.0, 3.0, 6.0]),
+        (10, 2, false, [7.0, 0.3, 0.6]),
+        (10, 2, true, [7.0, 0.4, 0.9]),
         (32, 0, false, [4.0, 0.05, 0.05]),
         (32, 6, false, [4.5, 0.2, 0.3]),
     ] {
@@ -108,7 +108,7 @@ fn verdicts_go_wrong_when_a_fit_keeps_an_outlier() {
         });
         assert!(got.iter().zip(bound).all(|(g, b)| *g <= b), "{name}");
     }
-    for (outliers, bound) in [(0, [4.5, 0.05, 0.05]), (6, [5.5, 0.7, 1.2])] {
+    for (outliers, bound) in [(0, [4.5, 0.05, 0.05]), (6, [4.9, 0.1, 0.15])] {
         let name = format!("ellipse 240°, 32 points, {outliers} outliers");
         let got = rates(&name, 80.0, |rng| {
             let pts = outline(50.0, 240.0, &errors(32, outliers, rng));

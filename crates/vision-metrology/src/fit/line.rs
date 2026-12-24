@@ -2,20 +2,36 @@
 
 use std::borrow::Cow;
 
-use nalgebra::Matrix2;
-use vm_primitives::{Error, Line2f, Point2f, Vec2f, Vec2fExt};
+use nalgebra::{Matrix2, Vector2};
+use vm_primitives::{Error, Line2f, Point2f, Vec2f};
 
-use super::ransac::Lcg;
+use super::ransac::{Refined, best_start, better, consensus};
 use super::uncertainty::{PACKED, Used, extent};
 use super::{Fit, FitConfig, FitStatus, NOT_FINITE, RobustLoss, ensure_finite};
 
-/// Orthogonal distance from `p` to the line, signed by which side it falls on.
-#[inline]
-pub(crate) fn line_distance(l: &Line2f, p: Point2f) -> f32 {
-    // `dir` is kept unit-length by the fitter, so the cross product is already
-    // the perpendicular distance.
-    let d = p - l.p;
-    l.dir.x * d.y - l.dir.y * d.x
+/// A line between two solves. In `f32` the rounding of a point far from the origin is longer
+/// than the last steps of a fit.
+#[derive(Debug, Clone, Copy)]
+struct LineF64 {
+    p: Vector2<f64>,
+    /// Unit length.
+    dir: Vector2<f64>,
+}
+
+impl LineF64 {
+    /// Orthogonal distance from `q` to the line, signed by which side it falls on.
+    #[inline]
+    fn distance(&self, q: Point2f) -> f64 {
+        let (dx, dy) = (f64::from(q.x) - self.p.x, f64::from(q.y) - self.p.y);
+        self.dir.x * dy - self.dir.y * dx
+    }
+
+    fn to_f32(self) -> Line2f {
+        Line2f {
+            p: Point2f::new(self.p.x as f32, self.p.y as f32),
+            dir: Vec2f::new(self.dir.x as f32, self.dir.y as f32),
+        }
+    }
 }
 
 /// Fit a line by total least squares, optionally reweighted.
@@ -59,77 +75,109 @@ pub fn fit_line(pts: &[Point2f], cfg: &FitConfig) -> Result<Fit<Line2f>, Error> 
             got: pts.len(),
         });
     }
-    // RANSAC would drop a point that is not finite. Without it the first solve notices.
-    if cfg.ransac.is_some() {
+    // RANSAC and a loss that rejects would drop a point that is not finite. The first solve
+    // notices it by itself.
+    if cfg.ransac.is_some() || cfg.loss != RobustLoss::None {
         ensure_finite(pts)?;
     }
 
-    // A single gross outlier can flip the principal axis outright: 30 points
-    // on y = 10 plus one at (15, 60) makes the y-spread exceed the x-spread, so
-    // total least squares returns a near-*vertical* line. No amount of
-    // reweighting recovers from that — the starting guess is not merely
-    // inaccurate, it is orthogonal. RANSAC is the tool for that case, which is
-    // why `cfg.ransac` is honoured here and not quietly ignored.
-    let consensus = match cfg.ransac {
-        Some(rc) => Some(ransac_consensus(pts, &rc)?),
+    let agreed = match cfg.ransac {
+        Some(rc) => {
+            let found = consensus(pts, &rc, line_through, LineF64::distance);
+            let none = Error::Degenerate("line fit: RANSAC found no consensus");
+            Some(found.ok_or(none)?)
+        }
         None => None,
     };
-    let subset: Cow<'_, [Point2f]> = match &consensus {
+    let subset: Cow<'_, [Point2f]> = match &agreed {
         Some(idx) => idx.iter().map(|&i| pts[i as usize]).collect(),
         None => Cow::Borrowed(pts),
     };
 
-    let (mut line, mut normal) = solve_weighted(subset.iter().map(|&p| (p, 1.0)))?;
+    let (line, normal) = solve_weighted(subset.iter().map(|&p| (p, 1.0)))?;
     // Contour segmentation fits every candidate span this way, so the plain fit
     // allocates only the index list it returns.
     if cfg.loss == RobustLoss::None {
-        let used = consensus.unwrap_or_default();
+        let used = agreed.unwrap_or_default();
         // The closed form is the best fit.
         let status = FitStatus::Converged;
-        let fit = Fit::summarize(line, status, pts, used, (packed(normal), 2), line_distance)?;
-        return Ok(fit.with_extent(extent(&line, &subset)));
+        let model = line.to_f32();
+        let dist = |p| line.distance(p);
+        let fit = Fit::summarize(model, status, pts, used, (packed(normal), 2), dist)?;
+        return Ok(fit.with_extent(extent(&model, &subset)));
     }
 
-    let max_resid = subset
-        .iter()
-        .map(|&p| line_distance(&line, p).abs())
-        .fold(0.0f32, f32::max);
-    let mut weights = vec![1.0f64; subset.len()];
-    let mut status = FitStatus::NotConverged;
+    let reach = (subset.iter()).fold(0.0f64, |m, &p| m.max(line.distance(p).abs()));
+    let mut found = reweighted(&subset, cfg, (line, normal), reach as f32);
+    if cfg.max_iters > 0
+        && let Some(start) = best_start(&subset, cfg.loss, line_through, LineF64::distance)
+    {
+        found = better(
+            found,
+            reweighted(&subset, cfg, (start, [0.0; 4]), 0.0),
+            cfg.loss,
+        );
+    }
+    let Refined {
+        model: line,
+        status,
+        normal,
+        ..
+    } = found?;
 
+    // At the configured radius. A zero-weight point took no part in the fit.
+    let residuals = subset.iter().map(|&p| line.distance(p) as f32);
+    let used = Used::collect(cfg.loss, agreed.as_deref(), residuals, 2)?;
+    let model = line.to_f32();
+    let span = if used.inliers.len() == subset.len() {
+        extent(&model, &subset)
+    } else {
+        let kept: Vec<Point2f> = used.inliers.iter().map(|&i| pts[i as usize]).collect();
+        extent(&model, &kept)
+    };
+    let fit = Fit::robust(model, status, used, (normal, 2), normal[3])?;
+    Ok(fit.with_extent(span))
+}
+
+/// Iteratively reweighted solves from `start`, a line and its normal equations, with a Tukey
+/// radius that shrinks from `reach` to the configured one.
+fn reweighted(
+    pts: &[Point2f],
+    cfg: &FitConfig,
+    start: (LineF64, [f64; 4]),
+    reach: f32,
+) -> Result<Refined<LineF64>, Error> {
+    let (mut line, mut normal) = start;
+    let mut weights = vec![1.0f64; pts.len()];
+    let mut status = FitStatus::NotConverged;
     for iter in 0..cfg.max_iters {
         // Annealed — see `RobustLoss::annealed`: a fixed small Tukey radius
         // applied to a contaminated initial fit rejects the inliers.
-        let loss = cfg.loss.annealed(iter, max_resid);
-        for (w, &p) in weights.iter_mut().zip(subset.iter()) {
-            *w = loss.weight(line_distance(&line, p));
+        let loss = cfg.loss.annealed(iter, reach);
+        for (w, &p) in weights.iter_mut().zip(pts) {
+            *w = loss.weight(line.distance(p) as f32);
         }
         let next;
-        (next, normal) = solve_weighted(subset.iter().copied().zip(weights.iter().copied()))?;
-        // Converged when the direction and the anchor both stop moving — and
-        // only once annealing has reached the configured radius.
-        let moved = (next.p - line.p).norm() + (next.dir - line.dir).norm();
+        (next, normal) = solve_weighted(pts.iter().copied().zip(weights.iter().copied()))?;
+        // How far the line moved over its points: a turn counts by their RMS distance from
+        // the centroid.
+        let lever = ((normal[0] + normal[2]) / normal[3]).sqrt();
+        let moved = (next.p - line.p).norm() + (next.dir - line.dir).norm() * lever;
         line = next;
+        // Converged only once annealing has reached the configured radius.
         if loss == cfg.loss {
-            let magnitude = 1.0 + line.p.x.abs() + line.p.y.abs();
-            status = FitStatus::after(f64::from(moved), cfg.tol, f64::from(magnitude));
-        }
-        if moved < cfg.tol && loss == cfg.loss {
-            break;
+            status = FitStatus::after(moved, cfg.tol, lever);
+            if moved < f64::from(cfg.tol) {
+                break;
+            }
         }
     }
-
-    // At the configured radius. A zero-weight point took no part in the fit.
-    let residuals = subset.iter().map(|&p| line_distance(&line, p));
-    let used = Used::collect(cfg.loss, consensus.as_deref(), residuals, 2)?;
-    let span = if used.inliers.len() == subset.len() {
-        extent(&line, &subset)
-    } else {
-        let kept: Vec<Point2f> = used.inliers.iter().map(|&i| pts[i as usize]).collect();
-        extent(&line, &kept)
-    };
-    let fit = Fit::robust(line, status, used, (packed(normal), 2), normal[3])?;
-    Ok(fit.with_extent(span))
+    Ok(Refined {
+        model: line,
+        status,
+        normal: packed(normal),
+        loss: pts.iter().map(|&p| cfg.loss.rho(line.distance(p))).sum(),
+    })
 }
 
 fn packed([xx, xy, yy, weight]: [f64; 4]) -> [f64; PACKED] {
@@ -155,7 +203,7 @@ pub(super) fn inverse(_: &Line2f, normal: &[f64; PACKED]) -> Option<Matrix2<f64>
 /// carries the direction. It is returned beside the line, as `[xx, xy, yy, Σw]`.
 fn solve_weighted(
     pts: impl Iterator<Item = (Point2f, f64)> + Clone,
-) -> Result<(Line2f, [f64; 4]), Error> {
+) -> Result<(LineF64, [f64; 4]), Error> {
     let (mut sw, mut sx, mut sy) = (0.0f64, 0.0f64, 0.0f64);
     for (p, wi) in pts.clone() {
         sw += wi;
@@ -187,53 +235,26 @@ fn solve_weighted(
     // Principal direction: eigenvector of [[sxx, sxy], [sxy, syy]] for the
     // larger eigenvalue. The line runs along it; the residual is along the other.
     let theta = 0.5 * (2.0 * sxy).atan2(sxx - syy);
-    let dir = Vec2f::new(theta.cos() as f32, theta.sin() as f32);
-
-    let line = Line2f {
-        p: Point2f::new(cx as f32, cy as f32),
-        dir,
+    let line = LineF64 {
+        p: Vector2::new(cx, cy),
+        dir: Vector2::new(theta.cos(), theta.sin()),
     };
     Ok((line, [sxx, sxy, syy, sw]))
 }
 
-/// RANSAC over lines through two points, returning the consensus indices.
-fn ransac_consensus(pts: &[Point2f], rc: &super::RansacConfig) -> Result<Vec<u32>, Error> {
-    let n = pts.len();
-    let mut rng = Lcg::new(rc.seed);
-    let mut best: Vec<u32> = Vec::new();
-
-    for _ in 0..rc.iters {
-        let (i, j) = (rng.next_mod(n), rng.next_mod(n));
-        if i == j {
-            continue;
-        }
-        let dir = (pts[j] - pts[i]).normalized_or_zero();
-        if dir.norm() < 0.5 {
-            continue;
-        }
-        let hyp = Line2f { p: pts[i], dir };
-        let inl: Vec<u32> = pts
-            .iter()
-            .enumerate()
-            .filter(|&(_, &p)| line_distance(&hyp, p).abs() <= rc.inlier_tol)
-            .map(|(k, _)| k as u32)
-            .collect();
-        if inl.len() > best.len() {
-            best = inl;
-        }
-    }
-
-    if best.len() < rc.min_inliers.max(2) {
-        return Err(Error::Degenerate("line fit: RANSAC found no consensus"));
-    }
-    Ok(best)
+/// The line through two points, or `None` when they coincide.
+fn line_through([a, b]: [Point2f; 2]) -> Option<LineF64> {
+    let wide = |p: Point2f| Vector2::new(f64::from(p.x), f64::from(p.y));
+    let (p, d) = (wide(a), wide(b) - wide(a));
+    let norm = d.norm();
+    (norm > 0.0).then(|| LineF64 { p, dir: d / norm })
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{fit_line, line_distance};
+    use super::{fit_line, line_through};
     use crate::fit::{FitConfig, RansacConfig, RobustLoss};
-    use vm_primitives::{Line2f, Point2f, Vec2f};
+    use vm_primitives::{Point2f, Vec2f};
 
     fn on_line(a: Point2f, dir: Vec2f, n: usize, step: f32) -> Vec<Point2f> {
         (0..n).map(|i| a + dir * (i as f32 * step)).collect()
@@ -357,13 +378,11 @@ mod tests {
 
     #[test]
     fn distance_is_orthogonal_and_signed() {
-        let l = Line2f {
-            p: Point2f::new(0.0, 0.0),
-            dir: Vec2f::new(1.0, 0.0),
-        };
-        assert!((line_distance(&l, Point2f::new(5.0, 3.0)) - 3.0).abs() < 1e-6);
-        assert!((line_distance(&l, Point2f::new(5.0, -3.0)) + 3.0).abs() < 1e-6);
-        assert!(line_distance(&l, Point2f::new(100.0, 0.0)).abs() < 1e-6);
+        let l = line_through([Point2f::new(0.0, 0.0), Point2f::new(2.0, 0.0)]).expect("a line");
+        assert_eq!(l.distance(Point2f::new(5.0, 3.0)), 3.0);
+        assert_eq!(l.distance(Point2f::new(5.0, -3.0)), -3.0);
+        assert_eq!(l.distance(Point2f::new(100.0, 0.0)), 0.0);
+        assert!(line_through([Point2f::new(1.0, 2.0); 2]).is_none());
     }
 
     #[test]

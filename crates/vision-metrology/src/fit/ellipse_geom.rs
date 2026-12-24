@@ -83,11 +83,12 @@ impl EllipseF64 {
         Vector2::new(d.dot(&self.major), self.major.perp(&d))
     }
 
-    /// Whether the first-order distance `|F| / ‖∇F‖` from `p` is below `tol`.
+    /// The first-order distance `F / ‖∇F‖` of `p`: right near the curve, and half the distance
+    /// far outside it.
     ///
-    /// Free of root finding and of branches, for counting RANSAC inliers.
+    /// Free of root finding and of branches, for scoring many ellipses.
     #[inline]
-    pub(super) fn near(&self, p: Point2f, tol_sq: f64) -> bool {
+    pub(super) fn first_order(&self, p: Point2f) -> f64 {
         let d = self.local(p);
         let (inv_a2, inv_b2) = (
             1.0 / (self.axes.x * self.axes.x),
@@ -95,7 +96,9 @@ impl EllipseF64 {
         );
         let (gx, gy) = (d.x * inv_a2, d.y * inv_b2);
         let f = d.x * gx + d.y * gy - 1.0;
-        f * f < tol_sq * 4.0 * (gx * gx + gy * gy)
+        let slope = 2.0 * (gx * gx + gy * gy).sqrt();
+        // At the centre there is no direction, and the curve is a semi-axis away.
+        if slope > 0.0 { f / slope } else { -self.axes.y }
     }
 
     #[inline]
@@ -150,6 +153,7 @@ impl EllipseF64 {
     }
 }
 
+#[cfg(test)]
 impl From<&Ellipse2f> for EllipseF64 {
     fn from(e: &Ellipse2f) -> Self {
         let (sin, cos) = (e.angle as f64).sin_cos();

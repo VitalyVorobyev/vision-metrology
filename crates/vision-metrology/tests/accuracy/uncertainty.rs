@@ -307,7 +307,7 @@ fn a_line_states_its_spread() {
             }
         }
     }
-    worst.holds((0.8, 1.15), 0.12);
+    worst.holds((0.8, 1.15), 0.01);
 }
 
 fn circle_ratios(noise: Noise, n: usize, sigma: f64, r: f64, arc: f64) -> Case<3> {
@@ -344,7 +344,7 @@ fn a_circle_states_its_spread() {
             }
         }
     }
-    worst.holds((0.8, 1.15), 0.12);
+    worst.holds((0.8, 1.15), 0.03);
 }
 
 fn ellipse_ratios(noise: Noise, n: usize, sigma: f64, (a, b): (f64, f64), arc: f64) -> Case<5> {
@@ -372,7 +372,7 @@ fn an_ellipse_states_its_spread() {
     let mut worst = Worst::new("ellipse");
     for noise in NOISES {
         for n in [12, 32, 200] {
-            // Ten sound points for five parameters: every tenth fit keeps an outlier.
+            // Ten sound points for five parameters: one fit in fourteen keeps an outlier.
             if n < 32 && matches!(noise, Noise::Tukey(_, 0.2) | Noise::RansacTukey(..)) {
                 continue;
             }

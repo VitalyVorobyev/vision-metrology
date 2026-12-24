@@ -1,31 +1,43 @@
-//! RANSAC ellipse fitting.
-//!
-//! Iteratively samples 5 points, fits an ellipse through them, and scores it by
-//! counting inliers (points whose first-order distance is below a configurable
-//! threshold).
-//!
-//! The random state is a seeded LCG for full reproducibility (no external RNG
-//! dependency). The seed is stored in [`RansacConfig`](super::RansacConfig)
-//! and can be overridden.
-//!
-//! # Inlier distance
-//! We use the Sampson (first-order) approximation to the geometric distance:
-//!
-//! ```text
-//! d_sampson(p) = |F(p)| / ‖∇F(p)‖
-//! ```
-//!
-//! This is accurate to `O(distance²)` for points close to the ellipse and is
-//! cheap to compute without solving a quartic.
+//! Models through as few points as determine one, tried against all points: a RANSAC consensus,
+//! and the start of a robust fit through few points.
 
 use vm_primitives::{Error, Point2f};
 
-use super::conic::fit_fitzgibbon;
-use super::ellipse_geom::EllipseF64;
+use super::uncertainty::PACKED;
+use super::{FitStatus, RansacConfig, RobustLoss};
 
-// ---------------------------------------------------------------------------
-// Minimal LCG PRNG (reproducible, no-std compatible)
-// ---------------------------------------------------------------------------
+/// Where a robust refinement ended.
+pub(super) struct Refined<M> {
+    pub(super) model: M,
+    pub(super) status: FitStatus,
+    /// The packed normal equations at the final weights.
+    pub(super) normal: [f64; PACKED],
+    /// The sum of the configured loss over the points.
+    pub(super) loss: f64,
+}
+
+/// `other` where it has a clearly smaller sum of the loss than `found`: by more than a quarter of
+/// what one rejected point adds.
+///
+/// Among few points a Tukey loss is often a little smaller where it drops a sound point or two and
+/// follows the noise of the rest. A fit that has kept an outlier is further off.
+pub(super) fn better<M>(
+    found: Result<Refined<M>, Error>,
+    other: Result<Refined<M>, Error>,
+    loss: RobustLoss,
+) -> Result<Refined<M>, Error> {
+    let (Ok(a), Ok(b)) = (&found, &other) else {
+        return found.or(other);
+    };
+    let unfinished = [a.status, b.status].contains(&FitStatus::NotConverged);
+    let clear = b.loss < a.loss - 0.25 * loss.rho(f64::INFINITY);
+    let mut best = if clear { other } else { found }?;
+    // With a larger budget the other one could win.
+    if unfinished {
+        best.status = FitStatus::NotConverged;
+    }
+    Ok(best)
+}
 
 /// Linear congruential generator with Knuth parameters.
 ///
@@ -47,112 +59,160 @@ impl Lcg {
     }
 }
 
-// ---------------------------------------------------------------------------
-// RANSAC sampling
-// ---------------------------------------------------------------------------
+/// Every subset is tried where there are no more than this, and as many random ones otherwise. A
+/// third of the points being outliers, 33 of 250 subsets of five have none.
+const SUBSETS: usize = 250;
 
-/// Sample 5 distinct indices from `[0, n)` using the LCG.
-fn sample5(rng: &mut Lcg, n: usize, out: &mut [usize; 5]) {
-    let mut used = [usize::MAX; 5];
-    let mut count = 0;
-    while count < 5 {
-        let idx = rng.next_mod(n);
-        if !used[..count].contains(&idx) {
-            out[count] = idx;
-            used[count] = idx;
-            count += 1;
+/// With more points than this a robust fit finds its own way from the fit to all of them.
+const FEW_POINTS: usize = 32;
+
+/// How many ways there are to choose `k` of `n`, or `None` beyond `usize`.
+fn choose(n: usize, k: usize) -> Option<usize> {
+    if k > n {
+        return Some(0);
+    }
+    (0..k).try_fold(1usize, |c, i| {
+        Some(c.checked_mul(n.checked_sub(i)?)? / (i + 1))
+    })
+}
+
+/// Call `f` with every choice of `K` of `0..n`, ascending.
+fn for_each<const K: usize>(n: usize, mut f: impl FnMut([usize; K])) {
+    if K > n {
+        return;
+    }
+    let mut at: [usize; K] = std::array::from_fn(|i| i);
+    loop {
+        f(at);
+        let Some(i) = (0..K).rev().find(|&i| at[i] < n - K + i) else {
+            return;
+        };
+        at[i] += 1;
+        for j in i + 1..K {
+            at[j] = at[j - 1] + 1;
         }
     }
 }
 
-// ---------------------------------------------------------------------------
-// RANSAC entry point
-// ---------------------------------------------------------------------------
+/// Call `f` with every choice of `K` of `0..n` where there are at most `draws` or [`SUBSETS`]
+/// of them, and otherwise with `draws` random ones.
+fn subsets<const K: usize>(n: usize, draws: usize, seed: u64, mut f: impl FnMut([usize; K])) {
+    if choose(n, K).is_some_and(|c| c <= draws.max(SUBSETS)) {
+        return for_each(n, f);
+    }
+    let mut rng = Lcg::new(seed);
+    for _ in 0..draws {
+        let mut at = [usize::MAX; K];
+        for i in 0..K {
+            while at[i] == usize::MAX || at[..i].contains(&at[i]) {
+                at[i] = rng.next_mod(n);
+            }
+        }
+        f(at);
+    }
+}
 
-/// Run RANSAC ellipse fitting over `pts`.
+/// The model through `K` of the points with the smallest sum of a Tukey loss over all of them, or
+/// `None` when the loss is another one or the points are many.
 ///
-/// # Parameters
-/// - `pts`: input point set (in pixel coordinates).
-/// - `ransac_iters`: number of RANSAC iterations.
-/// - `inlier_tol`: Sampson distance threshold in pixels.
-/// - `min_inliers`: minimum number of inliers to accept a hypothesis.
-/// - `rng_seed`: seed for the internal LCG; use a fixed value for reproducibility.
-///
-/// # Returns
-/// The best-fitting ellipse found, or `Err` when:
-/// - Fewer than 5 points are provided.
-/// - No hypothesis accumulates at least `min_inliers` inliers.
-///
-/// # Algorithm
-/// 1. Sample 5 random points and fit an ellipse through them.
-/// 2. If there is none, discard the hypothesis.
-/// 3. Count inliers.
-/// 4. After all iterations, re-fit on best inlier set using Fitzgibbon.
-pub(super) fn ransac_fit_ellipse(
+/// That loss has a minimum near every set of points that agree, and descending from the fit to all
+/// points can end in the wrong one.
+pub(super) fn best_start<const K: usize, M>(
     pts: &[Point2f],
-    ransac_iters: usize,
-    inlier_tol: f32,
-    min_inliers: usize,
-    rng_seed: u64,
-) -> Result<EllipseF64, Error> {
-    if pts.len() < 5 {
-        return Err(Error::InsufficientData {
-            need: 5,
-            got: pts.len(),
-        });
+    loss: RobustLoss,
+    through: impl Fn([Point2f; K]) -> Option<M>,
+    distance: impl Fn(&M, Point2f) -> f64,
+) -> Option<M> {
+    let n = pts.len();
+    if n <= K || n > FEW_POINTS || !matches!(loss, RobustLoss::Tukey { .. }) {
+        return None;
     }
-
-    let mut rng = Lcg::new(rng_seed);
-    let tol_sq = (inlier_tol as f64).powi(2);
-    let mut best: Option<(usize, EllipseF64)> = None;
-    let mut sample = [0usize; 5];
-
-    for _ in 0..ransac_iters {
-        // Sample 5 points
-        if pts.len() == 5 {
-            sample = [0, 1, 2, 3, 4];
-        } else {
-            sample5(&mut rng, pts.len(), &mut sample);
-        }
-
-        let Ok(hyp) = fit_fitzgibbon(&sample.map(|i| pts[i])) else {
-            continue;
+    let mut best: Option<(f64, M)> = None;
+    let consider = |at: [usize; K]| {
+        let Some(model) = through(at.map(|i| pts[i])) else {
+            return;
         };
-        let count = pts.iter().filter(|&&p| hyp.near(p, tol_sq)).count();
-        if count > best.map_or(0, |(n, _)| n) {
-            best = Some((count, hyp));
-        }
-    }
-
-    let hyp = match best {
-        Some((count, hyp)) if count >= min_inliers => hyp,
-        _ => {
-            return Err(Error::Degenerate(
-                "RANSAC: insufficient inliers for ellipse fit",
-            ));
+        let sum: f64 = pts.iter().map(|&p| loss.rho(distance(&model, p))).sum();
+        if best.as_ref().is_none_or(|b| sum < b.0) {
+            best = Some((sum, model));
         }
     };
-
-    // Re-fit on all inliers
-    let inliers: Vec<Point2f> = pts
-        .iter()
-        .copied()
-        .filter(|&p| hyp.near(p, tol_sq))
-        .collect();
-    fit_fitzgibbon(&inliers)
+    subsets(n, SUBSETS, 0, consider);
+    best.map(|b| b.1)
 }
 
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
+/// The points within the tolerance of the best model through `K` of them, ascending: at least
+/// `min_inliers`.
+///
+/// The best model has the smallest sum of squared distances, with a point beyond the tolerance
+/// counted as at it. The number of inliers alone cannot tell a model that they lie on from one that
+/// they are all just within reach of.
+pub(super) fn consensus<const K: usize, M>(
+    pts: &[Point2f],
+    rc: &RansacConfig,
+    through: impl Fn([Point2f; K]) -> Option<M>,
+    distance: impl Fn(&M, Point2f) -> f64,
+) -> Option<Vec<u32>> {
+    let (n, tol) = (pts.len(), f64::from(rc.inlier_tol));
+    let need = rc.min_inliers.max(K);
+    let mut best: Option<(f64, usize, M)> = None;
+    let consider = |at: [usize; K]| {
+        let Some(model) = through(at.map(|i| pts[i])) else {
+            return;
+        };
+        let (mut count, mut sum) = (0, 0.0);
+        for &p in pts {
+            let d = distance(&model, p).abs();
+            let near = d <= tol;
+            count += usize::from(near);
+            sum += if near { d * d } else { tol * tol };
+        }
+        // At a tolerance of 0 the sums are equal.
+        let ahead = |b: &(f64, usize, M)| sum < b.0 || (sum == b.0 && count > b.1);
+        if count >= need && best.as_ref().is_none_or(ahead) {
+            best = Some((sum, count, model));
+        }
+    };
+    subsets(n, rc.iters, rc.seed, consider);
+    let (.., model) = best?;
+    let near = |&(_, &p): &(u32, &Point2f)| distance(&model, p).abs() <= tol;
+    Some((0u32..).zip(pts).filter(near).map(|(i, _)| i).collect())
+}
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use core::f32::consts::PI;
-    use vm_primitives::Vec2f;
 
-    use vm_primitives::Ellipse2f;
+    use vm_primitives::{Ellipse2f, Point2f, Vec2f};
+
+    use super::{Lcg, choose, for_each};
+    use crate::fit::{FitConfig, RansacConfig, fit_ellipse};
+
+    fn ransac(iters: usize, inlier_tol: f32, min_inliers: usize) -> FitConfig {
+        let ransac = RansacConfig {
+            iters,
+            inlier_tol,
+            min_inliers,
+            seed: 42,
+        };
+        FitConfig {
+            ransac: Some(ransac),
+            ..FitConfig::default()
+        }
+    }
+
+    #[test]
+    fn every_subset_comes_once() {
+        for n in 0..9 {
+            let mut seen = Vec::new();
+            for_each::<3>(n, |at| seen.push(at));
+            assert_eq!(Some(seen.len()), choose(n, 3), "{n}");
+            assert!(seen.windows(2).all(|w| w[0] < w[1]), "{n}: {seen:?}");
+            assert!(seen.iter().all(|a| a[0] < a[1] && a[1] < a[2] && a[2] < n));
+        }
+        assert_eq!(choose(3, 5), Some(0));
+        assert_eq!(choose(usize::MAX, 3), None);
+    }
 
     fn ellipse_points_with_noise(ell: &Ellipse2f, n: usize, noise: f32, seed: u64) -> Vec<Point2f> {
         let mut rng = Lcg::new(seed);
@@ -191,9 +251,9 @@ mod tests {
             ));
         }
 
-        let result = ransac_fit_ellipse(&pts, 200, 2.0, 60, 42)
-            .expect("RANSAC should converge")
-            .to_f32();
+        let result = fit_ellipse(&pts, &ransac(200, 2.0, 60))
+            .expect("a consensus")
+            .model;
 
         assert!(
             (result.center.x - 50.0).abs() < 1.0,
@@ -218,12 +278,6 @@ mod tests {
     }
 
     #[test]
-    fn ransac_fails_with_too_few_points() {
-        let pts = vec![Point2f::new(1.0, 2.0); 4];
-        assert!(ransac_fit_ellipse(&pts, 10, 1.0, 5, 0).is_err());
-    }
-
-    #[test]
     fn ransac_fails_with_all_outliers() {
         // All 30 points uniformly random (no coherent ellipse).
         let mut rng = Lcg::new(7);
@@ -231,6 +285,6 @@ mod tests {
             .map(|_| Point2f::new(rng.next_mod(100) as f32, rng.next_mod(100) as f32))
             .collect();
         // With a very strict inlier requirement (50 inliers from 30 points), must fail.
-        assert!(ransac_fit_ellipse(&pts, 50, 0.5, 50, 0).is_err());
+        assert!(fit_ellipse(&pts, &ransac(50, 0.5, 50)).is_err());
     }
 }

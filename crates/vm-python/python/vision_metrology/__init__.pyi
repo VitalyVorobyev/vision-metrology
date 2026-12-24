@@ -1162,8 +1162,9 @@ class PoseFit:
 
     `tx`, `ty`, `rms` and `max_dev` are in the units of the points. `scale` is 1.0
     for a rigid fit. `covariance` is (3, 3) over `(angle, tx, ty)` for a rigid fit
-    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` for
-    a similarity fitted to two pairs."""
+    and (4, 4) over `(angle, tx, ty, ln scale)` for a similarity; it is `None` when
+    the fit did not converge, when a Tukey radius lies inside the noise, and for a
+    similarity fitted to two pairs."""
 
     @property
     def angle(self) -> float:

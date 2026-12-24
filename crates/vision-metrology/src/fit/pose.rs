@@ -37,7 +37,7 @@ use nalgebra::{Matrix2, Matrix3, Matrix4, SMatrix, Vector2};
 use vm_primitives::{Error, Isometry2f, Point2f, Similarity2f, Vec2f};
 
 use super::ransac::Lcg;
-use super::uncertainty::Evidence;
+use super::uncertainty::{Evidence, Influence};
 use super::{Fit, FitConfig, FitStatus, RansacConfig, RobustLoss};
 
 /// A support whose spread is below this fraction of its coordinate magnitude is
@@ -64,23 +64,28 @@ pub struct RigidFit {
     /// are rad², the points' unit squared, and their products.
     ///
     /// It is the inverse of the normal equations at the final weights, scaled
-    /// by the residual variance `Σ w r² / (2·n_used − 3)`. It describes random
+    /// by the residual variance: `Σ w r² / (2·n_used − 3)`, corrected for what a
+    /// robust loss does to the residuals. It describes random
     /// error in the pairs used. It does not cover a wrong matching. It is as
     /// accurate for a support far from the origin as for one at it.
-    pub cov: Matrix3<f64>,
+    ///
+    /// `None` when the fit did not converge, or when a Tukey radius lies inside the noise.
+    pub cov: Option<Matrix3<f64>>,
 }
 
 impl RigidFit {
     /// Covariance of the mapped point `model · p`, from [`cov`](Self::cov).
+    /// `None` when `cov` is.
     ///
     /// The translation's own variance grows with the distance from the support
     /// to the origin of `src`, because a rotation error swings it. This gives
     /// the uncertainty where it is needed.
-    pub fn point_covariance(&self, p: Point2f) -> Matrix2<f64> {
+    pub fn point_covariance(&self, p: Point2f) -> Option<Matrix2<f64>> {
+        let cov = self.cov?;
         let u = (self.fit.model * p).coords - self.fit.model.translation.vector;
         let (ux, uy) = (u.x as f64, u.y as f64);
         let j = SMatrix::<f64, 2, 3>::new(-uy, 1.0, 0.0, ux, 0.0, 1.0);
-        j * self.cov * j.transpose()
+        Some(j * cov * j.transpose())
     }
 }
 
@@ -97,9 +102,11 @@ pub struct SimilarityFit {
     /// relative error of the scale.
     ///
     /// It is the inverse of the normal equations at the final weights, scaled
-    /// by the residual variance `Σ w r² / (2·n_used − 4)`. `None` when the fit
+    /// by the residual variance: `Σ w r² / (2·n_used − 4)`, corrected for what a
+    /// robust loss does to the residuals. `None` when the fit
     /// used two pairs: they determine a similarity exactly and leave no
-    /// residual to estimate a variance from.
+    /// residual to estimate a variance from. Also `None` when the fit did not converge, or when
+    /// a Tukey radius lies inside the noise.
     pub cov: Option<Matrix4<f64>>,
 }
 
@@ -167,8 +174,8 @@ pub fn fit_rigid(
     cfg: &FitConfig,
 ) -> Result<RigidFit, Error> {
     let s = fit_pose(false, src, dst, weights, cfg)?;
-    let dof = (2 * s.used.len() - 3) as f64;
-    let cov = s.levers.covariance(false)?.fixed_view::<3, 3>(0, 0) * (s.sum_sq / dof);
+    let unit = s.levers.covariance(false)?;
+    let cov = (s.variance(3)).map(|v| unit.fixed_view::<3, 3>(0, 0) * v);
     let model = Isometry2f::new(s.pose.translation(), s.pose.theta() as f32);
     Ok(RigidFit {
         fit: s.into_fit(model),
@@ -180,7 +187,9 @@ pub fn fit_rigid(
 /// `dst ≈ T · src`.
 ///
 /// The arguments, the support it accepts and the errors are those of
-/// [`fit_rigid`]. Use it when the scale between the two point sets is not
+/// [`fit_rigid`]. With RANSAC, the destinations of the consensus must also spread by more than
+/// `inlier_tol` (their RMS distance from their mean): a similarity can shrink every source onto one
+/// point, so pairs that all end there do not tell a pose. Use it when the scale between the two point sets is not
 /// known, for example reference coordinates in millimetres against uncalibrated
 /// pixels. When the scale is known, [`fit_rigid`] on points brought to one unit
 /// is the tighter fit.
@@ -209,12 +218,8 @@ pub fn fit_similarity(
     cfg: &FitConfig,
 ) -> Result<SimilarityFit, Error> {
     let s = fit_pose(true, src, dst, weights, cfg)?;
-    let dof = 2 * s.used.len() - 4;
-    let cov = if dof == 0 {
-        None
-    } else {
-        Some(s.levers.covariance(true)? * (s.sum_sq / dof as f64))
-    };
+    let unit = s.levers.covariance(true)?;
+    let cov = s.variance(4).map(|v| unit * v);
     let model = Similarity2f::new(
         s.pose.translation(),
         s.pose.theta() as f32,
@@ -316,13 +321,26 @@ struct Solved {
     pose: Pose,
     status: FitStatus,
     used: Vec<u32>,
-    sum_sq: f64,
+    influence: Influence,
+    /// The sum of the loss weights, over both coordinates of each pair.
+    weight: f64,
     rms: f32,
     max_dev: f32,
     levers: Levers,
 }
 
 impl Solved {
+    /// The variance of one coordinate, for a model of `params` parameters. `None` when no
+    /// residual is left for it, or the fit is not one to state it for.
+    fn variance(&self, params: usize) -> Option<f64> {
+        let n = 2 * self.used.len();
+        if n <= params || self.status != FitStatus::Converged {
+            return None;
+        }
+        let mean_sq = self.influence.mean_sq(self.weight, n, params);
+        Some(mean_sq * n as f64 / (n - params) as f64).filter(|v| v.is_finite())
+    }
+
     fn into_fit<M>(self, model: M) -> Fit<M> {
         Fit {
             model,
@@ -378,9 +396,7 @@ fn fit_pose(
             let moved = shift + turn * sol.spread;
             sol = next;
             if loss == cfg.loss {
-                let t = sol.pose.t;
-                let magnitude = sol.spread * sol.pose.scale + t.x.abs() + t.y.abs();
-                status = FitStatus::after(moved, cfg.tol, magnitude);
+                status = FitStatus::after(moved, cfg.tol, sol.spread * sol.pose.scale);
             }
             if moved < cfg.tol as f64 && loss == cfg.loss {
                 break;
@@ -393,7 +409,8 @@ fn fit_pose(
 
     let pose = sol.pose;
     let mut used = Vec::with_capacity(support.len());
-    let (mut sum_sq, mut sum_r2, mut max_dev) = (0.0f64, 0.0f64, 0.0f64);
+    let (mut sum_r2, mut max_dev) = (0.0f64, 0.0f64);
+    let (mut influence, mut loss_weight) = (Influence::default(), 0.0f64);
     let (mut weight, mut mean) = (0.0f64, Vector2::<f64>::zeros());
     for (k, &i) in support.iter().enumerate() {
         if w[k] <= 0.0 {
@@ -401,7 +418,14 @@ fn fit_pose(
         }
         used.push(i);
         let r2 = pose.residual_sq(p[k], q[k]);
-        sum_sq += w[k] * r2;
+        // A residual has two coordinates. Along itself a change of it moves the influence by the
+        // slope of the loss, and across itself, where it only turns, by the weight.
+        let (lw, r2_base) = (w[k] / base[k], base[k] * r2);
+        let slope = cfg.loss.slope(lw);
+        influence.square += lw * lw * r2_base;
+        influence.slope += slope + lw;
+        influence.slope_sq += slope * slope + lw * lw;
+        loss_weight += 2.0 * lw;
         sum_r2 += r2;
         max_dev = max_dev.max(r2);
         weight += w[k];
@@ -424,7 +448,8 @@ fn fit_pose(
         rms: (sum_r2 / used.len() as f64).sqrt() as f32,
         max_dev: max_dev as f32,
         used,
-        sum_sq,
+        influence,
+        weight: loss_weight,
         levers: Levers {
             weight,
             mean,
@@ -549,6 +574,14 @@ fn solve(similarity: bool, p: &[Point2f], q: &[Point2f], w: &[f64]) -> Result<So
     })
 }
 
+/// Mean squared distance of points from their mean.
+fn spread_sq(pts: impl Iterator<Item = Point2f> + Clone) -> f64 {
+    let wide = |p: Point2f| Vector2::new(f64::from(p.x), f64::from(p.y));
+    let n = pts.clone().count().max(1) as f64;
+    let mean = pts.clone().map(wide).sum::<Vector2<f64>>() / n;
+    pts.map(|p| (wide(p) - mean).norm_squared()).sum::<f64>() / n
+}
+
 /// RANSAC over two-pair hypotheses, returning the consensus indices, ascending.
 ///
 /// The best hypothesis is then refitted on its own consensus and the consensus
@@ -566,6 +599,13 @@ fn consensus(
     let tol = rc.inlier_tol as f64;
     let tol_sq = tol * tol;
     let inlier = |pose: &Pose, i: u32| pose.residual_sq(src[i as usize], dst[i as usize]) <= tol_sq;
+    // A similarity can shrink all sources onto one scene point, and then every pair that ends
+    // there agrees with it, whatever its source.
+    let collapsed = |pose: &Pose| {
+        let ends = |k: &&u32| inlier(pose, **k);
+        let ends = active.iter().filter(ends).map(|&k| dst[k as usize]);
+        similarity && spread_sq(ends) <= tol_sq
+    };
     let mut rng = Lcg::new(rc.seed);
     let mut best: Option<(usize, Pose)> = None;
 
@@ -590,7 +630,7 @@ fn consensus(
             continue;
         };
         let count = active.iter().filter(|&&k| inlier(&hyp.pose, k)).count();
-        if best.is_none_or(|(n, _)| count > n) {
+        if best.is_none_or(|(n, _)| count > n) && !collapsed(&hyp.pose) {
             best = Some((count, hyp.pose));
         }
     }
