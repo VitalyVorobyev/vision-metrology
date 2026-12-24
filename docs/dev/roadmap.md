@@ -126,7 +126,7 @@ Each waits for its trigger. What stays outside the library is in
   observed standard deviation on those parts, in `docs/evidence/`.
 - **A detector of thin lines.** Needs photographs of scratches on real parts next to good parts, and
   a rule written before they are scored. The [last candidate](../evidence/surface.md#thin-lines-not-in-the-library)
-  led in nine of ten comparisons where the rule asked for ten, at about 100 times the time of a local mean.
+  led clearly in nine of ten comparisons where the rule asked for ten, at about 100 times the time of a local mean.
 - **Instance selection on independent boards.** Needs labelled images of several boards,
   split by board. Until then no default of the search changes on the evidence of
   [one board](../evidence/pcb.md#pose-limits).

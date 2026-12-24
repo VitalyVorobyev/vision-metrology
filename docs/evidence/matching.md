@@ -27,14 +27,16 @@ angle or a 25 px offset lowers the ZNCC by 0.3 or more, which `tests/corrmatch_b
 pins.
 
 **A higher score is not a better pose.** In the dark field the floor decides the score, while the
-pose hardly changes. The median ZNCC stays between 0.967 and 0.973, and the angle agrees with the one
-found under the bright field, less the median difference, slightly worse at the highest floors. At
-floor 350 one frame is 1.9° off. At 1000 a search takes ten times as long as at 600:
+pose hardly changes. The median ZNCC stays between 0.967 and 0.973. At every floor 95% of the angles agree
+within 0.2° with those found under the bright field, less the median difference; at floor 350 one frame is
+1.9° off. At 1000 a search takes ten times as long as at 600. Both angles come from a search with one taught
+part, so an error that they share does not show. The [next section](#real-data-how-accurate-the-poses-are)
+measures the error itself:
 
 | Floor | 0 | 350 | 600 | 800 | 1000 | 1200 |
 |---|---:|---:|---:|---:|---:|---:|
 | Median score | 0.781 | 0.812 | 0.921 | 0.943 | 0.999 | 0.999 |
-| Angle, 95% within | 0.08° | 0.15° | 0.11° | 0.12° | 0.16° | 0.17° |
+| Angle, 95% within | 0.10° | 0.19° | 0.11° | 0.19° | 0.18° | 0.19° |
 | Time | 7.9 ms | 8.5 ms | 6.3 ms | 7.4 ms | 62 ms | 43 ms |
 
 A model built under dome illumination (floor 400) and searched against the *dark-field*
