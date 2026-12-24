@@ -91,7 +91,8 @@ The other workflows:
    the root `Cargo.toml`. `pyproject.toml` takes it from there. The path dependencies between
    the crates, `playbook/wasm`, the lab (`package.json`, `tauri.conf.json`, its `Cargo.toml`)
    and four `Cargo.lock` files repeat it.
-2. Merge that change to `main`.
+2. Merge that change to `main`, and start the audit on it: `gh workflow run audit.yml --ref main`.
+   It must pass before the tag; nothing checks that.
 3. On a Mac, run `tools/test-mac.sh` on that commit and test its macOS wheel (above), then push the tag `vX.Y.Z`. The tag
    publishes both crates and the npm package over OIDC trusted publishing (crates.io workflow `release-crates.yml`, environment `crates-io`;
    npm workflow `release-npm.yml`, environment `npm`). A published GitHub release for the
