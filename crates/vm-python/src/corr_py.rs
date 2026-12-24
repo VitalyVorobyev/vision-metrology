@@ -2,11 +2,13 @@
 //! `find` / `find_topk`) and inter-frame subpixel `displacement`.
 //!
 //! A template takes `uint8`, `uint16` or `float32` and searches scenes of its own dtype.
-//! `displacement` takes `uint8` only.
+//! `displacement` takes the same three, one for both images.
 
-use crate::convert::In2;
 use crate::error::value_error;
+use crate::fit_py::matrix;
 use crate::repr::{boolean, opt};
+use nalgebra::{Matrix2, Matrix3};
+use numpy::PyArray2;
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::PyList;
@@ -17,20 +19,28 @@ use vision_metrology::corr::{
 };
 
 use crate::config::{CorrConfig, CorrTemplateConfig, DisplacementConfig};
-use crate::convert::{AnyImage, any_image_from_numpy, image_from_numpy, to_rect, with_any_image};
+use crate::convert::{AnyImage, any_image_from_numpy, to_rect, with_any_image};
 
 /// One match: the template's centre in scene coordinates, its rotation
 /// (radians, zero unless the search enabled rotation), and a correlation
 /// score. Not `ShapeMatch`: `score` is a raw correlation coefficient (ZNCC
 /// in `[-1, 1]`, or a negative mean squared difference for `metric='ssd'`), not an
 /// occlusion-robust `1 - occluded_fraction`, and there is no scale.
-#[pyclass(get_all, skip_from_py_object)]
+#[pyclass(skip_from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct CorrMatch {
+    #[pyo3(get)]
     pub x: f32,
+    #[pyo3(get)]
     pub y: f32,
+    #[pyo3(get)]
     pub angle: f32,
+    #[pyo3(get)]
     pub score: f32,
+    /// Whether the image fixes the pose.
+    #[pyo3(get)]
+    pub fixed: bool,
+    covariance: Option<Matrix3<f64>>,
 }
 
 impl From<vision_metrology::corr::CorrMatch> for CorrMatch {
@@ -40,16 +50,28 @@ impl From<vision_metrology::corr::CorrMatch> for CorrMatch {
             y: m.position.y,
             angle: m.angle,
             score: m.score,
+            fixed: m.fixed,
+            covariance: m.covariance,
         }
     }
 }
 
 #[pymethods]
 impl CorrMatch {
+    /// `(3, 3)` covariance of x, y in pixels and the angle in radians.
+    #[getter]
+    fn covariance(&self, py: Python<'_>) -> Option<Py<PyArray2<f64>>> {
+        self.covariance.map(|c| matrix(py, &c))
+    }
+
     fn __repr__(&self) -> String {
         format!(
-            "CorrMatch(x={:.3}, y={:.3}, angle={:.4}, score={:.4})",
-            self.x, self.y, self.angle, self.score
+            "CorrMatch(x={:.3}, y={:.3}, angle={:.4}, score={:.4}, fixed={})",
+            self.x,
+            self.y,
+            self.angle,
+            self.score,
+            boolean(self.fixed)
         )
     }
 }
@@ -224,18 +246,30 @@ pub fn find_topk<'py>(
 /// `config.refine` requests it) only refines `(dx, dy)` — it has no score of its own.
 ///
 /// Check `status` first: only "accepted" is a measurement. The others are "low_texture"
-/// (`dx`, `dy` and `score` are `None`), "low_score", "search_boundary" and "image_edge".
-#[pyclass(get_all, skip_from_py_object)]
+/// (`dx`, `dy` and `score` are `None`), "low_score", "search_boundary", "image_edge" and
+/// "not_fixed".
+#[pyclass(skip_from_py_object)]
 #[derive(Debug, Clone, Copy)]
 pub struct Displacement {
+    #[pyo3(get)]
     pub dx: Option<f32>,
+    #[pyo3(get)]
     pub dy: Option<f32>,
+    #[pyo3(get)]
     pub score: Option<f32>,
+    #[pyo3(get)]
     pub status: &'static str,
+    covariance: Option<Matrix2<f64>>,
 }
 
 #[pymethods]
 impl Displacement {
+    /// `(2, 2)` covariance of `(dx, dy)` in px²; `None` where the shift was not refined.
+    #[getter]
+    fn covariance(&self, py: Python<'_>) -> Option<Py<PyArray2<f64>>> {
+        self.covariance.map(|c| matrix(py, &c))
+    }
+
     fn __repr__(&self) -> String {
         format!(
             "Displacement(dx={}, dy={}, score={}, status='{}')",
@@ -247,7 +281,8 @@ impl Displacement {
     }
 }
 
-/// Tracks `config.window` (in `prev`) into `curr`. Both `(H, W)` `uint8`.
+/// Tracks `config.window` (in `prev`) into `curr`. Both `(H, W)`, of one dtype:
+/// `uint8`, `uint16` or `float32`.
 ///
 /// Two-stage: a bounded ZNCC search (corrmatch, rotation off) around the
 /// window's position in `prev`, then — by default — translation-only
@@ -257,26 +292,42 @@ impl Displacement {
 ///
 /// A window that is not found is a result, whose `status` says why: a correlation below
 /// `min_score` ("low_score"), or a window that matches better just outside `search` than
-/// inside it ("search_boundary"). Only placements with the whole window inside `curr` are
+/// inside it ("search_boundary"), or a window that does not fix the shift in every direction,
+/// as at a straight edge ("not_fixed"). Only placements with the whole window inside `curr` are
 /// searched: check `status`, or keep the window `search` pixels from every edge. Raises
 /// `ValueError` for a window or a search radius that does not fit the images.
 #[pyfunction]
 pub fn displacement(
     py: Python<'_>,
-    prev: In2<'_, u8>,
-    curr: In2<'_, u8>,
+    prev: &Bound<'_, PyAny>,
+    curr: &Bound<'_, PyAny>,
     config: &DisplacementConfig,
 ) -> PyResult<Displacement> {
-    let prev_img = image_from_numpy(py, &prev)?;
-    let curr_img = image_from_numpy(py, &curr)?;
+    let prev = any_image_from_numpy(py, prev)?;
+    let curr = any_image_from_numpy(py, curr)?;
     let cfg = config.to_native();
-    let d = py
-        .detach(|| native_displacement(prev_img.as_view(), curr_img.as_view(), &cfg))
-        .map_err(value_error)?;
+    let d = match (&prev, &curr) {
+        (AnyImage::U8(a), AnyImage::U8(b)) => {
+            py.detach(|| native_displacement(a.as_view(), b.as_view(), &cfg))
+        }
+        (AnyImage::U16(a), AnyImage::U16(b)) => {
+            py.detach(|| native_displacement(a.as_view(), b.as_view(), &cfg))
+        }
+        (AnyImage::F32(a), AnyImage::F32(b)) => {
+            py.detach(|| native_displacement(a.as_view(), b.as_view(), &cfg))
+        }
+        _ => {
+            return Err(PyValueError::new_err(
+                "prev and curr must have the same dtype",
+            ));
+        }
+    };
+    let d = d.map_err(value_error)?;
     Ok(Displacement {
         dx: d.shift.map(|s| s.x),
         dy: d.shift.map(|s| s.y),
         score: d.score,
         status: d.status.as_str(),
+        covariance: d.covariance,
     })
 }

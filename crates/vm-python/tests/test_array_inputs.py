@@ -1020,8 +1020,7 @@ def test_boundaries_states_no_upper_limit_on_labels():
 @pytest.mark.parametrize("call, parameter", [
     (lambda: vm.adaptive_threshold(RGB), "img"),
     (lambda: vm.box_mean(RGB, 1), "img"),
-    (lambda: vm.displacement(RGB, bracket(), vm.DisplacementConfig(window=RECT)), "prev"),
-], ids=["adaptive_threshold", "box_mean", "displacement"])
+], ids=["adaptive_threshold", "box_mean"])
 def test_a_colour_image_is_refused_by_a_uint8_function(call, parameter):
     with pytest.raises(TypeError) as error:
         call()
