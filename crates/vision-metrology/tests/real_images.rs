@@ -143,7 +143,7 @@ fn a_covered_photo_part_stays_in_place() {
 fn search_sweep() {
     let board = photo::load_source("pico2_pcb.png").unwrap().luma;
     let (_, model) = pcb::pad_model(&board).unwrap();
-    let mut matcher = ShapeMatcher::new();
+    let mut matcher = thread_counts::ShapeMatcher::new();
     let truth = pcb::pads();
     let mut cfg = pcb::pad_search();
     for threshold in [0.65, 0.70] {
