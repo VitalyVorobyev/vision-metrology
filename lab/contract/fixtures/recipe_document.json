@@ -149,7 +149,8 @@
       "nominal": 24.0,
       "lower": 23.4,
       "upper": 24.6,
-      "k": 2.0
+      "k": 2.0,
+      "allowance": 0.0
     },
     {
       "name": "height",
@@ -163,7 +164,8 @@
       "nominal": 80.0,
       "lower": 79.4,
       "upper": 80.6,
-      "k": 2.0
+      "k": 2.0,
+      "allowance": 0.0
     },
     {
       "name": "parallel",
@@ -177,7 +179,23 @@
       "nominal": 0.0,
       "lower": null,
       "upper": 0.5,
-      "k": 2.0
+      "k": 2.0,
+      "allowance": 0.0
+    },
+    {
+      "name": "lines",
+      "kind": "line_line_angle",
+      "a": "top",
+      "b": "bottom",
+      "width": null,
+      "reference": null,
+      "max_angle_deg": null,
+      "length": null,
+      "nominal": 0.0,
+      "lower": null,
+      "upper": 1.0,
+      "k": 2.0,
+      "allowance": 0.0
     }
   ],
   "min_used": 0.75,

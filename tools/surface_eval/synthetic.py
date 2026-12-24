@@ -65,7 +65,7 @@ def table(title: str, learn_shift: float, test_shift: float, tolerance: float,
         reference.add(photograph(rng, learn_shift))
     any_ = vm.Limit(0.0, 0.0)
     inspector = vm.SurfaceInspector(reference, vm.InspectConfig(
-        bright=any_, dark=any_, shift_tolerance=tolerance))
+        bright=any_, dark=any_, shift_tolerance=tolerance, min_images=2))
     unit = np.maximum(2.0, reference.spread())
 
     def measure(defect=None) -> float:
@@ -110,16 +110,16 @@ def limits() -> None:
 
 
 def chance() -> None:
-    """What the default limits mark on good images."""
+    """What the default limits mark on good images, with as few images as asked."""
     print("\n| Good images | Pixels marked | Largest region |\n|---|---|---|")
-    for images in (5, 10, 20):
+    for images in (3, 5, 10, 20):
         shares, size = [], 0
         for seed in range(10):
             rng = np.random.default_rng(seed)
             reference = vm.ReferenceModel(SIDE, SIDE)
             for _ in range(images):
                 reference.add(photograph(rng, 0.25))
-            inspector = vm.SurfaceInspector(reference)
+            inspector = vm.SurfaceInspector(reference, vm.InspectConfig(min_images=2))
             for _ in range(10):
                 mask = inspector.inspect(photograph(rng, 0.25)).mask
                 shares.append((mask > 0).mean())

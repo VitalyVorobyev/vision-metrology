@@ -185,6 +185,13 @@ fn setup(common: &CommonArgs) -> Result<Setup> {
     })
 }
 
+/// The engine's plain peak of the score over the whole region, without its fit to the grey values.
+fn whole_region_score() -> CorrMatchConfig {
+    let mut cfg = CorrMatchConfig::default();
+    cfg.least_squares = false;
+    cfg
+}
+
 fn main() -> Result<()> {
     match Cli::parse().cmd {
         Cmd::Audit(a) => audit(a),
@@ -364,7 +371,7 @@ fn xcheck(args: XcheckArgs) -> Result<()> {
     let poses = CompileConfig::default().with_rotation(RotationSearch::default());
     let corr = template
         .compile(&poses)
-        .and_then(|compiled| CorrMatcher::new(compiled, CorrMatchConfig::default()))
+        .and_then(|compiled| CorrMatcher::new(compiled, whole_region_score()))
         .map_err(|e| anyhow::anyhow!("{e}"))?;
 
     let mut matcher = ShapeMatcher::new();

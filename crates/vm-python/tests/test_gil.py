@@ -298,7 +298,7 @@ def surface_inspector(_):
     img = u8_noise()
     mask = keep_mask(img.shape, (slice(8, 16), slice(10, 20)))
     spare = img.copy()
-    inspector = vm.SurfaceInspector(model)
+    inspector = vm.SurfaceInspector(model, vm.InspectConfig(min_images=3))
     return dict(call=lambda: inspector.inspect(img, mask), arrays=[img, mask],
                 intrude=lambda: inspector.inspect(spare))
 

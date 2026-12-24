@@ -5,7 +5,7 @@ import { Field, NumberInput, Section, Select } from "@vitavision/ui";
 import type { RecipeCalibrationIn, RecipeIn } from "../../api/backend";
 import { PlaneFields, Z0 } from "../../components/PlaneFields";
 import { useLab } from "../../state/LabContext";
-import { REPLACED } from "../../state/recipeDraft";
+import { REPLACED, withCalibration } from "../../state/recipeDraft";
 
 export function CalibrationSection({
   draft,
@@ -19,8 +19,7 @@ export function CalibrationSection({
 }) {
   const { calibrations } = useLab();
   const calibration = draft.calibration ?? null;
-  const set = (next: RecipeCalibrationIn | null) =>
-    onChange({ ...draft, calibration: next, unit: next === null ? "px" : "mm" });
+  const set = (next: RecipeCalibrationIn | null) => onChange(withCalibration(draft, next));
   const known = calibrations.map((c) => ({ value: c.id, label: `${c.id} (${c.format}, ${c.n_cameras} cam)` }));
   const missing = calibration !== null && !calibrations.some((c) => c.id === calibration.id);
 

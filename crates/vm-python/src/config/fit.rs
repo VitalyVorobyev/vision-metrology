@@ -13,11 +13,11 @@ use vision_metrology::fit::{
 pub struct FitConfig {
     /// `"none"`, `"huber"` or `"tukey"`.
     pub loss: String,
-    /// Tuning constant in pixels for `huber` / `tukey`. Ignored for `none`.
+    /// Tuning constant for `huber` / `tukey`, in the unit of the points. Ignored for `none`.
     pub loss_scale: f32,
     /// `0` disables the RANSAC consensus stage.
     pub ransac_iters: usize,
-    /// Inlier distance in pixels for RANSAC.
+    /// Inlier distance for RANSAC, in the unit of the points.
     pub inlier_tol: f32,
     /// Minimum consensus size.
     pub min_inliers: usize,
@@ -25,7 +25,7 @@ pub struct FitConfig {
     pub seed: u64,
     /// Maximum refinement iterations.
     pub max_iters: usize,
-    /// Convergence threshold in pixels.
+    /// Convergence threshold in the unit of the points. The default, 1e-4, suits pixels.
     pub tol: f32,
 }
 

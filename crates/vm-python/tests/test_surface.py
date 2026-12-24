@@ -107,7 +107,7 @@ def test_configs(model):
     assert repr(cfg) == (
         "InspectConfig(bright=Limit(absolute=0.0, relative=5.0), "
         "dark=Limit(absolute=0.0, relative=5.0), shift_tolerance=0.0, "
-        "min_images=3)"
+        "min_images=10)"
     )
     kept = vm.SurfaceInspector(model, vm.InspectConfig(dark=None, shift_tolerance=1.0)).config
     assert kept.dark is None and kept.shift_tolerance == 1.0

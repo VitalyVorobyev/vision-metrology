@@ -45,9 +45,9 @@ Commit the regenerated files with the change that caused them.
 | `teach.json`, `find.json`, `measure.json`, `measure_mm.json`, `measure_tilted.json`, `rectify.json`, `displacement.json` | `{operation, description, request, response}` — one per operation. `measure.json` has no calibration (pixel units only); `measure_mm.json` sets `calibration_id`/`camera_index`/`plane` and asserts the mm fields populate; `measure_tilted.json` measures the tilted circle, and both transports also check it against the true circle. |
 | `mosaic_0.png`, `mosaic_1.png`, `mosaic_calibration.json` | A pattern on a plane tilted in the frame of camera 0, seen by two cameras. |
 | `mosaic.json`, `mosaic.png` | The mosaic on that plane, with the ZNCC of the overlap, and its image. |
-| `plate.png`, `plate_good.png`, `plate_bad.png`, `plate_empty.png` | A plate with two holes: taught, moved, with a bore too large, and a frame without one. |
+| `plate.png`, `plate_good.png`, `plate_bad.png`, `plate_empty.png`, `plate_crowd.png` | A plate with two holes: taught, moved, with a bore too large, a frame without one, and a frame with two. |
 | `plate_mm.png`, `plate_mm_moved.png`, `plate_calibration.json` | The plate in millimetres, under a camera tilted 12 degrees. |
-| `recipe_px.json`, `recipe_mm.json`, `recipe_missing.json` | `{description, request: {recipe, run}, response}`: a recipe and its run in pixels, in millimetres, and with parts missing. |
+| `recipe_px.json`, `recipe_mm.json`, `recipe_missing.json`, `recipe_crowd.json`, `recipe_crowd_close.json`, `recipe_allowance.json` | `{description, request: {recipe, run}, response}`: a recipe and its run in pixels, in millimetres, with parts missing, with a part too many, and with an allowance. |
 | `recipe_rules.json` | Written by hand: a recipe, changes to it that both transports must refuse, and a part of the message. `"$remove"` deletes the value. |
 | `recipe_document.json` | That recipe as a stored and exported file. |
 

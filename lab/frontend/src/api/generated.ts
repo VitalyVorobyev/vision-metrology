@@ -973,6 +973,12 @@ export interface components {
              */
             a: string;
             /**
+             * Allowance
+             * @description standard deviation of what the edges do not show, such as light, focus and calibration, in the unit of the limits; the verdict adds it in quadrature to `sigma`
+             * @default 0
+             */
+            allowance: number;
+            /**
              * B
              * @description label of the second object, the reference where there is one
              */
@@ -1022,6 +1028,13 @@ export interface components {
         };
         /** DimensionResultOut */
         DimensionResultOut: {
+            /** Allowance */
+            allowance: number;
+            /**
+             * Fits
+             * @description of its one or two objects; empty where it was not measured
+             */
+            fits: components["schemas"]["OperandFitOut"][];
             /** K */
             k: number;
             /**
@@ -1040,7 +1053,10 @@ export interface components {
              * @description why it was not measured
              */
             reason?: string | null;
-            /** Sigma */
+            /**
+             * Sigma
+             * @description from the scatter of the edges, without the allowance
+             */
             sigma?: number | null;
             /**
              * Unit
@@ -1425,6 +1441,11 @@ export interface components {
              */
             overlay?: components["schemas"]["OverlayPrimitiveOut"][];
             pose?: components["schemas"]["MatchOut"] | null;
+            /**
+             * Reason
+             * @description why the part is uncertain, whatever its dimensions say
+             */
+            reason?: string | null;
             /**
              * Verdict
              * @enum {string}
@@ -1869,6 +1890,8 @@ export interface components {
         };
         /** ModelOut */
         ModelOut: {
+            /** @description null when the model's file cannot be read */
+            constraint: components["schemas"]["PoseConstraintOut"] | null;
             /** Id */
             id: string;
             /** Image Id */
@@ -2012,6 +2035,26 @@ export interface components {
             width: number;
         };
         /**
+         * OperandFitOut
+         * @description How well the fit of one object of a dimension is supported.
+         */
+        OperandFitOut: {
+            /** N Calipers */
+            n_calipers: number;
+            /**
+             * N Used
+             * @description calipers whose edge the fit used
+             */
+            n_used: number;
+            /** Object */
+            object: string;
+            /**
+             * Rms
+             * @description of the distances of these edges from the fit, in the unit of the recipe
+             */
+            rms: number;
+        };
+        /**
          * OverlayPrimitiveOut
          * @description Mirrors `@vitavision/stage2d`'s `MeasurePrimitive` union exactly (field names and
          *     units — angles in radians) so the frontend can pass this straight through.
@@ -2091,6 +2134,26 @@ export interface components {
              * @default 1
              */
             nz: number;
+        };
+        /**
+         * PoseConstraintOut
+         * @description `ShapeModel.constraint`: how many points hold each part of the pose.
+         */
+        PoseConstraintOut: {
+            /** Angle */
+            angle: number;
+            /**
+             * Position
+             * @description in its weakest direction; below about 4, wrong matches are common
+             */
+            position: number;
+            /** Scale */
+            scale: number;
+            /**
+             * Weakest Direction
+             * @description radians, in the model's frame
+             */
+            weakest_direction: number;
         };
         /** PreprocessRequest */
         PreprocessRequest: {

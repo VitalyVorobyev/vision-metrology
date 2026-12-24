@@ -78,6 +78,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `Edge2DDetector` position | px | 0.097 | 1.608 | 0.15 / 2.40 |
 | `Caliper` (rect) position | px | 0.026 | 0.062 | 0.05 / 0.12 |
 | `fit_circle` radius and centre | px | 0.400 | 1.038 | 0.50 / 1.75 |
+| the same, arcs of 90° and more | px | 0.0332 | 0.1349 | 0.05 / 0.21 |
 | `ShapeMatcher` translation | px | 0.003 | 0.011 | 0.02 / 0.03 |
 | `ShapeMatcher` rotation | deg | 0.000 | 0.001 | 0.05 / 0.05 |
 | `ShapeMatcher` distance to the true position, part covered or cut by the frame | px | 0.022 | 0.009 | 0.034 / 0.014 |
@@ -100,6 +101,7 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
 | `LsdDetector` position across the segment | px | 0.0450 | 0.0302 | 0.07 / 0.046 |
 | `LsdDetector` angle | deg | 0.0515 | 0.0327 | 0.08 / 0.05 |
 | `LsdDetector` ends, half resolution | px | 2.7319 | 4.1180 | 4.1 / 6.2 |
+| the same, without blur σ 2 px and 5 LSB noise together | px | 1.5892 | 1.0331 | 2.4 / 1.55 |
 | `LaserExtractor` stripe centre | px | 0.0433 | 0.1149 | 0.065 / 0.18 |
 | `blob_features` axes and box | px | 0.9666 | 0.4714 | 1.45 / 0.71 |
 | `segment_polyline` fillet radius | px | 0.0148 | 0.0301 | 0.025 / 0.046 |
@@ -132,9 +134,11 @@ with seeded uniform noise of up to 5 LSB, quantized to `u8`.
   most 0.0002 at every scale.
 - **`LsdDetector` ends.** The worst cell is blur σ 2 px with 5 LSB noise at 90°, where noise
   splits an edge. Position and angle also cover full resolution; the ends do not, because
-  splitting is more frequent there.
+  splitting is more frequent there. The second row leaves out that blur with that noise, at every
+  angle: up to σ 1 px with 5 LSB, or σ 2 px with 2 LSB. Its worst cells are at 7°.
 - **`fit_circle`.** The worst cell is a 30° arc (nearly a chord) with 10% gross outliers.
-  At arcs of 90° or more it is well inside 0.05 px.
+  The second row holds the arcs of 90°, 180° and 360°, with the same noise of up to 0.15 px and the same
+  outliers. Its worst cells are at 90°.
 - **The stated standard deviation** of a fit and of a dimension agrees with the spread of the
   central 68 % of repeated fits to within 12 %, for independent noise. It leaves out bias, and it is
   too small when calipers overlap or when a fit through few points keeps an outlier:

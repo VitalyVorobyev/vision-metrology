@@ -66,6 +66,13 @@ def test_parts_have_to_be_masked_out():
         np.testing.assert_array_equal(c.apply(img), img)
 
 
+def test_a_decimal_percentage_leaves_out_the_hot_pixel():
+    ramp = np.arange(1000, dtype=np.float32).reshape(10, 100)
+    ramp[-1, -1] = 1e6
+    got = vm.stretch_contrast(ramp, 0, 99.9)
+    assert got[-1, -2] == 255 and got[5, 0] == round(500 * 255 / 998)
+
+
 def test_percentiles_are_those_of_numpy():
     img = np.random.default_rng(2).integers(0, 4096, (31, 47), np.uint16)
     check = vm.check_image(img, (0, 4095))

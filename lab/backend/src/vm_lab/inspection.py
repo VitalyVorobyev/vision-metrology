@@ -22,6 +22,7 @@ from vm_lab.recipe_schemas import (
     ImageLimitsIn,
     InspectedFrameOut,
     InspectedPartOut,
+    OperandFitOut,
     Recipe,
 )
 from vm_lab.routers.find import _to_match_out, run_find
@@ -111,6 +112,12 @@ def _measured(d: DimensionIn, a: Feature, b: Feature | None) -> vm.Measured:
     return measured
 
 
+def _verdict(d: DimensionIn, measured: vm.Measured) -> str:
+    """`Tolerance.check` with the allowance added to the standard deviation, in quadrature."""
+    sigma = None if measured.sigma is None else math.hypot(measured.sigma, d.allowance)
+    return vm.Tolerance(d.lower, d.upper).check(vm.Measured(measured.value, sigma), d.k)
+
+
 def _dimension(recipe: Recipe, d: DimensionIn, features: dict[str, Feature | NotMeasured] | NotMeasured) -> DimensionResultOut:
     out = DimensionResultOut(
         name=d.name,
@@ -120,18 +127,26 @@ def _dimension(recipe: Recipe, d: DimensionIn, features: dict[str, Feature | Not
         lower=d.lower,
         upper=d.upper,
         k=d.k,
+        allowance=d.allowance,
+        fits=[],
         verdict="not_measured",
     )
     try:
         if isinstance(features, NotMeasured):
             raise features
-        operands = [features[label] for label in (d.a, d.b) if label is not None]
+        labels = [label for label in (d.a, d.b) if label is not None]
+        operands = [features[label] for label in labels]
         for operand in operands:
             if isinstance(operand, NotMeasured):
                 raise operand
         measured = _measured(d, operands[0], operands[1] if len(operands) > 1 else None)
-        out.verdict = vm.Tolerance(d.lower, d.upper).check(measured, d.k)
+        out.verdict = _verdict(d, measured)
         out.value, out.sigma = measured.value, measured.sigma
+        calipers = {obj.label: obj.n_calipers for obj in recipe.objects}
+        out.fits = [
+            OperandFitOut(object=label, n_used=fit.n_used, n_calipers=calipers[label], rms=fit.rms)
+            for label, fit in zip(labels, operands, strict=True)
+        ]
     except (NotMeasured, ValueError) as exc:
         out.reason = str(exc)
     return out
@@ -209,5 +224,10 @@ def inspect_frame(recipe: Recipe, image_id: str, overlay: bool) -> InspectedFram
     warnings = _image_warnings(check, recipe.image_limits)
     if len(found) > wanted:
         warnings.append("more_parts")
+        # One part was not measured, and which one is only a matter of the scores.
+        for part in parts:
+            if part.verdict != "fail":
+                part.verdict = "uncertain"
+                part.reason = "the frame holds more parts than the recipe expects"
     parts += [_no_part(recipe, i, "not_found", "the part was not found") for i in range(len(parts), wanted)]
     return InspectedFrameOut(image_id=image_id, filename=filename, warnings=warnings, check=check, parts=parts)

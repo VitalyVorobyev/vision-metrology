@@ -1,0 +1,190 @@
+{
+  "description": "An allowance that leaves a good bore inside its limits, and one that does not.",
+  "operation": "recipe_allowance",
+  "request": {
+    "recipe": {
+      "dimensions": [
+        {
+          "a": "left hole",
+          "allowance": 0.25,
+          "b": null,
+          "kind": "diameter",
+          "lower": 23.4,
+          "name": "allowance 0.25",
+          "nominal": 24.0,
+          "upper": 24.6
+        },
+        {
+          "a": "left hole",
+          "allowance": 0.4,
+          "b": null,
+          "kind": "diameter",
+          "lower": 23.4,
+          "name": "allowance 0.4",
+          "nominal": 24.0,
+          "upper": 24.6
+        }
+      ],
+      "image_limits": {
+        "max_clipped": 0.01,
+        "min_level": 120.0,
+        "min_sharpness": 0.05
+      },
+      "model": {
+        "id": "$PLATE_MODEL_ID"
+      },
+      "name": "plate allowance",
+      "objects": [
+        {
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 1.0,
+          "cx": 128.0,
+          "cy": 120.0,
+          "kind": "circle",
+          "label": "left hole",
+          "n_calipers": 16,
+          "r": 12.0
+        },
+        {
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 1.0,
+          "cx": 192.0,
+          "cy": 120.0,
+          "kind": "circle",
+          "label": "right hole",
+          "n_calipers": 16,
+          "r": 12.0
+        },
+        {
+          "ax": 112.0,
+          "ay": 80.0,
+          "bx": 208.0,
+          "by": 80.0,
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 2.0,
+          "kind": "line",
+          "label": "top",
+          "n_calipers": 12
+        },
+        {
+          "ax": 112.0,
+          "ay": 160.0,
+          "bx": 208.0,
+          "by": 160.0,
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 2.0,
+          "kind": "line",
+          "label": "bottom",
+          "n_calipers": 12
+        },
+        {
+          "ax": 100.0,
+          "ay": 88.0,
+          "bx": 100.0,
+          "by": 152.0,
+          "caliper_half_len": 5.0,
+          "caliper_half_width": 2.0,
+          "kind": "line",
+          "label": "left side",
+          "n_calipers": 12
+        }
+      ],
+      "search": {
+        "min_score": 0.6
+      },
+      "unit": "px"
+    },
+    "run": {
+      "image_ids": [
+        "$PLATE_GOOD_ID"
+      ],
+      "version": 1
+    }
+  },
+  "response": {
+    "frames": [
+      {
+        "check": {
+          "clipped_bright": 0.0,
+          "clipped_dark": 0.0,
+          "mean": 57.8792724609375,
+          "median": 40.0,
+          "percentile_1": 40.0,
+          "percentile_99": 200.0,
+          "sharpness": 0.19288921356201172
+        },
+        "error": null,
+        "filename": "plate_good.png",
+        "image_id": "$PLATE_GOOD_ID",
+        "parts": [
+          {
+            "dimensions": [
+              {
+                "allowance": 0.25,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.031543802469968796
+                  }
+                ],
+                "k": 2.0,
+                "kind": "diameter",
+                "lower": 23.4,
+                "name": "allowance 0.25",
+                "nominal": 24.0,
+                "reason": null,
+                "sigma": 0.01749736018120471,
+                "unit": "px",
+                "upper": 24.6,
+                "value": 23.971561431884766,
+                "verdict": "pass"
+              },
+              {
+                "allowance": 0.4,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.031543802469968796
+                  }
+                ],
+                "k": 2.0,
+                "kind": "diameter",
+                "lower": 23.4,
+                "name": "allowance 0.4",
+                "nominal": 24.0,
+                "reason": null,
+                "sigma": 0.01749736018120471,
+                "unit": "px",
+                "upper": 24.6,
+                "value": 23.971561431884766,
+                "verdict": "uncertain"
+              }
+            ],
+            "index": 0,
+            "overlay": [],
+            "pose": {
+              "angle": 0.2966785430908203,
+              "level": 0,
+              "scale": 0.999924898147583,
+              "score": 0.9977749586105347,
+              "support": 300,
+              "x": 171.29428100585938,
+              "y": 112.60003662109375
+            },
+            "reason": null,
+            "verdict": "uncertain"
+          }
+        ],
+        "warnings": []
+      }
+    ],
+    "name": "plate allowance",
+    "recipe_id": "$RECIPE_ID",
+    "unit": "px",
+    "version": 1
+  }
+}

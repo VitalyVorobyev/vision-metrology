@@ -33,6 +33,7 @@ fn both(absolute: f32, relative: f32) -> InspectConfig {
     InspectConfig {
         bright: limit,
         dark: limit,
+        min_images: 3,
         ..Default::default()
     }
 }
@@ -306,4 +307,55 @@ fn rounding_alone_does_not_mark_an_integer_image() {
     assert_eq!(marked(&inspector.inspect(&img, None).unwrap().mask()), 0);
     img.data_mut()[700] = 9;
     assert_eq!(marked(&inspector.inspect(&img, None).unwrap().bright), 1);
+}
+
+/// A flat part with normally distributed noise of 3 grey levels, drawn again for each `seed`.
+fn noisy(seed: usize) -> Image<f32> {
+    let side = 512;
+    Image::from_fn(side, side, |x, y| {
+        let i = (seed << 20) | (2 * (y * side + x));
+        let (u, v) = (noise(i) + 0.5, noise(i + 1) + 0.5);
+        let normal = (-2.0 * (1.0 - u).ln()).sqrt() * (std::f64::consts::TAU * v).cos();
+        (100.0 + 3.0 * normal) as f32
+    })
+}
+
+/// Share of the pixels of good parts that the default limits mark, in percent, after `images`.
+fn marked_by_chance(images: usize, config: &InspectConfig) -> Result<f64, Error> {
+    let mut model = ReferenceModel::new(512, 512).unwrap();
+    for k in 0..images {
+        model.add(noisy(k), None).unwrap();
+    }
+    let inspector = SurfaceInspector::new(&model, config)?;
+    let (mut marks, mut judged) = (0, 0);
+    for k in 100..104 {
+        let out = inspector.inspect(noisy(k), None).unwrap();
+        (marks, judged) = (marks + marked(&out.mask()), judged + out.judged);
+    }
+    Ok(100.0 * marks as f64 / judged as f64)
+}
+
+/// The spread of few images is often too small by chance. The default waits until that marks few
+/// pixels of a good part. The numbers are those that `min_images` states.
+#[test]
+fn the_default_judges_no_pixel_from_too_few_images() {
+    let any = InspectConfig {
+        min_images: 2,
+        ..Default::default()
+    };
+    for (images, share) in [(3, 4.9), (5, 1.0), (10, 0.10), (20, 0.01)] {
+        let got = marked_by_chance(images, &any).unwrap();
+        assert!((got / share - 1.0).abs() < 0.2, "{images}: {got} %");
+    }
+    for images in [3, 5, 9] {
+        let got = marked_by_chance(images, &InspectConfig::default());
+        assert_eq!(
+            got,
+            Err(Error::InsufficientData {
+                need: 10,
+                got: images
+            })
+        );
+    }
+    assert!(marked_by_chance(10, &InspectConfig::default()).unwrap() < 0.15);
 }

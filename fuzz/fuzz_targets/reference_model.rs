@@ -14,6 +14,7 @@ fuzz_target!(|bytes: &[u8]| {
     assert_eq!(model.to_bytes(), bytes, "a load and a save change nothing");
     let config = InspectConfig {
         shift_tolerance: 1.5,
+        min_images: 3,
         ..Default::default()
     };
     if let Ok(inspector) = SurfaceInspector::new(&model, &config) {
