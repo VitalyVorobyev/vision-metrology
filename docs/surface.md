@@ -156,7 +156,8 @@ check on defective parts what is still found.
   less well. It is not needed when the good images went through the same alignment.
 - **`mask`** in `add` and `inspect` leaves pixels out. Mask what may move on the part, such as a
   tab or a printed date.
-- **`min_images`**: pixels learned from fewer images are not judged.
+- **`min_images`**: pixels learned from fewer images are not judged. The default is 10, because the spread
+  of a few images is often too small by chance. [`judged`](#reading-the-result) says how many pixels were judged.
 
 ## Reading the result
 

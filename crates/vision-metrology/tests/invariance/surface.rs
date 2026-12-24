@@ -41,7 +41,7 @@ fn inspect(i: &Raster, f: &Frame) -> Result<vision_metrology::surface::Inspectio
         bright: limit,
         dark: limit,
         shift_tolerance: 1.0,
-        ..Default::default()
+        min_images: 3,
     };
     let inspector = SurfaceInspector::new(&learn(i, f)?, &cfg)?;
     let (level, step) = ((60.0 * f.gain + f.offset) as f32, 30.0 * f.gain as f32);

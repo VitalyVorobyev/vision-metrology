@@ -21,7 +21,13 @@
 //! }
 //!
 //! let limit = Limit { absolute: 10.0, relative: 4.0 };
-//! let cfg = InspectConfig { bright: Some(limit), dark: Some(limit), ..Default::default() };
+//! // Five images are enough for this drawing. Take 20 or more real ones, and leave `min_images` out.
+//! let cfg = InspectConfig {
+//!     bright: Some(limit),
+//!     dark: Some(limit),
+//!     min_images: 5,
+//!     ..Default::default()
+//! };
 //! let inspector = SurfaceInspector::new(&reference, &cfg)?;
 //!
 //! let mut bad = part(2);

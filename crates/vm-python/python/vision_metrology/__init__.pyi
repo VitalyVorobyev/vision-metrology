@@ -2595,7 +2595,11 @@ class InspectConfig:
       was learned at; 0 to 4. A pixel then deviates only by what lies outside the range of the reference
       within that distance. Leave it at 0 when the good images already lie as far off as the
       inspected ones will.
-    - `min_images`: pixels learned from fewer images are not judged; at least 2."""
+    - `min_images`: pixels learned from fewer images are not judged, and so never marked;
+      at least 2. `Inspection.judged` counts those that were, and `SurfaceInspector.region`
+      shows them. The spread of a few images is often far too small by chance. On good parts
+      with normally distributed noise, a relative limit of 5 alone marks 4.9% of the pixels
+      learned from 3 images, 1.0% from 5, 0.10% from 10 and 0.01% from 20."""
 
     bright: Optional[Limit]
     dark: Optional[Limit]
@@ -2607,7 +2611,7 @@ class InspectConfig:
         bright: Optional[Limit] = Limit(0.0, 5.0),
         dark: Optional[Limit] = Limit(0.0, 5.0),
         shift_tolerance: float = 0.0,
-        min_images: int = 3,
+        min_images: int = 10,
     ) -> InspectConfig: ...
 
 @final

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
+  often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
+  3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
+
+### Migration
+
+Rows in bold run without an error and give other results.
+
+| Before | After | Found by |
+|---|---|---|
+| **`InspectConfig::min_images` was 3 by default** | **10. Pixels learned from 3 to 9 images are no longer judged, and `judged` is smaller. Add good images, or set `min_images: 3`** | **nothing** |
+| `SurfaceInspector::new` accepted a reference of 3 to 9 images with the default settings | `InsufficientData`, in Python `ValueError`. Add good images, or set `min_images` | the error, at run time |
+
 ## [0.5.0] – 2026-12-24
 
 This release measures dimensions, regions, surfaces and laser profiles, each with a guide from the
