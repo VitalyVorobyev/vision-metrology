@@ -11,7 +11,7 @@
 //! on every call and does not reuse matcher scratch. Do not put it in a
 //! per-frame loop.
 
-use vm_primitives::{AsImageView, DirectionField, Image, Pixel};
+use vm_primitives::{AsImageView, DirectionField, Error, Image, Pixel};
 
 use super::config::{Contrast, Polarity};
 use super::matcher::ShapeMatch;
@@ -30,20 +30,35 @@ use super::model::ShapeModel;
 /// `min_contrast` should be the [`ShapeSearchConfig::min_contrast`] the match
 /// was found with, so the gate matches what the matcher saw.
 ///
+/// # Errors
+/// [`Error::InvalidConfig`] for a `min_contrast` of NaN, and [`Error::Degenerate`] when the pose
+/// of `m` is not finite.
+///
 /// [`ShapeSearchConfig::min_contrast`]: super::config::ShapeSearchConfig::min_contrast
 pub fn match_point_scores<P: Pixel>(
     scene: impl AsImageView<Pixel = P>,
     model: &ShapeModel,
     m: &ShapeMatch,
     min_contrast: Contrast,
-) -> Vec<f32> {
+) -> Result<Vec<f32>, Error> {
+    if min_contrast.is_nan() {
+        return Err(Error::InvalidConfig(
+            "match_point_scores: min_contrast must not be NaN",
+        ));
+    }
+    let pose = [m.position.x, m.position.y, m.angle(), m.scale()];
+    if !pose.iter().all(|v| v.is_finite()) {
+        return Err(Error::Degenerate(
+            "match_point_scores: the pose of the match is not finite",
+        ));
+    }
     let scene = scene.as_view();
     let Some(level0) = model.level(0) else {
-        return Vec::new();
+        return Ok(Vec::new());
     };
     let points = &level0.points;
     if points.is_empty() {
-        return Vec::new();
+        return Ok(Vec::new());
     }
     let min_contrast = min_contrast.resolve(scene);
 
@@ -70,29 +85,27 @@ pub fn match_point_scores<P: Pixel>(
     let (qx, qy) = (m.position.x, m.position.y);
     let dir = field.dir();
 
-    points
-        .iter()
-        .map(|p| {
-            let px = (qx + scale * (cs * p.d.x - sn * p.d.y)).round();
-            let py = (qy + scale * (sn * p.d.x + cs * p.d.y)).round();
-            if px < 0.0 || py < 0.0 {
-                return 0.0;
-            }
-            let (ux, uy) = (px as usize, py as usize);
-            if ux >= w || uy >= h {
-                return 0.0;
-            }
-            let k = 2 * (uy * w + ux);
-            let tx = cs * p.t.x - sn * p.t.y;
-            let ty = sn * p.t.x + cs * p.t.y;
-            let c = tx * dir[k] + ty * dir[k + 1];
-            if model.polarity() == Polarity::IgnoreLocal {
-                c.abs()
-            } else {
-                c
-            }
-        })
-        .collect()
+    let terms = points.iter().map(|p| {
+        let px = (qx + scale * (cs * p.d.x - sn * p.d.y)).round();
+        let py = (qy + scale * (sn * p.d.x + cs * p.d.y)).round();
+        if px < 0.0 || py < 0.0 {
+            return 0.0;
+        }
+        let (ux, uy) = (px as usize, py as usize);
+        if ux >= w || uy >= h {
+            return 0.0;
+        }
+        let k = 2 * (uy * w + ux);
+        let tx = cs * p.t.x - sn * p.t.y;
+        let ty = sn * p.t.x + cs * p.t.y;
+        let c = tx * dir[k] + ty * dir[k + 1];
+        if model.polarity() == Polarity::IgnoreLocal {
+            c.abs()
+        } else {
+            c
+        }
+    });
+    Ok(terms.collect())
 }
 
 #[cfg(test)]
@@ -134,7 +147,8 @@ mod tests {
             .next()
             .expect("self-match");
 
-        let terms = match_point_scores(img.as_view(), &model, &m, cfg.min_contrast);
+        let terms =
+            match_point_scores(img.as_view(), &model, &m, cfg.min_contrast).expect("scores");
         assert_eq!(terms.len(), model.point_count(0));
 
         let mean = terms.iter().sum::<f32>() / terms.len() as f32;

@@ -3,7 +3,7 @@
 //! A [`ReferenceModel`] learns from images of good parts what each pixel looks like, and by how much it
 //! varies. A [`SurfaceInspector`] then compares an image with it and marks the pixels that deviate by
 //! more than the good parts do. The masks go into
-//! [`label_connected_components`](crate::segment::label_connected_components) and
+//! [`label_components`](crate::segment::label_components) and
 //! [`blob_features`](crate::segment::blob_features).
 //!
 //! Every image must show the part in the same place to a fraction of a pixel. Find the part with

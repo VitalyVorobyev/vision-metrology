@@ -134,21 +134,22 @@ pub enum ContourPrimitive {
 /// vertices in `points`.
 ///
 /// `epsilon` is the largest distance, in the unit of the points, from a dropped vertex to the
-/// segment between its kept neighbours. Every vertex is kept when it is not positive and
-/// finite.
+/// segment between its kept neighbours.
 ///
 /// A vertex that is not finite is kept, and the runs before and after it are simplified each
 /// on its own. So the ends of every run are kept too.
-pub fn simplify_polyline_rdp(points: &[Point2f], epsilon: f32) -> Vec<usize> {
+///
+/// # Errors
+/// [`Error::InvalidConfig`] when `epsilon` is not finite and positive.
+pub fn simplify_polyline_rdp(points: &[Point2f], epsilon: f32) -> Result<Vec<usize>, Error> {
+    if !(epsilon.is_finite() && epsilon > 0.0) {
+        return Err(Error::InvalidConfig(
+            "simplify_polyline_rdp: epsilon must be finite and positive",
+        ));
+    }
     let n = points.len();
-    if n == 0 {
-        return Vec::new();
-    }
-    if n == 1 {
-        return vec![0];
-    }
-    if n == 2 || !(epsilon.is_finite() && epsilon > 0.0) {
-        return (0..n).collect();
+    if n < 3 {
+        return Ok((0..n).collect());
     }
 
     let mut keep = vec![false; n];
@@ -194,10 +195,11 @@ pub fn simplify_polyline_rdp(points: &[Point2f], epsilon: f32) -> Vec<usize> {
         }
     }
 
-    keep.iter()
+    Ok(keep
+        .iter()
         .enumerate()
         .filter_map(|(i, &k)| k.then_some(i))
-        .collect()
+        .collect())
 }
 
 /// Segment an edge polyline from a [`ContourGraph`](super::ContourGraph) into lines and arcs.
@@ -270,7 +272,7 @@ pub fn segment_polyline(
         rdp_input.push(work[0]);
     }
     let eps = (0.35 * cfg.max_line_dev).clamp(0.15, 0.75);
-    let mut rdp = simplify_polyline_rdp(&rdp_input, eps);
+    let mut rdp = simplify_polyline_rdp(&rdp_input, eps)?;
     if is_closed && rdp.len() >= 2 && *rdp.last().unwrap_or(&0) == n {
         rdp.pop();
     }

@@ -8,7 +8,7 @@ use vision_metrology::Connectivity;
 use vision_metrology::contour::{ContourPrimitive, ContourSegmentConfig, segment_polyline};
 use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_ellipse};
 use vision_metrology::laser::{LaserExtractConfig, LaserExtractor, ScanAxis};
-use vision_metrology::segment::{blob_features, label_connected_components};
+use vision_metrology::segment::{blob_features, label_components};
 use vision_metrology::{Image, Point2f};
 
 struct EllipseTruth {
@@ -222,7 +222,7 @@ pub(super) fn blob_features_sweep() -> Measured {
                 }
             }
 
-            let cl_e = label_connected_components(
+            let cl_e = label_components(
                 Image::from_vec(w, h, e_data).expect("valid").as_view(),
                 Connectivity::C8,
             );
@@ -230,7 +230,7 @@ pub(super) fn blob_features_sweep() -> Measured {
             ellipse_errs.push(eb.semi_major - a_true);
             ellipse_errs.push(eb.semi_minor - b_true);
 
-            let cl_r = label_connected_components(
+            let cl_r = label_components(
                 Image::from_vec(w, h, r_data).expect("valid").as_view(),
                 Connectivity::C8,
             );

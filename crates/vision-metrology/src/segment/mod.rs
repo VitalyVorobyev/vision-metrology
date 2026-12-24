@@ -55,7 +55,7 @@ mod window;
 
 pub use blob::{BlobFeatures, MinAreaRect, blob_features};
 pub use boundary::{BoundaryLoop, LoopKind, boundaries, boundaries_of_mask};
-pub use ccl::{ComponentStats, component_stats, label_connected_components};
+pub use ccl::{ComponentStats, component_stats, label_components};
 pub use gray::{GrayFeatureConfig, GrayFeatures, gray_features};
 pub use inscribed::{InscribedCircle, inscribed_circles};
 pub use iso::{IsoContour, iso_contours};

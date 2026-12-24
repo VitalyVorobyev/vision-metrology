@@ -125,7 +125,7 @@ fn main() -> Result<()> {
             .context("the part was not found")?;
         let found = inspector.inspect(&part, Some(valid.as_view()))?;
         let marked = found.mask();
-        let regions = label_connected_components(&marked, Connectivity::C8);
+        let regions = label_components(&marked, Connectivity::C8);
         let list = blob_features(&regions, 8);
         println!("{name}: {} px judged, {} defects", found.judged, list.len());
         for d in &list {

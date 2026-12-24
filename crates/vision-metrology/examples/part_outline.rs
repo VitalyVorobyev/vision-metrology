@@ -167,7 +167,7 @@ fn main() -> Result<()> {
     let boundary_worst = worst;
 
     // 2. A short closed polygon as the prior.
-    let kept = simplify_polyline_rdp(&outer.points, 0.75);
+    let kept = simplify_polyline_rdp(&outer.points, 0.75)?;
     let prior = Curve::closed(kept.iter().map(|&i| outer.points[i]).collect())?;
     println!("prior (RDP 0.75)  {:4} vertices", prior.points().len());
 

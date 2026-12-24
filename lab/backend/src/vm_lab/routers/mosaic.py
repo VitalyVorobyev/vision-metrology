@@ -2,7 +2,7 @@
 own `z = 0` plane into one grid, using the **no-blending, nearest-camera-centre priority**
 rule: for each destination pixel, among the cameras whose validity mask
 is set there, keep the one whose reprojection of that plane point lands closest to its own
-principal point (`vm.project_plane_points` -- the exact forward geometry `plane_grid_map`
+principal point (`vm.plane_to_pixel` -- the exact forward geometry `plane_grid_map`
 composes internally, exposed pointwise so every *candidate* camera's own reprojection is
 available, not just the one the map already picked). Ties broken by camera order. A pixel
 no camera covers gets `source_id = 255`.
@@ -194,7 +194,7 @@ def _composite(
         rectified.append(dst.astype(np.float64))
         masks.append(mask == 255)
 
-        px = vm.project_plane_points(camera, pose, pts_mm)  # (h*w, 2) float64
+        px = vm.plane_to_pixel(camera, pose, pts_mm)  # (h*w, 2) float64
         pp = np.array([camera.intrinsics.cx, camera.intrinsics.cy], dtype=np.float64)
         d = np.linalg.norm(px - pp, axis=1).reshape(h, w)
         dists.append(np.where(np.isfinite(d), d, np.inf))

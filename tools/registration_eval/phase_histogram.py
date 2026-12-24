@@ -6,7 +6,7 @@ uniform, so their histogram is flat. A flat histogram is necessary, not sufficie
 unbiased locator.
 
 For every frame of each manifest, edges come from the bindings' 2-D sub-pixel detector
-(`detect_edges`, `EdgeConfig` defaults: binomial pre-smoothing, automatic hysteresis,
+(`detect_edges`, `Edge2DConfig` defaults: binomial pre-smoothing, automatic hysteresis,
 `parabolic_along_normal`). An edge counts when its pixel lies inside the frame's mask,
 eroded by `--erode` px so that no excluded pixel reaches the detector's support, and when
 its normal is within `--max-angle` degrees of an image axis. Its coordinate along that
@@ -62,7 +62,7 @@ def frame_mask(sequence, i, which, erode):
 
 def edgels(image):
     """(x, y, nx, ny) arrays of the detector's edgels on one frame."""
-    found = vm.detect_edges(np.ascontiguousarray(image), vm.EdgeConfig())
+    found = vm.detect_edges(np.ascontiguousarray(image), vm.Edge2DConfig())
     if not found:
         return np.zeros((4, 0))
     return np.array([(e.x, e.y, e.nx, e.ny) for e in found], dtype=float).T
@@ -244,7 +244,7 @@ def main():
     if out.is_relative_to(repo) or any(out.is_relative_to(s.root) for s in sequences):
         parser.error('outputs must be outside the repository and the manifest directories')
     out.mkdir(parents=True, exist_ok=True)
-    report = {'settings': {'detector': 'detect_edges, EdgeConfig defaults', 'refine': args.refine,
+    report = {'settings': {'detector': 'detect_edges, Edge2DConfig defaults', 'refine': args.refine,
                            'sigma_px': args.sigma,
                            'mask': args.mask, 'erode_px': args.erode, 'max_angle_deg': args.max_angle,
                            'stride': args.stride, 'bins': BINS},

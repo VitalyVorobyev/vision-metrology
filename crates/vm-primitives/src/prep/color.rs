@@ -31,7 +31,7 @@ pub const LUMA_BT709: [f32; 3] = [0.2126, 0.7152, 0.0722];
 
 /// A borrowed image of three interleaved channels.
 ///
-/// Nothing is copied until [`plane`](Self::plane) or [`luma`](Self::luma) makes the grey image
+/// Nothing is copied until [`plane`](Self::plane) or [`to_luma`](Self::to_luma) makes the grey image
 /// that is measured. A *planar* colour image needs no such step: each plane is an
 /// [`ImageView`](crate::ImageView) of its part of the buffer.
 ///
@@ -43,7 +43,7 @@ pub const LUMA_BT709: [f32; 3] = [0.2126, 0.7152, 0.0722];
 /// let data = [0u8, 0, 255, 90, 90, 90];
 /// let img = ColorView::from_slice(2, 1, 6, &data, ChannelOrder::Bgr)?;
 /// assert_eq!(img.plane(Channel::Red).data(), [255, 90]);
-/// assert_eq!(img.luma(LUMA_BT601)?.data(), [76, 90]);
+/// assert_eq!(img.to_luma(LUMA_BT601)?.data(), [76, 90]);
 /// # Ok::<(), vm_primitives::Error>(())
 /// ```
 #[derive(Debug, Clone, Copy)]
@@ -125,7 +125,7 @@ impl<'a, T: Pixel> ColorView<'a, T> {
     ///
     /// # Errors
     /// [`Error::InvalidConfig`] when a weight is not finite.
-    pub fn luma(&self, weights: [f32; 3]) -> Result<Image<T>, Error> {
+    pub fn to_luma(&self, weights: [f32; 3]) -> Result<Image<T>, Error> {
         if !weights.iter().all(|w| w.is_finite()) {
             return Err(Error::InvalidConfig("luma weights must be finite"));
         }
@@ -184,8 +184,8 @@ mod tests {
             );
         }
         for weights in [LUMA_BT601, LUMA_BT709, [1.0, -1.0, 0.0]] {
-            let luma = rgb.luma(weights).unwrap();
-            assert_eq!(luma, bgr.luma(weights).unwrap());
+            let luma = rgb.to_luma(weights).unwrap();
+            assert_eq!(luma, bgr.to_luma(weights).unwrap());
             for (i, &got) in luma.data().iter().enumerate() {
                 let sum: f64 = (0..3)
                     .map(|c| f64::from(weights[c]) * f64::from(value(i % w, i / w, c)))
@@ -201,7 +201,7 @@ mod tests {
         for weights in [LUMA_BT601, LUMA_BT709] {
             let grey: Vec<u16> = (0..=u16::MAX).flat_map(|v| [v; 3]).collect();
             let img = ColorView::from_slice(65536, 1, 3 * 65536, &grey, ChannelOrder::Rgb);
-            let luma = img.unwrap().luma(weights).unwrap();
+            let luma = img.unwrap().to_luma(weights).unwrap();
             assert!(
                 luma.data()
                     .iter()
@@ -222,9 +222,14 @@ mod tests {
         assert!(view(usize::MAX, 2, usize::MAX).is_err());
         assert!(view(1, usize::MAX, 3).is_err());
         for (w, h) in [(0, 0), (0, 5), (5, 0)] {
-            let out = view(w, h, 15).unwrap().luma(LUMA_BT601).unwrap();
+            let out = view(w, h, 15).unwrap().to_luma(LUMA_BT601).unwrap();
             assert_eq!((out.width(), out.height()), (w, h));
         }
-        assert!(view(1, 1, 3).unwrap().luma([f32::NAN, 0.0, 0.0]).is_err());
+        assert!(
+            view(1, 1, 3)
+                .unwrap()
+                .to_luma([f32::NAN, 0.0, 0.0])
+                .is_err()
+        );
     }
 }

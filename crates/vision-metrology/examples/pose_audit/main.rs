@@ -268,7 +268,7 @@ fn audit(args: AuditArgs) -> Result<()> {
         );
 
         if rendered < args.diag_count {
-            let terms = match_point_scores(scene.as_view(), &s.model, m, s.search.min_contrast);
+            let terms = match_point_scores(scene.as_view(), &s.model, m, s.search.min_contrast)?;
             let diag = overlay::diagnostic(&s.reference, &scene, &s.model, m, &terms);
             diag.save(args.out_dir.join(format!("{name}_diag.png")))?;
             let ov = overlay::overview(&s.reference, &scene, s.roi, &s.model, &found);

@@ -362,7 +362,7 @@ fn calipers_keep_clear_of_corners() {
         ..rectangle(&truth)
     });
     let fixture = Similarity2f::new(Vec2f::new(5.0, 7.0), 0.0, 2.0);
-    let placed = layout(&m, &fixture);
+    let placed = layout(&m, &fixture).remove(0).expect("room for all");
     assert_eq!(placed.len(), 13);
     let mut per_side = [0; 4];
     for p in &placed {

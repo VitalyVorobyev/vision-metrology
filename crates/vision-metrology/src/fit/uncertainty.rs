@@ -318,7 +318,8 @@ impl Fit<Line2f> {
     ///
     /// # Errors
     /// [`Error::Degenerate`] for a number that is not finite, a direction without a length, an
-    /// extent that ends before it begins, or a negative variance.
+    /// extent that ends before it begins, or a covariance that is not symmetric or is negative
+    /// in some direction. Rounding to fewer than 8 digits can make it so.
     pub fn known(
         model: Line2f,
         extent: (f64, f64),
@@ -357,7 +358,8 @@ impl Fit<Circle2f> {
     ///
     /// # Errors
     /// [`Error::Degenerate`] for a number that is not finite, a radius that is not positive, or
-    /// a negative variance.
+    /// a covariance that is not symmetric or is negative in some direction. Rounding to fewer than
+    /// 8 digits can make it so, for a short arc.
     pub fn known(model: Circle2f, covariance: Option<Matrix3<f64>>) -> Result<Self, Error> {
         let numbers = [model.center.x, model.center.y, model.radius];
         if !(numbers.iter().all(|v| v.is_finite()) && model.radius > 0.0) {
@@ -369,19 +371,37 @@ impl Fit<Circle2f> {
     }
 }
 
+/// Whether `c` can be a covariance: finite, symmetric and with no negative variance in any
+/// direction, up to rounding.
+pub(crate) fn is_covariance<const P: usize>(c: &SMatrix<f64, P, P>) -> bool {
+    /// Rounding allowed in a correlation.
+    const SLACK: f64 = 1e-6;
+    if !(c.iter().all(|v| v.is_finite()) && (0..P).all(|i| c[(i, i)] >= 0.0)) {
+        return false;
+    }
+    // As correlations, so that parameters of different units count alike.
+    let r = SMatrix::<f64, P, P>::from_fn(|i, j| match c[(i, j)] {
+        _ if i == j => 1.0,
+        0.0 => 0.0,
+        v => v / c[(i, i)].sqrt() / c[(j, j)].sqrt(),
+    });
+    let symmetric = r
+        .iter()
+        .zip(r.transpose().iter())
+        .all(|(a, b)| (a - b).abs() <= SLACK);
+    symmetric && (r + SMatrix::identity() * SLACK).cholesky().is_some()
+}
+
 impl<M> Fit<M> {
     /// `model` as given, with no points behind it.
     fn stated<const P: usize>(
         model: M,
         covariance: Option<SMatrix<f64, P, P>>,
     ) -> Result<Self, Error> {
-        if let Some(c) = &covariance {
-            let sound = c.iter().all(|v| v.is_finite()) && (0..P).all(|i| c[(i, i)] >= 0.0);
-            if !sound {
-                return Err(Error::Degenerate(
-                    "a covariance must be finite and its variances not negative",
-                ));
-            }
+        if covariance.is_some_and(|c| !is_covariance(&c)) {
+            return Err(Error::Degenerate(
+                "a covariance must be finite, symmetric and positive semidefinite",
+            ));
         }
         Ok(Self {
             model,

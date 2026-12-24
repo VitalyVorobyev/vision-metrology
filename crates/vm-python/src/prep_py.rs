@@ -172,7 +172,7 @@ fn luma_of<'py, T: Pixel + numpy::Element>(
     };
     let data = img.row_major()?;
     image_out(py, || {
-        ColorView::from_slice(w, h, 3 * w, &data, order)?.luma(weights)
+        ColorView::from_slice(w, h, 3 * w, &data, order)?.to_luma(weights)
     })
 }
 
@@ -279,30 +279,28 @@ impl ShadingCorrection {
 
     /// From the image itself: all pixels that `mask` keeps are taken for even background.
     #[staticmethod]
-    #[pyo3(signature = (img, background="plane", *, sigma=None, mask=None, max_gain=10.0))]
+    #[pyo3(signature = (img, model="plane", *, sigma=None, mask=None, max_gain=10.0))]
     pub fn from_image<'py>(
         py: Python<'py>,
         img: &Bound<'py, PyAny>,
-        background: &str,
+        model: &str,
         sigma: Option<f32>,
         mask: Option<In2<'py, u8>>,
         max_gain: f32,
     ) -> PyResult<Self> {
-        let background = match (background, sigma) {
+        let model = match (model, sigma) {
             ("plane", None) => ShadingModel::Plane,
             ("quadric", None) => ShadingModel::Quadric,
             ("gaussian", Some(sigma)) => ShadingModel::Gaussian { sigma },
             ("gaussian", None) => {
-                return Err(ConfigError::new_err("background 'gaussian' needs a sigma"));
+                return Err(ConfigError::new_err("model 'gaussian' needs a sigma"));
             }
             ("plane" | "quadric", Some(_)) => {
-                return Err(ConfigError::new_err(
-                    "sigma is for background 'gaussian' only",
-                ));
+                return Err(ConfigError::new_err("sigma is for model 'gaussian' only"));
             }
             (other, _) => {
                 return Err(ConfigError::new_err(format!(
-                    "background must be 'plane', 'quadric' or 'gaussian', got '{other}'"
+                    "model must be 'plane', 'quadric' or 'gaussian', got '{other}'"
                 )));
             }
         };
@@ -310,7 +308,7 @@ impl ShadingCorrection {
         let mask = mask.as_ref().map(Image::as_view);
         let inner = py.detach(|| {
             with_any_image!(img, v => {
-                NativeCorrection::from_image(v, background, mask.as_ref(), max_gain)
+                NativeCorrection::from_image(v, model, mask.as_ref(), max_gain)
             })
         });
         let inner = inner.map_err(value_error)?;

@@ -89,7 +89,7 @@ let img = Image::from_fn(128, 128, |x, y| {
 
 let t = otsu_threshold(&img);
 let mask = threshold_binary(&img, t);
-let labels = label_connected_components(&mask, Connectivity::C8);
+let labels = label_components(&mask, Connectivity::C8);
 let stats = component_stats(&labels, 16);
 assert_eq!(stats.len(), 2);
 for c in stats {

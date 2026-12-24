@@ -124,8 +124,8 @@ pub mod prelude {
         LocalContrastConfig, LoopKind, MaskOp, MinAreaRect, RegionGrowConfig, adaptive_threshold,
         blob_features, boundaries, boundaries_of_mask, combine_masks, component_stats, fill_holes,
         gray_features, grow_regions, inscribed_circles, invert_mask, iso_contours, keep_regions,
-        label_connected_components, otsu_threshold, remove_border_regions, threshold_band,
-        threshold_binary, threshold_hysteresis, threshold_local_contrast, watershed,
+        label_components, otsu_threshold, remove_border_regions, threshold_band, threshold_binary,
+        threshold_hysteresis, threshold_local_contrast, watershed,
     };
     #[cfg(feature = "surface")]
     pub use crate::surface::{InspectConfig, Inspection, Limit, ReferenceModel, SurfaceInspector};

@@ -81,7 +81,7 @@ d = np.hypot(xx - 64.3, yy - 63.7) - 30.0
 img = np.clip(110.0 - 180.0 * d, 20.0, 200.0).astype(np.float32)
 
 smooth = vm.gaussian(img, sigma=0.8)
-edgels = vm.EdgeDetector(vm.EdgeConfig(low_thresh=8.0, high_thresh=20.0)).detect(smooth)
+edgels = vm.Edge2DDetector(vm.Edge2DConfig(low_thresh=8.0, high_thresh=20.0)).detect(smooth)
 pts = np.array([[e.x, e.y] for e in edgels], dtype=np.float32)
 
 fit = vm.fit_circle(pts)

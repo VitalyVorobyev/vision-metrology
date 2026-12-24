@@ -186,7 +186,7 @@ fn main() -> Result<()> {
             .collect();
 
         let points = line
-            .points
+            .points()
             .iter()
             .map(|p| PointDto { x: p.x, y: p.y })
             .collect();

@@ -70,7 +70,7 @@ fn bench_smooth_polyline(c: &mut Criterion) {
 
     c.bench_function("contour_smooth_polyline_5k_sigma2", |b| {
         b.iter(|| {
-            let out = smooth_polyline(black_box(&points), black_box(2.0));
+            let out = smooth_polyline(black_box(&points), black_box(2.0)).expect("a valid setting");
             black_box(out.len());
         });
     });

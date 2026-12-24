@@ -85,7 +85,7 @@ fn defects(good: &[Image<u8>], image: &Image<u8>, part: Rect2f) -> Result<Vec<Bl
     let inspector = SurfaceInspector::new(&reference, &config)?;
     let (cut, valid) = cut_out(image, &model, &crop)?.expect("a part in the image");
     let found = inspector.inspect(&cut, Some(valid.as_view()))?;
-    let regions = label_connected_components(&found.mask(), Connectivity::C8);
+    let regions = label_components(&found.mask(), Connectivity::C8);
     Ok(blob_features(&regions, 8))
 }
 ```

@@ -4,7 +4,7 @@
 //! vertex. The mean over any window centred on an end vertex is then the vertex itself, and
 //! a straight line continues as a straight line.
 
-use vm_primitives::Point2f;
+use vm_primitives::{Error, Point2f};
 
 /// A window of more vertices than this is summed over runs of them.
 const DENSE: usize = 1024;
@@ -118,9 +118,16 @@ impl Runs {
 ///
 /// # Returns
 /// One vertex for each input vertex, in the same order. The input comes back unchanged when
-/// it has fewer than 3 vertices, no length or a coordinate that is not finite, and when
-/// `sigma` is not positive.
-pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
+/// it has fewer than 3 vertices, no length or a coordinate that is not finite.
+///
+/// # Errors
+/// [`Error::InvalidConfig`] when `sigma` is not positive, or NaN.
+pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Result<Vec<Point2f>, Error> {
+    if sigma.is_nan() || sigma <= 0.0 {
+        return Err(Error::InvalidConfig(
+            "smooth_polyline: sigma must be positive",
+        ));
+    }
     let n = points.len();
     let mut s = Vec::with_capacity(n);
     let mut length = 0.0f64;
@@ -131,8 +138,8 @@ pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
         }
         s.push(length);
     }
-    if n < 3 || !(sigma > 0.0 && length > 0.0 && length.is_finite()) {
-        return points.to_vec();
+    if n < 3 || !(length > 0.0 && length.is_finite()) {
+        return Ok(points.to_vec());
     }
     let sigma = f64::from(sigma);
     if sigma > 2.0 * length {
@@ -142,7 +149,7 @@ pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
             let t = s / length;
             Point2f::new(between(a.x, b.x, t), between(a.y, b.y, t))
         };
-        return s.iter().map(chord).collect();
+        return Ok(s.iter().map(chord).collect());
     }
 
     let radius = 3.0 * sigma;
@@ -186,7 +193,7 @@ pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
         ));
     }
     out.push(points[n - 1]);
-    out
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------
@@ -195,7 +202,7 @@ pub fn smooth_polyline(points: &[Point2f], sigma: f32) -> Vec<Point2f> {
 
 #[cfg(test)]
 mod tests {
-    use vm_primitives::Point2f;
+    use vm_primitives::{Error, Point2f};
 
     use super::{extended, smooth_polyline};
 
@@ -221,7 +228,7 @@ mod tests {
                 let pts: Vec<_> = (0..n)
                     .map(|i| Point2f::new(origin + i as f32, 0.5 * i as f32 - origin))
                     .collect();
-                let d = moved(&smooth_polyline(&pts, sigma), &pts);
+                let d = moved(&smooth_polyline(&pts, sigma).expect("a valid sigma"), &pts);
                 assert!(d <= tol, "{n} points, sigma {sigma}, at {origin}: {d}");
             }
         }
@@ -234,7 +241,7 @@ mod tests {
             let pts: Vec<_> = (0..n)
                 .map(|i| Point2f::new(60.0 * i as f32 / (n - 1) as f32, 7.0))
                 .collect();
-            let d = moved(&smooth_polyline(&pts, 5.0), &pts);
+            let d = moved(&smooth_polyline(&pts, 5.0).expect("a valid sigma"), &pts);
             assert!(d < 1e-3, "{n} points: {d}");
         }
     }
@@ -249,7 +256,7 @@ mod tests {
                 Point2f::new(300.0 + r * cos, 200.0 + r * sin)
             })
             .collect();
-        let got = smooth_polyline(&pts, sigma);
+        let got = smooth_polyline(&pts, sigma).expect("a valid sigma");
         assert_eq!((got[0], got[120]), (pts[0], pts[120]));
         let sunk = r * (1.0 - (-0.5 * (sigma / r).powi(2)).exp());
         for (i, p) in got.iter().enumerate() {
@@ -265,7 +272,7 @@ mod tests {
         }
         // Both directions give the same curve.
         let back: Vec<_> = pts.iter().rev().copied().collect();
-        let mut back = smooth_polyline(&back, sigma);
+        let mut back = smooth_polyline(&back, sigma).expect("a valid sigma");
         back.reverse();
         assert!(moved(&back, &got) < 1e-4);
     }
@@ -281,7 +288,7 @@ mod tests {
             (d.x * q.y - d.y * q.x).abs() / d.norm()
         };
         for sigma in [80.0f32, 200.0, 1e30, f32::MAX, f32::INFINITY] {
-            let got = smooth_polyline(&pts, sigma);
+            let got = smooth_polyline(&pts, sigma).expect("a valid sigma");
             assert_eq!((got[0], got[39]), (pts[0], pts[39]));
             let off = got.iter().map(chord).fold(0.0, f32::max);
             assert!(off < 5e-3, "sigma {sigma}: {off}");
@@ -314,7 +321,7 @@ mod tests {
         for sigma in [300.0f32, 1500.0, 5000.0] {
             let wide = f64::from(sigma);
             let (all, first) = extended(&pts, &s, 3.0 * wide);
-            let got = smooth_polyline(&pts, sigma);
+            let got = smooth_polyline(&pts, sigma).expect("a valid sigma");
             for i in (1..2999).step_by(97) {
                 let at = all[first + i];
                 let mut sum = [0.0f64; 3];
@@ -335,13 +342,10 @@ mod tests {
     #[test]
     fn unusable_input_comes_back_unchanged() {
         let same = |pts: &[Point2f], sigma: f32| {
-            let got = smooth_polyline(pts, sigma);
+            let got = smooth_polyline(pts, sigma).expect("a valid sigma");
             assert_eq!(format!("{got:?}"), format!("{pts:?}"), "sigma {sigma}");
         };
         let mut pts = hline(20);
-        for sigma in [0.0, -1.0, f32::NAN] {
-            same(&pts, sigma);
-        }
         same(&pts[..2], 3.0);
         same(&[pts[4]; 6], 3.0);
         pts[7].y = f32::NAN;
@@ -352,25 +356,28 @@ mod tests {
 
     #[test]
     fn empty_input_returns_empty() {
-        let result = smooth_polyline(&[], 2.0);
+        let result = smooth_polyline(&[], 2.0).expect("a valid sigma");
         assert!(result.is_empty());
     }
 
     #[test]
     fn single_point_returns_unchanged() {
         let pts = vec![Point2f::new(3.0, 7.0)];
-        let result = smooth_polyline(&pts, 1.0);
+        let result = smooth_polyline(&pts, 1.0).expect("a valid sigma");
         assert_eq!(result.len(), 1);
         assert_eq!(result[0], pts[0]);
     }
 
     #[test]
-    fn zero_sigma_returns_clone() {
-        let pts = hline(20);
-        let result = smooth_polyline(&pts, 0.0);
-        assert_eq!(result.len(), pts.len());
-        for (a, b) in pts.iter().zip(result.iter()) {
-            assert_eq!(a, b);
+    fn a_sigma_that_smooths_nothing_is_refused() {
+        for sigma in [0.0, -1.0, f32::NAN] {
+            for pts in [hline(20), vec![]] {
+                let got = smooth_polyline(&pts, sigma);
+                assert!(
+                    matches!(got, Err(Error::InvalidConfig(_))),
+                    "{sigma}: {got:?}"
+                );
+            }
         }
     }
 
@@ -410,7 +417,7 @@ mod tests {
             / n as f32)
             .sqrt();
 
-        let smoothed = smooth_polyline(&noisy, 3.0);
+        let smoothed = smooth_polyline(&noisy, 3.0).expect("a valid sigma");
 
         let rms_smooth: f32 = (smoothed
             .iter()

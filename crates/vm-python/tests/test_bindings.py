@@ -26,7 +26,7 @@ def make_step_image(w: int = 64, h: int = 64, edge_x: int = 32) -> np.ndarray:
 
 
 def test_hard_break_namespace():
-    assert hasattr(vm, "EdgeDetector")
+    assert hasattr(vm, "Edge2DDetector")
     assert hasattr(vm, "detect_edges")
     assert not hasattr(vm, "detect_edges_u8"), "the _u8 suffix is gone: detect dispatches on dtype"
     assert not hasattr(vm, "PyEdgeDetector")
@@ -41,9 +41,9 @@ def test_hard_break_namespace():
 
 def test_edge_detector_object_and_function_parity():
     img = make_step_image()
-    cfg = vm.EdgeConfig()
+    cfg = vm.Edge2DConfig()
 
-    det = vm.EdgeDetector(cfg)
+    det = vm.Edge2DDetector(cfg)
     edgels_obj = det.detect(img)
     edgels_fn = vm.detect_edges(img, cfg)
 
@@ -57,7 +57,7 @@ def test_edge_detector_object_and_function_parity():
 
 def test_edge_detector_no_edges_on_blank():
     img = np.full((64, 64), 128, dtype=np.uint8)
-    edgels = vm.detect_edges(img, vm.EdgeConfig())
+    edgels = vm.detect_edges(img, vm.Edge2DConfig())
     assert len(edgels) == 0
 
 
@@ -67,7 +67,7 @@ def test_edge_detector_dtype_dispatch_agrees_on_a_synthetic_edge():
     img16 = img8.astype(np.uint16)
     img32 = img8.astype(np.float32)
 
-    results = [vm.EdgeDetector().detect(im) for im in (img8, img16, img32)]
+    results = [vm.Edge2DDetector().detect(im) for im in (img8, img16, img32)]
     counts = [len(r) for r in results]
     assert counts[0] == counts[1] == counts[2] > 0
     assert results[0][0].x == results[1][0].x == results[2][0].x
@@ -76,7 +76,7 @@ def test_edge_detector_dtype_dispatch_agrees_on_a_synthetic_edge():
 def test_edge_detector_unsupported_dtype_names_the_supported_ones():
     bad = np.zeros((16, 16), dtype=np.int32)
     with pytest.raises(ValueError, match="uint8|uint16|float32"):
-        vm.EdgeDetector().detect(bad)
+        vm.Edge2DDetector().detect(bad)
 
 
 def test_line_detector_object_and_function():
@@ -612,7 +612,7 @@ def test_config_validation_errors():
     img = make_step_image()
 
     with pytest.raises(ValueError):
-        vm.detect_edges(img, vm.EdgeConfig(smooth_kind="bad"))
+        vm.detect_edges(img, vm.Edge2DConfig(smooth_kind="bad"))
 
     # A zero-extent ROI is invalid config, not an empty result.
     with pytest.raises(ValueError):
@@ -688,7 +688,7 @@ def test_shape_proposals_keep_the_final_score_gate():
 
 
 def test_shape_model_config_carries_an_edge_config():
-    cfg = vm.ShapeModelConfig(edge=vm.EdgeConfig(smooth_kind="none"))
+    cfg = vm.ShapeModelConfig(edge=vm.Edge2DConfig(smooth_kind="none"))
     assert cfg.edge.smooth_kind == "none"
     model = vm.ShapeModel(make_bracket(), BRACKET_ROI, cfg)
     assert model.num_levels >= 1
@@ -1257,7 +1257,7 @@ def test_a_bad_setting_and_a_bad_image_are_different_errors():
         lambda: vm.Caliper.rect(**{**rect, "half_len": -30.0}),
         lambda: vm.Caliper.rect(**rect).move_to_rect(**{**rect, "half_len": 0.0}),
         lambda: vm.MeasureConfig(polarity="up"),
-        lambda: vm.detect_edges(image, vm.EdgeConfig(subpix="cubic")),
+        lambda: vm.detect_edges(image, vm.Edge2DConfig(subpix="cubic")),
         lambda: vm.CropSpec(BRACKET_ROI, np.inf).output_size,
     ]
     for call in settings:
@@ -1502,7 +1502,7 @@ def test_metrology_model_layout_places_radial_calipers_without_an_image():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 40.0), n_calipers=8))
 
-    placements = model.layout(c[0], c[1])
+    (placements,) = model.layout(c[0], c[1])
     assert len(placements) == 8
     for i, p in enumerate(placements):
         assert isinstance(p, vm.CaliperPlacement)
@@ -1522,7 +1522,7 @@ def test_metrology_model_layout_places_rect_calipers_along_a_line():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.line((0.0, 0.0), (10.0, 0.0)), n_calipers=3))
 
-    placements = model.layout(0.0, 0.0)
+    (placements,) = model.layout(0.0, 0.0)
     assert len(placements) == 3
     assert all(p.kind == "rect" for p in placements)
     assert all(p.radius is None for p in placements)
@@ -1542,7 +1542,7 @@ def test_metrology_model_layout_agrees_with_apply_hit_positions():
     model = vm.MetrologyModel()
     model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), radius), n_calipers=16))
 
-    placements = model.layout(c[0], c[1])
+    (placements,) = model.layout(c[0], c[1])
     results = model.apply(disc, c[0], c[1])
     hits = results[0].hits
     assert len(hits) == 16
@@ -1580,7 +1580,7 @@ def test_metrology_model_explain_is_apply_with_every_calipers_trace():
     )
     assert len(rim.calipers) == 16
     assert all(isinstance(d, vm.CaliperDiagnostics) for d in rim.calipers)
-    placed = model.layout(c[0], c[1])[:16]
+    placed = model.layout(c[0], c[1])[0]
     assert [(d.placement.center, d.placement.angle) for d in rim.calipers] == [
         (p.center, p.angle) for p in placed
     ]
@@ -1598,11 +1598,31 @@ def test_metrology_model_explain_is_apply_with_every_calipers_trace():
     assert "ObjectTrace(object_index=1" in repr(flat)
 
 
-def test_metrology_model_layout_skips_unmeasurable_objects():
+def test_metrology_model_layout_says_why_an_object_has_no_place():
     model = vm.MetrologyModel()
-    model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), 20.0), n_calipers=2))
-    placements = model.layout(0.0, 0.0)
-    assert len(placements) == 2
+    for radius, n in ((20.0, 2), (0.0, 2), (30.0, 3)):
+        model.add(vm.MetrologyObject(vm.MetrologyShape.circle((0.0, 0.0), radius), n_calipers=n))
+    first, none, last = model.layout(0.0, 0.0)
+    assert [(p.object_index, p.caliper_index) for p in first] == [(0, 0), (0, 1)]
+    assert [(p.object_index, p.caliper_index) for p in last] == [(2, 0), (2, 1), (2, 2)]
+    assert isinstance(none, vm.MetrologyError)
+    applied = model.apply(np.zeros((64, 64), np.uint8), 0.0, 0.0)[1]
+    assert none.message == applied.message
+
+
+@pytest.mark.parametrize("bad", [0.0, -1.0, float("nan"), float("inf")])
+def test_a_polyline_setting_that_does_nothing_is_refused(bad):
+    points = np.array([[0.0, 0.0], [1.0, 0.0], [2.0, 1.0], [3.0, 0.0]], np.float32)
+    for call in (vm.smooth_polyline, vm.simplify_polyline_rdp):
+        if call is vm.smooth_polyline and bad == float("inf"):
+            continue  # Below.
+        with pytest.raises(vm.ConfigError, match=call.__name__):
+            call(points, bad)
+
+
+def test_an_endless_sigma_leaves_the_chord():
+    points = np.array([[0.0, 0.0], [1.0, 3.0], [2.0, -3.0], [3.0, 0.0]], np.float32)
+    assert np.abs(vm.smooth_polyline(points, float("inf"))[:, 1]).max() < 1e-5
 
 
 def test_contour_graph_build_and_smooth():
@@ -1636,12 +1656,12 @@ def test_morph_basics_round_trip_shapes():
     disc = make_disc(96, 96, 48.0, 48.0, 30.0)
     binary = (disc > 100).astype(np.uint8) * 255
 
-    for fn in (vm.erode, vm.dilate, vm.open, vm.close):
+    for fn in (vm.erode_binary, vm.dilate_binary, vm.open_binary, vm.close_binary):
         out = fn(binary, shape="disk", radius=2)
         assert out.shape == binary.shape
         assert out.dtype == np.uint8
 
-    thinned = vm.thin(binary)
+    thinned = vm.thin_binary(binary)
     assert thinned.shape == binary.shape
 
     dist = vm.chamfer_distance(binary)
@@ -1664,7 +1684,7 @@ def test_package_ships_py_typed_and_a_stub_matching_the_runtime_surface():
     class_names = re.findall(r"^class (\w+)", stub_text, re.MULTILINE)
     func_names = re.findall(r"^def (\w+)\(", stub_text, re.MULTILINE)
 
-    assert "EdgeDetector" in class_names
+    assert "Edge2DDetector" in class_names
     assert "MetrologyModel" in class_names
     assert "Caliper" in class_names
     assert "detect_edges" in func_names
@@ -2074,7 +2094,7 @@ def test_pixel_to_plane_rejects_a_bad_pose_shape():
 
 
 def test_plane_grid_map_leaves_out_the_plane_behind_the_camera():
-    """An oblique view: the mask agrees with `project_plane_points`, which gives a
+    """An oblique view: the mask agrees with `plane_to_pixel`, which gives a
     point behind the camera a NaN row."""
     camera = vm.CameraModel(vm.PinholeIntrinsics(500.0, 500.0, 320.0, 240.0))
     sn, cs = np.sin(np.radians(10.0)), np.cos(np.radians(10.0))
@@ -2091,7 +2111,7 @@ def test_plane_grid_map_leaves_out_the_plane_behind_the_camera():
     ys = -2000.0 + 25.0 * np.arange(161, dtype=np.float32)
     gx, gy = np.meshgrid(xs, ys)
     pts = np.stack([gx.ravel(), gy.ravel()], axis=1).astype(np.float32)
-    behind = np.isnan(vm.project_plane_points(camera, pose, pts)[:, 0]).reshape(161, 321)
+    behind = np.isnan(vm.plane_to_pixel(camera, pose, pts)[:, 0]).reshape(161, 321)
     assert behind.sum() > 1000
     assert not mask[behind].any()
     assert (dst[behind] == 7).all()
@@ -2140,6 +2160,15 @@ def test_load_rig_extrinsics_converts_meters_to_mm():
     assert len(cams_from_bytes) == 2
 
 
+def test_load_rig_extrinsics_reads_the_typed_cameras():
+    (cam0, pose0), (cam1, pose1) = vm.load_rig_extrinsics(
+        str(FIXTURES_DIR / "rig_extrinsics_typed.json"))
+    assert cam0.distortion.k1 == pytest.approx(-0.0501597, abs=1e-6)
+    assert cam1.intrinsics.fx == pytest.approx(820.15426, abs=1e-3)
+    np.testing.assert_allclose(pose0, np.eye(4), atol=1e-6)
+    assert pose1[0, 3] == pytest.approx(-59.87835, abs=1e-3)
+
+
 def test_load_rig_extrinsics_rejects_garbage():
     with pytest.raises(ValueError):
         vm.load_rig_extrinsics(b"not json")
@@ -2185,14 +2214,14 @@ def test_load_table_calibration_rejects_garbage():
         vm.load_table_calibration(b"{}")
 
 
-def test_project_plane_points_is_the_forward_of_pixel_to_plane():
+def test_plane_to_pixel_is_the_forward_of_pixel_to_plane():
     camera = _identity_camera()
     pose = np.eye(4, dtype=np.float64)
     pose[2, 3] = 1000.0  # camera 1000mm above the z=0 plane
     plane = vm.Plane3.xy()
 
     points_mm = np.array([[0.0, 0.0], [100.0, 0.0], [0.0, 200.0]], dtype=np.float32)
-    pixels = vm.project_plane_points(camera, pose, points_mm)
+    pixels = vm.plane_to_pixel(camera, pose, points_mm)
     assert pixels.shape == (3, 2)
     assert pixels.dtype == np.float64
 
@@ -2220,7 +2249,7 @@ def test_a_folding_lens_has_no_answer_past_the_fold():
         assert np.isnan(out[2]).all()
 
     points = np.array([[400.0, 0.0], [480.0, 0.0], [500.0, 0.0], [800.0, 0.0]])
-    out = vm.project_plane_points(camera, pose, points)
+    out = vm.plane_to_pixel(camera, pose, points)
     assert np.isfinite(out[:2]).all()
     assert np.isnan(out[2:]).all()
 
@@ -2231,12 +2260,12 @@ def test_a_folding_lens_has_no_answer_past_the_fold():
     np.testing.assert_array_equal(mask[0] == 255, x < 488.0)
 
 
-def test_project_plane_points_marks_behind_camera_as_nan():
+def test_plane_to_pixel_marks_behind_camera_as_nan():
     camera = _identity_camera()
     pose = np.eye(4, dtype=np.float64)
     pose[2, 3] = -1000.0  # camera below the z=0 plane, looking away from it
     points_mm = np.array([[0.0, 0.0]], dtype=np.float32)
-    pixels = vm.project_plane_points(camera, pose, points_mm)
+    pixels = vm.plane_to_pixel(camera, pose, points_mm)
     assert np.isnan(pixels).all()
 
 
@@ -3178,7 +3207,7 @@ def test_boundaries_ring_island_and_clipping():
     assert loops[0].points.tolist() == [[0.5, 0.5], [7.5, 0.5], [7.5, 7.5], [0.5, 7.5]]
     assert loops[1].points.tolist() == [[1.5, 1.5], [1.5, 6.5], [6.5, 6.5], [6.5, 1.5]]
     # Only the block at the right border is clipped, on its right-hand segment.
-    assert [l.clipped for l in loops] == [False, False, True, False]
+    assert [l.is_clipped for l in loops] == [False, False, True, False]
     assert loops[2].on_border.tolist() == [False, True, False, False]
     assert loops[2].points[1].tolist() == [11.5, 2.5]
 
@@ -3352,6 +3381,24 @@ def test_an_unusable_sigma_raises(sigma):
             call()
 
 
+@pytest.mark.parametrize("setting", ["pos_thresh", "neg_thresh"])
+def test_a_nan_edge_threshold_raises(setting):
+    config = vm.Edge1DConfig()
+    setattr(config, setting, float("nan"))
+    for call in (
+        lambda: vm.Edge1DConfig(**{setting: float("nan")}),
+        lambda: vm.Edge1DDetector().detect(np.zeros(8, np.float32), config),
+        lambda: vm.Edge1DDetector().smooth(np.zeros(8, np.float32), config),
+    ):
+        with pytest.raises(vm.ConfigError, match="NaN"):
+            call()
+
+
+def test_an_empty_signal_has_no_end_levels():
+    with pytest.raises(ValueError, match="empty"):
+        vm.LevelCrossing1D().end_levels(np.zeros(0, np.float32), 3)
+
+
 @pytest.mark.parametrize(
     "setting, value",
     [
@@ -3421,10 +3468,10 @@ def test_settings_of_edges_and_regions_without_a_meaning_raise(bad):
     graph = vm.build_contour_graph(img)
     points = np.zeros((9, 2), np.float32)
     signal = np.zeros(40, np.float32)
-    edge_cfg = vm.EdgeConfig(low_thresh=bad)
+    edge_cfg = vm.Edge2DConfig(low_thresh=bad)
     for call in (
-        lambda: vm.EdgeDetector(edge_cfg),
-        lambda: vm.EdgeDetector().set_config(edge_cfg),
+        lambda: vm.Edge2DDetector(edge_cfg),
+        lambda: vm.Edge2DDetector().set_config(edge_cfg),
         lambda: vm.detect_edges(img, edge_cfg),
         lambda: vm.build_contour_graph(img, edge_cfg),
         lambda: vm.grow_regions(graph, max_gap=bad),
@@ -3468,13 +3515,13 @@ def test_connectivity_is_4_or_8_everywhere():
 
 
 def test_a_repr_prints_python_values():
-    assert "low_thresh=None, high_thresh=8.0" in repr(vm.EdgeConfig(high_thresh=8.0))
+    assert "low_thresh=None, high_thresh=8.0" in repr(vm.Edge2DConfig(high_thresh=8.0))
     assert "angle_margin=0.5" in repr(vm.LogPolarScaleConfig(angle_margin=0.5))
     ring = np.zeros((9, 9), np.uint8)
     ring[2:7, 2:7] = 1
     ring[4, 4] = 0
     outer, hole = (repr(loop) for loop in vm.boundaries_of_mask(ring))
-    assert "parent=None" in outer and "clipped=False" in outer and "parent=0" in hole
+    assert "parent=None" in outer and "is_clipped=False" in outer and "parent=0" in hole
 
 
 def test_extreme_laser_and_edge_windows_do_not_panic():
@@ -3625,7 +3672,7 @@ def test_curve_to_plane_gives_metric_geometry():
     pose[2, 3] = 1000.0  # 1000 mm above the plane at fx = 1000: 1 px is 1 mm
     pose[:3, :3] = [[0.8, -0.6, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]]
     plane_mm = _circle_points(5.0, -3.0, 60.0, 240)
-    pixels = vm.project_plane_points(camera, pose, plane_mm.astype(np.float32))
+    pixels = vm.plane_to_pixel(camera, pose, plane_mm.astype(np.float32))
     curve = vm.Curve(pixels, closed=True).to_plane(camera, pose, vm.Plane3.xy())
     assert curve.closed and len(curve) == 240
     np.testing.assert_allclose(curve.points, plane_mm, atol=2e-3)
