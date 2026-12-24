@@ -25,6 +25,8 @@ mod filters;
 mod geometry;
 #[path = "invariance/morphology.rs"]
 mod morphology;
+#[path = "invariance/prep.rs"]
+mod prep;
 
 #[test]
 fn every_operator_has_a_row() {
@@ -32,6 +34,7 @@ fn every_operator_has_a_row() {
         edges::TABLE,
         filters::TABLE,
         morphology::TABLE,
+        prep::TABLE,
         geometry::SAMPLING,
     ];
     let mut rows: Vec<&str> = images.iter().flat_map(|t| t.iter().map(|r| r.0)).collect();

@@ -14,7 +14,7 @@ Out-of-bounds integer coordinates $i \notin [0, N - 1]$ are resolved by `BorderM
 | `BorderMode::Constant(v)` | Returns literal fill value `v` | Warps where off-image regions must stay distinct |
 | `BorderMode::Reflect101` | Mirrors without duplicating edge pixel (`... c b a b c d c b ...`) | Zero-gradient extrapolation for smooth smoothing kernels |
 
-Given an integer tap policy, continuous coordinates $(x, y)$ are evaluated by two core samplers in
+Given an integer tap policy, continuous coordinates $(x, y)$ are evaluated by three core samplers in
 `vm_primitives`:
 
 - **`sample_nearest`** rounds $(x, y)$ to the nearest pixel index `(x.round(), y.round())`.
@@ -24,6 +24,14 @@ $$I(x, y) = (1 - \alpha)(1 - \beta)\,I_{00} + \alpha(1 - \beta)\,I_{10} + (1 - \
 
 Bilinear interpolation runs in `f32` even for `u8`/`u16` sources, returning smooth values without
 integer staircase artifacts inside calipers and derivative profiles.
+
+- **`sample_bicubic`** puts a cubic through four pixels on each axis ($4 \times 4$ in all). For a fraction
+  $t$ the weights of the pixels at $-1, 0, 1, 2$ are the Lagrange polynomials
+
+$$-\tfrac{t(t-1)(t-2)}{6}, \quad \tfrac{(t+1)(t-1)(t-2)}{2}, \quad -\tfrac{(t+1)\,t\,(t-2)}{2}, \quad \tfrac{(t+1)\,t\,(t-1)}{6}$$
+
+  It reproduces cubic polynomials and keeps fine texture sharper. Beside a step it overshoots by up to
+  6.4 % of the step's height, and by up to 13 % at a corner, so keep it away from masks and labels.
 
 ## 2×2 Box-Average Pyramids
 
@@ -84,10 +92,10 @@ The pose returned by shape matching carries model coordinates to scene coordinat
 in the model frame the destination is the model, so that pose already is the `dst -> src` transform.
 Take the inverse only when your transform carries the source to the destination.
 
-Calling `map.apply(&src, &mut dst, interp, border)` resamples using `Interp::Nearest` or
-`Interp::Bilinear`, while `map.apply_with_mask(...)` outputs a validity mask where a destination pixel
+Calling `map.apply(&src, &mut dst, interp, border)` resamples using `Interp::Nearest`,
+`Interp::Bilinear` or `Interp::Bicubic`, while `map.apply_with_mask(...)` outputs a validity mask where a destination pixel
 is `255` **only if every source tap** read by the kernel lies inside `src` (all 4 taps for
-`Interp::Bilinear`). Keeping the validity mask prevents border fill from masquerading as a high-contrast
+`Interp::Bilinear`, all 16 for `Interp::Bicubic`). Keeping the validity mask prevents border fill from masquerading as a high-contrast
 step edge in downstream calipers or templates.
 
 ```rust

@@ -11,21 +11,27 @@
 //! for the same pixels inside a larger image padded with background. So opening never adds
 //! foreground and closing never removes any, at the border too.
 //!
+//! Their cost does not depend on the radius.
+//!
 //! ## Distance transform
+//! - [`euclidean_distance`] — exact.
 //! - [`chamfer_distance`] — 3-4 chamfer approximation to Euclidean distance.
 //!
 //! ## Skeletonization
 //! - [`thin_binary`] — Zhang-Suen iterative thinning.
 
 mod distance;
+mod euclidean;
+mod flat;
 mod se;
 mod thin;
 
 pub use distance::chamfer_distance;
+pub use euclidean::{DistanceScratch, euclidean_distance};
 pub use se::StructuringElement;
 pub use thin::thin_binary;
 
-use crate::raster::{AsImageView, Image, ImageView};
+use crate::raster::{AsImageView, Image};
 
 // ---------------------------------------------------------------------------
 // Parameterized erode / dilate
@@ -40,7 +46,8 @@ use crate::raster::{AsImageView, Image, ImageView};
 /// border is eroded from that side too: a full image loses a frame as wide as
 /// the element's radius.
 pub fn erode_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
-    erode_inner(src.as_view(), se, 0)
+    let src = src.as_view();
+    image(src.width(), src.height(), flat::erode(src, se))
 }
 
 /// Dilate a binary image using the given structuring element.
@@ -51,7 +58,8 @@ pub fn erode_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) 
 /// Everything outside the image is background, so the border adds nothing. The
 /// output has the size of the source: growth past the border is cut off.
 pub fn dilate_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -> Image<u8> {
-    dilate_padded(src.as_view(), se, 0)
+    let src = src.as_view();
+    image(src.width(), src.height(), flat::dilate(src, se, 0))
 }
 
 /// Open = erode then dilate (removes small foreground specks).
@@ -71,7 +79,9 @@ pub fn open_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) -
 /// border stays open.
 ///
 /// The dilation is kept past the border, on a scratch image larger than the
-/// source by the element's radius on every side.
+/// source by the element's radius on every side. So with a radius near the size of
+/// the image, a closing takes several times the memory and time of a small one: a disk needs
+/// 5 bytes for each pixel of the larger image, 50 MB for 1280 × 1024 at radius 1000.
 ///
 /// ```
 /// use vm_primitives::{Image, StructuringElement, close_binary};
@@ -88,81 +98,24 @@ pub fn close_binary(src: impl AsImageView<Pixel = u8>, se: &StructuringElement) 
     }
     // The erosion looks one radius past the frame. Cropping the dilation to the frame first
     // would show it background there and remove foreground at the border.
+    let se = &match *se {
+        // A wider square changes nothing more. A disk flattens for ever.
+        StructuringElement::Square(r) => {
+            StructuringElement::Square(r.min(src.width().max(src.height())))
+        }
+        StructuringElement::Disk(r) => StructuringElement::Disk(r),
+    };
     let pad = se.radius();
-    let dilated = dilate_padded(src, se, pad);
-    erode_inner(dilated.as_view(), se, pad)
+    let w = src.width() + 2 * pad;
+    let mut closed = flat::dilate(src, se, pad);
+    flat::erode_in_place(&mut closed, w, se);
+    Image::from_fn(src.width(), src.height(), |x, y| {
+        closed[(y + pad) * w + x + pad]
+    })
 }
 
-/// Erosion of the pixels of `src` at least `pad` from its border.
-// Inlined so that the callers with `pad = 0` pay nothing for it.
-#[inline(always)]
-fn erode_inner(src: ImageView<'_, u8>, se: &StructuringElement, pad: usize) -> Image<u8> {
-    let w = src.width();
-    let h = src.height();
-    let mut out = Image::new_fill(w - 2 * pad, h - 2 * pad, 0u8);
-    let r = se.radius() as isize;
-
-    for y in pad..h - pad {
-        for x in pad..w - pad {
-            let mut all_set = true;
-            'se: for dy in -r..=r {
-                for dx in -r..=r {
-                    if !se.contains(dx, dy) {
-                        continue;
-                    }
-                    let nx = x as isize + dx;
-                    let ny = y as isize + dy;
-                    if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
-                        all_set = false;
-                        break 'se;
-                    }
-                    if *src
-                        .get(nx as usize, ny as usize)
-                        .expect("in-bounds checked above")
-                        == 0
-                    {
-                        all_set = false;
-                        break 'se;
-                    }
-                }
-            }
-            *out.as_view_mut()
-                .get_mut(x - pad, y - pad)
-                .expect("in-bounds") = if all_set { 255 } else { 0 };
-        }
-    }
-    out
-}
-
-/// Dilation of `src` on a frame larger by `pad` on every side: source pixel `(x, y)` is
-/// output pixel `(x + pad, y + pad)`.
-#[inline(always)]
-fn dilate_padded(src: ImageView<'_, u8>, se: &StructuringElement, pad: usize) -> Image<u8> {
-    let w = src.width();
-    let h = src.height();
-    let mut out = Image::new_fill(w + 2 * pad, h + 2 * pad, 0u8);
-    let r = se.radius() as isize;
-    // The part of the element around `c` that lands on `0..len`. Without this cut a pixel far
-    // outside a small source would scan the whole element to find a few source pixels.
-    let reach =
-        |c: isize, len: usize| (c - r).max(0) as usize..(c + r + 1).clamp(0, len as isize) as usize;
-
-    for y in 0..h + 2 * pad {
-        let cy = y as isize - pad as isize;
-        let rows = reach(cy, h);
-        for x in 0..w + 2 * pad {
-            let cx = x as isize - pad as isize;
-            let cols = reach(cx, w);
-            let any_set = rows.clone().any(|ny| {
-                let dy = ny as isize - cy;
-                let row = src.row(ny);
-                cols.clone()
-                    .any(|nx| row[nx] > 0 && se.contains(nx as isize - cx, dy))
-            });
-            *out.as_view_mut().get_mut(x, y).expect("in-bounds") = if any_set { 255 } else { 0 };
-        }
-    }
-    out
+fn image(w: usize, h: usize, data: Vec<u8>) -> Image<u8> {
+    Image::from_vec(w, h, data).expect("one value per pixel")
 }
 
 // ---------------------------------------------------------------------------
@@ -263,6 +216,77 @@ mod tests {
             }
         }
         out
+    }
+
+    /// Every result is the definition's, pixel by pixel: all pixels under the element, or any,
+    /// with background outside the image. The radii reach past the image.
+    #[test]
+    fn each_operation_is_its_definition() {
+        let at = |img: &Image<u8>, x: isize, y: isize| {
+            let (w, h) = (img.width() as isize, img.height() as isize);
+            (0..w).contains(&x) && (0..h).contains(&y) && img.data()[(y * w + x) as usize] > 0
+        };
+        // The offsets of the element, by its own `contains`.
+        let offsets = |se: &StructuringElement| {
+            let r = se.radius() as isize;
+            let all = (-r..=r).flat_map(move |dy| (-r..=r).map(move |dx| (dx, dy)));
+            all.filter(|&(dx, dy)| se.contains(dx, dy))
+                .collect::<Vec<_>>()
+        };
+        let sizes = [5, 8, 13, 20];
+        let large = sizes
+            .into_iter()
+            .flat_map(|r| [StructuringElement::Square(r), StructuringElement::Disk(r)]);
+        for se in elements().chain(large) {
+            let (under, r) = (offsets(&se), se.radius());
+            for mask in masks() {
+                let (w, h) = (mask.width(), mask.height());
+                let any = |img: &Image<u8>, x: isize, y: isize| {
+                    under.iter().any(|(dx, dy)| at(img, x + dx, y + dy))
+                };
+                let all = |img: &Image<u8>, x: isize, y: isize| {
+                    under.iter().all(|(dx, dy)| at(img, x + dx, y + dy))
+                };
+                let pick = |v: bool| if v { 255u8 } else { 0 };
+                let erode = Image::from_fn(w, h, |x, y| pick(all(&mask, x as isize, y as isize)));
+                let dilate = Image::from_fn(w, h, |x, y| pick(any(&mask, x as isize, y as isize)));
+                let open = Image::from_fn(w, h, |x, y| pick(any(&erode, x as isize, y as isize)));
+                // The dilation on a frame larger by the radius.
+                let wide = Image::from_fn(w + 2 * r, h + 2 * r, |x, y| {
+                    pick(any(&mask, x as isize - r as isize, y as isize - r as isize))
+                });
+                let close = Image::from_fn(w, h, |x, y| {
+                    pick(all(&wide, (x + r) as isize, (y + r) as isize))
+                });
+                let case = format!("{w}x{h} {se:?}");
+                assert_eq!(erode_binary(&mask, &se), erode, "erode {case}");
+                assert_eq!(dilate_binary(&mask, &se), dilate, "dilate {case}");
+                assert_eq!(open_binary(&mask, &se), open, "open {case}");
+                if w * h > 0 {
+                    assert_eq!(close_binary(&mask, &se), close, "close {case}");
+                }
+            }
+        }
+    }
+
+    /// An element far larger than the image costs no more than one of its size.
+    #[test]
+    fn a_huge_element_is_cut_to_the_image() {
+        let mut mask = Image::new_fill(20, 10, 0u8);
+        mask.data_mut()[57] = 1;
+        for se in [
+            StructuringElement::Square(usize::MAX),
+            StructuringElement::Disk(usize::MAX),
+        ] {
+            assert!(dilate_binary(&mask, &se).data().iter().all(|&v| v == 255));
+            assert!(erode_binary(&mask, &se).data().iter().all(|&v| v == 0));
+        }
+        for mask in masks() {
+            let wide = |r| close_binary(&mask, &StructuringElement::Square(r));
+            let size = mask.width().max(mask.height());
+            assert_eq!(wide(usize::MAX), wide(size));
+            assert_eq!(wide(2 * size + 9), wide(size));
+        }
     }
 
     /// `src` with `pad` background pixels on every side.
