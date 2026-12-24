@@ -15,7 +15,6 @@ use vision_metrology::relate::{Measured, Tolerance, Verdict};
 use vision_metrology::{Image, Line2f, Point2f, Vec2f, Vec3f};
 
 #[path = "common/scanner.rs"]
-#[allow(dead_code)]
 mod scanner;
 
 /// True sizes of the part, mm.

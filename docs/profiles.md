@@ -182,6 +182,10 @@ with the spread of repeated measurements to within 10 % for most features
 ([evidence](evidence/profiles.md)). The exceptions: it is a third too small for a volume and a fifth
 for a bend radius, and up to 1.7 times too large for a gap between rounded edges.
 
+**These are averages.** The `sigma` of a single piece of 260 samples is below 0.7 times the true one
+in about 4 % of the cases, and more often for a shorter piece or a rippled surface. Average it over
+several profiles before you compare it with a tolerance.
+
 | Error | In `sigma`? | What to do |
 |---|---|---|
 | Speckle and noise of the sensor | Yes | |

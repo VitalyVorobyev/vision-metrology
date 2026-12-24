@@ -9,7 +9,8 @@ const MAX_LAG: usize = 400;
 /// residuals look less correlated than the errors are.
 ///
 /// The sum ends at the first lag of five times its own value (Sokal's window): further out there is
-/// only noise.
+/// only noise. The factor of one row scatters: at 260 samples and a true value of 3, its root is
+/// below 0.7 times the true one in 4 % of the rows and above 1.5 times in 5 %.
 pub(super) fn correlation(rows: &[Vec<Option<f64>>], fitted: f64) -> f64 {
     let product = |lag: usize| {
         let (mut sum, mut n) = (0.0, 0usize);
@@ -44,7 +45,8 @@ pub(super) fn correlation(rows: &[Vec<Option<f64>>], fitted: f64) -> f64 {
 mod tests {
     use super::correlation;
 
-    /// White noise, and noise with a known sum of correlations.
+    /// White noise, and noise with a known sum of correlations. The median of 50 rows: a sum that
+    /// follows noise to long lags comes out several times too large now and then, which moves a mean.
     #[test]
     fn the_factor_of_an_autoregressive_series() {
         let mut state = 7u64;
@@ -59,8 +61,8 @@ mod tests {
                 .sum::<f64>()
         };
         for a in [0.0, 0.5, 0.8] {
-            let mut sum = 0.0;
-            for _ in 0..50 {
+            let mut factors = [0.0; 50];
+            for factor in &mut factors {
                 let mut x = 0.0;
                 let row: Vec<_> = (0..500)
                     .map(|_| {
@@ -68,10 +70,14 @@ mod tests {
                         Some(x)
                     })
                     .collect();
-                sum += correlation(&[row], 0.0) / 50.0;
+                *factor = correlation(&[row], 0.0);
             }
-            let want = (1.0 + a) / (1.0 - a);
-            assert!((sum / want - 1.0).abs() < 0.12, "{a}: {sum} for {want}");
+            factors.sort_by(f64::total_cmp);
+            let (median, want) = (factors[25], (1.0 + a) / (1.0 - a));
+            assert!(
+                (median / want - 1.0).abs() < 0.12,
+                "{a}: {median} for {want}"
+            );
         }
     }
 

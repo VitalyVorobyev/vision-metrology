@@ -50,9 +50,9 @@ trial is *refused* when a piece has no fit. *Robust* is a Tukey radius of 0.1 mm
 | A ripple of 0.02 mm, 8 mm long | 0.000 | 0 | 0.000 | 0 |
 | No light over 2 of 13 mm | 0.000 | 0.7 % | 0.000 | 0.3 % |
 
-A range over an edge or a ripple makes the residuals large and correlated, and the standard deviation
-grows with them. Points that are wrong together over the whole piece leave no trace: nothing in one
-profile tells a reflection from a surface.
+A range over an edge or a ripple makes the residuals large and correlated, and the standard
+deviation grows with them. Points that are wrong together over the whole piece leave no trace:
+nothing in one profile tells a reflection from a surface.
 
 For a gap of 1 mm between sharp edges:
 
@@ -210,6 +210,23 @@ samples to a cell none was empty.
 | speckle 0.1 | 0.012 | 0.096 | 0.084 | 0.065 | 0 |
 | speckle 0.3 | 0.040 | 0.412 | 0.342 | 0.241 | 0 |
 | a ripple of 0.02 mm | 0.019 | 0.125 | 0.110 | 0.088 | 0.04 |
+
+## One stated standard deviation
+
+The ratios above are averages over many trials. The value that **one** piece states has a scatter of
+its own, because the correlation is read from the same few samples. Simulated series of known
+correlation, 3000 for each row; the factor is how many samples count as one:
+
+| Samples | Factor | Median, stated over true | Below 0.7 | Above 1.5 | Above 2 |
+|---:|---:|---:|---:|---:|---:|
+| 260 | 1 | 1.00 | 0 % | 0.8 % | 0 % |
+| 260 | 3 | 0.96 | 3.8 % | 5.4 % | 0.7 % |
+| 260 | 9 | 0.91 | 15 % | 11 % | 5.1 % |
+| 120 | 3 | 0.92 | 14 % | 9.0 % | 3.5 % |
+| 500 | 9 | 0.95 | 6.0 % | 7.5 % | 2.3 % |
+
+A single value that is far too large comes from a sum of correlations that followed the noise. A
+height map reads the correlation from up to 128 rows and columns.
 
 ## What was left out
 
