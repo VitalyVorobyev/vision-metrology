@@ -73,7 +73,7 @@ mod pose;
 mod ransac;
 mod rect;
 mod slot;
-mod uncertainty;
+pub(crate) mod uncertainty;
 
 pub use circle::fit_circle;
 pub use ellipse::fit_ellipse;
@@ -82,7 +82,6 @@ pub use pose::{RigidFit, SimilarityFit, fit_rigid, fit_similarity};
 pub use rect::{RectFit, fit_rect};
 pub use slot::{SlotFit, fit_slot};
 
-pub(crate) use uncertainty::is_covariance;
 use uncertainty::{Evidence, PACKED, Used};
 use vm_primitives::{Error, Point2f};
 

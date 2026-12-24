@@ -5,7 +5,8 @@ use vm_primitives::{Circle2f, Line2f};
 
 use super::edge::Edge;
 use super::{Measured, MeasuredPoint};
-use crate::fit::{Fit, is_covariance};
+use crate::fit::Fit;
+use crate::fit::uncertainty::is_covariance;
 
 /// Below this sine two `f32` directions are parallel to within their rounding.
 const PARALLEL: f64 = 1e-6;

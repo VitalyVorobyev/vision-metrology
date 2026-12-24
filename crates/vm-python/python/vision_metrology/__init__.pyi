@@ -846,7 +846,8 @@ class Circle:
         """A circle that was not fitted here, such as a nominal one or a result read back from
         a file. A covariance of zeros says that it is exact. The residuals are 0. Raises
         `ValueError` for a number that is not finite, a radius that is not positive, or a
-        negative variance."""
+        covariance that is not symmetric or is negative in some direction: write one to a file
+        with 8 digits or more, since rounding can make it impossible."""
 
 @final
 class Ellipse:
@@ -935,8 +936,9 @@ class Line:
         """A line that was not fitted here, such as a datum with a known position or a result
         read back from a file. `direction` is made unit length. A covariance of zeros says
         that the line is exact. Raises `ValueError` for a number that is not finite, a
-        direction without a length, an extent that ends before it begins, or a negative
-        variance."""
+        direction without a length, an extent that ends before it begins, or a covariance that
+        is not symmetric or is negative in some direction: write one to a file with 8 digits
+        or more, since rounding can make it impossible."""
 
 @final
 class Rectangle:

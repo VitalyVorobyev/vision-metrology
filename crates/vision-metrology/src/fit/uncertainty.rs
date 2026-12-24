@@ -319,7 +319,7 @@ impl Fit<Line2f> {
     /// # Errors
     /// [`Error::Degenerate`] for a number that is not finite, a direction without a length, an
     /// extent that ends before it begins, or a covariance that is not symmetric or is negative
-    /// in some direction.
+    /// in some direction. Rounding to fewer than 8 digits can make it so.
     pub fn known(
         model: Line2f,
         extent: (f64, f64),
@@ -358,7 +358,8 @@ impl Fit<Circle2f> {
     ///
     /// # Errors
     /// [`Error::Degenerate`] for a number that is not finite, a radius that is not positive, or
-    /// a covariance that is not symmetric or is negative in some direction.
+    /// a covariance that is not symmetric or is negative in some direction. Rounding to fewer than
+    /// 8 digits can make it so, for a short arc.
     pub fn known(model: Circle2f, covariance: Option<Matrix3<f64>>) -> Result<Self, Error> {
         let numbers = [model.center.x, model.center.y, model.radius];
         if !(numbers.iter().all(|v| v.is_finite()) && model.radius > 0.0) {

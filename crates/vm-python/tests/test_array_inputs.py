@@ -268,7 +268,7 @@ CASES: dict = {}
 def case(name, call, permutation_invariant=False, **arrays):
     """`name` is the callable, optionally with a `[variant]`; `arrays` holds a C-ordered
     value for each of its array parameters. `permutation_invariant` marks a result that
-    reads only the histogram, so that a misread cannot show."""
+    reads only the histogram, or a symmetric matrix, so that a misread cannot show."""
     assert name not in CASES
     CASES[name] = (call, arrays, permutation_invariant)
 
@@ -576,11 +576,13 @@ case("fit_slot",
      lambda sides, ends: vm.fit_slot([sides, _side((30, 25), (80, 25))], [ends, _end(30, -1)]),
      sides=_side((80, 55), (30, 55)), ends=_end(80, 1))
 
-# Covariances: not symmetric, so that a transposed reading shows.
+# A known shape refuses a covariance that is not symmetric. A point keeps it, which shows a
+# transposed reading; the same code reads all three.
 case("Line.known", lambda covariance: vm.Line.known((1, 2), (1, 0), (0, 5), covariance),
-     covariance=np.array([[0.1, 0.02], [0.03, 0.4]]))
+     permutation_invariant=True, covariance=np.array([[0.1, 0.02], [0.02, 0.4]]))
 case("Circle.known", lambda covariance: vm.Circle.known((1, 2), 3, covariance),
-     covariance=np.arange(1.0, 10.0).reshape(3, 3))
+     permutation_invariant=True,
+     covariance=np.array([[4.0, 1.0, 0.5], [1.0, 3.0, 0.2], [0.5, 0.2, 2.0]]))
 case("MeasuredPoint.__init__", lambda covariance: vm.MeasuredPoint(1, 2, covariance),
      covariance=np.array([[0.1, 0.02], [0.03, 0.4]]))
 

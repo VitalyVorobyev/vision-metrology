@@ -437,7 +437,7 @@ Rows in bold run without an error and give other results.
 | `DirectionField::{build, build_image_f32}` returned nothing, and a NaN `min_mag` left no direction | a `Result`: add `?` | a warning of the compiler |
 | Python: `Segmenter.component_stats` and `Segmenter.blob_features` with `min_area=None` | leave it out, or pass 1 | the exception, at run time |
 | `segment::{otsu_threshold, threshold_binary}` on an image whose pixel type only that call fixed | write the type out: `Image::<u8>::from_vec(..)` | the compiler |
-| Python: `otsu_threshold` or `threshold_binary` on another dtype raised `TypeError` | `ValueError` | the exception, at run time |
+| Python: `otsu_threshold` or `threshold_binary` on another dtype than `uint8` raised `TypeError` | `uint16` and `float32` work, the rest raise `ValueError` | the exception, at run time |
 | Python: parsing the `repr` of a config or a boundary | `None`, `8.0` and `False` in place of `None`, `Some(8.0)` and `false`; a config shows every field, unrounded | your parser |
 
 ## [0.4.4] – 2026-12-23
