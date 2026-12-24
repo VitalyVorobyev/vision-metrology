@@ -32,8 +32,7 @@ jobs:
         if: success() || failure()
         run: |
           status=0
-          for lock in lab/frontend/src-tauri playbook/wasm tools/contrast_eval \
-              tools/filter_bench fuzz; do
+          for lock in lab/frontend/src-tauri playbook/wasm fuzz; do
             echo "::group::$lock"
             cargo audit --file "$lock/Cargo.lock" || status=1
             echo "::endgroup::"

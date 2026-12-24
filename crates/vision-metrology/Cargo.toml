@@ -278,10 +278,6 @@ name = "shape_matching"
 required-features = ["matching"]
 
 [[example]]
-name = "stage_timing"
-required-features = ["matching"]
-
-[[example]]
 name = "inspect_canend"
 required-features = ["fit", "matching", "measure"]
 

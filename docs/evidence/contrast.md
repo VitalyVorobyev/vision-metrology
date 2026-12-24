@@ -3,7 +3,7 @@
 Whether a value of `Contrast` can be recommended. The headline is in the
 [performance guide](../performance.md#on-real-images), and the method, with the decision rule
 fixed before the runs, in
-[`tools/contrast_eval`](../../tools/contrast_eval/README.md).
+[`tools/contrast_eval` of 0.5.0](https://github.com/VitalyVorobyev/vision-metrology/blob/v0.5.0/tools/contrast_eval/README.md).
 
 **Teaching: no.** No unit has a value that works on 90% of held-out images, neither
 `FractionOfRange` nor the three alternatives tried. Even a value picked on the test images
