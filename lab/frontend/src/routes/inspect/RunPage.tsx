@@ -21,22 +21,25 @@ import {
 } from "@vitavision/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Crosshair, Download } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 
 import { getBackend } from "../../api/backend";
 import type { ImageOut } from "../../api/backend";
 import { stepThrough } from "../../state/contourInventory";
 import {
+  completeness,
   countParts,
   fileName,
   frameOverlay,
   objectIds,
   overlayBounds,
   pickRow,
+  randomErrorOnly,
   resultRows,
   resultsCsv,
   summarize,
   VERDICT,
+  verdictOf,
   WARNING,
   type DimensionSummary,
   type InspectionRun,
@@ -158,7 +161,7 @@ function Results({ run }: { run: InspectionRun }) {
 
   const rows = useMemo(() => resultRows(frames), [frames]);
   const wanted = useMemo(
-    () => (onlyFaults ? rows.filter((row) => row.dimension.verdict !== "pass") : rows),
+    () => (onlyFaults ? rows.filter((row) => verdictOf(row) !== "pass") : rows),
     [rows, onlyFaults],
   );
   const shown = useMemo(() => wanted.slice(0, MAX_ROWS), [wanted]);
@@ -167,6 +170,8 @@ function Results({ run }: { run: InspectionRun }) {
   const summary = useMemo(() => summarize(rows), [rows]);
   const warned = useMemo(() => frames.filter((f) => f.warnings.length > 0), [frames]);
   const active = rows.find((row) => row.key === selected) ?? null;
+  const partial = frames.length < run.total;
+  const bare = useMemo(() => randomErrorOnly(recipe), [recipe]);
 
   /* A row counts on the canvas only while its own frame is shown. */
   const frame = frames.find((f) => f.image_id === selectedImage?.id) ?? null;
@@ -251,22 +256,28 @@ function Results({ run }: { run: InspectionRun }) {
   }, [position]);
 
   const save = useMutation({
-    mutationFn: () => getBackend().saveTextFile(fileName(recipe, "-results.csv"), resultsCsv(recipe, rows)),
+    mutationFn: () => {
+      const part = partial ? `-${completeness(run).replaceAll(" ", "-")}` : "";
+      return getBackend().saveTextFile(fileName(recipe, `-results${part}.csv`), resultsCsv(run));
+    },
   });
 
   const columns: Column<ResultRow>[] = [
     {
       key: "frame",
       header: "Frame",
-      cell: (row) => <span className="block max-w-28 truncate" title={row.frame.filename}>{row.frame.filename}</span>,
+      cell: (row) => <span className="block max-w-20 truncate" title={row.frame.filename}>{row.frame.filename}</span>,
     },
     ...(recipe.parts_per_frame > 1
       ? [{ key: "part", header: "Part", numeric: true, cell: (row: ResultRow) => row.part.index + 1 }]
       : []),
     { key: "dimension", header: "Dimension", cell: (row) => row.dimension.name },
+    // Before the numbers: in a narrow panel, the last columns are out of sight.
+    { key: "verdict", header: "Verdict", cell: (row) => <VerdictBadge verdict={verdictOf(row)} /> },
     { key: "value", header: "Value", numeric: true, cell: (row) => number(row.dimension.value) },
     { key: "sigma", header: "σ", numeric: true, cell: (row) => number(row.dimension.sigma) },
-    { key: "verdict", header: "Verdict", cell: (row) => <VerdictBadge verdict={rowVerdict(row)} /> },
+    { key: "used", header: "Used", numeric: true, cell: (row) => weakest(row.dimension.fits) },
+    { key: "rms", header: "rms", numeric: true, cell: (row) => number(largestRms(row.dimension.fits)) },
   ];
   const summaryColumns: Column<DimensionSummary>[] = [
     { key: "name", header: "Dimension", cell: (d) => d.name },
@@ -300,7 +311,7 @@ function Results({ run }: { run: InspectionRun }) {
           />
           {save.isError && <ErrorBox>{save.error.message}</ErrorBox>}
           {warned.length > 0 && (
-            <Disclosure summary="Frames with an image warning" count={warned.length}>
+            <Disclosure summary="Frames with a warning" count={warned.length}>
               <ul className="flex max-h-40 flex-col gap-1 overflow-y-auto text-xs text-fg-muted">
                 {warned.map((f, i) => (
                   <li key={i}>
@@ -313,6 +324,11 @@ function Results({ run }: { run: InspectionRun }) {
               </ul>
             </Disclosure>
           )}
+          {bare.length > 0 && (
+            <p className="text-[11px] text-fg-muted">
+              Random error only, without an allowance for light, focus or calibration: {bare.join(", ")}.
+            </p>
+          )}
           <Checkbox checked={onlyFaults} onCheckedChange={setOnlyFaults} label="Only what did not pass" />
         </div>
         <div ref={scrollRef} className="mt-2 max-h-[40vh] overflow-y-auto border-y border-line">
@@ -321,7 +337,7 @@ function Results({ run }: { run: InspectionRun }) {
             rows={shown}
             rowKey={(row) => row.key}
             caption="Results"
-            empty="Everything passed."
+            empty={partial ? `Everything passed in the ${completeness(run)} that ran.` : "Everything passed."}
             isRowActive={(row) => row.key === selected || row.key === hovered}
             onRowHover={(row) => setHovered(row?.key ?? null)}
             onRowClick={(row) => select(row.key)}
@@ -338,7 +354,7 @@ function Results({ run }: { run: InspectionRun }) {
             clears.
           </p>
         ) : (
-          <Details row={active} onZoom={bounds === null ? null : zoom} />
+          <Details row={active} unit={recipe.unit} onZoom={bounds === null ? null : zoom} />
         )}
       </Panel>
       <Panel title="Summary">
@@ -348,16 +364,23 @@ function Results({ run }: { run: InspectionRun }) {
   );
 }
 
-/** What a row says: the state of its part where that was not measured at all. */
-function rowVerdict({ part, dimension }: ResultRow) {
-  return part.verdict === "not_found" || part.verdict === "error" ? part.verdict : dimension.verdict;
+type Fits = ResultRow["dimension"]["fits"];
+
+/** The calipers that the least supported fit used. */
+function weakest(fits: Fits): string {
+  const [fit] = [...fits].sort((a, b) => a.n_used / a.n_calipers - b.n_used / b.n_calipers);
+  return fit === undefined ? "—" : `${fit.n_used}/${fit.n_calipers}`;
+}
+
+function largestRms(fits: Fits): number | null {
+  return fits.length === 0 ? null : Math.max(...fits.map((fit) => fit.rms));
 }
 
 function VerdictBadge({ verdict }: { verdict: keyof typeof VERDICT }) {
   return <Badge tone={VERDICT[verdict].tone} className="whitespace-nowrap">{VERDICT[verdict].label}</Badge>;
 }
 
-function Details({ row, onZoom }: { row: ResultRow; onZoom: (() => void) | null }) {
+function Details({ row, unit, onZoom }: { row: ResultRow; unit: string; onZoom: (() => void) | null }) {
   const { frame, part, dimension: d } = row;
   const limits = `${d.lower ?? "no lower limit"} to ${d.upper ?? "no upper limit"} ${d.unit}`;
   return (
@@ -379,6 +402,18 @@ function Details({ row, onZoom }: { row: ResultRow; onZoom: (() => void) | null 
       <dd className="font-mono tabular-nums">
         {limits}, k = {d.k}
       </dd>
+      <dt>Allowance</dt>
+      <dd className="font-mono tabular-nums">
+        {d.allowance === 0 ? "none" : `${d.allowance} ${d.unit}, added in quadrature to σ`}
+      </dd>
+      {d.fits.map((fit) => (
+        <Fragment key={fit.object}>
+          <dt>{fit.object}</dt>
+          <dd className="font-mono tabular-nums">
+            {fit.n_used} of {fit.n_calipers} calipers, rms {number(fit.rms, 4)} {unit}
+          </dd>
+        </Fragment>
+      ))}
       {d.value != null && (
         <>
           <dt>From nominal</dt>
@@ -388,10 +423,10 @@ function Details({ row, onZoom }: { row: ResultRow; onZoom: (() => void) | null 
           </dd>
         </>
       )}
-      {d.reason != null && (
+      {(d.reason ?? part.reason) != null && (
         <>
           <dt>Reason</dt>
-          <dd>{d.reason}</dd>
+          <dd>{d.reason ?? part.reason}</dd>
         </>
       )}
     </dl>

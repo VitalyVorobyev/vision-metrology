@@ -7,8 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Lab: an allowance for each dimension of a recipe**, for what the edges do not show, such as light,
+  focus and calibration. The verdict adds it in quadrature to the standard deviation. Without one, the
+  results say that they count the random error only. Recipes of 0.5.0 load with an allowance of 0.
+- **Lab: the results show how well each fit is supported**, as the calipers used and the RMS, in the
+  table and in the CSV file. Teaching a model shows how many points hold its pose, and warns below 4.
+
 ### Changed
 
+- **`corr` runs on corrmatch 0.4.1.** Its own subpixel fit is off, because `corr` measures the pose
+  itself. Accuracy and speed stay the same.
+- **Lab: a part no longer passes in a frame that holds more parts than the recipe expects.** One of
+  them was not measured, so a part that does not fail is uncertain.
+- **Lab: neither the nominal nor a limit of an angle between two lines is above 90°.** The smaller angle never
+  is, so a corner of 92° reads 88°. A recipe of 0.5.0 with such a value is listed as unreadable: change it
+  in its file, or use perpendicularity.
+- **Lab: the CSV file has new columns:** `run`, `allowance`, `a_used`, `a_calipers`, `a_rms`, `b_used`,
+  `b_calipers` and `b_rms`. The file of an unfinished run says so in its name and in `run`.
+- Lab: a recipe marks the objects that no dimension uses, and the image no longer draws them as passed.
 - **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
   often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
   3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.

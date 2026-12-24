@@ -141,11 +141,21 @@ A recipe holds all that an inspection needs. This one uses the built-in sample f
 | Error | | the frame could not be read or searched |
 
 The standard deviation covers the scatter of the edges, not the bias of the light, the focus or
-the calibration, and it is too small when calipers overlap. The guide says
-[how much to allow](../docs/dimensions.md#what-the-standard-deviation-covers).
+the calibration, and it is too small when calipers overlap. Give each dimension an **allowance** for
+the rest: a standard deviation in the unit of its limits, which the verdict adds in quadrature. The guide says
+[how much to allow for one edge](../docs/dimensions.md#what-the-standard-deviation-covers); a diameter takes
+twice that, and a gap √2 times. Without an allowance, the results say that the verdict counts the random
+error only. Changing between pixels and millimetres sets it back to 0.
+
+**Smaller angle, 0–90°** is what two lines enclose, whichever way they run: a corner of 92° reads 88°.
+So neither the nominal nor a limit is above 90°. For a right angle use Perpendicularity, or a lower limit alone.
+
+An object that no dimension uses is measured but decides nothing. The recipe marks it.
 
 A frame that is clipped, too dark or blurred gets a **warning**, by limits that the recipe sets
-under Image checks. So does one with more parts than expected. A warning does not change a verdict.
+under Image checks. Such a warning does not change a verdict. A frame with **more parts than expected**
+gets one too, and there it does: one part was not measured, so none of them passes. A part that
+does not fail is uncertain.
 
 ### Recipes
 
@@ -165,18 +175,22 @@ under Image checks. So does one with more parts than expected. A warning does no
 ### The CSV file
 
 One line per part and dimension, for every row whatever the table shows. UTF-8, comma-separated,
-with a dot as the decimal mark. A field without a value is empty.
+with a dot as the decimal mark. A field without a value is empty. The file of a run that did not
+finish says so in its name and in every line.
 
 | Column | Content |
 |---|---|
 | `recipe`, `recipe_version` | name and version |
+| `run` | `complete`, or how far it came, such as `12 of 40 frames` |
 | `frame`, `frame_id` | file name, and the lab's id of the image |
 | `part`, `part_verdict` | from 1, left to right; `pass`, `fail`, `uncertain`, `not_found` or `error` |
 | `x_px`, `y_px`, `angle_deg`, `scale`, `score` | where the part was found |
 | `dimension`, `kind`, `unit` | name; kind, such as `diameter`; `px`, `mm` or `deg` |
-| `nominal`, `lower`, `upper`, `k` | from the recipe |
-| `value`, `sigma`, `deviation` | measured value, its standard deviation, and value less nominal |
-| `verdict`, `reason` | `pass`, `fail`, `uncertain` or `not_measured`, and why it was not measured |
+| `nominal`, `lower`, `upper`, `k`, `allowance` | from the recipe |
+| `value`, `sigma`, `deviation` | measured value, its standard deviation without the allowance, and value less nominal |
+| `a_used`, `a_calipers`, `a_rms` | of the first object: calipers that the fit used, calipers placed, and the RMS distance of the edges from the fit, in the unit of the recipe |
+| `b_used`, `b_calipers`, `b_rms` | the same of the second object, where there is one |
+| `verdict`, `reason` | `pass`, `fail`, `uncertain` or `not_measured`, and why it was not measured or why its part does not pass |
 | `warnings` | of the frame, separated by spaces: `clipped_dark`, `clipped_bright`, `too_dark`, `blurred`, `more_parts` |
 
 A text with `=`, `+`, `-` or `@` at its start, or after a comma, a semicolon, a tab or a line break

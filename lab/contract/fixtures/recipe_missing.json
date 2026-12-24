@@ -120,26 +120,50 @@
           {
             "dimensions": [
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.031543802469968796
+                  }
+                ],
                 "k": 2.0,
                 "kind": "diameter",
                 "lower": 23.4,
                 "name": "left bore",
                 "nominal": 24.0,
                 "reason": null,
-                "sigma": 0.01749738806947974,
+                "sigma": 0.01749736018120471,
                 "unit": "px",
                 "upper": 24.6,
                 "value": 23.971561431884766,
                 "verdict": "pass"
               },
               {
+                "allowance": 0.0,
+                "fits": [
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "left hole",
+                    "rms": 0.031543802469968796
+                  },
+                  {
+                    "n_calipers": 16,
+                    "n_used": 16,
+                    "object": "right hole",
+                    "rms": 0.021204764023423195
+                  }
+                ],
                 "k": 2.0,
                 "kind": "point_point_distance",
                 "lower": 63.4,
                 "name": "hole distance",
                 "nominal": 64.0,
                 "reason": null,
-                "sigma": 0.01490822329505478,
+                "sigma": 0.014908200937275403,
                 "unit": "px",
                 "upper": 64.6,
                 "value": 63.99301740221688,
@@ -157,11 +181,14 @@
               "x": 171.29428100585938,
               "y": 112.60003662109375
             },
+            "reason": null,
             "verdict": "pass"
           },
           {
             "dimensions": [
               {
+                "allowance": 0.0,
+                "fits": [],
                 "k": 2.0,
                 "kind": "diameter",
                 "lower": 23.4,
@@ -175,6 +202,8 @@
                 "verdict": "not_measured"
               },
               {
+                "allowance": 0.0,
+                "fits": [],
                 "k": 2.0,
                 "kind": "point_point_distance",
                 "lower": 63.4,
@@ -191,6 +220,7 @@
             "index": 1,
             "overlay": [],
             "pose": null,
+            "reason": null,
             "verdict": "not_found"
           }
         ],
@@ -213,6 +243,8 @@
           {
             "dimensions": [
               {
+                "allowance": 0.0,
+                "fits": [],
                 "k": 2.0,
                 "kind": "diameter",
                 "lower": 23.4,
@@ -226,6 +258,8 @@
                 "verdict": "not_measured"
               },
               {
+                "allowance": 0.0,
+                "fits": [],
                 "k": 2.0,
                 "kind": "point_point_distance",
                 "lower": 63.4,
@@ -242,11 +276,14 @@
             "index": 0,
             "overlay": [],
             "pose": null,
+            "reason": null,
             "verdict": "not_found"
           },
           {
             "dimensions": [
               {
+                "allowance": 0.0,
+                "fits": [],
                 "k": 2.0,
                 "kind": "diameter",
                 "lower": 23.4,
@@ -260,6 +297,8 @@
                 "verdict": "not_measured"
               },
               {
+                "allowance": 0.0,
+                "fits": [],
                 "k": 2.0,
                 "kind": "point_point_distance",
                 "lower": 63.4,
@@ -276,6 +315,7 @@
             "index": 1,
             "overlay": [],
             "pose": null,
+            "reason": null,
             "verdict": "not_found"
           }
         ],

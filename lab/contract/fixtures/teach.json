@@ -12,6 +12,12 @@
     ]
   },
   "response": {
+    "constraint": {
+      "angle": 0.010242401622235775,
+      "position": 68.00000762939453,
+      "scale": 135.68898010253906,
+      "weakest_direction": -0.784687876701355
+    },
     "id": "$MODEL_ID",
     "image_id": "$IMAGE_ID",
     "max_levels": null,

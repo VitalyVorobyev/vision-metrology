@@ -12,6 +12,7 @@ import { useEffect, type ReactNode } from "react";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import crowd from "../../../../contract/fixtures/recipe_crowd.json";
 import px from "../../../../contract/fixtures/recipe_px.json";
 import type * as BackendModule from "../../api/backend";
 import type { CalibrationOut, LabBackend, ModelOut, Recipe, RecipeIn, RecipeOut, RecipeRunResponse } from "../../api/backend";
@@ -191,14 +192,24 @@ describe("a recipe whose model and calibration were replaced", () => {
 });
 
 describe("the Run step", () => {
-  const recipe = { version: 1, parts_per_frame: 1, ...(px.request.recipe as object) } as unknown as Recipe;
+  /** As the lab stores it, with the defaults filled in. */
+  const recipeOf = (sent: { dimensions: object[] }) =>
+    ({
+      ...{ version: 1, parts_per_frame: 1 },
+      ...sent,
+      dimensions: sent.dimensions.map((d) => ({ ...{ k: 2, allowance: 0 }, ...d })),
+    }) as unknown as Recipe;
+  const recipe = recipeOf(px.request.recipe);
   const rows = () => within(screen.getByRole("table", { name: "Results" })).getAllByRole("row").slice(1);
   const selected = () => lab.overlay.filter((p: MeasurePrimitive) => p.state === "selected").map((p) => p.id);
 
   async function run() {
     store = [{ id: "recipe-1", recipe, problems: [] }];
     runRecipe.mockImplementation((_id, req) =>
-      Promise.resolve({ ...RESPONSE, frames: RESPONSE.frames.filter((f) => req.image_ids.includes(f.image_id)) }),
+      Promise.resolve({
+        ...RESPONSE,
+        frames: req.image_ids.map((id) => RESPONSE.frames.find((f) => f.image_id === id) ?? { ...GOOD!, image_id: id }),
+      }),
     );
     show(<RunPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Run all 3 frames" }));
@@ -209,7 +220,7 @@ describe("the Run step", () => {
 
   it("lists every dimension of every part, and only the faults on request", async () => {
     await run();
-    expect(rows()).toHaveLength(2 * recipe.dimensions.length);
+    expect(rows()).toHaveLength(3 * recipe.dimensions.length);
     fireEvent.click(screen.getByRole("checkbox", { name: "Only what did not pass" }));
     const faults = BAD!.parts[0]!.dimensions.filter((d) => d.verdict !== "pass");
     expect(rows()).toHaveLength(faults.length);
@@ -238,7 +249,41 @@ describe("the Run step", () => {
     await waitFor(() => expect(saveTextFile).toHaveBeenCalledTimes(1));
     const [name, text] = saveTextFile.mock.calls[0]!;
     expect(name).toMatch(/-v1-results\.csv$/);
-    expect(text.trimEnd().split("\r\n")).toHaveLength(1 + 2 * recipe.dimensions.length);
+    expect(text.trimEnd().split("\r\n")).toHaveLength(1 + 3 * recipe.dimensions.length);
+  });
+
+  it("lists what passed in a frame with more parts than expected among what did not pass", async () => {
+    store = [{ id: "recipe-1", recipe: recipeOf(crowd.request.recipe), problems: [] }];
+    const frame = crowd.response.frames[0] as unknown as RecipeRunResponse["frames"][number];
+    runRecipe.mockImplementation((_id, req) =>
+      Promise.resolve({ ...RESPONSE, frames: req.image_ids.map((image_id) => ({ ...frame, image_id })) }),
+    );
+    show(<RunPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run all 3 frames" }));
+    await waitFor(() => expect(rows()).toHaveLength(6));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Only what did not pass" }));
+    expect(rows()).toHaveLength(6);
+    expect(within(rows()[0]!).getByText("Uncertain")).toBeTruthy();
+    expect(screen.queryByText(/Everything passed/)).toBeNull();
+    fireEvent.click(rows()[0]!);
+    expect(await screen.findByText("the frame holds more parts than the recipe expects")).toBeTruthy();
+    // These recipes have no allowance.
+    expect(screen.getByText(/random error only/i)).toBeTruthy();
+  });
+
+  it("marks the file of a stopped run", async () => {
+    store = [{ id: "recipe-1", recipe, problems: [] }];
+    runRecipe.mockResolvedValueOnce({ ...RESPONSE, frames: [GOOD!] }).mockRejectedValue(new Error("no answer"));
+    show(<RunPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run all 3 frames" }));
+    await screen.findByText(/stopped after 1 of 3 frames/);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Only what did not pass" }));
+    expect(screen.getByText("Everything passed in the 1 of 3 frames that ran.")).toBeTruthy();
+    fireEvent.click(button("CSV"));
+    await waitFor(() => expect(saveTextFile).toHaveBeenCalledTimes(1));
+    const [name, text] = saveTextFile.mock.calls[0]!;
+    expect(name).toMatch(/-v1-results-1-of-3-frames\.csv$/);
+    expect(text.split("\r\n")[1]).toContain(",1 of 3 frames,");
   });
 
   it("does not run a recipe whose model is missing", async () => {

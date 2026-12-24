@@ -94,6 +94,11 @@ function DimensionFields({
           </Field>
         )}
       </div>
+      {d.kind === "line_line_angle" && (
+        <p className="text-[11px] text-fg-muted">
+          Never above 90°: a corner of 92° reads 88°. For a right angle, use Perpendicularity, or a lower limit alone.
+        </p>
+      )}
       {d.kind === "gap" && (
         <div className="grid grid-cols-3 gap-2">
           <Field label="Width">
@@ -162,6 +167,18 @@ function DimensionFields({
           />
         </Field>
       </div>
+      <Field
+        label="Allowance"
+        description="σ of light, focus and calibration, for the whole dimension: a diameter has twice that of its edge. With 0, only the random error counts."
+      >
+        <NumberInput
+          unit={unit}
+          min={0}
+          value={d.allowance}
+          onValueChange={(v) => onChange({ ...d, allowance: v })}
+          onClear={() => onChange({ ...d, allowance: 0 })}
+        />
+      </Field>
     </fieldset>
   );
 }

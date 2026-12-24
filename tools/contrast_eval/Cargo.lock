@@ -67,9 +67,9 @@ dependencies = [
 
 [[package]]
 name = "corrmatch"
-version = "0.3.1"
+version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4891ffd4a700f8dfe771078a8938bcf1fdb201cd62b8c6bd2f6edea415218e66"
+checksum = "00f7328e077e685c6afbc34e1129dbd7dbec8a8190b8f518e8f5c290bae4d0d6"
 dependencies = [
  "multiversion",
  "thiserror",
