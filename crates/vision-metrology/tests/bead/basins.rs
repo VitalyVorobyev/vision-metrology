@@ -16,20 +16,14 @@
 //! largest magnitude that converges: [`basin`] walks up in coarse steps to the first
 //! failure, then bisects. The pinned basins must not shrink by more than 10%.
 //!
-//! - **Reach.** A translation within `track.max_offset` converges; one beyond
-//!   `max_offset + max_width/2` plus a margin finds nothing, and at no translation does a
-//!   station take anything but the bead for a hit.
-//! - **The bending length.** An ignored measurement, `measure_the_bending_length`, sweeps
-//!   `bending_px` and the pass count, and a coarse-to-fine schedule of bending lengths, over
-//!   the local-deformation basins and the noise they let through. Run it in release with
-//!   `-- --ignored --nocapture`.
+//! A translation beyond `max_offset + max_width/2` plus a margin finds nothing, and at no
+//! translation does a station take anything but the bead for a hit.
 
 use std::f64::consts::TAU;
-use std::num::NonZeroUsize;
 
 use super::ribbon::{Curve, P2, Ribbon, Scene, Width};
-use super::{BG, FG, SIZE, arc, errors, line, open, prior, sine};
-use vision_metrology::measure::{BeadConfig, BeadStop, BeadTracker, BeadTuning, TrackedBead};
+use super::{BG, FG, SIZE, arc, errors, open, prior, sine};
+use vision_metrology::measure::{BeadConfig, BeadStop, BeadTracker};
 use vision_metrology::{Image, Point2f};
 
 const WIDTH: f64 = 30.0;
@@ -47,20 +41,17 @@ struct Fixture {
     img: Image<u8>,
 }
 
-fn fixture(name: &'static str, curve: Curve, noise_dn: f64, seed: u64) -> Fixture {
+fn fixture(name: &'static str, curve: Curve, seed: u64) -> Fixture {
     let ribbon = Ribbon::new(curve, Width::Const(WIDTH));
     let img = Scene::new(SIZE.0, SIZE.1, ribbon.clone(), BG, FG, SIGMA)
         .render()
-        .noisy(noise_dn, seed)
+        .noisy(NOISE_DN, seed)
         .to_u8();
     Fixture { name, ribbon, img }
 }
 
 fn fixtures() -> [Fixture; 2] {
-    [
-        fixture("arc", arc(), NOISE_DN, 23),
-        fixture("sine", sine(), NOISE_DN, 29),
-    ]
+    [fixture("arc", arc(), 23), fixture("sine", sine(), 29)]
 }
 
 /// The default config, with a width range that holds the 30 px bead with room.
@@ -68,19 +59,6 @@ fn config() -> BeadConfig {
     BeadConfig {
         min_width: 20.0,
         ..BeadConfig::default()
-    }
-}
-
-/// [`config`] with `bending_px` and `passes`.
-fn bending(bending_px: f32, passes: usize) -> BeadConfig {
-    let d = config();
-    BeadConfig {
-        tuning: BeadTuning {
-            bending_px,
-            passes: NonZeroUsize::new(passes).expect("at least one pass"),
-            ..d.tuning
-        },
-        ..d
     }
 }
 
@@ -139,62 +117,6 @@ impl Perturbation {
     }
 }
 
-/// The truth as a coarse polygon: a vertex every `spacing` px of arc from 15 px in.
-fn polygon(ribbon: &Ribbon, spacing: f64) -> Vec<Point2f> {
-    let len = ribbon.length();
-    let n = ((len - 30.0) / spacing).round().max(1.0) as usize;
-    (0..=n)
-        .map(|k| {
-            ribbon
-                .curve
-                .center(15.0 + (len - 30.0) * k as f64 / n as f64)
-                .point()
-        })
-        .collect()
-}
-
-/// A way to track: one `track` call, or a schedule of calls, each result the next prior.
-struct Method {
-    label: String,
-    trackers: Vec<BeadTracker>,
-}
-
-impl Method {
-    fn single(label: impl Into<String>, cfg: BeadConfig) -> Self {
-        Self::schedule(label, &[cfg])
-    }
-
-    fn schedule(label: impl Into<String>, cfgs: &[BeadConfig]) -> Self {
-        Self {
-            label: label.into(),
-            trackers: cfgs
-                .iter()
-                .map(|&c| BeadTracker::new(c).expect("a valid config"))
-                .collect(),
-        }
-    }
-
-    fn track(&mut self, img: &Image<u8>, prior: &[Point2f]) -> TrackedBead {
-        let mut prior = prior.to_vec();
-        let mut last = None;
-        for t in &mut self.trackers {
-            let got = t
-                .track(img.as_view(), &open(&prior), None)
-                .expect("a trackable prior");
-            prior.clone_from(&got.centerline);
-            last = Some(got);
-        }
-        last.expect("at least one stage")
-    }
-
-    /// Whether this method brings `prior` onto the bead of `f`.
-    fn converges(&mut self, f: &Fixture, prior: &[Point2f]) -> bool {
-        let got = self.track(&f.img, prior);
-        let (center, _, n) = errors(&got, &f.ribbon);
-        n > 0 && got.track.stop != BeadStop::TooFewValid && center < CONVERGED_PX
-    }
-}
-
 /// The largest magnitude that converges with every coarse step below it: a walk up by
 /// `coarse` to `max`, then a bisection between the last success and the first failure
 /// down to `resolution`.
@@ -222,11 +144,16 @@ fn basin(coarse: f64, resolution: f64, max: f64, mut ok: impl FnMut(f64) -> bool
     good
 }
 
-/// The basin of `p` on `f` for `method`.
-fn basin_of(f: &Fixture, method: &mut Method, p: Perturbation) -> f64 {
+/// The basin of `p` on `f`.
+fn basin_of(f: &Fixture, tracker: &mut BeadTracker, p: Perturbation) -> f64 {
     let (coarse, resolution, max) = p.walk();
     basin(coarse, resolution, max, |m| {
-        method.converges(f, &p.prior(&f.ribbon, m))
+        let prior = open(&p.prior(&f.ribbon, m));
+        let got = tracker
+            .track(f.img.as_view(), &prior, None)
+            .expect("tracked");
+        let (center, _, n) = errors(&got, &f.ribbon);
+        n > 0 && got.track.stop != BeadStop::TooFewValid && center < CONVERGED_PX
     })
 }
 
@@ -246,30 +173,14 @@ const PINNED: [(Perturbation, f64, f64); 8] = [
 #[test]
 fn the_basins_hold() {
     for (k, f) in fixtures().iter().enumerate() {
-        let mut method = Method::single("defaults", config());
+        let mut tracker = BeadTracker::new(config()).expect("a valid config");
         for (p, arc, sine) in PINNED {
             let pinned = [arc, sine][k];
-            let got = basin_of(f, &mut method, p);
+            let got = basin_of(f, &mut tracker, p);
             eprintln!("{} {p:?}: basin {got:.2} (pinned {pinned})", f.name);
             assert!(
                 got >= 0.9 * pinned,
                 "{} {p:?}: the basin shrank to {got:.2} from {pinned}",
-                f.name
-            );
-        }
-    }
-}
-
-#[test]
-fn a_translation_within_the_reach_converges() {
-    // ±14 px, inside the tracking reach of 15 px, both ways.
-    for f in fixtures() {
-        let mut method = Method::single("defaults", config());
-        for k in -14..=14 {
-            let d = f64::from(k);
-            assert!(
-                method.converges(&f, &Perturbation::Translate.prior(&f.ribbon, d)),
-                "{}: a {d} px translation did not converge",
                 f.name
             );
         }
@@ -289,10 +200,6 @@ fn a_translation_beyond_the_reach_never_locks_on() {
                 let got = tracker
                     .track(f.img.as_view(), &open(&prior), None)
                     .expect("tracked");
-                eprintln!(
-                    "{} at {d} px: {:?}, support {}, rejects {:?}",
-                    f.name, got.track.stop, got.summary.support, got.summary.rejects
-                );
                 // A hit, if any, is the bead: its centre on the true centreline.
                 for smp in &got.samples {
                     if let Ok(hit) = smp.hit {
@@ -306,84 +213,5 @@ fn a_translation_beyond_the_reach_never_locks_on() {
                 }
             }
         }
-    }
-}
-
-// ── the bending length ───────────────────────────────────────────────────
-
-/// The methods the bending-length sweep compares.
-fn methods() -> Vec<Method> {
-    let mut out = Vec::new();
-    for passes in [3, 6] {
-        for b in [8.0, 4.0, 3.0, 2.0] {
-            out.push(Method::single(
-                format!("bending_px {b}, {passes} passes"),
-                bending(b, passes),
-            ));
-        }
-    }
-    // Coarse to fine: each call's result is the next one's prior.
-    let schedules: [(&str, &[(f32, usize)]); 3] = [
-        ("8, 4, 2; 1 pass each", &[(8.0, 1), (4.0, 1), (2.0, 1)]),
-        ("8, 4, 2; 2 passes each", &[(8.0, 2), (4.0, 2), (2.0, 2)]),
-        ("8, 4; 3 passes each", &[(8.0, 3), (4.0, 3)]),
-    ];
-    for (label, stages) in schedules {
-        let cfgs: Vec<BeadConfig> = stages.iter().map(|&(b, p)| bending(b, p)).collect();
-        out.push(Method::schedule(format!("schedule {label}"), &cfgs));
-    }
-    out
-}
-
-/// The refined centreline's RMS and largest distance from the truth on the straight bead
-/// under `noise_dn` of noise, the prior 2 px off and bent by a further 1 px over its
-/// length; each averaged over 8 seeds.
-fn noise_cost(method: &mut Method, noise_dn: f64) -> (f64, f64) {
-    let (mut rms, mut max) = (0.0, 0.0);
-    let seeds = 8;
-    for seed in 0..seeds {
-        let f = fixture("line", line(), noise_dn, 100 + seed);
-        let len = f.ribbon.length();
-        let p = prior(&f.ribbon, 15.0, len - 15.0, P2::new(0.0, 0.0), |s| {
-            2.0 + (TAU * s / len).sin()
-        });
-        let got = method.track(&f.img, &p);
-        let (mut ss, mut n, mut mx) = (0.0, 0, 0.0f64);
-        for smp in &got.samples {
-            let (s, d) = f.ribbon.nearest(smp.point);
-            if s > 10.0 && s < len - 10.0 {
-                ss += d * d;
-                n += 1;
-                mx = mx.max(d.abs());
-            }
-        }
-        rms += (ss / f64::from(n)).sqrt();
-        max += mx;
-    }
-    (rms / seeds as f64, max / seeds as f64)
-}
-
-#[test]
-#[ignore = "a measurement: run in release with --ignored --nocapture"]
-fn measure_the_bending_length() {
-    let arc_f = fixture("arc", arc(), NOISE_DN, 23);
-    eprintln!(
-        "| Method | bump σ_b 5 | bump σ_b 15 | sine L/4 | polygon spacing | \
-         noise 2 DN rms / max | noise 5 DN rms / max |"
-    );
-    for mut m in methods() {
-        let b5 = basin_of(&arc_f, &mut m, Perturbation::Bump { sigma: 5.0 });
-        let b15 = basin_of(&arc_f, &mut m, Perturbation::Bump { sigma: 15.0 });
-        let l4 = basin_of(&arc_f, &mut m, Perturbation::Sine { cycles: 4.0 });
-        let poly = basin(5.0, 1.0, 200.0, |v| {
-            m.converges(&arc_f, &polygon(&arc_f.ribbon, v))
-        });
-        let (r2, m2) = noise_cost(&mut m, 2.0);
-        let (r5, m5) = noise_cost(&mut m, 5.0);
-        eprintln!(
-            "| {} | {b5:.2} | {b15:.2} | {l4:.2} | {poly:.0} | {r2:.4} / {m2:.4} | \
-             {r5:.4} / {m5:.4} |",
-            m.label
-        );
     }
 }

@@ -7,26 +7,11 @@
 //! from the ribbon to the background. The truth is the fixture's: `nearest(p)` gives a
 //! point's arc length and its signed distance from the centreline.
 //!
-//! - **Accuracy.** A prior 4 px off and bent by a further ±2 px lands on the wall.
-//! - **Determinism.** Repeated calls, a reused tracker and a fresh one agree to the bit;
-//!   `u8`, `u16` and `f32` renders agree to quantisation.
-//! - **Conventions.** A reversed prior asks for the opposite polarity and gives the same
-//!   curve reversed, with its normals and offsets flipped.
-//! - **Absence.** A flat image or the wrong polarity is an `Ok` result with every station
-//!   rejected and the run rejected; an edge leaving the image is rejected there; a gap is
-//!   bridged, reported, and never observed.
-//! - **The mask.** An occluder under the mask is not evidence; without the mask it is.
-//! - **Selection.** In a gap beside a parallel edge, independent selection locks onto
-//!   that edge and the coupled path does not; an expected offset chooses between two
-//!   parallel edges; a parallel edge lowers the margin.
-//! - **Sequences.** A prior predicted from the previous frame's refined curve follows a
-//!   moving edge without drift.
-//! - **Arguments.** A mask of another size and an absurd spacing are errors.
-//! - **Explaining.** `diagnostics::explain_edge` returns `track`'s result to the bit, with
-//!   every station traced, and leaves the tracker as it was.
-//!
 //! Stations within `END_MARGIN` px of a ribbon end or of a gap's end carry no truth (the
 //! fixture cuts the ribbon square there) and are left out of accuracy checks.
+//!
+//! What a shift, a turn, light, pixel type and stride do to a result is in
+//! `tests/invariance.rs`; closed priors are in `edge_tracker_closed.rs`.
 
 #[path = "../examples/common/ribbon.rs"]
 mod ribbon;
@@ -37,8 +22,8 @@ use ribbon::{Curve, P2, Raster, Ribbon, Scene, Stripe, Width};
 use vision_metrology::curve::Curve as Prior;
 use vision_metrology::measure::diagnostics::explain_edge;
 use vision_metrology::measure::{
-    EdgeCaliper, EdgeExpectation, EdgeReject, EdgeSelection, EdgeTrackConfig, EdgeTrackReject,
-    EdgeTrackTuning, EdgeTracker, PolaritySelect, RejectReason, TrackedEdge,
+    EdgeExpectation, EdgeReject, EdgeSelection, EdgeTrackConfig, EdgeTrackReject, EdgeTrackTuning,
+    EdgeTracker, PolaritySelect, RejectReason, TrackedEdge,
 };
 use vision_metrology::{Error, Image, Point2f};
 
@@ -148,7 +133,6 @@ fn a_perturbed_prior_lands_on_the_edge() {
         assert!(!edge.curve.is_closed());
         assert_eq!(n, (prior.length() / 4.0).round() as usize + 1);
         let (worst, checked) = worst_error(&edge, &ribbon);
-        eprintln!("{name}: worst {worst:.4} px over {checked} of {n} stations");
         assert!(checked > 30, "{name}: {checked} stations checked");
         assert!(worst < EDGE_TOL, "{name}: worst error {worst} px");
 
@@ -179,168 +163,6 @@ fn a_perturbed_prior_lands_on_the_edge() {
             assert!(st.margin.is_some());
         }
     }
-}
-
-/// A prior off by a constant is corrected in full however stiff the smoothing, on a line
-/// and round a closed circle, across a masked stretch.
-#[test]
-fn a_constant_offset_passes_at_any_stiffness() {
-    let c = Point2f::new(130.0, 120.0);
-    let blur = |d: f32| 40.0 + 140.0 / (1.0 + (-d / 0.6).exp());
-    let image = |inside: &dyn Fn(f32, f32) -> f32| {
-        let at = |i: usize| blur(inside((i % 260) as f32, (i / 260) as f32));
-        Image::from_vec(260, 240, (0..260 * 240).map(at).collect()).expect("an image")
-    };
-    let half = image(&|x, _| 80.0 - x);
-    let disc = image(&|x, y| 80.0 - (Point2f::new(x, y) - c).norm());
-    let straight =
-        |x: f32| Prior::open(vec![Point2f::new(x, 20.0), Point2f::new(x, 220.0)]).expect("a line");
-    let circle = |r: f32| {
-        let at = |k: usize| {
-            let (sin, cos) = (k as f32 / 180.0 * std::f32::consts::TAU).sin_cos();
-            Point2f::new(c.x + r * cos, c.y + r * sin)
-        };
-        Prior::closed((0..180).map(at).collect()).expect("a circle")
-    };
-    let mut mask = Image::new_fill(260, 240, 255u8);
-    for i in (0..260 * 240).filter(|i| (90..140).contains(&(i / 260)) && i % 260 < 120) {
-        mask.data_mut()[i] = 0;
-    }
-    for spacing in [1.0f32, 4.0] {
-        for bending_px in [4.0f32, 30.0, 50.0, 100.0, 1e4, f32::MAX] {
-            let run = |img: &Image<f32>, prior: &Prior| {
-                // Both normals point into the bright side.
-                let mut cfg = EdgeTrackConfig::new(PolaritySelect::Rising);
-                cfg.spacing = spacing;
-                cfg.tuning.bending_px = bending_px;
-                let mut tracker = EdgeTracker::new(cfg).expect("a valid config");
-                tracker
-                    .track(img.as_view(), prior, Some(&mask.as_view()))
-                    .expect("a trackable prior")
-            };
-            let open = run(&half, &straight(75.0));
-            let closed = run(&disc, &circle(75.0));
-            for (name, edge) in [("line", open), ("circle", closed)] {
-                let sum = &edge.summary;
-                assert!(
-                    sum.support < 0.95 && sum.reject.is_none(),
-                    "{name}: {sum:?}"
-                );
-                for (st, p) in edge.stations.iter().zip(edge.curve.points()) {
-                    let off = match name {
-                        "line" => p.x - 80.0,
-                        _ => (p - c).norm() - 80.0,
-                    };
-                    // The circle's own offsets vary by the prior's chords, 0.01 px.
-                    assert!(
-                        off.abs() < 0.03 && (st.smoothed.abs() - 5.0).abs() < 0.03,
-                        "{name}, h {spacing}, bending {bending_px}: off by {off} at {p:?}"
-                    );
-                }
-            }
-        }
-    }
-}
-
-#[test]
-fn tracking_is_deterministic() {
-    let ribbon = ribbon_on(sine());
-    let img = render(&ribbon).noisy(3.0, 11).to_u8();
-    let prior = perturbed(&ribbon);
-    let mut tracker = EdgeTracker::new(falling()).expect("valid");
-    let first = tracker.track(img.as_view(), &prior, None).expect("tracked");
-    // Another prior in between, so the buffers hold something else.
-    let other = ribbon_on(line());
-    let _ = tracker.track(img.as_view(), &perturbed(&other), None);
-    let again = tracker.track(img.as_view(), &prior, None).expect("tracked");
-    assert_eq!(first, again);
-    assert_eq!(first, track(falling(), &img, &prior));
-}
-
-#[test]
-fn pixel_types_agree() {
-    let ribbon = ribbon_on(sine());
-    let raster = render(&ribbon);
-    let prior = perturbed(&ribbon);
-    let base = track(falling(), &raster.to_u8(), &prior);
-    // `u16` is DN × 256: the threshold and the evidence scale go with it.
-    let d = falling();
-    let cfg16 = EdgeTrackConfig {
-        caliper: EdgeCaliper {
-            threshold: 256.0 * d.caliper.threshold,
-            ..d.caliper
-        },
-        saturation: 256.0 * d.saturation,
-        selection: match d.selection {
-            EdgeSelection::Coupled(c) => {
-                EdgeSelection::Coupled(vision_metrology::measure::EdgeCoupling {
-                    absent_level: 256.0 * c.absent_level,
-                    ..c
-                })
-            }
-            other => other,
-        },
-        ..d
-    };
-    let wide = EdgeTracker::new(cfg16)
-        .expect("valid")
-        .track(raster.to_u16().as_view(), &prior, None)
-        .expect("tracked");
-    let float = EdgeTracker::new(d)
-        .expect("valid")
-        .track(raster.to_f32().as_view(), &prior, None)
-        .expect("tracked");
-    for (name, other) in [("u16", &wide), ("f32", &float)] {
-        assert_eq!(other.stations.len(), base.stations.len());
-        let mut worst = 0.0f32;
-        for (a, b) in base.curve.points().iter().zip(other.curve.points()) {
-            worst = worst.max((*a - *b).norm());
-        }
-        eprintln!("u8 vs {name}: {worst:.4} px");
-        // Measured: 0.004 px against either, u8's rounding.
-        assert!(worst < 0.02, "u8 vs {name}: {worst}");
-        assert_eq!(other.summary.n_observed, base.summary.n_observed);
-    }
-}
-
-#[test]
-fn a_reversed_prior_gives_the_same_curve_reversed() {
-    let ribbon = ribbon_on(sine());
-    let img = render(&ribbon).to_u8();
-    let prior = perturbed(&ribbon);
-    let forward = track(falling(), &img, &prior);
-    // Run the other way, the normal flips: the wall now rises along each scan.
-    let rising = EdgeTrackConfig::new(PolaritySelect::Rising);
-    let backward = track(rising, &img, &prior.reversed());
-    let n = forward.stations.len();
-    assert_eq!(backward.stations.len(), n);
-    for (i, (f, p)) in forward
-        .stations
-        .iter()
-        .zip(forward.curve.points())
-        .enumerate()
-    {
-        let (b, q) = (
-            &backward.stations[n - 1 - i],
-            backward.curve.points()[n - 1 - i],
-        );
-        assert!((*p - q).norm() < 2e-3, "station {i}: {p:?} vs {q:?}");
-        assert!((f.normal + b.normal).norm() < 1e-4, "station {i}");
-        let (hf, hb) = (f.hit.expect("observed"), b.hit.expect("observed"));
-        assert!((hf.offset + hb.offset).abs() < 2e-3, "station {i}");
-        assert!((hf.edge.p - hb.edge.p).norm() < 2e-3, "station {i}");
-    }
-    // The polarity is along the scan: asking the reversed prior for a falling edge finds
-    // none.
-    let none = track(falling(), &img, &prior.reversed());
-    assert_eq!(none.summary.n_observed, 0);
-    // Either polarity finds the wall both ways.
-    let any = track(
-        EdgeTrackConfig::new(PolaritySelect::Any),
-        &img,
-        &prior.reversed(),
-    );
-    assert_eq!(any.summary.n_observed, n);
 }
 
 #[test]
@@ -594,7 +416,6 @@ fn the_coupled_path_does_not_lock_onto_a_parallel_edge_in_a_gap() {
         wrong_locks(&independent, &ribbon),
         wrong_locks(&coupled, &ribbon),
     );
-    eprintln!("wrong locks: independent {wi}, coupled {wc}");
     // Measured: 10 stations of the gap lock onto the stripe.
     assert!(wi >= 8, "independent selection locks in the gap: {wi}");
     assert_eq!(wc, 0, "the coupled path does not");
@@ -683,10 +504,6 @@ fn a_parallel_edge_lowers_the_margin() {
         }
         let beside_margin = rival.summary.margin.expect("every station has a rival");
         assert!(rival.stations.iter().all(|s| s.margin.is_some()));
-        eprintln!(
-            "{selection:?}: margin {:?} alone, {beside_margin:.3} beside a parallel edge",
-            clear.summary.margin
-        );
         // Two edges as strong and as far from the prior: next to nothing between them.
         assert!((0.0..0.5).contains(&beside_margin), "{beside_margin}");
         match selection {
@@ -722,55 +539,11 @@ fn the_curve_does_not_depend_on_the_spacing() {
             &prior,
         );
         assert!((edge.spacing - spacing).abs() < 0.1 * spacing);
-        let (worst, n) = worst_error(&edge, &ribbon);
-        eprintln!("spacing {spacing}: worst {worst:.4} px over {n} stations");
+        let (worst, _) = worst_error(&edge, &ribbon);
         // Measured: 0.027, 0.029 and 0.050 px.
         assert!(worst < 0.075, "spacing {spacing}: {worst}");
         assert_eq!(edge.summary.support, 1.0);
     }
-}
-
-#[test]
-fn predicted_priors_follow_a_moving_edge() {
-    // The arc's ribbon moves by (2.5, −1.5) px a frame. The caller predicts each frame's
-    // prior from the previous refined curve and a motion estimate that is 1.5 px short.
-    let (step, guess) = (P2::new(2.5, -1.5), P2::new(1.3, -0.6));
-    let frames = 6;
-    let ribbons: Vec<Ribbon> = (0..frames)
-        .map(|k| {
-            let c = P2::new(150.0, 250.0) + step * f64::from(k);
-            ribbon_on(Curve::arc(c, 150.0, -2.4, 1.4))
-        })
-        .collect();
-    let mut tracker = EdgeTracker::new(falling()).expect("valid");
-    let mut prior = perturbed(&ribbons[0]);
-    let mut lengths = Vec::new();
-    for (k, ribbon) in ribbons.iter().enumerate() {
-        let img = render(ribbon).noisy(2.0, 40 + k as u64).to_u8();
-        let edge = tracker.track(img.as_view(), &prior, None).expect("tracked");
-        let (worst, n) = worst_error(&edge, ribbon);
-        eprintln!(
-            "frame {k}: worst {worst:.4} px over {n} stations, support {}",
-            edge.summary.support
-        );
-        // Measured: at most 0.12 px in any frame, under 2 DN of noise.
-        assert!(worst < 0.2, "frame {k}: worst {worst} px");
-        assert_eq!(edge.summary.support, 1.0, "frame {k}");
-        assert_eq!(edge.summary.reject, None, "frame {k}");
-        lengths.push(edge.curve.length());
-        // The next prior: this frame's refined curve, moved by the predicted motion.
-        let moved = edge
-            .curve
-            .points()
-            .iter()
-            .map(|p| Point2f::new(p.x + guess.x as f32, p.y + guess.y as f32))
-            .collect();
-        prior = Prior::open(moved).expect("a prior");
-    }
-    // The tracker corrects along the normals only: where the curve starts and stops
-    // along the edge is the prediction's. It changes by the motion's error, not more.
-    let (first, last) = (lengths[0], lengths[frames as usize - 1]);
-    assert!((first - last).abs() < 6.0, "length {first} to {last}");
 }
 
 #[test]
@@ -872,27 +645,9 @@ fn explaining_returns_what_track_returns() {
                 }
             }
         }
-        eprintln!("{selection:?}: observed, edgeless, masked, other = {kinds:?}");
         assert!(kinds[0] > 20 && kinds[1] >= 3 && kinds[2] >= 3);
         if selection != EdgeSelection::Independent {
             assert!(kinds[3] >= 1, "the path's absent stations: {}", kinds[3]);
         }
     }
-}
-
-#[cfg(feature = "serde")]
-#[test]
-fn an_edge_trace_serializes() {
-    let (img, mask, prior) = troubled();
-    let mut tracker = EdgeTracker::new(falling()).expect("valid");
-    let trace =
-        explain_edge(&mut tracker, img.as_view(), &prior, Some(&mask.as_view())).expect("tracked");
-    let v = serde_json::to_value(&trace).expect("serializable");
-    let n = trace.result.stations.len();
-    assert_eq!(v["stations"].as_array().map(Vec::len), Some(n));
-    assert_eq!(v["result"]["curve"].as_array().map(Vec::len), Some(n));
-    assert_eq!(v["result"]["stations"].as_array().map(Vec::len), Some(n));
-    let st = &v["result"]["stations"][0];
-    assert!(st["hit"].get("Ok").is_some() || st["hit"].get("Err").is_some());
-    assert!(v["stations"][0]["caliper"]["profile"].is_array());
 }

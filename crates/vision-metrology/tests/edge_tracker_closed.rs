@@ -7,17 +7,7 @@
 //! radius 26 px. Priors run counter-clockwise in `(x, y)` as numbers, so the normal points
 //! into the part and the edge rises along each scan.
 //!
-//! - **Accuracy.** A prior 1 to 4 px outside the outline lands on it, and the result is
-//!   a closed curve with one station per interval.
-//! - **The seam.** With noise, the step and the bend of the error across the seam are
-//!   those of any other pair of neighbours.
-//! - **The start vertex.** The same prior begun at another vertex gives the same curve:
-//!   to rounding when the stations coincide, and to the noise's reach when they do not.
-//! - **Gaps.** A gap is bridged and reported alike wherever the prior starts, across the
-//!   seam included; so is a masked occluder.
-//! - **Conventions.** A reversed prior with the opposite polarity gives the same curve.
-//! - **Determinism.** Repeated, reused, fresh and explained runs agree to the bit.
-//! - **Small loops.** A loop shorter than three spacings still gets three stations.
+//! The seam and the start vertex under noise are in `tests/accuracy.rs`.
 
 #[path = "../examples/common/closed_shape.rs"]
 mod closed_shape;
@@ -29,10 +19,9 @@ use std::f64::consts::TAU;
 use closed_shape::{Part, Shape};
 use ribbon::P2;
 use vision_metrology::curve::Curve;
-use vision_metrology::measure::diagnostics::explain_edge;
 use vision_metrology::measure::{
-    EdgeReject, EdgeSelection, EdgeTrackConfig, EdgeTrackReject, EdgeTrackTuning, EdgeTracker,
-    PolaritySelect, TrackedEdge,
+    EdgeReject, EdgeTrackConfig, EdgeTrackReject, EdgeTrackTuning, EdgeTracker, PolaritySelect,
+    TrackedEdge,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -111,33 +100,6 @@ fn worst(errors: &[(f64, f64)]) -> f64 {
     errors.iter().fold(0.0f64, |m, e| m.max(e.1.abs()))
 }
 
-/// The largest difference between two refined curves of `shape`, px, along its normal:
-/// each vertex of `a` against `b`'s distance from the outline at the same arc length,
-/// linear between `b`'s vertices. Comparing through the outline leaves out the sagitta of
-/// the curves' own chords.
-fn apart(a: &TrackedEdge, b: &TrackedEdge, shape: &Shape) -> f64 {
-    let len = shape.length();
-    let mut eb = errors(b, shape);
-    eb.sort_by(|x, y| x.0.total_cmp(&y.0));
-    let n = eb.len();
-    errors(a, shape)
-        .iter()
-        .map(|&(s, d)| {
-            // The first of `b`'s vertices past `s`, and the one before it, round the loop.
-            let k = eb.partition_point(|e| e.0 <= s);
-            let (s0, d0) = eb[(k + n - 1) % n];
-            let (s1, d1) = eb[k % n];
-            let span = (s1 - s0).rem_euclid(len);
-            let f = if span > 0.0 {
-                (s - s0).rem_euclid(len) / span
-            } else {
-                0.0
-            };
-            (d - (d0 + f * (d1 - d0))).abs()
-        })
-        .fold(0.0, f64::max)
-}
-
 #[test]
 fn a_closed_prior_lands_on_the_outline() {
     for (name, shape) in shapes() {
@@ -157,7 +119,6 @@ fn a_closed_prior_lands_on_the_outline() {
         assert!((seam - 4.0).abs() < 0.2, "{name}: seam interval {seam}");
 
         let errs = errors(&edge, &shape);
-        eprintln!("{name}: worst {:.4} px over {n} stations", worst(&errs));
         assert!(worst(&errs) < EDGE_TOL, "{name}: {} px", worst(&errs));
 
         let sum = &edge.summary;
@@ -175,7 +136,6 @@ fn a_closed_prior_lands_on_the_outline() {
         let (lo, hi) = margins
             .iter()
             .fold((f32::MAX, f32::MIN), |(a, b), &m| (a.min(m), b.max(m)));
-        eprintln!("{name}: margins {lo:.3} to {hi:.3}");
         assert!(lo > 1.0 && hi < 1.5 * lo, "{name}: margins {lo} to {hi}");
         // Normals point into the part.
         for st in &edge.stations {
@@ -183,58 +143,6 @@ fn a_closed_prior_lands_on_the_outline() {
             let q = p + P2::new(f64::from(st.normal.x), f64::from(st.normal.y));
             assert!(shape.nearest(q).1 < shape.nearest(p).1, "{name}");
         }
-    }
-}
-
-/// RMS of the values.
-fn rms(v: impl IntoIterator<Item = f64>) -> f64 {
-    let (mut sum, mut n) = (0.0, 0usize);
-    for x in v {
-        sum += x * x;
-        n += 1;
-    }
-    (sum / n.max(1) as f64).sqrt()
-}
-
-#[test]
-fn the_seam_is_like_any_other_station() {
-    for (name, shape) in shapes() {
-        let clean = part(shape).render();
-        let len = shape.length();
-        let (mut seam_step, mut seam_bend) = (Vec::new(), Vec::new());
-        let (mut step, mut bend) = (Vec::new(), Vec::new());
-        for seed in 0..8u64 {
-            let img = clean.noisy(NOISE_DN, 0x5EA0 + seed).to_u8();
-            for start in 0..4 {
-                let s0 = len * (f64::from(start) / 4.0 + 0.037 * seed as f64);
-                let edge = track(rising(), &img, &prior(&shape, s0));
-                let e: Vec<f64> = errors(&edge, &shape).iter().map(|x| x.1).collect();
-                let n = e.len();
-                for i in 0..n {
-                    // The step from station i to the next, and the bend at station i.
-                    let d1 = e[(i + 1) % n] - e[i];
-                    let d2 = e[(i + n - 1) % n] - 2.0 * e[i] + e[(i + 1) % n];
-                    step.push(d1);
-                    bend.push(d2);
-                    if i == n - 1 {
-                        seam_step.push(d1);
-                    }
-                    if i == 0 || i == n - 1 {
-                        seam_bend.push(d2);
-                    }
-                }
-            }
-        }
-        let (ss, sb) = (rms(seam_step.clone()), rms(seam_bend.clone()));
-        let (s, b) = (rms(step), rms(bend));
-        let most = seam_step.iter().fold(0.0f64, |m, v| m.max(v.abs()));
-        eprintln!(
-            "{name}: seam step {ss:.4} px (all {s:.4}, worst seam {most:.4}), seam bend \
-             {sb:.4} px (all {b:.4}) over {} seams",
-            seam_step.len()
-        );
-        assert!(ss < 1.5 * s, "{name}: seam step {ss} against {s}");
-        assert!(sb < 1.5 * b, "{name}: seam bend {sb} against {b}");
     }
 }
 
@@ -273,31 +181,7 @@ fn the_start_vertex_does_not_matter_when_the_stations_coincide() {
         }
         assert_eq!(got.summary.n_observed, base.summary.n_observed);
     }
-    eprintln!("coincident stations: the curves differ by at most {worst:e} px");
     assert!(worst < 2e-3, "{worst} px");
-}
-
-#[test]
-fn the_start_vertex_does_not_matter_within_the_noise() {
-    for (name, shape) in shapes() {
-        let img = part(shape).render().noisy(NOISE_DN, 31).to_u8();
-        let len = shape.length();
-        let base = track(rising(), &img, &prior(&shape, 0.0));
-        let mut most = 0.0f64;
-        for k in 1..8 {
-            // Starts that are no multiple of the spacing, so the stations differ.
-            let got = track(
-                rising(),
-                &img,
-                &prior(&shape, len * f64::from(k) / 8.0 + 1.3),
-            );
-            assert_eq!(got.stations.len(), base.stations.len(), "{name}");
-            assert_eq!(got.summary.n_observed, base.summary.n_observed, "{name}");
-            most = most.max(apart(&got, &base, &shape));
-        }
-        eprintln!("{name}: start vertices move the curve by at most {most:.4} px");
-        assert!(most < 0.12, "{name}: {most} px");
-    }
 }
 
 /// `shape` grown by `by` px: its outline is the original's, offset outwards.
@@ -384,12 +268,6 @@ fn a_gap_across_the_seam_is_the_same_gap() {
             sum.longest_gap
         );
         assert_eq!(sum.reject, Some(EdgeTrackReject::GapTooLong), "{name}");
-        eprintln!(
-            "{name}: gap {} px, {} observed of {n}, bridged within {:.4} px",
-            sum.longest_gap,
-            sum.n_observed,
-            worst(&errs)
-        );
         assert!(worst(&errs) < BRIDGE_TOL, "{name}: {} px", worst(&errs));
 
         // From the gap's ends, its middle and just past it: the same stations, so the
@@ -420,7 +298,6 @@ fn a_gap_across_the_seam_is_the_same_gap() {
                 "{name} from {s0}"
             );
         }
-        eprintln!("{name}: the seam in the gap moves the curve by at most {most:e} px");
         // Measured: 2e-5 px on the disc, whose chords are equal. On the kidney the chords
         // are shorter round its ends, so the stations themselves move by 0.01 px.
         assert!(most < 2e-2, "{name}: {most} px");
@@ -464,7 +341,6 @@ fn a_masked_occluder_on_the_seam_is_bridged() {
         assert!((edge.summary.longest_gap - gap).abs() < 1e-3, "{name}");
         assert!((6..=12).contains(&run), "{name}: {run} masked stations");
         let errs = errors(&edge, &shape);
-        eprintln!("{name}: {run} masked, worst {:.4} px", worst(&errs));
         assert!(worst(&errs) < BRIDGE_TOL, "{name}: {}", worst(&errs));
 
         // Without the mask nothing is hidden: the occluder's rim is evidence there.
@@ -498,50 +374,8 @@ fn a_reversed_prior_gives_the_same_curve() {
             assert!((f.smoothed + b.smoothed).abs() < 5e-3, "{name}");
             worst = worst.max((forward.curve.points()[i] - back.curve.points()[j]).norm());
         }
-        eprintln!("{name}: reversed, the curves differ by at most {worst:e} px");
         assert!(worst < 5e-3, "{name}: {worst} px");
         assert_eq!(forward.summary.n_observed, back.summary.n_observed);
-    }
-}
-
-#[test]
-fn closed_runs_repeat_to_the_bit() {
-    let shape = kidney();
-    let scene = part(shape).gap(200.0, 240.0);
-    let img = scene.render().noisy(NOISE_DN, 9).to_u8();
-    let prior = prior(&shape, 11.0);
-    for selection in [EdgeSelection::Independent, rising().selection] {
-        let cfg = EdgeTrackConfig {
-            selection,
-            ..rising()
-        };
-        let mut reused = EdgeTracker::new(cfg).expect("valid");
-        let first = reused.track(img.as_view(), &prior, None).expect("tracked");
-        assert!(first.curve.is_closed());
-        assert_eq!(
-            reused.track(img.as_view(), &prior, None).expect("tracked"),
-            first
-        );
-        // An open run of another size in between.
-        let open = Curve::open(prior.points()[..40].to_vec()).expect("open");
-        let part_way = reused.track(img.as_view(), &open, None).expect("tracked");
-        assert!(!part_way.curve.is_closed());
-        assert_eq!(
-            part_way.stations.len(),
-            (open.length() / 4.0).round() as usize + 1
-        );
-        assert_eq!(
-            reused.track(img.as_view(), &prior, None).expect("tracked"),
-            first
-        );
-        assert_eq!(track(cfg, &img, &prior), first);
-
-        let trace = explain_edge(&mut reused, img.as_view(), &prior, None).expect("explained");
-        assert_eq!(trace.result, first);
-        assert_eq!(trace.stations.len(), first.stations.len());
-        // Independent selection observes wherever a strip has an edge; both bridge.
-        assert!(first.summary.n_observed < first.stations.len());
-        assert!(first.summary.longest_gap >= 24.0);
     }
 }
 

@@ -52,8 +52,8 @@ const END: f64 = 8.0;
 /// An observation further than this from the wall is a wrong lock, px.
 const LOCK_TOL: f64 = 1.5;
 /// Stations this close to a gap's or an occluder's boundary are not counted, px.
-const BOUNDARY: f64 = 6.0;
-const OCCLUDER_RADIUS: f64 = 14.0;
+pub(super) const BOUNDARY: f64 = 6.0;
+pub(super) const OCCLUDER_RADIUS: f64 = 14.0;
 
 /// The three curves, inside the image with room for the ribbon and its distractor.
 fn curves() -> [(&'static str, Curve); 3] {
@@ -183,7 +183,7 @@ impl Metrics {
 
 /// Sums over a curve's trials.
 #[derive(Default)]
-struct Tally {
+pub(super) struct Tally {
     pos2: f64,
     ang2: f64,
     with_wall: usize,
@@ -193,7 +193,24 @@ struct Tally {
 }
 
 impl Tally {
-    fn metrics(&self) -> Metrics {
+    /// One station: the curve's distance from the wall and its turn, rad, where there is a
+    /// `wall`, and the distance from it of the edge observed, if any.
+    pub(super) fn add(&mut self, wall: Option<(f64, f64)>, edge: Option<f64>) {
+        if let Some((e, turn)) = wall {
+            self.with_wall += 1;
+            self.pos2 += e * e;
+            self.ang2 += turn * turn;
+        }
+        let Some(de) = edge else { return };
+        self.observed += 1;
+        if wall.is_some() && de.abs() <= LOCK_TOL {
+            self.covered += 1;
+        } else {
+            self.wrong += 1;
+        }
+    }
+
+    pub(super) fn metrics(&self) -> Metrics {
         let n = self.with_wall.max(1) as f64;
         Metrics {
             position_rms: (self.pos2 / n).sqrt(),
@@ -268,28 +285,22 @@ fn score(got: &TrackedEdge, ribbon: &Ribbon, occluder: Option<P2>, tally: &mut T
         let Some(wall) = wall_at(ribbon, occluder, s) else {
             continue;
         };
-        if wall {
-            tally.with_wall += 1;
-            let e = d - 0.5 * WIDTH;
-            tally.pos2 += e * e;
+        let on_wall = wall.then(|| {
             let (n, truth) = (frames.normals[i], ribbon.normal(s));
             let turn = f64::from(n.x * truth.y - n.y * truth.x)
                 .atan2(f64::from(n.x * truth.x + n.y * truth.y));
-            tally.ang2 += turn * turn;
-        }
-        let Ok(hit) = st.hit else { continue };
-        tally.observed += 1;
-        let (_, de) = ribbon.nearest(hit.edge.p);
-        if wall && (de - 0.5 * WIDTH).abs() <= LOCK_TOL {
-            tally.covered += 1;
-        } else {
-            tally.wrong += 1;
-        }
+            (d - 0.5 * WIDTH, turn)
+        });
+        let edge = st
+            .hit
+            .ok()
+            .map(|h| ribbon.nearest(h.edge.p).1 - 0.5 * WIDTH);
+        tally.add(on_wall, edge);
     }
 }
 
 /// Paint the occluder on `img` and return the mask that excludes it.
-fn occlude(img: &mut Image<u8>, c: P2) -> Image<u8> {
+pub(super) fn occlude(img: &mut Image<u8>, c: P2) -> Image<u8> {
     let (w, h) = (img.width(), img.height());
     let mut mask = Image::new_fill(w, h, 255u8);
     for y in 0..h {
@@ -374,14 +385,20 @@ fn run(case: Case) -> [Metrics; 2] {
 
 /// The envelope of one selection on one case: about 1.5× the measured position and angle
 /// RMS, and the measured wrong locks and coverage with a little room.
-struct Pin {
+#[derive(Debug)]
+pub(super) struct Pin {
     position_rms: f64,
     angle_rms_deg: f64,
     wrong_locks: f64,
     coverage: f64,
 }
 
-const fn pin(position_rms: f64, angle_rms_deg: f64, wrong_locks: f64, coverage: f64) -> Pin {
+pub(super) const fn pin(
+    position_rms: f64,
+    angle_rms_deg: f64,
+    wrong_locks: f64,
+    coverage: f64,
+) -> Pin {
     Pin {
         position_rms,
         angle_rms_deg,
@@ -439,41 +456,26 @@ const PINS: [[Pin; 2]; 11] = [
     ],
 ];
 
+/// `[independent, coupled]` of one case against its envelopes.
+pub(super) fn assert_within(name: &str, got: [Metrics; 2], pins: &[Pin; 2]) {
+    for ((m, p), mode) in got.iter().zip(pins).zip(["independent", "coupled"]) {
+        eprintln!(
+            "{name}_{mode}: position {:.4} px, angle {:.3} deg, wrong locks {:.4}, coverage {:.4}",
+            m.position_rms, m.angle_rms_deg, m.wrong_locks, m.coverage
+        );
+        assert!(
+            m.position_rms <= p.position_rms
+                && m.angle_rms_deg <= p.angle_rms_deg
+                && m.wrong_locks <= p.wrong_locks
+                && m.coverage >= p.coverage,
+            "{name}, {mode}: {m:?} is outside {p:?}"
+        );
+    }
+}
+
 #[test]
 fn edge_tracker_envelopes_hold() {
     for (case, pins) in CASES.iter().zip(&PINS) {
-        let got = run(*case);
-        for ((m, p), mode) in got.iter().zip(pins).zip(["independent", "coupled"]) {
-            let name = case.name;
-            eprintln!(
-                "edge_{name}_{mode}: position {:.4} px, angle {:.3} deg, wrong locks {:.4}, \
-                 coverage {:.4}",
-                m.position_rms, m.angle_rms_deg, m.wrong_locks, m.coverage
-            );
-            assert!(
-                m.position_rms <= p.position_rms,
-                "{name}, {mode}: position RMS {:.4} px exceeds {:.4}",
-                m.position_rms,
-                p.position_rms
-            );
-            assert!(
-                m.angle_rms_deg <= p.angle_rms_deg,
-                "{name}, {mode}: angle RMS {:.3} deg exceeds {:.3}",
-                m.angle_rms_deg,
-                p.angle_rms_deg
-            );
-            assert!(
-                m.wrong_locks <= p.wrong_locks,
-                "{name}, {mode}: wrong locks {:.4} exceed {:.4}",
-                m.wrong_locks,
-                p.wrong_locks
-            );
-            assert!(
-                m.coverage >= p.coverage,
-                "{name}, {mode}: coverage {:.4} below {:.4}",
-                m.coverage,
-                p.coverage
-            );
-        }
+        assert_within(&format!("edge_{}", case.name), run(*case), pins);
     }
 }

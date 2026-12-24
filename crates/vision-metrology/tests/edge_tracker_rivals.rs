@@ -126,7 +126,6 @@ fn the_default_expectation_keeps_the_wall_beside_a_parallel_edge() {
     for gap in [0.0, 40.0, 80.0] {
         for rival in RIVALS {
             let got = run(falling(), gap, rival);
-            eprintln!("gap {gap}, rival {rival} DN: {got:?}");
             assert_eq!(got.stations, 71);
             assert_eq!(got.wrong, 0, "gap {gap}, rival {rival}");
             // Every station outside the gap observed the wall; those inside observed
@@ -148,7 +147,6 @@ fn a_rival_as_strong_as_the_wall_is_followed_through_a_very_long_gap() {
     let held = run(falling(), 160.0, 83.0);
     assert_eq!((held.wrong, held.right), (0, 32), "{held:?}");
     let lost = run(falling(), 160.0, 115.0);
-    eprintln!("gap 160, rival 115 DN: {lost:?}");
     assert_eq!(lost.right, 32, "{lost:?}");
     assert!(lost.wrong >= 30, "{lost:?}");
 }
@@ -163,7 +161,6 @@ fn without_an_expectation_a_parallel_edge_takes_the_whole_curve_silently() {
     }
     // A weak rival is followed only through the gap.
     let weak = run(without_expectation(), 40.0, 40.0);
-    eprintln!("gap 40, rival 40 DN, no expectation: {weak:?}");
     assert_eq!(weak.right, 62, "{weak:?}");
     assert!((5..=10).contains(&weak.wrong), "{weak:?}");
     // A rival of 70% of the wall's step takes every station, on either side of a gap
@@ -171,7 +168,6 @@ fn without_an_expectation_a_parallel_edge_takes_the_whole_curve_silently() {
     for gap in [40.0, 80.0] {
         for rival in [83.0, 115.0] {
             let got = run(without_expectation(), gap, rival);
-            eprintln!("gap {gap}, rival {rival} DN, no expectation: {got:?}");
             assert_eq!((got.wrong, got.right), (71, 0), "gap {gap}, rival {rival}");
             // And nothing in the summary shows it.
             assert_eq!(got.support, 1.0);
@@ -245,7 +241,6 @@ fn the_threshold_and_the_strength_are_per_pixel_at_any_step() {
         };
         // The same edge has the same strength per pixel at either step.
         let (one, half) = (strength(1.0), strength(0.5));
-        eprintln!("{derivative:?}: strength {one:.3} per px at step 1, {half:.3} at step 0.5");
         assert!((12.0..22.0).contains(&one), "{one}");
         assert!((half / one - 1.0).abs() < 0.08, "{one} vs {half}");
         // So one threshold, per pixel, passes or stops it at either step.

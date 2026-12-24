@@ -29,14 +29,15 @@
 
 use std::f64::consts::TAU;
 
-use vision_metrology::Image;
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     EdgeSelection, EdgeTrackConfig, EdgeTracker, PolaritySelect, TrackedEdge,
 };
 
 use super::closed_shape::{Part, Shape};
-use super::edge_track::Metrics;
+use super::edge_track::{
+    BOUNDARY, Metrics, OCCLUDER_RADIUS, Pin, Tally, assert_within, occlude, pin,
+};
 use super::ribbon::P2;
 
 const BG: f64 = 80.0;
@@ -44,11 +45,6 @@ const CONTRAST: f64 = 60.0;
 const NOISE_DN: f64 = 2.0;
 const TRIALS: u64 = 5;
 const SIZE: (usize, usize) = (320, 320);
-/// An observation further than this from the outline is a wrong lock, px.
-const LOCK_TOL: f64 = 1.5;
-/// Stations this close to a gap's or an occluder's boundary are not counted, px.
-const BOUNDARY: f64 = 6.0;
-const OCCLUDER_RADIUS: f64 = 14.0;
 /// The gap, in px of arc length; it passes through arc length 0.
 const GAP: (f64, f64) = (-20.0, 20.0);
 /// Start vertices per trial for the seam and start-vertex numbers.
@@ -149,73 +145,32 @@ fn wall_at(part: &Part, occluder: Option<P2>, s: f64) -> Option<bool> {
     Some(true)
 }
 
-#[derive(Default)]
-struct Tally {
-    pos2: f64,
-    ang2: f64,
-    with_wall: usize,
-    observed: usize,
-    wrong: usize,
-    covered: usize,
-}
-
-impl Tally {
-    fn metrics(&self) -> Metrics {
-        let n = self.with_wall.max(1) as f64;
-        Metrics {
-            position_rms: (self.pos2 / n).sqrt(),
-            angle_rms_deg: (self.ang2 / n).sqrt().to_degrees(),
-            wrong_locks: self.wrong as f64 / self.observed.max(1) as f64,
-            coverage: self.covered as f64 / n,
-        }
+/// Add one result to `tally`.
+fn score(got: &TrackedEdge, part: &Part, occluder: Option<P2>, tally: &mut Tally) {
+    let frames = got.curve.frames(10.0).expect("frames");
+    let errs = errors(got, &part.shape);
+    // The truth's normals the same way: the outline at the same arc lengths, over
+    // the same window, so that the chord's own rounding of a bend cancels.
+    let on_outline = errs.iter().map(|e| part.shape.at(e.0).0.point()).collect();
+    let truth = Curve::closed(on_outline)
+        .and_then(|c| c.frames(10.0))
+        .expect("the outline's frames");
+    for (i, st) in got.stations.iter().enumerate() {
+        let (s, d) = errs[i];
+        let Some(wall) = wall_at(part, occluder, s) else {
+            continue;
+        };
+        let on_wall = wall.then(|| {
+            let (n, t) = (frames.normals[i], truth.normals[i]);
+            let turn = f64::from(n.x * t.y - n.y * t.x).atan2(f64::from(n.x * t.x + n.y * t.y));
+            (d, turn)
+        });
+        let edge = st.hit.ok().map(|h| {
+            let p = P2::new(f64::from(h.edge.p.x), f64::from(h.edge.p.y));
+            part.shape.nearest(p).1
+        });
+        tally.add(on_wall, edge);
     }
-
-    fn add(&mut self, got: &TrackedEdge, part: &Part, occluder: Option<P2>) {
-        let frames = got.curve.frames(10.0).expect("frames");
-        let errs = errors(got, &part.shape);
-        // The truth's normals the same way: the outline at the same arc lengths, over
-        // the same window, so that the chord's own rounding of a bend cancels.
-        let on_outline = errs.iter().map(|e| part.shape.at(e.0).0.point()).collect();
-        let truth = Curve::closed(on_outline)
-            .and_then(|c| c.frames(10.0))
-            .expect("the outline's frames");
-        for (i, st) in got.stations.iter().enumerate() {
-            let (s, d) = errs[i];
-            let Some(wall) = wall_at(part, occluder, s) else {
-                continue;
-            };
-            if wall {
-                self.with_wall += 1;
-                self.pos2 += d * d;
-                let (n, t) = (frames.normals[i], truth.normals[i]);
-                let turn = f64::from(n.x * t.y - n.y * t.x).atan2(f64::from(n.x * t.x + n.y * t.y));
-                self.ang2 += turn * turn;
-            }
-            let Ok(hit) = st.hit else { continue };
-            self.observed += 1;
-            let p = P2::new(f64::from(hit.edge.p.x), f64::from(hit.edge.p.y));
-            if wall && part.shape.nearest(p).1.abs() <= LOCK_TOL {
-                self.covered += 1;
-            } else {
-                self.wrong += 1;
-            }
-        }
-    }
-}
-
-/// Paint the occluder on `img` and return the mask that excludes it.
-fn occlude(img: &mut Image<u8>, c: P2) -> Image<u8> {
-    let (w, h) = (img.width(), img.height());
-    let mut mask = Image::new_fill(w, h, 255u8);
-    for y in 0..h {
-        for x in 0..w {
-            if (P2::new(x as f64, y as f64) - c).norm() <= OCCLUDER_RADIUS {
-                img.as_view_mut().row_mut(y)[x] = 230;
-                mask.as_view_mut().row_mut(y)[x] = 0;
-            }
-        }
-    }
-    mask
 }
 
 fn base() -> EdgeTrackConfig {
@@ -250,7 +205,7 @@ fn run(case: Case) -> [Metrics; 2] {
                     .track(img.as_view(), &prior, mask.as_ref())
                     .expect("tracked");
                 assert!(got.curve.is_closed());
-                tally.add(&got, &part, occluder);
+                score(&got, &part, occluder, &mut tally);
             }
             let m = tally.metrics();
             let mode = if selection == EdgeSelection::Independent {
@@ -366,14 +321,14 @@ fn seam() -> Seam {
     out
 }
 
-/// `[independent, coupled]` per case, in [`CASES`] order, as `(position RMS px, angle RMS
-/// deg, wrong locks, coverage)`: about 1.5× the measured position and angle, and the
-/// measured wrong locks and coverage. The measured values are in `docs/performance.md`.
-const PINS: [[(f64, f64, f64, f64); 2]; 4] = [
-    [(0.060, 0.22, 0.0, 1.0), (0.060, 0.22, 0.0, 1.0)],
-    [(0.238, 0.95, 0.0, 1.0), (0.238, 0.95, 0.0, 1.0)],
-    [(0.061, 0.32, 0.0, 1.0), (0.061, 0.29, 0.0, 1.0)],
-    [(0.061, 0.23, 0.0, 0.99), (0.061, 0.23, 0.0, 0.99)],
+/// `[independent, coupled]` per case, in [`CASES`] order: about 1.5× the measured position and
+/// angle, and the measured wrong locks and coverage. The measured values are in
+/// `docs/performance.md`.
+const PINS: [[Pin; 2]; 4] = [
+    [pin(0.060, 0.22, 0.0, 1.0), pin(0.060, 0.22, 0.0, 1.0)],
+    [pin(0.238, 0.95, 0.0, 1.0), pin(0.238, 0.95, 0.0, 1.0)],
+    [pin(0.061, 0.32, 0.0, 1.0), pin(0.061, 0.29, 0.0, 1.0)],
+    [pin(0.061, 0.23, 0.0, 0.99), pin(0.061, 0.23, 0.0, 0.99)],
 ];
 /// The seam's step and bend against any other station's: 1 when the seam is a station
 /// like any other. Measured over 80 seams per shape: 1.01 (step) and 1.07 (bend); over 320, 0.98 to
@@ -385,39 +340,7 @@ const START_VERTEX_PX: f64 = 0.075;
 #[test]
 fn closed_edge_tracker_envelopes_hold() {
     for (case, pins) in CASES.iter().zip(&PINS) {
-        let got = run(*case);
-        for ((m, p), mode) in got.iter().zip(pins).zip(["independent", "coupled"]) {
-            let name = case.name;
-            eprintln!(
-                "closed_edge_{name}_{mode}: position {:.4} px, angle {:.3} deg, wrong locks \
-                 {:.4}, coverage {:.4}",
-                m.position_rms, m.angle_rms_deg, m.wrong_locks, m.coverage
-            );
-            assert!(
-                m.position_rms <= p.0,
-                "{name}, {mode}: position RMS {:.4} px exceeds {:.4}",
-                m.position_rms,
-                p.0
-            );
-            assert!(
-                m.angle_rms_deg <= p.1,
-                "{name}, {mode}: angle RMS {:.3} deg exceeds {:.3}",
-                m.angle_rms_deg,
-                p.1
-            );
-            assert!(
-                m.wrong_locks <= p.2,
-                "{name}, {mode}: wrong locks {:.4} exceed {:.4}",
-                m.wrong_locks,
-                p.2
-            );
-            assert!(
-                m.coverage >= p.3,
-                "{name}, {mode}: coverage {:.4} below {:.4}",
-                m.coverage,
-                p.3
-            );
-        }
+        assert_within(&format!("closed_edge_{}", case.name), run(*case), pins);
     }
 }
 
