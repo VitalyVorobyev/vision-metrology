@@ -341,6 +341,8 @@ impl<P: CorrPixel> Window<P> {
             Err(e) => return Err(map_corr_err(e)),
         };
         let mut engine = corrmatch::MatchConfig::default();
+        // The caller measures the position to a fraction of a pixel.
+        engine.least_squares = false;
         engine.min_variance = (MIN_VARIANCE_RATIO * self.variance) as f32;
         let m = corrmatch::Matcher::new(compiled, engine)
             .and_then(|matcher| matcher.best_match(view))

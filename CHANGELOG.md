@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`corr` runs on corrmatch 0.4.1.** Its own subpixel fit is off, because `corr` measures the pose
+  itself. Accuracy and speed stay the same.
 - **Lab: a part no longer passes in a frame that holds more parts than the recipe expects.** One of
   them was not measured, so a part that does not fail is uncertain.
 - **Lab: neither the nominal nor a limit of an angle between two lines is above 90°.** The smaller angle never
