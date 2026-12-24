@@ -469,6 +469,7 @@ PERFORMANCE_HTML_TEMPLATE = """<!doctype html>
   <h2 id="limits">Limits of the tested conditions</h2>
   <p class="section-lead">
     The same up to hard conditions, such as a blur of 3 px with 5 grey levels of noise: limits, not what to expect.
+    The edge and caliper rows do not look for the worst place within a pixel, as those above do.
   </p>
   {accuracy_table_html}
 

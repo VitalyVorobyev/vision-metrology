@@ -64,16 +64,18 @@ On synthetic data, with known truth. Each row is the worst of its conditions, so
   of σ 2 grey levels. The settings are the defaults, with a σ of 1 px for `Edge1DDetector`. The error depends on where the edge lies between pixels, and the bias is
   that of the worst place. For a caliper it falls to 0.044 px at a blur of σ 1 px
   ([phase sweep](evidence/edges-and-calipers.md#sub-pixel-phase-sweep-and-the-locking-index)).
-- **`fit_circle`:** 40 points with a noise of up to 0.15 px, and up to 10% of them outliers.
+- **`fit_circle`:** 40 points with a uniform noise of up to 0.15 px, and up to 10% of them outliers.
 - **`ShapeMatcher`:** images without noise and `Refinement::LeastSquares`. The bias is the mean over the places or angles.
-- **`LsdDetector`:** up to a blur of σ 2 px with 5 grey levels of noise. **`corr::find`:** 1 grey level of noise.
+- **`LsdDetector`:** a blur of up to σ 2 px and a uniform noise of up to 5 grey levels. **`corr::find`:** up to 1
+  grey level.
 - **A real part adds its own errors.** The light on a rounded edge moved one edge by 0.03 to 0.19 px on
   [pressed parts](evidence/repeatability.md#how-much-one-edge-is-off).
 
 ## Accuracy envelopes
 
 The same operators and more, up to conditions in which they are hard to use, such as a blur of σ 3 px with 5 grey
-levels of noise. **These are the limits, not what to expect.**
+levels of noise. **These are the limits, not what to expect.** The rows of `Edge1DDetector`, `Edge2DDetector` and
+`Caliper` do not look for the worst place within a pixel, so without much blur the bias above is the larger one.
 
 Masked translation: analytic f32 texture at nine subpixel shifts,
 independent masks excluding a central rectangle, gain 1.3 and offset 17, and five

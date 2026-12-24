@@ -294,7 +294,7 @@ moves results or meaning.
   patches give no result, on the development split mostly as `Ambiguous`.
 - **The pose audit at scale.** corrmatch now has scale search, so `pose_audit`'s ZNCC
   cross-check can cover scaled poses.
-- **`corr::find` can return one place twice with `min_distance: 0`**, more often since corrmatch 0.4.1.
+- **`corr::find_topk` can return one place twice with `min_distance: Some(0)`**, more often since corrmatch 0.4.1.
   corrmatch refines two neighbours to the same place. Drop duplicates there.
 - **`CorrMatch::new` says that the pose is fixed** without a covariance to show for it.
 
