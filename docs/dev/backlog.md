@@ -12,6 +12,21 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   direction leave the pose free along them, which is the likely cause and not yet shown. Report how
   well the points fix the pose, or refuse such a model.
 
+- **The coarse search loses a part whose score map is a ridge.** With under 24 points on the top
+  level, or a partly hidden part, the ridge can have its 3-D maximum more than a descent window away
+  from the part ([evidence](../evidence/matching.md#real-data-how-often-a-search-loses-the-part)).
+  Remedies measured on every second frame, for models with under 24 top points:
+  - When nothing is found, descend from the maxima over `(x, y)` of each single angle, which the
+    top sweep can collect on its way. On the other frames, in 18 of the 23 folders, the losses fell
+    from 25 to 11 of 2180 searches, and the empty results among them from 18 to 4. With the part
+    present the search took 0.4% more instructions. It is not in, because it added one false match
+    in 1120 searches of unrelated photographs, with a model that already matched 31 of the 40.
+    Wrong poses above `min_score` stay.
+  - The same maxima always: 19 losses instead of 59 of 1412 searches, and 1 to 55% more
+    instructions with the part present.
+  - A second search from a finer level when nothing is found: 42 losses instead of 59, but up to
+    60 times the instructions without a part, and 59 false matches instead of 42 in 184 searches.
+  - No level under 24 points: about 14 times the instructions.
 - **One huge pixel hides every part with `Contrast::FractionOfRange`.** The threshold is a share
   of `max − min` over the finite pixels, so a single value of 1e4 in an 8-bit range loses the
   part. A percentile range holds, at about 10 times the cost of the min/max pass, but it moves

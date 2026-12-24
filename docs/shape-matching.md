@@ -161,6 +161,12 @@ config that no search can use, such as a NaN, a range that ends before it starts
 negative size, is an error. NaN and infinite pixels hold no edge, so an image without a finite
 pixel gives an empty list too.
 
+**A model with few points on its coarsest level** can lose a part that would score 0.95: about 2% of
+[searches on real frames](evidence/matching.md#real-data-how-often-a-search-loses-the-part) with
+fewer than 24 points there, and 0.1% with more. `ShapeModel::level_info` reports the number. A high
+`min_contrast` on fine lines is the usual cause, so try a lower one first. A `tuning.max_levels` of
+one less than `num_levels()` finds most of these parts too, at about 14 times the work.
+
 The search tests the score before and after refinement. A marginal grid pose
 may never reach refinement, and a refined pose can score lower. Compare
 `Refinement::None` with the refined output and check distractors before lowering
@@ -319,14 +325,17 @@ Positions are level-0 pixel centres, as everywhere in this library.
 
 ## Angle ranges are not wrapped
 
-The model and search ranges must overlap in both angle and scale.
-A single shared endpoint gives one grid value. Disjoint ranges return
-no matches. For example, a model taught at scale `(1, 1)` cannot search
-`(0.8, 0.9)`. Teach the wider range or resample the model first.
+Give a range that crosses 180° without wrapping it: 170° to 190° is `(2.967, 3.316)` in radians.
+A model of a full turn, which is the default, can be searched over any range of angles. A range
+of a turn or more is every angle.
 
-Use the same unwrapped angle convention for both ranges. To search from
-170° to 190°, allow that interval in the model and request `(2.967, 3.316)`
-in radians. The final `ShapeMatch` angle wraps into `(−π, π]`.
+Otherwise the ranges of the model and of the search must overlap, in angle and in scale. A
+single shared endpoint gives one grid value, and ranges that do not meet return no matches. For
+example, a model taught at scale `(1, 1)` cannot search `(0.8, 0.9)`. Teach the wider range or
+resample the model first. The angles of a narrower model must be written as in the model: one
+taught over −30° to 30° is not found over 330° to 390°.
+
+The final `ShapeMatch` angle wraps into `(−π, π]`.
 
 ## Refinement
 
