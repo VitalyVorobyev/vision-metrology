@@ -46,6 +46,10 @@ CI runs these and more:
 `tools/test-mac.sh` runs the workspace tests in the test and release profiles. Run it before a
 release, and before merging a change that can move a number.
 
+**Documentation only.** A PR or a push to `main` that changes nothing but `docs/dev/`, `.claude/`,
+`AGENTS.md`, `CLAUDE.md` and this file runs only the invariant check and the book
+(`tools/changed-code.sh`). On `main` the run before must have passed, or everything runs.
+
 The lab's test commands are in
 [`lab/ARCHITECTURE.md`](lab/ARCHITECTURE.md#tests), and its run instructions in [`lab/README.md`](lab/README.md#run-it).
 
@@ -61,8 +65,8 @@ The other workflows:
     documents, for two minutes each.
 - `bench.yml` runs on demand and writes a criterion table to the job summary. Shared
   runners make its numbers indicative only.
-- `python-wheels.yml` runs on every push to `main`, and on PRs that touch the bindings, a
-  manifest or the README: it builds the abi3 wheels for
+- `python-wheels.yml` runs on every push to `main` that is not documentation only, and on PRs
+  that touch the bindings, a manifest or the README: it builds the abi3 wheels for
   Linux x86_64 and aarch64, macOS (universal2, cross-built on Linux) and Windows, and the
   sdist. It installs each wheel except the macOS one into a clean venv on its own platform,
   under Python 3.10 and 3.13, and runs
@@ -101,7 +105,8 @@ The other workflows:
 
 Every publish job waits for `tools/check-ci-green.py`: the tagged commit's CI run on `main`
 must have passed, job by job. A run that a later push cancelled blocks the release until it is
-re-run. It does not cover macOS.
+re-run. A commit that skipped jobs, because it changed documentation only, cannot be released:
+tag the release commit. It does not cover macOS.
 
 **MSRV.** It is `rust-version` in the root `Cargo.toml`, explained in
 [ADR-0002](docs/dev/adr/0002-dependency-and-toolchain-policy.md). Clippy's
