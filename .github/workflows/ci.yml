@@ -21,17 +21,20 @@ env:
 # release-profile tests are the exception: a pull request builds them with other settings.
 
 jobs:
-  # A pull request that changes only these files runs the invariant check and the book,
-  # which read them. Any other path counts as code, the README, the book and the guides
-  # in docs/ among them: their snippets run in the test suite.
+  # A pull request or a push that changes only internal documentation runs the invariant
+  # check and the book, and skips every job with `if: needs.changes.outputs.code == 'true'`.
+  # `tools/changed-code.sh` has the list of files. Skipped jobs still report, as skipped.
   changes:
     name: Changed paths
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read # the result of the run before
+      contents: read
     outputs:
       code: ${{ steps.filter.outputs.code }}
     steps:
-      # A pull request is checked out as its merge commit: HEAD^1 is the base.
+      # Depth 2 for HEAD^1, the base of a pull request's merge commit.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 2
@@ -40,17 +43,10 @@ jobs:
         id: filter
         env:
           EVENT: ${{ github.event_name }}
-          DOCS: '^(docs/dev/|docs/evidence/|\.claude/|(AGENTS|CHANGELOG|CLAUDE|CONTRIBUTING)\.md$)'
-        run: |
-          code=true
-          if [ "$EVENT" = pull_request ]; then
-            files=$(git diff --name-only --no-renames HEAD^1 HEAD)
-            echo "$files"
-            if [ -n "$files" ] && ! grep -qvE "$DOCS" <<<"$files"; then
-              code=false
-            fi
-          fi
-          echo "code=$code" | tee -a "$GITHUB_OUTPUT"
+          BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+        shell: bash # with pipefail: no answer must fail the run, not skip the jobs
+        run: tools/changed-code.sh | tee -a "$GITHUB_OUTPUT"
 
   docs-invariants:
     name: Invariant numbering
@@ -515,8 +511,8 @@ jobs:
       - name: Test the repeatability tool
         run: pytest tools/repeatability -q
 
-      - name: Test the release gate
-        run: pytest tools/test_check_ci_green.py -q
+      - name: Test the release gate and the choice of jobs
+        run: pytest tools/test_check_ci_green.py tools/test_changed_code.py -q
 
       # The contract fixtures keep the lab's two transports in step only if both replay
       # them; the desktop side runs in the `lab` job.
@@ -529,8 +525,9 @@ jobs:
   # Pushes to main only. A pull request gets Windows through the manual run described at
   # the top.
   cross-build:
+    needs: changes
     name: Cross-platform Build/Test
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' && needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:

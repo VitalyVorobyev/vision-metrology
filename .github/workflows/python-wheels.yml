@@ -10,7 +10,8 @@ name: Python Wheels
 # (CONTRIBUTING.md).
 on:
   # On a pull request, only when the change can affect packaging or the README snippets
-  # that the smoke job runs. Every push to main builds all wheels.
+  # that the smoke job runs. A push to main builds all wheels,
+  # unless it changes only internal documentation (the list of tools/changed-code.sh).
   pull_request:
     paths:
       - ".github/workflows/python-wheels.yml"
@@ -20,6 +21,12 @@ on:
       - "crates/vm-python/**"
   push:
     branches: [main]
+    paths-ignore:
+      - "docs/dev/**"
+      - ".claude/**"
+      - "AGENTS.md"
+      - "CLAUDE.md"
+      - "CONTRIBUTING.md"
   workflow_dispatch:
     inputs:
       tag:
