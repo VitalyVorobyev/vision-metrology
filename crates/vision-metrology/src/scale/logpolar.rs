@@ -344,7 +344,7 @@ mod tests {
     use super::{LogPolarScaleConfig, estimate_scale_logpolar};
     use crate::matching::ShapeModel;
     use crate::scale::parts::{disc, taught};
-    use vm_primitives::{Image, Point2f};
+    use vm_primitives::{Error, Image, Point2f};
 
     fn disc_model(r: f32) -> ShapeModel {
         let size = 2 * (r as usize + 24);
@@ -594,6 +594,23 @@ mod tests {
         assert!(matches!(half, Ok(Some(_))));
         for margin in [3.2, 100.0, f32::MAX] {
             assert_eq!(run(margin), half, "margin {margin}");
+        }
+    }
+
+    #[test]
+    fn a_negative_or_non_finite_angle_margin_is_refused() {
+        let model = disc_model(30.0);
+        let scene = disc(120, 60.0, 60.0, 30.0);
+        for margin in [-0.1, f32::NAN, f32::INFINITY] {
+            let cfg = LogPolarScaleConfig {
+                angle_margin: Some(margin),
+                ..Default::default()
+            };
+            let got = estimate_scale_logpolar(&model, &scene, Point2f::new(60.0, 60.0), &cfg);
+            assert!(
+                matches!(got, Err(Error::InvalidConfig(why)) if why.contains("angle_margin")),
+                "{margin}: {got:?}"
+            );
         }
     }
 

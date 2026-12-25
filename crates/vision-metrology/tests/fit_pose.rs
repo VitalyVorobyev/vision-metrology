@@ -7,7 +7,9 @@
 mod fixture;
 
 use fixture::Truth;
-use vision_metrology::fit::{FitConfig, RansacConfig, RobustLoss, fit_rigid, fit_similarity};
+use vision_metrology::fit::{
+    FitConfig, FitStatus, RansacConfig, RobustLoss, fit_rigid, fit_similarity,
+};
 use vision_metrology::{Error, Point2f};
 use vm_primitives::wrap_angle;
 
@@ -369,6 +371,30 @@ fn a_mirrored_part_is_never_returned_as_a_reflection() {
         fit_similarity(&square, &dst, None, &plain()),
         Err(Error::Degenerate(_))
     ));
+}
+
+/// A fit that was cut off is not at its minimum, which the covariance is stated for.
+#[test]
+fn a_fit_that_did_not_converge_states_no_covariance() {
+    let src = fixture::scatter(12, 100.0, 80.0, (0.0, 0.0), 3);
+    let (dst, _) = fixture::scene(&Truth::rigid(0.4, 30.0, -5.0), &src, 0.1, 0.0, 4);
+    let cfg = FitConfig {
+        loss: RobustLoss::Huber { k: 0.05 },
+        max_iters: 1,
+        ..plain()
+    };
+    let rigid = fit_rigid(&src, &dst, None, &cfg).expect("a pose");
+    assert_eq!(rigid.fit.status, FitStatus::NotConverged);
+    assert_eq!(
+        (rigid.covariance, rigid.point_covariance(src[0])),
+        (None, None)
+    );
+    let similar = fit_similarity(&src, &dst, None, &cfg).expect("a pose");
+    assert_eq!(similar.fit.status, FitStatus::NotConverged);
+    assert_eq!(
+        (similar.covariance, similar.point_covariance(src[0])),
+        (None, None)
+    );
 }
 
 /// The covariance describes the pairs, not where the frame's origin is. The points sit on a

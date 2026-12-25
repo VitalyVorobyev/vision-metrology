@@ -416,6 +416,25 @@ fn residuals_that_overflow_are_not_reported() {
     }
 }
 
+/// Far from the origin, `f32` rounds small steps away. The points left on one place have no
+/// spread to divide by, and the fit must say so rather than search without end.
+#[test]
+fn points_that_rounding_puts_on_one_place_are_no_ellipse() {
+    let pts: Vec<Point2f> = (0..40)
+        .map(|i| 1e-6 * f64::from(i))
+        .map(|t| Point2f::new((8000.0 + t) as f32, (6000.0 + 0.3 * t) as f32))
+        .collect();
+    assert!(pts.iter().all(|p| *p == pts[0]));
+    for ransac in [None, Some(RansacConfig::default())] {
+        let cfg = FitConfig {
+            ransac,
+            ..FitConfig::default()
+        };
+        let r = fit_ellipse(&pts, &cfg);
+        assert!(matches!(r, Err(Error::Degenerate(_))), "{r:?}");
+    }
+}
+
 /// A loss that leaves no point, or fewer than the model needs, has fitted nothing. Every point but
 /// the last one or two sits 1 px off the shape that `max_iters: 0` returns.
 #[test]

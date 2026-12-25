@@ -195,6 +195,26 @@ fn a_steep_stripe_is_followed() {
     assert_eq!(right_and_wrong(&samples, truth), (H - 6, 0));
 }
 
+/// A stripe that comes back after a gap may run the other way, so its old slope is forgotten.
+#[test]
+fn the_slope_is_not_kept_over_a_gap() {
+    let truth = |y: usize| match y {
+        0..14 => 20.0 + 12.0 * y as f64,
+        _ => 180.0 - 12.0 * (y as f64 - 24.0),
+    };
+    let lit = |y: usize| y < 14 || (24..38).contains(&y);
+    let img = noisy_scene(1, 0.0, |x, y| {
+        if lit(y) {
+            stripe(x, truth(y), 60.0)
+        } else {
+            0.0
+        }
+    });
+    for samples in extract_as_every_type(&img) {
+        assert_eq!(right_and_wrong(&samples, truth), (28, 0));
+    }
+}
+
 /// A step that carries the stripe out of the search window: the noise left in the window
 /// is not the stripe, and the search starts afresh after `max_gap_scans` lines.
 #[test]

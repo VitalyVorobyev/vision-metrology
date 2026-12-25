@@ -258,6 +258,24 @@ mod tests {
         }
     }
 
+    /// Half a pixel past the last column or row a pixel is missing. The one that follows the last
+    /// column in memory belongs to the next row.
+    #[test]
+    fn a_pixel_past_the_last_column_or_row_is_not_read() {
+        let src = Image::from_fn(3, 3, |x, y| (10 + x + 3 * y) as f32);
+        let coords = [(2.5, 0.0), (2.5, 2.0), (0.0, 2.5), (2.5, 2.5)];
+        let map = Map::from_fn(4, 1, |x, _| coords[x as usize]);
+        for (interp, want) in [
+            (Interp::Nearest, [0.0; 4]),
+            (Interp::Bilinear, [6.0, 9.0, 8.0, 4.5]),
+        ] {
+            let (mut dst, mut mask) = ([1f32; 4], [1u8; 4]);
+            map.apply_with_mask(&src, &mut dst, &mut mask, interp, BorderMode::Constant(0.0))
+                .expect("its size");
+            assert_eq!((dst, mask), (want, [0; 4]), "{interp:?}");
+        }
+    }
+
     /// A cubic image is resampled exactly where all 16 pixels exist, and the mask says where.
     #[test]
     fn bicubic_is_exact_on_a_cubic_and_marks_the_missing_border() {
