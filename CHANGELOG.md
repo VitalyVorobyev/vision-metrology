@@ -34,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`InspectConfig::min_images` is 10 by default, up from 3**, in Rust and Python. The spread of a few images is
   often far too small by chance: with the default limits, 4.9% of the pixels of a good part were marked after
   3 images and 1.0% after 5. After 10 it is 0.10%. `Inspection::judged` counts the pixels that were judged.
+- Lab: the backend needs Python 3.11 or newer, which the fixed versions of Pillow need. The
+  `vision-metrology` wheel still runs on 3.10.
 - The [bead guide](docs/bead.md) is shorter. How the tracker works is on the
   [evidence page](docs/evidence/bead.md#how-the-tracker-works).
 
