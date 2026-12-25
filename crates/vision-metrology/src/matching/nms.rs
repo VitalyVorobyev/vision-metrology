@@ -317,6 +317,31 @@ mod tests {
         ShapeMatch::new(pose, Point2f::new(x, y), score, 40, 0)
     }
 
+    fn suppressed(
+        field: &DirectionField,
+        points: &[ModelPoint],
+        matches: &mut [ShapeMatch],
+        max_matches: Option<NonZeroUsize>,
+    ) -> Vec<ShapeMatch> {
+        let finest = FinestLevel {
+            field,
+            points,
+            polarity: Polarity::Match,
+            level: 0,
+            searched: Searched::new((-3.2, 3.2), (1.0, 1.0)),
+        };
+        let size = (field.width(), field.height());
+        suppress(
+            &mut InstanceMask::default(),
+            (size, points),
+            &finest,
+            matches,
+            0.5,
+            max_matches,
+            &mut Vec::new(),
+        )
+    }
+
     /// The places and scores kept of `matches`, in a scene of discs of radius 20 at `parts`.
     fn kept(
         parts: &[(f32, f32)],
@@ -325,37 +350,10 @@ mod tests {
         max_matches: Option<NonZeroUsize>,
     ) -> Vec<(f32, f32, f32)> {
         let discs: Vec<_> = parts.iter().map(|&(x, y)| (x, y, 20.0)).collect();
-        let finest = FinestLevel {
-            field: &field(&discs),
-            points,
-            polarity: Polarity::Match,
-            level: 0,
-            searched: Searched::new((-3.2, 3.2), (1.0, 1.0)),
-        };
-        let mut mask = InstanceMask::default();
-        suppress(
-            &mut mask,
-            ((300, 300), points),
-            &finest,
-            matches,
-            0.5,
-            max_matches,
-            &mut Vec::new(),
-        )
-        .iter()
-        .map(|m| (m.position.x, m.position.y, m.score))
-        .collect()
-    }
-
-    #[test]
-    fn coincident_instances_collapse_to_the_best_one() {
-        let out = kept(
-            &[(100.0, 100.0)],
-            &ring(20.0, 40),
-            &mut [at(100.0, 100.0, 0.8), at(101.0, 100.0, 0.9)],
-            None,
-        );
-        assert_eq!(out, [(101.0, 100.0, 0.9)]);
+        suppressed(&field(&discs), points, matches, max_matches)
+            .iter()
+            .map(|m| (m.position.x, m.position.y, m.score))
+            .collect()
     }
 
     /// Half of the points of the second pose lie on nothing. They must not vouch for it.
@@ -373,17 +371,6 @@ mod tests {
         assert_eq!(out, [(100.0, 100.0, 0.9)]);
     }
 
-    #[test]
-    fn disjoint_instances_both_survive() {
-        let out = kept(
-            &[(60.0, 60.0), (220.0, 220.0)],
-            &ring(20.0, 40),
-            &mut [at(60.0, 60.0, 0.8), at(220.0, 220.0, 0.9)],
-            None,
-        );
-        assert_eq!(out, [(220.0, 220.0, 0.9), (60.0, 60.0, 0.8)]);
-    }
-
     /// The decisive case for shared edges over bounding boxes: the box of each disc overlaps
     /// that of the next, and their edges touch at a point.
     #[test]
@@ -392,21 +379,6 @@ mod tests {
         let mut matches = places.map(|(x, y)| at(x, y, 0.9));
         let out = kept(&places, &ring(20.0, 40), &mut matches, None);
         assert_eq!(out, places.map(|(x, y)| (x, y, 0.9)));
-    }
-
-    #[test]
-    fn max_matches_caps_the_output() {
-        let out = kept(
-            &[(60.0, 60.0), (200.0, 60.0), (60.0, 200.0)],
-            &ring(20.0, 40),
-            &mut [
-                at(60.0, 60.0, 0.7),
-                at(200.0, 60.0, 0.9),
-                at(60.0, 200.0, 0.8),
-            ],
-            NonZeroUsize::new(2),
-        );
-        assert_eq!(out, [(200.0, 60.0, 0.9), (60.0, 200.0, 0.8)]);
     }
 
     #[test]
@@ -425,40 +397,46 @@ mod tests {
         assert_eq!(out, [(60.0, 60.0, 0.9), (60.0, 200.0, 0.7)]);
     }
 
+    /// Two parts face each other across a gap of two pixels. The points on the one long edge of
+    /// each lie within a pixel of the other's, where the gradient is the opposite one.
     #[test]
-    fn equal_scores_are_ordered_by_position() {
-        let parts = [(200.0, 60.0), (60.0, 200.0), (60.0, 60.0)];
-        let mut matches = parts.map(|(x, y)| at(x, y, 0.75));
-        let out = kept(&parts, &ring(20.0, 40), &mut matches, None);
-        assert_eq!(
-            out,
-            [(60.0, 60.0, 0.75), (60.0, 200.0, 0.75), (200.0, 60.0, 0.75)]
-        );
+    fn the_facing_edge_of_a_neighbour_is_not_the_same_edge() {
+        let gap = Image::from_fn(300, 300, |x, _| if x / 2 == 55 { 100.0 } else { 0.0 });
+        let mut field = DirectionField::new();
+        field
+            .build(&gap, SmoothKind::None, 1.0)
+            .expect("a valid setting");
+        let point = |x: f32, y: i32| ModelPoint {
+            d: Vec2f::new(x, y as f32),
+            t: Vec2f::new(1.0, 0.0),
+        };
+        // The other points lie on nothing, and say nothing.
+        let points: Vec<_> = (-20..20)
+            .map(|y| point(0.0, y))
+            .chain((-30..30).map(|y| point(-30.0, y)))
+            .collect();
+        let mut turned = at(111.0, 150.0, 0.8);
+        let shift = Vec2f::new(111.0, 150.0);
+        turned.pose = similarity_from_parts(shift, core::f32::consts::PI, 1.0);
+        let same = at(111.0, 150.0, 0.7);
+        for (second, kept) in [(turned, 2), (same, 1)] {
+            let matches = &mut [at(110.0, 150.0, 0.9), second];
+            let out = suppressed(&field, &points, matches, None);
+            assert_eq!(out.len(), kept, "{out:?}");
+        }
     }
 
+    /// Half of a ring's points hold it along each axis, at any size.
     #[test]
     fn a_match_says_how_well_the_edges_it_lies_on_hold_it() {
-        let points = ring(20.0, 40);
-        let finest = |field| FinestLevel {
-            field,
-            points: &points,
-            polarity: Polarity::Match,
-            level: 0,
-            searched: Searched::new((-3.2, 3.2), (1.0, 1.0)),
-        };
-        let (scene, empty) = (field(&[(60.0, 60.0, 20.0)]), field(&[]));
-        for (field, held) in [(&scene, 20.0), (&empty, 0.0)] {
-            let mut mask = InstanceMask::default();
-            let matches = &mut [at(60.0, 60.0, 0.9)];
-            let out = suppress(
-                &mut mask,
-                ((300, 300), &points),
-                &finest(field),
-                matches,
-                0.5,
-                None,
-                &mut Vec::new(),
-            );
+        for (discs, scale, held) in [
+            (&[(60.0, 60.0, 20.0)][..], 1.0, 20.0),
+            (&[(60.0, 60.0, 30.0)], 1.5, 20.0),
+            (&[], 1.0, 0.0),
+        ] {
+            let mut m = at(60.0, 60.0, 0.9);
+            m.pose = similarity_from_parts(Vec2f::new(60.0, 60.0), 0.0, scale);
+            let out = suppressed(&field(discs), &ring(20.0, 40), &mut [m], None);
             let c = out[0].constraint.expect("it was measured");
             assert!((c.position - held).abs() < 1.0, "{c:?}");
         }

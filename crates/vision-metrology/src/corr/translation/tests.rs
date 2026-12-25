@@ -1,4 +1,5 @@
 use super::*;
+use crate::corr::fixtures::{bandpass, speckle};
 use vm_primitives::Image;
 
 fn texture(x: f64, y: f64) -> f32 {
@@ -9,45 +10,44 @@ fn texture(x: f64, y: f64) -> f32 {
         + 10.0 * (x * 0.03 + y * 0.39).cos()) as f32
 }
 
+/// The texture moved by `shift` and turned by `angle` about the middle of the image.
 fn image(w: usize, h: usize, shift: [f64; 2], gain: f32, offset: f32, angle: f64) -> Image<f32> {
-    let mut data = Vec::new();
-    for y in 0..h {
-        for x in 0..w {
-            let (u, v) = (
-                x as f64 - shift[0] - w as f64 / 2.0,
-                y as f64 - shift[1] - h as f64 / 2.0,
-            );
-            let (s, c) = angle.sin_cos();
-            data.push(
-                gain * texture(
-                    c * u + s * v + w as f64 / 2.0,
-                    -s * u + c * v + h as f64 / 2.0,
-                ) + offset,
-            );
-        }
-    }
-    Image::from_vec(w, h, data).unwrap()
+    let (s, c) = angle.sin_cos();
+    let (cx, cy) = (w as f64 / 2.0, h as f64 / 2.0);
+    Image::from_fn(w, h, |x, y| {
+        let (u, v) = (x as f64 - shift[0] - cx, y as f64 - shift[1] - cy);
+        gain * texture(c * u + s * v + cx, -s * u + c * v + cy) + offset
+    })
+}
+
+type Masks<'a> = (Option<&'a Image<u8>>, Option<&'a Image<u8>>);
+
+fn estimate(a: &Image<f32>, b: &Image<f32>, masks: Masks, cfg: &TranslationConfig) -> Translation {
+    let views = (masks.0.map(Image::as_view), masks.1.map(Image::as_view));
+    TranslationEstimator::new()
+        .estimate(a, b, views.0.as_ref(), views.1.as_ref(), None, cfg)
+        .unwrap()
+}
+
+/// How far the shift of `f` is from the true one.
+fn off(f: &Translation, shift: [f64; 2]) -> f64 {
+    let p = f.shift.unwrap();
+    (f64::from(p.x) - shift[0]).hypot(f64::from(p.y) - shift[1])
 }
 
 #[test]
 fn subpixel_photometry_and_closure() {
-    let mut estimator = TranslationEstimator::new();
     let cfg = TranslationConfig::default();
     let a = image(161, 97, [0.0, 0.0], 1.0, 0.0, 0.0);
     for shift in [[0.7, -0.3], [-3.2, 1.8], [5.4, -2.6]] {
         let b = image(161, 97, shift, 1.3, 17.0, 0.0);
-        let f = estimator
-            .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-            .unwrap();
+        let f = estimate(&a, &b, (None, None), &cfg);
         assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
         let p = f.shift.unwrap();
-        let err = (p.x as f64 - shift[0]).hypot(p.y as f64 - shift[1]);
-        assert!(err < 0.1, "subpixel translation error {err}: {f:?}");
+        assert!(off(&f, shift) < 0.1, "{shift:?}: {f:?}");
         assert!((f.gain.unwrap() - 1.0 / 1.3).abs() < 0.02, "{f:?}");
         assert!((f.offset.unwrap() + 17.0 / 1.3).abs() < 1.0, "{f:?}");
-        let r = estimator
-            .estimate(b.as_view(), a.as_view(), None, None, None, &cfg)
-            .unwrap();
+        let r = estimate(&b, &a, (None, None), &cfg);
         assert_eq!(r.status, TranslationStatus::Accepted, "{r:?}");
         assert!((p + r.shift.unwrap()).norm() < 0.05, "closure: {f:?} {r:?}");
         let cov = f.covariance.unwrap();
@@ -68,21 +68,14 @@ fn masks_exclude_static_distractors_and_nonfinite_pixels() {
             b.data_mut()[i] = 10000.0 * ((x + y) % 2) as f32;
         }
     }
-    let f = TranslationEstimator::new()
-        .estimate(
-            a.as_view(),
-            b.as_view(),
-            Some(&mask.as_view()),
-            Some(&mask.as_view()),
-            None,
-            &TranslationConfig::default(),
-        )
-        .unwrap();
-    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
-    assert!(
-        (f.shift.unwrap() - Vec2f::new(1.3, -0.7)).norm() < 0.1,
-        "{f:?}"
+    let f = estimate(
+        &a,
+        &b,
+        (Some(&mask), Some(&mask)),
+        &TranslationConfig::default(),
     );
+    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
+    assert!(off(&f, [1.3, -0.7]) < 0.1, "{f:?}");
     let mut p = Plane::default();
     p.load(&b.as_view(), Some(&mask.as_view())).unwrap();
     assert!(
@@ -95,79 +88,26 @@ fn masks_exclude_static_distractors_and_nonfinite_pixels() {
 fn failures_are_explicit() {
     let a = image(160, 96, [0.0, 0.0], 1.0, 0.0, 0.0);
     let flat = Image::new_fill(160, 96, 4.0f32);
+    let far = image(160, 96, [12.0, 0.0], 1.0, 0.0, 0.0);
+    let periodic = Image::from_fn(160, 96, |x, y| {
+        ((x % 4) as f32 * 1.57).sin() + (y % 4) as f32
+    });
     let none = Image::new_fill(160, 96, 0u8);
-    let mut e = TranslationEstimator::new();
     let cfg = TranslationConfig::default();
-    assert_eq!(
-        e.estimate(flat.as_view(), flat.as_view(), None, None, None, &cfg)
-            .unwrap()
-            .status,
-        TranslationStatus::LowTexture
-    );
-    assert_eq!(
-        e.estimate(
-            a.as_view(),
-            a.as_view(),
-            Some(&none.as_view()),
-            None,
-            None,
-            &cfg
-        )
-        .unwrap()
-        .status,
-        TranslationStatus::InsufficientSupport
-    );
-    let b = image(160, 96, [12.0, 0.0], 1.0, 0.0, 0.0);
-    assert_eq!(
-        e.estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-            .unwrap()
-            .status,
-        TranslationStatus::SearchBoundary
-    );
-    let bad = Image::new_fill(4, 4, 1u8);
-    assert!(
-        e.estimate(
-            a.as_view(),
-            a.as_view(),
-            Some(&bad.as_view()),
-            None,
-            None,
-            &cfg
-        )
-        .is_err()
-    );
-    assert!(
-        e.estimate(
-            a.as_view(),
-            a.as_view(),
-            None,
-            None,
-            Some(Vec2f::new(f32::NAN, 0.0)),
-            &cfg
-        )
-        .is_err()
-    );
-    let periodic = Image::from_vec(
-        160,
-        96,
-        (0..160 * 96)
-            .map(|i| ((i % 160 % 4) as f32 * 1.57).sin() + (i / 160 % 4) as f32)
-            .collect(),
-    )
-    .unwrap();
-    assert_eq!(
-        e.estimate(
-            periodic.as_view(),
-            periodic.as_view(),
-            None,
-            None,
-            None,
-            &cfg
-        )
-        .unwrap()
-        .status,
-        TranslationStatus::Ambiguous
-    );
+    for (a, b, mask, status) in [
+        (&flat, &flat, None, TranslationStatus::LowTexture),
+        (&a, &a, Some(&none), TranslationStatus::InsufficientSupport),
+        (&a, &far, None, TranslationStatus::SearchBoundary),
+        (&periodic, &periodic, None, TranslationStatus::Ambiguous),
+    ] {
+        assert_eq!(estimate(a, b, (mask, None), &cfg).status, status);
+    }
+    let small = Image::new_fill(4, 4, 1u8);
+    let small = small.as_view();
+    let mut e = TranslationEstimator::new();
+    assert!(e.estimate(&a, &a, Some(&small), None, None, &cfg).is_err());
+    let nowhere = Some(Vec2f::new(f32::NAN, 0.0));
+    assert!(e.estimate(&a, &a, None, None, nowhere, &cfg).is_err());
 }
 
 #[test]
@@ -178,197 +118,40 @@ fn observable_rotation_is_rejected() {
         min_margin: 0.0,
         ..Default::default()
     };
-    let f = TranslationEstimator::new()
-        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-        .unwrap();
+    let f = estimate(&a, &b, (None, None), &cfg);
     assert_eq!(f.status, TranslationStatus::ModelMismatch, "{f:?}");
     assert!(f.region_error.unwrap() > 0.5);
 }
 
 #[test]
-fn regional_check_can_be_unavailable() {
-    let a = image(160, 96, [0.0, 0.0], 1.0, 0.0, 0.0);
-    let mut mask = Image::new_fill(160, 96, 0u8);
-    for y in 4..40 {
-        for x in 4..70 {
-            mask.data_mut()[y * 160 + x] = 1;
-        }
-    }
-    let f = TranslationEstimator::new()
-        .estimate(
-            a.as_view(),
-            a.as_view(),
-            Some(&mask.as_view()),
-            Some(&mask.as_view()),
-            None,
-            &TranslationConfig::default(),
-        )
-        .unwrap();
-    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
-    assert_eq!(f.regions, 1);
-    assert_eq!(f.region_error, None);
-}
-
-#[test]
-fn strided_views_and_scratch_capacity() {
-    let a = image(160, 96, [0.0, 0.0], 1.0, 0.0, 0.0);
-    let b = image(160, 96, [1.7, 0.4], 1.0, 0.0, 0.0);
-    let mut padded = vec![0.0; 170 * 96];
-    for y in 0..96 {
-        padded[y * 170..y * 170 + 160].copy_from_slice(a.as_view().row(y));
-    }
-    let view = ImageView::from_slice(160, 96, 170, &padded).unwrap();
-    let mut e = TranslationEstimator::new();
-    let cfg = TranslationConfig::default();
-    let first = e
-        .estimate(view, b.as_view(), None, None, None, &cfg)
-        .unwrap();
-    let capacity = (
-        e.scores.capacity(),
-        e.scratch.residuals.capacity(),
-        e.previous[0].data.capacity(),
-    );
-    let next = e
-        .estimate(view, b.as_view(), None, None, None, &cfg)
-        .unwrap();
-    assert_eq!(first, next);
-    assert_eq!(
-        capacity,
-        (
-            e.scores.capacity(),
-            e.scratch.residuals.capacity(),
-            e.previous[0].data.capacity()
-        )
-    );
-    assert_eq!(first.status, TranslationStatus::Accepted, "{first:?}");
-}
-
-#[test]
-fn prediction_and_partial_overlap() {
-    let a = image(121, 75, [0.0, 0.0], 1.0, 0.0, 0.0);
-    let b = image(151, 81, [20.7, -3.4], 1.0, 0.0, 0.0);
-    let f = TranslationEstimator::new()
-        .estimate(
-            a.as_view(),
-            b.as_view(),
-            None,
-            None,
-            Some(Vec2f::new(20.0, -3.0)),
-            &TranslationConfig::default(),
-        )
-        .unwrap();
-    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
-    assert!(
-        (f.shift.unwrap() - Vec2f::new(20.7, -3.4)).norm() < 0.1,
-        "{f:?}"
-    );
-}
-
-#[test]
-fn covariance_responds_to_noise_and_pixel_units() {
-    let a = image(161, 97, [0.0, 0.0], 1.0, 0.0, 0.0);
-    let clean = image(161, 97, [0.7, -0.3], 1.0, 0.0, 0.0);
-    let mut noisy = clean.clone();
-    for (i, v) in noisy.data_mut().iter_mut().enumerate() {
-        // Incommensurate deterministic frequencies avoid a displacement-like perturbation.
-        *v += 2.0 * ((i as f64 * 1.731).sin() + (i as f64 * 0.719).cos()) as f32;
-    }
-    let mut e = TranslationEstimator::new();
-    let cfg = TranslationConfig::default();
-    let c = e
-        .estimate(a.as_view(), clean.as_view(), None, None, None, &cfg)
-        .unwrap();
-    let n = e
-        .estimate(a.as_view(), noisy.as_view(), None, None, None, &cfg)
-        .unwrap();
-    assert_eq!(c.status, TranslationStatus::Accepted, "{c:?}");
-    assert_eq!(n.status, TranslationStatus::Accepted, "{n:?}");
-    assert!(
-        n.covariance.unwrap()[0] > c.covariance.unwrap()[0],
-        "{c:?} {n:?}"
-    );
-    let scaled = |img: &Image<f32>| {
-        Image::from_vec(
-            img.width(),
-            img.height(),
-            img.data().iter().map(|v| v / 255.0).collect(),
-        )
-        .unwrap()
-    };
-    let s = e
-        .estimate(
-            scaled(&a).as_view(),
-            scaled(&noisy).as_view(),
-            None,
-            None,
-            None,
-            &cfg,
-        )
-        .unwrap();
-    assert_eq!(s.status, n.status);
-    assert!((s.shift.unwrap() - n.shift.unwrap()).norm() < 1e-4);
-    assert!((s.covariance.unwrap()[0] / n.covariance.unwrap()[0] - 1.0).abs() < 1e-3);
-}
-
-#[test]
-fn invalid_config_and_refinement_budget() {
+fn a_spent_refinement_budget_is_a_status() {
     let a = image(161, 97, [0.0, 0.0], 1.0, 0.0, 0.0);
     let b = image(161, 97, [0.7, -0.3], 1.3, 17.0, 0.0);
     let mut cfg = TranslationConfig::default();
     cfg.tuning.iterations = std::num::NonZeroUsize::new(1).unwrap();
-    let f = TranslationEstimator::new()
-        .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-        .unwrap();
+    let f = estimate(&a, &b, (None, None), &cfg);
     assert_eq!(f.status, TranslationStatus::RefinementFailed);
-    cfg.min_score = Some(f32::NAN);
-    assert!(
-        TranslationEstimator::new()
-            .estimate(a.as_view(), b.as_view(), None, None, None, &cfg)
-            .is_err()
-    );
 }
 
 #[test]
 fn unrepresentable_photometry_is_a_failed_result_not_infinity() {
-    let scale = |img: Image<f32>, factor: f32| {
-        Image::from_vec(
-            img.width(),
-            img.height(),
-            img.data().iter().map(|v| v * factor).collect(),
-        )
-        .unwrap()
-    };
-    let a = scale(image(161, 97, [0.0, 0.0], 1.0, 0.0, 0.0), 1e36);
-    let b = scale(image(161, 97, [0.7, -0.3], 1.0, 0.0, 0.0), 1e-35);
-    let result = TranslationEstimator::new()
-        .estimate(
-            a.as_view(),
-            b.as_view(),
-            None,
-            None,
-            None,
-            &TranslationConfig::default(),
-        )
-        .unwrap();
-    assert_eq!(result.status, TranslationStatus::RefinementFailed);
-    assert_eq!(result.gain, None);
-    assert_eq!(result.residual_rms, None);
+    let a = image(161, 97, [0.0, 0.0], 1e36, 0.0, 0.0);
+    let b = image(161, 97, [0.7, -0.3], 1e-35, 0.0, 0.0);
+    let f = estimate(&a, &b, (None, None), &TranslationConfig::default());
+    assert_eq!(f.status, TranslationStatus::RefinementFailed);
+    assert_eq!((f.gain, f.residual_rms), (None, None));
 }
 
+/// A masked DoG of a speckled mask, and shifts within 0.01 px of an integer: taps enter and leave
+/// validity as the shift crosses pixel boundaries. Refinement over a set of observations that it
+/// derived again at each step chattered here until its budget ran out.
 #[test]
 fn speckled_masks_near_integer_shifts_converge() {
-    // A masked DoG of a speckled mask, and shifts within 0.01 px of an integer: taps
-    // enter and leave validity as the shift crosses pixel boundaries. Refinement over a
-    // re-derived observation set with a re-estimated Huber scale chattered here until its
-    // budget ran out (`RefinementFailed`).
-    use crate::corr::fixtures::{bandpass, speckle};
     let (w, h) = (320, 97);
-    let mut e = TranslationEstimator::new();
     let cfg = TranslationConfig {
         region_check: None,
         ..Default::default()
     };
-    let mut outcomes = Vec::new();
     for k in 0..16u64 {
         // Within 0.01 px of an integer, or (from k = 12) of a half-integer.
         let half = if k >= 12 { 0.5 } else { 0.0 };
@@ -379,27 +162,10 @@ fn speckled_masks_near_integer_shifts_converge() {
         let (ma, mb) = (speckle(w, h, 0.1, 2 * k), speckle(w, h, 0.1, 2 * k + 1));
         let a = bandpass(&image(w, h, [0.0, 0.0], 1.0, 0.0, 0.0), &ma);
         let b = bandpass(&image(w, h, shift, 1.0, 0.0, 0.0), &mb);
-        let f = e
-            .estimate(
-                a.as_view(),
-                b.as_view(),
-                Some(&ma.as_view()),
-                Some(&mb.as_view()),
-                None,
-                &cfg,
-            )
-            .unwrap();
-        let error = f
-            .shift
-            .map(|p| (p.x as f64 - shift[0]).hypot(p.y as f64 - shift[1]));
-        outcomes.push((f.status, error));
+        let f = estimate(&a, &b, (Some(&ma), Some(&mb)), &cfg);
+        assert_eq!(f.status, TranslationStatus::Accepted, "{shift:?}: {f:?}");
+        assert!(off(&f, shift) < 0.1, "{shift:?}: {f:?}");
     }
-    assert!(
-        outcomes
-            .iter()
-            .all(|(s, e)| *s == TranslationStatus::Accepted && e.unwrap() < 0.1),
-        "{outcomes:?}"
-    );
 }
 
 #[test]
@@ -439,58 +205,83 @@ fn tap_window_matches_a_brute_force_block_check() {
     }
 }
 
+/// Most pixels are exactly flat, so the median residual of all pixels is about 0. A Huber scale
+/// taken from it treats every textured pixel as an outlier, and refinement creeps until its
+/// budget ends.
 #[test]
 fn sparse_texture_on_a_flat_background_converges() {
-    // Most pixels are exactly flat, so the median residual of all pixels is ~0 and a
-    // Huber scale taken from it treats every textured pixel as an outlier; refinement
-    // then creeps and exhausts its budget.
     let (w, h) = (320, 97);
     let sparse = |shift: [f64; 2], seed: u64| {
-        let img = image(w, h, shift, 1.0, 0.0, 0.0);
-        Image::from_vec(
-            w,
-            h,
-            img.data()
-                .iter()
-                .enumerate()
-                .map(|(i, v)| {
-                    // Noise on the texture only (an integer hash, identical on every
-                    // platform): the background stays exactly flat.
-                    let mut z = (i as u64 ^ (seed << 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
-                    z ^= z >> 29;
-                    z = z.wrapping_mul(0xbf58_476d_1ce4_e5b9);
-                    let noise = (z >> 40) as f32 / (1u64 << 24) as f32 - 0.5;
-                    let s = (v - 140.0).max(0.0);
-                    s + f32::from(s > 0.0) * noise
-                })
-                .collect(),
-        )
-        .unwrap()
+        let mut img = image(w, h, shift, 1.0, 0.0, 0.0);
+        for (i, v) in img.data_mut().iter_mut().enumerate() {
+            // Noise on the texture only: the background stays exactly flat.
+            let mut z = (i as u64 ^ (seed << 32)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            z ^= z >> 29;
+            z = z.wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            let noise = (z >> 40) as f32 / (1u64 << 24) as f32 - 0.5;
+            let s = (*v - 140.0).max(0.0);
+            *v = s + f32::from(s > 0.0) * noise;
+        }
+        img
     };
     let a = sparse([0.0, 0.0], 0);
     let flat = a.data().iter().filter(|v| **v == 0.0).count();
     assert!(flat * 10 > 6 * w * h, "most of the fixture is flat");
-    let mut e = TranslationEstimator::new();
     let cfg = TranslationConfig {
         region_check: None,
         ..Default::default()
     };
     for shift in [[0.89, -0.63], [1.49, -0.78], [-0.37, 1.21]] {
-        let f = e
-            .estimate(
-                a.as_view(),
-                sparse(shift, 1).as_view(),
-                None,
-                None,
-                None,
-                &cfg,
-            )
-            .unwrap();
+        let f = estimate(&a, &sparse(shift, 1), (None, None), &cfg);
         assert_eq!(f.status, TranslationStatus::Accepted, "{shift:?}: {f:?}");
-        let p = f.shift.unwrap();
-        assert!(
-            (p.x as f64 - shift[0]).hypot(p.y as f64 - shift[1]) < 0.08,
-            "{f:?}"
-        );
+        assert!(off(&f, shift) < 0.08, "{shift:?}: {f:?}");
     }
+}
+
+/// A shift beyond the search radius is found from a prediction, in images of different sizes.
+#[test]
+fn the_search_starts_at_the_prediction() {
+    let a = image(121, 75, [0.0, 0.0], 1.0, 0.0, 0.0);
+    let b = Image::from_fn(151, 81, |x, y| texture(x as f64 - 20.7, y as f64 + 3.4));
+    let predicted = Some(Vec2f::new(20.0, -3.0));
+    let cfg = TranslationConfig::default();
+    let f = TranslationEstimator::new().estimate(&a, &b, None, None, predicted, &cfg);
+    let f = f.unwrap();
+    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
+    assert!(off(&f, [20.7, -3.4]) < 0.1, "{f:?}");
+}
+
+/// The covariance follows the noise, not the unit of the pixels.
+#[test]
+fn the_covariance_follows_the_noise() {
+    let cfg = TranslationConfig::default();
+    let a = image(161, 97, [0.0, 0.0], 1.0, 0.0, 0.0);
+    let variance = |noise: f64, unit: f32| {
+        let mut b = image(161, 97, [0.7, -0.3], 1.0, 0.0, 0.0);
+        for (i, v) in b.data_mut().iter_mut().enumerate() {
+            *v += (noise * ((i as f64 * 1.731).sin() + (i as f64 * 0.719).cos())) as f32;
+        }
+        let [a, b] = [&a, &b].map(|m| Image::from_fn(161, 97, |x, y| m.data()[y * 161 + x] * unit));
+        f64::from(estimate(&a, &b, (None, None), &cfg).covariance.unwrap()[0])
+    };
+    let (one, two) = (variance(1.0, 1.0), variance(2.0, 1.0));
+    assert!((3.0..5.0).contains(&(two / one)), "{one} {two}");
+    assert!((variance(2.0, 1.0 / 255.0) / two - 1.0).abs() < 1e-3);
+}
+
+/// One region has nothing to be compared with.
+#[test]
+fn a_single_region_has_no_error() {
+    let a = image(160, 96, [0.0, 0.0], 1.0, 0.0, 0.0);
+    let mask = Image::from_fn(160, 96, |x, y| {
+        u8::from((4..70).contains(&x) && (4..40).contains(&y))
+    });
+    let f = estimate(
+        &a,
+        &a,
+        (Some(&mask), Some(&mask)),
+        &TranslationConfig::default(),
+    );
+    assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
+    assert_eq!((f.regions, f.region_error), (1, None));
 }

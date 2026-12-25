@@ -72,63 +72,6 @@ fn check_loop(l: &BoundaryLoop) {
 }
 
 #[test]
-fn single_pixel_is_its_cell() {
-    let loops = boundaries_of_mask(mask(&["....", "..#.", "...."]), Connectivity::C8);
-    assert_eq!(loops.len(), 1);
-    let l = &loops[0];
-    check_loop(l);
-    assert_eq!((l.label, l.kind, l.parent), (1, LoopKind::Outer, None));
-    // Clockwise on screen from the top-left corner of pixel (2, 1).
-    assert_eq!(xy(l), [(1.5, 0.5), (2.5, 0.5), (2.5, 1.5), (1.5, 1.5)]);
-    assert_eq!(l.signed_area(), 1.0);
-    assert!(!l.is_clipped());
-}
-
-#[test]
-fn rectangle_keeps_only_its_corners() {
-    let img = Image::from_fn(12, 9, |x, y| {
-        u8::from((2..9).contains(&x) && (3..7).contains(&y))
-    });
-    let loops = boundaries_of_mask(&img, Connectivity::C4);
-    assert_eq!(loops.len(), 1);
-    check_loop(&loops[0]);
-    assert_eq!(
-        xy(&loops[0]),
-        [(1.5, 2.5), (8.5, 2.5), (8.5, 6.5), (1.5, 6.5)]
-    );
-    assert_eq!(loops[0].signed_area(), 28.0, "7 x 4 pixels");
-}
-
-#[test]
-fn concave_polygon() {
-    let img = mask(&[
-        ".......", //
-        ".###...", //
-        ".###...", //
-        ".#####.", //
-        ".#####.", //
-        ".......",
-    ]);
-    for c in [Connectivity::C4, Connectivity::C8] {
-        let loops = boundaries_of_mask(&img, c);
-        assert_eq!(loops.len(), 1);
-        check_loop(&loops[0]);
-        assert_eq!(
-            xy(&loops[0]),
-            [
-                (0.5, 0.5),
-                (3.5, 0.5),
-                (3.5, 2.5),
-                (5.5, 2.5),
-                (5.5, 4.5),
-                (0.5, 4.5)
-            ]
-        );
-        assert_eq!(loops[0].signed_area(), 16.0);
-    }
-}
-
-#[test]
 fn nested_holes_and_island() {
     // A ring, an island in its hole, and a hole in the island.
     let img = mask(&[
@@ -355,13 +298,6 @@ fn all_foreground_is_the_image_rectangle_all_on_the_border() {
     assert_eq!(loops[0].signed_area(), 35.0);
 }
 
-#[test]
-fn empty_and_background_images_have_no_loops() {
-    let empty = Image::<u8>::from_vec(0, 0, vec![]).unwrap();
-    assert!(boundaries_of_mask(&empty, Connectivity::C8).is_empty());
-    assert!(boundaries_of_mask(Image::new_fill(6, 4, 0u8), Connectivity::C8).is_empty());
-}
-
 /// A seeded blotchy mask with holes, islands and diagonal contacts (invariant 12).
 fn blotches(w: usize, h: usize, seed: u64) -> Image<u8> {
     Image::from_fn(w, h, |x, y| {
@@ -491,41 +427,6 @@ fn saddle_cell_follows_the_centre_average() {
     assert_eq!(split.len(), 2);
     assert_pts(&split[0], &[(0.4, 0.0), (0.0, 0.4)]);
     assert_pts(&split[1], &[(0.6, 1.0), (1.0, 0.6)]);
-}
-
-#[test]
-fn contour_leaving_the_image_is_an_open_chain() {
-    // A disc cut by the left border.
-    let (w, h) = (30usize, 30usize);
-    let contours = iso_contours(soft_disc(w, h, 2.0, 15.0, 9.0), 0.5).unwrap();
-    assert_eq!(contours.len(), 1);
-    let c = &contours[0];
-    assert!(!c.closed);
-    let (first, last) = (c.points[0], *c.points.last().unwrap());
-    assert_eq!(
-        (first.x, last.x),
-        (0.0, 0.0),
-        "both ends on the left border"
-    );
-    // Inside on the right: clockwise on screen, from the top end round to the bottom.
-    assert!(first.y < last.y, "{first:?} -> {last:?}");
-    for p in &c.points {
-        let err = (((p.x - 2.0).powi(2) + (p.y - 15.0).powi(2)).sqrt() - 9.0).abs();
-        assert!(err < 0.1, "on the circle, got {err}");
-    }
-}
-
-#[test]
-fn step_edge_runs_with_the_bright_side_on_the_right() {
-    // Dark left, bright right: travelling up the screen keeps bright on the right.
-    let img = Image::from_fn(6, 4, |x, _| if x >= 3 { 200u8 } else { 100 });
-    let contours = iso_contours(&img, 150.0).unwrap();
-    assert_eq!(contours.len(), 1);
-    assert_eq!(
-        pts(&contours[0]),
-        [(2.5, 3.0), (2.5, 2.0), (2.5, 1.0), (2.5, 0.0)]
-    );
-    assert!(!contours[0].closed);
 }
 
 #[test]

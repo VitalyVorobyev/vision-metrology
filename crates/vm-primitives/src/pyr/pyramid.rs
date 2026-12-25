@@ -293,7 +293,7 @@ fn copy_to_f32<P: Pixel>(src: &ImageView<'_, P>, dst: &mut Image<f32>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{PreSmooth, Pyramid, PyramidConfig, base_to_level, level_to_base};
+    use super::{PreSmooth, Pyramid, PyramidConfig};
     use crate::raster::Image;
 
     fn ramp_u8(w: usize, h: usize) -> Image<u8> {
@@ -311,64 +311,6 @@ mod tests {
             })
             .collect();
         assert_eq!(dims, vec![(16, 16), (8, 8), (4, 4), (2, 2), (1, 1)]);
-    }
-
-    #[test]
-    fn level_zero_is_an_f32_copy_of_any_pixel_type() {
-        let mut pyr = Pyramid::new();
-
-        pyr.build(
-            Image::from_vec(3, 2, vec![1u8, 2, 3, 4, 5, 6])
-                .unwrap()
-                .as_view(),
-            1,
-        );
-        assert_eq!(
-            pyr.level(0).unwrap().data(),
-            &[1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
-        );
-
-        pyr.build(
-            Image::from_vec(2, 1, vec![1000u16, 65535])
-                .unwrap()
-                .as_view(),
-            1,
-        );
-        assert_eq!(pyr.level(0).unwrap().data(), &[1000.0, 65535.0]);
-
-        pyr.build(
-            Image::from_vec(2, 1, vec![0.5f32, -1.5]).unwrap().as_view(),
-            1,
-        );
-        assert_eq!(pyr.level(0).unwrap().data(), &[0.5, -1.5]);
-    }
-
-    /// The three pixel types must agree once they are on a common scale.
-    #[test]
-    fn pixel_types_agree_on_the_same_content() {
-        let u8_src = ramp_u8(8, 8);
-        let f32_src =
-            Image::from_vec(8, 8, u8_src.data().iter().map(|&v| f32::from(v)).collect()).unwrap();
-        let u16_src =
-            Image::from_vec(8, 8, u8_src.data().iter().map(|&v| u16::from(v)).collect()).unwrap();
-
-        let (mut a, mut b, mut c) = (Pyramid::new(), Pyramid::new(), Pyramid::new());
-        a.build(u8_src.as_view(), 4);
-        b.build(f32_src.as_view(), 4);
-        c.build(u16_src.as_view(), 4);
-
-        for l in 0..4 {
-            assert_eq!(
-                a.level(l).unwrap().data(),
-                b.level(l).unwrap().data(),
-                "level {l}"
-            );
-            assert_eq!(
-                a.level(l).unwrap().data(),
-                c.level(l).unwrap().data(),
-                "level {l}"
-            );
-        }
     }
 
     #[test]
@@ -393,155 +335,38 @@ mod tests {
         assert_eq!(pyr.num_levels(), 0);
     }
 
-    #[test]
-    fn coordinate_mapping_round_trips() {
-        for level in 0..5u32 {
-            for &v in &[0.0f32, 1.0, 7.5, 123.25] {
-                let back = base_to_level(level_to_base(v, level), level);
-                assert!((back - v).abs() < 1e-4, "level {level}, v {v}, back {back}");
-            }
-        }
-        // The block a level-l pixel summarises is centred on the mapped point.
-        assert_eq!(level_to_base(0.0, 1), 0.5);
-        assert_eq!(level_to_base(0.0, 2), 1.5);
-        assert_eq!(level_to_base(0.0, 3), 3.5);
-    }
-
-    /// The default must stay a plain box mean — stored shape models depend on it.
-    #[test]
-    fn default_config_is_bit_identical_to_plain_box_mean() {
-        let src = ramp_u8(64, 64);
-        let (mut plain, mut cfgd) = (Pyramid::new(), Pyramid::new());
-        plain.build(src.as_view(), 5);
-        cfgd.build_with(src.as_view(), 5, &PyramidConfig::default());
-        for l in 0..plain.num_levels() {
-            assert_eq!(
-                plain.level(l).unwrap().data(),
-                cfgd.level(l).unwrap().data()
-            );
-        }
-    }
-
-    /// R3, demonstrated: a raw box mean has no stop-band, so fine structure
-    /// survives at *full* contrast for one level and then annihilates itself.
-    ///
-    /// The fixture is a 4 px-period stripe. Under `PreSmooth::None` the measured
-    /// intensity span goes `200 → 200 → 0 → 0`: level 1 is undiminished, then
-    /// level 2 cancels it completely. That cliff is exactly how a fine-toothed
-    /// contour dies mid-descent and takes the true match with it. With
-    /// `Binomial121` the same fixture decays `200 → 87.5 → 37.5 → 25`: still
-    /// present, and monotonically attenuated, at every level.
+    /// Stripes with a period of 4 px. The default box mean keeps their full contrast for one
+    /// level and loses all of it on the next, which takes a fine-toothed part with it (R3).
+    /// A pre-filter fades them level by level instead, a wider one faster.
     #[test]
     fn pre_smooth_replaces_the_aliasing_cliff_with_a_gentle_decay() {
-        let (w, h) = (64usize, 64usize);
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| if (i % w) % 4 < 2 { 0u8 } else { 200 })
-            .collect();
-        let src = Image::from_vec(w, h, data).expect("valid image");
-
-        let spans = |pre_smooth: PreSmooth| {
+        let src = Image::from_fn(64, 64, |x, _| if x % 4 < 2 { 0u8 } else { 200 });
+        let spans = |cfg: PyramidConfig| {
             let mut pyr = Pyramid::new();
-            pyr.build_with(src.as_view(), 4, &PyramidConfig { pre_smooth });
-            (0..pyr.num_levels())
-                .map(|l| {
-                    let d = pyr.level(l).expect("built level").data();
-                    let lo = d.iter().copied().fold(f32::MAX, f32::min);
-                    let hi = d.iter().copied().fold(f32::MIN, f32::max);
-                    hi - lo
-                })
-                .collect::<Vec<_>>()
+            pyr.build_with(&src, 4, &cfg);
+            [0, 1, 2, 3].map(|l| {
+                let d = pyr.level(l).expect("built level").data();
+                let lo = d.iter().copied().fold(f32::MAX, f32::min);
+                d.iter().copied().fold(f32::MIN, f32::max) - lo
+            })
         };
+        assert_eq!(spans(PyramidConfig::default()), [200.0, 200.0, 0.0, 0.0]);
 
-        let plain = spans(PreSmooth::None);
-        assert_eq!(plain[0], 200.0, "level 0 is a plain copy");
-        assert_eq!(plain[1], 200.0, "box mean does not attenuate at all");
-        assert_eq!(plain[2], 0.0, "and then the pattern annihilates itself");
-        assert_eq!(plain[3], 0.0);
-
-        let smooth = spans(PreSmooth::Binomial121);
-        assert_eq!(smooth[0], 200.0, "level 0 is still a plain copy");
-        for l in 1..4 {
-            assert!(
-                smooth[l] < smooth[l - 1],
-                "level {l} should be attenuated below level {}: {:?}",
-                l - 1,
-                smooth
-            );
-            assert!(
-                smooth[l] > 1.0,
-                "level {l} should survive, not vanish: {smooth:?}"
-            );
-        }
-    }
-
-    /// A constant field is a fixed point of the pre-filter, including at borders.
-    #[test]
-    fn pre_smooth_preserves_a_constant_field() {
-        let src = Image::from_vec(16, 16, vec![42u8; 256]).expect("valid image");
-        let mut pyr = Pyramid::new();
-        pyr.build_with(
-            src.as_view(),
-            3,
-            &PyramidConfig {
-                pre_smooth: PreSmooth::Binomial121,
-            },
-        );
-        for l in 0..pyr.num_levels() {
-            for &v in pyr.level(l).unwrap().data() {
-                assert!((v - 42.0).abs() < 1e-4, "level {l} drifted to {v}");
-            }
-        }
-    }
-
-    #[test]
-    fn level_zero_is_never_mutated_by_pre_smooth() {
-        let (w, h) = (32usize, 32usize);
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| (((i % w) * 7 + (i / w) * 13) % 256) as u8)
-            .collect();
-        let src = Image::from_vec(w, h, data.clone()).expect("valid image");
-        let expected_f32: Vec<f32> = data.iter().map(|&v| v as f32).collect();
-
+        let mut last = 200.0;
         for pre_smooth in [
             PreSmooth::Binomial121,
             PreSmooth::Binomial5,
             PreSmooth::Binomial7,
-            PreSmooth::BinomialOrder(8),
+            PreSmooth::BinomialOrder(10),
         ] {
-            let mut pyr = Pyramid::new();
-            pyr.build_with(src.as_view(), 4, &PyramidConfig { pre_smooth });
-            assert_eq!(
-                pyr.level(0).unwrap().data(),
-                expected_f32.as_slice(),
-                "level 0 should stay bit-identical to raw source under {pre_smooth:?}"
-            );
+            let s = spans(PyramidConfig { pre_smooth });
+            assert_eq!(s[0], 200.0, "level 0 is a plain copy");
+            assert!(0.0 < s[1] && s[1] < last, "{pre_smooth:?}: {s:?}");
+            last = s[1];
         }
-    }
-
-    #[test]
-    fn larger_binomial_support_attenuates_high_frequencies_more() {
-        let (w, h) = (64usize, 64usize);
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| if (i % w) % 4 < 2 { 0u8 } else { 200 })
-            .collect();
-        let src = Image::from_vec(w, h, data).expect("valid image");
-
-        let span_at_l1 = |pre_smooth: PreSmooth| {
-            let mut pyr = Pyramid::new();
-            pyr.build_with(src.as_view(), 3, &PyramidConfig { pre_smooth });
-            let d = pyr.level(1).unwrap().data();
-            let lo = d.iter().copied().fold(f32::MAX, f32::min);
-            let hi = d.iter().copied().fold(f32::MIN, f32::max);
-            hi - lo
-        };
-
-        let s3 = span_at_l1(PreSmooth::Binomial121);
-        let s5 = span_at_l1(PreSmooth::Binomial5);
-        let s7 = span_at_l1(PreSmooth::Binomial7);
-        let s10 = span_at_l1(PreSmooth::BinomialOrder(10));
-        assert!(
-            s3 > s5 && s5 > s7 && s7 > s10 && s10 > 0.0,
-            "{s3} > {s5} > {s7} > {s10}"
-        );
+        let s = spans(PyramidConfig {
+            pre_smooth: PreSmooth::Binomial121,
+        });
+        assert!(s.is_sorted_by(|a, b| a > b) && s[3] > 1.0, "{s:?}");
     }
 }

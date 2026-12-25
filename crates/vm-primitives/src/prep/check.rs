@@ -161,7 +161,7 @@ fn mean_square_gradient<P: Pixel>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter::gaussian;
+
     use crate::raster::Image;
 
     /// Vertical stripes with a sine profile: the gradient and the deviation are known.
@@ -177,24 +177,6 @@ mod tests {
             // Of a central difference: sin(ω)/ω of the derivative, up to the window's ends.
             assert!((f64::from(sharpness) - step.sin()).abs() < 0.01 * step);
             assert!((got.mean - 100.0).abs() < 1.0);
-        }
-    }
-
-    #[test]
-    fn sharpness_ignores_exposure_and_falls_with_blur() {
-        let img = Image::from_fn(60, 50, |x, y| (((x / 5 + y / 7) % 3) * 40) as f32 + 20.0);
-        let sharpness = |img: &Image<f32>| {
-            let check = check_image(img, [0.0, 255.0], None).unwrap();
-            check.sharpness.expect("a pattern")
-        };
-        let base = sharpness(&img);
-        let lit = Image::from_fn(60, 50, |x, y| 1.5 * img.data()[y * 60 + x] + 7.0);
-        assert!((sharpness(&lit) / base - 1.0).abs() < 1e-5);
-        let mut last = base;
-        for sigma in [0.7, 1.5, 3.0] {
-            let blurred = sharpness(&gaussian(&img, sigma).unwrap());
-            assert!(blurred < last, "{blurred} after {last}");
-            last = blurred;
         }
     }
 

@@ -15,6 +15,7 @@ worktree you are given.
 - Try to break it: far from the origin, scaled, transposed, non-finite, empty, one pixel
   wide, strided, `u16` and `f32`, extreme configs. Name the input and the wrong output.
 - Confirm that the new test fails without the fix, by reading or by running it.
+- Name each new test that repeats an existing one, or that passes with the behaviour broken.
 - Look for the same fault in sibling code that the PR left alone.
 - Check parity, docs, changelog and invariants. Check that no envelope was loosened.
 

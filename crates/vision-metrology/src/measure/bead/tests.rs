@@ -9,12 +9,14 @@ use vm_primitives::{EdgePolarity, Error, Point2f};
 use super::config::validate;
 use super::curve::step_scale;
 use super::pairing::{Gates, choose, sort_edges};
-use super::{BeadCaliper, BeadConfig, BeadPolarity, BeadReject, BeadTuning};
+use super::result::{BeadHit, BeadStats};
+use super::stats::bead_stats;
+use super::{BeadConfig, BeadPolarity, BeadReject};
 use crate::curve::stations::{V2, perp};
 use crate::curve::uniform::{arc_lengths, chord_tangents, curvature, resample};
 use crate::fit::RobustLoss;
 use crate::measure::stations::{Penalty, SolveScratch, offset_window, solve_offsets};
-use crate::measure::{Locate, MeasureEdge, RejectReason};
+use crate::measure::{Locate, MeasureEdge, MeasurePair, RejectReason};
 
 fn resampled(src: &[V2], n: usize) -> Vec<V2> {
     let mut cum = Vec::new();
@@ -67,15 +69,6 @@ fn resampling_a_line_is_exact_and_skips_duplicates() {
     // The ends are the input's ends exactly.
     assert_eq!(got[0], [0.0, 0.0]);
     assert_eq!(got[25], [100.0, 0.0]);
-}
-
-#[test]
-fn resampling_uniform_stations_is_idempotent() {
-    // Equal chords: already uniform, so resampling to the same count returns them.
-    let stations = polygon(80.0, 0.05, 41);
-    assert!(max_dist(&resampled(&stations, 41), &stations) < 1e-9);
-    let line = resampled(&[[3.0, 4.0], [50.0, -7.0]], 33);
-    assert!(max_dist(&resampled(&line, 33), &line) < 1e-9);
 }
 
 #[test]
@@ -152,89 +145,61 @@ fn the_step_scale_keeps_the_curve_from_folding() {
 
 // ── the offset solve ────────────────────────────────────────────────────
 
-/// The solved amplitude of `sin(ωs)` observed at every station of a long curve at
-/// spacing `h`, read off the middle half by least squares.
-fn passed_amplitude(h: f64, omega: f64, tuning: &BeadTuning) -> f64 {
-    let n = (2000.0 / h) as usize + 1;
-    let obs: Vec<f64> = (0..n).map(|i| (omega * i as f64 * h).sin()).collect();
-    let valid = vec![true; n];
-    let p = Penalty::new(
-        f64::from(tuning.damping),
-        f64::from(tuning.tension_px),
-        f64::from(tuning.bending_px),
-        h,
-    );
-    let mut s = SolveScratch::default();
-    solve_offsets(&obs, &valid, p, RobustLoss::None, 1, &mut s).expect("solved");
-    let (mut ss, mut sd) = (0.0, 0.0);
-    for i in n / 4..3 * n / 4 {
-        let basis = (omega * i as f64 * h).sin();
-        ss += basis * basis;
-        sd += basis * s.d()[i];
-    }
-    sd / ss
-}
-
+/// A sine observed along a long curve comes back scaled by the continuous response of the
+/// penalty, whatever the spacing of the stations.
 #[test]
 fn the_regulariser_passes_a_frequency_whatever_the_spacing() {
-    // Some damping too, so the response's λ0 term is checked.
-    let tuning = BeadTuning {
-        damping: 0.2,
-        ..BeadTuning::default()
-    };
-    let (l0, l1, l2) = (
-        f64::from(tuning.damping),
-        f64::from(tuning.tension_px),
-        f64::from(tuning.bending_px),
-    );
-    for wavelength in [25.0, 50.0, 100.0, 300.0] {
+    let (damping, tension, bending) = (0.2f64, 2.0f64, 4.0f64);
+    let mut s = SolveScratch::default();
+    for (wavelength, h) in [(25.0, 1.0), (25.0, 2.0), (50.0, 4.0), (300.0, 4.0)] {
         let omega = TAU / wavelength;
-        let want = 1.0 / (1.0 + l0 + (l1 * omega).powi(2) + (l2 * omega).powi(4));
-        // At fewer than about 10 stations per wavelength the differences stop
-        // approximating the derivatives.
-        for h in [1.0, 2.0, 4.0]
-            .into_iter()
-            .filter(|&h| wavelength >= 10.0 * h)
-        {
-            let got = passed_amplitude(h, omega, &tuning);
-            let rel = (got - want).abs() / want;
-            assert!(
-                rel < 0.05,
-                "wavelength {wavelength}, h {h}: passed {got:.4}, continuous {want:.4}"
-            );
-        }
+        let n = (2000.0 / h) as usize + 1;
+        let obs: Vec<f64> = (0..n).map(|i| (omega * i as f64 * h).sin()).collect();
+        let p = Penalty::new(damping, tension, bending, h);
+        solve_offsets(&obs, &vec![true; n], p, RobustLoss::None, 1, &mut s).expect("solved");
+        // The amplitude over the middle half, by least squares.
+        let middle = n / 4..3 * n / 4;
+        let power: f64 = middle.clone().map(|i| obs[i] * obs[i]).sum();
+        let got = middle.map(|i| obs[i] * s.d()[i]).sum::<f64>() / power;
+        let want = 1.0 / (1.0 + damping + (tension * omega).powi(2) + (bending * omega).powi(4));
+        assert!(
+            (got / want - 1.0).abs() < 0.05,
+            "wavelength {wavelength}, h {h}: passed {got:.4}, continuous {want:.4}"
+        );
     }
 }
 
-/// The correction at a station observed `outlier` px off a smooth bead, everything else
-/// observing 0.5 px.
-fn pulled_by_outlier(loss: RobustLoss, irls_iters: usize) -> f64 {
-    let n = 101;
-    let mut obs = vec![0.5; n];
-    obs[50] = 10.5;
-    let mut s = SolveScratch::default();
-    let p = Penalty::new(0.0, 2.0, 8.0, 4.0);
-    let solved = solve_offsets(&obs, &vec![true; n], p, loss, irls_iters, &mut s).expect("solved");
-    let reweighted = if loss == RobustLoss::None { 0 } else { 1 };
-    assert!(solved.irls_iters >= reweighted && solved.irls_iters <= irls_iters);
-    (s.d()[50] - 0.5).abs()
-}
-
+/// One station observed 10 px off a smooth bead and one that saw nothing; the rest observe
+/// 0.5 px. The residuals are over the stations that saw something.
 #[test]
 fn irls_rejects_one_gross_outlier() {
-    let plain = pulled_by_outlier(RobustLoss::None, 5);
-    let huber = pulled_by_outlier(RobustLoss::Huber { k: 1.0 }, 5);
-    let tukey = pulled_by_outlier(RobustLoss::Tukey { c: 2.0 }, 5);
-    eprintln!("pulled by a 10 px outlier: none {plain:.3}, huber {huber:.3}, tukey {tukey:.4}");
-    assert!(plain > 0.5, "least squares follows the outlier: {plain}");
-    assert!(huber < plain / 5.0, "Huber bounds it: {huber} vs {plain}");
-    assert!(tukey < 0.01, "Tukey removes it: {tukey}");
-    // One reweighted solve already applies the loss.
-    let once = pulled_by_outlier(RobustLoss::Huber { k: 1.0 }, 1);
-    eprintln!("Huber after one reweighted solve: {once:.3}");
+    let n = 101;
+    let (mut obs, mut valid) = (vec![0.5; n], vec![true; n]);
+    obs[50] = 10.5;
+    (obs[70], valid[70]) = (100.0, false);
+    let p = Penalty::new(0.0, 2.0, 8.0, 4.0);
+    let mut s = SolveScratch::default();
+    let mut pulled = |loss: RobustLoss, iters: usize| {
+        let got = solve_offsets(&obs, &valid, p, loss, iters, &mut s).expect("solved");
+        assert!(got.irls_iters <= iters && (got.irls_iters > 0) == (loss != RobustLoss::None));
+        let off = obs.iter().zip(s.d()).map(|(o, d)| (o - d).abs());
+        let off: Vec<f64> = off.zip(&valid).filter(|v| *v.1).map(|v| v.0).collect();
+        let rms = (off.iter().map(|r| r * r).sum::<f64>() / off.len() as f64).sqrt();
+        assert!(
+            (got.residual_rms - rms).abs() < 1e-12,
+            "{} vs {rms}",
+            got.residual_rms
+        );
+        assert_eq!(got.residual_max, off.into_iter().fold(0.0, f64::max));
+        (s.d()[50] - 0.5).abs()
+    };
+    let plain = pulled(RobustLoss::None, 5);
+    let huber = pulled(RobustLoss::Huber { k: 1.0 }, 5);
+    let tukey = pulled(RobustLoss::Tukey { c: 2.0 }, 5);
+    let once = pulled(RobustLoss::Huber { k: 1.0 }, 1);
     assert!(
-        once < plain / 2.0,
-        "one reweighted solve: {once} vs {plain}"
+        plain > 0.5 && huber < plain / 5.0 && tukey < 0.01 && once < plain / 2.0,
+        "pulled by {plain:.3} px plain, {huber:.3} Huber ({once:.3} after one solve), {tukey:.4} Tukey"
     );
 }
 
@@ -263,288 +228,179 @@ fn gates(polarity: BeadPolarity) -> Gates {
     }
 }
 
-/// The chosen pair's `t`s, or the reason; the station at `t = 60`.
-fn pick(edges: &[MeasureEdge], g: &Gates) -> Result<(f32, f32), BeadReject> {
-    let mut e = edges.to_vec();
-    sort_edges(&mut e);
-    choose(&e, 60.0, (-15.0, 15.0), g).map(|h| (h.pair.first.t, h.pair.second.t))
-}
-
+/// The gates run in order, and the last one that a pair failed names the station; of the pairs
+/// that pass, the stronger wins, then the more central, then the earlier. The station is at
+/// `t = 60`. A dark bead reads the mirrored edges the same, in any order.
 #[test]
-fn each_gate_names_itself() {
-    let g = gates(BeadPolarity::Light);
-    assert_eq!(
-        pick(&[edge(70.0, 9.0, F), edge(90.0, 9.0, R)], &g),
-        Err(BeadReject::NoPair)
-    );
-    assert_eq!(
-        pick(&[edge(50.0, 9.0, R), edge(70.0, 9.0, F)], &g),
-        Err(BeadReject::Width)
-    );
-    assert_eq!(
-        pick(&[edge(70.0, 9.0, R), edge(110.0, 9.0, F)], &g),
-        Err(BeadReject::Offset)
-    );
-    let crowded = [edge(37.0, 9.0, F), edge(40.0, 9.0, R), edge(80.0, 9.0, F)];
-    assert_eq!(pick(&crowded, &g), Ok((40.0, 80.0)));
+fn the_gates_and_the_best_pair() {
+    let light = gates(BeadPolarity::Light);
     let fenced = Gates {
         clearance: Some(5.0),
-        ..g
+        ..light
     };
-    assert_eq!(pick(&crowded, &fenced), Err(BeadReject::Clearance));
-    // An edge further out than the clearance, or between the pair, is no objection.
-    let clear = [
-        edge(30.0, 9.0, F),
-        edge(40.0, 9.0, R),
-        edge(55.0, 3.0, R),
-        edge(80.0, 9.0, F),
-    ];
-    assert_eq!(pick(&clear, &fenced), Ok((40.0, 80.0)));
-}
-
-#[test]
-fn the_reason_is_the_gate_that_removed_the_last_pair() {
-    let g = gates(BeadPolarity::Light);
-    // One pair fails on width, the other gets as far as the offset window.
-    let e = [edge(10.0, 9.0, R), edge(20.0, 9.0, F), edge(60.0, 9.0, F)];
-    assert_eq!(pick(&e, &g), Err(BeadReject::Offset));
-    // A pair that fails the window cannot be rescued by one that fails on width first.
-    let e = [
-        edge(100.0, 9.0, R),
-        edge(110.0, 9.0, F),
-        edge(140.0, 9.0, F),
-    ];
-    assert_eq!(pick(&e, &g), Err(BeadReject::Offset));
-}
-
-#[test]
-fn the_best_pair_wins_and_ties_break_deterministically() {
-    let g = gates(BeadPolarity::Light);
-    // A highlight inside the bead: the outer pair is the only one of a valid width.
-    let e = [
-        edge(40.0, 9.0, R),
-        edge(55.0, 4.0, R),
-        edge(65.0, 4.0, F),
-        edge(80.0, 9.0, F),
-    ];
-    assert_eq!(pick(&e, &g), Ok((40.0, 80.0)));
-    // A stronger pair beats a centred one when the offset discount is small...
-    let e = [edge(40.0, 5.0, R), edge(44.0, 9.0, R), edge(80.0, 9.0, F)];
-    assert_eq!(pick(&e, &g), Ok((44.0, 80.0)));
-    // ...and at equal amplitudes the discount picks the centred pair.
-    let e = [edge(38.0, 9.0, R), edge(42.0, 9.0, R), edge(82.0, 9.0, F)];
-    assert_eq!(pick(&e, &g), Ok((38.0, 82.0)));
-    let e = [
-        edge(40.0, 9.0, R),
-        edge(50.0, 9.0, R),
-        edge(70.0, 9.0, F),
-        edge(80.0, 9.0, F),
-    ];
-    // (40, 70) and (50, 80) are both 30 wide, offsets −5 and +5: the earlier one wins.
     let narrow = Gates {
         max_width: 32.0,
-        ..g
+        ..light
     };
-    assert_eq!(pick(&e, &narrow), Ok((40.0, 70.0)));
-    // Shuffled input gives the same answer.
-    let shuffled = [e[3], e[1], e[0], e[2]];
-    assert_eq!(pick(&shuffled, &narrow), Ok((40.0, 70.0)));
-}
-
-#[test]
-fn a_close_runner_up_is_ambiguous_when_asked() {
-    let g = Gates {
-        max_width: 32.0,
+    let asked = Gates {
         min_margin: Some(0.2),
-        ..gates(BeadPolarity::Light)
+        ..narrow
     };
-    let e = [
-        edge(40.0, 9.0, R),
-        edge(50.0, 9.0, R),
-        edge(70.0, 9.0, F),
-        edge(80.0, 9.0, F),
-    ];
-    assert_eq!(pick(&e, &g), Err(BeadReject::Ambiguous));
-    // A clear winner keeps its margin, and its confidence says so.
-    let e = [
-        edge(40.0, 9.0, R),
-        edge(50.0, 2.0, R),
-        edge(70.0, 9.0, F),
-        edge(80.0, 9.0, F),
-    ];
-    assert_eq!(pick(&e, &g), Ok((40.0, 70.0)));
-    let mut sorted = e.to_vec();
-    sort_edges(&mut sorted);
-    let hit = choose(&sorted, 60.0, (-15.0, 15.0), &g).expect("a pair");
-    assert!(
-        (hit.confidence - (1.0 - 2.0 / 9.0)).abs() < 1e-6,
-        "{}",
-        hit.confidence
+    // Each case: the edges as `(t, amplitude, polarity)`, and the pair with its confidence.
+    type Case<'a> = (
+        &'a [(f32, f32, EdgePolarity)],
+        Gates,
+        Result<(f32, f32, f64), BeadReject>,
     );
+    #[rustfmt::skip]
+    let cases: [Case; 17] = [
+        (&[(70.0, 9.0, F), (90.0, 9.0, R)], light, Err(BeadReject::NoPair)),
+        (&[], light, Err(BeadReject::NoPair)),
+        (&[(50.0, 9.0, R), (70.0, 9.0, F)], light, Err(BeadReject::Width)),
+        (&[(70.0, 9.0, R), (110.0, 9.0, F)], light, Err(BeadReject::Offset)),
+        // One pair fails on width, the other gets as far as the offset window.
+        (&[(10.0, 9.0, R), (20.0, 9.0, F), (60.0, 9.0, F)], light, Err(BeadReject::Offset)),
+        // An edge within the clearance outside the pair, on either side; not one between.
+        (&[(37.0, 9.0, F), (40.0, 9.0, R), (80.0, 9.0, F)], light, Ok((40.0, 80.0, 1.0))),
+        (&[(37.0, 9.0, F), (40.0, 9.0, R), (80.0, 9.0, F)], fenced, Err(BeadReject::Clearance)),
+        (&[(40.0, 9.0, R), (80.0, 9.0, F), (85.0, 9.0, R)], fenced, Err(BeadReject::Clearance)),
+        (&[(34.0, 9.0, F), (40.0, 9.0, R), (80.0, 9.0, F), (86.0, 9.0, R)], fenced, Ok((40.0, 80.0, 1.0))),
+        (&[(40.0, 9.0, R), (55.0, 3.0, F), (80.0, 9.0, F)], fenced, Ok((40.0, 80.0, 1.0))),
+        // A highlight inside the bead: the outer pair is the only one of a valid width.
+        (&[(40.0, 9.0, R), (55.0, 4.0, R), (65.0, 4.0, F), (80.0, 9.0, F)], light, Ok((40.0, 80.0, 1.0))),
+        // Alone, but one wall is weaker: the confidence is the balance.
+        (&[(40.0, 6.0, R), (80.0, 9.0, F)], light, Ok((40.0, 80.0, 6.0 / 9.0))),
+        // A stronger pair beats a centred one: the discount, 1 + (2/15)², is small.
+        (&[(40.0, 5.0, R), (44.0, 9.0, R), (80.0, 9.0, F)], light, Ok((44.0, 80.0, 1.0 - 5.0 / 9.0 * (1.0 + 4.0 / 225.0)))),
+        // At equal amplitudes it picks the centred pair.
+        (&[(38.0, 9.0, R), (42.0, 9.0, R), (82.0, 9.0, F)], light, Ok((38.0, 82.0, 1.0 - 225.0 / 229.0))),
+        // Offsets −5 and +5: the earlier pair, with nothing to choose between them.
+        (&[(40.0, 9.0, R), (50.0, 9.0, R), (70.0, 9.0, F), (80.0, 9.0, F)], narrow, Ok((40.0, 70.0, 0.0))),
+        (&[(40.0, 9.0, R), (50.0, 9.0, R), (70.0, 9.0, F), (80.0, 9.0, F)], asked, Err(BeadReject::Ambiguous)),
+        // A clear winner keeps its margin.
+        (&[(40.0, 9.0, R), (50.0, 2.0, R), (70.0, 9.0, F), (80.0, 9.0, F)], asked, Ok((40.0, 70.0, 1.0 - 2.0 / 9.0))),
+    ];
+    let flip = |p| if p == R { F } else { R };
+    for (edges, g, want) in cases {
+        for polarity in [BeadPolarity::Light, BeadPolarity::Dark] {
+            let mirrored = |p| {
+                if polarity == BeadPolarity::Dark {
+                    flip(p)
+                } else {
+                    p
+                }
+            };
+            let mut e: Vec<_> = edges
+                .iter()
+                .map(|&(t, a, p)| edge(t, a, mirrored(p)))
+                .collect();
+            e.reverse();
+            sort_edges(&mut e);
+            let got = choose(&e, 60.0, (-15.0, 15.0), &Gates { polarity, ..g });
+            match (got, want) {
+                (Ok(h), Ok((t1, t2, confidence))) => {
+                    assert_eq!((h.pair.first.t, h.pair.second.t), (t1, t2), "{edges:?}");
+                    let off = f64::from(h.confidence) - confidence;
+                    assert!(off.abs() < 1e-6, "{edges:?}: confidence {}", h.confidence);
+                }
+                (got, want) => assert_eq!(got.err(), want.err(), "{edges:?} {polarity:?}"),
+            }
+        }
+    }
 }
 
 #[test]
-fn light_and_dark_are_mirror_images() {
-    let flip = |e: &MeasureEdge| MeasureEdge {
-        polarity: if e.polarity == R { F } else { R },
-        ..*e
+fn the_statistics_are_those_of_the_hits() {
+    let hit = |offset: f32, width: f32| BeadHit {
+        pair: MeasurePair {
+            first: edge(0.0, 9.0, R),
+            second: edge(width, 9.0, F),
+            center: Point2f::new(0.5 * width, 0.0),
+            width,
+        },
+        offset,
+        confidence: 1.0,
     };
-    let cases: [&[MeasureEdge]; 3] = [
-        &[
-            edge(40.0, 9.0, R),
-            edge(55.0, 4.0, R),
-            edge(65.0, 4.0, F),
-            edge(80.0, 9.0, F),
-        ],
-        &[edge(70.0, 9.0, F), edge(90.0, 9.0, R)],
-        &[edge(37.0, 9.0, F), edge(40.0, 9.0, R), edge(80.0, 9.0, F)],
-    ];
-    for e in cases {
-        let flipped: Vec<MeasureEdge> = e.iter().map(flip).collect();
-        let light = pick(e, &gates(BeadPolarity::Light));
-        assert_eq!(light, pick(&flipped, &gates(BeadPolarity::Dark)));
-        assert_ne!(light, pick(e, &gates(BeadPolarity::Dark)));
-    }
+    let got = bead_stats([hit(3.0, 30.0), hit(-4.0, 34.0)].iter()).expect("two hits");
+    let want = BeadStats {
+        n_used: 2,
+        center_rms: 12.5f32.sqrt(),
+        center_max_dev: 4.0,
+        width_mean: 32.0,
+        width_std: 2.0,
+        width_min: 30.0,
+        width_max: 34.0,
+    };
+    assert_eq!(got, want);
+    assert_eq!(bead_stats([].iter()), None);
 }
 
 // ── config and reasons ──────────────────────────────────────────────────
 
 #[test]
 fn invalid_configs_are_rejected() {
-    assert!(validate(&BeadConfig::default()).is_ok());
     let d = BeadConfig::default();
-    let bad = [
-        BeadConfig {
-            min_width: 90.0,
-            ..d
-        },
-        BeadConfig {
-            min_width: 0.0,
-            ..d
-        },
-        BeadConfig { spacing: 0.0, ..d },
-        BeadConfig {
-            spacing: f32::NAN,
-            ..d
-        },
-        BeadConfig {
-            min_margin: Some(1.0),
-            ..d
-        },
-        BeadConfig {
-            clearance: Some(-1.0),
-            ..d
-        },
-        BeadConfig {
-            track: BeadCaliper {
-                locate: Locate::MidpointCrossing {
-                    endpoint_samples: std::num::NonZeroUsize::MIN,
-                    min_contrast: 1.0,
-                },
-                ..d.track
-            },
-            ..d
-        },
-        BeadConfig {
-            measure: BeadCaliper {
-                locate: Locate::HalfContrast {
-                    flank_near_px: 3.0,
-                    flank_far_px: 30.0,
-                    tol_px: 0.01,
-                    max_iter: std::num::NonZeroUsize::MIN,
-                    min_contrast: 0.0,
-                },
-                ..d.measure
-            },
-            ..d
-        },
-        BeadConfig {
-            track: BeadCaliper {
-                max_offset: 0.0,
-                ..d.track
-            },
-            ..d
-        },
-        BeadConfig {
-            measure: BeadCaliper {
-                profile: crate::measure::ProfileConfig {
-                    sigma: 0.0,
-                    ..d.measure.profile
-                },
-                ..d.measure
-            },
-            ..d
-        },
-        BeadConfig {
-            tuning: BeadTuning {
-                min_support: 1.5,
-                ..d.tuning
-            },
-            ..d
-        },
-        BeadConfig {
-            tuning: BeadTuning {
-                loss: RobustLoss::Tukey { c: 0.0 },
-                ..d.tuning
-            },
-            ..d
-        },
+    assert!(validate(&d).is_ok());
+    let one = std::num::NonZeroUsize::MIN;
+    let bad: [fn(&mut BeadConfig); 10] = [
+        |c| c.min_width = 90.0,
+        |c| c.spacing = 0.0,
+        |c| c.spacing = f32::NAN,
+        |c| c.min_margin = Some(1.0),
+        |c| c.clearance = Some(-1.0),
+        |c| c.track.max_offset = 0.0,
+        |c| c.measure.half_width = 20_000.0,
+        |c| c.measure.profile.sigma = 0.0,
+        |c| c.tuning.min_support = 1.5,
+        |c| c.tuning.loss = RobustLoss::Tukey { c: 0.0 },
     ];
-    for (k, cfg) in bad.iter().enumerate() {
+    for (k, change) in bad.into_iter().enumerate() {
+        let mut cfg = d;
+        change(&mut cfg);
+        let got = validate(&cfg);
         assert!(
-            matches!(validate(cfg), Err(Error::InvalidConfig(_))),
-            "case {k} should be invalid"
+            matches!(got, Err(Error::InvalidConfig(_))),
+            "case {k}: {got:?}"
         );
     }
-    // `min_width = 0` names itself rather than failing on a half-contrast flank.
-    let zero = BeadConfig {
-        min_width: 0.0,
-        ..d
+    // A bead has two edges, and a flank must end inside it.
+    let mut cfg = d;
+    cfg.track.locate = Locate::MidpointCrossing {
+        endpoint_samples: one,
+        min_contrast: 1.0,
     };
-    assert_eq!(
-        validate(&zero),
-        Err(Error::InvalidConfig(
-            "bead min_width must be finite and positive"
-        ))
-    );
+    assert!(validate(&cfg).is_err());
+    let mut cfg = d;
+    cfg.measure.locate = Locate::HalfContrast {
+        flank_near_px: 3.0,
+        flank_far_px: 30.0,
+        tol_px: 0.01,
+        max_iter: one,
+        min_contrast: 0.0,
+    };
+    assert!(validate(&cfg).is_err());
+    // `min_width = 0` names itself rather than failing on a half-contrast flank.
+    cfg.min_width = 0.0;
+    let why = Error::InvalidConfig("bead min_width must be finite and positive");
+    assert_eq!(validate(&cfg), Err(why));
 }
 
 #[test]
 fn absurd_strips_are_rejected_before_they_allocate() {
-    let d = BeadConfig::default();
     for max_offset in [1e6f32, 1e9, 1e19, f32::MAX] {
-        let cfg = BeadConfig {
-            track: BeadCaliper {
-                max_offset,
-                ..d.track
-            },
-            ..d
-        };
+        let mut cfg = BeadConfig::default();
+        cfg.track.max_offset = max_offset;
         assert!(
             matches!(validate(&cfg), Err(Error::InvalidConfig(m)) if m.contains("2^22")),
             "max_offset {max_offset}"
         );
     }
-    let fine_wide = BeadConfig {
-        measure: BeadCaliper {
-            half_width: 20_000.0,
-            ..d.measure
-        },
-        ..d
-    };
-    assert!(validate(&fine_wide).is_err());
     // A generous but sane strip passes: 400 px wide beads at a 0.25 px step.
-    let big = BeadConfig {
+    let mut big = BeadConfig {
         max_width: 400.0,
-        measure: BeadCaliper {
-            profile: crate::measure::ProfileConfig {
-                step: 0.25,
-                ..d.measure.profile
-            },
-            ..d.measure
-        },
-        ..d
+        ..BeadConfig::default()
     };
+    big.measure.profile.step = 0.25;
     assert!(validate(&big).is_ok());
 }
 

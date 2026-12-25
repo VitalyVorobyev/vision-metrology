@@ -287,125 +287,18 @@ mod tests {
         BorderMode::Constant(7.0),
     ];
 
+    /// A small image; three full 32-column blocks and a tail; a radius larger than the image.
     #[test]
-    fn matches_the_reference_for_every_border_on_a_small_image() {
+    fn matches_the_reference_for_every_border() {
+        let flat = Kernel1D::from_folded(&[1.0; 5]);
+        let identity = Kernel1D::from_folded(&[1.0]);
         for border in BORDERS {
             check(24, 17, &Kernel1D::gaussian(1.5), border);
-        }
-    }
-
-    #[test]
-    fn matches_the_reference_across_full_and_tail_blocks() {
-        // Width 100 is three full 32-column blocks plus a 4-column tail.
-        for border in BORDERS {
             check(100, 40, &Kernel1D::gaussian(2.0), border);
+            check(3, 50, &flat, border);
+            check(50, 2, &flat, border);
+            check(9, 5, &identity, border);
         }
-    }
-
-    #[test]
-    fn matches_the_reference_when_the_radius_exceeds_the_image() {
-        // Radius 4 on a 3-pixel-wide image: every sample is a border sample.
-        for border in BORDERS {
-            check(3, 50, &Kernel1D::from_folded(&[1.0; 5]), border);
-            check(50, 2, &Kernel1D::from_folded(&[1.0; 5]), border);
-        }
-    }
-
-    #[test]
-    fn radius_zero_is_the_identity() {
-        let k = Kernel1D::from_folded(&[1.0]);
-        let src = pattern(9, 5);
-        let mut out = vec![0f32; 45];
-        separable_fir_f32(
-            &src,
-            9,
-            5,
-            &k,
-            BorderMode::Clamp,
-            &mut FirScratch::default(),
-            &mut out,
-        );
-        assert_eq!(out, src);
-    }
-
-    #[test]
-    fn a_constant_image_stays_constant_when_the_border_matches_it() {
-        let (w, h) = (70, 33);
-        let flat = vec![42.0f32; w * h];
-        for border in [
-            BorderMode::Clamp,
-            BorderMode::Reflect101,
-            BorderMode::Constant(42.0),
-        ] {
-            let mut out = vec![0f32; w * h];
-            separable_fir_f32(
-                &flat,
-                w,
-                h,
-                &Kernel1D::gaussian(2.5),
-                border,
-                &mut FirScratch::default(),
-                &mut out,
-            );
-            for &v in &out {
-                assert!((v - 42.0).abs() < 1e-4, "{border:?}: {v}");
-            }
-        }
-    }
-
-    #[test]
-    fn a_foreign_constant_border_only_reaches_the_edge() {
-        // Gaussian sigma 2.5 has radius 8: pixels at least 8 away from every edge never see
-        // the border, so they keep the image value; the corner sees the border.
-        let (w, h) = (70, 33);
-        let flat = vec![42.0f32; w * h];
-        let mut out = vec![0f32; w * h];
-        let k = Kernel1D::gaussian(2.5);
-        separable_fir_f32(
-            &flat,
-            w,
-            h,
-            &k,
-            BorderMode::Constant(7.0),
-            &mut FirScratch::default(),
-            &mut out,
-        );
-        assert!(
-            (out[16 * w + 35] - 42.0).abs() < 1e-4,
-            "interior {}",
-            out[16 * w + 35]
-        );
-        let corner = out[0];
-        assert!(
-            corner > 7.0 + 1.0 && corner < 42.0 - 1.0,
-            "corner {corner} should be a mix"
-        );
-    }
-
-    #[test]
-    fn scratch_is_reused_without_growing() {
-        let (w, h) = (64, 48);
-        let src = pattern(w, h);
-        let k = Kernel1D::gaussian(2.0);
-        let mut scratch = FirScratch::default();
-        let mut out = vec![0f32; w * h];
-        separable_fir_f32(&src, w, h, &k, BorderMode::Clamp, &mut scratch, &mut out);
-        let caps = (
-            scratch.tmp.capacity(),
-            scratch.pad.capacity(),
-            scratch.konst.capacity(),
-        );
-        for _ in 0..3 {
-            separable_fir_f32(&src, w, h, &k, BorderMode::Clamp, &mut scratch, &mut out);
-        }
-        assert_eq!(
-            caps,
-            (
-                scratch.tmp.capacity(),
-                scratch.pad.capacity(),
-                scratch.konst.capacity()
-            )
-        );
     }
 
     #[test]

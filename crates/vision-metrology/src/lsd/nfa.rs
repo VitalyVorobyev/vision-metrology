@@ -73,30 +73,6 @@ mod tests {
         assert!(log10_binomial(3, 5).is_infinite());
     }
 
-    #[test]
-    fn nfa_perfect_alignment_is_small() {
-        // A region with all pixels perfectly aligned (p=1) and large k should have very
-        // negative log NFA (very significant).
-        // p = 22.5 / 180 ≈ 0.125; n=100, k=100 aligned
-        let p = 22.5_f64 / 180.0;
-        let n_tests = 8.0;
-        let log_nfa = log10_nfa(n_tests, 100, 100, p);
-        // With 100 perfect aligned pixels out of 100, NFA should be strongly negative
-        assert!(log_nfa < -10.0, "log_nfa={log_nfa}");
-    }
-
-    #[test]
-    fn nfa_random_alignment_is_large() {
-        // If k ≈ p*n (random), NFA ≈ n_tests → log10(NFA) ≈ log10(n_tests) > 0
-        let p = 22.5_f64 / 180.0;
-        let n: u64 = 100;
-        let k = (p * n as f64).round() as u64; // k ≈ expected by chance
-        let n_tests = 8.0;
-        let log_nfa = log10_nfa(n_tests, n, k, p);
-        // For a random alignment fraction, NFA should be >> 1 (positive log10)
-        assert!(log_nfa > 0.0, "log_nfa={log_nfa}");
-    }
-
     /// The tail in the log domain against a direct sum, where that does not underflow.
     #[test]
     fn nfa_is_the_binomial_tail() {

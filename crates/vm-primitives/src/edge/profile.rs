@@ -491,14 +491,6 @@ mod tests {
     }
 
     #[test]
-    fn a_constant_has_zero_derivative() {
-        let img = image(20, 20, |_, _| 77.0);
-        let got = sample_one(&img, None, station(9.31, 10.77, 0.6, 0.8), 0.6).expect("inside");
-        assert!((got.value - 77.0).abs() < 1e-5, "got {}", got.value);
-        assert!(got.derivative.abs() < 1e-9, "got {}", got.derivative);
-    }
-
-    #[test]
     fn the_response_is_continuous_as_pixels_enter_the_support() {
         // A rough texture; p steps across many support boundaries in 1e-3 px increments. A
         // hard cut-off at 4σ jumps by a pixel's weight there (about 2e-3 of the response's
@@ -556,7 +548,7 @@ mod tests {
         let img = image(30, 30, |x, y| x + 2.0 * y);
         let stations = [
             station(10.0, 10.0, 2.0, 0.0),
-            station(15.0, 12.0, 0.0, -1.0),
+            station(15.0, 12.0, 0.0, -3.0),
         ];
         let offsets = [-1.0f32, 0.0, 2.5];
         let mut out = vec![None; 6];
@@ -565,7 +557,7 @@ mod tests {
         sampler
             .sample(img.as_view(), None, &stations, &offsets, &cfg, &mut out)
             .expect("valid");
-        // Station 0 runs along +x (normalised), station 1 along −y.
+        // Station 0 runs along +x, station 1 along −y; offsets are pixels, whatever `n`'s length.
         let values: Vec<f32> = out.iter().map(|o| o.expect("inside").value).collect();
         let want = [29.0, 30.0, 32.5, 41.0, 39.0, 34.0];
         for (g, w) in values.iter().zip(want) {

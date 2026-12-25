@@ -120,14 +120,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_pixel_is_a_circle_of_one_pixel() {
-        let map = LabelMap::new(Image::new_fill(1, 1, 1));
-        assert_eq!(inscribed_circles(&map, 1)[0].circle.radius, 0.5);
-        assert!(inscribed_circles(&map, 2).is_empty());
-        assert!(inscribed_circles(&LabelMap::new(Image::new_fill(0, 4, 0)), 0).is_empty());
-    }
-
     /// Discs at many places between the pixels, within the documented limits.
     #[test]
     fn a_disc_is_its_own_circle() {

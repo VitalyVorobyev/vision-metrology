@@ -848,242 +848,160 @@ mod tests {
     use crate::matching::{ShapeModelBuilder, ShapeModelConfig, ShapeModelTuning};
     use vm_primitives::Image;
 
-    /// A bright disc on a dark field, with a bright square parked in one
-    /// corner of the ROI — the square stands in for the background structure a
-    /// rectangular ROI drags in on a round part.
-    fn disc_with_corner_blob(size: usize) -> Image<u8> {
-        let mut data = vec![20u8; size * size];
-        let (cx, cy, r) = (size as f32 / 2.0, size as f32 / 2.0, size as f32 * 0.3);
-        for y in 0..size {
-            for x in 0..size {
-                let (dx, dy) = (x as f32 - cx, y as f32 - cy);
-                if (dx * dx + dy * dy).sqrt() < r {
-                    data[y * size + x] = 220;
-                }
-                if (12..32).contains(&x) && (12..32).contains(&y) {
-                    data[y * size + x] = 220;
-                }
-            }
-        }
-        Image::from_vec(size, size, data).expect("valid image")
+    const N: usize = 160;
+
+    /// A bright disc, and a bright square in a corner of the ROI: the background structure that a
+    /// rectangle around a round part brings along.
+    fn disc_with_corner_blob() -> Image<u8> {
+        Image::from_fn(N, N, |x, y| {
+            let disc = (x as f32 - 80.0).hypot(y as f32 - 80.0) < 48.0;
+            let blob = (12..32).contains(&x) && (12..32).contains(&y);
+            if disc || blob { 220 } else { 20 }
+        })
     }
 
-    /// Non-zero everywhere except a square covering the corner blob.
-    fn mask_excluding_corner(size: usize) -> Image<u8> {
-        let mut data = vec![255u8; size * size];
-        for y in 0..size {
-            for x in 0..size {
-                if x < 40 && y < 40 {
-                    data[y * size + x] = 0;
-                }
-            }
-        }
-        Image::from_vec(size, size, data).expect("valid mask")
+    /// All but the corner of the blob.
+    fn mask_of_disc() -> Image<u8> {
+        Image::from_fn(N, N, |x, y| u8::from(x >= 40 || y >= 40))
     }
 
-    fn full_roi(size: usize) -> Rect2f {
-        Rect2f {
+    fn build(img: &Image<u8>, mask: Option<&Image<u8>>, cfg: &ShapeModelConfig) -> ShapeModel {
+        let side = N as f32 - 8.0;
+        let roi = Rect2f {
             x: 4.0,
             y: 4.0,
-            width: size as f32 - 8.0,
-            height: size as f32 - 8.0,
-        }
+            width: side,
+            height: side,
+        };
+        let mask = mask.map(Image::as_view);
+        ShapeModelBuilder::new()
+            .build_with_mask(img, roi, mask.as_ref(), cfg)
+            .expect("the model builds")
     }
 
+    /// Without the mask the blob is in the model and pulls its origin off the disc.
     #[test]
-    fn a_mask_drops_the_points_it_covers_and_keeps_the_rest() {
-        const N: usize = 160;
-        let img = disc_with_corner_blob(N);
-        let mask = mask_excluding_corner(N);
-        // Compare *extracted* point sets, so `max_points` decimation does not
-        // sit between the mask and the assertion: level-0 `point_count` is
-        // post-decimation and is not monotone in the number of points that
-        // survived extraction (a bigger raw set decimates to a smaller one).
+    fn a_mask_takes_its_points_out_of_every_level() {
+        let img = disc_with_corner_blob();
+        let mask = mask_of_disc();
+        let centre = Point2f::new(80.0, 80.0);
+        for (mask, masked) in [(None, false), (Some(&mask), true)] {
+            let model = build(&img, mask, &ShapeModelConfig::default());
+            assert!(model.num_levels() > 1, "need a coarse level to test");
+            for level in 0..model.num_levels() {
+                let points = model.reference_geometry(level);
+                let corner = points.iter().filter(|(p, _)| p.x < 40.0 && p.y < 40.0);
+                assert_eq!(corner.count() == 0, masked, "level {level}");
+            }
+            assert_eq!((model.origin() - centre).norm() < 1.0, masked);
+        }
+        let half = Image::new_fill(N / 2, N / 2, 1u8);
+        let whole = Rect2f {
+            x: 0.0,
+            y: 0.0,
+            width: 160.0,
+            height: 160.0,
+        };
+        let cfg = ShapeModelConfig::default();
+        let refused =
+            ShapeModelBuilder::new().build_with_mask(&img, whole, Some(&half.as_view()), &cfg);
+        assert!(matches!(refused, Err(Error::SizeMismatch { .. })));
+    }
+
+    /// The limit on the points thins them evenly, and the first of them already go around the
+    /// outline: a search gives up on a pose after those.
+    #[test]
+    fn a_model_of_few_points_covers_its_outline_evenly() {
         let cfg = ShapeModelConfig {
             tuning: ShapeModelTuning {
-                max_points: None,
+                max_points: core::num::NonZeroUsize::new(60),
                 ..Default::default()
             },
-            ..ShapeModelConfig::default()
+            ..Default::default()
         };
-
-        let unmasked = ShapeModelBuilder::new()
-            .build(img.as_view(), full_roi(N), &cfg)
-            .expect("unmasked model builds");
-        let masked = ShapeModelBuilder::new()
-            .build_with_mask(img.as_view(), full_roi(N), Some(&mask.as_view()), &cfg)
-            .expect("masked model builds");
-
-        // The blob's own edges are gone...
-        assert!(
-            masked.point_count(0) < unmasked.point_count(0),
-            "masking a structure inside the ROI must remove points: {} vs {}",
-            masked.point_count(0),
-            unmasked.point_count(0)
-        );
-        // ...and nothing that survived sits in the masked-out corner.
-        for p in masked.reference_points() {
-            assert!(
-                !(p.x < 40.0 && p.y < 40.0),
-                "point ({}, {}) survived inside the masked-out corner",
-                p.x,
-                p.y
-            );
-        }
-        // The disc itself is untouched: the mask covers a corner, not the part.
-        assert!(masked.point_count(0) > 50, "the disc should still be there");
-    }
-
-    /// The reason the mask matters, stated as a measurement rather than a
-    /// count: background structure inside a rectangular ROI drags the model's
-    /// default origin (the centroid of its points) off the part, which costs
-    /// search radius and puts `ShapeMatch::position` somewhere that is not the
-    /// feature. Masking it out puts the origin back on the disc's centre.
-    #[test]
-    fn masking_out_background_recentres_the_default_origin_on_the_part() {
-        const N: usize = 160;
-        let centre = Point2f::new(N as f32 / 2.0, N as f32 / 2.0);
-        let img = disc_with_corner_blob(N);
-        let mask = mask_excluding_corner(N);
-        let cfg = ShapeModelConfig::default();
-
-        let unmasked = ShapeModelBuilder::new()
-            .build(img.as_view(), full_roi(N), &cfg)
-            .expect("unmasked model builds");
-        let masked = ShapeModelBuilder::new()
-            .build_with_mask(img.as_view(), full_roi(N), Some(&mask.as_view()), &cfg)
-            .expect("masked model builds");
-
-        let off_unmasked = (unmasked.origin() - centre).norm();
-        let off_masked = (masked.origin() - centre).norm();
-        assert!(
-            off_unmasked > 5.0,
-            "the corner blob should pull the centroid well off the disc, got {off_unmasked}"
-        );
-        assert!(
-            off_masked < 1.0,
-            "with the blob masked out the centroid should sit on the disc, got {off_masked}"
-        );
-    }
-
-    #[test]
-    fn the_mask_applies_to_every_pyramid_level_not_just_level_zero() {
-        const N: usize = 160;
-        let img = disc_with_corner_blob(N);
-        let mask = mask_excluding_corner(N);
-        let model = ShapeModelBuilder::new()
-            .build_with_mask(
-                img.as_view(),
-                full_roi(N),
-                Some(&mask.as_view()),
-                &ShapeModelConfig::default(),
-            )
-            .expect("masked model builds");
-
-        assert!(model.num_levels() > 1, "need a coarse level to test");
-        for level in 0..model.num_levels() {
-            for (p, _) in model.reference_geometry(level) {
+        // A square, with twice as many points on one side as on the others.
+        let raw: Vec<_> = (0..400)
+            .map(|i| {
+                let k = (i % 100) as f32;
+                let (x, y, tx, ty) = match i / 100 {
+                    0 => (0.5 * k, 0.0, 0.0, 1.0),
+                    1 => (50.0 + 0.5 * k, 0.0, 0.0, 1.0),
+                    2 => (k, 100.0, 0.0, -1.0),
+                    _ => (100.0, k, -1.0, 0.0),
+                };
+                RawPoint {
+                    p: Point2f::new(x, y),
+                    t: Vec2f::new(tx, ty),
+                    strength: 1.0,
+                }
+            })
+            .collect();
+        let model = from_raw(raw, &cfg).expect("a model");
+        let points = &model.level(0).expect("a level").points;
+        assert!((30..=60).contains(&points.len()), "{}", points.len());
+        for part in [&points[..], &points[..12]] {
+            let on = |tx: f32, ty: f32| {
+                let on_side = part.iter().filter(|p| p.t == Vec2f::new(tx, ty)).count();
+                on_side as f32 / part.len() as f32
+            };
+            for (tx, ty) in [(0.0, 1.0), (0.0, -1.0), (-1.0, 0.0)] {
                 assert!(
-                    !(p.x < 40.0 && p.y < 40.0),
-                    "level {level}: point ({}, {}) survived inside the masked-out corner",
-                    p.x,
-                    p.y
+                    (on(tx, ty) - 1.0 / 3.0).abs() < 0.1,
+                    "{tx} {ty}: {}",
+                    on(tx, ty)
                 );
             }
         }
     }
 
     #[test]
-    fn a_mask_of_the_wrong_size_is_refused() {
-        const N: usize = 160;
-        let img = disc_with_corner_blob(N);
-        let mask = mask_excluding_corner(N / 2);
-        let err = ShapeModelBuilder::new()
-            .build_with_mask(
-                img.as_view(),
-                full_roi(N),
-                Some(&mask.as_view()),
-                &ShapeModelConfig::default(),
-            )
-            .expect_err("a mask that does not cover the image is an error");
-        assert!(matches!(err, Error::SizeMismatch { .. }));
-    }
-
-    #[test]
     fn reference_angle_rotates_the_model_frame_but_not_the_reference_geometry() {
-        const N: usize = 160;
         const THETA: f32 = 0.7;
-        let img = disc_with_corner_blob(N);
-        let plain = ShapeModelBuilder::new()
-            .build(img.as_view(), full_roi(N), &ShapeModelConfig::default())
-            .expect("model builds");
-        let turned = ShapeModelBuilder::new()
-            .build(
-                img.as_view(),
-                full_roi(N),
-                &ShapeModelConfig {
-                    reference_angle: THETA,
-                    ..ShapeModelConfig::default()
-                },
-            )
-            .expect("model builds");
-
-        assert_eq!(turned.reference_angle(), THETA);
+        let img = disc_with_corner_blob();
+        let [plain, turned] = [0.0, THETA].map(|reference_angle| {
+            let cfg = ShapeModelConfig {
+                reference_angle,
+                ..Default::default()
+            };
+            build(&img, None, &cfg)
+        });
         assert_eq!(plain.reference_angle(), 0.0);
-        // Same extraction, so the same points survive in the same order —
-        // `reference_angle` rotates the frame, it does not filter.
+        assert_eq!(turned.reference_angle(), THETA);
         assert_eq!(plain.point_count(0), turned.point_count(0));
-
-        // In the *reference-image* frame the two models are identical...
-        for (a, b) in plain
-            .reference_geometry(0)
-            .iter()
-            .zip(turned.reference_geometry(0).iter())
-        {
+        let images = [&plain, &turned].map(|m| m.reference_geometry(0));
+        for (a, b) in images[0].iter().zip(&images[1]) {
             assert!((a.0 - b.0).norm() < 1e-3, "{:?} vs {:?}", a.0, b.0);
             assert!((a.1 - b.1).norm() < 1e-3, "{:?} vs {:?}", a.1, b.1);
         }
-
-        // ...and in the *model* frame the turned one is the plain one rotated
-        // by -THETA about the origin.
+        // The model frame is turned by -THETA about the origin.
         let (sin, cos) = (-THETA).sin_cos();
         let origin = plain.origin();
-        for (a, b) in plain
-            .model_geometry(0)
-            .iter()
-            .zip(turned.model_geometry(0).iter())
-        {
+        let models = [&plain, &turned].map(|m| m.model_geometry(0));
+        for (a, b) in models[0].iter().zip(&models[1]) {
             let d = a.0 - origin;
             let want = origin + Vec2f::new(cos * d.x - sin * d.y, sin * d.x + cos * d.y);
             assert!((want - b.0).norm() < 1e-3, "{want:?} vs {:?}", b.0);
         }
     }
 
+    /// In level-0 units every level has the size of the part, to a pixel of its own.
     #[test]
     fn model_geometry_reports_every_level_in_one_comparable_frame() {
-        const N: usize = 160;
-        let img = disc_with_corner_blob(N);
-        let model = ShapeModelBuilder::new()
-            .build(img.as_view(), full_roi(N), &ShapeModelConfig::default())
-            .expect("model builds");
-
+        let mask = mask_of_disc();
+        let model = build(
+            &disc_with_corner_blob(),
+            Some(&mask),
+            &ShapeModelConfig::default(),
+        );
         assert!(model.num_levels() > 1);
-        let origin = model.origin();
-        let radius0 = model
-            .model_geometry(0)
-            .iter()
-            .fold(0.0f32, |m, (p, _)| m.max((p - origin).norm()));
+        let extent = |level| {
+            let points = model.model_geometry(level);
+            let far = points.iter().map(|(p, _)| (p - model.origin()).norm());
+            far.fold(0.0, f32::max)
+        };
         for level in 1..model.num_levels() {
-            let r = model
-                .model_geometry(level)
-                .iter()
-                .fold(0.0f32, |m, (p, _)| m.max((p - origin).norm()));
-            // Levels are scaled back into level-0 units, so every level's
-            // extent is the same object, within a coarse level's own pixel.
-            assert!(
-                (r - radius0).abs() < radius0 * 0.25,
-                "level {level} extent {r} disagrees with level 0's {radius0}"
-            );
+            let off = (extent(level) - extent(0)).abs();
+            assert!(off < (1 << level) as f32, "level {level}: {off} px");
         }
         assert!(model.model_geometry(model.num_levels()).is_empty());
     }

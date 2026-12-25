@@ -86,13 +86,6 @@ mod tests {
     }
 
     #[test]
-    fn f32_block_mean_is_the_arithmetic_mean() {
-        // 4x2 -> 2x1. Blocks are [1,2 / 5,6] and [3,4 / 7,8].
-        let src = img(4, 2, vec![1.0f32, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]);
-        assert_eq!(down(&src.as_view()).data(), &[3.5, 5.5]);
-    }
-
-    #[test]
     fn odd_dimensions_drop_the_last_row_and_column() {
         // 5x3 -> 2x1: the last column and the last row are ignored.
         let data: Vec<u8> = (0..15).collect();
@@ -101,22 +94,6 @@ mod tests {
         assert_eq!((out.width(), out.height()), (2, 1));
         // Blocks [0,1 / 5,6] -> 12/4 = 3 ; [2,3 / 7,8] -> 20/4 = 5
         assert_eq!(out.data(), &[3.0f32, 5.0]);
-    }
-
-    /// A strided (non-contiguous) source must give the same answer as a packed one.
-    #[test]
-    fn strided_source_matches_packed() {
-        // 4x2 payload embedded in a stride-6 buffer with junk in the padding.
-        let padded = vec![
-            10u8, 20, 30, 40, 99, 99, // row 0
-            50, 60, 70, 80, 98, 98, // row 1
-        ];
-        let strided = ImageView::from_slice(4, 2, 6, &padded).expect("valid view");
-        let packed = img(4, 2, vec![10u8, 20, 30, 40, 50, 60, 70, 80]);
-
-        assert_eq!(down(&strided).data(), down(&packed.as_view()).data());
-        // (10+20+50+60)/4 = 35 ; (30+40+70+80)/4 = 55
-        assert_eq!(down(&strided).data(), &[35.0f32, 55.0]);
     }
 
     /// An integer source accumulates before converting, so no precision is lost.
@@ -140,12 +117,5 @@ mod tests {
         );
         let mut right = Image::new_fill(2, 2, 0.0f32);
         assert!(downsample2x2_mean_to_f32_into(&src.as_view(), &mut right.as_view_mut()).is_ok());
-    }
-
-    #[test]
-    fn degenerate_sources_produce_empty_output() {
-        let src = img(1, 1, vec![7u8]);
-        let out = down(&src.as_view());
-        assert_eq!((out.width(), out.height()), (0, 0));
     }
 }

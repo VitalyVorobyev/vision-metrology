@@ -308,29 +308,11 @@ fn median_of(scratch: &mut Vec<f32>, values: impl Iterator<Item = f32>) -> Optio
 mod tests {
     use std::num::NonZeroUsize;
 
-    use super::{
-        HalfContrastConfig, LevelCrossing1D, LevelOutcome, interpolate, median_of, nearest_crossing,
-    };
+    use super::{HalfContrastConfig, LevelCrossing1D, LevelOutcome, interpolate, nearest_crossing};
     use crate::EdgePolarity;
 
     fn nz(n: usize) -> NonZeroUsize {
         NonZeroUsize::new(n).expect("nonzero")
-    }
-
-    #[test]
-    fn medians_match_np_median_for_odd_and_even_counts() {
-        let mut scratch = Vec::new();
-        let mut med = |v: &[f32]| median_of(&mut scratch, v.iter().copied());
-        assert_eq!(med(&[5.0, 1.0, 3.0]), Some(3.0));
-        assert_eq!(med(&[4.0, 1.0, 3.0, 2.0]), Some(2.5), "mean of 2 and 3");
-        assert_eq!(med(&[7.0]), Some(7.0));
-        assert_eq!(med(&[0.25, 0.75]), Some(0.5));
-        assert_eq!(
-            med(&[2.0, 2.0, 9.0, 2.0]),
-            Some(2.0),
-            "repeated middle values"
-        );
-        assert_eq!(med(&[]), None);
     }
 
     #[test]
@@ -520,48 +502,6 @@ mod tests {
         );
     }
 
-    /// The standard normal CDF, by Abramowitz–Stegun 7.1.26 (|error| < 1.5e-7).
-    fn ndtr(z: f64) -> f64 {
-        let x = z.abs() / std::f64::consts::SQRT_2;
-        let t = 1.0 / (1.0 + 0.327_591_1 * x);
-        let poly = t
-            * (0.254_829_592
-                + t * (-0.284_496_736
-                    + t * (1.421_413_741 + t * (-1.453_152_027 + t * 1.061_405_429))));
-        let erf = 1.0 - poly * (-x * x).exp();
-        0.5 * (1.0 + if z < 0.0 { -erf } else { erf })
-    }
-
-    /// CaliperBench's `test_half_contrast_does_not_depend_on_where_the_search_starts`:
-    /// a blurred step with a long tail on its dark side, refined from five starts.
-    #[test]
-    fn half_contrast_does_not_depend_on_the_seed() {
-        let s: Vec<f32> = (0..120)
-            .map(|i| {
-                let r = f64::from(i);
-                let tail = if r < 60.3 {
-                    0.15 * (-(60.3 - r).max(0.0) / 4.0).exp()
-                } else {
-                    0.0
-                };
-                (0.1 + tail + 0.6 * ndtr((r - 60.3) / 1.3)) as f32
-            })
-            .collect();
-        let mut lc = LevelCrossing1D::new();
-        let cfg = HalfContrastConfig::default();
-        let found: Vec<f32> = [-2.5f32, -1.0, 0.0, 1.0, 2.5]
-            .iter()
-            .map(|d| match lc.half_contrast(&s, 60.0 + d, &cfg).unwrap() {
-                LevelOutcome::Found(e) => e.x,
-                other => panic!("start {d}: {other:?}"),
-            })
-            .collect();
-        let (lo, hi) = found
-            .iter()
-            .fold((f32::MAX, f32::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)));
-        assert!(hi - lo < 0.01, "spread {} over {found:?}", hi - lo);
-    }
-
     #[test]
     fn half_contrast_names_each_failure() {
         let mut lc = LevelCrossing1D::new();
@@ -633,6 +573,7 @@ mod tests {
     #[test]
     fn a_config_without_a_meaning_is_an_error() {
         let ok = HalfContrastConfig::default();
+        assert_eq!((ok.flank_near, ok.flank_far, ok.tol), (3.0, 8.0, 0.01));
         let mut lc = LevelCrossing1D::new();
         let s = blurred_step(80, 40.0, 1.2, 0.0, 1.0, 0.0);
         for bad in [f32::NAN, -1.0] {

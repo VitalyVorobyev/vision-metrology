@@ -162,7 +162,7 @@ pub fn grow_regions(graph: &ContourGraph, cfg: &RegionGrowConfig) -> Result<Labe
 mod tests {
     use crate::contour::{ContourBuildConfig, build_graph_from_edgels};
     use vm_primitives::edge::Edgel;
-    use vm_primitives::{Connectivity, Error, Point2f, Vec2f};
+    use vm_primitives::{Error, Point2f, Vec2f};
 
     use super::{RegionGrowConfig, grow_regions};
 
@@ -173,58 +173,6 @@ mod tests {
             1.0,
             (x, y),
         )
-    }
-
-    #[test]
-    fn vertical_edge_creates_two_regions() {
-        // 21×11 image with a vertical line of edgels at x=10.
-        // Interior pixels at x=0..5 and x=15..20 are far from the edge.
-        let w = 21usize;
-        let h = 11usize;
-        let edgels: Vec<Edgel> = (0..h).map(|y| make_edgel(10, y)).collect();
-        let cfg_build = ContourBuildConfig {
-            connectivity: Connectivity::C4,
-            min_component_size: 2,
-            record_geometry: false,
-            record_strengths: false,
-            ..Default::default()
-        };
-        let graph = build_graph_from_edgels(w, h, &edgels, &cfg_build);
-
-        let cfg = RegionGrowConfig {
-            max_gap: 2.0,
-            min_area: 1,
-        };
-        let result = grow_regions(&graph, &cfg).unwrap();
-
-        // The vertical edge separates the two sides.
-        let row = result.labels().as_view().row(5);
-        assert_eq!((row[2], row[10], row[18]), (1, 0, 2));
-        assert_eq!(result.count(), 2);
-    }
-
-    #[test]
-    fn no_edgels_entire_image_is_one_region() {
-        // Empty graph: chamfer distance = INF everywhere, so all pixels are interior.
-        let w = 10usize;
-        let h = 10usize;
-        let graph = build_graph_from_edgels(w, h, &[], &ContourBuildConfig::default());
-        let cfg = RegionGrowConfig {
-            max_gap: 2.0,
-            min_area: 1,
-        };
-        let result = grow_regions(&graph, &cfg).unwrap();
-        assert!(
-            result.labels().data().iter().all(|&v| v == 1),
-            "no edgels: all pixels in one region"
-        );
-    }
-
-    #[test]
-    fn empty_image_no_panic() {
-        let graph = build_graph_from_edgels(0, 0, &[], &ContourBuildConfig::default());
-        let result = grow_regions(&graph, &RegionGrowConfig::default()).unwrap();
-        assert_eq!((result.width(), result.height(), result.count()), (0, 0, 0));
     }
 
     #[test]

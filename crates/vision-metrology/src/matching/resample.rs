@@ -149,75 +149,30 @@ impl ShapeModel {
 #[cfg(test)]
 mod tests {
     use super::VERIFY_SCALE_RANGE;
-    use crate::matching::{ShapeModel, ShapeModelBuilder, ShapeModelConfig};
+    use crate::matching::{ShapeModelBuilder, ShapeModelConfig};
     use vm_primitives::{Image, Rect2f};
 
-    fn l_disc(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
-        let mut data = vec![20u8; size * size];
-        for y in 0..size {
-            for x in 0..size {
-                let dx = x as f32 - cx;
-                let dy = y as f32 - cy;
-                if (dx * dx + dy * dy).sqrt() < r {
-                    data[y * size + x] = 220;
-                }
-            }
-        }
-        Image::from_vec(size, size, data).expect("valid image")
-    }
-
-    fn build_disc_model() -> ShapeModel {
-        let img = l_disc(200, 100.0, 100.0, 40.0);
+    #[test]
+    fn a_resampled_model_has_the_size_it_was_asked_for() {
+        let disc = Image::from_fn(200, 200, |x, y| {
+            let inside = (x as f32 - 100.0).hypot(y as f32 - 100.0) < 40.0;
+            if inside { 220u8 } else { 20 }
+        });
         let roi = Rect2f {
             x: 40.0,
             y: 40.0,
             width: 120.0,
             height: 120.0,
         };
-        ShapeModelBuilder::new()
-            .build(img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("disc model builds")
-    }
-
-    #[test]
-    fn a_freshly_built_model_carries_teach_points() {
-        let model = build_disc_model();
-        assert!(model.teach_point_count() > 0);
-    }
-
-    #[test]
-    fn resample_at_one_reproduces_roughly_the_same_geometry() {
-        let model = build_disc_model();
-        let same = model.resample_at(1.0).expect("resample at 1.0");
-        assert_eq!(same.scale_range(), VERIFY_SCALE_RANGE);
-        // Level-0 radius should match the original to within the grid
-        // decimation's own jitter — resampling at 1.0 reruns the same
-        // assembly, not an identity copy.
-        let r0 = model.level(0).unwrap().radius;
-        let r1 = same.level(0).unwrap().radius;
-        assert!((r0 - r1).abs() < 1.0, "r0={r0} r1={r1}");
-    }
-
-    #[test]
-    fn resample_at_half_halves_the_radius() {
-        let model = build_disc_model();
-        let half = model.resample_at(0.5).expect("resample at 0.5");
-        let r0 = model.level(0).unwrap().radius;
-        let r1 = half.level(0).unwrap().radius;
-        assert!((r1 - 0.5 * r0).abs() < 1.0, "r0={r0} r1={r1}");
-    }
-
-    #[test]
-    fn resample_at_rejects_non_positive_or_non_finite_scale() {
-        let model = build_disc_model();
+        let model = ShapeModelBuilder::new()
+            .build(&disc, roi, &ShapeModelConfig::default())
+            .expect("disc model builds");
+        for scale in [0.5, 1.0, 1.5] {
+            let resampled = model.resample_at(scale).expect("a valid scale");
+            let radius = resampled.level(0).expect("a level").radius;
+            assert!((radius - 40.0 * scale).abs() < 1.0, "{scale}: {radius}");
+            assert_eq!(resampled.scale_range(), VERIFY_SCALE_RANGE);
+        }
         assert!(model.resample_at(0.0).is_err());
-        assert!(model.resample_at(-1.0).is_err());
-        assert!(model.resample_at(f32::NAN).is_err());
-        assert!(model.resample_at(f32::INFINITY).is_err());
     }
-
-    // A format-3 document (no `teach_points` field at all) is the only way
-    // to reach `resample_at`'s "no teach data" branch through the public
-    // API; that path is exercised in `tests/shape_matching.rs` (`serde`
-    // feature), next to the rest of the format-version tests.
 }

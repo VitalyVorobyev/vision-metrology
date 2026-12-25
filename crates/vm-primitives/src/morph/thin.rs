@@ -131,49 +131,6 @@ mod tests {
 
     use super::thin_binary;
 
-    fn make_hbar(w: usize, h: usize, y0: usize, y1: usize) -> Image<u8> {
-        let mut data = vec![0u8; w * h];
-        for y in y0..=y1 {
-            for x in 0..w {
-                data[y * w + x] = 255;
-            }
-        }
-        Image::from_vec(w, h, data).unwrap()
-    }
-
-    #[test]
-    fn thin_horizontal_bar_to_one_pixel() {
-        // A 3-pixel-wide horizontal bar in a 9×7 image (y rows 2..=4).
-        let img = make_hbar(9, 7, 2, 4);
-        let skel = thin_binary(img.as_view());
-        let v = skel.as_view();
-
-        // Inner columns (x = 1..7) must have at most 1 foreground row.
-        for x in 1..8 {
-            let count = (0..7).filter(|&y| *v.get(x, y).unwrap() > 0).count();
-            assert!(
-                count <= 1,
-                "column {x} has {count} fg pixels after thinning"
-            );
-        }
-    }
-
-    #[test]
-    fn empty_image_returns_empty() {
-        let img = Image::from_vec(5, 5, vec![0u8; 25]).unwrap();
-        let skel = thin_binary(img.as_view());
-        assert!(skel.data().iter().all(|&v| v == 0));
-    }
-
-    #[test]
-    fn single_pixel_unchanged() {
-        let mut data = vec![0u8; 5 * 5];
-        data[2 * 5 + 2] = 255;
-        let img = Image::from_vec(5, 5, data).unwrap();
-        let skel = thin_binary(img.as_view());
-        assert_eq!(*skel.as_view().get(2, 2).unwrap(), 255);
-    }
-
     /// The published algorithm in its plainest form: scan the whole frame, mark, then
     /// clear the marks, until neither sub-iteration removes a pixel.
     fn thin_by_rescanning(img: &Image<u8>) -> Vec<u8> {

@@ -30,29 +30,21 @@ def test_a_green_run_passes():
     assert gate.verdict(run()) == []
 
 
-def test_a_job_that_did_not_pass_blocks():
-    for conclusion in ("failure", "cancelled", "timed_out"):
-        assert gate.verdict(run(windows=(conclusion, STEP))), conclusion
-    assert gate.verdict(run(windows=("cancelled", [])))
-
-
-def test_a_skipped_job_blocks():
-    assert gate.verdict(run(python=("skipped", [])))
-
-
-def test_a_missing_job_blocks():
+def test_anything_else_blocks():
+    assert gate.verdict([]), "no jobs"
+    assert gate.verdict([job(p, "cancelled", []) for p in gate.REQUIRED]), "superseded"
+    for changed in [
+        {"windows": ("failure", STEP)},
+        {"windows": ("cancelled", STEP)},
+        {"windows": ("timed_out", STEP)},
+        {"windows": ("cancelled", [])},
+        {"python": ("skipped", [])},
+    ]:
+        assert gate.verdict(run(**changed)), changed
     for i in range(len(gate.REQUIRED)):
         jobs = run()
         del jobs[i]
         assert gate.verdict(jobs), gate.REQUIRED[i]
-
-
-def test_a_superseded_run_blocks():
-    assert gate.verdict([job(p, "cancelled", []) for p in gate.REQUIRED])
-
-
-def test_a_run_without_jobs_blocks():
-    assert gate.verdict([])
 
 
 def test_the_required_jobs_are_those_of_the_workflow():

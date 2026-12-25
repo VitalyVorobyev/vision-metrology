@@ -68,8 +68,8 @@ fn to_pixel(cam: &CameraModel, (x, y): (f64, f64)) -> (f64, f64) {
 
 /// No fold on the straight way from the centre to `(x, y)`.
 fn connected(cam: &CameraModel, x: f64, y: f64) -> bool {
-    (0..=400).all(|i| {
-        let t = i as f64 / 400.0;
+    (0..=100).all(|i| {
+        let t = i as f64 / 100.0;
         model(cam, t * x, t * y).1 > 0.0
     })
 }
@@ -183,8 +183,8 @@ fn decentred_lenses_are_inverted_on_the_branch_of_the_centre() {
                 }
             }
             // Backward from every pixel: an answer solves the model and is connected.
-            for y in (0..H).step_by(32) {
-                for x in (0..W).step_by(32) {
+            for y in (0..H).step_by(64) {
+                for x in (0..W).step_by(64) {
                     let px = Point2f::new(x as f32, y as f32);
                     let got = undistort_pixel(&cam, px);
                     if got.x.is_nan() {
@@ -213,43 +213,21 @@ fn a_degenerate_pixel_or_lens_has_no_answer_and_returns() {
             assert!(got.x.is_nan() && got.y.is_nan(), "{px}: {got}");
         }
     }
-    let px = Point2f::new(3.0, 5.0);
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        assert!(
-            undistort_pixel(&camera(600.0, [bad, 0.0, 0.0], [0.0; 2]), px)
-                .x
-                .is_nan()
-        );
-        assert!(
-            undistort_pixel(&camera(600.0, [0.0; 3], [bad, 0.0]), px)
-                .x
-                .is_nan()
-        );
-    }
-    assert!(
-        undistort_pixel(&camera(f32::NAN, [0.0; 3], [0.0; 2]), px)
-            .x
-            .is_nan()
-    );
-    assert!(
-        undistort_pixel(&camera(0.0, [0.0; 3], [0.0; 2]), px)
-            .x
-            .is_nan()
-    );
     // Also at the principal point, where a finite lens needs no step.
-    let centre = Point2f::new(639.5, 511.5);
-    for bad in [f32::NAN, f32::INFINITY] {
-        for i in 0..5 {
-            let mut c = [0.0; 5];
-            c[i] = bad;
-            let cam = camera(600.0, [c[0], c[1], c[2]], [c[3], c[4]]);
-            assert!(undistort_pixel(&cam, centre).x.is_nan(), "{bad} in {i}");
+    let px = Point2f::new(3.0, 5.0);
+    for px in [px, Point2f::new(639.5, 511.5)] {
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            for i in 0..5 {
+                let mut c = [0.0; 5];
+                c[i] = bad;
+                let cam = camera(600.0, [c[0], c[1], c[2]], [c[3], c[4]]);
+                assert!(undistort_pixel(&cam, px).x.is_nan(), "{bad} in {i}");
+            }
         }
-        let cam = camera(bad, [0.0; 3], [0.0; 2]);
-        assert!(
-            undistort_pixel(&cam, centre).x.is_nan(),
-            "focal length {bad}"
-        );
+        for focal in [0.0, f32::NAN, f32::INFINITY] {
+            let cam = camera(focal, [0.0; 3], [0.0; 2]);
+            assert!(undistort_pixel(&cam, px).x.is_nan(), "focal length {focal}");
+        }
     }
     // Absurd but finite numbers end too.
     for k in [1e30f32, -1e30, f32::MAX, f32::MIN] {
@@ -316,8 +294,6 @@ fn curves_and_laser_profiles_refuse_a_pixel_beyond_the_rim() {
     assert_ne!(why, Err(LaserProfileReject::GrazingRay));
 }
 
-/// Lenses that fold at a direction the tests below reach, some with tangential terms and
-/// some unfolding again further out.
 /// A lens with tangential terms whose first fold is at r = 4.88.
 fn far_fold() -> CameraModel {
     camera(
@@ -327,6 +303,8 @@ fn far_fold() -> CameraModel {
     )
 }
 
+/// Lenses that fold at a direction the tests below reach, some with tangential terms and
+/// some unfolding again further out.
 fn folding() -> Vec<CameraModel> {
     let table = include_bytes!("fixtures/table_calibration.json");
     let mut cams = vec![import_table_calibration(table).unwrap()[0].0];

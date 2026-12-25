@@ -52,6 +52,7 @@ describe("sortContours", () => {
     expect(sortContours(stats, "strength").map((s) => s.id)).toEqual([0, 2, 1]);
     expect(sortContours(stats, "points").map((s) => s.id)).toEqual([2, 0, 1]);
     expect(sortContours(stats, "id").map((s) => s.id)).toEqual([0, 1, 2]);
+    expect(stats.map((s) => s.id), "the input keeps its order").toEqual([0, 1, 2]);
   });
 
   it("breaks ties on id, so keyboard iteration cannot jump about", () => {
@@ -62,11 +63,6 @@ describe("sortContours", () => {
     expect(sortContours(tied, "length").map((s) => s.id)).toEqual([3, 7]);
   });
 
-  it("does not mutate its input", () => {
-    const before = stats.map((s) => s.id);
-    sortContours(stats, "length");
-    expect(stats.map((s) => s.id)).toEqual(before);
-  });
 });
 
 describe("filterContours", () => {

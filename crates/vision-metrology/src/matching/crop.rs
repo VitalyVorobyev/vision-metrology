@@ -223,27 +223,6 @@ mod tests {
         ShapeMatch::new(pose, position, 1.0, 0, 0)
     }
 
-    #[test]
-    fn output_size_depends_only_on_spec() {
-        let rect = Rect2f {
-            x: 10.0,
-            y: 20.0,
-            width: 30.0,
-            height: 15.0,
-        };
-        let spec = CropSpec::new(rect, 2.0);
-        assert_eq!(spec.output_size(), Ok((60, 30)));
-
-        // Independent of any match: two matches at wildly different poses
-        // still produce the same map dimensions.
-        let m1 = match_at(Point2f::new(0.0, 0.0), 0.0, 1.0);
-        let m2 = match_at(Point2f::new(500.0, -300.0), 1.2, 1.8);
-        for m in [m1, m2] {
-            let map = m.model_frame_map(&spec).expect("a valid spec");
-            assert_eq!(Ok((map.width(), map.height())), spec.output_size());
-        }
-    }
-
     /// A crop that no memory holds is an error, and not a panic or an endless allocation.
     #[test]
     fn a_crop_that_cannot_be_rendered_is_an_error() {
@@ -280,54 +259,34 @@ mod tests {
         assert_eq!(size(sized(0.0, 0.0, 9.0), 2.0), Ok((1, 18)));
     }
 
+    /// A crop pixel shows the scene where the pose puts its place in the model, and the crop is of
+    /// the part's own size unless asked not to be.
     #[test]
-    fn identity_pose_maps_crop_pixels_straight_to_rect() {
+    fn a_crop_samples_the_scene_under_the_pose() {
         let rect = Rect2f {
-            x: 5.0,
-            y: 5.0,
+            x: 3.0,
+            y: 2.0,
             width: 4.0,
             height: 4.0,
         };
-        let spec = CropSpec::new(rect, 1.0);
-        let m = match_at(Point2f::new(0.0, 0.0), 0.0, 1.0);
-
-        let map = m.model_frame_map(&spec).expect("a valid spec");
-        // dst (0,0) -> model (5,5) -> scene (5,5) under identity pose.
-        let mut dst = vec![0.0f32; 16];
-        let src =
-            vm_primitives::Image::from_vec(16, 16, (0..256).map(|v| v as f32).collect()).unwrap();
-        map.apply(
-            src.as_view(),
-            &mut dst,
-            crate::warp::Interp::Nearest,
-            vm_primitives::BorderMode::Constant(0.0),
-        )
-        .unwrap();
-        // src(5,5) = 5*16 + 5 = 85.
-        assert_eq!(dst[0], 85.0);
-    }
-
-    #[test]
-    fn normalize_scale_drops_found_scale_but_keeps_pose() {
-        let rect = Rect2f {
-            x: 0.0,
-            y: 0.0,
-            width: 1.0,
-            height: 1.0,
-        };
-        let spec_norm = CropSpec::new(rect, 1.0);
-        let mut spec_found = spec_norm;
-        spec_found.normalize_scale = false;
-
-        let m = match_at(Point2f::new(10.0, 20.0), 0.0, 2.0);
-
-        let normed = m.model_frame_pose(&spec_norm);
-        assert!((normed.scaling() - 1.0).abs() < 1e-6);
-        assert!((normed.isometry.translation.vector.x - 10.0).abs() < 1e-6);
-        assert!((normed.isometry.translation.vector.y - 20.0).abs() < 1e-6);
-
-        let found = m.model_frame_pose(&spec_found);
-        assert!((found.scaling() - 2.0).abs() < 1e-6);
-        assert_eq!(found, m.pose);
+        let scene = vm_primitives::Image::from_fn(64, 64, |x, y| (x + 100 * y) as f32);
+        // A quarter turn takes the model's (x, y) to (-y, x).
+        let m = match_at(Point2f::new(30.0, 20.0), core::f32::consts::FRAC_PI_2, 2.0);
+        for (normalize_scale, size) in [(true, 1.0), (false, 2.0)] {
+            let mut spec = CropSpec::new(rect, 2.0);
+            spec.normalize_scale = normalize_scale;
+            let map = m.model_frame_map(&spec).expect("a valid spec");
+            let mut crop = vec![0.0f32; 64];
+            let border = vm_primitives::BorderMode::Constant(0.0);
+            map.apply(&scene, &mut crop, crate::warp::Interp::Bilinear, border)
+                .expect("its size");
+            // Two crop pixels to a unit: pixel (5, 1) is the model's (5.5, 2.5).
+            let want = (30.0 - 2.5 * size) + 100.0 * (20.0 + 5.5 * size);
+            assert!(
+                (crop[8 + 5] - want).abs() < 0.01,
+                "{} for {want}",
+                crop[8 + 5]
+            );
+        }
     }
 }

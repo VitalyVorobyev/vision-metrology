@@ -77,3 +77,34 @@ pub struct ScaleEstimate {
     /// Estimator-specific confidence; see each function's own docs.
     pub score: f32,
 }
+
+#[cfg(test)]
+mod parts {
+    use crate::matching::{ShapeModel, ShapeModelBuilder, ShapeModelConfig};
+    use vm_primitives::{Image, Rect2f};
+
+    /// A bright disc whose edge covers its pixels in part, so that a fractional radius shows.
+    pub fn disc(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
+        Image::from_fn(size, size, |x, y| {
+            let cover = r + 0.5 - (x as f32 - cx).hypot(y as f32 - cy);
+            (25.0 + 205.0 * cover.clamp(0.0, 1.0)).round() as u8
+        })
+    }
+
+    /// All of a square image but a rim of 4 px.
+    pub fn whole(img: &Image<u8>) -> Rect2f {
+        let side = img.width() as f32 - 8.0;
+        Rect2f {
+            x: 4.0,
+            y: 4.0,
+            width: side,
+            height: side,
+        }
+    }
+
+    pub fn taught(img: &Image<u8>) -> ShapeModel {
+        ShapeModelBuilder::new()
+            .build(img, whole(img), &ShapeModelConfig::default())
+            .expect("model builds")
+    }
+}

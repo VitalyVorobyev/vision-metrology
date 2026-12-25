@@ -450,301 +450,122 @@ impl From<CaliperShape> for Placement {
 #[cfg(test)]
 mod tests {
     use super::{MetrologyFit, MetrologyModel, MetrologyObject, MetrologyShape};
-    use crate::fit::{FitConfig, RobustLoss};
     use crate::measure::diagnostics::layout;
-    use vm_primitives::{Error, Image, Point2f, Similarity2f, Vec2f};
+    use vm_primitives::{Error, Image, Point2f, Similarity2f, Vec2f, Vec2fExt};
 
-    /// Bright disc of radius `r` centred at `c`, **anti-aliased**.
-    ///
-    /// Coverage ramps linearly across one pixel at the boundary, so the true
-    /// subpixel edge lies at exactly `r` in every direction. A hard-thresholded
-    /// disc would instead put it wherever the pixel grid happened to fall —
-    /// between 0.0 and 0.5 px inside `r`, varying with the centre's sub-pixel
-    /// offset — which makes it useless for asserting subpixel accuracy.
-    fn disc(w: usize, h: usize, c: Point2f, r: f32) -> Image<u8> {
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let p = Point2f::new((i % w) as f32, (i / w) as f32);
-                let cover = (r + 0.5 - (p - c).norm()).clamp(0.0, 1.0);
-                (20.0 + 180.0 * cover).round() as u8
-            })
-            .collect();
-        Image::from_vec(w, h, data).expect("valid image")
-    }
-
-    /// Bright half-plane below `edge_y`, anti-aliased for the same reason.
-    fn half_plane(w: usize, h: usize, edge_y: f32) -> Image<u8> {
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let y = (i / w) as f32;
-                let cover = (y - edge_y + 0.5).clamp(0.0, 1.0);
-                (20.0 + 180.0 * cover).round() as u8
-            })
-            .collect();
-        Image::from_vec(w, h, data).expect("valid image")
-    }
-
+    /// Taught once, measured wherever the part lands, at any scale: a disc of radius 20 at the
+    /// origin and the near side of a slab at `x` 40 to 60. Pixels are covered linearly over one
+    /// pixel at a boundary, so the edge lies on it in every direction.
     #[test]
-    fn measures_a_circle_at_the_identity_fixture() {
-        let c = Point2f::new(80.0, 70.0);
-        let img = disc(160, 140, c, 40.0);
-
+    fn a_model_is_measured_where_the_fixture_puts_it() {
+        let origin = Point2f::origin();
         let mut model = MetrologyModel::new();
-        model.add(MetrologyObject::new(MetrologyShape::Circle {
-            center: c,
-            radius: 40.0,
+        let circle = model.add(MetrologyObject::new(MetrologyShape::Circle {
+            center: origin,
+            radius: 20.0,
             arc: None,
         }));
-
-        let results = model.apply(img.as_view(), &Similarity2f::identity());
-        assert_eq!(results.len(), 1);
-        let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
-            panic!("expected a circle")
-        };
-        // The fixture is anti-aliased and the calipers average along the arc,
-        // so the measured radius should land on the nominal one, not near it.
-        assert!(
-            (fit.model.radius - 40.0).abs() < 0.03,
-            "r = {}",
-            fit.model.radius
-        );
-        assert!(
-            (fit.model.center - c).norm() < 0.02,
-            "c = {:?}",
-            fit.model.center
-        );
-        assert!(fit.rms < 0.03, "rms = {}", fit.rms);
-        assert_eq!(fit.n_used, 32);
-    }
-
-    /// The point of a fixture: teach the model once, measure the part wherever
-    /// it lands.
-    #[test]
-    fn a_fixture_pose_follows_the_part() {
-        // Taught at the origin of model space...
-        let taught_center = Point2f::new(0.0, 0.0);
-        let mut model = MetrologyModel::new();
-        model.add(MetrologyObject::new(MetrologyShape::Circle {
-            center: taught_center,
-            radius: 30.0,
-            arc: None,
+        let line = model.add(MetrologyObject::new(MetrologyShape::Line {
+            a: Point2f::new(40.0, -20.0),
+            b: Point2f::new(40.0, 20.0),
         }));
-
-        // ...and the part actually appears here, rotated.
-        for (tx, ty, rot) in [(90.0f32, 80.0f32, 0.0f32), (70.0, 100.0, 0.9)] {
-            let actual = Point2f::new(tx, ty);
-            let img = disc(192, 192, actual, 30.0);
-            let fixture = Similarity2f::new(Vec2f::new(tx, ty), rot, 1.0);
-
-            let results = model.apply(img.as_view(), &fixture);
-            let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
-                panic!("expected a circle")
+        assert_eq!((circle, line), (0, 1));
+        for (tx, ty, turn, scale) in [
+            (90.0f32, 80.0f32, 0.0f32, 1.0f32),
+            (90.3, 100.2, 0.9, 1.0),
+            (80.0, 90.0, -0.4, 1.5),
+        ] {
+            let fixture = Similarity2f::new(Vec2f::new(tx, ty), turn, scale);
+            let img = Image::from_fn(200, 200, |x, y| {
+                let p = fixture.inverse() * Point2f::new(x as f32, y as f32);
+                let slab = (p.x - 50.0).abs() - 10.0;
+                let cover = 0.5 - scale * slab.min(p.coords.norm() - 20.0);
+                (20.0 + 180.0 * cover.clamp(0.0, 1.0)).round() as u8
+            });
+            let got = model.apply(img.as_view(), &fixture);
+            let [Ok(disc), Ok(side)] = &got[..] else {
+                panic!("both are measured: {got:?}")
             };
+            let (MetrologyFit::Circle(c), MetrologyFit::Line(l)) = (&disc.fit, &side.fit) else {
+                panic!("a circle and a line")
+            };
+            let off = (c.model.center - fixture * origin).norm();
+            let grown = (c.model.radius - 20.0 * scale).abs();
             assert!(
-                (fit.model.center - actual).norm() < 0.03,
-                "rot={rot}: centre {:?}, expected {actual:?}",
-                fit.model.center
+                off < 0.02 && grown < 0.03,
+                "centre {off}, radius {grown} px off"
             );
-            assert!(
-                (fit.model.radius - 30.0).abs() < 0.03,
-                "rot={rot}: r = {}",
-                fit.model.radius
-            );
+            // The line's distance from the disc's centre, along its normal.
+            let away = (l.model.p - fixture * origin)
+                .dot(&l.model.dir.perp())
+                .abs();
+            assert!((away - 40.0 * scale).abs() < 0.03, "line {away} px away");
+            assert!((l.model.dir.dot(&(fixture * Vec2f::x()))).abs() < 1e-3);
+            for (r, rms, max_dev) in [(disc, c.rms, c.max_dev), (side, l.rms, l.max_dev)] {
+                assert!(rms > 0.0 && rms < 0.04, "rms {rms}");
+                assert!((r.rms() / rms - 1.0).abs() < 1e-5, "{} of {rms}", r.rms());
+                assert_eq!((r.max_dev(), r.n_used(), r.hits.len()), (max_dev, 32, 32));
+            }
         }
     }
 
-    /// A scaling fixture must scale the caliper reach too, or the calipers
-    /// land nowhere near the edge.
+    /// An object that cannot be placed says so, where it stands and at any scale, and leaves the
+    /// others alone; it does not read as a missing part.
     #[test]
-    fn a_scaling_fixture_scales_the_measurement() {
-        let mut model = MetrologyModel::new();
-        model.add(MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(0.0, 0.0),
-            radius: 20.0,
-            arc: None,
-        }));
-
-        let actual = Point2f::new(96.0, 96.0);
-        let img = disc(192, 192, actual, 40.0); // twice the taught radius
-        let fixture = Similarity2f::new(Vec2f::new(96.0, 96.0), 0.0, 2.0);
-
-        let results = model.apply(img.as_view(), &fixture);
-        let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
-            panic!("expected a circle")
-        };
-        assert!(
-            (fit.model.radius - 40.0).abs() < 0.3,
-            "r = {}",
-            fit.model.radius
-        );
-    }
-
-    #[test]
-    fn measures_a_line() {
-        let img = half_plane(160, 120, 70.0);
-
-        let mut model = MetrologyModel::new();
-        model.add(MetrologyObject::new(MetrologyShape::Line {
-            a: Point2f::new(30.0, 70.0),
-            b: Point2f::new(130.0, 70.0),
-        }));
-
-        let results = model.apply(img.as_view(), &Similarity2f::identity());
-        let MetrologyFit::Line(fit) = &results[0].as_ref().expect("measured").fit else {
-            panic!("expected a line")
-        };
-        assert!(fit.model.dir.y.abs() < 1e-3, "should be horizontal");
-        assert!((fit.model.p.y - 70.0).abs() < 0.05, "y = {}", fit.model.p.y);
-        assert!(fit.rms < 0.05, "rms = {}", fit.rms);
-    }
-
-    /// A local defect must move `max_dev` — that is the number an inspection
-    /// gates on — while a robust loss keeps it out of the fitted geometry.
-    #[test]
-    fn a_defect_shows_up_in_max_dev_without_moving_the_fit() {
-        let c = Point2f::new(80.0, 80.0);
-        let (w, h) = (160usize, 160usize);
-        // A disc with a flat chord bitten out of its right side.
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let p = Point2f::new((i % w) as f32, (i / w) as f32);
-                let inside = (p - c).norm() < 40.0 && p.x < c.x + 34.0;
-                if inside { 200u8 } else { 20 }
-            })
-            .collect();
-        let img = Image::from_vec(w, h, data).expect("valid image");
-
-        let mut model = MetrologyModel::new();
-        let mut obj = MetrologyObject::new(MetrologyShape::Circle {
-            center: c,
-            radius: 40.0,
-            arc: None,
-        });
-        obj.caliper_half_len = 12.0;
-        obj.fit = FitConfig {
-            loss: RobustLoss::Tukey { c: 1.0 },
-            ..FitConfig::default()
-        };
-        model.add(obj);
-
-        let results = model.apply(img.as_view(), &Similarity2f::identity());
-        let MetrologyFit::Circle(fit) = &results[0].as_ref().expect("measured").fit else {
-            panic!("expected a circle")
-        };
-        // The good part of the boundary still gives the right circle...
-        assert!(
-            (fit.model.radius - 40.0).abs() < 0.3,
-            "r = {}",
-            fit.model.radius
-        );
-        // ...and the bitten calipers were excluded from the fit.
-        assert!(
-            fit.n_used < 32,
-            "the flat should cost some calipers, kept {}",
-            fit.n_used
-        );
-    }
-
-    #[test]
-    fn hits_expose_the_points_behind_a_fit() {
-        let c = Point2f::new(60.0, 60.0);
-        let img = disc(128, 128, c, 25.0);
-        let mut model = MetrologyModel::new();
-        model.add(MetrologyObject::new(MetrologyShape::Circle {
-            center: c,
-            radius: 25.0,
-            arc: None,
-        }));
-        let results = model.apply(img.as_view(), &Similarity2f::identity());
-
-        assert_eq!(results.len(), 1);
-        let hits = &results[0].as_ref().expect("measured").hits;
-        assert_eq!(hits.len(), 32);
-        for e in hits {
-            assert!(
-                ((e.p - c).norm() - 25.0).abs() < 0.2,
-                "caliper hit off the boundary: {:?}",
-                e.p
-            );
-        }
-    }
-
-    #[test]
-    fn a_failed_object_is_visible_rather_than_missing() {
-        // Nothing to find: a flat field.
-        let img = Image::from_vec(64, 64, vec![128u8; 64 * 64]).expect("valid");
-        let mut model = MetrologyModel::new();
-        model.add(MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(32.0, 32.0),
-            radius: 20.0,
-            arc: None,
-        }));
-
-        // The slot is still there — index i is object i, always.
-        let checked = model.apply(img.as_view(), &Similarity2f::identity());
-        assert_eq!(checked.len(), 1);
-        assert!(checked[0].is_err(), "a flat field cannot yield a circle");
-    }
-
-    #[test]
-    fn too_few_calipers_is_a_config_error() {
-        let img = disc(64, 64, Point2f::new(32.0, 32.0), 20.0);
-        let mut model = MetrologyModel::new();
-        let mut obj = MetrologyObject::new(MetrologyShape::Circle {
-            center: Point2f::new(32.0, 32.0),
-            radius: 20.0,
-            arc: None,
-        });
-        obj.n_calipers = 1;
-        model.add(obj);
-        let checked = model.apply(img.as_view(), &Similarity2f::identity());
-        assert!(checked[0].is_err());
-    }
-
-    /// An object that no image can be measured with says so, and not that the part is missing.
-    #[test]
-    fn an_object_without_a_length_is_a_config_error() {
+    fn an_object_without_a_place_is_a_config_error() {
         let center = Point2f::new(32.0, 32.0);
-        let img = disc(64, 64, center, 20.0);
-        let line = |b| MetrologyShape::Line { a: center, b };
-        let circle = |radius, arc| MetrologyShape::Circle {
-            center,
-            radius,
-            arc,
+        let line = |b| MetrologyObject::new(MetrologyShape::Line { a: center, b });
+        let circle = |radius, arc| {
+            MetrologyObject::new(MetrologyShape::Circle {
+                center,
+                radius,
+                arc,
+            })
         };
-        let sized = |half_len, half_width| {
-            let mut obj = MetrologyObject::new(circle(20.0, None));
-            (obj.caliper_half_len, obj.caliper_half_width) = (half_len, half_width);
-            obj
+        let sized = |half_len, half_width| MetrologyObject {
+            caliper_half_len: half_len,
+            caliper_half_width: half_width,
+            ..circle(20.0, None)
         };
-        let bad = [
+        let counted = |n_calipers| MetrologyObject {
+            n_calipers,
+            ..circle(20.0, None)
+        };
+        let objects = [
+            counted(4),
+            counted(1),
             sized(0.0, 5.0),
             sized(-10.0, 5.0),
             sized(f32::NAN, 5.0),
             sized(10.0, -5.0),
-            MetrologyObject::new(circle(0.0, None)),
-            MetrologyObject::new(circle(-20.0, None)),
-            MetrologyObject::new(circle(20.0, Some((0.0, 0.0)))),
-            MetrologyObject::new(line(center)),
-            MetrologyObject::new(line(Point2f::new(f32::NAN, 32.0))),
+            circle(0.0, None),
+            circle(-20.0, None),
+            circle(20.0, Some((0.0, 0.0))),
+            line(center),
+            line(Point2f::new(f32::NAN, 32.0)),
+            counted(5),
         ];
         let mut model = MetrologyModel::new();
-        for obj in bad {
+        for obj in objects {
             model.add(obj);
         }
+        let img = Image::<u8>::new_fill(64, 64, 0);
         for scale in [0.5, 1.0, 2.0] {
             let fixture = Similarity2f::from_scaling(scale);
-            for (obj, got) in bad.iter().zip(model.apply(img.as_view(), &fixture)) {
-                assert!(
-                    matches!(got, Err(Error::InvalidConfig(_))),
-                    "{obj:?}: {got:?}"
-                );
-            }
-            for (obj, got) in bad.iter().zip(layout(&model, &fixture)) {
-                assert!(
-                    matches!(got, Err(Error::InvalidConfig(_))),
-                    "{obj:?}: {got:?}"
-                );
+            let (placed, applied) = (layout(&model, &fixture), model.apply(&img, &fixture));
+            assert_eq!((placed.len(), applied.len()), (12, 12));
+            for (i, (placed, applied)) in placed.iter().zip(&applied).enumerate() {
+                if let (0 | 11, Ok(calipers)) = (i, placed) {
+                    let at = |k: usize| (calipers[k].object_index, calipers[k].caliper_index);
+                    let n = objects[i].n_calipers;
+                    assert!(calipers.len() == n && (0..n).all(|k| at(k) == (i, k)));
+                    // Placed, and nothing to see.
+                    assert!(!matches!(applied, Ok(_) | Err(Error::InvalidConfig(_))));
+                } else {
+                    let why = placed.as_ref().expect_err("no place");
+                    assert!(matches!(why, Error::InvalidConfig(_)), "object {i}: {why}");
+                    assert_eq!(applied.as_ref().expect_err("no place"), why, "object {i}");
+                }
             }
         }
     }

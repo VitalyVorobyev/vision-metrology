@@ -8,7 +8,7 @@ use vm_wasm::caliper::{self, CaliperConfig};
 use vm_wasm::contour_primitives::{self, ContourPrimitivesConfig, PrimitiveDto};
 use vm_wasm::image_view;
 use vm_wasm::laser_stripe::{self, LaserAxis, LaserStripeConfig};
-use vm_wasm::shape_match::{self, MatchDto, RefinementDoc, ShapeMatchConfig};
+use vm_wasm::shape_match::{self, RefinementDoc, ShapeMatchConfig};
 
 const DARK: f32 = 40.0;
 const BRIGHT: f32 = 200.0;
@@ -65,31 +65,6 @@ fn part_scene() -> Vec<u8> {
     })
 }
 
-/// Translation that best moves the true outline onto the contour (least
-/// squares over the points' signed distances), and the mean distance. A
-/// half-pixel convention error would show up as ~0.7 px.
-fn contour_offset(m: &MatchDto, center: [f32; 2], angle: f32) -> (f32, f32) {
-    let sdf = |x: f32, y: f32| {
-        let p = to_part(x, y, center, angle);
-        part_sdf(p[0], p[1])
-    };
-    let (mut xx, mut xy, mut yy, mut bx, mut by, mut abs) = (0.0, 0.0, 0.0, 0.0, 0.0, 0.0);
-    for &[x, y] in &m.contour {
-        let d = sdf(x, y);
-        let gx = (sdf(x + 0.05, y) - sdf(x - 0.05, y)) / 0.1;
-        let gy = (sdf(x, y + 0.05) - sdf(x, y - 0.05)) / 0.1;
-        xx += gx * gx;
-        xy += gx * gy;
-        yy += gy * gy;
-        bx += d * gx;
-        by += d * gy;
-        abs += d.abs();
-    }
-    let det = xx * yy - xy * xy;
-    let (tx, ty) = ((yy * bx - xy * by) / det, (xx * by - xy * bx) / det);
-    (tx.hypot(ty), abs / m.contour.len() as f32)
-}
-
 /// Teach the part at `C0` and check both copies against truth.
 fn check_both_parts(refinement: RefinementDoc, position_tol: f32) {
     let pixels = part_scene();
@@ -125,9 +100,13 @@ fn check_both_parts(refinement: RefinementDoc, position_tol: f32) {
         assert!(err < position_tol, "position error {err}");
         assert!((m.angle_deg - angle).abs() < 0.5, "angle {}", m.angle_deg);
         assert!(m.scale.is_none());
-        let (offset, mean_abs) = contour_offset(m, center, angle);
-        assert!(offset < position_tol, "contour offset {offset}");
-        assert!(mean_abs < 0.35, "contour distance {mean_abs}");
+        // Half a pixel in x and y would make it 0.4 or 0.5 px.
+        let off = m.contour.iter().map(|&[x, y]| {
+            let p = to_part(x, y, center, angle);
+            part_sdf(p[0], p[1]).abs()
+        });
+        let mean = off.sum::<f32>() / m.contour.len() as f32;
+        assert!(mean < 0.1, "contour distance {mean}");
     }
 }
 
@@ -160,14 +139,6 @@ fn shape_match_searches_scale_when_asked() {
 }
 
 #[test]
-fn shape_match_on_a_uniform_image_cannot_teach() {
-    let pixels = vec![90u8; 320 * 240];
-    let img = image_view(&pixels, 320, 240).unwrap();
-    let err = shape_match::run(img, ROI, &ShapeMatchConfig::default()).unwrap_err();
-    assert!(err.contains("cannot teach a model"), "{err}");
-}
-
-#[test]
 fn caliper_measures_a_bar_to_subpixel_truth() {
     let (left, right) = (40.3f32, 71.8f32);
     let pixels = render(128, 96, |x, _| x >= left && x < right);
@@ -189,31 +160,25 @@ fn caliper_measures_a_bar_to_subpixel_truth() {
 }
 
 #[test]
-fn caliper_is_unbiased_on_a_tilted_edge() {
-    // A half plane whose boundary passes through (60.4, 47.7), normal at 25°.
-    let (s, c) = 25f32.to_radians().sin_cos();
-    let p = [60.4f32, 47.7];
-    let pixels = render(128, 96, |x, y| (x - p[0]) * c + (y - p[1]) * s >= 0.0);
-    let img = image_view(&pixels, 128, 96).unwrap();
-    let out = caliper::run(
-        img,
-        [p[0] - 20.0 * c, p[1] - 20.0 * s],
-        [p[0] + 25.0 * c, p[1] + 25.0 * s],
-        &CaliperConfig::default(),
-    )
-    .unwrap();
-    assert_eq!(out.edges.len(), 1);
-    let e = &out.edges[0];
-    assert!((e.x - p[0]).hypot(e.y - p[1]) < 0.05, "({}, {})", e.x, e.y);
-}
+fn a_uniform_image_holds_nothing() {
+    let pixels = vec![90u8; 64 * 48];
+    let img = || image_view(&pixels, 64, 48).unwrap();
+    let roi = [4.0, 4.0, 40.0, 40.0];
+    let err = shape_match::run(img(), roi, &ShapeMatchConfig::default()).unwrap_err();
+    assert!(err.contains("cannot teach a model"), "{err}");
 
-#[test]
-fn caliper_reports_why_nothing_was_found() {
-    let pixels = vec![90u8; 64 * 64];
-    let img = image_view(&pixels, 64, 64).unwrap();
-    let out = caliper::run(img, [10.0, 30.0], [50.0, 30.0], &CaliperConfig::default()).unwrap();
+    let out = caliper::run(img(), [10.0, 30.0], [50.0, 30.0], &CaliperConfig::default()).unwrap();
     assert_eq!(out.rejected.as_deref(), Some("no_edge"));
     assert!(out.edges.is_empty() && out.pairs.is_empty());
+
+    let out = laser_stripe::run(img(), &LaserStripeConfig::default()).unwrap();
+    assert_eq!((out.scan_count, out.valid_count), (48, 0));
+    assert_eq!(out.mean_width, None);
+    assert!(out.samples.iter().all(|s| !s.valid && s.center.is_none()));
+
+    let out = contour_primitives::run(img(), &ContourPrimitivesConfig::default()).unwrap();
+    assert_eq!(out.edgel_count, 0);
+    assert!(out.polylines.is_empty() && out.primitives.is_empty() && out.junctions.is_empty());
 }
 
 #[test]
@@ -245,19 +210,6 @@ fn laser_stripe_centres_rows_and_columns() {
 }
 
 #[test]
-fn laser_stripe_on_a_uniform_image_has_no_valid_sample() {
-    let pixels = vec![90u8; 64 * 48];
-    let out = laser_stripe::run(
-        image_view(&pixels, 64, 48).unwrap(),
-        &LaserStripeConfig::default(),
-    )
-    .unwrap();
-    assert_eq!((out.scan_count, out.valid_count), (48, 0));
-    assert_eq!(out.mean_width, None);
-    assert!(out.samples.iter().all(|s| !s.valid && s.center.is_none()));
-}
-
-#[test]
 fn contour_primitives_fit_a_disc_and_a_rectangle() {
     let (cx, cy, r) = (70.3f32, 80.7f32, 40.25f32);
     let (x0, x1, y0, y1) = (150.25f32, 220.6f32, 40.7f32, 120.3f32);
@@ -285,21 +237,9 @@ fn contour_primitives_fit_a_disc_and_a_rectangle() {
             PrimitiveDto::Line { p0, p1, .. } if p0[0] > 130.0 => {
                 lines += 1;
                 // Each side lies on one of the four true lines.
-                let off = |a: f32, b: f32| {
-                    [
-                        (a - x0).abs().max((b - x0).abs()),
-                        (a - x1).abs().max((b - x1).abs()),
-                    ]
-                };
-                let offy = |a: f32, b: f32| {
-                    [
-                        (a - y0).abs().max((b - y0).abs()),
-                        (a - y1).abs().max((b - y1).abs()),
-                    ]
-                };
-                let best = off(p0[0], p1[0])
+                let best = [(0, x0), (0, x1), (1, y0), (1, y1)]
+                    .map(|(axis, at)| (p0[axis] - at).abs().max((p1[axis] - at).abs()))
                     .into_iter()
-                    .chain(offy(p0[1], p1[1]))
                     .fold(f32::INFINITY, f32::min);
                 assert!(best < 0.15, "line {p0:?} {p1:?} is {best} px off");
             }
@@ -308,18 +248,6 @@ fn contour_primitives_fit_a_disc_and_a_rectangle() {
     }
     assert!(arcs >= 1 && lines == 4, "{arcs} arcs, {lines} lines");
     assert!(out.edgel_count > 400 && !out.polylines.is_empty());
-}
-
-#[test]
-fn contour_primitives_on_a_uniform_image_are_empty() {
-    let pixels = vec![90u8; 64 * 64];
-    let out = contour_primitives::run(
-        image_view(&pixels, 64, 64).unwrap(),
-        &ContourPrimitivesConfig::default(),
-    )
-    .unwrap();
-    assert_eq!(out.edgel_count, 0);
-    assert!(out.polylines.is_empty() && out.primitives.is_empty() && out.junctions.is_empty());
 }
 
 #[test]
@@ -351,35 +279,37 @@ fn degenerate_images_and_arguments_never_panic() {
 #[test]
 fn bad_input_is_an_error_with_a_reason() {
     let pixels = vec![0u8; 64 * 64];
-    let err = |r: Result<String, String>| r.unwrap_err();
-    assert!(err(laser_stripe::run_json(&pixels, 64, 63, "{}")).contains("expected 4032 bytes"));
-    assert!(err(laser_stripe::run_json(&pixels, 0, 0, "{}")).contains("must be positive"));
-    assert!(err(laser_stripe::run_json(&pixels, u32::MAX, u32::MAX, "{}")).contains("expected"));
-    assert!(err(laser_stripe::run_json(&pixels, 64, 64, "")).contains("invalid config"));
-    assert!(err(laser_stripe::run_json(&pixels, 64, 64, r#"{"sigmas":1}"#)).contains("sigmas"));
-    assert!(err(laser_stripe::run_json(&pixels, 64, 64, r#"{"sigma":0}"#)).contains("sigma"));
-    assert!(err(laser_stripe::run_json(&pixels, 64, 64, r#"{"sigma":1e39}"#)).contains("sigma"));
-    for roi in [
-        [f32::NAN, 0.0, 10.0, 10.0],
-        [0.0, 0.0, 65.0, 10.0],
-        [0.0, 0.0, -1.0, 10.0],
-    ] {
-        assert!(err(shape_match::run_json(&pixels, 64, 64, roi, "{}")).contains("region"));
-    }
-    let bad = r#"{"proposal_min_score":0.9,"min_score":0.5}"#;
+    let laser = |w, h, cfg: &str| laser_stripe::run_json(&pixels, w, h, cfg);
+    let shape = |roi, cfg: &str| shape_match::run_json(&pixels, 64, 64, roi, cfg);
+    let caliper = |start, end| caliper::run_json(&pixels, 64, 64, start, end, "{}");
     let roi = [0.0, 0.0, 32.0, 32.0];
-    assert!(err(shape_match::run_json(&pixels, 64, 64, roi, bad)).contains("proposal_min_score"));
-    let bad = r#"{"min_score":1.5}"#;
-    assert!(err(shape_match::run_json(&pixels, 64, 64, roi, bad)).contains("min_score"));
-    let bad = r#"{"refinement":"interpolate"}"#;
-    assert!(err(shape_match::run_json(&pixels, 64, 64, roi, bad)).contains("single_fit"));
-    for (start, end) in [
-        ([f32::NAN, 0.0], [10.0, 0.0]),
-        ([0.0, 0.0], [1.0e9, 0.0]),
-        ([5.0, 5.0], [5.0, 5.0]),
+    let crossed = r#"{"hysteresis":{"manual":{"low":30,"high":10}}}"#;
+    for (result, says) in [
+        (laser(64, 63, "{}"), "expected 4032 bytes"),
+        (laser(0, 0, "{}"), "must be positive"),
+        (laser(u32::MAX, u32::MAX, "{}"), "expected"),
+        (laser(64, 64, ""), "invalid config"),
+        (laser(64, 64, r#"{"sigmas":1}"#), "sigmas"),
+        (laser(64, 64, r#"{"sigma":0}"#), "sigma"),
+        (laser(64, 64, r#"{"sigma":1e39}"#), "sigma"),
+        (shape([f32::NAN, 0.0, 10.0, 10.0], "{}"), "region"),
+        (shape([0.0, 0.0, 65.0, 10.0], "{}"), "region"),
+        (shape([0.0, 0.0, -1.0, 10.0], "{}"), "region"),
+        (
+            shape(roi, r#"{"proposal_min_score":0.9,"min_score":0.5}"#),
+            "proposal_min_score",
+        ),
+        (shape(roi, r#"{"min_score":1.5}"#), "min_score"),
+        (shape(roi, r#"{"refinement":"interpolate"}"#), "single_fit"),
+        (caliper([f32::NAN, 0.0], [10.0, 0.0]), ""),
+        (caliper([0.0, 0.0], [1.0e9, 0.0]), ""),
+        (caliper([5.0, 5.0], [5.0, 5.0]), ""),
+        (
+            contour_primitives::run_json(&pixels, 64, 64, crossed),
+            "hysteresis.high",
+        ),
     ] {
-        assert!(caliper::run_json(&pixels, 64, 64, start, end, "{}").is_err());
+        let error = result.expect_err(says);
+        assert!(error.contains(says), "{error}");
     }
-    let bad = r#"{"hysteresis":{"manual":{"low":30,"high":10}}}"#;
-    assert!(err(contour_primitives::run_json(&pixels, 64, 64, bad)).contains("hysteresis.high"));
 }

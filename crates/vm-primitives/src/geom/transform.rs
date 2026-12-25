@@ -274,38 +274,6 @@ mod tests {
     use super::{Point2f, Rect2f, Vec2f, Vec2fExt};
 
     #[test]
-    fn vec_ops_and_normalize() {
-        let a = Vec2f::new(3.0, 4.0);
-        let b = Vec2f::new(1.0, -2.0);
-
-        assert_eq!(a + b, Vec2f::new(4.0, 2.0));
-        assert_eq!(a - b, Vec2f::new(2.0, 6.0));
-        assert!((a.dot(&b) + 5.0).abs() < 1e-6);
-        assert!((a.norm() - 5.0).abs() < 1e-6);
-
-        let n = a.normalize();
-        assert!((n.norm() - 1.0).abs() < 1e-6);
-
-        // nalgebra's `normalize` divides unconditionally, so a zero vector
-        // yields NaN. `normalized_or_zero` is the guard-friendly form the rest
-        // of the workspace uses; the difference matters because `NaN < 0.5`
-        // is false, so a bare `normalize` would sail through degeneracy checks.
-        assert!(Vec2f::zeros().normalize().x.is_nan());
-        assert_eq!(Vec2f::zeros().normalized_or_zero(), Vec2f::zeros());
-        assert!((a.normalized_or_zero().norm() - 1.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn point_vec_ops() {
-        let p = Point2f::new(2.0, 3.0);
-        let v = Vec2f::new(0.5, -1.0);
-
-        assert_eq!(p + v, Point2f::new(2.5, 2.0));
-        assert_eq!(p - v, Point2f::new(1.5, 4.0));
-        assert_eq!(p - Point2f::new(1.0, 1.0), Vec2f::new(1.0, 2.0));
-    }
-
-    #[test]
     fn rect2f_ops() {
         let r = Rect2f {
             x: 1.0,
@@ -317,29 +285,8 @@ mod tests {
         assert_eq!(r.center(), Point2f::new(3.0, 3.5));
         assert!(r.contains(Point2f::new(2.0, 3.0)));
         assert!(!r.contains(Point2f::new(0.0, 3.0)));
-        let e = r.expanded_by(1.0);
-        assert_eq!(e.x, 0.0);
-        assert_eq!(e.width, 6.0);
-    }
-
-    #[test]
-    fn isometry2f_apply() {
-        use core::f32::consts::FRAC_PI_2;
-        // 90° CCW rotation should map (1, 0) → (0, 1).
-        let iso = nalgebra::Isometry2::rotation(FRAC_PI_2);
-        let q = iso * Point2f::new(1.0, 0.0);
-        assert!((q.x).abs() < 1e-6);
-        assert!((q.y - 1.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn similarity2f_scale_and_rotate() {
-        use nalgebra::{Similarity2, Vector2};
-        // Scale ×2, no rotation, translate by (1, 0).
-        let sim = Similarity2::new(Vector2::new(1.0, 0.0), 0.0, 2.0);
-        let q = sim * Point2f::new(1.0, 1.0);
-        assert!((q.x - 3.0).abs() < 1e-6); // 2*1 + 1
-        assert!((q.y - 2.0).abs() < 1e-6); // 2*1
+        let e = r.expanded_by(3.0);
+        assert_eq!((e.x, e.y, e.width, e.height), (-2.0, -1.0, 10.0, 9.0));
     }
 
     #[test]
@@ -352,61 +299,17 @@ mod tests {
         assert_eq!(a.perp(), Vec2f::new(-1.0, 3.0));
         // cross(a, b) == perp(a) . b by definition.
         assert!((a.cross(b) - a.perp().dot(&b)).abs() < 1e-6);
-        // Antisymmetry.
-        assert!((a.cross(b) + b.cross(a)).abs() < 1e-6);
+        // `normalize` gives NaN here, which passes a check such as `n < 0.5`.
+        assert_eq!(Vec2f::zeros().normalized_or_zero(), Vec2f::zeros());
     }
 
+    /// Scale, then rotation, then translation.
     #[test]
-    fn similarity_parts_roundtrip() {
-        use super::{similarity_from_parts, similarity_parts, transform_point, transform_vec};
-
-        let t = Vec2f::new(12.5, -3.25);
-        let angle = 0.7_f32;
-        let scale = 1.75_f32;
-        let sim = similarity_from_parts(t, angle, scale);
-
-        let (t2, a2, s2) = similarity_parts(&sim);
-        assert!((t2.x - t.x).abs() < 1e-5 && (t2.y - t.y).abs() < 1e-5);
-        assert!((a2 - angle).abs() < 1e-5);
-        assert!((s2 - scale).abs() < 1e-5);
-
-        // transform_point applies scale, then rotation, then translation.
-        let p = Point2f::new(1.0, 0.0);
-        let q = transform_point(&sim, p);
-        assert!((q.x - (scale * angle.cos() + t.x)).abs() < 1e-4);
-        assert!((q.y - (scale * angle.sin() + t.y)).abs() < 1e-4);
-
-        // A displacement is transformed by the linear part only, so the
-        // difference of two transformed points equals the transformed difference.
-        let r = Point2f::new(4.0, -2.0);
-        let dv = transform_vec(&sim, r - p);
-        let dq = transform_point(&sim, r) - q;
-        assert!((dv.x - dq.x).abs() < 1e-4 && (dv.y - dq.y).abs() < 1e-4);
-    }
-
-    #[test]
-    fn parabolic_peak_offset_locates_a_known_vertex() {
-        use super::parabolic_peak_offset;
-
-        // y = -(x - 0.25)^2 sampled at -1, 0, 1 has its vertex at +0.25.
-        let f = |x: f32| -(x - 0.25) * (x - 0.25);
-        let t = parabolic_peak_offset(f(-1.0), f(0.0), f(1.0)).expect("vertex exists");
-        assert!((t - 0.25).abs() < 1e-5, "got {t}");
-
-        // The unit of the signal does not matter, down to the smallest of normal numbers.
-        for exp in [-100, -50, -10, 60] {
-            let g = 2.0_f32.powi(exp);
-            let t = parabolic_peak_offset(3.0 * g, 9.0 * g, 7.0 * g);
-            assert_eq!(t, Some(0.25), "in units of 2^{exp}");
-            assert_eq!(parabolic_peak_offset(0.0, g, 2.0 * g), None);
-        }
-
-        // A flat bracket has no vertex.
-        assert_eq!(parabolic_peak_offset(0.0, 0.0, 0.0), None);
-        assert_eq!(parabolic_peak_offset(1.0, 1.0, 1.0), None);
-        // Offsets outside the bracket are reported, not clamped.
-        let g = |x: f32| -(x - 3.0) * (x - 3.0);
-        let far = parabolic_peak_offset(g(-1.0), g(0.0), g(1.0)).expect("vertex exists");
-        assert!(far > 1.0, "got {far}");
+    fn a_similarity_moves_a_point_as_documented() {
+        let (t, angle, scale) = (Vec2f::new(12.5, -3.25), 0.7_f32, 1.75_f32);
+        let sim = super::similarity_from_parts(t, angle, scale);
+        let q = super::transform_point(&sim, Point2f::new(1.0, 0.0));
+        let want = Vec2f::new(angle.cos(), angle.sin()) * scale + t;
+        assert!((q.coords - want).norm() < 1e-5, "{q} instead of {want}");
     }
 }

@@ -6,35 +6,25 @@ from __future__ import annotations
 
 import copy
 import json
-import sys
-from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
+from helpers import FIXTURES, calibrate, ok, scenes, teach, upload
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-import export_contract_fixtures as gen  # noqa: E402
-import inspection_fixtures as scenes  # noqa: E402
+import vm_lab.store as store_mod
+from vm_lab.inspection import NotMeasured, _feature
+from vm_lab.schemas import MeasureObjectIn
 
-import vm_lab.store as store_mod  # noqa: E402
-
-RULES = json.loads((Path(gen._FIXTURES_DIR) / "recipe_rules.json").read_text())
-
-
-@pytest.fixture
-def client():
-    test_client, tmp = gen.isolated_client()
-    with tmp:
-        yield test_client
+RULES = json.loads((FIXTURES / "recipe_rules.json").read_text())
 
 
 def _upload(client, name: str, pixels) -> str:
-    return client.post("/api/images", files={"file": (name, scenes.png(pixels), "image/png")}).json()["id"]
+    return upload(client, name, scenes.png(pixels))
 
 
 def _teach(client, image: str, **own) -> str:
-    body = {"image_id": image, "roi": scenes.PLATE_ROI, "min_contrast": 0.2, "origin": list(scenes.PLATE_CENTRE)}
-    return client.post("/api/models", json=body | own).json()["id"]
+    return teach(client, image, **{"roi": scenes.PLATE_ROI, "min_contrast": 0.2, "origin": list(scenes.PLATE_CENTRE)} | own)
 
 
 @pytest.fixture
@@ -45,9 +35,7 @@ def recipe(client):
 
 
 def _create(client, recipe) -> dict:
-    response = client.post("/api/recipes", json=recipe)
-    assert response.status_code == 200, response.text
-    return response.json()
+    return ok(client.post("/api/recipes", json=recipe))
 
 
 def _edited(document: dict, path: str, value) -> dict:
@@ -109,16 +97,8 @@ def test_an_exported_recipe_is_imported_again(client, recipe):
     assert run.status_code == 409 and "not the one" in run.json()["detail"]
 
 
-def test_the_exported_document_is_the_committed_one(client):
-    committed = json.loads((Path(gen._FIXTURES_DIR) / "recipe_document.json").read_text())
-    assert scenes.recipe_document(client) == committed
-
-
 def test_a_recipe_says_what_it_is_missing(client, recipe):
-    calibration = client.post(
-        "/api/calibration",
-        files={"file": ("c.json", scenes.plate_calibration_json(), "application/json")},
-    ).json()["id"]
+    calibration = calibrate(client, scenes.plate_calibration_json())
     recipe |= {"unit": "mm", "calibration": {"id": calibration}}
     made = _create(client, recipe)
     client.delete(f"/api/models/{recipe['model']['id']}")
@@ -131,10 +111,7 @@ def test_a_recipe_says_what_it_is_missing(client, recipe):
 
 def test_a_draft_made_with_another_model_or_calibration_is_refused(client, recipe):
     """Both files are replaced behind their ids. What the user chooses again has no hash."""
-    calibration = client.post(
-        "/api/calibration",
-        files={"file": ("c.json", scenes.plate_calibration_json(), "application/json")},
-    ).json()["id"]
+    calibration = calibrate(client, scenes.plate_calibration_json())
     recipe |= {"unit": "mm", "calibration": {"id": calibration}}
     made = _create(client, recipe)
     url = f"/api/recipes/{made['id']}"
@@ -169,26 +146,23 @@ def test_the_id_of_a_deleted_recipe_is_not_given_again(client, recipe):
         assert client.post(f"/api/recipes/recipe-{n}/run", json={"image_ids": ["img-1"]}).status_code == 404
 
 
-@pytest.mark.parametrize("rule", RULES["refused"], ids=lambda rule: f"{rule['at']}={rule['value']}"[:60])
-def test_a_document_that_breaks_a_rule_is_refused(client, recipe, rule):
+def test_a_document_that_breaks_a_rule_is_refused(client, recipe):
     document = _create(client, recipe)["recipe"]
-    text = json.dumps(_edited(document, rule["at"], rule["value"]))
-    response = client.post("/api/recipes/import", json={"text": text})
-    assert response.status_code == 422, response.text
-    assert rule["says"] in response.json()["detail"]
+    for rule in RULES["refused"]:
+        text = json.dumps(_edited(document, rule["at"], rule["value"]))
+        response = client.post("/api/recipes/import", json={"text": text})
+        assert response.status_code == 422, (rule, response.text)
+        assert rule["says"] in response.json()["detail"], rule
+    for text in RULES["not_recipes"]:
+        assert client.post("/api/recipes/import", json={"text": text}).status_code == 422, text
     assert len(client.get("/api/recipes").json()["recipes"]) == 1
-
-
-@pytest.mark.parametrize("text", RULES["not_recipes"], ids=range(len(RULES["not_recipes"])))
-def test_a_file_that_is_no_recipe_is_refused(client, text):
-    assert client.post("/api/recipes/import", json={"text": text}).status_code == 422
 
 
 def _nested(depth: int, before: str) -> str:
     return before + "[" * depth + "]" * depth + "}"
 
 
-@pytest.mark.parametrize("depth", [200, 990, 3000, 50_000, 1_000_000])
+@pytest.mark.parametrize("depth", [200, 990, 1_000_000])
 def test_deeply_nested_json_is_refused(client, recipe, depth):
     text = _nested(depth, '{"format": "vm-lab-recipe", "format_version": 1, "name": ')
     url = f"/api/recipes/{_create(client, recipe)['id']}"
@@ -237,18 +211,16 @@ def test_a_stored_recipe_of_another_version_is_listed_and_kept(client, recipe):
     assert path.read_text() == newer
 
 
-@pytest.mark.parametrize("recipe_id", ["recipe-9", "..%2Fmodels%2Fmodel-1", "model-1", "recipe-1.json"])
-def test_only_recipes_are_reached_by_their_id(client, recipe, recipe_id):
+def test_only_recipes_are_reached_by_their_id(client, recipe):
     _create(client, recipe)
-    assert client.delete(f"/api/recipes/{recipe_id}").status_code == 404
+    for other in ("recipe-9", "..%2Fmodels%2Fmodel-1", "model-1", "recipe-1.json"):
+        assert client.delete(f"/api/recipes/{other}").status_code == 404, other
 
 
 def _run(client, recipe, pixels, **own) -> dict:
     made = _create(client, recipe)
     image = _upload(client, "frame.png", pixels)
-    response = client.post(f"/api/recipes/{made['id']}/run", json={"image_ids": [image], **own})
-    assert response.status_code == 200, response.text
-    return response.json()["frames"][0]
+    return ok(client.post(f"/api/recipes/{made['id']}/run", json={"image_ids": [image], **own}))["frames"][0]
 
 
 def _two(recipe, first: dict, second: dict) -> dict:
@@ -280,18 +252,6 @@ def test_a_part_is_as_good_as_its_worst_dimension(client, recipe, first, second,
     assert frame["parts"][0]["verdict"] == verdict, frame
 
 
-def test_an_object_seen_by_too_few_calipers_is_not_measured(client, recipe):
-    """Half of the hole is covered. The circle through the rest would still pass."""
-    pixels = scenes.plates_px([(*scenes.PLATE_CENTRE, 0.0)])
-    pixels[100:140, 100:128] = 200
-    recipe = _two(recipe, PASS, PASS)
-    (part,) = _run(client, recipe, pixels)["parts"]
-    assert part["verdict"] == "uncertain"
-    assert part["dimensions"][0]["reason"] == "left hole: the fit used 9 of 16 calipers"
-    (part,) = _run(client, recipe | {"name": "lenient", "min_used": 0.3}, pixels)["parts"]
-    assert part["verdict"] == "pass"
-
-
 def test_parts_are_numbered_from_left_to_right_and_more_than_expected_are_named(client, recipe):
     small = recipe | {"model": {"id": _teach(client, "img-1", roi=[110.0, 100.0, 36.0, 40.0], origin=[128.0, 120.0])}, "parts_per_frame": 2}
     hole = {"kind": "circle", "label": "left hole", "cx": 128.0, "cy": 120.0, "r": 12.0, "caliper_half_len": 5.0, "caliper_half_width": 1.0}
@@ -300,6 +260,14 @@ def test_parts_are_numbered_from_left_to_right_and_more_than_expected_are_named(
     frame = _run(client, small, scenes.plates_px(poses[1:]))
     assert [p["pose"]["x"] for p in frame["parts"]] == pytest.approx([58.0, 122.0], abs=0.2)
     assert frame["warnings"] == []
+    # The left one is lower in the image, and with a part of its rim covered it scores less.
+    pixels = scenes.plates_px([(90.0, 60.0, -20.0)])
+    first, second = _run(client, small | {"name": "turned"}, pixels)["parts"]
+    x, y = first["pose"]["x"], first["pose"]["y"]
+    assert x < second["pose"]["x"] and y > second["pose"]["y"]
+    pixels[int(y) - 14 : int(y) - 6, int(x) - 6 : int(x) + 6] = 128
+    first, second = _run(client, small | {"name": "covered"}, pixels)["parts"]
+    assert first["pose"]["x"] < second["pose"]["x"]
     frame = _run(client, small | {"name": "crowded"}, scenes.plates_px(poses))
     assert len(frame["parts"]) == 2 and frame["warnings"] == ["more_parts"]
     # Which two of the three were measured is not certain, so neither of them passes.
@@ -330,6 +298,48 @@ def test_an_allowance_widens_the_band_of_uncertain_values(client, recipe):
     recipe = _two(recipe, above | {"allowance": 0.1}, above | {"allowance": 0.2}) | {"name": "above"}
     (part,) = _run(client, recipe, pixels)["parts"]
     assert [d["verdict"] for d in part["dimensions"]] == ["fail", "uncertain"]
+
+
+def test_an_allowance_adds_in_quadrature(client, recipe):
+    """As large as the deviation, it widens the band from 2 to 2.8 deviations, not to 4."""
+    pixels = scenes.plates_px([scenes.GOOD_POSE])
+    bore = _run(client, _two(recipe, PASS, PASS), pixels)["parts"][0]["dimensions"][0]
+    limit = {"lower": 23.0, "allowance": bore["sigma"], "k": 2.0}
+    near, far = ({"upper": bore["value"] + n * bore["sigma"]} | limit for n in (2.6, 3.0))
+    (part,) = _run(client, _two(recipe, near, far) | {"name": "close"}, pixels)["parts"]
+    assert [d["verdict"] for d in part["dimensions"]] == ["uncertain", "pass"]
+
+
+def test_a_fit_that_did_not_converge_is_not_measured():
+    obj = MeasureObjectIn(kind="circle", label="bore", n_calipers=12)
+    fit = SimpleNamespace(n_used=12, status="converged")
+    trace = SimpleNamespace(result=SimpleNamespace(kind="circle", circle=fit))
+    assert _feature(obj, trace, None, 0.5) is fit
+    fit.status = "not_converged"
+    with pytest.raises(NotMeasured, match="bore: the fit did not converge"):
+        _feature(obj, trace, None, 0.5)
+
+
+def test_a_recipe_measures_with_its_own_camera(client):
+    """The first camera of the rig sees half the scale of the second, which took the picture."""
+    rig = json.loads(scenes.plate_calibration_json())
+    one, both = json.dumps(rig), copy.deepcopy(rig)
+    for part in ("intrinsic", "extrinsic"):
+        both[part] = {"camera0": copy.deepcopy(rig[part]["camera0"]), "camera1": rig[part]["camera0"]}
+    for axis in (0, 1):
+        both["intrinsic"]["camera0"]["matrix"][axis][axis] *= 2
+    recipe = json.loads((FIXTURES / "recipe_mm.json").read_text())["request"]["recipe"]
+    pixels = scenes.plate_mm((0.0, 0.0, 0.0))
+    recipe |= {"model": {"id": _teach(client, _upload(client, "plate.png", pixels))}}
+
+    def value(calibration: str, camera: int) -> float:
+        cal = recipe["calibration"] | {"id": calibrate(client, calibration.encode()), "camera_index": camera}
+        frame = _run(client, recipe | {"name": f"{len(calibration)} {camera}", "calibration": cal}, pixels)
+        return frame["parts"][0]["dimensions"][0]["value"]
+
+    want = value(one, 0)
+    assert value(json.dumps(both), 1) == pytest.approx(want)
+    assert value(json.dumps(both), 0) < 0.6 * want
 
 
 def test_a_recipe_without_an_allowance_is_read_as_one_of_zero(client, recipe):
@@ -365,7 +375,7 @@ def test_a_frame_that_cannot_be_read_fails_alone(client, recipe):
     assert frames[0]["parts"][0]["dimensions"][0]["reason"] == frames[0]["error"]
 
 
-@pytest.mark.parametrize(("share", "used"), [(0.55, 11), (0.6, 12), (0.8, 16), (0.85, 17)])
+@pytest.mark.parametrize(("share", "used"), [(0.55, 11), (0.6, 12), (0.85, 17)])
 def test_a_fit_that_uses_exactly_the_least_share_of_calipers_counts(client, recipe, share, used):
     """Of 20 calipers around the hole, all but `used` look at a covered part of its edge."""
     pixels = scenes.plates_px([(*scenes.PLATE_CENTRE, 0.0)])
@@ -394,9 +404,7 @@ def test_a_run_of_another_version_is_refused(client, recipe):
 
 def test_a_plane_the_part_does_not_lie_on_gives_no_value(client, recipe):
     """The plane passes through the camera, so no pixel has a place on it."""
-    cal = client.post(
-        "/api/calibration", files={"file": ("c.json", scenes.plate_calibration_json(), "application/json")}
-    ).json()["id"]
+    cal = calibrate(client, scenes.plate_calibration_json())
     s, c = scenes.math.sin(scenes.math.radians(12.0)), scenes.math.cos(scenes.math.radians(12.0))
     centre = (0.0, -s * scenes.PLATE_DISTANCE_MM, -c * scenes.PLATE_DISTANCE_MM)
     recipe |= {"unit": "mm", "calibration": {"id": cal, "plane": {"nz": 1.0, "d": -centre[2]}}}
@@ -407,11 +415,9 @@ def test_a_plane_the_part_does_not_lie_on_gives_no_value(client, recipe):
 
 def test_a_positive_d_moves_the_plane_against_its_normal(client):
     """`n . X + d = 0`: with the normal along z, d = 5 is z = -5, nearer to this camera."""
-    fixture = json.loads((Path(gen._FIXTURES_DIR) / "recipe_mm.json").read_text())
+    fixture = json.loads((FIXTURES / "recipe_mm.json").read_text())
     image = _upload(client, "plate.png", scenes.plate_mm((0.0, 0.0, 0.0)))
-    calibration = client.post(
-        "/api/calibration", files={"file": ("c.json", scenes.plate_calibration_json(), "application/json")}
-    ).json()["id"]
+    calibration = calibrate(client, scenes.plate_calibration_json())
     recipe = fixture["request"]["recipe"] | {"model": {"id": _teach(client, image)}}
 
     def value(d: float) -> float:

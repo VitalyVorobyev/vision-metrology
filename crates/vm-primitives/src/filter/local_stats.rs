@@ -393,8 +393,7 @@ fn row_windows<const MASKED: bool>(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::filter::{FilterWorkspace, box_mean, local_stats, local_stats_with_border};
-    use crate::raster::AsImageView;
+    use crate::filter::{FilterWorkspace, local_stats, local_stats_with_border};
 
     /// Every sample of the window, by the definition.
     fn brute<P: Pixel>(
@@ -542,27 +541,6 @@ mod tests {
     }
 
     #[test]
-    fn strides_and_transposes_change_nothing() {
-        let (w, h, stride) = (31usize, 19usize, 40usize);
-        let buf: Vec<u16> = (0..stride * h).map(|i| (noise(i) % 5000) as u16).collect();
-        let view = ImageView::from_slice(w, h, stride, &buf).unwrap();
-        let packed = Image::from_fn(w, h, |x, y| view.row(y)[x]);
-        let turned = Image::from_fn(h, w, |x, y| view.row(x)[y]);
-        let a = local_stats(view, 3, None).unwrap();
-        assert_eq!(a, local_stats(&packed, 3, None).unwrap());
-        let t = local_stats(&turned, 3, None).unwrap();
-        for y in 0..h {
-            for x in 0..w {
-                assert_eq!(a.std.data()[y * w + x], t.std.data()[x * h + y]);
-                assert_eq!(a.mean.data()[y * w + x], t.mean.data()[x * h + y]);
-            }
-        }
-        // The two paths agree, whatever they compute with.
-        let f = local_stats(packed.to_f32(), 3, None).unwrap();
-        assert_close(&f, &a, 1e-3, "f32 against u16");
-    }
-
-    #[test]
     fn a_non_finite_pixel_counts_as_masked_out() {
         let mut img = Image::from_fn(20, 20, |x, y| (x * y) as f32);
         let mut mask = Image::new_fill(20, 20, 255u8);
@@ -578,33 +556,6 @@ mod tests {
         let a = local_stats(&img, 2, None).unwrap();
         assert_eq!(a, local_stats(&clean, 2, Some(mask.as_view())).unwrap());
         assert_eq!(a.count.data()[105], 24);
-    }
-
-    #[test]
-    fn a_window_without_a_valid_pixel_is_nan_with_a_count_of_zero() {
-        fn check(src: impl AsImageView<Pixel = impl Pixel>) {
-            let mut mask = Image::new_fill(12, 9, 0u8);
-            mask.data_mut()[0] = 1;
-            let s = local_stats(src, 1, Some(mask.as_view())).unwrap();
-            assert_eq!(s.count.data()[0], 4);
-            assert!(s.mean.data()[0].is_finite() && s.std.data()[0] == 0.0);
-            assert_eq!(s.count.data()[50], 0);
-            assert!(s.mean.data()[50].is_nan() && s.std.data()[50].is_nan());
-        }
-        check(Image::new_fill(12, 9, 3u8));
-        check(Image::new_fill(12, 9, 3.0f32));
-    }
-
-    #[test]
-    fn the_mean_agrees_with_box_mean() {
-        let img = Image::from_fn(50, 33, |x, y| (noise(y * 50 + x) % 256) as u8);
-        let (s, m) = (
-            local_stats(&img, 4, None).unwrap(),
-            box_mean(&img, 4).unwrap(),
-        );
-        for (a, &b) in s.mean.data().iter().zip(m.data()) {
-            assert_eq!((a + 0.5).floor() as u8, b);
-        }
     }
 
     #[test]

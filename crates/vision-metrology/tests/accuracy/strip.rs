@@ -32,6 +32,7 @@ use std::num::NonZeroUsize;
 use vision_metrology::measure::{
     Caliper, Derivative, EdgeSelect, EdgeSequence, Locate, MeasureArc, MeasureConfig,
     MeasureRadial, MeasureRect, MeasureStrip, OffImage, PolaritySelect, ProfileConfig,
+    RejectReason,
 };
 use vision_metrology::{Image, Point2f, SubpixRefine};
 
@@ -591,53 +592,46 @@ fn the_closed_form_matches_quadrature() {
     }
 }
 
+/// One caliper moved off the image and back: the clipped strip is refused, or reads the same
+/// bar where it is filled, and nothing of it stays.
 #[test]
 fn oblique_bar_width_survives_clipped_strip_reuse() {
-    // The scan is normal to the bar. Extend the start beyond the left border
-    // while leaving both measured edges inside. Preserve half-pixel spacing.
-    for angle in [15., 30., 45.] {
-        let n = normal(angle);
-        let direction = vision_metrology::Vec2f::new(n.0 as f32, n.1 as f32);
-        for mode in [OffImage::Reject, OffImage::Fill] {
-            let mut cfg = textbook(PARABOLIC, EdgeSelect::All, 0.5);
-            cfg.profile.off_image = mode;
-            let (valid, _) = strip_through(n, 1., 3, n, 0.);
-            let clipped = MeasureStrip {
-                start: valid.start - direction * 30.,
-                samples: NonZeroUsize::new(141),
-                ..valid
-            };
-            let mut cal = Caliper::strip(valid, cfg).expect("a valid caliper");
-            let mut errors = Vec::new();
-            for phase in [0., 0.25, 0.5, 0.75] {
-                let d = 32. * (n.0 + n.1) + phase;
-                let clean = render_steps(65, n, &[(d - 5., 1.), (d + 5., -1.)], 1.2);
-                let image = unit_image(65, &quantize(&clean, 0., 0));
-                let Ok([pair]) = cal.measure_pairs(&image) else {
-                    panic!("expected one pair")
-                };
-                let width = pair.width;
-                errors.push(width - 10.);
-                cal.set_strip(clipped).expect("a valid strip");
-                let pairs = cal.measure_pairs(&image);
-                if mode == OffImage::Reject {
-                    assert_eq!(
-                        pairs,
-                        Err(vision_metrology::measure::RejectReason::OffImage)
-                    );
-                } else {
-                    let pairs = pairs.expect("two edges");
-                    assert_eq!(pairs.len(), 1);
-                    assert!((pairs[0].width - width).abs() < 0.001);
-                }
-                cal.set_strip(valid).expect("a valid strip");
-                let pairs = cal.measure_pairs(&image).expect("two edges");
-                assert_eq!(pairs.len(), 1);
-                assert_eq!(pairs[0].width, width);
+    let n = normal(30.0);
+    let direction = vision_metrology::Vec2f::new(n.0 as f32, n.1 as f32);
+    let d = 32.0 * (n.0 + n.1) + 0.25;
+    let clean = render_steps(65, n, &[(d - 5.0, 1.0), (d + 5.0, -1.0)], 1.2);
+    let image = unit_image(65, &quantize(&clean, 0.0, 0));
+    let (valid, _) = strip_through(n, 1.0, 3, n, 0.0);
+    // The start 30 px further back, over the left border; still 0.5 px between samples.
+    let clipped = MeasureStrip {
+        start: valid.start - direction * 30.0,
+        samples: NonZeroUsize::new(141),
+        ..valid
+    };
+    for mode in [OffImage::Reject, OffImage::Fill] {
+        let mut cfg = textbook(PARABOLIC, EdgeSelect::All, 0.5);
+        cfg.profile.off_image = mode;
+        let mut cal = Caliper::strip(valid, cfg).expect("a valid caliper");
+        let mut widths = |strip| {
+            cal.set_strip(strip).expect("a valid strip");
+            let pairs = cal.measure_pairs(&image)?;
+            Ok(pairs.iter().map(|p| p.width).collect::<Vec<_>>())
+        };
+        let before = widths(valid).expect("a pair");
+        assert!(
+            before.len() == 1 && (before[0] - 10.0).abs() < 0.11,
+            "{before:?}"
+        );
+        match (mode, widths(clipped)) {
+            (OffImage::Reject, got) => assert_eq!(got, Err(RejectReason::OffImage)),
+            (_, got) => {
+                let got = got.expect("a pair");
+                assert!(
+                    got.len() == 1 && (got[0] - before[0]).abs() < 0.001,
+                    "{got:?}"
+                );
             }
-            let (bias, spread) = mean_std(&errors);
-            eprintln!("{angle}° {mode:?} width bias={bias} spread={spread}");
-            assert!(bias.abs() < 0.11 && spread < 0.18);
         }
+        assert_eq!(widths(valid), Ok(before));
     }
 }

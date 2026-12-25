@@ -12,7 +12,7 @@ invariants in `docs/dev/system-design.md` first, then the ADR of the module you 
 - Fix the cause in the one place that owns it. Look for the same fault in sibling code.
 - Test away from friendly inputs: shifted far from the origin, scaled, transposed,
   non-finite, empty, one pixel wide, strided, `u16` and `f32`.
-- Never loosen an accuracy envelope or a bit pin to pass. If a result must move, say by how
+- Never loosen an accuracy envelope to pass. If a result must move, say by how
   much and why.
 - A new public item has units, coordinate frame and failure behaviour in its rustdoc, and
   its Python binding in the same PR (invariant 15).

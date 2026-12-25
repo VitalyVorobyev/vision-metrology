@@ -5,17 +5,18 @@ mod common;
 
 use std::io::Cursor;
 
+use common::{Lab, calibrate, golden, read, upload};
 use serde_json::{Value, json};
 use vision_metrology::Point2f;
 use vision_metrology::metric::{BrownConrady5, CameraModel, PinholeIntrinsics, undistort_pixel};
 use vm_lab_desktop::commands;
 use vm_lab_desktop::commands::mosaic::MosaicResponse;
-use vm_lab_desktop::state::AppState;
+
+const AHEAD: [[f64; 3]; 3] = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
 
 /// A mosaic of two flat 320×240 images under two cameras 160 mm apart, `z` mm from the plane.
 fn mosaic(f: f64, k1: f64, z: f64, grid: Value) -> Result<MosaicResponse, String> {
-    let turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-    mosaic_of((320, 240), f, k1, turn, z, grid)
+    mosaic_of((320, 240), f, k1, AHEAD, z, grid)
 }
 
 /// The same for images of `w`×`h` and cameras turned by `r`.
@@ -27,8 +28,7 @@ fn mosaic_of(
     z: f64,
     grid: Value,
 ) -> Result<MosaicResponse, String> {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let state = AppState::new(dir.path().to_path_buf()).expect("state");
+    let Lab { state, .. } = &Lab::new();
     let intrinsic = json!({
         "matrix": [[f, 0.0, f64::from(w) / 2.0], [0.0, f, f64::from(h) / 2.0], [0.0, 0.0, 1.0]],
         "distortion": [k1, 0.0, 0.0, 0.0, 0.0],
@@ -41,18 +41,12 @@ fn mosaic_of(
         "intrinsic": {"camera0": intrinsic, "camera1": intrinsic},
         "extrinsic": {"camera0": extrinsic(80.0), "camera1": extrinsic(-80.0)},
     });
-    let calibration = commands::calibration::calibration_upload(
-        &state,
-        "calibration.json".into(),
-        serde_json::to_vec(&doc).expect("JSON"),
-    )
-    .expect("calibration")
-    .id;
+    let calibration = calibrate(state, doc.to_string().into_bytes());
     let mut png = Vec::new();
     image::GrayImage::from_pixel(w, h, image::Luma([160]))
         .write_to(&mut Cursor::new(&mut png), image::ImageFormat::Png)
         .expect("png");
-    let image = commands::images::images_upload(&state, "raw.png".into(), &png)
+    let image = commands::images::images_upload(state, "raw.png".into(), &png)
         .expect("image")
         .id;
     let request = serde_json::from_value(json!({
@@ -61,7 +55,7 @@ fn mosaic_of(
         "grid": grid,
     }))
     .expect("request");
-    commands::mosaic::mosaic(&state, request).map_err(|e| e.to_string())
+    commands::mosaic::mosaic(state, request).map_err(|e| e.to_string())
 }
 
 fn grid() -> Value {
@@ -89,9 +83,8 @@ fn a_lens_that_sees_no_image_border_gets_a_mosaic() {
 /// spans what the two cameras see, 160 mm apart, and 2% more on each side.
 #[test]
 fn the_fitted_grid_holds_all_that_a_wide_lens_sees() {
-    let turn = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
     for k1 in [-0.15_f64, -0.2, -0.25] {
-        let m = mosaic_of((1280, 1024), 600.0, k1, turn, 500.0, json!({})).expect("a fitted grid");
+        let m = mosaic_of((1280, 1024), 600.0, k1, AHEAD, 500.0, json!({})).expect("a fitted grid");
         let camera = CameraModel {
             intrinsics: PinholeIntrinsics {
                 fx: 600.0,
@@ -158,18 +151,12 @@ fn a_plane_that_no_camera_sees_needs_an_explicit_grid() {
 /// The mosaic of the tilted plane, as the browser server makes it, and as it is printed there.
 #[test]
 fn a_mosaic_of_a_tilted_plane_matches_the_golden() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    let state = AppState::new(dir.path().to_path_buf()).expect("state");
-    let read = |name: &str| std::fs::read(common::fixtures_dir().join(name)).expect(name);
-    let raw = read("mosaic_calibration.json");
-    let rig = commands::calibration::calibration_upload(&state, "rig.json".into(), raw);
-    let fixture = common::golden("mosaic");
+    let Lab { state, .. } = &Lab::new();
+    let fixture = golden("mosaic");
     let mut request = fixture["request"].clone();
-    request["calibration_id"] = json!(rig.expect("calibration").id);
+    request["calibration_id"] = json!(calibrate(state, read("mosaic_calibration.json")));
     for i in 0..2 {
-        let name = format!("mosaic_{i}.png");
-        let image = commands::images::images_upload(&state, name.clone(), &read(&name));
-        request["cameras"][i]["image_id"] = json!(image.expect("image").id);
+        request["cameras"][i]["image_id"] = json!(upload(state, &format!("mosaic_{i}.png")));
     }
 
     // The normal may have any length.
@@ -180,7 +167,7 @@ fn a_mosaic_of_a_tilted_plane_matches_the_golden() {
                 json!(scale * request["plane"][name].as_f64().expect("number"));
         }
         let request = serde_json::from_value(request).expect("request");
-        let response = commands::mosaic::mosaic(&state, request).expect("mosaic");
+        let response = commands::mosaic::mosaic(state, request).expect("mosaic");
         let actual = serde_json::to_value(&response).expect("JSON");
         for field in [
             "width",
@@ -204,5 +191,10 @@ fn a_mosaic_of_a_tilted_plane_matches_the_golden() {
             .zip(golden.iter())
             .map(|(a, b)| a.abs_diff(*b));
         assert!(apart.max() <= Some(1));
+        let feather = commands::mosaic::mosaic_image(&response.id, true).expect("PNG");
+        let source = commands::mosaic::mosaic_source_id(&response.id).expect("PNG");
+        for png in [feather, source] {
+            assert_eq!(grey(&png).dimensions(), golden.dimensions());
+        }
     }
 }

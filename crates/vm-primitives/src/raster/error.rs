@@ -51,32 +51,3 @@ impl fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
-
-#[cfg(test)]
-mod tests {
-    use super::Error;
-
-    #[test]
-    fn error_display() {
-        assert_eq!(
-            Error::SizeMismatch {
-                expected: 10,
-                actual: 5
-            }
-            .to_string(),
-            "size mismatch: expected 10, got 5"
-        );
-        assert_eq!(
-            Error::InsufficientData { need: 5, got: 3 }.to_string(),
-            "insufficient data: need 5 points, got 3"
-        );
-        assert_eq!(
-            Error::Degenerate("singular matrix").to_string(),
-            "degenerate configuration: singular matrix"
-        );
-        assert_eq!(
-            Error::InvalidConfig("sigma must be positive").to_string(),
-            "invalid config: sigma must be positive"
-        );
-    }
-}

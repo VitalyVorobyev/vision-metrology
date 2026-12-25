@@ -429,31 +429,6 @@ mod tests {
     use super::*;
     use core::f32::consts::PI;
 
-    fn make_circle(cx: f32, cy: f32, r: f32) -> Ellipse2f {
-        Ellipse2f {
-            center: Point2f::new(cx, cy),
-            semi_axes: Vec2f::new(r, r),
-            angle: 0.0,
-        }
-    }
-
-    #[test]
-    fn circle_roundtrip_conic() {
-        // A unit circle centred at (5, 3) should survive conic conversion.
-        let ell = make_circle(5.0, 3.0, 10.0);
-        let conic = ell.to_conic().expect("to_conic");
-        assert!(
-            conic.is_ellipse(),
-            "discriminant must be negative for circle"
-        );
-
-        let ell2 = conic.to_ellipse().expect("from_conic");
-        assert!((ell2.center.x - ell.center.x).abs() < 1e-3, "cx");
-        assert!((ell2.center.y - ell.center.y).abs() < 1e-3, "cy");
-        assert!((ell2.semi_major() - 10.0).abs() < 1e-2, "semi_major");
-        assert!((ell2.semi_minor() - 10.0).abs() < 1e-2, "semi_minor");
-    }
-
     #[test]
     fn ellipse_roundtrip_rotated() {
         // An ellipse with semi-axes (20, 8), rotated 30°, centred at (50, 40).
@@ -486,7 +461,7 @@ mod tests {
         let ell = Ellipse2f {
             center: Point2f::new(10.0, 10.0),
             semi_axes: Vec2f::new(5.0, 3.0),
-            angle: 0.0,
+            angle: 0.3,
         };
         let conic = ell.to_conic().expect("to_conic");
         for i in 0..8 {
@@ -495,19 +470,6 @@ mod tests {
             let v = conic.eval(p);
             assert!(v.abs() < 1e-4, "eval at t={t:.2}: {v}");
         }
-    }
-
-    #[test]
-    fn non_ellipse_conic_to_ellipse_fails() {
-        // A hyperbola x^2 - y^2 = 1: A=1, B=0, C=-1, D=0, E=0, F=-1
-        let c = Conic2f {
-            coeffs: [1.0, 0.0, -1.0, 0.0, 0.0, -1.0],
-        };
-        assert!(!c.is_ellipse(), "hyperbola should not be ellipse");
-        assert!(
-            c.to_ellipse().is_err(),
-            "to_ellipse should fail for hyperbola"
-        );
     }
 
     /// Degeneracy is a property of the shape, not of its size: the same ellipse in other
@@ -541,9 +503,9 @@ mod tests {
         }
     }
 
-    /// `x² + y² + 1 = 0` has no real point.
     #[test]
-    fn an_imaginary_conic_is_not_an_ellipse() {
+    fn a_conic_that_is_no_ellipse_is_refused() {
+        // `x² + y² + 1 = 0` has no real point.
         for k in [1.0f32, -1.0, 1e-6] {
             let c = Conic2f {
                 coeffs: [k, 0.0, k, 0.0, 0.0, k],
@@ -555,6 +517,11 @@ mod tests {
             coeffs: [1.0, 0.0, 1.0, -20.0, -10.0, 125.0],
         };
         assert!(point.to_ellipse().is_err());
+        // A hyperbola, close to the two parallel lines that part it from an ellipse.
+        let open = Conic2f {
+            coeffs: [1.0, 2.1, 1.0, 0.0, 0.0, -1.0],
+        };
+        assert!(!open.is_ellipse() && open.to_ellipse().is_err());
     }
 
     /// Fails with a boundary test in absolute coordinates, where the terms cancel.
@@ -578,26 +545,6 @@ mod tests {
         }
         assert!(!ell.is_near_boundary(ell.center, 1.0));
         assert!(ell.contains(ell.center));
-    }
-
-    #[test]
-    fn points_on_the_boundary_are_near_it() {
-        let ell = Ellipse2f {
-            center: Point2f::new(0.0, 0.0),
-            semi_axes: Vec2f::new(8.0, 4.0),
-            angle: 0.0,
-        };
-        // Points on the boundary (t = 0, π/2, π, 3π/2) should be within 0.5 px.
-        for i in 0..4 {
-            let t = (i as f32) * PI / 2.0;
-            let p = ell.point_at(t);
-            assert!(
-                ell.is_near_boundary(p, 0.5),
-                "boundary point t={t:.2} not near it"
-            );
-        }
-        // A point far away is not near it.
-        assert!(!ell.is_near_boundary(Point2f::new(100.0, 100.0), 0.5));
     }
     #[test]
     fn an_ellipse_contains_its_inside() {

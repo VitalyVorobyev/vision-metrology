@@ -91,115 +91,40 @@ pub fn find_scale_invariant(
 #[cfg(test)]
 mod tests {
     use super::{ScaleHint, ScaleInvariantConfig, find_scale_invariant};
-    use crate::matching::{Refinement, ShapeModelBuilder, ShapeModelConfig, ShapeSearchConfig};
-    use vm_primitives::{Image, Point2f, Rect2f};
+    use crate::matching::{Refinement, ShapeSearchConfig};
+    use crate::scale::parts::{disc, taught, whole};
+    use crate::scale::{BlobPolarity, MomentScaleConfig};
+    use vm_primitives::Point2f;
 
-    fn disc(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
-        let mut data = vec![25u8; size * size];
-        for y in 0..size {
-            for x in 0..size {
-                let dx = x as f32 - cx;
-                let dy = y as f32 - cy;
-                if (dx * dx + dy * dy).sqrt() < r {
-                    data[y * size + x] = 230;
-                }
-            }
-        }
-        Image::from_vec(size, size, data).expect("valid image")
-    }
-
+    /// The estimate has to land inside the narrow band that the verify stage searches, for a
+    /// small part too.
     #[test]
-    fn roi_hint_finds_and_reports_the_true_scale() {
-        let teach_img = disc(260, 130.0, 130.0, 30.0);
-        let roi = Rect2f {
-            x: 60.0,
-            y: 60.0,
-            width: 140.0,
-            height: 140.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
-
-        let scene = disc(260, 130.0, 130.0, 54.0); // ~1.8x
+    fn either_hint_finds_the_part_at_its_true_scale() {
         let cfg = ScaleInvariantConfig {
-            moments: crate::scale::MomentScaleConfig {
-                polarity: crate::scale::BlobPolarity::BrightOnDark,
+            moments: MomentScaleConfig {
+                polarity: BlobPolarity::BrightOnDark,
                 ..Default::default()
             },
-            ..Default::default()
-        };
-        let matches = find_scale_invariant(&model, scene.as_view(), ScaleHint::Roi(roi), &cfg)
-            .expect("estimate-then-verify succeeds");
-        let m = matches.first().expect("found the disc");
-        assert!(
-            (m.scale() - 1.8).abs() < 0.15,
-            "expected scale near 1.8, got {}",
-            m.scale()
-        );
-    }
-
-    #[test]
-    fn an_empty_scene_has_no_matches() {
-        let teach_img = disc(120, 60.0, 60.0, 25.0);
-        let roi = Rect2f {
-            x: 10.0,
-            y: 10.0,
-            width: 100.0,
-            height: 100.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
-        let flat = Image::new_fill(120, 120, 90u8);
-        let cfg = ScaleInvariantConfig::default();
-        for hint in [
-            ScaleHint::Roi(roi),
-            ScaleHint::Center(Point2f::new(60.0, 60.0)),
-        ] {
-            let found = find_scale_invariant(&model, &flat, hint, &cfg).expect("a valid config");
-            assert!(found.is_empty(), "{hint:?}");
-        }
-    }
-
-    /// A small part: the estimate has to land inside the narrow band that the
-    /// verify stage searches.
-    #[test]
-    fn center_hint_finds_a_small_part_at_its_true_scale() {
-        let cfg = ScaleInvariantConfig {
             search: ShapeSearchConfig {
                 refinement: Refinement::LeastSquares,
                 ..Default::default()
             },
             ..Default::default()
         };
-        for r in [20.0f32, 25.0, 30.0] {
-            let teach_img = disc(120, 60.0, 60.0, r);
-            let roi = Rect2f {
-                x: 10.0,
-                y: 10.0,
-                width: 100.0,
-                height: 100.0,
-            };
-            let model = ShapeModelBuilder::new()
-                .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-                .expect("model builds");
-            for scale in [0.7f32, 1.0, 1.6] {
-                let scene = disc(120, 60.0, 60.0, r * scale);
-                let matches = find_scale_invariant(
-                    &model,
-                    scene.as_view(),
-                    ScaleHint::Center(Point2f::new(60.0, 60.0)),
-                    &cfg,
-                )
-                .expect("estimate-then-verify succeeds");
-                let m = matches.first().expect("found the disc");
-                // The fixture's hard edge quantises a 14 px radius by about 0.2 px.
-                assert!(
-                    (m.scale() / scale - 1.0).abs() < 0.02,
-                    "radius {r}: expected scale {scale}, got {}",
-                    m.scale()
-                );
+        for r in [20.0f32, 30.0] {
+            let model = taught(&disc(130, 65.0, 65.0, r));
+            for scale in [0.7f32, 1.0, 1.8] {
+                let scene = disc(130, 65.0, 65.0, r * scale);
+                let hints = [
+                    ScaleHint::Center(Point2f::new(65.0, 65.0)),
+                    ScaleHint::Roi(whole(&scene)),
+                ];
+                for hint in hints {
+                    let matches = find_scale_invariant(&model, &scene, hint, &cfg)
+                        .expect("estimate-then-verify succeeds");
+                    let got = matches.first().expect("found the disc").scale();
+                    assert!((got / scale - 1.0).abs() < 0.01, "{r} px, {scale}: {got}");
+                }
             }
         }
     }

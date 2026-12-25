@@ -8,7 +8,7 @@ vision_metrology\.vision_metrology
 vision_metrology\.(PointLike|ImageU8|ImageAny|PointsF32|PointsIn|RaysIn|SignalF32|ArrayF64|Matrix3x3|Pose3)
 
 # Callables with a default that PyO3 cannot print, so the runtime signature says `...`.
-# tests/test_bindings.py passes each stubbed value and compares the result.
+# tests/test_api.py passes each stubbed value and compares the result.
 vision_metrology\.Curve\.offset
 vision_metrology\.Locate\.half_contrast
 vision_metrology\.MetrologyModel\.(apply|explain|layout)

@@ -30,7 +30,6 @@ fn a_plane_comes_back_where_it_is() {
             ..Scanner::default()
         };
         for (level, slope) in [(0.0, 0.0), (1.3, 0.05), (-1.1, -0.1)] {
-            let start = std::time::Instant::now();
             let profile = head.scan(&|x, _| Some(level + slope * x), 3);
             let errors: Vec<f64> = (profile.points().iter())
                 .map(|p| f64::from(p.z) - level - slope * f64::from(p.x))
@@ -38,10 +37,6 @@ fn a_plane_comes_back_where_it_is() {
             let n = errors.len() as f64;
             let mean = errors.iter().sum::<f64>() / n;
             let sd = (errors.iter().map(|e| (e - mean).powi(2)).sum::<f64>() / n).sqrt();
-            println!(
-                "{angle} deg, level {level}, slope {slope}: {n} points, mean {mean:.5}, sd {sd:.4}, {:?}",
-                start.elapsed()
-            );
             assert!(n >= 0.99 * head.w as f64, "{n} points");
             assert!(mean.abs() < 0.01, "{mean}");
             assert!(sd < 0.03, "{sd}");
@@ -670,8 +665,6 @@ fn the_stated_sigma_is_the_spread() {
         assert!((0.75..1.4).contains(&c.ratio()), "{name}: {:.2}", c.ratio());
         assert_eq!(c.beyond(5.0), 0.0, "{name}");
     };
-    let cfg = PieceConfig::default();
-    check("step", step_cell(100, &at(30.0), 0.5, &cfg));
     check(
         "step, speckle",
         step_cell(
@@ -681,7 +674,7 @@ fn the_stated_sigma_is_the_spread() {
                 ..at(30.0)
             },
             0.5,
-            &cfg,
+            &PieceConfig::default(),
         ),
     );
     let head = Scanner {
@@ -723,7 +716,7 @@ fn a_floor_in_the_gap_does_not_widen_it() {
             floor,
             ..Joint::default()
         };
-        let [gap, _] = seam_cells(60, &head, j, Take::End);
+        let [gap, _] = seam_cells(20, &head, j, Take::End);
         let (bias, wrong) = (gap.bias(), gap.beyond(3.0));
         assert!(bias.abs() < 0.01 && wrong < 0.02, "{floor}: {bias} {wrong}");
     }

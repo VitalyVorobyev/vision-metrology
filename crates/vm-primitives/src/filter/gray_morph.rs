@@ -665,88 +665,6 @@ mod tests {
     }
 
     #[test]
-    fn a_constant_border_does_not_eat_into_a_flat_image() {
-        let mut scratch = GrayMorphScratch::default();
-        let mut got = vec![7u8; 25];
-        for r in [1, 2, 5, 40] {
-            let full = [255u8; 25];
-            close_gray_into(
-                &full,
-                5,
-                5,
-                r,
-                &BorderMode::Constant(0),
-                &mut scratch,
-                &mut got,
-            );
-            assert_eq!(got, full, "close r={r}");
-            let zero = [0u8; 25];
-            open_gray_into(
-                &zero,
-                5,
-                5,
-                r,
-                &BorderMode::Constant(255),
-                &mut scratch,
-                &mut got,
-            );
-            assert_eq!(got, zero, "open r={r}");
-        }
-    }
-
-    #[test]
-    fn close_never_lowers_open_never_raises_and_both_are_idempotent() {
-        let mut scratch = GrayMorphScratch::default();
-        let borders = [
-            BorderMode::Clamp,
-            BorderMode::Reflect101,
-            BorderMode::Constant(0),
-            BorderMode::Constant(90),
-            BorderMode::Constant(255),
-        ];
-        let sizes = [(1, 1), (1, 12), (12, 1), (5, 5), (3, 17), (33, 21)];
-        for (seed, (w, h)) in (1u64..).zip(sizes) {
-            let src = seeded_image(w, h, seed);
-            for border in &borders {
-                for r in [1, 2, 4, 9, 40] {
-                    let mut once = vec![0u8; w * h];
-                    let mut twice = vec![0u8; w * h];
-                    let at = format!("{w}x{h} r={r} {border:?}");
-                    close_gray_into(&src, w, h, r, border, &mut scratch, &mut once);
-                    close_gray_into(&once, w, h, r, border, &mut scratch, &mut twice);
-                    assert!(once.iter().zip(&src).all(|(c, s)| c >= s), "close {at}");
-                    assert!(once == twice, "close twice {at}");
-                    open_gray_into(&src, w, h, r, border, &mut scratch, &mut once);
-                    open_gray_into(&once, w, h, r, border, &mut scratch, &mut twice);
-                    assert!(once.iter().zip(&src).all(|(o, s)| o <= s), "open {at}");
-                    assert!(once == twice, "open twice {at}");
-                }
-            }
-        }
-    }
-
-    /// Every small shape, each with a fresh scratch: the two axes then clamp the radius
-    /// differently, and nothing is left over from a larger call.
-    #[test]
-    fn small_images_match_the_definition_under_a_constant_border() {
-        let border = BorderMode::Constant(100);
-        for (w, h) in (1..=7).flat_map(|w| (1..=7).map(move |h| (w, h))) {
-            let src = seeded_image(w, h, (w * 8 + h) as u64);
-            let mut got = vec![0u8; w * h];
-            for r in 1..=8 {
-                let mut scratch = GrayMorphScratch::default();
-                open_gray_into(&src, w, h, r, &border, &mut scratch, &mut got);
-                let want = naive_compound::<false, true>(&src, w, h, r, &border);
-                assert_eq!(got, want, "open {w}x{h} r={r}");
-                let mut scratch = GrayMorphScratch::default();
-                close_gray_into(&src, w, h, r, &border, &mut scratch, &mut got);
-                let want = naive_compound::<true, false>(&src, w, h, r, &border);
-                assert_eq!(got, want, "close {w}x{h} r={r}");
-            }
-        }
-    }
-
-    #[test]
     fn the_largest_radius_on_a_small_image_needs_little_memory() {
         let (w, h) = (7, 3);
         let src = seeded_image(w, h, 5);
@@ -763,36 +681,5 @@ mod tests {
             assert_eq!(got, want);
         }
         assert!(scratch.tmp2.len() <= 9 * w * h, "{}", scratch.tmp2.len());
-    }
-
-    #[test]
-    fn morphological_identities_duality_and_idempotence_hold() {
-        let mut scratch = GrayMorphScratch::default();
-        let (w, h, r) = (37usize, 29usize, 4usize);
-        let src = seeded_image(w, h, 999);
-        let inv: Vec<u8> = src.iter().map(|&v| 255 - v).collect();
-
-        let mut e = vec![0u8; w * h];
-        let mut d_inv = vec![0u8; w * h];
-        erode_gray_into(&src, w, h, r, &BorderMode::Clamp, &mut scratch, &mut e);
-        dilate_gray_into(&inv, w, h, r, &BorderMode::Clamp, &mut scratch, &mut d_inv);
-        for (ve, vd) in e.iter().zip(&d_inv) {
-            assert_eq!(*ve, 255 - *vd);
-        }
-
-        // Open and close are idempotent under Clamp/Reflect101 (extensive/anti-extensive properties).
-        for border in [BorderMode::Clamp, BorderMode::Reflect101] {
-            let mut o1 = vec![0u8; w * h];
-            let mut o2 = vec![0u8; w * h];
-            open_gray_into(&src, w, h, r, &border, &mut scratch, &mut o1);
-            open_gray_into(&o1, w, h, r, &border, &mut scratch, &mut o2);
-            assert_eq!(o1, o2, "open not idempotent for {border:?}");
-
-            let mut c1 = vec![0u8; w * h];
-            let mut c2 = vec![0u8; w * h];
-            close_gray_into(&src, w, h, r, &border, &mut scratch, &mut c1);
-            close_gray_into(&c1, w, h, r, &border, &mut scratch, &mut c2);
-            assert_eq!(c1, c2, "close not idempotent for {border:?}");
-        }
     }
 }

@@ -558,9 +558,8 @@ jobs:
         run: cargo test --workspace --all-features
 
   # The tests above keep overflow checks and debug assertions. These run the build that users
-  # get: bit pins and tight tolerances must hold there too. A pull request leaves out
-  # link-time optimisation, which triples the compile time; main has it. A pin that only macOS
-  # asserts (caliper_bits) is checked by tools/test-mac.sh.
+  # get: tight tolerances must hold there too. A pull request leaves out
+  # link-time optimisation, which triples the compile time; main has it.
   release-tests:
     needs: changes
     if: needs.changes.outputs.code == 'true'
@@ -663,7 +662,7 @@ jobs:
 
       # Includes tests/contract_parity.rs, the desktop-side replay of the
       # committed fixtures — the gate that keeps the two shells numerically
-      # in step. tests/folder_flow.rs skips itself here (no private dataset).
+      # in step.
       - name: Desktop shell — test
         working-directory: lab/frontend/src-tauri
         run: cargo test

@@ -164,6 +164,11 @@ node tools/smoke-npm.mjs
 - **Placement.** Unit tests are inline (`#[cfg(test)] mod tests`). Integration tests live
   in `crates/*/tests/`, including the accuracy suite (`tests/accuracy.rs`) and the
   cross-algorithm checks.
+- **One behaviour, one test.** Look for a test to sharpen before you add one. Settings that are
+  refused, and cases that differ only in numbers, are rows of one table. A test must fail when
+  the behaviour is wrong: try it, by breaking the code. Python tests hold what the binding adds
+  (names, units, types, errors, threads), and lab tests what the lab adds; Rust holds the
+  algorithm. Do not test a derive, a getter or a test helper that is easy to read.
 - **Fixtures are deterministic synthetic images with known geometry**, anti-aliased when
   subpixel accuracy is asserted. There is no unseeded RNG.
 - **Assertions state the expected geometry and the tolerance:**
@@ -189,11 +194,6 @@ node tools/smoke-npm.mjs
 
   The script refuses a case whose outcome hangs on a near-tie, because `f32` and
   `float64` could decide it differently.
-- **The caliper bit pin** (`tests/caliper_bits.rs`) hashes the exact output bits of
-  about 2,000 caliper cases, so a refactor meant to change nothing proves it. The hash is
-  checked only on aarch64 macOS. It is that of an optimised build, which both the test and the
-  release profile are; at opt-level 0 the test fails there. A change that is meant to move results updates it. The test's module
-  doc gives the command.
 - **Doctests are API smoke tests.** The two crate READMEs are the crate-level rustdoc
   (`#![doc = include_str!("../README.md")]`), so their examples compile and run. The
   unpublished crate `crates/doc-snippets` does the same for the Rust snippets of the root
@@ -205,10 +205,9 @@ node tools/smoke-npm.mjs
   ground truth, in CI, deterministic. *Public real*: a registered dataset with a frozen
   split, reported with bootstrap intervals. *Private*: application sequences under opaque
   labels, aggregates only. Tracked files never name private data beyond those labels.
-- **Private datasets.** Tests that need one skip with a message when it is absent. The
-  datasets are not distributed:
-  - the can-end frames used by `inspect_canend`, `pose_audit`, `pose_truth` and the lab's folder test;
-  - the glue-rig sequence, read from `data/glue-rig` or from `VM_GLUE_RIG_DATA`.
+- **Private datasets** are not distributed, and no test needs one:
+  - the can-end frames, which the examples `inspect_canend`, `pose_audit` and `pose_truth` read;
+  - the glue-rig sequence in `data/glue-rig`, which the example `align_crops` reads.
 
 ## Benchmarks
 
@@ -285,12 +284,10 @@ Timings are machine-dependent and live only in `docs/assets/showcase-benchmarks.
 Follow the [offline fixture rules](tools/datasets/README.md#offline-examples).
 Run `cargo test --release -p vision-metrology --test real_images` for the
 annotated PCB checks and `cargo bench -p vision-metrology --bench real_pcb`
-for isolated stage timings. Two slow diagnostics print the threshold sweep and the
-pose-limit errors:
+for isolated stage timings. This prints the threshold sweep:
 
 ```bash
 cargo test --release -p vision-metrology --all-features --test real_images -- --include-ignored --nocapture
-cargo test --release -p vision-metrology --all-features --test accuracy -- refinement_near_grid_limits oblique_bar_width --nocapture
 ```
 
 Build the user book locally and check all figures and KaTeX expressions with:

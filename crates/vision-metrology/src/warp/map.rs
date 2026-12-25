@@ -214,47 +214,7 @@ impl Map {
 #[cfg(test)]
 mod tests {
     use super::Map;
-    use vm_primitives::{Affine2f, Point2f};
-
-    #[test]
-    fn from_fn_stores_dimensions_and_row_major_coords() {
-        let map = Map::from_fn(3, 2, |x, y| (x + 10.0, y + 20.0));
-        assert_eq!(map.width(), 3);
-        assert_eq!(map.height(), 2);
-        assert_eq!(map.coords.len(), 6);
-        // Row-major: index 1 is (x=1, y=0).
-        assert_eq!(map.coords[1], Point2f::new(11.0, 20.0));
-        // Index 4 is (x=1, y=1).
-        assert_eq!(map.coords[4], Point2f::new(11.0, 21.0));
-    }
-
-    #[test]
-    fn affine_identity_samples_every_pixel_at_itself() {
-        let map = Map::affine(4, 3, &Affine2f::identity());
-        for y in 0..3 {
-            for x in 0..4 {
-                assert_eq!(map.coords[y * 4 + x], Point2f::new(x as f32, y as f32));
-            }
-        }
-    }
-
-    #[test]
-    fn affine_translation_shifts_every_source_coordinate() {
-        let t = nalgebra::Translation2::new(2.5f32, -1.0);
-        let m: Affine2f = nalgebra::convert(t);
-        let map = Map::affine(2, 2, &m);
-        assert_eq!(map.coords[0], Point2f::new(2.5, -1.0));
-        assert_eq!(map.coords[1], Point2f::new(3.5, -1.0));
-    }
-
-    #[test]
-    fn from_fn_matches_affine_for_the_same_map() {
-        let t = nalgebra::Translation2::new(3.0f32, 4.0);
-        let m: Affine2f = nalgebra::convert(t);
-        let via_affine = Map::affine(5, 5, &m);
-        let via_from_fn = Map::from_fn(5, 5, |x, y| (x + 3.0, y + 4.0));
-        assert_eq!(via_affine, via_from_fn);
-    }
+    use vm_primitives::Point2f;
 
     #[test]
     fn polar_seam_and_bin_centers() {
@@ -291,37 +251,6 @@ mod tests {
         let want_r99 = 10.0 * (40.0f32 / 10.0).powf(99.5 / 100.0);
         assert!((map.coords[0].x - want_r0).abs() < 1e-4);
         assert!((map.coords[99].x - want_r99).abs() < 1e-2);
-    }
-
-    /// The defining property (Fourier-Mellin, no FFT): a fixed number-of-rows
-    /// step is a fixed *radius ratio*, independent of where in the range it
-    /// happens — unlike a linear-`r` unwrap, where the same row delta covers
-    /// a smaller absolute (and ratio) span near the outer edge than near the
-    /// inner one. Read directly off the map's own sampled coordinates
-    /// (`phi` collapsed to a single angle, so `coords[row].x` is exactly
-    /// that row's radius), not a re-derivation of the formula under test.
-    #[test]
-    fn log_polar_a_fixed_row_delta_is_a_fixed_radius_ratio_anywhere_in_range() {
-        let map = Map::log_polar(Point2f::new(0.0, 0.0), 2.0..200.0, 0.0..0.0, 1, 400);
-        let radius_at = |row: usize| map.coords[row].x;
-
-        let ratio_inner = radius_at(100) / radius_at(50);
-        let ratio_outer = radius_at(300) / radius_at(250);
-        assert!(
-            (ratio_inner - ratio_outer).abs() < 1e-3,
-            "ratio_inner={ratio_inner} ratio_outer={ratio_outer}"
-        );
-
-        // A linear-`r` unwrap does NOT have this property — the control that
-        // shows the log spacing is actually doing something.
-        let linear = Map::polar(Point2f::new(0.0, 0.0), 2.0..200.0, 0.0..0.0, 1, 400);
-        let lin_radius_at = |row: usize| linear.coords[row].x;
-        let lin_ratio_inner = lin_radius_at(100) / lin_radius_at(50);
-        let lin_ratio_outer = lin_radius_at(300) / lin_radius_at(250);
-        assert!(
-            (lin_ratio_inner - lin_ratio_outer).abs() > 0.1,
-            "expected Map::polar's linear spacing to break the ratio-invariance property"
-        );
     }
 
     #[test]

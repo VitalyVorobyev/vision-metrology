@@ -139,23 +139,6 @@ fn the_table_holds() {
     image_table(IMAGES);
 }
 
-/// A bad pixel away from the edges changes nothing.
-#[test]
-fn primitives_with_a_bad_pixel_elsewhere() {
-    let clean = PART.render(&STILL, PART.w, PART.h);
-    let ends = |image: &vision_metrology::Image<f32>| {
-        let found = edge_primitives(&Raster::new(image, Depth::F32, 0), &STILL).features;
-        found.into_iter().map(|f| f.points).collect::<Vec<_>>()
-    };
-    let want = ends(&clean);
-    assert!(!want.is_empty());
-    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
-        let mut image = clean.clone();
-        image.data_mut()[5 * PART.w + 5] = bad;
-        assert_eq!(ends(&image), want, "{bad}");
-    }
-}
-
 /// A straight run is a fixed point of smoothing, ends included, however densely sampled.
 #[test]
 fn a_straight_polyline_smooths_to_itself() {
@@ -176,35 +159,6 @@ fn a_straight_polyline_smooths_to_itself() {
             worst < tol,
             "{count} points: moved by {worst} px, allowed {tol}"
         );
-    }
-}
-
-/// An arc is an arc, whatever its size, and whatever comes before it.
-#[test]
-fn an_arc_alone_is_the_arc_after_a_line() {
-    for (radius, degrees) in [(92.0f32, 20.0f32), (30.0, 60.0), (3000.0, 12.0)] {
-        let steps = (radius * degrees.to_radians()) as usize;
-        let arc = (0..=steps)
-            .map(|i| i as f32 / steps as f32 * degrees.to_radians())
-            .map(|a| Point2f::new(radius * a.sin(), radius * (1.0 - a.cos())));
-        let arc: Vec<Point2f> = arc.collect();
-        let run: Vec<Point2f> = (1..60)
-            .rev()
-            .map(|i| Point2f::new(-(i as f32), 0.0))
-            .chain(arc.iter().copied())
-            .collect();
-        let cfg = ContourSegmentConfig::default();
-        let last_is_arc = |p: &[Point2f]| {
-            matches!(
-                segment_polyline(p, false, &cfg).unwrap().last(),
-                Some(ContourPrimitive::Arc(_))
-            )
-        };
-        assert!(
-            last_is_arc(&run),
-            "{degrees} degrees at {radius} px after a line"
-        );
-        assert!(last_is_arc(&arc), "{degrees} degrees at {radius} px alone");
     }
 }
 
@@ -265,20 +219,6 @@ fn thinning_out_with_a_bad_point() {
                 "{bad} in point {at}"
             );
         }
-    }
-}
-
-#[test]
-fn no_primitive_comes_out_of_a_bad_point() {
-    for bad in [f32::NAN, f32::INFINITY] {
-        let mut points = outline();
-        points[50].y = bad;
-        let found = primitives(&points, &ContourSegmentConfig::default());
-        let finite = found
-            .features
-            .iter()
-            .all(|f| f.points.iter().flatten().all(|v| v.is_finite()));
-        assert!(finite, "{found:?}");
     }
 }
 

@@ -804,30 +804,19 @@ fn derivative_in_samples(d: Derivative, spacing: f64) -> Derivative1D {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroUsize;
+
     use super::Caliper;
     use crate::measure::{
-        Derivative, EdgeSelect, Locate, MeasureArc, MeasureConfig, MeasureRadial, MeasureRect,
-        MeasureStrip, PolaritySelect, ProfileConfig, RejectReason,
+        Derivative, EdgeSelect, EdgeSequence, Locate, MeasureArc, MeasureConfig, MeasureRadial,
+        MeasureRect, MeasureStrip, OffImage, PolaritySelect, ProfileConfig, RejectReason,
     };
-    use vm_primitives::{EdgePolarity, Error, Image, Point2f};
+    use vm_primitives::{EdgePolarity, Error, Image, Point2f, SubpixRefine};
 
-    /// Image with a vertical step: `< edge_x` dark, `>= edge_x` bright.
-    fn step_image(w: usize, h: usize, edge_x: usize) -> Image<u8> {
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| if (i % w) >= edge_x { 200u8 } else { 20 })
-            .collect();
-        Image::from_vec(w, h, data).expect("valid image")
-    }
-
-    /// A bright bar between `x0` and `x1` on a dark background.
+    /// A bright bar on columns `x0..x1` of a dark image: its edges are at `x0 − 0.5` and
+    /// `x1 − 0.5`, half way between the pixel centres.
     fn bar_image(w: usize, h: usize, x0: usize, x1: usize) -> Image<u8> {
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let x = i % w;
-                if x >= x0 && x < x1 { 200u8 } else { 20 }
-            })
-            .collect();
-        Image::from_vec(w, h, data).expect("valid image")
+        Image::from_fn(w, h, |x, _| if (x0..x1).contains(&x) { 200 } else { 20 })
     }
 
     fn rect(cx: f32, cy: f32, angle: f32, half_len: f32, half_width: f32) -> MeasureRect {
@@ -839,274 +828,163 @@ mod tests {
         }
     }
 
-    #[test]
-    fn finds_a_step_at_the_right_subpixel_position() {
-        let img = step_image(96, 96, 40);
-        let mut cal = Caliper::rect(rect(48.0, 48.0, 0.0, 24.0, 10.0), MeasureConfig::default())
-            .expect("a valid caliper");
-        let edges = cal.measure(img.as_view()).expect("an edge");
-
-        assert_eq!(edges.len(), 1, "one step, one edge: {edges:?}");
-        // Under the pixel-centre convention the transition between the last
-        // dark pixel (39) and the first bright one (40) sits at 39.5.
-        assert!(
-            (edges[0].p.x - 39.5).abs() < 0.05,
-            "edge at {}, expected 39.5",
-            edges[0].p.x
-        );
-        assert!((edges[0].p.y - 48.0).abs() < 1e-4, "must stay on the axis");
-        assert_eq!(edges[0].polarity, EdgePolarity::Rising);
-    }
-
-    /// The whole point of a caliper: the answer must not depend on how the
-    /// measurement is oriented.
-    #[test]
-    fn a_rotated_caliper_finds_the_same_edge() {
-        let img = step_image(128, 128, 60);
-        // Scan the vertical step at increasing obliquity. The scan crosses the
-        // edge at x = 59.5 whatever the angle, so the found point must land
-        // there; `t` grows as 1/cos(angle) because the path is longer.
-        for deg in [0.0f32, 10.0, 20.0, 30.0] {
-            let a = deg.to_radians();
-            let mut cal = Caliper::rect(rect(64.0, 64.0, a, 30.0, 6.0), MeasureConfig::default())
-                .expect("a valid caliper");
-            let edges = cal.measure(img.as_view()).expect("an edge");
-            assert_eq!(edges.len(), 1, "deg={deg}: {edges:?}");
-            assert!(
-                (edges[0].p.x - 59.5).abs() < 0.1,
-                "deg={deg}: x = {}, expected 59.5",
-                edges[0].p.x
-            );
+    fn strip(start: (f32, f32), end: (f32, f32), half_width: f32, across: usize) -> MeasureStrip {
+        MeasureStrip {
+            start: Point2f::new(start.0, start.1),
+            end: Point2f::new(end.0, end.1),
+            half_width,
+            samples: None,
+            across: NonZeroUsize::new(across),
         }
     }
 
-    /// Averaging across the caliper must not move the edge, only steady it.
+    /// Which edges of a bar each polarity and selection returns, or why none.
     #[test]
-    fn cross_averaging_does_not_shift_the_edge() {
-        let img = step_image(96, 96, 40);
-        let mut positions = Vec::new();
-        for hw in [0.0f32, 1.0, 5.0, 15.0] {
-            let mut cal = Caliper::rect(rect(48.0, 48.0, 0.0, 24.0, hw), MeasureConfig::default())
-                .expect("a valid caliper");
-            let edges = cal.measure(img.as_view()).expect("an edge");
-            assert_eq!(edges.len(), 1, "half_width={hw}");
-            positions.push(edges[0].p.x);
-        }
-        for (i, &x) in positions.iter().enumerate() {
-            assert!(
-                (x - 39.5).abs() < 0.02,
-                "half_width index {i}: x = {x}, expected 39.5"
-            );
-        }
-    }
-
-    #[test]
-    fn polarity_selects_the_transition_direction() {
+    fn polarity_and_select_choose_among_the_edges_of_a_bar() {
+        use PolaritySelect::{Any, Falling, Rising};
         let img = bar_image(96, 96, 30, 60);
-        let base = MeasureRect {
-            center: Point2f::new(48.0, 48.0),
-            angle: 0.0,
-            half_len: 40.0,
-            half_width: 8.0,
-        };
-
-        let mut any = Caliper::rect(base, MeasureConfig::default()).expect("a valid caliper");
-        assert_eq!(
-            any.measure(img.as_view()).expect("edges").len(),
-            2,
-            "both bar edges"
-        );
-
-        let mut rising = Caliper::rect(
-            base,
-            MeasureConfig {
-                polarity: PolaritySelect::Rising,
+        let order = |first, second| EdgeSelect::StrongestInOrder(EdgeSequence { first, second });
+        let (r, f) = ((29.5, EdgePolarity::Rising), (59.5, EdgePolarity::Falling));
+        for (polarity, select, want) in [
+            (Any, EdgeSelect::All, Ok(&[r, f][..])),
+            (Rising, EdgeSelect::All, Ok(&[r])),
+            (Falling, EdgeSelect::All, Ok(&[f])),
+            (Any, EdgeSelect::First, Ok(&[r])),
+            (Any, EdgeSelect::Last, Ok(&[f])),
+            (Any, order(Rising, Some(Falling)), Ok(&[r, f])),
+            // Nothing rises after the falling edge.
+            (
+                Any,
+                order(Falling, Some(Rising)),
+                Err(RejectReason::IncompleteSequence),
+            ),
+            // `polarity` filters first: only the falling edge is left for a rising entry.
+            (
+                Falling,
+                order(Rising, Some(Falling)),
+                Err(RejectReason::WrongPolarity),
+            ),
+        ] {
+            let cfg = MeasureConfig {
+                polarity,
+                select,
                 ..MeasureConfig::default()
-            },
-        )
-        .expect("a valid caliper");
-        let r = rising.measure(img.as_view()).expect("a rising edge");
-        assert_eq!(r.len(), 1);
-        assert_eq!(r[0].polarity, EdgePolarity::Rising);
-        assert!((r[0].p.x - 29.5).abs() < 0.1, "x = {}", r[0].p.x);
-
-        let mut falling = Caliper::rect(
-            base,
-            MeasureConfig {
-                polarity: PolaritySelect::Falling,
-                ..MeasureConfig::default()
-            },
-        )
-        .expect("a valid caliper");
-        let f = falling.measure(img.as_view()).expect("a falling edge");
-        assert_eq!(f.len(), 1);
-        assert_eq!(f[0].polarity, EdgePolarity::Falling);
-        assert!((f[0].p.x - 59.5).abs() < 0.1, "x = {}", f[0].p.x);
+            };
+            let mut cal =
+                Caliper::rect(rect(48.0, 48.0, 0.0, 40.0, 8.0), cfg).expect("a valid caliper");
+            let got = cal.measure(img.as_view());
+            assert_eq!(
+                got.map(<[_]>::len),
+                want.map(<[_]>::len),
+                "{polarity:?} {select:?}"
+            );
+            for (e, (x, polarity)) in got.iter().copied().flatten().zip(want.unwrap_or(&[])) {
+                assert_eq!(e.polarity, *polarity);
+                assert!(
+                    (e.p.x - x).abs() < 0.05 && (e.p.y - 48.0).abs() < 1e-4,
+                    "{e:?}"
+                );
+            }
+        }
     }
 
-    #[test]
-    fn select_narrows_to_one_edge() {
-        let img = bar_image(96, 96, 30, 60);
-        let base = rect(48.0, 48.0, 0.0, 40.0, 8.0);
-
-        let mut first = Caliper::rect(
-            base,
-            MeasureConfig {
-                select: EdgeSelect::First,
-                ..MeasureConfig::default()
-            },
-        )
-        .expect("a valid caliper");
-        let e = first.measure(img.as_view()).expect("an edge");
-        assert_eq!(e.len(), 1);
-        assert!((e[0].p.x - 29.5).abs() < 0.1);
-
-        let mut last = Caliper::rect(
-            base,
-            MeasureConfig {
-                select: EdgeSelect::Last,
-                ..MeasureConfig::default()
-            },
-        )
-        .expect("a valid caliper");
-        let e = last.measure(img.as_view()).expect("an edge");
-        assert_eq!(e.len(), 1);
-        assert!((e[0].p.x - 59.5).abs() < 0.1);
-    }
-
-    #[test]
-    fn pairs_respect_strict_bounds_after_a_valid_measurement() {
-        let img = bar_image(128, 96, 40, 70);
-        let mut cfg = MeasureConfig::default();
-        cfg.profile.off_image = super::OffImage::Reject;
-        let inside = rect(64., 48., 0., 50., 10.);
-        let mut cal = Caliper::rect(inside, cfg).expect("a valid caliper");
-        assert_eq!(cal.measure_pairs(&img).map(<[_]>::len), Ok(1));
-        cal.set_rect(rect(64., 4., 0., 50., 10.)).expect("valid");
-        assert_eq!(cal.measure_pairs(&img), Err(RejectReason::OffImage));
-        assert_eq!(cal.measure(&img), Err(RejectReason::OffImage));
-        cal.set_rect(inside).expect("valid");
-        assert_eq!(cal.measure_pairs(&img).map(<[_]>::len), Ok(1));
-    }
-
-    /// The bar-width measurement a caliper exists to make.
+    /// The bar-width measurement a caliper exists to make; one edge is no pair, and no
+    /// rejection either.
     #[test]
     fn pairs_measure_bar_width() {
-        let img = bar_image(128, 96, 40, 70);
         let mut cal = Caliper::rect(rect(64.0, 48.0, 0.0, 50.0, 10.0), MeasureConfig::default())
             .expect("a valid caliper");
+        let img = bar_image(128, 96, 40, 70);
         let pairs = cal.measure_pairs(img.as_view()).expect("two edges");
-
         assert_eq!(pairs.len(), 1, "one bar: {pairs:?}");
-        // Edges at 39.5 and 69.5 -> width 30.0 exactly.
+        let (width, x) = (pairs[0].width, pairs[0].center.x);
         assert!(
-            (pairs[0].width - 30.0).abs() < 0.05,
-            "width {}",
-            pairs[0].width
+            (width - 30.0).abs() < 0.05 && (x - 54.5).abs() < 0.05,
+            "{pairs:?}"
         );
-        assert!(
-            (pairs[0].center.x - 54.5).abs() < 0.05,
-            "centre {:?}",
-            pairs[0].center
-        );
-        assert_eq!(pairs[0].first.polarity, EdgePolarity::Rising);
-        assert_eq!(pairs[0].second.polarity, EdgePolarity::Falling);
+        assert_eq!(cal.measure_pairs(bar_image(128, 96, 40, 128)), Ok(&[][..]));
+        let flat = Image::new_fill(128, 96, 128u8);
+        assert_eq!(cal.measure_pairs(&flat), Err(RejectReason::NoEdge));
     }
 
+    /// On the plane `2x + 3y + 100` a bilinear sample is exact, so the profile is the plane
+    /// along the scan: over one line or the mean of several, for a rect and for a strip.
     #[test]
-    fn every_pixel_type_measures_the_same_edge() {
-        let u8_img = step_image(96, 96, 40);
-        let u16_img = Image::from_vec(
-            96,
-            96,
-            u8_img.data().iter().map(|&v| u16::from(v)).collect(),
-        )
-        .expect("valid");
-        let f32_img = Image::from_vec(
-            96,
-            96,
-            u8_img.data().iter().map(|&v| f32::from(v)).collect(),
-        )
-        .expect("valid");
-
-        let geom = rect(48.0, 48.0, 0.0, 24.0, 6.0);
+    fn a_profile_is_bilinear_and_averaged_across() {
+        let img = Image::from_fn(60, 60, |x, y| 2.0 * x as f32 + 3.0 * y as f32 + 100.0);
         let cfg = MeasureConfig::default();
-
-        let x8 = Caliper::rect(geom, cfg)
-            .expect("a valid caliper")
-            .measure(u8_img.as_view())
-            .expect("an edge")[0]
-            .p
-            .x;
-        let x16 = Caliper::rect(geom, cfg)
-            .expect("a valid caliper")
-            .measure(u16_img.as_view())
-            .expect("an edge")[0]
-            .p
-            .x;
-        let x32 = Caliper::rect(geom, cfg)
-            .expect("a valid caliper")
-            .measure(f32_img.as_view())
-            .expect("an edge")[0]
-            .p
-            .x;
-        assert_eq!(x8, x16);
-        assert_eq!(x8, x32);
-    }
-
-    /// An arc caliper crossing a radial spoke.
-    #[test]
-    fn arc_caliper_finds_a_radial_feature() {
-        // A dark wedge from 0 to 30 degrees on a bright disc.
-        let (w, h) = (128usize, 128usize);
-        let c = Point2f::new(64.0, 64.0);
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let (x, y) = ((i % w) as f32, (i / w) as f32);
-                let (dx, dy) = (x - c.x, y - c.y);
-                let phi = dy.atan2(dx);
-                if (0.0..30.0f32.to_radians()).contains(&phi) {
-                    20u8
-                } else {
-                    200
+        let (along, step) = (0.6f32, 1.0f32);
+        let (s, c) = along.sin_cos();
+        let start = Point2f::new(30.0 - 10.0 * c, 30.0 - 10.0 * s);
+        let end = Point2f::new(30.0 + 10.0 * c, 30.0 + 10.0 * s);
+        for (half_width, across) in [(0.0, 1), (2.0, 5)] {
+            let line = strip((start.x, start.y), (end.x, end.y), half_width, across);
+            for cal in [
+                Caliper::rect(rect(30.0, 30.0, along, 10.0, half_width), cfg),
+                Caliper::strip(line, cfg),
+            ] {
+                let mut cal = cal.expect("a valid caliper");
+                let _ = cal.measure(img.as_view());
+                assert_eq!(cal.profile().len(), 21, "one sample per step");
+                for (i, &v) in cal.profile().iter().enumerate() {
+                    let t = i as f32 * step;
+                    let want = 2.0 * (start.x + t * c) + 3.0 * (start.y + t * s) + 100.0;
+                    assert!((v - want).abs() < 1e-3, "sample {i} is {v}, not {want}");
                 }
-            })
-            .collect();
-        let img = Image::from_vec(w, h, data).expect("valid image");
-
-        let mut cal = Caliper::arc(
-            MeasureArc {
-                center: c,
-                radius: 40.0,
-                angle_start: -20.0f32.to_radians(),
-                angle_extent: 70.0f32.to_radians(),
-                half_width: 4.0,
-            },
-            MeasureConfig::default(),
-        )
-        .expect("a valid caliper");
-        let edges = cal.measure(img.as_view()).expect("an edge");
-
-        // Two boundaries: entering the wedge at 0 degrees, leaving at 30.
-        assert_eq!(edges.len(), 2, "{edges:?}");
-        let angles: Vec<f32> = edges
-            .iter()
-            .map(|e| (e.p.y - c.y).atan2(e.p.x - c.x).to_degrees())
-            .collect();
-        assert!((angles[0] - 0.0).abs() < 1.5, "angles = {angles:?}");
-        assert!((angles[1] - 30.0).abs() < 1.5, "angles = {angles:?}");
+            }
+        }
+        // `s` runs to the left of the scan: +90° from it, in image axes.
+        let p = rect(30.0, 30.0, along, 10.0, 2.0).sample_point(0, 21, 2.0);
+        let want = Point2f::new(start.x - 2.0 * s, start.y + 2.0 * c);
+        assert!((p - want).norm() < 1e-5, "{p:?}, not {want:?}");
     }
 
-    /// Anti-aliased disc: the true edge sits at exactly `r` in every direction.
-    fn disc(w: usize, h: usize, c: Point2f, r: f32) -> Image<u8> {
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let p = Point2f::new((i % w) as f32, (i / w) as f32);
-                let cover = (r + 0.5 - (p - c).norm()).clamp(0.0, 1.0);
-                (20.0 + 180.0 * cover).round() as u8
-            })
-            .collect();
-        Image::from_vec(w, h, data).expect("valid image")
+    /// Under `Reject` a line on the first or last pixel centres is inside and one 1/8 px
+    /// beyond is not, nor is a wide caliper whose outer line is; the caliper works again
+    /// once it is back.
+    #[test]
+    fn strict_bounds_end_at_the_outer_pixel_centres() {
+        let img = bar_image(64, 40, 16, 48);
+        let mut cfg = MeasureConfig::default();
+        cfg.profile.off_image = OffImage::Reject;
+        let good = rect(31.5, 20.0, 0.0, 31.5, 0.0);
+        let mut by_rect = Caliper::rect(good, cfg).expect("a valid caliper");
+        let mut by_strip = Caliper::rect(good, cfg).expect("a valid caliper");
+        for (x0, x1, y, half_width, inside) in [
+            (0.0f32, 63.0f32, 0.0f32, 0.0f32, true),
+            (0.0, 63.0, 39.0, 0.0, true),
+            (-0.125, 63.0, 20.0, 0.0, false),
+            (0.0, 63.125, 20.0, 0.0, false),
+            (0.0, 63.0, -0.125, 0.0, false),
+            (0.0, 63.0, 39.125, 0.0, false),
+            (0.0, 63.0, 38.0, 1.0, true),
+            (0.0, 63.0, 38.0, 2.0, false),
+        ] {
+            let (center, half_len) = (0.5 * (x0 + x1), 0.5 * (x1 - x0));
+            let placed = by_rect.set_rect(rect(center, y, 0.0, half_len, half_width));
+            placed.expect("a valid placement");
+            let across = if half_width == 0.0 { 1 } else { 3 };
+            let placed = by_strip.set_strip(strip((x0, y), (x1, y), half_width, across));
+            placed.expect("a valid placement");
+            for cal in [&mut by_rect, &mut by_strip] {
+                let edges = if inside {
+                    Ok(2)
+                } else {
+                    Err(RejectReason::OffImage)
+                };
+                let pairs = edges.map(|n| n / 2);
+                assert_eq!(
+                    cal.measure(&img).map(<[_]>::len),
+                    edges,
+                    "{x0}..{x1} at {y}"
+                );
+                assert_eq!(
+                    cal.measure_pairs(&img).map(<[_]>::len),
+                    pairs,
+                    "{x0}..{x1} at {y}"
+                );
+            }
+        }
     }
 
     /// The reason [`MeasureRadial`] exists.
@@ -1118,7 +996,11 @@ mod tests {
     #[test]
     fn averaging_along_a_chord_biases_a_curved_edge_inward() {
         let c = Point2f::new(80.0, 80.0);
-        let img = disc(160, 160, c, 40.0);
+        // Covered linearly over a pixel: the edge is 40 px out in every direction.
+        let img = Image::from_fn(160, 160, |x, y| {
+            let out = (Point2f::new(x as f32, y as f32) - c).norm();
+            (20.0 + 180.0 * (40.5 - out).clamp(0.0, 1.0)).round() as u8
+        });
         let cfg = MeasureConfig::default();
 
         for hw in [2.0f32, 5.0, 10.0] {
@@ -1166,67 +1048,35 @@ mod tests {
         }
     }
 
-    /// The textbook operator and the log-parabola refinement find the same ideal step.
+    /// The textbook operator and the log-parabola refinement find the same ideal step, at any
+    /// sample spacing up to a pixel.
     #[test]
     fn every_derivative_and_refinement_finds_the_step() {
-        use crate::measure::{Derivative, Locate};
-        use vm_primitives::SubpixRefine;
-        let img = step_image(96, 96, 40);
+        let img = bar_image(96, 96, 40, 96);
         for derivative in [
             Derivative::DerivativeOfGaussian,
             Derivative::SmoothThenCentral { radius_px: 3.0 },
         ] {
             for refine in [SubpixRefine::Parabolic3, SubpixRefine::Gaussian3] {
-                let cfg = MeasureConfig {
-                    locate: Locate::GradientPeak { refine },
-                    profile: ProfileConfig {
-                        derivative,
-                        step: 0.5,
-                        ..ProfileConfig::default()
-                    },
-                    ..MeasureConfig::default()
-                };
-                let mut cal =
-                    Caliper::rect(rect(48.0, 48.0, 0.0, 24.0, 4.0), cfg).expect("a valid caliper");
-                let e = cal.measure(img.as_view()).expect("an edge");
-                assert_eq!(e.len(), 1, "{derivative:?} {refine:?}");
-                assert!(
-                    (e[0].p.x - 39.5).abs() < 0.02,
-                    "{derivative:?} {refine:?}: x = {}",
-                    e[0].p.x
-                );
+                for step in [0.25, 0.5, 1.0] {
+                    let cfg = MeasureConfig {
+                        locate: Locate::GradientPeak { refine },
+                        profile: ProfileConfig {
+                            derivative,
+                            step,
+                            ..ProfileConfig::default()
+                        },
+                        ..MeasureConfig::default()
+                    };
+                    let mut cal = Caliper::rect(rect(48.0, 48.0, 0.0, 24.0, 4.0), cfg)
+                        .expect("a valid caliper");
+                    let e = cal.measure(img.as_view()).expect("an edge");
+                    assert!(
+                        e.len() == 1 && (e[0].p.x - 39.5).abs() < 0.02,
+                        "{derivative:?} {refine:?}, step {step}: {e:?}"
+                    );
+                }
             }
-        }
-    }
-
-    /// Oversampling the profile must not move the answer.
-    ///
-    /// Only down to `step = 1.0`: coarser steps genuinely cost resolution,
-    /// because subpixel refinement interpolates between samples that are now
-    /// further apart. `step = 2.0` quantises the answer to about ±0.5 px, which
-    /// is the trade the field documents.
-    #[test]
-    fn the_profile_step_does_not_move_the_edge() {
-        let img = step_image(96, 96, 40);
-        for step in [0.25f32, 0.5, 1.0] {
-            let mut cal = Caliper::rect(
-                rect(48.0, 48.0, 0.0, 24.0, 6.0),
-                MeasureConfig {
-                    profile: ProfileConfig {
-                        step,
-                        ..ProfileConfig::default()
-                    },
-                    ..MeasureConfig::default()
-                },
-            )
-            .expect("a valid caliper");
-            let e = cal.measure(img.as_view()).expect("an edge");
-            assert_eq!(e.len(), 1, "step={step}");
-            assert!(
-                (e[0].p.x - 39.5).abs() < 0.05,
-                "step={step}: x = {}",
-                e[0].p.x
-            );
         }
     }
 
@@ -1234,7 +1084,7 @@ mod tests {
     /// its own axis, not the edge normal. The obliquity gate rejects it.
     #[test]
     fn the_obliquity_gate_rejects_a_glancing_crossing() {
-        let img = step_image(160, 160, 80);
+        let img = bar_image(160, 160, 80, 160);
         // 75 degrees off the edge normal: the crossing is nearly along the edge.
         let geom = rect(80.0, 80.0, 75.0f32.to_radians(), 60.0, 2.0);
 
@@ -1269,35 +1119,34 @@ mod tests {
     /// Every rejection path must name itself.
     #[test]
     fn rejections_say_which_gate_fired() {
-        let flat = Image::from_vec(64, 64, vec![128u8; 64 * 64]).expect("valid");
-        let img = step_image(96, 96, 40);
-
-        // Nothing to find.
-        let mut none = Caliper::rect(rect(32.0, 32.0, 0.0, 20.0, 4.0), MeasureConfig::default())
-            .expect("a valid caliper");
-        assert_eq!(none.measure(flat.as_view()), Err(RejectReason::NoEdge));
-
-        // A rising-only caliper pointed the wrong way down a rising edge.
-        let mut wrong = Caliper::rect(
-            rect(48.0, 48.0, core::f32::consts::PI, 24.0, 4.0),
-            MeasureConfig {
-                polarity: PolaritySelect::Rising,
-                ..MeasureConfig::default()
-            },
-        )
-        .expect("a valid caliper");
-        assert_eq!(
-            wrong.measure(img.as_view()),
-            Err(RejectReason::WrongPolarity)
-        );
-
-        // Too short to convolve.
-        let mut tiny = Caliper::rect(rect(48.0, 48.0, 0.0, 0.4, 1.0), MeasureConfig::default())
-            .expect("a valid caliper");
-        assert_eq!(
-            tiny.measure(img.as_view()),
-            Err(RejectReason::ProfileTooShort)
-        );
+        let flat = Image::new_fill(96, 96, 128u8);
+        let img = bar_image(96, 96, 40, 96);
+        let rising = MeasureConfig {
+            polarity: PolaritySelect::Rising,
+            ..MeasureConfig::default()
+        };
+        // Scanned from the bright side the edge falls; 0.8 px is too short to convolve.
+        let back = core::f32::consts::PI;
+        for (img, geom, why) in [
+            (
+                &flat,
+                rect(48.0, 48.0, 0.0, 24.0, 4.0),
+                RejectReason::NoEdge,
+            ),
+            (
+                &img,
+                rect(48.0, 48.0, back, 24.0, 4.0),
+                RejectReason::WrongPolarity,
+            ),
+            (
+                &img,
+                rect(48.0, 48.0, 0.0, 0.4, 1.0),
+                RejectReason::ProfileTooShort,
+            ),
+        ] {
+            let mut cal = Caliper::rect(geom, rising).expect("a valid caliper");
+            assert_eq!(cal.measure(img.as_view()), Err(why));
+        }
     }
 
     fn half_contrast(near: f32, far: f32, tol_px: f32, min_contrast: f32) -> Locate {
@@ -1305,7 +1154,7 @@ mod tests {
             flank_near_px: near,
             flank_far_px: far,
             tol_px,
-            max_iter: core::num::NonZeroUsize::new(5).expect("nonzero"),
+            max_iter: NonZeroUsize::new(5).expect("nonzero"),
             min_contrast,
         }
     }
@@ -1340,7 +1189,7 @@ mod tests {
             with(|c| {
                 c.locate = Locate::MidpointCrossing {
                     min_contrast: f32::NAN,
-                    endpoint_samples: core::num::NonZeroUsize::MIN,
+                    endpoint_samples: NonZeroUsize::MIN,
                 };
             }),
             with(|c| c.locate = half_contrast(-1.0, 8.0, 0.01, 0.0)),
@@ -1370,13 +1219,7 @@ mod tests {
             half_len,
             half_width: 2.0,
         };
-        let strip = |x| MeasureStrip {
-            start: Point2f::new(10.0, 40.0),
-            end: Point2f::new(x, 40.0),
-            half_width: 2.0,
-            samples: None,
-            across: None,
-        };
+        let strip = |x| strip((10.0, 40.0), (x, 40.0), 2.0, 0);
         for bad in [
             rect(nan, 48.0, 0.0, 50.0, 10.0),
             rect(64.0, 48.0, 0.0, f32::INFINITY, 10.0),
@@ -1420,130 +1263,6 @@ mod tests {
             .expect("a valid placement");
     }
 
-    #[test]
-    fn a_flat_region_produces_no_edges() {
-        let img = Image::from_vec(64, 64, vec![128u8; 64 * 64]).expect("valid");
-        let mut cal = Caliper::rect(rect(32.0, 32.0, 0.0, 20.0, 5.0), MeasureConfig::default())
-            .expect("a valid caliper");
-        let rejected = cal.measure(img.as_view()).map(<[_]>::to_vec);
-        assert_eq!(rejected, Err(RejectReason::NoEdge));
-        let rejected = cal.measure_pairs(img.as_view()).map(<[_]>::to_vec);
-        assert_eq!(rejected, Err(RejectReason::NoEdge));
-
-        // One edge is no pair, and no rejection either.
-        let step = Image::from_fn(64, 64, |x, _| if x < 30 { 40u8 } else { 200 });
-        assert_eq!(cal.measure_pairs(&step), Ok(&[][..]));
-    }
-
-    #[test]
-    fn the_profile_is_available_for_diagnostics() {
-        let img = step_image(96, 96, 40);
-        let mut cal = Caliper::rect(rect(48.0, 48.0, 0.0, 24.0, 4.0), MeasureConfig::default())
-            .expect("a valid caliper");
-        let _ = cal.measure(img.as_view());
-        let prof = cal.profile();
-        assert_eq!(prof.len(), 49, "2*24 + 1 samples");
-        assert!((prof[0] - 20.0).abs() < 1e-3, "dark end: {}", prof[0]);
-        assert!((prof[48] - 200.0).abs() < 1e-3, "bright end: {}", prof[48]);
-    }
-
-    /// A caliper reaching outside the image must clamp, not panic.
-    #[test]
-    fn overhanging_the_image_is_safe() {
-        let img = step_image(64, 64, 30);
-        let mut cal = Caliper::rect(rect(2.0, 2.0, 0.0, 40.0, 20.0), MeasureConfig::default())
-            .expect("a valid caliper");
-        let _ = cal.measure(img.as_view());
-    }
-
-    /// An ordered sequence reads a bar as its rising edge, then its falling edge.
-    #[test]
-    fn strongest_in_order_reads_a_bar_in_scan_order() {
-        use crate::measure::EdgeSequence;
-        let img = bar_image(96, 96, 30, 60);
-        let (rising, falling) = (PolaritySelect::Rising, PolaritySelect::Falling);
-        let measure = |first, second, polarity| {
-            let cfg = MeasureConfig {
-                polarity,
-                select: EdgeSelect::StrongestInOrder(EdgeSequence { first, second }),
-                ..MeasureConfig::default()
-            };
-            Caliper::rect(rect(48.0, 48.0, 0.0, 40.0, 8.0), cfg)
-                .expect("a valid caliper")
-                .measure(img.as_view())
-                .map(|e| e.iter().map(|e| e.p.x).collect::<Vec<_>>())
-        };
-
-        let bar = measure(rising, Some(falling), PolaritySelect::Any).expect("both edges");
-        assert_eq!(bar.len(), 2);
-        assert!(
-            (bar[0] - 29.5).abs() < 0.1 && (bar[1] - 59.5).abs() < 0.1,
-            "{bar:?}"
-        );
-
-        // Falling, then rising: nothing rises after x = 59.5.
-        assert_eq!(
-            measure(falling, Some(rising), PolaritySelect::Any),
-            Err(RejectReason::IncompleteSequence)
-        );
-        // `polarity` filters first: only the falling edge is left for a rising entry.
-        assert_eq!(
-            measure(rising, Some(falling), PolaritySelect::Falling),
-            Err(RejectReason::WrongPolarity)
-        );
-    }
-
-    /// "After" is along the profile, not along `t`: an arc swept clockwise has `t`
-    /// decreasing, and the sequence still follows the scan.
-    #[test]
-    fn strongest_in_order_follows_the_profile_on_a_clockwise_arc() {
-        use crate::measure::EdgeSequence;
-        let (w, h) = (128usize, 128usize);
-        let c = Point2f::new(64.0, 64.0);
-        // A dark wedge from 0 to 30 degrees on a bright disc.
-        let data: Vec<u8> = (0..w * h)
-            .map(|i| {
-                let (x, y) = ((i % w) as f32 - c.x, (i / w) as f32 - c.y);
-                if (0.0..30.0f32.to_radians()).contains(&y.atan2(x)) {
-                    20u8
-                } else {
-                    200
-                }
-            })
-            .collect();
-        let img = Image::from_vec(w, h, data).expect("valid image");
-        let mut cal = Caliper::arc(
-            MeasureArc {
-                center: c,
-                radius: 40.0,
-                angle_start: 50.0f32.to_radians(),
-                angle_extent: -70.0f32.to_radians(),
-                half_width: 4.0,
-            },
-            MeasureConfig {
-                select: EdgeSelect::StrongestInOrder(EdgeSequence {
-                    first: PolaritySelect::Falling,
-                    second: Some(PolaritySelect::Rising),
-                }),
-                ..MeasureConfig::default()
-            },
-        )
-        .expect("a valid caliper");
-        let edges = cal.measure(img.as_view()).expect("both wedge edges");
-        let angles: Vec<f32> = edges
-            .iter()
-            .map(|e| (e.p.y - c.y).atan2(e.p.x - c.x).to_degrees())
-            .collect();
-        // Sweeping from 50 down to -20 degrees, the scan enters the wedge at 30
-        // degrees and leaves it at 0: 20 and 50 degrees of travel.
-        assert!((angles[0] - 30.0).abs() < 1.5, "{angles:?}");
-        assert!((angles[1] - 0.0).abs() < 1.5, "{angles:?}");
-        for (edge, travelled) in edges.iter().zip([20.0f32, 50.0]) {
-            let along = travelled.to_radians() * 40.0;
-            assert!((edge.t - along).abs() < 1.0, "{along} px along: {edges:?}");
-        }
-    }
-
     /// An arc measures the same whichever end it is scanned from: `t` is the distance
     /// travelled from `angle_start`, pairs come in the order of travel with a positive
     /// width, and a transition changes its polarity with the direction.
@@ -1569,7 +1288,7 @@ mod tests {
             flank_near_px: 3.0,
             flank_far_px: 6.0,
             tol_px: 1e-3,
-            max_iter: std::num::NonZeroUsize::new(20).expect("positive"),
+            max_iter: NonZeroUsize::new(20).expect("positive"),
             min_contrast: 10.0,
         };
         for derivative in [
@@ -1625,207 +1344,14 @@ mod tests {
         }
     }
 
-    mod strip {
-        use std::num::NonZeroUsize;
-
-        use super::super::Caliper;
-        use crate::measure::{
-            Derivative, MeasureConfig, MeasureStrip, OffImage, ProfileConfig, RejectReason,
-        };
-        use vm_primitives::{EdgePolarity, Image, Point2f};
-
-        fn nz(n: usize) -> Option<NonZeroUsize> {
-            NonZeroUsize::new(n)
-        }
-
-        fn strip(
-            start: (f32, f32),
-            end: (f32, f32),
-            half_width: f32,
-            n: usize,
-            a: usize,
-        ) -> MeasureStrip {
-            MeasureStrip {
-                start: Point2f::new(start.0, start.1),
-                end: Point2f::new(end.0, end.1),
-                half_width,
-                samples: nz(n),
-                across: nz(a),
-            }
-        }
-
-        /// The textbook settings: σ = 1 sample, a radius-3 Gaussian, central
-        /// differences, strict bounds, a response floor of 0.01 on a [0, 1] image.
-        fn textbook(spacing: f32) -> MeasureConfig {
-            MeasureConfig {
-                threshold: 0.01,
-                profile: ProfileConfig {
-                    sigma: spacing,
-                    derivative: Derivative::SmoothThenCentral {
-                        radius_px: 3.0 * spacing,
-                    },
-                    off_image: OffImage::Reject,
-                    ..ProfileConfig::default()
-                },
-                ..MeasureConfig::default()
-            }
-        }
-
-        /// A bright bar on columns 16..48 of a 9 × 64 image in [0, 1].
-        fn bar() -> Image<f32> {
-            let data = (0..9 * 64)
-                .map(|i| {
-                    if (16..48).contains(&(i % 64)) {
-                        1.0
-                    } else {
-                        0.0
-                    }
-                })
-                .collect();
-            Image::from_vec(64, 9, data).expect("valid image")
-        }
-
-        /// On the plane `2x + 3y` every sample of a straight strip is exact, so the
-        /// profile of a diagonal strip 3 wide is a straight ramp from 25 to 100.
-        #[test]
-        fn the_strip_profile_is_bilinear_and_averaged_across() {
-            let data = (0..30 * 30)
-                .map(|i| 2.0 * (i % 30) as f32 + 3.0 * (i / 30) as f32)
-                .collect();
-            let img: Image<f32> = Image::from_vec(30, 30, data).expect("valid image");
-            let mut cal =
-                Caliper::strip(strip((5.0, 5.0), (20.0, 20.0), 1.0, 16, 3), textbook(1.0))
-                    .expect("a valid caliper");
-            let _ = cal.measure(img.as_view());
-            let prof = cal.profile();
-            assert_eq!(prof.len(), 16);
-            for (i, &v) in prof.iter().enumerate() {
-                let want = 25.0 + 5.0 * i as f32;
-                assert!(
-                    (v - want).abs() < 1e-4,
-                    "profile[{i}] = {v}, expected {want}"
-                );
-            }
-        }
-
-        /// Positions are distances from `start` in image pixels, whatever the
-        /// direction or the number of samples.
-        #[test]
-        fn edges_are_distances_from_the_start() {
-            let img = bar();
-            for (start, end, n) in [
-                ((0.0, 4.0), (63.0, 4.0), 64),
-                ((63.0, 4.0), (0.0, 4.0), 64),
-                ((0.0, 4.0), (63.0, 4.0), 127),
-            ] {
-                let spacing = 63.0 / (n - 1) as f32;
-                let mut cal = Caliper::strip(strip(start, end, 0.0, n, 1), textbook(spacing))
-                    .expect("a valid caliper");
-                let edges = cal.measure(img.as_view()).expect("two edges");
-                let ts: Vec<f32> = edges.iter().map(|e| e.t).collect();
-                assert_eq!(edges.len(), 2, "{start:?} -> {end:?}, n={n}: {ts:?}");
-                assert!((ts[0] - 15.5).abs() < 1e-4, "{start:?}, n={n}: {ts:?}");
-                assert!((ts[1] - 47.5).abs() < 1e-4, "{start:?}, n={n}: {ts:?}");
-                assert_eq!(edges[0].polarity, EdgePolarity::Rising);
-                assert_eq!(edges[1].polarity, EdgePolarity::Falling);
-            }
-        }
-
-        /// A strip ending exactly on the last pixel centre is inside; one row lower
-        /// than the image is not, and `Reject` says so before looking for edges.
-        #[test]
-        fn strict_bounds_accept_the_last_pixel_centre_and_reject_beyond() {
-            let img = bar();
-            let mut inside =
-                Caliper::strip(strip((0.0, 8.0), (63.0, 8.0), 0.0, 64, 1), textbook(1.0))
-                    .expect("a valid caliper");
-            assert!(inside.measure(img.as_view()).is_ok());
-
-            let short: Image<f32> = Image::from_vec(64, 3, vec![0.0; 64 * 3]).expect("valid");
-            let mut out = Caliper::strip(strip((0.0, 4.0), (63.0, 4.0), 0.0, 64, 1), textbook(1.0))
-                .expect("a valid caliper");
-            assert_eq!(out.measure(short.as_view()), Err(RejectReason::OffImage));
-
-            // A wide strip whose outer line leaves the image is rejected too.
-            let mut wide =
-                Caliper::strip(strip((0.0, 7.0), (63.0, 7.0), 2.0, 64, 5), textbook(1.0))
-                    .expect("a valid caliper");
-            assert_eq!(wide.measure(img.as_view()), Err(RejectReason::OffImage));
-        }
-
-        /// Without explicit counts a strip samples like a rect: one sample per step
-        /// along, about one line per pixel across.
-        #[test]
-        fn unset_counts_follow_the_step() {
-            let img = bar();
-            let mut cal = Caliper::strip(
-                MeasureStrip {
-                    samples: None,
-                    across: None,
-                    ..strip((0.0, 4.0), (63.0, 4.0), 1.5, 2, 2)
-                },
-                MeasureConfig::default(),
-            )
-            .expect("a valid caliper");
-            let _ = cal.measure(img.as_view());
-            assert_eq!(cal.profile().len(), 64, "floor(63 / 1) + 1");
-        }
-
-        #[test]
-        fn a_strip_without_a_length_is_refused() {
-            let nowhere = strip((5.0, 4.0), (5.0, 4.0), 0.0, 16, 1);
-            assert!(matches!(
-                Caliper::strip(nowhere, textbook(1.0)),
-                Err(vm_primitives::Error::InvalidConfig(_))
-            ));
-        }
-    }
-
-    /// The level methods: `Locate::MidpointCrossing` and `Locate::HalfContrast`.
+    /// The level methods, `Locate::MidpointCrossing` and `Locate::HalfContrast`, on a one-line
+    /// strip that samples each column of a 3-row image once.
     mod levels {
-        use std::num::NonZeroUsize;
-
-        use super::super::Caliper;
-        use crate::measure::{
-            Derivative, EdgeSelect, EdgeSequence, Locate, MeasureConfig, MeasureStrip, OffImage,
-            PolaritySelect, ProfileConfig, RejectReason,
-        };
-        use vm_primitives::{EdgePolarity, Image, Point2f};
-
-        fn nz(n: usize) -> NonZeroUsize {
-            NonZeroUsize::new(n).expect("nonzero")
-        }
-
-        /// A 3-row f32 image whose every row is `row`.
-        fn rows(row: &[f32]) -> Image<f32> {
-            let data = (0..3).flat_map(|_| row.iter().copied()).collect();
-            Image::from_vec(row.len(), 3, data).expect("valid image")
-        }
-
-        /// A one-line strip along row 1 sampling every column once.
-        fn along(w: usize) -> MeasureStrip {
-            MeasureStrip {
-                start: Point2f::new(0.0, 1.0),
-                end: Point2f::new((w - 1) as f32, 1.0),
-                half_width: 0.0,
-                samples: NonZeroUsize::new(w),
-                across: NonZeroUsize::new(1),
-            }
-        }
+        use super::*;
 
         fn midpoint(min_contrast: f32) -> Locate {
             Locate::MidpointCrossing {
-                endpoint_samples: nz(3),
-                min_contrast,
-            }
-        }
-
-        fn half_contrast(min_contrast: f32) -> Locate {
-            Locate::HalfContrast {
-                flank_near_px: 3.0,
-                flank_far_px: 8.0,
-                tol_px: 0.01,
-                max_iter: nz(5),
+                endpoint_samples: NonZeroUsize::new(3).expect("nonzero"),
                 min_contrast,
             }
         }
@@ -1848,60 +1374,24 @@ mod tests {
         /// A smoothing σ so small that the Gaussian is `[0, 1, 0]` in `f32`: the level
         /// methods then read the profile exactly as sampled.
         fn unsmoothed(locate: Locate) -> MeasureConfig {
-            MeasureConfig {
-                locate,
-                profile: ProfileConfig {
-                    sigma: 1e-3,
-                    off_image: OffImage::Reject,
-                    ..ProfileConfig::default()
-                },
-                ..MeasureConfig::default()
-            }
+            let mut cfg = textbook(locate);
+            cfg.profile.derivative = Derivative::DerivativeOfGaussian;
+            cfg.profile.sigma = 1e-3;
+            cfg
         }
 
-        fn measure(
-            row: &[f32],
-            cfg: MeasureConfig,
-        ) -> Result<Vec<(f32, EdgePolarity)>, RejectReason> {
-            Caliper::strip(along(row.len()), cfg)
-                .expect("a valid caliper")
-                .measure(rows(row).as_view())
-                .map(|e| e.iter().map(|e| (e.t, e.polarity)).collect())
+        fn along(row: &[f32], cfg: MeasureConfig) -> (Caliper, Image<f32>) {
+            let line = strip((0.0, 1.0), ((row.len() - 1) as f32, 1.0), 0.0, 1);
+            let img = Image::from_fn(row.len(), 3, |x, _| row[x]);
+            (Caliper::strip(line, cfg).expect("a valid caliper"), img)
         }
 
-        /// A unit step at column 16 (CaliperBench's `test_textbook_method_comparison`):
-        /// the smoothed step is antisymmetric about 15.5, so the mid level crosses there.
-        #[test]
-        fn midpoint_finds_the_middle_of_a_step() {
-            let step: Vec<f32> = (0..64).map(|x| if x >= 16 { 1.0 } else { 0.0 }).collect();
-            let mut cal =
-                Caliper::strip(along(64), textbook(midpoint(0.05))).expect("a valid caliper");
-            let edges = cal
-                .measure(rows(&step).as_view())
-                .expect("one edge")
-                .to_vec();
-            assert_eq!(edges.len(), 1);
-            assert!((edges[0].t - 15.5).abs() < 1e-5, "t = {}", edges[0].t);
-            assert_eq!(edges[0].polarity, EdgePolarity::Rising);
-            assert!((edges[0].amplitude - 1.0).abs() < 1e-6);
-            let levels = cal.levels();
-            assert_eq!(levels.len(), 1);
-            // The normalised kernel sums to 1 within an `f32` ulp.
-            let (l, eps) = (levels[0], 1e-6);
-            assert!(l.before.abs() < eps && (l.after - 1.0).abs() < eps, "{l:?}");
-            assert!((l.level - 0.5).abs() < eps, "{l:?}");
-            assert_eq!(l.x, edges[0].t, "one sample per pixel from x = 0");
+        type Edges = Result<Vec<(f32, EdgePolarity)>, RejectReason>;
 
-            // Two entries in the sequence: the midpoint gives one edge, so the second is
-            // missing.
-            let pair = MeasureConfig {
-                select: EdgeSelect::StrongestInOrder(EdgeSequence {
-                    first: PolaritySelect::Rising,
-                    second: Some(PolaritySelect::Falling),
-                }),
-                ..textbook(midpoint(0.05))
-            };
-            assert_eq!(measure(&step, pair), Err(RejectReason::IncompleteSequence));
+        fn measure(row: &[f32], cfg: MeasureConfig) -> Edges {
+            let (mut cal, img) = along(row, cfg);
+            let edges = cal.measure(img.as_view());
+            edges.map(|e| e.iter().map(|e| (e.t, e.polarity)).collect())
         }
 
         /// By hand: the end levels are the medians of (0, 0.3, 0.1) and (1, 0.7, 0.9),
@@ -1910,144 +1400,141 @@ mod tests {
         #[test]
         fn midpoint_on_a_hand_computed_profile() {
             let row = [0.0, 0.3, 0.1, 0.1, 0.2, 0.6, 0.9, 1.0, 0.8, 1.0, 0.7, 0.9];
-            let mut cal = Caliper::strip(along(row.len()), unsmoothed(midpoint(0.05)))
-                .expect("a valid caliper");
-            let edges = cal
-                .measure(rows(&row).as_view())
-                .expect("one edge")
-                .to_vec();
+            let (mut cal, img) = along(&row, unsmoothed(midpoint(0.05)));
+            let e = cal.measure(img.as_view()).expect("one edge")[0];
             assert_eq!(cal.profile(), &row[..], "the profile is the row itself");
-            assert!((edges[0].t - 4.75).abs() < 1e-6, "t = {}", edges[0].t);
-            assert!((edges[0].amplitude - 0.8).abs() < 1e-6);
+            assert!(
+                (e.t - 4.75).abs() < 1e-6 && (e.amplitude - 0.8).abs() < 1e-6,
+                "{e:?}"
+            );
+            assert_eq!(cal.levels().len(), 1);
             let l = cal.levels()[0];
-            assert_eq!((l.before, l.after), (0.1, 0.9));
+            assert_eq!((l.before, l.after, l.x), (0.1, 0.9, e.t));
             assert!((l.level - 0.5).abs() < 1e-7);
+            // A gradient peak leaves no level crossings behind.
+            cal.set_config(textbook(Locate::default())).expect("valid");
+            let _ = cal.measure(img.as_view());
+            assert!(cal.levels().is_empty());
         }
 
-        /// Two rising crossings 11 samples either side of the middle (31.5): the earlier
-        /// one wins the tie. Each crosses `0.5` halfway between 0.25 and 0.75.
+        /// Of several rising crossings of 0.5, each half way between two samples, the one
+        /// nearest the middle of the profile, 31.5, wins; of two as near, the earlier.
         #[test]
-        fn midpoint_ties_go_to_the_earlier_crossing() {
-            let mut row = vec![0.0f32; 64];
-            row[20] = 0.25;
-            row[21] = 0.75;
-            row[22..=30].fill(1.0);
-            row[42] = 0.25;
-            row[43] = 0.75;
-            row[44..].fill(1.0);
-            let edges = measure(&row, unsmoothed(midpoint(0.05))).expect("one edge");
-            assert_eq!(edges, vec![(20.5, EdgePolarity::Rising)]);
+        fn midpoint_takes_the_crossing_nearest_the_middle() {
+            let crossing_at = |a: usize, b: usize| {
+                let mut row = vec![0.0f32; 64];
+                for from in [a, b] {
+                    (row[from], row[from + 1]) = (0.25, 0.75);
+                    row[from + 2..from + 9].fill(1.0);
+                }
+                row[b + 2..].fill(1.0);
+                measure(&row, unsmoothed(midpoint(0.05))).expect("one edge")
+            };
+            let rising = |t| vec![(t, EdgePolarity::Rising)];
+            assert_eq!(crossing_at(20, 42), rising(20.5));
+            assert_eq!(crossing_at(19, 42), rising(42.5));
+            assert_eq!(crossing_at(20, 43), rising(20.5));
         }
 
         /// CaliperBench's order: contrast, then polarity, then the crossing.
         #[test]
         fn midpoint_checks_contrast_then_polarity_then_crossing() {
+            use PolaritySelect::{Any, Falling, Rising};
             let falling: Vec<f32> = (0..32).map(|x| if x < 16 { 0.8 } else { 0.2 }).collect();
-            let rising_only = |locate| MeasureConfig {
-                polarity: PolaritySelect::Rising,
-                ..unsmoothed(locate)
-            };
-            // Too little contrast for 0.7: that is reported before the wrong polarity.
-            assert_eq!(
-                measure(&falling, rising_only(midpoint(0.7))),
-                Err(RejectReason::LowContrast)
-            );
-            assert_eq!(
-                measure(&falling, rising_only(midpoint(0.05))),
-                Err(RejectReason::WrongPolarity)
-            );
-            // The first entry of a sequence filters the polarity too.
-            let sequence = MeasureConfig {
-                select: EdgeSelect::StrongestInOrder(EdgeSequence {
-                    first: PolaritySelect::Rising,
-                    second: None,
-                }),
-                ..unsmoothed(midpoint(0.05))
-            };
-            assert_eq!(
-                measure(&falling, sequence),
-                Err(RejectReason::WrongPolarity)
-            );
-            assert_eq!(
-                measure(&falling, unsmoothed(midpoint(0.05))),
-                Ok(vec![(15.5, EdgePolarity::Falling)])
-            );
-            // Equal end levels pass a zero contrast floor; a flat profile is never crossed.
-            assert_eq!(
-                measure(&[0.5; 32], unsmoothed(midpoint(0.0))),
-                Err(RejectReason::NoCrossing)
-            );
             // A bar returns to its start level: no contrast between the ends.
-            let mut bar = vec![0.0f32; 64];
-            bar[16..48].fill(1.0);
-            assert_eq!(
-                measure(&bar, textbook(midpoint(0.05))),
-                Err(RejectReason::LowContrast)
-            );
+            let bar: Vec<f32> = (0..64).map(|x| f32::from((16..48).contains(&x))).collect();
+            let order =
+                |first, second| EdgeSelect::StrongestInOrder(EdgeSequence { first, second });
+            let edge = Ok(vec![(15.5, EdgePolarity::Falling)]);
+            for (row, min_contrast, polarity, select, want) in [
+                (
+                    &falling[..],
+                    0.7,
+                    Rising,
+                    EdgeSelect::All,
+                    Err(RejectReason::LowContrast),
+                ),
+                (
+                    &falling,
+                    0.05,
+                    Rising,
+                    EdgeSelect::All,
+                    Err(RejectReason::WrongPolarity),
+                ),
+                // The first entry of a sequence filters the polarity too; a second entry
+                // misses, as the midpoint gives one edge.
+                (
+                    &falling,
+                    0.05,
+                    Any,
+                    order(Rising, None),
+                    Err(RejectReason::WrongPolarity),
+                ),
+                (
+                    &falling,
+                    0.05,
+                    Any,
+                    order(Falling, Some(Rising)),
+                    Err(RejectReason::IncompleteSequence),
+                ),
+                (&falling, 0.05, Any, EdgeSelect::All, edge),
+                // Equal end levels pass a zero contrast floor; a flat profile has no crossing.
+                (
+                    &[0.5; 32],
+                    0.0,
+                    Any,
+                    EdgeSelect::All,
+                    Err(RejectReason::NoCrossing),
+                ),
+                (
+                    &bar,
+                    0.05,
+                    Any,
+                    EdgeSelect::All,
+                    Err(RejectReason::LowContrast),
+                ),
+            ] {
+                let cfg = MeasureConfig {
+                    polarity,
+                    select,
+                    ..unsmoothed(midpoint(min_contrast))
+                };
+                assert_eq!(
+                    measure(row, cfg),
+                    want,
+                    "{polarity:?} {select:?} {min_contrast}"
+                );
+            }
         }
 
-        /// A pixel-integrated step from `dark` to `bright` at `edge`, blurred by a Gaussian
-        /// of σ = 1.2 px, plus `shade · x`.
+        /// A step from `dark` to `bright` at `edge`, integrated over each pixel and blurred by
+        /// a Gaussian of σ = 1.2 px, plus `shade · x`.
         fn shaded_step(w: usize, edge: f64, dark: f64, bright: f64, shade: f64) -> Vec<f32> {
             let cover = |x: f64| (x + 0.5 - (x - 0.5).max(edge)).clamp(0.0, 1.0);
+            let kernel =
+                (-6..=6).map(|k| (f64::from(k), (-0.5 * (f64::from(k) / 1.2).powi(2)).exp()));
+            let sum: f64 = kernel.clone().map(|k| k.1).sum();
             (0..w)
+                .map(|x| x as f64)
                 .map(|x| {
-                    let x = x as f64;
-                    let (mut acc, mut sum) = (0.0, 0.0);
-                    for k in -6..=6 {
-                        let wk = (-0.5 * (f64::from(k) / 1.2).powi(2)).exp();
-                        acc += wk * cover(x + f64::from(k));
-                        sum += wk;
-                    }
-                    (dark + (bright - dark) * acc / sum + shade * x) as f32
+                    let blurred: f64 = kernel.clone().map(|(k, wk)| wk * cover(x + k)).sum();
+                    (dark + (bright - dark) * blurred / sum + shade * x) as f32
                 })
                 .collect()
-        }
-
-        /// On a symmetric bar the half-contrast edges are the gradient ones, refined onto
-        /// the mid level of each side.
-        #[test]
-        fn half_contrast_refines_each_selected_edge() {
-            let mut bar = vec![0.0f32; 64];
-            bar[16..48].fill(1.0);
-            let mut cal =
-                Caliper::strip(along(64), textbook(half_contrast(0.0))).expect("a valid caliper");
-            let edges = cal
-                .measure(rows(&bar).as_view())
-                .expect("two edges")
-                .to_vec();
-            assert_eq!(edges.len(), 2);
-            assert!((edges[0].t - 15.5).abs() < 1e-4, "{edges:?}");
-            assert!((edges[1].t - 47.5).abs() < 1e-4, "{edges:?}");
-            assert_eq!(edges[0].polarity, EdgePolarity::Rising);
-            assert_eq!(edges[1].polarity, EdgePolarity::Falling);
-            let levels = cal.levels();
-            assert_eq!(levels.len(), 2);
-            let eps = 1e-6;
-            assert!(levels[0].before.abs() < eps && (levels[0].after - 1.0).abs() < eps);
-            assert!((levels[1].before - 1.0).abs() < eps && levels[1].after.abs() < eps);
-            assert!((edges[0].amplitude - 1.0).abs() < eps);
-
-            // A gradient peak leaves no level crossings behind.
-            cal.set_config(textbook(Locate::default())).expect("valid");
-            let _ = cal.measure(rows(&bar).as_view());
-            assert!(cal.levels().is_empty());
         }
 
         /// Shading along the scan moves the end levels but not the local ones: the
         /// half-contrast edge stays on the step, the midpoint does not.
         #[test]
         fn half_contrast_reads_local_levels_where_the_midpoint_reads_the_ends() {
-            let edge = 37.3;
-            let row = shaded_step(100, edge, 0.1, 0.8, 0.004);
+            let row = shaded_step(100, 37.3, 0.1, 0.8, 0.004);
             let found = |locate| measure(&row, textbook(locate)).expect("an edge")[0].0;
-            let local = found(half_contrast(0.05));
-            let ends = found(midpoint(0.05));
-            assert!(
-                (f64::from(local) - edge).abs() < 0.03,
-                "half contrast at {local}"
+            let (local, ends) = (
+                found(half_contrast(3.0, 8.0, 0.01, 0.05)),
+                found(midpoint(0.05)),
             );
-            assert!((f64::from(ends) - edge).abs() > 0.1, "midpoint at {ends}");
+            assert!((local - 37.3).abs() < 0.03, "half contrast at {local}");
+            assert!((ends - 37.3).abs() > 0.1, "midpoint at {ends}");
         }
 
         /// A staircase 0 → ½ → 1 with steps 4 px apart has two gradient peaks but one
@@ -2055,114 +1542,47 @@ mod tests {
         /// so the refined edges are no longer in increasing order.
         #[test]
         fn half_contrast_merging_two_seeds_is_an_incomplete_sequence() {
-            let row: Vec<f32> = (0..64)
-                .map(|x| match x {
-                    ..30 => 0.0,
-                    30..34 => 0.5,
-                    _ => 1.0,
-                })
-                .collect();
+            let level = |x: usize| 0.5 * f32::from(x >= 30) + 0.5 * f32::from(x >= 34);
+            let row: Vec<f32> = (0..64).map(level).collect();
+            let half = textbook(half_contrast(3.0, 8.0, 0.01, 0.0));
             let gradient = measure(&row, textbook(Locate::default())).expect("two peaks");
             assert_eq!(gradient.len(), 2, "{gradient:?}");
-            assert_eq!(
-                measure(&row, textbook(half_contrast(0.0))),
-                Err(RejectReason::IncompleteSequence)
-            );
+            assert_eq!(measure(&row, half), Err(RejectReason::IncompleteSequence));
             // One seed alone refines onto the middle of the staircase.
-            let strongest = MeasureConfig {
+            let first = MeasureConfig {
                 select: EdgeSelect::First,
-                ..textbook(half_contrast(0.0))
+                ..half
             };
-            let one = measure(&row, strongest).expect("one edge");
+            let one = measure(&row, first).expect("one edge");
             assert!((one[0].0 - 31.5).abs() < 0.05, "{one:?}");
         }
 
         #[test]
         fn half_contrast_names_low_contrast_and_a_missing_crossing() {
-            let row = shaded_step(64, 30.0, 0.2, 0.5, 0.0);
-            assert_eq!(
-                measure(&row, textbook(half_contrast(0.5))),
-                Err(RejectReason::LowContrast)
-            );
-            // The step 2 px from the start: the flank 3–8 px before it is off the profile.
-            let near_start = shaded_step(64, 2.0, 0.2, 0.8, 0.0);
-            assert_eq!(
-                measure(&near_start, textbook(half_contrast(0.0))),
-                Err(RejectReason::NoCrossing)
-            );
-        }
-    }
-
-    /// `spacing()` on placements whose extent is not a whole number of steps: the real
-    /// distance between samples, the rate at which an edge's `t` advances per profile index.
-    mod spacing {
-        use std::num::NonZeroUsize;
-
-        use super::super::Caliper;
-        use crate::measure::{Locate, MeasureArc, MeasureConfig, MeasureRect};
-        use vm_primitives::{Image, Point2f};
-
-        fn midpoint() -> MeasureConfig {
-            MeasureConfig {
-                locate: Locate::MidpointCrossing {
-                    endpoint_samples: NonZeroUsize::new(3).expect("nonzero"),
-                    min_contrast: 10.0,
-                },
-                ..MeasureConfig::default()
+            // The second step is 2 px from the start: the flank before it is off the profile.
+            for (edge, bright, min_contrast, why) in [
+                (30.0, 0.5, 0.5, RejectReason::LowContrast),
+                (2.0, 0.8, 0.0, RejectReason::NoCrossing),
+            ] {
+                let row = shaded_step(64, edge, 0.2, bright, 0.0);
+                let cfg = textbook(half_contrast(3.0, 8.0, 0.01, min_contrast));
+                assert_eq!(measure(&row, cfg), Err(why));
             }
         }
 
-        /// A rect of `half_len = 10.3` at `step = 1` takes 21 samples over 20.6 px: they
-        /// are 1.03 px apart, not 1.
+        /// Scans of 20.6 px and 22.5 px at a step of 1 px take 21 and 23 samples: `spacing()`
+        /// is the real distance between them, at which an edge's `t` advances.
         #[test]
-        fn a_rect_reports_the_real_sample_distance() {
-            let img = super::step_image(96, 96, 40);
-            let rect = MeasureRect {
-                center: Point2f::new(41.3, 48.0),
-                angle: 0.0,
-                half_len: 10.3,
-                half_width: 4.0,
+        fn spacing_is_the_real_sample_distance() {
+            let level = Locate::MidpointCrossing {
+                endpoint_samples: NonZeroUsize::new(3).expect("nonzero"),
+                min_contrast: 10.0,
             };
-            let mut cal = Caliper::rect(rect, midpoint()).expect("a valid caliper");
-            let edges = cal.measure(img.as_view()).expect("an edge").to_vec();
-            let n = cal.profile().len();
-            assert_eq!(n, 21);
-            let spacing = cal.spacing();
-            assert!((spacing - 20.6 / 20.0).abs() < 1e-6, "spacing {spacing}");
-            let gap = (rect.sample_point(1, n, 0.0) - rect.sample_point(0, n, 0.0)).norm();
-            assert!(
-                (spacing - gap).abs() < 1e-5,
-                "spacing {spacing}, samples {gap} apart"
-            );
-
-            // The crossing at x = 39.5 is `level.x · spacing` from the first sample.
-            assert!(
-                (edges[0].p.x - 39.5).abs() < 0.05,
-                "edge at {}",
-                edges[0].p.x
-            );
-            let level = cal.levels()[0];
-            let t = level.x * spacing - rect.half_len;
-            assert!(
-                (t - edges[0].t).abs() < 1e-4,
-                "t {t}, edge t {}",
-                edges[0].t
-            );
-            assert!(
-                (rect.center.x + t - edges[0].p.x).abs() < 1e-4,
-                "x {}",
-                rect.center.x + t
-            );
-        }
-
-        /// An arc of radius 30 over 0.75 rad is 22.5 px of arc length in 23 samples.
-        #[test]
-        fn an_arc_reports_the_real_arc_length_between_samples() {
-            // Dark above row 64, bright from row 64 on: the arc crosses it at y = 63.5.
-            let data: Vec<u8> = (0..128 * 128)
-                .map(|i| if i / 128 >= 64 { 200 } else { 20 })
-                .collect();
-            let img = Image::from_vec(128, 128, data).expect("valid image");
+            let cfg = MeasureConfig {
+                locate: level,
+                ..MeasureConfig::default()
+            };
+            // The arc crosses the row edge at y = 63.5, `asin(-0.5 / 30)` from angle 0.
             let arc = MeasureArc {
                 center: Point2f::new(64.0, 64.0),
                 radius: 30.0,
@@ -2170,29 +1590,35 @@ mod tests {
                 angle_extent: 0.75,
                 half_width: 2.0,
             };
-            let mut cal = Caliper::arc(arc, midpoint()).expect("a valid caliper");
-            let edges = cal.measure(img.as_view()).expect("an edge").to_vec();
-            let n = cal.profile().len();
-            assert_eq!(n, 23);
-            let spacing = cal.spacing();
-            assert!((spacing - 22.5 / 22.0).abs() < 1e-6, "spacing {spacing}");
-
-            assert!(
-                (edges[0].p.y - 63.5).abs() < 0.05,
-                "edge at {}",
-                edges[0].p.y
-            );
-            let level = cal.levels()[0];
-            let t = level.x * spacing;
-            assert!(
-                (t - edges[0].t).abs() < 1e-4,
-                "t {t}, edge t {}",
-                edges[0].t
-            );
-            // Arc length from the start to the crossing, from the crossing's own angle.
-            let phi = ((edges[0].p.y - 64.0) / 30.0).asin();
-            let expected = (phi - arc.angle_start) * arc.radius;
-            assert!((t - expected).abs() < 1e-3, "t {t}, expected {expected}");
+            let below = Image::from_fn(128, 128, |_, y| if y >= 64 { 200u8 } else { 20 });
+            let crossing = 30.0 * ((-0.5f32 / 30.0).asin() + 0.375);
+            for (cal, img, length, n, start, t) in [
+                (
+                    Caliper::rect(rect(41.3, 48.0, 0.0, 10.3, 4.0), cfg),
+                    bar_image(96, 96, 40, 96),
+                    20.6f32,
+                    21,
+                    -10.3,
+                    -1.8,
+                ),
+                (Caliper::arc(arc, cfg), below, 22.5, 23, 0.0, crossing),
+            ] {
+                let mut cal = cal.expect("a valid caliper");
+                let edge = cal.measure(img.as_view()).expect("an edge")[0];
+                let spacing = cal.spacing();
+                assert_eq!(cal.profile().len(), n);
+                assert!(
+                    (spacing - length / (n - 1) as f32).abs() < 1e-6,
+                    "{spacing}"
+                );
+                assert!((edge.t - t).abs() < 0.05, "edge at {}, not {t}", edge.t);
+                let from_level = start + cal.levels()[0].x * spacing;
+                assert!(
+                    (from_level - edge.t).abs() < 1e-4,
+                    "{from_level}, {}",
+                    edge.t
+                );
+            }
         }
     }
 }

@@ -6,7 +6,9 @@
 use vision_metrology::measure::diagnostics::explain_bead;
 use vision_metrology::measure::{
     BeadCaliper, BeadConfig, BeadCoupling, BeadPairing, BeadReject, BeadSide, BeadTracker,
+    Derivative,
 };
+use vision_metrology::{Error, Image, Point2f};
 
 use super::ribbon::{Curve, P2, Ribbon, Scene, Stripe, Width};
 use super::{
@@ -27,15 +29,7 @@ fn coupled_pairing_converges_onto_the_bead() {
         let ribbon = bead(curve);
         let img = render(&ribbon).to_u8();
         let got = track(coupled(), &img, &perturbed(&ribbon));
-        let (center, width, n) = errors(&got, &ribbon);
-        let path = got.track.passes[0]
-            .path
-            .expect("a coupled pass scores its path");
-        eprintln!(
-            "{name}: centre {center:.4}, width {width:.4} over {n} stations, first-pass margin \
-             {:?}, evidence {:.3}",
-            path.margin, path.evidence
-        );
+        let (center, width, _) = errors(&got, &ribbon);
         assert_eq!(
             got.summary.support, 1.0,
             "{name}: {:?}",
@@ -48,21 +42,8 @@ fn coupled_pairing_converges_onto_the_bead() {
                 .iter()
                 .all(|s| s.margin.is_some() && s.wall.is_none())
         );
-        assert!(got.summary.path.is_some());
+        assert!(got.summary.path.is_some() && got.track.passes[0].path.is_some());
     }
-}
-
-#[test]
-fn per_station_pairing_reports_no_path() {
-    let ribbon = bead(line());
-    let img = render(&ribbon).to_u8();
-    let got = track(BeadConfig::default(), &img, &perturbed(&ribbon));
-    assert!(got.summary.path.is_none() && got.track.passes.iter().all(|p| p.path.is_none()));
-    assert!(
-        got.samples
-            .iter()
-            .all(|s| s.margin.is_none() && s.wall.is_none())
-    );
 }
 
 #[test]
@@ -137,10 +118,6 @@ fn a_wall_that_leaves_the_image_is_measured_alone() {
         worst = worst.max((dw + 25.0).abs());
         one_sided += 1;
     }
-    eprintln!(
-        "one wall off the image: {one_sided} one-sided stations (per station: {lost} lost), \
-         worst visible-wall error {worst:.4} px"
-    );
     assert!(one_sided >= 10, "{one_sided} one-sided stations");
     assert_eq!(
         lost, one_sided,
@@ -186,19 +163,12 @@ fn a_parallel_bead_midway_lowers_the_first_pass_margin() {
     let alone = first_pass_margin(None, 7.0);
     let twin = first_pass_margin(Some(14.0), 7.0);
     let near = first_pass_margin(Some(14.0), 0.0);
-    eprintln!(
-        "first-pass margin: {alone:.2} alone, {twin:.2} midway between two, {near:.2} on one"
-    );
     assert!(twin < 1.0, "midway between two beads: {twin}");
     assert!(alone > 4.0 && near > twin, "{alone} / {near}");
 }
 
 #[test]
 fn masked_pixels_never_change_tracking_or_measurement() {
-    use vision_metrology::measure::Derivative;
-    use vision_metrology::measure::diagnostics::explain_bead;
-    use vision_metrology::{Error, Image};
-
     let ribbon = bead(line());
     let mut img = render(&ribbon).to_u8();
     let prior = perturbed(&ribbon);
@@ -243,8 +213,6 @@ fn masked_pixels_never_change_tracking_or_measurement() {
 
 #[test]
 fn a_mask_can_hide_just_one_wall() {
-    use vision_metrology::measure::Derivative;
-    use vision_metrology::{Image, Point2f};
     let (w, h) = (220, 180);
     let mut img = Image::from_vec(w, h, vec![40u8; w * h]).unwrap();
     for y in 65..115 {

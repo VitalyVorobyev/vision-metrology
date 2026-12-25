@@ -200,25 +200,10 @@ pub(super) fn consensus<const K: usize, M>(
 
 #[cfg(test)]
 mod tests {
-    use core::f32::consts::PI;
+    use vm_primitives::{Error, Point2f};
 
-    use vm_primitives::{Ellipse2f, Point2f, Vec2f};
-
-    use super::{Lcg, choose, for_each};
-    use crate::fit::{FitConfig, RansacConfig, fit_ellipse};
-
-    fn ransac(iters: usize, inlier_tol: f32, min_inliers: usize) -> FitConfig {
-        let ransac = RansacConfig {
-            iters,
-            inlier_tol,
-            min_inliers,
-            seed: 42,
-        };
-        FitConfig {
-            ransac: Some(ransac),
-            ..FitConfig::default()
-        }
-    }
+    use super::{choose, for_each};
+    use crate::fit::{FitConfig, RansacConfig, fit_line};
 
     #[test]
     fn every_subset_comes_once() {
@@ -233,77 +218,28 @@ mod tests {
         assert_eq!(choose(usize::MAX, 3), None);
     }
 
-    fn ellipse_points_with_noise(ell: &Ellipse2f, n: usize, noise: f32, seed: u64) -> Vec<Point2f> {
-        let mut rng = Lcg::new(seed);
-        (0..n)
-            .map(|i| {
-                let t = 2.0 * PI * i as f32 / n as f32;
-                let mut p = ell.point_at(t);
-                // Add deterministic noise in range [-noise, noise]
-                let nx = (rng.next_mod(1000) as f32 / 500.0 - 1.0) * noise;
-                let ny = (rng.next_mod(1000) as f32 / 500.0 - 1.0) * noise;
-                p.x += nx;
-                p.y += ny;
-                p
-            })
-            .collect()
-    }
-
+    /// Six points are exactly on a line, and three are not. At a tolerance of 0 no distance tells
+    /// two lines apart, only the number of points on them.
     #[test]
-    fn ransac_recovers_ellipse_with_outliers() {
-        // 80 inlier points on an ellipse + 20 random outliers.
-        // The RANSAC should still find the ellipse to within 0.5 px / 1%.
-        let ell = Ellipse2f {
-            center: Point2f::new(50.0, 40.0),
-            semi_axes: Vec2f::new(20.0, 10.0),
-            angle: 0.0,
-        };
-
-        let mut pts = ellipse_points_with_noise(&ell, 80, 0.3, 42);
-
-        // Add 20 outliers spread across a wider region
-        let mut rng = Lcg::new(999);
-        for _ in 0..20 {
-            pts.push(Point2f::new(
-                rng.next_mod(200) as f32,
-                rng.next_mod(200) as f32,
-            ));
+    fn a_consensus_has_the_most_points_and_no_fewer_than_asked() {
+        let mut pts = vec![Point2f::new(1.0, 7.0), Point2f::new(4.0, -3.0)];
+        pts.extend((0..6).map(|i| Point2f::new(2.0 * i as f32, 5.0)));
+        pts.push(Point2f::new(9.0, 2.0));
+        for inlier_tol in [0.0, 0.5] {
+            let run = |min_inliers| {
+                let ransac = RansacConfig {
+                    inlier_tol,
+                    min_inliers,
+                    ..RansacConfig::default()
+                };
+                let cfg = FitConfig {
+                    ransac: Some(ransac),
+                    ..FitConfig::default()
+                };
+                fit_line(&pts, &cfg).map(|f| f.inliers)
+            };
+            assert_eq!(run(6), Ok(vec![2, 3, 4, 5, 6, 7]), "{inlier_tol}");
+            assert!(matches!(run(7), Err(Error::Degenerate(_))), "{inlier_tol}");
         }
-
-        let result = fit_ellipse(&pts, &ransac(200, 2.0, 60))
-            .expect("a consensus")
-            .model;
-
-        assert!(
-            (result.center.x - 50.0).abs() < 1.0,
-            "cx={}",
-            result.center.x
-        );
-        assert!(
-            (result.center.y - 40.0).abs() < 1.0,
-            "cy={}",
-            result.center.y
-        );
-        assert!(
-            (result.semi_major() - 20.0).abs() < 20.0 * 0.05,
-            "semi_major={}",
-            result.semi_major()
-        );
-        assert!(
-            (result.semi_minor() - 10.0).abs() < 10.0 * 0.05,
-            "semi_minor={}",
-            result.semi_minor()
-        );
-    }
-
-    #[test]
-    fn ransac_fails_with_all_outliers() {
-        // All 30 points uniformly random (no coherent ellipse).
-        let mut rng = Lcg::new(7);
-        let pts: Vec<Point2f> = (0..30)
-            .map(|_| Point2f::new(rng.next_mod(100) as f32, rng.next_mod(100) as f32))
-            .collect();
-        // With a very strict inlier requirement (50 inliers from 30 points), must fail.
-        assert!(fit_ellipse(&pts, &ransac(50, 0.5, 50)).is_err());
     }
 }

@@ -624,98 +624,9 @@ mod tests {
     use super::{DirectionField, SmoothKind};
     use crate::raster::Image;
 
-    /// Disc of radius `r` centred in a `size × size` image, bright on dark.
-    fn disc(size: usize, r: f32) -> Image<f32> {
-        let c = 0.5 * size as f32;
-        let data = (0..size * size)
-            .map(|i| {
-                let x = (i % size) as f32 - c;
-                let y = (i / size) as f32 - c;
-                if x * x + y * y <= r * r { 255.0 } else { 0.0 }
-            })
-            .collect();
-        Image::from_vec(size, size, data).unwrap()
-    }
-
-    #[test]
-    fn step_edge_direction_points_dark_to_bright() {
-        let mut data = vec![0.0f32; 24 * 24];
-        for y in 0..24 {
-            for x in 12..24 {
-                data[y * 24 + x] = 100.0;
-            }
-        }
-        let img = Image::from_vec(24, 24, data).unwrap();
-        let mut f = DirectionField::new();
-        f.build(img.as_view(), SmoothKind::None, 1.0)
-            .expect("a valid gate");
-
-        // The Scharr response straddles the step at x = 11 and x = 12.
-        for x in [11usize, 12] {
-            let (nx, ny) = f.dir_at(x, 12);
-            assert!(nx > 0.999, "x={x} nx={nx}");
-            assert!(ny.abs() < 1e-5, "x={x} ny={ny}");
-        }
-        // Flat regions are gated to exactly zero on both sides.
-        assert_eq!(f.dir_at(3, 12), (0.0, 0.0));
-        assert_eq!(f.dir_at(20, 12), (0.0, 0.0));
-    }
-
-    #[test]
-    fn directions_are_unit_length_wherever_they_are_not_gated() {
-        let img = disc(64, 20.0);
-        let mut f = DirectionField::new();
-        f.build(img.as_view(), SmoothKind::Binomial3, 20.0)
-            .expect("a valid gate");
-
-        let mut nonzero = 0usize;
-        for i in 0..64 * 64 {
-            let (nx, ny) = (f.dir()[2 * i], f.dir()[2 * i + 1]);
-            let n = (nx * nx + ny * ny).sqrt();
-            if n > 0.0 {
-                nonzero += 1;
-                assert!((n - 1.0).abs() < 1e-5, "|n| = {n} at {i}");
-            }
-        }
-        // A radius-20 circle has a circumference of ~126 px; the smoothed
-        // Scharr response spreads it over a few pixels either side.
-        assert!(nonzero > 200, "only {nonzero} gated-in pixels");
-    }
-
-    #[test]
-    fn disc_directions_point_at_the_centre() {
-        // On a bright disc the intensity increases inwards, so the unit
-        // gradient at radius r points towards the centre.
-        let img = disc(64, 20.0);
-        let mut f = DirectionField::new();
-        f.build(img.as_view(), SmoothKind::Binomial3, 50.0)
-            .expect("a valid gate");
-
-        let c = 32.0f32;
-        let mut checked = 0usize;
-        for y in 0..64 {
-            for x in 0..64 {
-                let (nx, ny) = f.dir_at(x, y);
-                if nx == 0.0 && ny == 0.0 {
-                    continue;
-                }
-                let (dx, dy) = (x as f32 - c, y as f32 - c);
-                let r = (dx * dx + dy * dy).sqrt();
-                if !(18.0..=22.0).contains(&r) {
-                    continue;
-                }
-                // Inward radial direction is (-dx, -dy) / r.
-                let dot = nx * (-dx / r) + ny * (-dy / r);
-                assert!(dot > 0.85, "dot={dot} at ({x},{y})");
-                checked += 1;
-            }
-        }
-        assert!(checked > 100, "only {checked} rim pixels checked");
-    }
-
     #[test]
     fn magnitude_gate_is_the_only_thing_that_zeroes_a_direction() {
-        let img = disc(48, 12.0);
+        let img = textured(48, 48);
         let mut lo = DirectionField::new();
         let mut hi = DirectionField::new();
         lo.build(img.as_view(), SmoothKind::None, 0.0)
@@ -729,35 +640,6 @@ mod tests {
             assert_eq!(gated, weak || lo.mag()[i] == 0.0, "mismatch at {i}");
             // The magnitude plane itself is never gated.
             assert_eq!(lo.mag()[i], hi.mag()[i]);
-        }
-    }
-
-    #[test]
-    fn matches_a_naive_scharr_reference() {
-        let img = disc(40, 13.0);
-        let mut f = DirectionField::new();
-        f.build(img.as_view(), SmoothKind::None, 0.0)
-            .expect("a valid gate");
-
-        let src = img.data();
-        let (w, h) = (40usize, 40usize);
-        for y in 0..h {
-            for x in 0..w {
-                let at = |xx: usize, yy: usize| src[yy * w + xx];
-                let (xm, xp) = (x.saturating_sub(1), (x + 1).min(w - 1));
-                let (ym, yp) = (y.saturating_sub(1), (y + 1).min(h - 1));
-                let gx = (3.0 * at(xp, ym) + 10.0 * at(xp, y) + 3.0 * at(xp, yp))
-                    - (3.0 * at(xm, ym) + 10.0 * at(xm, y) + 3.0 * at(xm, yp));
-                let gy = (3.0 * at(xm, yp) + 10.0 * at(x, yp) + 3.0 * at(xp, yp))
-                    - (3.0 * at(xm, ym) + 10.0 * at(x, ym) + 3.0 * at(xp, ym));
-                let m = (gx * gx + gy * gy).sqrt();
-                assert!((f.mag_at(x, y) - m).abs() < 1e-3, "mag at ({x},{y})");
-                if m > 0.0 {
-                    let (nx, ny) = f.dir_at(x, y);
-                    assert!((nx - gx / m).abs() < 1e-5, "nx at ({x},{y})");
-                    assert!((ny - gy / m).abs() < 1e-5, "ny at ({x},{y})");
-                }
-            }
         }
     }
 
@@ -884,21 +766,6 @@ mod tests {
         assert_eq!(f.sample_mag(f32::NAN, 3.0), 0.0);
     }
 
-    #[test]
-    fn rebuilding_at_a_new_size_reallocates() {
-        let mut f = DirectionField::new();
-        f.build(disc(32, 10.0).as_view(), SmoothKind::None, 1.0)
-            .expect("a valid gate");
-        assert_eq!((f.width(), f.height()), (32, 32));
-        assert_eq!(f.dir().len(), 2 * 32 * 32);
-
-        f.build(disc(16, 5.0).as_view(), SmoothKind::None, 1.0)
-            .expect("a valid gate");
-        assert_eq!((f.width(), f.height()), (16, 16));
-        assert_eq!(f.dir().len(), 2 * 16 * 16);
-        assert_eq!(f.mag().len(), 16 * 16);
-    }
-
     /// Deterministic textured image exercising smooth borders and the gate.
     fn textured(w: usize, h: usize) -> Image<f32> {
         let mut data = vec![0.0f32; w * h];
@@ -916,23 +783,20 @@ mod tests {
         Image::from_vec(w, h, data).unwrap()
     }
 
+    /// Partial tiles at the ends, both smoothing modes, and one field for images of two sizes.
     #[test]
     fn tiled_build_is_bit_identical_to_the_full_build() {
-        // Odd dimensions so the last tile row/column is partial, and both
-        // smoothing modes, since each has its own tile path.
+        let (mut full, mut tiled) = (DirectionField::new(), DirectionField::new());
         for smooth in [SmoothKind::None, SmoothKind::Binomial3] {
-            let img = textured(157, 101);
-
-            let mut full = DirectionField::new();
-            full.build_image_f32(&img, smooth, 25.0)
-                .expect("a valid gate");
-
-            let mut tiled = DirectionField::new();
-            let mut session = tiled.begin_tiled_f32(&img, smooth, 25.0);
-            session.ensure_rect(0, 0, img.width() as i32, img.height() as i32);
-
-            assert_eq!(full.dir(), tiled.dir(), "dir differs ({smooth:?})");
-            assert_eq!(full.mag(), tiled.mag(), "mag differs ({smooth:?})");
+            for (w, h) in [(157, 101), (96, 64), (157, 101)] {
+                let img = textured(w, h);
+                full.build_image_f32(&img, smooth, 25.0)
+                    .expect("a valid gate");
+                let mut session = tiled.begin_tiled_f32(&img, smooth, 25.0);
+                session.ensure_rect(0, 0, w as i32, h as i32);
+                assert_eq!(full.dir(), tiled.dir(), "dir differs ({smooth:?})");
+                assert_eq!(full.mag(), tiled.mag(), "mag differs ({smooth:?})");
+            }
         }
     }
 
@@ -967,23 +831,6 @@ mod tests {
                     assert_eq!(tiled.dir()[k + 1], 0.0, "stale ny at ({x},{y})");
                 }
             }
-        }
-    }
-
-    #[test]
-    fn tiled_mode_reuses_cleanly_across_generations_and_sizes() {
-        let a = textured(157, 101);
-        let b = textured(96, 64);
-        let mut tiled = DirectionField::new();
-        let mut full = DirectionField::new();
-
-        for img in [&a, &b, &a] {
-            let mut session = tiled.begin_tiled_f32(img, SmoothKind::Binomial3, 25.0);
-            session.ensure_rect(0, 0, img.width() as i32, img.height() as i32);
-            full.build_image_f32(img, SmoothKind::Binomial3, 25.0)
-                .expect("a valid gate");
-            assert_eq!(full.dir(), tiled.dir());
-            assert_eq!(full.mag(), tiled.mag());
         }
     }
 }

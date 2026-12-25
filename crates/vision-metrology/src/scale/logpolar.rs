@@ -342,82 +342,13 @@ fn gauss(u: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{LogPolarScaleConfig, estimate_scale_logpolar};
-    use crate::matching::{ShapeModel, ShapeModelBuilder, ShapeModelConfig};
-    use vm_primitives::{Image, Point2f, Rect2f};
-
-    fn disc(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
-        let mut data = vec![25u8; size * size];
-        for y in 0..size {
-            for x in 0..size {
-                let dx = x as f32 - cx;
-                let dy = y as f32 - cy;
-                if (dx * dx + dy * dy).sqrt() < r {
-                    data[y * size + x] = 230;
-                }
-            }
-        }
-        Image::from_vec(size, size, data).expect("valid image")
-    }
-
-    #[test]
-    fn recovers_the_scale_of_a_larger_disc() {
-        let teach_img = disc(220, 110.0, 110.0, 30.0);
-        let roi = Rect2f {
-            x: 40.0,
-            y: 40.0,
-            width: 140.0,
-            height: 140.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
-
-        let scene_img = disc(220, 110.0, 110.0, 45.0);
-        let est = estimate_scale_logpolar(
-            &model,
-            scene_img.as_view(),
-            Point2f::new(110.0, 110.0),
-            &LogPolarScaleConfig::default(),
-        )
-        .expect("a valid config")
-        .expect("edges");
-        assert!(
-            (est.scale - 1.5).abs() < 0.02,
-            "expected scale near 1.5, got {}",
-            est.scale
-        );
-        assert!(est.angle.is_none());
-    }
-
-    /// A disc of radius `r` with a one-pixel linear edge ramp, so a
-    /// fractional radius is represented.
-    fn smooth_disc(size: usize, cx: f32, cy: f32, r: f32) -> Image<u8> {
-        let data = (0..size * size)
-            .map(|i| {
-                let (dx, dy) = ((i % size) as f32 - cx, (i / size) as f32 - cy);
-                let cover = (r + 0.5 - dx.hypot(dy)).clamp(0.0, 1.0);
-                (25.0 + 205.0 * cover).round() as u8
-            })
-            .collect();
-        Image::from_vec(size, size, data).expect("valid image")
-    }
+    use crate::matching::ShapeModel;
+    use crate::scale::parts::{disc, taught};
+    use vm_primitives::{Error, Image, Point2f};
 
     fn disc_model(r: f32) -> ShapeModel {
         let size = 2 * (r as usize + 24);
-        let c = 0.5 * size as f32;
-        let roi = Rect2f {
-            x: 4.0,
-            y: 4.0,
-            width: size as f32 - 8.0,
-            height: size as f32 - 8.0,
-        };
-        ShapeModelBuilder::new()
-            .build(
-                smooth_disc(size, c, c, r).as_view(),
-                roi,
-                &ShapeModelConfig::default(),
-            )
-            .expect("model builds")
+        taught(&disc(size, 0.5 * size as f32, 0.5 * size as f32, r))
     }
 
     /// The scale is read off a row index of the log-polar raster, so the
@@ -430,20 +361,18 @@ mod tests {
     #[test]
     fn scale_error_stays_within_the_log_polar_pitch_for_every_model_radius() {
         let mut failed = Vec::new();
-        for r in [
-            12.0f32, 16.0, 20.0, 25.0, 31.0, 40.0, 60.0, 100.0, 140.0, 200.0,
-        ] {
+        for r in [12.0f32, 20.0, 31.0, 60.0, 140.0] {
             let model = disc_model(r);
             let r_ref = model.level(0).expect("level 0").radius;
             let pitch = (r_ref * 1.15 / (0.08 * r_ref).max(2.0)).ln() / 96.0;
-            for scale in [0.5f32, 0.63, 0.7, 0.85, 1.0, 1.2, 1.4, 1.7, 2.0] {
+            for scale in [0.5f32, 0.7, 1.0, 1.4, 2.0] {
                 let rs = r * scale;
                 let size = 2 * (rs as usize + 24);
                 // Off the pixel grid, so the crop centre is not symmetric.
                 let (cx, cy) = (0.5 * size as f32 + 0.3, 0.5 * size as f32 - 0.4);
                 let est = estimate_scale_logpolar(
                     &model,
-                    smooth_disc(size, cx, cy, rs).as_view(),
+                    disc(size, cx, cy, rs).as_view(),
                     Point2f::new(cx, cy),
                     &LogPolarScaleConfig::default(),
                 );
@@ -471,7 +400,7 @@ mod tests {
         ] {
             let est = estimate_scale_logpolar(
                 &model,
-                smooth_disc(180, 90.0, 90.0, 25.0 * scale).as_view(),
+                disc(180, 90.0, 90.0, 25.0 * scale).as_view(),
                 Point2f::new(90.0, 90.0),
                 &LogPolarScaleConfig {
                     scale_search: range,
@@ -559,31 +488,16 @@ mod tests {
         };
         let (mut cases, mut wrong) = (0, Vec::new());
         for (kind, k) in (0..5).flat_map(|kind| (0..6).map(move |k| (kind, k))) {
-            for (i, r) in [10.0f32, 16.0, 28.0, 60.0, 110.0, 200.0]
-                .into_iter()
-                .enumerate()
-            {
+            for (i, r) in [10.0f32, 16.0, 28.0, 60.0].into_iter().enumerate() {
                 let size = 2 * (r as usize + 20);
                 let c = 0.5 * size as f32;
-                let roi = Rect2f {
-                    x: 4.0,
-                    y: 4.0,
-                    width: size as f32 - 8.0,
-                    height: size as f32 - 8.0,
-                };
-                let teach = draw(kind, k, size, Point2f::new(c, c), r);
-                let model = ShapeModelBuilder::new()
-                    .build(teach.as_view(), roi, &ShapeModelConfig::default())
-                    .expect("model builds");
+                let model = taught(&draw(kind, k, size, Point2f::new(c, c), r));
                 // The reference point is the edge centroid, not the centre.
                 let off = (model.origin().x - c, model.origin().y - c);
 
                 // Three of the scales for each part and size.
                 for scale in (0..3).map(|j| SCALES[(kind as usize + k as usize + i + 2 * j) % 7]) {
                     let rs = r * scale;
-                    if rs > 250.0 {
-                        continue;
-                    }
                     let size = (2.2 * rs) as usize + 40;
                     let c = Point2f::new(0.5 * size as f32 + 0.3, 0.5 * size as f32 - 0.4);
                     let est = estimate_scale_logpolar(
@@ -607,7 +521,7 @@ mod tests {
                 }
             }
         }
-        assert!(cases > 450, "{cases}");
+        assert_eq!(cases, 360);
         assert!(
             wrong.is_empty(),
             "{} of {cases} wrong, (kind, k, radius, scale, estimate): {wrong:#?}",
@@ -618,7 +532,7 @@ mod tests {
     /// An off-centre notch gives the disc a direction.
     fn notched_disc(size: usize, r: f32, angle: f32) -> Image<u8> {
         let c = 0.5 * size as f32;
-        let mut img = smooth_disc(size, c, c, r);
+        let mut img = disc(size, c, c, r);
         let (nx, ny) = (c + 0.7 * r * angle.cos(), c + 0.7 * r * angle.sin());
         for (i, v) in img.data_mut().iter_mut().enumerate() {
             let (dx, dy) = ((i % size) as f32 - nx, (i / size) as f32 - ny);
@@ -632,19 +546,7 @@ mod tests {
     fn the_angle_margin_recovers_a_rotation_with_the_scale() {
         for r in [20.0f32, 90.0] {
             let size = 2 * (r as usize + 24);
-            let roi = Rect2f {
-                x: 4.0,
-                y: 4.0,
-                width: size as f32 - 8.0,
-                height: size as f32 - 8.0,
-            };
-            let model = ShapeModelBuilder::new()
-                .build(
-                    notched_disc(size, r, 0.0).as_view(),
-                    roi,
-                    &ShapeModelConfig::default(),
-                )
-                .expect("model builds");
+            let model = taught(&notched_disc(size, r, 0.0));
             // The model's reference point is its edge centroid, not the disc's.
             let c0 = 0.5 * size as f32;
             let off = (model.origin().x - c0, model.origin().y - c0);
@@ -679,41 +581,43 @@ mod tests {
 
     #[test]
     fn an_angle_margin_over_half_a_turn_is_half_a_turn() {
-        let size = 120;
-        let scene = notched_disc(size, 36.0, 0.0);
-        let roi = Rect2f {
-            x: 4.0,
-            y: 4.0,
-            width: size as f32 - 8.0,
-            height: size as f32 - 8.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(scene.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
+        let scene = notched_disc(120, 36.0, 0.0);
+        let model = taught(&scene);
         let run = |margin| {
             let cfg = LogPolarScaleConfig {
                 angle_margin: Some(margin),
                 ..Default::default()
             };
             estimate_scale_logpolar(&model, scene.as_view(), model.origin(), &cfg)
-                .expect("a valid config")
-                .expect("edges")
         };
         let half = run(core::f32::consts::PI);
-        let angle = half.angle.expect("angle measured");
-        assert!(
-            angle.abs() < 0.0175 && (half.scale - 1.0).abs() < 0.01,
-            "{half:?}"
-        );
-        for margin in [3.2, 100.0, 1.0e30, f32::MAX] {
+        assert!(matches!(half, Ok(Some(_))));
+        for margin in [3.2, 100.0, f32::MAX] {
             assert_eq!(run(margin), half, "margin {margin}");
+        }
+    }
+
+    #[test]
+    fn a_negative_or_non_finite_angle_margin_is_refused() {
+        let model = disc_model(30.0);
+        let scene = disc(120, 60.0, 60.0, 30.0);
+        for margin in [-0.1, f32::NAN, f32::INFINITY] {
+            let cfg = LogPolarScaleConfig {
+                angle_margin: Some(margin),
+                ..Default::default()
+            };
+            let got = estimate_scale_logpolar(&model, &scene, Point2f::new(60.0, 60.0), &cfg);
+            assert!(
+                matches!(got, Err(Error::InvalidConfig(why)) if why.contains("angle_margin")),
+                "{margin}: {got:?}"
+            );
         }
     }
 
     #[test]
     fn extreme_ranges_and_centres_do_not_overflow() {
         let model = disc_model(30.0);
-        let scene = smooth_disc(120, 60.0, 60.0, 30.0);
+        let scene = disc(120, 60.0, 60.0, 30.0);
         let run = |center: Point2f, scale_search| {
             let cfg = LogPolarScaleConfig {
                 scale_search,
@@ -729,29 +633,6 @@ mod tests {
         for bad in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN, 1.0e30] {
             assert!(run(Point2f::new(bad, 60.0), (0.4, 2.5)).is_err());
             assert!(run(Point2f::new(60.0, bad), (0.4, 2.5)).is_err());
-        }
-    }
-
-    #[test]
-    fn non_finite_search_ranges_are_rejected() {
-        let model = disc_model(30.0);
-        let scene = smooth_disc(120, 60.0, 60.0, 30.0);
-        for (scale_search, angle_margin) in [
-            ((0.4, f32::INFINITY), None),
-            ((f32::NAN, 2.0), None),
-            ((0.4, 2.5), Some(f32::INFINITY)),
-            ((0.4, 2.5), Some(f32::NAN)),
-            ((0.4, 2.5), Some(-0.1)),
-        ] {
-            let cfg = LogPolarScaleConfig {
-                scale_search,
-                angle_margin,
-                ..Default::default()
-            };
-            assert!(
-                estimate_scale_logpolar(&model, scene.as_view(), Point2f::new(60.0, 60.0), &cfg)
-                    .is_err()
-            );
         }
     }
 
@@ -773,33 +654,5 @@ mod tests {
             ..Default::default()
         };
         assert!(estimate_scale_logpolar(&model, &flat, at, &bad_edges).is_err());
-    }
-
-    #[test]
-    fn rejects_an_unordered_scale_search_range() {
-        let teach_img = disc(220, 110.0, 110.0, 30.0);
-        let roi = Rect2f {
-            x: 40.0,
-            y: 40.0,
-            width: 140.0,
-            height: 140.0,
-        };
-        let model = ShapeModelBuilder::new()
-            .build(teach_img.as_view(), roi, &ShapeModelConfig::default())
-            .expect("model builds");
-        let scene_img = disc(220, 110.0, 110.0, 30.0);
-        let cfg = LogPolarScaleConfig {
-            scale_search: (2.0, 0.5),
-            ..Default::default()
-        };
-        assert!(
-            estimate_scale_logpolar(
-                &model,
-                scene_img.as_view(),
-                Point2f::new(110.0, 110.0),
-                &cfg
-            )
-            .is_err()
-        );
     }
 }

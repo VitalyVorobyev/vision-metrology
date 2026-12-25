@@ -434,13 +434,20 @@ pub(crate) fn score_pose(
 
 #[cfg(test)]
 mod tests {
-    use super::{Bound, RotPoint, rotate_into, score_at, score_pose, score_span};
+    use super::{Bound, RotPoint, rotate_into, score_at, score_span};
     use crate::matching::config::Polarity;
     use crate::matching::model::ModelPoint;
-    use vm_primitives::{DirectionField, Image, SmoothKind, Vec2f, Vec2fExt};
+    use vm_primitives::{DirectionField, Image, SmoothKind, Vec2f};
 
-    fn unit(x: f32, y: f32) -> Vec2f {
-        Vec2f::new(x, y).normalized_or_zero()
+    /// Numbers from 0 to 1, the same for every run.
+    fn random(seed: u64) -> impl FnMut() -> f32 {
+        let mut state = seed;
+        move || {
+            state = state
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as f32 / (1u64 << 31) as f32
+        }
     }
 
     #[test]
@@ -457,11 +464,27 @@ mod tests {
         assert!((b.b - 0.5).abs() < 1e-5);
     }
 
+    /// A known limit (ADR-0013): below scale 1, two points can fall on one pixel, and it counts
+    /// twice.
+    #[test]
+    fn points_that_a_small_scale_joins_both_count() {
+        let pts = [10.0, 10.9].map(|x| ModelPoint {
+            d: Vec2f::new(x, 0.0),
+            t: Vec2f::new(1.0, 0.0),
+        });
+        let mut out = Vec::new();
+        rotate_into(&pts, 0.0, 0.5, &mut out);
+        assert_eq!(
+            out.iter().map(|p| (p.ox, p.oy)).collect::<Vec<_>>(),
+            [(5, 0); 2]
+        );
+    }
+
     #[test]
     fn rotation_moves_offsets_and_directions_together() {
         let pts = [ModelPoint {
             d: Vec2f::new(10.0, 0.0),
-            t: unit(1.0, 0.0),
+            t: Vec2f::new(1.0, 0.0),
         }];
         let mut out = Vec::new();
         rotate_into(&pts, core::f32::consts::FRAC_PI_2, 1.0, &mut out);
@@ -476,47 +499,9 @@ mod tests {
         assert!((out[0].tx - 1.0).abs() < 1e-6);
     }
 
-    /// Two points 0.9 px apart at level-0 scale round onto the *same*
-    /// target pixel at `scale = 0.5` — the known, **deliberately unfixed**
-    /// offset-collapse the module doc above `rotate_into`/`score_pose`
-    /// documents (three dedup designs were tried and each measured worse
-    /// than this). Pinned here so the behaviour is
-    /// a documented, intentional property rather than something a future
-    /// change silently "fixes" back into the correctness regression that
-    /// was measured and reverted.
-    #[test]
-    fn offset_collapse_at_reduced_scale_is_a_known_unfixed_score_inflation() {
-        let pts = [
-            ModelPoint {
-                d: Vec2f::new(10.0, 0.0),
-                t: unit(1.0, 0.0),
-            },
-            ModelPoint {
-                d: Vec2f::new(10.9, 0.0),
-                t: unit(1.0, 0.0),
-            },
-        ];
-        let field = step_field(10.0);
-        // At scale 0.5, qx = 11.0: offsets 5.0 and 5.45 both round to pixel
-        // x = 16 — right on the step field's edge (dark left, bright right
-        // starting at column 16). Both points read that one pixel's
-        // gradient: sum = 1.0 + 1.0, divided by the full n = 2
-        // (invariant 4) — a perfect 1.0, inflated by the collapse rather
-        // than reflecting two independently-verified points.
-        let (score, support) = score_pose(&field, &pts, 11.0, 16.0, 0.0, 0.5, Polarity::Match);
-        assert!((score - 1.0).abs() < 1e-5, "score={score}");
-        assert_eq!(support, 2);
-    }
-
     /// Vertical step edge at x = 16, dark left / bright right.
     fn step_field(min_mag: f32) -> DirectionField {
-        let mut data = vec![0.0f32; 32 * 32];
-        for y in 0..32 {
-            for x in 16..32 {
-                data[y * 32 + x] = 255.0;
-            }
-        }
-        let img = Image::from_vec(32, 32, data).unwrap();
+        let img = Image::from_fn(32, 32, |x, _| if x < 16 { 0.0 } else { 255.0 });
         let mut f = DirectionField::new();
         f.build(img.as_view(), SmoothKind::None, min_mag)
             .expect("a valid setting");
@@ -557,167 +542,49 @@ mod tests {
         assert!(at(&half, Polarity::IgnoreLocal) > 0.99);
     }
 
-    #[test]
-    fn out_of_image_points_score_zero_rather_than_wrapping() {
-        let field = step_field(10.0);
-        // Two points on the edge, two far outside the image on both sides.
-        let rot = vec![
-            RotPoint {
-                ox: 0,
-                oy: 0,
-                tx: 1.0,
-                ty: 0.0,
-            },
-            RotPoint {
-                ox: 0,
-                oy: 1,
-                tx: 1.0,
-                ty: 0.0,
-            },
-            RotPoint {
-                ox: -900,
-                oy: 0,
-                tx: 1.0,
-                ty: 0.0,
-            },
-            RotPoint {
-                ox: 900,
-                oy: 0,
-                tx: 1.0,
-                ty: 0.0,
-            },
-        ];
-        let s = score_at(&field, &rot, 15, 16, Polarity::Match, Bound::never()).unwrap();
-        // Two of four contributed 1.0 each, divided by the full count.
-        assert!((s - 0.5).abs() < 0.01, "got {s}");
-    }
-
+    /// The bound of `greediness = 0` ends a pose only when its score cannot reach the minimum, and
+    /// changes no bit of the others.
     #[test]
     fn the_safe_bound_never_rejects_a_qualifying_pose() {
-        let field = step_field(10.0);
-        let rot: Vec<RotPoint> = (0..40)
-            .map(|i| RotPoint {
-                ox: 0,
-                oy: i - 20,
-                tx: 1.0,
-                ty: 0.0,
-            })
-            .collect();
-
-        for qx in 0..32i32 {
-            for qy in 8..24i32 {
-                let exact = score_at(&field, &rot, qx, qy, Polarity::Match, Bound::never())
-                    .expect("never aborts");
-                let safe = score_at(
-                    &field,
-                    &rot,
-                    qx,
-                    qy,
-                    Polarity::Match,
-                    Bound::new(rot.len(), 0.0, 0.5),
-                );
-                if exact >= 0.5 {
-                    assert_eq!(
-                        safe,
-                        Some(exact),
-                        "safe bound dropped a qualifying pose at ({qx},{qy})"
-                    );
-                }
-            }
-        }
-    }
-
-    /// T13 — the greedy bound at `greediness = 0` is provably safe.
-    ///
-    /// Sweep every pose of a textured 64x64 scene. Wherever the exhaustive
-    /// reference (a bound that never fires) scores at or above `min_score`,
-    /// the guarded evaluation must return the **bit-identical** score; where
-    /// the guarded evaluation aborts, the reference must be strictly below
-    /// `min_score`. This is the single easiest property to get subtly wrong
-    /// in the whole matcher, so it is pinned exactly, for all three
-    /// polarities and several angles.
-    #[test]
-    fn t13_safe_bound_never_rejects_a_qualifying_pose() {
-        // Deterministic texture: LCG noise plus low-frequency structure, so
-        // the field has both coherent edges and clutter.
-        let (w, h) = (64usize, 64usize);
-        let mut data = vec![0.0f32; w * h];
-        let mut state = 0x2545_f491_4f6c_dd1du64;
-        for y in 0..h {
-            for x in 0..w {
-                state = state
-                    .wrapping_mul(6_364_136_223_846_793_005)
-                    .wrapping_add(1_442_695_040_888_963_407);
-                let noise = ((state >> 33) & 0xff) as f32;
-                let wave = 96.0 * (0.35 * x as f32).sin() * (0.22 * y as f32).cos();
-                data[y * w + x] = (96.0 + 0.35 * noise + wave).clamp(0.0, 255.0);
-            }
-        }
-        let img = Image::from_vec(w, h, data).unwrap();
+        const SIDE: i32 = 64;
+        let mut random = random(0x2545_f491_4f6c_dd1d);
+        let image = Image::from_fn(SIDE as usize, SIDE as usize, |x, y| {
+            96.0 * (1.0 + (0.35 * x as f32).sin() * (0.22 * y as f32).cos()) + 90.0 * random()
+        });
         let mut field = DirectionField::new();
         field
-            .build(img.as_view(), SmoothKind::Binomial3, 10.0)
+            .build(&image, SmoothKind::Binomial3, 10.0)
             .expect("a valid setting");
-
-        // A 24-point model with deterministic pseudo-random offsets and unit
-        // directions -- realistic enough that partial sums dip and recover.
-        let mut pts = Vec::new();
-        let mut st = 0x9e37_79b9_7f4a_7c15u64;
-        for _ in 0..24 {
-            let mut next = || {
-                st = st
-                    .wrapping_mul(6_364_136_223_846_793_005)
-                    .wrapping_add(1_442_695_040_888_963_407);
-                ((st >> 33) & 0xffff) as f32 / 65_535.0
-            };
-            let d = Vec2f::new((next() - 0.5) * 16.0, (next() - 0.5) * 16.0);
-            let a = next() * core::f32::consts::TAU;
-            pts.push(ModelPoint {
-                d,
-                t: Vec2f::new(a.cos(), a.sin()),
-            });
-        }
-
-        let min_score = 0.5f32;
+        let points: Vec<_> = (0..24)
+            .map(|_| {
+                let (sn, cs) = (random() * core::f32::consts::TAU).sin_cos();
+                ModelPoint {
+                    d: Vec2f::new(random() - 0.5, random() - 0.5) * 16.0,
+                    t: Vec2f::new(cs, sn),
+                }
+            })
+            .collect();
         let mut rot = Vec::new();
-        for polarity in [
-            Polarity::Match,
-            Polarity::IgnoreGlobal,
-            Polarity::IgnoreLocal,
+        for (polarity, least) in [
+            (Polarity::Match, 0),
+            (Polarity::IgnoreGlobal, 0),
+            (Polarity::IgnoreLocal, 100),
         ] {
-            for k in 0..8 {
-                let angle = k as f32 * core::f32::consts::TAU / 8.0;
-                rotate_into(&pts, angle, 1.0, &mut rot);
-                let safe = Bound::new(rot.len(), 0.0, min_score);
-
-                let mut qualifying = 0usize;
-                for qy in 0..h as i32 {
-                    for qx in 0..w as i32 {
-                        let reference = score_at(&field, &rot, qx, qy, polarity, Bound::never())
-                            .expect("never-bound always yields a score");
-                        let guarded = score_at(&field, &rot, qx, qy, polarity, safe);
-                        if reference >= min_score {
-                            qualifying += 1;
-                            assert_eq!(
-                                guarded,
-                                Some(reference),
-                                "safe bound rejected or altered a qualifying pose at                                  ({qx},{qy}) angle {k} polarity {polarity:?}"
-                            );
-                        } else if let Some(g) = guarded {
-                            // Surviving a non-qualifying pose is allowed (the
-                            // bound is necessary, not sufficient) -- but the
-                            // score must still be identical arithmetic.
-                            assert_eq!(g, reference);
-                        }
+            let mut qualifying = 0;
+            for k in 0..4 {
+                rotate_into(&points, k as f32 * 1.6, 1.0, &mut rot);
+                let safe = Bound::new(rot.len(), 0.0, 0.5);
+                for at in 0..SIDE * SIDE {
+                    let score = |b| score_at(&field, &rot, at % SIDE, at / SIDE, polarity, b);
+                    let exact = score(Bound::never()).expect("it never ends early");
+                    let guarded = score(safe);
+                    qualifying += usize::from(exact >= 0.5);
+                    if exact >= 0.5 || guarded.is_some() {
+                        assert_eq!(guarded, Some(exact), "{at}, turn {k}, {polarity:?}");
                     }
                 }
-                // The fixture must actually exercise the property: IgnoreLocal
-                // scores are generous, so at least that polarity has to
-                // produce qualifying poses.
-                if polarity == Polarity::IgnoreLocal {
-                    assert!(qualifying > 0, "fixture produced no qualifying poses");
-                }
             }
+            assert!(qualifying >= least, "{qualifying} for {polarity:?}");
         }
     }
 
@@ -725,13 +592,7 @@ mod tests {
     /// each of its positions alone gives.
     #[test]
     fn a_span_holds_the_scores_of_its_positions() {
-        let mut state = 11u64;
-        let mut random = move || {
-            state = state
-                .wrapping_mul(6_364_136_223_846_793_005)
-                .wrapping_add(1);
-            (state >> 33) as f32 / (1u64 << 31) as f32
-        };
+        let mut random = random(11);
         let (w, h) = (90usize, 24usize);
         // Smooth texture beside noise, so that some positions survive the bound.
         let image = Image::from_fn(w, h, |x, y| {

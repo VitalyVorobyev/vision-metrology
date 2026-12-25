@@ -434,6 +434,7 @@ mod tests {
         assert_eq!(s.min_score, Some(0.5));
         assert_eq!(s.tuning.greediness, 0.9);
         assert_eq!(s.max_matches, NonZeroUsize::new(1));
+        assert_eq!((s.max_overlap, s.tuning.coarse_score_factor), (0.5, 0.9));
         assert_eq!(s.refinement, Refinement::SingleFit);
         assert_eq!(s.tuning.last_level, 0);
         assert_eq!(s.min_contrast, Contrast::Raw(10.0));

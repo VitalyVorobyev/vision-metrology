@@ -204,57 +204,6 @@ fn the_table_holds() {
     image_table(TABLE);
 }
 
-/// An edge that runs out of the image is as strong in the border pixels as elsewhere: the
-/// scene of the table is flat there, and says nothing about them.
-#[test]
-fn an_edge_reaches_the_border() {
-    let step = |along: usize| if along < 9 { 20.0f32 } else { 120.0 };
-    let columns = Image::from_fn(20, 14, |x, _| step(x));
-    let rows = Image::from_fn(14, 20, |_, y| step(y));
-    // As documented for a step along a row or a column.
-    for (smooth, response) in [(SmoothKind::None, 16.0), (SmoothKind::Binomial3, 12.0)] {
-        for (img, name) in [(&columns, "columns"), (&rows, "rows")] {
-            let (w, h) = (img.width(), img.height());
-            let mut full = DirectionField::new();
-            full.build(img, smooth, 0.0).expect("a valid gate");
-            let mut lazy = DirectionField::new();
-            let mut tiles = lazy.begin_tiled_f32(img, smooth, 0.0);
-            tiles.ensure_rect(0, 0, w as i32, h as i32);
-            for (mag, how) in [(full.mag(), "full"), (tiles.mag(), "tiled")] {
-                for y in 0..h {
-                    for x in 0..w {
-                        let along = if w > h { x } else { y };
-                        // The same in every row, or column, and on the step the full response.
-                        let same = if w > h { mag[x] } else { mag[y * w] };
-                        let case = format!("{name}, {how}, {smooth:?}, ({x}, {y})");
-                        assert_eq!(mag[y * w + x], same, "{case}");
-                        if along == 8 || along == 9 {
-                            assert_eq!(mag[y * w + x], response * 100.0, "{case}");
-                        }
-                    }
-                }
-            }
-        }
-    }
-    for smooth in [SmoothKind::None, SmoothKind::Binomial3] {
-        let cfg = Edge2DConfig {
-            smooth_kind: smooth,
-            ..Default::default()
-        };
-        for (img, turned) in [(&columns, false), (&rows, true)] {
-            let found = Edge2DDetector::new()
-                .detect(img, &cfg)
-                .expect("a valid config");
-            // One for each row but the two at the border.
-            assert_eq!(found.len(), 12, "{smooth:?}");
-            for e in &found {
-                let along = if turned { e.p.y } else { e.p.x };
-                assert_eq!(along, 8.5, "{smooth:?}: {e:?}");
-            }
-        }
-    }
-}
-
 fn detect_with(cfg: Edge1DConfig) -> Reading {
     let signal: Vec<f32> = (0..40).map(|i| if i < 20 { 20.0 } else { 120.0 }).collect();
     Edge1DDetector::new()

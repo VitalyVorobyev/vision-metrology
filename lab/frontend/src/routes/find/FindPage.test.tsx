@@ -1,25 +1,19 @@
 /**
- * The match inventory, end to end through the real page and the shared lab state.
- *
- * The arithmetic (order, boxes, picking) is tested in `state/matchInventory.test.ts`; this
- * covers the wiring between the list, the overlay the canvas draws, and the picker the
- * canvas asks, which is where a row and a match drift apart if they are going to. The canvas
- * itself needs layout, so the harness stands in for it: it reads the overlay's ids and
- * states, and hovers and clicks through `overlayPicker` as the canvas does.
+ * The wiring of the match list, the overlay that the canvas draws, and the picker that the
+ * canvas asks. Order, boxes and picking are in `state/matchInventory.test.ts`. The canvas
+ * needs layout, so the harness hovers and clicks through `overlayPicker` in its place.
  */
 
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { MeasurePrimitive, StageHandle } from "@vitavision/stage2d";
-import { TooltipProvider } from "@vitavision/ui";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useEffect, useImperativeHandle } from "react";
-import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type * as BackendModule from "../../api/backend";
 import type { BatchFindResponse, ImageOut, LabBackend, MatchOut, ModelOut } from "../../api/backend";
 import { FrameSwitcher } from "../../shell/FrameSwitcher";
-import { LabProvider, useLab } from "../../state/LabContext";
+import { useLab } from "../../state/LabContext";
+import { fakeBackend, renderInLab } from "../../testing";
 import { FindPage } from "./FindPage";
 
 const FRAMES: ImageOut[] = [
@@ -49,28 +43,17 @@ const MATCHES: MatchOut[] = [match(300, 100, 0.95, 80), match(100, 300, 0.9, 120
 const find = vi.fn<LabBackend["find"]>();
 const batchFind = vi.fn<LabBackend["batchFind"]>();
 
-function fakeBackend(): LabBackend {
-  return {
-    canOpenFiles: () => true,
-    listImages: async () => FRAMES,
-    listModels: async () => [MODEL],
-    listCalibrations: async () => [],
-    imageUrl: async () => "data:image/png;base64,",
-    find,
-    batchFind,
-    // No points: the matches are drawn as markers and boxed by the taught rectangle.
-    modelGeometry: async () => ({ model_id: "model-1", level: 0, origin: [100, 100], reference_angle: 0, points: [], frame: "model" }),
-    onProgress: () => () => {},
-    onBatchProgress: () => () => {},
-    onThumbReady: () => () => {},
-    prewarmThumbnails: async () => {},
-  } as unknown as LabBackend;
-}
-
-vi.mock("../../api/backend", async (importOriginal) => {
-  const actual = await importOriginal<typeof BackendModule>();
-  return { ...actual, getBackend: () => fakeBackend() };
-});
+vi.mock("../../api/backend", async (importOriginal) => ({
+  ...(await importOriginal<typeof BackendModule>()),
+  getBackend: () =>
+    fakeBackend({
+      listImages: async () => FRAMES,
+      listModels: async () => [MODEL],
+      ...{ find, batchFind },
+      // No points: the matches are drawn as markers and boxed by the taught rectangle.
+      modelGeometry: async () => ({ model_id: "model-1", level: 0, origin: [100, 100], reference_angle: 0, points: [], frame: "model" }),
+    }),
+}));
 
 /** The page without the shell: `RecognizeShell` mounts the canvas, which needs layout. */
 vi.mock("../RecognizeShell", () => ({
@@ -105,18 +88,11 @@ function Harness() {
 }
 
 function renderPage() {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(
-    <MemoryRouter>
-      <QueryClientProvider client={client}>
-        <TooltipProvider>
-          <LabProvider>
-            <FrameSwitcher />
-            <Harness />
-          </LabProvider>
-        </TooltipProvider>
-      </QueryClientProvider>
-    </MemoryRouter>,
+  renderInLab(
+    <>
+      <FrameSwitcher />
+      <Harness />
+    </>,
   );
 }
 
@@ -160,23 +136,10 @@ describe("FindPage", () => {
     batchFind.mockReset();
   });
 
-  it("lists every match, best first, and sorts by a column", async () => {
+  it("draws every match in the state of its row", async () => {
     renderPage();
     await search();
     expect(rowIndices()).toEqual(["0", "1", "2"]);
-
-    fireEvent.click(screen.getByRole("button", { name: /sort by x/i }));
-    expect(rowIndices()).toEqual(["1", "2", "0"]);
-
-    fireEvent.click(screen.getByRole("button", { name: /sort by supp/i }));
-    expect(rowIndices()).toEqual(["1", "2", "0"]);
-    fireEvent.click(screen.getByRole("button", { name: /sort by supp/i }));
-    expect(rowIndices()).toEqual(["0", "2", "1"]);
-  });
-
-  it("gives every match's primitives its id, drawn in its state", async () => {
-    renderPage();
-    await search();
     expect(drawnStates()).toEqual({ "match-0": "default", "match-1": "default", "match-2": "default" });
 
     fireEvent.pointerEnter(row(2));
@@ -209,12 +172,13 @@ describe("FindPage", () => {
     renderPage();
     await search();
     fireEvent.click(screen.getByRole("button", { name: /sort by x/i }));
+    expect(rowIndices()).toEqual(["1", "2", "0"]);
 
     fireEvent.click(row(2));
     expect(lab.highlightedMatch).toBe(2);
     expect(screen.getByText(/score 0\.850/)).toBeTruthy();
 
-    // The list reads 1, 2, 0: down from 2 is 0, and down again wraps to 1.
+    // Down from 2 is 0, and down again wraps to 1.
     fireEvent.keyDown(window, { key: "ArrowDown" });
     expect(lab.highlightedMatch).toBe(0);
     fireEvent.keyDown(window, { key: "ArrowDown" });

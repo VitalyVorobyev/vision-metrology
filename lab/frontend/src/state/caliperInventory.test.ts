@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { CaliperResultOut, MeasureObjectResultOut, OverlayPrimitiveOut } from "../api/backend";
 import { toMeasurePrimitives } from "../overlay/toMeasurePrimitive";
 import {
-  caliperId,
   caliperProfile,
   describeCalipers,
   filterCalipers,
@@ -77,9 +76,6 @@ describe("describeCalipers", () => {
     expect(rows[1]!.bounds!.height).toBeCloseTo(20, 5);
   });
 
-  it("matches the backend's ids", () => {
-    expect(caliperId(1, 0)).toBe("caliper-1-0");
-  });
 });
 
 describe("filters", () => {

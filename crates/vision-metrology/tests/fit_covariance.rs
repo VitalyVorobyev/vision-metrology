@@ -46,6 +46,12 @@ fn a_line_covariance_is_the_textbook_one() {
     assert!((c[(0, 0)] / (var / scatter) - 1.0).abs() < 1e-5, "{c}");
     assert_eq!(c[(0, 1)], 0.0);
     assert!((fit.point_sigma().unwrap() - var.sqrt()).abs() < 1e-6);
+    for sigma in [-1.0, f64::NAN, f64::INFINITY] {
+        let got = fit.clone().with_point_sigma(sigma);
+        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{sigma}");
+    }
+    let exact = fit.with_point_sigma(0.0).unwrap().covariance();
+    assert_eq!(exact, Some(Matrix2::zeros()));
 }
 
 /// With a robust loss: `n/(n − p) · K · Σw · Σψ² / (Σψ′)²` over `N = Σw J Jᵀ`, written out from
@@ -136,17 +142,6 @@ fn as_many_points_as_parameters_have_no_covariance_until_sigma_is_given() {
             .covariance()
             .is_some()
     );
-}
-
-#[test]
-fn a_bad_point_sigma_is_refused() {
-    let fit = fit_line(&edge(8), &FitConfig::default()).unwrap();
-    for sigma in [-1.0, f64::NAN, f64::INFINITY] {
-        let got = fit.clone().with_point_sigma(sigma);
-        assert!(matches!(got, Err(Error::InvalidConfig(_))), "{sigma}");
-    }
-    let exact = fit.with_point_sigma(0.0).unwrap().covariance();
-    assert_eq!(exact, Some(Matrix2::zeros()));
 }
 
 #[test]

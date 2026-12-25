@@ -11,7 +11,7 @@ mod alloc;
 use vision_metrology::curve::Curve;
 use vision_metrology::measure::{
     EdgeExpectation, EdgeReject, EdgeSelection, EdgeTrackConfig, EdgeTracker, PolaritySelect,
-    RejectReason, TrackedEdge,
+    RejectReason,
 };
 use vision_metrology::{Image, Point2f};
 
@@ -55,53 +55,6 @@ fn scene() -> (Image<u8>, Image<u8>, Curve) {
     )
 }
 
-/// The allocations of one warmed-up `track` call, and its result.
-fn second_call(cfg: EdgeTrackConfig) -> (usize, TrackedEdge) {
-    let (img, mask, prior) = scene();
-    let mask = mask.as_view();
-    let mut tracker = EdgeTracker::new(cfg).expect("valid");
-    tracker
-        .track(img.as_view(), &prior, Some(&mask))
-        .expect("tracked");
-    let (count, edge, _) = alloc::count(|| {
-        tracker
-            .track(img.as_view(), &prior, Some(&mask))
-            .expect("tracked")
-    });
-    (count, edge)
-}
-
-#[test]
-fn a_warmed_up_tracker_allocates_only_its_result() {
-    let base = EdgeTrackConfig {
-        expected: Some(EdgeExpectation::default()),
-        ..EdgeTrackConfig::new(PolaritySelect::Falling)
-    };
-    for selection in [EdgeSelection::Independent, base.selection] {
-        let (count, edge) = second_call(EdgeTrackConfig { selection, ..base });
-        let mode = if selection == EdgeSelection::Independent {
-            "independent"
-        } else {
-            "coupled"
-        };
-        eprintln!("{mode}: {count} allocations (bound 4)");
-        assert!(count <= 4, "{mode}: {count} allocations, more than 4");
-        // The scene exercises observed, masked and off-image stations.
-        let count_of = |r: EdgeReject| {
-            edge.summary
-                .rejects
-                .iter()
-                .find(|x| x.0 == r)
-                .map_or(0, |x| x.1)
-        };
-        assert!(edge.summary.n_observed > 20, "{mode}");
-        assert!(count_of(EdgeReject::Masked) > 0, "{mode}: masked stations");
-        let off = count_of(EdgeReject::Caliper(RejectReason::OffImage))
-            + count_of(EdgeReject::Caliper(RejectReason::NoEdge));
-        assert!(off > 0, "{mode}: stations off the image");
-    }
-}
-
 /// A closed prior round a bright disc, with a masked rectangle over part of its rim.
 fn closed_scene() -> (Image<u8>, Image<u8>, Curve) {
     let (w, h) = (240usize, 220usize);
@@ -139,32 +92,40 @@ fn closed_scene() -> (Image<u8>, Image<u8>, Curve) {
 }
 
 #[test]
-fn a_warmed_up_tracker_allocates_only_its_result_on_a_closed_prior() {
-    let (img, mask, prior) = closed_scene();
-    let mask = mask.as_view();
-    let base = EdgeTrackConfig::new(PolaritySelect::Rising);
-    for selection in [EdgeSelection::Independent, base.selection] {
-        let mut tracker = EdgeTracker::new(EdgeTrackConfig { selection, ..base }).expect("valid");
-        tracker
-            .track(img.as_view(), &prior, Some(&mask))
-            .expect("tracked");
-        let (count, edge, _) = alloc::count(|| {
-            tracker
-                .track(img.as_view(), &prior, Some(&mask))
-                .expect("tracked")
-        });
-        eprintln!("closed, {selection:?}: {count} allocations (bound 4)");
-        assert!(
-            count <= 4,
-            "{selection:?}: {count} allocations, more than 4"
-        );
-        assert!(edge.curve.is_closed());
-        assert!(edge.summary.n_observed > 80, "{selection:?}");
-        let masked = edge
-            .summary
-            .rejects
-            .iter()
-            .any(|r| r.0 == EdgeReject::Masked);
-        assert!(masked, "{selection:?}: masked stations");
+fn a_warmed_up_tracker_allocates_only_its_result() {
+    let line = EdgeTrackConfig {
+        expected: Some(EdgeExpectation::default()),
+        ..EdgeTrackConfig::new(PolaritySelect::Falling)
+    };
+    let disc = EdgeTrackConfig::new(PolaritySelect::Rising);
+    for (base, (img, mask, prior), observed) in [(line, scene(), 20), (disc, closed_scene(), 80)] {
+        let mask = mask.as_view();
+        for selection in [EdgeSelection::Independent, base.selection] {
+            let mut tracker =
+                EdgeTracker::new(EdgeTrackConfig { selection, ..base }).expect("valid");
+            let mut run = || {
+                tracker
+                    .track(img.as_view(), &prior, Some(&mask))
+                    .expect("tracked")
+            };
+            run();
+            let (count, edge, _) = alloc::count(run);
+            let name = format!("closed {}, {selection:?}", prior.is_closed());
+            assert!(count <= 4, "{name}: {count} allocations, more than 4");
+            // The scene exercises observed, masked and off-image stations.
+            let count_of = |r: EdgeReject| {
+                let found = edge.summary.rejects.iter().find(|x| x.0 == r);
+                found.map_or(0, |x| x.1)
+            };
+            assert_eq!(edge.curve.is_closed(), prior.is_closed());
+            assert!(edge.summary.n_observed > observed, "{name}");
+            assert!(count_of(EdgeReject::Masked) > 0, "{name}: masked stations");
+            let off = count_of(EdgeReject::Caliper(RejectReason::OffImage))
+                + count_of(EdgeReject::Caliper(RejectReason::NoEdge));
+            assert!(
+                prior.is_closed() || off > 0,
+                "{name}: stations off the image"
+            );
+        }
     }
 }

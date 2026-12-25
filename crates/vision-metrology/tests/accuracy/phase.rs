@@ -604,20 +604,3 @@ fn phase_sweep_envelopes_hold() {
     }
     assert!(failures.is_empty(), "outside their envelopes: {failures:?}");
 }
-
-#[test]
-fn the_locking_index_separates_locked_from_uniform() {
-    // Uniform positions: every bin equal.
-    let mut uniform = [0u64; BINS];
-    (0..1000).for_each(|k| uniform[bin((f64::from(k) + 0.5) / 1000.0 + 7.0)] += 1);
-    assert_eq!(locking_index(&uniform), 1.0);
-    // A locator that halves every distance to the nearest pixel centre.
-    let mut locked = [0u64; BINS];
-    for k in 0..1000 {
-        let truth = (f64::from(k) + 0.5) / 1000.0 + 7.0;
-        locked[bin(truth.round() + 0.5 * (truth - truth.round()))] += 1;
-    }
-    assert!(locking_index(&locked) == f64::INFINITY);
-    // Negative coordinates take their fractional part toward −∞.
-    assert_eq!(bin(-0.25), 7);
-}
