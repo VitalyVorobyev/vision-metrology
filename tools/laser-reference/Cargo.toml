@@ -15,4 +15,5 @@ publish = false
 [workspace]
 
 [dependencies]
+# The version is the reference itself, not a dependency to keep up to date: do not bump it.
 vision-metrology = { version = "=0.4.4", default-features = false, features = ["laser"] }
