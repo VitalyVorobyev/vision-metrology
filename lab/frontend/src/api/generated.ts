@@ -867,12 +867,18 @@ export interface components {
         };
         /** Body_upload_calibration_api_calibration_post */
         Body_upload_calibration_api_calibration_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** Body_upload_image_api_images_post */
         Body_upload_image_api_images_post: {
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
         };
         /** CalibrationOut */
