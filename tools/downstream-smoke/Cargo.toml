@@ -18,4 +18,4 @@ publish = false
 vision-metrology = { path = "../../crates/vision-metrology", default-features = false, features = ["fit"] }
 # The crates.io release, as a downstream crate uses it (ADR-0002). Its solver
 # backends pin nalgebra 0.34; bump this when calibration-rs moves.
-vision-calibration-core = "0.9"
+vision-calibration-core = "1.6"
