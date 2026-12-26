@@ -2,6 +2,7 @@
 //! path. Prefer this for point-wise measurements; see [`super::homography_plane_to_image`]
 //! / [`super::plane_grid_map`] for the runtime bird's-eye/rectify path.
 
+use nalgebra::Vector3;
 use vm_primitives::{Point2f, Point3f, Vec3f};
 
 use super::distortion::{distort_pixel, undistort_pixel};
@@ -45,29 +46,22 @@ pub fn ray_plane_intersect(origin: Point3f, dir: Vec3f, plane: &Plane3) -> Optio
     Some(Point3f::new(p.x as f32, p.y as f32, p.z as f32))
 }
 
-/// Deterministic in-plane orthonormal basis `(u, v)` for `plane`, such that
-/// `(u, v, plane.n)` is right-handed.
+/// Deterministic in-plane orthonormal basis `(u, v)` for a plane with the normal `n`, such that
+/// `(u, v, n)` is right-handed.
 ///
 /// Picks the reference frame's `x` axis as the seed unless it is nearly
-/// parallel to `plane.n` (dot product magnitude `> 0.9`), in which case `y`
+/// parallel to `n` (dot product magnitude `> 0.9`), in which case `y`
 /// is used instead — this keeps the basis well-conditioned (never
 /// projecting a near-degenerate seed) and, since the seed choice is a pure
-/// function of `plane.n`, fully deterministic and reproducible across calls.
-fn plane_basis(plane: &Plane3) -> (Vec3f, Vec3f) {
-    let n = plane.n.cast::<f64>();
-    let seed_x = nalgebra::Vector3::new(1.0f64, 0.0, 0.0);
-    let seed_y = nalgebra::Vector3::new(0.0f64, 1.0, 0.0);
-    let seed = if seed_x.dot(&n).abs() > 0.9 {
-        seed_y
+/// function of `n`, fully deterministic and reproducible across calls.
+pub(super) fn plane_basis(n: &Vector3<f64>) -> (Vector3<f64>, Vector3<f64>) {
+    let seed = if n.x.abs() > 0.9 {
+        Vector3::y()
     } else {
-        seed_x
+        Vector3::x()
     };
-    let u = (seed - n * seed.dot(&n)).normalize();
-    let v = n.cross(&u);
-    (
-        Vec3f::new(u.x as f32, u.y as f32, u.z as f32),
-        Vec3f::new(v.x as f32, v.y as f32, v.z as f32),
-    )
+    let u = (seed - n * seed.dot(n)).normalize();
+    (u, n.cross(&u))
 }
 
 /// Project a pixel onto `plane` (via [`pixel_to_ray`] +
@@ -76,7 +70,7 @@ fn plane_basis(plane: &Plane3) -> (Vec3f, Vec3f) {
 ///
 /// **Basis.** The plane's origin is its point closest to the reference
 /// frame's origin, `p0 = -d · n` (valid since `n` is unit); its axes are
-/// this module's own deterministic in-plane `(u, v)` basis. The returned `Point2f` is
+/// those of [`Plane3::reference_from_plane`]. The returned `Point2f` is
 /// `((P - p0)·u, (P - p0)·v)` for the intersection point `P`, in the
 /// reference frame's own length units (mm, per this module's convention).
 ///
@@ -104,7 +98,8 @@ pub fn pixel_to_plane(
 
     let hit = ray_plane_intersect(origin_ref, dir_ref, plane)?;
 
-    let (u, v) = plane_basis(plane);
+    let (u, v) = plane_basis(&plane.n.cast());
+    let (u, v): (Vec3f, Vec3f) = (u.cast(), v.cast());
     let p0 = plane.n * (-plane.d);
     let local = hit - Point3f::from(p0);
     Some(Point2f::new(local.dot(&u), local.dot(&v)))
