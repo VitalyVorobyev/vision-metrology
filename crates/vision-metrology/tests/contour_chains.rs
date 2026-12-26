@@ -77,7 +77,7 @@ fn table() {
 
 /// The joins lie on the boundaries, and the best chain covers more of each than the best edge.
 /// The settings were chosen on seeds 0 to 19, and these are of them. Over seeds 1000 to 1099, which
-/// were not, for each kind and gap: 74% to 90%, with 67 wrong joins in 5203, 65 of them
+/// were not, for each kind and gap: 74% to 91%, with 79 wrong joins in 5669, 76 of them
 /// where the texture touches a rim.
 #[test]
 fn chains_follow_the_rendered_boundaries() {

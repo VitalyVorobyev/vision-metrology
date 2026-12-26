@@ -14,6 +14,10 @@ work on 98% of the 317 held-out images on which some value does. Of all 342, `Ra
 the part at the right pose on 96%, and on 91% also at a score of 0.9 or more. A relative unit is no better there than `Raw` on 8-bit
 images; it only carries over to other pixel types.
 
+**The study used the models of 0.5.0**, which scored parts with more edges than `max_points`
+[lower](matching.md#models-of-more-points-than-the-cap). A value had to reach a median score of 0.9, so more values may
+work for teaching now. The study was not repeated.
+
 **`FractionOfRange(0.1)` is not a safe setting.** It works on 23% of the images for teaching and
 61% for finding.
 

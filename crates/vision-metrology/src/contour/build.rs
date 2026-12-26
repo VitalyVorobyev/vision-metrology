@@ -31,10 +31,10 @@ pub struct ContourBuildConfig {
     /// Graph construction classifies a pixel by its crossing number, which is
     /// only a meaningful degree on a set that is already one pixel wide.
     /// [`Edge2DDetector`] suppresses along the image axis closest to the
-    /// gradient, which keeps one pixel per row or column of a clean edge, but
-    /// does not guarantee a one-pixel-wide set: where both axes tie, at corners
-    /// and in noise it can keep a band 1-2 px thick, and so can other edgel
-    /// sources. Fed such a band, nearly every pixel looks like a junction and
+    /// gradient, and near a diagonal keeps a peak along the other axis where it
+    /// closes a gap. That is one pixel per row or column of a clean edge, but
+    /// not always a one-pixel-wide set: at a diagonal, at corners and in noise
+    /// it can keep a band 1-2 px thick, and so can other edgel sources. Fed such a band, nearly every pixel looks like a junction and
     /// contours shatter into fragments a few points long.
     ///
     /// Thinning reduces the mask to a true skeleton first. Only the occupancy

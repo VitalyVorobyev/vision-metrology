@@ -12,24 +12,25 @@ Each pad and each detection count at most once. The positions are approximate vi
 
 | Proposal minimum | Final cutoff | Grid only | Interpolated | Least squares |
 |---|---|---:|---:|---:|
-| 0.70 | 0.70 | 42/43 | 40/43 | 39/43 |
-| 0.65 | 0.70 | 42/43 | 40/43 | 40/43 |
-| 0.65 | 0.65 | 43/43 | 43/43 | 43/43 |
+| 0.70 | 0.70 | 41/43 | 41/43 | 38/43 |
+| 0.65 | 0.70 | 41/43 | 41/43 | 39/43 |
+| 0.65 | 0.65 | 43/43 | 41/43 | 42/43 |
 
 The middle row uses a separate proposal threshold. The lower search
 minimum admits more candidates throughout the pyramid. Only one additional
 least-squares fit clears 0.70. All searches reached the candidate cap.
 
 There were no extra detections. At 0.65 with least squares, the largest
-orientation difference from the nominal board axes was 3.10°. The same
+orientation difference from the nominal board axes was 3.18°. The same
 settings found no pads in the bearing or trace photos. Masking three pads
-left 40 detections on the 40 visible pads. Rotating the board by 90° and
-darkening it by 15 intensity levels gave 43 hits and no extras. The threshold was
-selected on this board. Other boards, lighting and distractors need independent checks.
+left 39 detections on the 40 visible pads. Rotating the board by 90° and
+darkening it by 15 intensity levels gave 42 hits and no extras. The pad that is missed at 0.65 scores 0.646.
+The threshold was selected on this board, with a version of the edge detector that left more gaps in edges
+near 45°. With that version the same pad scored 0.677 and all 43 were found. Other boards, lighting and distractors need independent checks.
 
 Excluding the teaching pad leaves 42 targets on the same board. With least
-squares, a shared cutoff of 0.65 found 42/42 and 0.70 found 38/42. Proposing
-at 0.65 and accepting at 0.70 found 39/42. The four
+squares, a shared cutoff of 0.65 found 41/42 and 0.70 found 37/42. Proposing
+at 0.65 and accepting at 0.70 found 38/42. The five
 misses at 0.70 were on the bottom row and the right edge. All three settings
 produced zero extras on the board and the two negative photos. Every scene
 hit the candidate cap.
@@ -47,7 +48,7 @@ approximate circle on a reflective joint. Its outline is partly obscured.
 | Two sides of a straight run | 180/180 | 180/180 | 180/180 |
 | Diagonal after a bend | 60/60 | 60/60 | 60/60 |
 | Two via bores | 72/72 | 72/72 | 72/72 |
-| Solder rim | 48/72 | 46/72 | 49/72 |
+| Solder rim | 50/72 | 48/72 | 50/72 |
 
 A fit can cross a gap between observations, which can increase coverage.
 These local checks cannot establish connectivity or subpixel accuracy.
@@ -67,18 +68,18 @@ are approximate 19 px radius circles read from the photograph.
 
 | Rim | Graph coverage | Best single edge | Best chain | Fitted coverage | Longest missed run |
 |---|---:|---:|---:|---:|---:|
-| Reflective solder joint | 46/72 | 14/72 | 14/72 | 49/72 | 8 |
+| Reflective solder joint | 48/72 | 14/72 | 14/72 | 50/72 | 8 |
 | North mounting hole | 72/72 | 37/72 | 72/72 | 72/72 | 0 |
-| East mounting hole | 72/72 | 30/72 | 66/72 | 72/72 | 0 |
+| East mounting hole | 72/72 | 39/72 | 66/72 | 72/72 | 0 |
 | Southeast mounting hole | 72/72 | 72/72 | 72/72 | 72/72 | 0 |
-| Southwest mounting hole | 72/72 | 31/72 | 65/72 | 65/72 | 7 |
+| Southwest mounting hole | 72/72 | 46/72 | 48/72 | 65/72 | 7 |
 
 Every hole has complete graph coverage. Only the southeast hole has a single edge near every
-sample. The chains reach round the others in 5, 3 and 4 edges, and no chain enters the labelled
+sample. The chains follow the north and the east hole in 5 and 2 edges, and no chain enters the labelled
 gap beside the straight run. Drawn over the photo, their joins stay on the walls of the holes, and none goes to the background.
 No chain of the four closes. The bore wall is two boundaries a few pixels apart that meet, and the north
-chain starts on the outer one and ends on the inner one, as one of its edges does already. With `max_gap` 12 the southwest
-chain closes, at 68/72. The solder joint stays in pieces: its reflections have no single outline.
+chain starts on the outer one and ends on the inner one, as one of its edges does already. The southwest chain stops where the two walls meet, at 48/72. With `max_gap` 12
+it goes on to 66/72, and does not close. The solder joint stays in pieces: its reflections have no single outline.
 
 ### Chains on rendered scenes
 
@@ -90,32 +91,32 @@ of what the graph has of it.
 
 | Largest gap | Right joins | Wrong joins | Not scored | Best piece, σ 2 / 8 |
 |---|---:|---:|---:|---:|
-| Single edges | | | | 74.1 / 72.7% |
-| 0 | 3085 | 80 (2.5%) | 3834 | 77.9 / 76.5% |
-| 6 px, the default | 11,225 | 154 (1.4%) | 6268 | 90.1 / 89.4% |
-| 12 px | 15,092 | 236 (1.5%) | 6463 | 95.9 / 95.2% |
+| Single edges | | | | 73.8 / 73.6% |
+| 0 | 4405 | 128 (2.8%) | 5556 | 79.4 / 79.2% |
+| 6 px, the default | 11,187 | 181 (1.6%) | 7500 | 91.0 / 90.5% |
+| 12 px | 14,931 | 266 (1.8%) | 7652 | 96.6 / 96.0% |
 
 A join with neither end on a known boundary is not scored. Nearly all of these lie within the texture
-of two of the scenes, where nothing says what is right: 6238 joins, beside 4370 that are scored. The wrong
+of two of the scenes, where nothing says what is right: 7467 joins, beside 4752 that are scored. The wrong
 joins are a share of the scored ones, so they say nothing about chains within texture.
 
 By scene, with the default and σ 2. The gaps are 1, 2, 4, 7 and 10 px wide, and the default bridges the first three:
 
 | Scene | Right | Wrong | Best edge | Best chain |
 |---|---:|---:|---:|---:|
-| Rim with gaps | 538 | 0 | 78.3% | 91.7% |
-| Rim against blocks of random grey | 683 | 33 | 66.9% | 87.8% |
-| Ring against the same, with gaps | 1328 | 32 | 62.4% | 79.4% |
-| T | 212 | 0 | 81.2% | 94.3% |
-| Two edges that cross | 626 | 2 | 61.0% | 90.2% |
-| Y, three edges at 120° | 0 | 0 | 99.6% | 99.6% |
-| Two walls of a bar 4–20 px apart, with gaps | 570 | 0 | 55.1% | 81.7% |
+| Rim with gaps | 536 | 0 | 78.4% | 91.7% |
+| Rim against blocks of random grey | 770 | 43 | 67.7% | 90.4% |
+| Ring against the same, with gaps | 1502 | 33 | 62.0% | 81.3% |
+| T | 258 | 0 | 81.5% | 97.2% |
+| Two edges that cross | 715 | 3 | 58.3% | 91.9% |
+| Y, three edges at 120° | 0 | 0 | 99.7% | 99.7% |
+| Two walls of a bar 4–20 px apart, with gaps | 569 | 0 | 55.1% | 81.7% |
 | Two steps 4–20 px apart, with gaps | 564 | 0 | 55.7% | 82.2% |
-| Rectangles in a row, 4–13 px apart | 0 | 0 | 99.6% | 99.6% |
-| Rim that crosses an edge, with gaps | 615 | 0 | 85.1% | 97.9% |
+| Rectangles in a row, 4–13 px apart | 0 | 0 | 99.7% | 99.7% |
+| Rim that crosses an edge, with gaps | 676 | 0 | 84.9% | 98.5% |
 
 Nearly all wrong joins are where texture touches a rim and leaves it at a small angle: there about
-1 scored join in 20 to 40 is wrong. Look at the shape of such a chain, not at its gaps. `cargo test --release -p vision-metrology --all-features --test
+1 scored join in 15 to 45 is wrong. Look at the shape of such a chain, not at its gaps. `cargo test --release -p vision-metrology --all-features --test
 contour_chains -- --ignored --nocapture` prints the scenes.
 
 ### Pose limits
@@ -148,7 +149,12 @@ tolerance. Check the fitted pose and measurement uncertainty separately.
 Apple M4 Pro, single thread, idle machine, Rust 1.100 release build
 (`cargo bench -p vision-metrology --all-features --bench real_pcb`). These estimates exclude
 image decoding, Python conversion and overlay rendering. Other work ran beside the two searches, which makes
-them about 5% too long.
+them about 5% too long. They were taken before the edge detector closed gaps
+[near 45°](edges-and-calipers.md#edges-near-45-in-noise). Since then, counted in processor cycles, detection takes 0.93 of
+its time on this photo, the graph 1.02, the fits 1.45 because their edges are longer, and the three together about 1.2. On the
+photos of the Arduino and the bearing the three together take 1.01 and 1.03 of their time. The searches take 1.02.
+Detection with `Hysteresis::Manual` gains nothing: on seven photos it takes 0.95 to 1.08 of its time, and up to 1.10
+with both thresholds at 0.
 
 | Operation | Estimate | Confidence interval |
 |---|---:|---:|
@@ -160,7 +166,7 @@ them about 5% too long.
 | Fit primitives on graph edges | 10.8 ms | 10.8–10.8 ms |
 | Detect, build and fit together | 23.4 ms | 23.4–23.5 ms |
 
-A full detect, build and fit makes 33,899 allocation requests, nearly all in the fits.
+A full detect, build and fit makes 40,874 allocation requests, nearly all in the fits.
 The total includes output containers and counts every reallocation.
 
 ### Reusing search and stripe buffers
@@ -171,9 +177,9 @@ one request for the result. The number of bytes depends on the platform.
 
 | Warm operation | Allocation requests | Bytes requested |
 |---|---:|---:|
-| Find all 43 pads | 1 | 2,064 |
-| Return at most three matches | 1 | 144 |
-| Return one match | 1 | 48 |
+| Find 42 pads | 1 | 3,024 |
+| Return at most three matches | 1 | 216 |
+| Return one match | 1 | 72 |
 | Gather 512 columns from a 512 × 1280 u8 stripe image | 2 | 20,480 |
 | Use an existing transpose of that stripe image | 2 | 20,480 |
 
@@ -189,21 +195,22 @@ without a depth change needed only the output allocation.
 ## Search score and pose limits
 
 A match must reach the cutoff twice: as a grid score at full resolution, and again
-after refinement. The four holes missed at 0.70 have different causes. These are best detections per labelled location with
-the 0.65 search, rounded to three decimals.
+after refinement. The five holes missed at 0.70 have different causes. These are best detections per labelled location with
+a search at 0.55, rounded to three decimals.
 
 | Hole near (x,y) | Grid | Interpolation | Least squares |
 |---|---:|---:|---:|
-| (183,474) | .709 | .676 | .677 |
-| (249,473) | .689 | .696 | .720 |
-| (736,466) | .740 | .690 | .668 |
-| (797,350) | .716 | .727 | .696 |
+| (183,474) | .670 | .642 | .646 |
+| (249,473) | .655 | .641 | .713 |
+| (573,468) | .741 | .741 | .662 |
+| (736,466) | .737 | .708 | .671 |
+| (797,350) | .722 | .729 | .694 |
 
-At 0.70 the second hole is absent even without refinement. The other three
+At 0.70 the first two holes are absent even without refinement. The other three
 fall below the final threshold. Turning off greedy pruning and raising the cap
 from 128 to 4096 removes truncation but recovers none. Refinement optimizes
 edge alignment, so a lower orientation score alone does not establish a worse
-pose. The second hole's fitted scale reaches 1.0722 despite a (1,1) search grid.
+pose. The second hole's fitted scale reaches 1.0728 despite a (1,1) search grid.
 Check pose limits before using the transform as a metric fixture.
 
 A controlled example separates pose accuracy from constraint enforcement.

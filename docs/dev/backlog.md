@@ -41,6 +41,10 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   a fit again without the rotation, the errors on discs of 4 to 7 px fell from 15 of 432 to 0.
 - **Point-collapse score inflation at `scale < 1`.** Pinned by a test; the rejected fixes
   and what a fix must satisfy are in [ADR-0013](adr/0013-scale-invariance.md).
+- **`resample_at(1.0)` often loses the part on its own image.** At the default `min_score` the resampled model finds
+  it for 43 of 144 patches of 50 to 180 px on six photographs, where the taught model finds nearly all. A search at 0.2 found the right
+  place for 10 of 13 misses, at scores of 0.57 to 1.00, so the coarse levels, which are made by moving the
+  level-0 points, probably lose it. `find_scale_invariant` builds on it.
 
 ## Measurement
 
