@@ -127,6 +127,19 @@ Points with equal noise in pixels, mapped onto a plane 400 mm away and fitted th
 The ratio for its length along the tilt is 0.99, 0.96, 0.86 and 0.79 at 0, 20, 45 and 60°. The far side
 scatters more than the near one, and the fit gives both the same weight.
 
+`fit_circle_on_plane` and `fit_line_on_plane` on a circle of 30 mm radius and a line of 89 mm, off the middle of
+an image with lens distortion, 1500 px focal length and 400 mm away: 40 points with 0.1 px of noise, 4 of them
+6 to 10 px off, and a Tukey radius of 6 σ. Ratio over 3000 fits, and the largest bias:
+
+| Tilt | Circle: along the tilt | Across | Radius | Line: offset | Angle | Spread, µm | Worst \|bias\|, µm |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 0° | 1.04 | 1.02 | 1.03 | 1.00 | 0.99 | 4.5–6.4 | 0.05 |
+| 25° | 1.01 | 1.04 | 1.03 | 1.00 | 0.99 | 4.7–6.7 | 0.06 |
+| 45° | 0.95 | 1.10 | 1.02 | 1.00 | 0.99 | 5.3–8.1 | 0.06 |
+
+The bias is the noise of the mean. A pixel is 0.27 mm. The whole circle hides much of the effect, because its near
+and far sides share one centre; the square above shows more of it.
+
 ## Overlapping calipers
 
 Calipers 6 and 10 px wide across a straight edge, in images with independent noise per pixel. Neighbours

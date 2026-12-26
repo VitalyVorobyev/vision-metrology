@@ -24,7 +24,7 @@ numbers: [in Rust](../crates/vision-metrology/examples/part_dimensions.rs) and
 use vision_metrology::Point2f;
 use vision_metrology::fit::{FitConfig, fit_circle, fit_line};
 use vision_metrology::relate::{
-    GapReference, Measured, Tolerance, Verdict, diameter, gap, point_line_distance,
+    GapReference, Tolerance, Verdict, diameter, gap, point_line_distance,
 };
 
 // Edge points in millimetres: two sides of a plate, and a hole. Each is off by 0.004 mm.
@@ -49,9 +49,9 @@ println!("width    {:.3} ± {:.4}", width.middle.value, width.middle.sigma.unwra
 println!("diameter {:.3} ± {:.4}", diameter(&hole).value, diameter(&hole).sigma.unwrap());
 
 // Random error, and an allowance of 0.008 mm for the edge of the side.
-let sigma = from_edge.sigma.map(|s| s.hypot(0.008));
+let total = from_edge.with_allowance(0.008)?;
 let limits = Tolerance { lower: Some(14.95), upper: Some(15.05) };
-assert_eq!(limits.check(Measured { sigma, ..from_edge }, 2.0)?, Verdict::Pass);
+assert_eq!(limits.check(total, 2.0)?, Verdict::Pass);
 # Ok::<(), vision_metrology::Error>(())
 ```
 
@@ -69,18 +69,21 @@ width = vm.gap(lower, upper, "mean", max_angle=0.05).width.middle
 print(round(width.value, 3), round(width.sigma, 4))  # 40.0 0.0013
 
 # Random error, and an allowance of 0.008 mm for each of the two edges.
-total = vm.Measured(width.value, math.hypot(width.sigma, 0.008 * math.sqrt(2)))
+total = width.with_allowance(0.008 * math.sqrt(2))
 print(vm.Tolerance(39.95, 40.05).check(total, k=2))  # pass
 print(vm.Tolerance(40.005, 40.05).check(total, k=2))  # uncertain
 ```
 
 ## Fit in millimetres
 
-**Convert the edge points, then fit.** `MetrologyResult::hits` holds the points in pixels. Map
-each with `pixel_to_plane`, and fit the results. Converting a fitted shape is wrong under a
+**Convert the edge points, then fit.** `MetrologyResult::hits` holds the points in pixels. For a line or a
+circle, `fit_line_on_plane` and `fit_circle_on_plane` take them with the fit in the image and repeat it in
+millimetres: [an example](metric.md#a-line-or-a-circle-in-millimetres). For another shape map each with
+`pixel_to_plane`, and fit the results. Converting a fitted shape is wrong under a
 tilted camera, where a circle is an ellipse, and it loses the covariance.
 
-- **Lengths in `FitConfig` are in the unit of the points.** A Tukey radius of 0.3 px is 0.06 at
+- **Lengths in `FitConfig` are in the unit of the points**, except for the two functions above, which take pixels
+  and convert them. A Tukey radius of 0.3 px is 0.06 at
   0.2 mm per pixel. Scale `tol` too: its default of 1e-4 suits pixels, and becomes 2e-5 in millimetres
   or 2e-8 in metres. Too large a `tol` stops a fit early, and it still says `Converged`.
 - **Choose the robust radius from the scatter of the edge points**, at 4 to 6 times. With
@@ -105,12 +108,12 @@ the edge, not noise.
 |---|---|---|
 | Noise of the image, independent from caliper to caliper | Yes | |
 | Calipers that share pixels | **No: `sigma` is too small**, by 1.1 side by side, 1.6 at half overlap, up to 2.6 at three quarters | Leave a gap of a third of the caliper's width, or two pixels |
-| A tilted camera: equal noise in pixels is unequal in millimetres | In part: along the tilt `sigma` is 0.96, 0.86 and 0.79 of the spread at 20, 45 and 60° | Look at the plane squarely |
+| A tilted camera: equal noise in pixels is unequal in millimetres | In part: for a length between two sides along the tilt `sigma` is 0.96, 0.86 and 0.79 of the spread at 20, 45 and 60°. For a full circle it is [0.95 to 1.11](evidence/dimensions.md#a-tilted-plane) at 45° | Look at the plane squarely |
 | An edge that every caliper reads too far to one side: the light on a rounded or bevelled edge | No | Add an allowance |
 | Blur, shading, a bevel, the camera calibration, the height of the plane | No | Measure a part of known size |
 | An outlier that the fit kept, or a wrong edge | No | Check the fit first |
 
-**Add an allowance for each edge.** What `sigma` leaves out is often the larger part, and points without
+**Add an allowance for each edge**, with `Measured::with_allowance`. What `sigma` leaves out is often the larger part, and points without
 noise state a `sigma` of 0 and leave no guard at all. How much it is depends on the edge:
 
 | Edges | Allowance for one edge, as a standard deviation |

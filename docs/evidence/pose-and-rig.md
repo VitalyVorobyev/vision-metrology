@@ -1,7 +1,16 @@
 # Pose from correspondences and planar rigs
 
-Accuracy of `fit_rigid`, `fit_similarity` and `RigPoseEstimator`.
+Accuracy of `mosaic`, `fit_rigid`, `fit_similarity` and `RigPoseEstimator`.
 The headline numbers are in the [performance guide](../performance.md).
+
+## Mosaic
+
+Three cameras with lens distortion, two of them turned by 3°, over a plane tilted in the reference frame. `mosaic`
+draws them on one grid of 0.96 mm per pixel, fitted by `PlaneGrid::covering`. Seven discs of 10 mm radius, some at the seams, lie within
+0.006 mm of their true place (`tests/mosaic.rs` allows 0.02 mm). All pixels but at most 2 of 163,520 come from the camera that
+the rule names, computed another way. The width of the grid holds what all
+pixels of all images see to 0.05 mm, and its height is rounded to whole pixels. On a real pair, joined
+in the middle of the overlap instead, a length across the seam is [2 µm short](physical.md#table-set-heights-and-mosaic).
 
 ## Pose from point correspondences
 
