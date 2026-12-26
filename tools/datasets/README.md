@@ -30,7 +30,7 @@ elsewhere, such as the main checkout's from a worktree.
 
 The fixed [gallery photos](../../docs/assets/ATTRIBUTION.md) are an explicit
 exception for documentation and development regression tests. Their normalized
-files are pinned in `docs/assets/sources.sha256`. Treat every such photo as seen,
+files, with the published mask of the crack photo, are pinned in `docs/assets/sources.sha256`. Treat every such photo as seen,
 including any corresponding source in a benchmark. Never tune on a gallery
 image and count it as independent test evidence. Adding a benchmark still
 requires the intake checklist below.

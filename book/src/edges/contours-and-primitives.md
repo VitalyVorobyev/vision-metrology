@@ -6,8 +6,8 @@ inspection need connected curves, closed boundaries, corners, straight segments,
 polylines into geometric primitives.
 
 <figure>
-  <img src="../assets/showcase-contours.png" alt="Circuit board traces outlined by fitted straight lines and circular arcs" width="640" />
-  <figcaption>Copper traces as fitted lines (green) and arcs (amber), at twice the photo's size. Rose dots are graph junctions. Reflections on the solder joints give edges too, and most junctions sit there.</figcaption>
+  <img src="../assets/showcase-contours.png" alt="Traces of a circuit board outlined by fitted lines and arcs" width="640" />
+  <figcaption>Part of a circuit board without solder joints, at four times the photo's size. Fitted lines (green) and arcs (amber) follow 99% of the outlines that were read from the photo, within 2 px. The 3 false pieces (rose) are two reflections and a bit of rim that the reading left out, and the rose dots are gaps. At the 16 cyan stations the width of the trace has an rms error of 0.38 px, where two readings of the photo differ by 0.37 px. Short straight runs are often fitted as shallow arcs, and corners are left open.</figcaption>
 </figure>
 
 ## Building `ContourGraph`

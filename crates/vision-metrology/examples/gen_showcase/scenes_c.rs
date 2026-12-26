@@ -1,6 +1,6 @@
 //! The figures of the guides on dimensions, regions, surfaces and profiles.
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result};
 use image::{Rgb, RgbImage, imageops};
 use vision_metrology::Vec3f;
 use vision_metrology::fit::{Fit, fit_rect};
@@ -278,9 +278,24 @@ pub fn surface() -> Result<()> {
         Ok((labels, list))
     };
     let (good, bad) = (cut(101, false)?, cut(102, true)?);
-    ensure!(defects(&good)?.1.is_empty(), "a good part raised an alarm");
     let (labels, list) = defects(&bad)?;
-    ensure!(list.len() == 2, "expected a scratch and a stain: {list:?}");
+    let beside = |part: &(Image<u8>, Image<u8>)| {
+        let moved =
+            |img: &Image<u8>| Image::from_fn(w, h, |x, y| img.as_view().row(y)[(x + 2).min(w - 1)]);
+        (moved(&part.0), moved(&part.1))
+    };
+    claim(
+        "drawn defects",
+        |counts| *counts == (0, 2),
+        &(defects(&good)?.1.len(), list.len()),
+        &[(
+            "the parts 2 px beside",
+            (
+                defects(&beside(&good))?.1.len(),
+                defects(&beside(&bad))?.1.len(),
+            ),
+        )],
+    )?;
 
     let spread = reference.spread();
     let bright = Image::from_fn(w, h, |x, y| {

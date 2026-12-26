@@ -65,7 +65,7 @@
       "width": 960,
       "height": 720,
       "pixel_format": "u8",
-      "task": "Find seven straight edges of a board as line segments of 10 px or more. The edges were read by eye before the segments were drawn.",
+      "task": "Find seven straight edges of a board as line segments of 10 px or more. The edges were read by eye without looking at the segments.",
       "output_summary": "570 of 707 points on the edges covered, 0.21 px off on average; from 63% to 98% of an edge. 1124 segments in the photo, most on traces and print",
       "source_credit": "Arduino Uno top view (Wikimedia Commons, CC0-1.0)"
     },

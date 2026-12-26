@@ -6,8 +6,8 @@ ellipses together with explicit goodness-of-fit residuals (`rms`, `max_dev`, `n_
 seeded deterministic RANSAC consensus.
 
 <figure>
-  <img src="../assets/showcase-calipers.png" alt="Radial calipers and the circle fitted to the bore of a ball bearing" width="640" />
-  <figcaption>48 radial calipers (cyan) start from a nominal circle a few pixels off. The fitted bore (green) uses 44 of the 48 edge points (amber). The Tukey loss rejects the four that landed on another edge (rose).</figcaption>
+  <img src="../assets/showcase-outliers.png" alt="Radial calipers and the circle fitted to the far rim of a bearing's bore" width="640" />
+  <figcaption>Illustration of outlier rejection. 48 radial calipers (cyan) start from a nominal circle a few pixels off, on the far rim of a bearing's bore. The circle (green) uses 44 of the 48 edge points (amber). The Tukey loss rejects the four that landed on another edge (rose). The rim lies behind the front face, so its size in the photo is not that of the bore.</figcaption>
 </figure>
 
 ## Lines, Circles & Ellipses

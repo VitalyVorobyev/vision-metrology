@@ -55,7 +55,7 @@ setting so subpixel peaks and coarse-level responses agree.
 
 <figure>
   <img src="../assets/pyramid-levels.png" alt="Five pyramid levels of a circuit board photo" width="640" />
-  <figcaption>Five levels at their true sizes. Each halves the width and height of the one before.</figcaption>
+  <figcaption>Illustration: five levels at their true sizes. Each halves the width and height of the one before.</figcaption>
 </figure>
 
 ### Exact Level ↔ Base Coordinate Mapping

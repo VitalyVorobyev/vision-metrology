@@ -464,7 +464,7 @@ pub fn run_lsd(clock: &Clock) -> Result<TaskBenchmark> {
         width: photo.luma.width(),
         height: photo.luma.height(),
         pixel_format: "u8".into(),
-        task: "Find seven straight edges of a board as line segments of 10 px or more. The edges were read by eye before the segments were drawn.".into(),
+        task: "Find seven straight edges of a board as line segments of 10 px or more. The edges were read by eye without looking at the segments.".into(),
         output_summary: format!(
             "{covered} of 707 points on the edges covered, {:.2} px off on average; from {}% to {}% of an edge. {} segments in the photo, most on traces and print",
             result.mean,

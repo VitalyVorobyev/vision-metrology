@@ -186,7 +186,8 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
 - **A laser column without a stripe can give a point from noise.** Such points stand in the gap of the
   [profile figure](../profiles.md). A test of the strength against the column's own noise could drop them.
 - **`InsufficientData` says "points"** also where images are missing, as in `SurfaceInspector`.
-
+- **Millimetres for tracked curves** ([#90](https://github.com/VitalyVorobyev/vision-metrology/issues/90)): put the tracked curves
+  through `metric`, and report the ratio of the path length to an external path, since views of one plane agree at a wrong height too.
 
 ## Edges
 
@@ -214,6 +215,9 @@ numbers live in [`performance.md`](../performance.md) and [`evidence/`](../evide
   response's σ keeps the locking index near that of the parabola
   ([edges and calipers](../evidence/edges-and-calipers.md)). A window that follows the response width, or a baseline subtracted
   before the centroid, would remove the need to choose it.
+- **Fitted contour pieces have no polarity, no covariance and no shared corners.** A width between two pieces needs all three: which side is
+  bright, how certain each edge is, and where two pieces meet. On the trace photo 321 of 393 consecutive pairs of lines meet within 10 px, so
+  corners could be their crossings.
 
 ## Mosaic
 
@@ -258,9 +262,16 @@ moves results or meaning.
   `load_laser_plane`.
 - **`cargo deny` checks only the root workspace.** The licences of the lab shell, the playbook
   and `fuzz` are not checked.
+- **CI tests on main what a pull request has just tested** ([#242](https://github.com/VitalyVorobyev/vision-metrology/issues/242)): 519 of 3,781
+  runner minutes in one day. The issue has a rule that skips it, and what to watch.
 
 ## Cross-correlation
 
+- **A search with rotation is slow for small templates on 5 MP images**: 175 to 1804 ms for templates under 96 px (provisional times).
+- **Two photometric Gauss-Newton loops do the same work**, in `corr/translation/refine.rs` and `corr/similarity/refine.rs`, about 120
+  lines. One loop over the motion model would serve both.
+- **No page says which operator registers what.** `corr::find`, `corr::displacement`, `TranslationEstimator`, `SimilarityEstimator`,
+  `matching` and `fit_rigid` overlap. A table by task would do.
 - **`corr::find` still loses some copies where the scene resembles the template**: up to 9%
   of the turned ones for templates of 24 to 48 px ([table](../evidence/correlation.md)), with
   the wide beam too. Try one level less for the second search.

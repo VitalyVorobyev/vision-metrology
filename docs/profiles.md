@@ -11,7 +11,7 @@ images → laser: stripe centres → metric: points in mm → profile: pieces, s
 
 ![A laser image, its section with a gap and a step, and the height map of the whole scan](assets/showcase-profiles.png)
 
-A rendered scan of two sheets with a gap, a step of 0.3 mm and a weld spot. Top: one image, with the stripe that was
+A simulated scan of two sheets with a gap of 1.0 mm, a step of 0.3 mm and a weld spot. They measure 1.001 and 0.299 mm. Top: one image, with the stripe that was
 found. Middle: its section, heights enlarged four times, with the fitted faces and the two ends of the gap.
 Bottom: the height map of 50 images. The bright and the black cells in the gap are stray points: noise taken for a stripe.
 

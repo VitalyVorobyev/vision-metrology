@@ -83,6 +83,6 @@ For dense orientation fields without thresholding or thinning (such as gradient-
 For straight geometric segments directly from the gradient field, without building a contour graph, `lsd::LsdDetector` groups orientation-consistent gradient support and validates each rectangle via Helmholtz a-contrario NFA testing:
 
 <figure>
-  <img src="../assets/showcase-lsd.png" alt="Line segments found on an Arduino Uno board" width="640" />
-  <figcaption>Segments of 10 px or more found by <code>LsdDetector</code> at full resolution on a 960×720 photo. The two sides of a trace give two segments.</figcaption>
+  <img src="../assets/showcase-lsd.png" alt="Seven straight edges of an Arduino Uno board, covered by segments except for some gaps" width="640" />
+  <figcaption>Seven straight edges that were read from the photo without looking at the segments. <code>LsdDetector</code> at full resolution, with segments of 10 px or more, covers 81% of them within 1.5 px (green), 63% of the worst and 98% of the best, and lies 0.21 px off on average. Rose is not covered. The photo has 1124 segments, most of them on traces and print.</figcaption>
 </figure>

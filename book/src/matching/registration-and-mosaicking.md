@@ -52,7 +52,7 @@ $$\Delta \mathbf{p}_{\text{full}} = \text{result.shift} + \mathbf{o}_{\text{curr
 
 <figure>
   <img src="../assets/showcase-registration.png" alt="Two frames and their difference before and after registration" width="640" />
-  <figcaption>A photo (top left) and a copy with a simulated shift, gain change, noise and occluder (top right). Below, what differs after the photometric fit, brightened five times: before the shift is applied, and after. The hatched area is masked out. The shift is recovered to 0.11 px.</figcaption>
+  <figcaption>A photo (top left) and a copy with a simulated shift, gain change, noise and occluder (top right). Below, what differs after the photometric fit, brightened five times: before the shift is applied, and after. The hatched area is masked out. The simulated shift is recovered to 0.11 px.</figcaption>
 </figure>
 
 ## Camera Calibration, Undistortion & Plane Rectification (`metric`)
@@ -78,7 +78,7 @@ to its own principal point. Nothing is blended:
 
 <figure>
   <img src="../assets/birdseye-mosaic.png" alt="Bird's-eye rectified mosaic composed from two calibrated cameras" width="560" />
-  <figcaption>Real two-camera calibrated target rectified onto a shared millimeter plane and composed by `mosaic`, without blending.</figcaption>
+  <figcaption>Illustration: a calibration target seen by two cameras, rectified onto a shared millimeter plane and composed by `mosaic`, without blending.</figcaption>
 </figure>
 
 1. Refine a stepped rig's trajectory with `RigPoseEstimator`: `estimate` it from the measured shifts, then

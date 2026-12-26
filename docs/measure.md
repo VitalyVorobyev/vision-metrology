@@ -9,10 +9,11 @@ ShapeMatcher::find  ->  ShapeMatch::pose  ->  MetrologyModel::apply  ->  Fit + r
        where                 fixture              measure + fit            the measurement
 ```
 
-![Radial calipers and the circle fitted to the bore of a ball bearing](assets/showcase-calipers.png)
+![Two lengths between like sides of the white squares of a printed board](assets/showcase-calipers.png)
 
-Calipers (cyan) start from a nominal circle a few pixels off. The fit (green) uses the
-amber edge points and rejects the rose ones.
+Two lengths on a printed board, both 2.70 mm in the print, from calipers (cyan) on like sides of two white squares. On two
+images they read 2.697 to 2.701 mm. The scale comes from the same print, so this is no certified size, and the
+errors reach 3 times the stated standard deviation: [what it covers](dimensions.md#what-the-standard-deviation-covers).
 
 ## What a caliper is
 

@@ -3,7 +3,10 @@
 Locate a modelled contour in an image under translation, rotation and uniform
 scale — robustly against occlusion, clutter and changes in illumination.
 
-![One pad taught on a Raspberry Pi Pico 2 board (cyan) locates 42 of the 43 labelled pads on this image at a score threshold of 0.65 (green)](assets/showcase-shape-matching.png)
+![Pads of a Raspberry Pi Pico 2 board, with a cross on the one that was missed](assets/showcase-shape-matching.png)
+
+One pad is taught (cyan), and 42 of the 43 are found within 5 px of their labels, with none extra. The rose cross is the pad
+that was missed. The score cutoff of 0.65 was chosen on this photo: at 0.70, 38 are found ([more](evidence/pcb.md#pcb-examples)).
 
 ```rust
 use vision_metrology::matching::{
