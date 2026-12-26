@@ -153,6 +153,8 @@ them about 5% too long. They were taken before the edge detector closed gaps
 [near 45°](edges-and-calipers.md#edges-near-45-in-noise). Since then, counted in processor cycles, detection takes 0.93 of
 its time on this photo, the graph 1.02, the fits 1.45 because their edges are longer, and the three together about 1.2. On the
 photos of the Arduino and the bearing the three together take 1.01 and 1.03 of their time. The searches take 1.02.
+Detection with `Hysteresis::Manual` gains nothing: on seven photos it takes 0.95 to 1.08 of its time, and up to 1.10
+with both thresholds at 0.
 
 | Operation | Estimate | Confidence interval |
 |---|---:|---:|

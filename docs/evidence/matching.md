@@ -82,6 +82,9 @@ its 95% bootstrap interval over taught and found parts:
 - **Without a mask a pose lies on either body.** Where the two are turned by over 1° against each
   other, 159 of 361 `LeastSquares` poses are on the panel, 175 on the tab and 27 on neither;
   corrmatch, which maximises a score over the whole region, is on neither in 322.
+- **With the direction of one edge point in each model point**, as [now](#models-of-more-points-than-the-cap), more
+  unmasked poses go to the tab. Ten taught parts, each searched in 50 dark-field frames at floors of 350, 400 and 600: 109 of 1500 poses are
+  over 1° off, 102 of them on the tab's angle. With mean directions and the earlier edge detector 90 were, 76 of them on the tab's.
 - **The body that holds the rotation wins.** In thirds of the 19 taught parts by the panel's share of
   the model's squared lever arms about the region's centre (0.28–0.51, 0.52–0.57, 0.58–0.63), one of
   the refinements is over 1° off in 41%, 16% and 6% of the pairs, 173 of 856 in all. The rank

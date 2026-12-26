@@ -45,10 +45,24 @@ The table has the mean number of edges of `build_contour_graph` with all default
 - **A faint end is followed further.** The hysteresis goes along an edge from pixel to pixel, so a gap ended it.
   Where the contrast of the bar falls to a tenth along its length, at most 1.25% of a side is lost on average at any of nine
   angles, where it was 16.5%.
-- **On photographs it also joins weak texture.** The [trace photo](pcb.md#pcb-examples) has 1.8% more edgels, in 880
-  edges of the graph where it had 1023, and 278 junctions where it had 160. Fitting lines and arcs to the longer edges takes
-  1.45 times as long there. A model can take up a few weak points more: the
-  [circuit board's](pcb.md#pcb-examples) pad has 160 points where it had 154, and one of the 43 pads fell below the cutoff.
+- **On photographs it also joins weak texture.** Only the circuit traces, with their long diagonal edges, get fewer
+  and longer edges. The five other [photographs](../assets/ATTRIBUTION.md) get more edges, junctions and short pieces, at
+  nearly the same length: half of the total length is in edges of at least the length in the last row.
+- **A model can take up a few weak points more**, and small parts then score a little lower. With each of the
+  43 [pads](pcb.md#pcb-examples) taught in turn, 1230 of the 1849 pads are found at a cutoff of 0.65, where 1259 were. At cutoffs
+  from 0.60 to 0.75, 1 to 2% fewer are found, and there are no extras.
+- **Fitting lines and arcs** to the longer edges of the traces takes 1.45 times as long.
+
+`build_contour_graph` with all defaults, closest axis alone → as now:
+
+| | Traces | Arduino | Pico | Bearing | Objects | Crack |
+|---|---:|---:|---:|---:|---:|---:|
+| Edgels | +1.8% | +1.2% | +1.1% | +3.3% | +2.2% | +5.2% |
+| Edges | 1705 → 1273 | 5354 → 5511 | 3782 → 3970 | 8389 → 8933 | 5684 → 6006 | 8094 → 8977 |
+| the same | −25% | +3% | +5% | +6% | +6% | +11% |
+| Junctions | +66% | +14% | +10% | +16% | +21% | +40% |
+| Edges shorter than 4 px | +1% | +6% | +8% | +9% | +9% | +16% |
+| Length, median by length | 136 → 706 px | 31 → 32 px | 33 → 34 px | 12 → 12 px | 23 → 23 px | 14 → 13 px |
 
 ## Strips and calipers on CaliperBench's image model
 
