@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`Measured::with_allowance`** adds in quadrature, before `Tolerance::check`, what the standard deviation does not
   hold. Also in Python.
 - The [performance guide](docs/performance.md) starts with the accuracy in ordinary conditions.
+- **`CoarseMethod::NearBrightest`: laser stripes with a lit target in view**, in Python and the npm package
+  `search_half_width`. Since 0.4.4 the whole line is searched for a stripe, and the edges of a visible target are taken for one
+  where there is none: on 52% of the columns of a real target. Near the brightest spot it is 5%, less than in
+  0.4.2, with edge thresholds of 4 grey levels, which only Rust can set. Without them it is 24%, or 13% with `min_lead` 3.
+  A stripe beside something brighter is lost. The default stays as it is
+  ([which to choose](docs/laser.md#a-lit-target-in-view)).
 
 ### Changed
 

@@ -24,6 +24,8 @@ description: Use this when touching the `vision-metrology::laser` module. Encode
    * drop a followed pair that may be noise when a stronger one is elsewhere on the line: the
      ROI always holds some pair made of noise
    * reacquire on the whole line after max gap exceeded
+   * `CoarseMethod::NearBrightest` holds both searches near the brightest spot, for a lit target in
+     view. It loses a stripe beside something brighter, so it is never the default
 
 ## Performance expectations
 
