@@ -78,7 +78,7 @@ pub fn dimensions() -> Result<()> {
         let drawn = [70.02, 43.98, 12.10];
         s.iter()
             .zip(drawn)
-            .all(|(s, drawn)| (s - drawn).abs() < 0.03)
+            .all(|(s, drawn)| (s - drawn).abs() < 0.01)
     };
     let wrong = |hole: f64| [length, height, hole];
     claim(
