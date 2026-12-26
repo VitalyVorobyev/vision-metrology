@@ -1,36 +1,31 @@
 //! Marker-based watershed segmentation of a relief: a gradient magnitude, or a negated
 //! distance transform.
 //!
-//! Uses a priority-queue flood-fill (Beucher-Meyer algorithm):
-//! 1. Initialise: label each seed and push its unlabelled 4-neighbours.
-//! 2. Pop the lowest pixel from the heap.
-//!    - If it is a seed or already a boundary, skip it.
-//!    - If a *different* label already claimed it, it is where two fronts met:
-//!      mark it a boundary and stop.
-//!    - If the *same* label already claimed it, the entry is a stale duplicate:
-//!      drop it.
-//!    - Otherwise label it and push its unlabelled 4-neighbours.
+//! Priority flood (Beucher-Meyer algorithm):
+//! 1. Label each seed and queue its neighbours, 4-connected, with its label.
+//! 2. Take the lowest pixel from the queue and queue its neighbours with its label.
+//! 3. A pixel that a second front reaches while it is still in the queue is where the two
+//!    meet: it becomes a boundary.
 //!
-//! Two properties of the ordering matter and are easy to get wrong:
+//! Two properties of the order matter and are easy to get wrong:
 //!
 //! - **Ties break FIFO, not by pixel index.** Within a plateau every pixel has
 //!   the same priority, so the tiebreak alone decides how the fronts advance.
 //!   FIFO advances them in lock-step and partitions the plateau by geodesic
 //!   distance from the seeds. Ordering by raster index instead lets the
 //!   lowest-index seed run away and swallow the plateau.
-//! - **A pixel propagates exactly once**, when it leaves `UNLABELLED`.
-//!   Re-propagating on stale pops compounds heap entries along the front and
-//!   makes the runtime exponential in the image size.
+//! - **A pixel enters the queue once**, with the label of the front that reaches it first.
+//!   Every front finds the same priority there, so that one would leave the queue first too.
 //!
 //! The output is a [`LabelMap`]: a region has the number of its marker, counted from 1, and
 //! the ridge between two regions is 0.
 
-use std::cmp::Reverse;
-use std::collections::BinaryHeap;
-
-use vm_primitives::{AsImageView, Error, Image};
+use vm_primitives::{AsImageView, Error, Image, ImageView};
 
 use super::LabelMap;
+
+/// The label of the ridge between two regions.
+const BOUNDARY: u32 = 0;
 
 /// An integer that orders relief values the way they flood: `-inf`, the finite values with
 /// `-0.0 == 0.0`, `+inf`, then every NaN alike.
@@ -48,43 +43,163 @@ fn flood_level(v: f32) -> u32 {
     if bits & SIGN == 0 { bits | SIGN } else { !bits }
 }
 
-/// Heap entry. The lowest [`flood_level`] is popped first.
-#[derive(Eq, PartialEq)]
-struct Entry {
-    priority: Reverse<u32>,
-    /// Monotonic insertion counter, used to break priority ties in FIFO order.
-    seq: u64,
-    idx: usize,
-    label: u32,
+/// Set in the rank of a pixel whose level other pixels have too.
+const SHARED: u32 = 1 << 31;
+
+/// The rank of every pixel, and the slots of a [`FloodQueue`] before the flood.
+///
+/// The slots are the pixels sorted by [`flood_level`], and the rank is the slot of the pixel. The
+/// pixels of a [`SHARED`] level fill its slots as they come, so all of them have the last one as
+/// their rank, and it holds the number of the next free one.
+fn flood_order(relief: &ImageView<'_, f32>) -> (Vec<u32>, Vec<u32>) {
+    const DIGIT: u32 = 11;
+    const DIGITS: [u32; 3] = [32, 32 + DIGIT, 32 + 2 * DIGIT];
+    let digit = |key: u64, shift: u32| (key >> shift) as usize & ((1 << DIGIT) - 1);
+
+    // The level above the pixel index, in a radix sort by the level.
+    let rows = (0..relief.height()).flat_map(|y| relief.row(y));
+    let mut keys: Vec<u64> = (0u64..)
+        .zip(rows)
+        .map(|(i, &v)| u64::from(flood_level(v)) << 32 | i)
+        .collect();
+    let mut counts = [[0usize; 1 << DIGIT]; 3];
+    for &key in &keys {
+        for (count, shift) in counts.iter_mut().zip(DIGITS) {
+            count[digit(key, shift)] += 1;
+        }
+    }
+    let mut sorted = Vec::new();
+    for (count, shift) in counts.iter_mut().zip(DIGITS) {
+        if count.contains(&keys.len()) {
+            continue; // the same digit in every key
+        }
+        let mut start = 0;
+        for c in count.iter_mut() {
+            start += std::mem::replace(c, start);
+        }
+        sorted.resize(keys.len(), 0);
+        for &key in &keys {
+            let slot = &mut count[digit(key, shift)];
+            sorted[*slot] = key;
+            *slot += 1;
+        }
+        std::mem::swap(&mut keys, &mut sorted);
+    }
+
+    let mut ranks = vec![0; keys.len()];
+    let mut slots = vec![0; keys.len()];
+    let mut start = 0;
+    for level in keys.chunk_by(|a, b| a >> 32 == b >> 32) {
+        let last = start + level.len() - 1;
+        let (rank, slot) = match level {
+            [key] => (last as u32, *key as u32),
+            _ => (last as u32 | SHARED, start as u32),
+        };
+        for &key in level {
+            ranks[key as u32 as usize] = rank;
+        }
+        slots[last] = slot;
+        start = last + 1;
+    }
+    (ranks, slots)
 }
 
-impl Ord for Entry {
-    fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-        // `BinaryHeap` is a max-heap, so "greater" means "popped sooner".
-        //
-        // Primary: lower relief first (hence `Reverse`).
-        //
-        // Secondary: **FIFO** among equal levels, i.e. smaller `seq` is
-        // greater. This is what makes plateaus come out right. On a flat
-        // region every pixel has the same priority, so the tiebreak alone
-        // decides the order the fronts advance in. FIFO advances every front
-        // in lock-step, which partitions a plateau by geodesic distance from
-        // the seeds -- the defining property of the Beucher-Meyer flood.
-        // Breaking ties on `idx` instead would order the frontier by raster
-        // position, letting the lowest-index seed run away and swallow the
-        // whole plateau.
-        //
-        // `seq` is unique per push, so this is a total order and the output is
-        // deterministic.
-        self.priority
-            .cmp(&other.priority)
-            .then_with(|| other.seq.cmp(&self.seq))
+/// Pixels in the order in which they flood: the lowest level first, and first in, first out
+/// within a level. A pixel can enter once.
+///
+/// The next pixel is in the lowest occupied slot.
+struct FloodQueue {
+    /// See [`flood_order`].
+    slots: Vec<u32>,
+    /// `occupied[0]` has a bit for each slot with a waiting pixel, and `occupied[k + 1]` one for
+    /// each word of `occupied[k]` that is not zero. The last has one word.
+    occupied: Vec<Vec<u64>>,
+}
+
+impl FloodQueue {
+    fn new(slots: Vec<u32>) -> Self {
+        let mut occupied = vec![vec![0; slots.len().div_ceil(64)]];
+        while let Some(below) = occupied.last().filter(|words| words.len() > 1) {
+            occupied.push(vec![0; below.len().div_ceil(64)]);
+        }
+        Self { slots, occupied }
+    }
+
+    #[inline]
+    fn push(&mut self, rank: u32, pixel: u32) {
+        let mut at = rank as usize;
+        // The slot of a level of its own has the pixel already. Not to touch it saves a cache
+        // miss for most pixels of a photograph.
+        if rank & SHARED != 0 {
+            let last = (rank & !SHARED) as usize;
+            at = self.slots[last] as usize;
+            self.slots[last] += 1;
+            self.slots[at] = pixel;
+        }
+        for words in &mut self.occupied {
+            let word = &mut words[at / 64];
+            let was_empty = *word == 0;
+            *word |= 1 << (at % 64);
+            if !was_empty {
+                break;
+            }
+            at /= 64;
+        }
+    }
+
+    #[inline]
+    fn pop(&mut self) -> Option<u32> {
+        let mut at = 0;
+        for words in self.occupied.iter().rev() {
+            if words[at] == 0 {
+                return None;
+            }
+            at = at * 64 + words[at].trailing_zeros() as usize;
+        }
+        let pixel = self.slots[at];
+        for words in &mut self.occupied {
+            words[at / 64] &= !(1 << (at % 64));
+            if words[at / 64] != 0 {
+                break;
+            }
+            at /= 64;
+        }
+        Some(pixel)
     }
 }
 
-impl PartialOrd for Entry {
-    fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-        Some(self.cmp(other))
+/// A pixel of the flood.
+#[derive(Clone, Copy)]
+struct Cell {
+    /// The rank while no front has reached the pixel, then [`QUEUED`], [`MET`] or [`FLOODED`].
+    /// The queue needs the rank once, and a small cell keeps more of the flood in the cache.
+    state: u32,
+    /// The front that reached the pixel first.
+    label: u32,
+}
+
+/// Every rank is below the three states.
+const MAX_PIXELS: usize = (QUEUED - SHARED) as usize;
+/// In the queue.
+const QUEUED: u32 = u32::MAX - 2;
+/// In the queue, and a second front has reached it.
+const MET: u32 = u32::MAX - 1;
+/// A seed, or out of the queue.
+const FLOODED: u32 = u32::MAX;
+
+/// The front of `label` reaches a pixel.
+#[inline]
+fn reach(cells: &mut [Cell], queue: &mut FloodQueue, pixel: usize, label: u32) {
+    let cell = &mut cells[pixel];
+    if cell.state < QUEUED {
+        queue.push(cell.state, pixel as u32);
+        *cell = Cell {
+            state: QUEUED,
+            label,
+        };
+    } else if (cell.state == QUEUED) & (cell.label != label) {
+        // `&`: which of the two is false is hard to predict, and that one is false is not.
+        cell.state = MET;
     }
 }
 
@@ -105,7 +220,8 @@ impl PartialOrd for Entry {
 /// regions, one pixel wide, is 0. Without markers the whole map is 0.
 ///
 /// # Errors
-/// [`Error::InvalidConfig`] when a marker is outside the relief, or two are on the same pixel.
+/// [`Error::InvalidConfig`] when a marker is outside the relief, two are on the same pixel, or
+/// the relief has more than 2³¹ − 3 pixels.
 ///
 /// # Example
 /// ```
@@ -145,128 +261,69 @@ pub fn watershed(
     let w = relief.width();
     let h = relief.height();
     let n = w * h;
-
-    const UNLABELLED: u32 = u32::MAX;
-    const BOUNDARY: u32 = 0;
+    if n > MAX_PIXELS {
+        return Err(Error::InvalidConfig("the relief has too many pixels"));
+    }
 
     if markers.is_empty() {
         return Ok(LabelMap::new(Image::new_fill(w, h, BOUNDARY)));
     }
 
-    let mut labels = vec![UNLABELLED; n];
-    // `is_seed[idx]` prevents seed pixels from being overwritten by competing fronts.
-    let mut is_seed = vec![false; n];
-    let mut heap: BinaryHeap<Entry> = BinaryHeap::new();
-    // Monotonic push counter backing the FIFO tiebreak in `Entry::cmp`.
-    let mut seq: u64 = 0;
-
-    // 4-connected offsets: (dx, dy).
-    let offsets: [(isize, isize); 4] = [(-1, 0), (1, 0), (0, -1), (0, 1)];
-
-    // Seed initialisation: label seeds immediately, then push their neighbours.
-    for (seed_label, &(sx, sy)) in (1u32..).zip(markers) {
-        if sx >= w || sy >= h {
+    let (ranks, slots) = flood_order(&relief);
+    let mut cells: Vec<Cell> = ranks
+        .into_iter()
+        .map(|state| Cell { state, label: 0 })
+        .collect();
+    // A front never claims a seed, so all of them are labelled before any spreads.
+    for (label, &(x, y)) in (1..).zip(markers) {
+        if x >= w || y >= h {
             return Err(Error::InvalidConfig(
                 "every watershed marker must be inside the relief",
             ));
         }
-        let idx = sy * w + sx;
-        if is_seed[idx] {
+        let seed = &mut cells[y * w + x];
+        if seed.state == FLOODED {
             return Err(Error::InvalidConfig(
                 "two watershed markers are on the same pixel",
             ));
         }
-        labels[idx] = seed_label;
-        is_seed[idx] = true;
-
-        // Push 4-connected neighbours of each seed.
-        let x = sx as isize;
-        let y = sy as isize;
-        for (dx, dy) in offsets {
-            let nx = x + dx;
-            let ny = y + dy;
-            if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
-                continue;
-            }
-            let nidx = ny as usize * w + nx as usize;
-            if labels[nidx] == UNLABELLED {
-                let g = relief.get(nx as usize, ny as usize).expect("in-bounds");
-                heap.push(Entry {
-                    priority: Reverse(flood_level(*g)),
-                    seq,
-                    idx: nidx,
-                    label: seed_label,
-                });
-                seq += 1;
-            }
-            // A neighbour that is already labelled is deliberately left alone.
-            // It becomes a watershed pixel only if a competing front pops it
-            // with a different label (handled at the top of this loop), which
-            // is the Beucher-Meyer rule. Retroactively converting an already
-            // claimed neighbour to BOUNDARY here instead would steal a pixel
-            // from the front that legitimately reached it first, widening every
-            // boundary to 2 px and biasing it toward the lower-numbered seed.
-        }
+        *seed = Cell {
+            state: FLOODED,
+            label,
+        };
     }
 
-    while let Some(Entry { idx, label, .. }) = heap.pop() {
-        let cur = labels[idx];
-        // Skip seed pixels (inviolable) and already-resolved pixels.
-        if is_seed[idx] || cur == BOUNDARY {
-            continue;
+    let mut queue = FloodQueue::new(slots);
+    let spread = |cells: &mut [Cell], queue: &mut FloodQueue, pixel: usize, label: u32| {
+        let (x, y) = (pixel % w, pixel / w);
+        // Where neighbours have the same level, this order decides.
+        if x > 0 {
+            reach(cells, queue, pixel - 1, label);
         }
-        if cur != UNLABELLED {
-            // Already claimed. A competing front turns it into a boundary; a
-            // stale duplicate entry from our own front is simply dropped.
-            //
-            // Dropping it is what keeps the algorithm near-linear. A pixel's
-            // neighbours are pushed exactly once, at the moment it transitions
-            // out of UNLABELLED. Labels only ever move
-            // UNLABELLED -> label -> BOUNDARY and never back, so re-scanning on
-            // a stale pop can never find a neighbour the first pop missed --
-            // it only re-pushes entries, which compounds along the front and
-            // makes the runtime exponential on plateaus (see the flat-image
-            // regression test below).
-            if cur != label {
-                labels[idx] = BOUNDARY;
-            }
-            continue;
+        if x + 1 < w {
+            reach(cells, queue, pixel + 1, label);
         }
-
-        // First time we visit this pixel: label it, then propagate.
-        labels[idx] = label;
-
-        // Push unlabelled 4-connected neighbours.
-        let x = (idx % w) as isize;
-        let y = (idx / w) as isize;
-        for (dx, dy) in offsets {
-            let nx = x + dx;
-            let ny = y + dy;
-            if nx < 0 || ny < 0 || nx >= w as isize || ny >= h as isize {
-                continue;
-            }
-            let nidx = ny as usize * w + nx as usize;
-            let nlbl = labels[nidx];
-            if nlbl == UNLABELLED {
-                let g = relief.get(nx as usize, ny as usize).expect("in-bounds");
-                heap.push(Entry {
-                    priority: Reverse(flood_level(*g)),
-                    seq,
-                    idx: nidx,
-                    label,
-                });
-                seq += 1;
-            }
+        if y > 0 {
+            reach(cells, queue, pixel - w, label);
         }
+        if y + 1 < h {
+            reach(cells, queue, pixel + w, label);
+        }
+    };
+    for (label, &(x, y)) in (1..).zip(markers) {
+        spread(&mut cells, &mut queue, y * w + x, label);
+    }
+    while let Some(pixel) = queue.pop() {
+        let pixel = pixel as usize;
+        let Cell { state, label } = cells[pixel];
+        cells[pixel] = Cell {
+            state: FLOODED,
+            label: if state == MET { BOUNDARY } else { label },
+        };
+        spread(&mut cells, &mut queue, pixel, label);
     }
 
-    // Any still-unlabelled pixels (isolated, unreachable) → boundary.
-    for v in &mut labels {
-        if *v == UNLABELLED {
-            *v = BOUNDARY;
-        }
-    }
-
+    let labels = cells.iter().map(|cell| cell.label).collect();
     Ok(LabelMap::new(
         Image::from_vec(w, h, labels).expect("dimensions unchanged"),
     ))
@@ -274,6 +331,9 @@ pub fn watershed(
 
 #[cfg(test)]
 mod tests {
+    use std::cmp::Reverse;
+    use std::collections::BinaryHeap;
+
     use vm_primitives::{Image, chamfer_distance};
 
     use super::watershed as try_watershed;
@@ -295,8 +355,8 @@ mod tests {
         rows.map(|row| row.iter().map(digit).collect()).collect()
     }
 
-    /// A stale heap entry must not spread again: that made a flat relief exponential in its
-    /// size, so that a 14x14 one took 1.6 s. The front that arrives first claims column 63,
+    /// A pixel must spread once: more often made a flat relief exponential in its size, so that a
+    /// 14x14 one took 1.6 s. The front that arrives first claims column 63,
     /// and the two meet at 64.
     #[test]
     fn a_large_flat_image_is_not_exponential() {
@@ -316,6 +376,73 @@ mod tests {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             ((state >> 16) % levels) as f32
         })
+    }
+
+    /// The published algorithm in its plainest form: every arrival is a heap entry, and the
+    /// arrival number breaks ties.
+    fn flood_with_a_heap(relief: &Image<f32>, seeds: &[(usize, usize)]) -> Vec<u32> {
+        let (w, h) = (relief.width(), relief.height());
+        let mut labels = vec![None; w * h];
+        for (label, &(x, y)) in (1u32..).zip(seeds) {
+            labels[y * w + x] = Some(label);
+        }
+        let mut heap = BinaryHeap::new();
+        let mut arrivals = 0;
+        let mut spread = |heap: &mut BinaryHeap<_>, labels: &[Option<u32>], i: usize, label| {
+            let (x, y) = (i % w, i / w);
+            let sides = [
+                (x > 0, i.wrapping_sub(1)),
+                (x + 1 < w, i + 1),
+                (y > 0, i.wrapping_sub(w)),
+                (y + 1 < h, i + w),
+            ];
+            for (_, j) in sides.into_iter().filter(|s| s.0 && labels[s.1].is_none()) {
+                arrivals += 1;
+                let level = super::flood_level(relief.data()[j]);
+                heap.push(Reverse((level, arrivals, j, label)));
+            }
+        };
+        for (label, &(x, y)) in (1u32..).zip(seeds) {
+            spread(&mut heap, &labels, y * w + x, label);
+        }
+        while let Some(Reverse((_, _, i, label))) = heap.pop() {
+            match labels[i] {
+                None => {
+                    labels[i] = Some(label);
+                    spread(&mut heap, &labels, i, label);
+                }
+                Some(first) if first != label => labels[i] = Some(0),
+                Some(_) => {}
+            }
+        }
+        labels.into_iter().map(|v| v.unwrap_or(0)).collect()
+    }
+
+    #[test]
+    fn matches_the_flood_with_a_heap() {
+        const ODD: [f32; 5] = [f32::NEG_INFINITY, -0.0, 0.0, f32::INFINITY, f32::NAN];
+        for (w, h) in [(1, 1), (1, 70), (70, 1), (2, 3), (41, 29), (90, 77)] {
+            // From one level for all to nearly one level for each pixel.
+            for levels in [1, 3, 40, 1 << 16] {
+                for odd in [false, true] {
+                    let mut relief = terrain(w, h, levels);
+                    for (i, v) in relief.data_mut().iter_mut().enumerate() {
+                        *v = if odd && i % 7 == 3 {
+                            ODD[i % 5]
+                        } else {
+                            *v * 0.37 - 4.0
+                        };
+                    }
+                    let mut seeds: Vec<_> = (0..9).map(|k| (k * 31 % w, k * 17 % h)).collect();
+                    seeds.sort_unstable();
+                    seeds.dedup();
+                    assert!(
+                        watershed(&relief, &seeds).data() == flood_with_a_heap(&relief, &seeds),
+                        "{w}x{h}, {levels} levels, non-finite values: {odd}"
+                    );
+                }
+            }
+        }
     }
 
     #[test]

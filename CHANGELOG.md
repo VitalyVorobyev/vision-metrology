@@ -23,6 +23,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`thin_binary`, `watershed` and `TranslationEstimator` are several times faster** on large images. A
+  2448×2048 mask with a bar 400 px thick is thinned about 40 times faster, and masks of thin lines take as long
+  as before. Skeletons and labels are the same. `TranslationEstimator` returns the same status, and on real texture
+  its shifts differ by less than 0.00001 px. On an image without noise and with an exactly flat
+  background they can differ by 0.01 px, in Rust and Python.
+- `watershed` refuses a relief of more than 2³¹ − 3 pixels with `Error::InvalidConfig`.
 - **`corr` runs on corrmatch 0.4.1.** Its own subpixel fit is off, because `corr` measures the pose
   itself. Accuracy and speed stay the same.
 - **Lab: a part no longer passes in a frame that holds more parts than the recipe expects.** One of

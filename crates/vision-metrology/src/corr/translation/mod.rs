@@ -27,8 +27,8 @@ use vm_primitives::{AsImageView, Error, ImageView, Pixel, Vec2f};
 pub struct TranslationEstimator {
     previous: Vec<Plane>,
     current: Vec<Plane>,
-    scores: Vec<([i32; 2], f64, usize)>,
-    scratch: refine::Workspace,
+    search: search::Workspace,
+    refinement: refine::Workspace,
 }
 
 impl TranslationEstimator {
@@ -96,20 +96,13 @@ impl TranslationEstimator {
             b[0].downsample(&a[l - 1]);
         }
         let n = previous.width() * previous.height();
-        let scratch = &mut self.scratch;
-        scratch
-            .residuals
-            .reserve(n - scratch.residuals.len().min(n));
-        scratch
-            .observations
-            .reserve(n - scratch.observations.len().min(n));
+        self.refinement.prepare(n);
         let mut shift = [prediction.x as f64, prediction.y as f64];
         let mut peak = None;
         let mut margin = f64::INFINITY;
         let radius = cfg.search_radius.get() as f64;
         let side = 2 * cfg.search_radius.get() + 1;
-        self.scores
-            .reserve(side * side - self.scores.len().min(side * side));
+        self.search.prepare(side);
         // Prepare all buffers even when this valid call has no usable evidence.
         if na.min(nb) < cfg.min_support.get() {
             return Ok((
@@ -151,7 +144,7 @@ impl TranslationEstimator {
                 &self.current[l],
                 bounds,
                 min,
-                &mut self.scores,
+                &mut self.search,
             ) {
                 Ok(p) => p,
                 Err(_) if l > 0 => {
@@ -235,7 +228,7 @@ impl TranslationEstimator {
             [0, a.w, 0, a.h],
             cfg.min_support.get(),
             &cfg.tuning,
-            &mut self.scratch,
+            &mut self.refinement,
         ) {
             Ok(f) => f,
             Err(s) => {
@@ -285,7 +278,7 @@ impl TranslationEstimator {
                     r,
                     (cfg.min_support.get() / 4).max(16),
                     &cfg.tuning,
-                    &mut self.scratch,
+                    &mut self.refinement,
                 ) {
                     regions[out.regions] = (f.p, f.covariance);
                     out.regions += 1;

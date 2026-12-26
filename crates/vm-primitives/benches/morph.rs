@@ -91,6 +91,15 @@ fn bench_thin(c: &mut Criterion) {
             black_box(sk.data()[0]);
         });
     });
+    // The time follows the outline and the thickness, not the area times the thickness.
+    for thickness in [20, 100, 400] {
+        let bar = Image::from_fn(1280, 1024, |_, y| {
+            u8::from((300..300 + thickness).contains(&y))
+        });
+        c.bench_function(&format!("morph_thin_bar{thickness}_1280x1024"), |b| {
+            b.iter(|| black_box(thin_binary(black_box(&bar))));
+        });
+    }
 }
 
 fn bench_open3x3(c: &mut Criterion) {

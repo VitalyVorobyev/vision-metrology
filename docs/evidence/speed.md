@@ -2,6 +2,7 @@
 
 Timings of the benchmarked operators: Criterion estimates, one thread, Apple M4 Pro, idle
 machine, Rust 1.100 release build. Other work ran beside the first six, which makes them about 5% too long.
+Rows marked † are provisional: they were timed beside much other work, and the lowest of a few runs is given.
 The headline numbers are in the [performance guide](../performance.md).
 
 ## Speed
@@ -68,19 +69,30 @@ Other operators:
 | `fit_rigid` / `fit_similarity`, 1000 pairs, RANSAC (200 draws) and Tukey | 163 / 276 µs |
 | `warp::Map::apply`, affine, 640×480, bilinear | 624 µs |
 | `warp::Map::apply`, polar, 640×480, bilinear | 607 µs |
-| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions | 2.58 ms |
-| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions | 112 ms |
+| `corr::TranslationEstimator`, prepared two-mask 320×97, successful refinement and regions † | 1.03 ms |
+| `corr::TranslationEstimator`, prepared two-mask 1280×1024, successful refinement and regions † | 34.7 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 320×97, native refinement and regions | 4.53 ms |
 | `corr::SimilarityEstimator`, prepared two-mask f32 1280×1024, nearby prediction | 182 ms |
+| `corr::find`, a 64×64 template in 640×480, upright / any rotation † | 5.2 / 74 ms |
+| `corr::displacement`, 320×97, quadratic / Lucas–Kanade † | 1.06 / 1.20 ms |
+| `fit_line`, 500 points, least squares / Tukey loss † | 1.25 / 5.3 µs |
+| `fit_circle`, 500 points, least squares / Tukey loss † | 2.6 / 5.6 µs |
+| `fit_ellipse`, 100 points, exact / noisy † | 6.2 / 10.5 µs |
+| `fit_ellipse`, 1000 points, RANSAC † | 254 µs |
+| `laser_line_to_profile`, 1024 points, without / with a pose † | 74.6 / 80.7 µs |
+| `thin_binary`, 1280×1024, a bar 20 / 100 / 400 px thick † | 1.06 / 2.50 / 6.5 ms |
+| `segment::watershed`, 1280×1024, flat with 4 seeds / wavy with 832 seeds † | 19.4 / 43 ms |
 | `segment::boundaries`, 1280×1024 label map, 832 washers (1632 loops, 77 k corners) | 1.69 ms |
 | `segment::boundaries_of_mask`, the same mask, labelling included | 4.30 ms |
 | `segment::iso_contours`, the same washers as an `f32` coverage image | 4.42 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 1000 steps × 2 / 3 / 8 views | 1.04 / 1.52 / 2.43 ms |
 | `metric::rig::RigPoseEstimator::estimate`, 10 000 steps × 3 views | 15.0 ms |
+| `metric::rig::RigPoseEstimator::smooth`, 1000 / 10 000 steps † | 109 µs / 1.06 ms |
 | `curve::Curve::closed`, 1000 / 10 000 vertices | 2.0 / 20.4 µs |
 | `curve::Curve::resample_count`, 1000 / 10 000 vertices | 4.0 / 41 µs |
 | `curve::Curve::nearest`, one query, 1000 / 10 000 vertices | 4.8 / 48 µs |
 | `curve::Curve::at`, one query, 1000 / 10 000 vertices | 19 / 25 ns |
+| `curve::Curve::frames`, 1000 / 10 000 vertices † | 18.3 / 196 µs |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 20 px inwards, round joins | 245 µs / 9.6 ms |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 20 px outwards, round / miter joins | 283 / 276 µs, 12.3 / 8.0 ms |
 | `curve::Curve::offset`, 1000 / 10 000 vertices, 200 px inwards (folds) | 1.70 / 145 ms |
@@ -92,6 +104,40 @@ photometry refinement, covariance and all regional checks. Preparation, I/O and 
 filtering are excluded. The native allocation gate finds zero allocations after
 preparation even when masks change. Both 320×97 cases fit a 5 ms frame budget; this is
 not a claim that a complete application sustains that rate.
+
+The rows marked † in this table and in that of the smoother come from:
+
+```bash
+cargo bench -p vm-primitives --bench morph -- thin_bar
+cargo bench -p vision-metrology --bench segment -- watershed
+cargo bench -p vision-metrology --bench corr -- 'corr_find|corr_displacement|corr_translation'
+cargo bench -p vision-metrology --bench detect_shape -- 'fit_line|fit_circle|fit_ellipse'
+cargo bench -p vision-metrology --bench laser_profile -- lift
+cargo bench -p vision-metrology --bench rig -- smooth
+cargo bench -p vision-metrology --bench curve -- frames
+cargo bench -p vision-metrology --bench measure_numeric -- huber
+```
+
+### A 5 MP frame
+
+One case for each operator, on a 2448×2048 `u8` frame with about 220 discs, one L-shaped part and noise of ±4 grey
+levels. The translation has the texture and the mask of the table above.
+
+| Operation | Time † |
+|---|---:|
+| `Edge2DDetector` and `build_graph_from_edgels` | 53 ms |
+| `label_components` | 16 ms |
+| `watershed` of the gradient, 806 seeds | 202 ms |
+| `thin_binary`, a bar 400 px thick | 12 ms |
+| `corr::find`, a 160×160 template, upright | 4.5 ms |
+| `corr::find`, the same, any rotation | 73 ms |
+| `ShapeMatcher::find`, full 360° | 32 ms |
+| `LsdDetector`, full resolution (`downscale_levels: 0`) | 28 ms |
+| `corr::TranslationEstimator`, two masks | 125 ms |
+
+```bash
+cargo bench -p vision-metrology --bench five_megapixels
+```
 
 ### Bead tracking
 
@@ -151,6 +197,14 @@ The periodic variants against the open ones, measured together:
 |---|---:|---:|
 | min-path, 300 layers × 41 bins × 2 planes, band 8, with every layer's rival | 166 µs | 377 µs |
 | the same, path only | | 163 µs |
+
+The smoother of the bead and edge trackers, 5 reweighted solves:
+
+| Samples | Open † | Cyclic † |
+|---|---:|---:|
+| 1000 | 92 µs | 119 µs |
+| 10 000 | 1.01 ms | 1.29 ms |
+| 100 000 | 10.2 ms | 12.9 ms |
 
 - **The smoother is linear in its length,** at the same time per sample from 300 samples to
   10 000. The bead tracker's own solves are a few hundred samples long.
