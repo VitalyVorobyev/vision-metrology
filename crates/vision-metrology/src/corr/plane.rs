@@ -199,6 +199,7 @@ impl Plane {
 
     /// Whether the ±½ px tap window about `(x, y)` is valid: the 3×3 block
     /// `[rx-1, rx+1] × [ry-1, ry+1]` about `(rx, ry) = round(x, y)` is in bounds and valid.
+    #[cfg(any(test, feature = "corr-experimental"))]
     pub fn window_valid(&self, x: f64, y: f64) -> bool {
         let (fx, fy) = (x.round(), y.round());
         if !(fx >= 1.0 && fy >= 1.0 && fx + 1.0 < self.w as f64 && fy + 1.0 < self.h as f64) {
@@ -229,6 +230,7 @@ impl Plane {
 
     /// Bilinear value and exact derivatives. All four taps must be valid, even
     /// at integer coordinates: an excluded pixel never enters a gradient.
+    #[cfg(any(test, feature = "corr-experimental"))]
     pub fn sample(&self, x: f64, y: f64) -> Option<(f64, f64, f64)> {
         if self.w < 2 || self.h < 2 {
             return None;
