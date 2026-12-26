@@ -75,6 +75,10 @@ with the light on and one with the laser.
 - **Reported** per camera: mean error over the trials and its spread, the scatter within a profile, outliers (over
   0.3 mm), and coverage, the share of the columns with a point. The library states a σ for a straight piece of a
   `Profile`: it is compared with the error of the piece's middle.
+- **Added after scoring poses 2 and 14, before the others.** The sheet meets the viewing rays at only 9°, so a pixel
+  is 0.8 to 1.7 mm of height, and 0.3 mm is less than half a pixel. The errors are therefore also given in pixels, as the
+  distance of the stripe from the row where the plate should show it, with the share over 3 px. The robust
+  radius of the straight piece is 1.4 mm, five times the scatter on these two poses.
 - **Heights against the robot.** Poses 0 to 5 differ by 20 mm along the axis of the tool and by no rotation. For
   neighbours, and for 0 and 5, both poses are left out, and the distance between their stripe points square to the
   plate is compared with the robot's step times the cosine between motion and normal. The same from the rings
