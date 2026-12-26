@@ -108,6 +108,12 @@ fn failures_are_explicit() {
     assert!(e.estimate(&a, &a, Some(&small), None, None, &cfg).is_err());
     let nowhere = Some(Vec2f::new(f32::NAN, 0.0));
     assert!(e.estimate(&a, &a, None, None, nowhere, &cfg).is_err());
+    // The images do not overlap anywhere in the search.
+    for (x, y) in [(500.0, 0.0), (-500.0, 0.0), (0.0, 500.0), (-1e6, -1e6)] {
+        let far = Some(Vec2f::new(x, y));
+        let f = e.estimate(&a, &a, None, None, far, &cfg).unwrap();
+        assert_eq!(f.status, TranslationStatus::InsufficientSupport);
+    }
 }
 
 #[test]
@@ -178,6 +184,27 @@ fn tap_window_matches_a_brute_force_block_check() {
         Some(&mask.as_view()),
     )
     .unwrap();
+    // Whole rows, moved out of the image on each side.
+    for shift in [
+        [0.3, -0.3],
+        [-4.6, 3.5],
+        [30.0, 0.0],
+        [0.0, -30.0],
+        [7.5, 20.2],
+    ] {
+        for y in 0..h {
+            let (xs, flags) = p.window_row(shift, y, 2..w - 1);
+            let row: Vec<bool> = (2..w - 1)
+                .map(|x| xs.contains(&x) && flags[x - xs.start])
+                .collect();
+            let single = |x| p.window_valid(x as f64 + shift[0], y as f64 + shift[1]);
+            assert_eq!(
+                row,
+                (2..w - 1).map(single).collect::<Vec<_>>(),
+                "{shift:?} {y}"
+            );
+        }
+    }
     for y in -2..h as i64 + 2 {
         for x in -2..w as i64 + 2 {
             // (x + 0.3, y - 0.3) rounds to (x, y): its block is [x-1, x+1] × [y-1, y+1].
@@ -284,4 +311,72 @@ fn a_single_region_has_no_error() {
     );
     assert_eq!(f.status, TranslationStatus::Accepted, "{f:?}");
     assert_eq!((f.regions, f.region_error), (1, None));
+}
+
+/// The search and the robust scale, against a loop over the pixels.
+#[test]
+fn row_kernels_match_a_loop_over_the_pixels() {
+    // Wider than a block, of different sizes, with whole rows and masked ones.
+    let load = |w: usize, h: usize, moved: f64, seed: u64| {
+        let speckle = speckle(w, h, 0.04, seed);
+        let mask = Image::from_fn(w, h, |x, y| {
+            if y % 3 == 0 {
+                1
+            } else {
+                speckle.data()[y * w + x]
+            }
+        });
+        let img = image(w, h, [moved, -moved], 1.0, 0.0, 0.0);
+        let mut p = Plane::default();
+        p.load(&img.as_view(), Some(&mask.as_view())).unwrap();
+        p
+    };
+    let (a, b) = (load(150, 31, 0.0, 3), load(141, 38, 2.4, 9));
+    for shift in [[0, 0], [2, -2], [-7, 5], [9, 11], [-70, -20]] {
+        let mut pairs = Vec::new();
+        for (y, x) in (0..a.h).flat_map(|y| (0..a.w).map(move |x| (y, x))) {
+            let (u, v) = (x as i32 + shift[0], y as i32 + shift[1]);
+            if (0..b.w as i32).contains(&u) && (0..b.h as i32).contains(&v) {
+                let (i, j) = (y * a.w + x, v as usize * b.w + u as usize);
+                if a.valid[i] && b.valid[j] {
+                    pairs.push([a.data[i], b.data[j]].map(f64::from));
+                }
+            }
+        }
+        let n = pairs.len() as f64;
+        let mean = [0, 1].map(|k| pairs.iter().map(|p| p[k]).sum::<f64>() / n);
+        let moment = |j: usize, k: usize| -> f64 {
+            pairs
+                .iter()
+                .map(|p| (p[j] - mean[j]) * (p[k] - mean[k]))
+                .sum()
+        };
+        let score = moment(0, 1) / (moment(0, 0) * moment(1, 1)).sqrt();
+        let [x, y] = shift;
+        let found = search::search(&a, &b, [x, x, y, y], 1, &mut Default::default());
+        let found = found.ok().unwrap();
+        assert_eq!(found.support, pairs.len(), "{shift:?}");
+        assert!(
+            (found.score - score).abs() < 1e-9,
+            "{shift:?}: {} {score}",
+            found.score
+        );
+    }
+
+    let (p, region) = ([2.4, -2.4], [3, 147, 2, 29]);
+    let mut scratch = refine::Workspace::default();
+    let n = refine::freeze(&a, &b, p, region, &mut scratch.observations);
+    let mut residuals = Vec::new();
+    for (y, x) in (2..29).flat_map(|y| (3..147).map(move |x| (y, x))) {
+        let at = [x as f64 + p[0], y as f64 + p[1]];
+        if a.valid[y * a.w + x] && b.window_valid(at[0], at[1]) {
+            let (v, ..) = b.sample(at[0], at[1]).unwrap();
+            residuals.push((0.9 * v + 0.1 - f64::from(a.data[y * a.w + x])).abs());
+        }
+    }
+    assert_eq!(n, residuals.len());
+    residuals.sort_by(f64::total_cmp);
+    let scale = refine::robust_scale(&a, &b, p, [0.9, 0.1], region, &mut scratch);
+    let plain = 1.4826 * residuals[n / 2];
+    assert!((scale - plain).abs() < 1e-5 * plain, "{scale} {plain}");
 }
